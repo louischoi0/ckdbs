@@ -81,3 +81,36 @@ test('reads the close index.md records on an order row', () => {
   expect(closedMark(index, 'instructions/v3.0.0/workorder-yy-open.md')).toBeUndefined()
   expect(closedMark(index, 'instructions/v3.0.0/workorder-xx-none.md')).toBeUndefined()
 })
+
+test('reads a narrow close and a close "on" a date', () => {
+  const index = [
+    '| `workorder-zz-narrow.md` | **ZZ - an order.** **CLOSED NARROW 2026-11-23 on the operator\'s word** |',
+    '| `workorder-ww-on.md` | **WW - an order.** Closed on 2026-11-17 |',
+    '| `workorder-vv-open.md` | **VV - written, not opened**; the queue stays closed as the operator closed BG (VV-Q4) |',
+  ].join('\n')
+  expect(closedMark(index, 'instructions/v3.2.0/workorder-zz-narrow.md')).toBe('2026-11-23')
+  expect(closedMark(index, 'instructions/v3.2.0/workorder-ww-on.md')).toBe('2026-11-17')
+  expect(closedMark(index, 'instructions/v3.2.0/workorder-vv-open.md')).toBeUndefined()
+})
+
+test('reads stage and item rows whose id cell is bold', () => {
+  const md = [
+    '# Work order ZZ - a bold-id order',
+    '| stage | what | ends in |',
+    '|---|---|---|',
+    '| **ZZ-S0** | The census | a results file |',
+    '| **ZZ-S1** | The abort | a cell |',
+    '| | item | options | CLA proposes | mark |',
+    '|---|---|---|---|---|',
+    '| **ZZ-Q0** | Is ZZ opened? | (a); (b) | (a) | |',
+    '| **ZZ-S2 - the close** | the close | the word |',
+    '| **ZZ-Q1** `[quiet-wrong]` | The memo | (a) | (a) | |',
+    '### ZZ-S0 (2026-11-27): the census, measured',
+  ].join('\n')
+  const s = parseWorkOrder(md, 'instructions/v3.2.0/workorder-zz-bold.md')
+  expect(s.stages.map(x => x.id)).toEqual(['ZZ-S0', 'ZZ-S1', 'ZZ-S2'])
+  expect(s.stages.filter(x => !x.note).map(x => x.id)).toEqual(['ZZ-S1', 'ZZ-S2'])
+  expect(s.items.map(x => x.id)).toEqual(['ZZ-Q0', 'ZZ-Q1'])
+  expect(s.items[1]?.isQuietWrong).toBe(true)
+  expect(s.stages[1]?.text).toBe('The abort')
+})
