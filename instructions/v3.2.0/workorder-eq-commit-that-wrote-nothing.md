@@ -1,10 +1,15 @@
 # Work order EQ - the commit of a transaction that wrote nothing: no record and no sync of its own, and what a writing commit's sync is spent on
 
-Status: **OPENED 2026-11-28 on the operator's standing go-ahead**
-(`raft-marks-2026-11-28.md` §29), on worktree `eq-commit-that-wrote-nothing`
-from `188bd9fbf` (`v3.5.1-85-g188bd9fbf`), EP having closed and landed:
-S0 and S1 built (§6). EQ-Q0 (a), EQ-Q1 (b) as revised, EQ-Q2 (a) and
-EQ-Q3 (a) adopted as CLA proposed on that go-ahead (§3, "Marks").
+Status: **CLOSED 2026-11-28, every stage landed** (`raft-marks-2026-11-28.md`
+§29, §30), opened on the operator's standing go-ahead on worktree
+`eq-commit-that-wrote-nothing` from `188bd9fbf` (`v3.5.1-85-g188bd9fbf`),
+EP having closed and landed: S0 and S1 at `7328873d0`, S2 and S3 at
+`dbd381029` (§6). **A transaction that wrote nothing ends with no commit
+record and no sync of its own**: scenario 5's order status and stock level
+4.0x to 8.3x faster, at PostgreSQL's level or above; a writing commit's
+excess is the breadth of its sync (every live segment), not entered here.
+EQ-Q0 (a), EQ-Q1 (b) as revised, EQ-Q2 (a) and EQ-Q3 (a) adopted as CLA
+proposed on that go-ahead (§3, "Marks").
 WRITTEN 2026-11-28 (§25), on the operator's word *"write work milestones for the three causes
 behind the current performance gap, and push"*; the first of the three EO
 names. Written by CLA in a claude.ai session in the main checkout on
@@ -202,3 +207,51 @@ row names it).
   `COMMIT`), `wal.md` §6 step 3, `known-gaps.md` (Transactions: an
   autocommit `SELECT` can answer an unsynced commit) revised.
 - Overhead not measured; measured at the milestone's close.
+
+### S2 - the writing commit's flush, attributed (2026-11-28)
+
+`bench/v3.5.1/results-eq-s2-flush-attribution-v3.5.1-86-g7328873d0.md`
+(`ck-tester`, NEW `7328873d0`, `strict`, scenario 5, one terminal).
+**The excess is breadth, not count and not a wait, and it is the
+engine's, not DY's** `[measured]`: one sync a commit (0.99), on the
+reactor; each sync `fdatasync`s every live 64 MiB segment
+(`file_log_device.cpp`, `Sync`'s loop) - 5 in the payment window, only the
+newest holding bytes (2,348 bytes a commit). Untraced on the same xfs, one
+dirty file syncs in 120 µs and five files (one dirty) in 349-359 µs, which
+reproduces the engine's 358.5 µs `strict` payment commit (EO: 363.6 µs);
+no `fsync` and no `.tmp` write in the window, so no segment roll (DY).
+**No cut is opened** (EQ §5: EQ does not enter EG's sync breadth beyond
+attributing). Recommendation, CLA's and unbuilt `[design]`: sync only the
+segments holding unsynced bytes - a model of up to about 220 µs of 358 µs
+at five live segments, unverified in the engine, and bound by the hazard
+`Sync`'s comment names; an order of its own.
+
+### S3 - the close (2026-11-28)
+
+`bench/v3.5.1/results-eq-close-v3.5.1-86-g7328873d0.md` (`ck-tester`, OLD
+`188bd9fbf` against NEW `7328873d0`, `build-release`, interleaved, 3 rounds,
+PostgreSQL 18.7 in the same window, server CPUs 0-7). `[measured]`:
+
+| kind, rung | OLD mean | NEW mean | NEW/OLD rate | NEW vs PostgreSQL |
+|---|---|---|---|---|
+| `order-status`, strict | 432.6 µs | 76.2 µs | 5.67x | 1.06x |
+| `order-status`, group | 682.2 µs | 82.5 µs | 8.27x | 0.98x |
+| `stock-level`, strict | 477.1 µs | 119.0 µs | 4.01x | 1.61x |
+| `stock-level`, group | 628.7 µs | 114.6 µs | 5.49x | 1.67x |
+
+Both read kinds lost their whole `commit.wal_flush` (334.6 and 332.5 µs an
+op on `strict`, to none). The writing kinds are unchanged inside their
+spreads (p0, p25 and p50 within 4 %); the one mix p50 that moved, `strict`
+`payment` 301.8 to 341.3 µs, has p25 within 2 % and its mean going the
+other way (471.7 to 427.0 µs), and is not read as a regression. The mix:
+1.11x NEW/OLD on `strict`, 1.05x on `group` (inside a 20 % spread); KDS
+against PostgreSQL 0.88x, the rest of the gap the writing commit's sync
+(S2). Four terminals, two rounds of the mix: 1.01x and 1.10x, inside
+spreads, `order-status` p50 2.4x lower. **Cut**: standard point cells (none
+named in `bench/README.md`), PostgreSQL's profile pass, Oracle, and a
+four-terminal arm beyond the mix.
+
+### Closed 2026-11-28
+
+Every stage landed on the work branch: S0 and S1 at `7328873d0`, S2 and S3's
+results at `dbd381029`. On the operator's standing go-ahead.

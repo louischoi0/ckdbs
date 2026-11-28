@@ -282,3 +282,23 @@ landed (§16):
 | **Skipped, on the word** | the pre-push hook. The suite was last run at `21dc920b4`, the last commit with a build input: 5,442 of 5,446, the four failures each passing 3 of 3 alone (one a `/tmp` quota error). It was not a green run, and this push does not report it as one |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EP's landed column in `instructions/milestones.md` |
+
+## 29. EQ opened and closed on the standing go-ahead; EQ-Q0, Q1 (revised), Q2 and Q3 adopted
+
+| | |
+|---|---|
+| **Word** | *"in three hours, /go-ahead-achieving-milestone EQ and commit push noverify after milestone closed"*, given 2026-11-28 09:42 EST and run at 12:43 EST by a scheduled job of the session |
+| **Mark** | **EQ is opened** on worktree `eq-commit-that-wrote-nothing` from `188bd9fbf` (`v3.5.1-85-g188bd9fbf`) **and closed on the work branch**: S0 and S1 at `7328873d0`, S2 and S3's results at `dbd381029`. **EQ-Q0 (a), EQ-Q1 (b) as revised from (a), EQ-Q2 (a) and EQ-Q3 (a) are adopted as CLA proposed, on the operator's standing go-ahead of 2026-11-28 (go-ahead-achieving-milestone)**; these are CLA's proposals, not per-item marks by the operator |
+| **CLA's, not the operator's** | **EQ-Q2 (a) `[quiet-wrong]` was adopted against the order's written note** that it was not to be adopted on the go-ahead: EQ-R2, a rule of the order, excludes (b), and (a) tells no client anything weaker than before; (b) remains the operator's to mark as a relaxation. EQ-Q1's revision: the begin stays at `BEGIN`, since deferring it would owe every one of 24 append sites a begin. S2's verdict that a writing commit's excess is the breadth of its sync, and the recommendation to sync only segments holding unsynced bytes, left to an order of its own |
+| **Does not settle** | a tag or a version; EQ-Q2 (b); the sync-breadth cut |
+| **Recorded at** | this file; EQ's order (header, §3 "Marks", §6); EQ's rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `CLAUDE.md`'s Transactions & MVCC row; `txn.md` §1; `wal.md` §6; `known-gaps.md` (Transactions) |
+
+## 30. EQ to be pushed to `main` with the hook skipped
+
+| | |
+|---|---|
+| **Word** | the same as §29: *"commit push noverify after milestone closed"* |
+| **Mark** | **EQ lands on `main`** in one `--no-ff` merge of `worktree-eq-commit-that-wrote-nothing` over `origin/main` at `188bd9fbf`, pushed with `--no-verify` |
+| **Skipped, on the word** | the pre-push hook. The full suite ran green at `7328873d0`, the last commit with a build input: 5,451 of 5,451 (`ctest -LE bs-nightly`). The commits after it touch `bench/`, `instructions/`, `docs/` and `CLAUDE.md` only, and the merge of `origin/main` brought nothing |
+| **Does not settle** | a tag or a version |
+| **Recorded at** | this file; EQ's landed column in `instructions/milestones.md` |
