@@ -298,7 +298,7 @@ landed (§16):
 | | |
 |---|---|
 | **Word** | the same as §29: *"commit push noverify after milestone closed"* |
-| **Mark** | **EQ lands on `main`** in one `--no-ff` merge of `worktree-eq-commit-that-wrote-nothing` over `origin/main` at `188bd9fbf`, pushed with `--no-verify` |
+| **Mark** | **EQ lands on `main`** in one `--no-ff` merge of `worktree-eq-commit-that-wrote-nothing`, `d89624f24`, over `origin/main` at `188bd9fbf`, pushed with `--no-verify` |
 | **Skipped, on the word** | the pre-push hook. The full suite ran green at `7328873d0`, the last commit with a build input: 5,451 of 5,451 (`ctest -LE bs-nightly`). The commits after it touch `bench/`, `instructions/`, `docs/` and `CLAUDE.md` only, and the merge of `origin/main` brought nothing |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EQ's landed column in `instructions/milestones.md` |
