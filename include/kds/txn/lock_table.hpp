@@ -573,6 +573,16 @@ public:
         return false;
     }
 
+    // **Every unit held is `IS` or `S`** (EQ-R1's second line): a write
+    // takes `IX`, `U` or `X` on what it writes and holds it to the decide,
+    // so a holding of only these two is a reader's.
+    bool HoldsOnlyReadModes() const noexcept {
+        for (const Held& h : held_) {
+            if (h.mode != LockMode::kIntentionShared && h.mode != LockMode::kShared) return false;
+        }
+        return true;
+    }
+
 private:
     friend class LockTable;
     std::vector<Held> held_;

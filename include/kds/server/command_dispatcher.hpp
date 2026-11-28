@@ -3116,6 +3116,10 @@ private:
     // core the commit syncs inline, as before), and no catalog write in the
     // transaction, whose second half `EndDdlScope` owns.
     bool DefersCommit(std::uint64_t txn_id) const;
+    // EQ-R2: parks the statement until the log is durable up to `seen`, the
+    // highest commit LSN a no-write transaction's views covered, at a rung
+    // that promises durability.
+    void AwaitSeenDurable(wal::Lsn seen);
 
     // Runs the second half of every deferred commit whose record is
     // durable, in order. Once the log is stopped, every one whose record is

@@ -143,7 +143,9 @@ is no session default and no `SET TRANSACTION` spelling (CS-Q2 (a)); KWP's
 - **`READ WRITE` is the transaction of everything else in this file**,
   unchanged: an id from the carve, `TXN_BEGIN`, an in-flight slot, a
   `live_` entry, `TXN_COMMIT` and the class's wait at `COMMIT`, and the
-  reply `BEGIN trx_id=<n> isolation=<l> durability=<c>` (CS-R4).
+  reply `BEGIN trx_id=<n> isolation=<l> durability=<c>` (CS-R4) - **but
+  one that wrote nothing ends with no commit record and no sync of its
+  own** ("The end of a transaction that wrote nothing", below).
 - **`READ ONLY` is a read view and a reader lease held across
   statements**, and nothing else: `AutocommitSnapshot`'s two steps - a
   view minted with `own_trx_id = 0`, a lease in the core's registry - kept
@@ -151,11 +153,14 @@ is no session default and no `SET TRANSACTION` spelling (CS-Q2 (a)); KWP's
   appended, no in-flight slot taken, no `live_` entry, no borrow held, no
   checkpoint active-list entry, nothing for recovery. The reply is
   `BEGIN trx_id=none isolation=<l> access=read only`; `COMMIT` and
-  `ROLLBACK` drop the lease, append nothing, wait for nothing, and answer
+  `ROLLBACK` drop the lease and append nothing, and answer
   `COMMIT trx_id=none` / `ROLLBACK trx_id=none` (KWP's `S_TXN_OK` with no
-  `RELAXED` flag, CS-Q6 (a)). A `DURABILITY` clause is accepted and binds
-  nothing: a commit that acknowledges no write keeps every class's
-  promise (CS-Q10 (a)). Its one refusal at `BEGIN` is the registry's
+  `RELAXED` flag, CS-Q6 (a)). **`COMMIT` waits for what the view read**
+  (EQ-R2): at a session rung of `group` or `strict` it is answered only
+  once the log is durable up to the view's `snapshot_lsn` - usually so
+  already, and then there is no wait - and at `relaxed` it waits for
+  nothing; `ROLLBACK` never waits. A `DURABILITY` clause is accepted and
+  binds nothing: the wait is the session rung's (CS-Q10 (a)). Its one refusal at `BEGIN` is the registry's
   `OutOfSpace` past `kMaxRegisteredReaders` (256) per core, a slot it
   shares with every suspended `SELECT` walk for its whole life, idle time
   included (CS-R6, CS-Q5 (a)).
@@ -209,6 +214,51 @@ is no session default and no `SET TRANSACTION` spelling (CS-Q2 (a)); KWP's
   none of the six counts of how a read-write transaction ended; its life is
   in `sys.txn_histogram` under `read only`, and the view it holds is in the
   read horizon's three fields (`sys-views.md` §6.1c, §7).
+
+### The end of a transaction that wrote nothing (EQ)
+
+**A `READ WRITE` transaction that wrote nothing ends with no commit record
+and no sync of its own** (`instructions/v3.2.0/workorder-eq-commit-that-wrote-nothing.md`,
+S1). Its `BEGIN` is unchanged - the id, `TXN_BEGIN`, the in-flight slot -
+because what it will do is not known there.
+
+- **"Wrote nothing"** (EQ-R1, `[quiet-wrong]`) is `Transaction::wrote_nothing()`
+  and the dispatcher's `AssertionEnforcer::HasPending`: no trail entry
+  (every row, catalog row, var-heap and index write leaves one, §3.6, and
+  a DDL registers its catalog rows on it), no undo record, no catalog
+  write mark, no unit held above `S` (every write holds `IX`, `U` or `X`
+  to the decide), and no assertion reservation. A `SELECT ... FOR UPDATE`
+  holds `U` and so ends as a writer does.
+- **It ends as a rollback with nothing to undo** (EQ-Q1 (b), adopted
+  revised): `CommitLocal` calls `TransactionManager::Abort`, which appends
+  `TXN_ABORT` with no durability wait, retires the in-flight id and
+  releases the borrows; no window entry is published, since no version
+  carries its id. Recovery is unchanged in meaning (EQ-R3): the begin has
+  its end record, and one lost to a crash leaves a loser with nothing to
+  undo. The reply is `COMMIT trx_id=<n>` and the end counts in
+  `sys.meta`'s `commits`.
+- **What it read is durable before the client hears `COMMIT`** (EQ-R2,
+  EQ-Q2 (a)): a `group` or `relaxed` commit is published at its append,
+  before its sync (`wal.md` §6), so a view can hold a commit a crash would
+  lose. The `COMMIT` of a transaction that wrote nothing - and a `READ
+  ONLY` one's - parks on the commit's own durability wait until the log is
+  durable up to its view's `snapshot_lsn`, the highest commit any of its
+  views covered (under `READ COMMITTED` the last statement's view, the
+  newest). At `relaxed` nothing is waited for. Where that point is
+  durable already, as it is unless a `group` or `relaxed` commit is still
+  unsynced, the wait is zero; otherwise the `COMMIT` asks the log for a
+  sync at once (`WalManager::RequestSyncNow`, non-blocking where a writer
+  runs) and parks on it - nothing is appended, and a `relaxed` commit,
+  which is owed no sync, does not leave it waiting out the loss window.
+- **An autocommit `SELECT` is not covered**: it answers rows from a view
+  that may hold an unsynced `group` or `relaxed` commit and waits for no
+  sync (`docs/inflight/known-gaps.md`, Transactions).
+- **The tests**: `tests/no_write_commit_test.cpp` (no commit record, sync
+  or registered commit; a write and a `FOR UPDATE` keep theirs; the wait
+  per rung and per kind; a crash after a no-write `COMMIT` of the log as
+  the writer left it, mounted through production's mount, keeps the row
+  the client read; a transaction that wrote only catalog rows commits and
+  its table survives the same crash).
 
 `SERIALIZABLE` is out of scope and is **not** `[OPEN]`: it needs predicate
 locking or SSI read-tracking, and this engine has neither. **It does have a
