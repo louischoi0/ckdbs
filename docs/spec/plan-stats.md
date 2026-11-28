@@ -45,6 +45,18 @@ rows, read by a steward step from the clustered tree's own pages:
   tree's is the one not full: four random descents, CC-S2's estimator, read
   a measured height-3 tree at 0.38x by averaging it in.
 
+**A heap's prior is its Keystone index's entries** (ER-S1,
+`instructions/v3.2.0/workorder-er-grouped-join-over-a-walked-heap.md`): a
+heap's data pages are a chain in no order that no bounded descent samples,
+so the same stratified descent reads its Keystone index - the root its
+anchor's slot names, the index's own pages (`owner_oid` the index's) - and
+counts a leaf's entries, one a row, since a row's Keystone never moves. A
+deleted row's entry is counted until its slot is released or its key
+`PURGE`d (`index.md` §2.3), so a heap's prior is high by those; an index
+entry carries no delete mark, so a heap has no delete-marked estimate. A
+heap whose index leaves no read reached has no prior, rather than a leaf
+capacity priced at a row's width.
+
 A budget spent before any leaf is read refuses the seed - the steward
 retries the relation next step with a whole budget - rather than publish a
 leaf priced at its row capacity (`LeafRowCapacity`) times
@@ -125,6 +137,22 @@ level below the root a descent, so a 16-page step seeds one or two
 relations of height 2 or more, and a block's priors can take a few steps to
 arrive. The catalog lookup that names a relation's pages is outside the page
 budget (a memo hit for a relation a statement just used).
+
+**PS4a - the wanted priors' early step** (ER-S1). Beside the 1 s step, core
+0's `system` group runs one every 10 ms that is a relaxed exchange and a
+return unless a planned run queued a wanted oid since the last one
+(`WantPriors` raises the word only when it queues an oid). Then it copies
+the parts' wanted oids alone, each part tried (a busy part keeps its oids
+and the word is raised again), seeds them within one `kSeedPageBudget`, and
+publishes on a change - **it merges and folds nothing**, so a posterior
+moves on the 1 s step's cadence alone, and a spent budget raises the word
+for the next early step. A new shape is therefore priced at
+`kAssumedRelationRows` for about 10 ms after its first compile, not up to a
+second: ER-S0 measured a 50-operation phase at 0.8 ms each run whole
+inside that second, on the written order, at about four times the cost of
+the order its priors price. Neither step waits for the other: both are
+callbacks on core 0's reactor, one thread, and the steward's state is
+theirs alone.
 
 ## 5. Bands and publication
 

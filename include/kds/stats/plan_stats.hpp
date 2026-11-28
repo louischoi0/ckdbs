@@ -150,6 +150,14 @@ public:
     // ---- The steward: core 0's `system` group alone (PS4) ------------------
     Status StewardStep(catalog::Catalog& catalog, storage::PageStore& store,
                        std::uint64_t now_ns);
+    // **The wanted priors' early step** (PS4a, ER-S1): a predicate and a
+    // return unless a planned run has asked for a prior since the last one;
+    // then it takes the parts' wanted oids, seeds them within one page
+    // budget and publishes on a change - no merge, no fold, so a posterior
+    // moves on `StewardStep`'s cadence alone. Core 0's `system` group, the
+    // same thread as `StewardStep`.
+    Status SeedWanted(catalog::Catalog& catalog, storage::PageStore& store,
+                      std::uint64_t now_ns);
 
     // ---- Reading -----------------------------------------------------------
     std::uint64_t generation() const noexcept {
@@ -261,6 +269,12 @@ private:
         std::size_t used = 0;
         std::array<catalog::Oid, kWantedPerPart> wanted{};
         std::size_t nwanted = 0;
+        // The wanted oids copied out and the list emptied, `latch` held.
+        std::pair<std::array<catalog::Oid, kWantedPerPart>, std::size_t> TakeWanted() {
+            const std::size_t n = nwanted;
+            nwanted = 0;
+            return {wanted, n};
+        }
     };
     struct Master {
         std::array<double, kPosteriorMasks> value{};
@@ -280,6 +294,11 @@ private:
     };
 
     void Merge(std::uint64_t now_ns);
+    // A part's taken wanted oids, copied into `wanted_` once each.
+    void AddWanted(const std::pair<std::array<catalog::Oid, kWantedPerPart>, std::size_t>& taken);
+    // `wanted_`'s seeds, first in a step's budget (PS4 step 3).
+    Status SeedWantedOids(catalog::Catalog& catalog, storage::PageStore& store,
+                          std::uint64_t now_ns, std::size_t& budget);
     Status Seed(catalog::Catalog& catalog, storage::PageStore& store, catalog::Oid oid,
                 std::uint64_t now_ns, std::size_t& budget);
     void Publish(bool wait_for_install);
@@ -326,6 +345,9 @@ private:
     std::shared_ptr<const PlanStatsSnapshot> current_;
     std::atomic<std::uint64_t> generation_{0};
 
+    // Set by a `WantPriors` that queued an oid, taken by `SeedWanted`: the
+    // one word the statement's path writes for the early step.
+    std::atomic<bool> want_pending_{false};
     std::atomic<std::uint64_t> part_drops_{0};
     std::atomic<std::uint64_t> part_busy_{0};
     // A relation's drop whose forget met a held latch: pushed by any

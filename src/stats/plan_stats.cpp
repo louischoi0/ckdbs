@@ -11,6 +11,7 @@
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/btree/btree_page.hpp"
 #include "kds/storage/heap/heap_page.hpp"
+#include "kds/storage/index/index_page.hpp"
 #include "kds/storage/page_header.hpp"
 #include "kds/storage/page_store.hpp"
 
@@ -88,38 +89,24 @@ struct NodeFacts {
     LeafSlots slots;  // a leaf's
 };
 
-// Reads one page. For an internal node `want` children are named: with
-// `want` 1, the one `salt` picks (child 0 for salt 0); with more, every
-// child where the node has no more than `want`, else the rightmost and
-// `want - 1` spread evenly over the rest - the rightmost apart because an
-// append-built tree's rightmost subtree is the one not full.
-StatusOr<NodeFacts> ReadNode(storage::PageStore& store, PageId id, catalog::Oid oid,
-                             std::size_t& budget, std::size_t want, std::uint64_t salt) {
-    if (budget == 0) return SpentBudget();
-    --budget;
-    auto page = store.GetForRead(id);
-    if (!page.ok()) return page.status();
+// The tree a prior samples: a btree's clustered tree, or a heap's Keystone
+// index, whose one entry a row (the Keystone never moves) is counted as the
+// row - a deleted row's entry too, until its slot is released or its key
+// `PURGE`d (`index.md` §2.3), so a heap's prior is high by those.
+struct PriorTree {
+    PageId root = kInvalidPageId;
+    catalog::Oid owner = 0;  // the pages' `owner_oid`: the relation's, or the index's
+    bool index = false;
+};
+
+// An internal node's level, fan-out and the children `want` names (below),
+// `child(p)` being the node's p-th child.
+template <class Node, class Child>
+StatusOr<NodeFacts> InternalFacts(const Node& node, std::size_t want, std::uint64_t salt,
+                                  Child&& child) {
     NodeFacts facts;
-    const storage::PageHeaderFields header = storage::ReadPageHeader(page.value().bytes());
-    if (header.page_type == static_cast<std::uint8_t>(PageType::kBtreeLeaf)) {
-        if (Status s = CheckOwned(page.value().bytes(), PageType::kBtreeLeaf, oid); !s.ok()) return s;
-        facts.leaf = true;
-        heap::PageView leaf(page.value().bytes());
-        facts.slots = SlotsOf(leaf);
-        return facts;
-    }
-    if (Status s = CheckOwned(page.value().bytes(), PageType::kBtreeInternal, oid); !s.ok()) {
-        return s;
-    }
-    const btree::InternalView node(page.value().bytes());
     facts.level = node.level();
     facts.fanout = static_cast<std::uint16_t>(node.entry_count() + 1);
-    const auto child = [&node](std::size_t position) -> StatusOr<PageId> {
-        if (position == 0) return node.leftmost_child();
-        auto entry = node.Entry(static_cast<std::uint16_t>(position - 1));
-        if (!entry.ok()) return entry.status();
-        return entry.value().child;
-    };
     std::array<std::size_t, PlanStats::kPriorDescents> positions{};
     std::size_t count = 0;
     want = std::min(want, positions.size());
@@ -133,12 +120,57 @@ StatusOr<NodeFacts> ReadNode(storage::PageStore& store, PageId id, catalog::Oid 
         positions[count++] = rest;
     }
     for (std::size_t k = 0; k < count; ++k) {
-        auto id_at = child(positions[k]);
+        if (positions[k] == 0) {
+            facts.children[k] = node.leftmost_child();
+            continue;
+        }
+        auto id_at = child(static_cast<std::uint16_t>(positions[k] - 1));
         if (!id_at.ok()) return id_at.status();
         facts.children[k] = id_at.value();
     }
     facts.nchildren = count;
     return facts;
+}
+
+// Reads one page. For an internal node `want` children are named: with
+// `want` 1, the one `salt` picks (child 0 for salt 0); with more, every
+// child where the node has no more than `want`, else the rightmost and
+// `want - 1` spread evenly over the rest - the rightmost apart because an
+// append-built tree's rightmost subtree is the one not full.
+StatusOr<NodeFacts> ReadNode(storage::PageStore& store, PageId id, const PriorTree& tree,
+                             std::size_t& budget, std::size_t want, std::uint64_t salt) {
+    if (budget == 0) return SpentBudget();
+    --budget;
+    auto page = store.GetForRead(id);
+    if (!page.ok()) return page.status();
+    NodeFacts facts;
+    const PageType leaf_type = tree.index ? PageType::kIndexLeaf : PageType::kBtreeLeaf;
+    const PageType internal_type = tree.index ? PageType::kIndexInternal : PageType::kBtreeInternal;
+    const storage::PageHeaderFields header = storage::ReadPageHeader(page.value().bytes());
+    if (header.page_type == static_cast<std::uint8_t>(leaf_type)) {
+        if (Status s = CheckOwned(page.value().bytes(), leaf_type, tree.owner); !s.ok()) return s;
+        facts.leaf = true;
+        if (tree.index) {
+            facts.slots.live = index::IndexLeafView(page.value().bytes()).entry_count();
+        } else {
+            heap::PageView leaf(page.value().bytes());
+            facts.slots = SlotsOf(leaf);
+        }
+        return facts;
+    }
+    if (Status s = CheckOwned(page.value().bytes(), internal_type, tree.owner); !s.ok()) {
+        return s;
+    }
+    if (tree.index) {
+        const index::IndexInternalView node(page.value().bytes());
+        return InternalFacts(node, want, salt, [&node](std::uint16_t e) { return node.Child(e); });
+    }
+    const btree::InternalView node(page.value().bytes());
+    return InternalFacts(node, want, salt, [&node](std::uint16_t e) -> StatusOr<PageId> {
+        auto entry = node.Entry(e);
+        if (!entry.ok()) return entry.status();
+        return entry.value().child;
+    });
 }
 
 }  // namespace
@@ -168,7 +200,17 @@ std::size_t LeafRowCapacity(std::uint32_t row_size) noexcept {
 StatusOr<double> ReadRelationPrior(storage::PageStore& store, const catalog::TableAccess& access,
                                    std::size_t& budget,
                                    std::optional<double>* delete_marked) {
-    PageId root = access.desc_page_id;
+    // A heap's rows are read through its Keystone index (ER-S1): its data
+    // pages are a chain in no order, which no bounded descent samples.
+    PriorTree tree{access.desc_page_id, access.oid, false};
+    if (access.heap()) {
+        const catalog::TableAccess::IndexRef* keystone = nullptr;
+        for (const catalog::TableAccess::IndexRef& ix : access.indexes) {
+            if (ix.keystone) keystone = &ix;
+        }
+        if (keystone == nullptr) return Status::NotFound("a heap with no Keystone index");
+        tree = PriorTree{keystone->root_page_id, keystone->index_oid, true};
+    }
     if (access.anchor_page_id != kInvalidPageId) {
         if (budget == 0) return SpentBudget();
         --budget;
@@ -177,14 +219,27 @@ StatusOr<double> ReadRelationPrior(storage::PageStore& store, const catalog::Tab
         if (Status s = CheckOwned(anchor.value().bytes(), PageType::kAnchor, access.oid); !s.ok()) {
             return s;
         }
-        root = storage::AnchorClusteredRoot(anchor.value().bytes());
+        if (!tree.index) {
+            tree.root = storage::AnchorClusteredRoot(anchor.value().bytes());
+        } else {
+            // The slot names the root a growth moved to (CI-Q11 (b)). No
+            // slot means the tree was reclaimed (BY-R10): the access's root
+            // may be another's page, so the seed is discarded.
+            auto slot = storage::AnchorIndexRoot(anchor.value().bytes(), tree.owner);
+            if (!slot.ok()) return slot.status();
+            if (slot.value() == kInvalidPageId) {
+                return Status::NotFound("a heap's Keystone index has no anchor slot");
+            }
+            tree.root = slot.value();
+        }
     }  // the anchor is let go before the root is asked for
 
-    auto top = ReadNode(store, root, access.oid, budget, PlanStats::kPriorDescents, 0);
+    auto top = ReadNode(store, tree.root, tree, budget, PlanStats::kPriorDescents, 0);
     if (!top.ok()) return top.status();
-    // Height 1: the root's live slots, exact up to undecided versions.
+    // Height 1: the root's live slots, exact up to undecided versions (an
+    // index leaf's entries, which carry no delete mark: none is reported).
     if (top.value().leaf) {
-        if (delete_marked != nullptr) {
+        if (delete_marked != nullptr && !tree.index) {
             *delete_marked = static_cast<double>(top.value().slots.marked);
         }
         return static_cast<double>(top.value().slots.live);
@@ -212,7 +267,7 @@ StatusOr<double> ReadRelationPrior(storage::PageStore& store, const catalog::Tab
         bool complete = true;
         for (std::uint16_t level = static_cast<std::uint16_t>(root_facts.level - 1); level >= 1;
              --level) {
-            auto node = ReadNode(store, at, access.oid, budget, 1,
+            auto node = ReadNode(store, at, tree, budget, 1,
                                  Mix(access.oid) ^ (c * 131u + level));
             if (!node.ok()) {
                 spent = node.status().code() == StatusCode::kResourceExhausted;
@@ -234,7 +289,7 @@ StatusOr<double> ReadRelationPrior(storage::PageStore& store, const catalog::Tab
             rest_sum += product;
             ++rest_done;
         }
-        auto leaf = ReadNode(store, at, access.oid, budget, 1, 0);
+        auto leaf = ReadNode(store, at, tree, budget, 1, 0);
         if (!leaf.ok()) {
             spent = leaf.status().code() == StatusCode::kResourceExhausted;
             continue;
@@ -261,13 +316,16 @@ StatusOr<double> ReadRelationPrior(storage::PageStore& store, const catalog::Tab
     } else {
         leaves = static_cast<double>(root_facts.fanout) * rest_mean;
     }
+    // An index leaf's capacity is not the row's: a heap whose leaves no
+    // read reached has no prior.
+    if (sampled == 0 && tree.index) return Status::NotFound("no leaf of the prior was read");
     const double per_leaf =
         sampled > 0 ? live_sum / static_cast<double>(sampled)
                     : static_cast<double>(LeafRowCapacity(access.layout.row_size)) *
                           PlanStats::kAssumedLeafFill;
     // The delete-marked slots of the same leaves, scaled the same way
     // (DF-S4); left as it was where no leaf was read.
-    if (delete_marked != nullptr && sampled > 0) {
+    if (delete_marked != nullptr && sampled > 0 && !tree.index) {
         *delete_marked = leaves * marked_sum / static_cast<double>(sampled);
     }
     return leaves * per_leaf;
@@ -379,10 +437,25 @@ void PlanStats::WantPriors(std::uint32_t core, std::span<const catalog::Oid> oid
         part_busy_.fetch_add(1, std::memory_order_relaxed);
         return;
     }
+    bool queued = false;
     for (const catalog::Oid oid : oids) {
         const auto end = part.wanted.begin() + static_cast<std::ptrdiff_t>(part.nwanted);
         if (std::find(part.wanted.begin(), end, oid) != end) continue;
-        if (part.nwanted < part.wanted.size()) part.wanted[part.nwanted++] = oid;
+        if (part.nwanted < part.wanted.size()) {
+            part.wanted[part.nwanted++] = oid;
+            queued = true;
+        }
+    }
+    if (queued) want_pending_.store(true, std::memory_order_release);
+}
+
+void PlanStats::AddWanted(
+    const std::pair<std::array<catalog::Oid, kWantedPerPart>, std::size_t>& taken) {
+    for (std::size_t i = 0; i < taken.second; ++i) {
+        const catalog::Oid oid = taken.first[i];
+        if (std::find(wanted_.begin(), wanted_.end(), oid) == wanted_.end()) {
+            wanted_.push_back(oid);
+        }
     }
 }
 
@@ -409,8 +482,7 @@ void PlanStats::Merge(std::uint64_t now_ns) {
     for (const std::unique_ptr<Part>& part_ptr : parts_) {
         Part& part = *part_ptr;
         taken.clear();
-        std::array<catalog::Oid, kWantedPerPart> wanted{};
-        std::size_t nwanted = 0;
+        std::pair<std::array<catalog::Oid, kWantedPerPart>, std::size_t> wanted{};
         {
             const LatchGuard hold(&part.latch, std::try_to_lock);
             if (!hold.owns()) continue;
@@ -422,15 +494,9 @@ void PlanStats::Merge(std::uint64_t now_ns) {
                 }
                 part.used = 0;
             }
-            wanted = part.wanted;
-            nwanted = part.nwanted;
-            part.nwanted = 0;
+            wanted = part.TakeWanted();
         }
-        for (std::size_t i = 0; i < nwanted; ++i) {
-            if (std::find(wanted_.begin(), wanted_.end(), wanted[i]) == wanted_.end()) {
-                wanted_.push_back(wanted[i]);
-            }
-        }
+        AddWanted(wanted);
         // Summed across the cores first, so a posterior moves by one step
         // however many cores ran its statement.
         for (const PartEntry& entry : taken) {
@@ -688,19 +754,8 @@ Status PlanStats::StewardStep(catalog::Catalog& catalog, storage::PageStore& sto
     Merge(now_ns);
 
     std::size_t budget = kSeedPageBudget;
-    Status seeded = Status::OK();
     // Wanted oids first, then the known ones round-robin past the cursor.
-    while (!wanted_.empty() && seeded.ok()) {
-        const catalog::Oid oid = wanted_.back();
-        const auto known = priors_.find(oid);
-        if (known != priors_.end() && !known->second.carried &&
-            now_ns - known->second.seeded_ns < kReseedNs) {
-            wanted_.pop_back();
-            continue;
-        }
-        seeded = Seed(catalog, store, oid, now_ns, budget);
-        if (seeded.ok()) wanted_.pop_back();
-    }
+    Status seeded = SeedWantedOids(catalog, store, now_ns, budget);
     for (std::size_t visited = 0; seeded.ok() && visited < priors_.size(); ++visited) {
         auto it = priors_.upper_bound(reseed_cursor_);
         if (it == priors_.end()) it = priors_.begin();
@@ -712,12 +767,62 @@ Status PlanStats::StewardStep(catalog::Catalog& catalog, storage::PageStore& sto
     // A relation's drop that could not republish where it ran is owed here.
     if (republish_owed_.exchange(false, std::memory_order_relaxed)) dirty_ = true;
     if (dirty_) Publish(/*wait_for_install=*/false);
+    // Wanted oids a spent budget left go to the next early step, not the
+    // next second (PS4a).
+    if (!wanted_.empty()) want_pending_.store(true, std::memory_order_relaxed);
     // One writer, the steward: a plain compare and store.
     const std::uint64_t took = MonotonicNs() - started;
     if (took > steward_ns_max_.load(std::memory_order_relaxed)) {
         steward_ns_max_.store(took, std::memory_order_relaxed);
     }
     // A spent budget is the step's normal end, not a failure.
+    if (!seeded.ok() && seeded.code() != StatusCode::kResourceExhausted) return seeded;
+    return Status::OK();
+}
+
+Status PlanStats::SeedWantedOids(catalog::Catalog& catalog, storage::PageStore& store,
+                                 std::uint64_t now_ns, std::size_t& budget) {
+    Status seeded = Status::OK();
+    while (!wanted_.empty() && seeded.ok()) {
+        const catalog::Oid oid = wanted_.back();
+        const auto known = priors_.find(oid);
+        if (known != priors_.end() && !known->second.carried &&
+            now_ns - known->second.seeded_ns < kReseedNs) {
+            wanted_.pop_back();
+            continue;
+        }
+        seeded = Seed(catalog, store, oid, now_ns, budget);
+        if (seeded.ok()) wanted_.pop_back();
+    }
+    return seeded;
+}
+
+Status PlanStats::SeedWanted(catalog::Catalog& catalog, storage::PageStore& store,
+                             std::uint64_t now_ns) {
+    if (!want_pending_.exchange(false, std::memory_order_acquire)) return Status::OK();
+    // The wanted oids alone, each part tried (DL-Q17): a busy part keeps its
+    // oids and the flag is raised again, so the next early step asks it.
+    for (const std::unique_ptr<Part>& part_ptr : parts_) {
+        Part& part = *part_ptr;
+        std::pair<std::array<catalog::Oid, kWantedPerPart>, std::size_t> wanted{};
+        {
+            const LatchGuard hold(&part.latch, std::try_to_lock);
+            if (!hold.owns()) {
+                want_pending_.store(true, std::memory_order_relaxed);
+                continue;
+            }
+            wanted = part.TakeWanted();
+        }
+        AddWanted(wanted);
+    }
+    std::size_t budget = kSeedPageBudget;
+    const Status seeded = SeedWantedOids(catalog, store, now_ns, budget);
+    // A spent budget leaves oids for the next early step, not the next
+    // second; a full pool's refusal (budget left) waits for the 1 s step.
+    if (seeded.code() == StatusCode::kResourceExhausted && budget == 0) {
+        want_pending_.store(true, std::memory_order_relaxed);
+    }
+    if (dirty_) Publish(/*wait_for_install=*/false);
     if (!seeded.ok() && seeded.code() != StatusCode::kResourceExhausted) return seeded;
     return Status::OK();
 }

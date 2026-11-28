@@ -70,13 +70,14 @@ PostgreSQL's plan for the same shape is a hash join with the filtered
 
 ## 2. Items for the operator (ER-Q), CLA's proposals
 
-| item | question | proposal |
-|---|---|---|
-| ER-Q0 | Open after EP | **(a)** yes; it can run beside EQ |
-| ER-Q1 | The diagnosis | **(a)** `ANALYZE` of the statement on KDS at `eqbench`'s scale, with the arm, order, build and fold each relation took, and `ADVISE PLAN` beside it |
-| ER-Q2 | If H1 or H3 | **(a)** the grouped join takes the inner build on the filtered side (the build keyed by `cargos.id`, the heap walked once), reachable by a captured or administrator's plan; (b) the searched order under `planned` only |
-| ER-Q3 | If H2 | **(a)** the native compile admits a grouped inner equi-join whose grouping keys are one relation's columns, with the fold above the join; scope written at S0 |
-| ER-Q4 | If H4 alone | **(a)** recorded, no cut: EH's bytes fold over a join is a separate order |
+| item | question | proposal | mark |
+|---|---|---|---|
+| ER-Q0 | Open after EP | **(a)** yes; it can run beside EQ | **(a)**, adopted on the operator's standing go-ahead of 2026-11-28 (go-ahead-achieving-milestone) |
+| ER-Q1 | The diagnosis | **(a)** `ANALYZE` of the statement on KDS at `eqbench`'s scale, with the arm, order, build and fold each relation took, and `ADVISE PLAN` beside it | **(a)**, adopted on the same go-ahead |
+| ER-Q2 | If H1 or H3 | **(a)** the grouped join takes the inner build on the filtered side (the build keyed by `cargos.id`, the heap walked once), reachable by a captured or administrator's plan; (b) the searched order under `planned` only | **not reached**: S0 found the searched order already builds the heap with the filtered `cargos` outer once a prior prices it; ER-Q5 holds what S0 did find |
+| ER-Q3 | If H2 | **(a)** the native compile admits a grouped inner equi-join whose grouping keys are one relation's columns, with the fold above the join; scope written at S0 | **not reached**: H2 does not hold (`class=JoinSelect`, native) |
+| ER-Q4 | If H4 alone | **(a)** recorded, no cut: EH's bytes fold over a join is a separate order | **not reached**: H4 is not where the time is (S0) |
+| ER-Q5 | (written at S0) H1 holds as **a blind price**: the 830 µs order is the written one, chosen while no prior prices either relation, and a heap never has one | **(a)** a heap's prior is read from its Keystone index tree (one entry a row), and a planned run's wanted priors are seeded by an early steward step within about 10 ms instead of at the next 1 s step; (b) the heap prior alone (the cell stays blind up to a second); (c) recorded, no cut; (d) a blind cost model that prefers a filtered relation outer with no fact to rest on. **Reason for (a)**: both halves are statistics, no new arm or order (ER-R1, ER-R2: the searched order under `fixed` reaches the statement as before), and together they move the cell; (d) is a rewrite rule S0 has no evidence for (§4) | **(a)**, adopted on the same go-ahead |
 
 ## 3. Stages
 
@@ -102,3 +103,128 @@ PostgreSQL's plan for the same shape is a hash join with the filtered
 
 In the main checkout on `main` at `c43dbf46`, documents only. Not opened;
 no build, no run.
+
+### Opened 2026-11-28 on the standing go-ahead
+
+On worktree `er-grouped-join-over-a-walked-heap` from `96b22d48f`
+(`v3.5.1-90-g96b22d48f`), on the operator's standing go-ahead of
+2026-11-28 (go-ahead-achieving-milestone; `raft-marks-2026-11-28.md` §31).
+ER-Q0 (a) and ER-Q1 (a) adopted.
+
+### ER-S0 - the diagnosis
+
+`[measured]` On `er-grouped-join-over-a-walked-heap` at `96b22d48f`
+(`v3.5.1-90-g96b22d48f`), `build-release`, `cores = 1`, `group`, the
+server pinned to CPUs 0-7 and `eqbench` to 8-23, scenario 2 one booker at
+its defaults (300 organizations, 4,000 cargos, 3,000 freights after the
+booking phase). Every `ANALYZE` time below carries `ANALYZE`'s own per-row
+instrument.
+
+| run | `customer-statement` |
+|---|---|
+| fresh server, first run | mean 831.4 µs, p50 831.0 µs, p99 859.5 µs - EO's 826 µs reproduced |
+| the same server, second run (tables dropped and made again, new oids) | mean 314.6 µs, **p50 189.1 µs**, p99 859.5 µs - **bimodal within one phase** |
+
+What each order costs, `ANALYZE` on the loaded data:
+
+| order | steps | rows examined | pages | DB time |
+|---|---|---|---|---|
+| written: `s2_freights` walked, `s2_cargos` probed by key | `Scan` 3,000; `Probe` 3,000 opens, 6 matched | 6,000 | 3,029 | **0.98 ms** |
+| searched: `s2_cargos` filtered outer, `s2_freights` built | `FilterScan` 4,000, 9 matched; `Scan ... build on=col3`, `build_rows=3000 build_probes=8` | 7,006 | 75 | **0.21-0.27 ms** |
+
+`[measured]` `ADVISE PLAN` proposes `ORDER (s2_cargos, s2_freights)` with
+`in_force=uncaptured`; the searched `ANALYZE` prints `capture=deferred`,
+and `sys.statistics` holds a prior for `s2_cargos` (4,096, its band) and
+**none for `s2_freights`**.
+
+`[source-read]` Why the cell is bimodal: under `join_order = fixed` an
+uncaptured shape is searched at every compile (`parser-v2.md` I12), and a
+relation without a published prior is priced at `kAssumedRelationRows`,
+100,000 (`include/kds/exec/join_order.hpp:43`,
+`src/exec/step_compiler.cpp:3337`). Both relations at 100,000 price the
+written order cheapest; `s2_cargos` at its prior prices the build order
+cheapest. A prior is seeded only for a relation a searched block *wants*
+(`plan-stats.md` PS2), at the steward's next step, once a second
+(`src/server/expeditor.cpp:2390`, PS4): the booking phase's one-relation
+statements want nothing, so `s2_cargos`'s prior first arrives up to a second
+after the statement's first compile, and a 50-operation phase of 0.8 ms
+runs inside that second whole or in part. `s2_freights` is a heap, and
+`ReadRelationPrior` read its data chain's head as a btree root, failed the
+page type check and discarded the seed silently, every time
+(`src/stats/plan_stats.cpp`, `known-gaps.md` "A heap has no sampled
+planner prior"); so the block is never captured, and it is searched again
+at every compile.
+
+`[measured]` Which term scales, `--set cargos=`:
+
+| cargos | freights | cell mean | written `ANALYZE` | searched `ANALYZE` |
+|---|---|---|---|---|
+| 200 | 200 | 73.4 µs | 0.49 ms (200 probes) | the search keeps the written order (`est=0:181,1:1`) |
+| 4,000 | 3,000 | 831.4 µs | 0.98 ms | 0.21-0.27 ms |
+| 20,000 | 3,000 | 930.9 µs | 0.98 ms (3,000 probes) | 0.53 ms (`FilterScan` 20,000) |
+
+The written order scales with the heap's rows (one descent each, about
+330 ns); the searched one with the cargos walked.
+
+**Verdict.** H1 holds, as a blind price rather than a missing arm: the
+830 µs is the written order, run while no prior prices the block. H2 does
+not hold (`class=JoinSelect`, the native compile). H3 does not hold: the
+searched order takes the build. H4 is not where the time is: the fold reads
+6 rows. EO's 0.17x was measured inside the blind window; the searched
+order is 0.21-0.27 ms on `ANALYZE` against PostgreSQL's 136.7 µs, and that
+residue is the walk's per-row cost over 7,006 rows, which ER does not cut
+(§4). ER-Q2, Q3 and Q4 are not reached; ER-Q5 is written and adopted.
+
+### ER-S1 - the remedy (ER-Q5 (a))
+
+`[source-read]` What changed, on `er-grouped-join-over-a-walked-heap`
+over `96b22d48f`:
+
+- **A heap's prior** (`plan-stats.md` PS1): `stats::ReadRelationPrior`
+  samples a heap's Keystone index - the root its anchor's slot names, no
+  slot discarding the seed (BY-R10: a reclaimed tree), the index's pages
+  checked against the index's oid - by the clustered tree's own stratified
+  descent, a leaf's entries counted as its rows.
+- **The early step** (PS4a): `PlanStats::SeedWanted`, every 10 ms on core
+  0's `system` group (`src/server/expeditor.cpp`), a relaxed exchange and a
+  return unless `WantPriors` queued an oid; it takes the parts' wanted oids
+  alone (`Part::TakeWanted`, shared with `Merge`), seeds them within one
+  page budget and publishes on a change. It merges and folds no posterior.
+  A spent budget raises the word again; a full pool's refusal does not.
+  `StewardStep` raises it when it leaves wanted oids.
+- Tests: `PlanStatsTest.AHeapsPriorIsItsKeystoneIndexsEntries` (exact at
+  one leaf, within 1.5x at a grown root, published by the steward) and
+  `PlanStatsTest.TheEarlyStepSeedsWantedPriorsAndFoldsNoPosterior`.
+
+`[measured]` The s2 cell on the S1 tree before the review's changes, the
+S0 setup: `customer-statement` **mean 202.7 µs, p50 186.1 µs, p99 315.0 µs**
+against S0's 831.4 µs on the base; `ANALYZE` prints `order=captured` - the
+block now has every prior, so `fixed` captures the searched order
+`(s2_cargos, s2_freights)`. The close (S2) is the measurement of record.
+
+**What moves for other shapes.** A join block holding a heap is now
+captured under `join_order = fixed` once its priors are published, where it
+was searched at every compile: it keeps the order priced at its capture, as
+every btree block already did (`parser-v2.md` I12). No new arm or order is
+reachable (ER-R1, ER-R2). The cost moves onto no write (ER-R3): the early
+step runs on core 0 and reads at most 16 pages for a new shape's relations,
+once.
+
+**Review** (`critics-developer`, per step).
+- **Two bugs, fixed by the review in place.** (1) A heap whose anchor holds
+  no slot for its Keystone index fell back to the catalog's root, which a
+  reclaim may have freed and reused: the seed is now discarded. (2)
+  `StewardStep` could leave wanted oids without raising the early step's
+  word, so they waited a second.
+- **Applied.** A full pool's refusal no longer raises the 10 ms retry (risk
+  1). `ReadNode`'s `std::function` became a template helper
+  (`InternalFacts`). The wanted list's copy is one `Part::TakeWanted`. A
+  grown-root assertion was added to the heap test.
+- **Rejected.** One anchor-reading helper shared with `ClusteredRoot`:
+  that duplication predates ER, and the two callers charge the page budget
+  differently. A negative cache for a seed that is always discarded (risk
+  2): no such relation was found, and each retry stays inside one budget.
+  Raising the word on a failed publish (risk 3): it would rebuild a
+  snapshot every 10 ms while an installer holds the latch.
+
+Overhead not measured; measured at the milestone's close.

@@ -8,10 +8,12 @@
 #include <gtest/gtest.h>
 
 #include "kds/bootstrap/bootstrap.hpp"
+#include "kds/exec/index_maintain.hpp"
 #include "kds/parser/parser.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/stats/plan_stats.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
+#include "kds/storage/page_header.hpp"
 
 // The join planner's statistics (docs/spec/plan-stats.md, CC-S2): what a
 // planned run folds, what the steward seeds and publishes, and what it must
@@ -233,6 +235,79 @@ TEST_F(PlanStatsTest, ThePriorIsExactAtHeightOneAndCloseAtHeightTwo) {
             EXPECT_LT(prior.value(), rows * 1.5) << name;
         }
     }
+}
+
+// ER-S1: a heap's prior is its Keystone index's entries, one a row, read by
+// the same stratified descent - exact while the index is one leaf, close at
+// height 2 - where it used to read the data chain's head as a root and be
+// discarded, so no heap ever had one (`known-gaps.md`).
+TEST_F(PlanStatsTest, AHeapsPriorIsItsKeystoneIndexsEntries) {
+    Ok("CREATE TABLE hs (a int64, v int64) HEAP");
+    for (int i = 0; i < 7; ++i) Ok("INSERT INTO hs VALUES (" + std::to_string(i) + ", 1)");
+    Ok("CREATE TABLE hb (a int64, v int64) HEAP");
+    for (int i = 0; i < 3000; ++i) Ok("INSERT INTO hb VALUES (" + std::to_string(i) + ", 1)");
+    for (const auto& [name, rows] : {std::pair{"hs", 7.0}, std::pair{"hb", 3000.0}}) {
+        auto access = boot_->catalog.InitTableAccess(OidOf(name));
+        ASSERT_TRUE(access.ok());
+        ASSERT_TRUE(access.value()->heap());
+        std::size_t budget = stats::PlanStats::kSeedPageBudget;
+        std::optional<double> marked;
+        auto prior = stats::ReadRelationPrior(store_, *access.value(), budget, &marked);
+        ASSERT_TRUE(prior.ok()) << name << ": " << prior.status().message();
+        if (rows < 10) {
+            EXPECT_EQ(prior.value(), rows) << name;
+        } else {
+            EXPECT_GT(prior.value(), rows / 1.5) << name;
+            EXPECT_LT(prior.value(), rows * 1.5) << name;
+        }
+        EXPECT_FALSE(marked.has_value()) << "an index entry carries no delete mark";
+    }
+    // The 3,000-row heap's Keystone index has grown a level, so its prior
+    // above was the stratified descent's, through the root the anchor names.
+    {
+        auto access = boot_->catalog.InitTableAccess(OidOf("hb"));
+        ASSERT_TRUE(access.ok());
+        const catalog::TableAccess::IndexRef* keystone = nullptr;
+        for (const auto& ix : access.value()->indexes) {
+            if (ix.keystone) keystone = &ix;
+        }
+        ASSERT_NE(keystone, nullptr);
+        auto root = exec::SlotRoot(store_, access.value()->anchor_page_id, keystone->index_oid);
+        ASSERT_TRUE(root.ok());
+        auto page = store_.GetForRead(root.value());
+        ASSERT_TRUE(page.ok());
+        EXPECT_EQ(storage::ReadPageHeader(page.value().bytes()).page_type,
+                  static_cast<std::uint8_t>(PageType::kIndexInternal));
+    }
+    // And the steward publishes it for a heap a planned run wants.
+    Ok("SELECT hs.v FROM hs JOIN hb ON hs.a = hb.a WHERE hb.v = 1");
+    Steward(kSecond);
+    const auto snapshot = stats_.Current();
+    ASSERT_NE(snapshot, nullptr);
+    // Published as its half-octave band (PS5): 7 rows read as 8.
+    EXPECT_EQ(snapshot->RelationRows(OidOf("hs")), stats::BandCentre(stats::BandOf(7.0)));
+    EXPECT_TRUE(snapshot->RelationRows(OidOf("hb")).has_value());
+}
+
+// PS4a (ER-S1): the early step is a return while nothing is wanted; once a
+// planned run wants priors it seeds and publishes them, and merges no
+// posterior - the planned run's observation waits for `StewardStep`.
+TEST_F(PlanStatsTest, TheEarlyStepSeedsWantedPriorsAndFoldsNoPosterior) {
+    Fill();
+    ASSERT_TRUE(stats_.SeedWanted(boot_->catalog, store_, kSecond).ok());
+    EXPECT_EQ(stats_.generation(), 0u) << "nothing wanted: nothing published";
+    Ok("SELECT u.code FROM u JOIN l ON u.id = l.uid WHERE l.v = 31");
+    ASSERT_TRUE(stats_.SeedWanted(boot_->catalog, store_, kSecond).ok());
+    const auto seeded = stats_.Current();
+    ASSERT_NE(seeded, nullptr);
+    EXPECT_EQ(seeded->RelationRows(OidOf("u")), 4.0);
+    EXPECT_EQ(seeded->RelationRows(OidOf("l")), 8.0);
+    EXPECT_EQ(seeded->posteriors(), 0u) << "the early step folds nothing";
+    const std::uint64_t generation = stats_.generation();
+    ASSERT_TRUE(stats_.SeedWanted(boot_->catalog, store_, kSecond).ok());
+    EXPECT_EQ(stats_.generation(), generation) << "no new want: nothing published";
+    Steward(2 * kSecond);
+    EXPECT_GT(stats_.Current()->posteriors(), 0u) << "the steward's step folds it";
 }
 
 TEST_F(PlanStatsTest, ASpentBudgetKeepsWhatFinishedAndNeverPublishesAnUnsampledFill) {
