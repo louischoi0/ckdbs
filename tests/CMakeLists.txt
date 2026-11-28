@@ -50,6 +50,7 @@ add_executable(kds_tests
     txn_manager_test.cpp
     txn_session_test.cpp
     read_only_txn_test.cpp
+    no_write_commit_test.cpp
     heap_chain_test.cpp
     heap_hidden_key_test.cpp
     primary_key_test.cpp

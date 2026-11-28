@@ -1,0 +1,2 @@
+2026-11-28 13:09:04.149336593 -0500 /tmp/claude-1000/-home-ukjin-workspaces-ckdbs/1f8ec925-cd4d-412c-a03b-fcdb4d74986a/scratchpad/old/build/kds_server
+2026-11-28 13:09:04.937352855 -0500 /tmp/claude-1000/-home-ukjin-workspaces-ckdbs/1f8ec925-cd4d-412c-a03b-fcdb4d74986a/scratchpad/newbuild/kds_server

@@ -1070,6 +1070,22 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   (`instructions/v3.0.0/workorder-bk-keystone-48.md` §6, BK-S4) records how
   it was found.
 
+## Transactions
+
+- **An autocommit `SELECT` can answer a commit a crash would lose**
+  (`[quiet-wrong]` for a client that acts on it; read at `188bd9fbf`, on
+  `eq-commit-that-wrote-nothing`). A `group` or `relaxed` commit is
+  published at its append (`TransactionManager::FinishCommitBody`), before
+  its sync, and an autocommit read mints its view over the published
+  ceiling and waits for no sync, so its rows can include a commit the next
+  crash undoes. EQ closed this for an explicit transaction's `COMMIT` only
+  - a `READ WRITE` one that wrote nothing and a `READ ONLY` one both wait
+  for their views' `snapshot_lsn` to be durable (`txn.md` §1, EQ-R2) -
+  and EQ-R2 names those two alone, so the autocommit read is outside it.
+  Closing it would
+  hold an autocommit read's reply on the same wait, which an autocommit
+  read pays nowhere today.
+
 ## Locks
 
 - **A named key meeting another transaction's undecided insert past 2^16

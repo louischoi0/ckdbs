@@ -15641,9 +15641,13 @@ DispatchOutcome CommandDispatcher::HandleCommit(Session& session) {
     }
 
     // A `READ ONLY` transaction ends by dropping its lease (CS): nothing
-    // was written, so nothing is appended and nothing waited for.
+    // was written, so nothing is appended - but what it read is durable at
+    // the session's rung before the client hears `COMMIT` (EQ-R2), its
+    // view's ceiling taken before the lease goes.
     if (session.in_read_only_txn()) {
+        const wal::Lsn seen = session.read_only_txn()->view.snapshot_lsn;
         FinishExplicitTxn(session, /*read_only=*/true);
+        AwaitSeenDurable(seen);
         return {"COMMIT trx_id=none", false};
     }
     // The cross-owner commit fork retired (AT-S6); its history is at
@@ -15652,9 +15656,53 @@ DispatchOutcome CommandDispatcher::HandleCommit(Session& session) {
     return CommitLocal(session);
 }
 
+void CommandDispatcher::AwaitSeenDurable(wal::Lsn seen) {
+    // **A view can hold a commit that is not yet durable** (EQ §1): a
+    // `group` or `relaxed` commit is published at its append. A transaction
+    // that wrote nothing is answered `COMMIT` only once the log is durable
+    // up to the highest commit its views covered, at a rung that promises
+    // durability (EQ-Q2 (a)) - usually so already, and then there is no
+    // wait. The wait is a commit's own park (`pending_commit_lsn_`), and
+    // nothing is appended for it. **The sync is asked for here**: a
+    // `group` writer's would come at the next drain, but a `relaxed` one is
+    // owed none and an attached peer's drain asks for nothing, so without
+    // the ask the park would wait out core 0's loss window. Non-blocking
+    // where a writer runs; a failed ask has stopped the log, which ends the
+    // park with the refusal.
+    if (wal_ == nullptr || effective_durability_ == wal::DurabilityClass::kRelaxed) return;
+    if (seen == wal::kNoLsn || wal_->IsDurable(seen)) return;
+    (void)wal_->RequestSyncNow();
+    pending_commit_lsn_ = seen;
+}
+
 DispatchOutcome CommandDispatcher::CommitLocal(Session& session) {
     txn::Transaction* txn = session.transaction();
     const std::uint64_t id = txn->id();
+
+    // **A transaction that wrote nothing ends with no record and no sync of
+    // its own** (EQ-S1). Its begin record stands, so it ends as a rollback
+    // with nothing to undo - `TXN_ABORT`, never synced (EQ-Q1 (b), revised
+    // from (a)): what it read is made durable by `AwaitSeenDurable`, and
+    // the client is told `COMMIT`, which for a transaction that changed
+    // nothing is the same outcome. Under READ COMMITTED `view()` is the
+    // last statement's, the highest its views reached.
+    if (txn->wrote_nothing() && !enforcer_->HasPending(id)) {
+        const wal::Lsn seen = txn->view().snapshot_lsn;
+        const Status ended = txn_->Abort(*txn);
+        // A refused end is the client's `ERR`, counted as the failed
+        // writing commit's is (`RollbackLocal`'s `kAbort`).
+        stats::TxnStats::Count(core_id_,
+                               ended.ok() ? stats::TxnEnd::kCommit : stats::TxnEnd::kAbort);
+        // A DDL scope opened and nothing written - no path reaches it today -
+        // is closed as a rollback closes it, so no `ddl_txns_` entry outlives
+        // the transaction.
+        EndDdlScope(session);
+        FinishExplicitTxn(session, /*read_only=*/false);
+        txn_->Release(*txn);
+        if (!ended.ok()) return Refused(ended);
+        AwaitSeenDurable(seen);
+        return {"COMMIT trx_id=" + std::to_string(id), false};
+    }
 
     // The transaction's reservations are committed by dropping its pending
     // set (§6.2 step 4, CK-R2), **once the commit record is in the log**

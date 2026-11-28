@@ -161,6 +161,18 @@ public:
     // while the drop was open.
     void NoteWroteCatalog() noexcept { wrote_catalog_ = true; }
 
+    // **Nothing was written under this transaction** (EQ-R1): no trail
+    // entry - every row, catalog row, var-heap and index write leaves one
+    // (`txn.md` §3.6) - no undo record, no catalog write, and no unit held
+    // above `S`, which every write holds to the decide. The assertion
+    // reservations are the dispatcher's to ask (`AssertionEnforcer::
+    // HasPending`). Such a transaction has nothing to make durable and
+    // nothing for any reader to see, so its end needs no commit record.
+    bool wrote_nothing() const noexcept {
+        return trail_.empty() && last_undo_ptr_ == kNoUndoPtr && !wrote_catalog_ &&
+               borrows_.HoldsOnlyReadModes();
+    }
+
 private:
     friend class TransactionManager;
 

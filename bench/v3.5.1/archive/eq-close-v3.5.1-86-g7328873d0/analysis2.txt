@@ -1,0 +1,91 @@
+## ratios (median of round means)
+order-status mean us {'kds-old-group': 682.2, 'kds-new-group': 82.5, 'kds-old-strict': 432.6, 'kds-new-strict': 76.2, 'pg': 81.0}
+   rate NEW/OLD group 8.27x strict 5.67x | PG/KDS-rate(KDS rate / PG rate): old-g 0.12 new-g 0.98 old-s 0.19 new-s 1.06 | spread% {'kds-old-group': 42, 'kds-new-group': 18, 'kds-old-strict': 19, 'kds-new-strict': 14, 'pg': 10}
+stock-level mean us {'kds-old-group': 628.7, 'kds-new-group': 114.6, 'kds-old-strict': 477.1, 'kds-new-strict': 119.0, 'pg': 191.6}
+   rate NEW/OLD group 5.49x strict 4.01x | PG/KDS-rate(KDS rate / PG rate): old-g 0.30 new-g 1.67 old-s 0.40 new-s 1.61 | spread% {'kds-old-group': 134, 'kds-new-group': 5, 'kds-old-strict': 1, 'kds-new-strict': 7, 'pg': 4}
+payment mean us {'kds-old-group': 743.1, 'kds-new-group': 558.8, 'kds-old-strict': 564.2, 'kds-new-strict': 493.3, 'pg': 262.1}
+   rate NEW/OLD group 1.33x strict 1.14x | PG/KDS-rate(KDS rate / PG rate): old-g 0.35 new-g 0.47 old-s 0.46 new-s 0.53 | spread% {'kds-old-group': 25, 'kds-new-group': 22, 'kds-old-strict': 67, 'kds-new-strict': 56, 'pg': 81}
+new-order mean us {'kds-old-group': 1361.3, 'kds-new-group': 1131.5, 'kds-old-strict': 1057.4, 'kds-new-strict': 1367.5, 'pg': 840.7}
+   rate NEW/OLD group 1.20x strict 0.77x | PG/KDS-rate(KDS rate / PG rate): old-g 0.62 new-g 0.74 old-s 0.80 new-s 0.61 | spread% {'kds-old-group': 23, 'kds-new-group': 18, 'kds-old-strict': 8, 'kds-new-strict': 20, 'pg': 56}
+delivery mean us {'kds-old-group': 1584.6, 'kds-new-group': 1650.9, 'kds-old-strict': 1453.6, 'kds-new-strict': 1827.8, 'pg': 1547.7}
+   rate NEW/OLD group 0.96x strict 0.80x | PG/KDS-rate(KDS rate / PG rate): old-g 0.98 new-g 0.94 old-s 1.06 new-s 0.85 | spread% {'kds-old-group': 28, 'kds-new-group': 24, 'kds-old-strict': 1, 'kds-new-strict': 27, 'pg': 33}
+mix mean us {'kds-old-group': 789.1, 'kds-new-group': 754.0, 'kds-old-strict': 828.6, 'kds-new-strict': 747.1, 'pg': 660.8}
+   rate NEW/OLD group 1.05x strict 1.11x | PG/KDS-rate(KDS rate / PG rate): old-g 0.84 new-g 0.88 old-s 0.80 new-s 0.88 | spread% {'kds-old-group': 20, 'kds-new-group': 20, 'kds-old-strict': 7, 'kds-new-strict': 3, 'pg': 8}
+
+## mix per kind, median of rounds
+kds-old-group delivery 3060 1230.9 1385.4 1463.6 2069.0 12017.9 1805.4
+kds-old-group new-order 33840 511.0 761.7 941.7 1353.1 3630.4 1114.9
+kds-old-group new-order-rollback 357 349.7 487.9 656.3 982.6 1734.9 680.5
+kds-old-group order-status 3053 190.0 251.9 299.0 403.1 3167.1 410.2
+kds-old-group payment 32592 230.5 299.3 342.3 451.6 1773.5 447.4
+kds-old-group stock-level 3133 247.5 310.2 351.6 496.7 2346.9 549.6
+kds-new-group delivery 3234 1242.7 1412.0 1484.9 1916.0 11768.2 1734.3
+kds-new-group new-order 35422 513.5 765.6 942.3 1320.0 3232.7 1076.2
+kds-new-group new-order-rollback 376 344.5 483.5 637.5 963.3 1454.7 669.0
+kds-new-group order-status 3195 64.9 78.3 81.0 96.7 412.6 89.9
+kds-new-group payment 34069 231.6 298.7 342.3 476.0 1403.4 447.2
+kds-new-group stock-level 3273 108.1 132.1 137.2 234.5 395.8 149.2
+kds-old-strict delivery 2915 1243.6 1388.0 1454.7 2073.0 11911.2 1765.7
+kds-old-strict new-order 32223 512.7 752.8 930.0 1329.5 3491.5 1133.1
+kds-old-strict new-order-rollback 341 348.9 492.1 640.0 968.6 1461.7 674.2
+kds-old-strict order-status 2904 191.3 247.4 253.3 451.9 1438.3 396.2
+kds-old-strict payment 31042 231.2 291.6 301.8 493.1 1460.4 471.7
+kds-old-strict stock-level 2979 235.3 300.2 314.7 516.4 1195.7 580.5
+kds-new-strict delivery 3266 1233.1 1404.8 1464.4 1992.9 8911.8 1639.6
+kds-new-strict new-order 35731 537.3 758.2 931.8 1290.8 2939.7 1092.1
+kds-new-strict new-order-rollback 377 338.7 481.9 651.9 960.4 1109.5 659.8
+kds-new-strict order-status 3233 64.3 77.5 80.0 93.6 338.6 87.2
+kds-new-strict payment 34398 270.3 296.9 341.3 430.3 1356.6 427.0
+kds-new-strict stock-level 3295 107.7 129.4 134.4 218.3 388.4 145.9
+pg delivery 3658 1318.6 1517.2 1547.5 1904.1 3720.7 1788.0
+pg new-order 40416 490.4 667.3 832.7 1141.0 2864.5 944.8
+pg new-order-rollback 424 343.4 486.7 651.2 959.4 1356.2 676.2
+pg order-status 3655 78.3 97.0 101.6 119.0 369.8 109.7
+pg payment 38950 224.6 240.9 244.3 288.6 1885.6 343.7
+pg stock-level 3677 193.9 276.3 310.0 454.4 614.9 324.3
+
+## mix ops and new orders/min per round
+kds-old-group [(64052, 28412), (76423, 34014), (76035, 33834)]
+kds-new-group [(70092, 31204), (79569, 35422), (85509, 38111)]
+kds-old-strict [(72404, 32223), (77600, 34556), (72180, 32133)]
+kds-new-strict [(80300, 35730), (82019, 36526), (79237, 35271)]
+pg [(90033, 40104), (97988, 43604), (90780, 40416)]
+
+## checks, failed
+kds-old-group [(True, 0), (True, 0), (True, 0)]
+kds-new-group [(True, 0), (True, 0), (True, 0)]
+kds-old-strict [(True, 0), (True, 0), (True, 0)]
+kds-new-strict [(True, 0), (True, 0), (True, 0)]
+pg [(True, 0), (True, 0), (True, 0)]
+
+## breakdown commit us/op per kind (median) and execution
+kds-old-group order-status commit 556.6 exec 15.6 net 0
+kds-old-group stock-level commit 456.8 exec 68.9 net 0
+kds-old-group payment commit 560.5 exec 25.6 net 0
+kds-old-group new-order commit 609.8 exec 144.3 net 0
+kds-old-group delivery commit 504.1 exec 241.0 net 0
+kds-old-group mix commit 340.3 exec 96.9 net 0
+kds-new-group order-status commit 0 exec 10.7 net 0
+kds-new-group stock-level commit 0 exec 68.2 net 0
+kds-new-group payment commit 381.4 exec 23.4 net 0
+kds-new-group new-order commit 397.2 exec 139.5 net 0
+kds-new-group delivery commit 588.8 exec 236.2 net 0
+kds-new-group mix commit 310.0 exec 94.6 net 0
+kds-old-strict order-status commit 334.6 exec 13.3 net 0
+kds-old-strict stock-level commit 332.5 exec 68.6 net 0
+kds-old-strict payment commit 364.0 exec 25.5 net 0
+kds-old-strict new-order commit 342.0 exec 138.6 net 0
+kds-old-strict delivery commit 375.3 exec 240.5 net 0
+kds-old-strict mix commit 377.8 exec 96.2 net 0
+kds-new-strict order-status commit 0 exec 10.7 net 0
+kds-new-strict stock-level commit 0 exec 66.2 net 0
+kds-new-strict payment commit 358.5 exec 24.8 net 0
+kds-new-strict new-order commit 593.1 exec 145.4 net 0
+kds-new-strict delivery commit 728.7 exec 236.8 net 0
+kds-new-strict mix commit 306.3 exec 94.3 net 0
+pg order-status commit 0 exec 0 net 0
+pg stock-level commit 0 exec 0 net 0
+pg payment commit 0 exec 0 net 0
+pg new-order commit 0 exec 0 net 0
+pg delivery commit 0 exec 0 net 0
+pg mix commit 0 exec 0 net 0

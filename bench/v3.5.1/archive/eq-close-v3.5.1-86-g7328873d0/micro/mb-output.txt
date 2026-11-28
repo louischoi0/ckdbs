@@ -1,0 +1,15 @@
+taskset -c 0-7 python3 mb.py   (untraced; xfs under $HOME; 2000 iterations per row; two passes)
+pwrite 2.36KB + fdatasync tail only (1 file) p0 106.4 p50 111.6 p95 149.1 p99 287.8 mean 120.3
+pwrite 2.36KB + fdatasync 5 files (tail dirty, 4 clean) p0 314.1 p50 332.1 p95 446.4 p99 777.8 mean 358.6
+fdatasync of a clean file p0 47.4 p50 55.9 p95 59.9 mean 58.1
+pwrite 2.36KB + fdatasync tail only (1 file) p0 102.1 p50 112.9 p95 150.6 p99 273.3 mean 123.1
+pwrite 2.36KB + fdatasync 5 files (tail dirty, 4 clean) p0 308.9 p50 328.7 p95 436.3 p99 695.8 mean 348.4
+fdatasync of a clean file p0 45.6 p50 53.8 p95 56.3 mean 54.8
+
+taskset -c 0-7 strace -f --seccomp-bpf -T -e trace=fdatasync,fsync,pwrite64 -o /dev/null python3 mb.py   (same, traced)
+pwrite 2.36KB + fdatasync tail only (1 file) p0 124.4 p50 129.5 p95 153.8 p99 249.7 mean 135.1
+pwrite 2.36KB + fdatasync 5 files (tail dirty, 4 clean) p0 362.6 p50 411.0 p95 463.8 p99 686.5 mean 417.8
+fdatasync of a clean file p0 58.0 p50 70.1 p95 80.2 mean 73.6
+pwrite 2.36KB + fdatasync tail only (1 file) p0 117.8 p50 129.8 p95 156.1 p99 280.0 mean 138.6
+pwrite 2.36KB + fdatasync 5 files (tail dirty, 4 clean) p0 363.5 p50 429.3 p95 574.4 p99 4085.0 mean 547.2
+fdatasync of a clean file p0 58.2 p50 69.9 p95 93.7 mean 75.1
