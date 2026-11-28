@@ -4071,10 +4071,20 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   order. A window bounded at both ends, strict or inclusive, is the index's
   range, and `ORDER BY keyidentity [DESC] LIMIT n` walks the index from the
   bound (`index.md` IX9).
-- **A heap has no sampled planner prior.** `plan_stats`' descent-sampled
-  prior reads no data page, so a heap is priced at constant fill and a join
-  block holding one is not captured under `join_order = fixed`; `GATHER
-  STATISTICS` counts a heap exactly and its published object is used.
+- **A heap's planner prior counts its deleted rows until they are
+  released** (ER-S1, verified on `er-grouped-join-over-a-walked-heap` over
+  `96b22d48f`): the prior is its Keystone index's entries
+  (`plan-stats.md` PS1), and a deleted row keeps its entry until its slot
+  is released - or, on a declared primary key, until `PURGE`. A heap that
+  deletes most of what it inserts is priced high until the release catches
+  up; `GATHER STATISTICS` counts a heap exactly and its published object is
+  used.
+- **A new join shape is priced blind for about 10 ms** (ER-S1, the same
+  tree): until the early steward step (PS4a) seeds its relations' priors,
+  each is priced at `kAssumedRelationRows`, and a compile in that window
+  may run the written order; under `join_order = fixed` the shape is not
+  captured until every prior is published, so the blind order is never
+  kept.
 - **The query layer refuses `keyidentity`.** A statement the native path
   declines (a set operation, a derived table, an outer join) answers
   `unknown column 'keyidentity'`: the layer's walk emits no hidden column.

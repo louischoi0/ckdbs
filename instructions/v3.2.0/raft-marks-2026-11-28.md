@@ -302,3 +302,23 @@ landed (§16):
 | **Skipped, on the word** | the pre-push hook. The full suite ran green at `7328873d0`, the last commit with a build input: 5,451 of 5,451 (`ctest -LE bs-nightly`). The commits after it touch `bench/`, `instructions/`, `docs/` and `CLAUDE.md` only, and the merge of `origin/main` brought nothing |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EQ's landed column in `instructions/milestones.md` |
+
+## 31. ER opened and closed on the standing go-ahead; ER-Q0, Q1 and Q5 adopted
+
+| | |
+|---|---|
+| **Word** | *"in five hours, /go-ahead-achieving-milestone ER and commit push noverify after milestone closed"*, given 2026-11-28 09:43 EST and run at 14:43 EST by a scheduled job of the session |
+| **Mark** | **ER is opened** on worktree `er-grouped-join-over-a-walked-heap` from `96b22d48f` (`v3.5.1-90-g96b22d48f`) **and closed on the work branch**: S0 and S1 at `d9d7e6cf6`, S2's results `bench/v3.5.1/results-er-close-v3.5.1-91-gd9d7e6cf6.md`. **ER-Q0 (a), ER-Q1 (a) and ER-Q5 (a) are adopted as CLA proposed, on the operator's standing go-ahead of 2026-11-28 (go-ahead-achieving-milestone)**; these are CLA's proposals, not per-item marks by the operator. ER-Q2, Q3 and Q4 were not reached |
+| **CLA's, not the operator's** | ER-Q5 was written by CLA at S0, from what S0 found: the cell's 830 µs was the written order run while no prior priced the block. Its (a) - a heap's prior from its Keystone index, and wanted priors seeded by a 10 ms early steward step - makes a heap's join block captured under `join_order = fixed`, which it never was before; no `[quiet-wrong]` item was adopted |
+| **Does not settle** | a tag or a version; the walk's per-row cost behind PostgreSQL's 166 µs |
+| **Recorded at** | this file; ER's order (header, §2, §5); ER's rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `CLAUDE.md`'s query language row; `plan-stats.md` PS1, PS4a; `known-gaps.md` (planner) |
+
+## 32. ER to be pushed to `main` with the hook skipped
+
+| | |
+|---|---|
+| **Word** | the same as §31: *"commit push noverify after milestone closed"* |
+| **Mark** | **ER lands on `main`** in one `--no-ff` merge of `worktree-er-grouped-join-over-a-walked-heap` over `origin/main` at `96b22d48f`, pushed with `--no-verify` |
+| **Skipped, on the word** | the pre-push hook. The full suite ran at `d9d7e6cf6`, the last commit with a build input: 5,452 of 5,453 (`ctest -LE bs-nightly`), the one failure `DurableKickRigTest.APeersGroupCommitIsKickedByTheWriter`, the known flake (7 of 20 alone; its rig runs no `Expeditor` tick). The commit after it touches `bench/`, `instructions/`, `docs/` and `CLAUDE.md` only, and the merge of `origin/main` brought nothing |
+| **Does not settle** | a tag or a version |
+| **Recorded at** | this file; ER's landed column in `instructions/milestones.md` |

@@ -1,0 +1,4 @@
+1795897004 WARN [query] "DROP TABLE s3_loans" -> ERR no relation named 's3_loans' (byte 11) in 40us
+1795897004 WARN [query] "DROP TABLE s3_reservations" -> ERR no relation named 's3_reservations' (byte 11) in 11us
+1795897004 WARN [query] "DROP TABLE s3_books" -> ERR no relation named 's3_books' (byte 11) in 5us
+1795897004 WARN [query] "DROP TABLE s3_users" -> ERR no relation named 's3_users' (byte 11) in 4us

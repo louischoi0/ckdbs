@@ -1,0 +1,9 @@
+phase open: 240 ops, mean 135.9 us, p50 128.4 us, p99 255.6 us, 7317 ops/s, errors {}
+phase board: 2400 ops, mean 124.6 us, p50 122.5 us, p99 150.7 us, 7951 ops/s, errors {}
+phase tape200: 396 ops, mean 21.9 us, p50 20.8 us, p99 35.9 us, 42892 ops/s, errors {}
+phase tape1k: 396 ops, mean 25.7 us, p50 24.1 us, p99 44.6 us, 37612 ops/s, errors {}
+phase tape10k: 396 ops, mean 123.7 us, p50 119.9 us, p99 238.9 us, 8001 ops/s, errors {}
+phase pk: 240 ops, mean 25.2 us, p50 18.7 us, p99 51.5 us, 37783 ops/s, errors {}
+phase close: 12 ops, mean 318.0 us, p50 202.7 us, p99 799.0 us, 2940 ops/s, errors {}
+check counts[off]: ok board_a 10240 (expect 10240), board_b 10000 (expect 10000), tape_10k 10000, zero-row probe 0 rows, pk 240 rows of 240
+check no-refusals: ok 0 statements refused over every group and arm

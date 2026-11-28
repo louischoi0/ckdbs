@@ -69,7 +69,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
 | ES | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | four or more clients: the equal-client scenarios at cores = 8, and what serialises KDS when it has the cores | v3.2.0/workorder-es-many-clients-at-eight-cores.md |
-| ER | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | scenario 2's customer statement: a grouped join over a walked heap at six times PostgreSQL's server CPU | v3.2.0/workorder-er-grouped-join-over-a-walked-heap.md |
+| ER | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | (merge) | - | scenario 2's customer statement: a grouped join over a walked heap at six times PostgreSQL's server CPU | v3.2.0/workorder-er-grouped-join-over-a-walked-heap.md |
 | EQ | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | d89624f2 | - | the commit of a transaction that wrote nothing: no record and no sync of its own, and a writing commit's flush attributed | v3.2.0/workorder-eq-commit-that-wrote-nothing.md |
 | EP | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | d0acb68c | - | a read refused "undo chain revisits the record": whether an undo record is recycled while a reader can still reach it | v3.2.0/workorder-ep-undo-chain-revisit.md |
 | EO | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | e29110c1 | - | three engines on one client: KDS, PostgreSQL and Oracle through one Rust harness, every scenario's relations their own kind, and a commercial OLTP scenario | v3.2.0/workorder-eo-three-engine-equal-client.md |

@@ -1,0 +1,21 @@
+phase ddl: 4 ops, mean 290.6 us, p50 301.2 us, p99 414.9 us, 2503 ops/s, errors {}
+phase load: 19000 ops, mean 156.4 us, p50 140.0 us, p99 363.9 us, 6387 ops/s, errors {}
+phase pk-user: 200 ops, mean 26.6 us, p50 25.6 us, p99 68.5 us, 35629 ops/s, errors {}
+phase loans-by-user: 200 ops, mean 136.6 us, p50 134.1 us, p99 239.7 us, 7228 ops/s, errors {}
+phase loans-by-book: 200 ops, mean 131.9 us, p50 131.2 us, p99 143.0 us, 7510 ops/s, errors {}
+phase resv-by-user: 200 ops, mean 82.8 us, p50 78.8 us, p99 221.7 us, 11792 ops/s, errors {}
+phase books-by-author: 200 ops, mean 53.4 us, p50 46.1 us, p99 214.8 us, 18024 ops/s, errors {}
+phase books-by-genre: 200 ops, mean 75.8 us, p50 67.8 us, p99 238.9 us, 12942 ops/s, errors {}
+phase loans-by-daterange: 200 ops, mean 222.4 us, p50 223.2 us, p99 312.5 us, 4482 ops/s, errors {}
+phase overdue: 200 ops, mean 224.7 us, p50 219.6 us, p99 334.4 us, 4430 ops/s, errors {}
+phase join-loan-user: 200 ops, mean 135.2 us, p50 132.4 us, p99 237.7 us, 7337 ops/s, errors {}
+phase join-no-literal: 200 ops, mean 197.6 us, p50 194.3 us, p99 221.2 us, 5042 ops/s, errors {}
+phase exists-correlated: 200 ops, mean 269.2 us, p50 253.4 us, p99 429.1 us, 3696 ops/s, errors {}
+phase count-by-user: 200 ops, mean 130.8 us, p50 126.8 us, p99 244.8 us, 7571 ops/s, errors {}
+check row-counts: ok 
+check loans-scan-equals-load: ok 10000 rows scanned, 10000 loaded
+check loans-by-user-vs-scan: ok 25 users sampled; 
+check loan-user-exists: ok 0 user_ids name no user: []
+check join-no-literal: ok 82 rows, expectation 82
+check exists-correlated: ok 20 ids, expectation 20
+check no-refusals: ok 

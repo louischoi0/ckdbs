@@ -2395,6 +2395,17 @@ Status Expeditor::Start() {
             logger_->Warn("plan_stats", "steward step failed: " + s.message());
         }
     });
+    // **Its early step for wanted priors** (PS4a, ER-S1): one relaxed
+    // exchange a tick unless a planned run met a relation with no prior, so a
+    // new shape is priced blind for about this long, not up to a second.
+    constexpr sched::MonoTimeNs kPlanStatsWantTickNs = 10'000'000;  // 10 ms
+    scheduler.SubmitEvery(kPlanStatsWantTickNs, [this] {
+        if (Status s = plan_stats_->SeedWanted(database_->catalog, *store_,
+                                               static_cast<std::uint64_t>(clock_.Now()));
+            !s.ok() && logger_->enabled(LogLevel::kWarn)) {
+            logger_->Warn("plan_stats", "wanted prior seed failed: " + s.message());
+        }
+    });
 
     // **The captured plans' persisting step** (CX-R8, `exec/plan_catalog.hpp`):
     // once a second on core 0's `system` group, a latch and a return when

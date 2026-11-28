@@ -1,0 +1,10 @@
+phase booking: 3182 ops, mean 901.0 us, p50 904.1 us, p99 1545.9 us, 4433 ops/s, errors {}
+bookings: committed 3000, rejected-capacity 119, rejected-credit 63, conflicted 0 (0 retries, 0 abandoned), failed 0, axes {"commit": 0, "operations": 0, "organizations": 0, "read": 0}
+check bookings-without-failure: ok 0 failed booking(s), first: None
+phase manifest-scan: 2000 ops, mean 18.3 us, p50 17.2 us, p99 24.7 us, 54397 ops/s, errors {}
+phase voyage-rollup: 2000 ops, mean 16.1 us, p50 15.3 us, p99 23.4 us, 61705 ops/s, errors {}
+phase customer-statement: 1000 ops, mean 866.7 us, p50 851.0 us, p99 1150.1 us, 1153 ops/s, errors {}
+check I1: ok 100 checks, 0 failure(s), 0 unanswered
+check I2: ok 100 checks, 0 failure(s), 0 unanswered
+check I3: ok 100 checks, 0 failure(s), 0 unanswered
+check I4: ok 100 checks, 0 failure(s), 0 unanswered
