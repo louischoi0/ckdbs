@@ -1,0 +1,19 @@
+t+ 0s batches  2506 segs/batch mean 2.99 min 2 max 3
+t+ 2s batches  2224 segs/batch mean 2.85 min 1 max 3
+t+ 4s batches  2537 segs/batch mean 2.46 min 2 max 3
+t+ 6s batches  2324 segs/batch mean 3.00 min 1 max 3
+t+ 8s batches  2540 segs/batch mean 2.43 min 1 max 3
+t+10s batches  2503 segs/batch mean 3.00 min 3 max 3
+t+12s batches  2408 segs/batch mean 2.84 min 1 max 3
+t+14s batches  2514 segs/batch mean 2.69 min 2 max 3
+t+16s batches  2049 segs/batch mean 3.00 min 2 max 3
+t+18s batches  2360 segs/batch mean 2.53 min 1 max 3
+t+20s batches     2 segs/batch mean 3.00 min 3 max 3
+mix window length s 20.0613112449646
+fsync (segment creation) calls in mix 16 durations us [142, 161, 230] ... [416, 714, 2339]
+new-order fsync calls 0 .tmp pwrites 37
+payment fsync calls 0 .tmp pwrites 0
+order-status fsync calls 0 .tmp pwrites 0
+delivery fsync calls 3 .tmp pwrites 0
+stock-level fsync calls 0 .tmp pwrites 0
+fdatasync by tid {118926: 66431, 118935: 43}
