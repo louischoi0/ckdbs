@@ -1,0 +1,12 @@
+phase load-users: 10000 ops, mean 159.6 us, p50 139.1 us, p99 387.2 us, 6261 ops/s, errors {}
+phase load-assets: 10000 ops, mean 153.7 us, p50 138.1 us, p99 357.0 us, 6502 ops/s, errors {}
+phase load-accounts: 20041 ops, mean 150.1 us, p50 136.6 us, p99 346.0 us, 6660 ops/s, errors {}
+phase txn: 75468 ops, mean 793.9 us, p50 583.7 us, p99 4145.5 us, 1258 ops/s, errors {}
+phase trade-insert (of txn): 150936 execs, mean 201.6 us, p50 145.2 us, p99 459.3 us, errors {}
+phase account-update (of txn): 150936 execs, mean 194.9 us, p50 143.2 us, p99 466.9 us, errors {}
+phase profit-scan (of txn): 1000 execs, mean 610.2 us, p50 482.4 us, p99 3699.3 us, errors {}
+phase profit-insert (of txn): 1000 execs, mean 326.4 us, p50 210.4 us, p99 2292.2 us, errors {}
+check balance-verify: ok 200 accounts read back, 0 mismatched
+check balance-conserved: ok count/sum(balance)/sum(qty)/sum(trades): stored [20041, 2004100000000, 0, 150936], client [20041, 2004100000000, 0, 150936], conserved [20041, 2004100000000, 0, 150936], torn 0
+check trades-rows: ok 150936 rows, 150936 legs inserted
+check profit-rows: ok 1000 rows, 1000 inserted

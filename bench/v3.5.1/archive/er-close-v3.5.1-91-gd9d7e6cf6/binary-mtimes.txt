@@ -1,0 +1,3 @@
+bin/kds_old 2026-11-28 15:06:31.894540451 -0500
+bin/kds_new 2026-11-28 15:06:31.896540492 -0500
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/er-grouped-join-over-a-walked-heap/build-release/kds_server 2026-11-28 15:02:32.183581097 -0500

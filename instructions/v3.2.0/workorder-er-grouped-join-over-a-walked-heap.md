@@ -1,7 +1,6 @@
 # Work order ER - scenario 2's customer statement: a grouped join over a walked heap at six times PostgreSQL's server CPU, explained before it is cut
 
-Status: **WRITTEN 2026-11-28, not opened** (`raft-marks-2026-11-28.md`
-§25), on the operator's word *"write work milestones for the three causes
+Status: **CLOSED 2026-11-28 on the operator's standing go-ahead** (`raft-marks-2026-11-28.md` §31), on worktree `er-grouped-join-over-a-walked-heap` from `96b22d48f`: S0 and S1 at `d9d7e6cf6`, S2's results `bench/v3.5.1/results-er-close-v3.5.1-91-gd9d7e6cf6.md` (customer-statement 846.1 µs to 209.3 µs; PostgreSQL 166.3 µs). ER-Q0, Q1 and Q5 (a) adopted on the go-ahead; Q2, Q3, Q4 not reached. **WRITTEN 2026-11-28** (§25), on the operator's word *"write work milestones for the three causes
 behind the current performance gap, and push"*; the second of the three EO
 names. Written by CLA in a claude.ai session in the main checkout on
 `main` at `c43dbf46` (`v3.4.17-332-gc43dbf46`), documents only, no
@@ -228,3 +227,36 @@ once.
   snapshot every 10 ms while an installer holds the latch.
 
 Overhead not measured; measured at the milestone's close.
+
+### ER-S2 - the close
+
+`[measured]` `bench/v3.5.1/results-er-close-v3.5.1-91-gd9d7e6cf6.md`
+(`ck-tester`, 2026-11-28 20:06-20:56 UTC, about 50 minutes, no gate
+hold): NEW `d9d7e6cf6` against OLD `96b22d48f`, interleaved, a fresh
+server a cell, `cores = 1`, `group`, PostgreSQL 18.7 fresh a cell for
+scenario 2; 212 runs, every check passed.
+
+| `customer-statement` | OLD mean | NEW mean | PostgreSQL mean | NEW/OLD | NEW/PostgreSQL |
+|---|---|---|---|---|---|
+| one booker, 4,000 cargos, 5 rounds | 846.1 µs | **209.3 µs** (p50 187.7) | 166.3 µs | 0.25 | 1.26 |
+| four bookers | 851.2 µs | 221.6 µs | 155.8 µs | 0.26 | 1.42 |
+| one booker, 1,000 operations | 695.6 µs | 201.1 µs | 159.4 µs | 0.29 | 1.26 |
+| 200 cargos | 65.0 µs | 23.9 µs | 23.3 µs | 0.37 | 1.03 |
+| 20,000 cargos | 643.8 µs | 402.2 µs | 484.3 µs | 0.62 | **0.83** |
+
+Server CPU an operation 814 µs to 180 µs (PostgreSQL 138 µs); the saving
+is execution alone. Scenario 2's controls (booking, `manifest-scan`,
+`voyage-rollup`) are inside their floors, server CPU ratios 0.99-1.03.
+Across 13 other cells (scenarios 0, 1, 3, 4 and 5) no phase is resolvably
+slower, the median server CPU ratio 0.96-1.02 a cell; scenario 1's joins
+over its heap `s1_daily_stats` are resolvably faster (0.57-0.93x), as a
+captured heap block would make them, which the close did not verify by
+`ANALYZE`. Scenario 5's write means read +12 % to +22 % inside floors of
+36-98 %, the tail of log flush stalls both arms meet; p50 within 1.3 %.
+
+**Verdict.** ER closes: the 0.17x EO measured was the blind window, and the
+statement runs at 1.26x PostgreSQL's mean at EO's scale and ahead of it at
+20,000 cargos. The residue - the walk's per-row cost over 7,006 rows - is
+outside this order (§4).
+
+Status: **CLOSED 2026-11-28** on the operator's standing go-ahead.
