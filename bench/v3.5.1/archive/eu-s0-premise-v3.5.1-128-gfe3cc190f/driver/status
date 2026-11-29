@@ -1,0 +1,32 @@
+s0_c1 start 08:59:36
+s0_c1 end rc=0 09:00:43
+s1_c1 start 09:00:43
+s1_c1 end rc=0 09:00:45
+s2_c1 start 09:00:45
+s2_c1 end rc=0 09:00:47
+s3_c1 start 09:00:47
+s3_c1 end rc=0 09:00:50
+s4_c1 start 09:00:50
+s4_c1 end rc=0 09:00:52
+s5_c1 start 09:00:52
+s5_c1 end rc=0 09:01:29
+s5_c4 start 09:01:30
+s5_c4 end rc=0 09:02:05
+s3_c4 start 09:02:06
+s3_c4 end rc=0 09:02:14
+s2_c4 start 09:02:14
+s2_c4 end rc=0 09:02:17
+s1_c4 start 09:02:17
+s1_c4 end rc=0 09:02:19
+s4_c4 start 09:02:19
+s4_c4 end rc=0 09:02:21
+s0_c4 start 09:02:21
+s0_c4 end rc=0 09:03:35
+ov_P1 start 09:03:36
+ov_P1 end rc=0 09:04:14
+ov_S1 start 09:04:14
+ov_S1 end rc=0 09:04:52
+ov_P2 start 09:04:53
+ov_P2 end rc=0 09:05:31
+ov_S2 start 09:05:32
+ov_S2 end rc=0 09:06:09
