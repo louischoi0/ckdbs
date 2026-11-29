@@ -134,7 +134,7 @@ A sketch for DY-S0 to prove or refute, not a design to build from:
 | DY-Q3 | The zero prewrite's stall | (a) measured in DY-S0 and left as DG left it unless the latch's release removes it; (b) reopened | (a) |
 | DY-Q4 | `relaxed` | (a) the bar is read at `relaxed`, `group` and `strict`; (b) at `group` and `strict` only, `relaxed` being a rung a financial system does not run | (a) |
 | DY-Q5 | An off-switch | (a) none: one roll path; (b) a boot key for one release | (a) |
-| DY-Q6 | **What a process kill loses at `relaxed`** (added by DY-S0, §7 P3), `[quiet-wrong]`: under §7's P0 a record flushed into a segment not yet named is discarded by the mount after a kill, where today the mount keeps every flushed record. A `relaxed` commit acknowledged in that span - until the first sync after the switch returns, 0.7 s at the median under a bulk writer - is lost; no `group` or `strict` commit is | (a) accepted and stated: `wal.md` §1's `relaxed` row says its window, after a roll, is the sync's and not the flush interval's, at a kill as at a power cut. (b) not accepted: DY is not built. (c) the mount adopts a temporary segment that stands behind a durably sealed tail and removes one that stands behind an unsealed tail, which amends DY-R4 and is a `[quiet-wrong]` proof of its own (a stale temporary file's records must never be read as the stream) | (a): `relaxed` is the rung for reconstructible data, its window at a power cut is already the sync's length (the measurement), and (c) reopens the open, which DY-R4 exists to leave alone. **Not adopted: no stage that would build it has started, and it changes what a rung means, against §6** |
+| DY-Q6 | **What a process kill loses at `relaxed`** (added by DY-S0, §7 P3), `[quiet-wrong]`: under §7's P0 a record flushed into a segment not yet named is discarded by the mount after a kill, where today the mount keeps every flushed record. A `relaxed` commit acknowledged in that span - until the first sync after the switch returns, 0.7 s at the median under a bulk writer - is lost; no `group` or `strict` commit is | (a) accepted and stated: `wal.md` §1's `relaxed` row says its window, after a roll, is the sync's and not the flush interval's, at a kill as at a power cut. (b) not accepted: DY is not built. (c) the mount adopts a temporary segment that stands behind a durably sealed tail and removes one that stands behind an unsealed tail, which amends DY-R4 and is a `[quiet-wrong]` proof of its own (a stale temporary file's records must never be read as the stream) | (a): `relaxed` is the rung for reconstructible data, its window at a power cut is already the sync's length (the measurement), and (c) reopens the open, which DY-R4 exists to leave alone. **Not adopted: it changes what a rung means, against §6; the operator marked (b) ("Marks")** |
 | DY-Q7 | **How many segments may wait for a name** (added by DY-S0, §7 "The measurement"): at `relaxed` under a bulk writer the syncs took a median 0.69 s and a p90 of 1.95 s against a segment filled every 1.03 s, with the appenders stalled by the holds DY removes | (a) a bound of two unnamed segments; a roll that would make a third is today's latched roll, so the log's distance from its durable point is bounded and the hold returns as the backpressure. (b) no bound | (a). With (b) nothing bounds the temporary files or the span DY-Q6 loses. **Its price is DY-R6's**: every roll that meets the bound holds the latch as today, and the measurement does not show how many would. Not adopted |
 
 ### Marks
@@ -642,10 +642,11 @@ The stall is unchanged and unowned again: `known-gaps.md`, "WAL", the
 segment roll's entry. A later order that takes it up starts from DY-Q6:
 either the operator accepts the `relaxed` window at a kill, or the open
 is amended under DY-Q6 (c)'s own proof. **The proof is of the tree at
-`630ecc359`**: P0.4 and lemma B rest on every sync covering the live run,
-which ET has since narrowed to the segments written since their last sync
-(`a351dfa2c`, `workorder-et-sync-only-what-was-written.md`), so such an
-order re-proves B against ET's sync before it reuses §7.
+`630ecc359`**: P0.4 and lemmas B to D rest on every sync covering the
+live run (P5 names B and D; C's rename follows the copy's `fdatasync` of
+every descriptor), which ET has since narrowed to the segments written
+since their last sync (`a351dfa2c`, `workorder-et-sync-only-what-was-written.md`),
+so such an order re-proves B to D against ET's sync before it reuses §7.
 
 No measurement at the close and no suite run: nothing in a build input
 changed in DY.

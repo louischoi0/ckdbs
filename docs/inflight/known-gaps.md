@@ -545,7 +545,7 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   `group` (numbers in `wal.md` §6 step 5). BQ closed with the latch kept
   (BQ-Q6 (a)); the open leads are H4 option 3 (no zero prewrite, tail
   unchanged) and rung 4, H6 - releasing the latch for the roll's I/O,
-  `[quiet-wrong]` and unlicensed without the operator's word
+  `[quiet-wrong]`, licensed since DY-Q0 (a) (below) and not built
   (`instructions/v3.0.0/workorder-bq-wal-segment-roll.md` §7). The
   re-dirtied-page recLSN fix that kept the log from recycling is at
   `0e88060a`, not re-measured. Re-verified at `7dd9b789` by reading.
@@ -567,8 +567,7 @@ A bug entry `d83bd502` closed unreproduced is cited here as
     its samples of 10 ms or more at `group` (76 % at `strict`) are due
     inside that `fsync`.
   - Without the fill, the commit's median rises 76-94 % instead.
-  - DG was closed on 2026-11-21, abandoned with nothing built, and no order
-    owns the stall. The body stays reserved, zero-filled and synced ahead. Owner:
+  - DG was closed on 2026-11-21, abandoned with nothing built. The body stays reserved, zero-filled and synced ahead. Owner:
     `docs/spec/wal.md` §6.
 
   **Re-measured by DY-S0** on worktree `dy-segment-roll-off-the-latch` at
@@ -590,7 +589,7 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   one way round it, a mount that adopts a temporary segment (DY-Q6 (c)),
   amends the open and was not taken. No order owns the stall. DY's proof was
   read against the whole-run sync ET has since narrowed (`a351dfa2c`), so
-  a later order re-proves lemma B against ET's per-segment sync first.
+  a later order re-proves lemmas B to D against ET's per-segment sync first.
 
 ## Multi-core state
 
