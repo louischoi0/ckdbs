@@ -1,7 +1,9 @@
 # Work order EL - a retry that cannot run twice: CN-5's token proved first as a row the client writes, and the engine told the truth where it does not know an outcome
 
-Status: **OPENED 2026-11-29 on the operator's standing go-ahead
-(go-ahead-achieving-milestone), named with EI** (`raft-marks-2026-11-29.md`
+Status: **CLOSED 2026-11-29 on the work branch, every stage that can run
+landed (EL-S0, EL-S1 at `4a7a25c20`; EL-S3 the close), EL-S2 not opened**;
+landing on `main` waits for the operator's word. Opened 2026-11-29 on the
+operator's standing go-ahead (go-ahead-achieving-milestone), named with EI (`raft-marks-2026-11-29.md`
 §11), on worktree `el-commit-outcome-and-at-most-once` from `41da315bf`
 (`v3.5.1-147-g41da315bf`). Every EL-Q item is CLA's proposal adopted on
 that go-ahead, none the operator's own mark; EL-Q1 was revised against the
@@ -386,3 +388,29 @@ change to other milestones' cells, not EL's; and answering a written
 Waystone opt-in's refused durability with the device's error, as its
 sibling refusal does - its record was appended and its survival is unknown,
 which is what `UNKNOWN_OUTCOME` says.
+
+### EL-S3 (2026-11-29): the close
+
+On `el-commit-outcome-and-at-most-once` at `4a7a25c20`, documents only
+after it. E4 is `client-manual.md` §3, its tests EL-S0's cells; the
+manual's drop paragraph is corrected against `protocol.md` §10; CN-5's
+header says what EL took and left; `known-gaps.md` carries the refusal off
+a non-durable commit (E2, the operator's). **EL-S2 does not open**: E3's
+condition (EL-Q2 (a)) is unmet and E2 is built by no stage until the
+operator marks it (EL-Q7 (a)).
+
+**The suite**: 5498/5498 at `4a7a25c20`'s build inputs
+(`ctest -j4 -LE bs-nightly`).
+
+**The close measurement** (`bench/v3.5.1/results-el-close-v3.5.1-148-g4a7a25c20.md`,
+`ck-tester`, build-release, `41da315bf` against `4a7a25c20`, one client,
+`cores = 1`, `group`, 6 interleaved rounds, 120 runs): **no cell's A to B
+delta exceeds its run-to-run spread** - point `SELECT` server CPU 2.62 to
+2.72 us in both arms (-2.1 % to +0.2 % on spreads of 3.2 % to 6.3 %), the
+writes 2.8 to 4.4 us (-2.9 % to +3.5 % on 3.3 % to 11.8 %), their client
+p50 about 137 us of which about 83 % is the group-commit wait. The
+comparison uses the undisturbed runs (p99 < 300 us), a post-hoc subset:
+36 of 84 write runs, both arms alike, carried multi-ms stalls whose cause
+is not isolated, and three cells had fewer than three undisturbed runs a
+side (`INSERT` at 200 and 1K rows, `UPDATE` at 10K), so they read "no
+difference seen". No same-source control separates the build floor.

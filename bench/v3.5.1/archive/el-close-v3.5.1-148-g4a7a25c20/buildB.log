@@ -1,0 +1,1075 @@
+[  0%] Built target kds_version
+[  0%] Building CXX object CMakeFiles/kds.dir/src/storage/tagged_cell.cpp.o
+[  2%] Building CXX object CMakeFiles/kds.dir/src/storage/anchor_page.cpp.o
+[  2%] Building CXX object CMakeFiles/kds.dir/src/storage/page_header.cpp.o
+[  2%] Building CXX object CMakeFiles/kds.dir/src/storage/crc32c.cpp.o
+[  2%] Building CXX object CMakeFiles/kds.dir/src/base/log.cpp.o
+[  2%] Building CXX object CMakeFiles/kds.dir/src/base/crash_point.cpp.o
+[  2%] Building CXX object CMakeFiles/kds.dir/src/base/fail_stop.cpp.o
+[  2%] Building CXX object CMakeFiles/kds.dir/src/storage/page_device.cpp.o
+[  5%] Building CXX object CMakeFiles/kds.dir/src/storage/memory_page_device.cpp.o
+[  5%] Building CXX object CMakeFiles/kds.dir/src/storage/file_page_device.cpp.o
+[  5%] Building CXX object CMakeFiles/kds.dir/src/storage/page_write_fence.cpp.o
+[  5%] Building CXX object CMakeFiles/kds.dir/src/storage/varheap.cpp.o
+[  5%] Building CXX object CMakeFiles/kds.dir/src/storage/keystone.cpp.o
+[  8%] Building CXX object CMakeFiles/kds.dir/src/storage/heap/heap_page.cpp.o
+[  8%] Building CXX object CMakeFiles/kds.dir/src/storage/heap/heap_chain.cpp.o
+[  8%] Building CXX object CMakeFiles/kds.dir/src/storage/btree/btree_page.cpp.o
+[  8%] Building CXX object CMakeFiles/kds.dir/src/storage/free_map.cpp.o
+[  8%] Building CXX object CMakeFiles/kds.dir/src/storage/btree/btree.cpp.o
+[  8%] Building CXX object CMakeFiles/kds.dir/src/storage/index/index_page.cpp.o
+[ 11%] Building CXX object CMakeFiles/kds.dir/src/storage/index/index_tree.cpp.o
+[ 11%] Building CXX object CMakeFiles/kds.dir/src/txn/undo_page.cpp.o
+[ 11%] Building CXX object CMakeFiles/kds.dir/src/txn/row_compensation.cpp.o
+[ 11%] Building CXX object CMakeFiles/kds.dir/src/txn/varheap_release.cpp.o
+[ 14%] Building CXX object CMakeFiles/kds.dir/src/txn/undo_log.cpp.o
+[ 14%] Building CXX object CMakeFiles/kds.dir/src/txn/recovery_undo.cpp.o
+[ 14%] Building CXX object CMakeFiles/kds.dir/src/txn/visibility.cpp.o
+[ 14%] Building CXX object CMakeFiles/kds.dir/src/txn/trx_id.cpp.o
+[ 14%] Building CXX object CMakeFiles/kds.dir/src/txn/instance_visibility.cpp.o
+[ 17%] Building CXX object CMakeFiles/kds.dir/src/txn/lock_table.cpp.o
+[ 17%] Building CXX object CMakeFiles/kds.dir/src/txn/manager.cpp.o
+[ 17%] Building CXX object CMakeFiles/kds.dir/src/storage/in_memory_page_store.cpp.o
+[ 17%] Building CXX object CMakeFiles/kds.dir/src/storage/cabin_bound_page.cpp.o
+[ 20%] Building CXX object CMakeFiles/kds.dir/src/storage/data_syncer.cpp.o
+[ 20%] Building CXX object CMakeFiles/kds.dir/src/storage/page_reader.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/txn/visibility.cpp: In function ‘kds::StatusOr<kds::txn::Visibility> kds::txn::ResolveThroughUndo(const ReadView&, UndoLog&, uint64_t, bool, uint64_t, std::vector<std::byte>&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/txn/visibility.cpp:23:16: warning: enumeration value ‘kVarHeapAppend’ not handled in switch [-Wswitch]
+   23 |         switch (version.value().type) {
+      |                ^
+[ 20%] Building CXX object CMakeFiles/kds.dir/src/storage/device_page_store.cpp.o
+[ 20%] Building CXX object CMakeFiles/kds.dir/src/storage/dirty_table_collector.cpp.o
+[ 20%] Building CXX object CMakeFiles/kds.dir/src/storage/page_mgr/page_mgr.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/txn/manager.cpp: In member function ‘kds::Status kds::txn::TransactionManager::Compensate(const kds::txn::TrailEntry&, uint64_t, const RowLocator&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/txn/manager.cpp:514:12: warning: enumeration value ‘kVarHeapAppend’ not handled in switch [-Wswitch]
+  514 |     switch (entry.action) {
+      |            ^
+[ 20%] Building CXX object CMakeFiles/kds.dir/src/server/superblock.cpp.o
+[ 23%] Building CXX object CMakeFiles/kds.dir/src/server/superblock_checkpoint_anchor.cpp.o
+[ 23%] Building CXX object CMakeFiles/kds.dir/src/server/page_reclaim.cpp.o
+[ 23%] Building CXX object CMakeFiles/kds.dir/src/server/volume_census.cpp.o
+[ 23%] Building CXX object CMakeFiles/kds.dir/src/server/restore.cpp.o
+[ 23%] Building CXX object CMakeFiles/kds.dir/src/server/backup.cpp.o
+[ 26%] Building CXX object CMakeFiles/kds.dir/src/server/backup_manifest.cpp.o
+[ 26%] Building CXX object CMakeFiles/kds.dir/src/server/wal_archive.cpp.o
+[ 26%] Building CXX object CMakeFiles/kds.dir/src/server/core_runtime.cpp.o
+[ 26%] Building CXX object CMakeFiles/kds.dir/src/server/mount_recovery.cpp.o
+[ 26%] Building CXX object CMakeFiles/kds.dir/src/server/stop_signal.cpp.o
+[ 29%] Building CXX object CMakeFiles/kds.dir/src/exec/assertion_recover.cpp.o
+[ 29%] Building CXX object CMakeFiles/kds.dir/src/catalog/oid.cpp.o
+[ 29%] Building CXX object CMakeFiles/kds.dir/src/catalog/rows.cpp.o
+[ 29%] Building CXX object CMakeFiles/kds.dir/src/catalog/keystone_budget.cpp.o
+[ 29%] Building CXX object CMakeFiles/kds.dir/src/catalog/schema.cpp.o
+[ 32%] Building CXX object CMakeFiles/kds.dir/src/catalog/foreign_key.cpp.o
+[ 32%] Building CXX object CMakeFiles/kds.dir/src/catalog/row_layout.cpp.o
+[ 32%] Building CXX object CMakeFiles/kds.dir/src/catalog/sys_object_registry.cpp.o
+[ 32%] Building CXX object CMakeFiles/kds.dir/src/stats/waystone_page.cpp.o
+[ 32%] Building CXX object CMakeFiles/kds.dir/src/stats/waystone_dir.cpp.o
+[ 32%] Building CXX object CMakeFiles/kds.dir/src/stats/trail_store.cpp.o
+[ 35%] Building CXX object CMakeFiles/kds.dir/src/stats/plan_stats.cpp.o
+[ 35%] Building CXX object CMakeFiles/kds.dir/src/stats/managed_statistics.cpp.o
+[ 35%] Building CXX object CMakeFiles/kds.dir/src/stats/checkpoint_log.cpp.o
+[ 35%] Building CXX object CMakeFiles/kds.dir/src/stats/lock_wait_log.cpp.o
+[ 35%] Building CXX object CMakeFiles/kds.dir/src/stats/relation_stats.cpp.o
+[ 38%] Building CXX object CMakeFiles/kds.dir/src/stats/statement_stats.cpp.o
+[ 38%] Building CXX object CMakeFiles/kds.dir/src/stats/refusal_stats.cpp.o
+[ 38%] Building CXX object CMakeFiles/kds.dir/src/stats/txn_stats.cpp.o
+[ 38%] Building CXX object CMakeFiles/kds.dir/src/stats/leaf_stats.cpp.o
+[ 38%] Building CXX object CMakeFiles/kds.dir/src/stats/trail_recorder.cpp.o
+[ 41%] Building CXX object CMakeFiles/kds.dir/src/stats/access_stats.cpp.o
+[ 41%] Building CXX object CMakeFiles/kds.dir/src/stats/cabin_store.cpp.o
+[ 41%] Building CXX object CMakeFiles/kds.dir/src/stats/optimizer_signals.cpp.o
+[ 41%] Building CXX object CMakeFiles/kds.dir/src/stats/cabin_optimizer.cpp.o
+[ 41%] Building CXX object CMakeFiles/kds.dir/src/catalog/catalog_cache.cpp.o
+[ 44%] Building CXX object CMakeFiles/kds.dir/src/catalog/catalog.cpp.o
+[ 44%] Building CXX object CMakeFiles/kds.dir/src/bootstrap/bootstrap.cpp.o
+[ 44%] Building CXX object CMakeFiles/kds.dir/src/server/command_dispatcher.cpp.o
+[ 44%] Building CXX object CMakeFiles/kds.dir/src/server/sys_views.cpp.o
+[ 44%] Building CXX object CMakeFiles/kds.dir/src/server/expeditor.cpp.o
+[ 47%] Building CXX object CMakeFiles/kds.dir/src/server/config_file.cpp.o
+[ 47%] Building CXX object CMakeFiles/kds.dir/src/server/tcp_server.cpp.o
+[ 47%] Building CXX object CMakeFiles/kds.dir/src/server/connection_handoff.cpp.o
+[ 47%] Building CXX object CMakeFiles/kds.dir/src/server/load_placer.cpp.o
+[ 47%] Building CXX object CMakeFiles/kds.dir/src/server/priority.cpp.o
+[ 50%] Building CXX object CMakeFiles/kds.dir/src/server/kwp_load_server.cpp.o
+[ 50%] Building CXX object CMakeFiles/kds.dir/src/server/kwp_session.cpp.o
+[ 50%] Building CXX object CMakeFiles/kds.dir/src/parser/lexer.cpp.o
+[ 50%] Building CXX object CMakeFiles/kds.dir/src/parser/fingerprint.cpp.o
+[ 50%] Building CXX object CMakeFiles/kds.dir/src/parser/ast.cpp.o
+[ 52%] Building CXX object CMakeFiles/kds.dir/src/parser/parser.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In function ‘kds::server::DispatchOutcome kds::server::{anonymous}::Refused(const kds::Status&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:368:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+  368 | DispatchOutcome Refused(const Status& status) { return {ErrorReply(status), false, 0, status}; }
+      |                                                                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:368:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:368:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::PageId kds::server::CommandDispatcher::BeginMissRerun(kds::server::Session&, kds::server::DispatchOutcome*)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:782:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+  782 |         *out = DispatchOutcome{ErrorReply(refused), false, 0, refused};
+      |                                                                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:782:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:782:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::sched::Coro kds::server::CommandDispatcher::DispatchAsync(std::string_view, kds::server::Session*, kds::server::DispatchOutcome*)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1326:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1326 |             *out = {ErrorReply(refused), out->should_stop, 0, refused};
+      |                                                                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1326:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1326:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::StageStatement(kds::server::Session*, Body&&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1516:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1516 |         outcome = DispatchOutcome{ErrorReply(refused), false, 0, refused};
+      |                                                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1516:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1516:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1552:95: warning: missing initializer for member ‘kds::server::DispatchOutcome::WriteBlock::slot’ [-Wmissing-field-initializers]
+ 1552 |         outcome.write_block = DispatchOutcome::WriteBlock{blocking_writer_, blocked_tuple_key_};
+      |                                                                                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::DispatchInternal(std::string_view, kds::server::Session*)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1855:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1855 |         DispatchOutcome refused{ErrorReply(s), outcome.should_stop, 0, s};
+      |                                                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1855:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1855:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::DispatchInner(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1963:43: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1963 |         return {"ERR empty command", false};
+      |                                           ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1963:43: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1963:43: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1976:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1976 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1976:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1976:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2018:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2018 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2018:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2018:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2069:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2069 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2069:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2069:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2072:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2072 |         return {"PONG", false};
+      |                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2072:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2072:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2075:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2075 |         return {"OK bye", true};
+      |                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2075:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2075:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2150:51: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2150 |         return {"ERR unknown CREATE target", false};
+      |                                                   ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2150:51: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2150:51: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2203:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2203 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2203:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2203:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2222:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2222 |             return {"ERR ANALYZE needs a statement to analyze", false};
+      |                                                                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2222:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2222:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2298:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2298 |     return {"ERR unknown command", false};
+      |                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2298:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2298:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 52%] Building CXX object CMakeFiles/kds.dir/src/parser/kept_parse.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2361:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2361 |         return r.ok() ? DispatchOutcome{r.value(), false} : Refused(r.status());
+      |                                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2361:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2361:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleBackup(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2373:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2373 |         return {backup_->StatusLine(), false};
+      |                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2373:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2373:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSync()’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2448:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2448 |     return {"OK synced", false};
+      |                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2448:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:2448:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetCabinOptimizer(std::string_view)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3151:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3151 |         return {"ERR SET CABIN_OPTIMIZER takes exactly one value, on or off", false};
+      |                                                                                    ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3151:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3151:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3159:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3159 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3159:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3159:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3162:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3162 |             false};
+      |                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3162:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3162:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetJoinOrder(std::string_view, std::string_view)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3198:80: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3198 |     return {"OK join_order=" + std::string(exec::JoinOrderName(*parsed)), false};
+      |                                                                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3198:80: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3198:80: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleDropPlan(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3261:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3261 |             false};
+      |                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3261:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3261:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetAsh(std::string_view, std::string_view)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3297:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3297 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3297:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3297:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3308:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3308 |         return {"OK ash_interval_ms=" + std::to_string(ms), false};
+      |                                                                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3308:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3308:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3338:62: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3338 |             return {"ERR CREATE TABLE requires a name", false};
+      |                                                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3338:62: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3338:62: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘virtual kds::server::DispatchOutcome kds::server::IndexBuildRun::Tail(const kds::Status&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3791:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3791 |         return {os.str(), false};
+      |                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3791:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3791:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3802:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3802 |             false};
+      |                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3802:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3802:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::DeclarationBuildRunOf<Build>::Publish(const kds::Status&) [with Build = kds::exec::AssertionBuild]’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3918:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3918 |     return {os.str(), false};
+      |                            ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3918:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3918:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 52%] Building CXX object CMakeFiles/kds.dir/src/wire/frame_codec.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::DeclarationBuildRunOf<Build>::Publish(const kds::Status&) [with Build = kds::exec::TransitionBuild]’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3933:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3933 |             false};
+      |                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3933:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3933:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘virtual kds::server::DispatchOutcome kds::server::GatherRun::Tail(const kds::Status&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4014:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4014 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4014:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4014:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘virtual kds::server::DispatchOutcome kds::server::PurgeIndexRun::Tail(const kds::Status&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4160:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4160 |                 false, removed_};
+      |                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4160:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4160:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4470:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4470 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4470:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4470:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4474:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4474 |         return {std::move(reply), false};
+      |                                        ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4474:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4474:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleIndex(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4582:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4582 |         return {"ERR expected a CREATE INDEX or DROP INDEX statement", false};
+      |                                                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4582:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4582:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4751:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4751 |                                            false};
+      |                                                 ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4751:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4751:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4767:36: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4767 |             return {os.str(), false};
+      |                                    ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4767:36: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4767:36: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleCabin(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4814:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4814 |         return {"ERR expected a CREATE CABIN or DROP CABIN statement", false};
+      |                                                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4814:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4814:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RunCabinDdl(const kds::parser::CabinStmt&, kds::catalog::Oid)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4868:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4868 |                                            false};
+      |                                                 ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4868:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4868:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4893:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4893 |         return {os.str(), false};
+      |                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4893:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4893:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4928:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4928 |     return {os.str(), false};
+      |                            ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4928:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4928:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleAlter(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4938:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4938 |         return {"ERR expected an ALTER TABLE statement", false};
+      |                                                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4938:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:4938:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5010:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5010 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5010:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5010:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5114:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5114 |     return {os.str(), false};
+      |                            ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5114:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5114:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 52%] Building CXX object CMakeFiles/kds.dir/src/wire/kwp_types.cpp.o
+[ 52%] Building CXX object CMakeFiles/kds.dir/src/wire/handshake.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5356:29: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5356 |         return {reply, false};
+      |                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5356:29: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5356:29: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5417:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5417 |                     false};
+      |                          ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5417:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5417:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5437:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5437 |         return {"DROPPED COLUMN " + stmt.table_name + "." + stmt.old_column, false};
+      |                                                                                   ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5437:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5437:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5455:65: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5455 |             return {"ERR expected a DROP TABLE statement", false};
+      |                                                                 ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5455:65: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5455:65: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5489:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5489 |                                        false};
+      |                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5489:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5489:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5501:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5501 |                                        false};
+      |                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5501:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5501:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5510:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5510 |                                        false};
+      |                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5510:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5510:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5527:72: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5527 |                 return DispatchOutcome{"ERR " + *planned.value(), false};
+      |                                                                        ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5527:72: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5527:72: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5608:98: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5608 |         return {"DROPPED TABLE " + stmt.table_name + " oid=" + std::to_string(oid.value()), false};
+      |                                                                                                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5608:98: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5608:98: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleNamespace(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5657:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5657 |         return {"ERR expected a CREATE NAMESPACE or DROP NAMESPACE statement", false};
+      |                                                                                     ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5657:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5657:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5677:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5677 |                     false};
+      |                          ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5677:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5677:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5704:96: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5704 |         return {"DROPPED NAMESPACE " + stmt.name + " oid=" + std::to_string(oid.value()), false};
+      |                                                                                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5704:96: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5704:96: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleAssertion(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5756:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5756 |         return {"ERR expected a CREATE ASSERTION or DROP ASSERTION statement", false};
+      |                                                                                     ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5756:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5756:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5773:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5773 |         return {os.str(), false};
+      |                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5773:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5773:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleTransition(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5853:87: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5853 |         return {"ERR expected a CREATE TRANSITION or DROP TRANSITION statement", false};
+      |                                                                                       ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5853:87: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5853:87: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5927:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5927 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5927:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5927:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘std::optional<kds::server::DispatchOutcome> kds::server::CommandDispatcher::ColumnRowOf(const kds::parser::ColumnDef&, uint32_t, kds::catalog::SysColumnRow&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6733:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6733 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6733:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6733:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6743:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6743 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6743:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6743:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6770:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6770 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6770:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6770:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6800:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6800 |                     false};
+      |                          ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6800:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6800:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6812:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6812 |                     false};
+      |                          ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6812:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6812:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6835:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6835 |                         false};
+      |                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6835:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6835:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6855:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6855 |                         false};
+      |                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6855:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6855:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 55%] Building CXX object CMakeFiles/kds.dir/src/wire/error_registry.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6876:67: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6876 |             return {"ERR expected a CREATE TABLE statement", false};
+      |                                                                   ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6876:67: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:6876:67: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+  107 | };
+      | ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/sys_views.cpp:107:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7135:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7135 |                         false};
+      |                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7135:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7135:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7206:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7206 |                         false};
+      |                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7206:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7206:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7237:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7237 |                         false};
+      |                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7237:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7237:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7286:37: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7286 |         return {created.str(), false};
+      |                                     ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7286:37: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:7286:37: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 55%] Building CXX object CMakeFiles/kds.dir/src/wire/row_codec.cpp.o
+[ 55%] Building CXX object CMakeFiles/kds.dir/src/wal/record.cpp.o
+[ 55%] Building CXX object CMakeFiles/kds.dir/src/wal/payload.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::SelectRun::FinishAggregate(const kds::Status&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8092:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8092 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8092:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8092:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::SelectRun::Finish(const kds::Status&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8145:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8145 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8145:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8145:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::InsertInner(std::string_view, WriteScope&, const kds::exec::StatementContext&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8202:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8202 |         return {"ERR expected an INSERT statement", false};
+      |                                                          ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8202:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8202:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In function ‘kds::server::DispatchOutcome kds::server::{anonymous}::WroteRows(std::string, uint64_t, kds::catalog::Oid)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8354:54: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8354 |     DispatchOutcome out{std::move(reply), false, rows};
+      |                                                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8354:54: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8354:54: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8374:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8374 |                                    false};
+      |                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8374:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8374:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8386:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8386 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8386:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8386:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::InsertParsed(const kds::parser::InsertStmt&, WriteScope&, const kds::exec::StatementContext&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8502:88: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8502 |             return {"INSERTED oid=" + std::to_string(oid.value()) + " rows=0", false, 0};
+      |                                                                                        ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8502:88: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8502:88: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8559:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8559 |         return {"INSERTED oid=" + std::to_string(oid.value()) + " rows=0", false, 0};
+      |                                                                                    ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8559:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:8559:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 55%] Building CXX object CMakeFiles/kds.dir/src/wal/stream.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::InsertOnConflict(kds::catalog::Oid, const kds::catalog::TableAccess&, const kds::parser::InsertStmt&, const kds::parser::InsertStmt&, const kds::catalog::TableAccess::IndexRef*, WriteScope&, const kds::exec::StatementContext&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:9116:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 9116 |     if (inserted == 0) return {"INSERTED oid=" + std::to_string(oid) + " rows=0", false, 0};
+      |                                                                                           ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:9116:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:9116:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 58%] Building CXX object CMakeFiles/kds.dir/src/wal/log_scanner.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘std::optional<kds::server::DispatchOutcome> kds::server::CommandDispatcher::ExistingRelationReply(kds::catalog::Oid, std::string_view)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10433:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10433 |     return DispatchOutcome{"EXISTS oid=" + std::to_string(existing.value()), false};
+      |                                                                                   ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10433:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10433:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleCatalogView(const kds::parser::SelectStmt&, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10843:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10843 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10843:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10843:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10965:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10965 |                     "correlate against", false};
+      |                                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10965:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10965:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 58%] Building CXX object CMakeFiles/kds.dir/src/wal/analysis.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10985:39: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10985 |                     "supported", false};
+      |                                       ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10985:39: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:10985:39: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11107:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11107 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11107:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11107:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 58%] Building CXX object CMakeFiles/kds.dir/src/wal/redo.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/kwp_session.cpp: In function ‘constexpr uint8_t kds::server::{anonymous}::TxnStateOf(const kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/kwp_session.cpp:35:51: warning: call to non-‘constexpr’ function ‘kds::server::Session::State kds::server::Session::state() const’ [-Winvalid-constexpr]
+   35 |     return static_cast<std::uint8_t>(session.state());
+      |                                      ~~~~~~~~~~~~~^~
+In file included from /home/ukjin/bench-runs/el-close/srcB/include/kds/server/command_dispatcher.hpp:66,
+                 from /home/ukjin/bench-runs/el-close/srcB/include/kds/server/kwp_session.hpp:17,
+                 from /home/ukjin/bench-runs/el-close/srcB/src/server/kwp_session.cpp:1:
+/home/ukjin/bench-runs/el-close/srcB/include/kds/server/session.hpp:198:11: note: ‘kds::server::Session::State kds::server::Session::state() const’ declared here
+  198 |     State state() const noexcept { return state_; }
+      |           ^~~~~
+[ 58%] Building CXX object CMakeFiles/kds.dir/src/wal/high_water.cpp.o
+[ 58%] Building CXX object CMakeFiles/kds.dir/src/wal/recovery.cpp.o
+[ 61%] Building CXX object CMakeFiles/kds.dir/src/wal/manager.cpp.o
+[ 61%] Building CXX object CMakeFiles/kds.dir/src/wal/checkpointer.cpp.o
+[ 61%] Building CXX object CMakeFiles/kds.dir/src/wal/stamp_audit.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RunAggregated(kds::server::ResultSink&, kds::server::TextResultSink&, const kds::exec::StepChain&, kds::exec::TrailCollector*, const kds::exec::TrailReplay*, const std::optional<kds::server::StatementIdentity>&, const kds::txn::Snapshot&, kds::exec::ExecStats&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11224:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11224 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11224:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11224:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RunAnalyze(const kds::exec::StepChain&, kds::exec::TrailCollector*, const kds::exec::TrailReplay*, const std::optional<kds::server::StatementIdentity>&, const kds::txn::Snapshot&, kds::exec::OutputSort&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11370:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11370 |     DispatchOutcome out{os.str(), false};
+      |                                        ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11370:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11370:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSelect(std::string_view, kds::server::Session&, bool, const kds::txn::Snapshot*, const kds::exec::StatementContext*, bool)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11448:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11448 |         return {"ERR expected a SELECT statement", false};
+      |                                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11448:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11448:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleLockingRead(const kds::parser::SelectStmt&, kds::server::Session&, bool, bool, const kds::exec::StatementContext&, const kds::txn::Snapshot&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11493:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11493 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11493:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11493:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::SelectBody(const std::shared_ptr<kds::server::SelectRun>&, kds::server::Session&, bool, const kds::exec::StatementContext*, std::string_view)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11589:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11589 |                         false};
+      |                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11589:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11589:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11595:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11595 |                         false};
+      |                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11595:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11595:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11615:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11615 |                     false};
+      |                          ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11615:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11615:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11984:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11984 |         return {"ERR " + described.message(), false, 0, described};
+      |                                                                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11984:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:11984:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 61%] Building CXX object CMakeFiles/kds.dir/src/wal/memory_log_device.cpp.o
+[ 61%] Building CXX object CMakeFiles/kds.dir/src/wal/log_device.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13472:92: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13472 |             return {"DROPPED VIEW " + stmt.name + " oid=" + std::to_string(view_oid), false};
+      |                                                                                            ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13472:92: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13472:92: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13677:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13677 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13677:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13677:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘std::optional<kds::server::DispatchOutcome> kds::server::CommandDispatcher::TryQueryLayer(std::string_view, kds::server::Session&, const kds::txn::Snapshot&, const kds::exec::StatementContext*)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13736:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13736 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13736:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13736:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::UpdateInner(std::string_view, WriteScope&, const kds::txn::Snapshot&, kds::server::WalkCursor, const kds::exec::StatementContext&, std::vector<kds::exec::SubqueryResult>&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13751:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13751 |         return {"ERR expected an UPDATE statement", false};
+      |                                                          ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13751:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:13751:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 64%] Building CXX object CMakeFiles/kds.dir/src/wal/file_log_device.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::UpdateParsed(kds::parser::UpdateStmt&, WriteScope&, const kds::txn::Snapshot&, kds::server::WalkCursor, const kds::exec::StatementContext&, std::vector<kds::exec::SubqueryResult>&, std::optional<long unsigned int>, std::string_view)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15245:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15245 |                 return {"UPDATED 0", false, 0};
+      |                                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15245:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15245:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15293:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15293 |     if (!any.value()) return {"UPDATED " + std::to_string(updated), false, updated};
+      |                                                                                   ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15293:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15293:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RunLockingRead(const kds::parser::SelectStmt&, kds::server::Session&, const kds::exec::StatementContext&, const kds::txn::Snapshot&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15548:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15548 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15548:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15548:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleBegin(std::string_view, std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15558:81: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15558 |         return {"ERR this server was built without a transaction manager", false};
+      |                                                                                 ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15558:81: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15558:81: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15564:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15564 |         return {"ERR a transaction is already open; COMMIT or ROLLBACK first", false};
+      |                                                                                     ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15564:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15564:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15650:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15650 |                     false};
+      |                          ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15650:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15650:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15680:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15680 |             false};
+      |                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15680:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15680:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::BeginReadOnly(kds::txn::IsolationLevel, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15710:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15710 |             false};
+      |                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15710:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15710:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleCommit(kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15715:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15715 |         return {"ERR no transaction is open", false};
+      |                                                    ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15715:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15715:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15721:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15721 |         return {"ERR current transaction is aborted; ROLLBACK", false};
+      |                                                                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15721:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15721:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15732:44: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15732 |         return {"COMMIT trx_id=none", false};
+      |                                            ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15732:44: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15732:44: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::CommitLocal(kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15786:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15786 |         return {"COMMIT trx_id=" + std::to_string(id), false};
+      |                                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15786:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15786:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15845:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15845 |         return {"COMMIT trx_id=" + std::to_string(id), false};
+      |                                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15845:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15845:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15866:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15866 |     return {"COMMIT trx_id=" + std::to_string(id), false};
+      |                                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15866:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15866:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleRollback(kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15871:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15871 |         return {"ERR no transaction is open", false};
+      |                                                    ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15871:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15871:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15878:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15878 |         return {"ROLLBACK trx_id=" + TrxIdText(expired), false};
+      |                                                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15878:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15878:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15883:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15883 |         return {"ROLLBACK trx_id=none", false};
+      |                                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15883:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15883:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RollbackLocal(kds::server::Session&, kds::stats::TxnEnd)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15930:59: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15930 |     return {"ROLLBACK trx_id=" + std::to_string(id), false};
+      |                                                           ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15930:59: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15930:59: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleUse(std::string_view, std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15971:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15971 |     return {"USE namespace=" + std::string(name), false};
+      |                                                        ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15971:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:15971:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleReset(std::string_view, std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16020:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+16020 |     DispatchOutcome out{"RESET SESSION", false};
+      |                                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16020:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16020:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetIsolation(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16028:64: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+16028 |         return {"ERR expected LEVEL after SET ISOLATION", false};
+      |                                                                ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16028:64: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16028:64: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16037:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+16037 |         return {"ERR cannot change the isolation level inside a transaction", false};
+      |                                                                                    ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16037:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16037:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16040:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+16040 |     return {std::string("SET isolation=") + txn::IsolationLevelName(parsed.value()), false};
+      |                                                                                           ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16040:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16040:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetDurability(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16067:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+16067 |         return {"ERR cannot change the durability class inside a transaction", false};
+      |                                                                                     ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16067:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16067:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16070:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+16070 |     return {std::string("SET durability=") + wal::DurabilityClassName(parsed.value()), false};
+      |                                                                                             ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16070:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16070:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetPriority(std::string_view, std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16096:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+16096 |                 false};
+      |                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16096:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16096:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16099:79: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+16099 |     return {"SET priority=" + std::string(PriorityName(parsed.value())), false};
+      |                                                                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16099:79: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:16099:79: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleWaystone(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:17480:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17480 |     return {reply, false};
+      |                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:17480:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:17480:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::CreatedPlan(kds::StatusOr<kds::exec::PlanRow>, const kds::exec::CreatePlanStmt&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:17946:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17946 |     return {reply, false};
+      |                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:17946:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:17946:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleAlterPlan(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18082:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18082 |             false};
+      |                  ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18082:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18082:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleAdvisePlan(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18233:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18233 |     return {reply, false};
+      |                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18233:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18233:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandlePurge(std::string_view, kds::server::Session&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18247:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18247 |         return {"ERR expected a PURGE statement", false};
+      |                                                        ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18247:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18247:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18326:69: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18326 |         if (!keyed.value().has_value()) return {"PURGED 0", false, 0};  // names no key
+      |                                                                     ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18326:69: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18326:69: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18338:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18338 |     if (lo >= hi) return {"PURGED 0", false, 0};  // names no key
+      |                                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18338:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18338:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18476:17: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18476 |     return ended({"PURGED " + std::to_string(purged), false, purged}, purged);
+      |            ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18476:17: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18476:17: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18692:38: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18692 |         return {reply, false, cleaned};
+      |                                      ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18692:38: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18692:38: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::DeleteInner(std::string_view, WriteScope&, const kds::txn::Snapshot&, kds::server::WalkCursor, const kds::exec::StatementContext&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18704:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18704 |         return {"ERR expected a DELETE statement", false};
+      |                                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18704:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18704:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18955:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18955 |                 return {"DELETED 0", false, 0};
+      |                                              ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18955:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18955:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18982:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18982 |     if (!any.value()) return {"DELETED " + std::to_string(deleted), false, deleted};
+      |                                                                                   ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18982:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:18982:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 64%] Building CXX object CMakeFiles/kds.dir/src/wal/writer.cpp.o
+[ 64%] Building CXX object CMakeFiles/kds.dir/src/exec/row_codec.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In instantiation of ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::StageStatement(kds::server::Session*, Body&&) [with Body = kds::server::CommandDispatcher::DispatchAndStage(std::string_view, kds::server::Session*)::<lambda(kds::server::Session&)>]’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1429:23:   required from here
+ 1429 |         StageStatement(session, [&](Session& active) { return DispatchInner(line, active); });
+      |         ~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1516:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1516 |         outcome = DispatchOutcome{ErrorReply(refused), false, 0, refused};
+      |                                                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1516:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1516:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1552:95: warning: missing initializer for member ‘kds::server::DispatchOutcome::WriteBlock::slot’ [-Wmissing-field-initializers]
+ 1552 |         outcome.write_block = DispatchOutcome::WriteBlock{blocking_writer_, blocked_tuple_key_};
+      |                                                                                               ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp: In instantiation of ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::StageStatement(kds::server::Session*, Body&&) [with Body = kds::server::BuildRun::Execute(_ZN3kds6server8BuildRun7ExecuteEPNS0_15DispatchOutcomeE.Frame*)::<lambda(kds::server::Session&)>]’:
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:3571:29:   required from here
+ 3571 |     *out = d_.StageStatement(&session_, [&](Session& active) {
+      |            ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3572 |         d_.StampStatement(active);
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3573 |         // The head took the statement's boundary; a second would re-mint an
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3574 |         // explicit transaction's view mid-statement.
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3575 |         d_.statement_boundary_taken_ = true;
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3576 |         DispatchOutcome reply = FramedTail(active, ran);
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3577 |         // A cancelled statement leaves an open transaction failed
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3578 |         // (`protocol.md` §10), whatever the build's own refusals leave - a
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3579 |         // declaration's own refusals poison nothing (the operator's ruling of
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3580 |         // 2026-10-21).
+      |         ~~~~~~~~~~~~~~~      
+ 3581 |         if (ran.code() == StatusCode::kCancelled) active.Poison();
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 3582 |         decided_ = true;
+      |         ~~~~~~~~~~~~~~~~     
+ 3583 |         return reply;
+      |         ~~~~~~~~~~~~~        
+ 3584 |     });
+      |     ~~                       
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1516:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1516 |         outcome = DispatchOutcome{ErrorReply(refused), false, 0, refused};
+      |                                                                         ^
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1516:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1516:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1552:95: warning: missing initializer for member ‘kds::server::DispatchOutcome::WriteBlock::slot’ [-Wmissing-field-initializers]
+ 1552 |         outcome.write_block = DispatchOutcome::WriteBlock{blocking_writer_, blocked_tuple_key_};
+      |                                                                                               ^
+[ 64%] Building CXX object CMakeFiles/kds.dir/src/exec/catalog_spills.cpp.o
+[ 64%] Building CXX object CMakeFiles/kds.dir/src/exec/purge_key.cpp.o
+[ 64%] Building CXX object CMakeFiles/kds.dir/src/exec/clean_dropped.cpp.o
+/home/ukjin/bench-runs/el-close/srcB/src/exec/row_codec.cpp: In function ‘std::optional<kds::exec::ScanKernelTerm> kds::exec::CompileScanKernelTerm(const kds::catalog::Schema&, const kds::catalog::RowLayout&, uint16_t, kds::parser::CompareOp, const kds::parser::AstValue&)’:
+/home/ukjin/bench-runs/el-close/srcB/src/exec/row_codec.cpp:1421:79: warning: unused parameter ‘layout’ [-Wunused-parameter]
+ 1421 |                                                     const catalog::RowLayout& layout,
+      |                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~
+[ 67%] Building CXX object CMakeFiles/kds.dir/src/exec/varheap_sweep.cpp.o
+[ 67%] Building CXX object CMakeFiles/kds.dir/src/exec/index_key.cpp.o
+[ 67%] Building CXX object CMakeFiles/kds.dir/src/exec/embedded_key.cpp.o
+[ 67%] Building CXX object CMakeFiles/kds.dir/src/exec/hashed_key.cpp.o
+[ 67%] Building CXX object CMakeFiles/kds.dir/src/exec/fk_check.cpp.o
+[ 70%] Building CXX object CMakeFiles/kds.dir/src/exec/plan_printer.cpp.o
+[ 70%] Building CXX object CMakeFiles/kds.dir/src/exec/functions.cpp.o
+[ 70%] Building CXX object CMakeFiles/kds.dir/src/exec/step_compiler.cpp.o
+[ 70%] Building CXX object CMakeFiles/kds.dir/src/exec/kept_chain.cpp.o
+[ 70%] Building CXX object CMakeFiles/kds.dir/src/exec/join_order.cpp.o
+[ 73%] Building CXX object CMakeFiles/kds.dir/src/exec/plan_memo.cpp.o
+[ 73%] Building CXX object CMakeFiles/kds.dir/src/exec/admin_plans.cpp.o
+[ 73%] Building CXX object CMakeFiles/kds.dir/src/exec/plan_advice.cpp.o
+[ 73%] Building CXX object CMakeFiles/kds.dir/src/exec/captured_plans.cpp.o
+[ 73%] Building CXX object CMakeFiles/kds.dir/src/exec/view_absorb.cpp.o
+[ 76%] Building CXX object CMakeFiles/kds.dir/src/exec/plan_catalog.cpp.o
+[ 76%] Building CXX object CMakeFiles/kds.dir/src/exec/plan_ddl.cpp.o
+[ 76%] Building CXX object CMakeFiles/kds.dir/src/exec/plan_rule.cpp.o
+[ 76%] Building CXX object CMakeFiles/kds.dir/src/exec/set_expr.cpp.o
+[ 76%] Building CXX object CMakeFiles/kds.dir/src/exec/query_layer.cpp.o
+[ 79%] Building CXX object CMakeFiles/kds.dir/src/exec/aggregate.cpp.o
+[ 79%] Building CXX object CMakeFiles/kds.dir/src/exec/sort.cpp.o
+[ 79%] Building CXX object CMakeFiles/kds.dir/src/exec/type_literals.cpp.o
+[ 79%] Building CXX object CMakeFiles/kds.dir/src/exec/chain_frame.cpp.o
+[ 79%] Building CXX object CMakeFiles/kds.dir/src/exec/step_vm.cpp.o
+[ 82%] Building CXX object CMakeFiles/kds.dir/src/exec/budget.cpp.o
+[ 82%] Building CXX object CMakeFiles/kds.dir/src/exec/trail_replay.cpp.o
+[ 82%] Building CXX object CMakeFiles/kds.dir/src/exec/tuple_verify.cpp.o
+[ 82%] Building CXX object CMakeFiles/kds.dir/src/exec/wal_row_log.cpp.o
+[ 82%] Building CXX object CMakeFiles/kds.dir/src/exec/cabin_ddl.cpp.o
+[ 85%] Building CXX object CMakeFiles/kds.dir/src/exec/cabin_expr.cpp.o
+[ 85%] Building CXX object CMakeFiles/kds.dir/src/exec/index_ddl.cpp.o
+[ 85%] Building CXX object CMakeFiles/kds.dir/src/exec/assertion_build.cpp.o
+[ 85%] Building CXX object CMakeFiles/kds.dir/src/exec/assertion_catalog.cpp.o
+[ 85%] Building CXX object CMakeFiles/kds.dir/src/exec/declaration_relation.cpp.o
+[ 88%] Building CXX object CMakeFiles/kds.dir/src/exec/transition_catalog.cpp.o
+[ 88%] Building CXX object CMakeFiles/kds.dir/src/exec/transition.cpp.o
+[ 88%] Building CXX object CMakeFiles/kds.dir/src/exec/assertion_check.cpp.o
+[ 88%] Building CXX object CMakeFiles/kds.dir/src/exec/assertion_replay.cpp.o
+[ 88%] Building CXX object CMakeFiles/kds.dir/src/exec/assertion_violation.cpp.o
+[ 91%] Building CXX object CMakeFiles/kds.dir/src/exec/bound_cabin.cpp.o
+[ 91%] Building CXX object CMakeFiles/kds.dir/src/exec/cabin_optimizer_exec.cpp.o
+[ 91%] Building CXX object CMakeFiles/kds.dir/src/exec/cabin_optimizer_view.cpp.o
+[ 91%] Building CXX object CMakeFiles/kds.dir/src/exec/index_maintain.cpp.o
+[ 91%] Building CXX object CMakeFiles/kds.dir/src/exec/heap_store.cpp.o
+[ 94%] Building CXX object CMakeFiles/kds.dir/src/exec/heap_release.cpp.o
+[ 94%] Building CXX object CMakeFiles/kds.dir/src/exec/index_purge.cpp.o
+[ 94%] Building CXX object CMakeFiles/kds.dir/src/exec/index_purge_driver.cpp.o
+[ 94%] Building CXX object CMakeFiles/kds.dir/src/sched/clock.cpp.o
+[ 94%] Building CXX object CMakeFiles/kds.dir/src/sched/scheduler.cpp.o
+[ 97%] Building CXX object CMakeFiles/kds.dir/src/sched/coro.cpp.o
+[ 97%] Building CXX object CMakeFiles/kds.dir/src/sched/wait_state.cpp.o
+[ 97%] Building CXX object CMakeFiles/kds.dir/src/sched/ash_sampler.cpp.o
+[ 97%] Building CXX object CMakeFiles/kds.dir/src/sched/waker.cpp.o
+In file included from /usr/include/c++/16/atomic:53,
+                 from /home/ukjin/bench-runs/el-close/srcB/include/kds/sched/wait_state.hpp:4,
+                 from /home/ukjin/bench-runs/el-close/srcB/src/sched/wait_state.cpp:1:
+In member function ‘std::__atomic_base<_IntTp>::__int_type std::__atomic_base<_IntTp>::load(std::memory_order) const [with _ITp = unsigned int]’,
+    inlined from ‘uint32_t kds::sched::{anonymous}::TakeSlot()’ at /home/ukjin/bench-runs/el-close/srcB/src/sched/wait_state.cpp:69:65,
+    inlined from ‘std::shared_ptr<kds::sched::SessionWaitStats> kds::sched::MakeSessionWaitStats()’ at /home/ukjin/bench-runs/el-close/srcB/src/sched/wait_state.cpp:127:41:
+/usr/include/c++/16/bits/atomic_base.h:518:31: warning: ‘unsigned int __atomic_load_4(const volatile void*, int)’ writing 4 bytes into a region of size 0 overflows the destination [-Wstringop-overflow=]
+  518 |         return __atomic_load_n(&_M_i, int(__m));
+      |                ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~
+In function ‘std::shared_ptr<kds::sched::SessionWaitStats> kds::sched::MakeSessionWaitStats()’:
+cc1plus: note: destination object is likely at address zero
+[ 97%] Building CXX object CMakeFiles/kds.dir/src/sched/sim_waker_table.cpp.o
+[ 97%] Building CXX object CMakeFiles/kds.dir/src/sched/epoll_io_backend.cpp.o
+[100%] Building CXX object CMakeFiles/kds.dir/src/server/tls_channel.cpp.o
+[100%] Building CXX object CMakeFiles/kds.dir/src/server/scram.cpp.o
+[100%] Building CXX object CMakeFiles/kds.dir/src/server/auth.cpp.o
+In file included from /home/ukjin/bench-runs/el-close/srcB/include/kds/txn/lock_table.hpp:15,
+                 from /home/ukjin/bench-runs/el-close/srcB/include/kds/exec/index_purge.hpp:11,
+                 from /home/ukjin/bench-runs/el-close/srcB/include/kds/exec/heap_release.hpp:10,
+                 from /home/ukjin/bench-runs/el-close/srcB/include/kds/server/command_dispatcher.hpp:22,
+                 from /home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:1:
+In destructor ‘kds::txn::HolderProgress::Scope::~Scope()’,
+    inlined from ‘constexpr void std::_Optional_payload_base<_Tp>::_M_destroy() [with _Tp = kds::txn::HolderProgress::Scope]’ at /usr/include/c++/16/optional:325:35,
+    inlined from ‘constexpr void std::_Optional_payload_base<_Tp>::_M_reset() [with _Tp = kds::txn::HolderProgress::Scope]’ at /usr/include/c++/16/optional:361:14,
+    inlined from ‘constexpr void std::_Optional_payload_base<_Tp>::_M_reset() [with _Tp = kds::txn::HolderProgress::Scope]’ at /usr/include/c++/16/optional:358:7,
+    inlined from ‘constexpr std::_Optional_payload<_Tp, false, _Copy, _Move>::~_Optional_payload() [with _Tp = kds::txn::HolderProgress::Scope; bool _Copy = false; bool _Move = false]’ at /usr/include/c++/16/optional:484:65,
+    inlined from ‘constexpr std::_Optional_base<kds::txn::HolderProgress::Scope, false, false>::~_Optional_base()’ at /usr/include/c++/16/optional:508:12,
+    inlined from ‘constexpr std::optional<kds::txn::HolderProgress::Scope>::~optional()’ at /usr/include/c++/16/optional:812:11,
+    inlined from ‘kds::server::CommandDispatcher::DdlBuildLock::~DdlBuildLock()’ at /home/ukjin/bench-runs/el-close/srcB/src/server/command_dispatcher.cpp:5719:59:
+/home/ukjin/bench-runs/el-close/srcB/include/kds/txn/holder_progress.hpp:73:17: warning: ‘((kds::txn::HolderProgress::Scope*)this)[2].kds::txn::HolderProgress::Scope::slot_’ may be used uninitialized [-Wmaybe-uninitialized]
+   73 |             if (slot_ != nullptr) slot_->holder.store(0, std::memory_order_release);
+      |                 ^~~~~
+[100%] Linking CXX static library libkds.a
+[100%] Built target kds
+[100%] Building CXX object CMakeFiles/kds_server.dir/src/server/main.cpp.o
+[100%] Linking CXX executable kds_server
+[100%] Built target kds_server
