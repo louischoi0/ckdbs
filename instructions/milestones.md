@@ -68,6 +68,8 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| EV | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | a keyed inner that its own filter leaves small, built once instead of descended per outer row: explored first, weighed as a read-only gain | v3.2.0/workorder-ev-filtered-keyed-inner-build.md |
+| EU | closed-narrow | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | - | - | a prepared statement's compile, paid once where nothing can answer differently: explored first, built in the order the CRUD weights give | v3.2.0/workorder-eu-prepared-chain-reuse.md |
 | ET | closed | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | b991582a | - | a writing commit's sync covers the segments written since the last sync, not every live segment: BQ's rung 3 with the commit as its consumer | v3.2.0/workorder-et-sync-only-what-was-written.md |
 | ES | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | four or more clients: the equal-client scenarios at cores = 8, and what serialises KDS when it has the cores | v3.2.0/workorder-es-many-clients-at-eight-cores.md |
 | ER | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | 0391ea14 | - | scenario 2's customer statement: a grouped join over a walked heap at six times PostgreSQL's server CPU | v3.2.0/workorder-er-grouped-join-over-a-walked-heap.md |

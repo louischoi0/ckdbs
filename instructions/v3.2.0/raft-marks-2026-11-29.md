@@ -28,3 +28,39 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **ET merged to `main`** by `--no-ff` at `b991582a`, its tree the work branch's merge of `origin/main` at `9dd49c0ff`, and **pushed with `--no-verify`**: the full suite (`ctest -j4 -LE bs-nightly`, every cell the hook runs) ran 5472/5472 green on `9dd49c0ff`'s build inputs, so the hook was skipped. ET-Q2's bar is read as met on the separated p50s and the counts and not on the counter's mean, which does not resolve on a swapping host (the order's ET-S2 entry); no cell was resolvably slower |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; `instructions/milestones.md`'s landed column |
+
+## 4. EU and EV written: a prepared statement's compile paid once, and a filtered keyed inner built once
+
+| | |
+|---|---|
+| **Word** | *"write an exploratory milestone for the plan cache, and write it as a performance-improvement milestone that takes the performance weights into account"*, then, while it was being written, *"write a milestone for item 2 as well"* (both given in Korean, rendered here), to CLA's planner-path report of 2026-11-29: compile 36 % to 48 % of server CPU on the key paths with no plan cache (item 1); a build that cannot take a keyed inner (item 2, as corrected in EV §0.1); a correlated `EXISTS` run per outer row (item 3) |
+| **Mark** | **EU written, not opened** (`workorder-eu-prepared-chain-reuse.md`) and **EV written, not opened** (`workorder-ev-filtered-keyed-inner-build.md`), on worktree `plan-cache-exploration-workorder` from `23e092f1b` (`v3.5.1-124-g23e092f1b`), documents only. EU folds the report's recommendation 2 (a reordered block's second compile) in as P1. EV records that the report's item 2 as first stated was false (the side is chosen since CB-S2) and takes the narrower finding. How the CRUD weights (2026-11-28) apply is CLA's proposal in each order (EU-Q5; EV §0.3), not a mark here. Every EU-Q and EV-Q item carries CLA's proposal; **EU-Q1 (CX-Q37 (c), the line CX-S6 left to the operator) and EV-Q6 (the build's contract, `join-inner-build.md` §2, §5, §8) are written as the operator's own marks**, not to be adopted on a standing go-ahead |
+| **Does not settle** | opening EU or EV; any EU-Q or EV-Q item; CX-Q37 (b) or (c); item 3; a tag or a version |
+| **Recorded at** | this file; EU's and EV's orders; their rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md` |
+
+## 5. EU opened on the operator's standing go-ahead
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone`, the standing word *"go ahead until achieving milestone, I will follow CLA proposal if decision needed, keep going in this session"*, invoked with no argument after §4; the milestone this worktree is on is EU (EV opens after EU-S0, EV-Q5 (a) as proposed) |
+| **Mark** | **EU opened** on worktree `plan-cache-exploration-workorder` from `9951721b6`. **EU-Q0 and EU-Q2 to EU-Q8 (a)**: CLA's proposals, adopted on that go-ahead, not the operator's own marks; EU-Q3 is `[quiet-wrong]` and its premise was re-read at `9951721b6` before adoption. **EU-Q1 is not adopted**: §4 wrote it as the operator's own mark, so the go-ahead reaches through EU-S0 and stops at G0, which reads every share against EU-Q1's line |
+| **Does not settle** | EU-Q1; EV; a tag or a version |
+| **Recorded at** | this file; EU's order (header, §7's marks); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md` |
+
+## 6. EU and EV both, to their closes, and the push with the hook skipped
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone` invoked again with the argument *"both and no verify push"*, after CLA's progress note at §5's opening that the go-ahead would stop at EU's G0 on EU-Q1 |
+| **Mark** | **Scope: EU, then EV, each to its close, in this session.** The word answers the stop CLA reported but names no option, so **EU-Q1 (a)** (the server's own CPU a call) and **EV-Q6 (a)** (the build's contract revised for B1 alone, when EV reaches it) are **CLA's proposals, taken on the operator's renewed go-ahead**, which reached the two items §4 had reserved to the operator; they are not per-item marks by the operator (corrected at EU-S0's review). Every other EU-Q and EV-Q item is CLA's proposal adopted on the go-ahead. **The push of each close to `main` with `--no-verify` is authorized in advance**, on a clean close only: a failed gate stops the chain before the merge, and the reply names the hook as skipped and the suite run (or not run) at the pushed commit |
+| **Does not settle** | a tag or a version |
+| **Recorded at** | this file; EU's and EV's orders (header, marks); the index rows |
+
+## 7. EU closed narrow on the standing go-ahead; EU-Q9 to EU-Q11 adopted
+
+| | |
+|---|---|
+| **Word** | §5's standing go-ahead and §6's renewal ("both and no verify push") |
+| **Mark** | **EU closed narrow** on the work branch: P3-K built (S2a), the close's range regression removed (S2b), the declined shape's check removed (S2c); P1, P2, P4 dropped at G0. **EU-Q9 (a), EU-Q10 (a) `[quiet-wrong]` and EU-Q11 (b)**, written in the stages, are CLA's proposals adopted on the go-ahead. Narrow: S2c is measured by a probe only (the measurement budget spent), and the close's residuals against the build floor are named in the order's EU-Sz entry. The push with `--no-verify` follows §6's authorization: the full suite read 5476/5476 on the pushed build inputs |
+| **Does not settle** | EV; a tag or a version |
+| **Recorded at** | this file; EU's order; its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md` |

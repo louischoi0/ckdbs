@@ -1,0 +1,54 @@
+s5c1_old_r1 start 09:24:05
+s5c1_old_r1 end rc=0 09:24:41
+s5c1_new_r1 start 09:24:42
+s5c1_new_r1 end rc=0 09:25:22
+s5c1_off_r1 start 09:25:23
+s5c1_off_r1 end rc=0 09:26:02
+s5c4_old_r1 start 09:26:03
+s5c4_old_r1 end rc=0 09:26:40
+s5c4_new_r1 start 09:26:41
+s5c4_new_r1 end rc=0 09:27:19
+s5c4_off_r1 start 09:27:19
+s5c4_off_r1 end rc=0 09:27:56
+s1c1_old_r1 start 09:27:57
+s1c1_old_r1 end rc=0 09:27:59
+s1c1_new_r1 start 09:28:00
+s1c1_new_r1 end rc=0 09:28:02
+s1c1_off_r1 start 09:28:02
+s1c1_off_r1 end rc=0 09:28:05
+s5c1_old_r2 start 09:28:05
+s5c1_old_r2 end rc=0 09:28:42
+s5c1_new_r2 start 09:28:43
+s5c1_new_r2 end rc=0 09:29:20
+s5c1_off_r2 start 09:29:21
+s5c1_off_r2 end rc=0 09:29:58
+s5c4_old_r2 start 09:29:58
+s5c4_old_r2 end rc=0 09:30:34
+s5c4_new_r2 start 09:30:35
+s5c4_new_r2 end rc=0 09:31:14
+s5c4_off_r2 start 09:31:14
+s5c4_off_r2 end rc=0 09:31:51
+s1c1_old_r2 start 09:31:52
+s1c1_old_r2 end rc=0 09:31:55
+s1c1_new_r2 start 09:31:55
+s1c1_new_r2 end rc=0 09:31:57
+s1c1_off_r2 start 09:31:58
+s1c1_off_r2 end rc=0 09:32:00
+s5c1_old_r3 start 09:32:00
+s5c1_old_r3 end rc=0 09:32:42
+s5c1_new_r3 start 09:32:43
+s5c1_new_r3 end rc=0 09:33:21
+s5c1_off_r3 start 09:33:22
+s5c1_off_r3 end rc=0 09:33:57
+s5c4_old_r3 start 09:33:58
+s5c4_old_r3 end rc=0 09:34:37
+s5c4_new_r3 start 09:34:38
+s5c4_new_r3 end rc=0 09:35:17
+s5c4_off_r3 start 09:35:18
+s5c4_off_r3 end rc=0 09:35:58
+s1c1_old_r3 start 09:35:59
+s1c1_old_r3 end rc=0 09:36:01
+s1c1_new_r3 start 09:36:02
+s1c1_new_r3 end rc=0 09:36:04
+s1c1_off_r3 start 09:36:05
+s1c1_off_r3 end rc=0 09:36:07

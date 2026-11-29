@@ -54,8 +54,9 @@ bool HolesDelimited(std::string_view sql) {
 // node shared with the kept parse is copied before it is written.
 class HoleWalk {
 public:
-    HoleWalk(const std::vector<HoleValue>* values, std::uint32_t holes)
-        : values_(values), reached_(holes, false) {}
+    HoleWalk(const std::vector<HoleValue>* values, std::uint32_t holes,
+             std::vector<std::uint32_t>* offsets = nullptr)
+        : values_(values), offsets_(offsets), reached_(holes, false) {}
 
     bool all_reached() const {
         for (const bool r : reached_) {
@@ -163,12 +164,14 @@ private:
         const auto index = static_cast<std::size_t>(hole.int_val);
         if (index >= reached_.size()) return nullptr;
         reached_[index] = true;
+        if (offsets_ != nullptr) (*offsets_)[index] = hole.byte_offset;
         if (values_ == nullptr) return nullptr;
         ++filled_;
         return &(*values_)[index];
     }
 
     const std::vector<HoleValue>* values_;
+    std::vector<std::uint32_t>* offsets_;  // the probe walk's, else null
     std::vector<bool> reached_;
     std::uint32_t filled_ = 0;
 };
@@ -227,7 +230,11 @@ std::optional<KeptParse> KeptParse::Of(std::string_view sql) {
     for (const StatementArgument& arg : ArgumentsOf(sql)) {
         kept.arguments_.emplace_back(arg.kind, std::string(arg.text));
     }
-    if (!kept.Fill(kept.statement_, nullptr)) return std::nullopt;
+    // The probe walk: every hole reached, and each one's byte recorded.
+    kept.hole_offsets_.assign(kept.holes_, 0);
+    HoleWalk probe(nullptr, kept.holes_, &kept.hole_offsets_);
+    probe.Walk(kept.statement_);
+    if (!probe.all_reached()) return std::nullopt;
     return kept;
 }
 

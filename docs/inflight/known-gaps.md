@@ -3111,7 +3111,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   `exec/admin_plans.hpp`.
 
 - **A block run in an order other than its written one compiles twice,
-  and there is no plan cache.** Verified at CX-S6 (`29401d0f`) on
+  and only a key-descent chain is kept across executions.** Verified at CX-S6 (`29401d0f`) on
   `cx-plan-change-option` (`bench/v3.4.12/results-cx-s6-compile-share-v3.4.12-112-g9712f5f0.md`
   §7). `CompileBlock` compiles the written order first - its refusal is
   the statement's and it is the decline's fallback - and then the order in
@@ -3127,6 +3127,31 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   5 % (§8 of that file, a spike). Skipping the first compile is not built
   and is not free: the written order's refusal is the statement's. Owned
   by `instructions/v3.2.0/workorder-cx-managed-plans.md`.
+  **Re-read at EU-S0** (`fe3cc190f`,
+  `bench/v3.5.1/results-eu-s0-premise-v3.5.1-128-gfe3cc190f.md`): the
+  second compile is 0.4 % at most of any statement kind's server CPU, but
+  about 16 % of scenario 3's `s3_loans JOIN s3_users ... WHERE
+  s3_users.id = ?` (4.00 µs of `compile_us` on 8.05 µs) and 9 % of
+  scenario 1's `r JOIN m ... WHERE r.model_id = ?` (estimates from the
+  call counts). EU's P1 was dropped on its obligation, not its figure: the
+  written chain also feeds the descent skip and `written_sorted`, so a cut
+  must derive both from the order in force
+  (`workorder-eu-prepared-chain-reuse.md` §10, G0). **What EU built** is
+  P3-K: a named statement's chain of tuple key descents alone is kept and
+  rebound (`exec/kept_chain.hpp`, `protocol.md` §5); every other shape -
+  a list, a range, an index, a Cabin, a join walked or built, a function
+  or boolean residual, an embedded or hashed key, a non-`int64` slot -
+  still compiles at every execution.
+
+- **A kept parse is materialized at every execution.** Verified at EU-S0
+  (`fe3cc190f`, `bench/v3.5.1/results-eu-s0-premise-v3.5.1-128-gfe3cc190f.md`).
+  `BoundStatement::Materialize` copies the kept AST and fills its holes
+  for every execution of a named statement: 0.10 to 0.68 µs a call, 4.4 %
+  to 11.3 % of a call's server CPU in scenario 5 at one core (update 11.3 %,
+  delete 6.5 %, insert 5.9 %, select 4.4 %), a served P3-K chain included,
+  since the dispatch still reads the statement. Not cut in EU (EU-Q9 (a)):
+  a cut is EA's structure and its obligation EA-R1's (`[quiet-wrong]`).
+  Owned by `instructions/v3.2.0/workorder-ea-prepared-statement-reuse.md`.
 
 - **With the cabin controller on and no plan naming its Cabins, the
   controller accelerates nothing.** Verified at CX-S3b on

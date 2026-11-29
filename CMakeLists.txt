@@ -168,6 +168,7 @@ add_library(kds
     src/exec/plan_printer.cpp
     src/exec/functions.cpp
     src/exec/step_compiler.cpp
+    src/exec/kept_chain.cpp
     src/exec/join_order.cpp
     src/exec/plan_memo.cpp
     src/exec/admin_plans.cpp
