@@ -42,7 +42,7 @@ Related:
 
 ### 0.1 The premise as measured
 
-`[measured]` The probe's `sys.statement_stats`, per call, at `cores = 1`:
+`[measured]`, probe, unarchived (C2): the probe's `sys.statement_stats`, per call, at `cores = 1`. No results file holds it, so it is a premise for S0 to re-measure and archive, never a baseline:
 
 | statement (driver) | `compile_us` | `cpu_us` | compile share |
 |---|---|---|---|
@@ -75,9 +75,12 @@ CX-S6 timed the `exec::Compile` part alone, in-server, at 1.12 µs of a
 point read's `compile_us` of 3.53 µs and 4.42 µs of a three-relation
 join's 10.31 µs (results §8, `cores = 1`). The rest, 54 % to 68 %, was the front end. EA
 has since removed the lex and the parse for a named statement, and EM
-removed the namespace scan (C4) and a plan's second lex (C3). So the
-removable share is now larger than CX-S6 measured, but how much larger is
-not yet known.
+removed the namespace scan (C4) and a plan's second lex (C3). **The two
+figures do not yet agree**: the probe's point read books a whole
+`compile_us` of 0.85 µs, below CX-S6's `exec::Compile` alone (1.12 µs).
+The shapes, the harnesses and the binaries differ (A7). So whether the
+removable share has grown is unverified, and S0 reconciles the two on one
+shape and one binary before any share is stated.
 
 ### 0.2 Why this is reopened, and what CX-S6 left open
 
@@ -87,14 +90,12 @@ things that have moved since:
 
 1. **The line was the client's p50, with a Python client** (33 µs to
    36 µs of every p50, `:1403`). The equal-client harness is now Rust
-   (`tools/eqbench`). Every share against a client p50 moves up, and the
-   server's own time is the bound CX-S6 named itself.
+   (`tools/eqbench`), so every share against a client p50 moves up.
 2. **The front end was the larger half.** EA's kept parse and EM's C3 and
    C4 have taken much of it out, so what a cache could remove is a larger
    part of what is left.
-3. **The line against server time - CX-Q37 (c) - was left to the
-   operator** (`:1401`). On that line, all six CX-S6 cells crossed
-   (5.3 % to 15.2 %).
+What has **not** moved: the line against server time, CX-Q37 (c), is
+still the operator's (`:1401`). EU-Q1 asks it.
 
 `[source-read]` CX-S6 also named the risk: *"a chain bound again per
 statement is this order's one structure that could answer wrongly"*.
@@ -126,8 +127,13 @@ smallest proof obligation first among equals.
   `planned order=captured`).
 - **The schema version word is a fast path, never the argument.** It
   "saves a re-parse and nothing else", and the relation lock is what
-  keeps a stale parse from executing (`catalog.md:30-47`, CT1, CT2). Any
-  cache keyed on the word keeps the lock.
+  keeps a stale parse from executing (`catalog.md:30-47`, CT1, CT2). A
+  cache keyed on the word keeps the lock. The word does become the
+  argument for the *kept* state's freshness up to the lock's grant, which
+  CT1 does not cover by itself (A6). The precedent EU would rest on is
+  EM's C4: a qualified name's namespace is read from the memo only while
+  the memo is the instance word's (`catalog.md` CT3). §4's Q-c states the
+  order that keeps the lock the argument from the grant on.
 - **The statistics are versioned by one 64-bit generation**, which a
   compile reads with one load (`plan-stats.md:164`, `:186-188`). Under
   `join_order = planned` the order a compile chooses depends on it. Under
@@ -161,12 +167,15 @@ bar (EU-R7):
 
 `[design]` Estimate, before S0: reads carry most of W. The point read's
 compile share is 36 % to 45 % and its weight is 45. A point `UPDATE` by
-key and a point `DELETE` compile a `WHERE` the same way, so update (25)
-and delete (10) are expected to follow. A multi-row `INSERT ... VALUES`
-compiles once for its rows, so insert (20) is expected to gain least
-(basis: §0.1 and the write ladder's `WHERE` compile,
-`parser-v2.md` §7; confidence: low, and the write kinds were not
-measured).
+key and a point `DELETE` compile their `WHERE` through `CompileWhere`,
+not `exec::Compile` (which takes a `parser::SelectStmt` only,
+`include/kds/exec/step_compiler.hpp:98`), so they gain from P3 only if P3
+covers that second target (A4, EU-Q3). They gain from P1 and P2 either
+way. An `INSERT` has no chain (its `VALUES` are folded per row,
+`parser-v2.md` I20), so insert (20) gains from P2 at most. Delete's share
+rests on one shape, scenario 5's `DELETE FROM s5_new_orders WHERE
+no_key = ?` (C1) (basis: §0.1; confidence: low, and the write kinds were
+not measured).
 
 ## 3. Candidate cuts `[design]`
 
@@ -176,7 +185,7 @@ Smallest proof obligation first. None is admitted until G0.
 |---|---|---|---|
 | **P1 the written order compiled only where it is needed** | the second compile of a reordered block: the order in force is compiled first, and the written order only when that compile declines or a refusal must be the written order's | captured and administrator's orders that are not the written one; the two-variant plan | the statement's refusal (its code and its byte) is the written order's in every case it was before. A refusal the order in force raises and the written order would not must still fall back |
 | **P2 resolution kept on the prepared statement** | name resolution of a kept parse's relations, columns and views, kept with the parse and revalidated by the schema version word | every prepared kind | equal to a fresh resolution under every interleaving of DDL across two cores (EM C4's harness, widened to columns and views). The word is the fast path and the `IS` the argument (CT1), so the borrow is still declared every execution |
-| **P3 the compiled chain kept on the prepared statement** | `exec::Compile` and the plan's lookup, for a binding whose key matches, its literals rebound into the kept chain | every prepared kind | §4 entire: every input of a compile is in the key or is re-checked, and a rebound chain answers what a fresh one answers, for every corpus statement `[quiet-wrong]` |
+| **P3 the compiled chain kept on the prepared statement** | `exec::Compile` and the plan's lookup, for a binding whose key matches, its literals rebound into the kept chain | a prepared `SELECT` (`exec::Compile`); a prepared `UPDATE` or `DELETE` only if `CompileWhere` is a second target (EU-Q3); never an `INSERT`, which has no chain | §4 entire: every input of a compile is in the key or is re-checked, and a rebound chain answers what a fresh one answers, for every corpus statement `[quiet-wrong]` |
 | **P4 the chain shared across sessions or cores** | P3's compile for the second session to run a shape | every kind | P3's, plus memory ownership and cross-core lifetime. **Excluded** (§9) unless S0 shows a session's prepared statements repeat too little for P3 to pay |
 
 P1 is not a cache. It is the cut `known-gaps.md:3127-3128` records as
@@ -189,9 +198,22 @@ statement's"), and it covers recommendation 2 of CLA's report of
 S0 writes each item below with `path:line` at the opening commit. A gap
 in any one of them stops P3 at G0.
 
-- **Q-a Every input of `exec::Compile`**, enumerated from its signature
-  and every global or session state it reads. The census covers the
-  catalog and the memo; the plan table (captured and administrator's) and
+- **Q-a Every input of `exec::Compile`** (and of `CompileWhere` where
+  EU-Q3 (b) is taken), enumerated from its signature
+  (`step_compiler.hpp:98`) and every global or session state it reads.
+  The census covers:
+  - **the `ReadView`**, under which the catalog is MVCC (CT1). The word
+    alone is not a sufficient key: a `REPEATABLE READ` transaction whose
+    view predates an `ALTER TABLE ... ADD COLUMN` compiles the old schema
+    while the word already reads the new value, and a chain it filled
+    would be reused after its `COMMIT` with the word unchanged (A2). The
+    key carries the catalog state seen under the view, or the cache never
+    fills from a view older than the word's last bump;
+  - **the `StatementContext`** (`include/kds/exec/functions.hpp:74-77`:
+    `now_us`, `default_namespace`), which `LowerFunctionConjunct` copies
+    into the chain (`src/exec/step_compiler.cpp:319`), so `NOW()` would
+    answer with the first execution's clock (A1);
+  - the catalog and the memo; the plan table (captured and administrator's) and
   the variant; the statistics generation; `join_order`;
   `join_build_max_rows`; the session's namespace; and every
   `PlanOptions` field. It also covers Cabin readiness (an unservable set,
@@ -206,13 +228,20 @@ in any one of them stops P3 at G0.
   - a NULL, which EA already treats as shape (`protocol.md:84`);
   - a variant rule's `ARG(k)`;
   - a value that selects a hashed key's home;
-  - a `DATE()` fold.
+  - a `DATE()` fold;
+  - `NOW()`, whose value is the statement's clock and not a bound value,
+    so the chain re-binds it per execution or the statement is ineligible
+    (A1).
 
   A literal on that list either joins the key, or it makes the binding
   ineligible.
-- **Q-c What a rebound chain must re-run.** The `IS` declarations (the
-  borrow, which a `DROP TABLE` waits for). The statement epoch. The
-  read view. Every run-time guard the ladder relies on: the lazy build's
+- **Q-c What a rebound chain must re-run, and in what order.** The `IS`
+  declarations (the borrow, which a `DROP TABLE` waits for), which today
+  the compiler declares between name and schema (AT-R1, `PositionSink`,
+  `step_compiler.hpp:60-64`). A skipped compile needs its own declaration
+  path, and it **takes the `IS` before it reads the word or any kept
+  state**, so no DDL can commit between the validity check and the
+  borrow (A5). The statement epoch. The read view. Every run-time guard the ladder relies on: the lazy build's
   cap (`join-inner-build.md` §7), the location-hint verify (BD-R3 E3) and
   the stale-descent restart.
 - **Q-d What invalidates.** The schema version word (CT2). The
@@ -226,6 +255,14 @@ in any one of them stops P3 at G0.
   Waystone recording state, its build map, its cursors and portals, its
   `sys.statement_stats` attribution and its trace. A chain is code plus
   bound structure, never state.
+- **Q-g Catalog-derived values baked into the chain.** A page id such as
+  `IndexProbe::root_page_id`, copied off `TableAccess`
+  (`include/kds/exec/step_chain.hpp:348-354`), is safe today because a
+  chain lives one statement and a page is freed only once no statement
+  that could have bound it still runs (`drop-table.md` DT1). A kept chain
+  is outside that gate, and `parser-v2.md` §7 forbids holding a
+  `TableAccess` across a catalog bump. Every such value is re-read at
+  execution or proven covered by the word and the `IS` (A3).
 - **Q-f The text path and the unnamed statement are untouched** (EA-R4).
   A statement not prepared runs nothing it did not run before.
 
@@ -239,8 +276,8 @@ in any one of them stops P3 at G0.
   `tests/*plan*` statement and the contract suites. The harness then
   becomes a test.
 - **EU-R2** The borrow and the relation `IS` are declared at every
-  execution, cached or not (CT1: the lock is the argument where it
-  reaches).
+  execution, cached or not, and before the word or any kept state is read
+  (Q-c; CT1: the lock is the argument where it reaches).
 - **EU-R3** A variant is chosen per execution from that execution's
   bindings (CX-S6). A cache may key on the chosen variant. It never
   chooses one.
@@ -254,14 +291,11 @@ in any one of them stops P3 at G0.
 - **EU-R5** At most one kept chain per prepared statement, so the 64
   statements a session holds bound the memory (`protocol.md` §5). A chain
   is freed with its statement and at `RESET SESSION`.
-- **EU-R6** No new configuration key unless S0 shows a cut needs an
-  off-switch that no existing setting expresses (`CLAUDE.md`: never a
-  second name for one quantity).
+- **EU-R6** No new configuration key without an off-switch no existing
+  setting expresses (`CLAUDE.md`, Working Rules).
 - **EU-R7** The weights order the work and never pass or fail it (§2).
   No cut is refused or admitted on W alone. G0's bar is EU-Q2's.
-- **EU-R8** The time budget is 20 minutes for each stage's measurement and
-  about an hour for the close, building included, waiting on a quiet gate
-  excluded (`CLAUDE.md`).
+- **EU-R8** `CLAUDE.md`'s measurement time budget applies.
 
 ## 6. Gates
 
@@ -278,7 +312,7 @@ in any one of them stops P3 at G0.
 | EU-Q0 | Is EU opened, and with what scope? | **(a)** S0, then S1 for every cut G0 admits, then one implementation stage per cut G1 passes, in W's order. (b) S0 alone |
 | EU-Q1 | The line a share is read against: CX-Q37 (c), left to the operator at CX-S6 | **(a)** the server's own CPU a call (`cpu_us`), the bound CX-S6 named. (b) the Rust client's p50. **The operator's own mark**: it settles an item CX-S6 left open |
 | EU-Q2 | The bar for G0 and G1 | **(a)** 5 % of the server's CPU a call on at least one kind's shape, net of the cut's own costs at G1: CX-Q10's figure, moved to EU-Q1's line |
-| EU-Q3 | P3's scope | **(a)** prepared statements only, one chain each, per session (EU-R5). (b) also the unnamed statement's last text. `[quiet-wrong]` exposure grows with (b) |
+| EU-Q3 | P3's scope | **(a)** prepared `SELECT`s only (`exec::Compile`), one chain each, per session (EU-R5). (b) also `CompileWhere` for a prepared `UPDATE` and `DELETE`, which adds update's and delete's weight and a second Q-a census. (c) also the unnamed statement's last text. `[quiet-wrong]` exposure grows with (b) and more with (c) |
 | EU-Q4 | P4 | **(a)** excluded, revisited only if S0's repeat census shows a session's prepared statements run fewer than about 10 times on average in the scenario mixes |
 | EU-Q5 | How the weights apply | **(a)** §2 as written: stage order by W, every kind's share reported, nothing passed or failed on W |
 | EU-Q6 | P1 apart from the cache | **(a)** P1 may land as its own stage whatever P3's verdict. It is a known gap's remedy and is admitted by G0 like the others |
@@ -296,8 +330,8 @@ in any one of them stops P3 at G0.
     materialisation, the fingerprint, the borrow, resolution, the plan
     lookup and variant, `exec::Compile`, and the second compile of a
     reordered block. They run over `eqbench` scenarios 0, 2 and 5 (point
-    `UPDATE`, `INSERT`, `DELETE` and `SELECT` by key), 1 and 3 (joins,
-    ranges) and a two-variant plan cell, at `cores = 1` and `4`. That
+    `UPDATE`, `INSERT`, `DELETE` and `SELECT` by key), 1, 3 and 4 (joins,
+    ranges, the board) and a two-variant plan cell, at `cores = 1` and `4`. That
     gives each kind's `r_k` and `c_k` for every cut;
   - (iv) a repeat census by `(fetch_id, binding)` over the same runs, for
     EU-Q4;
@@ -319,9 +353,11 @@ in any one of them stops P3 at G0.
 
 ## 9. What EU does not do
 
-- It does not cache the parse. EM's C1 measured that, and it costs more
-  than it saves (`workorder-em-front-end-reuse-without-quiet-wrong.md`
-  EM-S1).
+- It does not cache a parse beyond EA's kept parse, on which P2 and P3
+  build. EM's C1 (one lex kept for the unnamed text statement) cost more
+  than it saved at EM-S1, and C5 (a parse cache by identical literals) was
+  dropped at G0 (`workorder-em-front-end-reuse-without-quiet-wrong.md`
+  §8).
 - It does not share a chain across sessions or cores (P4, EU-Q4).
 - It does not change how a variant, a captured order or an administrator's
   plan is chosen. It only stops compiling the same choice again.
@@ -336,8 +372,5 @@ in any one of them stops P3 at G0.
 
 ### Written 2026-11-29
 
-On worktree `plan-cache-exploration-workorder` from `23e092f1b`,
-documents only. Not opened; no build. The probe of §0.1 ran on a release
-binary at `4ca8ec4ea` (engine sources equal to `23e092f1b`'s), at
-`cores = 1`, outside any stage's budget. It is a premise to be
-re-measured, not a baseline.
+As the header says; the `critics-developer` review's findings (A1 to A7,
+C1 to C4, D1, D3) are applied in the same branch.

@@ -43,7 +43,7 @@ builds the heap once a prior prices it (ER-Q2's row).
 
 What the plan does show is narrower, and it is EV's subject.
 
-`[measured]` Scenario 2's `customer-statement` (`s2_freight.rs:1034-1035`)
+`[measured]`, probe, unarchived (EU §0.1): scenario 2's `customer-statement` (`s2_freight.rs:1034-1035`)
 at the probe:
 
 ```
@@ -83,17 +83,25 @@ low). If that holds, the cell moves to about PostgreSQL's figure or below.
 `[design]` EV asks whether a **keyed inner whose own filter leaves few
 rows** should take the statement-local build as an arm. That arm would be
 ranked by price against the per-outer-row key descent it replaces, rather
-than tried only when every keyed arm declined. EV explores first:
+than tried only when every keyed arm declined.
+
+**This is a change to the build's contract, not an arm inside it** (B1 of
+the review). `join-inner-build.md` §5 says *"no statistics, no
+cardinality estimate choose the annotation"*. §2 says a captured shape's
+build side *"moves only with the catalog or `join_build_max_rows`, never
+with the statistics"*. §8 excludes, by decision, *"building for a
+`kFilterScan` whose literal already bounds it"*. B1 reverses all three,
+and EV-Q6 asks for that as the operator's own mark.
+
+EV explores first:
 - S0 censuses how often the shape occurs and measures what it costs;
 - G0 admits the arm only if the shape is frequent and costly enough;
 - G1 proves it by a spike with an equality harness.
 
 ### 0.3 The weights `[operator]` `[design]`
 
-`[operator]` CRUD weights 45 / 25 / 20 / 10, a direction and not a bar
-(`CLAUDE.md`, Working Rules, 2026-11-28).
-
-`[source-read]` The build is a read-chain arm. The write ladder reads none
+`[operator]` The CRUD weights, applied as EU §2 does. `[source-read]` The
+build is a read-chain arm. The write ladder reads none
 of it: an `UPDATE ... FROM` or `DELETE ... USING` is the statement's
 `WHERE` made one `EXISTS` sub-chain (`parser-v2.md` I20), and the build
 declines every sub-chain compiled through `CompileWhere`
@@ -143,17 +151,37 @@ the statement-local build:
 - a probe miss means no match, because the walk saw every row the filter
   admits under the statement's snapshot (§3, O-b).
 
-The arm ranks against the key descent by price:
+The arm ranks against the key descent by price, and **the crossover is
+real** (B3). `join-inner-build.md` §5 dissolves it only because the arm a
+build replaces there is a per-row *walk*. B1 replaces a per-row
+*descent*, so at one outer row B1 pays a whole-inner walk where the
+descent paid one lookup. So the price uses the cost model's own
+selectivity constants on **both** sides (`join_order.hpp:52-54`):
 
 - **build**: one walk of the inner, from its relation prior, plus the
-  bucketing constant on at most the inner's rows, capped by
-  `join_build_max_rows`;
-- **descent**: the outer's estimated rows times one key descent.
+  bucketing constant on the inner's prior times its filter's selectivity;
+- **descent**: the outer's prior times *its* filter's selectivity, times
+  one key descent. Using the outer's unfiltered prior would over-price the
+  descent exactly where the outer is selective, which is where B1 loses
+  most (scenario 2's `manifest-scan`: `operation_id = ?` freights against
+  4,000 cargos).
 
-Both are priced from relation priors alone, so no column statistics are
-needed. The filter shrinks only the bucketed count, which the lazy build
-pays as it finds it. An unselective filter is bounded by the cap's
-run-time decline (`join-inner-build.md` §7), which falls back to the descent the arm replaced.
+No column statistics are added (W13). Two run-time bounds are kept:
+- `join_build_max_rows` caps the *bucketed* rows (`join-inner-build.md`
+  §7), and its decline falls back to the descent;
+- the *walked* rows are not capped by it. A selective filter on a large
+  inner passes the cap and still walks the whole relation, which can meet
+  `max_rows_touched` (`parser-v2.md:236`) where the descent answered. B1
+  is therefore declined at compile where the inner's prior walk would
+  exceed what the descent touches by more than the budget allows (O-d).
+
+**Under `fixed` the motivating cell does not reach B1 as captured** (B2).
+`customer-statement`'s captured order puts `s2_cargos` outer (§0.1), so
+`s2_cargos` is never the inner step that B1 serves. The keyed-inner order
+is the written one (`FROM s2_freights JOIN s2_cargos`). The cell moves
+only if the order search (`include/kds/exec/join_order.hpp`) prices B1, so
+that a searched order puts `s2_cargos` inner, and the shape is then
+captured again (EV-Q2).
 
 ## 3. The proof owed before B1 is spiked `[quiet-wrong]`
 
@@ -161,9 +189,9 @@ S0 writes each item with `path:line` at the opening commit. A gap stops
 EV at G0.
 
 - **O-a Contract.** B1 builds the inner step, never the outer, keeps
-  emission order and dies with the statement (§3's rules). It must be
-  shown that walk order and bucket order give the emission the key
-  descents gave (§3 fact 3). A descent by key emits each outer row's one
+  emission order and dies with the statement (`join-inner-build.md` §3's
+  rules). It must be shown that walk order and bucket order give the
+  emission the key descents gave (`join-inner-build.md` §3 fact 3). A descent by key emits each outer row's one
   match. A bucket replays that row's matches in walk order. Because a key
   or a unique index admits at most one match per key, the two are equal.
   A non-unique index is out of B1's scope.
@@ -171,17 +199,24 @@ EV at G0.
   row another core writes between the build and a probe is not visible to
   the statement in either arm. A probe miss is answered as no match only
   when the walk covered the whole inner relation. A walk that stopped (a
-  stopping sub-chain, §6) does not license a miss, and its prefix map's
+  stopping sub-chain, `join-inner-build.md` §6) does not license a miss, and its prefix map's
   positive-first rule applies.
 - **O-c NULL and three-valued logic.** A NULL join value buckets nothing
   and matches nothing, as the descent did. The inner's filter is the
   descent's residual, applied at build rather than per probe, and it must
-  be three-valued with the same result.
-- **O-d Read scheduling.** §3 fact 2 says the inner is first read when the
+  be three-valued with the same result. **Any conjunct of the step that
+  reads a column not its own** (an earlier step's or an enclosing row's)
+  excludes the step, as it excludes every build today
+  (`join-inner-build.md` §8, `BuildKeyOf`). Only a filter on the inner's
+  own columns against literals or bound values qualifies (B4).
+- **O-d Read scheduling and the row-touch budget.**
+  `join-inner-build.md` §3 fact 2 says the inner is first read when the
   first outer row reaches it. That stays true, but the read becomes a walk
   where it was a descent. That changes the pages a statement touches and
   its yields, though not its answer. The statement's page and yield
-  accounting must still be right (`sched.md` §3).
+  accounting must still be right (`sched.md` §3). A statement the descent
+  answered must not be refused `max_rows_touched` because B1 walked
+  (`parser-v2.md:236`; §2's compile-time decline).
 - **O-e Plans.** How a captured order under `fixed` meets the new arm
   (EV-Q2). `BUILD ON` / `OFF` keep their meaning (CX-S5). An
   administrator's `ACCESS <relation> TUPLE_KEY` pin keeps the descent.
@@ -197,18 +232,17 @@ EV at G0.
   `tests/`, the inner-build contract suite (which compares configurations
   byte for byte, `CLAUDE.md`) and a randomized two-core interleaving of
   writes on the inner relation during a built statement.
-- **EV-R2** No rewrite and no decorrelation. B1 is an arm on an inner step
-  that the planner already placed, and `parser-v2.md` §5 (I12) stands.
+- **EV-R2** No rewrite and no decorrelation (`parser-v2.md` §5, I12
+  stands). B1 is an arm on whichever inner step the order places. The
+  order search may place a keyed relation inside because B1 prices it
+  there, which is a change to the cost model and not a rewrite (§2).
 - **EV-R3** No column statistics are added (W13). The price is from
-  relation priors and the run-time cap alone.
-- **EV-R4** Re-measure the premise before building, in `build-release`,
-  through `eqbench`. Each cell is an interleaved A/B, with the server
-  pinned to P-cores 0 to 7 and the harness on 16 to 23, and PostgreSQL
-  18.7 in the same window for the ratio. The time budget is 20 minutes a
-  stage and about an hour for the close.
+  relation priors, the cost model's selectivity constants and the run-time
+  cap.
+- **EV-R4** As EU-R4 and EU-R8, with PostgreSQL 18.7 in the same window
+  for the ratio.
 - **EV-R5** No new configuration key. `join_build_max_rows` stays the cap
   and the off-switch (`join-inner-build.md` §7).
-- **EV-R6** The weights order the work and never pass or fail it (§0.3).
 
 ## 5. Gates
 
@@ -224,10 +258,11 @@ EV at G0.
 |---|---|---|
 | EV-Q0 | Is EV opened, and with what scope? | **(a)** S0, then S1 if G0 admits, then S2 if G1 passes. (b) S0 alone |
 | EV-Q1 | B1's scope | **(a)** an inner reached by its tuple key or a unique index on the join column, with a filter of its own. (b) also a non-unique index, which needs O-a's emission argument rewritten for many matches per key. `[quiet-wrong]` exposure grows with (b) |
-| EV-Q2 | Captured orders under `fixed` | **(a)** a captured shape takes B1 at its next compile like any arm the ladder ranks, since the order is what is captured and not the arm (`join-inner-build.md` §2). `DROP PLAN` is not needed. (b) only under `planned` and for shapes not yet captured |
+| EV-Q2 | Captured orders under `fixed` | **(a)** a captured shape whose captured order already has a filtered keyed inner takes B1 at its next compile. A shape whose captured order does not, `customer-statement` included, reaches B1 only after `DROP PLAN` re-arms its capture and the B1-priced search captures again (§2); the close does this for its cells and records it. (b) B1 under `planned` only |
 | EV-Q3 | The bar for G0 | **(a)** the shape's removable server CPU is 5 % or more of the statement's, on at least one driver's read mix: EU-Q2's figure, on the server's own line |
 | EV-Q4 | `customer-statement` as the cell | **(a)** yes, with scenario 1's cross-join and scenario 3's `join-loan-user` as controls that B1 must not move |
 | EV-Q5 | Order with EU | **(a)** opened after EU-S0, so both orders' W are measured on the same cells. (b) independently, now |
+| EV-Q6 | The build's contract (§0.2) | **(a)** `join-inner-build.md` §2, §5 and §8 are revised for B1 alone: a filtered keyed inner's annotation may be priced from the planner's estimates, so under `fixed` it moves with a re-capture, and §8's exclusion of a literal-bounded `kFilterScan` is lifted for a keyed inner. (b) not revised, and EV ends at S0 with its census. **The operator's own mark**: it reverses decisions recorded in a spec |
 
 ## 7. Stages
 
@@ -237,16 +272,19 @@ EV at G0.
     cardinalities;
   - (ii) O-a to O-f written with `path:line`;
   - (iii) `customer-statement` under both orders, priced and measured.
-    The written order is forced by `CREATE PLAN ... ORDER`, and the
-    filtered-inner order's cost is measured by a spike counter around the
-    key descent loop;
+    The captured order (`s2_cargos` outer) runs as captured. The written
+    order (`s2_freights` outer, `s2_cargos` the keyed inner, the order B1
+    serves) is forced by `CREATE PLAN ... ORDER`, and its key-descent loop
+    is timed by a spike counter, which gives what B1 would replace;
   - (iv) W.
 
   G0's verdict follows, and a `critics-developer` review reads the proof.
 - **EV-S1 the spike**: B1 behind no switch, on a spike branch never
   merged, with EV-R1's harness. G1 follows.
-- **EV-S2 implementation**: B1 built. `join-inner-build.md` §2 and §5 and
-  `parser-v2.md` I12 revised. The harness becomes a test.
+- **EV-S2 implementation**: B1 built, with its price in the order search
+  (`include/kds/exec/join_order.hpp`) and the ladder.
+  `join-inner-build.md` §2, §5 and §8 and `parser-v2.md` I12 are revised
+  as EV-Q6 marks. The harness becomes a test.
 - **EV-Sz the close**: the S0 cells and the controls (EV-Q4) as an
   interleaved A/B over the milestone's change, with PostgreSQL in the
   window. Results go to `bench/v3.5.1/results-ev-close-<describe>.md`.
@@ -264,7 +302,5 @@ EV at G0.
 
 ### Written 2026-11-29
 
-On worktree `plan-cache-exploration-workorder` from `23e092f1b`,
-documents only. Not opened; no build. The plan quoted in §0.1 is the
-probe's, on a release binary at `4ca8ec4ea` (engine sources equal to
-`23e092f1b`'s), and §0.1's correction is recorded there.
+As the header says. The `critics-developer` review's findings (B1 to B4,
+C2, C7, D1, D2) are applied in the same branch.
