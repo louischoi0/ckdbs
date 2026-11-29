@@ -370,7 +370,10 @@ to talk to.
 
 **`SHOW META`'s log recycling block** (BC, `docs/spec/wal.md`
 §11-4), on core 0 only: `wal_first_segment` (the oldest segment the log
-still holds), `wal_segments_removed` and `wal_remove_failures`. A failed
+still holds), `wal_segments_removed` and `wal_remove_failures`; beside
+them, every device sync's live segments and the ones it `fdatasync`ed,
+totalled, `wal_sync_segments` and `wal_sync_synced` (a segment is synced
+only where it was written since its last sync, ET). A failed
 removal refuses nothing; the log is only larger than it needs to be. The
 recovery block prints `recovery_redo_start` and
 `recovery_redo_start_recomputed` only when redo's floor raised the start.
@@ -430,7 +433,8 @@ field, read differently:
   `wal_roll_sync_gate_us` (waiting out a sync in flight), `wal_roll_sync_us`
   (the roll's own device sync, split into `wal_roll_sync_tail_us` for the
   segment being left and `wal_roll_sync_rest_us` for the rest of the live
-  run, over `wal_roll_sync_segments` segments in all and at most
+  run - a segment not written since its last sync is skipped and costs
+  nothing - over `wal_roll_sync_segments` live segments in all and at most
   `wal_roll_sync_segments_max` in one) and `wal_roll_create_us` (the new
   segment's creation, split into `wal_roll_body_wait_us`, `wal_roll_body_us`,
   `wal_roll_header_us`, `wal_roll_rename_us` and `wal_roll_dirsync_us`), and

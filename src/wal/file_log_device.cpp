@@ -643,19 +643,16 @@ Status FileLogDevice::SyncTimed(DeviceSyncTiming& out) {
         const std::uint64_t written = segment.written.load(std::memory_order_acquire);
         if (written == segment.synced.load(std::memory_order_acquire)) continue;
         const auto start = std::chrono::steady_clock::now();
-        if (sync_seam_ != nullptr) {
-            if (const int injected = sync_seam_(sync_seam_context_, first + i); injected != 0) {
-                return ErrnoStatus("FileLogDevice: fdatasync segment " + std::to_string(first + i),
-                                   injected);
-            }
+        // The seam's errno stands in for the `fdatasync`'s, on the one error
+        // path below (ET-R2's P6 cell).
+        int err = sync_seam_ != nullptr ? sync_seam_(sync_seam_context_, first + i) : 0;
+        while (err == 0 && ::fdatasync(segment.fd.get()) != 0) {
+            if (errno != EINTR) err = errno;
         }
-        while (::fdatasync(segment.fd.get()) != 0) {
-            if (errno == EINTR) {
-                continue;
-            }
+        if (err != 0) {
             // `synced` unmoved: a failed sync proves nothing (ET-S0, P6).
             return ErrnoStatus("FileLogDevice: fdatasync segment " + std::to_string(first + i),
-                               errno);
+                               err);
         }
         segment.synced.store(written, std::memory_order_release);
         ++out.synced;

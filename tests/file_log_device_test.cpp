@@ -584,7 +584,6 @@ TEST_F(FileLogDeviceTest, AnInterruptedCreationLeavesNoSegmentAndIsReplaced) {
     EXPECT_EQ(back, header);
 }
 
-
 // ---- ET: a sync covers the segments written since their last sync ------
 //
 // ET-R2's cells (`instructions/v3.2.0/workorder-et-sync-only-what-was-written.md`
@@ -624,9 +623,11 @@ TEST_F(FileLogDeviceTest, ASyncSyncsOnlyTheSegmentsWrittenSinceTheirLastSync) {
     EXPECT_GT(t.rest_ns, 0u);
 }
 
-// P3: a roll between the watermark's capture and the device sync. The
-// previous segment holds a write no sync covered, and the new one only its
-// creation's synced header: the sync covers the previous, skips the new.
+// P3, the device's half: the state a roll between a watermark's capture and
+// the device sync leaves - the previous segment holding a write no sync
+// covered, the new one only its creation's synced header. The sync visits
+// the previous and skips the new. The stream's half is
+// `wal_roll_instruments_test.cpp`'s roll and strict-commit cells.
 TEST_F(FileLogDeviceTest, ARollBeforeTheSyncLeavesThePreviousSegmentDirty) {
     auto device = OpenDevice();
     ASSERT_NE(device, nullptr);
@@ -719,8 +720,8 @@ TEST_F(FileLogDeviceTest, ADetachDuringASyncLetsTheSyncFinishOnItsCopy) {
     EXPECT_EQ(after.synced, 0u);
 }
 
-// P6: a failed `fdatasync` moves nothing. The sync reports the failure, and
-// the segment it failed on - and every one after it - is still dirty.
+// P6: a failed `fdatasync` moves nothing. The sync reports the failure; the
+// segment before it was synced and marked, the one it failed on was not.
 TEST_F(FileLogDeviceTest, AFailedSyncLeavesItsSegmentsDirty) {
     auto device = OpenDevice();
     ASSERT_NE(device, nullptr);
@@ -729,14 +730,22 @@ TEST_F(FileLogDeviceTest, AFailedSyncLeavesItsSegmentsDirty) {
     ASSERT_TRUE(device->WriteAt(0, kSegmentHeaderSize, Pattern(64, 10)).ok());
     ASSERT_TRUE(device->WriteAt(1, kSegmentHeaderSize, Pattern(64, 11)).ok());
 
-    device->SetSyncSeamForTest([](void*, std::uint64_t segment) { return segment == 0 ? EIO : 0; },
+    device->SetSyncSeamForTest([](void*, std::uint64_t segment) { return segment == 1 ? EIO : 0; },
                                nullptr);
     DeviceSyncTiming failed;
     const Status s = device->SyncTimed(failed);
     EXPECT_FALSE(s.ok());
-    EXPECT_EQ(failed.synced, 0u);
+    EXPECT_EQ(failed.synced, 1u);
     device->SetSyncSeamForTest(nullptr, nullptr);
-    EXPECT_EQ(SyncReport(*device).synced, 2u) << "neither segment was marked synced";
+    std::vector<std::uint64_t> visited;
+    device->SetSyncSeamForTest(
+        [](void* ctx, std::uint64_t segment) {
+            static_cast<std::vector<std::uint64_t>*>(ctx)->push_back(segment);
+            return 0;
+        },
+        &visited);
+    EXPECT_EQ(SyncReport(*device).synced, 1u);
+    EXPECT_EQ(visited, (std::vector<std::uint64_t>{1})) << "only the failed segment is still dirty";
 }
 
 // P7: a reopen adopts every segment dirty - a previous run's bytes in the

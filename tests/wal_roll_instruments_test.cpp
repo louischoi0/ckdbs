@@ -392,11 +392,9 @@ TEST(WalRollInstrumentsTest, AtOneCoreRollsAreTimedAndLoggedAndNoLatchWaitIsChar
     std::filesystem::remove_all(dir);
 }
 
-// With no body asked for, the roll builds it inline, and says so.
 // **A strict commit's sync covers the segment it wrote, not the live run**
 // (ET): with three live segments, the two older sealed and synced by their
-// rolls, a commit's sync looks at three and `fdatasync`s one - and a commit
-// that follows another with nothing staged between still syncs its own.
+// rolls, each commit's sync looks at three and `fdatasync`s one.
 TEST(WalRollInstrumentsTest, AStrictCommitSyncsOnlyTheSegmentItWrote) {
     const std::string dir = TempDir("strict");
     std::filesystem::remove_all(dir);
@@ -428,6 +426,7 @@ TEST(WalRollInstrumentsTest, AStrictCommitSyncsOnlyTheSegmentItWrote) {
     std::filesystem::remove_all(dir);
 }
 
+// With no body asked for, the roll builds it inline, and says so.
 TEST(WalRollInstrumentsTest, ARollWithNoBodyBuiltAheadBuildsItInline) {
     const std::string dir = TempDir("inline");
     std::filesystem::remove_all(dir);

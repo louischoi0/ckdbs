@@ -516,7 +516,7 @@ private:
     // under the stream latch by a roll (`StartSegment`), and with no latch
     // by `Sync` and the writer thread; nothing holding it takes the latch,
     // so the order is latch -> sync_mutex_ -> the device's `segments_mutex_`
-    // (`FileLogDevice::Sync` copies its descriptors).
+    // (`FileLogDevice::Sync` copies its segment records).
     Latch sync_mutex_{LatchKind::kWalSyncGate};
 
     // `latch_` points at `latch_storage_` when shared and is null when not
