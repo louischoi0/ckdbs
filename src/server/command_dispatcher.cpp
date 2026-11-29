@@ -485,6 +485,23 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
             // decided; what the re-run owes is the claim before its view,
             // and the statement's one such re-run is spent by it.
             if (block.claim_first.has_value()) {
+                // Bounded by the statement's fault net, as every other
+                // re-run here is: a refused pre-claim gives the re-run back
+                // (`BeginWrite`), so without the net a row committed to
+                // in every window would re-run the statement for ever.
+                if (*statement_deadline_ns == 0) {
+                    *statement_deadline_ns = NowNs() + lock_wait_fault_net_ns_;
+                }
+                if (NowNs() >= *statement_deadline_ns) {
+                    out->write_block.reset();
+                    RefuseParkedWrite(*out, waiting_session,
+                                      out->status.ok()
+                                          ? Status::TxnConflict(held_name(block.tuple_key) +
+                                                                " was written by transaction " +
+                                                                std::to_string(block.trx_id))
+                                          : out->status);
+                    break;
+                }
                 if (logging(LogLevel::kDebug)) {
                     log_->Debug("lock", "core " + std::to_string(core_id_) + ": " +
                                             held_name(block.tuple_key) +
@@ -16114,10 +16131,23 @@ StatusOr<CommandDispatcher::WriteScope> CommandDispatcher::BeginWrite(
     // claim first and then mints the view it runs under, so the view sees
     // the newest committed version and no writer can commit a newer one
     // before the walk's own claim, which this transaction then already
-    // holds. A claim refused here is left to the walk, which meets the
-    // holder and waits as any write does; a refusal that is a status - the
-    // cap, or the catalog moved under the first intention - is the
-    // statement's, its transaction ended here.
+    // holds. A refusal that is a status - the cap, or the catalog moved
+    // under the first intention - is the statement's, its transaction ended
+    // here.
+    //
+    // **A claim refused here leaves nothing behind and spends nothing.** Its
+    // wake registration is dropped at once: the walk asks the unit again in
+    // this transaction, and a grant there erases this transaction's
+    // registration unflipped - the table's release removes a holder and
+    // wakes its waiters in two holds, and a grant between them takes the
+    // registration out before the wake reaches it - so a block carrying
+    // that slot would wait for the fault net (EN-S4's close found it: 1 s
+    // stalls on a hot row at four and eight cores). The walk meets the
+    // holder and registers its own wake if the unit is still held. And the
+    // re-run, not having claimed first, gives back the statement's one
+    // (`Session::claim_first_spent`), so a commit landing before the walk's
+    // claim earns another claim-first re-run rather than the refusal; the
+    // statement's fault net bounds them (`AwaitWriteBlock`).
     if (claim_first_.has_value()) {
         std::uint64_t blocker = 0;
         auto took = BorrowChain(scope, claim_first_->first, &blocker, claim_first_->second);
@@ -16126,6 +16156,16 @@ StatusOr<CommandDispatcher::WriteScope> CommandDispatcher::BeginWrite(
             if (Status s = txn_->StartStatement(*scope.txn, statement_head_ns_); !s.ok()) {
                 return AbortOwnedScope(scope, s);
             }
+        } else {
+            if (blocking_wake_.has_value()) {
+                locks_->DropWake(blocking_wake_->key, blocking_wake_->slot);
+                blocking_wake_.reset();
+            }
+            if (lock_wait_.has_value()) {
+                locks_->DropWake(lock_wait_->key, lock_wait_->slot);
+                lock_wait_.reset();
+            }
+            session.set_claim_first_spent(0);
         }
     }
     // An owned scope's trail starts empty, so this is 0 - written rather

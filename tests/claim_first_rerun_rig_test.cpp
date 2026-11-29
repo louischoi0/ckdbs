@@ -100,6 +100,11 @@ TEST_F(ClaimFirstRerunRigTest, AnAutocommitLoserIsRunAgainOnTheNewestVersion) {
     // its first view's version would leave 1, the winner's increment lost.
     EXPECT_EQ(Value(1), "v\\n11");
     EXPECT_EQ(Value(2), "v\\n0") << "the re-run wrote a row it did not name";
+    // The re-run's transaction has decided, so it holds nothing: the next
+    // writer of the row, on either core, is not refused by its claim.
+    d0().SetAfterWriteScopeForTest(nullptr);
+    EXPECT_EQ(d1().Dispatch("UPDATE c SET v = v + 1 WHERE id = 1", &winner_).response, "UPDATED 1")
+        << "the re-run's claim outlived its transaction";
 }
 
 TEST_F(ClaimFirstRerunRigTest, AnExplicitReadCommittedLoserIsRunAgainInItsTransaction) {
@@ -166,6 +171,41 @@ TEST_F(ClaimFirstRerunRigTest, TheRerunsViewIsMintedAfterItsClaim) {
     ASSERT_EQ(begun, 2);
     EXPECT_EQ(out.response, "UPDATED 1");
     EXPECT_EQ(Value(1), "v\\n21");
+}
+
+TEST_F(ClaimFirstRerunRigTest, ARerunWhosePreClaimIsRefusedDoesNotSpendTheStatementsOne) {
+    // Core 1 opens a transaction on the row inside the re-run's scope,
+    // before its claim, so the pre-claim is refused; the transaction commits
+    // after the scope opens, so the walk's claim is granted on a version
+    // committed after the re-run's view. That re-run did not claim first,
+    // so it gave the statement's one back, and a second re-run - claiming
+    // first - answers: 0 + 10 + 100 + 1. The pre-claim's refused wake was
+    // dropped at once (EN-S4's stall: a grant to the same transaction
+    // erases it unflipped).
+    Session holder;
+    holder.set_durability(wal::DurabilityClass::kRelaxed);
+    int begun = 0;
+    d0().SetAfterBeginForTest([&] {
+        if (++begun != 2) return;
+        ASSERT_EQ(d1().Dispatch("BEGIN", &holder).response.substr(0, 5), "BEGIN");
+        ASSERT_EQ(d1().Dispatch("UPDATE c SET v = v + 100 WHERE id = 1", &holder).response,
+                  "UPDATED 1");
+    });
+    int landed = 0;
+    d0().SetAfterWriteScopeForTest([&] {
+        ++landed;
+        if (landed == 1) {
+            winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
+        }
+        if (landed == 2) d1().Dispatch("COMMIT", &holder);
+    });
+    const std::uint64_t before = d0().claim_first_reruns();
+    const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    ASSERT_GE(landed, 2);
+    EXPECT_EQ(out.response, "UPDATED 1");
+    EXPECT_EQ(d0().claim_first_reruns(), before + 2);
+    EXPECT_EQ(Value(1), "v\\n111");
 }
 
 TEST_F(ClaimFirstRerunRigTest, ASecondCommittedRowAfterTheRerunIsItsAnswer) {
