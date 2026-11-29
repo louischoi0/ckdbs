@@ -1,6 +1,6 @@
 # Work order EN - the two-core cells: a kick that cannot be lost, and a row's loser that cannot lose forever
 
-Status: **OPENED 2026-11-28 and closed on the work branch
+Status: **OPENED 2026-11-28 and closed on the work branch, every stage landed, closing code `9fa18f72f`
 `worktree-en-two-core-cells`** on the operator's standing go-ahead
 (*"/go-ahead-achieving-milestone EN"*, `raft-marks-2026-11-28.md` §33),
 from `116f51f09` (`v3.5.1-96-g116f51f09`); EN-Q0 to EN-Q5 adopted as CLA
@@ -270,7 +270,7 @@ mark, never the operator's own per-item mark.
 |---|---|---|
 | EN-Q0 | **(a)** | EN opened before EI to EM |
 | EN-Q1 | **(a), built as one word** | the pending word and the sleeping flag are one `std::atomic<std::uint8_t>` with two bits, each side's half a read-modify-write: RMWs of one atomic are totally ordered, which is the store-buffer pair §2.1's two `seq_cst` fences build from two words. Same guarantee, one RMW per side, no fence |
-| EN-Q2 | **(a)** `[quiet-wrong]` | **This order said EN-Q2 would wait for the operator's mark whatever the standing go-ahead said; the go-ahead given at the order's opening (*"I will follow CLA proposal if decision needed"*) is the operator's later word and is taken as reaching it.** The premise was re-read against the tree before adoption: every row write claims its tuple unit in `WriteWalk::Claim` (or a declared unit the lock table's verify covers) before the MVCC verdict, and DC-R1 (`command_dispatcher.cpp`, the locking read's post-claim check) already rests on "nothing else may write the row while the claim stands"; it holds |
+| EN-Q2 | **(a), revised at S4** `[quiet-wrong]`: an autocommit session's loss is re-run claiming first only from its fifth in a row (`kClaimFirstAfterLosses` = 4), an explicit transaction's at its first; recorded as a revision of the adopted proposal, measured below | **This order said EN-Q2 would wait for the operator's mark whatever the standing go-ahead said; the go-ahead given at the order's opening (*"I will follow CLA proposal if decision needed"*) is the operator's later word and is taken as reaching it.** The premise was re-read against the tree before adoption: every row write claims its tuple unit in `WriteWalk::Claim` (or a declared unit the lock table's verify covers) before the MVCC verdict, and DC-R1 (`command_dispatcher.cpp`, the locking read's post-claim check) already rests on "nothing else may write the row while the claim stands"; it holds |
 | EN-Q3 | **(a), widened by S0 (5)** | every `UPDATE`, `DELETE` and locking read claims through the one `Claim`, after the view its scope minted, so the argument holds for the claimed row in every shape; a window's or a list's other rows keep the refusal once the one re-run is spent |
 | EN-Q4 | **(a)** | |
 | EN-Q5 | **(a)** | the rig's reactors stay unpinned; pinning was an S0 arm only |
@@ -436,3 +436,57 @@ timeout entry's pointer to the bug trimmed; the bug file
 116f51f09:docs/inflight/bugs/two-core-increment-starves-one-core.md`).
 `CLAUDE.md`'s working rules carry the close reading (EN-Q4), its
 transactions and cross-core rows the two contracts.
+
+### EN-S4, the close - three runs, two remedies
+
+**The first run failed the bar** `[measured]`
+(`bench/v3.5.1/results-en-close-v3.5.1-99-g02acbe1f2.md`, ck-tester, OLD
+`116f51f09` against NEW `02acbe1f2`, Release, pinned): every uncontended
+cell inside its spread, and the hot row stalled - 1 s lock waits, the
+fault net, in 3 of 5 rounds at four cores and 5 of 5 at eight (-71%,
+-81%); bisected to S2 (S1 alone clean).
+
+**Remedy 1, `746a90c83`**: the cause read from a debug repro's trail - a
+refused pre-claim's wake registration erased unflipped by the same
+transaction's later grant, inside `LockTable::ReleaseHeld`'s two latch
+holds - so a refused pre-claim drops its wake and gives the re-run back,
+bounded by the statement's fault net. Re-measured: no stall, and
+`hot-8c-relaxed` still -27%, every round below OLD's, 3.4x the lock waits:
+taken at the first loss, the claim-first re-run turns every loss into a
+handoff that convoys at eight writers, where OLD's loser barges.
+
+**Remedy 2, `145181f91`, its review `9fa18f72f`**: the re-run is a
+starving autocommit session's, from its fifth loss in a row (EN-Q2's
+revision, the marks); an explicit transaction's loser is re-run at its
+first, holding the claim already. Re-measured at `145181f91` (ck-tester,
+the results file's "Remedy 2" section): nothing slower outside the spread
+on any of eight cells and scenario 2's twelve phases; `hot-8c-relaxed`
+-2.0% inside overlapping ranges, lock waits 1.04x OLD's; no operation over
+100 ms. At `9fa18f72f`, the three relaxed hot cells again (CLA, 3 rounds,
+the file's last section): every range overlapping OLD's.
+
+**What the remedy costs EN-S2**: at four and eight cores the refusals a
+client sees are OLD's in number (the threshold refuses the first four),
+so S2 no longer removes them; what it keeps is the bound - no autocommit
+session loses more than four statements in a row on a row it would claim
+first - and at two cores 37% fewer refusals. `SetExprTwoCoreRigTest`
+holds at the threshold: 0 of 60 alone and 0 of 400 eight at a time at
+`145181f91`. **Not measured**: the kicker's and the sleep path's RMWs in
+isolation (no microbenchmark; inside the cross-core cells' spreads), the
+multi-core `group` cells' 10 ms slow mode against S1 (present in both
+arms, 6 against 9 of 30 rounds, not separated), TSan.
+
+Reviews of the remedies (critics-developer): on `746a90c83` - diagnosis
+confirmed, the relation wait's drop shown needed too; applied the dead
+`holder == cur` clause's cut, the deadline arm's two cuts; rejected one
+`DropWait` helper over five sites, three outside EN. On `145181f91` -
+applied the threshold's restriction to owned scopes (HIGH), the zeroing at
+a granted pre-claim cut (MEDIUM), the streak zeroed at the commit (LOW),
+an assert that a claim-first block carries no wake; accepted and stated:
+a structural or foreign-key re-dispatch can count one refusal twice
+(reaching the arm sooner, never a wrong answer); rejected an increment
+method on `Session`.
+
+**Suite**: three full suites green at `9fa18f72f`, 5,465 of 5,465 each
+(`ctest -j4 -LE bs-nightly`). **Sync**: `origin/main` at `116f51f09` is the
+branch's base; nothing to merge.

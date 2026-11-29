@@ -751,6 +751,30 @@ The archive for this section is `out-r2-145181f91/` (the matrix) and
 `an_r2.py`, `args-r2.txt`, `args-s2r2.txt`, `watchdog-r2.sh` and the extended `sha256.txt`
 and `mtimes.txt`.
 
+## The closing code `9fa18f72f` (`v3.5.1-105-g9fa18f72f`), hot cells only
+
+Remedy 2's review (`9fa18f72f`) moved code after the measurement above: the
+threshold is an autocommit loser's only (an explicit transaction's loser is
+re-run at its first loss), the streak is zeroed by the owned commit rather
+than by a statement's result or a granted pre-claim. None of it is on an
+uncontended path, so only the three relaxed hot cells were run again, 3
+rounds interleaved, OLD `kds_old` against `kds_r3` (sha256
+`8300be81...8736862`, Release from `build-release-new` at `9fa18f72f`),
+the same pinning and `tools/en_close.py`; run by CLA, not `ck-tester`; the
+host was noisier than in the runs above (OLD's own two-core range is 84k
+to 129k).
+
+| cell | OLD median (range) /s | NEW median (range) /s | max op OLD / NEW | refused OLD / NEW | CPU/op OLD / NEW us |
+|---|---|---|---|---|---|
+| hot-2c-relaxed | 123,926 (84,259-129,286) | 109,218 (100,697-123,418) | 8.3 / 7.2 ms | 4,518 / 4,322 | 6.80 / 7.43 |
+| hot-4c-relaxed | 148,088 (121,434-153,041) | 142,921 (131,064-158,557) | 4.7 / 25.5 ms | 40,936 / 47,926 | 12.08 / 10.84 |
+| hot-8c-relaxed | 120,297 (115,414-142,218) | 118,447 (109,815-130,930) | 4.5 / 4.3 ms | 174,384 / 168,417 | 27.62 / 25.85 |
+
+Every NEW range overlaps OLD's; nothing is slower outside the spread at 3
+rounds; 18 of 18 runs verified; no operation over 100 ms. Not run again:
+`hot-4c-group`, the uncontended controls and scenario 2 (unchanged paths).
+Raw: `archive/en-close-v3.5.1-99-g02acbe1f2/out-r3-9fa18f72f/`.
+
 ## Archive
 
 `bench/v3.5.1/archive/en-close-v3.5.1-99-g02acbe1f2/`: every run's JSON
