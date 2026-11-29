@@ -362,9 +362,6 @@ private:
     // (EN-S1).
     std::optional<Waker> waker_;
     std::atomic<std::uint8_t> idle_word_{0};
-    // Blocks not taken because a kick had already landed (EN-S1): each one
-    // a block that would have slept through its event before EN.
-    std::atomic<std::uint64_t> kicks_found_pending_{0};
     // Iterations that blocked with the flag raised.
     //
     // **Atomic, unlike every other counter on this class**, and the
@@ -419,11 +416,6 @@ public:
     // happen instead. See the member.
     std::uint64_t parked_idle_blocks() const noexcept {
         return parked_idle_blocks_.load(std::memory_order_relaxed);
-    }
-    // Blocks not taken because a kick had already landed (EN-S1). Readable
-    // from another thread, as the two above.
-    std::uint64_t kicks_found_pending() const noexcept {
-        return kicks_found_pending_.load(std::memory_order_relaxed);
     }
     // Wall time inside a `PollReady` this reactor was **allowed** to block
     // in - its sleep, plus the syscall around it. An iteration with

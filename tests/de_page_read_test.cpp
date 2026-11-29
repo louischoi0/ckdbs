@@ -328,9 +328,9 @@ bool Within(std::chrono::milliseconds limit, Pred pred) {
 }
 
 TEST(DePageReaderTest, AWakeIsWrittenToAReactorTheFlagCallsAwake) {
-    // DE-Q14: `Kick` reads the destination's sleeping flag and skips a
-    // reactor that is not asleep - the window a finished read can land in.
-    // `Wake` writes whatever the flag says.
+    // DE-Q14: `Kick` writes only to a reactor whose idle word says it is
+    // blocking, leaving any other the pending bit (EN-S1). `Wake` writes
+    // whatever the word says.
     auto backend = sched::EpollIoBackend::Create();
     ASSERT_TRUE(backend.ok()) << backend.status().message();
     sched::SystemClock clock;

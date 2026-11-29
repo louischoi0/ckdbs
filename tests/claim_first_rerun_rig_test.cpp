@@ -150,6 +150,70 @@ TEST_F(ClaimFirstRerunRigTest, TheRerunHoldsTheRowBeforeItsView) {
     EXPECT_EQ(Value(1), "v\\n11");
 }
 
+TEST_F(ClaimFirstRerunRigTest, TheRerunsViewIsMintedAfterItsClaim) {
+    // Core 1 commits again inside the re-run's scope, after `Begin` minted
+    // a view and before the claim. The re-run takes the claim and only then
+    // mints the view it runs under, so it sees that commit too: 0 + 10 + 10
+    // + 1. Running on `Begin`'s view, it would meet core 1's second commit
+    // after that view and, its one re-run spent, be refused.
+    int begun = 0;
+    d0().SetAfterBeginForTest([&] {
+        if (++begun == 2) d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_);
+    });
+    LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
+    const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    ASSERT_EQ(begun, 2);
+    EXPECT_EQ(out.response, "UPDATED 1");
+    EXPECT_EQ(Value(1), "v\\n21");
+}
+
+TEST_F(ClaimFirstRerunRigTest, ASecondCommittedRowAfterTheRerunIsItsAnswer) {
+    // Row 1 is committed after the first run's view while it still meets
+    // `v < 5`, so the first run is refused on it; before the re-run's claim
+    // core 1 moves it out of the predicate, and after the re-run's view
+    // commits row 2. The re-run has written nothing when it meets row 2 -
+    // and its statement's one re-run spent, that refusal is the answer
+    // rather than a second re-run.
+    int landed = 0;
+    d0().SetAfterWriteScopeForTest([&] {
+        ++landed;
+        if (landed == 1) {
+            winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 1 WHERE id = 1", &winner_).response;
+        }
+        if (landed == 2) d1().Dispatch("UPDATE c SET v = v + 1 WHERE id = 2", &winner_);
+    });
+    int begun = 0;
+    d0().SetAfterBeginForTest([&] {
+        if (++begun == 2) d1().Dispatch("UPDATE c SET v = 10 WHERE id = 1", &winner_);
+    });
+    const std::uint64_t before = d0().claim_first_reruns();
+    const DispatchOutcome out =
+        RunOnCore0("UPDATE c SET v = v + 1 WHERE id IN (1, 2) AND v < 5", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(landed, 2);
+    EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
+    EXPECT_NE(out.response.find("row id=2"), std::string::npos) << out.response;
+    EXPECT_EQ(d0().claim_first_reruns(), before + 1);
+    EXPECT_EQ(Value(1), "v\\n10");
+    EXPECT_EQ(Value(2), "v\\n1");
+}
+
+TEST_F(ClaimFirstRerunRigTest, AReadCommittedLockingReadIsRunAgainToo) {
+    // `SELECT ... FOR UPDATE` claims through the write's walk, so it meets
+    // the same arm; no row has left before every row is claimed (DC-R4), and
+    // the re-run returns the version its new view sees.
+    ASSERT_EQ(d0().Dispatch("BEGIN ISOLATION LEVEL READ COMMITTED", &loser_).response.substr(0, 5),
+              "BEGIN");
+    LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
+    const std::uint64_t before = d0().claim_first_reruns();
+    const DispatchOutcome out = RunOnCore0("SELECT v FROM c WHERE id = 1 FOR UPDATE", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.response, "v\\n10");
+    EXPECT_EQ(d0().claim_first_reruns(), before + 1);
+    d0().Dispatch("ROLLBACK", &loser_);
+}
+
 TEST_F(ClaimFirstRerunRigTest, TheRerunIsTheStatementsOne) {
     // Core 1 commits inside the re-run's scope as well. The re-run claimed
     // row 1 before its view, so row 1 cannot conflict again; row 2, claimed

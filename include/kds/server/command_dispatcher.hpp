@@ -235,14 +235,10 @@ struct DispatchOutcome {
         // the re-run claims this unit before it mints its view** (EN-S2,
         // `txn.md` §5). Nothing is waited for - `trx_id` has decided - and
         // `mode` is the claim's. Only a `READ COMMITTED` statement that
-        // wrote nothing, once a statement (`claim_first_spent`).
+        // wrote nothing, once a statement (`Session::claim_first_spent`).
         std::optional<txn::LockKey> claim_first = std::nullopt;
     };
     std::optional<WriteBlock> write_block = std::nullopt;
-    // EN-S2's one re-run is taken: a later committed-after-view refusal of
-    // the same statement is answered, not re-run. Carried across the re-runs
-    // `AwaitWriteBlock` overwrites the outcome with.
-    bool claim_first_spent = false;
 
     // **The unit this statement's refused ask is registered on** (AO-S6e-b)
     // - the relation it asked for, or since AY-S2 the fence a foreign-key
@@ -2408,12 +2404,16 @@ public:
     void SetAfterViewForTest(std::function<void()> hook) {
         after_view_for_test_ = std::move(hook);
     }
-    // **A seam at a write scope's open, after its read view and before any
-    // row is claimed** (EN-S2): where another core's commit lands in the
-    // window between a `READ COMMITTED` statement's view and its claim.
-    // Empty in production.
+    // **Two seams at a write scope's open** (EN-S2), where another core's
+    // commit lands in the window between a `READ COMMITTED` statement's view
+    // and its claim: after the scope is open, any claim-first claim taken
+    // and its view re-minted; and, on an owned scope, right after `Begin`
+    // minted its view, before that claim. Empty in production.
     void SetAfterWriteScopeForTest(std::function<void()> hook) {
         after_write_scope_for_test_ = std::move(hook);
+    }
+    void SetAfterBeginForTest(std::function<void()> hook) {
+        after_begin_for_test_ = std::move(hook);
     }
 
     // The access-batch setters (AT-S7) and R6-5's in-doubt ceiling (AT-S6)
@@ -3435,6 +3435,7 @@ private:
     std::function<void(std::uint64_t)> after_update_row_applied_for_test_;
     std::function<void()> after_view_for_test_;
     std::function<void()> after_write_scope_for_test_;
+    std::function<void()> after_begin_for_test_;
     std::function<void()> purge_seam_for_test_;
     // **What an open transaction's drops owe** (BF-R9): recorded when the
     // drop's catalog write succeeds, queued by `EndDdlScopeById` at the
@@ -3501,14 +3502,18 @@ private:
     // or a second application.
     std::uint64_t blocking_writer_ = 0;
     std::uint64_t blocked_tuple_key_ = 0;
+    // The three blocker members back to "no blocker".
+    void ClearBlocker() noexcept {
+        blocking_writer_ = 0;
+        blocked_tuple_key_ = 0;
+        blocked_claim_first_.reset();
+    }
     // EN-S2, on `blocking_writer_`'s terms: the claim a committed-after-view
     // refusal held, for the re-run to take before its view.
     std::optional<std::pair<txn::LockKey, txn::LockMode>> blocked_claim_first_ = std::nullopt;
-    // EN-S2, the two halves of the re-run, both set and cleared around one
-    // synchronous `DispatchAndStage` inside `AwaitWriteBlock`: whether this
-    // run may still record a claim-first re-run, and the claim an owned
-    // scope takes in `BeginWrite` before it re-mints its view.
-    bool claim_first_allowed_ = true;
+    // EN-S2: the claim an owned scope takes in `BeginWrite` before it
+    // re-mints its view, set and cleared around the one synchronous
+    // `DispatchAndStage` of `AwaitWriteBlock`'s claim-first re-run.
     std::optional<std::pair<txn::LockKey, txn::LockMode>> claim_first_ = std::nullopt;
     // Re-runs taken on that arm, for tests and the census (EN-S2).
     std::uint64_t claim_first_reruns_ = 0;

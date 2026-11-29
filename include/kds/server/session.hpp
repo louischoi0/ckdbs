@@ -428,6 +428,14 @@ public:
     void set_parked_write(ParkedWrite parked) noexcept { parked_write_ = std::move(parked); }
     void clear_parked_write() noexcept { parked_write_.reset(); }
 
+    // **The `DispatchAsync` statement whose one claim-first re-run is spent**
+    // (EN-S2, `txn.md` §5): a committed-after-view refusal of that statement
+    // is its answer, whichever wait re-dispatched it. A session runs one
+    // statement at a time and a statement's id is never reissued, so one
+    // word is the whole record.
+    std::uint64_t claim_first_spent() const noexcept { return claim_first_spent_; }
+    void set_claim_first_spent(std::uint64_t statement) noexcept { claim_first_spent_ = statement; }
+
     // A statement inside an explicit transaction failed. In autocommit this
     // is not called: there is no transaction to poison, and the statement's
     // own abort already happened.
@@ -584,6 +592,7 @@ private:
     // AO-S3b. Absent on every session that is not parked mid-walk, which
     // is every session almost all of the time.
     std::optional<ParkedWrite> parked_write_ = std::nullopt;
+    std::uint64_t claim_first_spent_ = 0;  // `claim_first_spent()`
     std::uint32_t miss_refusals_ = 0;  // DE; see `miss_refusals`
     std::uint64_t moved_at_ns_ = 0;
     std::uint64_t counted_in_window_ = UINT64_MAX;

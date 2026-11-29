@@ -364,25 +364,20 @@ bool Scheduler::RunOnce() {
 
     // **Raise the sleeping bit before blocking, and do not block on a kick
     // already landed** (EN-S1, `waker_table.hpp`'s handshake). A kick that
-    // landed since the word was last cleared is an event published for a
-    // task this reactor may already have polled false: it is re-polled now,
-    // as a woken reactor's would be, and the block is not taken.
+    // landed since the word was last cleared may be an event for a task this
+    // reactor polled false: the poll is then taken with timeout 0, and phase
+    // 4 polls every parked task this turn, after the acquiring RMW.
     //
     // Only when this iteration would actually sleep. A timeout of 0 is a
     // reactor with work to do, and it neither needs waking nor may pay an
     // atomic to say so (EN-R2). What a reactor needs to be wakeable is its
     // own `Waker`, and nothing else (AU-S1).
-    bool may_sleep = timeout_ms != 0 && waker_.has_value();
-    if (may_sleep && (idle_word_.fetch_or(kIdleSleeping, std::memory_order_acq_rel) &
-                      kIdlePending) != 0) {
-        // A kick between the two RMWs finds the sleeping bit and writes the
-        // eventfd: a write this reactor did not need, drained by the poll
-        // below, never a lost one.
-        idle_word_.exchange(0, std::memory_order_acq_rel);
-        kicks_found_pending_.fetch_add(1, std::memory_order_relaxed);
+    const bool raised = timeout_ms != 0 && waker_.has_value();
+    bool may_sleep = raised;
+    if (raised && (idle_word_.fetch_or(kIdleSleeping, std::memory_order_acq_rel) &
+                   kIdlePending) != 0) {
         may_sleep = false;
         timeout_ms = 0;
-        advanced = true;
     }
     // The block this iteration is about to take is one the reactor used to
     // spin through whenever a parked task was queued. Counted where the
@@ -403,12 +398,12 @@ bool Scheduler::RunOnce() {
         if (now > block_entry_ns) iteration_block_ns = now - block_entry_ns;
         idle_block_ns_ += static_cast<std::uint64_t>(iteration_block_ns);
     }
-    // Cleared the moment the block ends, pending bit with it: a kick that
-    // ended the block left the eventfd readable, drained below, and one that
-    // landed after the block - the bit, no write - is this iteration's to
-    // re-poll for, which `advanced` makes it.
-    if (may_sleep &&
-        (idle_word_.exchange(0, std::memory_order_acq_rel) & kIdlePending) != 0) {
+    // Cleared once the poll returns, pending bit with it. A kick that found
+    // the sleeping bit wrote the eventfd, drained below - wanted, or not
+    // where the pending bit had already kept this turn from blocking. A
+    // pending bit found here also marks the turn advanced, as a woken
+    // reactor's io handler does, so the next turn does not block either.
+    if (raised && (idle_word_.exchange(0, std::memory_order_acq_rel) & kIdlePending) != 0) {
         advanced = true;
     }
     // A poll failure here is not fatal to the reactor: the loop keeps

@@ -83,9 +83,9 @@ TEST(WakerTableTest, AKickEndsAPeersIdleBlockWithNoTransportAttached) {
 }
 
 TEST(WakerTableTest, AKickToABusyReactorWritesNothing) {
-    // The `sleeping` flag's whole job: a reactor that is not blocked costs
-    // no syscall. Nothing runs this reactor, so the flag is never raised and
-    // every kick must be skipped rather than written.
+    // The idle word's sleeping bit's whole job: a reactor that is not
+    // blocked costs no syscall. Nothing runs this reactor, so the bit is
+    // never raised and every kick must leave it pending rather than write.
     auto backend = EpollIoBackend::Create();
     ASSERT_TRUE(backend.ok()) << backend.status().message();
     SystemClock clock;
@@ -148,7 +148,6 @@ TEST(WakerTableTest, AKickBetweenTheLastPollAndTheBlockIsNotSleptThrough) {
     EXPECT_LT(turn_ms(), 1000) << "the reactor slept through a kick that landed before its block";
     EXPECT_TRUE(done) << "the parked task was not re-polled after the kick";
     EXPECT_EQ(scheduler.idle_blocks(), blocks_before) << "the turn blocked";
-    EXPECT_EQ(scheduler.kicks_found_pending(), 1u);
 }
 
 TEST(WakerTableTest, AnUnregisteredCoreIsNeverKickedAndIsNotAnError) {

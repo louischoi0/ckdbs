@@ -56,7 +56,9 @@
 // `instructions/v3.2.0/workorder-en-two-core-cells.md` §1.1.
 //
 // A kick to a busy reactor still writes nothing; it leaves `kIdlePending`,
-// which costs that reactor's next block one non-blocking turn.
+// which costs that reactor's next block at most two non-blocking turns: the
+// one it finds the bit in, and the next, which a turn that found it counts
+// as advanced.
 
 namespace kds::sched {
 
@@ -144,7 +146,7 @@ public:
         kicks_.fetch_add(1, std::memory_order_relaxed);
     }
 
-    // The flag is not read (`WakeRegistry::Wake`): a write, always. Counted
+    // The idle word is not read (`WakeRegistry::Wake`): a write, always. Counted
     // with the kicks, so `sched_wakes_sent` still equals what was written.
     void Wake(std::uint32_t core) const noexcept override {
         if (core >= entries_.size()) return;
