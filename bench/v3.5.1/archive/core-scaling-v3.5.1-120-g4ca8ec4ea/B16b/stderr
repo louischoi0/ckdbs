@@ -1,0 +1,14 @@
+phase new-order: 50 ops, mean 1422.7 us, p50 1251.6 us, p99 12266.6 us, 700 ops/s, errors {}
+phase payment: 50 ops, mean 573.9 us, p50 306.8 us, p99 11159.1 us, 1731 ops/s, errors {}
+phase order-status: 50 ops, mean 101.4 us, p50 82.7 us, p99 640.5 us, 9360 ops/s, errors {}
+phase delivery: 50 ops, mean 2110.6 us, p50 1624.3 us, p99 12579.5 us, 473 ops/s, errors {}
+phase stock-level: 50 ops, mean 192.3 us, p50 154.7 us, p99 1251.2 us, 5073 ops/s, errors {}
+s5: Conflict: KDS 10: row id=501 was written by transaction 422046
+s5: Conflict: KDS 10: row id=2 was written by transaction 532552
+s5: Conflict: KDS 10: row id=8 was written by transaction 524428
+phase mix: 152602 ops, mean 8389.5 us, p50 3917.8 us, p99 44138.1 us, 3814 ops/s, errors {"Conflict": 3, "conflict-retried": 23}
+check warehouse-ytd: ok 
+check district-next-order: ok 
+check order-line-count: ok 1483283 lines, 1483283 declared
+check stock-ytd: ok ytd 3758565 vs ordered 3758565; count 683867 vs lines 683867
+check customer-balance: ok 114821249983 vs 131322074504 - 16500824521

@@ -1,0 +1,9 @@
+phase new-order: 50 ops, mean 1011.1 us, p50 950.6 us, p99 2906.0 us, 988 ops/s, errors {}
+phase payment: 50 ops, mean 348.5 us, p50 242.6 us, p99 2172.3 us, 2843 ops/s, errors {}
+phase order-status: 50 ops, mean 86.7 us, p50 65.2 us, p99 830.1 us, 11168 ops/s, errors {}
+phase delivery: 50 ops, mean 1468.7 us, p50 1297.1 us, p99 3662.0 us, 680 ops/s, errors {}
+phase stock-level: 50 ops, mean 142.5 us, p50 126.5 us, p99 434.4 us, 6828 ops/s, errors {}
+s5: Other: KWP read: Connection reset by peer (os error 104)
+s5: Other: KWP write: Broken pipe (os error 32)
+s5: Other: KWP write: Broken pipe (os error 32)
+... (stderr truncated: 661 MB of repeated server-closed-connection lines)

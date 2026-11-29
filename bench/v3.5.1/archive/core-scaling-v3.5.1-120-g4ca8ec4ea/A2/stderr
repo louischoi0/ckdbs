@@ -1,0 +1,11 @@
+phase new-order: 50 ops, mean 953.8 us, p50 945.5 us, p99 1898.7 us, 1044 ops/s, errors {}
+phase payment: 50 ops, mean 328.5 us, p50 239.8 us, p99 3253.9 us, 2996 ops/s, errors {}
+phase order-status: 50 ops, mean 84.3 us, p50 65.9 us, p99 503.2 us, 11294 ops/s, errors {}
+phase delivery: 50 ops, mean 1404.3 us, p50 1291.1 us, p99 3273.3 us, 710 ops/s, errors {}
+phase stock-level: 50 ops, mean 146.2 us, p50 137.4 us, p99 392.3 us, 6730 ops/s, errors {}
+phase mix: 78623 ops, mean 2034.8 us, p50 853.3 us, p99 14160.2 us, 1966 ops/s, errors {}
+check warehouse-ytd: ok 
+check district-next-order: ok 
+check order-line-count: ok 1149692 lines, 1149692 declared
+check stock-ytd: ok ytd 1928536 vs ordered 1928536; count 350276 vs lines 350276
+check customer-balance: ok 57112762434 vs 65673726736 - 8560964302

@@ -1,0 +1,31 @@
+gate hold A2
+A2 start 05:49:34
+A2 end rc=0 05:50:38
+A4 start 05:50:39
+A4 end rc=0 05:51:44
+A8 start 05:51:45
+A8 end rc=0 05:52:54
+A16 start 05:52:55
+A16 end rc=0 05:54:07
+B2 start 05:54:08
+B2 end rc=0 05:55:16
+B4 start 05:55:16
+B4 end rc=0 05:56:26
+B8 start 05:56:27
+B8 end rc=0 05:57:38
+B16r start 05:57:38
+B16r end rc=0 05:58:49
+A8b start 05:59:12
+A8b end rc=101 06:00:19
+A16b start 06:00:19
+A16b end rc=0 06:01:26
+B2b start 06:01:27
+B2b end rc=0 06:02:43
+B4b start 06:02:44
+B4b end rc=0 06:03:53
+B8b start 06:03:54
+B8b end rc=0 06:05:02
+B16b start 06:05:02
+B16b end rc=0 06:06:09
+A8c start 06:06:31
+A8c end rc=0 06:07:36
