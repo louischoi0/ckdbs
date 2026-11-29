@@ -1,0 +1,49 @@
+phase load-exchanges: 2 ops, mean 254.4 us, p50 263.8 us, p99 263.8 us, 2769 ops/s, errors {}
+phase load-symbols: 8 ops, mean 215.5 us, p50 230.7 us, p99 304.6 us, 4230 ops/s, errors {}
+phase load-sessions: 1260 ops, mean 15.6 us, p50 14.0 us, p99 31.8 us, 37351 ops/s, errors {}
+phase load-bars: 10080 ops, mean 13.1 us, p50 12.7 us, p99 20.7 us, 59596 ops/s, errors {}
+phase load-stats: 10080 ops, mean 15.4 us, p50 15.0 us, p99 23.7 us, 47436 ops/s, errors {}
+phase load-models: 8 ops, mean 1758.1 us, p50 266.8 us, p99 12113.9 us, 557 ops/s, errors {}
+phase backtest-read: 60 ops, mean 156.6 us, p50 143.0 us, p99 274.0 us, 6263 ops/s, errors {}
+check cross-section-matches-generated: ok 60 cross-sections, every row as generated
+phase result-insert: 472 ops, mean 366.5 us, p50 173.8 us, p99 12324.6 us, 2725 ops/s, errors {}
+phase backtest-replay: 60 ops, mean 150.1 us, p50 146.8 us, p99 172.5 us, 6438 ops/s, errors {}
+phase compare-all: 1 ops, mean 336.9 us, p50 336.9 us, p99 336.9 us, 1817 ops/s, errors {}
+check verify: ok all 8 models' P&L read back through the comparison join matches what was accumulated
+phase compare-one: 32 ops, mean 110.5 us, p50 60.0 us, p99 304.2 us, 8451 ops/s, errors {}
+phase read-bar-lookup: 200 ops, mean 16.8 us, p50 15.0 us, p99 36.0 us, 56083 ops/s, errors {}
+phase read-bar-range: 200 ops, mean 95.6 us, p50 91.5 us, p99 227.2 us, 10351 ops/s, errors {}
+phase read-symbol-history: 10 ops, mean 527.7 us, p50 509.8 us, p99 630.8 us, 1829 ops/s, errors {}
+phase read-day-slice: 200 ops, mean 133.2 us, p50 127.4 us, p99 261.6 us, 7459 ops/s, errors {}
+phase read-join-point: 200 ops, mean 21.9 us, p50 21.1 us, p99 31.7 us, 44290 ops/s, errors {}
+phase read-join-exists: 10 ops, mean 347.1 us, p50 347.4 us, p99 354.8 us, 2821 ops/s, errors {}
+phase agg-global: 10 ops, mean 463.2 us, p50 471.3 us, p99 535.7 us, 2022 ops/s, errors {}
+phase agg-by-symbol: 10 ops, mean 620.0 us, p50 615.1 us, p99 669.0 us, 1575 ops/s, errors {}
+phase agg-by-session: 10 ops, mean 1060.5 us, p50 1035.6 us, p99 1225.2 us, 908 ops/s, errors {}
+phase agg-day-slice: 200 ops, mean 129.4 us, p50 128.7 us, p99 139.7 us, 7651 ops/s, errors {}
+phase agg-distinct: 10 ops, mean 484.5 us, p50 481.8 us, p99 510.7 us, 1986 ops/s, errors {}
+phase qps-bar-lookup-cold: 100 ops, mean 33.4 us, p50 29.6 us, p99 96.3 us, 26593 ops/s, errors {}
+phase qps-bar-lookup-warm: 100 ops, mean 23.9 us, p50 23.4 us, p99 28.5 us, 37699 ops/s, errors {}
+phase qps-bar-range-cold: 100 ops, mean 96.4 us, p50 92.6 us, p99 150.7 us, 10161 ops/s, errors {}
+phase qps-bar-range-warm: 100 ops, mean 82.3 us, p50 82.6 us, p99 96.1 us, 12048 ops/s, errors {}
+phase qps-day-slice-cold: 100 ops, mean 123.6 us, p50 122.3 us, p99 139.7 us, 8061 ops/s, errors {}
+phase qps-day-slice-warm: 100 ops, mean 135.0 us, p50 135.1 us, p99 143.3 us, 7344 ops/s, errors {}
+phase qps-symbol-history-cold: 7 ops, mean 641.6 us, p50 649.4 us, p99 732.9 us, 1504 ops/s, errors {}
+phase qps-symbol-history-warm: 100 ops, mean 510.7 us, p50 497.0 us, p99 703.6 us, 1951 ops/s, errors {}
+phase qps-cross-join-cold: 100 ops, mean 141.4 us, p50 130.5 us, p99 262.8 us, 6989 ops/s, errors {}
+phase qps-cross-join-warm: 100 ops, mean 148.6 us, p50 140.6 us, p99 268.0 us, 6559 ops/s, errors {}
+phase qps-point-join-cold: 100 ops, mean 26.6 us, p50 24.6 us, p99 36.4 us, 32782 ops/s, errors {}
+phase qps-point-join-warm: 100 ops, mean 25.1 us, p50 24.6 us, p99 30.3 us, 37810 ops/s, errors {}
+phase qps-model-join-cold: 7 ops, mean 57.8 us, p50 55.1 us, p99 72.0 us, 14115 ops/s, errors {}
+phase qps-model-join-warm: 100 ops, mean 57.4 us, p50 53.6 us, p99 213.5 us, 16602 ops/s, errors {}
+phase write-batch-1: 2000 ops, mean 444.0 us, p50 181.5 us, p99 13312.6 us, 2251 ops/s, errors {}
+phase write-batch-10: 2000 ops, mean 74.1 us, p50 19.6 us, p99 232.6 us, 13456 ops/s, errors {}
+phase write-batch-100: 2000 ops, mean 28.4 us, p50 14.3 us, p99 177.9 us, 35068 ops/s, errors {}
+phase write-batch-1000: 2000 ops, mean 16.2 us, p50 14.3 us, p99 30.9 us, 61265 ops/s, errors {}
+phase join-conn-1: 200 ops, mean 136.8 us, p50 130.6 us, p99 290.4 us, 7271 ops/s, errors {}
+phase join-conn-2: 200 ops, mean 167.7 us, p50 152.9 us, p99 344.1 us, 11592 ops/s, errors {}
+phase join-conn-4: 200 ops, mean 247.2 us, p50 214.0 us, p99 529.0 us, 12746 ops/s, errors {}
+phase join-conn-8: 200 ops, mean 479.0 us, p50 437.9 us, p99 821.4 us, 14843 ops/s, errors {}
+check read-shapes-rows: ok every read shape returned the rows and values the generated data gives
+check row-counts: ok s1_exchanges 2/2, s1_symbols 8/8, s1_sessions 1260/1260, s1_daily_bars 10080/10080, s1_daily_stats 10080/10080, s1_models 8/8, s1_model_results 472/472, s1_write_probe 8000/8000
+check no-refusals: ok 44 phases

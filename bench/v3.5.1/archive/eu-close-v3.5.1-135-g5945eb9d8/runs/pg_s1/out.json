@@ -1,0 +1,1758 @@
+{
+  "checks": [
+    {
+      "detail": "60 cross-sections, every row as generated",
+      "name": "cross-section-matches-generated",
+      "ok": true
+    },
+    {
+      "detail": "all 8 models' P&L read back through the comparison join matches what was accumulated",
+      "name": "verify",
+      "ok": true
+    },
+    {
+      "detail": "every read shape returned the rows and values the generated data gives",
+      "name": "read-shapes-rows",
+      "ok": true
+    },
+    {
+      "detail": "s1_exchanges 2/2, s1_symbols 8/8, s1_sessions 1260/1260, s1_daily_bars 10080/10080, s1_daily_stats 10080/10080, s1_models 8/8, s1_model_results 472/472, s1_write_probe 8000/8000",
+      "name": "row-counts",
+      "ok": true
+    },
+    {
+      "detail": "44 phases",
+      "name": "no-refusals",
+      "ok": true
+    }
+  ],
+  "ended_unix": 1795947072,
+  "engine": "pg",
+  "harness": "eqbench",
+  "meta": {
+    "bars": 10080,
+    "batch": 200,
+    "exchanges": 2,
+    "model_equity_bp": {
+      "mom-120": 774,
+      "mom-20": 5399,
+      "mom-5": 6078,
+      "mom-60": 829,
+      "vol-break": -3669,
+      "vol-high": 11301,
+      "vol-low": -5478,
+      "vol-tgt": 1076
+    },
+    "periods": 59,
+    "qps_sweep": [
+      {
+        "cold_ops": 100,
+        "cold_qps": 18716.655109132138,
+        "shape": "bar-lookup",
+        "warm_ops": 100,
+        "warm_over_cold": 0.9910722831760701,
+        "warm_qps": 18549.558112426646
+      },
+      {
+        "cold_ops": 100,
+        "cold_qps": 7259.226167942343,
+        "shape": "bar-range",
+        "warm_ops": 100,
+        "warm_over_cold": 1.355800364805851,
+        "warm_qps": 9842.061486704408
+      },
+      {
+        "cold_ops": 100,
+        "cold_qps": 4300.037896233979,
+        "shape": "day-slice",
+        "warm_ops": 100,
+        "warm_over_cold": 0.9976632425827473,
+        "warm_qps": 4289.989750785487
+      },
+      {
+        "cold_ops": 7,
+        "cold_qps": 1265.4490997504715,
+        "shape": "symbol-history",
+        "warm_ops": 100,
+        "warm_over_cold": 1.0693743645552942,
+        "warm_qps": 1353.2388269227297
+      },
+      {
+        "cold_ops": 100,
+        "cold_qps": 4356.845135242573,
+        "shape": "cross-join",
+        "warm_ops": 100,
+        "warm_over_cold": 0.7738914896505227,
+        "warm_qps": 3371.7253718895076
+      },
+      {
+        "cold_ops": 100,
+        "cold_qps": 32473.55272682046,
+        "shape": "point-join",
+        "warm_ops": 100,
+        "warm_over_cold": 0.4534462859544296,
+        "warm_qps": 14725.011875722077
+      },
+      {
+        "cold_ops": 7,
+        "cold_qps": 3681.954844505787,
+        "shape": "model-join",
+        "warm_ops": 100,
+        "warm_over_cold": 1.830524692788918,
+        "warm_qps": 6739.909260601625
+      }
+    ],
+    "rebalance": 21,
+    "relation_kinds": {
+      "s1_daily_bars": "Btree",
+      "s1_daily_stats": "Heap",
+      "s1_exchanges": "Btree",
+      "s1_model_results": "Heap",
+      "s1_models": "Btree",
+      "s1_sessions": "Heap",
+      "s1_symbols": "Btree",
+      "s1_write_probe": "Heap"
+    },
+    "sessions": 1260,
+    "symbols": 8,
+    "top_k": 3,
+    "years": 5
+  },
+  "options": {
+    "bars": "10080"
+  },
+  "phases": [
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 23.98,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 188.616,
+        "mean_us": 180.05,
+        "ops": 2,
+        "p0_us": 171.484,
+        "p25_us": 171.484,
+        "p50_us": 188.616,
+        "p95_us": 188.616,
+        "p99_us": 188.616
+      },
+      "name": "load-exchanges",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 19.0,
+      "terminals": 1,
+      "throughput_ops": 3998.864322532401,
+      "wall_s": 0.000500142
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 18.58125,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 358.526,
+        "mean_us": 159.3375,
+        "ops": 8,
+        "p0_us": 126.117,
+        "p25_us": 129.57,
+        "p50_us": 130.312,
+        "p95_us": 358.526,
+        "p99_us": 358.526
+      },
+      "name": "load-symbols",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 10.0,
+      "terminals": 1,
+      "throughput_ops": 5825.002366407211,
+      "wall_s": 0.00137339
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 4.413566666666667,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 238.908,
+        "mean_us": 13.679334920634922,
+        "ops": 1260,
+        "p0_us": 11.653,
+        "p25_us": 12.867,
+        "p50_us": 13.011,
+        "p95_us": 14.111,
+        "p99_us": 41.746
+      },
+      "name": "load-sessions",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 5.411111111111111,
+      "terminals": 1,
+      "throughput_ops": 67863.03451497777,
+      "wall_s": 0.018566809
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 4.574734027777778,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 281.994,
+        "mean_us": 14.28310992063492,
+        "ops": 10080,
+        "p0_us": 12.478,
+        "p25_us": 13.751,
+        "p50_us": 13.894,
+        "p95_us": 14.741,
+        "p99_us": 22.929
+      },
+      "name": "load-bars",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 5.645138888888889,
+      "terminals": 1,
+      "throughput_ops": 60003.13230637099,
+      "wall_s": 0.16799123
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 4.969968650793651,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 459.551,
+        "mean_us": 15.675489087301587,
+        "ops": 10080,
+        "p0_us": 12.614,
+        "p25_us": 13.845,
+        "p50_us": 14.026,
+        "p95_us": 17.293,
+        "p99_us": 66.122
+      },
+      "name": "load-stats",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 6.661706349206349,
+      "terminals": 1,
+      "throughput_ops": 34193.19865527919,
+      "wall_s": 0.294795468
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 23.096625,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 13555.501,
+        "mean_us": 1986.311375,
+        "ops": 8,
+        "p0_us": 205.057,
+        "p25_us": 247.632,
+        "p50_us": 320.365,
+        "p95_us": 13555.501,
+        "p99_us": 13555.501
+      },
+      "name": "load-models",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 28.5,
+      "terminals": 1,
+      "throughput_ops": 500.52414262560575,
+      "wall_s": 0.015983245
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 2.0667333333333335,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 19.169883333333335,
+      "client_decode_us_per_op": 2.0667333333333335,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 246.783,
+        "mean_us": 230.87106666666668,
+        "ops": 60,
+        "p0_us": 223.369,
+        "p25_us": 226.78,
+        "p50_us": 229.905,
+        "p95_us": 243.273,
+        "p99_us": 243.423
+      },
+      "name": "backtest-read",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 480,
+      "server_cpu_us_per_op": 207.0,
+      "terminals": 1,
+      "throughput_ops": 4303.623816225509,
+      "wall_s": 0.013941739
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 26.287042372881356,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 13535.429,
+        "mean_us": 386.4723792372881,
+        "ops": 472,
+        "p0_us": 136.293,
+        "p25_us": 165.937,
+        "p50_us": 175.212,
+        "p95_us": 331.195,
+        "p99_us": 13335.908
+      },
+      "name": "result-insert",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 25.18220338983051,
+      "terminals": 1,
+      "throughput_ops": 2581.920762842931,
+      "wall_s": 0.182809638
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 2.6442166666666664,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 38.532900000000005,
+      "client_decode_us_per_op": 2.6442166666666664,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 522.918,
+        "mean_us": 354.13106666666664,
+        "ops": 60,
+        "p0_us": 244.927,
+        "p25_us": 256.621,
+        "p50_us": 310.489,
+        "p95_us": 487.187,
+        "p99_us": 505.449
+      },
+      "name": "backtest-replay",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 480,
+      "server_cpu_us_per_op": 238.96666666666667,
+      "terminals": 1,
+      "throughput_ops": 2786.1514527783083,
+      "wall_s": 0.021535082
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 65.769,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 278.422,
+      "client_decode_us_per_op": 65.769,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 486.823,
+        "mean_us": 486.823,
+        "ops": 1,
+        "p0_us": 486.823,
+        "p25_us": 486.823,
+        "p50_us": 486.823,
+        "p95_us": 486.823,
+        "p99_us": 486.823
+      },
+      "name": "compare-all",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 472,
+      "server_cpu_us_per_op": 129.0,
+      "terminals": 1,
+      "throughput_ops": 1422.9082537216166,
+      "wall_s": 0.000702786
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 2.84675,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 31.02940625,
+      "client_decode_us_per_op": 2.84675,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 381.318,
+        "mean_us": 178.86853125,
+        "ops": 32,
+        "p0_us": 47.511,
+        "p25_us": 55.827,
+        "p50_us": 223.952,
+        "p95_us": 289.792,
+        "p99_us": 381.318
+      },
+      "name": "compare-one",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 1888,
+      "server_cpu_us_per_op": 41.40625,
+      "terminals": 1,
+      "throughput_ops": 5443.554423296236,
+      "wall_s": 0.005878512
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.062270000000000006,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 5.475835,
+      "client_decode_us_per_op": 0.062270000000000006,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 52.506,
+        "mean_us": 15.062584999999999,
+        "ops": 200,
+        "p0_us": 12.835,
+        "p25_us": 14.036,
+        "p50_us": 14.161,
+        "p95_us": 14.676,
+        "p99_us": 47.78
+      },
+      "name": "read-bar-lookup",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 200,
+      "server_cpu_us_per_op": 5.395,
+      "terminals": 1,
+      "throughput_ops": 64936.814855725,
+      "wall_s": 0.003079917
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 7.906235000000001,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 76.1732,
+      "client_decode_us_per_op": 7.906235000000001,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 235.57,
+        "mean_us": 102.19726,
+        "ops": 200,
+        "p0_us": 93.213,
+        "p25_us": 95.427,
+        "p50_us": 96.543,
+        "p95_us": 126.427,
+        "p99_us": 131.421
+      },
+      "name": "read-bar-range",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 40200,
+      "server_cpu_us_per_op": 45.54,
+      "terminals": 1,
+      "throughput_ops": 9763.0926978315,
+      "wall_s": 0.020485312
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 70.374,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 479.63829999999996,
+      "client_decode_us_per_op": 70.374,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 983.272,
+        "mean_us": 710.1118,
+        "ops": 10,
+        "p0_us": 580.236,
+        "p25_us": 621.496,
+        "p50_us": 733.137,
+        "p95_us": 983.272,
+        "p99_us": 983.272
+      },
+      "name": "read-symbol-history",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 12600,
+      "server_cpu_us_per_op": 471.0,
+      "terminals": 1,
+      "throughput_ops": 1372.3034580125916,
+      "wall_s": 0.007287018
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.72478,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 14.57147,
+      "client_decode_us_per_op": 0.72478,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 425.049,
+        "mean_us": 216.9525,
+        "ops": 200,
+        "p0_us": 199.34,
+        "p25_us": 208.243,
+        "p50_us": 215.122,
+        "p95_us": 231.182,
+        "p99_us": 300.305
+      },
+      "name": "read-day-slice",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 1600,
+      "server_cpu_us_per_op": 195.975,
+      "terminals": 1,
+      "throughput_ops": 4601.288356138431,
+      "wall_s": 0.043466087
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.25251999999999997,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 16.654075,
+      "client_decode_us_per_op": 0.25251999999999997,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 451.015,
+        "mean_us": 45.285745000000006,
+        "ops": 200,
+        "p0_us": 26.384,
+        "p25_us": 26.993,
+        "p50_us": 27.217,
+        "p95_us": 239.056,
+        "p99_us": 351.898
+      },
+      "name": "read-join-point",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 200,
+      "server_cpu_us_per_op": 10.655,
+      "terminals": 1,
+      "throughput_ops": 21431.444772988492,
+      "wall_s": 0.009332082
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 1.5615999999999999,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 48.3959,
+      "client_decode_us_per_op": 1.5615999999999999,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 1136.238,
+        "mean_us": 851.0612,
+        "ops": 10,
+        "p0_us": 690.581,
+        "p25_us": 732.671,
+        "p50_us": 867.98,
+        "p95_us": 1136.238,
+        "p99_us": 1136.238
+      },
+      "name": "read-join-exists",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 80,
+      "server_cpu_us_per_op": 691.2,
+      "terminals": 1,
+      "throughput_ops": 1153.696217710783,
+      "wall_s": 0.008667793
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.4763,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 31.610300000000002,
+      "client_decode_us_per_op": 0.4763,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 536.488,
+        "mean_us": 374.1129,
+        "ops": 10,
+        "p0_us": 345.018,
+        "p25_us": 346.315,
+        "p50_us": 351.831,
+        "p95_us": 536.488,
+        "p99_us": 536.488
+      },
+      "name": "agg-global",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 10,
+      "server_cpu_us_per_op": 319.3,
+      "terminals": 1,
+      "throughput_ops": 2568.4623643209757,
+      "wall_s": 0.00389338
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 1.2638,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 58.80929999999999,
+      "client_decode_us_per_op": 1.2638,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 1012.217,
+        "mean_us": 744.2806999999999,
+        "ops": 10,
+        "p0_us": 584.972,
+        "p25_us": 720.162,
+        "p50_us": 752.903,
+        "p95_us": 1012.217,
+        "p99_us": 1012.217
+      },
+      "name": "agg-by-symbol",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 80,
+      "server_cpu_us_per_op": 571.1,
+      "terminals": 1,
+      "throughput_ops": 1307.2206423734526,
+      "wall_s": 0.007649818
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 34.6286,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 405.3175,
+      "client_decode_us_per_op": 34.6286,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 1340.84,
+        "mean_us": 1296.1315,
+        "ops": 10,
+        "p0_us": 1210.061,
+        "p25_us": 1283.9,
+        "p50_us": 1312.204,
+        "p95_us": 1340.84,
+        "p99_us": 1340.84
+      },
+      "name": "agg-by-session",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 12600,
+      "server_cpu_us_per_op": 837.6,
+      "terminals": 1,
+      "throughput_ops": 763.1230260392075,
+      "wall_s": 0.013104047
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.55906,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 18.200345,
+      "client_decode_us_per_op": 0.55906,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 278.332,
+        "mean_us": 221.946925,
+        "ops": 200,
+        "p0_us": 202.727,
+        "p25_us": 216.819,
+        "p50_us": 222.423,
+        "p95_us": 235.205,
+        "p99_us": 239.726
+      },
+      "name": "agg-day-slice",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 1600,
+      "server_cpu_us_per_op": 198.435,
+      "terminals": 1,
+      "throughput_ops": 4498.028559062848,
+      "wall_s": 0.044463924
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.5502,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 70.5815,
+      "client_decode_us_per_op": 0.5502,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 790.861,
+        "mean_us": 569.2215,
+        "ops": 10,
+        "p0_us": 359.197,
+        "p25_us": 535.507,
+        "p50_us": 568.35,
+        "p95_us": 790.861,
+        "p99_us": 790.861
+      },
+      "name": "agg-distinct",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 10,
+      "server_cpu_us_per_op": 350.6,
+      "terminals": 1,
+      "throughput_ops": 1663.9331019024246,
+      "wall_s": 0.006009857
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.28334,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 25.86851,
+      "client_decode_us_per_op": 0.28334,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 244.615,
+        "mean_us": 50.511300000000006,
+        "ops": 100,
+        "p0_us": 31.082,
+        "p25_us": 39.934,
+        "p50_us": 40.73,
+        "p95_us": 187.89,
+        "p99_us": 240.026
+      },
+      "name": "qps-bar-lookup-cold",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 100,
+      "server_cpu_us_per_op": 8.66,
+      "terminals": 1,
+      "throughput_ops": 18716.655109132138,
+      "wall_s": 0.005342835
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.25072,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 18.81522,
+      "client_decode_us_per_op": 0.25072,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 257.254,
+        "mean_us": 51.80175,
+        "ops": 100,
+        "p0_us": 24.627,
+        "p25_us": 31.295,
+        "p50_us": 31.85,
+        "p95_us": 202.45,
+        "p99_us": 250.979
+      },
+      "name": "qps-bar-lookup-warm",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 100,
+      "server_cpu_us_per_op": 9.9,
+      "terminals": 1,
+      "throughput_ops": 18549.558112426646,
+      "wall_s": 0.005390964
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 7.854,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 77.99771,
+      "client_decode_us_per_op": 7.854,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 476.976,
+        "mean_us": 136.24026999999998,
+        "ops": 100,
+        "p0_us": 92.594,
+        "p25_us": 94.2,
+        "p50_us": 95.191,
+        "p95_us": 305.306,
+        "p99_us": 450.51
+      },
+      "name": "qps-bar-range-cold",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 20100,
+      "server_cpu_us_per_op": 51.91,
+      "terminals": 1,
+      "throughput_ops": 7259.226167942343,
+      "wall_s": 0.013775573
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 7.302809999999999,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 70.6538,
+      "client_decode_us_per_op": 7.302809999999999,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 245.413,
+        "mean_us": 99.61852,
+        "ops": 100,
+        "p0_us": 92.659,
+        "p25_us": 94.102,
+        "p50_us": 94.979,
+        "p95_us": 98.724,
+        "p99_us": 237.048
+      },
+      "name": "qps-bar-range-warm",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 20100,
+      "server_cpu_us_per_op": 45.29,
+      "terminals": 1,
+      "throughput_ops": 9842.061486704408,
+      "wall_s": 0.010160473
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.52557,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 10.26665,
+      "client_decode_us_per_op": 0.52557,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 507.12,
+        "mean_us": 232.04162,
+        "ops": 100,
+        "p0_us": 199.257,
+        "p25_us": 205.748,
+        "p50_us": 208.805,
+        "p95_us": 375.589,
+        "p99_us": 470.711
+      },
+      "name": "qps-day-slice-cold",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 800,
+      "server_cpu_us_per_op": 199.07,
+      "terminals": 1,
+      "throughput_ops": 4300.037896233979,
+      "wall_s": 0.023255609
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.93132,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 19.65728,
+      "client_decode_us_per_op": 0.93132,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 391.367,
+        "mean_us": 230.52797,
+        "ops": 100,
+        "p0_us": 205.662,
+        "p25_us": 213.187,
+        "p50_us": 219.827,
+        "p95_us": 339.496,
+        "p99_us": 358.495
+      },
+      "name": "qps-day-slice-warm",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 800,
+      "server_cpu_us_per_op": 195.13,
+      "terminals": 1,
+      "throughput_ops": 4289.989750785487,
+      "wall_s": 0.023310079
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 71.327,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 497.83314285714283,
+      "client_decode_us_per_op": 71.327,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 916.293,
+        "mean_us": 749.9817142857144,
+        "ops": 7,
+        "p0_us": 577.556,
+        "p25_us": 622.851,
+        "p50_us": 759.859,
+        "p95_us": 916.293,
+        "p99_us": 916.293
+      },
+      "name": "qps-symbol-history-cold",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 8820,
+      "server_cpu_us_per_op": 455.0,
+      "terminals": 1,
+      "throughput_ops": 1265.4490997504715,
+      "wall_s": 0.005531633
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 66.46943,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 458.45916,
+      "client_decode_us_per_op": 66.46943,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 916.553,
+        "mean_us": 736.59619,
+        "ops": 100,
+        "p0_us": 572.675,
+        "p25_us": 703.963,
+        "p50_us": 745.442,
+        "p95_us": 872.675,
+        "p99_us": 892.309
+      },
+      "name": "qps-symbol-history-warm",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 126000,
+      "server_cpu_us_per_op": 469.47,
+      "terminals": 1,
+      "throughput_ops": 1353.2388269227297,
+      "wall_s": 0.073896786
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.64157,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 10.82542,
+      "client_decode_us_per_op": 0.64157,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 445.413,
+        "mean_us": 226.84936,
+        "ops": 100,
+        "p0_us": 209.526,
+        "p25_us": 217.012,
+        "p50_us": 218.772,
+        "p95_us": 241.193,
+        "p99_us": 365.036
+      },
+      "name": "qps-cross-join-cold",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 800,
+      "server_cpu_us_per_op": 207.1,
+      "terminals": 1,
+      "throughput_ops": 4356.845135242573,
+      "wall_s": 0.022952388
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 1.9492599999999998,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 31.00238,
+      "client_decode_us_per_op": 1.9492599999999998,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 613.169,
+        "mean_us": 293.64288,
+        "ops": 100,
+        "p0_us": 229.982,
+        "p25_us": 239.667,
+        "p50_us": 246.402,
+        "p95_us": 472.451,
+        "p99_us": 574.166
+      },
+      "name": "qps-cross-join-warm",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 800,
+      "server_cpu_us_per_op": 218.34,
+      "terminals": 1,
+      "throughput_ops": 3371.7253718895076,
+      "wall_s": 0.029658406
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.20617999999999997,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 15.568689999999998,
+      "client_decode_us_per_op": 0.20617999999999997,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 64.454,
+        "mean_us": 28.754540000000002,
+        "ops": 100,
+        "p0_us": 27.491,
+        "p25_us": 28.085,
+        "p50_us": 28.297,
+        "p95_us": 29.979,
+        "p99_us": 30.639
+      },
+      "name": "qps-point-join-cold",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 100,
+      "server_cpu_us_per_op": 7.98,
+      "terminals": 1,
+      "throughput_ops": 32473.55272682046,
+      "wall_s": 0.003079429
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.24722000000000002,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 17.01358,
+      "client_decode_us_per_op": 0.24722000000000002,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 419.749,
+        "mean_us": 65.06631,
+        "ops": 100,
+        "p0_us": 24.313,
+        "p25_us": 24.799,
+        "p50_us": 24.956,
+        "p95_us": 302.727,
+        "p99_us": 390.165
+      },
+      "name": "qps-point-join-warm",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 100,
+      "server_cpu_us_per_op": 14.45,
+      "terminals": 1,
+      "throughput_ops": 14725.011875722077,
+      "wall_s": 0.006791166
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 6.474857142857142,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 67.87185714285714,
+      "client_decode_us_per_op": 6.474857142857142,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 390.484,
+        "mean_us": 258.46714285714285,
+        "ops": 7,
+        "p0_us": 84.914,
+        "p25_us": 208.344,
+        "p50_us": 269.766,
+        "p95_us": 390.484,
+        "p99_us": 390.484
+      },
+      "name": "qps-model-join-cold",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 413,
+      "server_cpu_us_per_op": 52.714285714285715,
+      "terminals": 1,
+      "throughput_ops": 3681.954844505787,
+      "wall_s": 0.001901164
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 5.62715,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 58.327470000000005,
+      "client_decode_us_per_op": 5.62715,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 486.458,
+        "mean_us": 146.60567,
+        "ops": 100,
+        "p0_us": 75.376,
+        "p25_us": 78.502,
+        "p50_us": 79.86,
+        "p95_us": 357.091,
+        "p99_us": 427.343
+      },
+      "name": "qps-model-join-warm",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 5900,
+      "server_cpu_us_per_op": 32.19,
+      "terminals": 1,
+      "throughput_ops": 6739.909260601625,
+      "wall_s": 0.014836995
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 24.128954,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 13741.929,
+        "mean_us": 398.332249,
+        "ops": 2000,
+        "p0_us": 127.543,
+        "p25_us": 168.65,
+        "p50_us": 180.14,
+        "p95_us": 358.626,
+        "p99_us": 13347.205
+      },
+      "name": "write-batch-1",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 29.4495,
+      "terminals": 1,
+      "throughput_ops": 2509.4237613855394,
+      "wall_s": 0.796995721
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 8.8617605,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 13879.881,
+        "mean_us": 62.044527499999994,
+        "ops": 2000,
+        "p0_us": 11.732,
+        "p25_us": 13.04,
+        "p50_us": 16.197,
+        "p95_us": 146.382,
+        "p99_us": 215.441
+      },
+      "name": "write-batch-10",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 7.416,
+      "terminals": 1,
+      "throughput_ops": 16068.459091494786,
+      "wall_s": 0.124467442
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 5.3309945,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 205.225,
+        "mean_us": 15.854921000000001,
+        "ops": 2000,
+        "p0_us": 11.858,
+        "p25_us": 12.961,
+        "p50_us": 13.071,
+        "p95_us": 18.945,
+        "p99_us": 77.264
+      },
+      "name": "write-batch-100",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 5.057,
+      "terminals": 1,
+      "throughput_ops": 62582.02547851938,
+      "wall_s": 0.031958058
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 4.3092445,
+      "client_decode_us_per_op": 0.0,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 274.915,
+        "mean_us": 13.733812,
+        "ops": 2000,
+        "p0_us": 11.694,
+        "p25_us": 12.869,
+        "p50_us": 12.953,
+        "p95_us": 13.295,
+        "p99_us": 18.345
+      },
+      "name": "write-batch-1000",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 4.839,
+      "terminals": 1,
+      "throughput_ops": 71937.28622486575,
+      "wall_s": 0.027801994
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.9705849999999999,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 15.085615,
+      "client_decode_us_per_op": 0.9705849999999999,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 394.599,
+        "mean_us": 236.997885,
+        "ops": 200,
+        "p0_us": 217.468,
+        "p25_us": 224.064,
+        "p50_us": 232.026,
+        "p95_us": 300.686,
+        "p99_us": 368.352
+      },
+      "name": "join-conn-1",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 1600,
+      "server_cpu_us_per_op": 211.59,
+      "terminals": 1,
+      "throughput_ops": 4194.424670062361,
+      "wall_s": 0.047682344
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 2.038305,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 34.313215,
+      "client_decode_us_per_op": 2.038305,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 965.075,
+        "mean_us": 289.495025,
+        "ops": 200,
+        "p0_us": 229.177,
+        "p25_us": 240.706,
+        "p50_us": 244.59,
+        "p95_us": 529.155,
+        "p99_us": 651.473
+      },
+      "name": "join-conn-2",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 1600,
+      "server_cpu_us_per_op": 220.14,
+      "terminals": 2,
+      "throughput_ops": 6560.6491998566635,
+      "wall_s": 0.030484788
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 3.1019200000000002,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 53.753280000000004,
+      "client_decode_us_per_op": 3.1019200000000002,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 812.976,
+        "mean_us": 373.58398,
+        "ops": 200,
+        "p0_us": 241.756,
+        "p25_us": 261.871,
+        "p50_us": 271.36,
+        "p95_us": 690.396,
+        "p99_us": 728.173
+      },
+      "name": "join-conn-4",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 1600,
+      "server_cpu_us_per_op": 238.43,
+      "terminals": 4,
+      "throughput_ops": 8527.570423980995,
+      "wall_s": 0.023453339
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 2.9360449999999996,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 45.6158,
+      "client_decode_us_per_op": 2.9360449999999996,
+      "errors": {},
+      "events": [],
+      "kinds": {},
+      "latency": {
+        "max_us": 2021.64,
+        "mean_us": 380.535455,
+        "ops": 200,
+        "p0_us": 255.259,
+        "p25_us": 268.273,
+        "p50_us": 280.688,
+        "p95_us": 567.434,
+        "p99_us": 803.836
+      },
+      "name": "join-conn-8",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 1600,
+      "server_cpu_us_per_op": 260.005,
+      "terminals": 8,
+      "throughput_ops": 16437.43431703981,
+      "wall_s": 0.012167349
+    }
+  ],
+  "profile": true,
+  "scenario": "s1",
+  "seed": 1,
+  "started_unix": 1795947069
+}

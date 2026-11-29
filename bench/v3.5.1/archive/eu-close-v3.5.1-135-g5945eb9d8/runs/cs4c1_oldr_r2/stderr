@@ -1,0 +1,19 @@
+phase open[off]: 240 ops, mean 390.5 us, p50 152.3 us, p99 13502.1 us, 2549 ops/s, errors {}
+phase open[declared]: 240 ops, mean 416.1 us, p50 171.8 us, p99 13363.5 us, 2395 ops/s, errors {}
+phase board[off]: 2400 ops, mean 129.9 us, p50 127.4 us, p99 189.9 us, 7601 ops/s, errors {}
+phase board[declared]: 2400 ops, mean 62.6 us, p50 20.8 us, p99 281.5 us, 15761 ops/s, errors {}
+phase tape200[off]: 396 ops, mean 18.9 us, p50 16.4 us, p99 139.0 us, 51340 ops/s, errors {}
+phase tape200[declared]: 396 ops, mean 17.1 us, p50 16.4 us, p99 26.1 us, 55519 ops/s, errors {}
+phase tape1k[off]: 396 ops, mean 28.2 us, p50 25.4 us, p99 154.6 us, 34395 ops/s, errors {}
+phase tape1k[declared]: 396 ops, mean 22.8 us, p50 18.0 us, p99 134.8 us, 42244 ops/s, errors {}
+phase tape10k[off]: 396 ops, mean 125.5 us, p50 123.3 us, p99 215.8 us, 7898 ops/s, errors {}
+phase tape10k[declared]: 396 ops, mean 68.8 us, p50 24.2 us, p99 366.3 us, 14255 ops/s, errors {}
+phase pk[off]: 240 ops, mean 18.4 us, p50 15.2 us, p99 141.0 us, 51051 ops/s, errors {}
+phase pk[declared]: 240 ops, mean 16.9 us, p50 15.3 us, p99 101.8 us, 56779 ops/s, errors {}
+phase close[off]: 12 ops, mean 373.9 us, p50 273.7 us, p99 876.6 us, 2589 ops/s, errors {}
+phase close[declared]: 12 ops, mean 411.6 us, p50 323.4 us, p99 832.7 us, 2296 ops/s, errors {}
+check counts[off]: ok board_a 10240 (expect 10240), board_b 10000 (expect 10000), tape_10k 10000, zero-row probe 0 rows, pk 240 rows of 240
+check counts[declared]: ok board_a 10240 (expect 10240), board_b 10000 (expect 10000), tape_10k 10000, zero-row probe 0 rows, pk 240 rows of 240
+check no-refusals: ok 0 statements refused over every group and arm
+check answers-equal-across-arms: ok 8 groups, arms off,declared
+check declared-cabins-served: ok 5 Cabins on the declared arm's 5 relations; every probed one active with hits: true
