@@ -46,3 +46,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **EU opened** on worktree `plan-cache-exploration-workorder` from `9951721b6`. **EU-Q0 and EU-Q2 to EU-Q8 (a)**: CLA's proposals, adopted on that go-ahead, not the operator's own marks; EU-Q3 is `[quiet-wrong]` and its premise was re-read at `9951721b6` before adoption. **EU-Q1 is not adopted**: §4 wrote it as the operator's own mark, so the go-ahead reaches through EU-S0 and stops at G0, which reads every share against EU-Q1's line |
 | **Does not settle** | EU-Q1; EV; a tag or a version |
 | **Recorded at** | this file; EU's order (header, §7's marks); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md` |
+
+## 6. EU and EV both, to their closes, and the push with the hook skipped
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone` invoked again with the argument *"both and no verify push"*, after CLA's progress note at §5's opening that the go-ahead would stop at EU's G0 on EU-Q1 |
+| **Mark** | **Scope: EU, then EV, each to its close, in this session.** The word answers the stop CLA reported, so **EU-Q1 (a)** (the server's own CPU a call) is taken on this word, as is **EV-Q6 (a)** (the build's contract revised for B1 alone) when EV reaches it; both were reserved to the operator in §4, and both are recorded as taken on this word, not as CLA's proposals adopted on a standing go-ahead. Every other EU-Q and EV-Q item is CLA's proposal adopted on the go-ahead. **The push of each close to `main` with `--no-verify` is authorized in advance**, on a clean close only: a failed gate stops the chain before the merge, and the reply names the hook as skipped and the suite run (or not run) at the pushed commit |
+| **Does not settle** | a tag or a version |
+| **Recorded at** | this file; EU's and EV's orders (header, marks); the index rows |

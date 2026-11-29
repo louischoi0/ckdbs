@@ -3,9 +3,10 @@
 Status: **OPENED 2026-11-29 on the operator's standing go-ahead
 (go-ahead-achieving-milestone, `raft-marks-2026-11-29.md` §5)**, on the
 same worktree and branch, from `9951721b6`. EU-Q0 and EU-Q2 to EU-Q8 (a)
-are CLA's proposals, adopted on that go-ahead (§7's marks). **EU-Q1 is not
-adopted**: it is written as the operator's own mark, so the go-ahead
-reaches through S0 and stops at G0, which reads against EU-Q1's line.
+are CLA's proposals, adopted on that go-ahead (§7's marks). **EU-Q1 (a)
+is taken on the operator's word "both and no verify push"** (§6 of the
+same file), which answers the G0 stop CLA reported; the close's push with
+`--no-verify` is authorized on a clean close.
 **WRITTEN 2026-11-29** (`raft-marks-2026-11-29.md`
 §4), on the operator's word *"write an exploratory milestone for the plan
 cache, and write it as a performance-improvement milestone that takes the
@@ -324,13 +325,15 @@ in any one of them stops P3 at G0.
 | EU-Q6 | P1 apart from the cache | **(a)** P1 may land as its own stage whatever P3's verdict. It is a known gap's remedy and is admitted by G0 like the others |
 | EU-Q7 | The core counts | **(a)** S0 and the close at `cores = 1` and `cores = 4`, since CX-S6 found the per-call compile 1.5x to 1.8x dearer at two cores and did not explain it. That cause is S0's question (i) |
 | EU-Q8 | Order with ES and EN | **(a)** independent. EU touches the compile, not the placer, the wake or the log. S0 may run beside them on a quiet host |
+| EU-Q9 | (written at S0) The kept parse's `Materialize`, 4.4 % to 11.3 % of a call's server CPU by kind (§10, EU-S0), is not among §3's cuts | **(a)** recorded, not cut in EU: it is the kept parse's own per-execution copy, which §9 keeps out of EU (no parse cached beyond EA's), and a cut there is EA's structure; a `known-gaps.md` entry names it with S0's figures for a later order. (b) admitted as P5 and taken through G0 and G1 here. **Reason for (a)**: P5's proof obligation is EA-R1's (`[quiet-wrong]`, a kept parse answers what its text answers), which S0 did not census, and EU's gates admit nothing whose obligation was not read |
+| EU-Q10 | (written at S0) P3's first form. S0's census found a bound value becomes chain structure at 17 sites (§10), most of them in encoded bytes (index bounds, key-set items, Cabin text) with no hole identity, so a general rebind has no sound slot map | **(a) P3-K**: P3 only for a chain whose every step is a tuple key `kLookup` or `kProbe` with no key set, range, index, Cabin, build, sub-chain, function or boolean residual; each hole an integer bound to an `int64` column, found in the chain by its `?` byte (`AstValue::byte_offset`, EA-R3) in the step's key operand or its residual, and nowhere else; filled and served only with no minted view and no administrator's plan enabled (`AdminPlans::any()`); the descent skip (`step_compiler.cpp:3233-3238`) means such a chain reads neither plan table nor the statistics. A value outside the slot's class (negative, past 2^48 - 1 on a tuple key, not an integer) compiles fresh. (b) a general rebind with a slot map for every site: no sound map exists today. **`[quiet-wrong]`** |
 
 ### Marks
 
 | item | mark | whose |
 |---|---|---|
 | EU-Q0 | **(a)** | CLA's proposal, adopted on the operator's standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone; `raft-marks-2026-11-29.md` §5) |
-| EU-Q1 | **unmarked**: the operator's own mark, not adopted on the go-ahead | - |
+| EU-Q1 | **(a)**: the server's own CPU a call | taken on the operator's word *"both and no verify push"* of 2026-11-29, which answers the G0 stop CLA reported (`raft-marks-2026-11-29.md` §6) |
 | EU-Q2 | **(a)**, its line EU-Q1's | as EU-Q0 |
 | EU-Q3 | **(a)** `[quiet-wrong]`: its premise re-read at `9951721b6`, `exec::Compile` takes a `parser::SelectStmt` only (`include/kds/exec/step_compiler.hpp:98`) and holds | as EU-Q0 |
 | EU-Q4 | **(a)** | as EU-Q0 |
@@ -338,6 +341,8 @@ in any one of them stops P3 at G0.
 | EU-Q6 | **(a)** | as EU-Q0 |
 | EU-Q7 | **(a)** | as EU-Q0 |
 | EU-Q8 | **(a)** | as EU-Q0 |
+| EU-Q9 | **(a)** | written at S0, CLA's proposal adopted on the standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone) |
+| EU-Q10 | **(a)** `[quiet-wrong]`: its premise re-read at S0 - the descent skip returns before the captured table and the statistics (`step_compiler.cpp:3233-3238`), the administrator's plan is asked before it only while `any()` (`:3172`), and the VM re-binds each step's table access by oid at every run (`step_vm.cpp:313`) | as EU-Q9 |
 
 ## 8. Stages
 
@@ -394,3 +399,84 @@ in any one of them stops P3 at G0.
 
 As the header says; the `critics-developer` review's findings (A1 to A7,
 C1 to C4, D1, D3) are applied in the same branch.
+
+### Opened 2026-11-29
+
+On the operator's standing go-ahead (`raft-marks-2026-11-29.md` §5), from
+`9951721b6`; EU-Q1 taken on the operator's word of §6.
+
+### EU-S0 - census, proof, premise; G0 (2026-11-29)
+
+**Census** (i, ii), read-only at `fe3cc190f`, kept with the results at
+`bench/v3.5.1/archive/eu-s0-premise-v3.5.1-128-gfe3cc190f/census.md`.
+Three of §4's statements are corrected by it:
+
+- **A2's example is false.** `InitTableAccess` takes no view
+  (`src/catalog/catalog.cpp:2843`) and its column scan reads a null view
+  (`:2787`); `ADD`/`DROP COLUMN` readers are not isolated (`alter.md:360`).
+  The `ReadView` filters name resolution only (relations, namespaces,
+  views), and a view is minted only while a DDL is open somewhere
+  (`command_dispatcher.cpp:10362`). **The rule a cache needs is to fill and
+  serve only with no minted view.**
+- **Q-g does not bite today.** `IndexProbe::root_page_id` is written
+  (`step_compiler.cpp:1362`) and read by nothing on the execute path: the
+  VM re-binds every step's table access by oid at every run
+  (`step_vm.cpp:313`), finds an index by oid and checks its width
+  (`:1927-1940`), and walks where it is gone (`:1564-1565`). A chain holds
+  no `TableAccess` pointer.
+- **A `sys.plans` write moves no word** - nor does a statistics
+  publication, `SET JOIN_ORDER`, `USE` or `RESET SESSION` (which clears
+  every statement, `kwp_session.cpp:934-938`). Every catalog DDL does,
+  `ADD`/`DROP COLUMN`, an index's building-to-ready flip and a Cabin's
+  create or drop included (`catalog.cpp:2193`, `:2263`, `:4769`, `:3849`,
+  `:3879`). A P3 over a shape a plan table can serve would need a plans
+  version word, which does not exist.
+
+Q-b found 17 sites where a bound value becomes structure (coercion
+refusals; a negative tuple key turning a lookup into a scan; empty,
+inverted and strict ranges; an `IN` list's NULL drop and dedupe; an index
+declining a value that does not encode; an embedded key's `lo == hi`; the
+hashed home; a predicate Cabin matched by text with the literal; `DATE()`'s
+cover; a variant's `ARG(k)`; `NOW()`). `LIMIT` and `OFFSET` take an
+integer literal only, never `?`. The borrow is declared at
+`step_compiler.cpp:3042-3050`, after the name (`:3028`) and before the
+schema (`:3051`). P1's written chain feeds the refusal, `written_sorted`,
+both decline fallbacks, the descent skip and every `PlanSource`
+(`:3121-3300`).
+
+**Premise** (iii to v), `ck-tester` at `fe3cc190f`
+(`v3.5.1-128-gfe3cc190f`), spike counters never committed:
+`bench/v3.5.1/results-eu-s0-premise-v3.5.1-128-gfe3cc190f.md` (`60b26b324`).
+Six scenarios at `cores = 1` and `4`, 16 cells, every check passed, 7
+minutes of the 20-minute budget. On EU-Q1's line (a), server CPU a call:
+
+| cut | removable, µs a call (s5, 1 core) | share | reaches EU-Q2's 5 % |
+|---|---|---|---|
+| P1 | 0.001 (select); 1.3 to 1.9 a reordered call, 4 to 280 such calls a cell | 0.0 % by kind; at most 0.4 % on any kind | no |
+| P2 | 0.075 (select) | 2.0 % at most | no |
+| P3 `exec::Compile` (select) | 0.822 | 21.3 % (19.5 % less the spike's own 0.09 µs); pooled 15.1 % at 4 cores | **yes**, s5's point selects |
+| P3 `CompileWhere` (update, delete) | 0.21, 0.19 | 3.2 %, 5.7 %; about 2 % and 4 % less the spike's cost | inside the instrument's error; not taken (EU-Q3 (a)) |
+| `Materialize` | 0.17 to 0.55 | 4.4 % to 11.3 % | yes, but not a §3 cut (EU-Q9) |
+
+W (EU §2, s5, 1 core): P1 0.0 %, P2 0.9 %, P3 (select) 9.6 %, P3 with
+`CompileWhere` 11.0 %, `Materialize` 6.6 %; the pooled and driver-mix
+figures and every cell are in the results file. The repeat census's median
+calls a shape is 52 to 26,455 (EU-Q4: P4 stays excluded). The probe's
+0.85 µs and CX-S6's 1.12 µs are reconciled to this tree: `exec::Compile`
+of the point read is 0.66 µs net of the spike, `compile_us` 0.95 µs. At
+`cores = 4` the compile a call is 0.97x to 1.17x the one-core figure:
+CX-S6's 1.5x to 1.8x is not reproduced, and s5's 1.5x to 1.65x growth of
+CPU a call is outside the compile.
+
+**G0.**
+
+| cut | obligation | bar | G0 |
+|---|---|---|---|
+| P1 | holds as read, with the written chain compiled on any decline (census) | 0.4 % at most by kind; a reordered shape is walk-bound (114 µs and up), so 1.3 to 1.9 µs is under 2 % of it (estimate, confidence medium: per-shape `r` unmeasured) | **dropped** |
+| P2 | holds (EM C4's precedent) | 2.0 % at most | **dropped** |
+| P3 | holds for **P3-K** (EU-Q10 (a)) only; no sound slot map for the general form | 19.5 % to 21.3 % on s5's selects | **admitted, as P3-K** |
+| P4 | - | EU-Q4: no scenario near 10 calls a shape | **excluded** |
+
+The stage order (EU-Q5) is therefore P3-K alone. P1's and P2's figures
+stand here for the record; `known-gaps.md`'s entry on the second compile
+keeps its text, with S0's figure added at the close.
