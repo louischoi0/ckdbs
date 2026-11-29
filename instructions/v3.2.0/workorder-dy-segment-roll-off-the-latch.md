@@ -1,20 +1,18 @@
 # Work order DY - a WAL segment roll that does not hold the append latch across its I/O: an exploratory order, a proof before any code
 
-Status: **OPEN for DY-S0 only, since 2026-11-27; DY-S0 is the proof and
-builds nothing, and DY stops behind it at DY-Q0.** Opened on worktree
-`dy-segment-roll-off-the-latch` (branch
-`worktree-dy-segment-roll-off-the-latch`) from `630ecc359`
-(`v3.4.17-178-g630ecc359`), on the operator's word of 2026-11-27
-(`raft-marks-2026-11-27.md` §3): the standing go-ahead
-(`go-ahead-achieving-milestone`), given with DY named as its milestone.
-**DY-Q0 is not marked.** BQ-Q5 (b) reserves rung 4's license to the
-operator's own word and this order says a standing go-ahead is not that
-word; a go-ahead that names DY is still a standing go-ahead. **CLA's
-reading, and it is CLA's**: the word asks for DY's work, the reservation is
-on building H6, and DY-S0 builds nothing - so DY-S0 runs, and no stage
-after it starts until the operator says DY-Q0. DY-Q1 (a), DY-Q3 (a) and
-DY-Q4 (a), the items DY-S0 itself turns on, are adopted on that standing
-go-ahead (§4, "Marks").
+Status: **CLOSED 2026-11-29 after DY-S0, abandoned, nothing built**
+(`raft-marks-2026-11-29.md` §10). **DY-Q0 (a) and DY-Q6 (b) are the
+operator's own marks**: rung 4 is licensed as an exploratory order, and
+the price P0 carries - a `relaxed` commit lost at a process kill - is not
+accepted, so the mechanism DY-S0 proved is not built. No mechanism in
+the proof avoids that price but DY-Q6 (c), which amends DY-R4 and was not
+taken. DY-S1 to DY-S3 do not run; the roll keeps the latch, as BQ left
+it. Opened for DY-S0 on 2026-11-27 on worktree
+`dy-segment-roll-off-the-latch` from `630ecc359`
+(`v3.4.17-178-g630ecc359`), on the standing go-ahead
+(`raft-marks-2026-11-27.md` §3); DY-Q1 (a), DY-Q3 (a) and DY-Q4 (a)
+adopted on that go-ahead; DY-Q2 (b) the operator's mark as ET-Q0 (a).
+Closed on worktree `dy-close-not-built` from `41da315bf`, documents only.
 
 Written on worktree `known-gaps-milestone-orders` (branch
 `worktree-known-gaps-milestone-orders`) from `8274c951`
@@ -141,18 +139,18 @@ A sketch for DY-S0 to prove or refute, not a design to build from:
 
 ### Marks
 
-No row above carries the operator's own mark. What stands, and how:
+DY-Q0, DY-Q2 and DY-Q6 carry the operator's own marks. What stands, and how:
 
 | | mark | whose |
 |---|---|---|
-| DY-Q0 | **unmarked.** Reserved to the operator's own word (BQ-Q5 (b)); the standing go-ahead of 2026-11-27 is not that word and CLA does not adopt its own proposal here. DY-S0 ran on CLA's reading that a proof builds nothing (the header) | - |
+| DY-Q0 | **(a)**: rung 4 licensed, as an exploratory order whose first stage is the proof | the operator's own mark, 2026-11-29 (`raft-marks-2026-11-29.md` §10), answering the stop the standing go-ahead reported |
 | DY-Q1 | **(a)**: the proof is reviewed before any code | CLA's proposal, adopted on the operator's standing go-ahead of 2026-11-27 (go-ahead-achieving-milestone) |
 | DY-Q2 | **(b)**: the narrowed sync is left out of DY and owned by ET (`workorder-et-sync-only-what-was-written.md`). DY-S0 had revised CLA's proposal to (b): §2.3's per-segment record is not what rung 4 needs while every sync covers the live run (`known-gaps.md:510` at `630ecc359`) | the operator's own mark, given as ET-Q0 (a) (`raft-marks-2026-11-29.md` §2) |
 | DY-Q3 | **(a)**: measured in DY-S0 as far as the tree's instruments reach, and left as DG left it | CLA's proposal, adopted on the same go-ahead |
 | DY-Q4 | **(a)**: the bar is read at `relaxed`, `group` and `strict` | CLA's proposal, adopted on the same go-ahead |
-| DY-Q5 | unmarked; no stage that would turn on it has started | - |
-| DY-Q6 | unmarked. Added by DY-S0 with CLA's proposal (a); it changes what `relaxed` means at a process kill, and no stage that would build it has started | - |
-| DY-Q7 | unmarked. Added by DY-S0 with CLA's proposal (a) | - |
+| DY-Q5 | unmarked, moot: nothing is built | - |
+| DY-Q6 | **(b)**: not accepted - DY is not built. CLA had proposed (a) | the operator's own mark, 2026-11-29 (`raft-marks-2026-11-29.md` §10) |
+| DY-Q7 | unmarked, moot: nothing is built | - |
 
 ## 5. Stages
 
@@ -622,3 +620,32 @@ same: it costs nothing and makes the lemma a sentence instead of an
 argument about the model.
 
 **The suite was not executed**: the stage changes no build input.
+
+### Closed 2026-11-29: abandoned after DY-S0, nothing built
+
+On `dy-close-not-built` from `41da315bf`, documents only, on the
+operator's two marks of 2026-11-29 (`raft-marks-2026-11-29.md` §10),
+given to the standing go-ahead's stop at DY-Q0:
+
+- **DY-Q0 (a)** licensed rung 4.
+- **DY-Q6 (b)** refused P0's price. Every variant of P0 that keeps DY-R4
+  enters the next segment under a temporary name, and a mount discards a
+  temporary file, so a `relaxed` commit flushed there is lost at a
+  process kill. The one way round it is DY-Q6 (c), which changes the open
+  and was not taken. So **no stage after DY-S0 has content**: DY-S1's
+  simulator modelling of an unnamed segment serves only P0, and is not
+  built for a mechanism that will not be.
+
+What stands: DY-S0's proof and measurement, as the record of what rung 4
+costs (§7 above, `bench/v3.5.0/results-dy-s0-premise-v3.4.17-178-g630ecc359.md`).
+The stall is unchanged and unowned again: `known-gaps.md`, "WAL", the
+segment roll's entry. A later order that takes it up starts from DY-Q6:
+either the operator accepts the `relaxed` window at a kill, or the open
+is amended under DY-Q6 (c)'s own proof. **The proof is of the tree at
+`630ecc359`**: P0.4 and lemma B rest on every sync covering the live run,
+which ET has since narrowed to the segments written since their last sync
+(`a351dfa2c`, `workorder-et-sync-only-what-was-written.md`), so such an
+order re-proves B against ET's sync before it reuses §7.
+
+No measurement at the close and no suite run: nothing in a build input
+changed in DY.

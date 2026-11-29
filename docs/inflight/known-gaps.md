@@ -581,12 +581,16 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   two rolls a run, and the reader is not slowed. With the sync, the header,
   the rename and the directory sync taken out, a seal and a flush of at
   most 74 us would stay under the latch; the body was ready at every one
-  of 122 rolls. **DY is open for its proof only and builds nothing**: the
-  proof of rung 4 closes on paper for a segment entered under its
-  temporary name and named by the next sync
+  of 122 rolls. The proof of rung 4 closes on paper for a segment entered
+  under its temporary name and named by the next sync
   (`instructions/v3.2.0/workorder-dy-segment-roll-off-the-latch.md` §7),
-  at the price of a `relaxed` commit lost at a process kill (DY-Q6), and
-  rung 4 is still unlicensed (DY-Q0).
+  at the price of a `relaxed` commit lost at a process kill. **DY was
+  closed on 2026-11-29, abandoned with nothing built**: the operator
+  licensed rung 4 (DY-Q0 (a)) and refused that price (DY-Q6 (b)), and the
+  one way round it, a mount that adopts a temporary segment (DY-Q6 (c)),
+  amends the open and was not taken. No order owns the stall. DY's proof was
+  read against the whole-run sync ET has since narrowed (`a351dfa2c`), so
+  a later order re-proves lemma B against ET's per-segment sync first.
 
 ## Multi-core state
 

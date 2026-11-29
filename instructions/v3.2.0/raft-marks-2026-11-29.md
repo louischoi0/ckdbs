@@ -82,3 +82,13 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **EV closed, abandoned at G0**: EV-S0's census, proof and premise ran; **EV-Q7 (d)**, written at S0, is CLA's proposal adopted on the go-ahead: B1 dropped at G0, since no choice rule is sound (a shape rule loses scenario 5's `stock-level`; a price rule needs a capture that records each arm, or serves nothing under `fixed`). EV-Q6 (a) taken and not exercised; `join-inner-build.md` unchanged. The push with `--no-verify` follows §6: no build input changed since the suite read 5476/5476 at `5365e4d0c` |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EV's order; its rows; `known-gaps.md` |
+
+## 10. DY closed after DY-S0, abandoned, nothing built: DY-Q0 (a) and DY-Q6 (b)
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone` with no milestone named; DY taken as the only open one. To CLA's stop at DY-Q0, *"Mark DY-Q0 (a), run DY"*; to the question DY-Q6 put to it, *"(b) not accepted: DY not built"* |
+| **Mark** | **DY-Q0 (a)** and **DY-Q6 (b)**, the operator's own marks. DY-Q6 (b) refuses P0's price (a `relaxed` commit lost at a process kill), and no variant of P0 that keeps DY-R4 avoids it, so **DY is closed, abandoned after DY-S0, with nothing built**; DY-S1 to DY-S3 do not run. DY-Q5 and DY-Q7 stay unmarked, moot. Recorded on worktree `dy-close-not-built` from `41da315bf`, documents only |
+| **CLA's, not the operator's** | the reading that DY-S1 (the simulator's model of an unnamed segment) is not built either: it serves only P0. The question offering (b) described it as "DY stops after DY-S1"; the order's own text for (b) is "DY is not built", and CLA took the order's |
+| **Does not settle** | DY-Q6 (c); any later order on the roll's stall; a push, a merge to `main`, a tag or a version |
+| **Recorded at** | this file; DY's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `known-gaps.md` |
