@@ -1,9 +1,8 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
-#include <vector>
 
+#include "kds/base/function_ref.hpp"
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/step_chain.hpp"
 #include "kds/exec/step_compiler.hpp"
@@ -57,23 +56,6 @@
 
 namespace kds::exec::kept_chain {
 
-// Records each declaration a compile makes and forwards it.
-class Recorder final : public PositionSink {
-public:
-    explicit Recorder(PositionSink* inner) noexcept : inner_(inner) {}
-    void Position(catalog::Oid rel, catalog::Oid unqualified_in) override;
-
-    struct Declaration {
-        catalog::Oid rel = 0;
-        catalog::Oid unqualified_in = 0;
-    };
-    const std::vector<Declaration>& declarations() const noexcept { return declarations_; }
-
-private:
-    PositionSink* inner_;
-    std::vector<Declaration> declarations_;
-};
-
 // Everything besides the chain's own shape a compile of such a chain reads.
 // The catalog's state is two counters (`CatalogState`): the instance's
 // schema word, which every core's DDL moves, and this core's catalog
@@ -90,20 +72,19 @@ struct Key {
     bool operator==(const Key&) const = default;
 };
 
-// `key` with the catalog's two counters as they read now.
-void ReadCatalogState(const catalog::Catalog& catalog, Key& key) noexcept;
-
-// Keeps `chain`, compiled from `bound` under `key` with `recorder`'s
-// declarations, where its shape admits it; else clears the slot.
-void Keep(const parser::BoundStatement& bound, catalog::Catalog& catalog, const Key& key,
-          const StepChain& chain, const Recorder& recorder);
-
-// This execution's chain from the kept one, its declarations made into
-// `declare` first; nullopt where none is kept, a value does not fit its
-// slot, or `key` (its catalog state read after the declarations) differs -
-// the last clears the slot. A nullopt may follow the declarations, whose
-// binding the caller then discards.
-std::optional<StepChain> Serve(const parser::BoundStatement& bound, catalog::Catalog& catalog,
-                               Key key, PositionSink& declare);
+// **The compile site's whole sequence**, out of line so the dispatcher's
+// `SELECT` path carries one call (EU-Sz: inlined there, the sequence slowed
+// a 201-row range read the cache never serves by 28 % to 31 % and a
+// 1,260-row scan by 9 % to 13 %, on the text path too). With `keepable`
+// false (or no `bound`) it is `compile(&declare)` and nothing else.
+// Otherwise it serves a kept chain (counting it in `served`), or - on any
+// decline, which may follow declarations - calls `discard_binding`, compiles
+// through a recorder, and keeps what it compiled if the catalog's state did
+// not move under the compile.
+StatusOr<StepChain> CompileOrServe(catalog::Catalog& catalog, const parser::BoundStatement* bound,
+                                   bool keepable, Key key, PositionSink& declare,
+                                   FunctionRef<void()> discard_binding,
+                                   FunctionRef<StatusOr<StepChain>(PositionSink*)> compile,
+                                   std::uint64_t& served);
 
 }  // namespace kds::exec::kept_chain

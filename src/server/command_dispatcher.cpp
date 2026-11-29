@@ -11690,34 +11690,16 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         key.join_order = static_cast<std::uint8_t>(join_order);
         key.join_build_max_rows = plan.join_build_max_rows;
         key.sort_max_rows = plan.sort_max_rows;
-        if (keepable) {
-            if (auto served = exec::kept_chain::Serve(*kept, catalog_, key, borrow);
-                served.has_value()) {
-                ++kept_chains_served_;
-                return StatusOr<exec::StepChain>(std::move(*served));
-            }
-            // Declined, perhaps after declaring: the compile declares again,
-            // and the binding is the compile's alone (`ReadBorrow` asks each
-            // relation once whatever it is told).
-            run->binding = {};
-            exec::kept_chain::ReadCatalogState(catalog_, key);
-        }
-        // The recorder only where the chain may be kept: every other compile
-        // declares straight into the borrow, as before.
-        exec::kept_chain::Recorder recorder(&borrow);
-        exec::PositionSink* const declare =
-            keepable ? static_cast<exec::PositionSink*>(&recorder) : &borrow;
         // Under `written` the options are handed only while a plan is
         // enabled, so an instance with none compiles as it always did.
-        auto compiled = exec::Compile(catalog_, stmt, v, declare, context,
-                                      plan.search || admin_plans_->any() ? &plan : nullptr);
-        // Kept only if no DDL moved the catalog's state during the compile.
-        if (keepable && compiled.ok()) {
-            exec::kept_chain::Key after = key;
-            exec::kept_chain::ReadCatalogState(catalog_, after);
-            if (after == key) exec::kept_chain::Keep(*kept, catalog_, key, compiled.value(), recorder);
-        }
-        return compiled;
+        const exec::PlanOptions* const options =
+            plan.search || admin_plans_->any() ? &plan : nullptr;
+        return exec::kept_chain::CompileOrServe(
+            catalog_, kept, keepable, key, borrow, [&] { run->binding = {}; },
+            [&](exec::PositionSink* declare) {
+                return exec::Compile(catalog_, stmt, v, declare, context, options);
+            },
+            kept_chains_served_);
     });
     if (!chain.ok()) {
         // BU-Q9: a form the native compile declines goes to the query layer,

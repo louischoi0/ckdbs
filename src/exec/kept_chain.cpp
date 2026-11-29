@@ -1,7 +1,9 @@
 #include "kds/exec/kept_chain.hpp"
 
 #include <memory>
+#include <optional>
 #include <utility>
+#include <vector>
 
 #include "kds/catalog/well_known.hpp"
 
@@ -11,6 +13,26 @@ namespace {
 
 // The largest tuple key (invariant 11: 48 bits).
 constexpr std::int64_t kMaxTupleKey = (std::int64_t{1} << 48) - 1;
+
+// Records each declaration a compile makes and forwards it.
+class Recorder final : public PositionSink {
+public:
+    explicit Recorder(PositionSink* inner) noexcept : inner_(inner) {}
+    void Position(catalog::Oid rel, catalog::Oid unqualified_in) override {
+        declarations_.push_back({rel, unqualified_in});
+        if (inner_ != nullptr) inner_->Position(rel, unqualified_in);
+    }
+
+    struct Declaration {
+        catalog::Oid rel = 0;
+        catalog::Oid unqualified_in = 0;
+    };
+    const std::vector<Declaration>& declarations() const noexcept { return declarations_; }
+
+private:
+    PositionSink* inner_;
+    std::vector<Declaration> declarations_;
+};
 
 // One hole's place in a kept chain: a step's key operand (`residual < 0`)
 // or one of its residual's literals.
@@ -109,18 +131,14 @@ std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepCh
     return slots;
 }
 
-}  // namespace
-
+// `key` with the catalog's two counters as they read now.
 void ReadCatalogState(const catalog::Catalog& catalog, Key& key) noexcept {
     key.schema_word = catalog.schema_word_now();
     key.catalog_version = catalog.catalog_version();
 }
 
-void Recorder::Position(catalog::Oid rel, catalog::Oid unqualified_in) {
-    declarations_.push_back({rel, unqualified_in});
-    if (inner_ != nullptr) inner_->Position(rel, unqualified_in);
-}
-
+// Keeps `chain`, compiled from `bound` under `key` with `recorder`'s
+// declarations, where its shape admits it; else clears the slot.
 void Keep(const parser::BoundStatement& bound, catalog::Catalog& catalog, const Key& key,
           const StepChain& chain, const Recorder& recorder) {
     auto slots = SlotsOf(catalog, chain, bound);
@@ -136,6 +154,11 @@ void Keep(const parser::BoundStatement& bound, catalog::Catalog& catalog, const 
     bound.kept->kept_chain = std::move(kept);
 }
 
+// This execution's chain from the kept one, its declarations made into
+// `declare` first; nullopt where none is kept, a value does not fit its
+// slot, or `key` (its catalog state read after the declarations) differs -
+// the last clears the slot. A nullopt may follow the declarations, whose
+// binding the caller then discards.
 std::optional<StepChain> Serve(const parser::BoundStatement& bound, catalog::Catalog& catalog,
                                Key key, PositionSink& declare) {
     // The slot holds nothing but a `Kept` (`Keep`).
@@ -163,6 +186,34 @@ std::optional<StepChain> Serve(const parser::BoundStatement& bound, catalog::Cat
         target.raw_int_text = value.raw_int_text;
     }
     return chain;
+}
+
+}  // namespace
+
+StatusOr<StepChain> CompileOrServe(catalog::Catalog& catalog, const parser::BoundStatement* bound,
+                                   bool keepable, Key key, PositionSink& declare,
+                                   FunctionRef<void()> discard_binding,
+                                   FunctionRef<StatusOr<StepChain>(PositionSink*)> compile,
+                                   std::uint64_t& served) {
+    if (!keepable || bound == nullptr) return compile(&declare);
+    if (auto kept = Serve(*bound, catalog, key, declare); kept.has_value()) {
+        ++served;
+        return std::move(*kept);
+    }
+    // Declined, perhaps after declaring: the compile declares again, and the
+    // binding is the compile's alone (`ReadBorrow` asks each relation once
+    // whatever it is told).
+    discard_binding();
+    ReadCatalogState(catalog, key);
+    Recorder recorder(&declare);
+    auto compiled = compile(&recorder);
+    // Kept only if no DDL moved the catalog's state during the compile.
+    if (compiled.ok()) {
+        Key after = key;
+        ReadCatalogState(catalog, after);
+        if (after == key) Keep(*bound, catalog, key, compiled.value(), recorder);
+    }
+    return compiled;
 }
 
 }  // namespace kds::exec::kept_chain

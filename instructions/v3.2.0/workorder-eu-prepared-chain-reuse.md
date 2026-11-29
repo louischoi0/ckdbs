@@ -589,3 +589,22 @@ column, an embedded key, a scan: none served);
   binding and `sys.statement_stats`' identity are the compile's;
   `NoteStatementCompiled` still runs, so a served call's `compile_us` is
   the serve's time.
+
+### EU-S2b - the close's regression, removed (2026-11-29)
+
+EU-Sz's first close (`bench/v3.5.1/results-eu-close-v3.5.1-135-g5945eb9d8.md`,
+`d0fa57c19`) found two read shapes slower on NEW outside every floor and
+against a rebuild of the opening source: the 201-row range read +28 % to
++31 % and the 1,260-row scan +9 % to +13 % of server CPU, with no compile
+change - the cost was the walk's, a shape the cache never serves. A probe
+(`~/bench-runs/eu-close/rangeab.sh`) found it on the **unnamed text path
+too** (42.4 to 46.5 µs a call), which runs none of P3-K's logic: the
+sequence inlined in the `SELECT` compile lambda changed the enclosing
+`SelectBody`'s code. **Remedy**: the whole serve / compile / keep sequence
+moved out of line into `exec::kept_chain::CompileOrServe`
+(`src/exec/kept_chain.cpp`, no LTO in the build), the dispatcher's site one
+call; the probe then read the range at 40.6 and 38.5 µs against OLD's 43.0
+and 39.8, and the point read's saving held. Review (`critics-developer`):
+behaviour identical to the inline version; the four helpers made internal
+(only `Key` and `CompileOrServe` exported); two header comments corrected.
+Full suite 5475/5475 on this tree. Measured again at the close.
