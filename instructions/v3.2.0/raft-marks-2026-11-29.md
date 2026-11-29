@@ -109,3 +109,13 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **FN's writing pushed to `main` with `--no-verify`, in two commits**: `9c6763e1` carried the order's text alone (the script writing its rows had failed), and the commit recording this section carries the corrected header, the register and index rows and §11. Documents only (`instructions/`): no build input changed since the full suite read 5476/5476 at `5365e4d0c`, and the suite was not executed for either push |
 | **Does not settle** | opening FN; a tag or a version |
 | **Recorded at** | this file; FN's stage log |
+
+## 13. DY closed after DY-S0, abandoned, nothing built: DY-Q0 (a) and DY-Q6 (b)
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone` with no milestone named; DY taken as the only open one. To CLA's stop at DY-Q0, *"Mark DY-Q0 (a), run DY"*; to the question DY-Q6 put to it, *"(b) not accepted: DY not built"* |
+| **Mark** | **DY-Q0 (a)** and **DY-Q6 (b)**, the operator's own marks. DY-Q6 (b) refuses P0's price (a `relaxed` commit lost at a process kill), and no variant of P0 that keeps DY-R4 avoids it, so **DY is closed, abandoned after DY-S0, with nothing built**; DY-S1 to DY-S3 do not run. DY-Q5 and DY-Q7 stay unmarked, moot. Recorded on worktree `dy-close-not-built` from `41da315bf`, documents only |
+| **CLA's, not the operator's** | the reading that DY-S1 (the simulator's model of an unnamed segment) is not built either: it serves only P0. The question offering (b) described it as "DY stops after DY-S1"; the order's own text for (b) is "DY is not built", and CLA took the order's |
+| **Does not settle** | DY-Q6 (c); any later order on the roll's stall; a push, a merge to `main`, a tag or a version |
+| **Recorded at** | this file; DY's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `known-gaps.md` |
