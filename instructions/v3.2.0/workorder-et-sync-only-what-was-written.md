@@ -433,3 +433,52 @@ the reviewer read the host's local date.
 restore sites). One design change from the proof: `synced` is an atomic,
 which makes (I) hold under any number of concurrent syncs. The review
 reads this before S1 (ET-R1).
+
+### ET-S1 - the record and the narrowed sync (2026-11-29)
+
+On `et-sync-only-what-was-written`, built at `a351dfa2c` and reviewed at
+`c27773c0c`. ET-Q1 (a) and ET-Q3 (a) as marked.
+
+- **Built.** `FileLogDevice`'s table holds `shared_ptr<Segment>` records
+  (`include/kds/wal/file_log_device.hpp`, `Segment`): the descriptor,
+  `written` and `synced`, both atomic as the proof requires. `WriteAt`
+  bumps `written` after its loop; `SyncTimed` skips a segment whose two
+  agree and stores `synced` after a successful `fdatasync`; an adopted
+  segment starts at `kNeverSynced`, a created one at 0. The comment over
+  the loop is rewritten: what is synced, why that set is enough, and the
+  tail-only cut still forbidden.
+- **The instrument (ET-Q3 (a)).** `DeviceSyncTiming::synced` beside
+  `segments`; the roll's Info line carries `sync_synced=` and
+  `waited_sync_synced=`; the stream's sync totals carry `synced` and **take
+  no lock** - single-writer atomics under the sync gate, read as they
+  stand (`rules.md` §3a), since `SHOW META` now reads them; core 0's
+  `SHOW META` prints `wal_sync_segments` and `wal_sync_synced`, which the
+  close reads (so ET-Q3 (a)'s "unless the close reads one" applies).
+  `wal.md` §6-5 and its observability list, and `client-manual.md`'s
+  `SHOW META` fields, say so.
+- **ET-R2's cells** (`tests/file_log_device_test.cpp`, the `ET` block): a
+  test seam in `SyncTimed`, after the load and before the `fdatasync`,
+  forces P3 (the state a roll before the sync leaves), P4 (a write landing
+  inside a sync), P5 (a detach and reclaim inside a sync), P6 (an injected
+  `fdatasync` failure on the later of two segments: the earlier is marked,
+  the failed one is not) and P7 (a reopen syncs every adopted segment
+  once); the base cell checks a created segment clean and an earlier
+  segment's write dirty (P8). At the stream, `AStrictCommitSyncsOnlyTheSegmentItWrote`
+  (`tests/wal_roll_instruments_test.cpp`): three live segments, each
+  strict commit one sync, three looked at, one synced. Two roll
+  expectations changed with the behaviour: a roll's older segment, synced
+  by the previous roll, is clean, and a roll waiting out a held sync finds
+  its own seal already covered by that sync. `ASyncBesideDetachAndReclaimNeverFails`
+  now dirties both segments, so its reused-descriptor case is still
+  reached.
+- **Review** (`critics-developer`, at `a351dfa2c`): no engine bug; the code
+  matches P1 to P10. Applied: the seam's errno routed through the one
+  `fdatasync` error path, so the P6 cell checks where `synced` is stored;
+  the manual's fields; three comments. **Rejected**: the held-sync
+  expectation as timing-dependent - the cell waits for `sealed()`, which
+  the seal's flush precedes, so the roll's write is in before `Release()`
+  whatever the sleep. Accepted as stated: the roll's `before` read of the
+  totals can tear by one sync in flight (an Info line's fields, §3a).
+- **Suite.** 5460/5460 at `a351dfa2c` (`ctest -j4 -LE bs-nightly`); at
+  `c27773c0c` see the S2 entry. Overhead not measured; measured at the
+  milestone's close.
