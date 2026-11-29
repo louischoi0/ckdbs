@@ -90,7 +90,7 @@ Status Scheduler::AttachWakerTable(WakeRegistry* table, std::uint32_t core_id,
     // unsynchronised: this runs on the startup thread before this core's
     // worker exists, which is where every other per-core wiring in this
     // engine is done.
-    table->Register(core_id_, &sleeping_, &*waker_);
+    table->Register(core_id_, &idle_word_, &*waker_);
     registered_in_ = table;
     return Status::OK();
 }
@@ -362,26 +362,30 @@ bool Scheduler::RunOnce() {
     io_events_scratch_.clear();
     int timeout_ms = IdleTimeoutMs();
 
-    // **Raise the flag before blocking** (waker.hpp): it is what lets a
-    // kicker know this reactor must be woken. Nothing is re-read after it,
-    // so a kick racing the store is skipped and costs one idle block -
-    // `WakerTable::Kick` states that choice and its price.
+    // **Raise the sleeping bit before blocking, and do not block on a kick
+    // already landed** (EN-S1, `waker_table.hpp`'s handshake). A kick that
+    // landed since the word was last cleared may be an event for a task this
+    // reactor polled false: the poll is then taken with timeout 0, and phase
+    // 4 polls every parked task this turn, after the acquiring RMW.
     //
     // Only when this iteration would actually sleep. A timeout of 0 is a
     // reactor with work to do, and it neither needs waking nor may pay an
-    // atomic to say so. What a reactor needs to be wakeable is its own
-    // `Waker`, and nothing else (AU-S1).
-    const bool may_sleep = timeout_ms != 0 && waker_.has_value();
+    // atomic to say so (EN-R2). What a reactor needs to be wakeable is its
+    // own `Waker`, and nothing else (AU-S1).
+    const bool raised = timeout_ms != 0 && waker_.has_value();
+    bool may_sleep = raised;
+    if (raised && (idle_word_.fetch_or(kIdleSleeping, std::memory_order_acq_rel) &
+                   kIdlePending) != 0) {
+        may_sleep = false;
+        timeout_ms = 0;
+    }
     // The block this iteration is about to take is one the reactor used to
     // spin through whenever a parked task was queued. Counted where the
     // decision is visible.
     if (timeout_ms != 0 && HasReadyTask()) {
         parked_idle_blocks_.fetch_add(1, std::memory_order_relaxed);
     }
-    if (may_sleep) {
-        sleeping_.store(true, std::memory_order_relaxed);
-        idle_blocks_.fetch_add(1, std::memory_order_relaxed);
-    }
+    if (may_sleep) idle_blocks_.fetch_add(1, std::memory_order_relaxed);
     // The block itself, timed (D7). Two clock reads, and only on an
     // iteration that was about to sleep - the same "by construction there
     // is nothing to run" argument the counters above stand on.
@@ -394,10 +398,14 @@ bool Scheduler::RunOnce() {
         if (now > block_entry_ns) iteration_block_ns = now - block_entry_ns;
         idle_block_ns_ += static_cast<std::uint64_t>(iteration_block_ns);
     }
-    // Cleared the moment the block ends, so a wake written from here on is
-    // one this reactor did not need - which costs a syscall, never a
-    // missed wake.
-    if (may_sleep) sleeping_.store(false, std::memory_order_relaxed);
+    // Cleared once the poll returns, pending bit with it. A kick that found
+    // the sleeping bit wrote the eventfd, drained below - wanted, or not
+    // where the pending bit had already kept this turn from blocking. A
+    // pending bit found here also marks the turn advanced, as a woken
+    // reactor's io handler does, so the next turn does not block either.
+    if (raised && (idle_word_.exchange(0, std::memory_order_acq_rel) & kIdlePending) != 0) {
+        advanced = true;
+    }
     // A poll failure here is not fatal to the reactor: the loop keeps
     // running and the next iteration may succeed. But it is the top of the
     // stack, so nothing else can report it - it goes to the log, and only

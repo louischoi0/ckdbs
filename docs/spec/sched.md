@@ -6,7 +6,7 @@ The reactor: how work is scheduled on a core. Consistent with `docs/rules/rules.
 
 ## 1. Model
 
-KDS does **not** schedule OS threads. At startup the engine spawns exactly one worker thread per core, pins each with CPU affinity, and never creates threads afterward. Each worker runs a **reactor**: a cooperative, run-to-completion event loop that owns the engine state assigned to that core. "The scheduler" is the policy inside each reactor that decides which ready task runs next. All **scheduler** data structures are core-local and lock-free by construction, with one documented exception: the reactor's sleep flag and its `Waker`, which other cores' threads - and the WAL writer's and the page reader's - read and write to end an idle block (§7).
+KDS does **not** schedule OS threads. At startup the engine spawns exactly one worker thread per core, pins each with CPU affinity, and never creates threads afterward. Each worker runs a **reactor**: a cooperative, run-to-completion event loop that owns the engine state assigned to that core. "The scheduler" is the policy inside each reactor that decides which ready task runs next. All **scheduler** data structures are core-local and lock-free by construction, with one documented exception: the reactor's idle word and its `Waker`, which other cores' threads - and the WAL writer's and the page reader's - read and write to end an idle block (§7).
 
 **Core-local is the default; shared state is declared** (AR0-2): state may be shared where a subsystem's spec says it is and says what serializes it. `rules.md` §3 indexes what is declared — among them the WAL stream, this section's wake flag, the data file's capacity, the visibility window (AN-S1), the page frame's latch word (AM-S1) and M2's lock table; §9-2 below states the boundary for the reactor thread.
 
@@ -102,17 +102,19 @@ Three consumers:
   a peer's and kicks it; a peer's STOP sets core 0's through the
   instance's hook and kicks it.
 
-**A kick is best-effort, and the cost of losing one is bounded.** A kicker
-reads the destination's `sleeping` flag and writes the eventfd only when it
-is set; one landing between the destination's last look and its raising of
-the flag reads clear and is skipped, and the destination waits out one idle
-block (`max_idle_block_ms`, §7). Every consumer above is level-triggered -
-its parked task re-asks its predicate after every block - so a lost kick
-costs latency and never the wake.
+**No kick is lost** (EN-S1, `instructions/v3.2.0/workorder-en-two-core-cells.md`).
+A kicker sets the destination's idle word pending and writes the eventfd
+only when the word it replaced said the destination was blocking; a kick
+that lands before the destination blocks - after its last look - leaves the
+pending bit, and the destination does not block but re-polls its parked
+tasks (§7). Every consumer above is level-triggered - its parked task
+re-asks its predicate after every block and after every pending bit - so a
+kick that ends no block costs a busy destination nothing but one
+non-blocking turn.
 
 **A registry entry leaves with its reactor, and no kicker may be inside
 it then.** `~Scheduler` takes its own entry out (`WakeRegistry::Unregister`),
-unsynchronised, and its sleeping flag and `Waker` die right after; a
+unsynchronised, and its idle word and `Waker` die right after; a
 kicker on the teardown thread is ordered by that thread, and the kickers
 with a thread of their own - the WAL writer, which kicks parked
 committers' cores after each sync and lives until `~WalManager`, and since
@@ -134,9 +136,10 @@ and the two-core rig.
 
 ## 7. Idle Policy
 
-When phase 4 finds no runnable task the reactor **blocks**: it raises its
-`sleeping` flag and blocks in its I/O backend until an fd, a timer or a
-kick ends it (`include/kds/sched/waker.hpp`). There is no busy-poll mode.
+When phase 4 finds no runnable task the reactor **blocks**: it raises the
+sleeping bit of its idle word and blocks in its I/O backend until an fd, a
+timer or a kick ends it (`include/kds/sched/waker.hpp`), unless a kick has
+already landed. There is no busy-poll mode.
 
 **The block is accountable.** `SHOW META` prints `sched_idle_blocks`,
 `sched_parked_idle_blocks`, `sched_idle_block_us`, `sched_wakes_sent` and
@@ -150,40 +153,43 @@ armed by `AttachWakerTable` and registered with that reactor's backend like
 any other readable handle. A single-core server attaches one table since
 DE, of one entry that only the page reader's threads write to
 (`Expeditor`, `publish_load = false`, DE-Q14), so its reactor has a wake
-descriptor in its readiness set and writes its sleeping flag around each
+descriptor in its readiness set and writes its idle word around each
 block; a single-core build with no page reader - a test, a tool - attaches
 no table, arms nothing and pays nothing. The same call registers the reactor
 in the instance's one wake registry (`sched/waker_table.hpp`), which is
 where every write-then-kick consumer (§5) goes. **The attach point takes an
 interface, `WakeRegistry`, and `WakerTable` is its one production
 implementation** (AU-S1c, on AV-R1's mark): the seam is the *table*, never
-`Waker`, whose `Wake()` stays non-virtual — so the flag read and the skip
-counter have one implementation, and the cost is on the kick path: one
+`Waker`, whose `Wake()` stays non-virtual — so the idle word's handshake and
+the skip counter have one implementation, and the cost is on the kick path: one
 indirect call per cross-core `Kick`. The other implementation is
 `SimWakerTable` (`sched/sim_waker_table.hpp`), the two-core rig's: it
 wraps a real table, logs `(tick, dst)` per kick and forwards at
 `tick + delay(seed, dst, tick)`, where the tick is a counter the rig
 advances and never wall time. A kicker wakes **only a destination that is
-actually asleep**, reading that core's `sleeping` flag first, because an
-eventfd write is a syscall on the kicker's critical path and a busy
-destination is never asleep. **One caller does not read the flag**: the
-page reader's thread ends each read with `WakeRegistry::Wake`, a write
-whatever the flag says (DE-Q14), because a read can complete inside the
-window below and one idle block is many times a read; it is counted with
-the kicks.
+actually blocking**, because an eventfd write is a syscall on the kicker's
+critical path and a busy destination is never asleep. **One caller writes
+whatever the word says**: the page reader's thread ends each read with
+`WakeRegistry::Wake` (DE-Q14), chosen while a kick could still be lost for
+one idle block; it is counted with the kicks.
 
-**The flag can be missed, and that is the stated cost** (AR0-6-R1). A
-kicker that published just before the destination raised its flag reads it
-clear and skips the kick, and the destination waits out one idle block.
-Closing that window takes a store-buffer pair - a `seq_cst` fence on both
-sides - *and* the destination re-polling what it parks on after raising the
-flag. **Not closing it is a choice, not a consequence**: a consumer's
-predicate - D19's `Pending(core)`, a lock waiter's slot - could be
-re-polled there, but no pre-block re-check runs, so no fence is placed and
-the flag is a relaxed hint. Every consumer is
-level-triggered, re-polled after the block, so a skipped kick is slow and
-never wrong; generalising the re-check is the fix if one idle block ever
-measures as too much.
+**The handshake is one word** (EN-S1, `sched/waker_table.hpp`). The
+reactor's idle word holds two bits, sleeping and pending. A kick
+`fetch_or`s pending and writes the eventfd only if the value it replaced
+had sleeping; a reactor about to block `fetch_or`s sleeping and, if the
+value it replaced had pending, polls with timeout 0 instead of blocking,
+so phase 4 polls every parked task this turn, after the acquiring RMW; once
+the poll returns it clears the word, and a pending bit found there counts
+the turn as advanced, as a woken reactor's io handler does. Read-modify-writes of one atomic are totally ordered, so of a kick and
+a block one comes first and the other sees it: no kick is lost. Before EN
+the flag was a relaxed hint, a kick racing the destination into its block
+was skipped, and the destination slept the whole block with its event
+published (AR0-6-R1's stated price; the census is EN-S0's). The cost: one
+RMW on the kicker's path where a load stood, and two on a reactor's path to
+a block, which only an iteration about to sleep takes (`timeout_ms != 0`);
+a busy reactor and a single core pay nothing new (EN-R2), and a kick to a
+busy reactor leaves a pending bit that costs its next block at most two
+non-blocking turns.
 
 **A block always has a ceiling.** `max_idle_block_ms` (10 ms) bounds every
 idle block, so a wake that is somehow missed costs latency and never
@@ -224,7 +230,7 @@ indistinguishable from one that has a wake it never needed.
 | Park site | Predicate | What satisfies it | Ends the block? |
 |---|---|---|---|
 | `CommandDispatcher::DispatchAsync` (**group commit**) | `wal_->IsDurable(lsn) \|\| wal_->stopped()` | at one core, the post-task hook on **this** core, once per iteration (`Expeditor`'s and `CoreRuntime`'s `SetPostTaskHook`), with the drain timer as backstop; above one core, the WAL writer's sync, which kicks the parked committer's core (BA-R4, `wal.md` §3) | at one core on-core: nothing to wake, and any "parked is not ready" rule must count the hook's own work as progress, or every commit gains a drain interval; above one core the writer's kick → **wake** |
-| `tcp_server.cpp` `RunHost` (**D19's handoff**, a peer's hosting task; only where the port cannot be shared) | `handoff->Pending(core)`, or the server gone | core 0's `Offer`, which sets `pending` under the inbox latch and then kicks | the kick → **wake**. There is no pre-block re-check (§5, and above), so an offer racing the reactor into its block is noticed at the block's ceiling, one idle block late, never lost |
+| `tcp_server.cpp` `RunHost` (**D19's handoff**, a peer's hosting task; only where the port cannot be shared) | `handoff->Pending(core)`, or the server gone | core 0's `Offer`, which sets `pending` under the inbox latch and then kicks | the kick → **wake**; an offer racing the reactor into its block leaves the idle word's pending bit, and the reactor re-polls instead of blocking (§5, and above) |
 | `BuildRun::Execute` (**a paced gather**, CY-Q31 (a), `plan-stats.md` PS20) | `NowNs() >= resume_at \|\| cancel` | the clock passing `resume_at` (2 ms after the slice began), or the session's cancel flag | nothing wakes it: another event on the core, or the block's ceiling (`max_idle_block_ms`), ends the block, so on an idle core a slice takes up to the ceiling |
 
 Each row is named with what covers it. **Not in the table and owed to it**: the
@@ -288,7 +294,7 @@ clock, so a held kick ends a real idle block only when the cell says so.
 4a. A queue is not a claim of work: a task parked on a condition is not runnable, and the reactor may sleep while holding one (§7). A task type that cannot tell a park from a yield inherits `advanced_in_last_poll() == true` and keeps the reactor awake — the safe answer, never the accurate-looking one.
 5. Every task carries a scheduling-group membership; group pick is share-proportional.
 6. Background work is throttled only via group shares, never via ad-hoc sleeps.
-7. Cross-core interaction is write-then-kick and nothing else (§5: the lock table's slot flip, D19's connection handoff and a stop): shared state written under its own latch, then the destination kicked. A kick never blocks and cannot fail. **A kick that finds the destination asleep ends its block** (§7); one that races the destination into its block is skipped, and the work it announced waits at most one idle block (7a).
+7. Cross-core interaction is write-then-kick and nothing else (§5: the lock table's slot flip, D19's connection handoff and a stop): shared state written under its own latch, then the destination kicked. A kick never blocks and cannot fail. **A kick that finds the destination asleep ends its block** (§7); one that races the destination into its block leaves the pending bit, and the destination does not block (§7, EN-S1).
 7a. A reactor's idle block is always bounded — `PollReady` is never given a negative timeout — so a missed wake costs latency and never liveness.
 8. Engine logic never reads real time, real randomness, or performs direct syscalls; only injected interfaces.
 

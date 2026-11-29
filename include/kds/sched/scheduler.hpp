@@ -355,13 +355,13 @@ private:
     // **The wake path** (waker.hpp), armed at `AttachWakerTable` and absent
     // on every single-core build.
     //
-    // `sleeping_` is read by *other cores' threads*, which is the one place
-    // in this reactor where that is true and why it is atomic. A hint,
-    // relaxed on both sides: a kick that reads it clear while this reactor
-    // is about to raise it is skipped and costs one idle block
-    // (`WakerTable::Kick`).
+    // `idle_word_` is written by *other cores' threads*, which is the one
+    // place in this reactor where that is true and why it is atomic: the
+    // kick's half of `waker_table.hpp`'s handshake sets its pending bit,
+    // this reactor's half its sleeping bit, each by a read-modify-write
+    // (EN-S1).
     std::optional<Waker> waker_;
-    std::atomic<bool> sleeping_{false};
+    std::atomic<std::uint8_t> idle_word_{0};
     // Iterations that blocked with the flag raised.
     //
     // **Atomic, unlike every other counter on this class**, and the

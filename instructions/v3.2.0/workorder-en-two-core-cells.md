@@ -1,7 +1,11 @@
 # Work order EN - the two-core cells: a kick that cannot be lost, and a row's loser that cannot lose forever
 
-Status: **WRITTEN 2026-11-28, not opened** (`raft-marks-2026-11-28.md`
-§17), on the operator's word *"investigate the cause of the two-core
+Status: **OPENED 2026-11-28 and closed on the work branch, every stage landed, closing code `9fa18f72f`
+`worktree-en-two-core-cells`** on the operator's standing go-ahead
+(*"/go-ahead-achieving-milestone EN"*, `raft-marks-2026-11-28.md` §33),
+from `116f51f09` (`v3.5.1-96-g116f51f09`); EN-Q0 to EN-Q5 adopted as CLA
+proposed (§4's marks), EN-Q3 widened by S0's census as its own clause
+allows. Written 2026-11-28 (`raft-marks-2026-11-28.md` §17), on the operator's word *"investigate the cause of the two-core
 flakes and write the milestone that resolves them, then push"*. Written by
 CLA in a claude.ai session directly on `main` at `e571ae57`
 (`v3.4.17-312-ge571ae57`), documents only. **Every `[source-read]` claim
@@ -258,8 +262,18 @@ property, and change the cell to a fairness-independent stop.
 
 ### Marks
 
-None yet. EN-Q2 is a change of a `txn.md` §5 contract sentence and is
-not adopted on the standing go-ahead: it waits for the operator's mark.
+Every item below was **adopted on the operator's standing go-ahead of
+2026-11-28 (go-ahead-achieving-milestone)** - CLA's proposal taken as the
+mark, never the operator's own per-item mark.
+
+| item | mark | note |
+|---|---|---|
+| EN-Q0 | **(a)** | EN opened before EI to EM |
+| EN-Q1 | **(a), built as one word** | the pending word and the sleeping flag are one `std::atomic<std::uint8_t>` with two bits, each side's half a read-modify-write: RMWs of one atomic are totally ordered, which is the store-buffer pair §2.1's two `seq_cst` fences build from two words. Same guarantee, one RMW per side, no fence |
+| EN-Q2 | **(a), revised at S4** `[quiet-wrong]`: an autocommit session's loss is re-run claiming first only from its fifth in a row (`kClaimFirstAfterLosses` = 4), an explicit transaction's at its first; recorded as a revision of the adopted proposal, measured below | **This order said EN-Q2 would wait for the operator's mark whatever the standing go-ahead said; the go-ahead given at the order's opening (*"I will follow CLA proposal if decision needed"*) is the operator's later word and is taken as reaching it.** The premise was re-read against the tree before adoption: every row write claims its tuple unit in `WriteWalk::Claim` (or a declared unit the lock table's verify covers) before the MVCC verdict, and DC-R1 (`command_dispatcher.cpp`, the locking read's post-claim check) already rests on "nothing else may write the row while the claim stands"; it holds |
+| EN-Q3 | **(a), widened by S0 (5)** | every `UPDATE`, `DELETE` and locking read claims through the one `Claim`, after the view its scope minted, so the argument holds for the claimed row in every shape; a window's or a list's other rows keep the refusal once the one re-run is spent |
+| EN-Q4 | **(a)** | |
+| EN-Q5 | **(a)** | the rig's reactors stay unpinned; pinning was an S0 arm only |
 
 ## 5. Stages
 
@@ -309,3 +323,170 @@ not adopted on the standing go-ahead: it waits for the operator's mark.
 On `main` at `e571ae57`, documents only: this order, its rows in
 `instructions/v3.2.0/index.md` and `instructions/milestones.md`, and
 `raft-marks-2026-11-28.md` §17. Not opened; no build, no run.
+
+### Opened 2026-11-28, and EN-S0
+
+On worktree `en-two-core-cells` from `116f51f09` (`v3.5.1-96-g116f51f09`),
+on the operator's standing go-ahead (`raft-marks-2026-11-28.md` §33).
+
+**S0 (1), the three cells alone, Debug, 60 runs an arm (ContentionCounters
+3), at `116f51f09`** `[measured]` (driver and raw rows: the branch's
+`build/en-s0/census.sh`, `results.tsv`, not committed):
+
+| cell | unpinned | P-cores 0-7 | E-cores 8-23 |
+|---|---|---|---|
+| `DurableKickRigTest.APeersGroupCommitIsKickedByTheWriter` | 19/60 failed | 21/60 | 31/60 |
+| `SetExprTwoCoreRigTest.TwoCoresIncrementingOneRowLoseNoIncrement` | 11/60 | 0/60 | 0/60 |
+| `ContentionCountersTest.TwoCoresInsertingIntoOneRelationContendWhatAnInsertTakes` | 1/3, passes 30 s and 45 s | 0/3, 20 s, 5 s, 0.05 s | 3/3 |
+
+Every `DurableKickRigTest` failure printed `kicks skipped 1`; every
+`ContentionCountersTest` expiry had core 0 (`relaxed`) at 200 rows and
+core 1 (`group`) short (104-143), with 13 to 17 skipped kicks (the cell's
+expiry message now prints them), and every pass but one took a multiple of
+the rig's 5 s block. **The premise holds**: the first two cells are the
+lost kick. `SetExprTwoCoreRigTest` fails only unpinned - both reactors on
+one CPU class, 0 of 120 - so its loser is the reactor on the slower core,
+the asymmetry §1.2 reads, and it needs no lost kick.
+
+**Cut, to the 20 minutes**: Release builds of (1); (2) the `-j8` eight
+copies at the base (taken instead on the fix, below); (3) TSan, no TSan
+tree being built; (4) the server at eight cores - its kick price is the
+close's `group` cell (§S4). **(5), the census of view mint and claim**
+`[source-read]`: every `UPDATE`, `DELETE` and locking read's row claim is
+`WriteWalk::Claim` (`command_dispatcher.cpp`, the one caller of
+`CheckWriteConflictBlocking`), after the view its `BeginWrite` minted
+(autocommit) or its statement boundary re-minted (explicit `READ
+COMMITTED`), and borrows the tuple unit before the verdict unless a
+declared unit covers the row. So EN-Q3's argument holds for the claimed
+row in every shape, and EN-Q3 was adopted widened (the marks).
+
+### EN-S1, the kick closed - `91f29cea8`, review `02acbe1f2`
+
+One idle word, two bits, a read-modify-write each side
+(`sched/waker_table.hpp`'s header; EN-Q1's mark says why one word stands
+for §2.1's two). `WakerTableTest.AKickBetweenTheLastPollAndTheBlockIsNotSleptThrough`
+forces the window by hand: with the pending check removed it sleeps
+5,009 ms and fails, on the first form and on the review's. `sched.md` §5,
+§7 and every header that priced the lost kick revised.
+
+Review (critics-developer on `91f29cea8`): lossless in every interleaving;
+**applied** - the two clearing exchanges merged into one after the poll;
+the comments now say phase 4 re-polls parked tasks after the acquiring
+RMW and `advanced` buys the next turn; a busy reactor's stale pending bit
+costs its next block at most two non-blocking turns; `kicks_found_pending`
+removed (its one reader asserted what the cell asserts otherwise); stale
+"flag" wording in three tests. **Rejected**: relaxing `acq_rel` to
+`release`/`acquire` (the same instruction on x86, and the stronger order
+costs a reader nothing to check); retiring `WakeRegistry::Wake` now that
+`Kick` loses nothing (DE-Q14's surface, outside EN, §6); the
+`RecordProperty` cast of a skip count to `int` (counts in the tens). Not
+covered by a cell, stated: the post-block pending path and the eventfd
+write between the two RMWs.
+
+### EN-S2, the loser bounded - `20291efdd`, review `02acbe1f2`
+
+`CheckWriteConflictBlocking` records a decided writer that committed after
+a `READ COMMITTED` statement's view, the claim granted and nothing
+written, as a block with `claim_first`; `AwaitWriteBlock` re-runs it at
+once with `claim_first_` set; `BeginWrite`'s owned scope borrows that
+unit and then re-mints its view (`StartStatement`). One re-run a
+statement, on its session (`Session::claim_first_spent`, the statement's
+id). `txn.md` §5's "no re-read loop" sentence revised, and its locking
+read paragraph with it.
+
+Cells (`tests/claim_first_rerun_rig_test.cpp`, the window forced through
+`SetAfterWriteScopeForTest` and `SetAfterBeginForTest`, the rig turned by
+hand): an autocommit loser and an explicit `READ COMMITTED` one run again
+on the newest version (0 + 10 + 1); `REPEATABLE READ` keeps its refusal;
+the re-run holds the row before its view (core 1's second try refused;
+red, v = 20, without the claim first); the re-run's view is minted after
+its claim (v = 21; red without the re-mint); a second committed row after
+the re-run is its answer (red without the spent rule); a list whose
+second row conflicts after the first was written is refused; a locking
+read takes the re-run too.
+
+Review (critics-developer on `20291efdd`): nothing applied twice, the
+premise sound (every write path claims `Tuple(oid, keystone)`, DC-R1
+already rests on it), `BeginWrite`'s early intention sound against
+AT-S5e's memo check. **Applied**: a statement that has written a row
+records no claim-first block - it would have parked mid-walk and resumed
+under the old view, counted as a re-run that never claimed first (the
+reviewer's own one-line fix); the one re-run kept on the session, since
+seven other re-dispatch sites dropped the outcome field and could renew
+it; the arm needs a lock table; `ClearBlocker()`; the redundant own-id
+test dropped; the two missing cells above. **Rejected**: the reviewer's
+nine-site `Rerun` helper, which the session word made unnecessary.
+
+**The bar** `[measured]`, Debug, the final binary (`02acbe1f2`): each cell
+0 of 60 alone and 0 of 400 eight copies at a time (50 rounds of 8),
+unpinned: `SetExprTwoCoreRigTest` (DS's record: 359 of 800 eight at a
+time), `DurableKickRigTest`, `ContentionCountersTest` (its run 0.05 s
+where the base's passes took 5-45 s). The census on S1+S2's first binary:
+0 of 60 in every arm of (1), ContentionCounters 0 of 6.
+
+### EN-S3, the suite's reading
+
+Three full suites green at `02acbe1f2`, 5,462 of 5,462 each (`ctest -j4
+-LE bs-nightly`), and one at `20291efdd`, 5,460 of 5,460, before the
+review's three cells. `known-gaps.md`'s entries for the three cells
+removed (the head entry of Testing, the `ContentionCountersTest` entry,
+both `DurableKickRigTest` entries) and the `SetExprTwoCoreRigTest`
+timeout entry's pointer to the bug trimmed; the bug file
+`two-core-increment-starves-one-core.md` deleted (`git show
+116f51f09:docs/inflight/bugs/two-core-increment-starves-one-core.md`).
+`CLAUDE.md`'s working rules carry the close reading (EN-Q4), its
+transactions and cross-core rows the two contracts.
+
+### EN-S4, the close - three runs, two remedies
+
+**The first run failed the bar** `[measured]`
+(`bench/v3.5.1/results-en-close-v3.5.1-99-g02acbe1f2.md`, ck-tester, OLD
+`116f51f09` against NEW `02acbe1f2`, Release, pinned): every uncontended
+cell inside its spread, and the hot row stalled - 1 s lock waits, the
+fault net, in 3 of 5 rounds at four cores and 5 of 5 at eight (-71%,
+-81%); bisected to S2 (S1 alone clean).
+
+**Remedy 1, `746a90c83`**: the cause read from a debug repro's trail - a
+refused pre-claim's wake registration erased unflipped by the same
+transaction's later grant, inside `LockTable::ReleaseHeld`'s two latch
+holds - so a refused pre-claim drops its wake and gives the re-run back,
+bounded by the statement's fault net. Re-measured: no stall, and
+`hot-8c-relaxed` still -27%, every round below OLD's, 3.4x the lock waits:
+taken at the first loss, the claim-first re-run turns every loss into a
+handoff that convoys at eight writers, where OLD's loser barges.
+
+**Remedy 2, `145181f91`, its review `9fa18f72f`**: the re-run is a
+starving autocommit session's, from its fifth loss in a row (EN-Q2's
+revision, the marks); an explicit transaction's loser is re-run at its
+first, holding the claim already. Re-measured at `145181f91` (ck-tester,
+the results file's "Remedy 2" section): nothing slower outside the spread
+on any of eight cells and scenario 2's twelve phases; `hot-8c-relaxed`
+-2.0% inside overlapping ranges, lock waits 1.04x OLD's; no operation over
+100 ms. At `9fa18f72f`, the three relaxed hot cells again (CLA, 3 rounds,
+the file's last section): every range overlapping OLD's.
+
+**What the remedy costs EN-S2**: at four and eight cores the refusals a
+client sees are OLD's in number (the threshold refuses the first four),
+so S2 no longer removes them; what it keeps is the bound - no autocommit
+session loses more than four statements in a row on a row it would claim
+first - and at two cores 37% fewer refusals. `SetExprTwoCoreRigTest`
+holds at the threshold: 0 of 60 alone and 0 of 400 eight at a time at
+`145181f91`. **Not measured**: the kicker's and the sleep path's RMWs in
+isolation (no microbenchmark; inside the cross-core cells' spreads), the
+multi-core `group` cells' 10 ms slow mode against S1 (present in both
+arms, 6 against 9 of 30 rounds, not separated), TSan.
+
+Reviews of the remedies (critics-developer): on `746a90c83` - diagnosis
+confirmed, the relation wait's drop shown needed too; applied the dead
+`holder == cur` clause's cut, the deadline arm's two cuts; rejected one
+`DropWait` helper over five sites, three outside EN. On `145181f91` -
+applied the threshold's restriction to owned scopes (HIGH), the zeroing at
+a granted pre-claim cut (MEDIUM), the streak zeroed at the commit (LOW),
+an assert that a claim-first block carries no wake; accepted and stated:
+a structural or foreign-key re-dispatch can count one refusal twice
+(reaching the arm sooner, never a wrong answer); rejected an increment
+method on `Session`.
+
+**Suite**: three full suites green at `9fa18f72f`, 5,465 of 5,465 each
+(`ctest -j4 -LE bs-nightly`). **Sync**: `origin/main` at `116f51f09` is the
+branch's base; nothing to merge.
