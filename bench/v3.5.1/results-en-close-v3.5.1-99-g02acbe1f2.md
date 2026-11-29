@@ -20,6 +20,8 @@ The close is therefore not green on this axis; no engine code was changed.
 
 Measured by `ck-tester` on `worktree-en-two-core-cells`.
 
+**Amendment:** a re-measure after the remedy `746a90c83` is in the section "Remedy `746a90c83`" below; the findings above are the first run's and stay.
+
 ## Stamp
 
 | Field | Value |
@@ -494,6 +496,78 @@ S1-only runs do. Trade-off: EN-S2's two-core liveness gain (4,060 refusals to 3,
 is real and is kept if the wake is repaired rather than S2 reverted. Next
 measurement: the same `hot-4c-relaxed` and `hot-8c-relaxed` cells against the
 repair, and the missing 5-round scenario 5.
+
+## Remedy `746a90c83`
+
+**Verdict: the 1 s stalls are gone, and "nothing slower outside the spread"
+is still not met, at eight cores.** With the remedy (a refused pre-claim's wake
+registration no longer erased by the same transaction's later grant), 20 NEW2
+runs of the four contended cells have no lock wait over 0.7 ms and no operation
+over 500 ms (the first run's NEW: 11 of 15 runs with a 1,000 ms lock wait).
+Refused (retried) statements are 0 of 1,070,000 attempts across the cells (OLD: 3,862 to 228,165 a cell).
+But **`hot-8c-relaxed` runs at 112,014 /s against OLD's 154,368 /s (-27.4 %)**,
+NEW2's five rounds (48,692 to 115,399 /s) all below OLD's five (147,843 to
+162,733 /s), and **one NEW2 run in five at eight cores still has a 412 ms
+operation**. The cell that paid in lock-wait time before now pays in work: the lock
+family counts 647,070 lock waits in NEW2's five runs against 190,600 in OLD's,
+totalling 2,281 ms against 32.7 ms, the longest 0.7 ms. At four cores the cells
+are inside the spread.
+
+Measured by `ck-tester` on `worktree-en-two-core-cells` at `746a90c83`
+(`v3.5.1-101-g746a90c83`), 2026-11-29 02:56 to 03:01 UTC (cells), build 02:56 UTC.
+
+| Field | Value |
+|---|---|
+| NEW2 | `746a90c83` = `v3.5.1-101-g746a90c83`, `kds_fix` `sha256` `e9d1cf3bb2c9b4a76dd65d0c86be40a791f28c9e6cead1767b0f8611b729f11f`; source binary (`build-release-new/kds_server`, rebuilt in place, Release, target `kds_server`, 23 s) mtime 2026-11-28 21:56:11 -0500, 3 min 53 s after the commit's 21:52:18 -0500; no file under `src/` or `include/` is newer than it; HEAD was `746a90c83` itself and the tree dirty with documents only |
+| OLD | the first run's `kds_old` (`116f51f09`, hash in the Stamp), unchanged |
+| Run | `tools/en_close.py --rounds 5 --only hot-2c-relaxed,hot-4c-relaxed,hot-8c-relaxed,hot-4c-group,upd-4c-relaxed,upd-1c-1000`, 60 runs, same pinning (server CPUs 0 to 7, clients 8 to 23), device (`/dev/mapper/fedora-root`, xfs), configuration, fixed-count work and order (OLD then NEW2 in odd rounds, reverse in even) as the Stamp; quiet gate passed every cell (0.6 % busy, no build, no hold); 60 s watchdog found no orphan; 60 of 60 verified, 0 failed |
+| Not run | the suites (no code was changed by this stage), the other cells of the matrix, scenario 2 and 5 |
+
+Throughput is the median of five rounds, the spread (max - min) / median.
+
+| cell | OLD /s (spread) | NEW2 /s (spread) | NEW2 / OLD | OLD range | NEW2 range | server CPU per op OLD / NEW2 (spread) | max latency of any run OLD / NEW2 | runs with an op over 100 ms OLD / NEW2 | refused OLD / NEW2 | verify | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| hot-2c-relaxed | 93,982 (11 %) | 96,093 (8 %) | +2.2 % | 89,170 to 99,284 | 93,509 to 101,043 | 7.35 / 7.24 us (22 % / 20 %) | 11.2 / 4.4 ms | 0 / 0 | 3,862 / 0 | ok | inside the spread |
+| hot-4c-relaxed | 160,428 (3 %) | 172,235 (11 %) | +7.4 % | 157,573 to 161,921 | 158,096 to 176,966 | 8.35 / 9.19 us (14 % / 11 %) | 14.3 / 11.1 ms | 0 / 0 | 32,245 / 0 | ok | inside the spread (ranges overlap) |
+| hot-8c-relaxed | 154,368 (10 %) | 112,014 (60 %) | **-27.4 %** | 147,843 to 162,733 | 48,692 to 115,399 | 22.51 / 34.53 us (42 % / 150 %) | 6.1 / 412 ms | 0 / 1 | 228,165 / 0 | ok | **slower, outside the spread by rank**; CPU per op inside the spread |
+| hot-4c-group | 10,963 (100 %) | 6,941 (138 %) | -36.7 % | 5,725 to 16,680 | 6,545 to 16,152 | 19.80 / 29.26 us (116 % / 73 %) | 95.1 / 86.3 ms | 0 / 0 | 40,940 / 0 | ok | inside the spread (bimodal, below) |
+| upd-4c-relaxed (control) | 167,349 (8 %) | 166,734 (4 %) | -0.4 % | | | 8.33 / 8.50 us (22 % / 13 %) | 1.7 / 2.1 ms | 0 / 0 | 0 / 0 | ok | inside the spread |
+| upd-1c-1000 (control) | 49,952 (2 %) | 50,164 (3 %) | +0.4 % | | | 6.34 / 6.25 us (2 % / 3 %) | 1.1 / 1.1 ms | 0 / 0 | 0 / 0 | ok | inside the spread |
+
+Reading it.
+
+- **`hot-4c-group` is bimodal in both arms** (the 10 ms slow mode of the group
+  section): three of OLD's rounds and four of NEW2's are at or below 11,000 /s
+  (OLD 8,350, 10,963, 5,725; NEW2 6,941, 7,631, 6,809, 6,545), the fast rounds at 16,600 to 16,700 /s
+  (OLD) and 16,152 /s (NEW2). Three against four slow rounds of five does not separate the arms; the
+  median's -36.7 % is the mode, not a finding. Operations over 10 ms: 2,953 (OLD) and 4,889 (NEW2) in 300,000 each,
+  none over 100 ms.
+- **`hot-8c-relaxed`'s delta is a cost, not a stall.** Four of NEW2's five rounds
+  are 89,919 to 115,399 /s with a longest operation of 0.9 to 1.4 ms and a longest lock wait of
+  0.7 ms; the fifth, 48,692 /s, carries a 412 ms operation (no lock wait over 0.4 ms in it, so it is not the fault net).
+  Seven further NEW2 runs of this cell, run to read the log (not archived, only the matrix's JSON are),
+  had one 333 ms operation and six of 1.3 to 5.4 ms: **two of 12 NEW2 runs at eight cores have a
+  sub-second tail of 300 ms or more, none of OLD's 5**. Server CPU per op is 1.53 times OLD's with spreads of 42 % and 150 %,
+  so by CPU alone it is inside the spread; the rank test on throughput is not.
+- **The refused count is the remedy's other half**: NEW2 refuses nothing (0 of 1,070,000 attempts over the
+  four contended cells) where OLD's clients retried 305,212 times, the claim-first re-run
+  doing what EN-S2 says at every core count; at eight clients the price is the lock
+  waits above.
+- **`kds.log` of NEW2 hot runs has no `fault net` line.** The log (`log_level = warn`) is appended across the
+  arms of a cell; the file read (225,609 lines, after the matrix) holds only retryable `TXN_CONFLICT` warnings, and no
+  line containing `fault`, and no statement over 100 ms. A stalled NEW2 operation logs nothing at this level (the 412 ms run's
+  server directory was overwritten by the next run), so the log cannot name the 412 ms.
+  Unverified: what the 412 ms and 333 ms operations wait on; `sys.wait_stats` of the 412 ms run
+  shows no lock wait over 0.4 ms. A run with `sys.ash` read at the stall would name it.
+- **The two controls are clean**: `upd-4c-relaxed` -0.4 % and `upd-1c-1000` +0.4 %, both inside their spreads
+  (4 to 8 % and 2 to 3 %), no operation over 2.1 ms. This also sets the noise floor for the rest of the section.
+
+What the first run's verdict becomes: the two-core claim and the uncontended costs stand;
+the fault-net stall at four cores and more is **fixed by `746a90c83`** (lock wait 1,000 ms in 11 of 15 runs
+to 0 of 20); the close is **still not green at eight cores on a hot row** (-27.4 %, and a sub-second tail in 2 of 12 runs).
+Cut: the rest of the matrix and the scenarios were not re-run (the remedy touches the contended-write path; the
+uncontended cells are the two controls here), five rounds of six cells, 60 runs in 5 minutes.
+The archive is `out-fix-746a90c83/` under this file's archive directory.
 
 ## Archive
 
