@@ -222,6 +222,19 @@ Numbered to match `docs/spec/heap-and-tuple.md` §8.
   OLTP engine that guarantees consistency, optimized for modern software
   environments such as a microservice architecture"). "What This Project
   Is" bounds the scope.
+- **Build trees and binary copies live on disk; `/tmp` holds scratch
+  only** (operator, 2026-11-28: "keep build trees and binary copies on a
+  disk path, and write scratch files to tmp only when needed"). `/tmp`,
+  and with it every session scratchpad, is a tmpfs on this host: what it
+  holds is memory, pushed to swap under pressure, and counts against the
+  user quota the suite's crash rigs write under. So a build tree, a copy
+  of `kds_server` or of a test binary, a source tree copied for an A/B,
+  and a run's data file and WAL - a smoke or a premise probe's as much as
+  a measurement's (`bench/README.md` rule 2) - go under the worktree or
+  `$HOME/bench-runs/<work>/`, never under `/tmp`. Scratch files - logs,
+  diffs, notes, small intermediate outputs - may go to the scratchpad when
+  needed. The suite's own temporary directories stay where `TMPDIR`
+  puts them.
 - **Measure in `build-release`, never `./build` (Debug)** — Debug has
   reported the wrong sign. Per-statement fixed costs: server CPU,
   interleaved A/B. **Re-measure a premise before building the fix.**

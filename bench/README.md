@@ -30,7 +30,8 @@ The fifth is new to v3.
    differed between hosts this suite runs on. (On this box, 2026-09-03: `/`
    and `/tmp` are both `/dev/root`, ext4.)
 3. **Measure a copy of the binary.** `cp` it into the run's own directory,
-   hash the copy, start every server from the copy. The build tree is shared
+   on disk (`$HOME/bench-runs/<work>/`, never `/tmp` or a session
+   scratchpad, which are tmpfs here; `CLAUDE.md`, Working Rules), hash the copy, start every server from the copy. The build tree is shared
    with every other session in this repository, and a `cmake --build`
    landing mid-matrix swaps the engine under a run that starts a fresh
    server per configuration — with nothing in the driver output to show it.
