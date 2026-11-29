@@ -265,7 +265,7 @@ EV at G0.
 | EV-Q5 | Order with EU | **(a)** opened after EU-S0, so both orders' W are measured on the same cells. (b) independently, now |
 | EV-Q6 | The build's contract (§0.2) | **(a)** `join-inner-build.md` §2, §5 and §8 are revised for B1 alone: a filtered keyed inner's annotation may be priced from the planner's estimates, so under `fixed` it moves with a re-capture, and §8's exclusion of a literal-bounded `kFilterScan` is lifted for a keyed inner. (b) not revised, and EV ends at S0 with its census. **The operator's own mark**: it reverses decisions recorded in a spec |
 
-| EV-Q7 | (written at EV-S0) Who chooses between the descent and B1. S0's census: a **shape rule** takes B1 wherever nothing prices it - the written order, every captured order under `fixed` (a captured compile reads no statistics, PS9), `written` mode - and scenario 5's `stock-level` would then walk 20,000 stock rows to replace about 200 descents (4 % of scenario 5's transaction mix, `s5_orderentry.rs:21-22`); a **price rule** compiles each eligible step both ways (up to 2^k chains an order) and, since a capture stores only the order (`captured_plans.hpp:23-28`), either `sys.plans` carries the arm (a catalog format change) or B1 runs under `planned` only and reaches no statement under the default `fixed` | (a) a shape rule; (b) a price rule under `planned` only; (c) a price rule with the arm in the capture; **(d) B1 dropped at G0**. **Reason for (d)**: (a) is a measured-loss rule on the drivers' own read mix; (b) serves nothing by default; (c) moves a persisted format and reverses six recorded spec decisions for one shape - scenario 2's customer statement, 60 calls a run in a reporting phase, read weight only - whose estimated saving (about 29 % of 178 µs, confidence low) does not carry W |
+| EV-Q7 | (written at EV-S0) Who chooses between the descent and B1. S0's census: a **shape rule** takes B1 wherever nothing prices it - the written order, every captured order under `fixed` (a captured compile reads no statistics, PS9), `written` mode - and scenario 5's `stock-level` would then walk 20,000 stock rows to replace about 200 descents (4 % of scenario 5's transaction mix, `s5_orderentry.rs:21-22`); a **price rule** compiles each eligible step both ways (up to 2^k chains an order) and, since a capture stores only the order (`captured_plans.hpp:23-28`), either `sys.plans` carries the arm (a catalog format change) or B1 runs under `planned` only and reaches no statement under the default `fixed` | (a) a shape rule; (b) a price rule under `planned` only; (c) a price rule with the arm in the capture; **(d) B1 dropped at G0**. **Reason for (d)**: (a) is a measured-loss rule on the drivers' own read mix; (b) serves nothing by default; (c) moves a persisted format and reverses recorded spec decisions (six in `join-inner-build.md`, four passages of `parser-v2.md`, census iv) for one shape - scenario 2's customer statement, 60 calls a run in a reporting phase - though its estimated saving (about 29 %, confidence low) would meet EV-Q3's bar: the drop rests on the rule, not the figure. **Not examined** (found at S0's review): (e) a run-time rule - the step compiles to `kProbe` with a B1 annotation and each outer row's descent also advances an inner build walk by `m` rows from a key mark, switching to the map when the walk completes; the compile stays `f(shape, catalog)`, so a capture and `fixed` are untouched, and its loss is bounded (about 2x the better arm) where (a)'s is not, but `stock-level` would still pay roughly +25 % to +100 % for `m` of 5 to 20 (estimate, confidence low), and it is new VM code on the `kProbe` dispatch (`step_vm.cpp:641-657`) with `BUILD` and `TUPLE_KEY` pins to re-rule |
 
 ### Marks
 
@@ -370,7 +370,17 @@ model prices it the same way: 13,070 against 10,110 (census iii).
 
 EV ends here, nothing built; `join-inner-build.md` is unchanged (EV-Q6 (a) not
 exercised). What would reopen it: a capture that records each step's arm,
-which would make every priced arm reproducible under `fixed`, and a
-driver whose read mix carries a filtered keyed inner at weight.
+which would make every priced arm reproducible under `fixed`; or a
+run-time rule of EV-Q7's (e) whose slice `m` is tied to something
+structural, so `stock-level`'s loss goes; and, for either, a driver whose
+read mix carries a filtered keyed inner at weight.
 
-**Review**: see the entry below.
+**Review** (`critics-developer`, at `d390b90be`): every `path:line` and the
+774 µs derivation checked; fixed by the review in `f41bc0bba` - the status
+(`abandoned`, not `closed-paper`), the known-gaps entry comparing server
+CPU with ER's client mean, the probe's binary (`kds_fix`, one file of S2c
+short of `5365e4d0c`), `stock-level`'s 4 % being of the transaction mix,
+G0's obligations listed one by one, EV-Q6's wording; applied after it -
+EV-Q7's run-time option (e) named as not examined, the reason's clause
+that contradicted EV-Q3's bar removed, the probe's output saved beside its
+scripts (`probe-output.txt`). Rejected: none.

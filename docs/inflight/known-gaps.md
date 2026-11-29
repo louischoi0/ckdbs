@@ -3153,9 +3153,11 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   ER's close read 180 µs against PostgreSQL's 138 µs for its hash join on
   the filtered side); building the 9 filtered
   cargos instead is estimated at about 29 % less (confidence low). EV
-  dropped it at G0 (EV-Q7 (d)): no rule that chooses it is sound today - a
+  dropped it at G0 (EV-Q7 (d)): of the rules examined none is sound - a
   shape rule loses scenario 5's `stock-level`, a price rule needs a capture
-  that records each step's arm. Owned by that order.
+  that records each step's arm; a run-time rule (a build walked a slice
+  each outer row beside the descents, EV-Q7 (e)) was named and not
+  examined. Owned by that order.
 
 - **A kept parse is materialized at every execution.** Verified at EU-S0
   (`fe3cc190f`, `bench/v3.5.1/results-eu-s0-premise-v3.5.1-128-gfe3cc190f.md`).
