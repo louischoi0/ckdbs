@@ -1,7 +1,7 @@
 # Work order DY - a WAL segment roll that does not hold the append latch across its I/O: an exploratory order, a proof before any code
 
 Status: **CLOSED 2026-11-29 after DY-S0, abandoned, nothing built**
-(`raft-marks-2026-11-29.md` §10). **DY-Q0 (a) and DY-Q6 (b) are the
+(`raft-marks-2026-11-29.md` §13). **DY-Q0 (a) and DY-Q6 (b) are the
 operator's own marks**: rung 4 is licensed as an exploratory order, and
 the price P0 carries - a `relaxed` commit lost at a process kill - is not
 accepted, so the mechanism DY-S0 proved is not built. No mechanism in
@@ -143,13 +143,13 @@ DY-Q0, DY-Q2 and DY-Q6 carry the operator's own marks. What stands, and how:
 
 | | mark | whose |
 |---|---|---|
-| DY-Q0 | **(a)**: rung 4 licensed, as an exploratory order whose first stage is the proof | the operator's own mark, 2026-11-29 (`raft-marks-2026-11-29.md` §10), answering the stop the standing go-ahead reported |
+| DY-Q0 | **(a)**: rung 4 licensed, as an exploratory order whose first stage is the proof | the operator's own mark, 2026-11-29 (`raft-marks-2026-11-29.md` §13), answering the stop the standing go-ahead reported |
 | DY-Q1 | **(a)**: the proof is reviewed before any code | CLA's proposal, adopted on the operator's standing go-ahead of 2026-11-27 (go-ahead-achieving-milestone) |
 | DY-Q2 | **(b)**: the narrowed sync is left out of DY and owned by ET (`workorder-et-sync-only-what-was-written.md`). DY-S0 had revised CLA's proposal to (b): §2.3's per-segment record is not what rung 4 needs while every sync covers the live run (`known-gaps.md:510` at `630ecc359`) | the operator's own mark, given as ET-Q0 (a) (`raft-marks-2026-11-29.md` §2) |
 | DY-Q3 | **(a)**: measured in DY-S0 as far as the tree's instruments reach, and left as DG left it | CLA's proposal, adopted on the same go-ahead |
 | DY-Q4 | **(a)**: the bar is read at `relaxed`, `group` and `strict` | CLA's proposal, adopted on the same go-ahead |
 | DY-Q5 | unmarked, moot: nothing is built | - |
-| DY-Q6 | **(b)**: not accepted - DY is not built. CLA had proposed (a) | the operator's own mark, 2026-11-29 (`raft-marks-2026-11-29.md` §10) |
+| DY-Q6 | **(b)**: not accepted - DY is not built. CLA had proposed (a) | the operator's own mark, 2026-11-29 (`raft-marks-2026-11-29.md` §13) |
 | DY-Q7 | unmarked, moot: nothing is built | - |
 
 ## 5. Stages
@@ -624,7 +624,7 @@ argument about the model.
 ### Closed 2026-11-29: abandoned after DY-S0, nothing built
 
 On `dy-close-not-built` from `41da315bf`, documents only, on the
-operator's two marks of 2026-11-29 (`raft-marks-2026-11-29.md` §10),
+operator's two marks of 2026-11-29 (`raft-marks-2026-11-29.md` §13),
 given to the standing go-ahead's stop at DY-Q0:
 
 - **DY-Q0 (a)** licensed rung 4.

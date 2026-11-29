@@ -1,0 +1,134 @@
+# Work order EZ - waits that end as refusals: a wake that is not a grant, what still polls, and the windows a DDL leaves
+
+Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+on the operator's word *"Sort out the items of the known gaps that no
+milestone has dealt with, and write milestones so that all of them are
+covered. It need not be one to one: work out what must come before what,
+number them, then commit and push all of it."* (given in Korean, rendered
+here). Order 4 of the seventeen written on that word;
+`known-gaps-coverage.md` holds the whole sequence and the entry-by-entry
+map. Written by CLA in a claude.ai session in the main checkout on `main` at
+`41da315bf`, documents only, no worktree; the clone is shallow and holds no
+tag, so no `git describe` is given. **Nothing was built, run or measured.**
+Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
+and carries that entry's own verification commit; **none was re-verified in
+the session that wrote this order**, and §1's "reading" column is CLA's
+first reading of the entry's text, not of the tree. **No item of §3 is
+marked**: each carries CLA's proposal, and EZ-S0 waits for the operator's
+word.
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
+with `path:line`; `[measured]` with its results file; `[design]` CLA's,
+unbuilt; `[quiet-wrong]` where a wrong choice turns a correct answer into a
+wrong one with no error. Everything below §1 is `[design]`.
+
+Related: `docs/inflight/known-gaps.md`: "Foreign keys", "Keystone ids",
+"Locks", "Statement scheduling", "Per-core structures kept (BP)", "Column
+slots and `ADD`/`DROP COLUMN` (BW)", "Unique indexes (BX)", "The query layer
+and the DML forms (BU)", "A write found by a key (DU)", "Locking reads
+(DC)", "The online index build (CI)";
+`instructions/v3.2.0/known-gaps-coverage.md`.
+
+## 0. What EZ is
+
+Kind: the lock family and DDL isolation; refusals, never wrong answers.
+
+The lock family answers correctly and refuses more than it must. A woken
+waiter can lose its unit to a third writer and end at the fault net; four
+kinds of wait still poll; a row past a statement's first is refused where
+the first would wait; a failed statement keeps shares it resolved; a live
+build's waiters can be refused though the build advances; a discarded
+resolution keeps its `IS`; and a standing fence costs every point write a
+walk of the partitions. Each entry is "retryable, never a wrong answer", and
+together they are what a client sees as spurious `TXN_CONFLICT`.
+
+## 1. The entries, as read in `known-gaps.md` at `41da315bf`
+
+21 entries. `KG-<n>` is the entry's position in the file at `41da315bf`,
+counted over its top-level entries, the number `known-gaps-coverage.md` uses
+and EW-S1 would write into the file; `line` is the entry's first line there.
+Reading: `fix` - a change to the engine or a tool; `prove` - a cell or a rig
+that reaches the window, the entry being unverified; `cell` - coverage only;
+`measure` - a figure to take or attribute; `mark` - the operator's decision
+before anything is built; `state` - moved to the owning spec as a fact;
+`strike` - closed or superseded in the tree.
+
+| KG | line | section of `known-gaps.md` | entry | reading | stage |
+|---|---|---|---|---|---|
+| KG-049 | 742 | Foreign keys | A statement that fails for any reason but a foreign-key violation keeps every absent parent's `S` it resolved | fix | EZ-S1 |
+| KG-050 | 753 | Foreign keys | The borrow ledger's `Holds` is a linear scan, and D9(a) asks it more | fix | EZ-S3 |
+| KG-061 | 939 | Keystone ids | An omitted tuple key on a btree can be refused `AlreadyExists` | fix | EZ-S2 |
+| KG-064 | 992 | Locks | A named key meeting another transaction's undecided insert past 2^16 versions is refused rather than waited on | fix | EZ-S2 |
+| KG-065 | 1005 | Locks | A write refused by a lock unit waits on that unit's slot, and a wake is not a grant | fix | EZ-S3 |
+| KG-067 | 1078 | Locks | The per-relation lock header is not built, and its eight-core number reproduces BP-H10's | mark | EZ-S3 |
+| KG-071 | 1129 | Locks | A resolution `ResolveNames` discards keeps its `IS` | fix | EZ-S1 |
+| KG-096 | 1540 | Statement scheduling | A live build's waiters can still meet the fault net | fix | EZ-S4 |
+| KG-141 | 2025 | Per-core structures kept (BP) | BP-H10's fence premium is +5.1 % | fix | EZ-S3 |
+| KG-163 | 2189 | Column slots and `ADD`/`DROP COLUMN` (BW) | Readers see an open `ADD`/`DROP COLUMN` | fix | EZ-S4 |
+| KG-168 | 2228 | Unique indexes (BX) | A busy verdict counts any undecided writer of a row the run names | fix | EZ-S2 |
+| KG-169 | 2233 | Unique indexes (BX) | Row 2 onward of a multi-row `INSERT`, and a KWP load row past its chunk's first, meeting an undecided writer of its key is refused `TxnConflict` | fix | EZ-S2 |
+| KG-176 | 2297 | Unique indexes (BX) | An `ON CONFLICT DO UPDATE` wait after its first write is a refusal | fix | EZ-S2 |
+| KG-184 | 2334 | The query layer and the DML forms (BU) | `ON CONFLICT`'s pre-check | fix | EZ-S2 |
+| KG-327 | 3530 | A write found by a key (DU) | A wait is forgone for a version put on the page after the collection passed its entry | fix | EZ-S2 |
+| KG-350 | 3683 | Locking reads (DC) | A wake is not a grant | fix | EZ-S3 |
+| KG-351 | 3687 | Locking reads (DC) | A range on the tuple key, and a read with no `WHERE`, declare a window held to the decide | fix | EZ-S1 |
+| KG-353 | 3699 | Locking reads (DC) | Rows are claimed that are not returned, and nothing gives one back before the decide | fix | EZ-S1 |
+| KG-360 | 3748 | The online index build (CI) | A writer transaction open past the fault net refuses the build | fix | EZ-S4 |
+| KG-364 | 3767 | The online index build (CI) | The drain draws one wait-for edge | fix | EZ-S4 |
+| KG-365 | 3769 | The online index build (CI) | A stream of online builds can keep an `X`-taker waiting | fix | EZ-S4 |
+
+## 2. Rules
+
+- **EZ-R1.** No wait becomes a wrong answer: a change that lets a statement
+  proceed where it was refused carries the argument for why the refusal was
+  not needed.
+- **EZ-R2.** A design EE or CP measured and declined is not rebuilt without
+  a new number: the decide slot stays abandoned unless S0 finds a wait that
+  ends at the net.
+- **EZ-R3.** The fault net's value does not move.
+- The standing rules: `CLAUDE.md`'s Session Workflow and hard invariants,
+  `docs/rules/rules.md`, `bench/README.md`, and the measurement budget.
+
+## 3. Items for the operator (EZ-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| EZ-Q0 | Is EZ opened, and with what scope? | S0's census first; S1..S4 as it reads | (b) the refusals a client sees most only, by `sys.refusal_stats` on the scenarios | - |
+| EZ-Q1 | A wake that is not a grant (KG-065, KG-350). | S0 counts, on the scenarios and the hot-row cell at `cores = 8`, the waits that end at the net after a wake; a queued hand-off is designed only if any do | (b) built regardless | - |
+| EZ-Q2 | The per-relation lock header (KG-067, KG-141). | the operator's: EE-Q5 (a) re-proposed it as its own item at +1.78 us a statement under a standing fence; EZ carries it as S3 if marked | (b) left | - |
+| EZ-Q3 | A statement's later rows and later waits (KG-169, KG-176, KG-184). | each parks where the first row does, if the statement can still be undone to its start | (b) left as refusals | - |
+| EZ-Q4 | Readers seeing an open `ADD`/`DROP COLUMN` (KG-163). | stated in `alter.md` as the contract unless the operator asks for isolation, which is a catalog-MVCC item of its own | (b) isolated | - |
+
+## 4. Stages
+
+| stage | what | entries | ends in |
+|---|---|---|---|
+| **EZ-S0** | the census: which refusals the scenarios and the two-core rigs actually produce, by code and site | all of §1 | counts per entry; EZ-Q1 read |
+| **EZ-S1** | shares and intentions kept past their use | KG-049, KG-071, KG-351, KG-353 | each given back at the statement's failure or end, with a cell |
+| **EZ-S2** | refusals where the first row would wait | KG-061, KG-064, KG-168, KG-169, KG-176, KG-184, KG-327 | each parks, or its refusal carries its reason and byte |
+| **EZ-S3** | the family's own cost and fairness | KG-050, KG-065, KG-067, KG-141, KG-350 | EZ-Q1 and EZ-Q2 marked; what is built measured at eight cores |
+| **EZ-S4** | a DDL beside the lock family: a build's waiters, its drain, a stream of builds, an open column change | KG-096, KG-163, KG-360, KG-364, KG-365 | the fault-net cells `CREATE ASSERTION` and `CREATE TRANSITION` lack; a live build's waiters not refused |
+| **EZ-S5** | the close | - | the operator's word on landing |
+
+Each stage lands carrying "overhead not measured; measured at the
+milestone's close", and the close updates `known-gaps.md`, the owning specs,
+this order's row in `index.md` and in `instructions/milestones.md`.
+
+## 5. What EZ does not do
+
+- It does not build a `READ COMMITTED` re-read (CR's: KG-069, KG-349) or
+  anything for write skew (EK's).
+- It does not reopen the parent `UPDATE`'s accepted deadlock class (KG-068,
+  EW's to state).
+
+## 6. What must be met first, and what waits for it
+
+**Before EZ**: EW-S1, EX (KG-072's window is a DDL window too) and CR's S0,
+whose verdict on the hot row decides how much of S0's count is CR's.
+
+**EZ before**: FB (a session's bounds are read against waits that behave)
+and FL.
+
+## 7. Stage log (CLA, appended as stages land)
+
+Nothing has landed.

@@ -1,0 +1,134 @@
+# Work order EW - the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it
+
+Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+on the operator's word *"Sort out the items of the known gaps that no
+milestone has dealt with, and write milestones so that all of them are
+covered. It need not be one to one: work out what must come before what,
+number them, then commit and push all of it."* (given in Korean, rendered
+here). Order 1 of the seventeen written on that word;
+`known-gaps-coverage.md` holds the whole sequence and the entry-by-entry
+map. Written by CLA in a claude.ai session in the main checkout on `main` at
+`41da315bf`, documents only, no worktree; the clone is shallow and holds no
+tag, so no `git describe` is given. **Nothing was built, run or measured.**
+Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
+and carries that entry's own verification commit; **none was re-verified in
+the session that wrote this order**, and §1's "reading" column is CLA's
+first reading of the entry's text, not of the tree. **No item of §3 is
+marked**: each carries CLA's proposal, and EW-S0 waits for the operator's
+word.
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
+with `path:line`; `[measured]` with its results file; `[design]` CLA's,
+unbuilt; `[quiet-wrong]` where a wrong choice turns a correct answer into a
+wrong one with no error. Everything below §1 is `[design]`.
+
+Related: `docs/inflight/known-gaps.md`: "Eviction", "Multi-core state",
+"Locks", "Expressions in `UPDATE ... SET` (BJ)", "The read and update paths
+(BN)", "The query layer and the DML forms (BU)", "The advisory optimizer, in
+the background (CA)", "Captured plans (CX)", "A write found by a key (DU)",
+"Access statistics in memory (DA)", "Decisions the revision has not taken";
+`instructions/v3.2.0/known-gaps-coverage.md`.
+
+## 0. What EW is
+
+Kind: documents only; no engine change.
+
+`known-gaps.md` states its own rule: an entry older than its subsystem's
+last change "is a statement about an engine that no longer exists; re-verify
+or strike it". At `41da315bf` the file holds 455 entries verified at well
+over a hundred different commits, about twenty of them naming no owner, and
+it is cited by line number - ED's order cites `known-gaps.md:1711` for an
+entry that has since moved. EW is the pass that makes the file citable and
+true at one commit, and it takes as its own the entries whose only remaining
+work is on paper: an entry that records a closed item, an abandoned design,
+a decision the operator has already accepted, or a decision that is still
+the operator's.
+
+## 1. The entries, as read in `known-gaps.md` at `41da315bf`
+
+16 entries. `KG-<n>` is the entry's position in the file at `41da315bf`,
+counted over its top-level entries, the number `known-gaps-coverage.md` uses
+and EW-S1 would write into the file; `line` is the entry's first line there.
+Reading: `fix` - a change to the engine or a tool; `prove` - a cell or a rig
+that reaches the window, the entry being unverified; `cell` - coverage only;
+`measure` - a figure to take or attribute; `mark` - the operator's decision
+before anything is built; `state` - moved to the owning spec as a fact;
+`strike` - closed or superseded in the tree.
+
+| KG | line | section of `known-gaps.md` | entry | reading | stage |
+|---|---|---|---|---|---|
+| KG-004 | 62 | Eviction | The executor does not scan through EV6's ring, by decision | state | EW-S3 |
+| KG-041 | 593 | Multi-core state | A peer's superblock is the volume's whole image | strike | EW-S2 |
+| KG-066 | 1054 | Locks | The decide slot is designed and not built | strike | EW-S2 |
+| KG-068 | 1095 | Locks | A parent `UPDATE` no longer waits for child writers, and one class of deadlock replaced the one that removed | state | EW-S3 |
+| KG-070 | 1122 | Locks | The relation `IS` is declared at the bind for every relation a statement names | state | EW-S3 |
+| KG-073 | 1168 | Locks | A KWP load chunk refused by a relation `X` rolls back the whole load | state | EW-S3 |
+| KG-109 | 1729 | Expressions in `UPDATE ... SET` (BJ) | An expression in `INSERT ... VALUES`, a select list or a WHERE | strike | EW-S2 |
+| KG-110 | 1733 | Expressions in `UPDATE ... SET` (BJ) | Where it differs from the reference dialect, on purpose | state | EW-S3 |
+| KG-116 | 1808 | The read and update paths (BN) | The request path's floor is the kernel's | state | EW-S3 |
+| KG-183 | 2332 | The query layer and the DML forms (BU) | Without a transaction manager | state | EW-S3 |
+| KG-186 | 2356 | The advisory optimizer, in the background (CA) | Scenario 2's booking rate is not a hot row's lock held across the group fsync (lock waits are 0.03 % of its DB time); a booker's time is CPU and its own commit acknowledgement | state | EW-S3 |
+| KG-289 | 3146 | Captured plans (CX) | A keyed inner that its own filter leaves small is descended per outer row, never built | strike | EW-S2 |
+| KG-326 | 3520 | A write found by a key (DU) | On a heap a keyed write is in key order and its walk was in page order | state | EW-S3 |
+| KG-366 | 3779 | Access statistics in memory (DA) | DA-S3 is done at superblock 38 | strike | EW-S2 |
+| KG-384 | 3889 | Decisions the revision has not taken | AR0's D1-D16: what is taken | mark | EW-S4 |
+| KG-385 | 3899 | Decisions the revision has not taken | AR0 §6's prerequisite is answered only for the engine AR0 replaces | mark | EW-S4 |
+
+## 2. Rules
+
+- **EW-R1.** No entry is struck on CLA's reading alone where the tree does
+  not show it closed: a strike names the commit and the `path:line` that
+  closes it.
+- **EW-R2.** An entry moved to a spec is moved whole, as a fact the spec
+  states (`CLAUDE.md`: "what a subsystem does not do is stated in its spec as
+  a fact"), and the spec's section is named in the commit.
+- **EW-R3.** A number once given to an entry is never reused, and a struck
+  entry's number is retired with it.
+- **EW-R4.** EW changes no file under `src/`, `include/`, `tests/`, `sim/`,
+  `tools/` or `scripts/`.
+- The standing rules: `CLAUDE.md`'s Session Workflow and hard invariants,
+  `docs/rules/rules.md`, `bench/README.md`, and the measurement budget.
+
+## 3. Items for the operator (EW-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| EW-Q0 | Is EW opened, and with what scope? | the census of every entry (S1) and the sixteen entries of §1 (S2, S3) | (b) the census only; (c) the sixteen entries only | - |
+| EW-Q1 | The form of an entry's number. | `KG-<n>`, three digits or more, written at the head of the entry's bold lead, in the order of `known-gaps-coverage.md` | (b) a per-section number; (c) none, and orders keep citing lines | - |
+| EW-Q2 | What re-verification means for an entry nobody can re-run in a session (a measurement, a host-dependent flake). | the claim's code path is re-read at the census commit and the entry says "re-read, not re-measured"; the figure keeps its own commit | (b) every figure re-measured; (c) such entries left as they are | - |
+| EW-Q3 | Where an accepted decision goes. | to the owning spec's "does not do" text, the entry deleted from `known-gaps.md` | (b) kept in `known-gaps.md` under a heading "Accepted" | - |
+| EW-Q4 | AR0's D1-D16 and AR0 §6's prerequisite (KG-384, KG-385). | put to the operator item by item in a `raft-marks` file; EW records the marks and decides none | (b) left as they stand | - |
+
+## 4. Stages
+
+| stage | what | entries | ends in |
+|---|---|---|---|
+| **EW-S1** | the census: every entry of `known-gaps.md` re-read against the tree at one commit; each given its number (EW-Q1), its owning document and the order of `known-gaps-coverage.md` that covers it; an entry the tree has closed struck with the closing commit | all of §1 | the file at one verification commit, or each entry saying why it could not be re-verified; `known-gaps-coverage.md` regenerated from the numbers |
+| **EW-S2** | the closed and the superseded: struck or folded into the entry that replaced them | KG-041, KG-066, KG-109, KG-289, KG-366 | each strike names its commit |
+| **EW-S3** | the accepted and the deliberate: moved to the owning spec (EW-Q3) | KG-004, KG-068, KG-070, KG-073, KG-110, KG-116, KG-183, KG-186, KG-326 | each spec section named |
+| **EW-S4** | the decisions that are the operator's: AR0's open list restated as it stands | KG-384, KG-385 | a `raft-marks` file with the operator's marks, or the items listed as unmarked |
+| **EW-S5** | the close: `known-gaps.md`'s header states the census commit and the numbering rule; every open order's citations by line replaced by numbers | - | the operator's word on landing |
+
+Each stage lands carrying "overhead not measured; measured at the
+milestone's close", and the close updates `known-gaps.md`, the owning specs,
+this order's row in `index.md` and in `instructions/milestones.md`.
+
+## 5. What EW does not do
+
+- It builds, fixes and measures nothing; an entry that needs any of the
+  three stays with the order `known-gaps-coverage.md` names.
+- It does not decide an item that is the operator's (KG-384, KG-385, and
+  every `mark` reading in the other orders).
+
+## 6. What must be met first, and what waits for it
+
+**Before EW**: nothing.
+
+**EW before**: every other order of this set: each one's S1 cites entries by
+the numbers EW-S1 gives. An order opened before EW-S1 lands re-verifies its
+own entries in its S0 and cites them by the line numbers of
+`known-gaps-coverage.md`.
+
+## 7. Stage log (CLA, appended as stages land)
+
+Nothing has landed.

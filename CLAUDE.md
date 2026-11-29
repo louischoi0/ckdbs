@@ -366,7 +366,13 @@ and never reported as a pass.
 from `cws` and `reporter-agent` syncing outcomes back — that wraps this
 four-step process unmodified; it never relaxes a gate, and it activates
 only on an explicit request. `docs/rules/rule-workflow-mode.md` is the
-full rule.
+full rule. **Workflow mode lands on `dev`, not on `main`** (operator,
+2026-11-30): a milestone's work branch is cut from and synced with
+`origin/dev`, any ref but `main` may be pushed without the word, `dev` is
+merged and pushed at every milestone's close once its gates pass, and
+step 4's `main` sync does not apply to it - **no push to `main`**, which is
+merged from `dev` by the operator only.
+`docs/rules/rule-dev-branch.md` is the full rule.
 
 ## Every claim carries its worktree and commit — in the middle of the text
 

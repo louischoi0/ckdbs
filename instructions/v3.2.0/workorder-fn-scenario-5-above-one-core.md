@@ -1,0 +1,185 @@
+# Work order FN - scenario 5 above one core: the stop mid-mix found, the harness freed of its eight-warehouse limit, and the plateau read beside PostgreSQL on the same CPUs
+
+Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md`
+§11), on the operator's word *"how should we approach improving
+performance"*, answered by CLA's five-step proposal, and then *"write the
+milestone"* (both given in Korean, rendered here). Written by CLA in a
+claude.ai session on `fn-scenario-5-above-one-core`, a branch of the
+session's clone and no worktree, from `ae887d44`, documents only. Nothing
+was built or run.
+
+Tags: `[operator]`, `[source-read]`, `[measured]` (quoted), `[design]`,
+as in DT's order.
+
+Related:
+`bench/v3.5.1/results-core-scaling-v3.5.1-120-g4ca8ec4ea.md` (the
+baseline);
+`bench/v3.5.1/results-core-scaling-sync-v3.5.1-121-g46d7334b4.md` (the
+sync split);
+`docs/inflight/bugs/server-drops-every-connection-mid-mix.md` (A8b);
+ES (`workorder-es-many-clients-at-eight-cores.md`, written, not opened),
+whose scenario 5 arm this order takes (FN-Q1);
+`bench/v3.5.1/results-eo-close-v3.5.1-63-g9543cf720.md` (the last
+PostgreSQL floor for scenario 5, at `cores = 1`).
+
+## 0. What FN is
+
+`[measured]` The two core-scaling files, both on the engine of
+`4ca8ec4ea`, say this of eqbench scenario 5's mix at `group`:
+
+- 1,966 tps at 2 cores with 4 terminals, 3,376 at 4 cores with 8, and no
+  more after: 3,535 at 8 cores, 3,575 at 16 (the baseline, series A).
+- **The plateau has two causes that take turns** (the sync split). At 8
+  terminals and 4 cores the commit sync binds: `relaxed` reads 4,761 tps
+  against `group`'s 3,027 (+57 %, outside the floor), at 1.48
+  transactions a device sync. At 32 terminals it does not: `relaxed`
+  reads 3,933 (4 cores) and 3,796 (16 cores) against 4,036 and 3,198,
+  inside a 26 % floor, and the row lock wait is 26 % of a transaction
+  where it was 7 %.
+- **With neither bound present, 16 cores still buy nothing**: rA16 (8
+  terminals, `relaxed`, no lock wait) reads 4,155 tps against rA4's
+  4,761, and 44 % of the 16-core server's CPU is kernel time. The bound
+  is unnamed.
+- One run of 15 at 8 cores (A8b) ended with the server on its clean
+  shutdown path 3 s into the mix. The cause is not found.
+
+`[design]` Three things stand between those readings and a remedy, and FN
+is those three and nothing else:
+
+1. **A server that stops under load with no line at `warn`** makes every
+   8-core figure from this harness provisional (the bug file's own
+   words). It is first.
+2. **The hot-row reading cannot be tested**: 8 warehouses is the
+   harness's ceiling, not the scenario's. `[source-read]` At `41da315b`,
+   `tools/eqbench/src/scenarios/s5_orderentry.rs:807-809` calls
+   `scalar()` twice a warehouse in check 1, and `scalar()` (`:793-794`)
+   prepares a new named statement at every call; a KWP session holds 64
+   (`CLAUDE.md`, Wire protocol). The baseline's 16-warehouse run panicked
+   there.
+3. **No PostgreSQL figure exists for this shape on the same CPUs.** EO's
+   floor ran KDS at `cores = 1`; both core-scaling files cut the floor.
+   Whether about 3.5k tps at 32 terminals on 8 warehouses is the
+   engine's ceiling or the workload's is not known, and a remedy for
+   lock holds is priced very differently in the two cases.
+
+**FN builds no engine remedy.** It ends with the bound of each cell named
+beside PostgreSQL's figure for it, and the remedy orders are written from
+that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
+
+## 1. Rules
+
+- **FN-R1** Every engine gets the same CPUs in a cell: KDS at `cores = N`
+  on CPUs 0 to N-1, PostgreSQL's container cgroup pinned to the same CPUs
+  0 to N-1, the harness on CPUs 16 to 23 (ES-R1, restated for N).
+  **N is 4 and 8 only**: both sets are P-cores on the bench host, and the
+  16-core cell puts eight reactors on E-cores (the baseline's stamp), so
+  it is S4's diagnostic and never a comparison.
+- **FN-R2** A harness change is its own stage, landed before the first
+  measured cell and never inside a measurement stage (`bench/README.md`:
+  "a driver change inside a measurement stage measures the driver"). The
+  mix's timed path is not touched; S1 shows that by its diff.
+- **FN-R3** No delta is taken against EO's `cores = 1` cells or against
+  the two core-scaling files as an engine change: the harness's hash
+  moves at S1, so S2 opens its own series. The core-scaling files are
+  read for shape only.
+- **FN-R4** Oracle's figures stay out of the tree, and no Oracle arm is
+  run (`bench/README.md`, "The Oracle control").
+- **FN-R5** A remedy belongs to a later order. A cause S5 names that an
+  existing order owns (EN, EQ, DY, ES) is handed to it.
+- **FN-R6** `bench/README.md`'s rules, the 20-minute stage budget and the
+  one-hour milestone budget hold; what is cut to fit is named in each
+  results file.
+
+## 2. Items for the operator (FN-Q), CLA's proposals
+
+| item | question | proposal |
+|---|---|---|
+| FN-Q0 | Open FN, and before any remedy for the plateau | **(a)** yes |
+| FN-Q1 | ES's scenario 5 arm (terminals 1 to 8 at `cores = 8`) overlaps S2 and S3 | **(a)** FN takes scenario 5 above one core; ES keeps scenarios 0 and 1 and its S1 to S3, and its header is amended at FN's opening, not before. (b) ES is withdrawn and its scenario 0 and 1 arms added here. (c) both stand and scenario 5 is measured twice |
+| FN-Q2 | A stop of the instance is logged at `Info` only (`src/server/expeditor.cpp:2251`, `src/server/tcp_server.cpp:1180`, as read by the bug file at `4ca8ec4ea`), so a `warn` server leaves no line saying why it stopped | **(a)** every path that returns `Serve()` logs one line at `warn` naming its reason (signal and number, a client's `STOP` and its session, a scheduler stop): one line a process life, no statement path touched; a build input, so the suite runs. (b) no engine change: S0 and every later cell run at `log_level = info`, and each results file says so |
+| FN-Q3 | S0's bar, at an incidence of 1 in 15 | **(a)** S0 loops the A8 cell inside its budget with the sender of any signal recorded. Reproduced: the cause is named, and a defect in the engine is fixed here only if it is the stop path itself, else it gets its own order. Not reproduced: the bug file is updated with the count, stays open, and S2 to S4 run with FN-Q2's line in place so a recurrence names itself. FN does not wait on a reproduction |
+| FN-Q4 | S2's and S3's cells | **(a)** scenario 5's mix, `group` against PostgreSQL 18.7 at its defaults (`synchronous_commit = on`): warehouses 8 and 32, terminals 8 and 32, four cells an engine a core count, two rounds with the engine order rotated. `relaxed` is not paired (PostgreSQL's `synchronous_commit = off` is not the same contract) and is S4's |
+| FN-Q5 | The bar for "the engine's ceiling" | **(a)** none set in advance. S5 reports, per cell, KDS's rate over PostgreSQL's with both spreads and each engine's dominant wait, and a ratio inside the larger spread carries no claim |
+| FN-Q6 | What follows FN | written at S5 from what dominates, as proposals for new orders; the candidates in §4 are not adopted by this order |
+
+## 3. Stages
+
+- **FN-S0 the stop** (FN-Q2, FN-Q3). `[source-read]` first: every path by
+  which `Serve()` returns OK, and whether each leaves a line, recorded
+  with path and line at the opening commit. Then FN-Q2's line if (a).
+  Then the A8 cell (8 cores, 16 terminals, `group`, the baseline's
+  `cell.sh`) in a loop, with the sender of a signal recorded (an audit
+  rule on `kill` and `tgkill`, as the bug file proposes, or what the host
+  allows; the results file names which). G0: the bug file carries the
+  count and either the cause or "not reproduced in N".
+- **FN-S1 the harness** (FN-R2). Check 1's two statements prepared once
+  outside its loop, as check 2's already are (`s5_orderentry.rs:817-819`);
+  every other `scalar()` call in a per-warehouse loop read and fixed the
+  same way; `--kds-durability relaxed` accepted by name
+  (`tools/eqbench/src/main.rs:92-97` panics on it; the sync split's cells
+  used `default`). Shown: the diff touches no statement of the timed
+  phases; an 8-warehouse run passes its five checks; a 32-warehouse run
+  loads and passes them, with its load time, which sizes S2. The new
+  `eqbench` hash is recorded.
+- **FN-S2 the floor at `cores = 4`** (FN-Q4, FN-R1): 4 cells x 2 engines
+  x 2 rounds. Per run: throughput, the all-kinds and per-kind
+  percentiles, server CPU an operation, KDS's `sys.wait_stats` by class
+  and its `wal_syncs` and `wal_sync_synced` deltas (the sync split's
+  core-0 sampler), PostgreSQL's wait sample (EO's profile pass). If the
+  32-warehouse load does not fit the budget, the second round of the
+  8-warehouse cells is what is cut, and the file says so.
+- **FN-S3 the floor at `cores = 8`**: the same cells and readings.
+- **FN-S4 the unnamed bound**: rA16's cell (16 cores, 8 terminals,
+  `relaxed`) and the same server idle, each under `strace -c -f`, and
+  per-thread CPU with the threads named if the build names them. One
+  reading asked: what the 44 % of kernel time is. A diagnostic; no
+  comparison and no bar.
+- **FN-S5 the reading and the close**: one table, a row a cell - KDS
+  tps, PostgreSQL tps, the ratio and its floor, each engine's dominant
+  wait - and under it what binds each KDS cell, with its source and the
+  order that owns it or "none". FN-Q6 written. `known-gaps.md` and the
+  bug file brought to what was found. The close's suite is owed only if
+  FN-Q2 (a) changed a build input.
+
+## 4. What FN does not do
+
+- It does not shorten a lock's hold, widen a group commit, or touch the
+  placer or the WAL stream. `[design]` The candidates S5 will weigh, each
+  unadopted and each a later order's:
+  - **a writing transaction's row locks released before its sync returns**
+    (the sync split: "locks held through the sync are the coupling").
+    **`[quiet-wrong]`**: another transaction would read or overwrite a
+    value that is not yet durable, so its own acknowledgement must wait
+    on that sync, and a failed sync must fail every transaction that
+    read past it. No such dependency is tracked today. An exploratory
+    order with its proof first, and only if S5 shows PostgreSQL ahead on
+    the 32-terminal cells;
+  - **more transactions a device sync at low concurrency** (1.48 a sync
+    at 8 terminals): any wait before a sync is a constant, and a constant
+    is set from a measurement or not at all;
+  - **the kernel time of an under-loaded many-core server**: whatever S4
+    names.
+- It does not read PostgreSQL's lock or commit behaviour from memory: a
+  claim S5 makes about what PostgreSQL holds across its flush is read
+  from its release source and cited, as BA §1 did.
+- It does not run scenarios 0 to 4, `strict`, or an Oracle arm.
+- It does not move the harness's defaults: `warehouses = 2` stays the
+  default, and 32 is an arm.
+
+## 5. Stage log (CLA, appended as stages land)
+
+### Written 2026-11-29
+
+On `fn-scenario-5-above-one-core` from `ae887d44`, documents only. Not
+opened; no build, no run, the suite not executed. The readings of
+`s5_orderentry.rs` and `main.rs` in §0 and §3 are at `41da315b`, and
+`git diff 41da315b ae887d44` touches no file under `src`, `include`,
+`tools`, `tests` or `scripts`; the two `src/server` citations are the bug
+file's, at `4ca8ec4ea`, and are re-read at S0.
+
+First committed in the session's clone as EW at `bad81e82`, never pushed:
+`ae887d44` had taken the letters EW to FM by then, so this order is FN.
+**The order's text reached `main` at `9c6763e1` alone**, with its header
+still naming the main checkout and without its register, index and raft
+rows: the script that wrote them failed and the push went out regardless.
+The commit after it carries the corrected header and the rows.
