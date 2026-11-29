@@ -335,6 +335,12 @@ struct DispatchOutcome {
     // `Dispatch()` waits inline, having no scheduler; `DispatchAsync()`
     // parks, so the next connection's commit joins the same sync.
     wal::Lsn pending_lsn = wal::kNoLsn;
+    // `pending_lsn` is no record of this statement's: a transaction that
+    // wrote nothing waits for its views' commits to be durable (EQ), and an
+    // `unchanged` `WAYSTONE ON`/`OFF` for the record that set its state. A
+    // refused durability then answers the device's own error, where a
+    // staged record of its own answers `UnknownOutcome` (EL-S1).
+    bool pending_wrote_nothing = false;
 
     // The `DispatchAsync` call this outcome belongs to, carried so a wait's
     // re-run - inside `AwaitStatementWaits`, which has only the outcome -
@@ -3160,6 +3166,9 @@ private:
     // core the commit syncs inline, as before), and no catalog write in the
     // transaction, whose second half `EndDdlScope` owns.
     bool DefersCommit(std::uint64_t txn_id) const;
+    // A refused durability wait's answer (EL-S1): `UnknownOutcome` unless
+    // the wait staged no record of its own.
+    static Status CommitDurabilityRefusal(const Status& refused, bool wrote_nothing);
     // EQ-R2: parks the statement until the log is durable up to `seen`, the
     // highest commit LSN a no-write transaction's views covered, at a rung
     // that promises durability.
@@ -3507,6 +3516,8 @@ private:
     // end of DispatchAndStage(). One statement runs at a time on a core, so
     // this cannot hold two.
     wal::Lsn pending_commit_lsn_ = wal::kNoLsn;
+    // `DispatchOutcome::pending_wrote_nothing`, on the same terms.
+    bool pending_wrote_nothing_ = false;
 
     // Per-statement members, on `pending_commit_lsn_`'s terms (one statement
     // at a time on a core), zeroed at the top of `DispatchAndStage` and read

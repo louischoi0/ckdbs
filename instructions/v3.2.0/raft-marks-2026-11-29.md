@@ -82,3 +82,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **EV closed, abandoned at G0**: EV-S0's census, proof and premise ran; **EV-Q7 (d)**, written at S0, is CLA's proposal adopted on the go-ahead: B1 dropped at G0, since no choice rule is sound (a shape rule loses scenario 5's `stock-level`; a price rule needs a capture that records each arm, or serves nothing under `fixed`). EV-Q6 (a) taken and not exercised; `join-inner-build.md` unchanged. The push with `--no-verify` follows §6: no build input changed since the suite read 5476/5476 at `5365e4d0c` |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EV's order; its rows; `known-gaps.md` |
+
+## 11. EL opened on the standing go-ahead, named with EI; its proposals adopted
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone El Ei` - the standing go-ahead, naming EL and EI, run one after the other in this session as §6 ran EU and EV |
+| **Mark** | **EL opened** on worktree `el-commit-outcome-and-at-most-once` from `41da315bf`. **EL-Q0 to EL-Q7 are CLA's proposals, adopted on the operator's standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone)**; none is the operator's own per-item mark. **EL-Q1 revised before adoption** from (a) to (b'): the simulation harness drives one session, so the cells are the two-core rig's with the log cut at every record. EL-S0 and EL-S1 ran; **E3 does not open** (EL-Q2 (a): nothing refuted beyond §2.2 item 1, and the cost is not named unacceptable by the operator) and **E2 is put to the operator unbuilt** (EL-Q7 (a)) |
+| **Does not settle** | E2 (a refusal that waits for its holder's durability) and E3 (the engine's token), each the operator's; CN-5's O1-O10; a push, a merge to `main`, a tag or a version |
+| **Recorded at** | this file; EL's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; CN-5's header |

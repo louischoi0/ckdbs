@@ -1475,10 +1475,20 @@ cover is a crash inside the unwind**: `TXN_ABORT` is appended without a
 durability wait, so a stream whose `TXN_COMMIT` bytes reached the device
 while the compensations and the abort record did not replays the
 transaction as a winner and redoes writes its client was told had failed.
-The truthful code for a strict commit whose sync failed is
-`UnknownOutcome` rather than the device's own error, and it is not what the
-engine returns; the gap is the durability layer's and is stated here rather
-than left to be inferred from "aborts".
+**So such a commit is answered `UNKNOWN_OUTCOME retryable=0`, not the
+device's error** (EL-S1, `instructions/v3.2.0/workorder-el-commit-outcome-and-at-most-once.md`):
+every commit whose record was appended and whose durability the log then
+refused - a `strict` commit synced on its own stack (`WalManager::Commit`),
+a `strict` commit deferred to the writer's sync and a `group` commit parked
+on it (`CommandDispatcher::CommitDurabilityRefusal`), autocommit or
+explicit, DDL included. A `strict` one is still aborted for the run; a
+`group` one was published at its append and stands for the run, where
+another session may already have read it. What a restart makes of either
+is unknown, which the code says. A `COMMIT` that
+wrote nothing (§1, EQ) and whose wait is refused keeps the device's error:
+its outcome is known. The engine does not record whether a failed flush
+reached the device, so a record that never left the ring is answered
+unknown too.
 
 ## 7. Catalog and DDL
 

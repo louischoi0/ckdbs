@@ -176,7 +176,10 @@ TEST_F(WalManagerTest, StrictCommitReportsAFailedSyncAndStaysUndurable) {
     device_->FailNextSync(Status::IoError("injected"));
     auto commit = wal->Commit(1, DurabilityClass::kStrict);
     ASSERT_FALSE(commit.ok());
-    EXPECT_EQ(commit.status().code(), StatusCode::kIoError);
+    // Its record was appended, so the outcome is unknown (EL-S1), and the
+    // device's message travels with the code.
+    EXPECT_EQ(commit.status().code(), StatusCode::kUnknownOutcome);
+    EXPECT_NE(commit.status().message().find("injected"), std::string::npos);
     // A commit that could not be made durable must not be acknowledged,
     // and nothing here may claim it was.
     EXPECT_EQ(wal->stats().strict_commits, 0u);

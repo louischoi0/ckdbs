@@ -502,8 +502,16 @@ StatusOr<Lsn> WalManager::Commit(std::uint64_t txn_id, DurabilityClass durabilit
             // The scope waits on nothing and decides nothing.
             sched::WaitScope wait(stats::WaitEvent::kCommitWalFlush, lsn.value(),
                                   static_cast<std::uint32_t>(DurabilityClass::kStrict));
+            // **The record is appended and its sync failed: the engine does
+            // not know the outcome** (EL-S1, `txn.md` §6). Its bytes may be
+            // on the platter, and the log has stopped, so no `TXN_ABORT`
+            // after them can be made durable either: a restart may replay
+            // the transaction as a winner. The caller still aborts it for
+            // this run.
             if (Status s = Sync(); !s.ok()) {
-                return s;
+                return Status::UnknownOutcome(
+                    "the commit record of transaction " + std::to_string(txn_id) +
+                    " was appended and its sync failed, so it may be durable: " + s.message());
             }
             ++stats_.strict_commits;
             break;

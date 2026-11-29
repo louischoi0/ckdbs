@@ -283,10 +283,9 @@ inline constexpr ErrorSpelling kErrorSpellings[] = {
     // token of its own, because a client must tell it from the statement
     // being wrong - outside the transaction it would run.
     {StatusCode::kReadOnlyTransaction, "READ_ONLY_TRANSACTION retryable=0 "},
-    // Statement shipping, this spelling's producer, retired (AT-S6); its
-    // history is at cf889b63. The spelling stays because the wire pins it. Its own spelling
-    // because it is the one refusal here that does **not** mean "nothing
-    // happened": the statement may have committed. A client must be able to
+    // A commit whose sync failed (EL-S1, `CommitDurabilityRefusal`). Its
+    // own spelling because it is the one refusal here that does **not**
+    // mean "nothing happened": the statement may have committed. A client must be able to
     // tell it from the bare `ERR` it would otherwise wear, because the
     // correct response is to read the data back - not to retry, which
     // against engine-issued tuple keys would insert twice.
@@ -1321,6 +1320,7 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
         FinishDeferredCommits();
         out->pending_lsn = wal::kNoLsn;
         if (Status refused = wal_->EnsureDurable(lsn); !refused.ok()) {
+            refused = CommitDurabilityRefusal(refused, out->pending_wrote_nothing);
             const std::optional<std::uint64_t> compile_ns = out->compile_ns;
             const stats::StatementBinding binding = out->binding;
             *out = {ErrorReply(refused), out->should_stop, 0, refused};
@@ -1484,6 +1484,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     Session& active = session != nullptr ? *session : autocommit_session_;
 
     pending_commit_lsn_ = wal::kNoLsn;
+    pending_wrote_nothing_ = false;
     ClearBlocker();
     lock_wait_.reset();
     last_refusal_ = Status::OK();
@@ -1536,6 +1537,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     // at a time on a core (sched.md section 3), so there is no second value
     // to confuse it with.
     outcome.pending_lsn = pending_commit_lsn_;
+    outcome.pending_wrote_nothing = std::exchange(pending_wrote_nothing_, false);
     pending_commit_lsn_ = wal::kNoLsn;
     // R6-5's, on the same terms. `EndWrite` has already dropped the blocker
     // where the statement is not re-runnable, so a value here means "this
@@ -1626,6 +1628,20 @@ void CommandDispatcher::LogStatement(std::string_view line, const DispatchOutcom
 // statement run and stage its commit into the same device sync. The
 // statement itself is finished either way before this runs, so nothing is
 // held across the wait.
+
+// **A staged record whose durability was refused has an outcome the engine
+// does not know** (EL-S1, EL-R4; `txn.md` §6): the record is in the log and
+// may be on the platter, the stopped log can make no `TXN_ABORT` after it
+// durable, and a restart may replay it as a winner - so the client is told
+// `UNKNOWN_OUTCOME`, never retryable. A wait that staged nothing of its own
+// (EQ's: a transaction that wrote nothing) has a known outcome and keeps the
+// device's error.
+Status CommandDispatcher::CommitDurabilityRefusal(const Status& refused, bool wrote_nothing) {
+    if (wrote_nothing) return refused;
+    return Status::UnknownOutcome(
+        "the commit's record was appended and the log refused its durability, so it may be "
+        "durable: " + refused.message());
+}
 
 bool CommandDispatcher::DefersCommit(std::uint64_t txn_id) const {
     return effective_durability_ == wal::DurabilityClass::kStrict && may_park_ &&
@@ -1832,6 +1848,7 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
     Status s = wal_->DrainOnce();
     if (s.ok()) s = wal_->EnsureDurable(outcome.pending_lsn);
     if (!s.ok()) {
+        s = CommitDurabilityRefusal(s, outcome.pending_wrote_nothing);
         // The `Status` with the line, as `DispatchAsync`'s arm carries it: a
         // typed caller reads `status`, and the bare line folds to
         // `InvalidArgument`, which a failed device sync is not.
@@ -15737,6 +15754,7 @@ void CommandDispatcher::AwaitSeenDurable(wal::Lsn seen) {
     if (seen == wal::kNoLsn || wal_->IsDurable(seen)) return;
     (void)wal_->RequestSyncNow();
     pending_commit_lsn_ = seen;
+    pending_wrote_nothing_ = true;
 }
 
 DispatchOutcome CommandDispatcher::CommitLocal(Session& session) {
@@ -17446,6 +17464,9 @@ DispatchOutcome CommandDispatcher::HandleWaystone(std::string_view line, Session
                 "state may be lost at a restart: " + s.message() + " (byte 0)"));
         }
         pending_commit_lsn_ = durable_at;
+        // An `unchanged` answer waits on an earlier statement's record and
+        // wrote nothing: its outcome is known (EL-R4).
+        pending_wrote_nothing_ = !wrote.value().written;
     }
 
     std::string reply = "OK " + verb + " fetch_id=" + std::to_string(fetch_id);
