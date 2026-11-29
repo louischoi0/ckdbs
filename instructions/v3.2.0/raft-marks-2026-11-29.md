@@ -55,3 +55,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **Scope: EU, then EV, each to its close, in this session.** The word answers the stop CLA reported but names no option, so **EU-Q1 (a)** (the server's own CPU a call) and **EV-Q6 (a)** (the build's contract revised for B1 alone, when EV reaches it) are **CLA's proposals, taken on the operator's renewed go-ahead**, which reached the two items §4 had reserved to the operator; they are not per-item marks by the operator (corrected at EU-S0's review). Every other EU-Q and EV-Q item is CLA's proposal adopted on the go-ahead. **The push of each close to `main` with `--no-verify` is authorized in advance**, on a clean close only: a failed gate stops the chain before the merge, and the reply names the hook as skipped and the suite run (or not run) at the pushed commit |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EU's and EV's orders (header, marks); the index rows |
+
+## 7. EU closed narrow on the standing go-ahead; EU-Q9 to EU-Q11 adopted
+
+| | |
+|---|---|
+| **Word** | §5's standing go-ahead and §6's renewal ("both and no verify push") |
+| **Mark** | **EU closed narrow** on the work branch: P3-K built (S2a), the close's range regression removed (S2b), the declined shape's check removed (S2c); P1, P2, P4 dropped at G0. **EU-Q9 (a), EU-Q10 (a) `[quiet-wrong]` and EU-Q11 (b)**, written in the stages, are CLA's proposals adopted on the go-ahead. Narrow: S2c is measured by a probe only (the measurement budget spent), and the close's residuals against the build floor are named in the order's EU-Sz entry. The push with `--no-verify` follows §6's authorization: the full suite read 5476/5476 on the pushed build inputs |
+| **Does not settle** | EV; a tag or a version |
+| **Recorded at** | this file; EU's order; its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md` |

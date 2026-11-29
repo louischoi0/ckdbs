@@ -1,13 +1,20 @@
 # Work order EU - a prepared statement's compile, paid once where nothing can answer differently: explored first, built in the order the CRUD weights give
 
-Status: **OPENED 2026-11-29 on the operator's standing go-ahead
-(go-ahead-achieving-milestone, `raft-marks-2026-11-29.md` §5)**, on the
-same worktree and branch, from `9951721b6`. EU-Q0 and EU-Q2 to EU-Q8 (a)
-are CLA's proposals, adopted on that go-ahead (§7's marks). **EU-Q1 (a),
-CLA's proposal, is taken on the operator's renewed go-ahead "both and no
-verify push"** (§6 of the same file), which answered the G0 stop CLA
-reported; the close's push with
-`--no-verify` is authorized on a clean close.
+Status: **CLOSED 2026-11-29 on the work branch, narrowed**, on the
+operator's standing go-ahead (go-ahead-achieving-milestone,
+`raft-marks-2026-11-29.md` §5, §6, §7). **Built: P3-K** - a named `SELECT`
+of tuple key descents alone keeps its chain and rebinds its `int64` holes
+(`exec/kept_chain.hpp`, `protocol.md` §5): server CPU a point select -13.1 %
+(`cores = 1`) and -9.6 % (`cores = 4`) against the opening commit, -14.3 %
+and -12.2 % against its rebuild, every run below every OLD run
+(`bench/v3.5.1/results-eu-close-v3.5.1-137-g310648297.md`). **Dropped**:
+P1 (its obligation), P2 (its bar), P4 (EU-Q4). **Narrowed**: the general
+rebind (EU-Q10 (a)); W measured 2.9 % to 3.3 % against the rebuild, a third
+of S0's estimate; S2c measured by a probe only, the budget spent (§10).
+OPENED 2026-11-29 from `9951721b6`; EU-Q0, EU-Q2 to EU-Q11 are CLA's
+proposals adopted on the go-ahead, EU-Q1 (a) CLA's proposal taken on the
+operator's renewed go-ahead "both and no verify push" (§6 of the same
+file).
 **WRITTEN 2026-11-29** (`raft-marks-2026-11-29.md`
 §4), on the operator's word *"write an exploratory milestone for the plan
 cache, and write it as a performance-improvement milestone that takes the
@@ -594,7 +601,7 @@ column, an embedded key, a scan: none served);
 
 ### EU-S2b - the close's regression, removed (2026-11-29)
 
-EU-Sz's first close (`bench/v3.5.1/results-eu-close-v3.5.1-135-g5945eb9d8.md`,
+EU-Sz's first close (`bench/v3.5.1/results-eu-close-v3.5.1-135-g5945eb9d8.md`, removed from the tree by the second run under `bench/README.md` rule 1a and read with `git show d0fa57c19:<path>`,
 `d0fa57c19`) found two read shapes slower on NEW outside every floor and
 against a rebuild of the opening source: the 201-row range read +28 % to
 +31 % and the 1,260-row scan +9 % to +13 % of server CPU, with no compile
@@ -637,3 +644,31 @@ dropped; the sentinel case raised and settled as EU-Q11. Full suite
 (about an hour, `CLAUDE.md`) was spent by the two close runs (about 50 and
 35 minutes); S2c's effect is the probe's above, and the close's figures
 are `310648297`'s.
+
+### EU-Sz - the close (2026-11-29)
+
+Two runs by `ck-tester`, OLD the opening commit's engine (`9951721b6`,
+equal in `src/`, `include/` and CMake to `4ca8ec4ea`'s binary), a rebuild
+of that source as the build control (OLDR), NEW the closing build:
+
+1. at `5945eb9d8` (`d0fa57c19`'s file, now in git only): the point
+   selects -16 % to -17 % at one core, but the 201-row range read +28 %
+   to +31 % and a 1,260-row scan +9 % to +13 % against OLD and OLDR - a
+   stop; the cause and its remedy are S2b;
+2. at `310648297` (`v3.5.1-137-g310648297`,
+   `bench/v3.5.1/results-eu-close-v3.5.1-137-g310648297.md`, `bcc48f387`),
+   60 cells, every check passed: point selects -13.1 % / -9.6 % against
+   OLD and -14.3 % / -12.2 % against OLDR, `compile_us` 1.16 to 0.72 µs;
+   s1's point and join-by-key reads -10 % to -26 %; the range read -8.6 %
+   to -12.1 %; W +1.2 % / +0.1 % against OLD and +3.3 % / +2.9 % against
+   OLDR (estimated 9.6 %). **Left, read against the build floor** (two
+   builds of one source differ by up to 9 % on writes, results §8): the
+   1,260-row scan +3.3 % / +3.9 % at `cores = 4` only (inside its floor at
+   one core, its client p50 unmoved), scenario 5's `UPDATE` +2.6 % against
+   OLDR at one core (inside the floor at four), s4's scans +2 % to +4.5 %;
+   the declined shapes' +0.4 µs of compile, which S2c removed. Throughput
+   and most client p50s are not resolved (no claim).
+
+**The close is narrow**: S2c's change is not in the close's runs (the
+budget was spent, §10's S2c entry), and the residuals above are named,
+not cleared. The full suite read 5476/5476 at `5365e4d0c`.
