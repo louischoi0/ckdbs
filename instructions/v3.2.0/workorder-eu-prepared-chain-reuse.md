@@ -215,7 +215,9 @@ in any one of them stops P3 at G0.
     while the word already reads the new value, and a chain it filled
     would be reused after its `COMMIT` with the word unchanged (A2). The
     key carries the catalog state seen under the view, or the cache never
-    fills from a view older than the word's last bump;
+    fills from a view older than the word's last bump. *(Corrected at S0,
+    §10: the example is false - the schema is read under no view - and the
+    rule a cache needs is to fill and serve only with no minted view.)*;
   - **the `StatementContext`** (`include/kds/exec/functions.hpp:74-77`:
     `now_us`, `default_namespace`), which `LowerFunctionConjunct` copies
     into the chain (`src/exec/step_compiler.cpp:319`), so `NOW()` would
@@ -269,7 +271,9 @@ in any one of them stops P3 at G0.
   that could have bound it still runs (`drop-table.md` DT1). A kept chain
   is outside that gate, and `parser-v2.md` §7 forbids holding a
   `TableAccess` across a catalog bump. Every such value is re-read at
-  execution or proven covered by the word and the `IS` (A3).
+  execution or proven covered by the word and the `IS` (A3). *(Corrected
+  at S0, §10: the page id is read by nothing on the execute path; the VM
+  re-binds by oid.)*
 - **Q-f The text path and the unnamed statement are untouched** (EA-R4).
   A statement not prepared runs nothing it did not run before.
 
@@ -325,8 +329,8 @@ in any one of them stops P3 at G0.
 | EU-Q6 | P1 apart from the cache | **(a)** P1 may land as its own stage whatever P3's verdict. It is a known gap's remedy and is admitted by G0 like the others |
 | EU-Q7 | The core counts | **(a)** S0 and the close at `cores = 1` and `cores = 4`, since CX-S6 found the per-call compile 1.5x to 1.8x dearer at two cores and did not explain it. That cause is S0's question (i) |
 | EU-Q8 | Order with ES and EN | **(a)** independent. EU touches the compile, not the placer, the wake or the log. S0 may run beside them on a quiet host |
-| EU-Q9 | (written at S0) The kept parse's `Materialize`, 4.4 % to 11.3 % of a call's server CPU by kind (§10, EU-S0), is not among §3's cuts | **(a)** recorded, not cut in EU: it is the kept parse's own per-execution copy, which §9 keeps out of EU (no parse cached beyond EA's), and a cut there is EA's structure; a `known-gaps.md` entry names it with S0's figures for a later order. (b) admitted as P5 and taken through G0 and G1 here. **Reason for (a)**: P5's proof obligation is EA-R1's (`[quiet-wrong]`, a kept parse answers what its text answers), which S0 did not census, and EU's gates admit nothing whose obligation was not read |
-| EU-Q10 | (written at S0) P3's first form. S0's census found a bound value becomes chain structure at 17 sites (§10), most of them in encoded bytes (index bounds, key-set items, Cabin text) with no hole identity, so a general rebind has no sound slot map | **(a) P3-K**: P3 only for a chain whose every step is a tuple key `kLookup` or `kProbe` with no key set, range, index, Cabin, build, sub-chain, function or boolean residual; each hole an integer bound to an `int64` column, found in the chain by its `?` byte (`AstValue::byte_offset`, EA-R3) in the step's key operand or its residual, and nowhere else; filled and served only with no minted view and no administrator's plan enabled (`AdminPlans::any()`); the descent skip (`step_compiler.cpp:3233-3238`) means such a chain reads neither plan table nor the statistics. A value outside the slot's class (negative, past 2^48 - 1 on a tuple key, not an integer) compiles fresh. (b) a general rebind with a slot map for every site: no sound map exists today. **`[quiet-wrong]`** |
+| EU-Q9 | (written at S0) The kept parse's `Materialize`, 4.4 % to 11.3 % of a call's server CPU by kind in s5 at one core (§10, EU-S0), is not among §3's cuts | **(a)** recorded, not cut in EU: it is the kept parse's own per-execution copy, which §9 keeps out of EU (no parse cached beyond EA's), and a cut there is EA's structure; a `known-gaps.md` entry names it with S0's figures for a later order. (b) admitted as P5 and taken through G0 and G1 here. **Reason for (a)**: P5's proof obligation is EA-R1's (`[quiet-wrong]`, a kept parse answers what its text answers), which S0 did not census, and EU's gates admit nothing whose obligation was not read |
+| EU-Q10 | (written at S0) P3's first form. S0's census found a bound value becomes chain structure at 17 sites (§10), most of them in encoded bytes (index bounds, key-set items, Cabin text) with no hole identity, so a general rebind has no sound slot map | **(a) P3-K**: P3 only for a chain whose every step is a tuple key `kLookup` or `kProbe` with no key set, range, index, Cabin, build, sub-chain, function or boolean residual; each hole an integer bound to an `int64` column, found in the chain by its `?` byte (`AstValue::byte_offset`, EA-R3) in the step's key operand or its residual, and nowhere else; filled and served only with no minted view and no administrator's plan enabled (`AdminPlans::any()`); a one-relation block returns before either plan table (`step_compiler.cpp:3086-3089`, `:3226`), and for a join the descent skip (`step_compiler.cpp:3233-3238`) does, so such a chain reads neither plan table nor the statistics. A value outside the slot's class (negative, past 2^48 - 1 on a tuple key, not an integer) compiles fresh. (b) a general rebind with a slot map for every site: no sound map exists today. **`[quiet-wrong]`** |
 
 ### Marks
 
@@ -409,7 +413,7 @@ On the operator's standing go-ahead (`raft-marks-2026-11-29.md` §5), from
 
 **Census** (i, ii), read-only at `fe3cc190f`, kept with the results at
 `bench/v3.5.1/archive/eu-s0-premise-v3.5.1-128-gfe3cc190f/census.md`.
-Three of §4's statements are corrected by it:
+Two of §4's statements are corrected by it, and a third fact is added (§4 named the invalidations, not which of them move the word):
 
 - **A2's example is false.** `InitTableAccess` takes no view
   (`src/catalog/catalog.cpp:2843`) and its column scan reads a null view
@@ -452,11 +456,11 @@ minutes of the 20-minute budget. On EU-Q1's line (a), server CPU a call:
 
 | cut | removable, µs a call (s5, 1 core) | share | reaches EU-Q2's 5 % |
 |---|---|---|---|
-| P1 | 0.001 (select); 1.3 to 1.9 a reordered call, 4 to 280 such calls a cell | 0.0 % by kind; at most 0.4 % on any kind | no |
-| P2 | 0.075 (select) | 2.0 % at most | no |
-| P3 `exec::Compile` (select) | 0.822 | 21.3 % (19.5 % less the spike's own 0.09 µs); pooled 15.1 % at 4 cores | **yes**, s5's point selects |
-| P3 `CompileWhere` (update, delete) | 0.21, 0.19 | 3.2 %, 5.7 %; about 2 % and 4 % less the spike's cost | inside the instrument's error; not taken (EU-Q3 (a)) |
-| `Materialize` | 0.17 to 0.55 | 4.4 % to 11.3 % | yes, but not a §3 cut (EU-Q9) |
+| P1 | 0.000 (select); 1.2 to 1.9 a counted call in s1 to s3 (3.9 to 4.0 in s5), 4 to 280 such calls a cell, a search's compiles included | 0.0 % by kind; at most 0.4 % on any kind | no, by kind (per shape: G0 below) |
+| P2 | 0.074 (select); writes' resolution not counted (it is the dispatcher's, outside the counter) | 2.0 % at most, selects only | no, on selects |
+| P3 `exec::Compile` (select) | 0.809 | 21.3 % (19.5 % less the spike's own 0.09 µs); pooled 15.0 % at 1 core, 14.6 % at 4 | **yes**, s5's point selects |
+| P3 `CompileWhere` (update, delete) | 0.19, 0.19 | 3.2 %, 5.7 %; about 2 % and 4 % less the spike's cost | inside the instrument's error; not taken (EU-Q3 (a)) |
+| `Materialize` | 0.17 to 0.66 | 4.4 % to 11.3 % | yes, but not a §3 cut (EU-Q9) |
 
 W (EU §2, s5, 1 core): P1 0.0 %, P2 0.9 %, P3 (select) 9.6 %, P3 with
 `CompileWhere` 11.0 %, `Materialize` 6.6 %; the pooled and driver-mix
@@ -465,15 +469,15 @@ calls a shape is 52 to 26,455 (EU-Q4: P4 stays excluded). The probe's
 0.85 µs and CX-S6's 1.12 µs are reconciled to this tree: `exec::Compile`
 of the point read is 0.66 µs net of the spike, `compile_us` 0.95 µs. At
 `cores = 4` the compile a call is 0.97x to 1.17x the one-core figure:
-CX-S6's 1.5x to 1.8x is not reproduced, and s5's 1.5x to 1.65x growth of
+CX-S6's 1.5x to 1.8x is not reproduced, and s5's 1.47x to 1.65x growth of
 CPU a call is outside the compile.
 
 **G0.**
 
 | cut | obligation | bar | G0 |
 |---|---|---|---|
-| P1 | holds as read, with the written chain compiled on any decline (census) | 0.4 % at most by kind; a reordered shape is walk-bound (114 µs and up), so 1.3 to 1.9 µs is under 2 % of it (estimate, confidence medium: per-shape `r` unmeasured) | **dropped** |
-| P2 | holds (EM C4's precedent) | 2.0 % at most | **dropped** |
+| P1 | holds as read, with the written chain compiled on any decline (census) | 0.4 % at most by kind. *(Corrected at review: the estimate first written here - every reordered shape walk-bound, 114 µs and up, so under 2 % of it - is contradicted by the archive's table I: s2's two reordered joins are walk-bound (188 and 295 µs), but s3's `FROM s3_loans JOIN s3_users ... WHERE s3_users.id = 156` books 4.00 µs of `compile_us` on 8.05 µs of CPU, 220 calls against 241 counted, and s1's `r JOIN m ... WHERE r.model_id = 1` 4.07 on 18.42. Estimate: P1 is about 16 % of s3's shape and 9 % of s1's (basis: the counts and the doubled `compile_us`; confidence medium; per-shape `r` unmeasured).)* | **dropped on the kind share only**; on a per-shape reading of EU-Q2 it is not settled (review) |
+| P2 | holds (EM C4's precedent) | 2.0 % at most, on selects; writes not counted | **dropped** on selects; the writes' share unmeasured |
 | P3 | holds for **P3-K** (EU-Q10 (a)) only; no sound slot map for the general form | 19.5 % to 21.3 % on s5's selects | **admitted, as P3-K** |
 | P4 | - | EU-Q4: no scenario near 10 calls a shape | **excluded** |
 
