@@ -1,0 +1,120 @@
+bs5c1_old_r1 start 10:52:42
+bs5c1_old_r1 end rc=0 10:53:17
+bs5c1_new_r1 start 10:53:18
+bs5c1_new_r1 end rc=0 10:53:58
+bs5c1_oldr_r1 start 10:53:59
+bs5c1_oldr_r1 end rc=0 10:54:36
+bs5c4_old_r1 start 10:54:37
+bs5c4_old_r1 end rc=0 10:55:16
+bs5c4_new_r1 start 10:55:16
+bs5c4_new_r1 end rc=0 10:55:55
+bs5c4_oldr_r1 start 10:55:55
+bs5c4_oldr_r1 end rc=0 10:56:33
+bs1c1_old_r1 start 10:56:34
+bs1c1_old_r1 end rc=0 10:56:36
+bs1c1_new_r1 start 10:56:37
+bs1c1_new_r1 end rc=0 10:56:39
+bs1c1_oldr_r1 start 10:56:39
+bs1c1_oldr_r1 end rc=0 10:56:42
+bs1c4_old_r1 start 10:56:43
+bs1c4_old_r1 end rc=0 10:56:45
+bs1c4_new_r1 start 10:56:45
+bs1c4_new_r1 end rc=0 10:56:47
+bs1c4_oldr_r1 start 10:56:47
+bs1c4_oldr_r1 end rc=0 10:56:49
+cs0c1_old_r1 start 10:56:50
+cs0c1_old_r1 end rc=0 10:58:04
+cs2c1_old_r1 start 10:58:04
+cs2c1_old_r1 end rc=0 10:58:07
+cs3c1_old_r1 start 10:58:07
+cs3c1_old_r1 end rc=0 10:58:13
+cs4c1_old_r1 start 10:58:13
+cs4c1_old_r1 end rc=0 10:58:15
+cs0c1_new_r1 start 10:58:15
+cs0c1_new_r1 end rc=0 10:59:30
+cs2c1_new_r1 start 10:59:30
+cs2c1_new_r1 end rc=0 10:59:32
+cs3c1_new_r1 start 10:59:32
+cs3c1_new_r1 end rc=0 10:59:39
+cs4c1_new_r1 start 10:59:40
+cs4c1_new_r1 end rc=0 10:59:42
+cs0c1_oldr_r1 start 10:59:42
+cs0c1_oldr_r1 end rc=0 11:00:51
+cs2c1_oldr_r1 start 11:00:52
+cs2c1_oldr_r1 end rc=0 11:00:54
+cs3c1_oldr_r1 start 11:00:54
+cs3c1_oldr_r1 end rc=0 11:01:02
+cs4c1_oldr_r1 start 11:01:02
+cs4c1_oldr_r1 end rc=0 11:01:04
+bs5c1_new_r2 start 11:01:05
+bs5c1_new_r2 end rc=0 11:01:42
+bs5c1_oldr_r2 start 11:01:42
+bs5c1_oldr_r2 end rc=0 11:02:18
+bs5c1_old_r2 start 11:02:18
+bs5c1_old_r2 end rc=0 11:02:54
+bs5c4_new_r2 start 11:02:54
+bs5c4_new_r2 end rc=0 11:03:33
+bs5c4_oldr_r2 start 11:03:33
+bs5c4_oldr_r2 end rc=0 11:04:11
+bs5c4_old_r2 start 11:04:11
+bs5c4_old_r2 end rc=0 11:04:49
+bs1c1_new_r2 start 11:04:49
+bs1c1_new_r2 end rc=0 11:04:52
+bs1c1_oldr_r2 start 11:04:52
+bs1c1_oldr_r2 end rc=0 11:04:54
+bs1c1_old_r2 start 11:04:55
+bs1c1_old_r2 end rc=0 11:04:57
+bs1c4_new_r2 start 11:04:57
+bs1c4_new_r2 end rc=0 11:04:59
+bs1c4_oldr_r2 start 11:05:00
+bs1c4_oldr_r2 end rc=0 11:05:02
+bs1c4_old_r2 start 11:05:03
+bs1c4_old_r2 end rc=0 11:05:05
+cs0c1_new_r2 start 11:05:06
+cs0c1_new_r2 end rc=0 11:06:19
+cs2c1_new_r2 start 11:06:19
+cs2c1_new_r2 end rc=0 11:06:21
+cs3c1_new_r2 start 11:06:21
+cs3c1_new_r2 end rc=0 11:06:29
+cs4c1_new_r2 start 11:06:29
+cs4c1_new_r2 end rc=0 11:06:31
+cs0c1_oldr_r2 start 11:06:32
+cs0c1_oldr_r2 end rc=0 11:07:40
+cs2c1_oldr_r2 start 11:07:40
+cs2c1_oldr_r2 end rc=0 11:07:42
+cs3c1_oldr_r2 start 11:07:43
+cs3c1_oldr_r2 end rc=0 11:07:50
+cs4c1_oldr_r2 start 11:07:51
+cs4c1_oldr_r2 end rc=0 11:07:53
+cs0c1_old_r2 start 11:07:53
+cs0c1_old_r2 end rc=0 11:09:01
+cs2c1_old_r2 start 11:09:02
+cs2c1_old_r2 end rc=0 11:09:03
+cs3c1_old_r2 start 11:09:03
+cs3c1_old_r2 end rc=0 11:09:07
+cs4c1_old_r2 start 11:09:07
+cs4c1_old_r2 end rc=0 11:09:09
+bs5c1_oldr_r3 start 11:09:10
+bs5c1_oldr_r3 end rc=0 11:09:49
+bs5c1_old_r3 start 11:09:50
+bs5c1_old_r3 end rc=0 11:10:26
+bs5c1_new_r3 start 11:10:26
+bs5c1_new_r3 end rc=0 11:11:05
+bs5c4_oldr_r3 start 11:11:05
+bs5c4_oldr_r3 end rc=0 11:11:45
+bs5c4_old_r3 start 11:11:46
+bs5c4_old_r3 end rc=0 11:12:22
+bs5c4_new_r3 start 11:12:22
+bs5c4_new_r3 end rc=0 11:13:01
+bs1c1_oldr_r3 start 11:13:01
+bs1c1_oldr_r3 end rc=0 11:13:03
+bs1c1_old_r3 start 11:13:04
+bs1c1_old_r3 end rc=0 11:13:07
+bs1c1_new_r3 start 11:13:07
+bs1c1_new_r3 end rc=0 11:13:09
+bs1c4_oldr_r3 start 11:13:09
+bs1c4_oldr_r3 end rc=0 11:13:12
+bs1c4_old_r3 start 11:13:13
+bs1c4_old_r3 end rc=0 11:13:17
+bs1c4_new_r3 start 11:13:18
+bs1c4_new_r3 end rc=0 11:13:22

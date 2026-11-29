@@ -1,0 +1,16 @@
+SELECT  calls=    1336 cpu old= 115.727 new= 115.215   -0.4% floor=  4.0% comp old=3.47 new=3.63 | SELECT t.symbol_id t.ret_bp t.mom5_bp t.mom20_bp t.mom60_bp t.mom120_bp t.vol10_bp t.vol20_bp t
+SELECT  calls=     189 cpu old= 355.132 new= 346.931   -2.3% floor=  2.3% comp old=1.97 new=1.99 | SELECT * FROM s1_daily_stats WHERE symbol_id = 1
+SELECT  calls=     472 cpu old= 106.011 new= 105.803   -0.2% floor=  0.5% comp old=1.10 new=1.17 | SELECT * FROM s1_daily_stats WHERE session_no = 305
+INSERT  calls=    8006 cpu old=   5.653 new=   5.516   -2.4% floor= 37.2% comp old=0.00 new=0.00 | INSERT INTO s1_write_probe VALUES (1099511627776 0 0 0 0)
+INSERT  calls=   10086 cpu old=   4.238 new=   4.288   +1.2% floor=  0.6% comp old=0.00 new=0.00 | INSERT INTO s1_daily_stats VALUES (1099511627776 1 1 0 0 0 0 0 0 0 0 0)
+SELECT  calls=      69 cpu old= 368.971 new= 365.464   -1.0% floor= 10.8% comp old=1.20 new=1.16 | SELECT COUNT(*) MIN(close) MAX(close) SUM(volume) FROM s1_daily_bars
+SELECT  calls=     224 cpu old= 105.670 new= 105.469   -0.2% floor=  0.3% comp old=1.31 new=1.38 | SELECT symbol_id COUNT(*) SUM(ret_bp) FROM s1_daily_stats WHERE session_no = 305 GROUP BY symbo
+INSERT  calls=   10086 cpu old=   2.191 new=   2.190   -0.0% floor=  1.5% comp old=0.00 new=0.00 | INSERT INTO s1_daily_bars VALUES (1099511627776 1 1 0 457584 458662 456889 457584 48673515)
+SELECT  calls=     472 cpu old=  36.044 new=  31.667  -12.1% floor=  2.3% comp old=1.04 new=1.10 | SELECT * FROM s1_daily_bars WHERE id BETWEEN 890 AND 1090
+INSERT  calls=    1266 cpu old=   3.870 new=   4.032   +4.2% floor= 14.4% comp old=0.00 new=0.00 | INSERT INTO s1_sessions VALUES (1099511627776 0 1995 1 0)
+INSERT  calls=     478 cpu old=   8.575 new=   7.552  -11.9% floor= 25.3% comp old=0.00 new=0.00 | INSERT INTO s1_model_results VALUES (1099511627776 1 0 21 0 0 0 0)
+SELECT  calls=     211 cpu old=  17.441 new=  17.332   -0.6% floor=  2.6% comp old=3.46 new=3.53 | SELECT r.period_no r.pnl_bp r.equity_bp r.trades m.name FROM s1_model_results AS r JOIN s1_mode
+SELECT  calls=     472 cpu old=   4.294 new=   3.159  -26.4% floor=  0.8% comp old=1.98 new=0.78 | SELECT b.close s.ticker e.code FROM s1_daily_bars AS b JOIN s1_symbols AS s ON b.symbol_id = s.
+SELECT  calls=     472 cpu old=   2.513 new=   2.123  -15.5% floor=  1.1% comp old=0.93 new=0.55 | SELECT * FROM s1_daily_bars WHERE id = 890
+COMMIT  calls=     331 cpu old=   3.550 new=   3.450   -2.8% floor=  6.6% comp old=0.00 new=0.00 | COMMIT
+BEGIN   calls=     379 cpu old=   0.881 new=   0.860   -2.4% floor= 20.1% comp old=0.00 new=0.00 | BEGIN DURABILITY group
