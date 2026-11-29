@@ -106,9 +106,12 @@ Status WalStream::FailStop(const Status& cause) {
                            cause.message() + "); restart the instance to recover");
 }
 
-WalStream::SyncTotals WalStream::ReadSyncTotals() const {
-    std::lock_guard<std::mutex> guard(sync_totals_mutex_);
-    return sync_totals_;
+WalStream::SyncTotals WalStream::ReadSyncTotals() const noexcept {
+    const auto at = [](const std::atomic<std::uint64_t>& word) {
+        return word.load(std::memory_order_relaxed);
+    };
+    return {at(sync_totals_.syncs), at(sync_totals_.tail_ns), at(sync_totals_.rest_ns),
+            at(sync_totals_.segments), at(sync_totals_.synced)};
 }
 
 Status WalStream::SyncDevice(RollRecord* roll) {
@@ -126,18 +129,18 @@ Status WalStream::SyncDevice(RollRecord* roll) {
         roll->waited_sync.tail_ns = after.tail_ns - before.tail_ns;
         roll->waited_sync.rest_ns = after.rest_ns - before.rest_ns;
         roll->waited_sync.segments = static_cast<std::uint32_t>(after.segments - before.segments);
+        roll->waited_sync.synced = static_cast<std::uint32_t>(after.synced - before.synced);
     }
     if (stopped()) return StoppedStatus();
     DeviceSyncTiming timing;
     const auto start = std::chrono::steady_clock::now();
     const Status status = device_->SyncTimed(timing);
-    {
-        std::lock_guard<std::mutex> totals(sync_totals_mutex_);
-        ++sync_totals_.syncs;
-        sync_totals_.tail_ns += timing.tail_ns;
-        sync_totals_.rest_ns += timing.rest_ns;
-        sync_totals_.segments += timing.segments;
-    }
+    // The gate's holder is the one writer (`sync_totals_`).
+    Bump(sync_totals_.syncs, 1);
+    Bump(sync_totals_.tail_ns, timing.tail_ns);
+    Bump(sync_totals_.rest_ns, timing.rest_ns);
+    Bump(sync_totals_.segments, timing.segments);
+    Bump(sync_totals_.synced, timing.synced);
     if (roll != nullptr) {
         roll->sync_ns = NsSince(start);
         roll->sync = timing;

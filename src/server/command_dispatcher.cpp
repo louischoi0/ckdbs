@@ -2684,6 +2684,14 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // **Recycling** (BC-R6), on core 0 alone, the `wal_syncs` rule: the
         // removal is core 0's writer's, so a peer has no number to give.
         if (!wal_->attached()) {
+            // **What the device syncs covered** (ET-Q3): the live segments
+            // they looked at and the ones they synced, totalled - so a
+            // window's `wal_sync_synced` delta over its syncs is the
+            // `fdatasync`s a sync issued, and `wal_sync_segments` the live
+            // run beside it. Core 0's, the recycling rule: the stream's.
+            const wal::WalStream::SyncTotals totals = wal_->stream()->ReadSyncTotals();
+            os << " wal_sync_segments=" << totals.segments
+               << " wal_sync_synced=" << totals.synced;
             os << " wal_first_segment=" << wal_->stream()->device()->first_segment()
                << " wal_segments_removed=" << wal_->stream()->device()->segments_removed()
                << " wal_remove_failures=" << wal_->recycle_failures();

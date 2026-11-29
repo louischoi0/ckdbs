@@ -315,6 +315,19 @@ public:
     // out (BQ-S1).
     Status SyncDevice(RollRecord* roll = nullptr);
 
+    // **What the device syncs covered** (BQ-S1; `synced` since ET): every
+    // sync's count, its tail and rest time, the live segments it looked at
+    // and the ones it synced, totalled over the stream's life. Any thread,
+    // no lock (`sync_totals_`).
+    struct SyncTotals {
+        std::uint64_t syncs = 0;
+        std::uint64_t tail_ns = 0;
+        std::uint64_t rest_ns = 0;
+        std::uint64_t segments = 0;
+        std::uint64_t synced = 0;
+    };
+    SyncTotals ReadSyncTotals() const noexcept;
+
     // Stops the stream (above) and returns the refusal naming `cause`. The
     // stream's own failed writes call it, and so does the manager's ring-full
     // refusal once its bounded drains are spent (`WalManager::Append`): that
@@ -521,23 +534,25 @@ private:
     // **BQ-S1's roll instruments.** The totals are written by the roller
     // alone (under the latch, or by the stream's one thread unshared), as a
     // load and a store; `last_roll_*` is the last roll's window, read under
-    // the latch by a waiter that has just acquired it. `sync_totals_` is
-    // every device sync's running totals, read by a roll before and after
-    // its gate wait so it can tell what finished while it waited; its own
-    // mutex keeps a read from tearing across one sync's four additions, is
-    // innermost, and is never held across I/O.
-    struct SyncTotals {
-        std::uint64_t syncs = 0;
-        std::uint64_t tail_ns = 0;
-        std::uint64_t rest_ns = 0;
-        std::uint64_t segments = 0;
-    };
-    SyncTotals ReadSyncTotals() const;
+    // the latch by a waiter that has just acquired it.
     std::array<std::atomic<std::uint64_t>, kRollStatCount> roll_stats_{};
     std::uint64_t last_roll_start_ns_ = 0;
     std::uint64_t last_roll_end_ns_ = 0;
-    mutable std::mutex sync_totals_mutex_;
-    SyncTotals sync_totals_;
+    // **Every device sync's running totals**: written by the gate's holder
+    // alone, as a load and a store, and read by anyone with no lock - a
+    // roll before and after its gate wait, so it can tell what finished
+    // while it waited, and `SHOW META` (ET-Q3). A read outside the gate may
+    // see a sync in flight half added (`rules.md` §3a: a row of counters
+    // may differ by an event in flight); a roll's read after it holds the
+    // gate sees none in flight.
+    struct SyncCounters {
+        std::atomic<std::uint64_t> syncs{0};
+        std::atomic<std::uint64_t> tail_ns{0};
+        std::atomic<std::uint64_t> rest_ns{0};
+        std::atomic<std::uint64_t> segments{0};
+        std::atomic<std::uint64_t> synced{0};
+    };
+    SyncCounters sync_totals_;
 };
 
 }  // namespace kds::wal

@@ -42,7 +42,7 @@
 // Concurrency: one device per stream, and the stream is either one core's
 // or the instance's (`wal/stream.hpp`, `wal/log_device.hpp`'s contract).
 // `CreateSegment` and `DetachBelow` change `segments_` under
-// `segments_mutex_`, while `Sync` copies the descriptors under the same lock
+// `segments_mutex_`, while `Sync` copies the segment records under the same lock
 // and does its `fdatasync`s outside it. The unlocked reads in
 // `WriteAt`/`ReadAt` are safe because the contract serializes every one of
 // them against both table changes - the stream's latch, or its one thread.
@@ -144,19 +144,31 @@ public:
     std::unique_lock<std::mutex> HoldPrepareForTest() {
         return std::unique_lock<std::mutex>(prepare_mutex_);
     }
+    // **ET-R2's seam**: called by a sync for each segment it found dirty,
+    // after it loaded `written` and before its `fdatasync`, with the
+    // segment's number. A non-zero return is taken as that `fdatasync`'s
+    // errno. Null - the default and every engine path - costs one test of a
+    // pointer a dirty segment.
+    using SyncSeam = int (*)(void* context, std::uint64_t segment_no);
+    void SetSyncSeamForTest(SyncSeam seam, void* context) noexcept {
+        sync_seam_ = seam;
+        sync_seam_context_ = context;
+    }
     Status WriteAt(std::uint64_t segment_no, std::uint64_t offset,
                    std::span<const std::byte> in) override;
     Status ReadAt(std::uint64_t segment_no, std::uint64_t offset,
                   std::span<std::byte> out) override;
 
-    // fdatasync of every segment in the live run - data only, because a
-    // segment's size and extents were made durable at creation. Directory
+    // fdatasync of every segment in the live run written since its last
+    // sync (ET; `Segment` below) - data only, because a segment's size and
+    // extents were made durable at creation. Directory
     // metadata (the segment files' existence) is synced when a segment is
     // created or reclaimed, not here, so a crash right after CreateSegment
     // cannot leave a nameless file.
     Status Sync() override;
     // The sync itself, the tail's `fdatasync` timed apart from the rest's
-    // (BQ-S1, H3); `Sync` is this with the report discarded.
+    // (BQ-S1, H3) and the segments it synced counted beside the ones it
+    // looked at (ET); `Sync` is this with the report discarded.
     Status SyncTimed(DeviceSyncTiming& out) override;
 
     Status DetachBelow(std::uint64_t segment_no) override;
@@ -241,9 +253,29 @@ private:
     // with it is precisely the question `WalWriter` answers by publishing
     // the watermark it was *asked* for rather than the current one.
     mutable std::mutex segments_mutex_;
+    // **A segment's record** (ET, `workorder-et-sync-only-what-was-written.md`
+    // §2.1): its descriptor, and what a sync needs to skip it. `written`
+    // counts this segment's `WriteAt`s that returned OK, bumped `release`
+    // after the `pwrite` loop; `synced` is the `written` a sync loaded
+    // before an `fdatasync` of this segment that then succeeded, stored
+    // `release`. **A segment is clean when the two are equal**: every write
+    // among its first `synced` returned before a completed `fdatasync` of
+    // it, so a sync that loads `written == synced` has nothing to make
+    // durable there (ET-S0's invariant (I)). Any number of syncs may run:
+    // each stored value satisfies (I) by itself, and a smaller one stored
+    // late only reads dirty, since `written` only grows. An adopted segment
+    // starts at `kNeverSynced`, so the open's sync covers the whole run.
+    struct Segment {
+        static constexpr std::uint64_t kNeverSynced = std::numeric_limits<std::uint64_t>::max();
+        Segment(FileDescriptor descriptor, std::uint64_t synced_from) noexcept
+            : fd(std::move(descriptor)), synced(synced_from) {}
+        FileDescriptor fd;
+        std::atomic<std::uint64_t> written{0};
+        std::atomic<std::uint64_t> synced;
+    };
     // Segment `first_ + i` is `segments_[i]`. A deque, because a detach
     // takes from the front and a roll adds at the back.
-    std::deque<std::shared_ptr<const FileDescriptor>> segments_;
+    std::deque<std::shared_ptr<Segment>> segments_;
     // Atomic so `first_segment()` may be read from any thread (`SHOW META`);
     // written only under the mutex.
     std::atomic<std::uint64_t> first_{0};
@@ -251,6 +283,8 @@ private:
     std::vector<std::uint64_t> detached_;
     std::atomic<std::uint64_t> hold_from_{kNoHold};
     bool read_only_ = false;  // OpenReadOnly's: nothing created or written
+    SyncSeam sync_seam_ = nullptr;  // set before the syncs it observes
+    void* sync_seam_context_ = nullptr;
     static StatusOr<std::unique_ptr<FileLogDevice>> OpenImpl(const std::string& dir,
                                                              std::uint32_t core_id,
                                                              std::uint64_t segment_size,

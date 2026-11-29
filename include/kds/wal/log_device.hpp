@@ -82,7 +82,8 @@ struct SegmentCreateTiming {
 struct DeviceSyncTiming {
     std::uint64_t tail_ns = 0;
     std::uint64_t rest_ns = 0;
-    std::uint32_t segments = 0;  // the segments the sync covered
+    std::uint32_t segments = 0;  // the live run the sync looked at
+    std::uint32_t synced = 0;    // the segments it synced (ET): those written since their last sync
 };
 
 class LogDevice {

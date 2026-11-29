@@ -274,8 +274,14 @@ TEST(WalRollInstrumentsTest, ARollBehindAHeldSyncIsTimedAndChargesTheDrainItBloc
         EXPECT_GT(stream.roll_stat(RollStat::kFlushNs), flush_before);
         EXPECT_GT(roll.sync_ns, 0u);
         EXPECT_EQ(roll.sync.segments, 2u);
-        EXPECT_GT(roll.sync.tail_ns, 0u);
-        EXPECT_GT(roll.sync.rest_ns, 0u);
+        // **The held sync covered the roll's flush** (ET): it loaded the
+        // segments' records after the release, by which time the roll had
+        // flushed its seal into segment 1; segment 0 was synced by the first
+        // roll. So the roll's own sync finds both clean and syncs nothing.
+        EXPECT_EQ(roll.sync.synced, 0u);
+        EXPECT_EQ(roll.sync.tail_ns, 0u);
+        EXPECT_EQ(roll.sync.rest_ns, 0u);
+        EXPECT_GE(roll.waited_sync.synced, 1u);
         EXPECT_GE(roll.waited_syncs, 1u) << "the held sync finished while the roll waited";
         EXPECT_GE(roll.waited_sync.segments, 2u);
         EXPECT_GT(roll.create_ns, 0u);
@@ -353,7 +359,8 @@ TEST(WalRollInstrumentsTest, AtOneCoreRollsAreTimedAndLoggedAndNoLatchWaitIsChar
         EXPECT_EQ(stream.roll_stat(RollStat::kSyncGateNs), 0u)
             << "one core, no writer thread: the sync gate is never contended";
         EXPECT_GT(stream.roll_stat(RollStat::kFlushNs), 0u);
-        EXPECT_GT(stream.roll_stat(RollStat::kSyncRestNs), 0u) << "the second roll had a rest";
+        EXPECT_EQ(stream.roll_stat(RollStat::kSyncRestNs), 0u)
+            << "the second roll's older segment was clean, synced by the first (ET)";
         EXPECT_EQ(stream.roll_stat(RollStat::kSyncSegments), 3u);
         EXPECT_EQ(stream.roll_stat(RollStat::kSyncSegmentsMax), 2u);
         EXPECT_LE(stream.roll_stat(RollStat::kSealNs) + stream.roll_stat(RollStat::kFlushNs) +
@@ -386,6 +393,41 @@ TEST(WalRollInstrumentsTest, AtOneCoreRollsAreTimedAndLoggedAndNoLatchWaitIsChar
 }
 
 // With no body asked for, the roll builds it inline, and says so.
+// **A strict commit's sync covers the segment it wrote, not the live run**
+// (ET): with three live segments, the two older sealed and synced by their
+// rolls, a commit's sync looks at three and `fdatasync`s one - and a commit
+// that follows another with nothing staged between still syncs its own.
+TEST(WalRollInstrumentsTest, AStrictCommitSyncsOnlyTheSegmentItWrote) {
+    const std::string dir = TempDir("strict");
+    std::filesystem::remove_all(dir);
+    {
+        auto file = FileLogDevice::Open(dir, 0, kSegment);
+        ASSERT_TRUE(file.ok()) << file.status().message();
+        sched::ManualClock clock;
+        auto manager = WalManager::Open(file.value().get(), clock, /*core_id=*/0);
+        ASSERT_TRUE(manager.ok()) << manager.status().message();
+        WalStream& stream = *manager.value()->stream();
+        CurrentCoreGuard core0(0);
+        const std::vector<std::byte> payload(512, std::byte{0x5A});
+        while (file.value()->end_segment() < 3) {
+            ASSERT_TRUE(manager.value()->Append({RecordType::kHeapInsert, 1, 7, 0}, payload).ok());
+            ASSERT_TRUE(manager.value()->DrainOnce().ok());
+        }
+        for (std::uint64_t txn = 20; txn < 23; ++txn) {
+            const WalStream::SyncTotals before = stream.ReadSyncTotals();
+            ASSERT_TRUE(manager.value()->Append({RecordType::kHeapInsert, txn, 7, 0}, payload).ok());
+            auto committed = manager.value()->Commit(txn, DurabilityClass::kStrict);
+            ASSERT_TRUE(committed.ok()) << committed.status().message();
+            EXPECT_GE(stream.durable_lsn(), committed.value());
+            const WalStream::SyncTotals after = stream.ReadSyncTotals();
+            EXPECT_EQ(after.syncs - before.syncs, 1u) << "txn " << txn;
+            EXPECT_EQ(after.segments - before.segments, 3u) << "txn " << txn;
+            EXPECT_EQ(after.synced - before.synced, 1u) << "txn " << txn;
+        }
+    }
+    std::filesystem::remove_all(dir);
+}
+
 TEST(WalRollInstrumentsTest, ARollWithNoBodyBuiltAheadBuildsItInline) {
     const std::string dir = TempDir("inline");
     std::filesystem::remove_all(dir);
@@ -466,6 +508,10 @@ TEST(WalRollInstrumentsTest, ShowMetaPrintsTheRollTotals) {
         EXPECT_GE(Meta(meta, name), 0) << name;
     }
     EXPECT_GE(Meta(meta, "wal_append_lsn"), 0) << meta;
+    // ET-Q3: what the device syncs covered, the live run and the synced.
+    EXPECT_GE(Meta(meta, "wal_sync_segments"), 0) << meta;
+    EXPECT_GE(Meta(meta, "wal_sync_synced"), 0) << meta;
+    EXPECT_LE(Meta(meta, "wal_sync_synced"), Meta(meta, "wal_sync_segments"));
     for (const char* name :
          {"wal_drain_latch_wait_us", "wal_roll_blocked_waits", "wal_roll_blocked_wait_us"}) {
         EXPECT_GE(Meta(meta, std::string("contention_") + name), 0) << name;
