@@ -20,7 +20,7 @@ The close is therefore not green on this axis; no engine code was changed.
 
 Measured by `ck-tester` on `worktree-en-two-core-cells`.
 
-**Amendment:** a re-measure after the remedy `746a90c83` is in the section "Remedy `746a90c83`" below; the findings above are the first run's and stay.
+**Amendment:** a re-measure after the remedy `746a90c83` is in the section "Remedy `746a90c83`" below, and a third, after the second remedy `145181f91`, in "Remedy 2 `145181f91`" (verdict: nothing slower outside the spread); the findings above are the first run's and stay.
 
 ## Stamp
 
@@ -569,6 +569,188 @@ Cut: the rest of the matrix and the scenarios were not re-run (the remedy touche
 uncontended cells are the two controls here), five rounds of six cells, 60 runs in 5 minutes.
 The archive is `out-fix-746a90c83/` under this file's archive directory.
 
+## Remedy 2 `145181f91`
+
+**Verdict: nothing is slower outside the spread, in any of the eight cells, and
+the 1 s stalls and the eight-core deficit are gone.** With the claim-first re-run
+taken only after 4 consecutive committed-after-view losses, `hot-8c-relaxed` runs
+at 152,201 /s against OLD's 155,288 /s (-2.0 %, spreads 4 % and 5 %, the
+five-round ranges overlap; the remedy 1 run was -27.4 %). No run of either arm
+has an operation over 100 ms, and no NEW3 run has a lock wait over 0.2 ms
+(longest in 40 NEW3 runs; `fault net` is in none of the 9 server logs read).
+**The price is that the re-run has stopped doing its job above two cores**:
+NEW3's clients are refused and retry almost exactly as OLD's do (4 cores 33,394
+against 31,404, 8 cores 228,384 against 209,802), and at two cores 2,796 against
+4,424 (-37 %), where the first run's NEW had 3 and remedy 1's had 0. EN-S2's
+claim of fewer retryable refusals on a hot row now holds at two cores only
+partially and not at four or eight.
+
+Measured by `ck-tester` on `worktree-en-two-core-cells` at `145181f91`
+(`v3.5.1-103-g145181f91`), 2026-11-29 03:17 to 03:35 UTC (build 03:17 to 03:18,
+matrix 03:18:26 to 03:24:27, log runs 03:25 to 03:26, scenario 2 03:26:41 to 03:29:08).
+
+| Field | Value |
+|---|---|
+| NEW3 | `145181f91` = `v3.5.1-103-g145181f91`, `kds_r2` `sha256` `b3b8465268edc934b08cc5366643c0886cb460991fc86964aa775bad7e157f41`; source binary (`build-release-new/kds_server`, rebuilt in place, Release, target `kds_server`, 25 s) mtime 2026-11-28 22:18:09 -0500, 9 min 41 s after the commit's 22:08:28 -0500; no file under `src/` or `include/` is newer than it; HEAD was `145181f91` itself and the tree dirty with documents only |
+| OLD | the first run's `kds_old` (`116f51f09`, hash in the Stamp), unchanged |
+| Run | `tools/en_close.py --rounds 5` on `hot-2c-relaxed`, `hot-4c-relaxed`, `hot-8c-relaxed`, `hot-4c-group`, `upd-4c-relaxed`, `upd-1c-1000`, `select-1c-1000`, `insert-4c-1000`: 80 runs, same device (`/dev/mapper/fedora-root`, xfs, `df -T` at run time), pinning (server CPUs 0 to 7, clients 8 to 23), configuration, fixed-count work and order (OLD then NEW3 in odd rounds, reverse in even) as the Stamp. Quiet gate passed every cell (busy at most 1.8 %, no build, no hold); 60 s watchdog found no orphan; 80 of 80 verified (final `v` / `COUNT(*)`), 0 failed |
+| Scenario 2 | EF-S1's `eqbench` through `matrix.py` as in the first close, `s2`, 5 rounds, OLD against NEW3 interleaved, all consistency checks passed, 0 failed |
+| Also run | 9 further `hot-4c-relaxed`, `hot-8c-relaxed`, `hot-4c-group` runs (3 each, OLD and NEW3 each) whose `kds.log` was kept to grep for `fault net` (not archived: 45 MB, the matrix's own runs overwrite the log) |
+| Not run | the suites (no code was changed by this stage), the rest of the matrix, scenario 5, `strict` hot cells |
+
+Throughput is the median of five rounds, the spread (max - min) / median, the
+rate the completed operations over the slowest client's wall time. Server CPU is
+us per statement over every server thread. Lock waits are `app.lock_wait` from
+`sys.wait_stats` after each run, five runs summed (longest = the largest of five).
+
+| cell | OLD /s (spread) | NEW3 /s (spread) | NEW3 / OLD | OLD range | NEW3 range | srv CPU per op OLD / NEW3 (spread) | max latency of any run OLD / NEW3 | runs with an op over 100 ms OLD / NEW3 | refused (retried) OLD / NEW3 | verify | lock waits OLD: count, total, longest / NEW3 | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| hot-2c-relaxed | 91,988 (9 %) | 96,481 (11 %) | +4.9 % | 86,286 to 94,470 | 87,320 to 98,129 | 7.31 / 6.08 us (4 % / 26 %) | 3.4 / 15.1 ms | 0 / 0 | 4,424 / 2,796 | 5/5, 5/5 | 1,212, 0.6 ms, 0.3 ms / 625, 0.1 ms, 0.0 ms | inside the spread |
+| hot-4c-relaxed | 157,866 (12 %) | 152,671 (6 %) | -3.3 % | 147,067 to 165,244 | 147,836 to 156,760 | 8.41 / 9.07 us (17 % / 9 %) | 3.7 / 3.9 ms | 0 / 0 | 31,404 / 33,394 | 5/5, 5/5 | 11,676, 1.0 ms, 0.0 ms / 12,359, 1.7 ms, 0.0 ms | inside the spread |
+| hot-8c-relaxed | 155,288 (5 %) | 152,201 (4 %) | -2.0 % | 153,367 to 161,376 | 150,455 to 157,300 | 20.00 / 22.27 us (27 % / 6 %) | 11.4 / 8.0 ms | 0 / 0 | 209,802 / 228,384 | 5/5, 5/5 | 175,893, 27.4 ms, 0.1 ms / 182,420, 52.5 ms, 0.2 ms | inside the spread (ranges overlap; Mann-Whitney U = 5 of 25) |
+| hot-4c-group | 15,999 (67 %) | 15,630 (64 %) | -2.3 % | 5,687 to 16,385 | 6,194 to 16,192 | 17.30 / 17.14 us (189 % / 136 %) | 49.4 / 99.9 ms | 0 / 0 | 42,682 / 38,349 | 5/5, 5/5 | 47,526, 2.7 ms, 0.2 ms / 41,587, 1.6 ms, 0.0 ms | inside the spread (bimodal in both arms, below) |
+| upd-4c-relaxed | 168,860 (4 %) | 170,312 (6 %) | +0.9 % | 164,029 to 170,862 | 165,353 to 175,994 | 7.83 / 8.35 us (19 % / 21 %) | 11.4 / 5.4 ms | 0 / 0 | 0 / 0 | 5/5, 5/5 | none | inside the spread |
+| upd-1c-1000 | 49,800 (1 %) | 49,360 (1 %) | -0.9 % | 49,331 to 49,841 | 48,977 to 49,552 | 6.36 / 6.31 us (2 % / 2 %) | 1.2 / 8.0 ms | 0 / 0 | 0 / 0 | 5/5, 5/5 | none | inside the spread by the larger spread; see below |
+| select-1c-1000 | 44,321 (2 %) | 44,742 (2 %) | +1.0 % | 44,138 to 45,040 | 44,369 to 45,184 | 5.60 / 5.57 us (2 % / 3 %) | 1.3 / 1.2 ms | 0 / 0 | 0 / 0 | 5/5, 5/5 | none | inside the spread |
+| insert-4c-1000 | 5,456 (196 %) | 5,573 (190 %) | +2.1 % | 4,743 to 15,438 | 4,776 to 15,383 | 44.27 / 26.34 us (110 % / 120 %) | 25.2 / 27.4 ms | 0 / 0 | 0 / 0 | 5/5, 5/5 | none | inside the spread (bimodal in both arms, below) |
+
+Per round (throughput /s; longest operation ms; longest lock wait ms):
+
+| cell | arm | round 1 | round 2 | round 3 | round 4 | round 5 |
+|---|---|---|---|---|---|---|
+| hot-2c-relaxed | OLD | 88,707; 3.4; 0.0 | 94,198; 3.3; 0.0 | 94,470; 3.3; 0.3 | 86,286; 3.3; 0.1 | 91,988; 3.2; 0.0 |
+| hot-2c-relaxed | NEW3 | 98,129; 0.9; 0.0 | 96,577; 0.8; 0.0 | 88,954; 3.3; 0.0 | 87,320; 15.1; 0.0 | 96,481; 3.1; 0.0 |
+| hot-4c-relaxed | OLD | 157,866; 3.3; 0.0 | 165,244; 3.3; 0.0 | 154,566; 3.7; 0.0 | 147,067; 3.3; 0.0 | 164,833; 3.2; 0.0 |
+| hot-4c-relaxed | NEW3 | 152,376; 3.3; 0.0 | 156,760; 3.4; 0.0 | 152,671; 3.3; 0.0 | 155,458; 3.4; 0.0 | 147,836; 3.9; 0.0 |
+| hot-8c-relaxed | OLD | 154,664; 3.8; 0.0 | 158,179; 3.5; 0.1 | 153,367; 11.4; 0.1 | 161,376; 3.5; 0.1 | 155,288; 3.8; 0.1 |
+| hot-8c-relaxed | NEW3 | 154,793; 8.0; 0.2 | 150,455; 4.0; 0.1 | 157,300; 4.2; 0.1 | 152,201; 3.5; 0.1 | 150,610; 3.7; 0.1 |
+| hot-4c-group | OLD | 5,687; 49.4; 0.1 | 15,904; 15.3; 0.1 | 15,999; 8.1; 0.0 | 16,154; 7.2; 0.0 | 16,385; 10.0; 0.2 |
+| hot-4c-group | NEW3 | 6,194; 99.9; 0.0 | 16,071; 10.8; 0.0 | 15,630; 14.5; 0.0 | 16,192; 9.0; 0.0 | 6,741; 26.1; 0.0 |
+| insert-4c-1000 | OLD | 14,706; 2.3 | 5,456; 25.2 | 4,743; 23.3 | 5,031; 23.6 | 15,438; 1.7 |
+| insert-4c-1000 | NEW3 | 14,808; 1.9 | 5,573; 23.9 | 4,776; 27.4 | 5,214; 25.5 | 15,383; 1.6 |
+
+Latency distributions, the median over five rounds of each round's statistic (us; ops a run, one client or all clients):
+
+| cell | arm | ops | p0 | p25 | p50 | p95 | p99 | mean |
+|---|---|---|---|---|---|---|---|---|
+| hot-2c-relaxed | OLD | 30,000 | 17.1 | 18.9 | 19.1 | 26.6 | 58.3 | 21.1 |
+| hot-2c-relaxed | NEW3 | 30,000 | 15.8 | 18.5 | 18.8 | 25.1 | 46.9 | 20.1 |
+| hot-4c-relaxed | OLD | 60,000 | 16.1 | 18.9 | 19.3 | 44.4 | 82.8 | 23.8 |
+| hot-4c-relaxed | NEW3 | 60,000 | 16.2 | 18.9 | 19.3 | 45.0 | 88.5 | 24.5 |
+| hot-8c-relaxed | OLD | 64,000 | 16.9 | 21.1 | 31.4 | 127.8 | 235.9 | 49.5 |
+| hot-8c-relaxed | NEW3 | 64,000 | 16.4 | 20.9 | 32.4 | 134.6 | 224.5 | 51.1 |
+| hot-4c-group | OLD | 60,000 | 138.2 | 218.2 | 221.9 | 296.9 | 458.7 | 249.0 |
+| hot-4c-group | NEW3 | 60,000 | 138.8 | 218.3 | 223.9 | 297.5 | 462.0 | 252.2 |
+| upd-4c-relaxed | OLD | 60,000 | 16.2 | 19.6 | 20.3 | 29.4 | 62.3 | 22.4 |
+| upd-4c-relaxed | NEW3 | 60,000 | 16.1 | 19.5 | 20.1 | 28.4 | 65.7 | 22.4 |
+| upd-1c-1000 | OLD | 40,000 | 17.1 | 18.7 | 18.9 | 19.8 | 26.4 | 19.4 |
+| upd-1c-1000 | NEW3 | 40,000 | 17.0 | 18.7 | 18.9 | 19.9 | 33.2 | 19.6 |
+| select-1c-1000 | OLD | 60,000 | 19.6 | 21.2 | 21.4 | 22.2 | 24.3 | 21.8 |
+| select-1c-1000 | NEW3 | 60,000 | 19.5 | 21.1 | 21.3 | 22.0 | 24.3 | 21.7 |
+| insert-4c-1000 | OLD | 1,000 | 180.4 | 228.4 | 235.2 | 864.1 | 11,158.0 | 691.5 |
+| insert-4c-1000 | NEW3 | 1,000 | 156.8 | 221.0 | 235.6 | 597.1 | 11,143.7 | 679.6 |
+
+Reading it.
+
+- **The eight-core cell is back inside the spread.** Remedy 1's NEW2 five rounds
+  (48,692 to 115,399 /s) were all below OLD's; NEW3's (150,455 to 157,300 /s) overlap
+  OLD's (153,367 to 161,376 /s). By rank U = 5 of 25 (two-sided p about 0.1), so the
+  -2.0 % is not resolved at five rounds and is the size of the cell's own spread (4 % and
+  5 %) and of the controls' (`upd-1c-1000` -0.9 %, `upd-4c-relaxed` +0.9 %). A deficit of a
+  few percent at eight cores cannot be excluded by this run; one of that size is not a finding.
+  The lock waits that were 3.4 times OLD's under remedy 1 are 1.04 times (182,420 against
+  175,893), and the longest is 0.2 ms; server CPU per op 22.27 against 20.00 us is
+  inside the 27 % spread.
+- **The stalls are gone, and nothing else replaced them.** No run of either arm has an
+  operation over 100 ms (remedy 1 had one NEW2 run in five at eight cores with 412 ms; 0 of 5
+  here, and 0 of 3 NEW3 log runs, longest 3.8 ms); NEW3's longest operation in the four
+  hot relaxed cells is 15.1 ms (`hot-2c`, one run; OLD's 11.4 ms at eight cores is the same
+  kind of outlier). `hot-4c-group`'s 99.9 ms is a slow-mode round (6,194 /s) and is under the
+  100 ms line by 0.1 ms; OLD's slow round is 49.4 ms. That cell's tail is the `group` mode's
+  10 ms-class slow rounds (two of five NEW3 rounds, one of five OLD rounds; the three NEW3
+  log runs are 6,858, 16,139 and 15,788 /s), not a lock wait (NEW3's longest
+  lock wait there is 0.0 ms); it does not separate the arms (medians 15,630 and 15,999 /s).
+- **`fault net`.** None in the 9 hot-cell `kds.log` files read (323,726 lines,
+  `log_level = warn`, both arms in each), and no `app.lock_wait` over 0.2 ms in the 40
+  NEW3 matrix runs (the first run's NEW: 1,000.9 ms in 11 of 15).
+- **The re-run now claims first only for a session that has lost four times in a row,
+  and at four and eight cores the refusals say none reaches it** (`[assumed]`: the run
+  counts refusals, not per-session streaks). The refused count shows it: NEW3
+  33,394 against OLD 31,404 at four cores, 228,384 against 209,802 at eight (higher than
+  OLD's, as the lock waits are, because each barging retry is a statement the server
+  runs). At two cores the 4-in-a-row limit is reached often enough to cut the refusals by
+  37 % (4,424 to 2,796) with the longest operation unchanged (3.3 ms). So EN-S2's stated
+  benefit (a hot-row `UPDATE` at `READ COMMITTED` completes without a retryable refusal)
+  holds in full only where the starvation exists to be cured, and the earlier runs
+  showed what it cost to give it to every session: at four and eight cores the claim met an
+  undecided holder on another core. `txn.md` §5's EN-S2 paragraph is the document that
+  carries the claim; the figures above are its data points for the new rule.
+- **The controls.** `upd-4c-relaxed` +0.9 % (spreads 4 % and 6 %), `upd-1c-1000` -0.9 %
+  (1 % and 1 %, so the delta is of the spreads' size, not below them; its ranges 49,331 to 49,841 and 48,977 to 49,552 overlap, its CPU per op is 6.36 against
+  6.31 us, and its p50 is 18.9 us in both arms, so it is a one-run effect: NEW3 round 3
+  has the cell's only 8.0 ms operation and the lowest rate, 48,977 /s; read as noise),
+  `select-1c-1000` +1.0 % (2 % and 2 %). This sets the noise floor for the section at about
+  1 % on the 1-core cells and 4 to 6 % on the contended multi-core ones.
+- **`insert-4c-1000` and `hot-4c-group` are bimodal in both arms and in the same rounds.**
+  The insert cell's slow mode (4,743 to 5,573 /s) is rounds 2 to 4 in both arms, the fast
+  mode (14,706 to 15,438 /s) rounds 1 and 5 in both: the host's slow window, not the
+  engine, and NEW3 matches OLD in each (14,808 against 14,706, 5,573 against 5,456). The
+  CPU per op there, 26.34 against 44.27 us, has spreads of 110 % and 120 % and is not a
+  result. Median rates of a bimodal cell are not compared; the mode-by-mode figures are.
+
+**Scenario 2** (EF-S1's driver, 5 rounds OLD against NEW3, mean latency a phase; rate
+derived as 1,000,000 / mean us; server CPU per op; every consistency check passed):
+
+| cell | phase | ops | OLD mean us (spread) | NEW3 mean us (spread) | OLD rate /s | NEW3 rate /s | NEW3 / OLD mean | CPU per op OLD / NEW3 us | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| four-bookers group | booking | 3,181 | 974.7 (24 %) | 921.5 (33 %) | 1,026 | 1,085 | -5.4 % | 101.5 / 105.6 | inside the spread |
+| four-bookers group | customer-statement | 50 | 216.7 (16 %) | 201.4 (23 %) | 4,615 | 4,964 | -7.0 % | 181.0 / 179.4 | inside the spread |
+| four-bookers group | manifest-scan | 100 | 18.4 (58 %) | 23.1 (34 %) | 54,283 | 43,351 | +25.2 % | 10.4 / 10.5 | inside the spread (100 operations; the tail p99 129.7 against 22.9 us) |
+| four-bookers group | voyage-rollup | 100 | 18.0 (59 %) | 24.6 (85 %) | 55,600 | 40,656 | +36.8 % | 9.1 / 9.4 | inside the spread (100 operations; p99 163.8 against 138.0 us) |
+| one-booker group | booking | 3,116 | 325.9 (1 %) | 322.0 (3 %) | 3,069 | 3,106 | -1.2 % | 113.4 / 113.2 | inside the spread |
+| one-booker group | customer-statement | 50 | 207.9 (3 %) | 210.4 (20 %) | 4,811 | 4,753 | +1.2 % | 180.3 / 177.4 | inside the spread |
+| one-booker group | manifest-scan | 100 | 27.0 (37 %) | 26.1 (100 %) | 36,994 | 38,386 | -3.6 % | 10.2 / 10.2 | inside the spread |
+| one-booker group | voyage-rollup | 100 | 21.1 (51 %) | 22.8 (73 %) | 47,481 | 43,882 | +8.2 % | 9.0 / 9.1 | inside the spread |
+| one-booker strict | booking | 3,116 | 326.3 (68 %) | 326.0 (57 %) | 3,065 | 3,068 | -0.1 % | 114.3 / 112.6 | inside the spread |
+| one-booker strict | customer-statement | 50 | 208.3 (18 %) | 205.5 (24 %) | 4,801 | 4,866 | -1.3 % | 178.8 / 179.7 | inside the spread |
+| one-booker strict | manifest-scan | 100 | 25.2 (45 %) | 26.4 (60 %) | 39,608 | 37,936 | +4.4 % | 10.3 / 10.2 | inside the spread |
+| one-booker strict | voyage-rollup | 100 | 18.2 (54 %) | 16.0 (47 %) | 54,969 | 62,451 | -12.0 % | 9.2 / 9.0 | inside the spread |
+
+The two read phases of `four-bookers` (`manifest-scan`, `voyage-rollup`, 100 operations
+each, run concurrently with the bookers) show means 25 % and 37 % above OLD's (the rates in
+the table are 1,000,000 / mean, so -20 % and -27 %), inside spreads of 34 % to 85 % and
+with server CPU per operation unchanged (10.4 to 10.5 and 9.1 to 9.4 us); the other
+`group` and `strict` one-booker phases scatter both ways by the same amount (+8.2 % to
+-12.0 %). They are 100-operation phases a round and the means are carried by a few
+10 ms-class operations; the server work per operation does not move, so nothing says
+the engine did more work. The cell is not resolved at the 25 % level by five rounds: stated as unresolved,
+not as clean. `booking`, the phase the re-run is for, is 1,085 against 1,026 /s
+(four bookers, group), 3,106 against 3,069 /s (one booker, group) and 3,068 against
+3,065 /s (strict), all inside the spread.
+
+**The verdict on "nothing slower outside the spread".** Met by this run on every
+cell it measured: eight cells of `en_close.py` (the eight-core hot row -2.0 %, the four-core
+hot row -3.3 %, both inside spreads of 4 to 12 % and with overlapping ranges) and twelve
+phases of scenario 2. Two limits on it: the `hot-8c-relaxed` -2.0 % is a rank
+result of p about 0.1 on five rounds, not a measured zero; and `manifest-scan` and
+`voyage-rollup` under four bookers sit at +25 % and +37 % mean latency inside very wide
+spreads and with unchanged CPU. EN's overhead A/B on the paths that are not contended
+(first run: server CPU per statement 0.99 to 1.02) is not re-run beyond `select-1c-1000`
+and `upd-1c-1000`, both inside 1 %. **What still limits the claim:** the work order's
+EN-S2 benefit at four and eight cores is no longer delivered (refusals as in OLD), which
+is the cost of the remedy and a design fact for the order's owner, not a
+regression against OLD.
+
+**Cut:** `insert-4c-200`, `insert-4c-10000`, the other `select-1c` and `upd-1c` sizes,
+the `group` ten-round cells, the bisect and scenario 5 were not re-run (budget; the
+remedy touches the contended-write path, and these are the cells of the first run's
+matrix that were inside their spreads there). Five rounds of eight cells (80 runs, 6
+minutes), nine log runs, scenario 2 (10 runs, 2.5 minutes). About 18 minutes in all, no hold.
+The archive for this section is `out-r2-145181f91/` (the matrix) and
+`out-s2-r2-145181f91/` (scenario 2) under this file's archive directory, with
+`an_r2.py`, `args-r2.txt`, `args-s2r2.txt`, `watchdog-r2.sh` and the extended `sha256.txt`
+and `mtimes.txt`.
+
 ## Archive
 
 `bench/v3.5.1/archive/en-close-v3.5.1-99-g02acbe1f2/`: every run's JSON
@@ -579,3 +761,5 @@ first pass of the matrix also ran the hot and group cells (5 rounds, driver befo
 fields were added): `out/r*-hot-*.json` agree with the table (OLD 158,155 /s, NEW 45,293 /s at 4 cores
 in round-by-round form; the same 1 s lock waits) and are kept as corroboration; the tables
 use `out-hot` and `out-grp`. The watchdog (60 s) found no orphaned run.
+
+The "Remedy 2 `145181f91`" section's archive: `out-r2-145181f91/` (matrix JSON and host records), `out-s2-r2-145181f91/` (scenario 2), `an_r2.py`, `args-r2.txt`, `args-s2r2.txt`, `watchdog-r2.sh`, and `sha256.txt` / `mtimes.txt` extended with `kds_r2`. The nine `kds.log` files of its log runs are not archived (45 MB).
