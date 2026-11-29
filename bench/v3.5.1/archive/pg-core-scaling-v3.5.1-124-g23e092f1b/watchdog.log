@@ -1,0 +1,12 @@
+07:47:48 alive runall=2045420 last: 
+07:48:48 alive runall=2045420 last: P4 start 07:47:51
+07:49:48 alive runall=2045420 last: P8 start 07:48:54
+07:50:48 alive runall=2045420 last: P16 start 07:50:00
+07:51:48 alive runall=2045420 last: P32 start 07:51:08
+07:52:48 alive runall=2045420 last: P4b start 07:52:16
+07:53:48 alive runall=2045420 last: P8b start 07:53:24
+07:54:48 alive runall=2045420 last: P16b start 07:54:28
+07:55:48 alive runall=2045420 last: P32b start 07:55:37
+07:56:48 watchdog exit
+07:56:53 ORPHANED, resuming
+07:57:53 watchdog exit
