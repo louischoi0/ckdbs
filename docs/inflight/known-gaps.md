@@ -554,12 +554,14 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   232.4 µs, where it was 467.1 µs, and equal to the 1-live figure
   (`bench/v3.5.1/results-et-close-v3.5.1-102-g6378a20c6.md`). What is
   left:
-  - a sync still copies every live segment's record and loads its
-    `written` under the device's table lock; nothing measured it;
+  - a sync still copies every live segment's record under the device's
+    table lock and loads each one's `written` and `synced` after it;
+    nothing measured it;
   - the live count is a state of the log - how far the fold moves at the
-    checkpoint cadence (`wal.md` §11), 5 after a load and 1 to 3 in a
-    mix - and nothing reports it but `wal_sync_segments`' delta over
-    `wal_syncs` (ET-Q5 (a): not ET's);
+    checkpoint cadence (`wal.md` §11), 5 after a load and 3 to 4 in the
+    60 s mix - and no field reports it alone: it is read as
+    `wal_sync_segments`' delta over `wal_syncs`, or at a roll as
+    `wal_roll_sync_segments` (ET-Q5 (a): not ET's);
   - the first sync after a mount covers every adopted segment, as
     before (ET-S0, P7).
   Owner: `docs/spec/wal.md` §6, `wal/file_log_device.cpp`.

@@ -492,9 +492,10 @@ On `et-sync-only-what-was-written`, built at `a351dfa2c` and reviewed at
 
 Measured by `ck-tester`, `v3.5.1-102-g6378a20c6` against the opening
 binary at `7a4b1a50a`, interleaved, fresh server each, server on CPUs 0-7;
-`bench/v3.5.1/results-et-close-v3.5.1-102-g6378a20c6.md`, about 40
-minutes, no build. Scenario 5, one terminal, `strict`, 5 live segments
-held by `checkpoint_interval_ms = 600000`, 7 pairs:
+`bench/v3.5.1/results-et-close-v3.5.1-102-g6378a20c6.md`, 25 minutes
+of runs, no build. Scenario 5, one terminal, `strict`, 5 live segments
+held by `checkpoint_interval_ms = 600000`, 7 pairs (the 1-live control at
+`checkpoint_interval_ms = 200`, 7 pairs; EG-S0's insert cells 3 rounds):
 
 | cell | OLD p50 | NEW p50 | delta | PostgreSQL 18.7 p50 |
 |---|---|---|---|---|
@@ -506,23 +507,27 @@ held by `checkpoint_interval_ms = 600000`, 7 pairs:
 
 - **Counts**: `wal_sync_segments` 5.0 and `wal_sync_synced` 1.00 a sync on
   NEW in every round; strace 5.00 `fdatasync`s a sync on OLD, 1.00 on NEW.
-  Every NEW p50 is below every OLD one, in both windows.
+  At 5 live, every NEW round's p50 is below every OLD round's, for
+  `payment` and for `new-order`.
 - **`group`** (ET-Q4 (a)): `payment` p50 469.6 µs to 232.6 µs.
 - **ET-R4, the floor**: `order-status` 64.4 µs to 64.9 µs (+0.8 %, spreads
   7-9 %), `stock-level` and `delivery` flat. No cell is resolvably slower.
 - **ET-Q2 (a)'s reading, CLA's**: the bar's words are "`commit.wal_flush`
-  a commit falls by more than the larger spread". On p0, p25 and p50, and
-  on the counter's median (408.3 µs to 240.1 µs), it does, with every
-  round separated; **on the mean it does not resolve**, because the host
-  was swapping (7.6 GB) and one NEW round's stalls (777 µs) give NEW's
-  counter a 272 % spread. `new-order`'s counter did not fall (527.7 to
-  551.3 µs) while its p25 and p50 fell 220-232 µs, which the results file
-  leaves unexplained. CLA reads the bar as met on the separated
-  percentiles and the counts, and not as a failed gate: nothing is slower,
-  and the means are the host's. Stated, not hidden.
+  a commit falls by more than the larger spread". **As written it is not
+  met**: `payment`'s counter median falls 408.3 µs to 240.1 µs (-41 %),
+  inside NEW's 272 % spread (one round at 777 µs, on a host that was
+  swapping 7.6 GB; 6 of 7 NEW rounds below OLD's minimum), and
+  `new-order`'s counter did not fall (527.7 to 551.3 µs) while its p25
+  and p50 fell 220-232 µs, which the results file leaves unexplained.
+  p0, p25 and p50 fall by more than every spread, every round's p50
+  separated, and the counts are met. CLA reads the bar as met on the
+  separated percentiles and the counts, not on the counter, and not as a
+  failed gate since nothing is slower. Stated, not hidden.
 - **Cut**: multi-terminal cells, `group`'s 1-live control, PostgreSQL's
   breakdown and insert cell, the row sweep; the mix is one pair (PG
   1,500/s, OLD 1,097/s, NEW 1,316/s; direction only).
+- **Suite.** 5460/5460 at `c27773c0c` (`ctest -j4 -LE bs-nightly`; S1's
+  pointer); not re-run at the close, which changed no build input.
 
 ### ET-S3 - the records
 
