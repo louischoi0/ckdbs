@@ -137,3 +137,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **EI opened for EI-S0 only** on worktree `ei-atomic-commit-across-services` from `41da315bf`. **EI-Q0 to EI-Q5 are CLA's proposals, adopted on the operator's standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone)**; none is the operator's own per-item mark. EI-S0 ran on paper: **verdict N** - no prepared state - CLA's proposal, with P's and B's costs beside it and one shape that meets EI-Q2 (a)'s letter (two non-compensable deletes, served by a soft delete). Under EI-Q0 (a) the verdict is the operator's to take: EI-S1 does not open and EI-S2 waits |
 | **Does not settle** | the verdict itself, and whether a soft delete answers the shape that meets EI-Q2 (a)'s letter; EI-Q3's choice, laid out and not decided; a push, a merge to `main`, a tag or a version |
 | **Recorded at** | this file; EI's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `known-gaps.md` ("Transactions", the relay's key mark) |
+
+## 16. DY, EL and EI landed and pushed with the hook skipped
+
+| | |
+|---|---|
+| **Word** | *"push no verify"*, to the report of §13-§15 |
+| **Mark** | Merged into `main` by `--no-ff` in turn - DY at `033e377d9`, EL at `0c1f6845e`, EI at `049436330` - and **pushed with `--no-verify`**. The build inputs pushed are `4a7a25c20`'s exactly, where the full suite (`ctest -j4 -LE bs-nightly`) read 5498/5498; the merges brought documents only. The register's `landed` column for DY and EL names their merges |
+| **Does not settle** | EI's verdict; E2 and E3; a tag or a version |
+| **Recorded at** | this file; `instructions/milestones.md` |
