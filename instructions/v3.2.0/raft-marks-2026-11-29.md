@@ -74,11 +74,11 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EV's order; the register's landed column for EU; EV's rows |
 
-## 9. EV closed at G0 on the standing go-ahead, nothing built
+## 9. EV closed at G0 on the standing go-ahead, abandoned, nothing built
 
 | | |
 |---|---|
-| **Word** | §6's "both and no verify push" |
-| **Mark** | **EV closed (paper)**: EV-S0's census, proof and premise ran; **EV-Q7 (d)**, written at S0, is CLA's proposal adopted on the go-ahead: B1 dropped at G0, since no choice rule is sound (a shape rule loses scenario 5's `stock-level`; a price rule needs a capture that records each arm, or serves nothing under `fixed`). EV-Q6 (a) not reached; `join-inner-build.md` unchanged. The push with `--no-verify` follows §6: no build input changed since the suite read 5476/5476 at `5365e4d0c` |
+| **Word** | §5's standing go-ahead and §6's renewal ("both and no verify push") |
+| **Mark** | **EV closed, abandoned at G0**: EV-S0's census, proof and premise ran; **EV-Q7 (d)**, written at S0, is CLA's proposal adopted on the go-ahead: B1 dropped at G0, since no choice rule is sound (a shape rule loses scenario 5's `stock-level`; a price rule needs a capture that records each arm, or serves nothing under `fixed`). EV-Q6 (a) taken and not exercised; `join-inner-build.md` unchanged. The push with `--no-verify` follows §6: no build input changed since the suite read 5476/5476 at `5365e4d0c` |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EV's order; its rows; `known-gaps.md` |

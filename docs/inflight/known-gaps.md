@@ -3149,8 +3149,9 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   The tuple key arm ends the ladder for a step (`step_compiler.cpp:3775-3797`)
   and `BuildKeyOf` declines a tuple-key equality, so scenario 2's customer
   statement runs its captured order (the filtered `s2_cargos` outer, all
-  3,000 freights bucketed: 177.6 µs a call, against PostgreSQL's hash join
-  on the filtered side, 166.3 µs at ER's close); building the 9 filtered
+  3,000 freights bucketed: 177.6 µs server CPU a call at S0's probe, where
+  ER's close read 180 µs against PostgreSQL's 138 µs for its hash join on
+  the filtered side); building the 9 filtered
   cargos instead is estimated at about 29 % less (confidence low). EV
   dropped it at G0 (EV-Q7 (d)): no rule that chooses it is sound today - a
   shape rule loses scenario 5's `stock-level`, a price rule needs a capture

@@ -3,7 +3,9 @@
 2026-11-29 11:34 UTC. Read on worktree `plan-cache-exploration-workorder` at
 `0bf5003c4` (`v3.5.1-142-g0bf5003c4`). Nothing was built, run or measured;
 every figure below is `[source-read]` or an Estimate from the cost model's
-own constants, never `[measured]`.
+own constants, never `[measured]`. The premise probe beside it
+(`evprobe.sh`, `evprobe.py`) ran after this census; its figures are in the
+order's §9.
 
 Note on the eqbench schema: `create_table` makes every relation's first
 column `PRIMARY KEY` (`tools/eqbench/src/scenarios/mod.rs:240-262`), an
