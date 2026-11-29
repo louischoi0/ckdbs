@@ -19,3 +19,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **ET opened** on worktree `et-sync-only-what-was-written` from `7a4b1a50a`. **ET-Q0 (a) and ET-Q1 (a) are the operator's own marks** (the word answers the stop CLA reported for exactly those two). **ET-Q2 to ET-Q6 (a)**: CLA's proposals, adopted on that word. **DY-Q2 is marked (b)** by ET-Q0 (a): the narrowed sync is left out of DY and owned by ET; EG's reading of EG-R2 stands for EG. **The push of ET's close to `main` with `--no-verify` is authorized in advance**, on a clean close only: a failed gate (a gap in the proof, a failed review, a red suite, a measured regression) stops the chain before the merge |
 | **Does not settle** | DY-Q0, DY-Q5 to DY-Q7; a tag or a version |
 | **Recorded at** | this file; ET's order (header, §5's marks); DY's order (§4's marks, DY-Q2); the index rows |
+
+## 3. ET landed and pushed with the hook skipped, on §2's word
+
+| | |
+|---|---|
+| **Word** | §2's advance authorization, "when it ends, push no verify too" |
+| **Mark** | **ET merged to `main`** by `--no-ff` at `b991582a`, its tree the work branch's merge of `origin/main` at `9dd49c0ff`, and **pushed with `--no-verify`**: the full suite (`ctest -j4 -LE bs-nightly`, every cell the hook runs) ran 5472/5472 green on `9dd49c0ff`'s build inputs, so the hook was skipped. ET-Q2's bar is read as met on the separated p50s and the counts and not on the counter's mean, which does not resolve on a swapping host (the order's ET-S2 entry); no cell was resolvably slower |
+| **Does not settle** | a tag or a version |
+| **Recorded at** | this file; `instructions/milestones.md`'s landed column |
