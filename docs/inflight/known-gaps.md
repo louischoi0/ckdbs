@@ -172,58 +172,6 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   arms. Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
 
 
-- **Two rig cells fail intermittently on a 24-CPU host, at `60dc593af` as
-  at `6e43ec8c0`** (found during DT, 2026-11-26; neither is DT's).
-  `DurableKickRigTest.APeersGroupCommitIsKickedByTheWriter`
-  (`tests/durable_kick_rig_test.cpp:100`, "commit i on core 1 was not
-  kicked" inside its 2,000 ms bound): alone, 5 of 30 runs fail at
-  `60dc593af`, built from `git archive` outside the tree; twelve at a
-  time, 23 of 60 there and 27 of 60 at DT's tree. It failed in more than half of
-  DT's full-suite runs (`ctest -j 12`), where a suite of 5,242 otherwise passed.
-  `SetExprTwoCoreRigTest.TwoCoresIncrementingOneRowLoseNoIncrement` (out
-  of retries on `row id=1`) fails 5 of 30 runs alone at `60dc593af` and 8
-  of 30 at DT's tree; it is a point `UPDATE` on a one-leaf relation and
-  reaches no pause (DU recorded the same cell as
-  `bugs/two-core-increment-starves-one-core.md`). Whether either is
-  a test's bound or an engine's wake is not known: the first names a
-  kick that did not arrive in 2 s. **Owner: none.**
-- **`ContentionCountersTest.TwoCoresInsertingIntoOneRelationContendWhatAnInsertTakes`
-  expires alone, on a quiet host** (found at the merge of DT and DU,
-  2026-11-26; an `INSERT`, which neither reaches): "the writes never
-  finished: core 0 at 200, core 1 at 152 of 200" after its 60 s bound, in
-  a serial full suite at a load average near 2. Alone, 20 runs each: **4
-  fail at `60dc593af`** (built from `git archive` outside the tree) and 2
-  on the merged tree; the 20 runs took 532 s and 477 s, where the cell
-  passed in 0.06 s in a suite run of the same day, so a run that passes
-  can be slow too. The entry below
-  on its sibling reads the same expiry under load as slow, not stopped;
-  one writer finished and the other 48 rows short after 60 s with no load
-  is not explained by that reading.
-  **A run that passes takes a multiple of the rig's idle block** (DS's
-  close, the same day, on `ds-known-gaps-contained` at `cc46c0d85`): the
-  cell failed in 3 of 3 `-j8` suites and passed 6 of 6 alone, every expiry
-  with core 0 (`relaxed`) at 200 of 200 rows and core 1 (`group`)
-  part-way, 103 to 178. Eight copies at once, two test binaries
-  alternating, four rounds: 8 of 32 failed at `cc46c0d85` and 8 of 32 at
-  `8274c951`, the commit DS opened from. The 54 runs that passed took
-  about 0.05 s or a multiple of 5 s - 5, 10, 15, 20, 25, 30, 35, 45, 50
-  and, past one round's bound and so across rounds of the cell, 70 s - on
-  both binaries; `TwoCoreRig`'s `max_idle_block_ms` is 5,000
-  (`tests/two_core_rig.hpp:158`). **A reactor waited out whole idle
-  blocks; which wake was missing was not observed.** The cell has two
-  candidates: its own start sets each script's `go` flag with no kick
-  (`tests/contention_counters_test.cpp:302`), so a reactor that parked on
-  it first waits one block, once a round, on either core; and the WAL
-  writer's kick of a `group` commit is skipped when it reads the
-  reactor's flag before the flag is raised (`sched/waker_table.hpp`,
-  priced at one idle block). Only the second fits an expiry - the `group`
-  core alone, many blocks in one round. Either is a stopped reactor and
-  not a slow one: the rig's files are under `/tmp`, tmpfs on this host,
-  and the load was under 1.1 before every round. `kicks_skipped()` would
-  not settle it, as it counts every kick to an awake core; each core's
-  idle-block time beside the run's, or the cell at a shorter
-  `max_idle_block_ms`, would. **Owner: none**; the bound is not widened.
-
 - **DH's close measured five cells and one recovery round; the controls
   were not measured.** On `dh-page-image-volume`, 2026-11-20
   (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`): the operator
@@ -261,20 +209,6 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   with the write fetch's image on, so their logs can hold
   `PACKED_PAGE_IMAGE` records; neither asserts that one lies in the
   window it restores over. **Owner: none.**
-- **`DurableKickRigTest.APeersGroupCommitIsKickedByTheWriter` fails about
-  one run in ten on a loaded host.** On `dh-page-image-volume` over
-  `8fc41252`, 2026-11-20, at a load average of 15 to 19: once in DH-S1b's
-  suite, then 22 of 200 repeats, and 16 of 200 with DH's packing switched
-  off in the same tree - the same rate, so not the packed image's. The
-  cell gives each of five `group` commits on a peer core 2 s to be woken
-  by the WAL writer's kick, in a rig whose idle block is 5 s; the kick is
-  best-effort (`sched/waker_table.hpp`: a kick that reads the
-  destination's flag before it is raised is skipped, priced at one idle
-  block), and the failures print `kicks skipped 1`. The cell asserts a
-  bound the kick does not promise. Not measured: the rate on a quiet host,
-  or how often a server's peer commit pays the 10 ms block for the same
-  race. **Owner: none.**
-
 - **The sim's constraint stream cannot kill a mutant that ignores held
   assertion contributions.** On `bs-test-hardening` at `76a2c08c`,
   `scripts/bs/mutants.sh`'s `holds-ignored` (every held contribution
@@ -330,10 +264,8 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   cell's path: two `UPDATE`s' relation `IX` are compatible, and a row wait
   goes through `AwaitWriteBlock`, which it did not touch. The wait prints
   no per-writer progress, so slow cannot be told from stopped. **Owner:
-  none**.
-  **It also fails without timing out**, out of its retries in under a
-  second: that form is `bugs/two-core-increment-starves-one-core.md`,
-  with the entry at the head of this section.
+  none**. (The form that ran out of retries in under a second was EN-S2's,
+  closed.)
 
 - **`IdAllocationAcrossCores.TwoCoresWritingOneRelationIssueOneSequence`
   times out under `-j8`.** It failed its `KickUntil(..., 20000ms)`
@@ -2712,13 +2644,6 @@ Verified on `bo-relation-stats-checkpoints` at `86d1fe1a` (BO-S7). Owned by
   floor (+0.26 us and -1.02 us a statement, inside 4.5 us and 8.3 us of a
   contended host's spread), so they stay as they are; a quiet re-run of
   `pool8x` and `join8ix` (the archive's `dl_close.py`) is what prices them.
-- **`DurableKickRigTest.APeersGroupCommitIsKickedByTheWriter` fails about
-  one run in 70 on `origin/main` at `07f4552a`** (3 of 200 interleaved with
-  DL's merged tree at `43cecfa0`, which failed 0 of 200; found by DL's second
-  sync). Each failure is one kick skipped (`kicks skipped 1`), which the wake
-  registry allows by design and which costs the reactor one 5 s idle block,
-  past the cell's 2 s bound: the cell claims more than the contract. Not
-  bisected inside `main`.
 - **A shape past a part's 4,096 statement shapes loses its record, every
   time** (`sys.statement_stats`, `kShapesPerCore`): at 6,000 live shapes DL's
   close found B dropping 0.28-0.30 of `sys.statement_stats` records, counted

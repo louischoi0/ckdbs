@@ -231,6 +231,12 @@ struct DispatchOutcome {
         // only beside a `slot`.
         txn::LockMode mode = txn::LockMode::kExclusive;
         std::uint64_t ceiling_lsn = 0;  // `txn::kNoCommitLsn`: no ceiling wait
+        // **Set: the holder had committed after the statement's view, and
+        // the re-run claims this unit before it mints its view** (EN-S2,
+        // `txn.md` §5). Nothing is waited for - `trx_id` has decided - and
+        // `mode` is the claim's. Only a `READ COMMITTED` statement that
+        // wrote nothing, once a statement (`Session::claim_first_spent`).
+        std::optional<txn::LockKey> claim_first = std::nullopt;
     };
     std::optional<WriteBlock> write_block = std::nullopt;
 
@@ -1118,8 +1124,16 @@ private:
     // nobody has written), and the header names writers the table does not
     // (a dispatcher with no lock table). Zero out means nothing to wait for
     // and the refusal is the plain conflict, which the write sites test.
+    //
+    // `unit` and `mode` are the row claim the caller holds (EN-S2): where the
+    // row's writer committed after a `READ COMMITTED` statement's view and
+    // the claim was granted, they are recorded for a re-run that claims
+    // first. A caller with no claim - a declared unit covers the row -
+    // passes no `unit`, and the refusal stands.
     Status CheckWriteConflictBlocking(const WriteScope& scope, std::uint64_t cur,
-                                      std::uint64_t tuple_key, std::uint64_t& blocker);
+                                      std::uint64_t tuple_key, std::uint64_t& blocker,
+                                      const std::optional<txn::LockKey>& unit,
+                                      txn::LockMode mode);
 
     // The refusal a borrow the table declined produces, in
     // `CheckWriteConflict`'s own shape - `txn/manager.cpp` calls that
@@ -2390,6 +2404,17 @@ public:
     void SetAfterViewForTest(std::function<void()> hook) {
         after_view_for_test_ = std::move(hook);
     }
+    // **Two seams at a write scope's open** (EN-S2), where another core's
+    // commit lands in the window between a `READ COMMITTED` statement's view
+    // and its claim: after the scope is open, any claim-first claim taken
+    // and its view re-minted; and, on an owned scope, right after `Begin`
+    // minted its view, before that claim. Empty in production.
+    void SetAfterWriteScopeForTest(std::function<void()> hook) {
+        after_write_scope_for_test_ = std::move(hook);
+    }
+    void SetAfterBeginForTest(std::function<void()> hook) {
+        after_begin_for_test_ = std::move(hook);
+    }
 
     // The access-batch setters (AT-S7) and R6-5's in-doubt ceiling (AT-S6)
     // retired; their history is at cf889b63. A writer's wait is the lock
@@ -2417,6 +2442,21 @@ public:
     // The statements `max_locks_per_txn` refused since this dispatcher was
     // built - a refusal, never a truncation (AO-S6c-c).
     std::uint64_t borrow_cap_stops() const noexcept { return borrow_cap_stops_; }
+    // EN-S2: statements re-run because a row's writer committed after the
+    // statement's view, each claiming the row before its new view.
+    std::uint64_t claim_first_reruns() const noexcept { return claim_first_reruns_; }
+    // **How many committed-after-view losses in a row earn the claim-first
+    // re-run** (EN-S4's remedy). Taken at the first loss, the re-run turns
+    // every loss on a hot row into a lock-table handoff - a parked waiter
+    // woken on another core - where a loser that retries at once barges
+    // into the unit whoever runs next; at eight writers on one row the
+    // handoff convoyed (EN's close: -27%, 3.4x the lock waits). So an
+    // autocommit loser barges until it is starving. 4: OLD's eight-core hot
+    // row refused 0.38 a statement, so 4 in a row is about 2% of statements
+    // were losses independent - a lower bound, a hot row's losses being
+    // correlated. The bound is on a statement whose loss is on the row it
+    // claims first; a list's other rows keep the refusal (`txn.md` §5).
+    static constexpr std::uint32_t kClaimFirstAfterLosses = 4;
 
     // **Relations declared** (AO-S6e-b; at the bind since AT-S1): one per
     // relation per statement that was granted the relation `IS` the read
@@ -3406,6 +3446,8 @@ private:
     std::function<void()> before_drop_column_write_for_test_;
     std::function<void(std::uint64_t)> after_update_row_applied_for_test_;
     std::function<void()> after_view_for_test_;
+    std::function<void()> after_write_scope_for_test_;
+    std::function<void()> after_begin_for_test_;
     std::function<void()> purge_seam_for_test_;
     // **What an open transaction's drops owe** (BF-R9): recorded when the
     // drop's catalog write succeeds, queued by `EndDdlScopeById` at the
@@ -3472,6 +3514,22 @@ private:
     // or a second application.
     std::uint64_t blocking_writer_ = 0;
     std::uint64_t blocked_tuple_key_ = 0;
+    // The three blocker members back to "no blocker".
+    void ClearBlocker() noexcept {
+        blocking_writer_ = 0;
+        blocked_tuple_key_ = 0;
+        blocked_claim_first_.reset();
+    }
+    // EN-S2, on `blocking_writer_`'s terms: the claim a committed-after-view
+    // refusal held, for the re-run to take before its view.
+    std::optional<std::pair<txn::LockKey, txn::LockMode>> blocked_claim_first_ = std::nullopt;
+
+    // EN-S2: the claim an owned scope takes in `BeginWrite` before it
+    // re-mints its view, set and cleared around the one synchronous
+    // `DispatchAndStage` of `AwaitWriteBlock`'s claim-first re-run.
+    std::optional<std::pair<txn::LockKey, txn::LockMode>> claim_first_ = std::nullopt;
+    // Re-runs taken on that arm, for tests and the census (EN-S2).
+    std::uint64_t claim_first_reruns_ = 0;
 
     // On `blocking_writer_`'s terms, the relation lock wait (AO-S6e-b): set
     // where the borrow is refused, read back out by `DispatchAndStage` into

@@ -301,7 +301,7 @@ TEST_F(DeStoreTest, AFullPoolUnderTheArmIsThePoolsRefusalNotANote) {
 // Counts the wakes a reader writes, and for which core.
 class CountingWakes final : public sched::WakeRegistry {
 public:
-    void Register(std::uint32_t, const std::atomic<bool>*, const sched::Waker*) override {}
+    void Register(std::uint32_t, std::atomic<std::uint8_t>*, const sched::Waker*) override {}
     void Kick(std::uint32_t) const noexcept override { kicks_.fetch_add(1); }
     void Wake(std::uint32_t core) const noexcept override {
         last_core_.store(core);
@@ -328,9 +328,9 @@ bool Within(std::chrono::milliseconds limit, Pred pred) {
 }
 
 TEST(DePageReaderTest, AWakeIsWrittenToAReactorTheFlagCallsAwake) {
-    // DE-Q14: `Kick` reads the destination's sleeping flag and skips a
-    // reactor that is not asleep - the window a finished read can land in.
-    // `Wake` writes whatever the flag says.
+    // DE-Q14: `Kick` writes only to a reactor whose idle word says it is
+    // blocking, leaving any other the pending bit (EN-S1). `Wake` writes
+    // whatever the word says.
     auto backend = sched::EpollIoBackend::Create();
     ASSERT_TRUE(backend.ok()) << backend.status().message();
     sched::SystemClock clock;

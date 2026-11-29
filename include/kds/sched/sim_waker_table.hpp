@@ -84,9 +84,9 @@ public:
 
     // Straight through: the entry belongs to the real table, which is the
     // only place a `Kick` ever reads it.
-    void Register(std::uint32_t core, const std::atomic<bool>* sleeping,
+    void Register(std::uint32_t core, std::atomic<std::uint8_t>* idle_word,
                   const Waker* waker) override {
-        real_.Register(core, sleeping, waker);
+        real_.Register(core, idle_word, waker);
     }
     void Unregister(std::uint32_t core, const Waker* waker) noexcept override {
         real_.Unregister(core, waker);

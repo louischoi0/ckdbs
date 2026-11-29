@@ -30,10 +30,10 @@
 // under the latch before the kick (release) and cleared under the latch by
 // the take, so **no socket is stranded**: the reactor re-polls its wait
 // predicate after every block (AR0-6-R1's level-triggered wait), and the
-// predicate reads `pending`. A kick can still be skipped - one that lands
-// after the reactor's last poll and before it raises its sleeping flag -
-// and that costs at most one idle block (`max_idle_block_ms`), AR0-6-R1's
-// stated price, never the socket.
+// predicate reads `pending`. No kick is lost to the reactor's raising its
+// sleeping bit (EN-S1, `sched/waker_table.hpp`): a kick that lands after its
+// last poll leaves the pending bit, and the reactor re-polls instead of
+// blocking.
 //
 // ---- Ownership of a socket ----------------------------------------------
 //

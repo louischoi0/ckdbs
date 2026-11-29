@@ -481,6 +481,42 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
         bool deadlocked = false;
         while (out->write_block.has_value()) {
             const DispatchOutcome::WriteBlock block = *out->write_block;
+            // **EN-S2: no wait, a re-run that claims first.** The holder has
+            // decided; what the re-run owes is the claim before its view,
+            // and the statement's one such re-run is spent by it.
+            if (block.claim_first.has_value()) {
+                // Bounded by the statement's fault net, as every other
+                // re-run here is: a refused pre-claim gives the re-run back
+                // (`BeginWrite`), so without the net a row committed to
+                // in every window would re-run the statement for ever.
+                if (NowNs() >= deadline_ns) {
+                    RefuseParkedWrite(*out, waiting_session,
+                                      out->status.ok()
+                                          ? Status::TxnConflict(held_name(block.tuple_key) +
+                                                                " was written by transaction " +
+                                                                std::to_string(block.trx_id))
+                                          : out->status);
+                    break;
+                }
+                if (logging(LogLevel::kDebug)) {
+                    log_->Debug("lock", "core " + std::to_string(core_id_) + ": " +
+                                            held_name(block.tuple_key) +
+                                            " was committed by transaction " +
+                                            std::to_string(block.trx_id) +
+                                            " after the statement's view; running it again, "
+                                            "claiming the row first");
+                }
+                // No wake travels with it: the arm requires a granted claim,
+                // and a refused pre-claim drops its own (`BeginWrite`).
+                assert(block.slot == nullptr);
+                ++claim_first_reruns_;
+                const MayParkScope parking(*this, /*allowed=*/true, out->statement);
+                waiting_session.set_claim_first_spent(out->statement);
+                claim_first_.emplace(*block.claim_first, block.mode);
+                *out = DispatchAndStage(line, session);
+                claim_first_.reset();
+                continue;
+            }
             // An identity that changed leaves the old one's edge behind,
             // and a stale edge is a false cycle for the next waiter to
             // close against - so it goes with the identity it named.
@@ -838,8 +874,7 @@ DispatchOutcome CommandDispatcher::PausedWalk(const WriteScope& scope, catalog::
     // these members would travel beside the pause and be overwritten by the
     // resume with its registration still in the table. `StageStatement`
     // drops a wake no blocker carries.
-    blocking_writer_ = 0;
-    blocked_tuple_key_ = 0;
+    ClearBlocker();
     if (lock_wait_.has_value()) {
         if (locks_ != nullptr) locks_->DropWake(lock_wait_->key, lock_wait_->slot);
         lock_wait_.reset();
@@ -1448,8 +1483,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     Session& active = session != nullptr ? *session : autocommit_session_;
 
     pending_commit_lsn_ = wal::kNoLsn;
-    blocking_writer_ = 0;
-    blocked_tuple_key_ = 0;
+    ClearBlocker();
     lock_wait_.reset();
     last_refusal_ = Status::OK();
     last_refusal_detail_ = wire::kNoDetail;
@@ -1513,6 +1547,10 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     // re-run re-resolves the parent anyway.
     if (blocking_writer_ != 0 && !lock_wait_.has_value()) {
         outcome.write_block = DispatchOutcome::WriteBlock{blocking_writer_, blocked_tuple_key_};
+        if (blocked_claim_first_.has_value()) {
+            outcome.write_block->claim_first = blocked_claim_first_->first;
+            outcome.write_block->mode = blocked_claim_first_->second;
+        }
         // The unit's wake travels with the block (AX-S2b). Its holder is
         // the blocker recorded: every `NoteBlockingWriter` that can follow
         // a refused `BorrowChain` is handed that ask's own blocker, and
@@ -1547,8 +1585,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     // the blocker is not installed when one recorded earlier meets it.
     if (lock_wait_.has_value()) outcome.lock_wait = std::move(lock_wait_);
     lock_wait_.reset();
-    blocking_writer_ = 0;
-    blocked_tuple_key_ = 0;
+    ClearBlocker();
     outcome.poison_withheld = structural_poison_withheld_;
     outcome.statement = parking_statement_;
     return outcome;
@@ -13844,12 +13881,13 @@ public:
         // one's - `CheckWriteConflictBlocking` falls it back to `cur` where
         // the table has nothing to say.
         std::uint64_t blocker = 0;
+        std::optional<txn::LockKey> unit;
         if (!declared) {
-            auto took =
-                d_.BorrowChain(scope_, txn::LockKey::Tuple(ta_.oid, row.id), &blocker, mode);
+            unit = txn::LockKey::Tuple(ta_.oid, row.id);
+            auto took = d_.BorrowChain(scope_, *unit, &blocker, mode);
             if (!took.ok()) return took.status();
         }
-        Status s = d_.CheckWriteConflictBlocking(scope_, row.trx_id, row.id, blocker);
+        Status s = d_.CheckWriteConflictBlocking(scope_, row.trx_id, row.id, blocker, unit, mode);
         if (s.ok() && row.through_undo) {
             // Unreachable: the head's writer is invisible to the walk's
             // view, so it is invisible to the transaction's - the same view,
@@ -16080,6 +16118,7 @@ StatusOr<CommandDispatcher::WriteScope> CommandDispatcher::BeginWrite(
         // boundary, so a re-minted read view does not sit between the mark
         // and the writes it marks.
         statement_trail_mark_ = scope.txn->trail().size();
+        if (after_write_scope_for_test_) after_write_scope_for_test_();
         return scope;
     }
 
@@ -16093,10 +16132,54 @@ StatusOr<CommandDispatcher::WriteScope> CommandDispatcher::BeginWrite(
     session.NoteViewMinted(statement_head_ns_);
     scope.txn = begun.value();
     scope.owned = true;
+    if (after_begin_for_test_) after_begin_for_test_();
+    // **EN-S2: the claim before the view.** A re-run of a statement refused
+    // because the row's writer committed after its view takes that row's
+    // claim first and then mints the view it runs under, so the view sees
+    // the newest committed version and no writer can commit a newer one
+    // before the walk's own claim, which this transaction then already
+    // holds. A refusal that is a status - the cap, or the catalog moved
+    // under the first intention - is the statement's, its transaction ended
+    // here.
+    //
+    // **A claim refused here leaves nothing behind and spends nothing.** Its
+    // wake registration is dropped at once: the walk asks the unit again in
+    // this transaction, and a grant there erases this transaction's
+    // registration unflipped - the table's release removes a holder and
+    // wakes its waiters in two holds, and a grant between them takes the
+    // registration out before the wake reaches it - so a block carrying
+    // that slot would wait for the fault net (EN-S4's close found it: 1 s
+    // stalls on a hot row at four and eight cores). The walk meets the
+    // holder and registers its own wake if the unit is still held. And the
+    // re-run, not having claimed first, gives back the statement's one
+    // (`Session::claim_first_spent`), so a commit landing before the walk's
+    // claim earns another claim-first re-run rather than the refusal; the
+    // statement's fault net bounds them (`AwaitWriteBlock`).
+    if (claim_first_.has_value()) {
+        std::uint64_t blocker = 0;
+        auto took = BorrowChain(scope, claim_first_->first, &blocker, claim_first_->second);
+        if (!took.ok()) return AbortOwnedScope(scope, took.status());
+        if (took.value()) {
+            if (Status s = txn_->StartStatement(*scope.txn, statement_head_ns_); !s.ok()) {
+                return AbortOwnedScope(scope, s);
+            }
+        } else {
+            if (blocking_wake_.has_value()) {
+                locks_->DropWake(blocking_wake_->key, blocking_wake_->slot);
+                blocking_wake_.reset();
+            }
+            if (lock_wait_.has_value()) {
+                locks_->DropWake(lock_wait_->key, lock_wait_->slot);
+                lock_wait_.reset();
+            }
+            session.set_claim_first_spent(0);
+        }
+    }
     // An owned scope's trail starts empty, so this is 0 - written rather
     // than assumed, because the mark's meaning is "this statement's first
     // write" on both arms.
     statement_trail_mark_ = scope.txn->trail().size();
+    if (after_write_scope_for_test_) after_write_scope_for_test_();
     return scope;
 }
 
@@ -16644,8 +16727,48 @@ StatusOr<exec::UniqueVerdict> CommandDispatcher::CheckUniqueKeyLatest(
 
 Status CommandDispatcher::CheckWriteConflictBlocking(const WriteScope& scope, std::uint64_t cur,
                                                      std::uint64_t tuple_key,
-                                                     std::uint64_t& blocker) {
+                                                     std::uint64_t& blocker,
+                                                     const std::optional<txn::LockKey>& unit,
+                                                     txn::LockMode mode) {
     Status verdict = txn_->CheckWriteConflict(*scope.txn, cur, tuple_key);
+
+    // **A writer that committed after this `READ COMMITTED` statement's view
+    // is answered by one re-run that claims the row first** (EN-S2,
+    // `txn.md` §5). The claim was granted (`blocker` 0) and the row's writer
+    // has decided, so nothing is to be waited for; refused here, the
+    // statement could lose the same race on every retry - the other core's
+    // whole statement fitting between this one's view and its claim. The
+    // re-run takes the claim before it mints its view (`BeginWrite`), so no
+    // writer can commit a newer version of the row between the two, and it
+    // judges the row on the newest committed version. Recorded only where a
+    // re-run is possible and not yet spent - `Session::claim_first_spent`,
+    // so no wait that re-dispatches the statement renews it - **and only
+    // while the statement has written nothing**: `EndWrite` would drop the
+    // note from one that wrote a row, but the walk stops on a noted blocker
+    // first and parks mid-walk (`ParkedOutcome`), and the "re-run" would be
+    // a resume under the old view, refused again. Only with a lock table:
+    // without one there is no claim to take first. `REPEATABLE READ` keeps
+    // the refusal: its view is the transaction's. **And, in autocommit,
+    // only for a starving session** (`kClaimFirstAfterLosses`). An explicit
+    // transaction already holds the row's claim from this attempt, so its
+    // re-run is no handoff and is taken at once.
+    if (!verdict.ok() && blocker == 0 && unit.has_value() && locks_ != nullptr &&
+        may_park_ && clock_ != nullptr && !lock_wait_.has_value() &&
+        scope.txn->trail().size() == statement_trail_mark_ &&
+        scope.session->claim_first_spent() != parking_statement_ &&
+        scope.txn->isolation() == txn::IsolationLevel::kReadCommitted &&
+        !txn_->IsInFlight(cur)) {
+        Session& loser = *scope.session;
+        if (scope.owned && loser.committed_after_view_losses() < kClaimFirstAfterLosses) {
+            loser.set_committed_after_view_losses(loser.committed_after_view_losses() + 1);
+            return verdict;
+        }
+        blocking_writer_ = cur;
+        blocked_tuple_key_ = tuple_key;
+        blocked_claim_first_.emplace(*unit, mode);
+        blocker = cur;
+        return verdict;
+    }
 
     // **A refused borrow is a conflict in its own right** (AO-S6c-b). The
     // MVCC check answers about the row's last *writer* and is silent about
@@ -16719,8 +16842,7 @@ Status CommandDispatcher::EndWrite(Session& session, WriteScope& scope, const St
     // (`scope.txn` is non-null here: the no-manager arm returned above.)
     if (blocking_writer_ != 0 &&
         (result.ok() || scope.txn->trail().size() != statement_trail_mark_)) {
-        blocking_writer_ = 0;
-        blocked_tuple_key_ = 0;
+        ClearBlocker();
     }
     // **And the relation-lock wait (AO-S6e-b), on the same test**, its
     // registration dropped with it so it cannot outlive a statement that
@@ -16812,6 +16934,7 @@ Status CommandDispatcher::EndWrite(Session& session, WriteScope& scope, const St
     }
     // The session's next statement mints no snapshot below this (BA-R1c).
     session.set_acknowledged_commit_lsn(committed.value());
+    session.set_committed_after_view_losses(0);  // `kClaimFirstAfterLosses`
     if (deferred) {
         // Parked before its publish (BA-S7 part 2; `CommitLocal` says how).
         DeferCommit(scope.txn, committed.value());

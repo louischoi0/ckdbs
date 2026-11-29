@@ -165,7 +165,7 @@ TEST(DurableKickRigTest, AnIdleReactorDoesNotSpinOnAStagedCommit) {
 // `group` commit's drain on an owning manager synced inline until BA-S7.
 class NullWakers final : public sched::WakeRegistry {
 public:
-    void Register(std::uint32_t, const std::atomic<bool>*, const sched::Waker*) override {}
+    void Register(std::uint32_t, std::atomic<std::uint8_t>*, const sched::Waker*) override {}
     void Kick(std::uint32_t) const noexcept override {}
     std::uint64_t kicks() const noexcept override { return 0; }
 };

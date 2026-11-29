@@ -116,7 +116,10 @@ special-casing.** It means another transaction wrote a row this one
 wanted — first-updater-wins, and no partial recovery. A writer that meets
 an undecided holder waits for its decide rather than being refused
 (`docs/spec/txn.md` §5), so a conflict reaching a client is one no wait
-could resolve. The
+could resolve; a read-committed session that loses four statements in a
+row to a row committed after their view has its next such statement run
+again by the engine with the row claimed first, so a retry loop cannot
+lose the row without bound. The
 correct response, always: `ROLLBACK`, then retry the whole transaction.
 After a conflict inside an explicit transaction the session is **failed**
 and answers only `ROLLBACK`/`ABORT`/`SYNC`/`STOP`/`PING` until rolled

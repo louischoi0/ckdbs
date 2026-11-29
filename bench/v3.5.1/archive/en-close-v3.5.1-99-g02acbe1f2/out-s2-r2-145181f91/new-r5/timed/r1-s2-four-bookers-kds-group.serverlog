@@ -1,0 +1,51 @@
+1795922946 WARN [query] "DROP TABLE s2_charges" -> ERR no relation named 's2_charges' (byte 11) in 24us
+1795922946 WARN [query] "DROP TABLE s2_freights" -> ERR no relation named 's2_freights' (byte 11) in 7us
+1795922946 WARN [query] "DROP TABLE s2_recipes" -> ERR no relation named 's2_recipes' (byte 11) in 3us
+1795922946 WARN [query] "DROP TABLE s2_fees" -> ERR no relation named 's2_fees' (byte 11) in 2us
+1795922946 WARN [query] "DROP TABLE s2_cargos" -> ERR no relation named 's2_cargos' (byte 11) in 2us
+1795922946 WARN [query] "DROP TABLE s2_operations" -> ERR no relation named 's2_operations' (byte 11) in 2us
+1795922946 WARN [query] "DROP TABLE s2_ships" -> ERR no relation named 's2_ships' (byte 11) in 2us
+1795922946 WARN [query] "DROP TABLE s2_organizations" -> ERR no relation named 's2_organizations' (byte 11) in 2us
+1795922946 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 235 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=235 is held by transaction 244 in 4us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 179 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=179 is held by transaction 369 in 3us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 143 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=143 is held by transaction 378 in 3us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 221 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=221 was written by transaction 408 in 2us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 215 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=215 is held by transaction 439 in 2us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 219 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=219 was written by transaction 444 in 3us
+1795922946 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 4 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=4 is held by transaction 468 in 3us
+1795922946 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 244 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=244 is held by transaction 554 in 3us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 271 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=271 is held by transaction 582 in 3us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 179 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=179 is held by transaction 602 in 2us
+1795922946 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 197 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=197 was written by transaction 607 in 3us
+1795922946 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 102 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=102 is held by transaction 619 in 3us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 300 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=300 was written by transaction 939 in 3us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 175 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=175 is held by transaction 962 in 3us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 165 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=165 is held by transaction 966 in 3us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 261 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=261 is held by transaction 971 in 3us
+1795922946 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 213 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=213 is held by transaction 1012 in 2us
+1795922946 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 244 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=244 is held by transaction 1156 in 3us
+1795922946 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 216 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=216 is held by transaction 1175 in 3us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 119 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=119 is held by transaction 1220 in 3us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 185 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=185 is held by transaction 1323 in 4us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 173 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=173 is held by transaction 1326 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 31 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=31 was written by transaction 1369 in 3us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 174 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=174 is held by transaction 1413 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 137 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=137 is held by transaction 1482 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 72 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=72 is held by transaction 1513 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 272 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=272 is held by transaction 1529 in 3us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 97 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=97 is held by transaction 1536 in 3us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 288 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=288 was written by transaction 1574 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 18 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=18 was written by transaction 1741 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 247 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=247 is held by transaction 2171 in 3us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 113 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=113 is held by transaction 2205 in 4us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 178 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=178 is held by transaction 2273 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 99 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=99 is held by transaction 2385 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 90 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=90 is held by transaction 2529 in 3us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 100 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=100 is held by transaction 2565 in 3us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 206 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=206 is held by transaction 2697 in 4us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 64 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=64 is held by transaction 2713 in 4us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 107 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=107 is held by transaction 2774 in 4us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 248 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=248 is held by transaction 2878 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 199 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=199 was written by transaction 3059 in 3us
+1795922947 WARN [query] "SELECT booked_cbm, revenue FROM s2_operations WHERE id = 31 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=31 was written by transaction 3190 in 3us
+1795922947 WARN [query] "SELECT credit_limit, outstanding FROM s2_organizations WHERE id = 72 FOR UPDATE" -> ERR TXN_CONFLICT retryable=1 row id=72 is held by transaction 3336 in 3us
