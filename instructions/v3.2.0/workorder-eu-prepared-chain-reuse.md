@@ -485,3 +485,52 @@ CPU a call is outside the compile.
 The stage order (EU-Q5) is therefore P3-K alone. P1's and P2's figures
 stand here for the record; `known-gaps.md`'s entry on the second compile
 keeps its text, with S0's figure added at the close.
+
+### EU-S1 - the P3-K spike; G1 (2026-11-29)
+
+**The spike**, never merged: a `git archive` of `9ae4dd8c7` under
+`~/bench-runs/eu-s1/src` with `include/kds/exec/key_chain_cache.hpp` and a
+patch to the kept parse (each hole's byte recorded by the probe walk) and
+to the dispatcher's compile site; both are archived with the results. Its
+first build kept nothing: the residual check compared a column's
+`type_val` against the type **oid** `kTypeInt64` (12), not the type
+value `kTypeValInt64` (4), so every chain was ineligible and the first
+equality runs compared the compile with itself. Found by a fill
+diagnostic, fixed, and every equality run below is after the fix.
+
+**Equality harness** (EU-R1), `~/bench-runs/eu-s1/harness.py`, 16
+statements (key points, a two-hole key-and-column read, two joins by key,
+an `int32` column, a scan, `OR`, `IN`, `ORDER BY ... LIMIT`, `COUNT`, a
+range, a hashed key, a heap's `keyidentity`, a literal beside a hole, a
+repeated hole, a hole on the left), values in and out of every slot's
+class (negative, 0, past 2^48 - 1, `INT64_MAX`, a string), and a DDL or
+session change every 25 executions from a second session (`ADD` and
+`DROP COLUMN`, `CREATE` and `DROP INDEX`, `USE` across two namespaces
+holding `t1`, `SET JOIN_ORDER`, `DROP` and re-`CREATE TABLE t2` with
+another column order, writes):
+
+- prepared (kept chain live) against the same statement's text on the
+  unnamed statement, refusals by code: 4 seeds x 2,000 at `cores = 2`,
+  **0 mismatches**;
+- the same binary with the cache on against off, every frame and every
+  refusal's text whole: 3 seeds x 1,500, **identical**.
+
+**G1's saving**, `ck-tester`,
+`bench/v3.5.1/results-eu-s1-p3k-v3.5.1-131-gee7ccc80f.md` (`fd24d57c2`):
+27 cells, interleaved OLD / NEW / NEW with the cache off, every check
+passed. Server CPU a point select falls **16.4 % at `cores = 1` and
+14.5 % at `cores = 4`** (s5's six point shapes, 9.9 % to 19.1 % each,
+every NEW run below every OLD run; OLD's floor 2.3 % and 0.7 %); s1's
+point and join-by-key shapes 16.4 % and 21.7 %, resolved by range. The
+point selects' `compile_us` falls 38.6 % and 39.9 %. UPDATE, INSERT and
+DELETE do not move (inside their 0.5 % to 3.3 % spreads). The wrapper
+alone (cache off) costs 0.04 to 0.06 µs of compile. Throughput and the
+client's p50 are not resolved (no claim). Not measured: the hit rate, an
+invalidation inside a cell.
+
+**G1.** The equality harness passed with no difference and the saving is
+outside the floor and above EU-Q2's 5 % on every point shape.
+**The suite on the spike was not run**; G1's suite clause is taken by the
+full suite on S2's implementation, which is the spike's logic in its
+owning files (a recorded deviation, not a pass of the spike's suite).
+**P3-K passes G1.**
