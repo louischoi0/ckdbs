@@ -1,0 +1,100 @@
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 6567 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172682 in 2us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 293177 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172682 in 2us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 101" -> ERR TXN_CONFLICT retryable=1 row id=101 was written by transaction 168933 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 310626 WHERE d_key = 404" -> ERR TXN_CONFLICT retryable=1 row id=404 was written by transaction 168931 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 221479 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 172678 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 239269 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 163389 in 2us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 16242 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 172687 in 5us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 293177 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172685 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 221479 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 168935 in 3us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 97363 WHERE w_id = 7" -> ERR TXN_CONFLICT retryable=1 row id=7 was written by transaction 163406 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 304428 WHERE w_id = 8" -> ERR TXN_CONFLICT retryable=1 row id=8 was written by transaction 164803 in 3us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 272137 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 163413 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 213354 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172684 in 6us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 442562 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 172686 in 3us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 329374 WHERE w_id = 7" -> ERR TXN_CONFLICT retryable=1 row id=7 was written by transaction 163415 in 5us
+1795936540 WARN [query] "DELETE FROM s5_new_orders WHERE no_key = 8010001302" -> ERR TXN_CONFLICT retryable=1 row id=8010001302 was written by transaction 172681 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 505" -> ERR TXN_CONFLICT retryable=1 row id=505 was written by transaction 172688 in 3us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 114491 WHERE w_id = 4" -> ERR TXN_CONFLICT retryable=1 row id=4 was written by transaction 172683 in 3us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 206186 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 168939 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 467161 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 172691 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 704" -> ERR TXN_CONFLICT retryable=1 row id=704 was written by transaction 163418 in 24us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 54402 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 163421 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 362768 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172692 in 5us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 270727 WHERE d_key = 310" -> ERR TXN_CONFLICT retryable=1 row id=310 was written by transaction 163420 in 12us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 478695 WHERE w_id = 4" -> ERR TXN_CONFLICT retryable=1 row id=4 was written by transaction 168941 in 3us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 362768 WHERE d_key = 505" -> ERR TXN_CONFLICT retryable=1 row id=505 was written by transaction 172693 in 6us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 299003 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 163424 in 6us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 254649 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 163424 in 3us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 411650 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 172696 in 6us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 307" -> ERR TXN_CONFLICT retryable=1 row id=307 was written by transaction 163422 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 166082 WHERE d_key = 808" -> ERR TXN_CONFLICT retryable=1 row id=808 was written by transaction 164794 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 370049 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 163426 in 5us
+1795936540 WARN [query] "DELETE FROM s5_new_orders WHERE no_key = 6010001327" -> ERR TXN_CONFLICT retryable=1 row id=6010001327 was written by transaction 164802 in 5us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 478695 WHERE d_key = 401" -> ERR TXN_CONFLICT retryable=1 row id=401 was written by transaction 164797 in 3us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 249487 WHERE w_id = 4" -> ERR TXN_CONFLICT retryable=1 row id=4 was written by transaction 172698 in 3us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 201" -> ERR TXN_CONFLICT retryable=1 row id=201 was written by transaction 168948 in 5us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 201728 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 172704 in 5us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 122146 WHERE w_id = 4" -> ERR TXN_CONFLICT retryable=1 row id=4 was written by transaction 172698 in 4us
+1795936540 WARN [query] "DELETE FROM s5_new_orders WHERE no_key = 7010001434" -> ERR TXN_CONFLICT retryable=1 row id=7010001434 was written by transaction 168938 in 9us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 170560 WHERE w_id = 3" -> ERR TXN_CONFLICT retryable=1 row id=3 was written by transaction 164811 in 7us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 105" -> ERR TXN_CONFLICT retryable=1 row id=105 was written by transaction 164805 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 122146 WHERE w_id = 4" -> ERR TXN_CONFLICT retryable=1 row id=4 was written by transaction 168949 in 2us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 419925 WHERE d_key = 201" -> ERR TXN_CONFLICT retryable=1 row id=201 was written by transaction 164807 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 341236 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 163429 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 705" -> ERR TXN_CONFLICT retryable=1 row id=705 was written by transaction 164812 in 8us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 341236 WHERE d_key = 610" -> ERR TXN_CONFLICT retryable=1 row id=610 was written by transaction 163432 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 401" -> ERR TXN_CONFLICT retryable=1 row id=401 was written by transaction 168952 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 228959 WHERE d_key = 410" -> ERR TXN_CONFLICT retryable=1 row id=410 was written by transaction 168958 in 5us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 124171 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 172709 in 6us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 247082 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 168955 in 18us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 326157 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 168955 in 45us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 254649 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172700 in 4us
+1795936540 WARN [query] "DELETE FROM s5_new_orders WHERE no_key = 3010001435" -> ERR TXN_CONFLICT retryable=1 row id=3010001435 was written by transaction 164813 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 299003 WHERE d_key = 506" -> ERR TXN_CONFLICT retryable=1 row id=506 was written by transaction 172716 in 6us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 2833 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172700 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 406299 WHERE w_id = 4" -> ERR TXN_CONFLICT retryable=1 row id=4 was written by transaction 168960 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 805" -> ERR TXN_CONFLICT retryable=1 row id=805 was written by transaction 172706 in 5us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 231993 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172700 in 6us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 326157 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 172713 in 5us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 2833 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172701 in 5us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 231993 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172701 in 2us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 326157 WHERE d_key = 205" -> ERR TXN_CONFLICT retryable=1 row id=205 was written by transaction 172723 in 3us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 2833 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172718 in 30us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 3316 WHERE w_id = 4" -> ERR TXN_CONFLICT retryable=1 row id=4 was written by transaction 168972 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 231993 WHERE d_key = 509" -> ERR TXN_CONFLICT retryable=1 row id=509 was written by transaction 172721 in 3us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 609" -> ERR TXN_CONFLICT retryable=1 row id=609 was written by transaction 163438 in 5us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 92856 WHERE d_key = 702" -> ERR TXN_CONFLICT retryable=1 row id=702 was written by transaction 168973 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 221378 WHERE w_id = 1" -> ERR TXN_CONFLICT retryable=1 row id=1 was written by transaction 164823 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 180647 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172718 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 2833 WHERE w_id = 5" -> ERR TXN_CONFLICT retryable=1 row id=5 was written by transaction 172726 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 505" -> ERR TXN_CONFLICT retryable=1 row id=505 was written by transaction 172724 in 3us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 175986 WHERE d_key = 301" -> ERR TXN_CONFLICT retryable=1 row id=301 was written by transaction 163443 in 5us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 105" -> ERR TXN_CONFLICT retryable=1 row id=105 was written by transaction 168954 in 10us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 41552 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 172714 in 4us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 403" -> ERR TXN_CONFLICT retryable=1 row id=403 was written by transaction 164824 in 3us
+1795936540 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 802" -> ERR TXN_CONFLICT retryable=1 row id=802 was written by transaction 164822 in 4us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 15723 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 172737 in 5us
+1795936540 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 454230 WHERE d_key = 102" -> ERR TXN_CONFLICT retryable=1 row id=102 was written by transaction 168981 in 5us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 3615 WHERE w_id = 1" -> ERR TXN_CONFLICT retryable=1 row id=1 was written by transaction 168982 in 5us
+1795936540 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 147493 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 164827 in 3us
+1795936542 WARN [lock] row id=2 is held by transaction 172714, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1795936542 WARN [lock] row id=403 is held by transaction 164824, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1795936542 WARN [lock] row id=102 is held by transaction 168981, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1795936542 WARN [lock] row id=205 is held by transaction 172723, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1795936542 WARN [lock] row id=301 is held by transaction 163443, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1795936542 WARN [lock] row id=1 is held by transaction 168982, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1795936542 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 15723 WHERE d_key = 601" -> ERR TXN_CONFLICT retryable=1 row id=601 was written by transaction 163448 in 67us
+1795936542 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 338680 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 172714 in 25us
+1795936542 WARN [lock] row id=505 is held by transaction 172724, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1795936542 WARN [lock] row id=802 is held by transaction 164822, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1795936542 WARN [lock] row id=6 is held by transaction 164827, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1795936542 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 705" -> ERR TXN_CONFLICT retryable=1 row id=705 was written by transaction 163447 in 36us
+1795936542 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 403" -> ERR TXN_CONFLICT retryable=1 row id=403 was written by transaction 164824 in 25us
+1795936542 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 41552 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 172714 in 16us
+1795936542 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 3615 WHERE w_id = 1" -> ERR TXN_CONFLICT retryable=1 row id=1 was written by transaction 168986 in 28us
+1795936542 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 338680 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 168987 in 23us
+1795936542 WARN [query] "UPDATE s5_districts SET d_ytd = d_ytd + 454230 WHERE d_key = 102" -> ERR TXN_CONFLICT retryable=1 row id=102 was written by transaction 168981 in 19us
+1795936542 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 147493 WHERE w_id = 6" -> ERR TXN_CONFLICT retryable=1 row id=6 was written by transaction 164827 in 27us
+1795936542 WARN [query] "UPDATE s5_warehouses SET w_ytd = w_ytd + 326157 WHERE w_id = 2" -> ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 164829 in 21us
+1795936542 WARN [query] "UPDATE s5_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = 505" -> ERR TXN_CONFLICT retryable=1 row id=505 was written by transaction 172724 in 23us

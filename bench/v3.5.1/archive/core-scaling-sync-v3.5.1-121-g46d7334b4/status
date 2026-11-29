@@ -1,0 +1,26 @@
+gA4 start 07:07:21
+gA4 end rc=0 07:08:20
+gB4 start 07:08:21
+gB4 end rc=0 07:09:29
+gB16 start 07:09:30
+gB16 end rc=0 07:10:40
+rA4 start 07:10:40
+rA4 end rc=101 07:10:41
+rB4 start 07:10:41
+rB4 end rc=101 07:10:41
+rB16 start 07:10:42
+rB16 end rc=101 07:10:42
+sB16 start 07:10:43
+sB16 end rc=0 07:11:54
+gB16 start 07:12:17
+gB16 end rc=0 07:13:31
+rA4 start 07:13:31
+rA4 end rc=0 07:14:34
+rB4 start 07:14:36
+rB4 end rc=0 07:15:44
+rB16 start 07:15:44
+rB16 end rc=0 07:17:00
+sB16 start 07:17:01
+sB16 end rc=0 07:18:35
+rA16 start 07:18:42
+rA16 end rc=0 07:19:53
