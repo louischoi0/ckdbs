@@ -313,17 +313,20 @@ hold on the debug port too (Appendix A gives the text spellings).
   fails nothing, and when the session's own transaction holds that
   relation, end the transaction, then re-issue the statement.
 - **`UNKNOWN_OUTCOME` means the statement may have run, and must not be
-  retried.** The code stays in the pinned registry, and **nothing in this
-  engine produces it**. A client should still handle
-  it as the contract says - this engine issues tuple keys, so a retry
+  retried.** The engine answers it to a commit whose record reached the
+  log and whose sync then failed (`txn.md` §6): the log has stopped, so
+  every later write is refused until a restart, and the restart decides
+  whether the commit stands. This engine issues tuple keys, so a retry
   would insert a *second* row rather than replay an idempotent one; **read
-  the data back**. It is not a `TXN_CONFLICT` and never carries
-  `retryable = 1`.
+  the data back after the restart**, or carry a token (below). It is not a
+  `TXN_CONFLICT` and never carries `retryable = 1`.
 - **A connection that drops mid-statement may find the statement applied.**
-  That is the contract, not an edge case: a drop, like `C_CANCEL`
-  (`protocol.md` §10), stops only a `SELECT` walking more than one slice of
-  pages; a write already running runs to completion whatever happens to the
-  connection.
+  That is the contract, not an edge case. A drop sets the session's cancel
+  flag, as `C_CANCEL` does (`protocol.md` §10), and rolls back an open
+  transaction: a walking `SELECT` and a walked `UPDATE` or `DELETE` end at
+  their next pause, an autocommit one with its rows undone. **A write that
+  does not pause - an `INSERT`, a write by one key - and a `COMMIT`
+  already dispatched run to completion**, and the client never hears how.
 - **`UNSUPPORTED` and `NOT_IMPLEMENTED` are two different answers to "will
   this ever work?"** Both mean the statement was understood and declined,
   both carry the byte position of what was declined, and neither is
@@ -342,6 +345,65 @@ hold on the debug port too (Appendix A gives the text spellings).
   and carried its snapshot there).
 - **Money is `int64` minor units, or `decimal(p, s)`.** `float` columns are refused
   at `CREATE TABLE`.
+
+## 3. A retry that cannot run twice: the token recipe
+
+A reply lost on the network leaves the client one safe move, to send the
+request again, and this engine issues tuple keys, so a resent `INSERT`
+inserts twice. **The client makes the work at-most-once with a row of its
+own**, committed in the same transaction as the work. The engine keeps no
+token of its own (`instructions/v3.2.0/workorder-el-commit-outcome-and-at-most-once.md`,
+EL-Q2 (a)); the recipe's tests are the cells of
+`tests/el_token_recipe_rig_test.cpp`.
+
+```sql
+CREATE TABLE tok (token char(16) PRIMARY KEY, state int64, result int64);
+-- or: (token int64 PRIMARY KEY, ...), a named 48-bit tuple key
+
+-- the work, and every resend of it, with the request's token:
+BEGIN;
+INSERT INTO tok VALUES ('req-0000000042', 1, <result>);   -- first statement, one row
+<the request's writes>;
+COMMIT;
+
+-- the burn: "did it commit?", final
+INSERT INTO tok VALUES ('req-0000000042', 2, 0);          -- autocommit
+```
+
+- **The token insert must be the transaction's first statement, one
+  row.** Only a statement that has written nothing waits for an undecided
+  holder's decide and runs again (`index.md` §10.2); a later one, or a
+  second row of a multi-row `INSERT`, is refused `TXN_CONFLICT` instead.
+- **What a resend's token insert answers**: the first attempt committed -
+  refused `already present` or `already held` (or `rows=0` spelled
+  `ON CONFLICT (token) DO NOTHING`, which refuses nothing): `ROLLBACK`
+  and read the stored result; undecided - it waits for the decide and is
+  answered by it; rolled back, or a dropped connection's - it is placed
+  and the resend runs the work.
+- **The burn** answers once: refused means the original committed;
+  placed means it never will, because the original's own token insert is
+  then the duplicate. Undecided, it waits.
+- **Neither answer is durable at `group` or `relaxed` until you make it
+  so.** A commit is visible there before its sync (`txn.md` §4.1), so a
+  resend or a burn can be refused off a commit a crash then withdraws. After
+  a refusal, before acting on "committed", run `BEGIN READ ONLY; SELECT
+  ... FROM tok WHERE token = ...; COMMIT`: the `COMMIT` waits until the
+  log is durable up to what the read saw (`txn.md` §1, EQ). At `strict`
+  above one core a commit publishes once durable and the resend waits on
+  its own. Run the burn itself at `group` or `strict`, never `relaxed`.
+- **A resend meeting the lock wait's fault net** (1 s) is refused
+  `TXN_CONFLICT retryable=1`: send it again.
+- **Retention is yours.** A deleted token under a `char(16)` primary key
+  is free at once, so a late resend would run the work again; under an
+  `int64` tuple key it stays bound until a `PURGE`. Keep a token's row for
+  at least your retry horizon, and put the time in the token if you
+  expire them.
+- **What it does not give**: no comparison of a resend's request with the
+  original's unless you store one in the row; a token's scope is whoever
+  can write `tok`; an autocommit write pays `BEGIN` and `COMMIT` round
+  trips it did not; and nothing makes `UNKNOWN_OUTCOME` (§2) knowable
+  before the restart - a burn after it is answered by what the restart
+  kept.
 
 ## 4. Using `tools/ckdbs_cli.py`
 

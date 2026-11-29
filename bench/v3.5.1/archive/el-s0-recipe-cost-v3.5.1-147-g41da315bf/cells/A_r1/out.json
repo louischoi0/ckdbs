@@ -1,0 +1,58 @@
+{
+ "cell": "A",
+ "round": 1,
+ "n": 30000,
+ "warm": 1000,
+ "elapsed_s": 9.00999151999713,
+ "cps": 3329.6368740655107,
+ "p0": 124.47001063264906,
+ "p25": 141.14499208517373,
+ "p50": 158.56997924856842,
+ "p90": 228.4680085722357,
+ "p99": 2337.1120041701943,
+ "max": 33320.40100940503,
+ "mean": 299.9771753093228,
+ "server_cpu_us_per_call": 21.999999999999996,
+ "bal": 310000,
+ "bal_expected": 310000,
+ "waits_delta": {
+  "commit.wal_flush": [
+   30000,
+   7742347
+  ],
+  "sysio.checkpoint": [
+   5,
+   2320
+  ],
+  "sysio.wal_write": [
+   2,
+   600
+  ],
+  "sched.run_queue": [
+   30005,
+   3657
+  ]
+ },
+ "statement_stats": [
+  [
+   "3",
+   "227",
+   "CREATE TABLE acct (id int64, bal int64)"
+  ],
+  [
+   "1",
+   "429",
+   "INSERT INTO acct VALUES (1, 0)"
+  ],
+  [
+   "1",
+   "125",
+   "SELECT bal FROM acct WHERE id = 1"
+  ],
+  [
+   "31000",
+   "254730",
+   "UPDATE acct SET bal = bal + 10 WHERE id = 1"
+  ]
+ ]
+}

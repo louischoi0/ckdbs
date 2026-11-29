@@ -119,3 +119,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **CLA's, not the operator's** | the reading that DY-S1 (the simulator's model of an unnamed segment) is not built either: it serves only P0. The question offering (b) described it as "DY stops after DY-S1"; the order's own text for (b) is "DY is not built", and CLA took the order's |
 | **Does not settle** | DY-Q6 (c); any later order on the roll's stall; a push, a merge to `main`, a tag or a version |
 | **Recorded at** | this file; DY's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `known-gaps.md` |
+
+## 14. EL opened and closed on the standing go-ahead, named with EI; its proposals adopted
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone El Ei` - the standing go-ahead, naming EL and EI, run one after the other in this session as §6 ran EU and EV |
+| **Mark** | **EL opened** on worktree `el-commit-outcome-and-at-most-once` from `41da315bf`. **EL-Q0 to EL-Q7 are CLA's proposals, adopted on the operator's standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone)**; none is the operator's own per-item mark. **EL-Q1 revised before adoption** from (a) to (b'): the simulation harness drives one session, so the cells are the two-core rig's with the log cut at every record. EL-S0 and EL-S1 ran; **E3 does not open** (EL-Q2 (a): nothing refuted beyond §2.2 item 1, and the cost is not named unacceptable by the operator) and **E2 is put to the operator unbuilt** (EL-Q7 (a)). **EL closed on the work branch**: EL-S1 at `4a7a25c20`, the suite 5498/5498 there, the close A/B within spread on every cell |
+| **Does not settle** | E2 (a refusal that waits for its holder's durability) and E3 (the engine's token), each the operator's; CN-5's O1-O10; a push, a merge to `main`, a tag or a version |
+| **Recorded at** | this file; EL's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; CN-5's header |

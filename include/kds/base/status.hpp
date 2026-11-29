@@ -102,9 +102,11 @@ enum class StatusCode {
     // same way forever, kFkViolation's argument exactly.
     kAssertionViolation,
     // **A statement whose outcome nobody can state**: it may have
-    // committed, it may never have run. Statement shipping, its only
-    // producer, retired (AT-S6); its history is at cf889b63. The code stays
-    // because the wire pins it (`kwp.hpp`'s categories).
+    // committed, it may never have run. Produced since EL-S1 by a commit
+    // whose record was appended and whose durability the log then refused
+    // (`WalManager::Commit`'s inline sync,
+    // `CommandDispatcher::CommitDurabilityRefusal`; `txn.md` §6). Statement
+    // shipping, its first producer, retired at AT-S6 (cf889b63).
     //
     // **Its whole reason for existing is that it is not retryable.** Every
     // other refusal in this enum means "nothing happened" - a retry is at

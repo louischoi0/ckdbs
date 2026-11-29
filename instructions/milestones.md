@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| EL | closed | 2026-11-29 | 2026-11-28 | 2026-11-29 | 2026-11-29 | 4a7a25c2 | - | a retry that cannot run twice: CN-5's token proved first as a row the client writes, and the truthful code where the engine does not know an outcome | v3.2.0/workorder-el-commit-outcome-and-at-most-once.md |
 | DY | abandoned | 2026-11-29 | 2026-11-26 | 2026-11-27 | 2026-11-29 | ddc2df73 | - | a WAL segment roll that does not hold the append latch across its I/O, a proof before any code | v3.2.0/workorder-dy-segment-roll-off-the-latch.md |
 | FN | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | scenario 5 above one core: the stop mid-mix found, the harness freed of its eight-warehouse limit, and the plateau read beside PostgreSQL on the same CPUs | v3.2.0/workorder-fn-scenario-5-above-one-core.md |
 | FM | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | costs measured and never located: the per-statement and per-row figures a close reported and nobody attributed | v3.2.0/workorder-fm-costs-never-located.md |
@@ -97,7 +98,6 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 | EO | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | e29110c1 | - | three engines on one client: KDS, PostgreSQL and Oracle through one Rust harness, every scenario's relations their own kind, and a commercial OLTP scenario | v3.2.0/workorder-eo-three-engine-equal-client.md |
 | EN | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | 5f411af6 | - | the two-core cells: a kick that cannot be lost, and a row's loser that cannot lose forever | v3.2.0/workorder-en-two-core-cells.md |
 | EM | closed-narrow | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | a398b2f4 | - | the statement front end's repeated work, cut only where no cut can change an answer | v3.2.0/workorder-em-front-end-reuse-without-quiet-wrong.md |
-| EL | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | a retry that cannot run twice: CN-5's token proved first as a row the client writes, and the truthful code where the engine does not know an outcome | v3.2.0/workorder-el-commit-outcome-and-at-most-once.md |
 | EK | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | the write skew that named units do not close: a declaration, a lock or a level | v3.2.0/workorder-ek-write-skew-outside-named-units.md |
 | EJ | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | what leaves the instance: a feed of committed changes and a standby, explored from the one log | v3.2.0/workorder-ej-change-feed-and-standby.md |
 | EI | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | atomic commit across services: whether this engine is a two-phase participant, explored before anything is built | v3.2.0/workorder-ei-atomic-commit-across-services.md |

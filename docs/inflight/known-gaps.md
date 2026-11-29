@@ -997,6 +997,21 @@ after `41da315bf` has no number and no order.
   Closing it would
   hold an autocommit read's reply on the same wait, which an autocommit
   read pays nowhere today.
+- **A unique key's refusal can answer a commit a crash would lose**, the
+  same gap reached by a write (`[quiet-wrong]` for a client that acts on
+  it; measured by EL-S0's cells on `el-commit-outcome-and-at-most-once`
+  from `41da315bf`, `tests/el_token_recipe_rig_test.cpp`). At `group`,
+  with the holder's commit published and its sync held, a resend's token
+  insert inside a transaction and an autocommit burn are both refused
+  `already present` / `already held` at once, and a log cut before the
+  holder's sync mounts with no token row. So a client that reads "the
+  first attempt committed" off the refusal can be told a commit that a
+  power cut then takes back. At `strict` above one core the refusal waits
+  for the holder's sync. The client's remedy is a `READ ONLY` transaction
+  after the refusal, whose `COMMIT` waits for the durable point (EQ;
+  `client-manual.md` §3). E2 - a refusal that waits for the holder's
+  durability - is not built: EL-Q7 (a) puts it to the operator with
+  EL-S0's numbers.
 
 ## Locks
 
