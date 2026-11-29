@@ -1,0 +1,340 @@
+# Work order EU - a prepared statement's compile, paid once where nothing can answer differently: explored first, built in the order the CRUD weights give
+
+Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md`
+§4), on the operator's word *"write an exploratory milestone for the plan
+cache, and write it as a performance-improvement milestone that takes the
+performance weights into account"* (given in Korean, rendered here). It
+answers CLA's report that, on the key paths, compile is 36 % to 48 % of
+KDS's server CPU, while PostgreSQL and Oracle book none. Written by CLA on
+worktree `plan-cache-exploration-workorder` (branch
+`worktree-plan-cache-exploration-workorder`) from `23e092f1b`
+(`v3.5.1-124-g23e092f1b`). Documents only. Nothing was built.
+
+**Every `[source-read]` claim with a `path:line` was read by CLA at
+`23e092f1b`.** The `[measured]` figures of §0.1 come from a probe CLA ran
+the same day. It used a release `kds_server` built at `4ca8ec4ea`, whose
+`src/`, `include/` and `CMakeLists.txt` equal `23e092f1b`'s
+(`git diff 4ca8ec4ea 23e092f1b -- src include CMakeLists.txt` is empty).
+The probe ran at `cores = 1`, loaded through `eqbench` (scenario 1 at
+10,080 bars, scenario 2 at its defaults, scenario 3 at 10,000 loans,
+indexed). `sys.statement_stats` was read at the end of each run. The data
+file was deleted, and nothing of the probe is archived. S0 re-measures
+every one of these figures before G0 judges anything (EU-R4).
+
+Tags: `[operator]`, `[source-read]`, `[measured]`, `[design]` and
+`[quiet-wrong]`, as in DT's order.
+
+Related:
+- `instructions/v3.2.0/workorder-cx-managed-plans.md` §CX-S6 (`:508-519`,
+  `:1394-1403`): the cache that was weighed and not built, and why.
+- `bench/v3.4.12/results-cx-s6-compile-share-v3.4.12-112-g9712f5f0.md`
+  §7 and §8.
+- `instructions/v3.2.0/workorder-ea-prepared-statement-reuse.md`: the
+  kept parse.
+- `instructions/v3.2.0/workorder-em-front-end-reuse-without-quiet-wrong.md`:
+  C3 and C4 built, C1 refused.
+- `docs/spec/catalog.md` CT1 and CT2 (the schema version word).
+- `docs/spec/plan-stats.md` (the statistics generation).
+- `docs/spec/parser-v2.md` I12 (captured and administrator's plans).
+- `docs/inflight/known-gaps.md:3113` (a reordered block compiles twice).
+
+## 0. What EU is
+
+### 0.1 The premise as measured
+
+`[measured]` The probe's `sys.statement_stats`, per call, at `cores = 1`:
+
+| statement (driver) | `compile_us` | `cpu_us` | compile share |
+|---|---|---|---|
+| s1 `SELECT * FROM s1_daily_bars WHERE id = ?` | 0.85 | 2.38 | 36 % |
+| s2 `SELECT org_id ...` (a point by key) | 1.83 | 4.19 | 44 % |
+| s2 `SELECT credit_limit ...` (a point by key) | 1.16 | 2.67 | 43 % |
+| s1 three-relation join by key (`read-join-point`) | 1.86 | 4.17 | 45 % |
+| s3 `join-loan-user` (a range and an index probe) | 3.81 | 7.90 | 48 % |
+| s1 cross-join (10,080 heap rows walked) | 3.48 | 114 | 3 % |
+
+`[measured]` (quoted) EO's breakdown
+(`bench/private/tables-eo-three-engines-v3.5.1-63-g9543cf720.md`, at
+`9543cf720`) books `parse_optimise` at 0.00 µs for PostgreSQL and Oracle
+on every read statement. KDS books 0.9 µs to 16.9 µs. PostgreSQL reuses a
+prepared statement's generic plan and Oracle a shared cursor. KDS compiles
+every execution. On a point read the execution after the compile is
+1.6 µs against PostgreSQL's 0.9 µs (`pk-user`), and KDS then adds the
+compile, 1.0 µs.
+
+`[source-read]` What `compile_us` holds. It is the span from the
+statement's head (`command_dispatcher.cpp:1497`) to
+`NoteStatementCompiled` (`command_dispatcher.hpp:1071-1074`). That covers
+the dispatch, the kept parse's materialisation and substituted text
+(`protocol.md:84`), the fingerprint, the bind's borrow, name resolution,
+the plan table's lookup and the variant's choice, and `exec::Compile`.
+
+CX-S6 timed the `exec::Compile` part alone, in-server, at 1.12 µs of a
+point read's 3.53 µs and 4.42 µs of a three-relation join's 10.31 µs
+(results §8, `cores = 1`). The rest, 54 % to 68 %, was the front end. EA
+has since removed the lex and the parse for a named statement, and EM
+removed the namespace scan (C4) and a plan's second lex (C3). So the
+removable share is now larger than CX-S6 measured, but how much larger is
+not yet known.
+
+### 0.2 Why this is reopened, and what CX-S6 left open
+
+`[source-read]` CX-S6 built no compiled-chain cache (CX-Q37 (a), revised;
+`workorder-cx-managed-plans.md:1401`). That decision rested on three
+things that have moved since:
+
+1. **The line was the client's p50, with a Python client** (33 µs to
+   36 µs of every p50, `:1403`). The equal-client harness is now Rust
+   (`tools/eqbench`). Every share against a client p50 moves up, and the
+   server's own time is the bound CX-S6 named itself.
+2. **The front end was the larger half.** EA's kept parse and EM's C3 and
+   C4 have taken much of it out, so what a cache could remove is a larger
+   part of what is left.
+3. **The line against server time - CX-Q37 (c) - was left to the
+   operator** (`:1401`). On that line, all six CX-S6 cells crossed
+   (5.3 % to 15.2 %).
+
+`[source-read]` CX-S6 also named the risk: *"a chain bound again per
+statement is this order's one structure that could answer wrongly"*.
+That is EU-R1.
+
+### 0.3 What EU does
+
+`[design]` EU explores before it builds, in three steps:
+- it re-measures and splits the compile on the four CRUD kinds and the
+  join shapes (S0);
+- it admits only the cuts whose removable share clears a bar (G0);
+- it proves each admitted cut by a spike with an equality harness (G1).
+
+Each cut that survives is built in the order the CRUD weights give (§2),
+smallest proof obligation first among equals.
+
+## 1. The tree as read `[source-read]`
+
+- **A kept parse holds no catalog state.** Names resolve at every compile,
+  under the relation `IS` the bind declares, so the parse never goes stale
+  (`protocol.md:84`).
+- **A variant is chosen per execution from the bindings and never cached
+  across bindings** (`workorder-cx-managed-plans.md:518`).
+- **A reordered block compiles twice.** `CompileBlock` compiles the
+  written order first (its refusal is the statement's, and it is the
+  decline's fallback), then the order in force: 5.3 µs against 2.5 µs for
+  a three-relation join in-process (`known-gaps.md:3113-3121`). The probe
+  saw it on scenario 2's `customer-statement` (`reordered=1`,
+  `planned order=captured`).
+- **The schema version word is a fast path, never the argument.** It
+  "saves a re-parse and nothing else", and the relation lock is what
+  keeps a stale parse from executing (`catalog.md:30-47`, CT1, CT2). Any
+  cache keyed on the word keeps the lock.
+- **The statistics are versioned by one 64-bit generation**, which a
+  compile reads with one load (`plan-stats.md:164`, `:186-188`). Under
+  `join_order = planned` the order a compile chooses depends on it. Under
+  `fixed` the captured map decides it (CX-S0).
+- **A one-relation plan puts every one-relation `SELECT` through the plan
+  table** while one is enabled. A governed statement compiles twice,
+  unpinned and pinned (`known-gaps.md:3153-3161`).
+
+## 2. The weights, applied `[operator]` `[design]`
+
+`[operator]` "Performance weights on the four CRUD axes: read 45, update
+25, insert 20, delete 10 ... figures that give a tendency or a direction
+rather than something explicit" (`CLAUDE.md`, Working Rules, 2026-11-28).
+
+`[design]` EU applies them as follows. They order the work and never set a
+bar (EU-R7):
+
+- **Per kind k ∈ {read, update, insert, delete}**, S0 measures the
+  removable compile `r_k` (µs a call) and the server CPU `c_k` (µs a call)
+  of each cut's shapes.
+- **Each cut's weighted share** is `W = Σ_k w_k · r_k / c_k`, with
+  `w = (0.45, 0.25, 0.20, 0.10)`. The shapes of a kind are pooled by their
+  call counts in the scenario drivers' mixes (scenarios 0, 2 and 5 for the
+  writes, 1, 3 and 4 for the reads).
+- **Stages are ordered by W**, largest first. A cut whose proof
+  obligation is smaller goes first only where two W are inside each
+  other's floor.
+- **The close reports W measured beside W estimated**, and every kind's
+  share on its own, so a cut that helps reads and costs writes is visible
+  as such.
+
+`[design]` Estimate, before S0: reads carry most of W. The point read's
+compile share is 36 % to 45 % and its weight is 45. A point `UPDATE` by
+key and a point `DELETE` compile a `WHERE` the same way, so update (25)
+and delete (10) are expected to follow. A multi-row `INSERT ... VALUES`
+compiles once for its rows, so insert (20) is expected to gain least
+(basis: §0.1 and the write ladder's `WHERE` compile,
+`parser-v2.md` §7; confidence: low, and the write kinds were not
+measured).
+
+## 3. Candidate cuts `[design]`
+
+Smallest proof obligation first. None is admitted until G0.
+
+| cut | what it removes | serves | proof obligation, in short |
+|---|---|---|---|
+| **P1 the written order compiled only where it is needed** | the second compile of a reordered block: the order in force is compiled first, and the written order only when that compile declines or a refusal must be the written order's | captured and administrator's orders that are not the written one; the two-variant plan | the statement's refusal (its code and its byte) is the written order's in every case it was before. A refusal the order in force raises and the written order would not must still fall back |
+| **P2 resolution kept on the prepared statement** | name resolution of a kept parse's relations, columns and views, kept with the parse and revalidated by the schema version word | every prepared kind | equal to a fresh resolution under every interleaving of DDL across two cores (EM C4's harness, widened to columns and views). The word is the fast path and the `IS` the argument (CT1), so the borrow is still declared every execution |
+| **P3 the compiled chain kept on the prepared statement** | `exec::Compile` and the plan's lookup, for a binding whose key matches, its literals rebound into the kept chain | every prepared kind | §4 entire: every input of a compile is in the key or is re-checked, and a rebound chain answers what a fresh one answers, for every corpus statement `[quiet-wrong]` |
+| **P4 the chain shared across sessions or cores** | P3's compile for the second session to run a shape | every kind | P3's, plus memory ownership and cross-core lifetime. **Excluded** (§9) unless S0 shows a session's prepared statements repeat too little for P3 to pay |
+
+P1 is not a cache. It is `known-gaps.md:3113`'s own remedy, recorded
+there, and the operator's second recommendation of 2026-11-29 is covered
+by it.
+
+## 4. The proof owed before P3 is spiked `[quiet-wrong]`
+
+S0 writes each item below with `path:line` at the opening commit. A gap
+in any one of them stops P3 at G0.
+
+- **Q-a Every input of `exec::Compile`**, enumerated from its signature
+  and every global or session state it reads. The census covers the
+  catalog and the memo; the plan table (captured and administrator's) and
+  the variant; the statistics generation; `join_order`;
+  `join_build_max_rows`; the session's namespace; and every
+  `PlanOptions` field. It also covers Cabin readiness (an unservable set,
+  a set dropped by the controller), an index's `kIndexFlagBuilding`, the
+  instance's priority level and anything else the ladder reads. Each input
+  is either a key of the cache or re-checked at every execution.
+- **Q-b What a literal decides at compile.** List the places a bound
+  value becomes structure rather than argument:
+  - a key or a bound folded into an arm;
+  - an `IN` list's distinct count;
+  - a range that is empty or inverted;
+  - a NULL, which EA already treats as shape (`protocol.md:84`);
+  - a variant rule's `ARG(k)`;
+  - a value that selects a hashed key's home;
+  - a `DATE()` fold.
+
+  A literal on that list either joins the key, or it makes the binding
+  ineligible.
+- **Q-c What a rebound chain must re-run.** The `IS` declarations (the
+  borrow, which a `DROP TABLE` waits for). The statement epoch. The
+  read view. Every run-time guard the ladder relies on: the lazy build's
+  cap (`join-inner-build.md` §7), the location-hint verify (BD-R3 E3) and
+  the stale-descent restart.
+- **Q-d What invalidates.** The schema version word (CT2). The
+  statistics generation where the order is searched. A `sys.plans` write
+  (a capture, `CREATE`, `ALTER`, `DROP PLAN`). `SET JOIN_ORDER`. A Cabin's
+  build or drop. An online index build's flag flip. `ALTER TABLE ... ADD`
+  and `DROP COLUMN`. `RESET SESSION`. `USE`. Every invalidation is
+  checked by a load the cache's lookup pays, and that load is priced
+  in S1.
+- **Q-e What a cached chain must not carry across executions**: its
+  Waystone recording state, its build map, its cursors and portals, its
+  `sys.statement_stats` attribution and its trace. A chain is code plus
+  bound structure, never state.
+- **Q-f The text path and the unnamed statement are untouched** (EA-R4).
+  A statement not prepared runs nothing it did not run before.
+
+## 5. Rules
+
+- **EU-R1** `[quiet-wrong]` A reused compile answers what a fresh compile
+  answers: the same rows, the same refusal code and byte, the same
+  `ANALYZE` text bar the counters, and the same Waystone, Cabin and plan
+  side effects. No stage lands a cut without its equality harness green
+  over `parser_golden_test`'s and `kept_parse_test`'s corpora, every
+  `tests/*plan*` statement and the contract suites. The harness then
+  becomes a test.
+- **EU-R2** The borrow and the relation `IS` are declared at every
+  execution, cached or not (CT1: the lock is the argument where it
+  reaches).
+- **EU-R3** A variant is chosen per execution from that execution's
+  bindings (CX-S6). A cache may key on the chosen variant. It never
+  chooses one.
+- **EU-R4** Re-measure the premise before building (`CLAUDE.md`). Every
+  figure is taken in `build-release`, from the engine's own counters
+  (`compile_us`, `cpu_us`) and spike counters around each part that are
+  never committed, through `eqbench`. Each cell is an interleaved A/B with
+  the server pinned to P-cores 0 to 7 (the host's hybrid CPU) and the
+  harness on 16 to 23. Results go under `bench/v3.5.1/` by
+  `bench/README.md`'s rules.
+- **EU-R5** At most one kept chain per prepared statement, so the 64
+  statements a session holds bound the memory (`protocol.md` §5). A chain
+  is freed with its statement and at `RESET SESSION`.
+- **EU-R6** No new configuration key unless S0 shows a cut needs an
+  off-switch that no existing setting expresses (`CLAUDE.md`: never a
+  second name for one quantity).
+- **EU-R7** The weights order the work and never pass or fail it (§2).
+  No cut is refused or admitted on W alone. G0's bar is EU-Q2's.
+- **EU-R8** The time budget is 20 minutes for each stage's measurement and
+  about an hour for the close, building included, waiting on a quiet gate
+  excluded (`CLAUDE.md`).
+
+## 6. Gates
+
+| gate | when | passes if | else |
+|---|---|---|---|
+| **G0 - admission** | S0 | the cut's proof obligation (§3, §4) holds as read at S0's commit, **and** its removable share reaches EU-Q2's bar on at least one kind | dropped, with the reason in §10 |
+| **G1 - proof of concept** | S1 | the spike's equality harness passes with no difference, the suite runs green on the spike, and the measured saving (net of the cut's own lookup and invalidation loads) is resolved outside the A/B floor and reaches the bar | not implemented, and the figure goes in §10 |
+| **G2 - implementation** | each S2 stage | the full suite and the contract suites are green, and the standard point cells (`bench/README.md`) sit inside their floor on every kind the cut does not serve | the stage does not land |
+
+## 7. Items for the operator (EU-Q), CLA's proposals
+
+| item | question | proposal |
+|---|---|---|
+| EU-Q0 | Is EU opened, and with what scope? | **(a)** S0, then S1 for every cut G0 admits, then one implementation stage per cut G1 passes, in W's order. (b) S0 alone |
+| EU-Q1 | The line a share is read against: CX-Q37 (c), left to the operator at CX-S6 | **(a)** the server's own CPU a call (`cpu_us`), the bound CX-S6 named. (b) the Rust client's p50. **The operator's own mark**: it settles an item CX-S6 left open |
+| EU-Q2 | The bar for G0 and G1 | **(a)** 5 % of the server's CPU a call on at least one kind's shape, net of the cut's own costs at G1: CX-Q10's figure, moved to EU-Q1's line |
+| EU-Q3 | P3's scope | **(a)** prepared statements only, one chain each, per session (EU-R5). (b) also the unnamed statement's last text. `[quiet-wrong]` exposure grows with (b) |
+| EU-Q4 | P4 | **(a)** excluded, revisited only if S0's repeat census shows a session's prepared statements run fewer than about 10 times on average in the scenario mixes |
+| EU-Q5 | How the weights apply | **(a)** §2 as written: stage order by W, every kind's share reported, nothing passed or failed on W |
+| EU-Q6 | P1 apart from the cache | **(a)** P1 may land as its own stage whatever P3's verdict. It is a known gap's remedy and is admitted by G0 like the others |
+| EU-Q7 | The core counts | **(a)** S0 and the close at `cores = 1` and `cores = 4`, since CX-S6 found the per-call compile 1.5x to 1.8x dearer at two cores and did not explain it. That cause is S0's question (i) |
+| EU-Q8 | Order with ES and EN | **(a)** independent. EU touches the compile, not the placer, the wake or the log. S0 may run beside them on a quiet host |
+
+## 8. Stages
+
+- **EU-S0 the census, the proof and the premise** (no engine code):
+  - (i) every input of `exec::Compile` (Q-a) and every literal that
+    becomes structure (Q-b), with `path:line`; why a compile at two cores
+    costs more per call (EU-Q7);
+  - (ii) the invalidation list (Q-d) and the re-run list (Q-c);
+  - (iii) uncommitted spike counters around the dispatch, the
+    materialisation, the fingerprint, the borrow, resolution, the plan
+    lookup and variant, `exec::Compile`, and the second compile of a
+    reordered block. They run over `eqbench` scenarios 0, 2 and 5 (point
+    `UPDATE`, `INSERT`, `DELETE` and `SELECT` by key), 1 and 3 (joins,
+    ranges) and a two-variant plan cell, at `cores = 1` and `4`. That
+    gives each kind's `r_k` and `c_k` for every cut;
+  - (iv) a repeat census by `(fetch_id, binding)` over the same runs, for
+    EU-Q4;
+  - (v) W for each cut. G0's verdicts follow.
+
+  A `critics-developer` review reads the census and the proof.
+- **EU-S1 the spikes**: one per admitted cut, each with its equality
+  harness (EU-R1). The saving is measured net, as G1 requires.
+- **EU-S2a.. implementation**: one cut a stage, in W's order (EU-Q5). Each
+  stage's harness becomes a test. `parser-v2.md` I12 (P1), `protocol.md`
+  §5 (P2, P3) and `known-gaps.md`'s two compile entries are revised in the
+  stage that changes them.
+- **EU-Sz the close**: an interleaved A/B over the milestone's whole code
+  change, from the commit it opened from to the closing commit. It runs
+  the S0 cells again plus scenario 5's mix and scenario 1's `join-conn-*`
+  at `cores = 1` and `4`, with PostgreSQL 18.7 in the same window for the
+  ratio. Each kind's share and W are reported measured against estimated.
+  Results go to `bench/v3.5.1/results-eu-close-<describe>.md`.
+
+## 9. What EU does not do
+
+- It does not cache the parse. EM's C1 measured that, and it costs more
+  than it saves (`workorder-em-front-end-reuse-without-quiet-wrong.md`
+  EM-S1).
+- It does not share a chain across sessions or cores (P4, EU-Q4).
+- It does not change how a variant, a captured order or an administrator's
+  plan is chosen. It only stops compiling the same choice again.
+- It does not change the text path or the unnamed statement (Q-f, EA-R4).
+- It does not remove the borrow or the relation `IS` from any execution
+  (EU-R2).
+- It does not touch the executor's per-row costs (the aggregation and
+  heap-walk gaps of the same 2026-11-29 report). Those are not the
+  compile.
+
+## 10. Stage log (CLA, appended as stages land)
+
+### Written 2026-11-29
+
+On worktree `plan-cache-exploration-workorder` from `23e092f1b`,
+documents only. Not opened; no build. The probe of §0.1 ran on a release
+binary at `4ca8ec4ea` (engine sources equal to `23e092f1b`'s), at
+`cores = 1`, outside any stage's budget. It is a premise to be
+re-measured, not a baseline.

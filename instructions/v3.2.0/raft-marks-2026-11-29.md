@@ -28,3 +28,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **ET merged to `main`** by `--no-ff` at `b991582a`, its tree the work branch's merge of `origin/main` at `9dd49c0ff`, and **pushed with `--no-verify`**: the full suite (`ctest -j4 -LE bs-nightly`, every cell the hook runs) ran 5472/5472 green on `9dd49c0ff`'s build inputs, so the hook was skipped. ET-Q2's bar is read as met on the separated p50s and the counts and not on the counter's mean, which does not resolve on a swapping host (the order's ET-S2 entry); no cell was resolvably slower |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; `instructions/milestones.md`'s landed column |
+
+## 4. EU and EV written: a prepared statement's compile paid once, and a filtered keyed inner built once
+
+| | |
+|---|---|
+| **Word** | *"write an exploratory milestone for the plan cache, and write it as a performance-improvement milestone that takes the performance weights into account"*, then, while it was being written, *"write a milestone for item 2 as well"* (both given in Korean, rendered here), to CLA's planner-path report of 2026-11-29: compile 36 % to 48 % of server CPU on the key paths with no plan cache (item 1); a build that cannot take a keyed inner (item 2, as corrected in EV §0.1); a correlated `EXISTS` run per outer row (item 3) |
+| **Mark** | **EU written, not opened** (`workorder-eu-prepared-chain-reuse.md`) and **EV written, not opened** (`workorder-ev-filtered-keyed-inner-build.md`), on worktree `plan-cache-exploration-workorder` from `23e092f1b` (`v3.5.1-124-g23e092f1b`), documents only. EU folds the report's recommendation 2 (a reordered block's second compile) in as P1. EV records that the report's item 2 as first stated was false (the side is chosen since CB-S2) and takes the narrower finding. The CRUD weights (2026-11-28) order both orders' stages and pass or fail nothing. Every EU-Q and EV-Q item carries CLA's proposal; **EU-Q1 (CX-Q37 (c), the line CX-S6 left to the operator) is written as the operator's own mark**, not to be adopted on a standing go-ahead |
+| **Does not settle** | opening EU or EV; any EU-Q or EV-Q item; CX-Q37 (b) or (c); item 3; a tag or a version |
+| **Recorded at** | this file; EU's and EV's orders; their rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md` |
