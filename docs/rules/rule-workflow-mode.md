@@ -278,7 +278,11 @@ under it with their priorities, builds nothing, and hands the plan to
 3. **The push gate does not move, and it is not a task outcome.**
    `CLAUDE.md`'s Session Workflow step 4 requires an explicit go-ahead
    before anything pushes to `origin main`, and workflow mode grants none
-   of its own. **But nothing in the loop waits on it**: work finished,
+   of its own. **Workflow mode does not land on `main` at all**: since
+   2026-11-30 it may push any ref but `main` without a go-ahead, merges and
+   pushes `dev` at every milestone's close once the close gates pass, and
+   `main` is merged from `dev` by the operator
+   (`docs/rules/rule-dev-branch.md`). **But nothing in the loop waits on it**: work finished,
    gated and committed on its branch is `done`, and there is no
    `awaiting go-ahead` outcome. Unpushed branches accumulate; the loop
    keeps moving.
@@ -355,7 +359,8 @@ own development process wraps**: one working context per phase, the
 per-step gates per task, the landing gates at the phase's last task.
 **The phase's work is committed on its branch at the end of every
 iteration and the loop moves straight on**: only the push to
-`origin main` waits for the operator, and waiting for it is not something
+`origin main` waits for the operator (and workflow mode never makes it:
+its milestones land on `dev`, `docs/rules/rule-dev-branch.md`), and waiting for it is not something
 the loop does — an uncommitted phase left behind while the next iteration
 opens a different working context is stranded work, which is the failure
 this rule exists to prevent. cws has no phase entity, so a phase is a

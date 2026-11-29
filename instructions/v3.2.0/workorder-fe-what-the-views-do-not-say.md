@@ -1,0 +1,176 @@
+# Work order FE - what the views do not say: the statistics stores', the wait events' and `ANALYZE`'s residue
+
+Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+on the operator's word *"Sort out the items of the known gaps that no
+milestone has dealt with, and write milestones so that all of them are
+covered. It need not be one to one: work out what must come before what,
+number them, then commit and push all of it."* (given in Korean, rendered
+here). Order 9 of the seventeen written on that word;
+`known-gaps-coverage.md` holds the whole sequence and the entry-by-entry
+map. Written by CLA in a claude.ai session in the main checkout on `main` at
+`41da315bf`, documents only, no worktree; the clone is shallow and holds no
+tag, so no `git describe` is given. **Nothing was built, run or measured.**
+Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
+and carries that entry's own verification commit; **none was re-verified in
+the session that wrote this order**, and §1's "reading" column is CLA's
+first reading of the entry's text, not of the tree. **No item of §3 is
+marked**: each carries CLA's proposal, and FE-S0 waits for the operator's
+word.
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
+with `path:line`; `[measured]` with its results file; `[design]` CLA's,
+unbuilt; `[quiet-wrong]` where a wrong choice turns a correct answer into a
+wrong one with no error. Everything below §1 is `[design]`.
+
+Related: `docs/inflight/known-gaps.md`: "WAL", "Page reclamation",
+"Placement per transaction (BL)", "Unique indexes (BX)", "The join planner
+(CB)", "The `sys` views and the statistics stores (BO)", "What a statement
+shape costs (DF-S1)", "Transactions and the read horizon (DF-S2)", "Index
+and relation usage (DF-S3)", "Space (DF-S4)", "A row is one binding's
+(DI-S1)", "Wait events and ASH (CJ)", "Captured plans (CX)", "Key sets
+(CU)", "A write found by a key (DU)", "Locking reads (DC)", "Access
+statistics in memory (DA)", "The unasked index purge (DW)", "Views (DP)", "A
+primary key over the Keystone (DR)";
+`instructions/v3.2.0/known-gaps-coverage.md`.
+
+## 0. What FE is
+
+Kind: observability; memory-resident state only.
+
+BO, DF, DI, DA and CJ built the `sys` views and each closed with a list of
+what a view cannot tell: a write's read cost is in no column; a shape past a
+part's 4,096 loses its record every time; a dropped relation's rows stay
+until a restart; `sys.ash` never shows ON_CPU and leaves four record fields
+at zero; two inline syncs are booked to no wait event; a session's level, a
+hashed relation's budget and a reused page's owner read wrong or not at all;
+`ANALYZE` of a write names the arm and none of its cost. FE is one order
+because one rule governs all of it - no statistic queues a statement
+(`rules.md` §3a) - and because FM's attribution and FF's arm-by-count both
+read these columns.
+
+## 1. The entries, as read in `known-gaps.md` at `41da315bf`
+
+56 entries. `KG-<n>` is the entry's position in the file at `41da315bf`,
+counted over its top-level entries, the number `known-gaps-coverage.md` uses
+and EW-S1 would write into the file; `line` is the entry's first line there.
+Reading: `fix` - a change to the engine or a tool; `prove` - a cell or a rig
+that reaches the window, the entry being unverified; `cell` - coverage only;
+`measure` - a figure to take or attribute; `mark` - the operator's decision
+before anything is built; `state` - moved to the owning spec as a fact;
+`strike` - closed or superseded in the tree.
+
+| KG | line | section of `known-gaps.md` | entry | reading | stage |
+|---|---|---|---|---|---|
+| KG-038 | 502 | WAL | Two inline syncs are still booked to no wait event | measure | FE-S2 |
+| KG-080 | 1270 | Page reclamation | `SHOW PAGE` of a reused id shows its new owner's bytes | fix | FE-S4 |
+| KG-105 | 1663 | Placement per transaction (BL) | A session's level is not observable per session | fix | FE-S5 |
+| KG-173 | 2257 | Unique indexes (BX) | `sys.relation_stats` counts `ON CONFLICT DO UPDATE`'s updated rows as inserts | fix | FE-S4 |
+| KG-203 | 2559 | The join planner (CB) | A reordered plan's `ANALYZE` numbers steps one way and columns another | fix | FE-S1 |
+| KG-211 | 2623 | The `sys` views and the statistics stores (BO) | `SHOW PAGE` names every page that is not a btree page `HEAP` | fix | FE-S4 |
+| KG-212 | 2628 | The `sys` views and the statistics stores (BO) | A view's read costs the writer of a latched part the records that meet its copy | fix | FE-S5 |
+| KG-213 | 2640 | The `sys` views and the statistics stores (BO) | DL-Q4's two words are unpriced | fix | FE-S5 |
+| KG-214 | 2647 | The `sys` views and the statistics stores (BO) | A shape past a part's 4,096 statement shapes loses its record, every time | fix | FE-S3 |
+| KG-215 | 2653 | The `sys` views and the statistics stores (BO) | An in-process restart keeps the statistics stores | fix | FE-S5 |
+| KG-217 | 2672 | What a statement shape costs (DF-S1) | A write's read cost is in no column | fix | FE-S1 |
+| KG-219 | 2685 | What a statement shape costs (DF-S1) | `sys.statement_stats` and `sys.statement_histogram` copy every shape under each part's latch | measure | FE-S3 |
+| KG-220 | 2688 | What a statement shape costs (DF-S1) | `sys.refusal_stats` assumes one writer a core | fix | FE-S5 |
+| KG-222 | 2703 | Transactions and the read horizon (DF-S2) | A view's age is its minter's statement head, not a clock read at the mint | fix | FE-S4 |
+| KG-223 | 2712 | Transactions and the read horizon (DF-S2) | The horizon's three fields are not one snapshot | fix | FE-S4 |
+| KG-224 | 2716 | Transactions and the read horizon (DF-S2) | A reader of the fields reads its own view | fix | FE-S4 |
+| KG-225 | 2719 | Transactions and the read horizon (DF-S2) | A view the engine holds outside a session has no row in `sys.session_state` | fix | FE-S4 |
+| KG-226 | 2723 | Transactions and the read horizon (DF-S2) | The counts assume one writer a core | fix | FE-S5 |
+| KG-228 | 2732 | Transactions and the read horizon (DF-S2) | `wait_aborts` takes a statement whose descent noted a stale path | fix | FE-S4 |
+| KG-230 | 2749 | Index and relation usage (DF-S3) | `sys.access_stats` has no `rows_examined` and `rows_matched` | fix | FE-S1 |
+| KG-231 | 2754 | Index and relation usage (DF-S3) | An index a write's `WHERE` subquery reads through is counted nowhere | fix | FE-S1 |
+| KG-232 | 2758 | Index and relation usage (DF-S3) | `lock_deadlocks` is not every deadlock | fix | FE-S4 |
+| KG-233 | 2761 | Index and relation usage (DF-S3) | `last_used` is a statement's head, not the run's own instant | fix | FE-S4 |
+| KG-236 | 2782 | Space (DF-S4) | `est_delete_marked` exists only for a relation the steward seeds | fix | FE-S4 |
+| KG-237 | 2787 | Space (DF-S4) | It is a sample of at most four leaves | fix | FE-S4 |
+| KG-238 | 2790 | Space (DF-S4) | An append is counted nowhere | fix | FE-S4 |
+| KG-239 | 2792 | Space (DF-S4) | The count is taken under the divided leaf's exclusive hold | fix | FE-S4 |
+| KG-240 | 2795 | Space (DF-S4) | `est_delete_marked` can be older than the relation's last seed | fix | FE-S4 |
+| KG-241 | 2797 | Space (DF-S4) | `leaf_divisions` and `leaf_compactions` are the process's | fix | FE-S5 |
+| KG-243 | 2809 | A row is one binding's (DI-S1) | A `SELECT` the native grammar does not parse has no fetch id | fix | FE-S5 |
+| KG-244 | 2816 | A row is one binding's (DI-S1) | A statement refused part way through its bind is the row of what it had declared by then | fix | FE-S5 |
+| KG-245 | 2819 | A row is one binding's (DI-S1) | More than 16 distinct relations are not told apart | fix | FE-S3 |
+| KG-246 | 2821 | A row is one binding's (DI-S1) | A dropped relation's rows stay until a restart | fix | FE-S3 |
+| KG-248 | 2834 | A row is one binding's (DI-S1) | A shape's slot grew to 768 bytes from 624 and its key to 168 from 24 | measure | FE-S3 |
+| KG-249 | 2837 | A row is one binding's (DI-S1) | `sys.ash`'s `fingerprint` is the text's | fix | FE-S5 |
+| KG-255 | 2874 | Wait events and ASH (CJ) | `sys.ash` never shows ON_CPU | fix | FE-S5 |
+| KG-256 | 2877 | Wait events and ASH (CJ) | `ash_capture_arg_hash` does nothing outside its unit test | mark | FE-S5 |
+| KG-257 | 2882 | Wait events and ASH (CJ) | Records not filled | fix | FE-S2 |
+| KG-258 | 2886 | Wait events and ASH (CJ) | An unscoped park | fix | FE-S2 |
+| KG-259 | 2889 | Wait events and ASH (CJ) | A reactor's idle block is not capped at the next sample time | fix | FE-S2 |
+| KG-260 | 2892 | Wait events and ASH (CJ) | `session_id` | fix | FE-S5 |
+| KG-261 | 2894 | Wait events and ASH (CJ) | The settings are process-wide | fix | FE-S5 |
+| KG-262 | 2896 | Wait events and ASH (CJ) | A `sys` view answers no aggregate | fix | FE-S5 |
+| KG-264 | 2900 | Wait events and ASH (CJ) | S4 | fix | FE-S2 |
+| KG-303 | 3345 | Captured plans (CX) | A shape running uncaptured is visible only in aggregate | fix | FE-S5 |
+| KG-322 | 3477 | Key sets (CU) | Each list length is its own statement shape | fix | FE-S3 |
+| KG-336 | 3587 | A write found by a key (DU) | `ANALYZE` of a write names the arm that answered and nothing of its cost | fix | FE-S1 |
+| KG-337 | 3591 | A write found by a key (DU) | Bytes a refusal names under `ANALYZE` are counted from the statement's first word | fix | FE-S1 |
+| KG-355 | 3708 | Locking reads (DC) | `sys.statement_stats` counts a locking read's calls, time and rows and not what it examined | fix | FE-S1 |
+| KG-367 | 3783 | Access statistics in memory (DA) | A forget orders the writes, not the statements | fix | FE-S3 |
+| KG-368 | 3786 | Access statistics in memory (DA) | A part's bound is per core | fix | FE-S3 |
+| KG-369 | 3790 | Access statistics in memory (DA) | A dropped relation's shapes stay until a restart | fix | FE-S3 |
+| KG-424 | 4162 | The unasked index purge (DW) | `sys.meta`'s `index_purge` section is core 0's | fix | FE-S5 |
+| KG-428 | 4192 | Views (DP) | `ANALYZE` does not mark which conjuncts came from a view | fix | FE-S1 |
+| KG-446 | 4314 | A primary key over the Keystone (DR) | A hashed relation's `SHOW BUDGET` reads half its ids as issued | fix | FE-S4 |
+| KG-453 | 4353 | A primary key over the Keystone (DR) | An embedded relation's `next_id` is its highest key's id plus one | fix | FE-S4 |
+
+## 2. Rules
+
+- **FE-R1.** `rules.md` §3a holds for every column added: a record writes
+  its own core's words or tries and drops; a switched-off consumer collects
+  nothing.
+- **FE-R2.** A column's cost on a point read is measured against a
+  same-binary control, and a column that costs above the floor is behind a
+  setting.
+- **FE-R3.** A view never fails the statement it describes.
+- **FE-R4.** Nothing here is logged or persisted.
+- The standing rules: `CLAUDE.md`'s Session Workflow and hard invariants,
+  `docs/rules/rules.md`, `bench/README.md`, and the measurement budget.
+
+## 3. Items for the operator (FE-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| FE-Q0 | Is FE opened, and with what scope? | S1 and S2 first - the columns FM and FF need; the rest in §4's order | (b) whole | - |
+| FE-Q1 | A write's read cost and `sys.access_stats`' `rows_examined` / `rows_matched` (KG-217, KG-230, KG-355, KG-336). | counted in the dispatcher's write walk and the locking read, into the existing per-core part | (b) `ANALYZE` only | - |
+| FE-Q2 | A part's bound and a dropped relation's rows (KG-214, KG-246, KG-369). | a reclaim on core 0's tick, never on a statement's record - the form DI-S1 took out was on the statement's path | (b) a larger part; (c) left | - |
+| FE-Q3 | `ash_capture_arg_hash` (KG-256). | the operator's ruling, as the entry says | - | - |
+| FE-Q4 | ON_CPU in `sys.ash` (KG-255). | stated as the sampler's limit; `sys.wait_stats`' `cpu.on_cpu` is the figure | (b) a sampler on its own thread | - |
+
+## 4. Stages
+
+| stage | what | entries | ends in |
+|---|---|---|---|
+| **FE-S0** | the entries re-read; each sorted into a missing column, a wrong reading, a bound, or a statement of what a view is | all of §1 | the sorted table |
+| **FE-S1** | what a statement cost: writes, locking reads, the query layer, `ANALYZE` of a write | KG-203, KG-217, KG-230, KG-231, KG-336, KG-337, KG-355, KG-428 | FE-Q1 marked; the columns' cost measured |
+| **FE-S2** | waits with no event and records not filled | KG-038, KG-257, KG-258, KG-259, KG-264 | every inline sync booked; `wal.md` §2, §6, §16 corrected as KG-038 lists |
+| **FE-S3** | bounds and forgetting | KG-214, KG-219, KG-245, KG-246, KG-248, KG-322, KG-367, KG-368, KG-369 | FE-Q2 marked |
+| **FE-S4** | readings that are wrong or loose | KG-080, KG-173, KG-211, KG-222, KG-223, KG-224, KG-225, KG-228, KG-232, KG-233, KG-236, KG-237, KG-238, KG-239, KG-240, KG-446, KG-453 | each corrected or its view's text says what it reads |
+| **FE-S5** | identity and scope: a session, a process, an instance, a core | KG-105, KG-212, KG-213, KG-215, KG-220, KG-226, KG-241, KG-243, KG-244, KG-249, KG-255, KG-256, KG-260, KG-261, KG-262, KG-303, KG-424 | FE-Q3, FE-Q4 marked |
+| **FE-S6** | the close: the overhead measurement on a point read and a point write | - | the operator's word on landing |
+
+Each stage lands carrying "overhead not measured; measured at the
+milestone's close", and the close updates `known-gaps.md`, the owning specs,
+this order's row in `index.md` and in `instructions/milestones.md`.
+
+## 5. What FE does not do
+
+- It adds no persisted statistics and no column statistics (FF's question).
+- It does not price the columns DF already added (KG-218, KG-227, KG-234,
+  KG-247 are FM's).
+
+## 6. What must be met first, and what waits for it
+
+**Before FE**: EW-S1. It waits for no engine order and may run beside
+EX..FD.
+
+**FE before**: FF (an arm chosen by a count needs the count) and FM (an
+unlocated cost is located with these columns).
+
+## 7. Stage log (CLA, appended as stages land)
+
+Nothing has landed.

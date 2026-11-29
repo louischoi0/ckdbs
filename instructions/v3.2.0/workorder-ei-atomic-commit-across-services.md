@@ -2,7 +2,7 @@
 
 Status: **OPENED 2026-11-29 for EI-S0 only, on the operator's standing
 go-ahead (go-ahead-achieving-milestone), named with EL**
-(`raft-marks-2026-11-29.md` §12), on worktree
+(`raft-marks-2026-11-29.md` §15), on worktree
 `ei-atomic-commit-across-services` from `41da315bf`
 (`v3.5.1-147-g41da315bf`). EI-Q0 to EI-Q5 are CLA's proposals adopted on
 that go-ahead, none the operator's own mark. **EI-S0 ran on paper; its
@@ -186,7 +186,7 @@ None is designed past what S0 needs to judge it.
 
 Every row is **CLA's proposal, adopted on the operator's standing go-ahead
 of 2026-11-29 (go-ahead-achieving-milestone)**; none is the operator's own
-per-item mark (`raft-marks-2026-11-29.md` §12).
+per-item mark (`raft-marks-2026-11-29.md` §15).
 
 | | mark | note |
 |---|---|---|
