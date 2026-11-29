@@ -1,21 +1,18 @@
 # The `dev` branch — where workflow mode accumulates its work
 
-**Operator decision, 2026-11-30**, verbal, recorded verbatim: *"이 워크플로우를
-통해 작업이 쌓이는 브런치 dev를 만들고 이 브런치는 자유롭게 커밋하고 푸시하게
-정책을 만들어줘. Main 브런치 머지는 운영자가. 워크플로우는 main에 대해서
-신경쓰지 않고 dev에 계속 작업을 누적시켜야해."* (Create a branch `dev` where the
-workflow's work accumulates; commits and pushes to it are free. Merging into
-`main` is the operator's. The workflow pays no attention to `main` and keeps
-accumulating work on `dev`.)
+**Operator decision, 2026-11-30**, verbal, recorded in English: *"Create a
+branch dev where the work done through this workflow accumulates, and make
+a policy that commits and pushes to it are free. Merging into main is the
+operator's. The workflow must not concern itself with main and must keep
+accumulating work on dev."*
 
 Written by CLA in a claude.ai session in the main checkout on `main` at
 `0e5425025` (`v3.5.1-137-g0e5425025`). `dev` is cut from the commit that
 adds this file.
 
-**Amended the same day, before landing** (operator, verbal): *"푸시 금지
-제약은 삭제하고 dev는 마일스톤 종료시마다 병합하고 푸시하도록 … 푸시 금지는
-main에만."* (Delete the push prohibition; merge and push `dev` at every
-milestone's close; the push prohibition applies to `main` only.)
+**Amended the same day, before landing** (operator, verbal): *"Delete the
+push prohibition, and have dev merged and pushed at every milestone's close
+... the push prohibition is for main only."*
 
 ## What this file changes and what it does not
 
