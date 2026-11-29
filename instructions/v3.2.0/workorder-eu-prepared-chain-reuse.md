@@ -58,9 +58,11 @@ Related:
 `9543cf720`) books `parse_optimise` at 0.00 µs for PostgreSQL and Oracle
 on every read statement. KDS books 0.9 µs to 16.9 µs. PostgreSQL reuses a
 prepared statement's generic plan and Oracle a shared cursor. KDS compiles
-every execution. On a point read the execution after the compile is
-1.6 µs against PostgreSQL's 0.9 µs (`pk-user`), and KDS then adds the
-compile, 1.0 µs.
+every execution. On scenario 3's point read (`pk-user`) the execution
+after the compile is 1.4 µs to 1.6 µs against PostgreSQL's 0.9 µs to
+4.3 µs across the six loan cells (1.6 µs against 0.9 µs at
+`loans10000-indexed`, the one cell where PostgreSQL's is the lower by
+that much), and KDS then adds the compile, 1.0 µs to 1.1 µs.
 
 `[source-read]` What `compile_us` holds. It is the span from the
 statement's head (`command_dispatcher.cpp:1497`) to
@@ -70,8 +72,8 @@ the dispatch, the kept parse's materialisation and substituted text
 the plan table's lookup and the variant's choice, and `exec::Compile`.
 
 CX-S6 timed the `exec::Compile` part alone, in-server, at 1.12 µs of a
-point read's 3.53 µs and 4.42 µs of a three-relation join's 10.31 µs
-(results §8, `cores = 1`). The rest, 54 % to 68 %, was the front end. EA
+point read's `compile_us` of 3.53 µs and 4.42 µs of a three-relation
+join's 10.31 µs (results §8, `cores = 1`). The rest, 54 % to 68 %, was the front end. EA
 has since removed the lex and the parse for a named statement, and EM
 removed the namespace scan (C4) and a plan's second lex (C3). So the
 removable share is now larger than CX-S6 measured, but how much larger is
@@ -177,9 +179,10 @@ Smallest proof obligation first. None is admitted until G0.
 | **P3 the compiled chain kept on the prepared statement** | `exec::Compile` and the plan's lookup, for a binding whose key matches, its literals rebound into the kept chain | every prepared kind | §4 entire: every input of a compile is in the key or is re-checked, and a rebound chain answers what a fresh one answers, for every corpus statement `[quiet-wrong]` |
 | **P4 the chain shared across sessions or cores** | P3's compile for the second session to run a shape | every kind | P3's, plus memory ownership and cross-core lifetime. **Excluded** (§9) unless S0 shows a session's prepared statements repeat too little for P3 to pay |
 
-P1 is not a cache. It is `known-gaps.md:3113`'s own remedy, recorded
-there, and the operator's second recommendation of 2026-11-29 is covered
-by it.
+P1 is not a cache. It is the cut `known-gaps.md:3127-3128` records as
+not built and not free ("the written order's refusal is the
+statement's"), and it covers recommendation 2 of CLA's report of
+2026-11-29 (`raft-marks-2026-11-29.md` §4).
 
 ## 4. The proof owed before P3 is spiked `[quiet-wrong]`
 

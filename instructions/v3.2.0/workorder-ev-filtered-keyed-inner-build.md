@@ -3,8 +3,9 @@
 Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md`
 §4), on the operator's word *"write a milestone for item 2 as well"*
 (given in Korean, rendered here). Item 2 was the second finding of CLA's
-planner-path report of 2026-11-29, which EU's order covers in part as P1
-(§0.3). Written by CLA on worktree `plan-cache-exploration-workorder` from
+planner-path report of 2026-11-29; the same report's recommendation 2 (a
+reordered block's second compile) is EU's P1 (EU §3), not this order.
+Written by CLA on worktree `plan-cache-exploration-workorder` from
 `23e092f1b` (`v3.5.1-124-g23e092f1b`). Documents only. Nothing was built.
 
 **Every `[source-read]` claim with a `path:line` was read by CLA at
@@ -93,9 +94,10 @@ than tried only when every keyed arm declined. EV explores first:
 (`CLAUDE.md`, Working Rules, 2026-11-28).
 
 `[source-read]` The build is a read-chain arm. The write ladder reads none
-of it: an `UPDATE ... FROM` or `DELETE ... USING` is answered over native
-single-relation walks (`parser-v2.md` I20), and a write's `WHERE` is not
-a join step. So EV serves **read alone**. Its weighted share is
+of it: an `UPDATE ... FROM` or `DELETE ... USING` is the statement's
+`WHERE` made one `EXISTS` sub-chain (`parser-v2.md` I20), and the build
+declines every sub-chain compiled through `CompileWhere`
+(`join-inner-build.md` §8). So EV serves **read alone**. Its weighted share is
 `W = 0.45 · r_read / c_read`, with update, insert and delete at 0.
 
 `[design]` Estimate: EV's W is below EU's on the scenario mixes. EV moves
@@ -119,8 +121,11 @@ orders otherwise.
   `join_build_max_rows`, and never where one declined
   (`join-inner-build.md` §5, CC-S3).
 - **No column statistics** (`plan-stats.md`, the operator's ruling W13).
-  A filter's selectivity is not estimated, so the arm cannot be priced by
-  how many rows a filter keeps. §3 says what it can be priced by.
+  A filter's selectivity is not measured: the cost model assumes a fixed
+  fraction per conjunct kind - 0.01 for an equality to a literal, 0.3 for
+  one end of a range, 0.5 otherwise (`include/kds/exec/join_order.hpp:52-54`)
+  - so the arm can be priced by a constant guess of how many rows a filter
+  keeps, never by the column. §2 says what it is priced by.
 - **Under `join_order = fixed`** a captured order names the inner side,
   and the annotation is the compile's again at every compile given that
   order (`join-inner-build.md` §2). An administrator's
@@ -136,7 +141,7 @@ the statement-local build:
   the matched rows by the join column;
 - every later outer row probes the map;
 - a probe miss means no match, because the walk saw every row the filter
-  admits under the statement's snapshot (§4, O-b).
+  admits under the statement's snapshot (§3, O-b).
 
 The arm ranks against the key descent by price:
 
@@ -148,7 +153,7 @@ The arm ranks against the key descent by price:
 Both are priced from relation priors alone, so no column statistics are
 needed. The filter shrinks only the bucketed count, which the lazy build
 pays as it finds it. An unselective filter is bounded by the cap's
-run-time decline (§7), which falls back to the descent the arm replaced.
+run-time decline (`join-inner-build.md` §7), which falls back to the descent the arm replaced.
 
 ## 3. The proof owed before B1 is spiked `[quiet-wrong]`
 
@@ -209,7 +214,7 @@ EV at G0.
 
 | gate | when | passes if | else |
 |---|---|---|---|
-| **G0 - admission** | S0 | O-a to O-f hold as read, **and** the census finds the shape in at least one scenario driver's read mix, with a removable share that reaches EV-Q3's bar | not built, with the census and the figure in §8 |
+| **G0 - admission** | S0 | O-a to O-f hold as read, **and** the census finds the shape in at least one scenario driver's read mix, with a removable share that reaches EV-Q3's bar | not built, with the census and the figure in §9 |
 | **G1 - proof of concept** | S1 | the spike's equality harness passes with no difference, the suite is green on the spike, and the saving is resolved outside the A/B floor on the shape, with no resolvable loss on any other join cell | not implemented |
 | **G2 - implementation** | S2 | the full suite and the four comparing contract suites are green, and the standard point cells are inside their floor | does not land |
 
