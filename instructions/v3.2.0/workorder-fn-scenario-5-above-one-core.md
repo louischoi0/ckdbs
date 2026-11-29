@@ -4,9 +4,9 @@ Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md`
 §11), on the operator's word *"how should we approach improving
 performance"*, answered by CLA's five-step proposal, and then *"write the
 milestone"* (both given in Korean, rendered here). Written by CLA in a
-claude.ai session in the main checkout on `main` at `41da315b`
-(`v3.5.1-134-g41da315b`), documents only, no worktree. Nothing was built
-or run.
+claude.ai session on `fn-scenario-5-above-one-core`, a branch of the
+session's clone and no worktree, from `ae887d44`, documents only. Nothing
+was built or run.
 
 Tags: `[operator]`, `[source-read]`, `[measured]` (quoted), `[design]`,
 as in DT's order.
@@ -170,8 +170,16 @@ that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
 
 ### Written 2026-11-29
 
-In the main checkout on `main` at `41da315b` (`v3.5.1-134-g41da315b`),
-documents only. Not opened; no build, no run, the suite not executed.
-The readings of `s5_orderentry.rs` and `main.rs` in §0 and §3 are at
-`41da315b`; the two `src/server` citations are the bug file's, at
-`4ca8ec4ea`, and are re-read at S0.
+On `fn-scenario-5-above-one-core` from `ae887d44`, documents only. Not
+opened; no build, no run, the suite not executed. The readings of
+`s5_orderentry.rs` and `main.rs` in §0 and §3 are at `41da315b`, and
+`git diff 41da315b ae887d44` touches no file under `src`, `include`,
+`tools`, `tests` or `scripts`; the two `src/server` citations are the bug
+file's, at `4ca8ec4ea`, and are re-read at S0.
+
+First committed in the session's clone as EW at `bad81e82`, never pushed:
+`ae887d44` had taken the letters EW to FM by then, so this order is FN.
+**The order's text reached `main` at `9c6763e1` alone**, with its header
+still naming the main checkout and without its register, index and raft
+rows: the script that wrote them failed and the push went out regardless.
+The commit after it carries the corrected header and the rows.

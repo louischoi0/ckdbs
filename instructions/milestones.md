@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| FN | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | scenario 5 above one core: the stop mid-mix found, the harness freed of its eight-warehouse limit, and the plateau read beside PostgreSQL on the same CPUs | v3.2.0/workorder-fn-scenario-5-above-one-core.md |
 | FM | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | costs measured and never located: the per-statement and per-row figures a close reported and nobody attributed | v3.2.0/workorder-fm-costs-never-located.md |
 | FL | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | cells the suite lacks: what is argued and not tested, and the mutants nothing kills | v3.2.0/workorder-fl-cells-the-suite-lacks.md |
 | FK | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | backup's remainder, the tools and the scenario drivers | v3.2.0/workorder-fk-backup-remainder-tools-drivers.md |
