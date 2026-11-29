@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| EI | open | 2026-11-29 | 2026-11-28 | 2026-11-29 | - | n/a | - | atomic commit across services: whether this engine is a two-phase participant, explored before anything is built | v3.2.0/workorder-ei-atomic-commit-across-services.md |
 | EV | abandoned | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | n/a | - | a keyed inner that its own filter leaves small, built once instead of descended per outer row: explored first, weighed as a read-only gain | v3.2.0/workorder-ev-filtered-keyed-inner-build.md |
 | EU | closed-narrow | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | 22ee93c8 | - | a prepared statement's compile, paid once where nothing can answer differently: explored first, built in the order the CRUD weights give | v3.2.0/workorder-eu-prepared-chain-reuse.md |
 | ET | closed | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | b991582a | - | a writing commit's sync covers the segments written since the last sync, not every live segment: BQ's rung 3 with the commit as its consumer | v3.2.0/workorder-et-sync-only-what-was-written.md |
@@ -81,7 +82,6 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 | EL | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | a retry that cannot run twice: CN-5's token proved first as a row the client writes, and the truthful code where the engine does not know an outcome | v3.2.0/workorder-el-commit-outcome-and-at-most-once.md |
 | EK | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | the write skew that named units do not close: a declaration, a lock or a level | v3.2.0/workorder-ek-write-skew-outside-named-units.md |
 | EJ | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | what leaves the instance: a feed of committed changes and a standby, explored from the one log | v3.2.0/workorder-ej-change-feed-and-standby.md |
-| EI | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | atomic commit across services: whether this engine is a two-phase participant, explored before anything is built | v3.2.0/workorder-ei-atomic-commit-across-services.md |
 | EH | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | 7c9fcf5b | - | what the native fold pays for a row: an aggregate over a whole relation | v3.2.0/workorder-eh-native-fold-per-row.md |
 | EG | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | 7c9fcf5b | - | one client's durable write beyond its sync: an insert left unattributed, a one-core commit the wait statistics do not see | v3.2.0/workorder-eg-one-client-durable-write.md |
 | EF | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | 7c9fcf5b | - | the scenario drivers on an equal client, and a short read's fixed cost only if one is left behind it | v3.2.0/workorder-ef-equal-client-scenario-drivers.md |

@@ -986,6 +986,19 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   Closing it would
   hold an autocommit read's reply on the same wait, which an autocommit
   read pays nowhere today.
+- **A relay that reads a table in tuple key order from the highest key it
+  has seen can skip a committed row** (`[quiet-wrong]` for an outbox built
+  that way; reasoned by EI-S0 on `ei-atomic-commit-across-services` from
+  `41da315bf`, not cell-tested; EJ §1.3 and F0 state it). Issued keys
+  follow the issue cursor, not commit order (`heap-and-tuple.md` §4.1,
+  §4.1a), so a transaction holding key 10 can commit after one holding key
+  11: a relay that saw 11 and resumes above it never reads 10. A hashed or
+  embedded primary key's id is not drawn from the cursor at all, so there
+  a key mark orders nothing. Nothing in the engine gives a reader commit
+  order; EJ's feed is the order that would
+  (`instructions/v3.2.0/workorder-ej-change-feed-and-standby.md`). Until
+  then a relay claims rows by a state column, or deletes what it
+  published, and never resumes from a key mark.
 
 ## Locks
 

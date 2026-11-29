@@ -82,3 +82,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **EV closed, abandoned at G0**: EV-S0's census, proof and premise ran; **EV-Q7 (d)**, written at S0, is CLA's proposal adopted on the go-ahead: B1 dropped at G0, since no choice rule is sound (a shape rule loses scenario 5's `stock-level`; a price rule needs a capture that records each arm, or serves nothing under `fixed`). EV-Q6 (a) taken and not exercised; `join-inner-build.md` unchanged. The push with `--no-verify` follows §6: no build input changed since the suite read 5476/5476 at `5365e4d0c` |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EV's order; its rows; `known-gaps.md` |
+
+## 12. EI opened for EI-S0 on the standing go-ahead; its verdict N put to the operator
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone El Ei`, the word EL's opening records (§11, on EL's branch at `4a7a25c20`) |
+| **Mark** | **EI opened for EI-S0 only** on worktree `ei-atomic-commit-across-services` from `41da315bf`. **EI-Q0 to EI-Q5 are CLA's proposals, adopted on the operator's standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone)**; none is the operator's own per-item mark. EI-S0 ran on paper: **verdict N** - no prepared state - CLA's proposal, with P's and B's costs beside it and one shape that meets EI-Q2 (a)'s letter (two non-compensable deletes, served by a soft delete). Under EI-Q0 (a) the verdict is the operator's to take: EI-S1 does not open and EI-S2 waits |
+| **Does not settle** | the verdict itself, and whether a soft delete answers the shape that meets EI-Q2 (a)'s letter; EI-Q3's choice, laid out and not decided; a push, a merge to `main`, a tag or a version |
+| **Recorded at** | this file; EI's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `known-gaps.md` ("Transactions", the relay's key mark) |
