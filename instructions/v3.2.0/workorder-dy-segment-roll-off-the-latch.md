@@ -147,7 +147,7 @@ No row above carries the operator's own mark. What stands, and how:
 |---|---|---|
 | DY-Q0 | **unmarked.** Reserved to the operator's own word (BQ-Q5 (b)); the standing go-ahead of 2026-11-27 is not that word and CLA does not adopt its own proposal here. DY-S0 ran on CLA's reading that a proof builds nothing (the header) | - |
 | DY-Q1 | **(a)**: the proof is reviewed before any code | CLA's proposal, adopted on the operator's standing go-ahead of 2026-11-27 (go-ahead-achieving-milestone) |
-| DY-Q2 | **unmarked, and CLA's proposal is revised to (b) by DY-S0** (§7, "What the proof changes in this order"): §2.3's per-segment record is not what rung 4 needs while every sync covers the live run, so the narrowed sync is a second `[quiet-wrong]` proof bought for about 50 us a live segment a sync (`known-gaps.md:510` at `630ecc359`) | - |
+| DY-Q2 | **(b)**: the narrowed sync is left out of DY and owned by ET (`workorder-et-sync-only-what-was-written.md`). DY-S0 had revised CLA's proposal to (b): §2.3's per-segment record is not what rung 4 needs while every sync covers the live run (`known-gaps.md:510` at `630ecc359`) | the operator's own mark, given as ET-Q0 (a) (`raft-marks-2026-11-29.md` §2) |
 | DY-Q3 | **(a)**: measured in DY-S0 as far as the tree's instruments reach, and left as DG left it | CLA's proposal, adopted on the same go-ahead |
 | DY-Q4 | **(a)**: the bar is read at `relaxed`, `group` and `strict` | CLA's proposal, adopted on the same go-ahead |
 | DY-Q5 | unmarked; no stage that would turn on it has started | - |
