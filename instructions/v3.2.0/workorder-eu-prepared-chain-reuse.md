@@ -1,6 +1,12 @@
 # Work order EU - a prepared statement's compile, paid once where nothing can answer differently: explored first, built in the order the CRUD weights give
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md`
+Status: **OPENED 2026-11-29 on the operator's standing go-ahead
+(go-ahead-achieving-milestone, `raft-marks-2026-11-29.md` §5)**, on the
+same worktree and branch, from `9951721b6`. EU-Q0 and EU-Q2 to EU-Q8 (a)
+are CLA's proposals, adopted on that go-ahead (§7's marks). **EU-Q1 is not
+adopted**: it is written as the operator's own mark, so the go-ahead
+reaches through S0 and stops at G0, which reads against EU-Q1's line.
+**WRITTEN 2026-11-29** (`raft-marks-2026-11-29.md`
 §4), on the operator's word *"write an exploratory milestone for the plan
 cache, and write it as a performance-improvement milestone that takes the
 performance weights into account"* (given in Korean, rendered here). It
@@ -318,6 +324,20 @@ in any one of them stops P3 at G0.
 | EU-Q6 | P1 apart from the cache | **(a)** P1 may land as its own stage whatever P3's verdict. It is a known gap's remedy and is admitted by G0 like the others |
 | EU-Q7 | The core counts | **(a)** S0 and the close at `cores = 1` and `cores = 4`, since CX-S6 found the per-call compile 1.5x to 1.8x dearer at two cores and did not explain it. That cause is S0's question (i) |
 | EU-Q8 | Order with ES and EN | **(a)** independent. EU touches the compile, not the placer, the wake or the log. S0 may run beside them on a quiet host |
+
+### Marks
+
+| item | mark | whose |
+|---|---|---|
+| EU-Q0 | **(a)** | CLA's proposal, adopted on the operator's standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone; `raft-marks-2026-11-29.md` §5) |
+| EU-Q1 | **unmarked**: the operator's own mark, not adopted on the go-ahead | - |
+| EU-Q2 | **(a)**, its line EU-Q1's | as EU-Q0 |
+| EU-Q3 | **(a)** `[quiet-wrong]`: its premise re-read at `9951721b6`, `exec::Compile` takes a `parser::SelectStmt` only (`include/kds/exec/step_compiler.hpp:98`) and holds | as EU-Q0 |
+| EU-Q4 | **(a)** | as EU-Q0 |
+| EU-Q5 | **(a)** | as EU-Q0 |
+| EU-Q6 | **(a)** | as EU-Q0 |
+| EU-Q7 | **(a)** | as EU-Q0 |
+| EU-Q8 | **(a)** | as EU-Q0 |
 
 ## 8. Stages
 

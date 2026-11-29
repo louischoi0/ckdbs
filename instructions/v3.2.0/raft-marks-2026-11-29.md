@@ -37,3 +37,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **EU written, not opened** (`workorder-eu-prepared-chain-reuse.md`) and **EV written, not opened** (`workorder-ev-filtered-keyed-inner-build.md`), on worktree `plan-cache-exploration-workorder` from `23e092f1b` (`v3.5.1-124-g23e092f1b`), documents only. EU folds the report's recommendation 2 (a reordered block's second compile) in as P1. EV records that the report's item 2 as first stated was false (the side is chosen since CB-S2) and takes the narrower finding. How the CRUD weights (2026-11-28) apply is CLA's proposal in each order (EU-Q5; EV §0.3), not a mark here. Every EU-Q and EV-Q item carries CLA's proposal; **EU-Q1 (CX-Q37 (c), the line CX-S6 left to the operator) and EV-Q6 (the build's contract, `join-inner-build.md` §2, §5, §8) are written as the operator's own marks**, not to be adopted on a standing go-ahead |
 | **Does not settle** | opening EU or EV; any EU-Q or EV-Q item; CX-Q37 (b) or (c); item 3; a tag or a version |
 | **Recorded at** | this file; EU's and EV's orders; their rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md` |
+
+## 5. EU opened on the operator's standing go-ahead
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone`, the standing word *"go ahead until achieving milestone, I will follow CLA proposal if decision needed, keep going in this session"*, invoked with no argument after §4; the milestone this worktree is on is EU (EV opens after EU-S0, EV-Q5 (a) as proposed) |
+| **Mark** | **EU opened** on worktree `plan-cache-exploration-workorder` from `9951721b6`. **EU-Q0 and EU-Q2 to EU-Q8 (a)**: CLA's proposals, adopted on that go-ahead, not the operator's own marks; EU-Q3 is `[quiet-wrong]` and its premise was re-read at `9951721b6` before adoption. **EU-Q1 is not adopted**: §4 wrote it as the operator's own mark, so the go-ahead reaches through EU-S0 and stops at G0, which reads every share against EU-Q1's line |
+| **Does not settle** | EU-Q1; EV; a tag or a version |
+| **Recorded at** | this file; EU's order (header, §7's marks); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md` |
