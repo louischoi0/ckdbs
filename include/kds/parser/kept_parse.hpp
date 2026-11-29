@@ -54,6 +54,14 @@
 // under the relation `IS` the bind declares, so a kept parse cannot go stale
 // (§2.4). No lock or atomic: a `KeptParse` is immutable once built and a
 // `BoundStatement` once bound; both are shared by `shared_ptr`.
+//
+// **One exception, the exec layer's kept chain** (EU P3-K,
+// `exec/kept_chain.hpp`): `KeptParse::kept_chain` is a slot the exec layer
+// fills and reads, opaque here. It is mutable on a `const` parse and is
+// touched by one thread at a time because a `KeptParse` belongs to one named
+// statement of one session (`kwp_session.cpp`, C_PARSE), and a session runs
+// one statement at a time on one core. What it holds is state derived from
+// the catalog, and `exec/kept_chain.hpp` says what keeps it true.
 
 namespace kds::parser {
 
@@ -79,6 +87,12 @@ HoleValue HoleValueOfString(std::string value);
 
 struct BoundStatement;
 
+// What the exec layer keeps with a parse (above): a base the parser layer
+// can own without knowing the exec types.
+struct KeptExtension {
+    virtual ~KeptExtension() = default;
+};
+
 class KeptParse {
 public:
     // A text longer than this keeps no parse (EA-R6): a kept parse's memory
@@ -89,6 +103,14 @@ public:
     static std::optional<KeptParse> Of(std::string_view sql);
 
     std::uint32_t holes() const noexcept { return holes_; }
+
+    // Each hole's `?` byte, by hole ordinal: the byte every value bound into
+    // it carries through the compile (EA-R3), which is how a compiled chain's
+    // literal is traced back to its hole (`exec/kept_chain.hpp`).
+    const std::vector<std::uint32_t>& hole_offsets() const noexcept { return hole_offsets_; }
+
+    // The exec layer's slot (above). Freed with the statement.
+    mutable std::shared_ptr<KeptExtension> kept_chain;
 
 private:
     friend struct BoundStatement;
@@ -101,6 +123,7 @@ private:
 
     Statement statement_;
     std::uint32_t holes_ = 0;
+    std::vector<std::uint32_t> hole_offsets_;
     Fingerprint fingerprint_;
     // `ArgumentsOf` of the text, owned: inline literals as written, holes
     // `kUnbound`, in token order.

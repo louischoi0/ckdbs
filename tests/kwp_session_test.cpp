@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -1097,6 +1098,170 @@ TEST_F(KwpSessionTest, AKeptParsesRefusalNamesTheMarkersByte) {
     EXPECT_NE(err.value().message.find("byte " + std::to_string(held.find('?'))),
               std::string::npos)
         << err.value().message;
+}
+
+// ---- EU P3-K: a named statement's key-descent chain, kept and rebound ----
+
+namespace eu {
+
+// `held` with each `?` replaced by its value's literal, for the text path.
+std::string Substituted(const std::string& held, const std::vector<std::int64_t>& values) {
+    std::string out;
+    std::size_t next = 0;
+    for (const char ch : held) {
+        if (ch == '?' && next < values.size()) {
+            out += std::to_string(values[next++]);
+        } else {
+            out += ch;
+        }
+    }
+    return out;
+}
+
+}  // namespace eu
+
+TEST_F(KwpSessionTest, AKeptChainAnswersAsItsTextAcrossValuesAndSchemaChanges) {
+    // EU-R1 `[quiet-wrong]`: every execution of a kept chain's statement
+    // answers what its text answers on the unnamed statement (a compile),
+    // values in and out of the slots' classes, across the DDLs and the
+    // session state that change what a compile reads.
+    Run("CREATE NAMESPACE ns2");
+    Run("CREATE TABLE k1 (id int64, a int64, c int32) SPARE 2");
+    Run("CREATE TABLE k2 (id int64, k1_id int64, x int64)");
+    Run("CREATE TABLE ns2.k1 (id int64, a int64, c int32)");
+    for (int i = 1; i <= 12; ++i) {
+        Run("INSERT INTO k1 VALUES (" + std::to_string(i) + ", " + std::to_string(i % 4) + ", " +
+            std::to_string(i % 3) + ")");
+        Run("INSERT INTO k2 VALUES (" + std::to_string(i) + ", " + std::to_string(13 - i) + ", " +
+            std::to_string(i * 10) + ")");
+        Run("INSERT INTO ns2.k1 VALUES (" + std::to_string(i) + ", " + std::to_string(100 + i) +
+            ", 0)");
+    }
+    Handshake();
+    const std::vector<std::string> held = {
+        "SELECT * FROM k1 WHERE id = ?",
+        "SELECT a FROM k1 WHERE id = ? AND a = ?",
+        "SELECT k1.a, k2.x FROM k2 JOIN k1 ON k2.k1_id = k1.id WHERE k2.id = ?",
+        "SELECT k2.x FROM k1 JOIN k2 ON k2.id = k1.id WHERE k1.id = ? AND k2.x = ?",
+    };
+    for (std::size_t s = 0; s < held.size(); ++s) {
+        Feed(ClientFrameType::kParse, Parse("s" + std::to_string(s), held[s]));
+    }
+    const std::vector<std::int64_t> values = {1,  2,  3, 12, 13, 0, -1, 7,
+                                              (std::int64_t{1} << 48) - 1,
+                                              std::int64_t{1} << 48, 5, 40, 9};
+    const std::vector<std::string> between = {
+        "",
+        "ALTER TABLE k1 ADD COLUMN z int64 NULL",
+        "USE ns2",
+        "USE public",
+        "DROP TABLE k2",
+        "CREATE TABLE k2 (x int64, id int64, k1_id int64)",
+        "INSERT INTO k2 VALUES (70, 3, 4)",
+        "ALTER TABLE k1 DROP COLUMN z",
+        "SET JOIN_ORDER planned",
+        "CREATE INDEX k1_a ON k1 (a)",
+    };
+    std::vector<std::vector<std::byte>> stores(2);
+    std::size_t executions = 0;
+    for (const std::string& change : between) {
+        if (!change.empty()) Run(change);
+        for (std::size_t s = 0; s < held.size(); ++s) {
+            const std::size_t holes = static_cast<std::size_t>(
+                std::count(held[s].begin(), held[s].end(), '?'));
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                std::vector<std::int64_t> bound;
+                std::vector<wire::BoundParam> params;
+                for (std::size_t h = 0; h < holes; ++h) {
+                    bound.push_back(values[(i + h * 3) % values.size()]);
+                    params.push_back(ea::Fixed(catalog::kTypeValInt64, stores[h],
+                                               static_cast<std::uint64_t>(bound.back()), 8));
+                }
+                // A refusal may answer the bind or the execute: both compared.
+                Feed(ClientFrameType::kParse, Parse("", eu::Substituted(held[s], bound)));
+                // Each side ends at a sync: a refusal skips to it (§5).
+                std::string want = ea::Answer(Feed(ClientFrameType::kBind, Bind("t", "")));
+                want += ea::Answer(Feed(ClientFrameType::kExecute, Execute("t", 0)));
+                Feed(ClientFrameType::kSync, {});
+                std::string got = ea::Answer(
+                    Feed(ClientFrameType::kBind, Bind("kp", "s" + std::to_string(s), params)));
+                got += ea::Answer(Feed(ClientFrameType::kExecute, Execute("kp", 0)));
+                Feed(ClientFrameType::kSync, {});
+                EXPECT_EQ(got, want) << held[s] << " after '" << change << "' with "
+                                     << eu::Substituted(held[s], bound);
+                ++executions;
+            }
+        }
+    }
+    // The comparisons above ran through kept chains: a quarter of the
+    // executions at least, the rest out-of-class values (4 of the 13 a
+    // tuple key slot refuses), the compile after each change and the
+    // statements a change leaves refused (208 of 520 when written).
+    EXPECT_GT(dispatcher_->kept_chains_served(), executions / 4);
+}
+
+TEST_F(KwpSessionTest, AKeptChainRefusesAWrappedValueAsItsTextDoes) {
+    // EU-R1 `[quiet-wrong]`: a `uint64` value past int64 binds as digits that
+    // wrap in the lexer. The text is refused `OutOfRange` against the `int64`
+    // column; a kept chain rebound with the wrapped `int_val` would instead
+    // compare a value the client never sent and answer its row.
+    Run("CREATE TABLE w1 (id int64, a int64)");
+    Run("INSERT INTO w1 VALUES (1, 5), (2, -9223372036854775807)");
+    Handshake();
+    Feed(ClientFrameType::kParse, Parse("w", "SELECT id FROM w1 WHERE id = ? AND a = ?"));
+    std::vector<std::vector<std::byte>> stores(2);
+    const auto run_kept = [&](std::uint64_t id, std::uint32_t a_type, std::uint64_t a) {
+        std::string got = ea::Answer(Feed(
+            ClientFrameType::kBind,
+            Bind("wp", "w",
+                 {ea::Fixed(catalog::kTypeValInt64, stores[0], id, 8),
+                  ea::Fixed(a_type, stores[1], a, 8)})));
+        got += ea::Answer(Feed(ClientFrameType::kExecute, Execute("wp", 0)));
+        Feed(ClientFrameType::kSync, {});
+        return got;
+    };
+    (void)run_kept(1, catalog::kTypeValInt64, 5);  // compiles and keeps
+    (void)run_kept(1, catalog::kTypeValInt64, 5);  // served
+    ASSERT_GT(dispatcher_->kept_chains_served(), 0u);
+    // 2^63 + 1 wraps to -9223372036854775807, row 2's `a`.
+    const std::uint64_t wrapped = (std::uint64_t{1} << 63) + 1;
+    Feed(ClientFrameType::kParse,
+         Parse("", "SELECT id FROM w1 WHERE id = 2 AND a = " + std::to_string(wrapped)));
+    std::string want = ea::Answer(Feed(ClientFrameType::kBind, Bind("t", "")));
+    want += ea::Answer(Feed(ClientFrameType::kExecute, Execute("t", 0)));
+    Feed(ClientFrameType::kSync, {});
+    EXPECT_EQ(run_kept(2, catalog::kTypeValUint64, wrapped), want);
+}
+
+TEST_F(KwpSessionTest, AChainOutsideTheKeyDescentShapeIsNeverKept) {
+    // EU-Q10 (a): a value that is shape anywhere - a list, a range, an
+    // `int32` column's coercion, an embedded key's code - keeps no chain.
+    Run("CREATE TABLE n1 (id int64, a int64, c int32)");
+    Run("INSERT INTO n1 VALUES (1, 1, 1), (2, 2, 2), (3, 3, 3)");
+    Run("CREATE TABLE e1 (a int32, b int32, v int64, PRIMARY KEY (a, b)) BTREE");
+    Run("INSERT INTO e1 VALUES (1, 1, 10), (1, 2, 20)");
+    Handshake();
+    const std::vector<std::pair<std::string, std::size_t>> held = {
+        {"SELECT * FROM n1 WHERE id IN (?, ?)", 2},
+        {"SELECT * FROM n1 WHERE id >= ? AND id <= ?", 2},
+        {"SELECT * FROM n1 WHERE id = ? AND c = ?", 2},
+        {"SELECT v FROM e1 WHERE a = ? AND b = ?", 2},
+        {"SELECT * FROM n1 WHERE a = ?", 1},
+    };
+    std::vector<std::vector<std::byte>> stores(2);
+    for (std::size_t s = 0; s < held.size(); ++s) {
+        Feed(ClientFrameType::kParse, Parse("n" + std::to_string(s), held[s].first));
+        for (std::int64_t v = 1; v <= 3; ++v) {
+            std::vector<wire::BoundParam> params;
+            for (std::size_t h = 0; h < held[s].second; ++h) {
+                params.push_back(ea::Fixed(catalog::kTypeValInt64, stores[h],
+                                           static_cast<std::uint64_t>(v), 8));
+            }
+            Feed(ClientFrameType::kBind, Bind("np", "n" + std::to_string(s), params));
+            Feed(ClientFrameType::kExecute, Execute("np", 0));
+        }
+    }
+    EXPECT_EQ(dispatcher_->kept_chains_served(), 0u);
 }
 
 TEST_F(KwpSessionTest, APreparedStatementKeepsItsTextsPatternIdAndStatementKey) {

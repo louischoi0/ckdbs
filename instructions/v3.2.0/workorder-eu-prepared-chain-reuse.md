@@ -534,3 +534,58 @@ outside the floor and above EU-Q2's 5 % on every point shape.
 full suite on S2's implementation, which is the spike's logic in its
 owning files (a recorded deviation, not a pass of the spike's suite).
 **P3-K passes G1.**
+
+### EU-S2a - P3-K built (2026-11-29)
+
+`include/kds/exec/kept_chain.hpp`, `src/exec/kept_chain.cpp`; the kept
+parse records each hole's byte and carries an opaque `kept_chain` slot
+(`parser::KeptExtension`); the dispatcher's `SELECT` compile site serves
+or keeps (`command_dispatcher.cpp`, "A named statement's key-descent chain
+is kept and rebound"); `CommandDispatcher::kept_chains_served()`.
+`protocol.md` §5 states the contract, `known-gaps.md` the second compile's
+new figures and the materialisation (EU-Q9), `CLAUDE.md`'s wire row the
+one line. Overhead not measured here; measured at the milestone's close.
+
+**Found while building, against the spike**: the catalog's state is two
+counters, not one. A catalog with no instance words wired (a one-dispatcher
+fixture) moves only its own `catalog_version()` on a DDL
+(`Catalog::BumpVersion`, `catalog.cpp:1115-1127`), so a key on the schema
+word alone served `SELECT *` over the old columns after `ADD COLUMN` - the
+first run of the new test caught it `[quiet-wrong]`. The key holds both
+(`ReadCatalogState`); a session that moved cores meets another core's
+version and compiles.
+
+**Tests** (`tests/kwp_session_test.cpp`):
+`AKeptChainAnswersAsItsTextAcrossValuesAndSchemaChanges` (four held
+statements, 13 values in and out of class, after ten changes - `ADD` and
+`DROP COLUMN`, `USE` across two namespaces, `DROP` and re-`CREATE TABLE`
+in another column order, `SET JOIN_ORDER`, `CREATE INDEX` - every
+execution's frames, bind's and execute's, against the text's, and the
+served count above a quarter: 208 of 520 when written);
+`AChainOutsideTheKeyDescentShapeIsNeverKept` (a list, a range, an `int32`
+column, an embedded key, a scan: none served);
+`AKeptChainRefusesAWrappedValueAsItsTextDoes` (the review's).
+
+**Review** (`critics-developer`, on the uncommitted tree):
+- **B1, fixed by the review `[quiet-wrong]`**: a `uint64` parameter above
+  `INT64_MAX` is spelled as digits and wraps in `HoleValueOfLiteral`; a
+  compile refuses it `OutOfRange` against an `int64` column, a kept chain
+  compared the wrapped value and answered a row. `Fits` now refuses a
+  wrapped literal (`parser::IntLiteralWrapped`), which then compiles and
+  refuses as the text does; the third test above pins it.
+- **Applied**: the recorder and the catalog-state reads only where the
+  chain may be kept (every other `SELECT` declares straight into the
+  borrow, as before); `Serve`'s `declared` out-parameter dropped (the
+  binding is reset on every decline, empty where nothing was declared);
+  `SlotsOf`'s value-count check dropped (`Bind` guarantees it).
+- **Rejected**: replacing `KeptExtension` by `shared_ptr<const void>` -
+  a named base keeps the cast to one documented type; cutting `Key`'s
+  `join_order` and budget fields - nothing proves no compile of such a
+  chain reads them, and they cost a compare.
+- Checked and holding: DDL rollback moves the word at the scope's end;
+  a session's own open DDL mints a view; equality propagation copies a
+  hole's byte across identical descriptors only, every copy a slot; a
+  served execution declares the compile's `Position` sequence, so the
+  binding and `sys.statement_stats`' identity are the compile's;
+  `NoteStatementCompiled` still runs, so a served call's `compile_us` is
+  the serve's time.

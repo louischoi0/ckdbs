@@ -18,6 +18,7 @@
 #include "kds/base/current_core.hpp"
 
 #include "kds/exec/heap_store.hpp"
+#include "kds/exec/kept_chain.hpp"
 #include "kds/exec/type_literals.hpp"
 #include "kds/storage/anchor_page.hpp"
 #include "kds/storage/btree/btree.hpp"
@@ -11678,10 +11679,45 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
             plan.arg_hash = fingerprint->arg_hash;
             plan.literals_known = fingerprint->param_count == 0;
         }
+        // **A named statement's key-descent chain is kept and rebound** (EU
+        // P3-K, `exec/kept_chain.hpp`, which says why it answers as a
+        // compile): kept and served only with no minted view, no view in the
+        // instance, no administrator's plan enabled, and not for `ANALYZE`.
+        const bool keepable = kept != nullptr && v == nullptr && !analyze &&
+                              !catalog_.AnyView() && !admin_plans_->any();
+        exec::kept_chain::Key key;
+        key.default_namespace = context->default_namespace;
+        key.join_order = static_cast<std::uint8_t>(join_order);
+        key.join_build_max_rows = plan.join_build_max_rows;
+        key.sort_max_rows = plan.sort_max_rows;
+        if (keepable) {
+            if (auto served = exec::kept_chain::Serve(*kept, catalog_, key, borrow);
+                served.has_value()) {
+                ++kept_chains_served_;
+                return StatusOr<exec::StepChain>(std::move(*served));
+            }
+            // Declined, perhaps after declaring: the compile declares again,
+            // and the binding is the compile's alone (`ReadBorrow` asks each
+            // relation once whatever it is told).
+            run->binding = {};
+            exec::kept_chain::ReadCatalogState(catalog_, key);
+        }
+        // The recorder only where the chain may be kept: every other compile
+        // declares straight into the borrow, as before.
+        exec::kept_chain::Recorder recorder(&borrow);
+        exec::PositionSink* const declare =
+            keepable ? static_cast<exec::PositionSink*>(&recorder) : &borrow;
         // Under `written` the options are handed only while a plan is
         // enabled, so an instance with none compiles as it always did.
-        return exec::Compile(catalog_, stmt, v, &borrow, context,
-                             plan.search || admin_plans_->any() ? &plan : nullptr);
+        auto compiled = exec::Compile(catalog_, stmt, v, declare, context,
+                                      plan.search || admin_plans_->any() ? &plan : nullptr);
+        // Kept only if no DDL moved the catalog's state during the compile.
+        if (keepable && compiled.ok()) {
+            exec::kept_chain::Key after = key;
+            exec::kept_chain::ReadCatalogState(catalog_, after);
+            if (after == key) exec::kept_chain::Keep(*kept, catalog_, key, compiled.value(), recorder);
+        }
+        return compiled;
     });
     if (!chain.ok()) {
         // BU-Q9: a form the native compile declines goes to the query layer,

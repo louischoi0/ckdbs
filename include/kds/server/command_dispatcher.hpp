@@ -2472,6 +2472,10 @@ public:
     // slice boundary, each one resume (no cold leaf parks: DT-S0's bar). A
     // test reads it; the run queue books the time (`sched.run_queue`).
     std::uint64_t write_walk_pauses() const noexcept { return write_walk_pauses_; }
+    // EU P3-K: the executions this dispatcher answered from a named
+    // statement's kept chain, no compile run (`exec/kept_chain.hpp`). A
+    // test reads it.
+    std::uint64_t kept_chains_served() const noexcept { return kept_chains_served_; }
     // Which table this dispatcher records its edges in, so an assembly cell
     // can name it (AO-S4b).
     const txn::LockTable* locks() const noexcept { return locks_; }
@@ -3602,6 +3606,7 @@ private:
     std::uint64_t NextReadHolder() noexcept;
     std::uint64_t read_borrows_ = 0;
     std::uint64_t write_walk_pauses_ = 0;  // DT; see `write_walk_pauses`
+    std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
 
     // **The refusal the borrow cap raised on this statement, and the wire
     // detail that goes with it.** Carried as a member for
