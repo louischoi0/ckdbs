@@ -11,6 +11,14 @@ statement about an engine that no longer exists; re-verify or strike it.
 A bug entry `d83bd502` closed unreproduced is cited here as
 `git show eeb88f47:<path>`.
 
+**Which order covers which entry** is
+`instructions/v3.2.0/known-gaps-coverage.md`, written 2026-11-29 against
+this file at `41da315bf`: every top-level entry numbered `KG-<n>` in file
+order and mapped to one work order, with the sequence the orders are
+proposed in. The numbers are not written into the entries here until EW-S1
+(`instructions/v3.2.0/workorder-ew-known-gaps-census.md`); an entry added
+after `41da315bf` has no number and no order.
+
 ## Eviction
 
 - **A resident scan is 2.5-3.7 % slower than before BE, and the rest of

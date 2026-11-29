@@ -4,7 +4,7 @@ Status: **CLOSED 2026-11-29 on the work branch, every stage that can run
 landed (EL-S0, EL-S1 at `4a7a25c20`; EL-S3 the close), EL-S2 not opened**;
 landing on `main` waits for the operator's word. Opened 2026-11-29 on the
 operator's standing go-ahead (go-ahead-achieving-milestone), named with EI (`raft-marks-2026-11-29.md`
-§11), on worktree `el-commit-outcome-and-at-most-once` from `41da315bf`
+§14), on worktree `el-commit-outcome-and-at-most-once` from `41da315bf`
 (`v3.5.1-147-g41da315bf`). Every EL-Q item is CLA's proposal adopted on
 that go-ahead, none the operator's own mark; EL-Q1 was revised against the
 tree before adoption (§4, "Marks"). **EL-S0 and EL-S1 landed on the work
@@ -239,7 +239,7 @@ work a crash then withdrew.
 
 Every row is **CLA's proposal, adopted on the operator's standing go-ahead
 of 2026-11-29 (go-ahead-achieving-milestone)**; none is the operator's own
-per-item mark (`raft-marks-2026-11-29.md` §11).
+per-item mark (`raft-marks-2026-11-29.md` §14).
 
 | | mark | note |
 |---|---|---|

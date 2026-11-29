@@ -1,0 +1,132 @@
+# Work order FB - sessions: a cancel that is taken, a placement that knows core 0, and bounds that hold
+
+Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+on the operator's word *"Sort out the items of the known gaps that no
+milestone has dealt with, and write milestones so that all of them are
+covered. It need not be one to one: work out what must come before what,
+number them, then commit and push all of it."* (given in Korean, rendered
+here). Order 6 of the seventeen written on that word;
+`known-gaps-coverage.md` holds the whole sequence and the entry-by-entry
+map. Written by CLA in a claude.ai session in the main checkout on `main` at
+`41da315bf`, documents only, no worktree; the clone is shallow and holds no
+tag, so no `git describe` is given. **Nothing was built, run or measured.**
+Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
+and carries that entry's own verification commit; **none was re-verified in
+the session that wrote this order**, and §1's "reading" column is CLA's
+first reading of the entry's text, not of the tree. **No item of §3 is
+marked**: each carries CLA's proposal, and FB-S0 waits for the operator's
+word.
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
+with `path:line`; `[measured]` with its results file; `[design]` CLA's,
+unbuilt; `[quiet-wrong]` where a wrong choice turns a correct answer into a
+wrong one with no error. Everything below §1 is `[design]`.
+
+Related: `docs/inflight/known-gaps.md`: "Multi-core state", "Statement
+scheduling", "Placement per transaction (BL)", "Streamed replies (CE)",
+"`READ ONLY` transactions (CS)", "Locking reads (DC)", "Connections and
+sessions (DJ)"; `instructions/v3.2.0/known-gaps-coverage.md`.
+
+## 0. What FB is
+
+Kind: sessions, connections, the balancer, streamed replies.
+
+What a client and an operator can rely on about a session is narrower than
+the settings read. The lifetime ceiling bounds explicit transactions only
+and defers to a running statement; a cancel is observed only at a yield or
+the next frame; an uncapped portal's reply is unbounded; the balancer does
+not know core 0 runs the group-commit drain; a declared partition does not
+always bring a reader inside its bar; `max_connections` bounds sessions and
+not sockets; and the three connection keys are boot keys. These are the
+entries CN-10's "unbounded sessions, bounded transactions" would rest on.
+
+## 1. The entries, as read in `known-gaps.md` at `41da315bf`
+
+21 entries. `KG-<n>` is the entry's position in the file at `41da315bf`,
+counted over its top-level entries, the number `known-gaps-coverage.md` uses
+and EW-S1 would write into the file; `line` is the entry's first line there.
+Reading: `fix` - a change to the engine or a tool; `prove` - a cell or a rig
+that reaches the window, the entry being unverified; `cell` - coverage only;
+`measure` - a figure to take or attribute; `mark` - the operator's decision
+before anything is built; `state` - moved to the owning spec as a fact;
+`strike` - closed or superseded in the tree.
+
+| KG | line | section of `known-gaps.md` | entry | reading | stage |
+|---|---|---|---|---|---|
+| KG-042 | 598 | Multi-core state | The transaction lifetime ceiling bounds explicit transactions only, and defers to a statement that is running | fix | FB-S1 |
+| KG-097 | 1557 | Statement scheduling | A cancel is observed only where a walk - a `SELECT`'s or a write's - or a build run (a relation-`X` build, `GATHER STATISTICS`, `PURGE INDEX`) yields, or at the next frame | fix | FB-S2 |
+| KG-098 | 1566 | Statement scheduling | A core holds at most 256 suspended walks | fix | FB-S1 |
+| KG-101 | 1634 | Placement per transaction (BL) | BL-S3's balancer places readers on core 0 under a bulk writer | fix | FB-S3 |
+| KG-103 | 1654 | Placement per transaction (BL) | The staleness test assumes an idle reactor publishes often | fix | FB-S3 |
+| KG-104 | 1658 | Placement per transaction (BL) | BL-R5 is built only in part | mark | FB-S3 |
+| KG-106 | 1669 | Placement per transaction (BL) | BL-R7's remainder: a declared partition does not bring a `transactional` reader inside 2x its isolated p99 | fix | FB-S3 |
+| KG-265 | 2911 | Streamed replies (CE) | A parked walk is bounded by the lifetime ceiling's value, 60 s by default | fix | FB-S1 |
+| KG-266 | 2928 | Streamed replies (CE) | Only a walk longer than one slice streams | fix | FB-S2 |
+| KG-267 | 2937 | Streamed replies (CE) | A cancel of a parked walk is read on its core's next poll | fix | FB-S2 |
+| KG-270 | 2957 | `READ ONLY` transactions (CS) | A `READ ONLY` transaction holds a reader-lease slot for its whole life | fix | FB-S1 |
+| KG-271 | 2963 | `READ ONLY` transactions (CS) | Only the declared form is cheap | mark | FB-S5 |
+| KG-272 | 2968 | `READ ONLY` transactions (CS) | KWP has no access byte | fix | FB-S4 |
+| KG-352 | 3693 | Locking reads (DC) | Nothing bounds the reply of an uncapped portal | fix | FB-S1 |
+| KG-370 | 3799 | Connections and sessions (DJ) | `max_connections` bounds sessions, not sockets | fix | FB-S4 |
+| KG-371 | 3807 | Connections and sessions (DJ) | A refused session has paid for its handshake | fix | FB-S4 |
+| KG-372 | 3810 | Connections and sessions (DJ) | The idle close tells best effort | fix | FB-S4 |
+| KG-373 | 3815 | Connections and sessions (DJ) | The idle timeout is loose by a quarter | fix | FB-S4 |
+| KG-374 | 3818 | Connections and sessions (DJ) | A debug text session is closed by the timeout and counted nowhere | fix | FB-S4 |
+| KG-375 | 3820 | Connections and sessions (DJ) | The three keys are boot keys | fix | FB-S4 |
+| KG-376 | 3823 | Connections and sessions (DJ) | No per-role, per-user or per-address limit | fix | FB-S4 |
+
+## 2. Rules
+
+- **FB-R1.** A bound a setting names is the bound that holds, or the
+  setting's text says what it does not reach (`CLAUDE.md`: never accept a
+  spelling and enforce something else).
+- **FB-R2.** No session-wide state is added that a statement's path reads
+  under a latch.
+- **FB-R3.** The balancer's inputs stay words a core publishes; no core
+  reads another's structures.
+- The standing rules: `CLAUDE.md`'s Session Workflow and hard invariants,
+  `docs/rules/rules.md`, `bench/README.md`, and the measurement budget.
+
+## 3. Items for the operator (FB-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| FB-Q0 | Is FB opened, and with what scope? | the entries of §1; S0 first | (b) the cancel and the bounds only (S1, S2) | - |
+| FB-Q1 | An autocommit statement and the lifetime ceiling (KG-042). | a statement ceiling of its own, off by default, taken at a slice boundary as a cancel is | (b) the transaction ceiling extended to autocommit; (c) stated only | - |
+| FB-Q2 | A cancel of a statement that never yields (KG-097). | follows FA-S1: wherever a statement gains a yield it gains the cancel; what still does not yield is listed in `protocol.md` | (b) a write's cancel undone after the fact | - |
+| FB-Q3 | The balancer and core 0 (KG-101, KG-104, KG-106). | core 0's drain is published as a load word the placer reads; re-measured in BL's cells after DY | (b) core 0 always a batch core; (c) left until DY closes | - |
+| FB-Q4 | Lazy id assignment for an undeclared read-only `BEGIN` (KG-271). | the operator's: the census is `docs/pending/lazy-id-assignment-census.md` | - | - |
+| FB-Q5 | Per-role, per-user and per-address limits; the keys as run-time settings (KG-375, KG-376). | the keys become `SET`table by an admin; the per-role limits are named and not built | (b) both built; (c) neither | - |
+
+## 4. Stages
+
+| stage | what | entries | ends in |
+|---|---|---|---|
+| **FB-S0** | the census: each entry re-read; BL's mixed cells re-run at the opening commit | all of §1 | the cells' figures; what CZ and BL-S4 already moved |
+| **FB-S1** | the bounds: the ceiling, the suspended walks, the reader-lease slot, an uncapped portal | KG-042, KG-098, KG-265, KG-270, KG-352 | FB-Q1 marked; each bound has a cell at its edge |
+| **FB-S2** | the cancel and the streamed reply | KG-097, KG-266, KG-267 | a cancel over the wire against a parked walk and a write's pause |
+| **FB-S3** | placement | KG-101, KG-103, KG-104, KG-106 | BL's bar (v) read in every mixed cell, not one |
+| **FB-S4** | connections and the access byte | KG-272, KG-370, KG-371, KG-372, KG-373, KG-374, KG-375, KG-376 | FB-Q5 marked |
+| **FB-S5** | the transaction's cost where nothing is written | KG-271 | FB-Q4 marked |
+| **FB-S6** | the close | - | the operator's word on landing |
+
+Each stage lands carrying "overhead not measured; measured at the
+milestone's close", and the close updates `known-gaps.md`, the owning specs,
+this order's row in `index.md` and in `instructions/milestones.md`.
+
+## 5. What FB does not do
+
+- It builds no session scheduler inside `foreground` (BL's rung 3, not
+  opened).
+- It takes up no concept note; CN-10 is cited, not opened.
+
+## 6. What must be met first, and what waits for it
+
+**Before FB**: EW-S1, EZ and FA-S1. DY must be met before S3's
+re-measurement means anything: the stall it measures is the roll's.
+
+**FB before**: FL.
+
+## 7. Stage log (CLA, appended as stages land)
+
+Nothing has landed.
