@@ -1,0 +1,448 @@
+{
+  "checks": [
+    {
+      "detail": "0 failed booking(s), first: None",
+      "name": "bookings-without-failure",
+      "ok": true
+    },
+    {
+      "detail": "100 checks, 0 failure(s), 0 unanswered",
+      "name": "I1",
+      "ok": true
+    },
+    {
+      "detail": "100 checks, 0 failure(s), 0 unanswered",
+      "name": "I2",
+      "ok": true
+    },
+    {
+      "detail": "100 checks, 0 failure(s), 0 unanswered",
+      "name": "I3",
+      "ok": true
+    },
+    {
+      "detail": "100 checks, 0 failure(s), 0 unanswered",
+      "name": "I4",
+      "ok": true
+    }
+  ],
+  "ended_unix": 1795918629,
+  "engine": "kds",
+  "harness": "eqbench",
+  "meta": {
+    "abandoned": 0,
+    "axes": {
+      "commit": 0,
+      "operations": 0,
+      "organizations": 0,
+      "read": 0
+    },
+    "booking_statements": {
+      "begin": {
+        "max_us": 11399.986,
+        "mean_us": 89.12676050552922,
+        "ops": 3165,
+        "p0_us": 10.517,
+        "p25_us": 35.479,
+        "p50_us": 47.848,
+        "p95_us": 179.293,
+        "p99_us": 271.067
+      },
+      "capacity-read": {
+        "max_us": 11124.424,
+        "mean_us": 96.44781263823064,
+        "ops": 3165,
+        "p0_us": 12.893,
+        "p25_us": 32.012,
+        "p50_us": 40.87,
+        "p95_us": 175.315,
+        "p99_us": 311.889
+      },
+      "cargo-lookup": {
+        "max_us": 11207.643,
+        "mean_us": 96.11792827804108,
+        "ops": 3165,
+        "p0_us": 13.366,
+        "p25_us": 36.915,
+        "p50_us": 44.987,
+        "p95_us": 173.885,
+        "p99_us": 283.724
+      },
+      "charge-insert": {
+        "max_us": 11362.331,
+        "mean_us": 101.5914143534994,
+        "ops": 16860,
+        "p0_us": 12.827,
+        "p25_us": 33.001,
+        "p50_us": 41.631,
+        "p95_us": 183.705,
+        "p99_us": 285.858
+      },
+      "commit": {
+        "max_us": 11463.556,
+        "mean_us": 379.9786903333333,
+        "ops": 3000,
+        "p0_us": 130.338,
+        "p25_us": 158.557,
+        "p50_us": 172.934,
+        "p95_us": 339.379,
+        "p99_us": 10798.423
+      },
+      "credit-lookup": {
+        "max_us": 12279.811,
+        "mean_us": 105.07083222748815,
+        "ops": 3165,
+        "p0_us": 11.894,
+        "p25_us": 34.563,
+        "p50_us": 43.925,
+        "p95_us": 184.1,
+        "p99_us": 391.019
+      },
+      "freight-insert": {
+        "max_us": 11171.272,
+        "mean_us": 151.521638,
+        "ops": 3000,
+        "p0_us": 14.812,
+        "p25_us": 37.324,
+        "p50_us": 47.917,
+        "p95_us": 194.207,
+        "p99_us": 389.665
+      },
+      "operation-update": {
+        "max_us": 10853.983,
+        "mean_us": 72.01375900000001,
+        "ops": 3000,
+        "p0_us": 13.369,
+        "p25_us": 27.676,
+        "p50_us": 35.933,
+        "p95_us": 175.753,
+        "p99_us": 237.546
+      },
+      "org-update": {
+        "max_us": 11116.747,
+        "mean_us": 73.18601266666666,
+        "ops": 3000,
+        "p0_us": 11.944,
+        "p25_us": 27.033,
+        "p50_us": 34.178,
+        "p95_us": 163.785,
+        "p99_us": 214.76
+      },
+      "recipe-read": {
+        "max_us": 11377.632,
+        "mean_us": 105.90959336492891,
+        "ops": 3165,
+        "p0_us": 17.865,
+        "p25_us": 38.3,
+        "p50_us": 46.376,
+        "p95_us": 184.086,
+        "p99_us": 273.75
+      },
+      "rollback": {
+        "max_us": 311.425,
+        "mean_us": 55.04187878787879,
+        "ops": 165,
+        "p0_us": 12.885,
+        "p25_us": 24.325,
+        "p50_us": 34.312,
+        "p95_us": 166.477,
+        "p99_us": 175.998
+      }
+    },
+    "cargo_pool_exhausted": false,
+    "cargo_pool_left": 939,
+    "charges": 16860,
+    "failures": {},
+    "first_failure": null,
+    "freights": 3000,
+    "loaded": {
+      "cargos": 4000,
+      "fees": 12,
+      "operations": 300,
+      "organizations": 300,
+      "recipes": 93,
+      "ships": 30
+    },
+    "mode": {
+      "bookers": 4,
+      "bookings": 3000,
+      "capacity": "cached",
+      "capacity_headroom": 1.0,
+      "contend": true,
+      "credit_headroom": 1.0,
+      "hot_routes": 6,
+      "isolation": "each engine's default: READ COMMITTED on all three",
+      "lock": true,
+      "max_fees": 0,
+      "max_retries": 5,
+      "txn": true
+    },
+    "outcomes": {
+      "committed": 3000,
+      "conflicted": 0,
+      "failed": 0,
+      "rejected-capacity": 104,
+      "rejected-credit": 61
+    },
+    "per_booker": [
+      750,
+      750,
+      750,
+      750
+    ],
+    "relation_kinds": {
+      "s2_cargos": "Btree",
+      "s2_charges": "Heap",
+      "s2_fees": "Heap",
+      "s2_freights": "Heap",
+      "s2_operations": "Btree",
+      "s2_organizations": "Btree",
+      "s2_recipes": "Heap",
+      "s2_ships": "Heap"
+    },
+    "retries": 0,
+    "tps": 2238.951647371104,
+    "verify": {
+      "checks": 400,
+      "failures": 0,
+      "unanswered": 0
+    }
+  },
+  "options": {
+    "bookers": "4"
+  },
+  "phases": [
+    {
+      "breakdown": {
+        "commit": 294.88467614533965,
+        "disk_read": 0.0,
+        "execution": 191.6123222748815,
+        "formatting_client": 2.2255870458135862,
+        "lock": 9.01611374407583,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 8.274565560821484
+      },
+      "client_cpu_us_per_op": 123.38818672985781,
+      "client_decode_us_per_op": 2.2255870458135862,
+      "errors": {},
+      "events": [
+        {
+          "class": "Application",
+          "count": 41.0,
+          "name": "app.lock_conflict",
+          "total_us": 0.0
+        },
+        {
+          "class": "Application",
+          "count": 41.0,
+          "name": "app.lock_wait",
+          "total_us": 28536.0
+        },
+        {
+          "class": "Commit",
+          "count": 3000.0,
+          "name": "commit.wal_flush",
+          "total_us": 933310.0
+        },
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 267905.0
+        },
+        {
+          "class": "Lock",
+          "count": 41.0,
+          "name": "lock tuple U granted",
+          "total_us": 28521.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 44850.0,
+          "name": "sched.run_queue",
+          "total_us": 364737.0
+        }
+      ],
+      "kinds": {},
+      "latency": {
+        "max_us": 13685.658,
+        "mean_us": 1681.4673630331754,
+        "ops": 3165,
+        "p0_us": 107.813,
+        "p25_us": 918.155,
+        "p50_us": 1067.458,
+        "p95_us": 11509.204,
+        "p99_us": 12263.749
+      },
+      "name": "booking",
+      "raw": {
+        "compile_us": 26189.0,
+        "page_reads": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 132.23708751974723,
+      "terminals": 4,
+      "throughput_ops": 2362.0939879765147,
+      "wall_s": 1.339912813
+    },
+    {
+      "breakdown": {
+        "commit": 0.0,
+        "disk_read": 0.0,
+        "execution": 5.47,
+        "formatting_client": 0.9720399999999999,
+        "lock": 0.0,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 0.97
+      },
+      "client_cpu_us_per_op": 6.82143,
+      "client_decode_us_per_op": 0.9720399999999999,
+      "errors": {},
+      "events": [
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 639.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 100.0,
+          "name": "sched.run_queue",
+          "total_us": 5.0
+        }
+      ],
+      "kinds": {},
+      "latency": {
+        "max_us": 200.62,
+        "mean_us": 28.222849999999998,
+        "ops": 100,
+        "p0_us": 16.484,
+        "p25_us": 18.555,
+        "p50_us": 20.013,
+        "p95_us": 50.315,
+        "p99_us": 171.713
+      },
+      "name": "manifest-scan",
+      "raw": {
+        "compile_us": 97.0,
+        "page_reads": 0.0
+      },
+      "rows": 1042,
+      "server_cpu_us_per_op": 10.38139,
+      "terminals": 1,
+      "throughput_ops": 33665.465595072455,
+      "wall_s": 0.002970403
+    },
+    {
+      "breakdown": {
+        "commit": 0.0,
+        "disk_read": 0.0,
+        "execution": 4.28,
+        "formatting_client": 0.17449,
+        "lock": 0.0,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 1.16
+      },
+      "client_cpu_us_per_op": 6.979679999999999,
+      "client_decode_us_per_op": 0.17449,
+      "errors": {},
+      "events": [
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 540.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 100.0,
+          "name": "sched.run_queue",
+          "total_us": 4.0
+        }
+      ],
+      "kinds": {},
+      "latency": {
+        "max_us": 151.571,
+        "mean_us": 24.894209999999998,
+        "ops": 100,
+        "p0_us": 15.992,
+        "p25_us": 17.023,
+        "p50_us": 18.145,
+        "p95_us": 45.577,
+        "p99_us": 132.342
+      },
+      "name": "voyage-rollup",
+      "raw": {
+        "compile_us": 116.0,
+        "page_reads": 0.0
+      },
+      "rows": 100,
+      "server_cpu_us_per_op": 9.34364,
+      "terminals": 1,
+      "throughput_ops": 37594.974303835064,
+      "wall_s": 0.00265993
+    },
+    {
+      "breakdown": {
+        "commit": 0.0,
+        "disk_read": 0.0,
+        "execution": 172.14,
+        "formatting_client": 0.29568,
+        "lock": 0.0,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 3.48
+      },
+      "client_cpu_us_per_op": 12.84472,
+      "client_decode_us_per_op": 0.29568,
+      "errors": {},
+      "events": [
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 8778.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 50.0,
+          "name": "sched.run_queue",
+          "total_us": 3.0
+        }
+      ],
+      "kinds": {},
+      "latency": {
+        "max_us": 374.798,
+        "mean_us": 208.10676,
+        "ops": 50,
+        "p0_us": 189.849,
+        "p25_us": 195.759,
+        "p50_us": 198.165,
+        "p95_us": 310.625,
+        "p99_us": 374.798
+      },
+      "name": "customer-statement",
+      "raw": {
+        "compile_us": 174.0,
+        "page_reads": 0.0
+      },
+      "rows": 50,
+      "server_cpu_us_per_op": 180.23066,
+      "terminals": 1,
+      "throughput_ops": 4749.473805797056,
+      "wall_s": 0.010527482
+    }
+  ],
+  "profile": true,
+  "scenario": "s2",
+  "seed": 1,
+  "started_unix": 1795918627
+}

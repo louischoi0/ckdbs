@@ -1,0 +1,507 @@
+# EN close: the claim-first re-run costs nothing on an uncontended row and, at four cores and more, stalls a contended one for 1 s
+
+**One line.** At `02acbe1f2` (`v3.5.1-99-g02acbe1f2`), against the commit EN
+opened from (`116f51f09`, `v3.5.1-96-g116f51f09`), interleaved on one host
+in one window: EN's two changes cost **nothing this run resolves on the
+paths that are not contended** (server CPU per statement 0.99 to 1.02 on a
+point select and an uncontended autocommit point `UPDATE`, scenario 2's
+four phases inside their spread, 5 rounds), and at **two cores** the
+claim-first re-run does what EN-S2 says (retryable refusals of a hot row
+4,060 to 3 over 5 rounds, longest operation 3.2 ms at most in OLD, 1.8 ms in NEW). **But
+"nothing slower outside the spread" is not met**: on a hot row (`v = v + 1`
+on one row) from **four and eight clients on a four- and eight-core
+server, NEW's lock waits end at the 1 s lock fault net** (longest lock wait
+1,000.9 ms in 11 of 15 NEW runs against 0.2 ms at most in 15 of 15 OLD
+runs), and throughput falls from **159,233 to 45,508 /s at 4 cores
+(-71 %) and from 149,719 to 29,064 /s at 8 cores (-81 %)**. A bisect over
+EN's own commits puts it in **EN-S2 (`20291efdd`), not EN-S1
+(`91f29cea8`)**: S1 alone is clean (0 of 10 runs stall), S2 stalls 10 of 10.
+The close is therefore not green on this axis; no engine code was changed.
+
+Measured by `ck-tester` on `worktree-en-two-core-cells`.
+
+## Stamp
+
+| Field | Value |
+|---|---|
+| Date and time | 2026-11-29, 01:52 to 02:34 UTC (both builds finished and were copied at 01:54 UTC; the cells ran 01:55 to 02:29; the S1/S2 bisect 02:31 to 02:34) |
+| Branch | `worktree-en-two-core-cells` |
+| NEW | `02acbe1f2` = `v3.5.1-99-g02acbe1f2`, `kds_new` `sha256` `e643221ce664f0683870068e3ecc2820d79a02ab783aa5dcc395db5f9721f4e6`. Source binary (`build-release-new/kds_server`) mtime 2026-11-28 20:53:03 -0500 = 01:53:03 UTC on the 29th, **15 minutes after** the commit's 20:37:44 -0500 timestamp; no file under `src/` or `include/` is newer than it. The working tree was dirty with documents only (`CLAUDE.md`, `docs/`, `manual/`, `instructions/`; no build input), and HEAD was `02acbe1f2` itself |
+| OLD | `116f51f09` = `v3.5.1-96-g116f51f09`, the commit EN opened from, built from `git archive` into `old-src/`; `kds_old` `sha256` `ba187eb4029b774f3a3d24c806b605a3d0a96e9308b678c318ab962991384467`; source binary mtime 20:54:36 -0500 (01:54:36 UTC), 51 minutes after the commit's 20:03:29 -0500 |
+| Bisect binaries | `91f29cea8` (EN-S1 alone) `kds_s1` `sha256` `3ca1531ea7b6e911a8c6fd4e688ded96c33db272a2844d3199f53c36deb5515a`; `20291efdd` (EN-S1 + EN-S2, before the review's changes) `kds_s2` `sha256` `4be0a5d31cd8ce936fd3d3d78feec33672421a6f05b96d6a0ee66271a33c5938` |
+| Build | Release, every binary (`-DCMAKE_BUILD_TYPE=Release -DKDS_BUILD_TESTS=OFF -DKDS_BUILD_SIM=OFF`, target `kds_server`), each in its own build tree under this worktree. Every server was started only from its copy under `bench-run/bin/` |
+| Device | `/dev/mapper/fedora-root`, xfs (`df -T` at run time); data and WAL under `bench-run/work*/` in this worktree, never tmpfs. Intel Core Ultra 7 270K Plus, 24 CPUs, P-cores 0 to 7. **Server pinned to CPUs 0 to 7, every client to 8 to 23** (hybrid host) |
+| Host load | Before every cell: no build or test process of this repository and at most 8 % of the CPUs busy over 2 s (`*.host.txt` in the archive: 0.7 % busy, 1-minute load 1.0 to 3.5 at the start, held by another project's idle `kds_server` and containers, untouched). No quiet-gate hold occurred |
+| KDS configuration | `cores` and `durability` per cell (the cell's name says both), `buffer_pool_frames = 65536`, every other key the default (`join_order = fixed`, `lock_wait_fault_net_ms` 1,000), a fresh server and data file for every run |
+| Drivers | New: `tools/en_close.py` (one KWP connection a client, a named prepared statement, one process a client, a fixed count of completed operations a client; its docstring is its documentation; `bench/docs/` stays closed, `bench/README.md`). Scenario 2 and 5: `tools/eqbench` (`eqbench` `sha256` `b9df9f9aa6980be444636bab35231b2e0299773cf38f54598b86230865d700be`, the ER close's binary; no file under `tools/eqbench/` changed since) through `tools/eqbench/matrix.py` (KDS only) with `en_close_s2.py` in the archive. The Python clients of `en_close.py` pay the same client cost in both arms; **they are the ceiling of the throughput columns** (about 50,000 statements a second a client), so a rate here is a comparison between arms and not the engine's limit |
+| Order | Each cell, each round: OLD then NEW in odd rounds, NEW then OLD in even rounds (the bisect: S1 then S1+S2) |
+| Rule | Latency columns are the median over rounds of each round's statistic. Rate = completed operations over the wall time of the slowest client (scenarios 2 and 5: 1,000,000 / mean us, derived). **Spread = (max - min) / median over the rounds**; a delta smaller than the larger of the two arms' spreads is inside the noise and is not a finding, and where a cell is bimodal (a few rounds hit a stall) the verdict is also read by rank over the rounds, and the rounds are shown |
+| Verification | Every run: return code 0 and its check: a hot-row run's final `v` equals the completed increments and an insert run's `COUNT(*)` equals the completed inserts (all 240 runs of `en_close.py` verified, 0 failed), scenario 2 and 5's own consistency checks (`bookings-without-failure`, I1 to I4, the TPC-C checks) all passed in all 46 eqbench runs (30 of scenario 2, 16 of scenario 5); 0 failed runs |
+| Suite | **Not executed by this stage**; no code was changed. EN-S3's three suites are the order's own gate |
+| Time | About 45 minutes from the first command to this file: builds 1.5 min (the first OLD build attempt silently did not start and was redone), the cells 34 min, the bisect 4 min. No quiet-gate hold |
+
+## What was measured, and what was cut
+
+| EN-R5 asks for | Measured by | State |
+|---|---|---|
+| The kicker's fence | No microbenchmark exists for it, and none was written in this stage. Priced only inside cells that cross cores (`upd-4c-*`, `insert-4c-*`) | **Not isolated.** Server CPU per statement NEW/OLD is 0.999 and 1.028 (those cells' own CPU spread is 124 to 217 %), so the fence's share is below what this run resolves |
+| The sleep path's fence | Same | **Not isolated.** `upd-4c-relaxed` (cores idle between statements) NEW/OLD CPU per statement 0.986 against a 13 % / 19 % spread |
+| The re-run on an uncontended point update | `upd-1c-200 / 1000 / 10000` | Measured: 0.0 to +1.0 % of server CPU per statement, p50 identical, inside the spread |
+| The re-run on a contended point update, with a hot-row booking | `hot-2c / 4c / 8c-relaxed`, `hot-4c-group`; scenario 2's `booking` | Measured: **fails at 4 and 8 cores (below)**; scenario 2's `booking` inside its spread |
+
+**Cut, and why** (the one-hour budget, `CLAUDE.md`): scenarios 0, 1, 3 and
+4 were not run (EN-S4 names "the standard cells" and scenario 2; the
+cells above are the ones EN's changes touch, and the other scenarios are
+single-core cells of the shape scenario 2 already covers); scenario 5 ran
+**2 rounds with `seconds=20`** (not 60 and not 5 rounds), so its 300-operation phases are
+unresolved at the 5 % level (below); `hot-*` cells with `strict`
+durability, and 16 or more clients, were not run; PostgreSQL was not
+measured (a floor, `bench/README.md` rule 4; none for these shapes). **No
+prior number for the `en_close.py` cells exists, so these are the baseline
+the next run is read against.** Scenario 2's rows can be set beside
+`results-er-close-v3.5.1-91-gd9d7e6cf6.md` (`customer-statement` 209 us there,
+203 to 205 us here, both arms) but no delta is taken across it.
+
+**Cell definitions** (`tools/en_close.py`): `select-1c-<rows>`: 1 core, `group`, 1 client,
+`SELECT v FROM t WHERE id = ?`, 60,000 operations; `upd-1c-<rows>`: 1 core,
+`relaxed`, 1 client, `UPDATE t SET v = v + 1 WHERE id = ?` on a random row of
+`<rows>`, 40,000 operations; `upd-4c-*`: 4 cores, 4 clients, each its own 2,500
+of 10,000 rows, 15,000 operations a client; `hot-<k>c-*`: `k` cores, `k`
+clients, `UPDATE t SET v = v + 1 WHERE id = 1`, a retryable refusal retried at
+once (2c, 4c: 15,000 completed increments a client; 8c: 8,000); `insert-4c-<rows>`:
+4 cores, `group`, 4 clients, `INSERT` of disjoint keys, `<rows>` in all
+(rows = 200, 1,000, 10,000: rule 9's three sizes; `rows/4` a client). `t` is
+`(id int64, v int64) BTREE`: every statement reaches a row by its tuple key
+(`bench/README.md`, "What a relation is stored as"). Rule 9: the point
+select and the point update do not scale with the row count, and the three
+sizes are shown as evidence of it; a hot row is one row by definition.
+
+## The finding: a hot row on four cores and more waits out the lock fault net
+
+EN-S2 re-runs a `READ COMMITTED` point write refused because its row
+committed after the view, claiming the row first. On two cores that is
+what the table shows: the retries a client had to make fall from 4,060 to 3
+(five rounds, 150,000 increments each arm), the longest single operation
+falls from 1.6 to 3.2 ms (OLD) to 1.1 to 1.8 ms (NEW), and throughput is inside the
+spread (92,943 to 95,066 /s, +2.3 %, spreads 10 % and 7 %). **From four
+clients up the re-run's claim meets an undecided holder on another core,
+and the wait does not end when that holder decides**: it ends at the fault net,
+1,000 ms later.
+
+**Lock waits, five rounds summed** (`app.lock_wait`, all cores, from `sys.wait_stats` after each run)
+
+| cell | arm | rounds | lock waits (count) | lock wait total | longest lock wait | rounds with a wait of 900 ms or more | operations over 500 ms | retryable refusals (retried by the client) |
+|---|---|---|---|---|---|---|---|---|
+| hot-2c-relaxed | OLD | 5 | 1,012 | 0.3 ms | 0.1 ms | 0 of 5 | 0 | 4,060 |
+| hot-2c-relaxed | NEW | 5 | 835 | 0.5 ms | 0.1 ms | 0 of 5 | 0 | 3 |
+| hot-4c-relaxed | OLD | 5 | 9,890 | 0.7 ms | 0.0 ms | 0 of 5 | 0 | 28,451 |
+| hot-4c-relaxed | NEW | 5 | 11,786 | 5,005.0 ms | 1,000.9 ms | 3 of 5 | 5 | 92 |
+| hot-8c-relaxed | OLD | 5 | 187,678 | 36.9 ms | 0.2 ms | 0 of 5 | 0 | 218,181 |
+| hot-8c-relaxed | NEW | 5 | 31,735 | 25,048.4 ms | 1,001.0 ms | 5 of 5 | 25 | 1,691 |
+| hot-4c-group | OLD | 5 | 49,307 | 1.8 ms | 0.1 ms | 0 of 5 | 0 | 36,107 |
+| hot-4c-group | NEW | 5 | 42,681 | 7,009.9 ms | 1,001.8 ms | 3 of 5 | 7 | 15 |
+
+**Per round** (throughput, longest operation, operations over 500 ms, longest lock wait)
+
+| cell | arm | round 1 | round 2 | round 3 | round 4 | round 5 |
+|---|---|---|---|---|---|---|
+| hot-2c-relaxed | OLD | 92,943 /s; max 3,029 us; 0 over 500 ms; lock wait max 0.1 ms | 91,589 /s; max 3,121 us; 0 over 500 ms; lock wait max 0.0 ms | 86,573 /s; max 3,162 us; 0 over 500 ms; lock wait max 0.0 ms | 96,321 /s; max 1,643 us; 0 over 500 ms; lock wait max 0.0 ms | 94,568 /s; max 3,211 us; 0 over 500 ms; lock wait max 0.0 ms |
+| hot-2c-relaxed | NEW | 94,870 /s; max 1,272 us; 0 over 500 ms; lock wait max 0.0 ms | 91,354 /s; max 1,766 us; 0 over 500 ms; lock wait max 0.0 ms | 98,303 /s; max 1,075 us; 0 over 500 ms; lock wait max 0.0 ms | 96,943 /s; max 1,170 us; 0 over 500 ms; lock wait max 0.1 ms | 95,066 /s; max 1,774 us; 0 over 500 ms; lock wait max 0.0 ms |
+| hot-4c-relaxed | OLD | 159,233 /s; max 3,169 us; 0 over 500 ms; lock wait max 0.0 ms | 160,279 /s; max 3,341 us; 0 over 500 ms; lock wait max 0.0 ms | 163,542 /s; max 5,045 us; 0 over 500 ms; lock wait max 0.0 ms | 150,475 /s; max 3,247 us; 0 over 500 ms; lock wait max 0.0 ms | 157,183 /s; max 3,386 us; 0 over 500 ms; lock wait max 0.0 ms |
+| hot-4c-relaxed | NEW | 45,128 /s; max 1,000,885 us; 2 over 500 ms; lock wait max 1,000.6 ms | 44,807 /s; max 1,001,794 us; 1 over 500 ms; lock wait max 1,000.5 ms | 161,126 /s; max 7,412 us; 0 over 500 ms; lock wait max 0.0 ms | 45,508 /s; max 1,002,362 us; 2 over 500 ms; lock wait max 1,000.9 ms | 175,313 /s; max 1,558 us; 0 over 500 ms; lock wait max 0.1 ms |
+| hot-8c-relaxed | OLD | 146,105 /s; max 3,898 us; 0 over 500 ms; lock wait max 0.2 ms | 161,005 /s; max 3,552 us; 0 over 500 ms; lock wait max 0.1 ms | 153,965 /s; max 3,564 us; 0 over 500 ms; lock wait max 0.1 ms | 148,242 /s; max 3,679 us; 0 over 500 ms; lock wait max 0.0 ms | 149,719 /s; max 16,290 us; 0 over 500 ms; lock wait max 0.0 ms |
+| hot-8c-relaxed | NEW | 29,010 /s; max 1,002,056 us; 7 over 500 ms; lock wait max 1,000.8 ms | 53,246 /s; max 1,001,689 us; 3 over 500 ms; lock wait max 1,000.4 ms | 52,532 /s; max 1,002,236 us; 4 over 500 ms; lock wait max 1,001.0 ms | 29,064 /s; max 1,002,479 us; 6 over 500 ms; lock wait max 1,001.0 ms | 28,987 /s; max 1,002,154 us; 5 over 500 ms; lock wait max 1,001.0 ms |
+| hot-4c-group | OLD | 16,082 /s; max 9,994 us; 0 over 500 ms; lock wait max 0.0 ms | 16,194 /s; max 11,535 us; 0 over 500 ms; lock wait max 0.0 ms | 15,960 /s; max 6,199 us; 0 over 500 ms; lock wait max 0.1 ms | 16,031 /s; max 9,083 us; 0 over 500 ms; lock wait max 0.0 ms | 5,985 /s; max 26,623 us; 0 over 500 ms; lock wait max 0.1 ms |
+| hot-4c-group | NEW | 16,145 /s; max 7,597 us; 0 over 500 ms; lock wait max 0.0 ms | 13,021 /s; max 1,003,709 us; 2 over 500 ms; lock wait max 1,001.8 ms | 15,933 /s; max 7,261 us; 0 over 500 ms; lock wait max 0.1 ms | 5,158 /s; max 1,004,877 us; 2 over 500 ms; lock wait max 1,000.4 ms | 5,489 /s; max 1,004,197 us; 3 over 500 ms; lock wait max 1,001.1 ms |
+
+How to read it. `app.lock_wait` is the engine's own wait event, and its
+longest wait is 1,000.1 to 1,001.8 ms in every stalled NEW run: the lock
+family's fault net (`lock_wait_fault_net_ms`, 1 s), not a contention
+time (OLD's longest lock wait in 15 runs is 0.2 ms). Each stalled operation
+is one client's `UPDATE` that took about a second and then completed (the
+run's final `v` equals its completed increments, so nothing was lost or
+doubled; **a liveness defect, not a quiet-wrong one**). Throughput falls
+because a client that waits 1 s offers no load for that second (a quarter of
+the clients at four, an eighth at eight): at 8 clients every run stalls
+3 to 7 operations, so every run takes about 1.2 to 1.4 s against OLD's
+0.4 s. The two modes at four cores are by rank unambiguous: NEW's three
+stalled rounds (44,807 to 45,508 /s) are below every OLD round (150,475 to
+163,542 /s), and its two clean rounds (161,126, 175,313 /s) are inside or
+above them; at eight cores all five NEW rounds (28,987 to 53,246 /s) are
+below every OLD round (146,105 to 161,005 /s). The server CPU per statement
+does not move (8.35 to 8.08 us at four cores, 21.7 to 13.1 us at eight,
+the latter because OLD's immediate retries are statements the server also
+ran): the cost is idle waiting, not work.
+
+**Where it comes from: EN-S2, not EN-S1.** The same cells on the
+S1-only commit (`91f29cea8`) and on S1 + S2 (`20291efdd`, the commit before
+the review's changes), 5 rounds, the S1-only binary in the OLD column:
+
+| cell | arm | rounds | ops | p0 us | p25 us | p50 us | p95 us | p99 us | mean us | tps | srv CPU us/op | refused (of attempts) | verify | spread tps | spread srv CPU |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| hot-4c-relaxed | OLD | 5 | 60000 | 16.2 | 18.7 | 19.1 | 43.7 | 82.9 | 23.9 | 157,087 | 8.68 | 30886 of 330886 | ok | 6% | 12% |
+| hot-4c-relaxed | NEW | 5 | 60000 | 15.8 | 18.3 | 18.9 | 27.0 | 64.7 | 38.6 | 45,224 | 8.78 | 131 of 300131 | ok | 3% | 14% |
+| hot-8c-relaxed | OLD | 5 | 64000 | 16.5 | 20.8 | 33.1 | 133.8 | 243.6 | 51.4 | 151,057 | 22.36 | 224466 of 544466 | ok | 3% | 22% |
+| hot-8c-relaxed | NEW | 5 | 64000 | 16.1 | 18.8 | 19.2 | 44.6 | 96.9 | 102.5 | 29,051 | 12.72 | 1620 of 321620 | ok | 83% | 20% |
+
+| cell | OLD tps | NEW tps | NEW/OLD tps | spread OLD / NEW | OLD CPU/op | NEW CPU/op | NEW/OLD CPU | CPU spread OLD / NEW | OLD p50 | NEW p50 | OLD p99 | NEW p99 | verdict (tps) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| hot-4c-relaxed | 157,087 /s | 45,224 /s | 0.288 (-71.2%) | 6% / 3% | 8.68 us | 8.78 us | 1.012 | 12% / 14% | 19.1 us | 18.9 us | 82.9 us | 64.7 us | NEW SLOWER |
+| hot-8c-relaxed | 151,057 /s | 29,051 /s | 0.192 (-80.8%) | 3% / 83% | 22.36 us | 12.72 us | 0.569 | 22% / 20% | 33.1 us | 19.2 us | 243.6 us | 96.9 us | inside the spread |
+
+S1 alone: 10 of 10 runs clean (0 operations over 500 ms, longest lock wait
+0 ms, 157,087 and 151,057 /s). S1 + S2: 10 of 10 stall (1,000 to 1,001 ms
+lock wait, 1 to 7 operations over 500 ms a run, 45,224 and 29,051 /s). The
+review's changes at `02acbe1f2` do not remove it (the table above: 3 of 5, 5 of 5 and 3 of 5 runs).
+`[assumed, unverified]` the mechanism: the re-run takes the row's claim
+through the lock table and, finding an undecided holder on another core,
+parks; the holder's decide does not wake that waiter, which then returns at
+the fault net. The check is a trace of the waiter's park and wake in
+`lock_table`, or the same cell with the claim-first path off. `txn.md`
+§5's EN-S2 paragraph describes the re-run as one that waits for nothing ("the
+row's writer has decided, so nothing is waited for"); a four-client hot row
+is a case where the claim meets another writer's undecided claim
+(`[assumed]`: the cell shows that a wait happens and how long it lasts, not
+why the decide's wake does not reach it).
+
+## The price on the paths that are not contended
+
+Every cell of the matrix, OLD against NEW, `cores` and `durability` named in
+the cell (`group` durability multi-core cells are bimodal in both arms and are
+read in the next section). Latencies in microseconds, rate in operations a
+second, server CPU in microseconds a statement (the sum over every thread of the
+server, `/proc/<pid>/task/*/schedstat`).
+
+| cell | arm | rounds | ops | p0 us | p25 us | p50 us | p95 us | p99 us | mean us | tps | srv CPU us/op | refused (of attempts) | verify | spread tps | spread srv CPU |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| select-1c-200 | OLD | 5 | 60000 | 19.5 | 21.2 | 21.4 | 22.1 | 25.3 | 21.7 | 44,674 | 5.58 | 0 of 300000 | ok | 2% | 3% |
+| select-1c-200 | NEW | 5 | 60000 | 19.6 | 21.2 | 21.3 | 22.1 | 25.0 | 21.8 | 44,495 | 5.69 | 0 of 300000 | ok | 1% | 4% |
+| select-1c-1000 | OLD | 5 | 60000 | 19.4 | 21.0 | 21.2 | 21.9 | 25.7 | 21.7 | 44,660 | 5.67 | 0 of 300000 | ok | 3% | 2% |
+| select-1c-1000 | NEW | 5 | 60000 | 19.5 | 21.1 | 21.3 | 22.0 | 25.3 | 21.7 | 44,594 | 5.74 | 0 of 300000 | ok | 1% | 3% |
+| select-1c-10000 | OLD | 5 | 60000 | 19.5 | 21.2 | 21.4 | 22.3 | 28.3 | 21.9 | 43,990 | 5.72 | 0 of 300000 | ok | 2% | 3% |
+| select-1c-10000 | NEW | 5 | 60000 | 19.7 | 21.2 | 21.5 | 22.1 | 25.1 | 21.8 | 44,197 | 5.72 | 0 of 300000 | ok | 2% | 2% |
+| upd-1c-200 | OLD | 5 | 40000 | 16.9 | 18.8 | 18.9 | 19.7 | 24.3 | 19.5 | 49,484 | 6.28 | 0 of 200000 | ok | 1% | 3% |
+| upd-1c-200 | NEW | 5 | 40000 | 16.8 | 18.5 | 18.8 | 19.6 | 26.1 | 19.3 | 50,072 | 6.34 | 0 of 200000 | ok | 1% | 2% |
+| upd-1c-1000 | OLD | 5 | 40000 | 17.0 | 18.6 | 18.9 | 19.8 | 29.7 | 19.6 | 49,421 | 6.34 | 0 of 200000 | ok | 2% | 2% |
+| upd-1c-1000 | NEW | 5 | 40000 | 16.8 | 18.5 | 18.8 | 19.8 | 27.6 | 19.4 | 49,953 | 6.34 | 0 of 200000 | ok | 3% | 2% |
+| upd-1c-10000 | OLD | 5 | 40000 | 16.9 | 18.6 | 18.9 | 19.7 | 27.8 | 19.3 | 49,798 | 6.34 | 0 of 200000 | ok | 2% | 4% |
+| upd-1c-10000 | NEW | 5 | 40000 | 17.0 | 18.7 | 18.9 | 19.8 | 33.3 | 19.6 | 49,074 | 6.38 | 0 of 200000 | ok | 3% | 6% |
+| upd-4c-relaxed | OLD | 5 | 60000 | 16.3 | 19.5 | 20.1 | 27.4 | 68.0 | 22.6 | 166,251 | 8.29 | 0 of 300000 | ok | 4% | 13% |
+| upd-4c-relaxed | NEW | 5 | 60000 | 15.9 | 19.4 | 20.1 | 26.2 | 64.5 | 22.4 | 170,447 | 8.18 | 0 of 300000 | ok | 6% | 19% |
+| upd-4c-group | OLD | 10 | 60000 | 139.7 | 217.0 | 220.8 | 295.2 | 455.0 | 249.4 | 15,908 | 16.12 | 0 of 600000 | ok | 65% | 204% |
+| upd-4c-group | NEW | 10 | 60000 | 139.5 | 217.1 | 220.3 | 293.5 | 453.3 | 248.3 | 15,989 | 16.11 | 0 of 600000 | ok | 57% | 124% |
+| hot-2c-relaxed | OLD | 5 | 30000 | 17.0 | 18.7 | 19.0 | 23.4 | 49.8 | 20.7 | 92,943 | 7.21 | 4060 of 154060 | ok | 10% | 8% |
+| hot-2c-relaxed | NEW | 5 | 30000 | 17.1 | 18.9 | 19.2 | 24.1 | 40.3 | 20.5 | 95,066 | 7.16 | 3 of 150003 | ok | 7% | 19% |
+| hot-4c-relaxed | OLD | 5 | 60000 | 15.8 | 18.8 | 19.2 | 43.0 | 73.0 | 23.7 | 159,233 | 8.35 | 28451 of 328451 | ok | 8% | 38% |
+| hot-4c-relaxed | NEW | 5 | 60000 | 15.7 | 18.6 | 19.0 | 28.4 | 72.5 | 38.4 | 45,508 | 8.08 | 92 of 300092 | ok | 287% | 19% |
+| hot-8c-relaxed | OLD | 5 | 64000 | 16.2 | 20.9 | 34.0 | 131.3 | 247.6 | 50.9 | 149,719 | 21.74 | 218181 of 538181 | ok | 10% | 33% |
+| hot-8c-relaxed | NEW | 5 | 64000 | 15.8 | 18.8 | 19.2 | 45.9 | 117.3 | 104.1 | 29,064 | 13.07 | 1691 of 321691 | ok | 83% | 14% |
+| hot-4c-group | OLD | 5 | 60000 | 139.1 | 218.0 | 221.2 | 292.9 | 420.2 | 248.0 | 16,031 | 16.85 | 36107 of 336107 | ok | 64% | 101% |
+| hot-4c-group | NEW | 5 | 60000 | 136.6 | 217.1 | 220.2 | 296.0 | 459.1 | 275.2 | 13,021 | 17.61 | 15 of 300015 | ok | 84% | 178% |
+| insert-4c-200 | OLD | 5 | 200 | 166.0 | 230.7 | 239.9 | 587.1 | 1682.0 | 336.1 | 10,807 | 60.12 | 0 of 1000 | ok | 15% | 41% |
+| insert-4c-200 | NEW | 5 | 200 | 174.0 | 229.3 | 268.2 | 720.7 | 1534.4 | 341.6 | 10,723 | 57.32 | 0 of 1000 | ok | 77% | 101% |
+| insert-4c-1000 | OLD | 10 | 1000 | 149.5 | 221.4 | 235.1 | 390.7 | 683.0 | 262.6 | 14,987 | 26.72 | 0 of 10000 | ok | 82% | 175% |
+| insert-4c-1000 | NEW | 10 | 1000 | 153.4 | 219.0 | 232.5 | 400.6 | 715.5 | 264.4 | 14,859 | 27.46 | 0 of 10000 | ok | 83% | 217% |
+| insert-4c-10000 | OLD | 5 | 10000 | 138.3 | 217.5 | 222.9 | 296.8 | 400.8 | 240.6 | 16,459 | 16.41 | 0 of 50000 | ok | 12% | 26% |
+| insert-4c-10000 | NEW | 5 | 10000 | 141.9 | 217.0 | 222.0 | 295.7 | 357.5 | 239.9 | 16,468 | 13.61 | 0 of 50000 | ok | 11% | 46% |
+
+The delta per cell (rate and server CPU of NEW against OLD, the spreads and
+the verdict):
+
+| cell | OLD tps | NEW tps | NEW/OLD tps | spread OLD / NEW | OLD CPU/op | NEW CPU/op | NEW/OLD CPU | CPU spread OLD / NEW | OLD p50 | NEW p50 | OLD p99 | NEW p99 | verdict (tps) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| select-1c-200 | 44,674 /s | 44,495 /s | 0.996 (-0.4%) | 2% / 1% | 5.58 us | 5.69 us | 1.020 | 3% / 4% | 21.4 us | 21.3 us | 25.3 us | 25.0 us | inside the spread |
+| select-1c-1000 | 44,660 /s | 44,594 /s | 0.999 (-0.1%) | 3% / 1% | 5.67 us | 5.74 us | 1.012 | 2% / 3% | 21.2 us | 21.3 us | 25.7 us | 25.3 us | inside the spread |
+| select-1c-10000 | 43,990 /s | 44,197 /s | 1.005 (+0.5%) | 2% / 2% | 5.72 us | 5.72 us | 1.000 | 3% / 2% | 21.4 us | 21.5 us | 28.3 us | 25.1 us | inside the spread |
+| upd-1c-200 | 49,484 /s | 50,072 /s | 1.012 (+1.2%) | 1% / 1% | 6.28 us | 6.34 us | 1.010 | 3% / 2% | 18.9 us | 18.8 us | 24.3 us | 26.1 us | inside the spread |
+| upd-1c-1000 | 49,421 /s | 49,953 /s | 1.011 (+1.1%) | 2% / 3% | 6.34 us | 6.34 us | 1.000 | 2% / 2% | 18.9 us | 18.8 us | 29.7 us | 27.6 us | inside the spread |
+| upd-1c-10000 | 49,798 /s | 49,074 /s | 0.985 (-1.5%) | 2% / 3% | 6.34 us | 6.38 us | 1.006 | 4% / 6% | 18.9 us | 18.9 us | 27.8 us | 33.3 us | inside the spread |
+| upd-4c-relaxed | 166,251 /s | 170,447 /s | 1.025 (+2.5%) | 4% / 6% | 8.29 us | 8.18 us | 0.986 | 13% / 19% | 20.1 us | 20.1 us | 68.0 us | 64.5 us | inside the spread |
+| upd-4c-group | 15,908 /s | 15,989 /s | 1.005 (+0.5%) | 65% / 57% | 16.12 us | 16.11 us | 0.999 | 204% / 124% | 220.8 us | 220.3 us | 455.0 us | 453.3 us | inside the spread |
+| hot-2c-relaxed | 92,943 /s | 95,066 /s | 1.023 (+2.3%) | 10% / 7% | 7.21 us | 7.16 us | 0.994 | 8% / 19% | 19.0 us | 19.2 us | 49.8 us | 40.3 us | inside the spread |
+| hot-4c-relaxed | 159,233 /s | 45,508 /s | 0.286 (-71.4%) | 8% / 287% | 8.35 us | 8.08 us | 0.968 | 38% / 19% | 19.2 us | 19.0 us | 73.0 us | 72.5 us | inside the spread |
+| hot-8c-relaxed | 149,719 /s | 29,064 /s | 0.194 (-80.6%) | 10% / 83% | 21.74 us | 13.07 us | 0.601 | 33% / 14% | 34.0 us | 19.2 us | 247.6 us | 117.3 us | inside the spread |
+| hot-4c-group | 16,031 /s | 13,021 /s | 0.812 (-18.8%) | 64% / 84% | 16.85 us | 17.61 us | 1.045 | 101% / 178% | 221.2 us | 220.2 us | 420.2 us | 459.1 us | inside the spread |
+| insert-4c-200 | 10,807 /s | 10,723 /s | 0.992 (-0.8%) | 15% / 77% | 60.12 us | 57.32 us | 0.953 | 41% / 101% | 239.9 us | 268.2 us | 1682.0 us | 1534.4 us | inside the spread |
+| insert-4c-1000 | 14,987 /s | 14,859 /s | 0.991 (-0.9%) | 82% / 83% | 26.72 us | 27.46 us | 1.028 | 175% / 217% | 235.1 us | 232.5 us | 683.0 us | 715.5 us | inside the spread |
+| insert-4c-10000 | 16,459 /s | 16,468 /s | 1.001 (+0.1%) | 12% / 11% | 16.41 us | 13.61 us | 0.830 | 26% / 46% | 222.9 us | 222.0 us | 400.8 us | 357.5 us | inside the spread |
+
+Reading it:
+
+- **A point select and an uncontended autocommit point update are
+  unchanged.** Server CPU a statement NEW/OLD: select 1.020, 1.012, 1.000
+  at 200, 1,000, 10,000 rows (spreads 2 to 4 %), update 1.010, 1.000,
+  1.006 (2 to 6 %); p0 to p99 equal within the p99's own noise
+  (23 to 33 us). **The re-run's check on the conflict path of an
+  uncontended update costs at most the 1.0 % the spread can hide**, and the
+  fences are inside the same figure. Rows scale: none of the three sizes
+  differ by more than the spread, which is the evidence a point lookup
+  does not scale with rows.
+- **Four-core uncontended updates**: `upd-4c-relaxed` 166,251 to 170,447 /s
+  (+2.5 %, spreads 4 % and 6 %), CPU 0.986 (spreads 13 % and 19 %).
+- **`insert-4c-200`** (200 inserts, 50 a client: about 20 ms of work) has a 77 % spread in NEW
+  from one round with a 22.9 ms p99 (first pass): a fixed-cost cell, 20 ms of work, with
+  no resolvable delta.
+
+### Where the time goes (rule 3)
+
+A statement's latency is client round trip, execution and, at `group`,
+the commit's wait for the log. `sys.wait_stats` after each run, median
+over rounds of each event's total over every core, divided by the
+operations:
+
+| cell | arm | client mean per op | commit.wal_flush per op | app.lock_wait per op | sched.run_queue per op | idle.* per op (all cores; not a statement's wait) |
+|---|---|---|---|---|---|---|
+| select-1c-1000 | OLD | 21.7 us | 0.01 us | 0.00 us | 0.07 us | 0.0 us |
+| select-1c-1000 | NEW | 21.7 us | 0.01 us | 0.00 us | 0.07 us | 0.0 us |
+| upd-1c-1000 | OLD | 19.6 us | 0.00 us | 0.00 us | 0.06 us | 0.0 us |
+| upd-1c-1000 | NEW | 19.4 us | 0.00 us | 0.00 us | 0.06 us | 0.0 us |
+| upd-4c-relaxed | OLD | 22.6 us | 0.00 us | 0.00 us | 0.16 us | 42.2 us |
+| upd-4c-relaxed | NEW | 22.4 us | 0.00 us | 0.00 us | 0.13 us | 67.0 us |
+| upd-4c-group | OLD | 249.4 us | 214.73 us | 0.00 us | 0.35 us | 0.0 us |
+| upd-4c-group | NEW | 248.3 us | 213.52 us | 0.00 us | 0.31 us | 0.0 us |
+| insert-4c-1000 | OLD | 262.6 us | 210.56 us | 0.00 us | 3.43 us | 0.0 us |
+| insert-4c-1000 | NEW | 264.4 us | 216.54 us | 0.00 us | 3.53 us | 0.0 us |
+| hot-4c-relaxed | OLD | 23.7 us | 0.00 us | 0.00 us | 0.12 us | 40.5 us |
+| hot-4c-relaxed | NEW | 38.4 us | 0.00 us | 16.69 us | 0.11 us | 21.0 us |
+| hot-8c-relaxed | OLD | 50.9 us | 0.00 us | 0.13 us | 0.71 us | 83.3 us |
+| hot-8c-relaxed | NEW | 104.1 us | 0.00 us | 78.29 us | 1.04 us | 86.8 us |
+
+At `group` the commit's log flush is **214 of 249 us** of an `upd-4c-group`
+statement and 211 to 217 of 263 us of an insert, in both arms equally; at
+`relaxed` and on a select no wait is in the statement beyond 0.1 us of
+run-queue wait. **`app.lock_wait` is the one event that moves with EN: 0.00 to
+16.7 us a statement at four cores and 0.13 to 78.3 us at eight**, which is
+the finding above. The client's socket round trip is the remainder (the
+`sys.wait_stats` has no event for it; unmeasured separately, the harness's
+18.9 us p50 an update is round trip plus 6.3 us of server CPU, so the
+round trip is about 12 us). `app.lock_conflict` counts but carries no time. No
+statement-execution wait event exists; it is the remainder.
+
+## Durability at the extreme: the 10 ms slow mode is still there
+
+EN-S1's premise is that a lost cross-core kick costs a 10 ms idle block
+(`known-gaps.md`), which at `group` shows as a slow mode. The `group` cells
+at four cores are bimodal in both arms: a round either runs at about 16,000 /s
+with a p99 of 400 us or at 4,000 to 8,000 /s with a p99 of 11 to 14 ms.
+Ten rounds each in the second pass (and five in the first pass, in
+`out/`, whose rounds are pooled below):
+
+**Group-durability slow mode, ten rounds** (throughput in thousands /s; operations over 10 ms in brackets)
+
+| cell | arm | slow rounds (over 20 operations over 10 ms) | rounds |
+|---|---|---|---|
+| upd-4c-group | OLD | 1 of 10 | 15.8k (1), 16.2k (0), 15.8k (0), 5.8k (1964), 15.9k (0), 16.0k (2), 15.8k (4), 16.1k (0), 15.9k (2), 16.2k (0) |
+| upd-4c-group | NEW | 2 of 10 | 16.4k (4), 16.1k (0), 16.3k (3), 8.2k (48), 16.4k (0), 15.8k (0), 7.3k (1124), 15.9k (2), 16.4k (0), 15.9k (4) |
+| insert-4c-1000 | OLD | 3 of 10 | 16.2k (0), 4.6k (35), 15.0k (0), 14.2k (0), 16.3k (0), 5.0k (31), 15.0k (0), 15.3k (0), 4.0k (35), 15.3k (0) |
+| insert-4c-1000 | NEW | 3 of 10 | 15.6k (0), 4.7k (32), 15.1k (0), 14.9k (0), 14.8k (0), 3.3k (40), 14.1k (0), 15.5k (0), 4.5k (35), 15.3k (0) |
+
+Slow rounds (a round whose p99 is over 5 ms), both passes pooled:
+
+| cell | OLD slow rounds | NEW slow rounds | Fisher exact p (two-sided) |
+|---|---|---|---|
+| upd-4c-group | 3 of 15 | 5 of 15 | 0.68 |
+| insert-4c-1000 | 3 of 15 | 4 of 15 | 1.00 |
+| both | 6 of 30 | 9 of 30 | 0.55 |
+
+**The difference is not resolvable, and the slow mode is not removed by
+S1**: NEW has it in 9 of 30 `group` rounds, OLD in 6 of 30 (Fisher's exact
+test p = 0.55). Either the slow mode this cell finds is not the lost kick S1
+closes, or S1 closes it only where the cell does not reach; `[unverified]`,
+and the method is EN-S0's `kicks_skipped` read against the stall on the same
+run (this run read `sys.meta`'s `sched` section, idle blocks and wakes, after
+each run, and it is in each JSON; `kicks_skipped` itself was not read). **EN-R1's
+server-side goal (a `group` commit that no longer pays a lost kick) has no
+data point in its favour in this run.**
+
+## Scenario 2 and scenario 5, EF-S1's drivers
+
+`tools/eqbench`, `cores = 1`, `group` (and `strict` for the one-booker
+cell and scenario 5), 5 rounds for scenario 2. The harness is
+single-core, so it prices S1's RMWs where there is no peer (the sleep path's
+fence only) and S2's check on the conflict path of `booking`'s writes. Phases of fewer
+than 50 operations are omitted by the table builder (none here). All
+`checks` passed in all 30 runs.
+
+| cell | phase | arm | rounds | ops | p0 us | p25 us | p50 us | p95 us | p99 us | mean us | rate /s (derived) | srv CPU us/op | spread mean | spread CPU |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| s2-four-bookers-kds-group | booking | OLD | 5 | 3160 | 95.0 | 772.4 | 902.3 | 1302.5 | 1727.9 | 904.6 | 1,105 | 97.4 | 87% | 38% |
+| s2-four-bookers-kds-group | booking | NEW | 5 | 3161 | 98.0 | 779.5 | 910.3 | 1298.1 | 1665.6 | 907.3 | 1,102 | 99.8 | 91% | 19% |
+| s2-four-bookers-kds-group | customer-statement | OLD | 5 | 50 | 184.1 | 188.1 | 191.4 | 322.6 | 487.6 | 231.9 | 4,312 | 184.4 | 25% | 14% |
+| s2-four-bookers-kds-group | customer-statement | NEW | 5 | 50 | 186.6 | 190.0 | 193.7 | 306.9 | 384.1 | 213.5 | 4,685 | 179.2 | 14% | 9% |
+| s2-four-bookers-kds-group | manifest-scan | OLD | 5 | 100 | 15.2 | 16.8 | 17.9 | 50.3 | 171.7 | 26.6 | 37,613 | 10.3 | 40% | 3% |
+| s2-four-bookers-kds-group | manifest-scan | NEW | 5 | 100 | 16.1 | 17.7 | 18.9 | 25.1 | 26.5 | 20.7 | 48,399 | 10.6 | 65% | 4% |
+| s2-four-bookers-kds-group | voyage-rollup | OLD | 5 | 100 | 14.3 | 15.4 | 15.8 | 33.0 | 33.6 | 17.9 | 55,767 | 9.1 | 62% | 4% |
+| s2-four-bookers-kds-group | voyage-rollup | NEW | 5 | 100 | 14.7 | 15.9 | 16.5 | 34.6 | 129.9 | 21.6 | 46,244 | 9.4 | 25% | 4% |
+| s2-one-booker-kds-group | booking | OLD | 5 | 3116 | 73.4 | 312.7 | 325.8 | 361.4 | 510.9 | 323.5 | 3,091 | 114.2 | 58% | 4% |
+| s2-one-booker-kds-group | booking | NEW | 5 | 3116 | 76.6 | 316.3 | 330.2 | 360.7 | 428.4 | 324.1 | 3,086 | 113.9 | 19% | 4% |
+| s2-one-booker-kds-group | customer-statement | OLD | 5 | 50 | 185.3 | 188.7 | 191.5 | 314.0 | 342.6 | 202.8 | 4,930 | 185.8 | 31% | 19% |
+| s2-one-booker-kds-group | customer-statement | NEW | 5 | 50 | 181.4 | 186.0 | 188.6 | 281.8 | 315.9 | 205.0 | 4,879 | 178.1 | 15% | 3% |
+| s2-one-booker-kds-group | manifest-scan | OLD | 5 | 100 | 14.4 | 16.4 | 17.2 | 40.4 | 165.1 | 22.9 | 43,726 | 10.3 | 48% | 8% |
+| s2-one-booker-kds-group | manifest-scan | NEW | 5 | 100 | 14.5 | 16.5 | 17.2 | 129.0 | 163.4 | 26.3 | 37,969 | 10.3 | 47% | 3% |
+| s2-one-booker-kds-group | voyage-rollup | OLD | 5 | 100 | 13.5 | 15.0 | 15.5 | 128.1 | 174.2 | 25.8 | 38,786 | 8.9 | 13% | 1% |
+| s2-one-booker-kds-group | voyage-rollup | NEW | 5 | 100 | 13.6 | 15.1 | 15.6 | 115.1 | 162.2 | 23.3 | 42,936 | 9.0 | 57% | 2% |
+| s2-one-booker-kds-strict | booking | OLD | 5 | 3116 | 73.4 | 311.7 | 324.6 | 358.0 | 444.4 | 322.0 | 3,105 | 112.9 | 10% | 3% |
+| s2-one-booker-kds-strict | booking | NEW | 5 | 3116 | 74.1 | 315.5 | 328.1 | 367.4 | 428.4 | 324.3 | 3,083 | 114.3 | 2% | 2% |
+| s2-one-booker-kds-strict | customer-statement | OLD | 5 | 50 | 184.2 | 186.2 | 189.7 | 293.1 | 319.9 | 199.6 | 5,010 | 177.8 | 19% | 4% |
+| s2-one-booker-kds-strict | customer-statement | NEW | 5 | 50 | 181.4 | 185.4 | 188.3 | 294.6 | 364.7 | 205.5 | 4,866 | 178.8 | 14% | 2% |
+| s2-one-booker-kds-strict | manifest-scan | OLD | 5 | 100 | 14.2 | 16.3 | 17.0 | 26.6 | 170.0 | 23.0 | 43,420 | 10.3 | 80% | 98% |
+| s2-one-booker-kds-strict | manifest-scan | NEW | 5 | 100 | 13.7 | 16.3 | 17.2 | 21.3 | 34.7 | 17.9 | 55,864 | 10.5 | 52% | 4% |
+| s2-one-booker-kds-strict | voyage-rollup | OLD | 5 | 100 | 13.6 | 14.9 | 15.6 | 18.4 | 23.4 | 16.2 | 61,799 | 9.0 | 67% | 2% |
+| s2-one-booker-kds-strict | voyage-rollup | NEW | 5 | 100 | 13.6 | 14.8 | 15.4 | 110.9 | 170.1 | 24.4 | 41,046 | 9.1 | 63% | 3% |
+
+| cell | phase | OLD mean | NEW mean | NEW/OLD mean | spread OLD / NEW | OLD CPU/op | NEW CPU/op | NEW/OLD CPU | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| s2-four-bookers-kds-group | booking | 904.6 us | 907.3 us | 1.003 (+0.3%) | 87% / 91% | 97.4 us | 99.8 us | 1.025 | inside the spread |
+| s2-four-bookers-kds-group | customer-statement | 231.9 us | 213.5 us | 0.920 (-8.0%) | 25% / 14% | 184.4 us | 179.2 us | 0.972 | inside the spread |
+| s2-four-bookers-kds-group | manifest-scan | 26.6 us | 20.7 us | 0.777 (-22.3%) | 40% / 65% | 10.3 us | 10.6 us | 1.031 | inside the spread |
+| s2-four-bookers-kds-group | voyage-rollup | 17.9 us | 21.6 us | 1.206 (+20.6%) | 62% / 25% | 9.1 us | 9.4 us | 1.040 | inside the spread |
+| s2-one-booker-kds-group | booking | 323.5 us | 324.1 us | 1.002 (+0.2%) | 58% / 19% | 114.2 us | 113.9 us | 0.997 | inside the spread |
+| s2-one-booker-kds-group | customer-statement | 202.8 us | 205.0 us | 1.010 (+1.0%) | 31% / 15% | 185.8 us | 178.1 us | 0.959 | inside the spread |
+| s2-one-booker-kds-group | manifest-scan | 22.9 us | 26.3 us | 1.152 (+15.2%) | 48% / 47% | 10.3 us | 10.3 us | 1.008 | inside the spread |
+| s2-one-booker-kds-group | voyage-rollup | 25.8 us | 23.3 us | 0.903 (-9.7%) | 13% / 57% | 8.9 us | 9.0 us | 1.011 | inside the spread |
+| s2-one-booker-kds-strict | booking | 322.0 us | 324.3 us | 1.007 (+0.7%) | 10% / 2% | 112.9 us | 114.3 us | 1.012 | inside the spread |
+| s2-one-booker-kds-strict | customer-statement | 199.6 us | 205.5 us | 1.030 (+3.0%) | 19% / 14% | 177.8 us | 178.8 us | 1.006 | inside the spread |
+| s2-one-booker-kds-strict | manifest-scan | 23.0 us | 17.9 us | 0.777 (-22.3%) | 80% / 52% | 10.3 us | 10.5 us | 1.022 | inside the spread |
+| s2-one-booker-kds-strict | voyage-rollup | 16.2 us | 24.4 us | 1.506 (+50.6%) | 67% / 63% | 9.0 us | 9.1 us | 1.016 | inside the spread |
+
+Scenario 2: **no phase is resolvably slower** and none resolvably faster (every verdict
+inside the spread, which is up to 91 % on the 100-operation phases whose p95 and p99 are one
+150 us outlier), server CPU a statement NEW/OLD 0.96 to 1.04 in all twelve
+rows. The `booking` phase, the one with the hot-row writes of this scenario:
+323.5 to 324.1 us (one booker, `group`), 322.0 to 324.3 us (`strict`), 904.6 to
+907.3 us (four bookers), CPU 0.997 to 1.025.
+
+Scenario 5, **2 rounds, 20 s mixes** (so ±5 % is unresolved):
+
+| cell | phase | arm | rounds | ops | p0 us | p25 us | p50 us | p95 us | p99 us | mean us | rate /s (derived) | srv CPU us/op | spread mean | spread CPU |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| s5-four-terminals-kds-group | delivery | OLD | 2 | 300 | 1365.6 | 1391.4 | 1402.0 | 3658.7 | 9047.4 | 1788.0 | 559 | 571.3 | 3% | 0% |
+| s5-four-terminals-kds-group | delivery | NEW | 2 | 300 | 1355.7 | 1389.5 | 1402.1 | 2068.7 | 6535.2 | 1595.9 | 627 | 568.2 | 11% | 0% |
+| s5-four-terminals-kds-group | mix | OLD | 2 | 32464 | 88.4 | 805.9 | 1642.0 | 4844.7 | 7855.8 | 2272.3 | 440 | 213.2 | 17% | 2% |
+| s5-four-terminals-kds-group | mix | NEW | 2 | 33149 | 88.7 | 806.2 | 1675.1 | 5230.2 | 13801.3 | 2362.5 | 423 | 215.6 | 8% | 2% |
+| s5-four-terminals-kds-group | new-order | OLD | 2 | 300 | 400.5 | 884.1 | 1056.3 | 1494.1 | 7020.8 | 1180.9 | 847 | 388.6 | 18% | 3% |
+| s5-four-terminals-kds-group | new-order | NEW | 2 | 300 | 412.8 | 892.7 | 1066.3 | 1506.5 | 3089.2 | 1110.7 | 900 | 384.2 | 0% | 1% |
+| s5-four-terminals-kds-group | order-status | OLD | 2 | 300 | 59.9 | 64.5 | 69.2 | 76.0 | 104.1 | 71.3 | 14,035 | 31.4 | 6% | 0% |
+| s5-four-terminals-kds-group | order-status | NEW | 2 | 300 | 59.5 | 63.8 | 68.4 | 75.4 | 77.7 | 70.2 | 14,249 | 31.6 | 3% | 3% |
+| s5-four-terminals-kds-group | payment | OLD | 2 | 300 | 436.6 | 454.2 | 469.8 | 718.6 | 8835.4 | 658.5 | 1,519 | 75.1 | 5% | 7% |
+| s5-four-terminals-kds-group | payment | NEW | 2 | 300 | 438.3 | 449.2 | 458.3 | 668.4 | 1547.4 | 507.1 | 1,972 | 67.5 | 5% | 2% |
+| s5-four-terminals-kds-group | stock-level | OLD | 2 | 300 | 100.0 | 107.2 | 109.9 | 119.5 | 176.1 | 113.6 | 8,802 | 84.2 | 0% | 3% |
+| s5-four-terminals-kds-group | stock-level | NEW | 2 | 300 | 96.3 | 103.4 | 105.8 | 111.1 | 147.0 | 107.3 | 9,315 | 80.7 | 2% | 0% |
+| s5-four-terminals-kds-strict | delivery | OLD | 2 | 300 | 1341.6 | 1371.8 | 1391.3 | 1625.2 | 3296.6 | 1460.1 | 685 | 561.7 | 0% | 0% |
+| s5-four-terminals-kds-strict | delivery | NEW | 2 | 300 | 1359.8 | 1400.3 | 1415.5 | 2001.6 | 3289.7 | 1520.4 | 658 | 569.8 | 1% | 0% |
+| s5-four-terminals-kds-strict | mix | OLD | 2 | 36906 | 81.2 | 700.3 | 1493.7 | 5386.5 | 7535.2 | 2136.7 | 468 | 211.4 | 3% | 0% |
+| s5-four-terminals-kds-strict | mix | NEW | 2 | 39090 | 79.7 | 697.1 | 1480.0 | 5302.0 | 7336.8 | 2062.2 | 485 | 211.6 | 2% | 0% |
+| s5-four-terminals-kds-strict | new-order | OLD | 2 | 300 | 415.7 | 893.8 | 1069.9 | 1372.3 | 2797.5 | 1100.7 | 909 | 385.0 | 2% | 1% |
+| s5-four-terminals-kds-strict | new-order | NEW | 2 | 300 | 413.9 | 897.9 | 1085.4 | 1695.3 | 4704.7 | 1161.8 | 861 | 389.1 | 5% | 0% |
+| s5-four-terminals-kds-strict | order-status | OLD | 2 | 300 | 60.3 | 63.5 | 64.5 | 74.8 | 163.2 | 69.1 | 14,468 | 31.2 | 5% | 0% |
+| s5-four-terminals-kds-strict | order-status | NEW | 2 | 300 | 59.5 | 68.9 | 70.6 | 74.7 | 80.6 | 70.5 | 14,175 | 32.1 | 15% | 5% |
+| s5-four-terminals-kds-strict | payment | OLD | 2 | 300 | 434.5 | 452.4 | 461.0 | 573.0 | 2037.2 | 518.1 | 1,930 | 70.0 | 7% | 7% |
+| s5-four-terminals-kds-strict | payment | NEW | 2 | 300 | 440.7 | 460.5 | 470.7 | 712.8 | 2179.6 | 529.9 | 1,887 | 71.6 | 0% | 9% |
+| s5-four-terminals-kds-strict | stock-level | OLD | 2 | 300 | 98.4 | 105.7 | 107.9 | 115.8 | 140.4 | 110.4 | 9,061 | 82.5 | 3% | 2% |
+| s5-four-terminals-kds-strict | stock-level | NEW | 2 | 300 | 101.3 | 108.3 | 110.7 | 116.5 | 150.2 | 113.2 | 8,834 | 84.8 | 4% | 0% |
+| s5-one-terminal-kds-group | delivery | OLD | 2 | 300 | 1335.3 | 1380.9 | 1400.0 | 1826.8 | 2711.2 | 1463.8 | 683 | 569.8 | 6% | 2% |
+| s5-one-terminal-kds-group | delivery | NEW | 2 | 300 | 1352.0 | 1404.2 | 1432.0 | 3119.1 | 13913.8 | 1868.1 | 535 | 597.9 | 41% | 9% |
+| s5-one-terminal-kds-group | mix | OLD | 2 | 27402 | 64.3 | 339.3 | 559.2 | 1357.3 | 2077.7 | 714.9 | 1,399 | 238.3 | 4% | 1% |
+| s5-one-terminal-kds-group | mix | NEW | 2 | 28206 | 63.5 | 343.7 | 566.9 | 1373.7 | 2340.6 | 706.7 | 1,415 | 241.0 | 1% | 0% |
+| s5-one-terminal-kds-group | new-order | OLD | 2 | 300 | 400.2 | 870.8 | 1035.6 | 1338.0 | 2296.7 | 1052.3 | 950 | 384.5 | 4% | 1% |
+| s5-one-terminal-kds-group | new-order | NEW | 2 | 300 | 431.5 | 921.1 | 1099.9 | 1598.9 | 14410.4 | 1376.3 | 727 | 401.7 | 3% | 4% |
+| s5-one-terminal-kds-group | order-status | OLD | 2 | 300 | 61.1 | 64.4 | 66.2 | 91.2 | 102.0 | 73.8 | 13,553 | 31.6 | 15% | 5% |
+| s5-one-terminal-kds-group | order-status | NEW | 2 | 300 | 59.3 | 65.4 | 68.4 | 73.5 | 224.5 | 73.1 | 13,688 | 31.7 | 9% | 2% |
+| s5-one-terminal-kds-group | payment | OLD | 2 | 300 | 442.5 | 455.7 | 462.8 | 805.9 | 1823.3 | 529.2 | 1,890 | 106.9 | 7% | 72% |
+| s5-one-terminal-kds-group | payment | NEW | 2 | 300 | 442.9 | 467.7 | 480.4 | 694.0 | 8263.1 | 680.5 | 1,469 | 80.8 | 2% | 9% |
+| s5-one-terminal-kds-group | stock-level | OLD | 2 | 300 | 99.9 | 106.9 | 109.6 | 119.8 | 173.2 | 112.5 | 8,890 | 83.6 | 1% | 3% |
+| s5-one-terminal-kds-group | stock-level | NEW | 2 | 300 | 98.6 | 106.6 | 109.6 | 122.7 | 305.5 | 115.4 | 8,663 | 82.2 | 7% | 1% |
+| s5-one-terminal-kds-strict | delivery | OLD | 2 | 300 | 1335.5 | 1377.1 | 1396.0 | 2241.7 | 7814.9 | 1641.7 | 609 | 563.6 | 14% | 1% |
+| s5-one-terminal-kds-strict | delivery | NEW | 2 | 300 | 1348.8 | 1382.6 | 1391.7 | 1663.1 | 2743.3 | 1449.9 | 690 | 571.6 | 4% | 1% |
+| s5-one-terminal-kds-strict | mix | OLD | 2 | 23200 | 65.0 | 319.4 | 563.4 | 1363.2 | 6845.5 | 777.4 | 1,286 | 239.7 | 22% | 2% |
+| s5-one-terminal-kds-strict | mix | NEW | 2 | 24218 | 65.1 | 318.9 | 561.3 | 1350.1 | 2435.7 | 759.7 | 1,316 | 239.5 | 17% | 1% |
+| s5-one-terminal-kds-strict | new-order | OLD | 2 | 300 | 415.5 | 893.2 | 1066.4 | 1723.6 | 7417.4 | 1208.4 | 828 | 386.1 | 16% | 2% |
+| s5-one-terminal-kds-strict | new-order | NEW | 2 | 300 | 416.5 | 885.1 | 1043.8 | 1363.0 | 2232.9 | 1067.7 | 937 | 389.7 | 6% | 2% |
+| s5-one-terminal-kds-strict | order-status | OLD | 2 | 300 | 59.1 | 62.0 | 64.6 | 86.2 | 162.7 | 73.7 | 13,574 | 31.3 | 17% | 3% |
+| s5-one-terminal-kds-strict | order-status | NEW | 2 | 300 | 60.0 | 64.6 | 66.7 | 86.2 | 156.6 | 70.9 | 14,096 | 32.6 | 1% | 5% |
+| s5-one-terminal-kds-strict | payment | OLD | 2 | 300 | 433.7 | 454.3 | 463.8 | 747.9 | 6254.5 | 597.4 | 1,674 | 68.7 | 24% | 5% |
+| s5-one-terminal-kds-strict | payment | NEW | 2 | 300 | 428.1 | 445.1 | 454.6 | 837.7 | 1516.3 | 518.5 | 1,928 | 109.5 | 4% | 57% |
+| s5-one-terminal-kds-strict | stock-level | OLD | 2 | 300 | 96.4 | 104.2 | 107.2 | 118.3 | 195.2 | 109.9 | 9,098 | 82.2 | 2% | 1% |
+| s5-one-terminal-kds-strict | stock-level | NEW | 2 | 300 | 98.9 | 105.7 | 108.4 | 116.1 | 238.1 | 112.1 | 8,918 | 82.6 | 3% | 3% |
+
+| cell | phase | OLD mean | NEW mean | NEW/OLD mean | spread OLD / NEW | OLD CPU/op | NEW CPU/op | NEW/OLD CPU | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| s5-four-terminals-kds-group | delivery | 1788.0 us | 1595.9 us | 0.893 (-10.7%) | 3% / 11% | 571.3 us | 568.2 us | 0.995 | NEW faster |
+| s5-four-terminals-kds-group | mix | 2272.3 us | 2362.5 us | 1.040 (+4.0%) | 17% / 8% | 213.2 us | 215.6 us | 1.011 | inside the spread |
+| s5-four-terminals-kds-group | new-order | 1180.9 us | 1110.7 us | 0.941 (-5.9%) | 18% / 0% | 388.6 us | 384.2 us | 0.989 | inside the spread |
+| s5-four-terminals-kds-group | order-status | 71.3 us | 70.2 us | 0.985 (-1.5%) | 6% / 3% | 31.4 us | 31.6 us | 1.007 | inside the spread |
+| s5-four-terminals-kds-group | payment | 658.5 us | 507.1 us | 0.770 (-23.0%) | 5% / 5% | 75.1 us | 67.5 us | 0.899 | NEW faster |
+| s5-four-terminals-kds-group | stock-level | 113.6 us | 107.3 us | 0.945 (-5.5%) | 0% / 2% | 84.2 us | 80.7 us | 0.958 | NEW faster |
+| s5-four-terminals-kds-strict | delivery | 1460.1 us | 1520.4 us | 1.041 (+4.1%) | 0% / 1% | 561.7 us | 569.8 us | 1.015 | NEW SLOWER |
+| s5-four-terminals-kds-strict | mix | 2136.7 us | 2062.2 us | 0.965 (-3.5%) | 3% / 2% | 211.4 us | 211.6 us | 1.001 | NEW faster |
+| s5-four-terminals-kds-strict | new-order | 1100.7 us | 1161.8 us | 1.056 (+5.6%) | 2% / 5% | 385.0 us | 389.1 us | 1.011 | NEW SLOWER |
+| s5-four-terminals-kds-strict | order-status | 69.1 us | 70.5 us | 1.021 (+2.1%) | 5% / 15% | 31.2 us | 32.1 us | 1.029 | inside the spread |
+| s5-four-terminals-kds-strict | payment | 518.1 us | 529.9 us | 1.023 (+2.3%) | 7% / 0% | 70.0 us | 71.6 us | 1.022 | inside the spread |
+| s5-four-terminals-kds-strict | stock-level | 110.4 us | 113.2 us | 1.026 (+2.6%) | 3% / 4% | 82.5 us | 84.8 us | 1.027 | inside the spread |
+| s5-one-terminal-kds-group | delivery | 1463.8 us | 1868.1 us | 1.276 (+27.6%) | 6% / 41% | 569.8 us | 597.9 us | 1.049 | inside the spread |
+| s5-one-terminal-kds-group | mix | 714.9 us | 706.7 us | 0.989 (-1.1%) | 4% / 1% | 238.3 us | 241.0 us | 1.012 | inside the spread |
+| s5-one-terminal-kds-group | new-order | 1052.3 us | 1376.3 us | 1.308 (+30.8%) | 4% / 3% | 384.5 us | 401.7 us | 1.045 | NEW SLOWER |
+| s5-one-terminal-kds-group | order-status | 73.8 us | 73.1 us | 0.990 (-1.0%) | 15% / 9% | 31.6 us | 31.7 us | 1.003 | inside the spread |
+| s5-one-terminal-kds-group | payment | 529.2 us | 680.5 us | 1.286 (+28.6%) | 7% / 2% | 106.9 us | 80.8 us | 0.756 | NEW SLOWER |
+| s5-one-terminal-kds-group | stock-level | 112.5 us | 115.4 us | 1.026 (+2.6%) | 1% / 7% | 83.6 us | 82.2 us | 0.984 | inside the spread |
+| s5-one-terminal-kds-strict | delivery | 1641.7 us | 1449.9 us | 0.883 (-11.7%) | 14% / 4% | 563.6 us | 571.6 us | 1.014 | inside the spread |
+| s5-one-terminal-kds-strict | mix | 777.4 us | 759.7 us | 0.977 (-2.3%) | 22% / 17% | 239.7 us | 239.5 us | 1.000 | inside the spread |
+| s5-one-terminal-kds-strict | new-order | 1208.4 us | 1067.7 us | 0.884 (-11.6%) | 16% / 6% | 386.1 us | 389.7 us | 1.009 | inside the spread |
+| s5-one-terminal-kds-strict | order-status | 73.7 us | 70.9 us | 0.963 (-3.7%) | 17% / 1% | 31.3 us | 32.6 us | 1.042 | inside the spread |
+| s5-one-terminal-kds-strict | payment | 597.4 us | 518.5 us | 0.868 (-13.2%) | 24% / 4% | 68.7 us | 109.5 us | 1.594 | inside the spread |
+| s5-one-terminal-kds-strict | stock-level | 109.9 us | 112.1 us | 1.020 (+2.0%) | 2% / 3% | 82.2 us | 82.6 us | 1.005 | inside the spread |
+
+Scenario 5: the `mix`'s throughput is equal (OLD 440, NEW 423 /s four terminals
+`group`, mean latency +4.0 %, spreads 17 % and 8 %; 468 against 485 /s `strict`;
+1,399 against 1,415 /s one terminal), server CPU a statement 1.000 to 1.012. Four phases of single
+cells print a literal `NEW SLOWER` (`one-terminal group` `new-order` +30.8 % and
+`payment` +28.6 %, `four-terminals strict` `delivery` +4.1 % and `new-order` +5.6 %)
+and the neighbouring cells print the opposite sign for the same phases
+(`one-terminal strict` `new-order` -11.6 %, `payment` -13.2 %; `four-terminals group`
+`payment` -23.0 %); the 300-operation phases carry one 8 to 14 ms outlier a
+round in either arm, and the server CPU a statement says +4.5 % and -24.4 % for
+the two +30 % rows. **Not resolved**, not a finding, and not a pass: it needs more rounds
+than the budget gave.
+
+## What the run says about the engine
+
+1. **The claim-first re-run is cheap where it is not contended and its
+   multi-core wait is not yet sound.** The price on the paths EN-R5 names is
+   under 1 % of server CPU, but the re-run turns a hot row's
+   refusal (cheap: 9 % of OLD's statements at four clients and 41 % at eight were
+   a refused attempt retried at once) into a wait for a decide, and that wait on another
+   core is where a wake can be missed. At two cores (the rig's shape) it is
+   an improvement; at four it is a 1 s stall in 3 of 5 runs. This contradicts `txn.md`
+   §5 (the EN-S2 paragraph: "nothing is waited for") for the case where the
+   holder at the claim is a different writer.
+2. **A fault net that worked as designed hid a lost wake as latency.** Every
+   stalled run completed and verified: only `sys.wait_stats`'s `app.lock_wait`
+   maximum (1,000 ms, a number equal to `lock_wait_fault_net_ms`) and a client's
+   maximum say what happened. A check that reads the wait event's
+   maximum against the fault net is what found it, and belongs in any
+   multi-core cell of EN's follow-ups (EI, EK).
+3. **`group` durability at four cores has a slow mode that EN-S1 did not
+   remove**, in both arms (6 of 30 OLD rounds against 9 of 30 NEW, p = 0.55).
+4. **Open decision**: the order's EN-Q2 chose (a), the one engine re-run; this run
+   is its first multi-core data point and it argues for either repairing the wake
+   or taking EN-Q2 (b) (a back-off or a row registration) for four cores and up;
+   that is the operator's.
+
+Recommendation: do not close EN-S4 on this run. Basis: 11 of 15 NEW runs at
+four and eight cores stall 1 s on a lock wait, 0 of 15 OLD runs and 0 of 10
+S1-only runs do. Trade-off: EN-S2's two-core liveness gain (4,060 refusals to 3, tail 3 to 1.8 ms)
+is real and is kept if the wake is repaired rather than S2 reverted. Next
+measurement: the same `hot-4c-relaxed` and `hot-8c-relaxed` cells against the
+repair, and the missing 5-round scenario 5.
+
+## Archive
+
+`bench/v3.5.1/archive/en-close-v3.5.1-99-g02acbe1f2/`: every run's JSON
+(`out`: the matrix, `out-hot`: the hot-row cells, `out-grp`: the ten-round `group`
+cells, `out-bis`: the bisect, `out-s2`, `out-s5`: eqbench's), the per-cell host records,
+`sha256.txt` and `mtimes.txt` of the binaries, the aggregation scripts and the watchdog. The
+first pass of the matrix also ran the hot and group cells (5 rounds, driver before the tail
+fields were added): `out/r*-hot-*.json` agree with the table (OLD 158,155 /s, NEW 45,293 /s at 4 cores
+in round-by-round form; the same 1 s lock waits) and are kept as corroboration; the tables
+use `out-hot` and `out-grp`. The watchdog (60 s) found no orphaned run.

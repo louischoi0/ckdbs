@@ -1,0 +1,4 @@
+2026-11-29T02:25:29Z
+1.25 1.25 1.43 1/1368 1260328
+gate_wait_s 3.0
+no build or test process
