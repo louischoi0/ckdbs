@@ -506,6 +506,9 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                                             " after the statement's view; running it again, "
                                             "claiming the row first");
                 }
+                // No wake travels with it: the arm requires a granted claim,
+                // and a refused pre-claim drops its own (`BeginWrite`).
+                assert(block.slot == nullptr);
                 ++claim_first_reruns_;
                 const MayParkScope parking(*this, /*allowed=*/true, out->statement);
                 waiting_session.set_claim_first_spent(out->statement);
@@ -16152,7 +16155,6 @@ StatusOr<CommandDispatcher::WriteScope> CommandDispatcher::BeginWrite(
             if (Status s = txn_->StartStatement(*scope.txn, statement_head_ns_); !s.ok()) {
                 return AbortOwnedScope(scope, s);
             }
-            session.set_committed_after_view_losses(0);  // claimed first: no longer starving
         } else {
             if (blocking_wake_.has_value()) {
                 locks_->DropWake(blocking_wake_->key, blocking_wake_->slot);
@@ -16738,9 +16740,10 @@ Status CommandDispatcher::CheckWriteConflictBlocking(const WriteScope& scope, st
     // first and parks mid-walk (`ParkedOutcome`), and the "re-run" would be
     // a resume under the old view, refused again. Only with a lock table:
     // without one there is no claim to take first. `REPEATABLE READ` keeps
-    // the refusal: its view is the transaction's. **And only for a starving
-    // session** (`kClaimFirstAfterLosses`): below it the loss is counted
-    // and refused, as before EN, and the client's retry barges.
+    // the refusal: its view is the transaction's. **And, in autocommit,
+    // only for a starving session** (`kClaimFirstAfterLosses`). An explicit
+    // transaction already holds the row's claim from this attempt, so its
+    // re-run is no handoff and is taken at once.
     if (!verdict.ok() && blocker == 0 && unit.has_value() && locks_ != nullptr &&
         may_park_ && clock_ != nullptr && !lock_wait_.has_value() &&
         scope.txn->trail().size() == statement_trail_mark_ &&
@@ -16748,7 +16751,7 @@ Status CommandDispatcher::CheckWriteConflictBlocking(const WriteScope& scope, st
         scope.txn->isolation() == txn::IsolationLevel::kReadCommitted &&
         !txn_->IsInFlight(cur)) {
         Session& loser = *scope.session;
-        if (loser.committed_after_view_losses() < kClaimFirstAfterLosses) {
+        if (scope.owned && loser.committed_after_view_losses() < kClaimFirstAfterLosses) {
             loser.set_committed_after_view_losses(loser.committed_after_view_losses() + 1);
             return verdict;
         }
@@ -16829,7 +16832,6 @@ Status CommandDispatcher::EndWrite(Session& session, WriteScope& scope, const St
     // the client gets the conflict now. Only a statement that wrote nothing
     // reaches `DispatchAsync`'s wait.
     // (`scope.txn` is non-null here: the no-manager arm returned above.)
-    if (result.ok()) session.set_committed_after_view_losses(0);
     if (blocking_writer_ != 0 &&
         (result.ok() || scope.txn->trail().size() != statement_trail_mark_)) {
         ClearBlocker();
@@ -16924,6 +16926,7 @@ Status CommandDispatcher::EndWrite(Session& session, WriteScope& scope, const St
     }
     // The session's next statement mints no snapshot below this (BA-R1c).
     session.set_acknowledged_commit_lsn(committed.value());
+    session.set_committed_after_view_losses(0);  // `kClaimFirstAfterLosses`
     if (deferred) {
         // Parked before its publish (BA-S7 part 2; `CommitLocal` says how).
         DeferCommit(scope.txn, committed.value());

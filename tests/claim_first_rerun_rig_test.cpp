@@ -50,8 +50,8 @@ protected:
         ASSERT_EQ(d0().Dispatch("INSERT INTO c VALUES (2, 0)").response.substr(0, 8), "INSERTED");
         loser_.set_durability(wal::DurabilityClass::kRelaxed);
         winner_.set_durability(wal::DurabilityClass::kRelaxed);
-        // Starving already, so its next loss earns the re-run; the cell
-        // below the threshold sets its own.
+        // Starving already, so its next autocommit loss earns the re-run;
+        // the cells below the threshold set their own.
         loser_.set_committed_after_view_losses(CommandDispatcher::kClaimFirstAfterLosses);
     }
 
@@ -133,6 +133,22 @@ TEST_F(ClaimFirstRerunRigTest, BelowTheThresholdALossIsRefusedAndCounted) {
     EXPECT_EQ(Value(1), "v\\n21");
 }
 
+TEST_F(ClaimFirstRerunRigTest, AnExplicitLoserIsRunAgainAtItsFirstLoss) {
+    // Inside an explicit transaction the claim is already held, so the
+    // re-run is taken at once and counts nothing: no threshold, no poison.
+    loser_.set_committed_after_view_losses(0);
+    ASSERT_EQ(d0().Dispatch("BEGIN ISOLATION LEVEL READ COMMITTED", &loser_).response.substr(0, 5),
+              "BEGIN");
+    LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
+    const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.response, "UPDATED 1");
+    EXPECT_NE(loser_.state(), Session::State::kFailedTxn);
+    EXPECT_EQ(loser_.committed_after_view_losses(), 0u);
+    ASSERT_EQ(d0().Dispatch("COMMIT", &loser_).response.substr(0, 6), "COMMIT");
+    EXPECT_EQ(Value(1), "v\\n11");
+}
+
 TEST_F(ClaimFirstRerunRigTest, AnExplicitReadCommittedLoserIsRunAgainInItsTransaction) {
     ASSERT_EQ(d0().Dispatch("BEGIN ISOLATION LEVEL READ COMMITTED", &loser_).response.substr(0, 5),
               "BEGIN");
@@ -155,6 +171,8 @@ TEST_F(ClaimFirstRerunRigTest, RepeatableReadKeepsItsRefusal) {
     ASSERT_EQ(winner_reply_, "UPDATED 1");
     EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
     EXPECT_EQ(d0().claim_first_reruns(), before);
+    EXPECT_EQ(loser_.committed_after_view_losses(), CommandDispatcher::kClaimFirstAfterLosses)
+        << "a repeatable-read loss is not counted";
     d0().Dispatch("ROLLBACK", &loser_);
     EXPECT_EQ(Value(1), "v\\n10");
 }

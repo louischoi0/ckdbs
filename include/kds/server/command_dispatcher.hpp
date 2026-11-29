@@ -2450,11 +2450,12 @@ public:
     // every loss on a hot row into a lock-table handoff - a parked waiter
     // woken on another core - where a loser that retries at once barges
     // into the unit whoever runs next; at eight writers on one row the
-    // handoff convoyed (EN's close: -27%, 3.4x the lock waits). So a loser
-    // barges until it is starving. 4: OLD's eight-core hot row refused 0.38
-    // a statement, so 4 in a row, were losses independent, is about 2% of
-    // statements - starvation bounded at four refusals where it had no
-    // bound, the fast path kept for the rest.
+    // handoff convoyed (EN's close: -27%, 3.4x the lock waits). So an
+    // autocommit loser barges until it is starving. 4: OLD's eight-core hot
+    // row refused 0.38 a statement, so 4 in a row is about 2% of statements
+    // were losses independent - a lower bound, a hot row's losses being
+    // correlated. The bound is on a statement whose loss is on the row it
+    // claims first; a list's other rows keep the refusal (`txn.md` §5).
     static constexpr std::uint32_t kClaimFirstAfterLosses = 4;
 
     // **Relations declared** (AO-S6e-b; at the bind since AT-S1): one per
