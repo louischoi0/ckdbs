@@ -318,7 +318,11 @@ StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(const std::stri
 
         // Open() runs before any writer thread exists, so this one needs
         // no lock - stated rather than left as an inconsistency.
-        device->segments_.push_back(std::make_shared<const FileDescriptor>(std::move(fd.value())));
+        // Dirty (`kNeverSynced`): a previous run's page-cache bytes are
+        // durable only after a sync of this segment, which the stream's open
+        // then gives every adopted one (ET-S0, P7).
+        device->segments_.push_back(
+            std::make_shared<Segment>(std::move(fd.value()), Segment::kNeverSynced));
         ++expected;
     }
 
@@ -500,7 +504,9 @@ Status FileLogDevice::CreateSegmentTimed(std::uint64_t segment_no,
         // exists: a vector growing under the writer thread's iteration is
         // the one race here that corrupts rather than delays.
         std::lock_guard<std::mutex> guard(segments_mutex_);
-        segments_.push_back(std::make_shared<const FileDescriptor>(std::move(fd.value())));
+        // Clean: the body and the header were synced above, before the name
+        // existed, and nothing else is in it (ET-S0, P9).
+        segments_.push_back(std::make_shared<Segment>(std::move(fd.value()), 0));
     }
     return Status::OK();
 }
@@ -514,7 +520,8 @@ Status FileLogDevice::WriteAt(std::uint64_t segment_no, std::uint64_t offset,
         return s;
     }
 
-    const int fd = segments_[segment_no - first_segment()]->get();
+    Segment& segment = *segments_[segment_no - first_segment()];
+    const int fd = segment.fd.get();
     const std::byte* buffer = in.data();
     std::size_t remaining = in.size();
     std::uint64_t at = offset;
@@ -533,6 +540,10 @@ Status FileLogDevice::WriteAt(std::uint64_t segment_no, std::uint64_t offset,
         at += static_cast<std::uint64_t>(n);
         remaining -= static_cast<std::size_t>(n);
     }
+    // After the write returned, so a sync that sees this bump starts its
+    // `fdatasync` after the bytes are in (ET-S0's invariant). A failed write
+    // bumps nothing: the stream stops before it claims a byte of it.
+    segment.written.fetch_add(1, std::memory_order_release);
     return Status::OK();
 }
 
@@ -544,7 +555,7 @@ Status FileLogDevice::ReadAt(std::uint64_t segment_no, std::uint64_t offset,
         return s;
     }
 
-    const int fd = segments_[segment_no - first_segment()]->get();
+    const int fd = segments_[segment_no - first_segment()]->fd.get();
     std::byte* buffer = out.data();
     std::size_t remaining = out.size();
     std::uint64_t at = offset;
@@ -579,21 +590,31 @@ Status FileLogDevice::Sync() {
 }
 
 Status FileLogDevice::SyncTimed(DeviceSyncTiming& out) {
-    // Every segment, not just the tail. Two reasons, and the second is a
-    // correctness dependency another file rests on:
+    // **Every segment written since its last sync, and only those** (ET,
+    // `instructions/v3.2.0/workorder-et-sync-only-what-was-written.md`;
+    // its ET-S0 is the proof). A segment whose `written` equals its
+    // `synced` has had every write among them covered by a completed
+    // `fdatasync` (`Segment`), so this one skips it. Never narrow this to
+    // the tail alone. Two reasons, and the second is a correctness
+    // dependency another file rests on:
     //
-    //   - a torn-page-style partial write to an earlier segment (recovery
-    //     rewriting a record, an FPI landing late) is still pending until
-    //     its own fd is synced;
+    //   - a write into an earlier segment is pending until its own fd is
+    //     synced (no caller writes one today - ET-S0's P8 - and the record
+    //     makes any such write dirty its segment, so nothing rests on that);
     //   - **`WalStream::Sync` captures its flushed watermark, releases the
     //     stream latch, and only then calls this** (`wal/stream.hpp`), so
-    //     another core can roll to a new segment in between. Narrowing
-    //     this to the newest fd would silently publish a watermark whose
-    //     bytes live in the previous segment and were never synced.
-    //     Do not "optimise" it to the tail.
+    //     another core can roll to a new segment in between. The previous
+    //     segment then holds bytes below the watermark that are not synced:
+    //     it reads dirty here and is synced, where a tail-only sync would
+    //     publish a watermark over them. Do not "optimise" it to the tail.
     //
-    // **The descriptors are copied out under the lock and synced without
-    // it** (see the header's justification). This runs on the WAL writer
+    // **What makes the skip safe** (ET-S0, P2): every byte below a
+    // watermark a caller read was written by a `WriteAt` whose bump
+    // happens-before the caller's read, through the stream's release
+    // stores, so the `written` loaded below counts it.
+    //
+    // **The records are copied out under the lock and synced without it**
+    // (see the header's justification). This runs on the WAL writer
     // thread while the reactor may be rolling to a new segment, and holding
     // the lock across an fsync would put the reactor behind the device -
     // which is the thing this whole design exists to stop. A segment created
@@ -603,7 +624,7 @@ Status FileLogDevice::SyncTimed(DeviceSyncTiming& out) {
     // **Copied as owners, not as numbers** (BC-R4): a segment detached after
     // the copy stays open until this sync lets go of it, so no `fdatasync`
     // below can land on a closed or reused descriptor.
-    std::vector<std::shared_ptr<const FileDescriptor>> held;
+    std::vector<std::shared_ptr<Segment>> held;
     std::uint64_t first = 0;
     {
         std::lock_guard<std::mutex> guard(segments_mutex_);
@@ -618,14 +639,23 @@ Status FileLogDevice::SyncTimed(DeviceSyncTiming& out) {
     // ever read.
     out.segments = static_cast<std::uint32_t>(held.size());
     for (std::size_t i = 0; i < held.size(); ++i) {
+        Segment& segment = *held[i];
+        const std::uint64_t written = segment.written.load(std::memory_order_acquire);
+        if (written == segment.synced.load(std::memory_order_acquire)) continue;
         const auto start = std::chrono::steady_clock::now();
-        while (::fdatasync(held[i]->get()) != 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            return ErrnoStatus("FileLogDevice: fdatasync segment " + std::to_string(first + i),
-                               errno);
+        // The seam's errno stands in for the `fdatasync`'s, on the one error
+        // path below (ET-R2's P6 cell).
+        int err = sync_seam_ != nullptr ? sync_seam_(sync_seam_context_, first + i) : 0;
+        while (err == 0 && ::fdatasync(segment.fd.get()) != 0) {
+            if (errno != EINTR) err = errno;
         }
+        if (err != 0) {
+            // `synced` unmoved: a failed sync proves nothing (ET-S0, P6).
+            return ErrnoStatus("FileLogDevice: fdatasync segment " + std::to_string(first + i),
+                               err);
+        }
+        segment.synced.store(written, std::memory_order_release);
+        ++out.synced;
         (i + 1 == held.size() ? out.tail_ns : out.rest_ns) += NsSince(start);
     }
     return Status::OK();

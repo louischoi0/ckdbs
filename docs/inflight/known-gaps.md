@@ -172,58 +172,6 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   arms. Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
 
 
-- **Two rig cells fail intermittently on a 24-CPU host, at `60dc593af` as
-  at `6e43ec8c0`** (found during DT, 2026-11-26; neither is DT's).
-  `DurableKickRigTest.APeersGroupCommitIsKickedByTheWriter`
-  (`tests/durable_kick_rig_test.cpp:100`, "commit i on core 1 was not
-  kicked" inside its 2,000 ms bound): alone, 5 of 30 runs fail at
-  `60dc593af`, built from `git archive` outside the tree; twelve at a
-  time, 23 of 60 there and 27 of 60 at DT's tree. It failed in more than half of
-  DT's full-suite runs (`ctest -j 12`), where a suite of 5,242 otherwise passed.
-  `SetExprTwoCoreRigTest.TwoCoresIncrementingOneRowLoseNoIncrement` (out
-  of retries on `row id=1`) fails 5 of 30 runs alone at `60dc593af` and 8
-  of 30 at DT's tree; it is a point `UPDATE` on a one-leaf relation and
-  reaches no pause (DU recorded the same cell as
-  `bugs/two-core-increment-starves-one-core.md`). Whether either is
-  a test's bound or an engine's wake is not known: the first names a
-  kick that did not arrive in 2 s. **Owner: none.**
-- **`ContentionCountersTest.TwoCoresInsertingIntoOneRelationContendWhatAnInsertTakes`
-  expires alone, on a quiet host** (found at the merge of DT and DU,
-  2026-11-26; an `INSERT`, which neither reaches): "the writes never
-  finished: core 0 at 200, core 1 at 152 of 200" after its 60 s bound, in
-  a serial full suite at a load average near 2. Alone, 20 runs each: **4
-  fail at `60dc593af`** (built from `git archive` outside the tree) and 2
-  on the merged tree; the 20 runs took 532 s and 477 s, where the cell
-  passed in 0.06 s in a suite run of the same day, so a run that passes
-  can be slow too. The entry below
-  on its sibling reads the same expiry under load as slow, not stopped;
-  one writer finished and the other 48 rows short after 60 s with no load
-  is not explained by that reading.
-  **A run that passes takes a multiple of the rig's idle block** (DS's
-  close, the same day, on `ds-known-gaps-contained` at `cc46c0d85`): the
-  cell failed in 3 of 3 `-j8` suites and passed 6 of 6 alone, every expiry
-  with core 0 (`relaxed`) at 200 of 200 rows and core 1 (`group`)
-  part-way, 103 to 178. Eight copies at once, two test binaries
-  alternating, four rounds: 8 of 32 failed at `cc46c0d85` and 8 of 32 at
-  `8274c951`, the commit DS opened from. The 54 runs that passed took
-  about 0.05 s or a multiple of 5 s - 5, 10, 15, 20, 25, 30, 35, 45, 50
-  and, past one round's bound and so across rounds of the cell, 70 s - on
-  both binaries; `TwoCoreRig`'s `max_idle_block_ms` is 5,000
-  (`tests/two_core_rig.hpp:158`). **A reactor waited out whole idle
-  blocks; which wake was missing was not observed.** The cell has two
-  candidates: its own start sets each script's `go` flag with no kick
-  (`tests/contention_counters_test.cpp:302`), so a reactor that parked on
-  it first waits one block, once a round, on either core; and the WAL
-  writer's kick of a `group` commit is skipped when it reads the
-  reactor's flag before the flag is raised (`sched/waker_table.hpp`,
-  priced at one idle block). Only the second fits an expiry - the `group`
-  core alone, many blocks in one round. Either is a stopped reactor and
-  not a slow one: the rig's files are under `/tmp`, tmpfs on this host,
-  and the load was under 1.1 before every round. `kicks_skipped()` would
-  not settle it, as it counts every kick to an awake core; each core's
-  idle-block time beside the run's, or the cell at a shorter
-  `max_idle_block_ms`, would. **Owner: none**; the bound is not widened.
-
 - **DH's close measured five cells and one recovery round; the controls
   were not measured.** On `dh-page-image-volume`, 2026-11-20
   (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`): the operator
@@ -261,20 +209,6 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   with the write fetch's image on, so their logs can hold
   `PACKED_PAGE_IMAGE` records; neither asserts that one lies in the
   window it restores over. **Owner: none.**
-- **`DurableKickRigTest.APeersGroupCommitIsKickedByTheWriter` fails about
-  one run in ten on a loaded host.** On `dh-page-image-volume` over
-  `8fc41252`, 2026-11-20, at a load average of 15 to 19: once in DH-S1b's
-  suite, then 22 of 200 repeats, and 16 of 200 with DH's packing switched
-  off in the same tree - the same rate, so not the packed image's. The
-  cell gives each of five `group` commits on a peer core 2 s to be woken
-  by the WAL writer's kick, in a rig whose idle block is 5 s; the kick is
-  best-effort (`sched/waker_table.hpp`: a kick that reads the
-  destination's flag before it is raised is skipped, priced at one idle
-  block), and the failures print `kicks skipped 1`. The cell asserts a
-  bound the kick does not promise. Not measured: the rate on a quiet host,
-  or how often a server's peer commit pays the 10 ms block for the same
-  race. **Owner: none.**
-
 - **The sim's constraint stream cannot kill a mutant that ignores held
   assertion contributions.** On `bs-test-hardening` at `76a2c08c`,
   `scripts/bs/mutants.sh`'s `holds-ignored` (every held contribution
@@ -330,10 +264,8 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   cell's path: two `UPDATE`s' relation `IX` are compatible, and a row wait
   goes through `AwaitWriteBlock`, which it did not touch. The wait prints
   no per-writer progress, so slow cannot be told from stopped. **Owner:
-  none**.
-  **It also fails without timing out**, out of its retries in under a
-  second: that form is `bugs/two-core-increment-starves-one-core.md`,
-  with the entry at the head of this section.
+  none**. (The form that ran out of retries in under a second was EN-S2's,
+  closed.)
 
 - **`IdAllocationAcrossCores.TwoCoresWritingOneRelationIssueOneSequence`
   times out under `-j8`.** It failed its `KickUntil(..., 20000ms)`
@@ -546,56 +478,25 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   arm, is no longer dead: it is the documented fixture shape
   `core_runtime_test.cpp` opens.)
 
-- **Every sync covers every live segment, so its cost grows with the
-  checkpoint interval's worth of log.** Restated at BC-S5 on
-  `worktree-wal-recycling`, 2026-10-07 (CN-9 §4 C2); first verified at
-  `8f9a887` by reading.
-  - `FileLogDevice::Sync` `fdatasync`s every segment of the live run
-    (`src/wal/file_log_device.cpp`, `include/kds/wal/stream.hpp`). Its
-    comment forbids narrowing that to the tail, because a roll can land
-    between the stream capturing its watermark and the device sync.
-  - **Since BC the run is bounded only while the fold moves**: segments
-    wholly below the durable redo start are removed (`wal.md` §11-4). Under
-    a bulk load at `relaxed` at `4cf30270` it did not: a page re-dirtied
-    after its writeback copy kept its first recLSN and pinned the fold in
-    segment 0, and 13 of 15 BQ-S1 runs removed 0 segments, with 33-39 live
-    (`bench/v3.0.0/results-bq-s1-segment-roll-v2.7.0-909-g4cf30270.md` §5).
-    **Since `fix-redirtied-page-rec-lsn` (`0e88060a`) the recLSN moves up to the lowest
-    LSN stamped since the copy** (`wal.md` §11-2); the relaxed cell has not
-    been re-measured, and the gate's rotation - each core one run about
-    `cores` periods since DH-S1a (`wal.md` §11), and one more per turn it loses - still bounds how
-    often the fold can move.
-  - Syncing only the segments *written* since the last sync would be
-    enough: the previous tail plus any segment created since. Nothing
-    records which those are.
-
-  Cost: one `fdatasync` per live segment per durable-point advance, about
-  50 us per live segment (measured at `4cf30270`, BQ-S1); a segment roll at
-  `relaxed` is held mostly by the tail's sync, not by this breadth (BQ-S1's
-  H3 bound). **Re-priced at BQ's close, 2026-10-12**: the non-tail syncs are
-  39.8-72.0 % of step c over the rolls at or above the hold's p99 in BQ-S1's
-  C1-spread and C2 cells, but with
-  every one of them removed the roll's hold p99 stays 652-780 ms at
-  `relaxed`, so narrowing the sync (BQ's rung 3, H3, `[quiet-wrong]`, its
-  proof unwritten) was recorded unable to meet BQ's bar and not built
-  (BQ-Q6 (a), `instructions/v3.0.0/workorder-bq-wal-segment-roll.md` §7).
-  The breadth stays and so does the comment forbidding the narrowing.
-  **Priced a second time at EG-S0, 2026-11-28, on `eg-one-client-durable-write`
-  at `d50d304f8`, against a commit and not a roll**: one client's
-  autocommit insert is 145.8 µs with one live segment and 210.6 µs with
-  two (`strict`; 146.8 µs and 217.1 µs at `group`), where PostgreSQL 18.7
-  is 143.8 µs and 145.1 µs - 0.67x to 0.69x of its rate, measured at
-  once after the roll; the old segment was removed 9.7 s later, at the
-  default 5 s cadence, and the insert was then 158.6 µs and 156.1 µs, so
-  the second segment's own price at one relation size is 52.0 µs and
-  61.0 µs (`bench/v3.5.1/results-eg-s0-premise-v3.5.1-26-gd50d304f8.md`).
-  Scenario 1's `result-insert` at 60,480 bars (215.2 µs, a run that
-  rolled once) matches the two-segment figure; its live count during
-  that phase was not read. BQ's bar was the roll's hold, and DY-Q2 is
-  unmarked with CLA's proposal revised to (b), left, at DY-S0; neither
-  had this price. EG did not narrow the sync (EG-R2).
-  Owner: `docs/spec/wal.md` §3,
-  `wal/file_log_device.cpp`.
+- **A sync's cost still grows with the live run by one test a segment,
+  and nothing bounds how fast the run is recycled.** Verified at ET's
+  close, `6378a20c6`, on `et-sync-only-what-was-written`. Since ET a
+  device sync `fdatasync`s only the segments written since their last
+  sync (`wal.md` §6-5): a `strict` payment at 5 live segments is p50
+  232.4 µs, where it was 467.1 µs, and equal to the 1-live figure
+  (`bench/v3.5.1/results-et-close-v3.5.1-102-g6378a20c6.md`). What is
+  left:
+  - a sync still copies every live segment's record under the device's
+    table lock and loads each one's `written` and `synced` after it;
+    nothing measured it;
+  - the live count is a state of the log - how far the fold moves at the
+    checkpoint cadence (`wal.md` §11), 5 after a load and 3 to 4 in the
+    60 s mix - and no field reports it alone: it is read as
+    `wal_sync_segments`' delta over `wal_syncs`, or at a roll as
+    `wal_roll_sync_segments` (ET-Q5 (a): not ET's);
+  - the first sync after a mount covers every adopted segment, as
+    before (ET-S0, P7).
+  Owner: `docs/spec/wal.md` §6, `wal/file_log_device.cpp`.
 
 
 - **Two inline syncs are still booked to no wait event** (found by the
@@ -2743,13 +2644,6 @@ Verified on `bo-relation-stats-checkpoints` at `86d1fe1a` (BO-S7). Owned by
   floor (+0.26 us and -1.02 us a statement, inside 4.5 us and 8.3 us of a
   contended host's spread), so they stay as they are; a quiet re-run of
   `pool8x` and `join8ix` (the archive's `dl_close.py`) is what prices them.
-- **`DurableKickRigTest.APeersGroupCommitIsKickedByTheWriter` fails about
-  one run in 70 on `origin/main` at `07f4552a`** (3 of 200 interleaved with
-  DL's merged tree at `43cecfa0`, which failed 0 of 200; found by DL's second
-  sync). Each failure is one kick skipped (`kicks skipped 1`), which the wake
-  registry allows by design and which costs the reactor one 5 s idle block,
-  past the cell's 2 s bound: the cell claims more than the contract. Not
-  bisected inside `main`.
 - **A shape past a part's 4,096 statement shapes loses its record, every
   time** (`sys.statement_stats`, `kShapesPerCore`): at 6,000 live shapes DL's
   close found B dropping 0.28-0.30 of `sys.statement_stats` records, counted

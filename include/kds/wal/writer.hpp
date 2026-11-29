@@ -134,9 +134,9 @@ public:
     // and then reads the watermark; the writer moves the watermark and then
     // reads the counts. A full fence on each side between the two means at
     // least one of them sees the other: the waiter sees the new watermark,
-    // or the writer sees the waiter and kicks it. The kick itself can still
-    // be skipped by the registry's sleeping-flag race (`WakerTable::Kick`),
-    // costing that core one idle block.
+    // or the writer sees the waiter and kicks it. The kick itself is not
+    // lost to the destination's raising its sleeping bit (EN-S1,
+    // `WakerTable::Kick`).
     //
     // **Setting it waits out a kick in flight**, under `kick_mutex_`: on
     // return, every kick of a round that loaded the previous registry has

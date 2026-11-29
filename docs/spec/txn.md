@@ -954,10 +954,30 @@ with read view `V` over the *current* header `trx_id` (`cur`):
 
 Under `REPEATABLE READ` this is exactly first-updater-wins. Under `READ
 COMMITTED` the last arm can still fire in the narrow window between a statement's
-snapshot and its write; KDS aborts retryably rather than re-reading. That is
-stricter than PostgreSQL's `READ COMMITTED` and was a deliberate simplification —
-there is no re-read loop. A locking read's claim meets the same arm ("A
-locking read", below).
+snapshot and its claim. **Its session's first `kClaimFirstAfterLosses` (4)
+such losses in a row are refused, retryably, and the next, if the
+statement has written nothing, is run again once, claiming the row first**
+(EN-S2 and EN-S4's remedy,
+`instructions/v3.2.0/workorder-en-two-core-cells.md` §2.2, §7): a loser
+that retries at once barges into the row, which at eight writers on one row
+outran a lock-table handoff by more than a quarter, so the re-run is kept
+for a session that is starving; the count is zeroed by a write that ends
+well and by a re-run that claimed first. At the re-run its claim on the
+row was granted and the row's writer has decided, so nothing is waited for;
+the re-run's scope takes that row's claim and only then mints the view it
+runs under (`CommandDispatcher::BeginWrite`; an explicit transaction still
+holds the claim and re-mints at its statement boundary), so the view sees
+the newest committed version, no writer can commit a newer one before the
+walk claims it again, and the WHERE and every `SET` are judged on that
+version. One re-run that claimed first, not a loop: a second
+committed-after-view refusal of the same statement - on a row it did not
+claim first - is the answer, retryable; a re-run whose claim was refused,
+the row held, did not claim first and gives the statement's one back, the
+statement's fault net bounding them; and the refusal of a statement that
+had written a row, and the synchronous path's, which cannot re-run, stand.
+Before EN the refusal was every answer, and two cores bumping one row could
+leave one of them losing 200 retries running (`SetExprTwoCoreRigTest`). A locking read's claim meets
+the same arm ("A locking read", below).
 
 **Which version selects a row** (F4, the operator's ruling `$!a` of
 2026-11-15, `instructions/v3.2.0/raft-marks-2026-11-15.md` §1;
@@ -1189,8 +1209,9 @@ or locking read of a returned row waits.
   COMMITTED`, and at `REPEATABLE READ` only behind a holder that wrote no
   version of the row. **A version committed after the view is
   `TxnConflict`**: first-updater-wins at `REPEATABLE READ`, and at `READ
-  COMMITTED` the window between the view and the claim, there being no
-  re-read loop. That refusal fails the transaction, as an `UPDATE`'s does,
+  COMMITTED` the window between the view and the claim once the
+  statement's one claim-first re-run (§5, the conflict table) is spent.
+  That refusal fails the transaction, as an `UPDATE`'s does,
   and the row's unit - borrowed before the verdict - stays held until the
   `ROLLBACK`; the client retries the transaction.
 - **No row leaves before every row is claimed** (DC-R4): the claim pass

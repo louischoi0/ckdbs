@@ -119,7 +119,7 @@ defaults → config file (`--config <path>`) → command-line flags.** See
 | `users_file` | `--users-file` | — | The user store: one `<username> <role> <verifier>` per line, `#` comments. Required (and non-empty) when `auth = scram`; a malformed line, unknown role, or missing role column refuses startup naming the line. Written by `--add-user`, never by the running server. |
 | `wal_dir` | — | `<data_file>.wal` | WAL segment directory. |
 | `buffer_pool_frames` | — | **required** | The buffer pool's hard ceiling in frames, for the whole instance (`docs/spec/eviction.md`). A missing key, `0`, or a value below the volume's floor (resident-class pages plus 256) refuses startup. |
-| `isolation` | — | `read committed` | The level a connection starts at, and so the level an autocommit statement runs at (`docs/spec/txn.md` §1). `read committed` takes a read view per **statement**; `repeatable read` takes one per **transaction**. READ COMMITTED is the default for a reason specific to this engine: holding one view for a whole transaction turns more concurrent writes into retryable aborts, and it also **narrows what a write can wait for** — a repeatable-read statement waits on a holder of a coarser unit or on an `INSERT`'s refusal, never on the writer of the row it wants, because that commit is invisible to a view minted at `BEGIN` (`docs/spec/txn.md` §5). A writer meeting an undecided holder waits for its decide. `serializable` and `read uncommitted` are refused by name, each with its reason. This is the server rung of a three-level chain — a connection overrides it with `SET ISOLATION LEVEL`, one transaction with `BEGIN ISOLATION LEVEL`. Names are case-insensitive and accept `-`/`_`. |
+| `isolation` | — | `read committed` | The level a connection starts at, and so the level an autocommit statement runs at (`docs/spec/txn.md` §1). `read committed` takes a read view per **statement**; `repeatable read` takes one per **transaction**. READ COMMITTED is the default for a reason specific to this engine: holding one view for a whole transaction turns more concurrent writes into retryable aborts, and it also **narrows what a write can wait for** — a repeatable-read statement waits on a holder of a coarser unit or on an `INSERT`'s refusal, never on the writer of the row it wants, because that commit is invisible to a view minted at `BEGIN` (`docs/spec/txn.md` §5). A writer meeting an undecided holder waits for its decide; a read-committed session refused four statements in a row because their row was committed after their view has its next such statement, having written nothing, run again once by the engine, claiming the row first (`docs/spec/txn.md` §5), so a retrying client cannot lose the row without bound. `serializable` and `read uncommitted` are refused by name, each with its reason. This is the server rung of a three-level chain — a connection overrides it with `SET ISOLATION LEVEL`, one transaction with `BEGIN ISOLATION LEVEL`. Names are case-insensitive and accept `-`/`_`. |
 | `checkpoint_interval_ms` | — | `5000` | How often dirty pages are flushed (`docs/spec/wal.md` §11). `0` disables the cadence, leaving `SYNC`/shutdown as the only durability points. |
 | `durability` | — | `group` | Durability class for every **logged** statement — `INSERT`, `UPDATE` and `DELETE` (`docs/spec/wal.md` §1). It is applied at `COMMIT`, so inside an explicit transaction one wait covers every statement in it rather than one per statement. `strict`/`d1` fsyncs before replying; `group`/`d2` is the same durability point with the fsync amortized over concurrent committers; `relaxed`/`d3` replies immediately and syncs on the drain below. Names are case-insensitive. |
 | `wal_drain_interval_us` | — | `1000` | How often the WAL drain runs. Bounds a `relaxed` commit's loss window; a tick with nothing staged does no I/O. `0` disables it. |
@@ -370,7 +370,10 @@ to talk to.
 
 **`SHOW META`'s log recycling block** (BC, `docs/spec/wal.md`
 §11-4), on core 0 only: `wal_first_segment` (the oldest segment the log
-still holds), `wal_segments_removed` and `wal_remove_failures`. A failed
+still holds), `wal_segments_removed` and `wal_remove_failures`; beside
+them, every device sync's live segments and the ones it `fdatasync`ed,
+totalled, `wal_sync_segments` and `wal_sync_synced` (a segment is synced
+only where it was written since its last sync, ET). A failed
 removal refuses nothing; the log is only larger than it needs to be. The
 recovery block prints `recovery_redo_start` and
 `recovery_redo_start_recomputed` only when redo's floor raised the start.
@@ -430,7 +433,8 @@ field, read differently:
   `wal_roll_sync_gate_us` (waiting out a sync in flight), `wal_roll_sync_us`
   (the roll's own device sync, split into `wal_roll_sync_tail_us` for the
   segment being left and `wal_roll_sync_rest_us` for the rest of the live
-  run, over `wal_roll_sync_segments` segments in all and at most
+  run - a segment not written since its last sync is skipped and costs
+  nothing - over `wal_roll_sync_segments` live segments in all and at most
   `wal_roll_sync_segments_max` in one) and `wal_roll_create_us` (the new
   segment's creation, split into `wal_roll_body_wait_us`, `wal_roll_body_us`,
   `wal_roll_header_us`, `wal_roll_rename_us` and `wal_roll_dirsync_us`), and

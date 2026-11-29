@@ -1678,9 +1678,9 @@ void Expeditor::BroadcastShutdown() {
     // The ring's `kShutdown` message retired (AU-S3); its history is at cf889b63.
     for (const auto& core : cores_) {
         // Write, then kick (AR0-6-R1). The flag ends the loop; the kick ends
-        // the block the loop is sitting in. A kick that races a reactor which
-        // is not yet asleep is skipped, and that reactor sees the flag on its
-        // next turn without ever blocking.
+        // the block the loop is sitting in. A kick to a reactor which is not
+        // yet asleep leaves its pending bit, and that reactor sees the flag on
+        // its next turn without blocking (EN-S1).
         //
         // **The stop is unconditional and only the kick is gated**: the
         // flag ends the loop, the kick only saves latency, and a missing

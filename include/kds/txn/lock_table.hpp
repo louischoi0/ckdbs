@@ -64,7 +64,9 @@
 // with `SetWakeRegistry`) **after** releasing the partition latch. A
 // waiter on the decider's own core is not kicked; from a non-reactor
 // thread `CurrentCore()` is 0 and a core-0 waiter goes unkicked. None is
-// installed at `cores = 1`. A skipped or lost kick costs one idle block
+// installed at `cores = 1`. The kick is not lost to the destination's
+// raising its sleeping bit (EN-S1, `sched/waker_table.hpp`); a waiter no
+// kick reaches - on core 0 from a non-reactor thread - costs one idle block
 // (`max_idle_block_ms`), never liveness: the park is level-triggered and
 // re-polled after every block.
 //

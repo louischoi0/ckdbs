@@ -31,9 +31,9 @@
 //
 // A write to an eventfd is a syscall, and a busy reactor is never asleep, so
 // waking it would be a syscall bought for nothing. The kicker therefore
-// reads the destination's `sleeping` flag first and writes only when it is
-// set; `waker_table.hpp` carries that protocol, and why a kick that reads
-// the flag a moment too early costs one idle block.
+// writes only when the destination's idle word says it is blocking;
+// `waker_table.hpp` carries that handshake, and why no kick is lost to it
+// (EN-S1).
 
 namespace kds::sched {
 

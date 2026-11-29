@@ -17,8 +17,12 @@
 
 #include <gtest/gtest.h>
 
+#include <functional>
+
 #include "kds/sched/clock.hpp"
+#include "kds/sched/coro.hpp"
 #include "kds/sched/epoll_io_backend.hpp"
+#include "kds/sched/task.hpp"
 #include "kds/sched/scheduler.hpp"
 #include "kds/sched/waker_table.hpp"
 
@@ -79,9 +83,9 @@ TEST(WakerTableTest, AKickEndsAPeersIdleBlockWithNoTransportAttached) {
 }
 
 TEST(WakerTableTest, AKickToABusyReactorWritesNothing) {
-    // The `sleeping` flag's whole job: a reactor that is not blocked costs
-    // no syscall. Nothing runs this reactor, so the flag is never raised and
-    // every kick must be skipped rather than written.
+    // The idle word's sleeping bit's whole job: a reactor that is not
+    // blocked costs no syscall. Nothing runs this reactor, so the bit is
+    // never raised and every kick must leave it pending rather than write.
     auto backend = EpollIoBackend::Create();
     ASSERT_TRUE(backend.ok()) << backend.status().message();
     SystemClock clock;
@@ -93,6 +97,57 @@ TEST(WakerTableTest, AKickToABusyReactorWritesNothing) {
 
     EXPECT_EQ(table.kicks(), 0u) << "a kick was written to a reactor that was never asleep";
     EXPECT_EQ(table.kicks_skipped(), 100u);
+}
+
+// **EN-R1: a kick that lands after the reactor's last poll and before it
+// blocks is not slept through** (EN-S1). The window is forced, not raced
+// for: the reactor is driven by hand, so "after its last poll, before it
+// raises the sleeping bit" is simply between two `RunOnce` calls. The kick
+// finds the reactor not blocking - written as nothing, before EN-S1 lost -
+// and the next `RunOnce`, which would block for the whole idle block, must
+// instead re-poll the parked task and finish it at once.
+sched::Coro WaitFor(const std::function<bool()>* pred, bool* done) {
+    co_await WaitUntil{pred};
+    *done = true;
+    co_return Status::OK();
+}
+
+TEST(WakerTableTest, AKickBetweenTheLastPollAndTheBlockIsNotSleptThrough) {
+    auto backend = EpollIoBackend::Create();
+    ASSERT_TRUE(backend.ok()) << backend.status().message();
+    SystemClock clock;
+    SchedulerConfig config;
+    config.max_idle_block_ms = 5000;  // a slept-through kick is a 5 s turn
+    WakerTable table(/*core_count=*/1);
+    Scheduler scheduler(clock, backend.value(), config);
+    ASSERT_TRUE(scheduler.AttachWakerTable(&table, /*core_id=*/0).ok());
+
+    std::atomic<bool> published{false};
+    const std::function<bool()> pred = [&] { return published.load(std::memory_order_acquire); };
+    bool done = false;
+    scheduler.Submit(MakeCoroTask(SchedulingGroup::kForeground, WaitFor(&pred, &done)));
+    // Two turns: the submit's, which advanced, then one whose every poll
+    // found the predicate false - after which the next turn would block.
+    const auto turn_ms = [&] {
+        const auto t0 = std::chrono::steady_clock::now();
+        scheduler.RunOnce();
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now() - t0)
+            .count();
+    };
+    ASSERT_LT(turn_ms(), 1000);
+    ASSERT_LT(turn_ms(), 1000);
+    ASSERT_FALSE(done);
+    const std::uint64_t blocks_before = scheduler.idle_blocks();
+
+    // The window: published, kicked, the reactor not yet blocking.
+    published.store(true, std::memory_order_release);
+    table.Kick(0);
+    EXPECT_EQ(table.kicks(), 0u) << "the reactor was not blocking, so nothing is written";
+
+    EXPECT_LT(turn_ms(), 1000) << "the reactor slept through a kick that landed before its block";
+    EXPECT_TRUE(done) << "the parked task was not re-polled after the kick";
+    EXPECT_EQ(scheduler.idle_blocks(), blocks_before) << "the turn blocked";
 }
 
 TEST(WakerTableTest, AnUnregisteredCoreIsNeverKickedAndIsNotAnError) {

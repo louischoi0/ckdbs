@@ -452,7 +452,7 @@ TEST_F(FileLogDeviceTest, NoSegmentAtOrAboveTheAnchorIsCorruptionAndDeletesNothi
 // the sync or synced whatever file reused the number.
 //
 // The interleaving is made likely rather than lucky. Each round detaches two
-// segments at once, the older holding dirty data, so a sync that copied both
+// segments at once, both holding dirty data, so a sync that copied both
 // is inside the older one's `fdatasync` when the younger one is detached.
 // The pipe opened right after takes the lowest free descriptor number - the
 // younger segment's, if the detach closed it - which is what a process's
@@ -492,6 +492,10 @@ TEST_F(FileLogDeviceTest, ASyncBesideDetachAndReclaimNeverFails) {
         ASSERT_TRUE(device->CreateSegment(older + 1).ok());
         ASSERT_TRUE(device->CreateSegment(older + 2).ok());
         ASSERT_TRUE(device->WriteAt(older, kSegmentHeaderSize, dirty).ok());
+        // The younger one dirty too: a sync visits only a segment written
+        // since its last sync (ET), and the case is its `fdatasync` landing
+        // on a reused descriptor number.
+        ASSERT_TRUE(device->WriteAt(older + 1, kSegmentHeaderSize, Pattern(64, 5)).ok());
         std::this_thread::sleep_for(std::chrono::microseconds(300));
         ASSERT_TRUE(device->DetachBelow(older + 2).ok());
         int squatter[2];
@@ -578,6 +582,190 @@ TEST_F(FileLogDeviceTest, AnInterruptedCreationLeavesNoSegmentAndIsReplaced) {
     std::vector<std::byte> back(kSegmentHeaderSize);
     ASSERT_TRUE(device->ReadAt(0, 0, back).ok());
     EXPECT_EQ(back, header);
+}
+
+// ---- ET: a sync covers the segments written since their last sync ------
+//
+// ET-R2's cells (`instructions/v3.2.0/workorder-et-sync-only-what-was-written.md`
+// §3, ET-S0's proof): each forces one interleaving of P3 to P7 through the
+// device's sync seam, which runs after a sync loaded a dirty segment's
+// `written` and before its `fdatasync`, and reads what the sync visited by
+// `DeviceSyncTiming::synced`.
+
+DeviceSyncTiming SyncReport(FileLogDevice& device) {
+    DeviceSyncTiming timing;
+    EXPECT_TRUE(device.SyncTimed(timing).ok());
+    return timing;
+}
+
+// The base case: a written segment is synced once, then skipped until it is
+// written again; a created one starts clean; the live run is counted apart.
+TEST_F(FileLogDeviceTest, ASyncSyncsOnlyTheSegmentsWrittenSinceTheirLastSync) {
+    auto device = OpenDevice();
+    ASSERT_NE(device, nullptr);
+    for (std::uint64_t s = 0; s < 3; ++s) ASSERT_TRUE(device->CreateSegment(s).ok());
+    DeviceSyncTiming t = SyncReport(*device);
+    EXPECT_EQ(t.segments, 3u);
+    EXPECT_EQ(t.synced, 0u) << "a created segment's body and header were synced at creation";
+
+    ASSERT_TRUE(device->WriteAt(2, kSegmentHeaderSize, Pattern(100, 1)).ok());
+    t = SyncReport(*device);
+    EXPECT_EQ(t.segments, 3u);
+    EXPECT_EQ(t.synced, 1u);
+    EXPECT_GT(t.tail_ns, 0u);
+    EXPECT_EQ(t.rest_ns, 0u) << "the clean segments cost nothing";
+    EXPECT_EQ(SyncReport(*device).synced, 0u) << "nothing written since";
+
+    ASSERT_TRUE(device->WriteAt(0, kSegmentHeaderSize, Pattern(100, 2)).ok());
+    ASSERT_TRUE(device->WriteAt(2, kSegmentHeaderSize + 100, Pattern(100, 3)).ok());
+    t = SyncReport(*device);
+    EXPECT_EQ(t.synced, 2u) << "a write into an earlier segment dirties it (P8)";
+    EXPECT_GT(t.rest_ns, 0u);
+}
+
+// P3, the device's half: the state a roll between a watermark's capture and
+// the device sync leaves - the previous segment holding a write no sync
+// covered, the new one only its creation's synced header. The sync visits
+// the previous and skips the new. The stream's half is
+// `wal_roll_instruments_test.cpp`'s roll and strict-commit cells.
+TEST_F(FileLogDeviceTest, ARollBeforeTheSyncLeavesThePreviousSegmentDirty) {
+    auto device = OpenDevice();
+    ASSERT_NE(device, nullptr);
+    ASSERT_TRUE(device->CreateSegment(0).ok());
+    ASSERT_TRUE(device->WriteAt(0, kSegmentHeaderSize, Pattern(200, 4)).ok());
+    // The capture would be here; the roll lands before the sync.
+    ASSERT_TRUE(device->CreateSegment(1).ok());
+
+    std::vector<std::uint64_t> visited;
+    device->SetSyncSeamForTest(
+        [](void* ctx, std::uint64_t segment) {
+            static_cast<std::vector<std::uint64_t>*>(ctx)->push_back(segment);
+            return 0;
+        },
+        &visited);
+    const DeviceSyncTiming t = SyncReport(*device);
+    EXPECT_EQ(t.segments, 2u);
+    EXPECT_EQ(t.synced, 1u);
+    EXPECT_EQ(visited, (std::vector<std::uint64_t>{0}));
+}
+
+// P4: a write racing a sync. The write lands after the sync loaded the
+// segment's `written` and before its `fdatasync` - the sync is not that
+// write's to claim - and the next sync finds the segment dirty and covers it.
+TEST_F(FileLogDeviceTest, AWriteRacingASyncIsCoveredByTheNextSync) {
+    auto device = OpenDevice();
+    ASSERT_NE(device, nullptr);
+    ASSERT_TRUE(device->CreateSegment(0).ok());
+    ASSERT_TRUE(device->WriteAt(0, kSegmentHeaderSize, Pattern(64, 6)).ok());
+
+    struct Racer {
+        FileLogDevice* device;
+        bool done = false;
+    } racer{device.get()};
+    device->SetSyncSeamForTest(
+        [](void* ctx, std::uint64_t segment) {
+            auto* r = static_cast<Racer*>(ctx);
+            if (!r->done) {
+                r->done = true;
+                // Another thread's write, finished before the sync goes on.
+                std::thread writer([&] {
+                    EXPECT_TRUE(r->device->WriteAt(segment, kSegmentHeaderSize + 64,
+                                                   Pattern(64, 7))
+                                    .ok());
+                });
+                writer.join();
+            }
+            return 0;
+        },
+        &racer);
+    EXPECT_EQ(SyncReport(*device).synced, 1u);
+    ASSERT_TRUE(racer.done);
+    EXPECT_EQ(SyncReport(*device).synced, 1u)
+        << "the racing write's bump was not among the loaded ones: still dirty";
+    EXPECT_EQ(SyncReport(*device).synced, 0u);
+}
+
+// P5: a detach while a sync is inside its loop. The sync keeps the detached
+// segment's record and finishes on it; the table no longer names it, so a
+// later sync neither visits nor counts it.
+TEST_F(FileLogDeviceTest, ADetachDuringASyncLetsTheSyncFinishOnItsCopy) {
+    auto device = OpenDevice();
+    ASSERT_NE(device, nullptr);
+    ASSERT_TRUE(device->CreateSegment(0).ok());
+    ASSERT_TRUE(device->CreateSegment(1).ok());
+    ASSERT_TRUE(device->WriteAt(0, kSegmentHeaderSize, Pattern(64, 8)).ok());
+    ASSERT_TRUE(device->WriteAt(1, kSegmentHeaderSize, Pattern(64, 9)).ok());
+
+    struct Detacher {
+        FileLogDevice* device;
+        bool done = false;
+    } detacher{device.get()};
+    device->SetSyncSeamForTest(
+        [](void* ctx, std::uint64_t) {
+            auto* d = static_cast<Detacher*>(ctx);
+            if (!d->done) {
+                d->done = true;
+                EXPECT_TRUE(d->device->DetachBelow(1).ok());
+                EXPECT_TRUE(d->device->ReclaimDetached().ok());
+            }
+            return 0;
+        },
+        &detacher);
+    const DeviceSyncTiming t = SyncReport(*device);
+    EXPECT_EQ(t.segments, 2u);
+    EXPECT_EQ(t.synced, 2u);
+    device->SetSyncSeamForTest(nullptr, nullptr);
+    const DeviceSyncTiming after = SyncReport(*device);
+    EXPECT_EQ(after.segments, 1u);
+    EXPECT_EQ(after.synced, 0u);
+}
+
+// P6: a failed `fdatasync` moves nothing. The sync reports the failure; the
+// segment before it was synced and marked, the one it failed on was not.
+TEST_F(FileLogDeviceTest, AFailedSyncLeavesItsSegmentsDirty) {
+    auto device = OpenDevice();
+    ASSERT_NE(device, nullptr);
+    ASSERT_TRUE(device->CreateSegment(0).ok());
+    ASSERT_TRUE(device->CreateSegment(1).ok());
+    ASSERT_TRUE(device->WriteAt(0, kSegmentHeaderSize, Pattern(64, 10)).ok());
+    ASSERT_TRUE(device->WriteAt(1, kSegmentHeaderSize, Pattern(64, 11)).ok());
+
+    device->SetSyncSeamForTest([](void*, std::uint64_t segment) { return segment == 1 ? EIO : 0; },
+                               nullptr);
+    DeviceSyncTiming failed;
+    const Status s = device->SyncTimed(failed);
+    EXPECT_FALSE(s.ok());
+    EXPECT_EQ(failed.synced, 1u);
+    device->SetSyncSeamForTest(nullptr, nullptr);
+    std::vector<std::uint64_t> visited;
+    device->SetSyncSeamForTest(
+        [](void* ctx, std::uint64_t segment) {
+            static_cast<std::vector<std::uint64_t>*>(ctx)->push_back(segment);
+            return 0;
+        },
+        &visited);
+    EXPECT_EQ(SyncReport(*device).synced, 1u);
+    EXPECT_EQ(visited, (std::vector<std::uint64_t>{1})) << "only the failed segment is still dirty";
+}
+
+// P7: a reopen adopts every segment dirty - a previous run's bytes in the
+// page cache are durable only after a sync of their own segment - so the
+// first sync covers the whole run, written or not in this run.
+TEST_F(FileLogDeviceTest, AReopenedDeviceSyncsEveryAdoptedSegmentOnce) {
+    {
+        auto device = OpenDevice();
+        ASSERT_NE(device, nullptr);
+        for (std::uint64_t s = 0; s < 3; ++s) ASSERT_TRUE(device->CreateSegment(s).ok());
+        // Written and never synced in this run: what a killed process leaves.
+        ASSERT_TRUE(device->WriteAt(1, kSegmentHeaderSize, Pattern(64, 12)).ok());
+    }
+    auto device = OpenDevice();
+    ASSERT_NE(device, nullptr);
+    ASSERT_EQ(device->end_segment(), 3u);
+    const DeviceSyncTiming t = SyncReport(*device);
+    EXPECT_EQ(t.segments, 3u);
+    EXPECT_EQ(t.synced, 3u);
+    EXPECT_EQ(SyncReport(*device).synced, 0u);
 }
 
 }  // namespace

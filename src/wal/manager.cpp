@@ -366,10 +366,12 @@ void LogRoll(Logger* log, const RollRecord& r) {
                          " sync_tail_us=" + us(r.sync.tail_ns) +
                          " sync_rest_us=" + us(r.sync.rest_ns) +
                          " sync_segs=" + std::to_string(r.sync.segments) +
+                         " sync_synced=" + std::to_string(r.sync.synced) +
                          " waited_syncs=" + std::to_string(r.waited_syncs) +
                          " waited_sync_tail_us=" + us(r.waited_sync.tail_ns) +
                          " waited_sync_rest_us=" + us(r.waited_sync.rest_ns) +
                          " waited_sync_segs=" + std::to_string(r.waited_sync.segments) +
+                         " waited_sync_synced=" + std::to_string(r.waited_sync.synced) +
                          " create_us=" + us(r.create_ns) + " body=" + body +
                          " body_wait_us=" + us(r.create.body_wait_ns) +
                          " body_us=" + us(r.create.body_ns) +

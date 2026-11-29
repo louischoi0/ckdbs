@@ -100,10 +100,10 @@ TEST(TwoCoreRigTest, AKickWakesAParkedPeer) {
 TEST(TwoCoreRigTest, ALostKickCostsOneIdleBlockAndNothingElse) {
     // §6 cell 2, from the receiver's side. The publisher's kick never
     // arrives - here because the sim holds it and the cell never advances,
-    // which is the same thing the accepted race produces when a publisher
-    // reads the flag clear and skips (`waker_table.hpp`, and the skip
-    // itself is `WakerTableTest`'s). The peer proceeds at block expiry,
-    // correct and slow: AR0-6-R1's stated cost, not a defect.
+    // a delivery delayed past the block. Since EN-S1 no kick is lost to the
+    // destination's raising its sleeping bit (`waker_table.hpp`), so this
+    // models a held kick only. The peer proceeds at block expiry, correct
+    // and slow: a ceiling on every block, not a defect.
     TwoCoreRig::Options options;
     options.max_idle_block_ms = 200;
     options.wake.min_delay_ticks = 5;
