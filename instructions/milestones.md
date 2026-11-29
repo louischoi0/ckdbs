@@ -68,6 +68,23 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| FM | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | costs measured and never located: the per-statement and per-row figures a close reported and nobody attributed | v3.2.0/workorder-fm-costs-never-located.md |
+| FL | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | cells the suite lacks: what is argued and not tested, and the mutants nothing kills | v3.2.0/workorder-fl-cells-the-suite-lacks.md |
+| FK | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | backup's remainder, the tools and the scenario drivers | v3.2.0/workorder-fk-backup-remainder-tools-drivers.md |
+| FJ | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | Cabin and Waystone: the one store's gate, the controller that accelerates nothing unasked, and the directories | v3.2.0/workorder-fj-cabin-and-waystone-residue.md |
+| FI | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the SQL surface: refusals with no byte, forms refused by name, and where the dialect differs | v3.2.0/workorder-fi-sql-surface.md |
+| FH | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | access paths one shape wide: key sets, ordered walks, keyed writes and the key forms | v3.2.0/workorder-fh-access-paths-one-shape-wide.md |
+| FG | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the plan and the compile kept: what managed plans and the prepared statement left | v3.2.0/workorder-fg-plan-and-compile-kept.md |
+| FF | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the planner's inputs: priors, selectivity, and an arm chosen by a count rather than a rank | v3.2.0/workorder-ff-planner-inputs.md |
+| FE | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | what the views do not say: the statistics stores', the wait events' and `ANALYZE`'s residue | v3.2.0/workorder-fe-what-the-views-do-not-say.md |
+| FD | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the log's volume, the replay range above one core, and what the per-core engine left | v3.2.0/workorder-fd-log-volume-and-replay-range.md |
+| FC | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | space given back: pages no root reaches, values never released, and the purges that nothing drives | v3.2.0/workorder-fc-space-given-back.md |
+| FB | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | sessions: a cancel that is taken, a placement that knows core 0, and bounds that hold | v3.2.0/workorder-fb-sessions-and-their-bounds.md |
+| FA | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | what still stops a core: the statements, the passes and the syncs that do not give their reactor back | v3.2.0/workorder-fa-what-still-stops-a-core.md |
+| EZ | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | waits that end as refusals: a wake that is not a grant, what still polls, and the windows a DDL leaves | v3.2.0/workorder-ez-waits-that-end-as-refusals.md |
+| EY | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | what a crash, a full pool or a refused step leaves half done | v3.2.0/workorder-ey-half-done-residue.md |
+| EX | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the quiet-wrong entries: each closed, shown unreachable by a cell that would fail, or put to the operator | v3.2.0/workorder-ex-quiet-wrong-entries.md |
+| EW | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it | v3.2.0/workorder-ew-known-gaps-census.md |
 | EV | abandoned | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | n/a | - | a keyed inner that its own filter leaves small, built once instead of descended per outer row: explored first, weighed as a read-only gain | v3.2.0/workorder-ev-filtered-keyed-inner-build.md |
 | EU | closed-narrow | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | 22ee93c8 | - | a prepared statement's compile, paid once where nothing can answer differently: explored first, built in the order the CRUD weights give | v3.2.0/workorder-eu-prepared-chain-reuse.md |
 | ET | closed | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | b991582a | - | a writing commit's sync covers the segments written since the last sync, not every live segment: BQ's rung 3 with the commit as its consumer | v3.2.0/workorder-et-sync-only-what-was-written.md |
