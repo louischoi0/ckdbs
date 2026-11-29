@@ -355,13 +355,16 @@ private:
     // **The wake path** (waker.hpp), armed at `AttachWakerTable` and absent
     // on every single-core build.
     //
-    // `sleeping_` is read by *other cores' threads*, which is the one place
-    // in this reactor where that is true and why it is atomic. A hint,
-    // relaxed on both sides: a kick that reads it clear while this reactor
-    // is about to raise it is skipped and costs one idle block
-    // (`WakerTable::Kick`).
+    // `idle_word_` is written by *other cores' threads*, which is the one
+    // place in this reactor where that is true and why it is atomic: the
+    // kick's half of `waker_table.hpp`'s handshake sets its pending bit,
+    // this reactor's half its sleeping bit, each by a read-modify-write
+    // (EN-S1).
     std::optional<Waker> waker_;
-    std::atomic<bool> sleeping_{false};
+    std::atomic<std::uint8_t> idle_word_{0};
+    // Blocks not taken because a kick had already landed (EN-S1): each one
+    // a block that would have slept through its event before EN.
+    std::atomic<std::uint64_t> kicks_found_pending_{0};
     // Iterations that blocked with the flag raised.
     //
     // **Atomic, unlike every other counter on this class**, and the
@@ -416,6 +419,11 @@ public:
     // happen instead. See the member.
     std::uint64_t parked_idle_blocks() const noexcept {
         return parked_idle_blocks_.load(std::memory_order_relaxed);
+    }
+    // Blocks not taken because a kick had already landed (EN-S1). Readable
+    // from another thread, as the two above.
+    std::uint64_t kicks_found_pending() const noexcept {
+        return kicks_found_pending_.load(std::memory_order_relaxed);
     }
     // Wall time inside a `PollReady` this reactor was **allowed** to block
     // in - its sleep, plus the syscall around it. An iteration with

@@ -301,7 +301,7 @@ TEST_F(DeStoreTest, AFullPoolUnderTheArmIsThePoolsRefusalNotANote) {
 // Counts the wakes a reader writes, and for which core.
 class CountingWakes final : public sched::WakeRegistry {
 public:
-    void Register(std::uint32_t, const std::atomic<bool>*, const sched::Waker*) override {}
+    void Register(std::uint32_t, std::atomic<std::uint8_t>*, const sched::Waker*) override {}
     void Kick(std::uint32_t) const noexcept override { kicks_.fetch_add(1); }
     void Wake(std::uint32_t core) const noexcept override {
         last_core_.store(core);

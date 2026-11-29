@@ -269,6 +269,7 @@ TEST(ContentionCountersTest, TwoCoresInsertingIntoOneRelationContendWhatAnInsert
     };
 
     std::uint64_t refusals_seen = 0;
+    std::uint64_t kicks_skipped = 0;
     constexpr int kRounds = 10;
     // Few enough rows that a loaded host's device syncs fit the bound below
     // (`known-gaps.md`, Testing: the IdAllocation cell's timeout).
@@ -304,7 +305,9 @@ TEST(ContentionCountersTest, TwoCoresInsertingIntoOneRelationContendWhatAnInsert
         ASSERT_TRUE(Within(60000ms, [&] {
             return s0.done.load() == s0.lines.size() && s1.done.load() == s1.lines.size();
         })) << "the writes never finished: core 0 at " << s0.done.load() << ", core 1 at "
-            << s1.done.load() << " of " << kRows;
+            << s1.done.load() << " of " << kRows << "; kicks written "
+            << rig->wakers().kicks() << ", skipped " << rig->wakers().kicks_skipped();
+        kicks_skipped += rig->wakers().kicks_skipped();
         for (const Script* s : {&s0, &s1}) {
             for (const DispatchOutcome& out : s->outs) {
                 ASSERT_FALSE(StartsWith(out.response, "ERR")) << out.response;
@@ -312,6 +315,7 @@ TEST(ContentionCountersTest, TwoCoresInsertingIntoOneRelationContendWhatAnInsert
             refusals_seen += s->refusals.load();
         }
     }
+    RecordProperty("kicks_skipped", static_cast<int>(kicks_skipped));
     const Contention::Snapshot after = Contention::Read();
     // A retryable refusal a writer saw is a count at one of the seven sites -
     // at least as many, since another cell in this process may add more.

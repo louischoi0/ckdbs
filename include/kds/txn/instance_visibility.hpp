@@ -124,9 +124,9 @@ class WakeRegistry;
 // clears its marker, then reads every core's count and kicks each non-zero
 // one. Both sides are store-then-load on `seq_cst` atomics, the store-buffer
 // shape the Concurrency note below closes with one total order: the waiter
-// sees the lift, or the lift sees the waiter. The kick is the registry's
-// best-effort one (`sched/waker_table.hpp`), a skipped kick costing one idle
-// block.
+// sees the lift, or the lift sees the waiter. The kick is the registry's,
+// which no destination loses to raising its sleeping bit
+// (`sched/waker_table.hpp`, EN-S1).
 //
 // **Another session's commit is not covered.** A commit acknowledged to
 // another session before this statement began stays invisible to it for up

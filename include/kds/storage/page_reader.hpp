@@ -39,9 +39,10 @@
 // request is served where it is made and its ticket is done on return, so
 // every caller has one shape (DE-Q12).
 //
-// **The wake is written whatever the destination's flag says**
-// (`WakeRegistry::Wake`, DE-Q14): a read can complete inside the window a
-// best-effort kick leaves open, and one idle block is twenty times a read.
+// **The wake is written whatever the destination's word says**
+// (`WakeRegistry::Wake`, DE-Q14): chosen while a kick could be lost for one
+// idle block, twenty times a read; EN-S1 closed that window, and the write
+// stays.
 //
 // Lock protocol: `mu_` guards the queue and the two run flags and is never
 // held across the device call or the wake; `threaded_` mirrors "the threads

@@ -218,7 +218,7 @@ using namespace std::chrono_literals;
 
 class HeldKickRegistry final : public sched::WakeRegistry {
 public:
-    void Register(std::uint32_t, const std::atomic<bool>*, const sched::Waker*) override {}
+    void Register(std::uint32_t, std::atomic<std::uint8_t>*, const sched::Waker*) override {}
     void Kick(std::uint32_t) const noexcept override {
         std::unique_lock<std::mutex> lock(mu_);
         ++entered_;

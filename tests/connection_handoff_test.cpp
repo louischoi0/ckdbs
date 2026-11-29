@@ -23,7 +23,7 @@ namespace {
 // A registry that records kicks instead of ending anyone's block.
 class CountingWakers final : public sched::WakeRegistry {
 public:
-    void Register(std::uint32_t, const std::atomic<bool>*, const sched::Waker*) override {}
+    void Register(std::uint32_t, std::atomic<std::uint8_t>*, const sched::Waker*) override {}
     void Kick(std::uint32_t core) const noexcept override {
         kicks_[core].fetch_add(1, std::memory_order_relaxed);
     }
