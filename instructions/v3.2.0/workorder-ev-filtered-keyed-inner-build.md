@@ -1,6 +1,6 @@
 # Work order EV - a keyed inner that its own filter leaves small, built once instead of descended per outer row: explored first, weighed as a read-only gain
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md`
+Status: **OPENED 2026-11-29 on the operator's standing go-ahead** (go-ahead-achieving-milestone, `raft-marks-2026-11-29.md` §6, §8), on worktree `plan-cache-exploration-workorder` from `22ee93c88`, after EU-S0 (EV-Q5 (a)). EV-Q0 to EV-Q5 (a) are CLA's proposals adopted on the go-ahead; EV-Q6 (a) is CLA's proposal taken on the operator's renewed go-ahead "both and no verify push" (§6), which reached the item §4 had reserved to the operator. **WRITTEN 2026-11-29** (`raft-marks-2026-11-29.md`
 §4), on the operator's word *"write a milestone for item 2 as well"*
 (given in Korean, rendered here). Item 2 was the second finding of CLA's
 planner-path report of 2026-11-29; the same report's recommendation 2 (a
@@ -264,6 +264,18 @@ EV at G0.
 | EV-Q5 | Order with EU | **(a)** opened after EU-S0, so both orders' W are measured on the same cells. (b) independently, now |
 | EV-Q6 | The build's contract (§0.2) | **(a)** `join-inner-build.md` §2, §5 and §8 are revised for B1 alone: a filtered keyed inner's annotation may be priced from the planner's estimates, so under `fixed` it moves with a re-capture, and §8's exclusion of a literal-bounded `kFilterScan` is lifted for a keyed inner. (b) not revised, and EV ends at S0 with its census. **The operator's own mark**: it reverses decisions recorded in a spec |
 
+
+### Marks
+
+| item | mark | whose |
+|---|---|---|
+| EV-Q0 | **(a)** | CLA's proposal, adopted on the operator's standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone; `raft-marks-2026-11-29.md` §8) |
+| EV-Q1 | **(a)** `[quiet-wrong]`: premise re-read at `22ee93c88` - a tuple key or a unique index admits one visible row a key under a snapshot (O-a) | as EV-Q0 |
+| EV-Q2 | **(a)** | as EV-Q0 |
+| EV-Q3 | **(a)** | as EV-Q0 |
+| EV-Q4 | **(a)** | as EV-Q0 |
+| EV-Q5 | **(a)**: EU-S0 has run | as EV-Q0 |
+| EV-Q6 | **(a)** | CLA's proposal, taken on the operator's renewed go-ahead "both and no verify push" (§6) |
 ## 7. Stages
 
 - **EV-S0 the census, the proof and the premise** (no engine code):

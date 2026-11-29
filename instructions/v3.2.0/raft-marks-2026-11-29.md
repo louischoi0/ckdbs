@@ -64,3 +64,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **EU closed narrow** on the work branch: P3-K built (S2a), the close's range regression removed (S2b), the declined shape's check removed (S2c); P1, P2, P4 dropped at G0. **EU-Q9 (a), EU-Q10 (a) `[quiet-wrong]` and EU-Q11 (b)**, written in the stages, are CLA's proposals adopted on the go-ahead. Narrow: S2c is measured by a probe only (the measurement budget spent), and the close's residuals against the build floor are named in the order's EU-Sz entry. The push with `--no-verify` follows §6's authorization: the full suite read 5476/5476 on the pushed build inputs |
 | **Does not settle** | EV; a tag or a version |
 | **Recorded at** | this file; EU's order; its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md` |
+
+## 8. EU landed and pushed with the hook skipped; EV opened
+
+| | |
+|---|---|
+| **Word** | §6's "both and no verify push" |
+| **Mark** | **EU merged to `main`** by `--no-ff` at `22ee93c88`, on `origin/main` `23e092f1b` (nothing new to merge), and **pushed with `--no-verify`**: the full suite (`ctest -j4 -LE bs-nightly`) read 5476/5476 on `5365e4d0c`'s build inputs, and what followed it is documents only. **EV opened** on the same worktree from `22ee93c88`; EV-Q0 to EV-Q5 (a) adopted on the go-ahead, EV-Q6 (a) taken on §6's word |
+| **Does not settle** | a tag or a version |
+| **Recorded at** | this file; EV's order; the register's landed column for EU; EV's rows |
