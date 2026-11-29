@@ -73,3 +73,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **EU merged to `main`** by `--no-ff` at `22ee93c88`, on `origin/main` `23e092f1b` (nothing new to merge), and **pushed with `--no-verify`**: the full suite (`ctest -j4 -LE bs-nightly`) read 5476/5476 on `5365e4d0c`'s build inputs, and what followed it is documents only. **EV opened** on the same worktree from `22ee93c88`; EV-Q0 to EV-Q5 (a) adopted on the go-ahead, EV-Q6 (a) taken on §6's word |
 | **Does not settle** | a tag or a version |
 | **Recorded at** | this file; EV's order; the register's landed column for EU; EV's rows |
+
+## 9. EV closed at G0 on the standing go-ahead, nothing built
+
+| | |
+|---|---|
+| **Word** | §6's "both and no verify push" |
+| **Mark** | **EV closed (paper)**: EV-S0's census, proof and premise ran; **EV-Q7 (d)**, written at S0, is CLA's proposal adopted on the go-ahead: B1 dropped at G0, since no choice rule is sound (a shape rule loses scenario 5's `stock-level`; a price rule needs a capture that records each arm, or serves nothing under `fixed`). EV-Q6 (a) not reached; `join-inner-build.md` unchanged. The push with `--no-verify` follows §6: no build input changed since the suite read 5476/5476 at `5365e4d0c` |
+| **Does not settle** | a tag or a version |
+| **Recorded at** | this file; EV's order; its rows; `known-gaps.md` |

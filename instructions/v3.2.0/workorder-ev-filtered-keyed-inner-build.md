@@ -1,6 +1,6 @@
 # Work order EV - a keyed inner that its own filter leaves small, built once instead of descended per outer row: explored first, weighed as a read-only gain
 
-Status: **OPENED 2026-11-29 on the operator's standing go-ahead** (go-ahead-achieving-milestone, `raft-marks-2026-11-29.md` §6, §8), on worktree `plan-cache-exploration-workorder` from `22ee93c88`, after EU-S0 (EV-Q5 (a)). EV-Q0 to EV-Q5 (a) are CLA's proposals adopted on the go-ahead; EV-Q6 (a) is CLA's proposal taken on the operator's renewed go-ahead "both and no verify push" (§6), which reached the item §4 had reserved to the operator. **WRITTEN 2026-11-29** (`raft-marks-2026-11-29.md`
+Status: **CLOSED 2026-11-29 at G0, nothing built (closed-paper)**: B1 dropped (EV-Q7 (d), §9). **OPENED 2026-11-29 on the operator's standing go-ahead** (go-ahead-achieving-milestone, `raft-marks-2026-11-29.md` §6, §8), on worktree `plan-cache-exploration-workorder` from `22ee93c88`, after EU-S0 (EV-Q5 (a)). EV-Q0 to EV-Q5 (a) are CLA's proposals adopted on the go-ahead; EV-Q6 (a) is CLA's proposal taken on the operator's renewed go-ahead "both and no verify push" (§6), which reached the item §4 had reserved to the operator. **WRITTEN 2026-11-29** (`raft-marks-2026-11-29.md`
 §4), on the operator's word *"write a milestone for item 2 as well"*
 (given in Korean, rendered here). Item 2 was the second finding of CLA's
 planner-path report of 2026-11-29; the same report's recommendation 2 (a
@@ -163,8 +163,9 @@ selectivity constants on **both** sides (`join_order.hpp:52-54`):
 - **descent**: the outer's prior times *its* filter's selectivity, times
   one key descent. Using the outer's unfiltered prior would over-price the
   descent exactly where the outer is selective, which is where B1 loses
-  most (scenario 2's `manifest-scan`: `operation_id = ?` freights against
-  4,000 cargos).
+  most. *(Corrected at S0: this first cited scenario 2's `manifest-scan`,
+  which is one relation and no join (`s2_freight.rs:1030`); the drivers'
+  losing case is scenario 5's `stock-level`, §9.)*
 
 No column statistics are added (W13). Two run-time bounds are kept:
 - `join_build_max_rows` caps the *bucketed* rows (`join-inner-build.md`
@@ -264,6 +265,7 @@ EV at G0.
 | EV-Q5 | Order with EU | **(a)** opened after EU-S0, so both orders' W are measured on the same cells. (b) independently, now |
 | EV-Q6 | The build's contract (§0.2) | **(a)** `join-inner-build.md` §2, §5 and §8 are revised for B1 alone: a filtered keyed inner's annotation may be priced from the planner's estimates, so under `fixed` it moves with a re-capture, and §8's exclusion of a literal-bounded `kFilterScan` is lifted for a keyed inner. (b) not revised, and EV ends at S0 with its census. **The operator's own mark**: it reverses decisions recorded in a spec |
 
+| EV-Q7 | (written at EV-S0) Who chooses between the descent and B1. S0's census: a **shape rule** takes B1 wherever nothing prices it - the written order, every captured order under `fixed` (a captured compile reads no statistics, PS9), `written` mode - and scenario 5's `stock-level` would then walk 20,000 stock rows to replace about 200 descents (4 % of its read mix); a **price rule** compiles each eligible step both ways (up to 2^k chains an order) and, since a capture stores only the order (`captured_plans.hpp:23-28`), either `sys.plans` carries the arm (a catalog format change) or B1 runs under `planned` only and reaches no statement under the default `fixed` | (a) a shape rule; (b) a price rule under `planned` only; (c) a price rule with the arm in the capture; **(d) B1 dropped at G0**. **Reason for (d)**: (a) is a measured-loss rule on the drivers' own read mix; (b) serves nothing by default; (c) moves a persisted format and reverses six recorded spec decisions for one shape - scenario 2's customer statement, 60 calls a run in a reporting phase, read weight only - whose estimated saving (about 29 % of 178 µs, confidence low) does not carry W |
 
 ### Marks
 
@@ -275,7 +277,8 @@ EV at G0.
 | EV-Q3 | **(a)** | as EV-Q0 |
 | EV-Q4 | **(a)** | as EV-Q0 |
 | EV-Q5 | **(a)**: EU-S0 has run | as EV-Q0 |
-| EV-Q6 | **(a)** | CLA's proposal, taken on the operator's renewed go-ahead "both and no verify push" (§6) |
+| EV-Q6 | **(a)**, not reached: it governs the contract's revision, which only S2 would make, and G0 dropped B1 (EV-Q7) | CLA's proposal, taken on the operator's renewed go-ahead "both and no verify push" (§6) |
+| EV-Q7 | **(d)** | written at S0, CLA's proposal adopted on the standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone) |
 ## 7. Stages
 
 - **EV-S0 the census, the proof and the premise** (no engine code):
@@ -316,3 +319,49 @@ EV at G0.
 
 As the header says. The `critics-developer` review's findings (B1 to B4,
 C2, C7, D1, D2) are applied in the same branch.
+
+### Opened 2026-11-29
+
+From `22ee93c88`, after EU-S0 (EV-Q5 (a)); `raft-marks-2026-11-29.md` §8.
+
+### EV-S0 - census, proof, premise; G0 (2026-11-29)
+
+**Census** (read-only, at `0bf5003c4`), kept at
+`bench/v3.5.1/archive/ev-s0-v3.5.1-142-g0bf5003c4/census.md`: over the
+eqbench drivers, the BS scripts, `sim/` and the fuzz corpus, the joins
+whose inner is reached by its tuple key with a filter of its own are
+**scenario 2's customer statement** (60 calls a run, plus verify's I3),
+**scenario 5's `stock-level`** (`s5_stock`, 20,000 rows, filtered by
+`s_quantity < ?`, against about 200 order lines: B1 loses), the sim view
+harness (40 and 10 rows, correctness only), and one fuzz file that never
+compiles. No driver declares a unique secondary index. Scenario 3's
+`join-no-literal` qualifies in its reverse order, and the search would
+take it there. O-a, O-b, O-c and O-f hold as read (O-c's one gap: the map
+needs one descriptor where the descent takes any integer width, a safe
+decline); O-d: nothing checks `max_rows_touched` at compile, and a join's
+inner walk does not yield (`sched.md:43`); **O-e: a captured compile reads
+no statistics** (`step_compiler.cpp:3253-3257`), so a priced B1 cannot be
+reproduced by a capture that stores only the order.
+
+**Premise** (a probe on the release of `5365e4d0c`'s engine, scenario 2
+loaded by `eqbench`, `bench/v3.5.1/archive/ev-s0-v3.5.1-142-g0bf5003c4/evprobe.*`):
+the captured order (`s2_cargos` outer, the freights bucketed) costs
+**177.6 µs** a call, 3,000 build rows; the written order forced by a plan
+(`s2_freights` outer, `s2_cargos` probed by key) **about 774 µs** (3,000
+descents, 3,029 pages). Estimate: B1 about 120 to 130 µs, 29 % under the
+captured order (basis: the bucketing constant over 3,000 rows replaced by
+3,000 map probes; confidence low, the probe cost unmeasured). The cost
+model prices it the same way: 13,070 against 10,110 (census iii).
+
+**G0.**
+
+| cut | obligation | bar | G0 |
+|---|---|---|---|
+| B1 | holds for correctness (O-a to O-f) but **no sound choice rule** (EV-Q7): a shape rule loses `stock-level`, a price rule needs a capture format change or serves nothing under `fixed` | about 29 % on one 60-call reporting shape (estimate) | **dropped** (EV-Q7 (d)) |
+
+EV ends here, nothing built; `join-inner-build.md` is unchanged (EV-Q6 not
+reached). What would reopen it: a capture that records each step's arm,
+which would make every priced arm reproducible under `fixed`, and a
+driver whose read mix carries a filtered keyed inner at weight.
+
+**Review**: see the entry below.
