@@ -546,56 +546,23 @@ A bug entry `d83bd502` closed unreproduced is cited here as
   arm, is no longer dead: it is the documented fixture shape
   `core_runtime_test.cpp` opens.)
 
-- **Every sync covers every live segment, so its cost grows with the
-  checkpoint interval's worth of log.** Restated at BC-S5 on
-  `worktree-wal-recycling`, 2026-10-07 (CN-9 §4 C2); first verified at
-  `8f9a887` by reading.
-  - `FileLogDevice::Sync` `fdatasync`s every segment of the live run
-    (`src/wal/file_log_device.cpp`, `include/kds/wal/stream.hpp`). Its
-    comment forbids narrowing that to the tail, because a roll can land
-    between the stream capturing its watermark and the device sync.
-  - **Since BC the run is bounded only while the fold moves**: segments
-    wholly below the durable redo start are removed (`wal.md` §11-4). Under
-    a bulk load at `relaxed` at `4cf30270` it did not: a page re-dirtied
-    after its writeback copy kept its first recLSN and pinned the fold in
-    segment 0, and 13 of 15 BQ-S1 runs removed 0 segments, with 33-39 live
-    (`bench/v3.0.0/results-bq-s1-segment-roll-v2.7.0-909-g4cf30270.md` §5).
-    **Since `fix-redirtied-page-rec-lsn` (`0e88060a`) the recLSN moves up to the lowest
-    LSN stamped since the copy** (`wal.md` §11-2); the relaxed cell has not
-    been re-measured, and the gate's rotation - each core one run about
-    `cores` periods since DH-S1a (`wal.md` §11), and one more per turn it loses - still bounds how
-    often the fold can move.
-  - Syncing only the segments *written* since the last sync would be
-    enough: the previous tail plus any segment created since. Nothing
-    records which those are.
-
-  Cost: one `fdatasync` per live segment per durable-point advance, about
-  50 us per live segment (measured at `4cf30270`, BQ-S1); a segment roll at
-  `relaxed` is held mostly by the tail's sync, not by this breadth (BQ-S1's
-  H3 bound). **Re-priced at BQ's close, 2026-10-12**: the non-tail syncs are
-  39.8-72.0 % of step c over the rolls at or above the hold's p99 in BQ-S1's
-  C1-spread and C2 cells, but with
-  every one of them removed the roll's hold p99 stays 652-780 ms at
-  `relaxed`, so narrowing the sync (BQ's rung 3, H3, `[quiet-wrong]`, its
-  proof unwritten) was recorded unable to meet BQ's bar and not built
-  (BQ-Q6 (a), `instructions/v3.0.0/workorder-bq-wal-segment-roll.md` §7).
-  The breadth stays and so does the comment forbidding the narrowing.
-  **Priced a second time at EG-S0, 2026-11-28, on `eg-one-client-durable-write`
-  at `d50d304f8`, against a commit and not a roll**: one client's
-  autocommit insert is 145.8 µs with one live segment and 210.6 µs with
-  two (`strict`; 146.8 µs and 217.1 µs at `group`), where PostgreSQL 18.7
-  is 143.8 µs and 145.1 µs - 0.67x to 0.69x of its rate, measured at
-  once after the roll; the old segment was removed 9.7 s later, at the
-  default 5 s cadence, and the insert was then 158.6 µs and 156.1 µs, so
-  the second segment's own price at one relation size is 52.0 µs and
-  61.0 µs (`bench/v3.5.1/results-eg-s0-premise-v3.5.1-26-gd50d304f8.md`).
-  Scenario 1's `result-insert` at 60,480 bars (215.2 µs, a run that
-  rolled once) matches the two-segment figure; its live count during
-  that phase was not read. BQ's bar was the roll's hold, and DY-Q2 is
-  unmarked with CLA's proposal revised to (b), left, at DY-S0; neither
-  had this price. EG did not narrow the sync (EG-R2).
-  Owner: `docs/spec/wal.md` §3,
-  `wal/file_log_device.cpp`.
+- **A sync's cost still grows with the live run by one test a segment,
+  and nothing bounds how fast the run is recycled.** Verified at ET's
+  close, `6378a20c6`, on `et-sync-only-what-was-written`. Since ET a
+  device sync `fdatasync`s only the segments written since their last
+  sync (`wal.md` §6-5): a `strict` payment at 5 live segments is p50
+  232.4 µs, where it was 467.1 µs, and equal to the 1-live figure
+  (`bench/v3.5.1/results-et-close-v3.5.1-102-g6378a20c6.md`). What is
+  left:
+  - a sync still copies every live segment's record and loads its
+    `written` under the device's table lock; nothing measured it;
+  - the live count is a state of the log - how far the fold moves at the
+    checkpoint cadence (`wal.md` §11), 5 after a load and 1 to 3 in a
+    mix - and nothing reports it but `wal_sync_segments`' delta over
+    `wal_syncs` (ET-Q5 (a): not ET's);
+  - the first sync after a mount covers every adopted segment, as
+    before (ET-S0, P7).
+  Owner: `docs/spec/wal.md` §6, `wal/file_log_device.cpp`.
 
 
 - **Two inline syncs are still booked to no wait event** (found by the

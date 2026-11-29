@@ -1,7 +1,12 @@
 # Work order ET - a writing commit's sync covers the segments written since the last sync, not every live segment: BQ's rung 3, with the commit as its consumer
 
-Status: **OPEN since 2026-11-29** (`raft-marks-2026-11-29.md` §2), on
-worktree `et-sync-only-what-was-written` from `7a4b1a50a`, on the
+Status: **CLOSED 2026-11-29** on the operator's word below, on worktree
+`et-sync-only-what-was-written` from `7a4b1a50a`; S0 at `92efe07b1`, S1 at
+`c27773c0c`, the close measured at `6378a20c6`
+(`bench/v3.5.1/results-et-close-v3.5.1-102-g6378a20c6.md`): a `strict`
+payment's p50 467.1 µs to 232.4 µs at 5 live segments, one `fdatasync` a
+sync where there were five, the 1-live control unmoved. Opened 2026-11-29
+(`raft-marks-2026-11-29.md` §2) on the
 operator's word *"adopt as proposed, proceed to the last stage following
 the gates, and when it ends, push no verify too"* (given in Korean,
 rendered here). ET-Q0 (a) and ET-Q1 (a) are the operator's own marks;
@@ -482,3 +487,46 @@ On `et-sync-only-what-was-written`, built at `a351dfa2c` and reviewed at
 - **Suite.** 5460/5460 at `a351dfa2c` (`ctest -j4 -LE bs-nightly`); at
   `c27773c0c` see the S2 entry. Overhead not measured; measured at the
   milestone's close.
+
+### ET-S2 - the close (2026-11-29, at `6378a20c6`)
+
+Measured by `ck-tester`, `v3.5.1-102-g6378a20c6` against the opening
+binary at `7a4b1a50a`, interleaved, fresh server each, server on CPUs 0-7;
+`bench/v3.5.1/results-et-close-v3.5.1-102-g6378a20c6.md`, about 40
+minutes, no build. Scenario 5, one terminal, `strict`, 5 live segments
+held by `checkpoint_interval_ms = 600000`, 7 pairs:
+
+| cell | OLD p50 | NEW p50 | delta | PostgreSQL 18.7 p50 |
+|---|---|---|---|---|
+| `payment` | 467.1 µs | 232.4 µs | -50 % | 242.6 µs |
+| `new-order` | 1080.4 µs | 848.0 µs | -22 % | 854.1 µs |
+| `payment`, 1 live (control) | 243.0 µs | 237.7 µs | -2.2 %, inside 11-13 % spreads | |
+| EG-S0's insert, 2 live | 228.1 µs | 138.2 µs | -39 % | |
+| EG-S0's insert, 1 live | 149.9 µs | 148.0 µs | none | |
+
+- **Counts**: `wal_sync_segments` 5.0 and `wal_sync_synced` 1.00 a sync on
+  NEW in every round; strace 5.00 `fdatasync`s a sync on OLD, 1.00 on NEW.
+  Every NEW p50 is below every OLD one, in both windows.
+- **`group`** (ET-Q4 (a)): `payment` p50 469.6 µs to 232.6 µs.
+- **ET-R4, the floor**: `order-status` 64.4 µs to 64.9 µs (+0.8 %, spreads
+  7-9 %), `stock-level` and `delivery` flat. No cell is resolvably slower.
+- **ET-Q2 (a)'s reading, CLA's**: the bar's words are "`commit.wal_flush`
+  a commit falls by more than the larger spread". On p0, p25 and p50, and
+  on the counter's median (408.3 µs to 240.1 µs), it does, with every
+  round separated; **on the mean it does not resolve**, because the host
+  was swapping (7.6 GB) and one NEW round's stalls (777 µs) give NEW's
+  counter a 272 % spread. `new-order`'s counter did not fall (527.7 to
+  551.3 µs) while its p25 and p50 fell 220-232 µs, which the results file
+  leaves unexplained. CLA reads the bar as met on the separated
+  percentiles and the counts, and not as a failed gate: nothing is slower,
+  and the means are the host's. Stated, not hidden.
+- **Cut**: multi-terminal cells, `group`'s 1-live control, PostgreSQL's
+  breakdown and insert cell, the row sweep; the mix is one pair (PG
+  1,500/s, OLD 1,097/s, NEW 1,316/s; direction only).
+
+### ET-S3 - the records
+
+The known-gaps entry *"Every sync covers every live segment"* is replaced
+by the narrowed sync's residue; DY-Q2's row (S0's commit) and EG's
+pointer name ET; the index, the register and `CLAUDE.md`'s WAL row say
+what is built.

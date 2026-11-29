@@ -1,0 +1,4 @@
+idle        mean   153.0 us  p50   137.4 us  wal   815.5 B/op live 1->1  syncs 500
+after-load  mean   141.4 us  p50   136.4 us  wal   864.5 B/op live 2->2  syncs 500
+recycled    mean   410.3 us  p50   194.1 us  wal   808.7 B/op live 1->1  syncs 500
+loaded 90,000 rows in 0.3 s; settled in 9.7 s

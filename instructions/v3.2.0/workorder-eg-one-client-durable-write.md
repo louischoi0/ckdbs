@@ -1,6 +1,6 @@
 # Work order EG - one client's durable write beyond its sync: an insert left unattributed, and a one-core commit the wait statistics do not see
 
-Status: **CLOSED 2026-11-28 after EG-S1, the cut (S2) not opened** (§7, "EG-S3"; `raft-marks-2026-11-28.md` §13): the insert's gap is the breadth of a sync, which is DY's; the one-core `strict` commit's inline sync is booked under `commit.wal_flush`. Not landed: the work branch waits for the operator's word. **OPENED 2026-11-28** on worktree `eg-one-client-durable-write`
+Status: **CLOSED 2026-11-28 after EG-S1, the cut (S2) not opened** (§7, "EG-S3"; `raft-marks-2026-11-28.md` §13): the insert's gap is the breadth of a sync, which is DY's (since owned by ET, which narrowed it: `workorder-et-sync-only-what-was-written.md`, the two-live insert 228.1 µs to 138.2 µs); the one-core `strict` commit's inline sync is booked under `commit.wal_flush`. Not landed: the work branch waits for the operator's word. **OPENED 2026-11-28** on worktree `eg-one-client-durable-write`
 (branch `worktree-eg-one-client-durable-write`) from `d50d304f8`
 (`v3.5.1-26-gd50d304f8`), the close of EF's work branch, which is not
 landed; under the operator's standing go-ahead of 2026-11-28
