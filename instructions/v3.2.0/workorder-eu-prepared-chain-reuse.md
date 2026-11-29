@@ -332,6 +332,7 @@ in any one of them stops P3 at G0.
 | EU-Q8 | Order with ES and EN | **(a)** independent. EU touches the compile, not the placer, the wake or the log. S0 may run beside them on a quiet host |
 | EU-Q9 | (written at S0) The kept parse's `Materialize`, 4.4 % to 11.3 % of a call's server CPU by kind in s5 at one core (§10, EU-S0), is not among §3's cuts | **(a)** recorded, not cut in EU: it is the kept parse's own per-execution copy, which §9 keeps out of EU (no parse cached beyond EA's), and a cut there is EA's structure; a `known-gaps.md` entry names it with S0's figures for a later order. (b) admitted as P5 and taken through G0 and G1 here. **Reason for (a)**: P5's proof obligation is EA-R1's (`[quiet-wrong]`, a kept parse answers what its text answers), which S0 did not census, and EU's gates admit nothing whose obligation was not read |
 | EU-Q10 | (written at S0) P3's first form. S0's census found a bound value becomes chain structure at 17 sites (§10), most of them in encoded bytes (index bounds, key-set items, Cabin text) with no hole identity, so a general rebind has no sound slot map | **(a) P3-K**: P3 only for a chain whose every step is a tuple key `kLookup` or `kProbe` with no key set, range, index, Cabin, build, sub-chain, function or boolean residual; each hole an integer bound to an `int64` column, found in the chain by its `?` byte (`AstValue::byte_offset`, EA-R3) in the step's key operand or its residual, and nowhere else; filled and served only with no minted view and no administrator's plan enabled (`AdminPlans::any()`); a one-relation block returns before either plan table (`step_compiler.cpp:3086-3089`, `:3226`), and for a join the descent skip (`step_compiler.cpp:3233-3238`) does, so such a chain reads neither plan table nor the statistics. A value outside the slot's class (negative, past 2^48 - 1 on a tuple key, not an integer) compiles fresh. **Tightened at S0's review**: every `kLookup` key literal must carry a byte (a hole's or the text's), since an embedded key's `lo == hi` lookup builds its key literal with byte 0 (`step_compiler.cpp:3851-3857`) and a rebind would descend by the stale id; a `kProbe` keyed `from_row` is refused; one hole may appear in several steps by equality propagation (`:948-951`), and every occurrence is a slot; the key also holds the session's default namespace (`USE` moves no word), `join_order`, `join_build_max_rows`, `sort_max_rows` and the schema word read after the borrow is declared. (b) a general rebind with a slot map for every site: no sound map exists today. **`[quiet-wrong]`** |
+| EU-Q11 | (written at EU-S2c) A statement whose shape the cache declines four times in a row is skipped under that catalog state; four sentinel values (a tuple key at or below 0 compiles a walk) or a statistics-driven order would then hold a keepable statement off the cache until a DDL | (a) the count left alone when any bound value is outside a tuple key's class; **(b)** the skip lapses one execution in 64, which checks the shape again, and covers the statistics too. **Reason for (b)**: it bounds every cause of a stale skip, at under 0.01 µs a call amortized; (a) leaves a statistics-driven decline skipped |
 
 ### Marks
 
@@ -347,6 +348,7 @@ in any one of them stops P3 at G0.
 | EU-Q7 | **(a)** | as EU-Q0 |
 | EU-Q8 | **(a)** | as EU-Q0 |
 | EU-Q9 | **(a)** | written at S0, CLA's proposal adopted on the standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone) |
+| EU-Q11 | **(b)** | written at S2c, CLA's proposal adopted on the standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone) |
 | EU-Q10 | **(a)** `[quiet-wrong]`: its premise re-read at S0 - the descent skip returns before the captured table and the statistics (`step_compiler.cpp:3233-3238`), the administrator's plan is asked before it only while `any()` (`:3172`), and the VM re-binds each step's table access by oid at every run (`step_vm.cpp:313`) | as EU-Q9 |
 
 ## 8. Stages
@@ -608,3 +610,30 @@ and 39.8, and the point read's saving held. Review (`critics-developer`):
 behaviour identical to the inline version; the four helpers made internal
 (only `Key` and `CompileOrServe` exported); two header comments corrected.
 Full suite 5475/5475 on this tree. Measured again at the close.
+
+### EU-S2c - the declined shape's per-execution check, removed (2026-11-29)
+
+EU-Sz's second run (`bench/v3.5.1/results-eu-close-v3.5.1-137-g310648297.md`,
+`bcc48f387`) found the range regression gone - the 201-row range read
+8.5 % to 12.1 % **below** both OLD and its rebuild - and one code cost
+left: a shape the cache declines (a range, an `ORDER BY` read) paid the
+recorder, the shape check and a slot reset at every execution, +0.4 µs of
+compile (23 % to 29 %, 4.6 % of scenario 5's SELECTs). **Remedy**
+(`src/exec/kept_chain.cpp`): `SlotsOf` says why it declined; a value out
+of its slot's class is no decline and evicts no kept chain (before, it
+did); four shape declines in a row under one catalog state mark the
+statement, which then compiles as any statement does, one execution in
+64 checking again (EU-Q11 (b)), a moved catalog lifting the mark. A
+release probe (`~/bench-runs/eu-close/rangeab.sh`) read the declined named
+range's compile at 3.42 and 3.32 µs against OLD's 3.75 and 4.13 and the
+previous NEW's 4.27 and 3.78. Test `ADeclinedShapeIsSkippedUntilTheCatalogMoves`.
+Review (`critics-developer`): no correctness issue (a value decline keeps
+only a chain its own compile validated; a marker is never served or
+declares); one comment corrected; the no-op slot reset in the skip block
+dropped; the sentinel case raised and settled as EU-Q11. Full suite
+5476/5476.
+
+**Not measured again at the close**: the milestone's measurement budget
+(about an hour, `CLAUDE.md`) was spent by the two close runs (about 50 and
+35 minutes); S2c's effect is the probe's above, and the close's figures
+are `310648297`'s.

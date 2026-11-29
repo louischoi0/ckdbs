@@ -1264,6 +1264,48 @@ TEST_F(KwpSessionTest, AChainOutsideTheKeyDescentShapeIsNeverKept) {
     EXPECT_EQ(dispatcher_->kept_chains_served(), 0u);
 }
 
+TEST_F(KwpSessionTest, ADeclinedShapeIsSkippedUntilTheCatalogMoves) {
+    // EU-S2c: a value out of its slot's class is no decline and evicts no
+    // kept chain; four shape declines in a row under one catalog state (a
+    // negative tuple key compiles a walk) skip the shape check until a DDL
+    // moves the catalog.
+    Run("CREATE TABLE d1 (id int64, a int64)");
+    Run("INSERT INTO d1 VALUES (1, 1), (2, 2), (3, 3)");
+    Handshake();
+    std::vector<std::byte> store;
+    const auto run = [&](const char* stmt, std::int64_t v) {
+        Feed(ClientFrameType::kBind,
+             Bind("dp", stmt,
+                  {ea::Fixed(catalog::kTypeValInt64, store, static_cast<std::uint64_t>(v), 8)}));
+        Feed(ClientFrameType::kExecute, Execute("dp", 0));
+        Feed(ClientFrameType::kSync, {});
+    };
+    Feed(ClientFrameType::kParse, Parse("a", "SELECT * FROM d1 WHERE id = ?"));
+    run("a", 0);  // out of class, compiled: no decline
+    run("a", 1);  // kept
+    run("a", 0);  // out of class: compiled, the kept chain stays
+    run("a", 2);  // served
+    run("a", 3);  // served
+    EXPECT_EQ(dispatcher_->kept_chains_served(), 2u);
+    Feed(ClientFrameType::kParse, Parse("b", "SELECT * FROM d1 WHERE id = ?"));
+    for (int i = 0; i < 4; ++i) run("b", -1);  // a walk: four shape declines
+    run("b", 1);
+    run("b", 2);
+    EXPECT_EQ(dispatcher_->kept_chains_served(), 2u) << "skipped under one catalog state";
+    Run("CREATE TABLE d2 (id int64)");  // the catalog moves
+    run("b", 1);  // checked again, kept
+    run("b", 2);  // served
+    EXPECT_EQ(dispatcher_->kept_chains_served(), 3u);
+    // EU-Q11 (b): with no DDL, the skip lapses once in 64 executions.
+    Feed(ClientFrameType::kParse, Parse("c", "SELECT * FROM d1 WHERE id = ?"));
+    for (int i = 0; i < 4; ++i) run("c", -1);
+    for (int i = 0; i < 63; ++i) run("c", 1);  // skipped
+    EXPECT_EQ(dispatcher_->kept_chains_served(), 3u);
+    run("c", 1);  // the lapse: checked again, kept
+    run("c", 2);  // served
+    EXPECT_EQ(dispatcher_->kept_chains_served(), 4u);
+}
+
 TEST_F(KwpSessionTest, APreparedStatementKeepsItsTextsPatternIdAndStatementKey) {
     // EA-R2: the `pattern_id` a PARSE answers, and the shape the statement is
     // counted under, are the text's on both paths.

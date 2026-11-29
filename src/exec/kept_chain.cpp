@@ -43,12 +43,35 @@ struct Slot {
     bool tuple_key = false;
 };
 
+// The slot's one type. `declines` 0: a kept chain. Above 0: no chain, only
+// how many compiles in a row under `key` this statement's shape declined -
+// so a statement the cache cannot serve stops paying the recorder and the
+// shape check at every execution (EU-Sz: +0.4 µs of compile, 23 % to 29 %,
+// on a declined range or `ORDER BY` read), and tries again once the
+// catalog moves.
 struct Kept final : parser::KeptExtension {
     Key key;
     StepChain chain;
     std::vector<Slot> slots;
     std::vector<Recorder::Declaration> declarations;
+    std::uint32_t declines = 0;
+    // The executions a skip has compiled straight; mutable as the slot is
+    // (one session's, `kept_parse.hpp`).
+    mutable std::uint32_t skipped = 0;
 };
+
+// Shape declines in a row, under one catalog state, before the shape check
+// is skipped. A value out of its slot's class is no shape decline, but a
+// value can still change the shape (a negative tuple key compiles a walk),
+// so one or two are not taken as the statement's.
+constexpr std::uint32_t kDeclinesBeforeSkip = 4;
+// One execution in this many under a skip checks the shape again: the
+// check's 0.4 µs (EU-Sz) amortized to under 0.01 µs a call.
+constexpr std::uint32_t kSkipLapse = 64;
+
+// Why `SlotsOf` kept nothing: a bound value out of its slot's class, or the
+// chain's shape.
+enum class Decline { kValue, kShape };
 
 // An integer whose digits wrapped in the lexer (a `uint64` value past
 // int64's range, bound into a hole) is no slot's: a compile refuses it
@@ -59,9 +82,10 @@ bool Fits(const parser::AstValue& v, bool tuple_key) noexcept {
     return !tuple_key || (v.int_val >= 1 && v.int_val <= kMaxTupleKey);
 }
 
-// The slots of a chain whose shape admits keeping (the header), or nullopt.
+// The slots of a chain whose shape admits keeping (the header), or why not.
 std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepChain& chain,
-                                         const parser::BoundStatement& bound) {
+                                         const parser::BoundStatement& bound, Decline& why) {
+    why = Decline::kShape;
     if (!chain.hoisted.empty() || chain.aggregate.has_value()) return std::nullopt;
     const std::vector<std::uint32_t>& offsets = bound.kept->hole_offsets();
     if (offsets.empty()) return std::nullopt;  // `Bind` gives one value a hole
@@ -98,7 +122,10 @@ std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepCh
             // embedded key's code): never rebound.
             if (step.key->literal.byte_offset == 0) return std::nullopt;
             if (const int h = hole_of(step.key->literal); h >= 0) {
-                if (!admits(step.key->literal, h, /*tuple_key=*/true)) return std::nullopt;
+                if (!admits(step.key->literal, h, /*tuple_key=*/true)) {
+                    why = Decline::kValue;
+                    return std::nullopt;
+                }
                 slots.push_back({s, -1, static_cast<std::uint32_t>(h), true});
                 covered[static_cast<std::size_t>(h)] = true;
             }
@@ -115,8 +142,11 @@ std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepCh
             if (!column_access.ok()) return std::nullopt;
             const auto& columns = column_access.value()->schema.columns;
             if (p.lhs.col_pos >= columns.size() ||
-                columns[p.lhs.col_pos].type_val != catalog::kTypeValInt64 ||
-                !admits(p.rhs.literal, h, /*tuple_key=*/false)) {
+                columns[p.lhs.col_pos].type_val != catalog::kTypeValInt64) {
+                return std::nullopt;
+            }
+            if (!admits(p.rhs.literal, h, /*tuple_key=*/false)) {
+                why = Decline::kValue;
                 return std::nullopt;
             }
             slots.push_back({s, static_cast<int>(r), static_cast<std::uint32_t>(h), false});
@@ -138,12 +168,20 @@ void ReadCatalogState(const catalog::Catalog& catalog, Key& key) noexcept {
 }
 
 // Keeps `chain`, compiled from `bound` under `key` with `recorder`'s
-// declarations, where its shape admits it; else clears the slot.
+// declarations, where its shape admits it. A value out of class leaves the
+// slot as it was (a kept chain stays kept); a shape counts a decline.
 void Keep(const parser::BoundStatement& bound, catalog::Catalog& catalog, const Key& key,
           const StepChain& chain, const Recorder& recorder) {
-    auto slots = SlotsOf(catalog, chain, bound);
+    Decline why = Decline::kShape;
+    auto slots = SlotsOf(catalog, chain, bound, why);
     if (!slots.has_value()) {
-        bound.kept->kept_chain.reset();
+        if (why == Decline::kValue) return;
+        const auto* prior = static_cast<const Kept*>(bound.kept->kept_chain.get());
+        auto declined = std::make_shared<Kept>();
+        declined->key = key;
+        declined->declines =
+            prior != nullptr && prior->declines != 0 && prior->key == key ? prior->declines + 1 : 1;
+        bound.kept->kept_chain = std::move(declined);
         return;
     }
     auto kept = std::make_shared<Kept>();
@@ -163,7 +201,7 @@ std::optional<StepChain> Serve(const parser::BoundStatement& bound, catalog::Cat
                                Key key, PositionSink& declare) {
     // The slot holds nothing but a `Kept` (`Keep`).
     const auto* kept = static_cast<const Kept*>(bound.kept->kept_chain.get());
-    if (kept == nullptr) return std::nullopt;
+    if (kept == nullptr || kept->declines != 0) return std::nullopt;
     for (const Slot& slot : kept->slots) {
         if (!Fits(bound.values[slot.hole].value, slot.tuple_key)) return std::nullopt;
     }
@@ -196,6 +234,18 @@ StatusOr<StepChain> CompileOrServe(catalog::Catalog& catalog, const parser::Boun
                                    FunctionRef<StatusOr<StepChain>(PositionSink*)> compile,
                                    std::uint64_t& served) {
     if (!keepable || bound == nullptr) return compile(&declare);
+    // A shape declined `kDeclinesBeforeSkip` times in a row under this
+    // catalog state compiles as any statement does, but for one execution
+    // in `kSkipLapse` (EU-Q11 (b)), which checks the shape again - a run of
+    // sentinel values or the statistics may have been what declined it. A
+    // moved catalog lifts the skip at once (`Keep` counts afresh).
+    if (const auto* slot = static_cast<const Kept*>(bound->kept->kept_chain.get());
+        slot != nullptr && slot->declines >= kDeclinesBeforeSkip &&
+        ++slot->skipped % kSkipLapse != 0) {
+        Key now = key;
+        ReadCatalogState(catalog, now);
+        if (now == slot->key) return compile(&declare);
+    }
     if (auto kept = Serve(*bound, catalog, key, declare); kept.has_value()) {
         ++served;
         return std::move(*kept);
