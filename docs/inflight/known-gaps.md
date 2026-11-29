@@ -3143,6 +3143,22 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   or boolean residual, an embedded or hashed key, a non-`int64` slot -
   still compiles at every execution.
 
+- **A keyed inner that its own filter leaves small is descended per outer
+  row, never built.** Verified at EV-S0 (`0bf5003c4`,
+  `instructions/v3.2.0/workorder-ev-filtered-keyed-inner-build.md` §9).
+  The tuple key arm ends the ladder for a step (`step_compiler.cpp:3775-3797`)
+  and `BuildKeyOf` declines a tuple-key equality, so scenario 2's customer
+  statement runs its captured order (the filtered `s2_cargos` outer, all
+  3,000 freights bucketed: 177.6 µs server CPU a call at S0's probe, where
+  ER's close read 180 µs against PostgreSQL's 138 µs for its hash join on
+  the filtered side); building the 9 filtered
+  cargos instead is estimated at about 29 % less (confidence low). EV
+  dropped it at G0 (EV-Q7 (d)): of the rules examined none is sound - a
+  shape rule loses scenario 5's `stock-level`, a price rule needs a capture
+  that records each step's arm; a run-time rule (a build walked a slice
+  each outer row beside the descents, EV-Q7 (e)) was named and not
+  examined. Owned by that order.
+
 - **A kept parse is materialized at every execution.** Verified at EU-S0
   (`fe3cc190f`, `bench/v3.5.1/results-eu-s0-premise-v3.5.1-128-gfe3cc190f.md`).
   `BoundStatement::Materialize` copies the kept AST and fills its holes
