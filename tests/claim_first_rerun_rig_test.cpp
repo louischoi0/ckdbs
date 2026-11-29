@@ -50,6 +50,9 @@ protected:
         ASSERT_EQ(d0().Dispatch("INSERT INTO c VALUES (2, 0)").response.substr(0, 8), "INSERTED");
         loser_.set_durability(wal::DurabilityClass::kRelaxed);
         winner_.set_durability(wal::DurabilityClass::kRelaxed);
+        // Starving already, so its next loss earns the re-run; the cell
+        // below the threshold sets its own.
+        loser_.set_committed_after_view_losses(CommandDispatcher::kClaimFirstAfterLosses);
     }
 
     CommandDispatcher& d0() { return rig_->core(0).dispatcher(); }
@@ -105,6 +108,29 @@ TEST_F(ClaimFirstRerunRigTest, AnAutocommitLoserIsRunAgainOnTheNewestVersion) {
     d0().SetAfterWriteScopeForTest(nullptr);
     EXPECT_EQ(d1().Dispatch("UPDATE c SET v = v + 1 WHERE id = 1", &winner_).response, "UPDATED 1")
         << "the re-run's claim outlived its transaction";
+}
+
+TEST_F(ClaimFirstRerunRigTest, BelowTheThresholdALossIsRefusedAndCounted) {
+    // A loser that is not starving barges as before EN: refused, its loss
+    // counted, no re-run; the loss that reaches the threshold is re-run.
+    loser_.set_committed_after_view_losses(CommandDispatcher::kClaimFirstAfterLosses - 1);
+    const std::uint64_t before = d0().claim_first_reruns();
+    for (int i = 0; i < 2; ++i) {
+        LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
+        const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
+        ASSERT_EQ(winner_reply_, "UPDATED 1");
+        if (i == 0) {
+            EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
+            EXPECT_EQ(d0().claim_first_reruns(), before);
+            EXPECT_EQ(loser_.committed_after_view_losses(),
+                      CommandDispatcher::kClaimFirstAfterLosses);
+        } else {
+            EXPECT_EQ(out.response, "UPDATED 1");
+            EXPECT_EQ(d0().claim_first_reruns(), before + 1);
+            EXPECT_EQ(loser_.committed_after_view_losses(), 0u) << "a write that ends well ends it";
+        }
+    }
+    EXPECT_EQ(Value(1), "v\\n21");
 }
 
 TEST_F(ClaimFirstRerunRigTest, AnExplicitReadCommittedLoserIsRunAgainInItsTransaction) {

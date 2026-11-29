@@ -2445,6 +2445,17 @@ public:
     // EN-S2: statements re-run because a row's writer committed after the
     // statement's view, each claiming the row before its new view.
     std::uint64_t claim_first_reruns() const noexcept { return claim_first_reruns_; }
+    // **How many committed-after-view losses in a row earn the claim-first
+    // re-run** (EN-S4's remedy). Taken at the first loss, the re-run turns
+    // every loss on a hot row into a lock-table handoff - a parked waiter
+    // woken on another core - where a loser that retries at once barges
+    // into the unit whoever runs next; at eight writers on one row the
+    // handoff convoyed (EN's close: -27%, 3.4x the lock waits). So a loser
+    // barges until it is starving. 4: OLD's eight-core hot row refused 0.38
+    // a statement, so 4 in a row, were losses independent, is about 2% of
+    // statements - starvation bounded at four refusals where it had no
+    // bound, the fast path kept for the rest.
+    static constexpr std::uint32_t kClaimFirstAfterLosses = 4;
 
     // **Relations declared** (AO-S6e-b; at the bind since AT-S1): one per
     // relation per statement that was granted the relation `IS` the read
@@ -3511,6 +3522,7 @@ private:
     // EN-S2, on `blocking_writer_`'s terms: the claim a committed-after-view
     // refusal held, for the re-run to take before its view.
     std::optional<std::pair<txn::LockKey, txn::LockMode>> blocked_claim_first_ = std::nullopt;
+
     // EN-S2: the claim an owned scope takes in `BeginWrite` before it
     // re-mints its view, set and cleared around the one synchronous
     // `DispatchAndStage` of `AwaitWriteBlock`'s claim-first re-run.
