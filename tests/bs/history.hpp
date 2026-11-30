@@ -33,7 +33,11 @@
 // §5) - snapshot isolation - whose admissible cycles are exactly those with
 // two adjacent rw edges (Cerone and Gotsman), so G-single and G-nonadjacent
 // are its, and READ COMMITTED allows both. G2 with adjacent rw edges - write
-// skew - both levels allow (no SERIALIZABLE), so it is never reported. A
+// skew - both levels allow (no SERIALIZABLE), so it is never an anomaly. It is
+// counted (EK-Q2 (a), instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md):
+// `g2_pivots` is the transactions an rw edge enters and an rw edge leaves on
+// one cycle, `g2_pairs` the pairs with an rw edge each way - the two-
+// transaction write skew. Neither fails anything. A
 // transaction whose COMMIT answered an error, or that a crash cut off, is
 // indeterminate, and the final lists decide it: every append present is a
 // commit, none present an abort.
@@ -74,6 +78,9 @@ struct Result {
     std::size_t committed = 0;
     std::size_t edges = 0;
     std::size_t rw_edges = 0;
+    // G2 with adjacent rw edges, counted and never an anomaly (the header).
+    std::size_t g2_pivots = 0;
+    std::size_t g2_pairs = 0;
 };
 
 // `final_lists`: each key's list as one read after every transaction ended.
@@ -230,6 +237,44 @@ inline Result Check(const std::vector<Txn>& txns,
     for (const auto& [a, out] : g) {
         r.edges += out.size();
         for (const auto& [b, e] : out) r.rw_edges += (e & kRw) != 0;
+    }
+
+    // G2 with adjacent rw edges: a -rw-> b -rw-> c and c back to a (or c is
+    // a) without passing b again. One walk a pivot, from everything b's rw
+    // edges enter, never through b.
+    for (const auto& [b, out] : g) {
+        std::set<const Txn*> seen{b};
+        std::vector<const Txn*> stack;
+        for (const auto& [c, e] : out) {
+            if (!(e & kRw)) continue;
+            if (seen.insert(c).second) stack.push_back(c);
+            const auto back = g.find(c);
+            if (b < c && back != g.end()) {
+                const auto to_b = back->second.find(b);
+                r.g2_pairs += to_b != back->second.end() && (to_b->second & kRw) != 0;
+            }
+        }
+        while (!stack.empty()) {
+            const Txn* at = stack.back();
+            stack.pop_back();
+            const auto it = g.find(at);
+            if (it == g.end()) continue;
+            for (const auto& [next, e] : it->second) {
+                if (seen.insert(next).second) stack.push_back(next);
+            }
+        }
+        seen.erase(b);
+        bool pivot = false;
+        for (const Txn* a : seen) {
+            const auto it = g.find(a);
+            if (it == g.end()) continue;
+            const auto to_b = it->second.find(b);
+            if (to_b != it->second.end() && (to_b->second & kRw)) {
+                pivot = true;
+                break;
+            }
+        }
+        r.g2_pivots += pivot;
     }
 
     // Reachability over the edges in `mask`, from `from`, looking for `to`.
