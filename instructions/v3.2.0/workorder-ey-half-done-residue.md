@@ -5,8 +5,8 @@ Status: **CLOSED NARROW 2026-11-30 in workflow mode, under auto gate** (runner r
 `dev`): every item of §3 is CLA's proposal adopted under the auto gate (§3a),
 none the operator's own mark; §7 is the record, and its Close says what is
 met and what is not: of twenty-one entries two are struck (KG-200, KG-216),
-nineteen are kept, three stages built nothing, and no overhead was
-measured. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+nineteen are kept, EY-S1, EY-S2 and EY-S4 built nothing, and no overhead
+was measured. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -436,8 +436,8 @@ whole, build, and show red first; what is left is named, not passed.
 **What the reviews found.** Two `critics-developer` passes, each
 read-only, one over EY-S0 to EY-S3 and one over EY-S4 and EY-S5. The
 first found EY-S3's first build wrong - a `CycleGuard` cut drops pages of
-a cycle as the budget did - and three overstatements in this order;
-all accepted. The second found no correctness defect; three points
+a cycle as the budget did - and three errors in this order's EY-S0
+text; all accepted. The second found no correctness defect; three points
 accepted and one cut rejected, with its reason (EY-S5). **Every accepted
 point was applied after its pass and none was reviewed a second time.**
 The documents-only stages had no pass of their own: EY-S0 to EY-S2 were
@@ -445,9 +445,12 @@ read in the first, EY-S4 in the second.
 
 **What the suites showed.** The full suite - `ctest --test-dir build -LE
 bs-nightly -j4`, Debug - ran twice on `wf-ey`: 5590 of 5590 on EY-S3's
-tree (`33a4ae2b1`) and 5592 of 5592 on EY-S5's (`39f41db5d`), over a
-base of 5587. Two runs were started and stopped before they ended, each
-voided by a review's fix; neither is a reading. `asan`, `tsan`, the
+tree (`33a4ae2b1`) and 5592 of 5592 on EY-S5's (`39f41db5d`), over the
+base's 5587 (EX's close run, `8b95d4d11`'s build inputs; not a run on
+this branch). Two further runs were started in this session and stopped
+before they ended, each voided by a review's fix to a build input -
+EY-S3's visited set, EY-S5's cell; this paragraph is their only record,
+and neither is a reading. `asan`, `tsan`, the
 simulator's corpus and the nightly cells were **not executed**.
 
 **The close measurement: not run.** The overhead of EY's code change,
@@ -468,6 +471,14 @@ the session, and with it rule 2b's offer of each confirmed stage to
 **Contracts changed under the auto gate, each the operator's to
 reverse**: `catalog.md`'s walk budget gains an exception (EY-S3);
 `wal.md` §11 states the abandoned frame's rule (EY-S5).
+
+**The close's own review** (`critics-developer`, read-only, over
+`4f3fa6f5b`): four findings, all accepted - the register's `landed`
+column, the two sentences above on the stopped runs and the first pass's
+count, the base count's origin, and the stages named that built nothing.
+It found the struck entries removed whole, the two annotations in
+`known-gaps.md` true to the tree, and the two spec paragraphs free of
+history.
 
 **What EY leaves for the orders after it.** FC and FL were to be built on
 a tree whose strands are closed (§6); they are not: every entry of EY-S4
