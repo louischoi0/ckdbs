@@ -1426,11 +1426,12 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     (CU-Q8; "Key sets (CU)" below states the bound);
   - **an index step's collection, and an index step that is not the
     outermost**: since FA-S1 the outermost index step gives its core back
-    every 256 of the descents that resolve its rows (64 for an `analytic`
-    session; `exec::SlicePolicy::descents_per_slice`), and the entries of
-    its range are still collected whole before the first descent (verified
-    at `8c1b97995`: 19.0 ms to 28.0 ms a hold down to 1.5 ms to 4.4 ms for
-    50,000 rows);
+    every 1,024 of the descents that resolve its rows (256 for an
+    `analytic` session; `exec::SlicePolicy::descents_per_slice`), and the
+    entries of its range are still collected whole before the first descent
+    (verified at `8c1b97995`, at 256 descents a slice: 19.0 ms to 28.0 ms a
+    hold down to 1.5 ms to 4.4 ms for 50,000 rows; the hold is not
+    re-measured at 1,024, where a hot slice is about four times as long);
   - a join's inner walk under one outer page.
 
   Each holds its core until it ends or `exec::Budget` stops it. 64 is

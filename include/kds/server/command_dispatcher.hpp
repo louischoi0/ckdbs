@@ -2110,13 +2110,22 @@ private:
         std::uint32_t leaves = 0;  // 0: no slice boundary
         std::uint32_t walked = 0;
         bool paused = false;
-        // **A write's slice ends at its time too** (FA-S2,
-        // `exec::SliceClock`): asked by a write walk of its leaves or
-        // descents done; a slice found spent ends at the walk's next
-        // boundary as one that reached its count does. A resumed walk's
-        // slice begins at its resume (`WriteSliceFor`).
-        exec::SliceClock clock;
     };
+    // **A write's slice ends at its time too** (FA-S2, `exec::SliceClock`):
+    // asked by a write walk of its leaves or descents done; a slice found
+    // spent ends at the walk's next boundary as one that reached its count
+    // does. A resumed walk's slice begins at its resume (`WriteSliceFor`).
+    // **The dispatcher's, not the slice's**: one statement's body runs at a
+    // time on a dispatcher and a `WalkSlice` is made anew at every dispatch,
+    // so one clock serves - and `WalkSlice` keeps the size it had. **Why
+    // here, as measured at FA's close** (`bench/v3.5.2/results-fa-close-*`,
+    // §11): with the clock carried in the slice - a walk's frame 20 bytes
+    // larger - a walked `UPDATE` cost 12 % more CPU on every core but 0.
+    // Taking the walk's time check out did not remove that (§11.8); this
+    // form did (§11.10). Whether the frame's size or the clock's place is
+    // the cause was not separated, and that it is where a walk's scratch
+    // sits on its thread's stack is a hypothesis.
+    mutable exec::SliceClock write_slice_clock_;
 
     // **A write walk looks at a leaf before it takes it for writing** (DT's
     // close, `workorder-dt-write-path-yield.md` §7): whether the visitor

@@ -863,7 +863,8 @@ CommandDispatcher::WalkSlice CommandDispatcher::WriteSliceFor(const WriteScope& 
     slice.leaves = PagesPerSlice(scope.session->priority());
     // A resume's slice is as old as its resume; a statement's first begins
     // at its first ask of the clock (FA-S2).
-    if (resumed) slice.clock.Restart(clock_);
+    write_slice_clock_ = exec::SliceClock{};
+    if (resumed) write_slice_clock_.Restart(clock_);
     return slice;
 }
 
@@ -9926,7 +9927,7 @@ Status CommandDispatcher::WalkBtreeLeaves(
         // FA-S2: a slice whose time is spent takes this leaf as its last, so
         // its highest key is read and the boundary after it is a pause.
         if (slice != nullptr && leaves_done + 1 < slice->leaves &&
-            slice->clock.Spent(clock_, leaves_done)) {
+            write_slice_clock_.Spent(clock_, leaves_done)) {
             leaves_done = slice->leaves - 1;
         }
         // Whether a pause can follow this leaf: the slice's last, and any
@@ -10158,7 +10159,7 @@ Status CommandDispatcher::WalkHeapPages(
         // place in hand already - this page's first slot, since a heap's
         // rows never move.
         if (slice != nullptr && crossed &&
-            (pages_done >= slice->leaves || slice->clock.Spent(clock_, pages_done))) {
+            (pages_done >= slice->leaves || write_slice_clock_.Spent(clock_, pages_done))) {
             slice->paused = true;
             cut = true;
             cut_page = page;
@@ -14369,7 +14370,8 @@ public:
     // it stands (§2.5).
     bool PauseBeforeKey(std::uint32_t descents_done, std::uint64_t key, WalkCursor& cursor) {
         if (slice.leaves == 0) return false;
-        if (descents_done < slice.leaves && !slice.clock.Spent(d_.clock_, descents_done)) {
+        if (descents_done < slice.leaves &&
+            !d_.write_slice_clock_.Spent(d_.clock_, descents_done)) {
             return false;
         }
         cursor.tuple_key = key;

@@ -360,11 +360,16 @@ struct SlicePolicy {
     // outermost index step resolves the rows its range named one descent
     // each, and gives its core back every `descents_per_slice()` of them. A
     // descent is a row's work where a page is a leaf's, so the slice is
-    // `kDescentsPerPage` descents a page: 256 by default, 64 for an
+    // `kDescentsPerPage` descents a page: 1,024 by default, 256 for an
     // `analytic` session. `[PROPOSED]`, read against FA-S0's 0.5 us a
-    // resolved row: a slice is about 0.13 ms hot, and a range under one
-    // slice never reaches a boundary.
-    static constexpr std::uint32_t kDescentsPerPage = 4;
+    // resolved row: a slice is about 0.5 ms hot, and a range under one
+    // slice never reaches a boundary. **16, not 4**: at 4 a 2,000-row range
+    // cost +1.8 % of its CPU at FA's close, gone at 16 (the close's results
+    // file, §3 and §11.10) - a boundary is a flush of the rows so far and a
+    // turn of the reactor, about 2 us by that figure's own arithmetic (14 us
+    // over 7 boundaries) - and the slice's time (below) is what bounds a
+    // slice whose descents are read from the device, so the count need not.
+    static constexpr std::uint32_t kDescentsPerPage = 16;
     std::uint32_t descents_per_slice() const noexcept {
         return pages_per_slice * kDescentsPerPage;
     }
