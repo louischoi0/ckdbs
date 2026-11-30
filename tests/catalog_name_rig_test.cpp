@@ -22,6 +22,7 @@
 // another core's transaction, not an interleaving.
 
 #include "two_core_rig.hpp"
+#include "index_by_name.hpp"
 
 #include <memory>
 #include <string>
@@ -409,7 +410,7 @@ TEST(CatalogNameRigTest, ARolledBackCreateWasNeverVisibleToAnotherCore) {
 // ---- `names-resolved-with-no-view.md`'s routes ------------------------------
 
 TEST(CatalogNameRigTest, ADropIndexDoesNotFindAnotherCoresUncommittedIndex) {
-    // `FindIndexByName` read with no view, so core 1's drop found `ix` and
+    // `IndexByName` read with no view, so core 1's drop found `ix` and
     // asked for `t`'s `X`. The open create holds it, so the drop waited out
     // the fault net and answered `TXN_CONFLICT` about an index it cannot see,
     // where the name does not resolve. Red so with the views removed.
@@ -427,7 +428,7 @@ TEST(CatalogNameRigTest, ADropIndexDoesNotFindAnotherCoresUncommittedIndex) {
     EXPECT_NE(dropped.find("no index named 'ix'"), std::string::npos) << dropped;
 
     ASSERT_TRUE(StartsWith(d0.Dispatch("COMMIT", &ddl).response, "COMMIT"));
-    EXPECT_TRUE(rig->core(0).catalog().FindIndexByName("ix").ok()) << "the drop took the index";
+    EXPECT_TRUE(IndexByName(rig->core(0).catalog(), "ix").ok()) << "the drop took the index";
 }
 
 TEST(CatalogNameRigTest, ACabinIsNotCreatedOnAnotherCoresUncommittedRelation) {

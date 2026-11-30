@@ -29,6 +29,7 @@
 // for an open writer and for a declaration build on another core.
 
 #include "two_core_rig.hpp"
+#include "index_by_name.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -415,7 +416,7 @@ TEST(DdlFenceRigTest, AReindexOnCoreZeroWaitsForAWriterOnAPeerAndTheNewTreeHolds
     ASSERT_EQ(rig->core(0).dispatcher().Dispatch("CREATE INDEX rx ON fenced_rx (v)").response.rfind(
                   "CREATED INDEX", 0),
               0u);
-    auto old_ix = rig->core(0).catalog().FindIndexByName("rx");
+    auto old_ix = IndexByName(rig->core(0).catalog(), "rx");
     ASSERT_TRUE(old_ix.ok());
 
     Session writer;
@@ -447,7 +448,7 @@ TEST(DdlFenceRigTest, AReindexOnCoreZeroWaitsForAWriterOnAPeerAndTheNewTreeHolds
     EXPECT_EQ(reindex.out.response.rfind("REINDEXED INDEX", 0), 0u) << reindex.out.response;
     rig->Stop();
 
-    auto new_ix = rig->core(1).catalog().FindIndexByName("rx");
+    auto new_ix = IndexByName(rig->core(1).catalog(), "rx");
     ASSERT_TRUE(new_ix.ok());
     EXPECT_NE(new_ix.value().index_oid, old_ix.value().index_oid);
     ASSERT_EQ(d1.Dispatch("INSERT INTO fenced_rx VALUES (8)").response.rfind("INSERTED", 0), 0u);

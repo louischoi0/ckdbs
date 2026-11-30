@@ -1434,11 +1434,6 @@ public:
     // named" about an index that was there (the audit's G35).
     StatusOr<std::optional<SysIndexRow>> LookupIndexByName(std::string_view name,
                                                            const txn::ReadView* view = nullptr);
-    // `LookupIndexByName` with the miss folded into `NotFound`, for a caller
-    // that holds the name to exist and treats either failure alike. No
-    // statement asks it: the cells that open an index by its name do.
-    StatusOr<SysIndexRow> FindIndexByName(std::string_view name,
-                                          const txn::ReadView* view = nullptr);
 
     // An index whose **leading** key column is `col_pos`.
     //

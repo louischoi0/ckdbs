@@ -200,3 +200,30 @@ passed. The baseline at `b4a5e983c` (FD-S0): 5,608 of 5,609, the one
 failure `KwpLoadServerTest.ALoadSessionOutlivesTheLifetimeCeilingThatEndsATextTransaction`
 at a fixed port's listen, passing 3 of 3 alone - KG-473. Overhead not
 measured; measured at the milestone's close.
+
+**FD-S2, what S1 asks for and the dead code - landed, 2026-11-30, on
+`wf-fd` at `351c32d64`.** FD-S1 asks for no engine change (FD-Q1 (a), FD-Q2 (a):
+no figure outside what the operator accepted; the split's volume is FD-Q4's
+own order). FD-Q3 (a), the dead code removed, each shown unread by the
+build that no longer has it:
+
+- KG-036: `SuperBlockCheckpointAnchor::MountAnchorOf` reads slot 0 alone
+  (`src/server/superblock_checkpoint_anchor.cpp`), and
+  `SuperBlock::wal_anchors()` - its one caller gone - is deleted. Equal for
+  every page this build encodes (`SetWalAnchor` refuses every other slot)
+  and every other build's (the version test); `Decode` does not ask slots
+  1..63, so a hand-made page carrying one is now read past where the loop
+  took its lowest - the header says so. The cells that pin the floor
+  (`SuperBlockFoldTest.TheFloorIgnoresSlotsNobodyEverPublishedInto`,
+  `TheWarmUpHoldsAtTheMountAnchorRatherThanTheStartOfTheLog`) pass unchanged.
+- KG-394: `Catalog::FindIndexByName` is deleted; its 26 test call sites in 9
+  files ask `kds::catalog::IndexByName` (`tests/index_by_name.hpp`), the
+  deleted body word for word, none of them having passed a view.
+
+Review (`critics-developer`): no correctness finding; the anchor header's
+wording (it credited `Decode` with refusing other slots) and KG-391's
+prose (it named `FindIndexByName`) were fixed; rejected: none. The hook's
+suite on the tree before those two comment and prose edits: 5,612 of 5,612;
+after them the touched families (`SuperBlock|Catalog|Index`, 703 cells)
+passed, and the close's suite runs the whole on the final tree. Overhead
+not measured; measured at the milestone's close.
