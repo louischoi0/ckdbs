@@ -4,10 +4,10 @@ Status: **CLOSED narrow 2026-11-30** (`raft-marks-2026-11-30.md` §4 to §8),
 opened and closed on the operator's standing go-ahead of 2026-11-30
 (go-ahead-achieving-milestone, invoked with this order named): worktree
 `fa-what-still-stops-a-core`, from `eec5268ae` (`v3.5.2-6-geec5268ae`) to
-`b9ccf671a` (`v3.5.2-17-gb9ccf671a`), its closing code. **On `dev`, not on
-`main`**: every stage was offered to `dev` under
-`docs/rules/rule-dev-branch.md` rule 2b and pushed; `main`'s push waits for
-the operator's word. **Built**: the transaction-id ceiling kept durable ahead
+`b9ccf671a` (`v3.5.2-17-gb9ccf671a`), its closing code. **On `main` at
+`6837b9fdc`**, merged and pushed on the operator's word ("push no verify",
+2026-11-30) with the pre-push hook skipped; every stage had been offered to
+`dev` before it under `docs/rules/rule-dev-branch.md` rule 2b. **Built**: the transaction-id ceiling kept durable ahead
 of the cores' windows; a one-core `group` sync that leaves the reactor while
 the device is slow; `PURGE DROPPED COLUMNS` as a run; the outermost index
 step yielding between its descents; the reverse walk parking at a read that
