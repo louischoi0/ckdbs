@@ -303,11 +303,10 @@ Numbered to match `docs/spec/heap-and-tuple.md` §8.
 ## Version Management
 
 The version of record is an **annotated git tag on `main`**. **The current
-version of record is `v3.5.2`**, taken on `main` at `4af2dd09c` (EF
-through EU and EL since `v3.5.1`), operator-named and **pushed** on the
-operator's word ("tag 3.5.2 and push", 2026-11-29;
-`raft-marks-2026-11-30.md` §1); read its tag message. `v3.5.1` is at
-`b95be2e86`. `v3.5.0` (`07f4552a`) and `v3.4.18` (`56d57f16`) were local
+version of record is `v3.5.3`**, taken on `main` at `5f74ee6d2` (FA since
+`v3.5.2`), operator-named and **pushed** on the operator's word ("tag
+3.5.3 and push", 2026-11-30; `raft-marks-2026-11-30.md` §10); read its tag
+message. `v3.5.2` is at `4af2dd09c` and `v3.5.1` at `b95be2e86`. `v3.5.0` (`07f4552a`) and `v3.4.18` (`56d57f16`) were local
 tags that this clone does not hold.
 
 - **The operator names the version; CLA may move only `z`.** A version is
