@@ -2041,6 +2041,7 @@ Status Expeditor::Start() {
     dispatcher_->set_page_reader(&*page_reader_);
     if (config_.cores == 1) {
         one_core_wakers_.emplace(1U);
+        live.cancels.AttachWakers(&*one_core_wakers_, 1U);
         // No load word is published: no other core reads one (BL-R9).
         if (Status s = scheduler.AttachWakerTable(&*one_core_wakers_, /*core_id=*/0,
                                                   /*publish_load=*/false);
@@ -2080,6 +2081,7 @@ Status Expeditor::Start() {
         // this one - since AT-S10d the only cross-core path the instance
         // has (AR0-6-R1: write the shared state, then kick).
         wakers_.emplace(config_.cores);
+        live.cancels.AttachWakers(&*wakers_, config_.cores);
         // DE: a finished page read wakes its asker's core through the same
         // table. Started here; a core is woken only once a statement of its
         // own has parked, which is after it registered.

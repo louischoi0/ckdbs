@@ -19,6 +19,8 @@
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/sched/epoll_io_backend.hpp"
 #include "kds/server/command_dispatcher.hpp"
+#include "kds/sched/waker_table.hpp"
+#include "kds/server/cancel_registry.hpp"
 #include "kds/server/connection_limits.hpp"
 #include "kds/server/tcp_server.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
@@ -378,6 +380,40 @@ TEST_F(ConnectionLimitsTest, ACancelIsAdmittedAtAFullServerAndItsTargetIsCancell
 
     // Before this cell's registry and counter go: the listener holds both.
     Stop();
+}
+
+// FB-S2 (KG-267): a hit kicks every core, after the flag is set, so a walk
+// parked on its socket reads the flag without waiting out its core's idle
+// block; a miss and a wrong key kick nothing. **The mutation**: drop
+// `Cancel`'s kick loop, and the hit's count stays 0.
+TEST(CancelRegistryTest, AHitKicksEveryCoreAfterItsFlagAndAMissKicksNone) {
+    struct CountingWakers final : sched::WakeRegistry {
+        void Register(std::uint32_t, std::atomic<std::uint8_t>*, const sched::Waker*) override {}
+        void Kick(std::uint32_t core) const noexcept override {
+            kicked.push_back(core);
+            flag_seen.push_back(flag != nullptr && flag->load());
+        }
+        std::uint64_t kicks() const noexcept override { return kicked.size(); }
+        mutable std::vector<std::uint32_t> kicked;
+        mutable std::vector<bool> flag_seen;
+        std::atomic<bool>* flag = nullptr;
+    };
+    CountingWakers wakers;
+    CancelRegistry registry;
+    registry.AttachWakers(&wakers, 3);
+    auto flag = std::make_shared<std::atomic<bool>>(false);
+    wakers.flag = flag.get();
+    registry.Register(7, 0xABC, flag);
+
+    EXPECT_FALSE(registry.Cancel(7, 0xABD)) << "a wrong key";
+    EXPECT_FALSE(registry.Cancel(8, 0xABC)) << "a miss";
+    EXPECT_TRUE(wakers.kicked.empty());
+
+    EXPECT_TRUE(registry.Cancel(7, 0xABC));
+    EXPECT_TRUE(flag->load());
+    EXPECT_EQ(wakers.kicked, (std::vector<std::uint32_t>{0, 1, 2}));
+    EXPECT_EQ(wakers.flag_seen, (std::vector<bool>{true, true, true}))
+        << "a kick before the flag's store wakes a core that reads it unset";
 }
 
 TEST_F(ConnectionLimitsTest, TheReserveAdmitsAnAdminAndRefusesAReadWrite) {

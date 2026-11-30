@@ -8,9 +8,15 @@
 // whichever core accepted it, which is usually another. Nothing else is
 // taken under the latch and it is held for one map operation, never across
 // a statement. The flag a hit sets is an atomic the target session's core
-// reads at its slice boundary and at its next frame; nothing kicks that
-// core, because a walk that can see the flag is runnable already and an
-// idle session reads it at its next frame.
+// reads at its slice boundary, at a parked walk's poll and at its next
+// frame. **A hit kicks every core** (FB-S2, KG-267) where the instance's
+// wake registry is attached: a walk parked on its socket reads the flag
+// only at its core's next poll, which an idle block would otherwise hold
+// back for up to `max_idle_block_ms`. Every core, not the session's: a
+// session moves cores at a transaction's head and the entry does not
+// follow it, and a cancel is rare enough that a kick to each core is
+// nothing. The kick is after the flag's store (`WakeRegistry::Kick`'s
+// write-then-kick).
 //
 // **A miss and a wrong key look the same**, and neither answers: §10's
 // "a wrong key is silently ignored", which is what keeps the registry from
@@ -22,6 +28,7 @@
 #include <unordered_map>
 
 #include "kds/base/latch.hpp"
+#include "kds/sched/waker_table.hpp"
 
 namespace kds::server {
 
@@ -32,6 +39,13 @@ public:
     void Register(std::uint64_t session_id, std::uint64_t cancel_key, Flag flag) {
         LatchGuard guard(&latch_);
         sessions_[session_id] = Entry{cancel_key, std::move(flag)};
+    }
+
+    // Before any session registers and never again; the registry outlives
+    // the call (`Expeditor::Start`).
+    void AttachWakers(const sched::WakeRegistry* wakers, std::uint32_t cores) noexcept {
+        wakers_ = wakers;
+        cores_ = cores;
     }
 
     void Unregister(std::uint64_t session_id) {
@@ -50,6 +64,9 @@ public:
             flag = it->second.flag;
         }
         flag->store(true, std::memory_order_release);
+        if (wakers_ != nullptr) {
+            for (std::uint32_t core = 0; core < cores_; ++core) wakers_->Kick(core);
+        }
         return true;
     }
 
@@ -60,6 +77,8 @@ private:
     };
     Latch latch_;
     std::unordered_map<std::uint64_t, Entry> sessions_;
+    const sched::WakeRegistry* wakers_ = nullptr;
+    std::uint32_t cores_ = 0;
 };
 
 }  // namespace kds::server

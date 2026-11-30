@@ -188,3 +188,39 @@ and the three cells of its family passed 30 of 30. The review's and that
 fix's tree is covered by the S2 suite. Overhead not measured; measured at
 the milestone's close.
 
+
+**FB-S2, the cancel and the streamed reply - landed narrow, 2026-11-30, on
+`wf-fb` over `71b0535e6`.** Built:
+
+- **KG-267, narrowed: a cancel kicks.** A hit in the instance's
+  `CancelRegistry` stores the session's flag and then kicks every core
+  through the instance's wake registry (`CancelRegistry::AttachWakers`,
+  wired in `Expeditor::Start` beside each waker table), so a walk parked on
+  its socket reads the flag at a poll its core's idle block does not hold
+  back. Every core, not the session's: a session moves at a transaction's
+  head and the entry does not follow it, and a cancel is rare. Cells:
+  `StreamingReplyTest.ACancelOverTheWireEndsAParkedWalk`
+  (`C_CANCEL` over the wire against a parked walk: it lets go of its
+  relation and ends `CANCELLED`) and
+  `CancelRegistryTest.AHitKicksEveryCoreAfterItsFlagAndAMissKicksNone`,
+  mutation-checked (the kick removed, it fails; the wire cell alone did not
+  kill that mutant - the rig's other traffic moves its kick count - so its
+  kick assertion was dropped for the registry cell).
+- **KG-097, stated** (FB-Q2 (a)): a statement gains the cancel where it
+  gains a yield, `protocol.md` §10 lists what does not yield, and no
+  write's cancel is undone after the fact. No cell drives a write's pause
+  cancel over the wire; S2's "a write's pause" is not met.
+- **KG-266 not built**: a reply whose walk ends inside its first slice is
+  sent at completion; streaming it earlier is a send at a point the walk
+  does not stop at, and CE-S0 bounded what it could hide at 5-12 %.
+
+Review (`critics-developer`): no production bug; applied - a data race in
+the wire cell (the registry's wakers attached after the rig's threads
+started; now attached in `OpenWith` before `Start`, the reviewer's fix),
+`tcp_server.cpp`'s park comment that said a cancel kicks nothing, and the
+wire cell's name (it asserts no kick); rejected - none. Suite: `ctest -LE
+bs-nightly` on the S2 tree before the review's fixes, 5,606 of 5,606
+passed (5 disabled or skipped); after them the 29 cells of
+`StreamingReplyTest`, `CancelRegistryTest` and `ConnectionLimitsTest`
+passed, and the S3 suite covers the rest. Overhead not measured; measured
+at the milestone's close.

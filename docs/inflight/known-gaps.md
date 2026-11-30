@@ -1655,7 +1655,9 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   to stop run to their end, and the cancel then refuses the session's next
   frame. So a dropped connection can still find such a write applied. No
   cell drives a write's cancel over the wire: the cells set the session's
-  flag, which is what both set.
+  flag, which is what both set. FB-Q2 (a) keeps this rule: a statement
+  gains the cancel where it gains a yield, and `protocol.md` §10 lists
+  what does not yield; no write's cancel is undone after the fact.
 - **KG-098. A core holds at most 4,096 suspended walks** (256 before FB-S1).
   Each holds one of its manager's `txn::kMaxRegisteredReaders` reader-lease
   slots across its suspensions. The 4,097th walk suspended at once on one
@@ -3004,10 +3006,16 @@ bullet re-verified on `dj-connections-sessions-cursors` over `56855c48`
   streaming can hide at 5-12 % of the wall time of a statement of 10,000
   rows or more on the scenario client
   (`bench/v3.3.0/results-ce-s0-premise-v3.3.0-50-g1f57f37b.md`).
-- **KG-267. A cancel of a parked walk is read on its core's next poll**, bounded by
-  the idle block (`max_idle_block_ms`); nothing kicks the core. No cell
-  covers `C_CANCEL` against a parked walk; the hangup cell covers the
-  closing path, which the same predicate reads.
+- **KG-267. A cancel of a parked walk is read on its core's next poll.** Since
+  FB-S2 a hit in the instance's cancel registry kicks every core after
+  setting the flag (`CancelRegistry::Cancel`), so that poll is not held
+  back by an idle block (`max_idle_block_ms`); what is left is the poll
+  itself, which runs only on the kick's wake. Cells:
+  `StreamingReplyTest.ACancelOverTheWireEndsAParkedWalk`
+  (`C_CANCEL` over the wire against a parked walk) and
+  `CancelRegistryTest.AHitKicksEveryCoreAfterItsFlagAndAMissKicksNone`, on
+  `wf-fb`. A statement ceiling's ask (`statement_ceiling_ms`) is set on
+  the walk's own core and is read at its next poll as before.
 - **KG-268. The two park cells assume the host's send buffer** (`tcp_wmem`'s
   maximum, 4 MiB here) is well under their 12.8 MB reply; on a host tuned
   above it the walk ends without parking and the cells fail.
