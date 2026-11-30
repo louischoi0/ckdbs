@@ -632,8 +632,11 @@ TEST_F(FkParentHoldTest, AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEa
         for (int i = 0; i < kStrangers && !landed; ++i) {
             if (bump() != "UPDATED 1") return;
             auto at_head = undo_->Read(head);
+            // A stranger's own record, not bytes read off the grid: its key
+            // is one of the rows this cell wrote.
             landed = at_head.ok() && at_head.value().type == txn::UndoRecordType::kOverwrite &&
-                     at_head.value().tuple_key >= 2;
+                     at_head.value().tuple_key >= 2 &&
+                     at_head.value().tuple_key < 2 + static_cast<std::uint64_t>(kStrangers);
         }
     });
     const std::string deleted = Run("DELETE FROM p WHERE id = 7");

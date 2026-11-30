@@ -268,3 +268,15 @@ at the milestone's close.**
 **Suite**: 5585 of 5585 on `wf-ex` over `4aabb0d39` with this stage's
 change in the tree, `ctest -LE bs-nightly -j4`, 195 s. **Overhead not
 measured; measured at the milestone's close.**
+
+**Review** (`critics-developer`, on `wf-ex` at `e9a4d82c7`): no false
+refusal found - every `AppendUndo` caller whose record a tuple's `undo_ptr`
+names passes that tuple's Keystone id (the `UPDATE` and the `DELETE`;
+insert, catalog DDL and var-heap records are on no version chain), and a
+record on disk has carried `tuple_key` since RV10. Applied: the rig's
+`landed` bounded to the keys the cell wrote, so bytes read off the grid do
+not count; `txn.md` §3.7 scoped to `ResolveThroughUndo`, with the two other
+walkers named and the other `MintCheckView` views said to be untraced.
+**Rejected**: a helper for the two three-line key assignments in
+`tests/step_vm_mvcc_test.cpp` - two sites, each an `ASSERT` in a fixture
+helper, and a third function to hold them is more than they are.

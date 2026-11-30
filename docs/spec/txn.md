@@ -545,13 +545,18 @@ therefore classifies the stepped-back writer first and asks the guard only
 of a link it is about to read; `UndoLog::Walk` asks it only after its
 visitor returns `kContinue`.
 
-**Every record the visibility walk reads must be about its row** (EX-S1):
-`ResolveThroughUndo` is given the row's Keystone id and compares it with
-each record's `tuple_key` (§3.3) before it takes the record's image, and a
-record about another row is `Corruption`, never a version. A view
-registered with the horizon cannot meet one. The view that can is the
-foreign key reverse check's (`foreign-keys.md` §4), which registers nothing
-and reads a moved row's head after its leaf visit: the row's writer can end
+**Every record `ResolveThroughUndo` reads must be about its row** (EX-S1):
+it is given the row's Keystone id and compares it with each record's
+`tuple_key` (§3.3) before it takes the record's image, and a record about
+another row is `Corruption`, never a version. The index backfill's
+`UndoLog::Walk` makes the same comparison in its visitor (`index.md`
+§10.1); a named key's undecided-insert test follows links without it, over
+records of writers still in flight, which no purge recycles. A view
+registered with the horizon cannot meet such a record. The view found that
+can is the foreign key reverse check's (`foreign-keys.md` §4), which
+registers nothing and reads a moved row's head after its leaf visit - the
+other views minted by `MintCheckView` were not traced into a walk made
+after a leaf's release: the row's writer can end
 and a growth recycle the head's page in between, and the comparison refuses
 that read where it used to answer another row's image as the row's earlier
 version. A record names no relation, so a record of another relation's row
