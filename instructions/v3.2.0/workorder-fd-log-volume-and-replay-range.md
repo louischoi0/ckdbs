@@ -1,6 +1,8 @@
 # Work order FD - the log's volume, the replay range above one core, and what the per-core engine left
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **OPEN 2026-11-30** on `wf-fd` (opened from `b4a5e983c`, workflow
+mode, auto gate, runner run 1796080570634; §7 is the record). Written
+2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -78,10 +80,10 @@ before anything is built; `state` - moved to the owning spec as a fact;
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FD-Q0 | Is FD opened, and with what scope? | the measurements first (S1), code only where they ask | (b) the measurements only | - |
-| FD-Q1 | The replay range at eight cores (KG-034). | measured over five rounds: mount time, log directory size, reclaim delay; a retry of a lost turn sooner than a whole period is proposed only if the range passes `cores + 1` intervals in the run | (b) one instance-wide run (BP-Q5 (b), a recovery-correctness change, not taken) | - |
-| FD-Q2 | Packing the other whole-page records (KG-032). | their volume measured on the index build and the split; packed only above a share S1 reports | (b) packed regardless | - |
-| FD-Q3 | The dead code (KG-036, KG-394). | removed, each with the cell that shows nothing reads it | (b) kept as canaries | - |
+| FD-Q0 | Is FD opened, and with what scope? | the measurements first (S1), code only where they ask | (b) the measurements only | (a) - CLA's proposal, adopted under auto gate (runner run 1796080570634) |
+| FD-Q1 | The replay range at eight cores (KG-034). | measured over five rounds: mount time, log directory size, reclaim delay; a retry of a lost turn sooner than a whole period is proposed only if the range passes `cores + 1` intervals in the run | (b) one instance-wide run (BP-Q5 (b), a recovery-correctness change, not taken) | (a) - CLA's proposal, adopted under auto gate (runner run 1796080570634) |
+| FD-Q2 | Packing the other whole-page records (KG-032). | their volume measured on the index build and the split; packed only above a share S1 reports | (b) packed regardless | (a) - CLA's proposal, adopted under auto gate (runner run 1796080570634) |
+| FD-Q3 | The dead code (KG-036, KG-394). | removed, each with the cell that shows nothing reads it | (b) kept as canaries | (a) - CLA's proposal, adopted under auto gate (runner run 1796080570634) |
 
 ## 4. Stages
 
@@ -110,4 +112,43 @@ figure S1 takes at `relaxed`.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+**FD-S0, the entries re-read - landed, 2026-11-30, on `wf-fd` over
+`b4a5e983c`, documents only.** `[source-read]` All ten entries of §1 stand
+in `docs/inflight/known-gaps.md` at `b4a5e983c` under the numbers §1 gives
+them, at lines EW's edits moved (KG-032 at 441, KG-036 at 501, KG-037 at
+512, KG-136 at 2083, KG-394 at 4068). Read against the tree:
+
+- KG-032 holds and is wider than its text: the verbatim image is
+  `storage::LogFullPageImage`, called by the index build
+  (`src/exec/index_ddl.cpp:177`, `:900`, `:1111`), a catalog chain's link
+  edit (`src/catalog/catalog.cpp:405`), the assertion build
+  (`src/exec/assertion_build.cpp:170`), **`PURGE INDEX`'s rewritten leaf**
+  (`src/exec/index_purge.cpp:91`) and **a var-heap link edit**
+  (`src/exec/wal_row_log.cpp:50`, `:94`); only the write fetch's debt goes
+  through `WalManager::LogPageImage` (`src/wal/manager.cpp:471`), which
+  packs. `BTREE_SPLIT` carries its pages whole.
+- KG-034 holds: every core's tick is armed in phase
+  (`src/server/core_runtime.cpp:447-458`), and nothing retries a lost turn
+  sooner than the next period.
+- KG-036 holds: `MountAnchorOf` loops over `wal_anchors()`
+  (`src/server/superblock_checkpoint_anchor.cpp:17-24`), `SetWalAnchor`
+  refuses every slot but 0 (`src/server/superblock.cpp:224`), and `Decode`
+  refuses a volume of another topology (`:87`) but reads slots 1..63
+  without asking them (`:136`).
+- KG-037 holds: a sync copies every live segment's owner under
+  `segments_mutex_` (`src/wal/file_log_device.cpp:627-633`); the live count
+  has no field of its own (`wal_sync_segments` is a total over syncs,
+  `src/server/command_dispatcher.cpp:2795`).
+- KG-136's and KG-137's figures are BP's, of the per-core cadence DH
+  replaced (DH-S1a); they are marked so here and not re-taken.
+- KG-138 and KG-139 hold: `SHOW META`'s `txn` section
+  (`src/server/command_dispatcher.cpp:2719-2749`) carries no window, burn
+  or in-flight figure; the cap is `kInFlightSlotsPerCore` = 1,024
+  (`include/kds/txn/instance_visibility.hpp:320`).
+- KG-394 holds: `Catalog::FindIndexByName`
+  (`src/catalog/catalog.cpp:4883`) has no caller in `src/`; its callers are
+  31 lines in 11 test files.
+
+FD-Q0..Q3 are marked in §3 as CLA's proposals adopted under the auto gate.
+No code changed, so no review ran for this stage; the hook's suite ran on
+`b4a5e983c` as the milestone's baseline (its count is in FD-S1's entry).
