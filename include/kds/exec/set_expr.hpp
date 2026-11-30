@@ -64,16 +64,11 @@ struct SetType {
 // refusal names.
 std::string SetTypeName(const SetType& t);
 
-// The scalar functions a SET value may call (BJ-Q5, BJ-Q4). All are pure
+// The scalar functions a SET value may call (BJ-Q5, BJ-Q4) are the function
+// catalog's entries with a value form (`functions.hpp`'s `SetFunction`,
+// FP-S1): one lookup, and each entry's purity declared there. All are pure
 // functions of their arguments except `NOW()` and `CURRENT_DATE`, which are
-// stable - one value per statement (`StatementContext`). **No purity is
-// declared in `functions.hpp`'s catalog**: that catalog's entries are what a
-// WHERE conjunct compiles, and its own rule is that a field nothing reads is a
-// promise nothing checks; an UPDATE has no determinism class until AQ.
-enum class SetFunction : std::uint8_t {
-    kNone, kAbs, kSign, kCeil, kFloor, kRound, kTrunc, kUpper, kLower, kLength, kSubstring,
-    kTrim, kLtrim, kRtrim, kPosition, kReplace, kLpad, kRpad, kConcat, kNow, kCurrentDate, kDate,
-};
+// stable - one value per statement (`StatementContext`).
 
 struct TypedSetExpr {
     parser::Expr::Kind kind = parser::Expr::Kind::kLiteral;
@@ -169,10 +164,6 @@ StatusOr<parser::AstValue> EvaluateQueryExpression(const TypedSetExpr& expr,
                                                    const std::vector<parser::AstValue>& row,
                                                    const StatementContext& context,
                                                    const SubqueryEvaluator* subqueries);
-
-// Whether `name` is one of the scalar functions a value expression may call
-// (types.md §3.2b), in any case.
-bool IsScalarFunctionName(std::string_view name);
 
 // Whether the expression reads no column - a constant, which BJ-Q10 folds
 // at compile so a foreign-key column keeps its hoisted parent.

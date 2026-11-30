@@ -176,6 +176,13 @@ StatusOr<CabinTerm> CompileCall(const parser::FunctionCall& call, const catalog:
         return Status::InvalidArgument("unknown function '" + call.name + "'" +
                                        At(call.byte_offset));
     }
+    // A Cabin's key runs the entry's row form on the write path; an entry
+    // with a value form alone (`UPPER`, FP-M1) has none to run.
+    if (fn->evaluate == nullptr) {
+        return Status::NotImplemented("function '" + std::string(fn->name) +
+                                      "' cannot key a cabin: it has no row form" +
+                                      At(call.byte_offset));
+    }
     // AQ-R4: `F` runs on the write path, once per row, and its value is
     // banked across statements - so it must be a function of its arguments
     // alone, forever.
@@ -334,7 +341,10 @@ bool ReadTerm(Reader& r, const catalog::Schema& schema, CabinTerm& out) {
     }
     const std::string_view name = r.Until('(');
     out.fn = FindFunction(name);
-    if (out.fn == nullptr || out.fn->purity != Purity::kImmutable || !r.Eat("(")) return false;
+    if (out.fn == nullptr || out.fn->evaluate == nullptr ||
+        out.fn->purity != Purity::kImmutable || !r.Eat("(")) {
+        return false;
+    }
     do {
         std::uint16_t pos = 0;
         if (!ReadPosition(r, schema, pos)) return false;

@@ -415,5 +415,86 @@ TEST_F(FunctionConjunctTest, AnAggregatesNameInAPredicateIsNotAFunction) {
 
 
 
+// ---- FP-S1: one function catalog --------------------------------------
+//
+// Every entry's purity pinned (FP §8: a wrong one changes whether a trail is
+// recorded, or whether a Cabin may be keyed by it), with its forms and its
+// argument range. A new entry fails here until it is pinned.
+TEST(FunctionCatalogTest, EveryBuiltinEntryIsPinned) {
+    using exec::Purity;
+    using exec::SetFunction;
+    struct Pin {
+        const char* name;
+        Purity purity;
+        SetFunction form;
+        int fewest;
+        int most;
+        bool row_form;
+    };
+    const Pin pins[] = {
+        {"date", Purity::kImmutable, SetFunction::kDate, 1, 1, true},
+        {"now", Purity::kStable, SetFunction::kNow, 0, 0, true},
+        {"abs", Purity::kImmutable, SetFunction::kAbs, 1, 1, false},
+        {"sign", Purity::kImmutable, SetFunction::kSign, 1, 1, false},
+        {"ceil", Purity::kImmutable, SetFunction::kCeil, 1, 1, false},
+        {"ceiling", Purity::kImmutable, SetFunction::kCeil, 1, 1, false},
+        {"floor", Purity::kImmutable, SetFunction::kFloor, 1, 1, false},
+        {"round", Purity::kImmutable, SetFunction::kRound, 1, 2, false},
+        {"trunc", Purity::kImmutable, SetFunction::kTrunc, 1, 2, false},
+        {"upper", Purity::kImmutable, SetFunction::kUpper, 1, 1, false},
+        {"lower", Purity::kImmutable, SetFunction::kLower, 1, 1, false},
+        {"length", Purity::kImmutable, SetFunction::kLength, 1, 1, false},
+        {"substring", Purity::kImmutable, SetFunction::kSubstring, 2, 3, false},
+        {"trim", Purity::kImmutable, SetFunction::kTrim, 1, 2, false},
+        {"ltrim", Purity::kImmutable, SetFunction::kLtrim, 1, 2, false},
+        {"rtrim", Purity::kImmutable, SetFunction::kRtrim, 1, 2, false},
+        {"position", Purity::kImmutable, SetFunction::kPosition, 2, 2, false},
+        {"replace", Purity::kImmutable, SetFunction::kReplace, 3, 3, false},
+        {"lpad", Purity::kImmutable, SetFunction::kLpad, 2, 3, false},
+        {"rpad", Purity::kImmutable, SetFunction::kRpad, 2, 3, false},
+        {"concat", Purity::kImmutable, SetFunction::kConcat, 1, 128, false},
+    };
+    for (const Pin& p : pins) {
+        const exec::FunctionEntry* fn = exec::FindFunction(p.name);
+        ASSERT_NE(fn, nullptr) << p.name;
+        EXPECT_EQ(fn->purity, p.purity) << p.name;
+        EXPECT_EQ(fn->value_form, p.form) << p.name;
+        EXPECT_EQ(fn->arity, p.fewest) << p.name;
+        EXPECT_EQ(fn->most_args(), p.most) << p.name;
+        EXPECT_EQ(fn->evaluate != nullptr, p.row_form) << p.name;
+    }
+    // Looked up in any case; `CURRENT_DATE` and `MOD` are no entries (FP-M2).
+    EXPECT_EQ(exec::FindFunction("UpPeR"), exec::FindFunction("upper"));
+    EXPECT_EQ(exec::FindFunction("current_date"), nullptr);
+    EXPECT_EQ(exec::FindFunction("mod"), nullptr);
+}
+
+// FP-M1: one lookup, and a position admits an entry by its form. `UPPER` has
+// a value form and no row form: a SET value and a SELECT's query layer take
+// it, a native WHERE and a Cabin's key refuse it `NotImplemented` - the
+// refusal it had before the catalogs were one (an UPDATE's WHERE), or a
+// truer one than "unknown function" (a Cabin).
+TEST_F(FunctionConjunctTest, APositionAdmitsAnEntryByItsForm) {
+    EXPECT_EQ(Run("SELECT id FROM t WHERE UPPER(sym) = 'A' ORDER BY id"), "id\\n1\\n3\\n5");
+
+    const std::string update = Run("UPDATE t SET v = 0 WHERE UPPER(sym) = 'A'");
+    EXPECT_EQ(update.rfind("ERR", 0), 0u) << update;
+    EXPECT_NE(update.find("not supported in this WHERE comparison"), std::string::npos) << update;
+
+    const std::string cabin = Run("CREATE CABIN ON t (UPPER(sym))");
+    EXPECT_EQ(cabin.rfind("ERR", 0), 0u) << cabin;
+    EXPECT_NE(cabin.find("has no row form"), std::string::npos) << cabin;
+
+    Ok("UPDATE t SET sym = UPPER(sym) WHERE id = 1");
+    EXPECT_EQ(Run("SELECT sym FROM t WHERE id = 1"), "sym\\nA");
+
+    // A test entry has a row form and no value form: a WHERE takes it, a SET
+    // value does not know it.
+    exec::ScopedTestFunction plus_one(kPlusOne);
+    EXPECT_EQ(RowsOf("SELECT id FROM t WHERE plus_one(v) = 21"), "rows=1");
+    const std::string set = Run("UPDATE t SET v = plus_one(v) WHERE id = 2");
+    EXPECT_NE(set.find("unknown function 'plus_one'"), std::string::npos) << set;
+}
+
 }  // namespace
 }  // namespace kds::server

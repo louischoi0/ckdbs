@@ -276,9 +276,9 @@ Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t by
 
 StatusOr<FunctionTerm> ResolveCall(const Scope& scope, const parser::FunctionCall& call) {
     const FunctionEntry* fn = FindFunction(call.name);
-    if (fn == nullptr && IsScalarFunctionName(call.name)) {
-        // A value function the native catalog does not hold is the query
-        // layer's (BU-S4, BU-Q9): declined here so the layer is asked. The
+    if (fn != nullptr && fn->evaluate == nullptr) {
+        // An entry with a value form and no row form is the query layer's
+        // (BU-S4, BU-Q9; FP-M1): declined here so the layer is asked. The
         // message is the reply only where no layer answers - an UPDATE's or
         // a DELETE's WHERE, or a SELECT the query grammar refuses too.
         return Status::NotImplemented("function '" + call.name +

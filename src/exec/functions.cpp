@@ -47,14 +47,76 @@ parser::AstValue EvaluateNow(std::span<const parser::AstValue* const>,
     return IntValue(context.now_us);
 }
 
-constexpr std::array<FunctionEntry, 2> kBuiltins = {{
-    {"date", 1, Purity::kImmutable, catalog::kTypeValTimestamp, catalog::kTypeValDate,
-     &EvaluateDate, &CoverDate},
-    {"now", 0, Purity::kStable, 0, catalog::kTypeValTimestamp, &EvaluateNow},
+// A value-form entry: its purity, its value form and its argument range. It
+// declares no row form, so it types and evaluates only in a value expression
+// (FP-M1).
+constexpr FunctionEntry ValueEntry(std::string_view name, Purity purity, SetFunction form,
+                                   std::uint8_t fewest, std::uint8_t most) {
+    FunctionEntry e;
+    e.name = name;
+    e.arity = fewest;
+    e.purity = purity;
+    e.value_form = form;
+    e.max_arity = most;
+    return e;
+}
+
+// **Every purity here is load-bearing** (FP §8): it folds a statement's
+// determinism class, and only a `kImmutable` row form may key a Cabin.
+// `function_catalog_test.cpp` pins each one.
+constexpr FunctionEntry kDateEntry = [] {
+    FunctionEntry e;
+    e.name = "date";
+    e.arity = 1;
+    e.purity = Purity::kImmutable;
+    e.arg_type_val = catalog::kTypeValTimestamp;
+    e.result_type_val = catalog::kTypeValDate;
+    e.evaluate = &EvaluateDate;
+    e.cover = &CoverDate;
+    e.value_form = SetFunction::kDate;
+    return e;
+}();
+constexpr FunctionEntry kNowEntry = [] {
+    FunctionEntry e;
+    e.name = "now";
+    e.arity = 0;
+    e.purity = Purity::kStable;
+    e.result_type_val = catalog::kTypeValTimestamp;
+    e.evaluate = &EvaluateNow;
+    e.value_form = SetFunction::kNow;
+    return e;
+}();
+
+constexpr Purity kPure = Purity::kImmutable;
+constexpr std::array<FunctionEntry, 21> kBuiltins = {{
+    kDateEntry,
+    kNowEntry,
+    ValueEntry("abs", kPure, SetFunction::kAbs, 1, 1),
+    ValueEntry("sign", kPure, SetFunction::kSign, 1, 1),
+    ValueEntry("ceil", kPure, SetFunction::kCeil, 1, 1),
+    ValueEntry("ceiling", kPure, SetFunction::kCeil, 1, 1),
+    ValueEntry("floor", kPure, SetFunction::kFloor, 1, 1),
+    ValueEntry("round", kPure, SetFunction::kRound, 1, 2),
+    ValueEntry("trunc", kPure, SetFunction::kTrunc, 1, 2),
+    ValueEntry("upper", kPure, SetFunction::kUpper, 1, 1),
+    ValueEntry("lower", kPure, SetFunction::kLower, 1, 1),
+    ValueEntry("length", kPure, SetFunction::kLength, 1, 1),
+    ValueEntry("substring", kPure, SetFunction::kSubstring, 2, 3),
+    ValueEntry("trim", kPure, SetFunction::kTrim, 1, 2),
+    ValueEntry("ltrim", kPure, SetFunction::kLtrim, 1, 2),
+    ValueEntry("rtrim", kPure, SetFunction::kRtrim, 1, 2),
+    ValueEntry("position", kPure, SetFunction::kPosition, 2, 2),
+    ValueEntry("replace", kPure, SetFunction::kReplace, 3, 3),
+    ValueEntry("lpad", kPure, SetFunction::kLpad, 2, 3),
+    ValueEntry("rpad", kPure, SetFunction::kRpad, 2, 3),
+    ValueEntry("concat", kPure, SetFunction::kConcat, 1, 128),
 }};
 
-static_assert(std::all_of(kBuiltins.begin(), kBuiltins.end(),
-                          [](const FunctionEntry& e) { return e.arity <= kMaxFunctionArgs; }));
+// A row form keeps its arguments in an array `kMaxFunctionArgs` wide.
+constexpr bool RowFormFits(const FunctionEntry& e) {
+    return e.evaluate == nullptr || e.arity <= kMaxFunctionArgs;
+}
+static_assert(std::all_of(kBuiltins.begin(), kBuiltins.end(), RowFormFits));
 
 // Registered by `ScopedTestFunction` only. Searched after the built-ins, so a
 // test cannot shadow a shipped function.
@@ -118,7 +180,7 @@ void ScopedStatementClockForTest::Set(std::int64_t now_us) { PinnedClock() = now
 
 ScopedTestFunction::ScopedTestFunction(const FunctionEntry& entry) {
     // A test entry is held to the same bound the built-ins are asserted to.
-    if (entry.arity > kMaxFunctionArgs) std::abort();
+    if (!RowFormFits(entry)) std::abort();
     TestEntries().push_back(&entry);
 }
 

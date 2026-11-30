@@ -236,6 +236,18 @@ Two scalar functions, in a WHERE comparison only (`parser-v2.md` I10;
 Both sides of a comparison must be of one type: `v = NOW()` over an
 `int64` column is refused `InvalidArgument` at the call's byte.
 
+**One catalog** (FP-S1, `instructions/v3.2.0/workorder-fp-extension-interface.md`
+FP-R9, FP-M1): every scalar function - these two and §3.2b's - is one
+`FunctionEntry`, found by one `FindFunction`, declaring its purity. An entry
+has a **row form** (an evaluator over the column's value: `DATE`, `NOW`) or a
+**value form** (§3.2b's typer and evaluator), or both, and a position admits
+an entry by its form, never its name: a native WHERE comparison and a
+Cabin's key take only a row form, so `UPPER(x) = 'A'` is refused
+`NotImplemented` in an `UPDATE`'s or `DELETE`'s WHERE and in `CREATE CABIN`,
+and a `SELECT` answers it through the query layer (`parser-v2.md` I19).
+Every entry's purity is `kImmutable` but `NOW`'s (`kStable`); each is pinned
+by `tests/function_conjunct_test.cpp`'s `FunctionCatalogTest`.
+
 ### 3.2b A SET value is typed at compile and evaluated per row (BJ-S3, BJ-S4)
 
 **Built: parsing, typing and evaluation of the core family (BJ-S2..S4)** - a

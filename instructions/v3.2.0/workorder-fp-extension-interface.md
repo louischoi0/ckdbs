@@ -489,3 +489,36 @@ entries replacing two of 2 and 21, `date` and `now` in both) and FP-R1's A/B at 
   this entry's own commit). §9a holds the inventory; §5a the marks adopted
   under auto gate. No engine code; the suite not run for a documents-only
   stage (no build input changed).
+- **FP-S1** (one function catalog) - landed on `wf-fp` (this entry's
+  commit). `SetFunction` moved to `exec/functions.hpp`; `kSpecs` and
+  `IsScalarFunctionName` deleted; the 21 names (19 value-form entries,
+  `ceiling` an alias of `ceil`, and `date`/`now` with both forms) are one
+  `kBuiltins` table, each declaring its purity (`kImmutable` but `now`,
+  `kStable`); `FunctionEntry` gained `value_form` and `max_arity` after
+  `cover`, so positional initializers keep their meaning. The SET typer and
+  the query layer (one `Typer`), the native `WHERE` compile, `CallsNative`,
+  `CREATE CABIN` and `ReadTerm` ask `FindFunction`; a position admits an
+  entry by its form (FP-M1). **Behaviour changes, one by one**: (1)
+  `CREATE CABIN ON t (UPPER(x))` (any value-form-only entry) was
+  `InvalidArgument` "unknown function", is `NotImplemented` "cannot key a
+  cabin: it has no row form"; (2) a stored `sys.cabin_exprs` text naming a
+  value-form-only entry reads back as unreadable, as an unknown name did -
+  none can exist, (1) refused it before and after; nothing else - no
+  position newly admits a function, no statement's determinism class moves
+  (every new entry is `kImmutable`, D0; the `WAYSTONE ON` D2 scan finds no
+  new D2 entry). Tests: `FunctionCatalogTest.EveryBuiltinEntryIsPinned`
+  (purity, form, arity per entry - FP §8's pin), `FunctionConjunctTest.
+  APositionAdmitsAnEntryByItsForm`. Spec: `types.md` §3.2a.
+  **Measured** (lookup cost, a standalone `-O3 -DNDEBUG` build of
+  `functions.cpp` against its `744bf2f29` form, pinned to one CPU, 3 runs,
+  2 M lookups each, at `v3.5.3-22-g744bf2f29` + this diff. Suite 5531/5531 (Debug, `-LE bs-nightly`) on this commit's tree; **not**
+  `build-release`, and the old SET path's `kSpecs` loop not timed): a hit
+  on `date` 9.1 ns (was 9.2), `now` 4.2 (was 7.5), `concat`, the last entry,
+  21.5, a miss 10.7 (was 1.2 over two entries). The lookup runs once per
+  call node at compile, and none of the three shapes FP-R1 names reaches it
+  (§9a), so the per-statement figure is FP-R1's A/B at the close. Review
+  (`critics-developer`): no correctness finding; two cosmetic edits applied
+  (a blank line, a long line); one merge of the entry helpers declined -
+  the two row-form entries set fields `ValueEntry` does not, and one
+  helper would take every field as a parameter. Overhead not measured
+  here; measured at the milestone's close.

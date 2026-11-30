@@ -299,12 +299,17 @@ bool HasSubquery(const TypedSetExpr& e) {
 // Whether a native conjunct may ride a relation's walk: a comparison, a
 // range, a function comparison, or a boolean tree of them - never one that
 // carries a subquery, whose correlation the walk could not resolve.
-// Nor one calling a function the native catalog does not hold: the native
-// compile declines it (`step_compiler.cpp`'s `ResolveCall`), so the term is
-// the layer's to evaluate, not the walk's.
+// Nor one calling a function with no row form: the native compile declines
+// it (`step_compiler.cpp`'s `ResolveCall`, FP-M1), so the term is the
+// layer's to evaluate, not the walk's.
+bool HasRowForm(const std::string& name) {
+    const FunctionEntry* fn = FindFunction(name);
+    return fn != nullptr && fn->evaluate != nullptr;
+}
+
 bool CallsNative(const parser::Condition& c) {
-    return (!c.lhs_fn.has_value() || FindFunction(c.lhs_fn->name) != nullptr) &&
-           (!c.rhs_fn.has_value() || FindFunction(c.rhs_fn->name) != nullptr);
+    return (!c.lhs_fn.has_value() || HasRowForm(c.lhs_fn->name)) &&
+           (!c.rhs_fn.has_value() || HasRowForm(c.rhs_fn->name));
 }
 
 bool BoolTreeWalkable(const parser::BoolExpr& node) {

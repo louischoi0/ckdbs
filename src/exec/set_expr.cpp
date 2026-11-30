@@ -295,28 +295,6 @@ StatusOr<SetType> DecimalTypeOfLiteral(const parser::AstValue& v) {
     return DecimalType(digits, fraction);
 }
 
-// The scalar functions of types.md §3.2b, by lower-case name.
-struct FunctionSpec {
-    std::string_view name;
-    SetFunction fn;
-    std::size_t min_args;
-    std::size_t max_args;
-};
-constexpr FunctionSpec kSpecs[] = {
-    {"abs", SetFunction::kAbs, 1, 1},         {"sign", SetFunction::kSign, 1, 1},
-    {"ceil", SetFunction::kCeil, 1, 1},       {"ceiling", SetFunction::kCeil, 1, 1},
-    {"floor", SetFunction::kFloor, 1, 1},     {"round", SetFunction::kRound, 1, 2},
-    {"trunc", SetFunction::kTrunc, 1, 2},     {"upper", SetFunction::kUpper, 1, 1},
-    {"lower", SetFunction::kLower, 1, 1},     {"length", SetFunction::kLength, 1, 1},
-    {"substring", SetFunction::kSubstring, 2, 3},
-    {"trim", SetFunction::kTrim, 1, 2},       {"ltrim", SetFunction::kLtrim, 1, 2},
-    {"rtrim", SetFunction::kRtrim, 1, 2},     {"position", SetFunction::kPosition, 2, 2},
-    {"replace", SetFunction::kReplace, 3, 3}, {"lpad", SetFunction::kLpad, 2, 3},
-    {"rpad", SetFunction::kRpad, 2, 3},       {"concat", SetFunction::kConcat, 1, 128},
-    {"now", SetFunction::kNow, 0, 0},         {"date", SetFunction::kDate, 1, 1},
-};
-using Spec = FunctionSpec;
-
 class Typer {
 public:
     Typer(const catalog::TableAccess& access, const SubqueryResolver* subqueries)
@@ -731,24 +709,24 @@ private:
 
     StatusOr<Node> Function(const Expr& e) {
         const std::string name = Lower(e.function);
-        const Spec* spec = nullptr;
-        for (const Spec& candidate : kSpecs) {
-            if (candidate.name == name) spec = &candidate;
-        }
-        if (spec == nullptr) {
+        // The one catalog (FP-S1); an entry with no value form - a row form
+        // alone, as a test registers - is no function a value may call.
+        const FunctionEntry* spec = FindFunction(name);
+        if (spec == nullptr || spec->value_form == SetFunction::kNone) {
             return Status::InvalidArgument("unknown function '" + e.function + "'" +
                                            At(e.byte_offset));
         }
-        if (e.args.size() < spec->min_args || e.args.size() > spec->max_args) {
+        const std::size_t fewest = spec->arity;
+        const std::size_t most = spec->most_args();
+        if (e.args.size() < fewest || e.args.size() > most) {
             return Status::InvalidArgument(
                 "'" + name + "' takes " +
-                (spec->min_args == spec->max_args
-                     ? std::to_string(spec->min_args)
-                     : std::to_string(spec->min_args) + " to " + std::to_string(spec->max_args)) +
+                (fewest == most ? std::to_string(fewest)
+                                : std::to_string(fewest) + " to " + std::to_string(most)) +
                 " argument(s)" + At(e.byte_offset));
         }
         Node n = Make(e);
-        n->function = spec->fn;
+        n->function = spec->value_form;
         for (const auto& arg : e.args) {
             auto a = Type(*arg);
             if (!a.ok()) return a;
@@ -800,7 +778,7 @@ private:
             return Wrong(i, "a number");
         };
 
-        switch (spec->fn) {
+        switch (spec->value_form) {
             case SetFunction::kAbs:
             case SetFunction::kSign: {
                 if (Status s = Number(0); !s.ok()) return s;
@@ -808,7 +786,7 @@ private:
                 // `SIGN` is 1, -1 or 0 at the argument's scale, which a
                 // decimal whose precision is its scale cannot hold: the
                 // result takes its context's precision instead.
-                n->type = spec->fn == SetFunction::kSign && IsDecimal(t.type_val)
+                n->type = spec->value_form == SetFunction::kSign && IsDecimal(t.type_val)
                               ? Scaled(std::max<std::uint32_t>(catalog::DecimalPrecisionOf(t.len),
                                                 catalog::DecimalScaleOf(t.len) + 1u),
                                        catalog::DecimalScaleOf(t.len))
@@ -820,8 +798,8 @@ private:
             case SetFunction::kRound:
             case SetFunction::kTrunc: {
                 if (Status s = Number(0); !s.ok()) return s;
-                const bool has_places =
-                    spec->fn == SetFunction::kRound || spec->fn == SetFunction::kTrunc;
+                const bool has_places = spec->value_form == SetFunction::kRound ||
+                                        spec->value_form == SetFunction::kTrunc;
                 if (has_places && n->args.size() == 2) {
                     // The places are part of the type, so they are a literal.
                     const Expr& places = *e.args[1];
@@ -2009,14 +1987,6 @@ private:
 };
 
 }  // namespace
-
-bool IsScalarFunctionName(std::string_view name) {
-    const std::string lower = Lower(name);
-    for (const FunctionSpec& spec : kSpecs) {
-        if (spec.name == lower) return true;
-    }
-    return false;
-}
 
 bool ValueInRange(const parser::AstValue& value, const SetType& t) {
     if (value.type == ValueType::kNull) return true;
