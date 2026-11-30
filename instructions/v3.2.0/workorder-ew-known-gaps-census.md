@@ -189,8 +189,8 @@ and the `path:line` (EW-R1).
 |---|---|---|
 | KG-041 | `src/server/core_runtime.cpp:71-74`: `CoreRuntime::Open` refuses `InvalidArgument` where `config.superblock` is null; `include/kds/server/core_runtime.hpp:187` states it. Since `f027a3c3e` (2026-09-03) | struck |
 | KG-066 | no file under `src/` or `include/` holds a decide slot (`git grep -i "decide slot\|DecideSlot\|decide_slot"`: nothing); `workorder-ee-decide-slot.md:3` records EE abandoned at EE-S0 with nothing built, landed `da8b9436` | struck; the design is CP's §3, §8.4 and EE's order, and what still polls stays in KG-065 |
-| KG-109 | `docs/spec/parser-v2.md:240` (I19: the query layer's select list and WHERE) and `:254` (I20: an `INSERT` value); BU landed `621b93da` | struck |
-| KG-289 | `src/exec/step_compiler.cpp:2222-2227`: `BuildKeyOf` declines a tuple key equality, and the map is never keyed on one; `workorder-ev-filtered-keyed-inner-build.md:3`: EV abandoned at G0, nothing built (`f41bc0bba`) | **not struck: moved** to `docs/spec/join-inner-build.md` §5 as a fact |
+| KG-109 | read in the spec, not in source: `docs/spec/parser-v2.md:240` (I19: the query layer's select list and WHERE) and `:254` (I20: an `INSERT` value); BU landed `621b93da` | struck |
+| KG-289 | `src/exec/step_compiler.cpp:2246`: `BuildKeyOf` declines an equality on column 0 (`IsTupleKey`, `:869`), for the reason `:2222-2227` states; `workorder-ev-filtered-keyed-inner-build.md:3`: EV abandoned at G0, nothing built (`f41bc0bba`) | **not struck: moved** to `docs/spec/join-inner-build.md` §5 as a fact |
 | KG-366 | `include/kds/catalog/well_known.hpp:201` (oid 130 retired) and `:414` (page 11 reserved and unused); `docs/spec/sys-views.md:516`; DI landed `fba5529f` | struck |
 
 - **KG-289 departs from §1's reading** (`strike`). The tree shows EV's
@@ -198,6 +198,18 @@ and the `path:line` (EW-R1).
   outer row. EW-R1 admits no strike there, so the entry went the way EW-Q3
   (a) sends an accepted decision: the spec states the behaviour, and EV's
   order keeps the figures. CLA's reading, made without the operator.
+- **Review** (`critics-developer`, of `ccff09d33`): the four strikes and
+  the move hold. Eight findings, all applied and none rejected. The one of
+  substance: the spec sentence said "by its tuple key ... never built", and
+  that is shown only for an equality on the Keystone column (column 0); an
+  embedded key's one column under a `SCAN` or `BUILD ON` pin may be built
+  (the reviewer's reading of `step_compiler.cpp:869`, `:3764`, `:3876`,
+  confidence medium, **not checked by a cell**). The sentence now claims
+  the Keystone column only. The rest: two documents still called KG-289 a
+  gap or a strike (`index.md`, FG's order), the map row's reading, a line
+  citation that named a comment, KG-069's reference to the struck design,
+  a decision record in the spec's sentence, and "re-read against the tree"
+  where KG-109 was read in the spec.
 - **The suite at EW-S1's build inputs**: recorded in the next entry if it
   has not ended when this stage is committed.
 - Overhead not measured; measured at the milestone's close.

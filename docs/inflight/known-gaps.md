@@ -1186,7 +1186,8 @@ its number, never by its line.
   by `txn.md` §5's first-updater-wins - a version committed after the
   statement's snapshot, READ COMMITTED's no-re-read window - while the
   family parked 17 asks and granted every one. No lock cell reaches it and
-  the decide slot would not either; removing it is a re-read loop, an
+  the decide slot (CP's C4 design; its order, EE, was abandoned) would not
+  either; removing it is a re-read loop, an
   isolation-level change no order has taken (the CP order's §8.5).
 
 - **KG-070. The relation `IS` is declared at the bind for every relation a
