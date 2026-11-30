@@ -285,3 +285,13 @@ edits, 5,609 of 5,609 passed (5 disabled or skipped); after them the build
 passed and the 91 cells of `ConnectionLimits*`, `KwpSession*` and
 `CancelRegistry*` passed. Overhead not measured; measured at the
 milestone's close.
+
+**FB-S5, the transaction's cost where nothing is written - landed narrow,
+2026-11-30, on `wf-fb` over `37f10ee7f`, documents only.** FB-Q4 is marked
+"not built in FB" (CLA's proposal, adopted under auto gate (runner run
+1796067270935)): lazy id assignment changes when a transaction draws its
+id and logs `TXN_BEGIN`, which the census in
+`docs/pending/lazy-id-assignment-census.md` holds for the operator, and
+the cheap form already exists - `BEGIN READ ONLY`, askable over KWP since
+FB-S4's access byte. KG-271 stands, its text pointing at both. No code
+changed, so no review and no suite ran for this stage.
