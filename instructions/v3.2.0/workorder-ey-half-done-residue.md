@@ -326,8 +326,9 @@ past EY-S0, `[source-read]` at `33a4ae2b1`: an autocommit `DROP TABLE`
 retires its relation's Transitions and its expression Cabins' texts after
 its commit, outside the drop's transaction
 (`src/server/command_dispatcher.cpp:5716-5744`, `exec::DeleteTransition`
-and `exec::ForgetCabinTexts`), each a logged catalog write of its own; a
-failure there is logged at `Warn` and the row stays. So KG-154 and KG-165
+and `exec::ForgetCabinTexts`), each handed the log - that each is a logged
+catalog write of its own is read from the signatures, the bodies not
+read; a failure there is logged at `Warn` and the row stays. So KG-154 and KG-165
 are one window, and it has a second way in the entries do not name: the
 retirement failing with no crash.
 
@@ -339,7 +340,8 @@ KG-154, the crash half of KG-165, and the transactional drop's texts at
 the next mount. **It is a logged write made by the mount**, and a page the
 mount wrote back is the third of KG-386's tears: images are off through
 the mount (DB-R2, `wal.md` §10), so a crash that tears it before the
-completion checkpoint refuses the next mount. Building the sweep before
+completion checkpoint refuses the next mount when the page's last image
+is below the scan start. Building the sweep before
 that tear is decided would trade an inert row for a wider refusal; the two
 are one decision, EY-Q3's, and the sweep waits for it. The other place for
 it - a `system` task after the listener is up, where images are on - was
