@@ -180,9 +180,24 @@ The views `sys.extensions` (`name`, `version`, `interface_version`,
 `created` and `linked`, else why (§3, §4a). `interface_version` is the
 module's where it is linked, the row's where it is not.
 
-## 7. Not stated here because not built
+## 7. The contract suite
 
-Packages of SQL (FP-S5); the extension contract
-suite and the supplier's guide (FP-S6, `manual/extension/`). A module's
+`tests/extension_contract_test.cpp` is instantiated over every function of
+every module `ext::LinkedExtensions()` returns, so a module joins it by being
+linked (FP-R8); a module the registry kept out is a cell that fails naming
+its `problem`. Per function it pins what the engine cannot check: no call
+throws and the result is of the declared type, over extreme inputs (the
+sanitizer builds, `scripts/bs/`, run them); a `kImmutable` function is
+deterministic; a declared `cover` bounds every result in its interval; a NULL
+argument makes the call NULL; and purity is honoured - a `kVolatileRow`
+function makes its statement D2 and keys no Cabin, a `kImmutable` one may key
+a Cabin, a `kStable` or `kVolatileStatement` one keys none. A module's own
+cells are `contrib/<id>/tests/*.cpp`, compiled into `kds_tests` when the
+module is in `KDS_EXTENSIONS`. The simulation harness (`sim/`) runs no
+extension: no crash profile creates one.
+
+## 8. Not stated here because not built
+
+Packages of SQL (FP-S5). A module's
 `version` is its author's word and is not checked: a rebuilt module of the
 same name and version with other behaviour changes what a stored view means.

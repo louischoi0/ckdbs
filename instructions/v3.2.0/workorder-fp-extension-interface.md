@@ -647,3 +647,27 @@ entries replacing two of 2 and 21, `date` and `now` in both) and FP-R1's A/B at 
   exists in `src/`. A dependency, not an operator item, so the auto gate
   does not open it; `CREATE EXTENSION` keeps refusing a module whose
   `install_sql` is non-empty `NotImplemented` (FP-S2).
+- **FP-S6** (the contract suite and the guide) - landed on `wf-fp` (this
+  entry's commit). `tests/extension_contract_test.cpp`: a value-parameterized
+  suite instantiated over every function of every linked module, so a
+  module joins it by being linked (FP-R8); five cells a function - the
+  interface contract, no throw with the declared result type and
+  `kImmutable` determinism over extreme samples (`INT64_MIN`/`MAX`,
+  pre-epoch instants, empty and 300-byte strings: what the BS sanitizer
+  builds run), the cover's bound, NULL in gives NULL out, and purity
+  honoured by the statement class (`WAYSTONE ON`) and by `CREATE CABIN`; a
+  rejected module fails a cell naming its problem, and an empty module list
+  is a visible skip. `contrib/<id>/tests/*.cpp` compile into `kds_tests`.
+  `manual/extension/README.md` is the supplier's guide; `extension.md` §7
+  names the suite; `CLAUDE.md`'s contract-suite rule names it. Cells today:
+  `bucket.thousand`'s five; the `kVolatileRow` and `kStable` branches were
+  exercised by flipping the module's purity in a scratch build, then
+  restored. **Not covered**: a simulator crash profile with an extension
+  created - it needs a workload op and an oracle model of the function, and
+  would move the committed seeds' op streams (`tests/testdata/sim_seeds.txt`);
+  the sanitizer builds were not run in this stage (they are `bs-nightly`).
+  **Review** (`critics-developer`): three vacuous passes closed (an empty
+  parameter list, a NULL cell comparing two possibly-`ERR` replies, an
+  unchecked baseline) and one guide overstatement corrected - all applied.
+  Suite 5563/5563 (Debug, `-LE bs-nightly`) on this commit's tree.
+  Overhead not measured; measured at the milestone's close.

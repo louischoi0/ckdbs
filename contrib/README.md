@@ -54,7 +54,7 @@ extension name) is kept out of the engine's catalog and shown `invalid` in
 
 1. `contrib/<id>/extension.cpp`, defining `KDS_EXTENSION(<id>)` and
    returning its `ext::Extension` (name, version, supplier, functions).
-2. Tests: cells for the extension contract suite (`tests/`), covering each
+2. Tests: the extension contract suite (`tests/extension_contract_test.cpp`) covers each linked function by itself; the module's own cells go in `contrib/<id>/tests/*.cpp`, covering each
    function's values, NULL handling, purity and `cover`.
 3. `contrib/<id>/README.md` naming the supplier and its owner, and what each
    function means.

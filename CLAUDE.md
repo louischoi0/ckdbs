@@ -174,7 +174,7 @@ Numbered to match `docs/spec/heap-and-tuple.md` §8.
   configurations byte-for-byte are **waystone, index, cabin and inner-build**
   — keep them green and extend them with the feature. The other contract
   suites are a different shape, pinning claims rather than configurations:
-  types and aggregate one test per numbered spec item, scram and tls against
+  types and aggregate one test per numbered spec item, extension one cell set per linked function (`tests/extension_contract_test.cpp`), scram and tls against
   their RFC vectors. **Assertion has no contract suite** —
   `tests/assertion_*_test.cpp` are what carry its checks.
 - **Never push what you have not built — unless the operator says to.**
