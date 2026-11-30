@@ -266,3 +266,31 @@ had closed it.** Each number is retired with its row kept in
   lines above, and nothing run. Where a part was not re-read the row says
   so.
 - Overhead not measured; measured at the milestone's close.
+
+### EW-S4 - the decisions that are the operator's (2026-11-30, `wf-ew`, over `c74582497`)
+
+**Landed with the items listed as unmarked; no mark was taken and none
+adopted.** `raft-marks-2026-11-30.md` §21 restates AR0's D1-D16 item by
+item - the proposal, how it stands, what the tree does - and AR0 §6's
+prerequisite in its three parts. KG-384 and KG-385 stay in `known-gaps.md`
+(reading `mark`: they are open until the operator marks them) and point
+there.
+
+- **Auto gate did not reach these items.** The run's standing word adopts
+  CLA's proposal where a stage depends on a decision; EW-S4 depends on none
+  (its product is the list), EW-Q4 (a) is that EW "decides none", and §5
+  keeps the two entries the operator's. So the eight unmarked items - D4,
+  D5, D6, D10, D12, D13, D14, D16 - carry CLA's proposal beside them in §21
+  and no mark.
+- **What the re-read found** `[source-read]`: D5 and D6 fix a setting the
+  tree has deleted (`src/server/expeditor.cpp:205-206`); D10's value is
+  marked through D18 (`raft-marks-2026-09-05.md` §2); of AR0 §6's three
+  parts one is moot, one holds and one is open.
+- **The offer of EW-S1 to EW-S3 to `dev`** (`rule-dev-branch.md` rule 2b):
+  the merge of `wf-ew` at `4d43ef279` into `origin/dev` (`92c3b296d`)
+  applied, its tree equal to `wf-ew`'s; **the push was not allowed in this
+  session**, so `origin/dev` is not updated and no hook was involved.
+- **What it did not do**: read every `raft-marks` file for a later mark of
+  an item (§21 names the files it read), or search for a v3 measurement
+  that would answer AR0 §6.
+- Overhead not measured; measured at the milestone's close.

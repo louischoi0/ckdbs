@@ -3912,14 +3912,20 @@ a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
   the later marks take D1(b), D2(a), D7, D8, D9(a) and D11; the rest await
   the operator's word. The three AR0 marks `[quiet-wrong]` - D7, D8, D9 -
   are all marked by the operator (AR0-M8, AR0-M3, AR0-M4;
-  `raft-marks-2026-09-29.md` §3). Owner: `ar0-architecture-revision.md` §5.
+  `raft-marks-2026-09-29.md` §3). **Eight are unmarked: D4, D5, D6, D10,
+  D12, D13, D14 and D16**, listed with what the tree does for each in
+  `instructions/v3.2.0/raft-marks-2026-11-30.md` §21 (EW-S4, re-read over
+  `c74582497`; nothing marked there). Owner: `ar0-architecture-revision.md` §5.
 
 - **KG-385. AR0 §6's prerequisite is answered only for the engine AR0 replaces.**
   AR0-V1 answers RW-C1 attribution from three v2.x results files at
   `1769487` (94-98 % of unattributed reactor wall time in the WAL drain's
   `fdatasync`); the v3 number - AL-S8's `fdatasync`-share cell - was not
-  run. Owner: `instructions/v3.0.0/ar0-architecture-revision.md` §6 and
-  AR0-V1.
+  run. Of the prerequisite's three parts, D6's is moot (its setting is
+  deleted), D10's holds (weight 0 by D18) and the M0 baseline part is open
+  (`instructions/v3.2.0/raft-marks-2026-11-30.md` §21, EW-S4; re-read, not
+  re-measured). Owner: `instructions/v3.0.0/ar0-architecture-revision.md` §6
+  and AR0-V1.
 
 ## Power cuts (BS-S4)
 
