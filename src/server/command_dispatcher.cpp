@@ -2733,6 +2733,18 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // and for the age of a view nobody stamped. The statement that reads
         // this holds a view of its own while it runs, so with nothing older
         // held it reads its own.
+        // **The id window and the in-flight table** (FD-S1, KG-138,
+        // KG-139): this core's windows, burns and ids left, its in-flight
+        // peak, and the instance's highest peak with the core holding it.
+        const txn::TrxIdSequence& ids = txn_->ids();
+        const txn::InstanceVisibility::InFlightPeak peak =
+            txn_->visibility().InFlightHighWaterMax();
+        os << " txn_windows=" << ids.windows_installed() << " txn_window_burns=" << ids.window_burns()
+           << " txn_window_burned_ids=" << ids.window_burned_ids()
+           << " txn_window_remaining=" << ids.remaining()
+           << " inflight_high_water=" << txn_->visibility().InFlightHighWater(core_id_)
+           << " inflight_high_water_max=" << peak.high_water
+           << " inflight_high_water_core=" << peak.core;
         const txn::InstanceVisibility::HorizonHolder held = txn_->visibility().HorizonHeldBy();
         if (held.lsn == txn::kUnboundedBound) {
             os << " read_horizon_lsn=none read_horizon_core=none read_horizon_age_us=none";
@@ -2794,6 +2806,10 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
             const wal::WalStream::SyncTotals totals = wal_->stream()->ReadSyncTotals();
             os << " wal_sync_segments=" << totals.segments
                << " wal_sync_synced=" << totals.synced;
+            // **The syncs those totals are over** (FD-S1, KG-037), so a
+            // window's mean live run a sync copied is its `wal_sync_segments`
+            // delta over this one's.
+            os << " wal_sync_calls=" << totals.syncs;
             os << " wal_first_segment=" << wal_->stream()->device()->first_segment()
                << " wal_segments_removed=" << wal_->stream()->device()->segments_removed()
                << " wal_remove_failures=" << wal_->recycle_failures();
@@ -2817,6 +2833,16 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // needs a session there (the kernel picks which core) - said out loud
         // because the same limitation is what stopped `wal_syncs` from
         // answering this question, and it has not gone away.
+        // **The whole-page kinds, apart** (FD-S1, KG-032): this core's
+        // appends of a verbatim image, a packed one and a split.
+        const auto kind = [&wal_stats](wal::RecordType t, const char* name, std::ostream& out) {
+            const auto k = static_cast<std::size_t>(t);
+            out << " wal_" << name << "_records=" << wal_stats.kind_records[k] << " wal_" << name
+                << "_bytes=" << wal_stats.kind_bytes[k];
+        };
+        kind(wal::RecordType::kFullPageImage, "image", os);
+        kind(wal::RecordType::kPackedPageImage, "packed_image", os);
+        kind(wal::RecordType::kBtreeSplit, "split", os);
         os << " wal_group_commits=" << wal_stats.group_commits
            << " wal_group_batches=" << wal_stats.group_batches
            << " wal_mean_group_batch=" << std::fixed << std::setprecision(3)

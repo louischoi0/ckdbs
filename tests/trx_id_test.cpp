@@ -940,5 +940,21 @@ TEST(SuperBlockTrxIdTest, AZeroCeilingIsRefusedAtTheDoor) {
     EXPECT_EQ(decoded.status().code(), StatusCode::kCorruption);
 }
 
+// FD-S1 (KG-138): the window's history `SHOW META` prints - every window
+// installed is counted, and a burn counts the ids it dropped.
+TEST(TrxIdSequenceTest, WindowsAndBurnsAreCountedWithTheIdsABurnDropped) {
+    server::SuperBlock sb = server::SuperBlock::CreateFresh(1000);
+    TrxIdSequence seq(sb);
+    EXPECT_EQ(seq.windows_installed(), 0u);
+    ASSERT_TRUE(seq.Next().ok());
+    EXPECT_EQ(seq.windows_installed(), 1u);
+    const std::uint64_t left = seq.remaining();
+    ASSERT_GT(left, 0u);
+    ASSERT_TRUE(seq.BurnWindow().ok());
+    EXPECT_EQ(seq.windows_installed(), 2u);
+    EXPECT_EQ(seq.window_burns(), 1u);
+    EXPECT_EQ(seq.window_burned_ids(), left);
+}
+
 }  // namespace
 }  // namespace kds::txn

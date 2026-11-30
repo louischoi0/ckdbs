@@ -324,6 +324,9 @@ inline constexpr std::uint32_t kInFlightSlotsPerCore = 1024;
 // is ever issued id 0 (`wal::kNoTxnId`).
 struct CoreInFlightTable {
     std::atomic<std::uint32_t> count{0};
+    // The highest `count` reached (FD-S1, KG-139): written by its core
+    // alone, read relaxed by `SHOW META` on any core.
+    std::atomic<std::uint32_t> high_water{0};
     std::array<std::atomic<std::uint64_t>, kInFlightSlotsPerCore> ids{};
 };
 
@@ -428,6 +431,14 @@ public:
     // How many ids `core` has published and not retired; 0 for a core that
     // never published. What the cells read.
     std::uint32_t InFlightCount(std::uint32_t core) const noexcept;
+    // The highest in-flight count `core` has reached (FD-S1, KG-139), and
+    // the highest over every attached core with the core that holds it.
+    std::uint32_t InFlightHighWater(std::uint32_t core) const noexcept;
+    struct InFlightPeak {
+        std::uint32_t high_water = 0;
+        std::uint32_t core = 0;
+    };
+    InFlightPeak InFlightHighWaterMax() const noexcept;
 
     // `core`'s table, or null before its first publication.
     const CoreInFlightTable* in_flight_table(std::uint32_t core) const noexcept {

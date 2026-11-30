@@ -87,7 +87,7 @@ EW had no budget for 450 code readings. Each covering order re-reads its
 own entries in its first stage.
 
 **At EW's close**: 452 entries stand in `known-gaps.md`, 19 numbers are
-retired, and the next free number is KG-472.
+retired, and the next free number is KG-474.
 
 ## 2. The sequence
 
@@ -633,3 +633,4 @@ order, whose own text says what it does with it.
 | KG-470 | Extensions (FP) | A Cabin keyed by an unavailable extension refuses its relation's every write | - | - | - | *`docs/spec/extension.md`* | `5fc3cbb4e` (b) | no code cited |
 | KG-471 | Extensions (FP) | An unavailable extension is not shown by `sys.views` | - | - | - | *`docs/spec/extension.md`* | `5fc3cbb4e` (b) | no code cited |
 | KG-472 | Transactions | The claim-first re-run's ceiling wait is unpriced on the bench, and two of its cells are cut | - | - | - | `docs/spec/txn.md` | `258b7c606` | added at CR's close, after the census |
+| KG-473 | Testing | `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one failed when its port was taken | - | - | - | `tests/kwp_load_server_test.cpp` | `b4a5e983c` | added at FD-S1, after the census |
