@@ -1062,6 +1062,28 @@ after `41da315bf` has no number and no order.
   then a relay claims rows by a state column, or deletes what it
   published, and never resumes from a key mark.
 
+- **Write skew outside the named units is admitted at both levels, with
+  no refusal** (`[quiet-wrong]` for an application that takes `REPEATABLE
+  READ` for serializable; verified on `wf-ek` at `ecc238ad9`, where
+  `tests/write_skew_census_test.cpp` pins it). Two transactions that each
+  check a condition by reading and then write different rows both commit
+  where the condition is (1) a lower bound on a group, (2) over two
+  relations or a filtered group, (3) the absence of a row over a predicate
+  that bounds no tuple key and that no unique index names, or (4) a row
+  the writer read without `FOR UPDATE`. This is the standing ruling, not a
+  defect of it (`txn.md` §1: no `SERIALIZABLE`; write skew closed by named
+  units), and the recipes that close each shape today are in
+  `manual/sql/sql.md` §5. **What no declaration covers**: shape 1 where the
+  groups differ in size (the complement's one literal bound fits one size;
+  only shape 2's locking read remains), and shapes 2 and 4 and shape 3
+  outside a unique index, each held by `FOR UPDATE` only while every writer
+  follows the recipe. **What is not
+  built**: a lower bound on an assertion's group, a share-strength
+  locking read (it needs a sixth lock mode, since `S` admits an
+  `UPDATE`'s `U`), and a level. The census and what each of the three
+  would need are in
+  `instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md` §7.
+
 ## Locks
 
 - **A named key meeting another transaction's undecided insert past 2^16

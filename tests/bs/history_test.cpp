@@ -53,6 +53,8 @@ TEST(BsHistoryChecker, ASerialHistoryIsClean) {
     const auto r = history::Check(h, {{1, {10, 11}}, {2, {20}}}, /*forbid_g_single=*/true);
     EXPECT_TRUE(r.anomalies.empty()) << Kinds(r)[0];
     EXPECT_GT(r.edges, 0u);
+    EXPECT_EQ(r.g2_pivots, 0u);
+    EXPECT_EQ(r.g2_pairs, 0u);
 }
 
 TEST(BsHistoryChecker, WriteSkewIsAllowedAtBothLevels) {
@@ -63,6 +65,36 @@ TEST(BsHistoryChecker, WriteSkewIsAllowedAtBothLevels) {
     const auto r = history::Check(h, {{1, {10}}, {2, {20}}}, /*forbid_g_single=*/true);
     EXPECT_TRUE(r.anomalies.empty()) << Kinds(r)[0];
     EXPECT_EQ(r.rw_edges, 2u);
+    // Counted, never an anomaly (EK-Q2 (a)): both are pivots, and one pair.
+    EXPECT_EQ(r.g2_pivots, 2u);
+    EXPECT_EQ(r.g2_pairs, 1u);
+}
+
+TEST(BsHistoryChecker, ThreeTransactionsWithAdjacentRwEdgesAreOnePivotAndNoPair) {
+    // T1 -rw-> T2 -rw-> T3 -wr-> T1: G2 with the two rw edges adjacent at T2
+    // alone, which snapshot isolation admits where T3 commits before T1
+    // begins. No two of them hold an rw edge each way.
+    const std::vector<Txn> h = {
+        {1, Outcome::kCommitted, {Read(2, {20}), Read(1, {})}},
+        {2, Outcome::kCommitted, {Read(2, {}), Append(1, 10)}},
+        {3, Outcome::kCommitted, {Append(2, 20)}},
+    };
+    const auto r = history::Check(h, {{1, {10}}, {2, {20}}}, /*forbid_g_single=*/true);
+    EXPECT_TRUE(r.anomalies.empty()) << Kinds(r)[0];
+    EXPECT_EQ(r.g2_pivots, 1u);
+    EXPECT_EQ(r.g2_pairs, 0u);
+}
+
+TEST(BsHistoryChecker, ACycleWithOneRwEdgeIsNoG2Pivot) {
+    // Read skew's cycle holds one rw edge: no transaction has one entering
+    // and one leaving.
+    const std::vector<Txn> h = {
+        {1, Outcome::kCommitted, {Append(1, 10), Append(2, 20)}},
+        {2, Outcome::kCommitted, {Read(1, {}), Read(2, {20})}},
+    };
+    const auto r = history::Check(h, {{1, {10}}, {2, {20}}}, /*forbid_g_single=*/false);
+    EXPECT_EQ(r.g2_pivots, 0u);
+    EXPECT_EQ(r.g2_pairs, 0u);
 }
 
 TEST(BsHistoryChecker, ReadSkewIsGSingleUnderRepeatableReadOnly) {
@@ -502,10 +534,12 @@ void RunHistory(std::uint64_t seed, bool repeatable_read, int txns_per_session,
         }
     }
     g_read_skew_seen += g_single;
-    std::printf("history seed=%llu %s%s: %zu txns, %zu committed, %zu edges (%zu rw)%s\n",
+    // EK-Q2 (a): write skew counted per history, failing nothing.
+    std::printf("history seed=%llu %s%s: %zu txns, %zu committed, %zu edges (%zu rw), "
+                "G2 adjacent-rw pivots %zu pairs %zu%s\n",
                 static_cast<unsigned long long>(seed), repeatable_read ? "RR" : "RC",
                 crash ? " crash" : "", all.size(),
-                committed, r.edges, r.rw_edges,
+                committed, r.edges, r.rw_edges, r.g2_pivots, r.g2_pairs,
                 repeatable_read ? "" : (", G-single seen " + std::to_string(g_single)).c_str());
 }
 
