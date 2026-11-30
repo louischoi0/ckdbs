@@ -1,0 +1,50 @@
+{
+ "cell": "A",
+ "round": 5,
+ "n": 30000,
+ "warm": 1000,
+ "elapsed_s": 4.453085430985084,
+ "cps": 6736.901967174608,
+ "p0": 119.22197882086039,
+ "p25": 136.33901835419238,
+ "p50": 138.3560011163354,
+ "p90": 162.34201029874384,
+ "p99": 231.5920137334615,
+ "max": 5439.497006591409,
+ "mean": 148.2038925673502,
+ "server_cpu_us_per_call": 11.0,
+ "bal": 310000,
+ "bal_expected": 310000,
+ "waits_delta": {
+  "commit.wal_flush": [
+   30000,
+   3679541
+  ],
+  "sched.run_queue": [
+   30001,
+   1793
+  ]
+ },
+ "statement_stats": [
+  [
+   "3",
+   "852",
+   "CREATE TABLE acct (id int64, bal int64)"
+  ],
+  [
+   "1",
+   "743",
+   "INSERT INTO acct VALUES (1, 0)"
+  ],
+  [
+   "1",
+   "144",
+   "SELECT bal FROM acct WHERE id = 1"
+  ],
+  [
+   "31000",
+   "126382",
+   "UPDATE acct SET bal = bal + 10 WHERE id = 1"
+  ]
+ ]
+}

@@ -1,0 +1,119 @@
+floor           c1     2.000 s  hold 1.19@c0 ms  fg <=0.39@c0 ms  sys 0.29@c0 ms  unpolled 1.17@c0 ms  over10 0  probe p99 0.39 ms max 0.47 ms n 440
+floor           c4     2.000 s  hold 1.62@c1 1.44@c3 <=2.74@c2 ms  fg <=0.68@c3 ms  sys 0.29@c1 ms  unpolled 1.44@c3 1.34@c0 <=2.74@c2 ms  over10 0  probe p99 0.50 ms max 0.56 ms n 440
+ins_values      c1     0.002 s  hold <=2.95@c0 ms  fg 1.56@c0 ms  sys <=0.00@c0 ms  unpolled <=2.95@c0 ms  over10 0  probe p99 0.35 ms max 0.35 ms n 40
+ins_values      c4     0.002 s  hold 2.15@c3 <=3.56@c2 ms  fg 2.06@c3 ms  sys <=0.02@c0 ms  unpolled 0.09@c3 <=3.56@c2 ms  over10 0  probe p99 0.37 ms max 0.37 ms n 40
+ins_values_16k  c1     0.117 s  hold 113.29@c0 ms  fg 111.41@c0 ms  sys <=0.00@c0 ms  unpolled <=3.21@c0 ms  over10 1  probe p99 113.37 ms max 113.37 ms n 63
+ins_select      c1     0.010 s  hold 12.29@c0 ms  fg 10.23@c0 ms  sys <=0.00@c0 ms  unpolled <=3.05@c0 ms  over10 1  probe p99 12.37 ms max 12.37 ms n 43
+ins_select      c4     0.010 s  hold 10.32@c3 0.52@c0 ms  fg 10.31@c3 ms  sys 0.01@c0 0.01@c1 ms  unpolled 0.52@c0 <=3.63@c3 ms  over10 1  probe p99 6.06 ms max 6.06 ms n 42  [probe c3->c1]
+upd_one         c1     0.007 s  hold <=3.05@c0 ms  fg <=0.61@c0 ms  sys <=0.00@c0 ms  unpolled <=3.05@c0 ms  over10 0  probe p99 0.46 ms max 0.46 ms n 41
+upd_index       c1     0.222 s  hold 51.69@c0 ms  fg 51.66@c0 ms  sys <=0.00@c0 ms  unpolled <=0.77@c0 ms  over10 2  probe p99 47.55 ms max 47.55 ms n 84
+upd_index       c4     1.022 s  hold 668.81@c3 661.14@c0 ms  fg 668.81@c3 ms  sys 0.01@c1 <=0.04@c2 ms  unpolled 661.14@c0 1.28@c3 ms  over10 5  probe p99 31.86 ms max 41.19 ms n 244  [probe c3->c1]
+upd_subq        c1     0.023 s  hold 22.86@c0 ms  fg 22.59@c0 ms  sys <=0.00@c0 ms  unpolled <=3.07@c0 ms  over10 1  probe p99 19.61 ms max 19.61 ms n 44
+upd_subq        c4     0.026 s  hold 24.51@c3 0.41@c0 ms  fg 24.50@c3 ms  sys <=0.01@c0 ms  unpolled 0.41@c0 <=3.39@c1 ms  over10 1  probe p99 23.07 ms max 23.07 ms n 45  [probe c3->c2]
+del_parent      c1     0.012 s  hold 11.41@c0 ms  fg 11.16@c0 ms  sys <=0.00@c0 ms  unpolled <=2.94@c0 ms  over10 1  probe p99 11.38 ms max 11.38 ms n 43
+del_parent      c4     0.013 s  hold 12.39@c3 ms  fg 12.36@c3 ms  sys 0.01@c1 0.00@c3 <=0.02@c0 ms  unpolled 0.04@c2 <=0.76@c1 ms  over10 1  probe p99 9.97 ms max 9.97 ms n 42  [probe c3->c2]
+for_update      c1     0.017 s  hold 15.78@c0 ms  fg 15.75@c0 ms  sys <=0.00@c0 ms  unpolled <=3.12@c0 ms  over10 1  probe p99 16.27 ms max 16.27 ms n 44
+for_update      c4     0.019 s  hold 18.62@c3 0.41@c0 ms  fg 18.62@c3 0.40@c1 ms  sys 0.01@c3 <=0.02@c0 ms  unpolled 0.41@c0 <=3.41@c2 ms  over10 1  probe p99 14.20 ms max 14.20 ms n 44  [probe c3->c2]
+index_walk      c1     0.036 s  hold 35.56@c0 ms  fg 35.55@c0 ms  sys <=0.00@c0 ms  unpolled <=0.70@c0 ms  over10 1  probe p99 31.67 ms max 31.67 ms n 47
+index_walk      c4     0.040 s  hold 39.88@c3 0.41@c0 ms  fg 39.85@c3 0.37@c0 ms  sys 0.01@c3 <=0.02@c2 ms  unpolled 0.06@c3 <=0.74@c1 ms  over10 1  probe p99 37.31 ms max 37.31 ms n 48  [probe c3->c1]
+join_walk       c1     0.092 s  hold 82.59@c0 ms  fg 82.58@c0 ms  sys <=0.00@c0 ms  unpolled <=0.69@c0 ms  over10 1  probe p99 83.21 ms max 83.21 ms n 59
+join_walk       c4     0.091 s  hold 83.25@c3 0.63@c0 ms  fg 83.23@c3 ms  sys 0.01@c3 <=0.01@c2 ms  unpolled 0.63@c0 0.05@c1 <=0.72@c2 ms  over10 1  probe p99 81.85 ms max 81.85 ms n 58  [probe c3->c1]
+set_4096        c1     0.027 s  hold 4.28@c0 ms  fg 4.28@c0 ms  sys <=0.00@c0 ms  unpolled <=3.22@c0 ms  over10 0  probe p99 0.93 ms max 0.93 ms n 46
+set_4096        c4     0.022 s  hold 4.39@c3 0.20@c1 ms  fg 4.37@c3 ms  sys 0.01@c1 <=0.01@c0 ms  unpolled <=3.63@c3 ms  over10 0  probe p99 6.13 ms max 6.13 ms n 44  [probe c3->c1]
+set_join        c1     0.085 s  hold 83.19@c0 ms  fg 83.17@c0 ms  sys <=0.00@c0 ms  unpolled <=3.04@c0 ms  over10 1  probe p99 81.04 ms max 81.04 ms n 57
+set_join        c4     0.098 s  hold 90.75@c3 0.55@c0 ms  fg 90.72@c3 0.33@c2 ms  sys 0.01@c1 <=0.04@c2 ms  unpolled 0.55@c0 <=1.07@c1 ms  over10 1  probe p99 91.40 ms max 91.40 ms n 60  [probe c3->c2]
+upd_list        c1     0.180 s  hold 5.60@c0 ms  fg 5.41@c0 ms  sys <=0.00@c0 ms  unpolled <=3.31@c0 ms  over10 0  probe p99 15.85 ms max 15.85 ms n 76
+upd_list        c4     0.176 s  hold 5.36@c3 0.46@c0 ms  fg 5.36@c3 0.18@c1 ms  sys 0.01@c1 <=0.02@c2 ms  unpolled 0.46@c0 <=3.71@c3 ms  over10 0  probe p99 19.89 ms max 19.89 ms n 75  [probe c3->c1]
+Exception in thread Thread-1 (loop):
+Exception in thread Thread-2 (loop):
+Traceback (most recent call last):
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/fa_s0_census.py", line 764, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/fa_s0_census.py", line 703, in main
+    probe_main(args)
+    ~~~~~~~~~~^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/fa_s0_census.py", line 207, in probe_main
+    _r, kind, _err = be.run(f"SELECT id, c0 FROM fa_hot WHERE id = {key}")
+                     ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/ba_census.py", line 129, in run
+    r = self.conn.send_command(sql)
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/ckdbs_cli.py", line 210, in send_command
+    fields, rows, tag, _affected = self._conn.execute(stripped)
+                                   ~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/kwp.py", line 621, in execute
+    ftype, _flags, payload = self._recv_frame()
+                             ~~~~~~~~~~~~~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/kwp.py", line 434, in _recv_frame
+    self._fill()
+    ~~~~~~~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/kwp.py", line 445, in _fill
+    chunk = self.sock.recv(65536)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Traceback (most recent call last):
+Traceback (most recent call last):
+  File "/usr/lib64/python3.15/threading.py", line 1219, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/usr/lib64/python3.15/threading.py", line 1161, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/fa_s0_census.py", line 281, in loop
+    _r, kind, err = be.run(sql_of(i, counts[i]))
+                    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/ba_census.py", line 129, in run
+    r = self.conn.send_command(sql)
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/ckdbs_cli.py", line 210, in send_command
+    fields, rows, tag, _affected = self._conn.execute(stripped)
+                                   ~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/kwp.py", line 621, in execute
+    ftype, _flags, payload = self._recv_frame()
+                             ~~~~~~~~~~~~~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/kwp.py", line 434, in _recv_frame
+    self._fill()
+    ~~~~~~~~~~^^
+  File "/usr/lib64/python3.15/threading.py", line 1219, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/kwp.py", line 447, in _fill
+    raise ConnectionError("server closed the connection")
+  File "/usr/lib64/python3.15/threading.py", line 1161, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionError: server closed the connection
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/fa_s0_census.py", line 281, in loop
+    _r, kind, err = be.run(sql_of(i, counts[i]))
+                    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/ba_census.py", line 129, in run
+    r = self.conn.send_command(sql)
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/ckdbs_cli.py", line 210, in send_command
+    fields, rows, tag, _affected = self._conn.execute(stripped)
+                                   ~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/kwp.py", line 621, in execute
+    ftype, _flags, payload = self._recv_frame()
+                             ~~~~~~~~~~~~~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/kwp.py", line 434, in _recv_frame
+    self._fill()
+    ~~~~~~~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/tools/kwp.py", line 447, in _fill
+    raise ConnectionError("server closed the connection")
+ConnectionError: server closed the connection
+cold_upd        c1 FAILED ConnectionError: server closed the connection
+cold_rev        c1     0.726 s  hold 31.58@c0 ms  fg 31.57@c0 ms  sys <=0.00@c0 ms  unpolled <=3.21@c0 ms  over10 1  probe p99 282.54 ms max 283.79 ms n 185
+cold_fwd        c1     0.064 s  hold 24.61@c0 ms  fg 24.60@c0 ms  sys <=0.00@c0 ms  unpolled <=2.92@c0 ms  over10 1  probe p99 21.61 ms max 21.61 ms n 52
+purge_cols      c1     1.494 s  hold 1493.77@c0 ms  fg 1493.74@c0 ms  sys <=0.00@c0 ms  unpolled <=3.10@c0 ms  over10 1  probe p99 1476.78 ms max 1491.07 ms n 338
+purge_cols      c4     1.332 s  hold 1331.55@c3 502.52@c0 ms  fg 1331.55@c3 0.36@c2 ms  sys 0.01@c1 0.00@c3 <=0.01@c0 ms  unpolled 502.52@c0 ms  over10 4  probe p99 1317.43 ms max 1332.05 ms n 307  [probe c3->c2]
+waystone_on     c1     0.002 s  hold <=3.42@c0 ms  fg 0.77@c0 ms  sys <=0.00@c0 ms  unpolled <=3.42@c0 ms  over10 0  probe p99 1.39 ms max 1.39 ms n 41
+waystone_on     c4     0.001 s  hold <=2.42@c1 ms  fg <=1.39@c3 ms  sys <=0.03@c1 ms  unpolled <=2.42@c1 ms  over10 0  probe p99 1.06 ms max 1.06 ms n 40
+cat_purge       c1     3.109 s  hold <=2.56@c0 ms  fg 2.26@c0 ms  sys 0.15@c0 ms  unpolled <=2.56@c0 ms  over10 0  probe p99 2.02 ms max 2.78 ms n 661
+cat_purge       c4     3.103 s  hold 3.27@c3 1.92@c2 ms  fg 3.27@c3 1.45@c2 ms  sys 0.15@c2 0.02@c0 ms  unpolled 1.82@c2 1.77@c3 <=3.04@c0 ms  over10 0  probe p99 1.74 ms max 2.59 ms n 661  [probe c3->c2]
+cabin_seed      c1    14.933 s  hold 2.90@c0 ms  fg 2.90@c0 ms  sys 0.38@c0 ms  unpolled 1.26@c0 ms  over10 0  probe p99 0.32 ms max 1.59 ms n 3027
+cabin_seed      c4    15.387 s  hold 1.50@c0 1.36@c3 ms  fg <=0.62@c3 ms  sys 0.36@c1 0.36@c2 ms  unpolled 1.36@c3 1.32@c2 ms  over10 0  probe p99 0.54 ms max 1.76 ms n 3117  [probe c3->c2, action c3->c1]
+assert_pending  c1     3.180 s  hold 14.30@c0 ms  fg 14.17@c0 ms  sys 2.40@c0 ms  unpolled <=4.80@c0 ms  over10 7  probe p99 19.63 ms max 32.98 ms n 676
+assert_pending  c4     3.182 s  hold 14.49@c3 2.47@c0 ms  fg 14.38@c3 0.22@c1 ms  sys 2.43@c0 0.28@c1 ms  unpolled <=3.70@c2 ms  over10 7  probe p99 0.49 ms max 3.49 ms n 677  [probe c3->c1]
+strict          c1     5.002 s  hold 85.95@c0 ms  fg 28.20@c0 ms  sys 0.23@c0 ms  unpolled <=1.20@c0 ms  over10 11  probe p99 109.50 ms max 118.66 ms n 1041
+strict          c4     5.001 s  hold 2.80@c3 1.65@c1 ms  fg 0.53@c3 0.45@c0 ms  sys 0.28@c3 0.02@c0 ms  unpolled 2.78@c3 1.65@c1 ms  over10 0  probe p99 0.35 ms max 1.03 ms n 1041
+group           c1     5.007 s  hold 14.05@c0 ms  fg <=0.59@c0 ms  sys 0.43@c0 ms  unpolled 14.01@c0 ms  over10 132  probe p99 13.47 ms max 13.94 ms n 1042
+carve           c1     5.002 s  hold 480.65@c0 ms  fg 480.28@c0 ms  sys 0.76@c0 ms  unpolled 5.42@c0 ms  over10 9  probe p99 440.49 ms max 480.85 ms n 1040
+carve           c4     5.180 s  hold 355.75@c0 291.43@c1 ms  fg 355.50@c0 291.43@c1 ms  sys 2.47@c1 0.05@c0 ms  unpolled 21.25@c3 10.12@c0 ms  over10 14  probe p99 256.44 ms max 289.46 ms n 1076
+exit=0

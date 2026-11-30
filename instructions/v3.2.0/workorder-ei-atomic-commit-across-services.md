@@ -1,13 +1,26 @@
 # Work order EI - atomic commit across services: whether this engine is a two-phase participant, explored before anything is built
 
-Status: **WRITTEN 2026-11-28, not opened.** Written on worktree
-`service-txn-orders` (branch `worktree-service-txn-orders`) from
-`72580aa04` (`v3.5.1-6-g72580aa04`) on the operator's word of 2026-11-28
-(`raft-marks-2026-11-28.md` §6, §7). **Exploratory**: EI-S0 is a census on
-paper and decides whether anything of §2 is built; no stage is started and
-EI-S0 waits for the operator's word and for the marks on §4's items. Every
-`[source-read]` claim with a `path:line` was read by CLA at `72580aa04` in
-the session that wrote this order.
+Status: **CLOSED ON PAPER 2026-11-29 on the operator's word, the verdict
+not taken** (`raft-marks-2026-11-29.md` §17): the soft delete N rests on
+for its one unserved shape is held - "a PostgreSQL-style dead tuple and
+vacuum structure is hard to accept" - and the question is
+`docs/pending/two-non-compensable-deletes-and-the-soft-delete.md`. EI-S1
+and EI-S2 do not run; nothing is built and `txn.md` §9 records no
+decision. Opened 2026-11-29 for EI-S0 only, on the operator's standing
+go-ahead (go-ahead-achieving-milestone), named with EL
+(`raft-marks-2026-11-29.md` §15), on worktree
+`ei-atomic-commit-across-services` from `41da315bf`
+(`v3.5.1-147-g41da315bf`). EI-Q0 to EI-Q5 are CLA's proposals adopted on
+that go-ahead, none the operator's own mark. **EI-S0 ran on paper; its
+verdict is N, CLA's proposal**, with one shape beside it that meets EI-Q2
+(a)'s letter (§7), and under EI-Q0 (a) the verdict is put to the
+operator: EI-S1 does not open, and EI-S2 - `txn.md` §9 stating N as a
+decision - waits for the operator's word on the verdict. Written
+2026-11-28 on worktree `service-txn-orders` (branch
+`worktree-service-txn-orders`) from `72580aa04` (`v3.5.1-6-g72580aa04`) on
+the operator's word of 2026-11-28 (`raft-marks-2026-11-28.md` §6, §7). A
+`[source-read]` claim with a `path:line` in §0-§6 was read at `72580aa04`;
+§7's at `41da315bf`.
 
 Tags: `[operator]`, `[source-read]`, `[measured]`, `[design]`,
 `[quiet-wrong]`, as in DT's order.
@@ -175,6 +188,21 @@ None is designed past what S0 needs to judge it.
 | EI-Q4 | The proof of concept S1, if S0's verdict admits one | (a) in the simulation harness only: one in-doubt transaction carried across a crash, EI-R1 and EI-R2 as its oracle, no client surface; (b) with a KWP surface | (a) |
 | EI-Q5 | The operator's premise and the purpose statement | (a) as `CLAUDE.md` stands at `3aa8a141e`: the concept is a working rule, "What This Project Is" bounds the scope and is not touched; (b) the purpose statement itself gains the service environment, in the operator's wording | (a) |
 
+### Marks
+
+Every row is **CLA's proposal, adopted on the operator's standing go-ahead
+of 2026-11-29 (go-ahead-achieving-milestone)**; none is the operator's own
+per-item mark (`raft-marks-2026-11-29.md` §15).
+
+| | mark | note |
+|---|---|---|
+| EI-Q0 | (a) | S0 only, on paper; the verdict is put to the operator |
+| EI-Q1 | (a) | judged by the stated scope |
+| EI-Q2 | (a) | S0 names one shape that meets its letter, two non-compensable deletes with RESTRICT kept declared (§7); whether a soft delete answers it, so N stands, is the operator's |
+| EI-Q3 | (a) | laid out in §7, not decided |
+| EI-Q4 | (a) | moot: S1 does not open |
+| EI-Q5 | (a) | `CLAUDE.md`'s purpose statement untouched |
+
 ## 5. Stages
 
 | stage | what | ends in |
@@ -209,3 +237,115 @@ contradicts; and it listed a unique index's key unit and an assertion's
 reservation as the lock table's alone, where the first is released at the
 append and the second is logged. EI-R5 claimed a refusal by name that was
 not read; reworded.
+
+### EI-S0 (2026-11-29): the census, on paper - verdict N
+
+On `ei-atomic-commit-across-services` from `41da315bf`; nothing built and
+no cell run. Every `path:line` below was read at `41da315bf`; several of
+§1's moved since `72580aa04` (among them the floor's paragraph, now
+`txn.md:573-580`, and AO-R3, now `:883` and `:1387`).
+
+#### P, item by item, against the tree `[source-read]`
+
+| item | what the tree says | what P would have to add |
+|---|---|---|
+| 1. an outcome in doubt | analysis knows `kWinner`, `kAborted`, `kLoser` and nothing else (`include/kds/wal/analysis.hpp:60-69`); every loser is undone before the database is served, and that is "the load-bearing assumption of the whole design": below the floor an id answers committed with no lookup (`docs/spec/txn.md:574-580`) | a fourth outcome **and** either a floor held below every id in doubt for as long as it stays in doubt - the window's entries and their reclamation held with it, instance-wide - or a row header that says "undecided": the header is fixed at 20 bytes by invariant 12 (`docs/spec/heap-and-tuple.md:392`), its `flags` carry no such bit today, and every reader's visibility test would have to ask it. EI-R1 is unreachable without one of the two |
+| 2. its claims after the mount | **on the page**: a row's latest writer, so a unique check finds the row busy (`docs/spec/index.md:1036-1045`); **logged**: an assertion's reservation (`ASSERT_RESERVE`, `docs/spec/wal.md:182`), which the mount today gives back for every non-winner (`docs/spec/assertion.md:514-518`); **the lock table alone, never persisted** (AO-R3, `docs/spec/txn.md:883`, `:1387`): a declared range (`:885-888`), a `FOR UPDATE`'s `U` on rows it returned and did not write, held to the decide with nothing written or logged (`:1177-1183`), a foreign key's `S` on the parent row, held to the decide (`docs/spec/foreign-keys.md:234`), and the relation `IX` a DDL must meet, which every write holds to the decide (`txn.md:229`); not the key unit, given back at the append (`docs/spec/index.md:1050-1053`), so nothing of it is held at a prepare | a persisted lock state for exactly the units AO-R3 keeps off disk, and a mount that rebuilds them before the listener - or a prepare refused for any transaction holding one (EI-R2), which, since every write holds its relation's `IX`, is every transaction that wrote: that refusal is N |
+| 3. the read horizon | the horizon is the instance's oldest live snapshot (`docs/spec/txn.md:689-694`), which a prepared transaction need not hold; what it holds is the floor, below which every id is resolved (`:579-580`): a window entry is dropped only because the floor rose past it (`:584`), and the undo purge settles a page against the floor alone (`:714-716`) | a transaction nobody decides holds the window's reclamation and every undo page's for the instance, with no session to end it and no client to be told; the index and catalog purges, judged per writer (`:710-714`), are not held |
+| 4. the lifetime ceiling | "the 60 seconds are the mechanism", the listener's sweep (`docs/spec/txn.md:21`), and "a ceiling has no off-switch" (`:25`) | either sentence broken: rolled back at the ceiling, the prepare promised nothing; exempt, items 1 and 3 have no bound (EI-Q3, below) |
+| 5. a record kind and a name space | `TXN_PREPARE` (27) is assigned and refused `Corruption` wherever a log is replayed (`include/kds/wal/record.hpp:167`, `:273-278`; `src/wal/analysis.cpp:77-81`) | a new kind, a superblock version, and a name space for prepared transactions that outlives sessions and restarts |
+
+**What the engine answers today** (EI-R5's unread clause, now read):
+`PREPARE TRANSACTION ...` reaches no handler and is answered `ERR unknown
+command` (`src/server/command_dispatcher.cpp:2281`), without a byte
+position; `COMMIT PREPARED ...` and `ROLLBACK PREPARED ...` are refused at
+the word, `COMMIT takes no 'PREPARED'`, a `ROLLBACK` inside a transaction
+also failing it (`RefuseTxnEndTail`, `:222-241`). Nothing is accepted and
+enforced as something else. The missing byte on the first is the
+dispatcher's general unknown-word refusal, not EI's.
+
+#### B, a bounded prepare
+
+B keeps item 4's sentences by presuming abort at a bound and refusing a
+late `COMMIT PREPARED` by name. It still costs items 1, 2, 3 and 5 whole,
+held to a bound instead of forever. And it is no two-phase participant: a
+coordinator that decided commit, then reached the participant late, finds
+it aborted - the heuristic outcome XA reports as a failure, here made the
+normal path. **Spelled as P, it is `[quiet-wrong]`**: a coordinator would
+log "committed" for a branch that rolled back.
+
+#### EI-Q3 laid out: a prepared transaction against the ceiling
+
+| option | breaks |
+|---|---|
+| exempt | `txn.md:21` and `:25`; items 1 and 3 unbounded |
+| bounded (B) | two-phase commit's meaning; no XA participant |
+| refused (no prepare) | nothing; it is N |
+
+#### N, the service shapes worked through `[design]`
+
+Over EL's recipe as built (`client-manual.md` §3, on the EL branch) and
+EJ's feed as written (`workorder-ej-change-feed-and-standby.md`, unbuilt):
+
+| shape | how N serves it | what it costs |
+|---|---|---|
+| a transfer between two services' accounts | a saga: the debit and the credit are each one local transaction carrying EL's token, the compensation a third; each step at most once, the whole eventually all or nothing | the intermediate state is visible between steps; the saga's log is the client's |
+| a local write that must announce itself | an outbox: the message is a row in the same transaction; a relay publishes it, and the consumer applies it under EL's token | without EJ the relay polls. **A relay that resumes from the highest tuple key it has seen can skip a row** - EJ's own F0 defect (EJ §1.3): issued keys follow issue order, not commit order, so key 10 can commit after key 11 (`docs/spec/heap-and-tuple.md:166`, §4.1a), and a hashed or embedded key is not drawn from the cursor at all. It must claim rows by state, not by a key mark, until EJ's feed gives commit order. Reasoned, not cell-tested |
+| a step that must not be visibly reversed (a debit no one may see then see undone) | a reservation, try-confirm-cancel: `try` commits a row in state `reserved`, `confirm` and `cancel` move it, each at most once under EL's token; `CREATE TRANSITION ... ON INSERT ('reserved') ON UPDATE ('reserved' => 'confirmed', 'reserved' => 'cancelled')` makes both ends terminal, so a confirm after a cancel is refused (`docs/spec/transition.md:13-22`; a repeat of either is a self-loop and passes, T2, so at most once is EL's token's); a reader counts `reserved` as held, never as spent. A reservation is a saga whose first step reserves, so it is inside EI-Q2 (a)'s "saga" | the client owns the reservation's expiry; the held amount is visible as held; **the confirm must not fail**, which holds only where nothing the engine enforces can refuse it (next row) |
+| two steps that can be neither undone nor reserved: each of two services hard-deletes a foreign-key parent whose key is its identity (a declared `int64` or embedded key) on a relation a Transition governs | **not served by declaration**. A saga cannot compensate the delete: the re-insert under the old key is `AlreadyExists` until a `PURGE` frees it (`docs/spec/heap-and-tuple.md:201`, a heap's `:78`), and `PURGE` is refused on a governed relation (`docs/spec/transition.md:169`). A reservation cannot make the confirm infallible: nothing declared keeps a child out of a parent in state `deleting` - a Transition is row-local, an assertion is a count or sum upper bound over one relation (`docs/spec/assertion.md:24-26`), and even `FOR UPDATE`'s `U` admits a child's share (`docs/spec/txn.md:1195-1200`) - so a child inserted after the `try` makes the confirming `DELETE` refused RESTRICT. One such step is a saga's pivot; two cannot both be. A participant's prepare would hold both delete-marks undecided, and a child's forward check meets an in-flight delete-mark and waits (`docs/spec/foreign-keys.md:186-187`) | served only by a soft delete (a state column for "deleted"), which takes "no child names a deleted parent" out of the engine's declared RESTRICT and into every writer's convention - the exception EI-Q1 (a) charges to the candidate that needs it, here N |
+| an XA or JTA coordinator driving this engine as a branch | **not served** | by EI-Q1 (a) outside the engine's stated scope |
+
+**One shape meets EI-Q2 (a)'s letter**, the two pivots above: with
+its RESTRICT and its Transition kept declared, no saga, outbox or
+reservation over the engine as built makes it atomic, and a participant's
+prepare would. Served by a soft delete, it is atomic at the cost of a
+declared invariant. In EI-Q2 (a)'s letter it refutes N; CLA's proposal is
+N with the soft delete as that shape's answer, and taking it is the
+operator's. Every other shape found is made atomic in the sense a service
+needs - all of it or none of it, with no step run twice - by a saga, an
+outbox or a reservation. Two-phase commit does not give its other promise,
+no intermediate state visible across participants, either: participants
+commit one after another, so a reader of two of them can see one side
+committed.
+
+#### Verdict
+
+**N**, `[design]`, CLA's proposal, put to the operator under EI-Q0 (a)
+with the one shape that meets EI-Q2 (a)'s letter beside it (two
+non-compensable deletes, served by a soft delete). P costs items 1-5,
+of which item 1 is a change to the assumption `txn.md` calls the whole
+design's and item 2 a persisted lock state AO-R3 rules out; B costs the
+same and is no XA participant. If the operator takes N, EI-S2 writes it
+into `txn.md` §9 as a decision. If the operator wants a participant, EI
+is re-scoped, since P and B both reopen a ruled design (AO-R3) and an
+invariant's neighbourhood.
+
+The outbox relay's key mark (EJ's §1.3, F0): `known-gaps.md`, "Transactions".
+
+**The review** (`critics-developer`, by reading). Applied: one shape meets
+EI-Q2 (a)'s letter - two non-compensable deletes of a governed
+foreign-key parent - and is now in the N table and the verdict, which
+stays CLA's proposal and the operator's to take; P's item 2 understated
+the refusal (every write holds its relation's `IX` to the decide, so
+"refuse a prepare holding a lock-table unit" refuses every writer, which
+is N), and gained `FOR UPDATE`'s `U`; item 3 named the horizon where the
+floor is what an undecided id holds; B's "keeps" read backwards; the
+relay finding is EJ's and now credits it, with a hashed or embedded key
+named as worse; the TCC row spells what a Transition enforces; three
+citations. Cut: the outbox paragraph, now the pointer above. **Rejected**:
+folding B's paragraph and EI-Q3's table into P's rows - EI-Q3 (a) asks
+S0 to lay the three options out side by side, and the table is that.
+
+### Closed on paper (2026-11-29), the verdict not taken
+
+On the operator's word to the report of the soft delete
+(`raft-marks-2026-11-29.md` §17): *"a PostgreSQL-style dead tuple and
+vacuum structure is hard to accept; hold it for now and close the
+milestone."* The soft delete - rows kept under a state column, excluded by
+every reader and reclaimed later, if at all - is the one answer EI-S0 gave
+for the shape that meets EI-Q2 (a)'s letter, so **N is not taken**: it
+stands as CLA's proposal, unratified. EI-S1 and EI-S2 do not run, and
+`txn.md` §9 records no decision. The open question - what answers two
+non-compensable deletes, if not a prepare and not a soft delete - is
+`docs/pending/two-non-compensable-deletes-and-the-soft-delete.md`.
+On `ei-close-soft-delete-held` from `173690e01`, documents only.

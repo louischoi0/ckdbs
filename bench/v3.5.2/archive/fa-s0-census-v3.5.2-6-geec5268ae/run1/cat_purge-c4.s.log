@@ -1,0 +1,99 @@
+1796002152 INFO [expeditor] opening database '/home/ukjin/bench-runs/fa/s0/cell/fa.db', wal dir '/home/ukjin/bench-runs/fa/s0/cell/fa.db.wal'
+1796002152 INFO [bootstrap] core count changed from 1 to 4 at this mount; nothing on the volume names a core
+1796002152 INFO [bootstrap] mounted existing database, superblock version 41, inline_cell_width 64, cores 4; catalog bootstrap skipped
+1796002152 INFO [wal] writer thread started; syncs leave the reactor from here on
+1796002152 INFO [recovery] core 0: 3 records scanned, 0 committed, 0 aborted, 0 rolled back; redo applied 0, skipped 0, healed 0 page(s); undo wrote 0 compensation(s); analysis 14842us, redo 2us, high-water 1us, undo 0us
+1796002152 INFO [recovery] post-recovery catalog audit: 2008 relation(s) checked, all openable
+1796002152 INFO [waystone] the stale directories: 0 trail page(s) freed, 1500 directory page(s) reused, 0 left
+1796002152 INFO [plan_stats] statistics rows kept from the last shutdown: 0
+1796002152 INFO [waystone] waystone_recording=on waystone_replay=on waystone_opted=1500
+1796002152 INFO [recovery] assertion 1: 0 group(s) restored, 0 entr(ies) relinked, 0 record(s) folded
+1796002152 INFO [recovery] assertions resumed: 1 enforcing, 0 unrecovered
+1796002152 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1427875264 redo_start=1427875264 durable_lsn=1427875392 segment=21
+1796002152 INFO [recovery] core 0: completion checkpoint at lsn 1427875264, the next recovery starts at 1427875264 (0 page(s) flushed)
+1796002153 INFO [expeditor] INSERT durability relaxed, isolation read committed
+1796002153 INFO [expeditor] database ready: 39257 pages, superblock version 41
+1796002153 INFO [recovery] core 1: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+1796002153 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=1427875392 redo_start=1427875392 durable_lsn=1427875472 segment=21
+1796002153 INFO [recovery] core 1: completion checkpoint at lsn 1427875392, the next recovery starts at 1427875392 (0 page(s) flushed)
+1796002153 INFO [core] core 1 listening on port 17641 (SO_REUSEPORT)
+1796002153 INFO [recovery] core 2: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+1796002153 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=1427875472 redo_start=1427875472 durable_lsn=1427875552 segment=21
+1796002153 INFO [recovery] core 2: completion checkpoint at lsn 1427875472, the next recovery starts at 1427875472 (0 page(s) flushed)
+1796002153 INFO [core] core 2 listening on port 17641 (SO_REUSEPORT)
+1796002153 INFO [recovery] core 3: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+1796002153 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=1427875552 redo_start=1427875552 durable_lsn=1427875632 segment=21
+1796002153 INFO [recovery] core 3: completion checkpoint at lsn 1427875552, the next recovery starts at 1427875552 (0 page(s) flushed)
+1796002153 INFO [core] core 3 listening on port 17641 (SO_REUSEPORT)
+1796002153 INFO [expeditor] running 4 cores; every statement runs on the core its session is on
+1796002153 INFO [core] core 3 reactor running
+1796002153 INFO [core] core 1 reactor running
+1796002153 INFO [core] core 2 reactor running
+1796002153 INFO [expeditor] checkpoint cadence 5000ms
+1796002153 INFO [expeditor] cabin optimizer cadence 10000ms, switch off
+1796002153 INFO [expeditor] listening on 127.0.0.1:17641
+1796002155 INFO [ddl] dropped table fa_t1950 (oid 15731); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1951 (oid 15737); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1952 (oid 15743); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1953 (oid 15749); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1954 (oid 15755); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1955 (oid 15761); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1956 (oid 15767); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1957 (oid 15773); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1958 (oid 15779); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1959 (oid 15785); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1960 (oid 15791); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1961 (oid 15797); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1962 (oid 15803); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1963 (oid 15809); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1964 (oid 15815); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1965 (oid 15821); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1966 (oid 15827); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1967 (oid 15833); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1968 (oid 15839); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1969 (oid 15845); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1970 (oid 15851); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1971 (oid 15857); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1972 (oid 15863); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1973 (oid 15869); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1974 (oid 15875); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1975 (oid 15881); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1976 (oid 15887); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1977 (oid 15893); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1978 (oid 15899); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1979 (oid 15905); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1980 (oid 15911); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1981 (oid 15917); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1982 (oid 15923); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1983 (oid 15929); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1984 (oid 15935); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1985 (oid 15941); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1986 (oid 15947); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1987 (oid 15953); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1988 (oid 15959); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1989 (oid 15965); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1990 (oid 15971); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1991 (oid 15977); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1992 (oid 15983); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1993 (oid 15989); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1994 (oid 15995); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1995 (oid 16001); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1996 (oid 16007); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1997 (oid 16013); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1998 (oid 16019); its pages are reclaimed once no reader or replay can reach them
+1796002155 INFO [ddl] dropped table fa_t1999 (oid 16025); its pages are reclaimed once no reader or replay can reach them
+1796002158 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1428378512 redo_start=1427875664 durable_lsn=1428381896 segment=21
+1796002158 INFO [checkpoint] run: core=0 completed=1 resumed=0 start_ns=217437987615569 end_ns=217437998939472 wall_us=11323 steps=5 pages=271 dirty_at_start=271 step_max_us=143 step_page_write_max_us=0 gate_parks=1 end_parks=1 log_park_us=1166 data_park_us=2176 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=5 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=127 start_max_us=117 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=0 end_wait_sum_us=0 end_wait_max_us=0 publish_writeback_n=2 publish_writeback_sum_us=11 publish_writeback_max_us=8 publish_sync_n=0 publish_sync_sum_us=0 publish_sync_max_us=0
+1796002159 INFO [expeditor] stopping
+1796002159 INFO [core] core 2 reactor stopped
+1796002159 INFO [core] core 3 reactor stopped
+1796002159 INFO [core] core 1 reactor stopped
+1796002159 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=1428381896 redo_start=1428381896 durable_lsn=1428381976 segment=21
+1796002159 INFO [checkpoint] run: core=1 completed=1 resumed=0 start_ns=217439160564335 end_ns=217439161925153 wall_us=1360 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=0 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=81 start_max_us=78 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=210 end_wait_max_us=210 publish_writeback_n=2 publish_writeback_sum_us=37 publish_writeback_max_us=22 publish_sync_n=2 publish_sync_sum_us=1018 publish_sync_max_us=885
+1796002159 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=1428381976 redo_start=1428381976 durable_lsn=1428382056 segment=21
+1796002159 INFO [checkpoint] run: core=2 completed=1 resumed=0 start_ns=217439162503702 end_ns=217439164004612 wall_us=1500 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=0 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=55 start_max_us=55 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=182 end_wait_max_us=182 publish_writeback_n=2 publish_writeback_sum_us=31 publish_writeback_max_us=17 publish_sync_n=2 publish_sync_sum_us=1223 publish_sync_max_us=976
+1796002159 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=1428382056 redo_start=1428382056 durable_lsn=1428382136 segment=21
+1796002159 INFO [checkpoint] run: core=3 completed=1 resumed=0 start_ns=217439164405418 end_ns=217439165878067 wall_us=1472 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=0 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=107 start_max_us=107 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=147 end_wait_max_us=147 publish_writeback_n=2 publish_writeback_sum_us=31 publish_writeback_max_us=18 publish_sync_n=2 publish_sync_sum_us=1165 publish_sync_max_us=893
+1796002159 INFO [expeditor] stopped cleanly; 39261 pages persisted
+1796002159 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1428382136 redo_start=1428382136 durable_lsn=1428382264 segment=21
+1796002159 INFO [checkpoint] run: core=0 completed=1 resumed=0 start_ns=217439167732545 end_ns=217439169558733 wall_us=1826 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=3 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=66 start_max_us=60 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=152 end_wait_max_us=152 publish_writeback_n=2 publish_writeback_sum_us=43 publish_writeback_max_us=28 publish_sync_n=2 publish_sync_sum_us=1554 publish_sync_max_us=972

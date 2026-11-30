@@ -1804,8 +1804,23 @@ private:
 
         // Phase 2. Every tuple key resolves through the clustered tree (spec
         // IX3), or on a heap at the rowid its entry carries (IX1).
+        //
+        // ---- FA-S1: the slice boundary, at the top of a descent ---------
+        //
+        // The outermost step alone, as the walk's: no pin and no span here -
+        // the row before's leaf went with its `Location` - and what the loop
+        // keeps across the yield is its own: the collected keys and rowids,
+        // moved out of the members above, in this frame. The keys were
+        // collected before the first yield and each row is read under the
+        // statement's view when its turn comes, so a row written while the
+        // step is away is seen or not as the view says, and a key that names
+        // no row by then is the dangling entry the loop already passes over.
+        const bool outermost = index == 0 && parent_ == nullptr;
         for (const std::uint64_t collected : tuple_keys) {
             if (stopped_) break;
+            if (outermost && slice_ != nullptr && SliceSpent(slice_->descents_per_slice())) {
+                if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
+            }
             // A key set's keys carry the leaf of the value that found them.
             const std::uint64_t tuple_key =
                 set != nullptr ? collected >> kKeySetLeafBits : collected;
@@ -2050,7 +2065,7 @@ private:
                     // past the last one's `from` steps right first, its
                     // leaves still counted, and yields at the bottom.
                     const bool slice_due = outermost && slice_ != nullptr &&
-                                           ++slice_pages_ >= slice_->pages_per_slice && moved;
+                                           SliceSpent(slice_->pages_per_slice) && moved;
                     if (end || !batch.empty() || slice_due) break;
                     cur = right;
                 }
@@ -2141,7 +2156,7 @@ private:
                 co_return s;
             }
             if (stopped_ || end) co_return Status::OK();
-            if (outermost && slice_ != nullptr && ++slice_pages_ >= slice_->pages_per_slice) {
+            if (outermost && slice_ != nullptr && SliceSpent(slice_->pages_per_slice)) {
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
         }
@@ -2748,8 +2763,10 @@ private:
                 }
                 // As after a yield: other statements ran here meanwhile, and
                 // a cancel is taken (a walk takes one where it gives its
-                // core back, DE-Q15).
+                // core back, DE-Q15). The park was not time on the reactor,
+                // so the slice's age runs from here (FA-S2).
                 storage::ClearStructuralRefusal();
+                slice_clock_.Restart(slice_->clock);
                 if (Status s = TakeCancel(); !s.ok()) co_return s;
                 refetch = true;
                 continue;
@@ -2781,11 +2798,22 @@ private:
             // to a page before `cur`; the view is fixed, so nothing written
             // since is seen. The same holds across cores today, where no pin
             // is held between pages either - the yield only widens the gap.
-            if (outermost && slice_ != nullptr &&
-                ++slice_pages_ >= slice_->pages_per_slice) {
+            if (outermost && slice_ != nullptr && SliceSpent(slice_->pages_per_slice)) {
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
         }
+    }
+
+    // **One more page of the outermost step's slice, and whether the slice
+    // is spent**: at `units` of them, or once it is older than
+    // `SlicePolicy::kSliceTimeNs` (FA-S2, `SliceClock`). A slice spent by
+    // its time is spent by its count too, so a caller that asks the count
+    // again reads the same answer.
+    bool SliceSpent(std::uint32_t units) {
+        if (++slice_pages_ >= units) return true;
+        if (!slice_clock_.Spent(slice_->clock, slice_pages_)) return false;
+        slice_pages_ = units;
+        return true;
     }
 
     // **The slice boundary itself** (BA-S15): what the outermost walk does
@@ -2802,6 +2830,8 @@ private:
         } else {
             co_await sched::Yield{};
         }
+        // The next slice's age runs from here (FA-S2).
+        slice_clock_.Restart(slice_->clock);
         // The note is the thread's, and other statements ran here
         // meanwhile: what this walk ends with must be its own (BA-S14's
         // re-run reads it).
@@ -2829,8 +2859,23 @@ private:
     //
     // **It yields where the forward walk yields** (CV-R4), at the bottom of
     // its leaf loop, holding its view, its borrow and the next bound - no
-    // page. A leaf it misses is a blocking read: the park DE gives the
-    // forward walk's leaf fetch is not given here (`known-gaps.md`).
+    // page.
+    //
+    // **And it parks where a read of its descent would wait** (FA-S2), as
+    // the forward walk parks at its leaf (DE-Q8). A step left is a descent,
+    // so what it misses may be an inner page or the leaf, and the caller
+    // does not know the page before the fetch: the descent is made under
+    // the thread's miss-refusal arm (`storage/miss_refusal.hpp`), which
+    // names the page it was refused. **The note is obeyed, never the
+    // outcome** (DE-Q10): a descent whose note is set is discarded whatever
+    // it returned, the page handed to the reader, and the same descent made
+    // again after the park. The arm is set for the descent's call alone and
+    // dropped before anything suspends, and the note is cleared here, so no
+    // word of the thread's is left behind across the park. **The descent
+    // after a park reads where it stands** (DE-R7, the forward walk's second
+    // fetch): whatever ended the park - the read, its deadline, a page
+    // evicted again - the walk gets its leaf, and one step hands the reader
+    // one page.
     sched::Coro RunReverseWalkStep(const std::vector<Step>& steps, std::size_t index,
                                    const Step& step, const catalog::TableAccess& access) {
         const std::uint64_t low = step.range.has_value() ? step.range->low : 0;
@@ -2840,10 +2885,45 @@ private:
         const storage::PageAccess walk_access =
             outermost ? storage::PageAccess::kScan : storage::PageAccess::kRead;
         storage::PageChainGuard guard("reverse relation walk");
+        // The arm is another's where a statement's head is run under it:
+        // that head takes no suspension, and its refusal is the dispatcher's.
+        const bool parks_at_reads = outermost && slice_ != nullptr &&
+                                    slice_->hand_page != nullptr && !storage::MissRefusalArmed();
+        PageId parked_for = kInvalidPageId;
         for (;;) {
             NoteFetch();
+            const bool armed = parks_at_reads && parked_for == kInvalidPageId;
+            if (armed) {
+                storage::ClearMissRefusal();
+                storage::ArmMissRefusal();
+            }
+            std::optional<storage::ParkedReadScope> parked;
+            if (parked_for != kInvalidPageId) parked.emplace(parked_for);
             auto held = btree::BtreeFetchLeafAtOrBelow(store_, access.desc_page_id, bound,
                                                        walk_access);
+            parked.reset();
+            if (armed) {
+                storage::DisarmMissRefusal();
+                if (storage::MissRefusalNoted()) {
+                    const PageId missed = storage::MissRefusalPage();
+                    storage::ClearMissRefusal();
+                    // Whatever the descent returned is not its answer: its
+                    // hold, if it has one, goes before the park.
+                    if (held.ok()) held.value().ref.Release();
+                    if (slice_->at_boundary) slice_->at_boundary();
+                    const std::function<bool()>* const read = slice_->hand_page(missed);
+                    {
+                        sched::WaitScope wait(stats::WaitEvent::kIoPageRead, missed);
+                        co_await sched::WaitUntil{read};
+                    }
+                    storage::ClearStructuralRefusal();
+                    slice_clock_.Restart(slice_->clock);
+                    if (Status s = TakeCancel(); !s.ok()) co_return s;
+                    parked_for = missed;
+                    continue;
+                }
+            }
+            parked_for = kInvalidPageId;
             if (!held.ok()) co_return held.status();
             if (Status s = guard.Visit(held.value().id); !s.ok()) co_return s;
             ++step_stats.pages_fetched;
@@ -2872,7 +2952,7 @@ private:
             // left page's), so the head ends it too.
             if (min_key <= low) co_return Status::OK();
             bound = min_key - 1;
-            if (outermost && slice_ != nullptr && ++slice_pages_ >= slice_->pages_per_slice) {
+            if (outermost && slice_ != nullptr && SliceSpent(slice_->pages_per_slice)) {
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
         }
@@ -3676,9 +3756,11 @@ private:
     StatementStore* statement_ = nullptr;
 
     // BA-S15: the statement's slice, and the outermost walk's pages since
-    // its last yield.
+    // its last yield - or the outermost index step's descents (FA-S1).
     const SlicePolicy* slice_ = nullptr;
     std::uint32_t slice_pages_ = 0;
+    // The slice's age (FA-S2, `SliceSpent`).
+    SliceClock slice_clock_;
 };
 
 // The highest step_id anywhere under `step`/`chain`, sub-chains included.

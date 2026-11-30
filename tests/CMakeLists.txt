@@ -111,6 +111,7 @@ add_executable(kds_tests
     index_maintain_test.cpp
     index_unique_test.cpp
     index_unique_rig_test.cpp
+    el_token_recipe_rig_test.cpp
     index_reclaim_test.cpp
     index_reclaim_job_test.cpp
     index_reindex_test.cpp

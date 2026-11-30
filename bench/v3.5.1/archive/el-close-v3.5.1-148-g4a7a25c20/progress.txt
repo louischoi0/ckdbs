@@ -1,0 +1,241 @@
+--- S200 A r1 23:38:53 busy_before=0.8 load 5.60 5.11 4.22 pgrep=[0]
+S200_A_r1 qps=55080 p50=18 p99=20 stmtcpu=2.646 proc=7.00 ok=True
+--- S200 B r1 23:38:56 busy_before=1.3 load 5.60 5.11 4.22 pgrep=[0]
+S200_B_r1 qps=54401 p50=18 p99=20 stmtcpu=2.621 proc=6.50 ok=True
+--- S1000 A r1 23:38:59 busy_before=1.6 load 5.23 5.04 4.20 pgrep=[0]
+S1000_A_r1 qps=55199 p50=18 p99=20 stmtcpu=2.636 proc=6.50 ok=True
+--- S1000 B r1 23:39:02 busy_before=1.3 load 4.97 4.99 4.19 pgrep=[0]
+S1000_B_r1 qps=54818 p50=18 p99=20 stmtcpu=2.687 proc=6.00 ok=True
+--- S10000 A r1 23:39:05 busy_before=0.8 load 4.97 4.99 4.19 pgrep=[0]
+S10000_A_r1 qps=55600 p50=18 p99=19 stmtcpu=2.653 proc=6.50 ok=True
+--- S10000 B r1 23:39:08 busy_before=1.6 load 4.81 4.95 4.18 pgrep=[0]
+S10000_B_r1 qps=53498 p50=18 p99=20 stmtcpu=2.658 proc=6.50 ok=True
+--- U200 A r1 23:39:11 busy_before=0.9 load 4.81 4.95 4.18 pgrep=[0]
+U200_A_r1 qps=2668 p50=185 p99=10817 stmtcpu=11.200 proc=29.50 ok=True
+--- U200 B r1 23:39:22 busy_before=0.9 load 3.96 4.76 4.13 pgrep=[0]
+U200_B_r1 qps=3462 p50=165 p99=2231 stmtcpu=8.213 proc=22.00 ok=True
+--- U1000 A r1 23:39:30 busy_before=2.1 load 3.81 4.71 4.12 pgrep=[0]
+U1000_A_r1 qps=2618 p50=189 p99=10836 stmtcpu=11.960 proc=31.00 ok=True
+--- U1000 B r1 23:39:41 busy_before=1.5 load 3.53 4.62 4.09 pgrep=[0]
+U1000_B_r1 qps=2860 p50=176 p99=10709 stmtcpu=10.080 proc=27.00 ok=True
+--- U10000 A r1 23:39:51 busy_before=1.5 load 3.21 4.52 4.07 pgrep=[0]
+U10000_A_r1 qps=2236 p50=186 p99=11070 stmtcpu=13.644 proc=35.00 ok=True
+--- U10000 B r1 23:40:03 busy_before=1.7 load 3.98 4.61 4.10 pgrep=[0]
+U10000_B_r1 qps=2227 p50=174 p99=13153 stmtcpu=12.716 proc=32.50 ok=True
+--- I200 A r1 23:40:17 busy_before=0.8 load 3.24 4.42 4.05 pgrep=[0]
+I200_A_r1 qps=2785 p50=181 p99=10722 stmtcpu=7.750 proc=26.00 ok=True
+--- I200 B r1 23:40:27 busy_before=0.9 load 2.82 4.29 4.01 pgrep=[0]
+I200_B_r1 qps=2651 p50=187 p99=10916 stmtcpu=8.381 proc=28.00 ok=True
+--- I1000 A r1 23:40:38 busy_before=0.6 load 2.46 4.16 3.97 pgrep=[0]
+I1000_A_r1 qps=2478 p50=187 p99=13290 stmtcpu=9.097 proc=30.50 ok=True
+--- I1000 B r1 23:40:49 busy_before=0.8 load 2.15 4.04 3.93 pgrep=[0]
+I1000_B_r1 qps=2916 p50=172 p99=2402 stmtcpu=7.491 proc=25.00 ok=True
+--- I10000 A r1 23:40:59 busy_before=1.1 load 3.33 4.22 3.99 pgrep=[0]
+I10000_A_r1 qps=2216 p50=185 p99=10886 stmtcpu=9.955 proc=32.50 ok=True
+--- I10000 B r1 23:41:12 busy_before=1.0 load 2.81 4.07 3.94 pgrep=[0]
+I10000_B_r1 qps=2732 p50=181 p99=10778 stmtcpu=7.937 proc=26.50 ok=True
+--- D0 A r1 23:41:23 busy_before=0.8 load 2.45 3.95 3.91 pgrep=[0]
+D0_A_r1 qps=6830 p50=137 p99=238 stmtcpu=3.176 proc=10.50 ok=True
+--- D0 B r1 23:41:28 busy_before=0.9 load 2.26 3.88 3.88 pgrep=[0]
+D0_B_r1 qps=6844 p50=137 p99=215 stmtcpu=3.326 proc=10.00 ok=True
+--- S200 B r2 23:41:34 busy_before=0.6 load 2.08 3.82 3.86 pgrep=[0]
+S200_B_r2 qps=54234 p50=18 p99=20 stmtcpu=2.625 proc=6.00 ok=True
+--- S200 A r2 23:41:37 busy_before=1.1 load 2.08 3.82 3.86 pgrep=[0]
+S200_A_r2 qps=53619 p50=18 p99=20 stmtcpu=2.687 proc=6.50 ok=True
+--- S1000 B r2 23:41:40 busy_before=0.8 load 2.07 3.79 3.85 pgrep=[0]
+S1000_B_r2 qps=54341 p50=18 p99=20 stmtcpu=2.652 proc=6.50 ok=True
+--- S1000 A r2 23:41:43 busy_before=1.5 load 1.98 3.74 3.84 pgrep=[0]
+S1000_A_r2 qps=54442 p50=18 p99=21 stmtcpu=2.690 proc=7.00 ok=True
+--- S10000 B r2 23:41:45 busy_before=0.7 load 1.98 3.74 3.84 pgrep=[0]
+S10000_B_r2 qps=55098 p50=18 p99=20 stmtcpu=2.649 proc=6.50 ok=True
+--- S10000 A r2 23:41:48 busy_before=1.2 load 1.90 3.69 3.82 pgrep=[0]
+S10000_A_r2 qps=54648 p50=18 p99=21 stmtcpu=2.727 proc=6.50 ok=True
+--- U200 B r2 23:41:51 busy_before=0.8 load 1.90 3.69 3.82 pgrep=[0]
+U200_B_r2 qps=6790 p50=138 p99=237 stmtcpu=4.292 proc=11.00 ok=True
+--- U200 A r2 23:41:56 busy_before=0.8 load 2.47 3.78 3.85 pgrep=[0]
+U200_A_r2 qps=6807 p50=138 p99=213 stmtcpu=4.177 proc=11.50 ok=True
+--- U1000 B r2 23:42:01 busy_before=0.8 load 2.35 3.74 3.83 pgrep=[0]
+U1000_B_r2 qps=6640 p50=138 p99=253 stmtcpu=4.203 proc=10.50 ok=True
+--- U1000 A r2 23:42:07 busy_before=0.6 load 2.25 3.69 3.82 pgrep=[0]
+U1000_A_r2 qps=6818 p50=138 p99=195 stmtcpu=4.202 proc=11.00 ok=True
+--- U10000 B r2 23:42:12 busy_before=0.6 load 1.97 3.58 3.78 pgrep=[0]
+U10000_B_r2 qps=2661 p50=187 p99=10915 stmtcpu=11.531 proc=30.00 ok=True
+--- U10000 A r2 23:42:23 busy_before=0.6 load 1.82 3.50 3.75 pgrep=[0]
+U10000_A_r2 qps=6841 p50=138 p99=205 stmtcpu=4.217 proc=11.00 ok=True
+--- I200 B r2 23:42:28 busy_before=0.8 load 1.75 3.46 3.74 pgrep=[0]
+I200_B_r2 qps=6849 p50=137 p99=212 stmtcpu=2.892 proc=9.50 ok=True
+--- I200 A r2 23:42:34 busy_before=0.7 load 1.61 3.40 3.72 pgrep=[0]
+I200_A_r2 qps=2673 p50=188 p99=10930 stmtcpu=8.637 proc=29.00 ok=True
+--- I1000 B r2 23:42:44 busy_before=1.1 load 1.75 3.37 3.70 pgrep=[0]
+I1000_B_r2 qps=2960 p50=177 p99=10744 stmtcpu=7.311 proc=24.50 ok=True
+--- I1000 A r2 23:42:53 busy_before=1.5 load 2.08 3.39 3.71 pgrep=[0]
+I1000_A_r2 qps=3221 p50=167 p99=2344 stmtcpu=6.623 proc=22.00 ok=True
+--- I10000 B r2 23:43:02 busy_before=0.8 load 1.84 3.29 3.67 pgrep=[0]
+I10000_B_r2 qps=6874 p50=137 p99=212 stmtcpu=2.840 proc=10.00 ok=True
+--- I10000 A r2 23:43:08 busy_before=0.7 load 1.69 3.24 3.65 pgrep=[0]
+I10000_A_r2 qps=6658 p50=137 p99=255 stmtcpu=2.994 proc=10.00 ok=True
+--- D0 B r2 23:43:13 busy_before=0.9 load 1.55 3.19 3.63 pgrep=[0]
+D0_B_r2 qps=2648 p50=183 p99=10954 stmtcpu=9.409 proc=28.50 ok=True
+--- D0 A r2 23:43:24 busy_before=0.8 load 1.54 3.13 3.61 pgrep=[0]
+D0_A_r2 qps=2582 p50=138 p99=402 stmtcpu=3.884 proc=11.50 ok=True
+--- S200 A r3 23:43:34 busy_before=0.7 load 1.38 3.04 3.58 pgrep=[0]
+S200_A_r3 qps=54625 p50=18 p99=20 stmtcpu=2.626 proc=6.50 ok=True
+--- S200 B r3 23:43:36 busy_before=0.6 load 1.38 3.04 3.58 pgrep=[0]
+S200_B_r3 qps=54371 p50=18 p99=20 stmtcpu=2.610 proc=6.50 ok=True
+--- S1000 A r3 23:43:39 busy_before=0.8 load 1.27 2.99 3.56 pgrep=[0]
+S1000_A_r3 qps=55115 p50=18 p99=19 stmtcpu=2.651 proc=6.00 ok=True
+--- S1000 B r3 23:43:42 busy_before=0.6 load 1.27 2.99 3.56 pgrep=[0]
+S1000_B_r3 qps=52214 p50=18 p99=28 stmtcpu=2.820 proc=7.00 ok=True
+--- S10000 A r3 23:43:44 busy_before=0.5 load 1.25 2.96 3.54 pgrep=[0]
+S10000_A_r3 qps=54088 p50=18 p99=20 stmtcpu=2.693 proc=6.00 ok=True
+--- S10000 B r3 23:43:47 busy_before=0.6 load 1.25 2.96 3.54 pgrep=[0]
+S10000_B_r3 qps=54574 p50=18 p99=20 stmtcpu=2.674 proc=7.00 ok=True
+--- U200 A r3 23:43:49 busy_before=1.4 load 1.23 2.93 3.53 pgrep=[0]
+U200_A_r3 qps=6964 p50=138 p99=182 stmtcpu=3.987 proc=10.00 ok=True
+--- U200 B r3 23:43:55 busy_before=1.4 load 1.21 2.89 3.51 pgrep=[0]
+U200_B_r3 qps=6735 p50=139 p99=239 stmtcpu=4.404 proc=12.00 ok=True
+--- U1000 A r3 23:44:00 busy_before=1.4 load 1.19 2.86 3.50 pgrep=[0]
+U1000_A_r3 qps=6696 p50=138 p99=234 stmtcpu=4.181 proc=11.00 ok=True
+--- U1000 B r3 23:44:05 busy_before=1.6 load 1.10 2.81 3.48 pgrep=[0]
+U1000_B_r3 qps=6811 p50=138 p99=200 stmtcpu=4.066 proc=11.00 ok=True
+--- U10000 A r3 23:44:11 busy_before=1.6 load 1.09 2.78 3.47 pgrep=[0]
+U10000_A_r3 qps=4014 p50=138 p99=249 stmtcpu=4.515 proc=12.00 ok=True
+--- U10000 B r3 23:44:18 busy_before=0.8 load 0.99 2.71 3.44 pgrep=[0]
+U10000_B_r3 qps=2661 p50=187 p99=10900 stmtcpu=11.215 proc=29.00 ok=True
+--- I200 A r3 23:44:28 busy_before=0.8 load 0.91 2.63 3.40 pgrep=[0]
+I200_A_r3 qps=6819 p50=137 p99=201 stmtcpu=2.959 proc=9.50 ok=True
+--- I200 B r3 23:44:34 busy_before=1.3 load 0.84 2.59 3.39 pgrep=[0]
+I200_B_r3 qps=2691 p50=185 p99=10905 stmtcpu=8.273 proc=27.50 ok=True
+--- I1000 A r3 23:44:44 busy_before=1.4 load 0.93 2.55 3.36 pgrep=[0]
+I1000_A_r3 qps=6822 p50=137 p99=221 stmtcpu=2.959 proc=10.00 ok=True
+--- I1000 B r3 23:44:49 busy_before=1.4 load 0.94 2.53 3.35 pgrep=[0]
+I1000_B_r3 qps=2345 p50=194 p99=13410 stmtcpu=9.891 proc=33.00 ok=True
+--- I10000 A r3 23:45:01 busy_before=1.4 load 0.95 2.48 3.33 pgrep=[0]
+I10000_A_r3 qps=6861 p50=137 p99=211 stmtcpu=2.825 proc=9.50 ok=True
+--- I10000 B r3 23:45:06 busy_before=1.2 load 0.95 2.45 3.31 pgrep=[0]
+I10000_B_r3 qps=6726 p50=137 p99=232 stmtcpu=2.789 proc=9.50 ok=True
+--- D0 A r3 23:45:12 busy_before=1.4 load 1.04 2.44 3.31 pgrep=[0]
+D0_A_r3 qps=7032 p50=137 p99=179 stmtcpu=3.136 proc=10.00 ok=True
+--- D0 B r3 23:45:17 busy_before=1.2 load 1.03 2.42 3.29 pgrep=[0]
+D0_B_r3 qps=6820 p50=137 p99=220 stmtcpu=3.201 proc=9.50 ok=True
+--- S200 B r4 23:45:22 busy_before=1.6 load 0.95 2.36 3.26 pgrep=[0]
+S200_B_r4 qps=54271 p50=18 p99=20 stmtcpu=2.651 proc=6.50 ok=True
+--- S200 A r4 23:45:25 busy_before=0.6 load 0.95 2.36 3.26 pgrep=[0]
+S200_A_r4 qps=53846 p50=18 p99=20 stmtcpu=2.672 proc=7.00 ok=True
+--- S1000 B r4 23:45:27 busy_before=1.4 load 0.95 2.33 3.25 pgrep=[0]
+S1000_B_r4 qps=54632 p50=18 p99=20 stmtcpu=2.689 proc=6.50 ok=True
+--- S1000 A r4 23:45:30 busy_before=0.7 load 0.95 2.33 3.25 pgrep=[0]
+S1000_A_r4 qps=54162 p50=18 p99=20 stmtcpu=2.694 proc=6.50 ok=True
+--- S10000 B r4 23:45:32 busy_before=1.5 load 1.04 2.33 3.24 pgrep=[0]
+S10000_B_r4 qps=54600 p50=18 p99=20 stmtcpu=2.656 proc=6.50 ok=True
+--- S10000 A r4 23:45:35 busy_before=0.6 load 1.04 2.33 3.24 pgrep=[0]
+S10000_A_r4 qps=53706 p50=18 p99=20 stmtcpu=2.713 proc=6.00 ok=True
+--- U200 B r4 23:45:38 busy_before=0.8 load 1.03 2.30 3.23 pgrep=[0]
+U200_B_r4 qps=6936 p50=138 p99=189 stmtcpu=3.931 proc=11.00 ok=True
+--- U200 A r4 23:45:43 busy_before=0.9 load 0.95 2.27 3.21 pgrep=[0]
+U200_A_r4 qps=6812 p50=138 p99=193 stmtcpu=4.050 proc=10.00 ok=True
+--- U1000 B r4 23:45:48 busy_before=0.6 load 0.87 2.23 3.20 pgrep=[0]
+U1000_B_r4 qps=2353 p50=195 p99=13433 stmtcpu=13.287 proc=34.50 ok=True
+--- U1000 A r4 23:46:00 busy_before=0.8 load 0.89 2.19 3.17 pgrep=[0]
+U1000_A_r4 qps=6673 p50=138 p99=238 stmtcpu=4.163 proc=10.50 ok=True
+--- U10000 B r4 23:46:05 busy_before=1.6 load 0.90 2.17 3.16 pgrep=[0]
+U10000_B_r4 qps=6665 p50=138 p99=228 stmtcpu=4.239 proc=11.00 ok=True
+--- U10000 A r4 23:46:11 busy_before=0.7 load 0.91 2.15 3.15 pgrep=[0]
+U10000_A_r4 qps=6771 p50=138 p99=227 stmtcpu=4.315 proc=11.50 ok=True
+--- I200 B r4 23:46:16 busy_before=1.0 load 1.00 2.14 3.14 pgrep=[0]
+I200_B_r4 qps=2671 p50=186 p99=10943 stmtcpu=8.160 proc=27.00 ok=True
+--- I200 A r4 23:46:26 busy_before=0.6 load 1.00 2.11 3.12 pgrep=[0]
+I200_A_r4 qps=5902 p50=139 p99=991 stmtcpu=3.397 proc=11.50 ok=True
+--- I1000 B r4 23:46:32 busy_before=0.8 load 0.99 2.07 3.09 pgrep=[0]
+I1000_B_r4 qps=4603 p50=139 p99=525 stmtcpu=4.569 proc=15.50 ok=True
+--- I1000 A r4 23:46:39 busy_before=2.4 load 0.99 2.05 3.08 pgrep=[0]
+I1000_A_r4 qps=2395 p50=194 p99=13315 stmtcpu=9.563 proc=31.50 ok=True
+--- I10000 B r4 23:46:50 busy_before=1.4 load 1.08 2.03 3.07 pgrep=[0]
+I10000_B_r4 qps=6861 p50=137 p99=200 stmtcpu=2.904 proc=10.00 ok=True
+--- I10000 A r4 23:46:56 busy_before=1.2 load 1.07 2.02 3.05 pgrep=[0]
+I10000_A_r4 qps=6652 p50=137 p99=260 stmtcpu=3.130 proc=11.00 ok=True
+--- D0 B r4 23:47:01 busy_before=1.6 load 1.06 2.00 3.04 pgrep=[0]
+D0_B_r4 qps=6702 p50=138 p99=255 stmtcpu=3.216 proc=9.50 ok=True
+--- D0 A r4 23:47:06 busy_before=1.3 load 1.06 1.98 3.03 pgrep=[0]
+D0_A_r4 qps=6796 p50=138 p99=242 stmtcpu=3.460 proc=10.00 ok=True
+--- S200 A r5 23:47:12 busy_before=1.4 load 1.05 1.96 3.02 pgrep=[0]
+S200_A_r5 qps=55002 p50=18 p99=20 stmtcpu=2.639 proc=6.50 ok=True
+--- S200 B r5 23:47:15 busy_before=0.6 load 1.05 1.95 3.01 pgrep=[0]
+S200_B_r5 qps=54826 p50=18 p99=22 stmtcpu=2.613 proc=6.50 ok=True
+--- S1000 A r5 23:47:18 busy_before=1.5 load 0.96 1.92 2.99 pgrep=[0]
+S1000_A_r5 qps=55254 p50=18 p99=20 stmtcpu=2.680 proc=6.00 ok=True
+--- S1000 B r5 23:47:20 busy_before=0.6 load 0.96 1.92 2.99 pgrep=[0]
+S1000_B_r5 qps=54470 p50=18 p99=20 stmtcpu=2.652 proc=6.50 ok=True
+--- S10000 A r5 23:47:23 busy_before=1.5 load 0.97 1.90 2.98 pgrep=[0]
+S10000_A_r5 qps=55224 p50=18 p99=20 stmtcpu=2.739 proc=6.50 ok=True
+--- S10000 B r5 23:47:26 busy_before=0.7 load 0.97 1.90 2.98 pgrep=[0]
+S10000_B_r5 qps=54535 p50=18 p99=20 stmtcpu=2.653 proc=6.50 ok=True
+--- U200 A r5 23:47:28 busy_before=1.7 load 0.89 1.87 2.97 pgrep=[0]
+U200_A_r5 qps=6703 p50=138 p99=220 stmtcpu=4.190 proc=11.00 ok=True
+--- U200 B r5 23:47:33 busy_before=2.3 load 0.82 1.84 2.95 pgrep=[0]
+U200_B_r5 qps=6818 p50=138 p99=189 stmtcpu=4.088 proc=10.50 ok=True
+--- U1000 A r5 23:47:39 busy_before=0.9 load 0.75 1.81 2.93 pgrep=[0]
+U1000_A_r5 qps=6856 p50=138 p99=226 stmtcpu=4.169 proc=10.50 ok=True
+--- U1000 B r5 23:47:44 busy_before=1.5 load 0.69 1.78 2.92 pgrep=[0]
+U1000_B_r5 qps=6730 p50=138 p99=220 stmtcpu=4.135 proc=11.00 ok=True
+--- U10000 A r5 23:47:49 busy_before=0.6 load 0.72 1.76 2.91 pgrep=[0]
+U10000_A_r5 qps=1982 p50=138 p99=311 stmtcpu=4.613 proc=12.00 ok=True
+--- U10000 B r5 23:48:02 busy_before=1.3 load 0.92 1.77 2.90 pgrep=[0]
+U10000_B_r5 qps=4514 p50=142 p99=453 stmtcpu=6.428 proc=16.50 ok=True
+--- I200 A r5 23:48:09 busy_before=0.7 load 0.85 1.73 2.87 pgrep=[0]
+I200_A_r5 qps=2471 p50=190 p99=13312 stmtcpu=9.269 proc=30.00 ok=True
+--- I200 B r5 23:48:20 busy_before=0.5 load 0.88 1.70 2.85 pgrep=[0]
+I200_B_r5 qps=2657 p50=187 p99=10886 stmtcpu=8.270 proc=28.00 ok=True
+--- I1000 A r5 23:48:30 busy_before=0.6 load 0.98 1.70 2.84 pgrep=[0]
+I1000_A_r5 qps=2691 p50=187 p99=10820 stmtcpu=8.352 proc=27.00 ok=True
+--- I1000 B r5 23:48:41 busy_before=1.4 load 0.98 1.67 2.82 pgrep=[0]
+I1000_B_r5 qps=4496 p50=152 p99=2143 stmtcpu=4.420 proc=14.50 ok=True
+--- I10000 A r5 23:48:48 busy_before=0.6 load 0.90 1.64 2.79 pgrep=[0]
+I10000_A_r5 qps=2657 p50=187 p99=11003 stmtcpu=8.570 proc=29.00 ok=True
+--- I10000 B r5 23:48:58 busy_before=0.5 load 0.84 1.60 2.77 pgrep=[0]
+I10000_B_r5 qps=6891 p50=137 p99=197 stmtcpu=2.808 proc=9.50 ok=True
+--- D0 A r5 23:49:04 busy_before=0.6 load 0.77 1.57 2.75 pgrep=[0]
+D0_A_r5 qps=6753 p50=137 p99=225 stmtcpu=3.187 proc=10.00 ok=True
+--- D0 B r5 23:49:09 busy_before=1.1 load 0.71 1.54 2.74 pgrep=[0]
+D0_B_r5 qps=6871 p50=137 p99=216 stmtcpu=3.174 proc=10.00 ok=True
+--- S200 B r6 23:49:14 busy_before=0.6 load 0.73 1.54 2.73 pgrep=[0]
+S200_B_r6 qps=54644 p50=18 p99=20 stmtcpu=2.631 proc=6.50 ok=True
+--- S200 A r6 23:49:17 busy_before=0.7 load 0.67 1.51 2.71 pgrep=[0]
+S200_A_r6 qps=54223 p50=18 p99=24 stmtcpu=2.719 proc=7.00 ok=True
+--- S1000 B r6 23:49:20 busy_before=0.5 load 0.67 1.51 2.71 pgrep=[0]
+S1000_B_r6 qps=54503 p50=18 p99=20 stmtcpu=2.654 proc=5.50 ok=True
+--- S1000 A r6 23:49:23 busy_before=0.8 load 0.62 1.48 2.70 pgrep=[0]
+S1000_A_r6 qps=54140 p50=18 p99=20 stmtcpu=2.642 proc=6.50 ok=True
+--- S10000 B r6 23:49:26 busy_before=0.7 load 0.62 1.48 2.70 pgrep=[0]
+S10000_B_r6 qps=54470 p50=18 p99=20 stmtcpu=2.678 proc=6.50 ok=True
+--- S10000 A r6 23:49:28 busy_before=0.6 load 0.57 1.46 2.68 pgrep=[0]
+S10000_A_r6 qps=53314 p50=18 p99=20 stmtcpu=2.716 proc=6.00 ok=True
+--- U200 B r6 23:49:31 busy_before=1.3 load 0.57 1.46 2.68 pgrep=[0]
+U200_B_r6 qps=6637 p50=139 p99=308 stmtcpu=4.335 proc=12.00 ok=True
+--- U200 A r6 23:49:36 busy_before=0.6 load 0.60 1.45 2.67 pgrep=[0]
+U200_A_r6 qps=6823 p50=138 p99=188 stmtcpu=4.047 proc=10.50 ok=True
+--- U1000 B r6 23:49:41 busy_before=1.3 load 0.64 1.44 2.66 pgrep=[0]
+U1000_B_r6 qps=6805 p50=138 p99=223 stmtcpu=4.106 proc=11.50 ok=True
+--- U1000 A r6 23:49:47 busy_before=1.4 load 0.58 1.42 2.65 pgrep=[0]
+U1000_A_r6 qps=6751 p50=138 p99=187 stmtcpu=4.163 proc=11.00 ok=True
+--- U10000 B r6 23:49:52 busy_before=1.1 load 0.62 1.41 2.64 pgrep=[0]
+U10000_B_r6 qps=6842 p50=138 p99=190 stmtcpu=4.157 proc=11.00 ok=True
+--- U10000 A r6 23:49:57 busy_before=1.5 load 0.60 1.38 2.62 pgrep=[0]
+U10000_A_r6 qps=2642 p50=189 p99=10937 stmtcpu=11.686 proc=30.00 ok=True
+--- I200 B r6 23:50:08 busy_before=1.3 load 0.58 1.35 2.59 pgrep=[0]
+I200_B_r6 qps=2694 p50=186 p99=10850 stmtcpu=8.125 proc=27.00 ok=True
+--- I200 A r6 23:50:18 busy_before=1.3 load 0.64 1.34 2.58 pgrep=[0]
+I200_A_r6 qps=3169 p50=172 p99=2500 stmtcpu=6.640 proc=22.50 ok=True
+--- I1000 B r6 23:50:27 busy_before=0.6 load 0.61 1.31 2.55 pgrep=[0]
+I1000_B_r6 qps=3008 p50=174 p99=3140 stmtcpu=6.955 proc=23.00 ok=True
+--- I1000 A r6 23:50:37 busy_before=1.1 load 0.64 1.31 2.54 pgrep=[0]
+I1000_A_r6 qps=6860 p50=137 p99=195 stmtcpu=2.873 proc=10.00 ok=True
+--- I10000 B r6 23:50:42 busy_before=1.4 load 0.75 1.32 2.54 pgrep=[0]
+I10000_B_r6 qps=2639 p50=188 p99=10925 stmtcpu=8.356 proc=27.50 ok=True
+--- I10000 A r6 23:50:52 busy_before=1.4 load 0.80 1.30 2.52 pgrep=[0]
+I10000_A_r6 qps=6905 p50=136 p99=209 stmtcpu=2.785 proc=9.50 ok=True
+--- D0 B r6 23:50:58 busy_before=1.2 load 0.73 1.28 2.50 pgrep=[0]
+D0_B_r6 qps=6704 p50=138 p99=246 stmtcpu=3.123 proc=9.50 ok=True
+--- D0 A r6 23:51:03 busy_before=1.4 load 0.67 1.26 2.49 pgrep=[0]
+D0_A_r6 qps=6816 p50=138 p99=230 stmtcpu=3.263 proc=9.50 ok=True
+done

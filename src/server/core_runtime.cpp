@@ -240,6 +240,7 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
     runtime->trx_ids_.emplace(*config.trx_id_ceiling.superblock, config.trx_id_ceiling.persist);
     runtime->trx_ids_->SetLatch(config.trx_id_ceiling.latch);
     runtime->trx_ids_->SetStagedPersist(config.trx_id_ceiling.staged);
+    runtime->trx_ids_->SetLead(config.trx_id_ceiling.lead);
     // The undo log is already built - recovery wrote its compensations
     // through it above, before this stack existed.
     // The lock table: the instance's when handed one (AO-S5), else this
@@ -407,13 +408,13 @@ void CoreRuntime::Run() {
         // Read before the drain, which is what clears it.
         // Not once the writer kicks a parked committer (BA-R4 part 1,
         // `WalManager::StagedCommitIsWork`).
-        const bool staged_commit_is_work = wal_->StagedCommitIsWork();
-        if (Status s = wal_->DrainOnce(); !s.ok() && log_ != nullptr &&
-                                          log_->enabled(LogLevel::kError)) {
+        Status drained;
+        const bool work = wal_->DrainForIdlePolicy(&drained);
+        if (!drained.ok() && log_ != nullptr && log_->enabled(LogLevel::kError)) {
             log_->Error("wal", "core " + std::to_string(config_.core_id) +
-                                   ": drain failed: " + s.message());
+                                   ": drain failed: " + drained.message());
         }
-        return staged_commit_is_work;
+        return work;
     };
 
     // **After every iteration's tasks**, which is what makes group commit a

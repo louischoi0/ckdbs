@@ -1,0 +1,22 @@
+1796014521 INFO [expeditor] opening database '/home/ukjin/bench-runs/fa/s0/cell/fa.db', wal dir '/home/ukjin/bench-runs/fa/s0/cell/fa.db.wal'
+1796014521 INFO [bootstrap] mounted existing database, superblock version 41, inline_cell_width 64, cores 1; catalog bootstrap skipped
+1796014521 INFO [wal] writer thread started; syncs leave the reactor from here on
+1796014521 INFO [recovery] core 0: 3 records scanned, 0 committed, 0 aborted, 0 rolled back; redo applied 0, skipped 0, healed 0 page(s); undo wrote 0 compensation(s); analysis 22455us, redo 3us, high-water 2us, undo 0us
+1796014521 INFO [recovery] post-recovery catalog audit: 8 relation(s) checked, all openable
+1796014521 INFO [plan_stats] statistics rows kept from the last shutdown: 0
+1796014521 INFO [waystone] waystone_recording=on waystone_replay=on waystone_opted=0
+1796014521 INFO [recovery] assertion 1: 0 group(s) restored, 0 entr(ies) relinked, 0 record(s) folded
+1796014521 INFO [recovery] assertions resumed: 1 enforcing, 0 unrecovered
+1796014521 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1421118720 redo_start=1421118720 durable_lsn=1421118848 segment=21
+1796014521 INFO [recovery] core 0: completion checkpoint at lsn 1421118720, the next recovery starts at 1421118720 (0 page(s) flushed)
+1796014521 INFO [expeditor] INSERT durability relaxed, isolation read committed
+1796014521 INFO [expeditor] database ready: 33501 pages, superblock version 41
+1796014521 INFO [expeditor] checkpoint cadence 5000ms
+1796014521 INFO [expeditor] cabin optimizer cadence 10000ms, switch off
+1796014521 INFO [expeditor] listening on 127.0.0.1:17641
+1796014524 INFO [wal] roll seg=22 core=0 start_ns=229803734755138 end_ns=229803972709521 hold_us=237954 seal_us=48 flush_us=0 sync_gate_us=0 sync_us=237357 sync_tail_us=237355 sync_rest_us=0 sync_segs=1 sync_synced=1 waited_syncs=0 waited_sync_tail_us=0 waited_sync_rest_us=0 waited_sync_segs=0 waited_sync_synced=0 create_us=545 body=hit body_wait_us=0 body_us=0 header_us=188 rename_us=52 dirsync_us=286
+1796014524 INFO [wal] roll seg=23 core=0 start_ns=229804056331434 end_ns=229804409045844 hold_us=352714 seal_us=16 flush_us=0 sync_gate_us=0 sync_us=352234 sync_tail_us=352233 sync_rest_us=0 sync_segs=2 sync_synced=1 waited_syncs=0 waited_sync_tail_us=0 waited_sync_rest_us=0 waited_sync_segs=0 waited_sync_synced=0 create_us=460 body=hit body_wait_us=0 body_us=0 header_us=153 rename_us=54 dirsync_us=241
+1796014525 INFO [expeditor] stopping
+1796014526 INFO [expeditor] stopped cleanly; 33502 pages persisted
+1796014526 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1562607704 redo_start=1562607704 durable_lsn=1562607832 segment=23
+1796014526 INFO [checkpoint] run: core=0 completed=1 resumed=0 start_ns=229805900588667 end_ns=229805902132631 wall_us=1543 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=5 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=400 start_max_us=392 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=155 end_wait_max_us=155 publish_writeback_n=2 publish_writeback_sum_us=91 publish_writeback_max_us=63 publish_sync_n=2 publish_sync_sum_us=875 publish_sync_max_us=524

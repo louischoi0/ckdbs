@@ -1250,6 +1250,11 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                 [self] { return self->PersistTrxIdCeiling(); });
     expeditor->trx_ids_->SetLatch(&expeditor->superblock_latch_);
     expeditor->trx_ids_->SetStagedPersist(expeditor->StagedTrxIdCeiling());
+    // FA-S4: the instance's durable lead, opened empty at the mounted
+    // ceiling - recovery raised it above every id the log names, above - and
+    // handed to every core's sequence. Core 0's tick maintains it (`Start`).
+    expeditor->trx_id_lead_.Open(expeditor->database_->superblock.next_trx_id());
+    expeditor->trx_ids_->SetLead(&expeditor->trx_id_lead_);
     // Before the manager that publishes into it. **Unconditional**
     // (AM-S4(d)): a volume with more than one stream does not mount.
     // `visibility_` is therefore always engaged, and the
@@ -1741,9 +1746,10 @@ Expeditor::~Expeditor() {
     // after `RunUntilStopped` and after a failed `Start`, both of which have
     // already unwound it.
     if (running_ != nullptr) StopStartedCores();
-    // **The WAL writer has stopped kicking before `wakers_` goes** (`wal_` is
-    // declared ahead of it, so the table dies first and the writer, joined
-    // only in `~WalManager`, would hold it dangling): only `Start` sets the
+    // **The WAL writer has stopped kicking before its table goes** -
+    // `wakers_`, or `one_core_wakers_` at one core (`wal_` is declared ahead
+    // of both, so the table dies first and the writer, joined only in
+    // `~WalManager`, would hold it dangling): only `Start` sets the
     // registry, after `running_`, and every exit from there - the tail,
     // `StopStartedCores` - cleared it before a reactor was destroyed.
     assert(wal_ == nullptr || !wal_->KicksDurableWaiters());
@@ -2018,20 +2024,33 @@ Status Expeditor::Start() {
     // handed it before it dispatches. **At `cores = 1` it is what the
     // paragraph below no longer says nothing of** (DE-Q14): a read that
     // left the reactor has to end the reactor's idle block when it
-    // completes, so core 0 registers in a wake table of one entry that only
-    // the reader writes to, and the reader's threads are started. Nothing
-    // else of the fan-out is built there.
+    // completes, so core 0 registers in a wake table of one entry, and the
+    // reader's threads are started.
     page_reader_.emplace(*device_);
     dispatcher_->set_page_reader(&*page_reader_);
     if (config_.cores == 1) {
-        page_read_wakers_.emplace(1U);
+        one_core_wakers_.emplace(1U);
         // No load word is published: no other core reads one (BL-R9).
-        if (Status s = scheduler.AttachWakerTable(&*page_read_wakers_, /*core_id=*/0,
+        if (Status s = scheduler.AttachWakerTable(&*one_core_wakers_, /*core_id=*/0,
                                                   /*publish_load=*/false);
             !s.ok()) {
             return s;
         }
-        page_reader_->Start(storage::PageReader::kPageReadThreads, &*page_read_wakers_);
+        page_reader_->Start(storage::PageReader::kPageReadThreads, &*one_core_wakers_);
+        // **FA-S4: and the WAL writer kicks core 0 through the same table**,
+        // so a `group` commit's sync is the writer's here as it is above one
+        // core: the drain asks for it and the parked committers are kicked
+        // when it lands (`WalManager::DrainOnce`) - **while the device is
+        // slow, and only then**: a hand-off costs a batch two thread
+        // wake-ups, so the drain keeps the sync while it is fast
+        // (`WalManager::SyncGroupInlineWhileFast`). A `strict` commit stays on
+        // its statement's stack (`WalManager::KeepStrictCommitsInline` says
+        // why), said first so that no moment has a kick and a deferral.
+        // Quiesced as the multi-core registry is, at the same two exits
+        // (`StopKicking`), each before a reactor or this table goes.
+        wal_->KeepStrictCommitsInline();
+        wal_->SetWakeRegistry(&*one_core_wakers_);
+        wal_->SyncGroupInlineWhileFast();
     }
 
     // ---- The fan-out (workplan-crosscore.md P2) -------------------------
@@ -2040,7 +2059,7 @@ Status Expeditor::Start() {
     // no reactor thread is spawned, and the reactor below is the same single
     // one that has always served. G2 asks for zero overhead on the
     // single-core path, and the cheapest way to mean it is to build nothing
-    // - but for the page reader above.
+    // - but for the page reader and the writer's kick above.
     //
     // BL-S1: the cores whose load every core may read (`core_load.hpp`) -
     // none at one core, where nothing writes a load word (BL-R9).
@@ -2182,7 +2201,7 @@ Status Expeditor::Start() {
             // under the same latch, and persists through the same call.
             core_config.trx_id_ceiling = {&database_->superblock, &superblock_latch_,
                                           [this] { return PersistTrxIdCeiling(); },
-                                          StagedTrxIdCeiling()};
+                                          StagedTrxIdCeiling(), &trx_id_lead_};
 
             auto core = CoreRuntime::Open(core_config, *device_, clock_, &*logger_);
             if (!core.ok()) return core.status();
@@ -2436,8 +2455,24 @@ Status Expeditor::Start() {
         // pinning from the first commit.
         if (txn_manager_.has_value()) {
             (void)txn_manager_->MaybeBurnIdleBlock();
-            // And the early carve (BA-S13), on the same tick.
+            // And the early carve (BA-S13), on the same tick: nothing here,
+            // where the sequence cuts from the lead maintained below.
             txn_manager_->CarveAheadIfLow();
+        }
+        // **FA-S4: the instance's durable lead of transaction ids is kept
+        // ahead here**, for every core: the persisted ceiling raised before
+        // the windows cut from it run low, its sync on the data-sync thread.
+        // A failed one is the next tick's to ask again; a core that finds no
+        // room meanwhile persists for itself.
+        if (trx_ids_.has_value()) {
+            const Status raised = trx_ids_->MaintainLead(kWritebackIntervalNs);
+            // Once a failure, not once a tick: a data-file sync that failed
+            // has stopped the instance, and a log that is stopped refuses
+            // every tick after it.
+            if (!raised.ok() && !trx_id_lead_warned_ && logger_->enabled(LogLevel::kWarn)) {
+                logger_->Warn("expeditor", "transaction-id lead not raised: " + raised.message());
+            }
+            trx_id_lead_warned_ = !raised.ok();
         }
     });
 
@@ -2451,13 +2486,17 @@ Status Expeditor::Start() {
         // on (Scheduler::SetPostTaskHook). Read before the drain clears it.
         // Not once the writer kicks a parked committer (BA-R4 part 1,
         // `WalManager::StagedCommitIsWork`).
-        const bool staged_commit_is_work = wal_->StagedCommitIsWork();
-        if (Status s = wal_->DrainOnce(); !s.ok()) {
+        // Or once the drain made the batch's sync itself (a one-core
+        // instance beside a fast device, FA-S4). The rule is the manager's
+        // (`WalManager::DrainForIdlePolicy`).
+        Status drained;
+        const bool work = wal_->DrainForIdlePolicy(&drained);
+        if (!drained.ok()) {
             // Same shape as the checkpoint timer: no caller to return
             // to, so the log is the only place this becomes visible.
-            logger_->Error("wal", "drain failed: " + s.message());
+            logger_->Error("wal", "drain failed: " + drained.message());
         }
-        return staged_commit_is_work;
+        return work;
     };
 
     // **The group committer.** Once per reactor iteration, after every

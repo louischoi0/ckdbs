@@ -3,6 +3,14 @@
 Status: CONCEPT, not a work order, not a CIP. Nothing here opens a stage.
 **No work starts on this note until the operator rules on §8.** Ordering
 relative to CN-1 to CN-4 is not fixed.
+**Taken up by EL** (`instructions/v3.2.0/workorder-el-commit-outcome-and-at-most-once.md`,
+opened 2026-11-29 on the operator's standing go-ahead; EL-Q0 (a) adopted
+as CLA proposed). **Taken**: the at-most-once answers of §3's first three
+rows, as a token row the client writes (`client-manual.md` §3), and the
+truthful `UNKNOWN_OUTCOME` for a commit whose sync failed (`txn.md` §6).
+**Left**: the engine's own token (§3's and §4's token map, the token on
+`TXN_COMMIT`, a lookup frame) is not built and opens only on EL-Q2 (a)'s
+condition; §8's items O1-O10 stay unmarked, the operator's.
 Author: CLA, 2026-09-23, against `7f35688`
 Origin: operator's request of 2026-09-23 to write up *result lookup* and
 *idempotency keys* as one note, after CLA's survey of what other databases

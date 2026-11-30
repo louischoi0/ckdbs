@@ -1,0 +1,35 @@
+{
+ "argv": [
+  "--bin",
+  "/home/ukjin/bench-runs/fa/bin/kds_server-eec5268ae",
+  "--port",
+  "17641",
+  "--workdir",
+  "/home/ukjin/bench-runs/fa/s0",
+  "--out",
+  "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/bench/v3.5.2/archive/fa-s0-census-v3.5.2-6-geec5268ae/repeat-3",
+  "--cells",
+  "purge_cols,upd_index",
+  "--cores",
+  "1,4"
+ ],
+ "device": "/dev/mapper/fedora-root xfs",
+ "started": 1796002625.8942668,
+ "probe_device": {
+  "p0_us": 1.7,
+  "p25_us": 87.4,
+  "p50_us": 94.2,
+  "p95_us": 199.8,
+  "p99_us": 251.6,
+  "p99.9_us": 297.7,
+  "max_us": 297.7,
+  "n": 500
+ },
+ "finished": 1796002644.8729544,
+ "lines": [
+  "purge_cols      c1     0.187 s  hold 186.43@c0 ms  fg 186.40@c0 ms  sys <=0.00@c0 ms  unpolled <=0.69@c0 ms  over10 1  probe p99 186.23 ms max 186.23 ms n 78",
+  "purge_cols      c4     1.422 s  hold 1421.40@c3 589.87@c0 ms  fg 1421.38@c3 0.21@c0 ms  sys 0.01@c1 ms  unpolled 589.87@c0 ms  over10 4  probe p99 1403.52 ms max 1418.25 ms n 324  [probe c3->c1]",
+  "upd_index       c1     0.831 s  hold 490.86@c0 ms  fg 490.83@c0 ms  sys <=0.00@c0 ms  unpolled <=3.14@c0 ms  over10 3  probe p99 485.17 ms max 492.30 ms n 206",
+  "upd_index       c4     0.908 s  hold 524.36@c3 518.66@c0 ms  fg 524.36@c3 0.16@c0 ms  sys <=0.03@c2 ms  unpolled 518.66@c0 ms  over10 8  probe p99 16.64 ms max 25.58 ms n 221  [probe c3->c2]"
+ ]
+}

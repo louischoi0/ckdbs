@@ -1,0 +1,73 @@
+{
+ "cell": "R16",
+ "round": 4,
+ "n": 30000,
+ "warm": 1000,
+ "elapsed_s": 5.657869690010557,
+ "cps": 5302.349054268167,
+ "p0": 165.57102208025753,
+ "p25": 176.6549830790609,
+ "p50": 178.00199566408992,
+ "p90": 202.31000962667167,
+ "p99": 280.0700021907687,
+ "max": 4296.013008570299,
+ "mean": 188.45470224138504,
+ "server_cpu_us_per_call": 28.66666666666667,
+ "bal": 310000,
+ "bal_expected": 310000,
+ "waits_delta": {
+  "commit.wal_flush": [
+   30000,
+   3669274
+  ],
+  "sysio.checkpoint": [
+   12,
+   1730
+  ],
+  "sysio.wal_write": [
+   2,
+   554
+  ],
+  "sched.run_queue": [
+   120012,
+   7318
+  ]
+ },
+ "statement_stats": [
+  [
+   "31000",
+   "15469",
+   "BEGIN"
+  ],
+  [
+   "31000",
+   "21059",
+   "COMMIT"
+  ],
+  [
+   "3",
+   "208",
+   "CREATE TABLE acct (id int64, bal int64)"
+  ],
+  [
+   "1",
+   "425",
+   "INSERT INTO acct VALUES (1, 0)"
+  ],
+  [
+   "1",
+   "39",
+   "SELECT bal FROM acct WHERE id = 1"
+  ],
+  [
+   "31000",
+   "124906",
+   "UPDATE acct SET bal = bal + 10 WHERE id = 1"
+  ],
+  [
+   "31000",
+   "193276",
+   "INSERT INTO tok16 VALUES ('T000000001000001', 1, 10)"
+  ]
+ ]
+}

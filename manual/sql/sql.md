@@ -1310,8 +1310,13 @@ columns still hold - each row's bytes zeroed and marked NULL, a long value's
 var-heap space released - and marks those columns clean. A clean column
 that `ADD COLUMN` placed in a slot frees that slot for the next `ADD`.
 
-- **Online.** Reads and writes of the relation go on; `ALTER TABLE`, index
-  and assertion DDL on it wait. Running it again cleans nothing twice.
+- **Online.** Reads and writes of the relation go on, and so does a plain
+  `CREATE INDEX`, which builds online. `ALTER TABLE`, `DROP TABLE`, a
+  `CREATE INDEX` that takes the relation whole (`UNIQUE`, `REINDEX`, inside
+  `BEGIN`) and assertion DDL wait - for the whole statement, and one that
+  waits a second is refused `TXN_CONFLICT retryable=1`. It cleans 16 leaves
+  at a time and gives its core back in between, so other statements on the
+  core run inside it. Running it again cleans nothing twice.
 - **It waits for older work.** A row is cleaned only once every open
   snapshot sees its last writer, and only after every statement that began
   before the most recent DDL - the `DROP COLUMN` or any later one - has

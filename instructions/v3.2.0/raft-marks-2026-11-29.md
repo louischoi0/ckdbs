@@ -109,3 +109,49 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | **FN's writing pushed to `main` with `--no-verify`, in two commits**: `9c6763e1` carried the order's text alone (the script writing its rows had failed), and the commit recording this section carries the corrected header, the register and index rows and §11. Documents only (`instructions/`): no build input changed since the full suite read 5476/5476 at `5365e4d0c`, and the suite was not executed for either push |
 | **Does not settle** | opening FN; a tag or a version |
 | **Recorded at** | this file; FN's stage log |
+
+## 13. DY closed after DY-S0, abandoned, nothing built: DY-Q0 (a) and DY-Q6 (b)
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone` with no milestone named; DY taken as the only open one. To CLA's stop at DY-Q0, *"Mark DY-Q0 (a), run DY"*; to the question DY-Q6 put to it, *"(b) not accepted: DY not built"* |
+| **Mark** | **DY-Q0 (a)** and **DY-Q6 (b)**, the operator's own marks. DY-Q6 (b) refuses P0's price (a `relaxed` commit lost at a process kill), and no variant of P0 that keeps DY-R4 avoids it, so **DY is closed, abandoned after DY-S0, with nothing built**; DY-S1 to DY-S3 do not run. DY-Q5 and DY-Q7 stay unmarked, moot. Recorded on worktree `dy-close-not-built` from `41da315bf`, documents only |
+| **CLA's, not the operator's** | the reading that DY-S1 (the simulator's model of an unnamed segment) is not built either: it serves only P0. The question offering (b) described it as "DY stops after DY-S1"; the order's own text for (b) is "DY is not built", and CLA took the order's |
+| **Does not settle** | DY-Q6 (c); any later order on the roll's stall; a push, a merge to `main`, a tag or a version |
+| **Recorded at** | this file; DY's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `known-gaps.md` |
+
+## 14. EL opened and closed on the standing go-ahead, named with EI; its proposals adopted
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone El Ei` - the standing go-ahead, naming EL and EI, run one after the other in this session as §6 ran EU and EV |
+| **Mark** | **EL opened** on worktree `el-commit-outcome-and-at-most-once` from `41da315bf`. **EL-Q0 to EL-Q7 are CLA's proposals, adopted on the operator's standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone)**; none is the operator's own per-item mark. **EL-Q1 revised before adoption** from (a) to (b'): the simulation harness drives one session, so the cells are the two-core rig's with the log cut at every record. EL-S0 and EL-S1 ran; **E3 does not open** (EL-Q2 (a): nothing refuted beyond §2.2 item 1, and the cost is not named unacceptable by the operator) and **E2 is put to the operator unbuilt** (EL-Q7 (a)). **EL closed on the work branch**: EL-S1 at `4a7a25c20`, the suite 5498/5498 there, the close A/B within spread on every cell |
+| **Does not settle** | E2 (a refusal that waits for its holder's durability) and E3 (the engine's token), each the operator's; CN-5's O1-O10; a push, a merge to `main`, a tag or a version |
+| **Recorded at** | this file; EL's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; CN-5's header |
+
+## 15. EI opened for EI-S0 on the standing go-ahead; its verdict N put to the operator
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone El Ei`, the word EL's opening records (§14) |
+| **Mark** | **EI opened for EI-S0 only** on worktree `ei-atomic-commit-across-services` from `41da315bf`. **EI-Q0 to EI-Q5 are CLA's proposals, adopted on the operator's standing go-ahead of 2026-11-29 (go-ahead-achieving-milestone)**; none is the operator's own per-item mark. EI-S0 ran on paper: **verdict N** - no prepared state - CLA's proposal, with P's and B's costs beside it and one shape that meets EI-Q2 (a)'s letter (two non-compensable deletes, served by a soft delete). Under EI-Q0 (a) the verdict is the operator's to take: EI-S1 does not open and EI-S2 waits |
+| **Does not settle** | the verdict itself, and whether a soft delete answers the shape that meets EI-Q2 (a)'s letter; EI-Q3's choice, laid out and not decided; a push, a merge to `main`, a tag or a version |
+| **Recorded at** | this file; EI's order (header, §4's marks, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `known-gaps.md` ("Transactions", the relay's key mark) |
+
+## 16. DY, EL and EI landed and pushed with the hook skipped
+
+| | |
+|---|---|
+| **Word** | *"push no verify"*, to the report of §13-§15 |
+| **Mark** | Merged into `main` by `--no-ff` in turn - DY at `033e377d9`, EL at `0c1f6845e`, EI at `049436330` - and **pushed with `--no-verify`**. The build inputs pushed are `4a7a25c20`'s exactly, where the full suite (`ctest -j4 -LE bs-nightly`) read 5498/5498; the merges brought documents only. The register's `landed` column for DY and EL names their merges |
+| **Does not settle** | EI's verdict; E2 and E3; a tag or a version |
+| **Recorded at** | this file; `instructions/milestones.md` |
+
+## 17. EI closed on paper; the soft delete held, the verdict not taken
+
+| | |
+|---|---|
+| **Word** | *"a PostgreSQL-style dead tuple and vacuum structure is hard to accept; hold it for now and close the milestone"* (given in Korean, recorded in English), to CLA's account of the soft delete EI-S0 proposed for its one unserved shape |
+| **Mark** | **EI closed on paper** (`closed-paper`). **The soft delete is held**; with it, N is not taken and stays CLA's proposal, unratified. EI-S1 and EI-S2 do not run; `txn.md` §9 records nothing. The question is `docs/pending/two-non-compensable-deletes-and-the-soft-delete.md`. On worktree `ei-close-soft-delete-held` from `173690e01`, documents only |
+| **Does not settle** | N; the two-delete shape's answer; a push, a tag or a version |
+| **Recorded at** | this file; EI's order (header, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `docs/pending/` |

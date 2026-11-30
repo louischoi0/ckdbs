@@ -1,0 +1,8 @@
+2026-11-30T04:23:02Z
+1.99 3.31 2.70 5/1414 765990
+gate wait s: 0
+765946 ctest --test-dir build -LE bs-nightly -j4 --output-on-failure
+765982 /home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/build/tests/kds_tests --gtest_filter=SimLoop.TenThousandOpCleanRunAgreesWithTheOracleOnEveryRead --gtest_also_run_disabled_tests
+765983 /home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/build/tests/kds_tests --gtest_filter=SimLoop.ARunWithTheShapesReconcilesTheKeyedRelation --gtest_also_run_disabled_tests
+765984 /home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/build/tests/kds_tests --gtest_filter=AssertionRaceTest.EverySnapshotEqualsTheFoldOfTheRecordsBeforeIt --gtest_also_run_disabled_tests
+765985 /home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/build/tests/kds_tests --gtest_filter=SimLoop.CrashAnywhereFabricatesNothingOnEveryCommittedSeed --gtest_also_run_disabled_tests

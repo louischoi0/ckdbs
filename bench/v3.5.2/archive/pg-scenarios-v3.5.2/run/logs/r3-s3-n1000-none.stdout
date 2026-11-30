@@ -1,0 +1,49 @@
+
+ckdbs benchmark - 34 columns, 1000 rows resident, 1 connection
+server 127.0.0.1:15791  table users_r3_s3_n1000_none, books_r3_s3_n1000_none, reservations_r3_s3_n1000_none, loans_r3_s3_n1000_none
+
+phase                      ops       qps   mean us       p0      p25      p50      p95      p99       max   err
+---------------------------------------------------------------------------------------------------------------
+ddl                          4         0     531.1    276.5    276.5    455.5    927.5    927.5     927.5     0
+load                      1900         0     143.5    126.2    134.5    136.4    164.2    267.0    1321.1     0
+pk-user                    200         0      25.5     22.9     23.4     24.4     25.7     29.6     244.4     0
+loans-by-user              200         0      38.8     30.9     36.2     38.4     45.5     49.3      67.0     0
+loans-by-book              200         0      39.8     32.5     35.2     36.7     41.1     49.9     345.9     0
+resv-by-user               200         0      28.4     24.5     27.2     28.2     31.1     33.6      40.4     0
+books-by-author            200         0      26.6     21.5     25.1     26.4     30.0     31.4      37.3     0
+books-by-genre             200         0      33.4     28.3     32.2     33.0     39.6     40.8      42.8     0
+loans-by-daterange         200         0      71.8     37.2     68.4     71.2     83.3     87.4     107.8     0
+overdue                    200         0      60.0     35.4     57.2     60.0     67.1     68.4     131.5     0
+join-loan-user             200         0      42.8     33.6     38.4     40.0     47.6    109.3     142.7     0
+join-no-literal            200         0     100.9     98.3     99.8    100.4    103.5    105.3     143.8     0
+exists-correlated          200         0      62.8     60.7     62.0     62.6     64.3     66.1      98.7     0
+count-by-user              200         0      31.2     29.7     30.8     31.2     32.6     34.2      43.9     0
+
+  ddl: CREATE TABLE x4
+  load: INSERT x all four relations
+  pk-user: WHERE id = ? - Lookup, the control
+  loans-by-user: WHERE user_id = ? - ~5 matches
+  loans-by-book: WHERE book_id = ? - ~5 matches
+  resv-by-user: WHERE user_id = ? on reservations
+  books-by-author: WHERE author_id = ? - middle selectivity
+  books-by-genre: WHERE genre = ? - 1/16 of the relation
+  loans-by-daterange: WHERE loaned_day BETWEEN ? AND ? - 30 days
+  overdue: WHERE status = ? AND due_day BETWEEN ? AND ?
+  join-loan-user: loans JOIN users ON user_id = id
+  join-no-literal: JOIN ON user_id, u.id BETWEEN 1 AND 16 - no literal to propagate
+  exists-correlated: EXISTS(loans.user_id = users.id), 20 outer rows - under --cabin the mean mixes the observation charge
+  count-by-user: SELECT COUNT(*) ... WHERE user_id = ?
+
+  index mode none (after load), cabin off, server indexes on
+  sizes: users=200, books=200, reservations=500, loans=1000
+  ANALYZE (the access kind each shape compiled to):
+      loans-by-user: FilterScan
+      loans-by-book: FilterScan
+      resv-by-user: FilterScan
+      books-by-author: FilterScan
+      books-by-genre: FilterScan
+      loans-by-daterange: Scan
+      overdue: FilterScan
+      join-no-literal: Range, Scan
+      exists-correlated: Range, Scan
+  wrote /home/ukjin/bench-runs/bench-v3.5.2/run/json/r3-s3-n1000-none.json

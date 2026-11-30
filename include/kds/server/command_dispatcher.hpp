@@ -335,6 +335,12 @@ struct DispatchOutcome {
     // `Dispatch()` waits inline, having no scheduler; `DispatchAsync()`
     // parks, so the next connection's commit joins the same sync.
     wal::Lsn pending_lsn = wal::kNoLsn;
+    // `pending_lsn` is no record of this statement's: a transaction that
+    // wrote nothing waits for its views' commits to be durable (EQ), and an
+    // `unchanged` `WAYSTONE ON`/`OFF` for the record that set its state. A
+    // refused durability then answers the device's own error, where a
+    // staged record of its own answers `UnknownOutcome` (EL-S1).
+    bool pending_wrote_nothing = false;
 
     // The `DispatchAsync` call this outcome belongs to, carried so a wait's
     // re-run - inside `AwaitStatementWaits`, which has only the outcome -
@@ -2105,6 +2111,22 @@ private:
         std::uint32_t walked = 0;
         bool paused = false;
     };
+    // **A write's slice ends at its time too** (FA-S2, `exec::SliceClock`):
+    // asked by a write walk of its leaves or descents done; a slice found
+    // spent ends at the walk's next boundary as one that reached its count
+    // does. A resumed walk's slice begins at its resume (`WriteSliceFor`).
+    // **The dispatcher's, not the slice's**: one statement's body runs at a
+    // time on a dispatcher and a `WalkSlice` is made anew at every dispatch,
+    // so one clock serves - and `WalkSlice` keeps the size it had. **Why
+    // here, as measured at FA's close** (`bench/v3.5.2/results-fa-close-*`,
+    // §11): with the clock carried in the slice - a walk's frame 20 bytes
+    // larger - a walked `UPDATE` cost 12 % more CPU on every core but 0.
+    // Taking the walk's time check out did not remove that (§11.8); this
+    // form did (§11.10). Whether the frame's size or the clock's place is
+    // the cause was not separated, and that it is where a walk's scratch
+    // sits on its thread's stack is a hypothesis. The member is the class's
+    // last (`write_slice_clock_`, below), so no other member's place moves
+    // for it either.
 
     // **A write walk looks at a leaf before it takes it for writing** (DT's
     // close, `workorder-dt-write-path-yield.md` §7): whether the visitor
@@ -3156,10 +3178,13 @@ private:
     void DeferCommit(txn::Transaction* txn, wal::Lsn lsn);
 
     // Whether a commit of `txn` here takes the deferred path: `strict`, a
-    // statement that may park, a writer that kicks (above one core - at one
-    // core the commit syncs inline, as before), and no catalog write in the
-    // transaction, whose second half `EndDdlScope` owns.
+    // statement that may park, an instance whose `strict` commits defer
+    // (`WalManager::DefersStrictCommits`: above one core), and no catalog
+    // write in the transaction, whose second half `EndDdlScope` owns.
     bool DefersCommit(std::uint64_t txn_id) const;
+    // A refused durability wait's answer (EL-S1): `UnknownOutcome` unless
+    // the wait staged no record of its own.
+    static Status CommitDurabilityRefusal(const Status& refused, bool wrote_nothing);
     // EQ-R2: parks the statement until the log is durable up to `seen`, the
     // highest commit LSN a no-write transaction's views covered, at a rung
     // that promises durability.
@@ -3250,7 +3275,7 @@ private:
     // The slice a write's walk runs under for `scope` (`WalkSlice`): none
     // where there is no transaction to keep open across a pause, no lock
     // table to hold the relation by (DT-R7) or no driver that resumes one.
-    WalkSlice WriteSliceFor(const WriteScope& scope) const;
+    WalkSlice WriteSliceFor(const WriteScope& scope, bool resumed) const;
     // What a paused walk's statement answers: the mid-walk park's outcome,
     // carrying the pause. **The relation's `IX` first** (DT-R7,
     // `[quiet-wrong]`): a walk that has claimed no row holds nothing a DDL
@@ -3412,6 +3437,7 @@ private:
     friend class DeclarationBuildRun;
     friend class GatherRun;
     friend class PurgeIndexRun;
+    friend class PurgeColumnsRun;
     template <typename Build>
     friend class DeclarationBuildRunOf;
 
@@ -3507,6 +3533,8 @@ private:
     // end of DispatchAndStage(). One statement runs at a time on a core, so
     // this cannot hold two.
     wal::Lsn pending_commit_lsn_ = wal::kNoLsn;
+    // `DispatchOutcome::pending_wrote_nothing`, on the same terms.
+    bool pending_wrote_nothing_ = false;
 
     // Per-statement members, on `pending_commit_lsn_`'s terms (one statement
     // at a time on a core), zeroed at the top of `DispatchAndStage` and read
@@ -3708,6 +3736,10 @@ private:
     // boot, so two boots' ids can collide in one stream - a known gap of the
     // manager-less path, which no assembled instance takes.
     std::uint64_t next_txn_id_ = 1;
+
+    // The write slice's age (`WalkSlice`'s comment says why it is here and
+    // why last).
+    mutable exec::SliceClock write_slice_clock_;
 };
 
 }  // namespace kds::server
