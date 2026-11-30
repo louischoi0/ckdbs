@@ -1,6 +1,8 @@
 # Work order FP - extension: an interface a user builds against, one function catalog under it, and packages of SQL
 
-Status: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §13),
+Status: **OPENED 2026-11-30 in workflow mode** on `wf-fp` from `92c3b296d`
+(`v3.5.3-21-g92c3b296d`, `origin/dev`), every FP-Q item marked under auto gate (§5,
+§5a). Was: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §13),
 on the operator's word (§0). Written by CLA in a Claude Code session on
 `worktree-fp-contrib-extension-interface` from `619d9f90a`
 (`v3.5.3-5-g619d9f90a`), documents only. **Nothing was built, run or
@@ -310,16 +312,56 @@ is `InvalidArgument`; each at the name's byte.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FP-Q0 | Is FP opened, with what scope, and against FO in what order? | S0 and S1 at once - one catalog is owed whether or not anything is contributed; S2 to S4 on the marks below; S5 after FQ-S1 | (b) after FO closes; (c) S1 alone | - |
-| FP-Q1 | The extension points. | §3.2's E1, E2, E3 | (b) E1 and E3 only; (c) E4 too | - |
-| FP-Q2 | How native code reaches the server. | **linked at build** (§3.1): the simulator, the sanitizers and one address space's rules all hold, and FP-R10's trust is settled by whoever builds the binary, with nothing to verify at run time | (b) `dlopen` of a shared object against a C ABI: no rebuild, but a crash in it is the server's, the simulator does not see it, and FP-R10 then needs a supplier's signature checked at load; (c) a sandbox (WebAssembly): isolation FP-R10 makes less necessary, at a per-call cost and a runtime the engine would carry | - |
-| FP-Q3 | Names. | always qualified, `<extension>.<function>` (FP-R5) | (b) unqualified, a collision with a built-in refused at `CREATE EXTENSION` | - |
-| FP-Q4 | A supplied `kImmutable` function as a Cabin's key - the one place a false claim returns wrong rows. | admitted for every module of a build: under FP-R10 each is a trusted supplier's, reviewed and under the contract suite; the Cabin's `sys.cabins` row says `key_origin = extension` and names the supplier | (b) never: supplied functions are residuals only; (c) per module, on a flag its admission sets | - |
-| FP-Q5 | Aggregates (E4). | not in FP; a consumer first | (b) built, on `aggregate.md`'s fold rules | - |
-| FP-Q6 | A package created with no rebuild. A package is declarations, not code, so FP-R10's concern is who may install one. | `CREATE EXTENSION <name> FROM '<path>'`, admin, the file read on the server from a configured directory only the instance's operator writes, declarations only | (b) only what is linked; (c) the statements sent inline by the client | - |
-| FP-Q7 | Where supplied extensions live, and how a supplier is named. **Who may supply is settled** `[operator]` (§0.3): trusted suppliers only. | in this tree under `contrib/`, each module's `README.md` naming its supplier and owner, and `contrib/SUPPLIERS.md` listing the suppliers the operator admitted - the list is the operator's to write; the licence and the terms are the operator's and are not FP's | (b) out of tree, in each supplier's own repository, built against installed headers | **partly: suppliers are trusted ones only** (operator, 2026-11-30, `raft-marks-2026-11-30.md` §16) |
-| FP-Q8 | An extension whose module is missing at a mount, for a Cabin keyed by it (FP-R7). | the relation's writes are refused until the module returns or the Cabin is dropped | (b) the Cabin is discarded at the mount and rebuilt by traffic when the module returns | - |
-| FP-Q9 | The first reference module. | the string functions a `WHERE` lacks today are **not** it - FP-S1 gives the built-ins to every position; a small pure one chosen at S0 to exercise `cover` | (b) none: the test module only | - |
+| FP-Q0 | Is FP opened, with what scope, and against FO in what order? | S0 and S1 at once - one catalog is owed whether or not anything is contributed; S2 to S4 on the marks below; S5 after FQ-S1 | (b) after FO closes; (c) S1 alone | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q1 | The extension points. | §3.2's E1, E2, E3 | (b) E1 and E3 only; (c) E4 too | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q2 | How native code reaches the server. | **linked at build** (§3.1): the simulator, the sanitizers and one address space's rules all hold, and FP-R10's trust is settled by whoever builds the binary, with nothing to verify at run time | (b) `dlopen` of a shared object against a C ABI: no rebuild, but a crash in it is the server's, the simulator does not see it, and FP-R10 then needs a supplier's signature checked at load; (c) a sandbox (WebAssembly): isolation FP-R10 makes less necessary, at a per-call cost and a runtime the engine would carry | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q3 | Names. | always qualified, `<extension>.<function>` (FP-R5) | (b) unqualified, a collision with a built-in refused at `CREATE EXTENSION` | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q4 | A supplied `kImmutable` function as a Cabin's key - the one place a false claim returns wrong rows. | admitted for every module of a build: under FP-R10 each is a trusted supplier's, reviewed and under the contract suite; the Cabin's `sys.cabins` row says `key_origin = extension` and names the supplier | (b) never: supplied functions are residuals only; (c) per module, on a flag its admission sets | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q5 | Aggregates (E4). | not in FP; a consumer first | (b) built, on `aggregate.md`'s fold rules | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q6 | A package created with no rebuild. A package is declarations, not code, so FP-R10's concern is who may install one. | `CREATE EXTENSION <name> FROM '<path>'`, admin, the file read on the server from a configured directory only the instance's operator writes, declarations only | (b) only what is linked; (c) the statements sent inline by the client | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q7 | Where supplied extensions live, and how a supplier is named. **Who may supply is settled** `[operator]` (§0.3): trusted suppliers only. | in this tree under `contrib/`, each module's `README.md` naming its supplier and owner, and `contrib/SUPPLIERS.md` listing the suppliers the operator admitted - the list is the operator's to write; the licence and the terms are the operator's and are not FP's | (b) out of tree, in each supplier's own repository, built against installed headers | **partly: suppliers are trusted ones only** (operator, 2026-11-30, `raft-marks-2026-11-30.md` §16); the rest: **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q8 | An extension whose module is missing at a mount, for a Cabin keyed by it (FP-R7). | the relation's writes are refused until the module returns or the Cabin is dropped | (b) the Cabin is discarded at the mount and rebuilt by traffic when the module returns | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q9 | The first reference module. | the string functions a `WHERE` lacks today are **not** it - FP-S1 gives the built-ins to every position; a small pure one chosen at S0 to exercise `cover` | (b) none: the test module only | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+
+### 5a. Marks
+
+Every FP-Q item above is **CLA's proposal, adopted under auto gate (runner
+run 1796039381524)**, on 2026-11-30: no operator word was asked, by the
+operator's standing auto-gate instruction for this run. Each is reversible
+by the operator's word. FP-Q7's first half (trusted suppliers only) stays
+the operator's own mark. What the adoption commits FP to:
+
+- FP-Q0 (a): S0 and S1 at once; S2 to S4 on these marks; **S5 after FQ-S1**
+  - a dependency, not a mark, so S5 is not built while FQ-S1 has not landed.
+- FP-Q1 (a): E1, E2, E3; FP-Q5 (a): no aggregate.
+- FP-Q2 (a): linked at build; FP-Q3 (a): always qualified.
+- FP-Q4 (a): a supplied `kImmutable` function may key a Cabin, its row
+  saying `key_origin = extension`. `[quiet-wrong]`, adopted as proposed.
+- FP-Q6 (a), FP-Q8 (a), FP-Q9 (a), FP-Q7 (a)'s remainder.
+
+**Marks CLA added while working, under the same auto gate** (the order does
+not decide them):
+
+- **FP-M1 - FP-S1 changes no position's admission** `[quiet-wrong]`. The
+  value-expression functions (§1.1's second catalog) enter the one catalog
+  as entries that declare a purity and a value form, and **declare no
+  per-row evaluator over `AstValue`**; a native `WHERE` function conjunct
+  and a Cabin's key take only an entry that has one (`DATE`, a test entry).
+  So `UPPER(x) = 'A'` in an `UPDATE`'s `WHERE` is still refused
+  `NotImplemented`, and a `SELECT` still reaches the query layer for it, as
+  before. Reason: a native evaluator for `UPPER` over a `char(N)` cell is a
+  second implementation of a value the query layer already answers, and
+  two implementations of one function are the drift a `[quiet-wrong]`
+  class names; FP-Q9 (a)'s "built-ins to every position" is therefore
+  narrowed to *one lookup for every position*, and a position's admission
+  is the entry's evaluator. Passed over: (b) a native evaluator per string
+  function, now.
+- **FP-M2 - `CURRENT_DATE` and `MOD` are not catalog entries.** `CURRENT_DATE`
+  is a keyword value, never written as a call (`parser.cpp`'s keyword
+  arm), and `MOD(a, b)` is the parser's spelling of `a % b`
+  (`parser.cpp:931-943`). Neither is looked up by name, so neither is an
+  entry; `CURRENT_DATE`'s purity (`kStable`) is the typer's, as `NOW`'s
+  constant-ness is (`IsConstantSetExpression`).
 
 ## 6. Stages
 
@@ -390,6 +432,60 @@ time budget:
 - FP-S5 waits for FQ-S1 (templates), and FQ-S1 for FO-S1 and CN-11's marks.
 - E1's use in a template's `CHECK` waits for FQ-S4.
 
+## 9a. FP-S0's inventory (at `92c3b296d`, `wf-fp`)
+
+**Sites that resolve a function name** `[source-read]`:
+
+| site | asks | for |
+|---|---|---|
+| `src/exec/step_compiler.cpp:277-297` `ResolveCall` | `FindFunction`, then `IsScalarFunctionName` to word its refusal | a native `WHERE` function conjunct (`kCompareFunction`) |
+| `src/exec/set_expr.cpp:732-751` `Typer::Function` | its own `kSpecs` table (`:299-317`) | a `SET` value and every query-layer expression (the same `Typer`, `ExprScope` constructor) |
+| `src/exec/set_expr.cpp:2013` `IsScalarFunctionName` | `kSpecs` | `ResolveCall`'s refusal only |
+| `src/exec/query_layer.cpp:305-307` `CallsNative` | `FindFunction` | whether a conjunct rides a native walk |
+| `src/exec/cabin_expr.cpp:174`, `:336` | `FindFunction` | `CREATE CABIN`'s key, and a `sys.cabin_exprs` text read back |
+| `src/server/command_dispatcher.cpp:17393` | `FindFunction` | `WAYSTONE ON`'s D2 refusal byte |
+| `src/parser/parser.cpp:931-943` | the literal `MOD` | `MOD(a, b)` rewritten to `a % b` |
+| `src/parser/parser.cpp:1020-1027` | `CAST`, `NaryOf` (`COALESCE`, `NULLIF`, `GREATEST`, `LEAST`), aggregates | operator forms, not catalog functions |
+
+**Persisted text that can name a function** `[source-read]`: an expression
+Cabin's canonical text (`sys.cabin_exprs`, `catalog/well_known.hpp:252-258`,
+read back by `cabin_expr.cpp:328`'s `ReadTerm`); a view's body (`sys.views`,
+`catalog/rows.hpp:1113-1198`, `ViewDef::text`); a stored plan's statement
+(`sys.plans`, `PlanRow::statement`, `exec/plan_catalog.hpp:141`); an
+assertion's and a Transition's declaration (`source_text`,
+`exec/declaration_relation.hpp:70`, `exec/transition_catalog.hpp:38`, each
+re-parsed at a mount; `sys.cabin_exprs` and `sys.plans` are the same shape's
+other two). `sys.patterns` holds a hash, not a text
+(`catalog/rows.hpp:624-631`). FP-R7 reaches all five.
+
+**`a.b(` today** `[source-read]`: in a native `WHERE`, `StartsFunctionCall`
+requires an unqualified head (`parser.cpp:1428-1432`), so `geo.cell(x)` is a
+qualified column followed by `(` and is refused as a malformed comparison;
+in a `SET` value it is refused `NotImplemented` "a qualified column in a SET
+value" at the qualifier's byte (`parser.cpp:1029-1033`); in a query-layer
+expression it is a qualified column and the `(` is a syntax refusal. No
+position parses it as a call. FP-S2 owns the grammar.
+
+**What `AstValue` exposes** (`include/kds/parser/ast.hpp:68-110`): the
+type tag, `byte_offset`, `int_val`, `str_val` (shared by `kParam`'s name),
+`raw_int_text` (a uint64 literal's digits) and the decimal fields. An
+outside module must not depend on `byte_offset`, `raw_int_text` or the
+`kParam` reuse of `str_val`: they are the parser's, not a value's. FP-S2
+owes a narrower value view (§3.1's open point), not the alias.
+
+**FP-R1's premise** `[source-read]`: a point read, a keyed `UPDATE` and a
+single-row `INSERT` that name no function reach none of the sites above -
+`ResolveCall` runs only for a `kCompareFunction` condition, the `Typer`'s
+`Function` only for a `kCall` node, `CallsNative` only where `lhs_fn` or
+`rhs_fn` is set, and the dispatcher's scan only for a D2 `WAYSTONE ON`. So
+the three shapes' per-statement cost is untouched by the size of the
+catalog; the lookup's own cost is measured at FP-S1 (one table of 21
+entries replacing two of 2 and 21, `date` and `now` in both) and FP-R1's A/B at the close.
+`[measured]` is owed there, not here: nothing was measured at S0.
+
 ## 10. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+- **FP-S0** (inventory, documents only) - landed on `wf-fp` (commit in
+  this entry's own commit). §9a holds the inventory; §5a the marks adopted
+  under auto gate. No engine code; the suite not run for a documents-only
+  stage (no build input changed).
