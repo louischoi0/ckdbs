@@ -8,6 +8,8 @@
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/session.hpp"
 #include "kds/stats/cabin_store.hpp"
+#include "kds/storage/btree/btree.hpp"
+#include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/lock_table.hpp"
 #include "kds/txn/manager.hpp"
@@ -544,6 +546,109 @@ TEST_F(FkParentHoldTest, ABulkUpdateWindowPassesAChildsShareAndABulkDeleteWaitsF
         << "a parent DELETE's window ran over a child's share: " << deleted;
     ASSERT_EQ(Run(child, "ROLLBACK").rfind("ROLLBACK", 0), 0u);
     EXPECT_EQ(Run("SELECT v FROM p WHERE id = 7"), "v\\n1");
+}
+
+// ---- A moved row's undo head, recycled before the walk (EX-S1, KG-051) -----
+//
+// The reverse check collects a row an undecided writer moved off the parent
+// and reads its earlier version only after the leaf visit, under a check
+// view that registers no lease. So the writer can end, the floor pass it,
+// and a growth recycle the page that holds the row's head record before the
+// walk reads it. **A rollback is the case that answers wrongly**: the row
+// references the parent again, and the record now at the head's address is
+// another row's, whose image names another parent - "no children", and the
+// parent goes from under its child.
+//
+// Driven on one thread through the walk's own fetch of the undo page, which
+// is the first thing between the visit and the walk a seam can stand on:
+// inside it the mover rolls back and other rows' updates fill the log until
+// one of their records sits at the head's address. The rows are one size, so
+// a recycled page is refilled on the grid the head record lay on; the cell
+// checks that a stranger's record is there before it reads the answer.
+//
+// **Mutation**: `ResolveThroughUndo` without its tuple key comparison - the
+// walk at `acbb5b13b`. The `DELETE` answers `DELETED 1` and `k(1)` is left
+// referencing no parent.
+TEST_F(FkParentHoldTest, AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEarlierVersion) {
+    constexpr int kStrangers = 600;
+    for (int id : {7, 8, 9}) {
+        ASSERT_EQ(Run("INSERT INTO p VALUES (" + std::to_string(id) + ", 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    ASSERT_EQ(Run("CREATE TABLE k (id int64, pid int64 REFERENCES p, n int64) BTREE")
+                  .rfind("CREATED", 0),
+              0u);
+    ASSERT_EQ(Run("INSERT INTO k VALUES (1, 7, 0)").rfind("INSERTED", 0), 0u);
+    for (int id = 2; id < 2 + kStrangers; ++id) {
+        ASSERT_EQ(Run("INSERT INTO k VALUES (" + std::to_string(id) + ", 9, 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    // One stranger's update: one overwrite record of `k`'s row size.
+    int next = 2;
+    const auto bump = [&] {
+        const int id = next;
+        next = next + 1 < 2 + kStrangers ? next + 1 : 2;
+        return other_->Dispatch("UPDATE k SET n = n + 1 WHERE id = " + std::to_string(id)).response;
+    };
+    // Updates until the log grows: the tail then holds that one record, so
+    // every record after it lies on the grid of `k`'s record size.
+    const auto grow = [&] {
+        const auto live = undo_->LivePages();
+        const auto recycled = undo_->PagesRecycled();
+        for (int i = 0; i < kStrangers; ++i) {
+            if (bump() != "UPDATED 1") return false;
+            if (undo_->LivePages() != live || undo_->PagesRecycled() != recycled) return true;
+        }
+        return false;
+    };
+    ASSERT_TRUE(grow()) << "the log never grew";
+
+    Session mover;
+    ASSERT_EQ(other_->Dispatch("BEGIN", &mover).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(other_->Dispatch("UPDATE k SET pid = 8 WHERE id = 1", &mover).response, "UPDATED 1");
+    auto k_oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "k");
+    ASSERT_TRUE(k_oid.ok()) << k_oid.status().message();
+    auto k_access = boot_->catalog.InitTableAccess(k_oid.value());
+    ASSERT_TRUE(k_access.ok()) << k_access.status().message();
+    std::uint64_t head = txn::kNoUndoPtr;
+    {
+        auto at = btree::BtreeLookup(store_, k_access.value()->desc_page_id, 1);
+        ASSERT_TRUE(at.ok()) << at.status().message();
+        heap::PageView page(at.value().leaf.bytes());
+        auto tuple = page.ReadTuple(at.value().slot);
+        ASSERT_TRUE(tuple.ok()) << tuple.status().message();
+        head = tuple.value().undo_ptr;
+    }
+    ASSERT_NE(head, txn::kNoUndoPtr);
+    // The head's page filled by writers older than the `DELETE`, so it is
+    // settled once the mover ends and is no longer the tail.
+    ASSERT_TRUE(grow()) << "the head's page never filled";
+    next = 2;  // each stranger written at most once inside the seam
+
+    bool landed = false;
+    std::string rolled_back;
+    store_.OnFetch(txn::UndoPtrPageId(head), 1, [&] {
+        rolled_back = other_->Dispatch("ROLLBACK", &mover).response;
+        for (int i = 0; i < kStrangers && !landed; ++i) {
+            if (bump() != "UPDATED 1") return;
+            auto at_head = undo_->Read(head);
+            // A stranger's own record, not bytes read off the grid: its key
+            // is one of the rows this cell wrote.
+            landed = at_head.ok() && at_head.value().type == txn::UndoRecordType::kOverwrite &&
+                     at_head.value().tuple_key >= 2 &&
+                     at_head.value().tuple_key < 2 + static_cast<std::uint64_t>(kStrangers);
+        }
+    });
+    const std::string deleted = Run("DELETE FROM p WHERE id = 7");
+    ASSERT_TRUE(store_.fired()) << "the walk never read the head's page; the cell tested nothing";
+    ASSERT_EQ(rolled_back.rfind("ROLLBACK", 0), 0u) << rolled_back;
+    ASSERT_TRUE(landed) << "no stranger's record reached the head's address; the cell tested nothing";
+
+    EXPECT_EQ(Run("SELECT pid FROM k WHERE id = 1"), "pid\\n7");
+    EXPECT_EQ(Run("SELECT id FROM p WHERE id = 7"), "id\\n7")
+        << "the DELETE answered '" << deleted << "' and left k(1, pid = 7) without its parent";
+    EXPECT_EQ(deleted.rfind("ERR undo chain of the row with tuple key 1 reached a record", 0), 0u)
+        << "a head record that is another row's was not refused: " << deleted;
 }
 
 }  // namespace

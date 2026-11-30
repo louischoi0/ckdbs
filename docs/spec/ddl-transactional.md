@@ -127,6 +127,27 @@ disagree.
 `Catalog::catalog_version()` is not a sound freshness guard (`catalog.md`
 CT1 says why), and nothing here leans on it.
 
+**A DDL that opens and closes after a statement's head** (EX-S2). The
+head's reading covers a DDL open across it; a DDL that opens after the head
+and has closed before the statement resolves a name leaves both readings
+zero, and the fast path serves the cache as the head left it. Driven on two
+cores with a name cached, dropped and created again inside that span
+(`CatalogNameRigTest.AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsBeforeTheDrop`,
+`...AWriteWhoseNameWasDroppedAndCreatedAgainAfterItsHeadIsRefusedAndWritesNothing`):
+**a read binds the relation as it stood at its head and reads it under a
+view minted after the drop** - the dropped relation's rows as of the drop,
+through the statement's own memo and pages the reclaim leaves alone while
+a statement that could have bound them runs (`drop-table.md`) - and **a
+write is refused** `TxnConflict`, retryable, at its first intention, which
+asks whether the memo is still the instance's (`BorrowChain`). Over one
+relation the read's answer is that of a statement that ran before the drop
+(§5a). **Over two it is not**: the dropped name joined with a relation
+written after the drop answers the old rows of one beside the new rows of
+the other, which no serial order gives - an open defect
+(`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
+`ViewFor` does not ask `Catalog::MemoIsCurrent`, and a read's borrow does
+not ask what a write's first intention asks.
+
 ## 5. What is in scope
 
 Built, and what each gets:

@@ -221,6 +221,7 @@ protected:
         r.target_page_id = 300;
         r.target_slot = 1;
         r.type = static_cast<std::uint8_t>(type);
+        r.tuple_key = record_key_;
         auto ptr = undo_->Append(writer, r, BytesOf(image));
         EXPECT_TRUE(ptr.ok()) << ptr.status().message();
         return ptr.ok() ? ptr.value() : kNoUndoPtr;
@@ -237,7 +238,8 @@ protected:
             return first;
         }
         std::vector<std::byte> scratch = BytesOf(current_payload);
-        auto verdict = ResolveThroughUndo(view, *undo_, trx_id, deleted, undo_ptr, scratch);
+        auto verdict = ResolveThroughUndo(view, *undo_, trx_id, deleted, undo_ptr, tuple_key_,
+                                          scratch);
         if (verdict.ok() && verdict.value() == Visibility::kVisible && out != nullptr) {
             *out = StringOf(scratch);
         }
@@ -247,7 +249,35 @@ protected:
     std::unique_ptr<storage::MemoryPageDevice> device_;
     std::unique_ptr<storage::DevicePageStore> store_;
     std::unique_ptr<UndoLog> undo_;
+    // The row `Resolve` walks for, and the row `Supersede`'s records are
+    // about: one row unless a cell says otherwise.
+    std::uint64_t tuple_key_ = 7;
+    std::uint64_t record_key_ = 7;
 };
+
+// **A record about another row is not a version of this one** (EX-S1,
+// KG-051). The head a reader carries can name an address a growth has
+// written another row's record at since, when its view held back no purge:
+// the walk refuses it instead of answering that row's image.
+//
+// **Mutation**: the comparison removed - the walk at `acbb5b13b` - answers
+// kVisible with "theirs".
+TEST_F(VisibilityTest, ARecordOfAnotherRowIsCorruptionNotAVersion) {
+    record_key_ = 8;
+    const std::uint64_t ptr = Supersede(/*writer=*/60, /*prior_trx_id=*/kAlwaysVisibleTrxId,
+                                        kNoUndoPtr, UndoRecordType::kOverwrite, "theirs");
+    std::string seen;
+    auto verdict = Resolve(ViewAt(60), /*trx_id=*/60, /*deleted=*/false, ptr, "mine", &seen);
+    EXPECT_EQ(verdict.status().code(), StatusCode::kCorruption)
+        << (verdict.ok() ? "answered a version: " + seen : verdict.status().message());
+
+    // The same record under its own row's walk is that row's version.
+    tuple_key_ = 8;
+    verdict = Resolve(ViewAt(60), /*trx_id=*/60, /*deleted=*/false, ptr, "new", &seen);
+    ASSERT_TRUE(verdict.ok()) << verdict.status().message();
+    EXPECT_EQ(verdict.value(), Visibility::kVisible);
+    EXPECT_EQ(seen, "theirs");
+}
 
 TEST_F(VisibilityTest, AnInvisibleOverwriteStepsBackToThePriorVersion) {
     // Transaction 60 overwrote "old" with "new"; a view taken before 60
@@ -404,7 +434,8 @@ TEST_F(VisibilityTest, AWriterSeesItsOwnUncommittedOverwrite) {
 TEST_F(VisibilityTest, ADamagedChainIsCorruptionRatherThanAWrongAnswer) {
     std::vector<std::byte> scratch = BytesOf("new");
     auto verdict = ResolveThroughUndo(ViewAt(50), *undo_, /*trx_id=*/77, /*deleted=*/false,
-                                      /*undo_ptr=*/EncodeUndoPtr(0, 1024), scratch);
+                                      /*undo_ptr=*/EncodeUndoPtr(0, 1024), /*tuple_key=*/0,
+                                      scratch);
     EXPECT_EQ(verdict.status().code(), StatusCode::kCorruption);
 }
 

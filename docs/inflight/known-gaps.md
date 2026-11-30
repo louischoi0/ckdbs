@@ -803,23 +803,37 @@ re-read sixteen**; the others are as true as the commit each names.
   file is not in the working tree. Source structure re-read at `7dd9b789`.
 
 - **KG-051. A moved row's undo head is read after the leaf visit, under a view
-  that holds back no floor** `[quiet-wrong]`, unverified. Found by EP-S1's
-  review on `ep-undo-chain-revisit` at `012820e3e`. This is a source read and
-  was not run. The reverse check collects a row an undecided writer moved
-  (`src/exec/fk_check.cpp:323`), then walks its undo only after
-  `BtreeVisit` returns (`:360`), under `MintCheckView`, which registers no
-  lease. Above one core, that writer could commit in the window, the floor
-  pass it, and its core's undo growth recycle the page that holds the head
-  record. The head read would then land on a foreign record.
-  `ResolveThroughUndo` does not compare the record's `tuple_key`, so the
-  result would be a wrong version, not a refusal: a child missed and a
-  parent `DELETE` admitted. Not reachable at `cores = 1`, where nothing runs
-  between the visit and the walk. **Method to check**: a two-core rig that
-  commits the writer and forces two undo growths between the visit's end
-  and the walk. **Proposal (CLA's)**: `ResolveThroughUndo` compares each
-  record's `tuple_key` with the row's, as the index backfill does
-  (`src/exec/index_ddl.cpp:382`), which turns a stale read into
-  `Corruption`. **Owner: none**; the operator's to open.
+  that holds back no floor** `[quiet-wrong]` in what is left. **Shown and
+  narrowed by EX-S1** (`wf-ex`, over `4aabb0d39`). The reverse check
+  collects a row an undecided writer moved (`src/exec/fk_check.cpp:323`),
+  then walks its undo only after `BtreeVisit` returns (`:360`), under
+  `MintCheckView`. The writer can end in that span, the floor pass it, and
+  a growth of its log recycle the page that holds the head record. **Run,
+  on one thread**: with the writer rolled back and another row's record at
+  the head's address, the parent `DELETE` answered `DELETED 1` and left the
+  child referencing no parent
+  (`FkParentHoldTest.AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEarlierVersion`,
+  red at `4aabb0d39`). `ResolveThroughUndo` now compares each record's
+  `tuple_key` with the row's (`txn.md` §3.7), so that read is refused and
+  the parent stays. **What is left**:
+  - **A record of another relation's row with the same Keystone id passes
+    the comparison** `[quiet-wrong]`: an undo record names no relation
+    (`txn.md` §3.3), and adding one moves a persisted format. Its
+    `target_page_id` and `target_slot` would tell a heap's rows apart and
+    not a btree's. No cell reaches it.
+  - **The refusal names corruption on a sound volume**: the `DELETE` is
+    answered `ERR undo chain of the row with tuple key ... reached a record
+    of tuple key ...` where its retry would answer correctly. Answering busy
+    and re-checking at the writer's decide, which it has already reached,
+    would be the correct answer with no refusal; not built.
+  - **Two cores have not driven it**: the rig puts the interleaving in
+    place through the walk's own fetch of the undo page
+    (`testing_race::ActOnFetchStore`), on one manager and one log.
+  - A lease on the check view would not close it: the undo purge is bounded
+    by the floor alone (`include/kds/txn/undo_log.hpp`). What would is the
+    walk done under the leaf's hold, or the checker's id held below the
+    mover's.
+  **Owner**: `docs/spec/foreign-keys.md` §4; EX's order, §7.
 
 **The check-to-write window closed at AY-S5** (D9(a), `foreign-keys.md`
 §2a, §3a), pinned on one thread by
@@ -892,6 +906,13 @@ re-read sixteen**; the others are as true as the commit each names.
   leaf (`bench/v3.5.0/results-dk-close-v3.5.0-15-g9a551ddd.md`; the order's
   DK-S4 entry). Curing it is a descent re-reading its root from the anchor
   when the root it was given is marked grown over, which no order owns.
+  **Counted apart since EX-S4** (`wf-ex`, over `28a0fda61`): a descent's
+  refusal whose named root carries the grown-over mark adds
+  `refused_btree_descend_stale_root` beside `refused_btree_descend`
+  (`sys.meta`'s `contention_` fields), the mark read from the root's hold
+  at the descent's first restart and never on a first attempt; `BtreeTest`'s two stale-root cells pin it
+  for a root leaf and an internal root. The cure is not built (EX-Q4 (a):
+  only once the count names the stale root as the cause).
   Owner: `docs/spec/heap-and-tuple.md` §5.
 
 - **KG-057. An eight-core append workload reaches the clustered tree's bounded
@@ -912,8 +933,16 @@ re-read sixteen**; the others are as true as the commit each names.
   tree. Constant and message re-verified at `bf289a82`: since DK (`46ee8a6e`)
   a descent moves right up to `storage::kMaxLeafHops` leaves before a
   restart, `DescendTo` still reads no grown-over mark, and the message
-  names both causes (the stale-root-leaf entry above). Owner:
-  `docs/spec/heap-and-tuple.md` §5.
+  names both causes (the stale-root-leaf entry above). **The causes are
+  told apart since EX-S4** (`wf-ex`, over `28a0fda61`):
+  `refused_btree_descend_stale_root` counts the refusals whose named root
+  carried the grown-over mark at the descent's first restart, and the rest
+  of `refused_btree_descend` is a descent that restarted from what was
+  then the tree's root, the chain moving under it. **No eight-core run has
+  read the two**: the tree's rigs are two-core, and the scenario run that
+  saw the refusal was not repeated. The cause is still not established;
+  what is new is that the next eight-core run reads it off `sys.meta`.
+  Owner: `docs/spec/heap-and-tuple.md` §5.
 
 - **KG-058. No cell drives a stale writeback against a re-faulted frame.** AT-S8
   step 1b draws every frame's dirty generation from the store's own counter
@@ -1025,7 +1054,12 @@ re-read sixteen**; the others are as true as the commit each names.
   and EQ-R2 names those two alone, so the autocommit read is outside it.
   Closing it would
   hold an autocommit read's reply on the same wait, which an autocommit
-  read pays nowhere today.
+  read pays nowhere today. **EX-S5** (`wf-ex`, over `393a29018`): stated
+  in `txn.md` §1 as the level's contract, with the read a client that must
+  not act on a lost commit uses (`BEGIN READ ONLY ... COMMIT`) - EX-Q2 (b),
+  CLA's proposal adopted under auto gate, **not the operator's mark**. The
+  wait (EX-Q2 (a)) is not built and not priced; no cell drives the read
+  across a crash (`tests/no_write_commit_test.cpp`'s fixture would).
 - **KG-458. A unique key's refusal can answer a commit a crash would lose**, the
   same gap reached by a write (`[quiet-wrong]` for a client that acts on
   it; measured by EL-S0's cells on `el-commit-outcome-and-at-most-once`
@@ -1177,34 +1211,39 @@ re-read sixteen**; the others are as true as the commit each names.
   `docs/spec/ddl-transactional.md` §4.
 
 - **KG-072. A DDL that opens and closes inside one statement leaves that
-  statement's cache window open.** Read 2026-10-16 on
-  `worktree-fix-names-resolved-with-no-view` off `01d04fa8` by the
-  `critics-developer` review. The head records the open-DDL count before it
-  revalidates (`ViewFor`), which covers a DDL that closes across the head.
-  A DDL that opens after the head and closes before a later resolution in
-  the same statement leaves both readings zero. A cache entry filled while
-  it was open - the duplicate check, the name renderer, or a resolution
-  `ResolveNames` discarded - is then served. Not reproduced; the cross-head
-  form of the same window, run by
-  `CatalogNameRigTest.AStatementHeadThatRevalidatedBeforeARollbackDoesNotBindItsRelation`
-  with the head's reading removed, answered
-  `ERR no sys.tables row for this oid`: a refusal with a wrong
-  reason, not a wrong row, because oids are never reissued and a reclaim is
-  gated on the statement epoch. The full close is `ViewFor` taking the fast
-  path only while `Catalog::MemoIsCurrent()` holds. It went red on
+  statement's cache window open** `[quiet-wrong]` over two relations. Read 2026-10-16 on
+  `worktree-fix-names-resolved-with-no-view` off `01d04fa8`; **driven by
+  EX-S2** on `wf-ex` over `5817847f0`. The head records the open-DDL count
+  before it revalidates (`ViewFor`), which covers a DDL that closes across
+  the head. A DDL that opens after the head and closes before a later
+  resolution in the same statement leaves both readings zero, and a cache
+  entry is then served. **What a server statement answers** (two cores,
+  the name cached, then dropped and created again after the head): a
+  `SELECT` answers the dropped relation's row as of the drop, read under a
+  view minted after it (`SnapshotFor` runs after the head) - over one
+  relation, the answer of a statement that ran before the drop - and an
+  `INSERT` is refused `TXN_CONFLICT retryable=1 ... the catalog changed
+  between this statement's resolution and its first write`
+  (`ddl-transactional.md` §4; `CatalogNameRigTest`). **A join of the
+  dropped name with a relation written after the drop answers a row no
+  serial order gives** - `10,200`, old `t` beside new `u` - run red and
+  filed
+  (`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
+  The write's check is `BorrowChain`'s, on the path every write's first
+  intention takes; only the `INSERT` was driven. **Not driven**: an
+  `UPDATE` or a `DELETE`, a `SELECT ... FOR UPDATE`, a statement inside an explicit
+  transaction whose earlier statements bound the new relation, a view or a
+  plan resolved in the window, and the rolled-back form with the head's
+  reading in place (it answered `ERR no sys.tables row for this oid` with
+  the reading removed: a refusal with a wrong reason). The full close is
+  `ViewFor` taking the fast path only while `Catalog::MemoIsCurrent()`
+  holds; it went red on
   `InRunReclaimTest.ABindPastAGateDefectIsRefusedByTheRootCheck`, which
   binds through a stale memo to reach BF-R10's root check, so taking it
-  needs that cell to reach the check another way. Owner:
-  `docs/spec/ddl-transactional.md` §4.
-  **The same window holds an entry filled before the head** (EM-S1, on
-  `em-front-end-reuse` off `b46ac5140`, at catalog level). Core 1 caches
-  `t`, passes a statement head, and core 0 then drops `t` and creates `t`
-  again. Core 1's next resolution in that statement answers the dropped
-  relation's oid: 4000, where a scan answers 4003. Whether a server
-  statement then reads rows through that oid, or is refused as the
-  rolled-back form above is, is not verified. EM's namespace map (C4) is read
-  and filled only while `Catalog::MemoIsCurrent()` holds, so it adds no
-  qualified name to this window (`CatalogNamespaceCacheTest`, EM-Q12).
+  needs that cell to reach the check another way. EM's namespace map (C4)
+  is read and filled only while `Catalog::MemoIsCurrent()` holds, so it
+  adds no qualified name to this window (`CatalogNamespaceCacheTest`,
+  EM-Q12). Owner: `docs/spec/ddl-transactional.md` §4.
 
 ## Page reclamation
 
@@ -1337,7 +1376,11 @@ pages and the cases it does not reach.
   relation's row with the same tuple key passes the backfill's identity
   check: its append is refused `Corruption` or leaves a surplus entry
   readers re-check (IX2). Never a wrong answer; no cell forces the window.
-  Re-verified at `7dd9b789` (`index.md` §10.1 states the same).
+  Re-verified at `7dd9b789` (`index.md` §10.1 states the same). Re-read by
+  EX-S0 on `wf-ex` at `acbb5b13b`: the backfill's comparison is the tuple
+  key's (`src/exec/index_ddl.cpp:383`), an undo record names no relation
+  (`txn.md` §3.3), and EX-S1 changed nothing here - telling relations apart
+  moves a persisted format (EX-R4).
 
 ## Statement scheduling
 
@@ -2041,7 +2084,14 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
 - **KG-135. A stale fetch of a claimed id given back unpublished** would now be
   served in a release build where the armed hit used to answer `NotFound`
   (E4b's comment in `FetchAndPin`): a defect class `InsertFrame`'s create
-  refusal guards, with no known path into it.
+  refusal guards, with no known path into it. Re-read by EX-S0 on `wf-ex`
+  at `acbb5b13b` (the file is unchanged at `ce82d7090`): the armed hit's guard is a debug `assert`
+  (`src/storage/device_page_store.cpp:3046`), `InsertFrame` refuses the
+  create `Corruption` (`:838-843`), and no cell names either. **Not driven
+  and not shown unreachable**: a statement cannot hold an id it does not
+  own, no seam puts a fetch between a claim and `ReleaseClaim`, and a
+  release-build check on the hit is the free-map bit the hit was built not
+  to ask (`page.md` §8, DO).
 
 ## Per-core structures kept (BP)
 
@@ -2208,7 +2258,19 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   (BW-Q10). The column list closes it for a writer who uses it: built in
   BW-S6 (BW-Q11 (a), BW-R13), a column-listed `INSERT` names its columns,
   so no column change can shift it. Verified for BW-S6 on
-  `worktree-bw-instant-add-drop-column` over `e3450498`.
+  `worktree-bw-instant-add-drop-column` over `e3450498`. **Re-read by
+  EX-S0** on `wf-ex` at `acbb5b13b`
+  (`NormalizeInsertRows`, `src/server/command_dispatcher.cpp:6339-6340`):
+  on a changed btree only a row of `live` values passes, so the admitted
+  stale rows are exactly the two above; on a changed hidden-Keystone heap
+  only a row of `live - 1` values passes, so an old row of equal width
+  after a `DROP` and an `ADD` is admitted there too (read, not run). No
+  cell pins an admission. **EX-S5**: the entry is kept and `alter.md` AL11
+  states it - EX-Q5, CLA's proposal adopted under auto gate, **not the
+  operator's mark**. A count cannot tell these rows from current ones;
+  the cures left are a refusal of every positional row on a relation a
+  `DROP` has changed, or a described shape for prepared positional text,
+  each a change to the SQL surface.
 - **KG-159. An `UPDATE`'s bare literal is refused by the encoder with no byte**
   (BJ-Q3 (c); verified by running on `ds-known-gaps-contained` over
   `e8597253`, DS-S3's review): `UPDATE t SET v = 'seven'` on an integer
@@ -3688,6 +3750,10 @@ the order is `instructions/v3.2.0/workorder-dc-select-for-update.md`.
   parent can be refused RESTRICT. No strength that keeps a key share out
   is built: `X` under this spelling is DC-Q1 (b), and `FOR SHARE`, `FOR KEY
   SHARE` and the spelling `FOR NO KEY UPDATE` are refused by name.
+  **EX-S5**: restated, no change (EX-Q3 (a), adopted under auto gate, not
+  the operator's mark); `txn.md` §5, "A locking read", states it and
+  `LockingReadTest.AForeignKeyChildPassesTheClaimAndTheHoldersDeleteIsThenRefused`
+  pins it.
 - **KG-348. A locking read finds its rows by the write's arms and no others**
   (DC-Q0 (a); DU): the tuple key, a list on it, a unique key named whole,
   a bound on the tuple key, an index its `WHERE` enters. Any other
@@ -3772,6 +3838,17 @@ Owned by `docs/spec/index.md` §10.3. The order is
   trusted resolved. Showing it needs a seam between the backfill's copy and
   its append (one synchronous slice), and a writer whose id sorts below the
   build's. Neither exists, so the rule is held by review alone.
+  **Measured by EX-S3** on `wf-ex` at `ce82d7090`: with the rule's line
+  removed (`src/exec/index_ddl.cpp:333`, `trusted` no longer answering
+  false for a head in flight at the copy) all 455 cells matching
+  `Index|Backfill|Reindex` pass in the Debug tree - the mutant survives. **Where a cell
+  could stand** (read, not built): `IndexStagedRow` appends the current
+  version before it asks `trusted`, so the append's first fetch of the
+  index tree's root is between the copy and the decision, and
+  `testing_race::ActOnFetchStore` can roll the writer back there; the
+  writer must have begun before the `CREATE INDEX`, so the floor can pass
+  its id while the build runs. Without the rule the index then holds the
+  rolled-back value's entry and none for the row's restored version.
 - **KG-360. A writer transaction open past the fault net refuses the build.** The
   drain's wait is the lock family's 1 s net, restarted each time a writer it
   waits on decides. A transaction granted the relation's `IX` before the
@@ -3867,7 +3944,12 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   row 1 is accepted with the group then summing to 140. The declared
   invariant is broken with no refusal. Admitting such a departure narrows
   AS11, a contract change that waits for the operator. `COUNT` and `SUM`
-  over non-negative values are unaffected.
+  over non-negative values are unaffected. **EX-S5**: restated, no change
+  (EX-Q3 (a), adopted under auto gate, not the operator's mark);
+  `assertion.md` §5's table now says where the departure's premise fails.
+  No cell holds the example; it is the entry's reading at `0304a822`,
+  re-read at `acbb5b13b` (`ReserveDelete`, `BoundCabin::Departed`) and not
+  run.
 
 ## Assertion reservations (CK, CL)
 
@@ -3902,11 +3984,6 @@ a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
   at `8751ec2f` (800 open reservations against a back-to-back snapshot loop,
   killed past 80 minutes); the cell now commits each row, as the dispatcher
   does. Not measured on a server.
-- **KG-383. `kEntryReserved` no longer means "in flight"** (CK-R1): no reader may
-  trust it as such (CK-R4, `[quiet-wrong]`); the cell
-  `AssertionRecoverTest.ACommittedReservationsEntryKeepsItsBitAndEveryConsumerAnswersAsBefore`
-  pins it.
-
 ## Decisions the revision has not taken
 
 - **KG-384. AR0's D1-D16: what is taken.** `workorder-al-m0-single-wal.md` took D3,
@@ -4073,7 +4150,16 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   `DELETE`**: the release retires a hidden-Keystone heap's tombstone once
   `ResolvedForEveryReader` passes its deleter, unasked and on any core's
   rows - every view that can see a superseded row must stay registered with
-  the horizon (`heap-and-tuple.md` §4.1c).
+  the horizon (`heap-and-tuple.md` §4.1c). **Measured by EX-S3** on `wf-ex`
+  at `ce82d7090`: the gate without its horizon half
+  (`src/exec/heap_release.cpp:114`, `!ResolvedForEveryReader(deleter)`
+  removed) fails one of 84 release, purge and heap cells,
+  `HeapRowidTest.ATombstoneTheReleaseHadToDeferIsReleasedLater`, whose
+  reader is a `REPEATABLE READ` transaction. **The other half of the
+  premise is held by no cell**: that a leased autocommit view
+  (`RegisterReader`, through `AutocommitSnapshot`) parked mid-walk keeps a
+  tombstone from the release - a view left unregistered would retire a row
+  that view can still see, with no error.
 - **KG-405. A take-back's unlogged index entry can name a freed slot after a
   crash** (predates DN, E5): DN-R3's Keystone check at the slot makes it a
   miss.

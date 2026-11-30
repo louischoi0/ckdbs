@@ -159,10 +159,20 @@ inline Visibility Classify(const ReadView& view, VisibilityMemo& memo,
 // keeps one across rows, so a scan that never walks allocates nothing.
 //
 // `trx_id`, `deleted` and `undo_ptr` are the tuple's, as Classify() saw
-// them.
+// them, and `tuple_key` is its Keystone id.
+//
+// **Every record the walk reads must be about `tuple_key`** (EX-S1; txn.md
+// section 3.7): one that names another row is `Corruption`, never a
+// version. A view registered with the horizon cannot meet one - no record
+// it can follow a link to is recycled (`undo_log.hpp`'s purge note). The
+// foreign key reverse check's view registers nothing and walks after its
+// leaf visit, so the head it carries can name a page a growth has recycled
+// since (`exec/fk_check.cpp`); the comparison is what refuses that read. A
+// record carries no relation, so a record of another relation's row with
+// the same Keystone id is not told apart here (`known-gaps.md`).
 StatusOr<Visibility> ResolveThroughUndo(const ReadView& view, UndoLog& undo,
                                          std::uint64_t trx_id, bool deleted,
-                                         std::uint64_t undo_ptr,
+                                         std::uint64_t undo_ptr, std::uint64_t tuple_key,
                                          std::vector<std::byte>& payload);
 
 // ---- Check visibility (docs/spec/foreign-keys.md §4) ---------------------

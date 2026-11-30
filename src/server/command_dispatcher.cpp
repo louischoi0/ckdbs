@@ -14009,7 +14009,8 @@ public:
                 "a read view that cannot see a tuple's writer was given no undo log");
         }
         auto resolved = txn::ResolveThroughUndo(snapshot_.view, *snapshot_.undo, row.trx_id,
-                                                tuple.value().deleted, row.undo_ptr, payload_copy);
+                                                tuple.value().deleted, row.undo_ptr, row.id,
+                                                payload_copy);
         if (!resolved.ok()) return resolved.status();
         if (resolved.value() != txn::Visibility::kVisible) return std::optional<Row>{};
         if (Status s = DecodeWhereColumns(); !s.ok()) return s;

@@ -184,6 +184,12 @@ using storage::kMaxDescentRestarts;
 // receives it.
 StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_t key,
                             bool leaf_for_write) {
+    // Whether the root this descent was given carried the grown-over mark
+    // when the descent first started over: what the refusal below tallies
+    // its cause by (EX-S4). Read from the root's hold the first restart
+    // takes anyway - no fetch, no latch and no wait is made for the count
+    // (`rules.md` section 3a) - and never on a first attempt.
+    bool restarted_from_stale_root = false;
     for (int attempt = 0; attempt <= kMaxDescentRestarts; ++attempt) {
         Descent d;
         PageId current = root;
@@ -207,6 +213,12 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
             const bool exclusive_now = leaf_for_write && child_is_leaf;
             auto bytes = exclusive_now ? store.Get(current) : store.GetForRead(current);
             if (!bytes.ok()) return bytes.status();
+            if (attempt == 1 && d.depth == 0) {
+                restarted_from_stale_root =
+                    IsLeafPage(bytes.value().bytes())
+                        ? heap::PageView(bytes.value().bytes()).grown_over()
+                        : InternalView(bytes.value().bytes()).grown_over();
+            }
             if (IsLeafPage(bytes.value().bytes())) {
                 if (!leaf_for_write) {
                     d.leaf = std::move(bytes.value());
@@ -288,6 +300,11 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
     // crosses a task boundary, where `Revalidate()` drops the memo and the
     // fill re-reads the anchor), so the message names both causes.
     Contention::Add(Tally::kRefusalBtreeDescend);
+    // **The stale root counted apart** (EX-S4, KG-057). A root that
+    // carried the grown-over mark at the first restart was grown over: at
+    // least four of the five attempts started below the tree's root. One
+    // that did not was the tree's root then, and the chain moved under it.
+    if (restarted_from_stale_root) Contention::Add(Tally::kRefusalBtreeDescendStaleRoot);
     storage::NoteStructuralRefusal();
     return Status::TxnConflict("btree descent for key " + std::to_string(key) + " from page " +
                                std::to_string(root) + " gave up after " +
