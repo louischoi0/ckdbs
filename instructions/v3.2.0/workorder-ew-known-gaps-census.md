@@ -1,7 +1,9 @@
 # Work order EW - the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
-on the operator's word *"Sort out the items of the known gaps that no
+Status: **OPEN since 2026-11-30**, on `wf-ew`, every item of §3 CLA's
+proposal adopted under auto gate (runner run 1796054540311) and none the operator's
+own mark; the stage log is §7. Written 2026-11-29
+(`raft-marks-2026-11-29.md` §10), on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
 number them, then commit and push all of it."* (given in Korean, rendered
@@ -13,9 +15,8 @@ tag, so no `git describe` is given. **Nothing was built, run or measured.**
 Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
 and carries that entry's own verification commit; **none was re-verified in
 the session that wrote this order**, and §1's "reading" column is CLA's
-first reading of the entry's text, not of the tree. **No item of §3 is
-marked**: each carries CLA's proposal, and EW-S0 waits for the operator's
-word.
+first reading of the entry's text, not of the tree. **No item of §3 was
+marked when the order was written**; the marks are under §3.
 
 Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
 with `path:line`; `[measured]` with its results file; `[design]` CLA's,
@@ -93,11 +94,16 @@ before anything is built; `state` - moved to the owning spec as a fact;
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| EW-Q0 | Is EW opened, and with what scope? | the census of every entry (S1) and the sixteen entries of §1 (S2, S3) | (b) the census only; (c) the sixteen entries only | - |
-| EW-Q1 | The form of an entry's number. | `KG-<n>`, three digits or more, written at the head of the entry's bold lead, in the order of `known-gaps-coverage.md` | (b) a per-section number; (c) none, and orders keep citing lines | - |
-| EW-Q2 | What re-verification means for an entry nobody can re-run in a session (a measurement, a host-dependent flake). | the claim's code path is re-read at the census commit and the entry says "re-read, not re-measured"; the figure keeps its own commit | (b) every figure re-measured; (c) such entries left as they are | - |
-| EW-Q3 | Where an accepted decision goes. | to the owning spec's "does not do" text, the entry deleted from `known-gaps.md` | (b) kept in `known-gaps.md` under a heading "Accepted" | - |
-| EW-Q4 | AR0's D1-D16 and AR0 §6's prerequisite (KG-384, KG-385). | put to the operator item by item in a `raft-marks` file; EW records the marks and decides none | (b) left as they stand | - |
+| EW-Q0 | Is EW opened, and with what scope? | the census of every entry (S1) and the sixteen entries of §1 (S2, S3) | (b) the census only; (c) the sixteen entries only | (a), auto gate |
+| EW-Q1 | The form of an entry's number. | `KG-<n>`, three digits or more, written at the head of the entry's bold lead, in the order of `known-gaps-coverage.md` | (b) a per-section number; (c) none, and orders keep citing lines | (a), auto gate |
+| EW-Q2 | What re-verification means for an entry nobody can re-run in a session (a measurement, a host-dependent flake). | the claim's code path is re-read at the census commit and the entry says "re-read, not re-measured"; the figure keeps its own commit | (b) every figure re-measured; (c) such entries left as they are | (a), auto gate |
+| EW-Q3 | Where an accepted decision goes. | to the owning spec's "does not do" text, the entry deleted from `known-gaps.md` | (b) kept in `known-gaps.md` under a heading "Accepted" | (a), auto gate |
+| EW-Q4 | AR0's D1-D16 and AR0 §6's prerequisite (KG-384, KG-385). | put to the operator item by item in a `raft-marks` file; EW records the marks and decides none | (b) left as they stand | (a), auto gate |
+
+**Marks.** EW-Q0 (a), EW-Q1 (a), EW-Q2 (a), EW-Q3 (a) and EW-Q4 (a): CLA's
+proposal, adopted under auto gate (runner run 1796054540311), 2026-11-30, on `wf-ew`
+at `a3e965e85`. **None is the operator's own mark**, and each stands until
+the operator marks it otherwise.
 
 ## 4. Stages
 
@@ -125,10 +131,49 @@ this order's row in `index.md` and in `instructions/milestones.md`.
 **Before EW**: nothing.
 
 **EW before**: every other order of this set: each one's S1 cites entries by
-the numbers EW-S1 gives. An order opened before EW-S1 lands re-verifies its
-own entries in its S0 and cites them by the line numbers of
-`known-gaps-coverage.md`.
+the numbers EW-S1 gives. EW-S1 landed without re-reading an entry (§7), so each order
+re-reads its own entries in its first stage and cites them by number.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+### EW-S1 - the census (2026-11-30, `wf-ew`, census commit `a3e965e85`, `v3.5.3-36-ga3e965e85`)
+
+**Landed narrow: all 466 entries numbered, given an owner and classed; none
+re-read by a reader in this stage.** The figures, the columns and their
+rules are `known-gaps-coverage.md` section 1, and are not repeated here.
+
+- **Hypothesis and its check.** The order's premise was that an entry can be
+  re-verified from what it cites. The check was a script over the file: the
+  commit each entry is true of, the source files it cites, and whether those
+  files changed since. **Refuted for most of the file** `[measured]`:
+  388 of 466 entries cite no source file, and only 58 state the
+  commit they were verified at. So a mechanical pass classes an entry and
+  re-verifies none, and a reading of 450 entries against the tree is outside
+  what the run that opened EW could spend. The plan that follows: S1 numbers
+  and classes every entry and says so; S2 to S4 re-read the sixteen entries
+  of §1; each covering order re-reads its own in its first stage.
+- **No entry was struck in S1** (EW-R1): a class is not a closing commit.
+  The five numbers retired are entries FA had already rewritten.
+- **EW-Q2 (a) as applied**: it is the rule for an entry a reader re-reads,
+  and S1 re-read none; no entry was given the words "re-read, not
+  re-measured" by this stage.
+- **`workorder-ex-quiet-wrong-entries.md` cites KG-161**, retired; EW-S5
+  replaces the citation.
+- **Review** (`critics-developer`, on the uncommitted tree over
+  `a3e965e85`): the numbering, the entry text left untouched and the five
+  retirements passed clean. Eight findings, all applied and none rejected:
+  the owner column missed "Owner:" (48 entries became 83); a count that did
+  not reproduce was removed; 38 rows had lost their `###` sub-heading and
+  seven leads kept a trailing colon; the marks fell outside §3's table; four
+  sentences the stage made false; "450 not re-read" implied sixteen were;
+  the rule for "cites a source file" was unstated; this entry repeated
+  section 1's figures. One suggestion was taken beyond them: an entry with
+  no commit takes the commit that brought its lead in, which left none
+  without one. After the fixes the regenerated table equals the committed
+  one in section, entry, order, stage and reading on all 455 prior rows
+  `[measured]`.
+- **Suite**: this stage changes no build input (only `docs/` and
+  `instructions/`). The suite was started on this tree's build inputs,
+  `a3e965e85`'s, when the stage was committed; its result is recorded in the
+  next entry and the stage is offered to `dev` only after it.
+- Overhead not measured; measured at the milestone's close.
