@@ -3038,7 +3038,10 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   still draws an id, logs `TXN_BEGIN`/`TXN_COMMIT` and, under `strict`,
   syncs at `COMMIT` (CS-S0: `bench/v3.4.11/results-cs-s0-premise-v3.4.11-3-gbbaff33a.md`).
   Lazy id assignment is not built; its census is
-  `docs/pending/lazy-id-assignment-census.md` (CS-Q9).
+  `docs/pending/lazy-id-assignment-census.md` (CS-Q9). FB-Q4 left it there
+  (CLA's proposal, adopted under auto gate): a `READ ONLY` transaction is
+  the cheap form, now askable over KWP by `C_TXN_BEGIN`'s access byte
+  (FB-S4).
 - **KG-273. The refusal is on the routing token, not the parse.** An admitted verb
   that a later grammar let carry a write (a data-modifying `WITH`, say)
   would pass the head gate. `BeginWrite`'s second line refuses it there,
