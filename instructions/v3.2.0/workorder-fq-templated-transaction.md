@@ -328,3 +328,9 @@ give the direction.
   FQ-Q2 and FQ-Q4 marked under the auto gate (§5). **FQ-S1 does not start
   in this run**: it waits for FO-S1 (§9), and FO's Stage log at `92c3b296d`
   records nothing landed; FO is another milestone, outside this run's scope.
+  Committed as `b0af347a0`; suite 5,529 passed, 0 failed (Debug,
+  `ctest -LE bs-nightly`). **Not offered to `dev`**: the push of `wf-fq`
+  to `origin` was refused to the session, and a merge into the local `dev`
+  (`5d5bcf100`, another run's unpushed EK merge) conflicts in
+  `instructions/milestones.md`, so rule-dev-branch.md 2b's step is skipped
+  for this stage.
