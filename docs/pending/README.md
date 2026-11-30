@@ -31,6 +31,7 @@ entry.
 | [`v3-4-and-architecture-audit.md`](v3-4-and-architecture-audit.md) | the v3.4.* and architecture audit: 117 findings read at `fba5529f`; the contained defects and dead code applied on 2026-11-20 (its §10), the rest withheld for the operator, five round-2 hunts unrun; H33 closed since by DL-S2, H36 and H39 by DO-S2 | 2026-11-20 |
 | [`well-known-name-refusal-in-create-namespace.md`](well-known-name-refusal-in-create-namespace.md) | the audit's G39 with G53: `CREATE NAMESPACE` refuses a well-known object's stored name only on the catalog that ran `Bootstrap()`; delete the refusal or make every catalog refuse | 2026-11-17 |
 | [`lazy-id-assignment-census.md`](lazy-id-assignment-census.md) | CS-Q9's census of every reading of `Transaction::id()` a write path makes, for a later order that would draw an id at the first write instead of at `BEGIN` | 2026-11-15 |
+| [`two-non-compensable-deletes-and-the-soft-delete.md`](two-non-compensable-deletes-and-the-soft-delete.md) | EI's one unserved shape - two hard deletes of a governed foreign-key parent - and the soft delete CLA proposed for it, held by the operator ("a PostgreSQL-style dead tuple and vacuum structure is hard to accept"); four options | 2026-11-29 |
 | [`statistics-staleness-and-regather.md`](statistics-staleness-and-regather.md) | nothing decides when a gathered statistic is stale or gathers it again; five options, left out of CY by the operator | 2026-11-18 |
 
 Each entry carries its own account. This table as it was last written in

@@ -146,3 +146,12 @@ The operator's words of 2026-11-29 (UTC), recorded in English.
 | **Mark** | Merged into `main` by `--no-ff` in turn - DY at `033e377d9`, EL at `0c1f6845e`, EI at `049436330` - and **pushed with `--no-verify`**. The build inputs pushed are `4a7a25c20`'s exactly, where the full suite (`ctest -j4 -LE bs-nightly`) read 5498/5498; the merges brought documents only. The register's `landed` column for DY and EL names their merges |
 | **Does not settle** | EI's verdict; E2 and E3; a tag or a version |
 | **Recorded at** | this file; `instructions/milestones.md` |
+
+## 17. EI closed on paper; the soft delete held, the verdict not taken
+
+| | |
+|---|---|
+| **Word** | *"a PostgreSQL-style dead tuple and vacuum structure is hard to accept; hold it for now and close the milestone"* (given in Korean, recorded in English), to CLA's account of the soft delete EI-S0 proposed for its one unserved shape |
+| **Mark** | **EI closed on paper** (`closed-paper`). **The soft delete is held**; with it, N is not taken and stays CLA's proposal, unratified. EI-S1 and EI-S2 do not run; `txn.md` §9 records nothing. The question is `docs/pending/two-non-compensable-deletes-and-the-soft-delete.md`. On worktree `ei-close-soft-delete-held` from `173690e01`, documents only |
+| **Does not settle** | N; the two-delete shape's answer; a push, a tag or a version |
+| **Recorded at** | this file; EI's order (header, §7); its rows in `instructions/v3.2.0/index.md` and `instructions/milestones.md`; `docs/pending/` |
