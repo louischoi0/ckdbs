@@ -1971,8 +1971,14 @@ each saying so.
   the tick sizes the lead from the rate of its last ticks and a lead sized
   for a trickle is 65,536 ids; and **every core but core 0 depends on core
   0's tick** - a core 0 held past what the lead lasts sends the peers to the
-  same path. The lead's constants are `[PROPOSED]` and none is tuned. The
-  after-figure is FA-S4's measurement in the order's §7.
+  same path. The lead's constants are `[PROPOSED]` and none is tuned.
+  **Measured at `ed0ffce03`**, four interleaved rounds against the base
+  (`bench/v3.5.2/results-fa-s4-commit-and-carve-v3.5.2-10-ged0ffce03.md`): 2
+  raises in 5 s where the base made 72 to 92; no hold above the cell's floor
+  at one core; at four cores 1.2 ms to 13.8 ms in three rounds and **255 ms
+  in one** - the burst from idle, whose first raise's sync lost to its
+  windows. A larger `kTrxIdLeadFloor` is the knob for that case and is not
+  tried.
 - **The ceiling raise's page-0 write can wait out a staged checkpoint batch**
   (DZ-S3's review, `[source-read]`; re-read at FA-S4 on
   `fa-what-still-stops-a-core`): when page 0 is in a step's staged batch, the
