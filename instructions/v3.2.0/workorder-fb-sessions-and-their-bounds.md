@@ -1,7 +1,9 @@
 # Work order FB - sessions: a cancel that is taken, a placement that knows core 0, and bounds that hold
 
-Status: **OPENED 2026-11-30** on `wf-fb` from `6371fb3fb` (workflow mode,
-auto gate, runner run 1796067270935); written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
+Status: **CLOSED NARROW 2026-11-30** on `wf-fb` (opened from `6371fb3fb`,
+workflow mode, auto gate, runner run 1796067270935; §7 is the record):
+KG-103 and KG-272 retired; KG-042, KG-098, KG-265, KG-267, KG-270 and
+KG-375 narrowed; KG-097, KG-376 stated; the rest stand. Written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -295,3 +297,22 @@ id and logs `TXN_BEGIN`, which the census in
 the cheap form already exists - `BEGIN READ ONLY`, askable over KWP since
 FB-S4's access byte. KG-271 stands, its text pointing at both. No code
 changed, so no review and no suite ran for this stage.
+
+**FB-S6, the close - 2026-11-30, on `wf-fb` at `8a471bcc9`.** The close
+A/B (`ck-tester`, `bench/v3.5.3/results-fb-close-v3.5.3-91-g8a471bcc9.md`):
+`v3.5.3-91-g8a471bcc9` against `6371fb3fb`, Release, interleaved, 10
+rounds, three cells - `select-1c-1000` +2.1 % (CPU 0.979 of OLD),
+`upd-1c-1000` -1.5 % (CPU 1.016), `insert-4c-1000` -8.1 % (CPU 1.089)
+inside rate spreads of 18-35 %, 20-31 % and 26-88 %: **no cell slower
+outside its spread.** Priced: the reader-lease registry's summary words on
+every bound publish and the ceiling's branch at submission. Not priced: a
+full registry, a non-zero statement ceiling, the cancel kick, the access
+byte, `SET MAX_CONNECTIONS`. Cut for the budget: the 200- and 10,000-row
+sizes, `upd-4c`, the hot and `strict` cells, PostgreSQL. **Closed narrow**:
+S0 re-ran no BL cell; S2 drives no write's pause cancel over the wire; S3
+built nothing for KG-101, KG-104 or KG-106; S4 left KG-370..374 and S5
+KG-271 standing. Every stage's suite ran green on its tree (S1: 5,603 of
+5,604 with one non-vacuity failure fixed in its cell and re-run 30 of 30).
+Merged into `dev` at the close; the push of `dev` was refused for approval
+during the run, so `dev` is merged locally and the push is owed.
+
