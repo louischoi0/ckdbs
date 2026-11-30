@@ -193,21 +193,39 @@ re-read sixteen**; the others are as true as the commit each names.
   dead-code removals) was not suite-run before it was pushed**; DH's own
   tree ran 0 failed of 4,883 before that merge. A later tree holding that
   merge, `ca49f418`, ran 0 failed of 4,965 (landed at `d436b7b1`). **Owner: none.**
-- **KG-014. No cell crashes a multi-core instance under the rotated checkpoint
-  gate and mounts it.** On `dh-page-image-volume` over `76fe6777`
-  (DH-S2), 2026-11-20. Since DH-S1a a core's own checkpoint comes every
-  `cores` periods, and recovery finds a transaction that core left open
-  through that core's `CHECKPOINT_BEGIN`, which the anchor's fold keeps
-  in the replay range (`wal.md` §11). That chain is pinned in pieces -
-  the gate's turns (`CheckpointGateCadenceTest`), the fold
-  (`SuperBlockFoldTest`), analysis seeding from every begin and keeping
-  what a later begin does not list
-  (`AnalysisTest.ALaterBeginThatDoesNotListATransactionDoesNotClearIt`) -
-  and by no cell end to end: the simulator is one core, the two-core rig's
-  gate is not rotated, and `SetRotation` is reached only by a running
-  server. The order's "a crash between every pair of runs with a live
-  transaction on each core" was not built; it needs a multi-core crash
-  harness that does not exist. **Owner: none.**
+- **KG-474. The multi-core crash harness (EC) covers a mounted multi-core
+  instance at the boundaries a schedule can choose, and nothing finer.** On
+  `wf-ec` at `183c85129` (EC-S2), 2026-11-30. `ckdbs-sim-mc` (`sim/README.md`)
+  turns N cores of one instance on one thread, cuts the devices at a
+  seed-chosen step and mounts them at any core count;
+  `SimMcTest.ACrashBetweenEveryPairOfCheckpointRunsWithATransactionOpenOnEveryCore`
+  is the cell DH could not build. What it does not reach, each by
+  construction (`workorder-ec-multi-core-crash-harness.md` §7):
+  - **No lost wake**: its reactors never block, so a kick ends nothing; a
+    lock release that kicks no core and a WAL writer that kicks no
+    committer each survived 150 of 150 seeds. The wall-clock wake cells
+    below (a release kick, a `strict` park, a group-commit kick) are
+    therefore not re-expressed on it and stay timed by a wall clock. A core
+    given no turn until its kick lands would make them expressible; not
+    built.
+  - **No interleaving inside one turn** (two threads at one latch), so
+    `scripts/bs/mutants.sh`'s `holds-ignored` survives it too (300 of 300):
+    an `INSERT`'s admission and reservation have no suspension between
+    them.
+  - **Core 0's tick is not driven**: reclaim and its mount-time collection,
+    slot release, the unasked purge, plan capture, the transaction-id lead.
+  - **Its cuts are three**: both devices at their last sync; the log's
+    unsynced run cut at a byte; that with a subset of unsynced page writes
+    kept. No torn page, no scattered log cut, no second pending image a
+    page (EC-Q5, not built).
+  - **Its workload is narrow**: list appends, reads and locked
+    read-modify-writes over one relation and inserts under one `SUM`
+    assertion over another; no DDL beside a writer, no foreign key, no
+    index, no heap.
+  - **Run in Debug only so far**: `scripts/bs/mutants.sh` and
+    `scripts/bs/nightly.sh` carry its corpora and were not run with them;
+    the mutants it kills were applied by hand to the Debug tree.
+  **Owner: none.**
 - **KG-015. Restore and PITR over a log of packed images are covered only
   implicitly.** Same commit. The simulator's backup cell
   (`SimLoop.ABackupTakenAcrossTheRunRestoresToItsStopOnEveryCommittedSeed`)
@@ -2628,6 +2646,33 @@ change's stages found and left.
   option said. A restore that skips recovery ships in no configuration;
   only the harness can build one. **No owner.**
 
+## The plan clause (FO)
+
+Verified at FO-S1 on `wf-fo`.
+
+- **A declined clause is said in `ANALYZE` alone.** FO-Q2 (a) asks for an
+  `S_NOTICE` in the reply; `wire::FrameKind::kNotice` is declared and no
+  path emits one, so a plain execution whose clause was declined answers
+  its rows with no word of it. `plan_source` reads `clause_declined` only
+  where no other source ran; otherwise the source that ran.
+- **No clause in a subquery, beside a subquery predicate, on `FOR UPDATE`,
+  or on a query-layer statement** (FO-R8's second sentence, FO-Q6, FO-Q7
+  (b)): each refused `NotImplemented`. A query-layer statement that fails
+  the native parse before the clause is refused by that parse's own error,
+  not by the clause's.
+- **Level 2's forms do not steer the ladder** (FO-S2): a form is met by
+  the arm the class's ladder chose, so `TUPLE_KEY (RANGE)` beside a key
+  equality is declined, not taken as a range. `ORDER (a, *)`'s rest is the
+  other sources' order with the prefix moved ahead, not a search entered
+  with the prefix fixed. `TUPLE_KEY (HOME)` is not built. With an
+  `ORDER BY ... LIMIT` the ordered walk is the index arm the ladder takes,
+  so `INDEX (PROBE)` there is declined. An index named `order`, `access`,
+  `build`, `trail` or `variant` cannot be named by an `INDEX` pin.
+- **The four byte-for-byte contract suites** (waystone, index, cabin,
+  inner-build) carry no clause cell; `tests/plan_clause_test.cpp` compares
+  eight clauses' rows with the unclaused statement's under every
+  `join_order`.
+
 ## The join planner (CB)
 
 - **KG-202. An aggregated join's `SUM` can overflow in one join order and not in
@@ -2971,8 +3016,10 @@ Verified on `cj-wait-events-ash` at the milestone's close
   in one process share one kill switch.
 - **KG-262. A `sys` view answers no aggregate** (AG12), so a panel counts client-side.
   KDS Studio is not in this tree; `tools/ash_panel.sql` is the data contract.
-- **KG-263. `sim/` drives no core runtime**, so the I2 assertion is checked over the unit
-  and integration suite, not the simulation.
+- **KG-475. `sim/`'s one-core loop drives no core runtime.** The multi-core harness
+  (`ckdbs-sim-mc`, EC) turns `CoreRuntime`s with strict wait scopes on, so in
+  a Debug build I2 is asserted over its corpus too; its statements are the
+  narrow set `sim/README.md` lists.
 - **KG-264. S4**, the Cabin controller's wait signal (WE13, `[EXPERIMENTAL]`), is counted
   and shown in the snapshot and read by no decision.
 

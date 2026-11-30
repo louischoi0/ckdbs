@@ -1651,7 +1651,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
                   {"page_reads", kInt},
                   {"log_bytes", kInt},
                   {"log_records", kInt},
-                  {"shape_text", kStr}});
+                  {"shape_text", kStr},
+                  {"plan_id", kInt}});
     auto labels = RelationLabels::Read(catalog_, nullptr);
     if (!labels.ok()) return labels.status();
     for (const stats::StatementShape& s : stats::StatementStats::Snapshot()) {
@@ -1686,6 +1687,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
         row.push_back(when_timed(s.timed.log_bytes));
         row.push_back(when_timed(s.timed.log_records));
         row.push_back(Str(s.shape_text));
+        row.push_back(Int(s.plan_id));
         view.rows.push_back(std::move(row));
     }
     return view;
@@ -1709,7 +1711,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementHistogramView() {
                   {"relation_oids", kStr},
                   {"bucket", kInt},
                   {"lo_us", kInt},
-                  {"count", kInt}});
+                  {"count", kInt},
+                  {"plan_id", kInt}});
     auto labels = RelationLabels::Read(catalog_, nullptr);
     if (!labels.ok()) return labels.status();
     for (const stats::StatementShape& s : stats::StatementStats::Snapshot()) {
@@ -1718,7 +1721,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementHistogramView() {
             view.rows.push_back({Int(s.fetch_id), Str(s.kind), BindingState(s.binding),
                                  BindingNamespace(s.binding, labels.value()),
                                  BindingOids(s.binding), Int(k),
-                                 Int(k == 0 ? 0 : std::uint64_t{1} << k), Int(s.latency[k])});
+                                 Int(k == 0 ? 0 : std::uint64_t{1} << k), Int(s.latency[k]),
+                                 Int(s.plan_id)});
         }
     }
     return view;
@@ -1732,7 +1736,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::RefusalStatsView() {
     // reads `TXN_CONFLICT`, as its reply does; `sys.lock_waits`' `outcome`
     // tells the two apart. Engine-state: reads no session view and no latch
     // (`stats/refusal_stats.hpp`).
-    static_assert(static_cast<std::size_t>(wire::ErrorCategory::kReadOnlyTransaction) <
+    static_assert(static_cast<std::size_t>(wire::ErrorCategory::kPlanUnmet) <
                       stats::RefusalStats::kRefusalCodes,
                   "the store indexes by the wire's category number");
     Define(view, {{"core", kInt}, {"code", kStr}, {"count", kInt}, {"last_seen", kTimestamp}});

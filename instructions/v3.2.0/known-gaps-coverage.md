@@ -174,7 +174,7 @@ order, whose own text says what it does with it.
 | KG-011 | Testing | A scenario driver's latency is the engine's plus a Python client's, and three parts of the client's are still not equal to the PostgreSQL twin's | FK | FK-S1 | fix | `bench/README.md` | `ed8564eb4` (n) | unchanged |
 | KG-012 | Testing | An indexed `books-by-genre` is slower than the unindexed one at 10,000 loans | FF | FF-S3 | fix | `docs/spec/index.md` | `6e356bdfa` (n) | no code cited |
 | KG-013 | Testing | DH's close measured five cells and one recovery round; the controls were not measured | FM | FM-S5 | measure | - | `d436b7b1a` (n) | no code cited |
-| KG-014 | Testing | No cell crashes a multi-core instance under the rotated checkpoint gate and mounts it | EC | - | - | *`docs/spec/wal.md`* | `76fe67773` (n) | no code cited |
+| KG-014 | Testing | No cell crashes a multi-core instance under the rotated checkpoint gate and mounts it | EC | - | - | *`docs/spec/wal.md`* | `76fe67773` (n) | no code cited; **retired** by EC: replaced at its land on `dev` by KG-474 |
 | KG-015 | Testing | Restore and PITR over a log of packed images are covered only implicitly | ED | - | - | - | `22818e447` (a) | no code cited |
 | KG-016 | Testing | The sim's constraint stream cannot kill a mutant that ignores held assertion contributions | EC | - | - | - | `76a2c08c4` (n) | moved (2 of 2) |
 | KG-017 | Testing | A split page created after the split's first write is guarded by one unit cell, not the sim | EC | - | - | - | `8cacbb3d2` (n) | no code cited |
@@ -423,7 +423,7 @@ order, whose own text says what it does with it.
 | KG-260 | Wait events and ASH (CJ) | `session_id` | FE | FE-S5 | fix | *`docs/spec/wait-events.md`* | `f17bdf81b` (a) | no code cited |
 | KG-261 | Wait events and ASH (CJ) | The settings are process-wide | FE | FE-S5 | fix | *`docs/spec/wait-events.md`* | `f17bdf81b` (a) | no code cited |
 | KG-262 | Wait events and ASH (CJ) | A `sys` view answers no aggregate | FE | FE-S5 | fix | *`docs/spec/wait-events.md`* | `f17bdf81b` (a) | no code cited |
-| KG-263 | Wait events and ASH (CJ) | `sim/` drives no core runtime | EC | - | - | *`docs/spec/wait-events.md`* | `f17bdf81b` (a) | no code cited |
+| KG-263 | Wait events and ASH (CJ) | `sim/` drives no core runtime | EC | - | - | *`docs/spec/wait-events.md`* | `f17bdf81b` (a) | no code cited; **retired** by EC: replaced at its land on `dev` by KG-475 |
 | KG-264 | Wait events and ASH (CJ) | S4 | FE | FE-S2 | fix | *`docs/spec/wait-events.md`* | `f17bdf81b` (a) | no code cited |
 | KG-265 | Streamed replies (CE) | A parked walk is bounded by the lifetime ceiling's value, 60 s by default | FB | FB-S1 | fix | *`docs/spec/sched.md`* | `9e568b44a` (s) | no code cited |
 | KG-266 | Streamed replies (CE) | Only a walk longer than one slice streams | FB | FB-S2 | fix | *`docs/spec/protocol.md`* | `1f57f37b6` (n) | no code cited; cites 1 file the tree lacks |
@@ -634,3 +634,5 @@ order, whose own text says what it does with it.
 | KG-471 | Extensions (FP) | An unavailable extension is not shown by `sys.views` | - | - | - | *`docs/spec/extension.md`* | `5fc3cbb4e` (b) | no code cited |
 | KG-472 | Transactions | The claim-first re-run's ceiling wait is unpriced on the bench, and two of its cells are cut | - | - | - | `docs/spec/txn.md` | `258b7c606` | added at CR's close, after the census |
 | KG-473 | Testing | `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one failed when its port was taken | - | - | - | `tests/kwp_load_server_test.cpp` | `b4a5e983c` | added at FD-S1, after the census |
+| KG-474 | Testing | The multi-core crash harness (EC) covers a mounted multi-core instance at the boundaries a schedule can choose, and nothing finer | - | - | - | `sim/README.md` | `183c85129` | added at EC's land on `dev`, replacing KG-014 |
+| KG-475 | Wait events and ASH (CJ) | `sim/`'s one-core loop drives no core runtime | - | - | - | *`docs/spec/wait-events.md`* | `183c85129` | added at EC's land on `dev`, replacing KG-263 |

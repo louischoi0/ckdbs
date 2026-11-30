@@ -6,31 +6,16 @@
 
 namespace kds::exec {
 
-namespace {
-
-struct ArmWord {
-    ArmPin::Arm arm;
-    std::string_view word;
-};
-inline constexpr ArmWord kArmWords[] = {{ArmPin::Arm::kTupleKey, "TUPLE_KEY"},
-                                        {ArmPin::Arm::kIndex, "INDEX"},
-                                        {ArmPin::Arm::kCabin, "CABIN"},
-                                        {ArmPin::Arm::kScan, "SCAN"}};
-
-}  // namespace
-
+// The words are the plan grammar's (`parser/plan_clause.hpp`, FO-R4): one
+// table, read by the clause, the variant, a `sys.plans` row and `ANALYZE`.
 std::string_view ArmName(ArmPin::Arm arm) noexcept {
-    for (const ArmWord& entry : kArmWords) {
-        if (entry.arm == arm) return entry.word;
-    }
-    return "LADDER";
+    return parser::PlanArmName(static_cast<parser::PlanArm>(arm));
 }
 
 std::optional<ArmPin::Arm> ArmFromName(std::string_view word) noexcept {
-    for (const ArmWord& entry : kArmWords) {
-        if (SameName(entry.word, word)) return entry.arm;
-    }
-    return std::nullopt;
+    const auto arm = parser::PlanArmFromName(word);
+    if (!arm.has_value()) return std::nullopt;
+    return static_cast<ArmPin::Arm>(*arm);
 }
 
 std::string_view BuildName(ArmPin::Build build) noexcept {

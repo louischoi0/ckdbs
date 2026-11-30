@@ -311,6 +311,9 @@ private:
     Status ParseInsertTail(InsertStmt& stmt);
     Status ParseOutputItems(std::vector<OutputItem>& items);
     Status ParseReturning(Returning& out);
+    // A statement's own `PLAN [STRICT] (...)` (FO-S1), where the lexer
+    // stands on one; else nothing is read.
+    Status ParseOptionalPlanClause(std::optional<PlanClause>& out);
     StatusOr<RelationRef> ParseOtherRelation(const std::string& target);
     Status ParseRowValueAssignments(std::vector<Assignment>& out);
     // The `col = value, ...` list after `SET` - an UPDATE's and `ON CONFLICT

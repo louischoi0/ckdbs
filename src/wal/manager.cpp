@@ -136,13 +136,13 @@ Status WalManager::SyncAll() {
     return Sync();
 }
 
-void WalManager::StartWriter() {
+void WalManager::StartWriter(WalWriter::Threading threading) {
     if (writer_ != nullptr) return;
     // The writer syncs through the stream's gate, as the stream's own sync
     // does: one device sync at a time for the log, and a failure on either
     // thread stops it for both (`wal/stream.hpp`'s `SyncDevice`).
     owned_writer_ = std::make_unique<WalWriter>(
-        stream_->device(), [stream = stream_] { return stream->SyncDevice(); });
+        stream_->device(), [stream = stream_] { return stream->SyncDevice(); }, threading);
     writer_ = owned_writer_.get();
     if (log_ != nullptr && log_->enabled(LogLevel::kInfo)) {
         log_->Info("wal", "writer thread started; syncs leave the reactor from here on");

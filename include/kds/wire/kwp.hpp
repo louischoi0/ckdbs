@@ -274,6 +274,8 @@ enum class ErrorCategory : std::uint16_t {
     kTransitionViolation,
     // Appended for StatusCode::kReadOnlyTransaction (CS), 19.
     kReadOnlyTransaction,
+    // Appended for StatusCode::kPlanUnmet (FO-S1), 20.
+    kPlanUnmet,
 };
 
 // Packs a wire error code as `category u16 << 16 | detail u16` (spec

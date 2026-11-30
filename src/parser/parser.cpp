@@ -3551,6 +3551,20 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
     // did not move when the non-aggregated form became parseable.
     if (Status s = ParsePaginationTail(stmt, aggregated, depth); !s.ok()) return s;
 
+    // ---- The plan clause: PLAN [STRICT] (...) (FO-S1) ---------------------
+    //
+    // The block's last clause, after the pagination tail. Read on the
+    // outermost block alone: a subquery's own clause (FO-R8) is not built,
+    // and a clause read there and then not applied would be a spelling that
+    // enforces nothing (FO-R3).
+    const bool plan_outermost = depth == 0 && !inside_value_subquery_;
+    if (AtPlanClause(lexer_) && !plan_outermost) {
+        return Status::NotImplemented(
+            "a PLAN clause inside a subquery is not implemented: state the plan on the "
+            "outermost statement" + At(lexer_.Peek().byte_offset));
+    }
+    if (Status s = ParseOptionalPlanClause(stmt.plan); !s.ok()) return s;
+
     // ---- The locking clause: FOR UPDATE (I11a, DC) -----------------------
     //
     // Read on the outermost block of a statement that is a SELECT, and
@@ -3561,6 +3575,13 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
     if (Status s = ParseLockClause(outermost ? &stmt.lock : nullptr, "inside a subquery");
         !s.ok()) {
         return s;
+    }
+    // FO-Q7: `FOR UPDATE` finds its rows by an `UPDATE`'s arms less a plan's
+    // pin (DC), so a clause beside it would be dropped.
+    if (stmt.lock.has_value() && (stmt.plan.has_value() || AtPlanClause(lexer_))) {
+        return Status::NotImplemented(
+            "a PLAN clause on SELECT ... FOR UPDATE is not implemented" +
+            At(stmt.plan.has_value() ? stmt.plan->byte_offset : lexer_.Peek().byte_offset));
     }
 
     // AG8 / J2: a fold inside a sub-chain puts an aggregation boundary
@@ -3626,6 +3647,7 @@ StatusOr<DeleteStmt> Parser::ParseDelete() {
     if (using_rel.has_value()) {
         stmt.where = ExistsOver(std::move(*using_rel), std::move(stmt.where), /*at_most_one=*/false);
     }
+    if (Status s = ParseOptionalPlanClause(stmt.plan); !s.ok()) return s;
     if (Status s = ParseReturning(stmt.returning); !s.ok()) return s;
 
     ConsumeOptionalSemicolon();
@@ -3870,6 +3892,7 @@ StatusOr<UpdateStmt> Parser::ParseUpdate() {
     if (from_rel.has_value()) {
         stmt.where = ExistsOver(std::move(*from_rel), std::move(stmt.where), /*at_most_one=*/true);
     }
+    if (Status s = ParseOptionalPlanClause(stmt.plan); !s.ok()) return s;
     if (Status s = ParseReturning(stmt.returning); !s.ok()) return s;
 
     ConsumeOptionalSemicolon();
@@ -4254,6 +4277,15 @@ StatusOr<std::shared_ptr<const Query>> Parser::ParseQueryExpr() {
         !s.ok()) {
         return s;
     }
+    // Nor a plan clause (FO-Q6, FO-Q7): no pin reaches the query layer's
+    // walks, so one read here would be dropped (FO-R3).
+    if (AtPlanClause(lexer_)) {
+        return Status::NotImplemented(
+            "a PLAN clause is not implemented on a SELECT the query layer answers (an "
+            "expression in the select list, DISTINCT, grouping over expressions, an outer, cross "
+            "or condition join, a set operation, a derived table), inside a subquery, or on an "
+            "INSERT's source" + At(lexer_.Peek().byte_offset));
+    }
     return acc;
 }
 
@@ -4375,6 +4407,14 @@ Status Parser::ParseOutputItems(std::vector<OutputItem>& items) {
 }
 
 // `RETURNING <items>` (BU-S8, BU-Q17), after a DML statement's own clauses.
+Status Parser::ParseOptionalPlanClause(std::optional<PlanClause>& out) {
+    if (!AtPlanClause(lexer_)) return Status::OK();
+    auto clause = ParsePlanClause(lexer_);
+    if (!clause.ok()) return clause.status();
+    out = std::move(clause.value());
+    return Status::OK();
+}
+
 Status Parser::ParseReturning(Returning& out) {
     if (!IsWord(lexer_.Peek(), "RETURNING")) return Status::OK();
     out.byte_offset = lexer_.Next().byte_offset;

@@ -56,12 +56,12 @@ trap restore EXIT
 trap 'exit 130' INT TERM HUP
 
 build() {
-    cmake --build "$BUILD" -j"$JOBS" --target ckdbs-sim kds_tests > "$LOGS/$1-build.log" 2>&1
+    cmake --build "$BUILD" -j"$JOBS" --target ckdbs-sim ckdbs-sim-mc kds_tests > "$LOGS/$1-build.log" 2>&1
 }
 
 # rounds <name>: prints what failed; returns nonzero if anything did.
 rounds() {
-    local name=$1 sim=0 cells=0 round i seed rc
+    local name=$1 sim=0 cells=0 mc=0 round i seed rc
     for round in $(seq 1 "$ROUNDS"); do
         for i in 1 2 3; do
             seed=$((i + 10 * round))
@@ -72,12 +72,26 @@ rounds() {
             [ "$rc" -eq 2 ] && { echo "$name: ckdbs-sim usage error ($LOGS/$name-sim-$seed.log)" >&2; exit 2; }
             [ "$rc" -eq 0 ] || sim=$((sim + 1))
         done
+        # EC: the multi-core harness's corpus, 300 seeds a round - a crash with a
+        # transaction open on each core is where the CL mutants die in it.
+        "$BUILD/ckdbs-sim-mc" --seed $((1 + 300 * (round - 1))) --seeds 300 --quiet \
+            > "$LOGS/$name-mc-$round.log" 2>&1 || mc=$((mc + 1))
+        # And its checkpoint corpora at three cores (EC-S2): a cut after two
+        # cadence runs with a transaction open on every core, and one after
+        # eight short-interval runs with a transaction a core held open and
+        # idle across them.
+        "$BUILD/ckdbs-sim-mc" --seed "$round" --seeds 120 --cores 3 --sessions 6 --txns 8 \
+            --after-runs 2 --quiet > "$LOGS/$name-mc-runs-$round.log" 2>&1 || mc=$((mc + 1))
+        "$BUILD/ckdbs-sim-mc" --seed "$round" --seeds 150 --cores 3 --sessions 6 --txns 8 \
+            --after-runs 8 --checkpoint-us 3000 --holder-think 40 --quiet \
+            > "$LOGS/$name-mc-held-$round.log" 2>&1 || mc=$((mc + 1))
         # --no-tests=error: a broken registration is a failure, not a survivor.
         ctest --test-dir "$BUILD" -j"$JOBS" --no-tests=error -R "$CELLS" -LE bs-nightly \
             > "$LOGS/$name-cells-$round.log" 2>&1 || cells=$((cells + 1))
     done
-    echo "$name: sim failed $sim/$((3 * ROUNDS)) runs; cells failed $cells/$ROUNDS rounds"
-    [ "$sim" -eq 0 ] && [ "$cells" -eq 0 ]
+    echo "$name: sim failed $sim/$((3 * ROUNDS)) runs; mc-sim failed $mc/$((3 * ROUNDS)) corpora;" \
+        "cells failed $cells/$ROUNDS rounds"
+    [ "$sim" -eq 0 ] && [ "$mc" -eq 0 ] && [ "$cells" -eq 0 ]
 }
 
 # mutant <name> <file> <old line text> <new line text>: <old> must occur once.
@@ -122,5 +136,13 @@ mutant loser-not-given-back src/exec/assertion_recover.cpp \
     '        if (undecided_txns.count(txn_id) == 0) continue;' '        continue;'
 mutant pending-unlisted src/exec/assertion_check.cpp \
     '    list(pending_);' '    (void)list;'
+
+# EC: a checkpoint begin that lists no open transaction, and a fold that takes
+# the newest core's anchor past a core whose last run is older.
+mutant begin-omits-open-txn src/txn/manager.cpp \
+    '            out.push_back({t->id_, t->last_undo_ptr_});' '            (void)t;'
+mutant fold-past-unrun-core src/server/superblock_checkpoint_anchor.cpp \
+    'if (lowest == nullptr || record.redo_start_lsn < lowest->redo_start_lsn) {' \
+    'if (lowest == nullptr || record.redo_start_lsn > lowest->redo_start_lsn) {'
 
 build restore || { echo "the restored build failed ($LOGS/restore-build.log)"; exit 1; }

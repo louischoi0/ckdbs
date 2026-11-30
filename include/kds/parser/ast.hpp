@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "kds/catalog/well_known.hpp"
+#include "kds/parser/plan_clause.hpp"
 
 // AST for the KDS SQL subset. The core of the grammar:
 //
@@ -882,6 +883,9 @@ struct SelectStmt {
         std::uint32_t byte_offset = 0;
     };
     std::optional<LockClause> lock;
+    // The block's own `PLAN (...)` clause (FO-S1, `plan_clause.hpp`): read
+    // on the outermost block only; a subquery's is refused `NotImplemented`.
+    std::optional<PlanClause> plan;
 
     // ---- Set by absorption only (DP-S2) ------------------------------------
     //
@@ -1102,6 +1106,7 @@ struct UpdateStmt {
     std::uint32_t table_byte_offset = 0;
     std::vector<Assignment> assignments;  // SET list, at least one
     std::vector<Condition> where;         // empty = no WHERE clause; AND-combined
+    std::optional<PlanClause> plan;       // after the WHERE, before RETURNING (FO-S1)
     Returning returning;
 };
 
@@ -1121,6 +1126,7 @@ struct DeleteStmt {
     std::string schema;  // see the namespace-qualifier rule above
     std::uint32_t table_byte_offset = 0;
     std::vector<Condition> where;  // empty = every row
+    std::optional<PlanClause> plan;  // after the WHERE, before RETURNING (FO-S1)
     Returning returning;
 };
 
