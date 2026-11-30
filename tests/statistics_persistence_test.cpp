@@ -185,6 +185,71 @@ TEST_F(StatisticsPersistenceTest, ALinkToAPageThatIsNotThereTakesNoneAndCutsTheC
     EXPECT_EQ(Take().size(), 1u);
 }
 
+TEST_F(StatisticsPersistenceTest, ACycleAmongItsOwnGrowthPagesIsCutWithEveryPageKept) {
+    // KG-200 (EY-S3): a growth page linked back to an earlier growth page.
+    // Both carry the relation's oid, so the owner check cannot tell the
+    // cycle from a chain; the walk cuts the link that closes it, and every
+    // page of the cycle stays on the chain once. A step budget cut it only
+    // after 2^20 re-formats, at whichever page the budget ran out on - here
+    // the first growth page, the second lost to the chain.
+    ASSERT_TRUE(Write(Relations(2700)).ok());
+    const PageId first = NextOf(kCatalogPageStatistics);
+    ASSERT_NE(first, kInvalidPageId);
+    const PageId second = NextOf(first);
+    ASSERT_NE(second, kInvalidPageId) << "the cell needs two growth pages";
+    {
+        auto page = store_.Get(second);
+        ASSERT_TRUE(page.ok());
+        heap::PageView(page.value().bytes()).set_next_page_id(first);
+    }
+    EXPECT_TRUE(Take().empty()) << "rows on a damaged chain are not whole";
+    EXPECT_EQ(NextOf(kCatalogPageStatistics), first);
+    EXPECT_EQ(NextOf(first), second) << "a page of the cycle was dropped from the chain";
+    EXPECT_EQ(NextOf(second), kInvalidPageId) << "the cycle was not cut where its link closes";
+    // The cut chain is a chain: the next shutdown writes it and the next
+    // mount takes it whole.
+    const Priors written = Relations(2700);
+    ASSERT_TRUE(Write(written).ok());
+    EXPECT_EQ(Take(), written);
+}
+
+TEST_F(StatisticsPersistenceTest, ACycleEnteredPastItsFirstGrowthPageIsCutAtTheLinkThatClosesIt) {
+    // A growth page ahead of the cycle, then a loop of two. A check that
+    // finds the cycle at any other page than the one the closing link
+    // names cuts inside the loop and drops what is past the cut.
+    ASSERT_TRUE(Write(Relations(6000)).ok());
+    const PageId first = NextOf(kCatalogPageStatistics);
+    ASSERT_NE(first, kInvalidPageId);
+    const PageId second = NextOf(first);
+    ASSERT_NE(second, kInvalidPageId);
+    const PageId third = NextOf(second);
+    ASSERT_NE(third, kInvalidPageId) << "the cell needs three growth pages";
+    {
+        auto page = store_.Get(third);
+        ASSERT_TRUE(page.ok());
+        heap::PageView(page.value().bytes()).set_next_page_id(second);
+    }
+    EXPECT_TRUE(Take().empty());
+    EXPECT_EQ(NextOf(kCatalogPageStatistics), first);
+    EXPECT_EQ(NextOf(first), second);
+    EXPECT_EQ(NextOf(second), third) << "a page of the cycle was dropped from the chain";
+    EXPECT_EQ(NextOf(third), kInvalidPageId) << "the cycle was not cut at the link that closes it";
+}
+
+TEST_F(StatisticsPersistenceTest, AGrowthPageLinkedToItselfIsCutThere) {
+    ASSERT_TRUE(Write(Relations(900)).ok());
+    const PageId first = NextOf(kCatalogPageStatistics);
+    ASSERT_NE(first, kInvalidPageId);
+    {
+        auto page = store_.Get(first);
+        ASSERT_TRUE(page.ok());
+        heap::PageView(page.value().bytes()).set_next_page_id(first);
+    }
+    EXPECT_TRUE(Take().empty());
+    EXPECT_EQ(NextOf(kCatalogPageStatistics), first);
+    EXPECT_EQ(NextOf(first), kInvalidPageId);
+}
+
 TEST_F(StatisticsPersistenceTest, TheMountsDeleteMarkSweepPassesADamagedChainBy) {
     // The mount finalizes delete marks over every catalog root before its
     // discard window, with a walk that trusts every link. A kill during a

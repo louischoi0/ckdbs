@@ -254,3 +254,67 @@ unreachable. KG-379 is a fail-stop by CL-Q7 (b) that EY-R1 keeps; it was
 not re-read. KG-031: EY-Q2 (a) is marked under the auto gate and not
 built (§3a). The stage's end - the fail-stop reached by a cell or shown
 unreachable - is **not met**. **Overhead not measured; nothing was built.**
+
+### EY-S3 - torn and stale on-disk state a mount meets (2026-11-30, `wf-ey`)
+
+**Landed narrow: KG-200 closed, the other four kept.**
+
+**KG-200, the hypothesis and its check.** Hypothesis: the discard's step
+budget is not only slow on a cycle among the relation's own growth pages,
+it also cuts at the wrong link. Falsifier: a cell that closes a loop of
+two growth pages and reads the chain after the mount's take. `[measured]`
+on `wf-ey` over `757ea674a`, the engine's sources as at that commit and
+the cell added (`build/tests/kds_tests
+--gtest_filter='StatisticsPersistenceTest.ACycle*'`, Debug):
+`ACycleAmongItsOwnGrowthPagesIsCutWithEveryPageKept` **failed** - after
+448 ms the chain was `head -> 133` and page 134, the second growth page,
+was off it, allocated and reached by nothing. Confirmed: the entry
+understated itself, and the fix is the cut's place, not the walk's length.
+
+**What was built.** `Catalog::DiscardUnloggedChain`
+(`src/catalog/catalog.cpp`) keeps the ids it has visited and cuts the
+first link that names one of them; the step budget is gone from this walk.
+Every page the walk reached stays on the chain once and none is
+re-formatted twice. `docs/spec/catalog.md` states the exception to the
+catalog chains' walk budget beside the rule.
+
+**What was ruled out.** `kds::CycleGuard` (`base/cycle_guard.hpp`), which
+the first build of this stage used: Brent's check finds a cycle at the id
+it last remembered, not at the link that closes it, so on `head -> a -> b
+-> c -> b` it cuts `b -> c` and drops `c` - the same loss. Found by the
+stage's review, traced by hand and not run; the cell
+`ACycleEnteredPastItsFirstGrowthPageIsCutAtTheLinkThatClosesIt` is the
+shape, and it passes on the visited-set build. That cell was not run
+against the base sources or against the guard build.
+
+**The cells** (`tests/statistics_persistence_test.cpp`):
+`ACycleAmongItsOwnGrowthPagesIsCutWithEveryPageKept` (fails on the base,
+passes here), `ACycleEnteredPastItsFirstGrowthPageIsCutAtTheLinkThatClosesIt`,
+and `AGrowthPageLinkedToItselfIsCutThere`, which passes on the base too
+and pins the end state only.
+
+**A contract changed, under the auto gate**: `catalog.md` said the walk
+budget is "the bound every catalog-chain loop owes"; this walk is now
+bounded by its visited ids. CLA's proposal, adopted under auto gate
+(runner run 1796060014202); the operator's mark is owed.
+
+**Kept, none re-read past EY-S0**: KG-028 (a stale headerless bit),
+KG-386 (the four tears; EY-Q3 (a)'s statement is in EY-S0, and its
+`sys.statistics` bullet reads stale and is not struck), KG-387 (the anchor
+slot remove beside a reclaim: two cores, EC), KG-391 (a truncated name
+already on a volume). The stage's end - each detected or healed, or its
+refusal stated with its mark - is met for KG-200 and for none of these.
+
+**The review** (`critics-developer`, one pass over EY-S0 to EY-S3's
+change, read-only): one correctness finding, **accepted** - the guard's
+cut, above, with the cell and the reworded comment and spec; three
+findings on this order's EY-S0 text, **all accepted** - KG-200's line
+(`:4401-4402`, not `:4399`), the row's measured half tagged as one, and
+"fixed" not written of a stage that had not landed. Nothing was rejected.
+It found nothing wrong in the head cases, the walk's termination, the
+callers, or §3a. **The fix it asked for was applied after the pass and
+was not reviewed again.**
+
+**The suite**: 5590 of 5590 passed on this stage's tree (`ctest --test-dir build -LE bs-nightly -j4`, Debug, 191 s), the three new cells among them; the base's count is 5587. **Overhead not measured; measured at the
+milestone's close** - the change is on a mount's and a shutdown's walk of
+one unlogged chain, and no statement runs it.
