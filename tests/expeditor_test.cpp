@@ -466,6 +466,45 @@ TEST_F(ExpeditorTest, AOneCoreInstancesGroupSyncIsTheWritersAndItsStrictCommitSt
         << "the shutdown tail left the WAL writer kicking through the one-core table";
 }
 
+// **FA-S4: a `BEGIN` that drains its window persists nothing.** Until FA-S4
+// every 4,096th transaction of a core carved a block - a superblock write
+// and a data-file sync on that `BEGIN`'s own path wherever the early
+// carve's sync had not landed yet. A served instance's windows are now cut
+// from a lead whose ceiling core 0's tick keeps durable ahead of them
+// (`txn/trx_id.hpp`).
+TEST_F(ExpeditorTest, ABeginThatDrainsItsWindowPersistsNothing) {
+    Expeditor::Config config = ConfigAt(1);
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    ASSERT_TRUE(db.Start().ok());
+    RunningInstance running(db, config.debug_text_port);
+    ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+    const int c = running.client();
+    ASSERT_NE(SendLine(c, "CREATE TABLE fa (id int64, v int64)").rfind("ERR", 0), 0u);
+    ASSERT_EQ(SendLine(c, "SET DURABILITY RELAXED"), "SET durability=relaxed");
+    // Two windows and a little: every autocommit statement takes one id.
+    constexpr int kStatements = 2 * 4096 + 64;
+    for (int i = 1; i <= kStatements; ++i) {
+        ASSERT_EQ(SendLine(c, "INSERT INTO fa VALUES (" + std::to_string(i) + ", 1)")
+                      .rfind("INSERTED", 0),
+                  0u)
+            << i;
+    }
+    EXPECT_TRUE(running.Stop().ok());
+
+    // Read with the reactor joined.
+    const txn::TrxIdLead& lead = db.trx_id_lead();
+    EXPECT_GE(lead.taken, 3u * txn::kTrxIdBlockSize) << "three windows were not cut from the lead";
+    // Whose the first raise was is a race this cell does not pin: the
+    // tick's, or the instance's first id where that came before the first
+    // tick. What it pins is that the second and third windows cost none.
+    EXPECT_GE(lead.raises_ahead + lead.raises_inline, 1u) << "no ceiling was ever raised";
+    EXPECT_LE(lead.raises_inline, 1u)
+        << "a BEGIN that drained its window persisted the ceiling on its own path";
+    EXPECT_EQ(lead.stretch, 1u);
+}
+
 // BP-S4 (BP-H11): core 0's `system` tick runs the delete-mark purge, so a
 // drop's marks are retired on a serving instance with no further DDL.
 TEST_F(ExpeditorTest, TheTickRetiresADropsMarksWithNoFurtherDdl) {

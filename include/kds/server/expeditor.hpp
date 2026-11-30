@@ -762,6 +762,10 @@ public:
     const sched::WakerTable* wakers() const noexcept {
         return wakers_.has_value() ? &*wakers_ : nullptr;
     }
+    // **The instance's durable lead of transaction ids** (FA-S4,
+    // `txn/trx_id.hpp`), for a cell to read once the reactors are joined:
+    // every field is the superblock latch's while one turns.
+    const txn::TrxIdLead& trx_id_lead() const noexcept { return trx_id_lead_; }
     // **The one-core instance's table of one entry** (DE-Q14, FA-S4), null
     // above one core and before `Start`. Exposed as `wakers()` is: that the
     // WAL writer kicks core 0 through *this* table is a wiring fact whose
@@ -945,6 +949,12 @@ private:
     bool cabin_view_owed_ = false;
     wal::CheckpointGate checkpoint_gate_;
 
+    // **The instance's durable lead of transaction ids** (FA-S4,
+    // `txn/trx_id.hpp`): every core's sequence cuts its windows from it, and
+    // core 0's writeback tick keeps it ahead. Under `superblock_latch_`.
+    // Declared before the sequences that borrow it.
+    txn::TrxIdLead trx_id_lead_;
+    bool trx_id_lead_warned_ = false;  // core 0's tick: the last raise failed and was logged
     std::optional<txn::TrxIdSequence> trx_ids_;
     std::optional<txn::UndoLog> undo_log_;
     std::optional<txn::TransactionManager> txn_manager_;

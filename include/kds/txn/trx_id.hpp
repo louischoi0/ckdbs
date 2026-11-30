@@ -25,14 +25,17 @@
 //
 // ---- Durable before issued ------------------------------------------------
 //
-// The superblock is **unlogged**, so the ceiling's crash safety is the
-// carve's order: `Carve` raises the ceiling under the superblock latch,
-// then persists page 0 and syncs the data file (`persist`,
-// `DevicePageStore::PersistPage`) **before** it returns the block. No id
-// is issued from a block whose ceiling is not durable, so a crash can
-// only burn ids, never reissue one. A failed persist returns the error and
-// leaves the in-memory ceiling raised - the safe direction (trx_id.cpp).
-// With no `persist` (a fixture) nothing is durable at all.
+// The superblock is **unlogged**, so the ceiling's crash safety is an
+// order: the ceiling is raised under the superblock latch, page 0 is
+// persisted and the data file synced (`persist`,
+// `DevicePageStore::PersistPage`, or the staged halves), and **only then**
+// is an id below it issued. So a crash can only burn ids, never reissue
+// one. A failed persist returns the error and leaves the in-memory ceiling
+// raised - the safe direction (trx_id.cpp). With no `persist` (a fixture)
+// nothing is durable at all. Two shapes keep that order: a sequence with no
+// lead carves a block and persists before it returns it (`Carve`); a served
+// instance's sequences cut from the durable lead below, whose room is only
+// ever what a finished sync covered.
 //
 // ---- One ceiling, a window per core (AT-S10b, AT-R4) -----------------------
 //
@@ -41,9 +44,12 @@
 // and the same superblock latch, and `Carve()` reads and raises the ceiling
 // inside that latch, which makes it the `fetch_add` AT-R4 names - two
 // cores carving at once get two disjoint blocks. There is no refill
-// protocol, no grant and no refusal: a spent window is another carve. Every
-// core writes page 0, under the superblock latch (AT-S5, AT-S8). The
-// transaction-id lease retired (AT-S10b); its history is at cf889b63.
+// protocol, no grant and no refusal: a spent window is another carve - or,
+// in a served instance, another cut from the instance's lead (`TrxIdLead`,
+// below), which is the same step under the same latch with the persist
+// already made. Every core writes page 0, under the superblock latch
+// (AT-S5, AT-S8). The transaction-id lease retired (AT-S10b); its history is
+// at cf889b63.
 //
 // ---- Concurrency ----------------------------------------------------------
 //
@@ -62,6 +68,91 @@ inline constexpr std::uint64_t kMaxTrxId = heap::kMaxTrxId;
 // amortizing (see the header comment's measurements). Raising it costs only
 // ids burned by a crash, which are free.
 inline constexpr std::uint64_t kTrxIdBlockSize = 4096;
+
+// ---- The instance's durable lead (FA-S4) ------------------------------------
+//
+// **What it is for.** "Durable before issued" makes every carve wait for a
+// data-file sync, and a window lasts 68 ms at 60,000 ids a second. The early
+// carve (BA-S13, DZ-S3) hands that sync to the data-sync thread, which helps
+// only where the sync is done before the window drains; FA-S0 measured it
+// lose 77 to 86 times in 5 s, each a `BEGIN` that persisted its block whole
+// on its own path and held its core 0.3 s to 1.0 s.
+//
+// **What it is.** One object for the instance, under the superblock latch:
+// `[carve, durable)` is a run of ids whose ceiling is already on the platter
+// and that no core has taken. A core's window is cut from it - a latch and
+// an addition, no write and no sync - and the instance's one maintainer
+// (core 0's tick, `TrxIdSequence::MaintainLead`) raises the persisted
+// ceiling far ahead of it, through the data-sync thread, before it runs low.
+//
+// **The window does not grow, and that is the point.** Every core cuts the
+// same `kTrxIdBlockSize` from one carve point, so the cores' cursors stay
+// within a few windows of each other. The instance's commit-order floor is
+// the minimum of those cursors (`InstanceVisibility::FloorCandidate`): a
+// core holding a larger block would hold every other core's commits in the
+// commit window until its cursor left it, which is a cost on every read. So
+// what is sized to the sync is the ceiling's distance, never a window.
+//
+// **How far ahead.** `kTrxIdLeadSupplySeconds` of the instance's rate of
+// taking windows, as the maintainer's ticks see it, between
+// `kTrxIdLeadFloor` and `kMaxTrxIdLead`; raised again once less than
+// `kTrxIdLeadLowWaterSeconds` of it - or one window - is left. **A lead that
+// still loses doubles** (`stretch`, to `kMaxTrxIdLeadStretch`): a core that
+// found no durable room while a raise was in flight persists the ceiling
+// itself, as a carve always could, and every later raise of the run is that
+// much larger and that much earlier. `[PROPOSED]`, each of the five: what a
+// longer lead costs is ids a crash burns - at most the lead and a window a
+// core, against 2^48 - and nothing else, since no window is larger for it.
+inline constexpr std::uint64_t kTrxIdLeadFloor = 16 * kTrxIdBlockSize;
+inline constexpr std::uint64_t kMaxTrxIdLead = std::uint64_t{1} << 22;
+inline constexpr std::uint64_t kTrxIdLeadSupplySeconds = 4;
+inline constexpr std::uint64_t kTrxIdLeadLowWaterSeconds = 1;
+inline constexpr std::uint64_t kMaxTrxIdLeadStretch = 8;
+
+// Every field is read and written under the superblock latch. Not persisted:
+// a restart opens it empty at the mounted ceiling, which burns what was left.
+struct TrxIdLead {
+    // `carve <= durable <= high <= superblock.next_trx_id()`. Ids below
+    // `carve` are in some core's window, or were; ids in `[carve, durable)`
+    // are free and durable; ids at or above `durable` are not to be issued
+    // yet.
+    std::uint64_t carve = 0;
+    std::uint64_t durable = 0;
+    // The ceiling as the lead's own last raise left it. **A ceiling above it
+    // is a block some sequence carved directly** - one never handed the lead
+    // - and that block's ids are not the lead's to cut: a raise that finds
+    // one gives up what room it has and starts again above it (`Rebase`), so
+    // a sequence left off the lead costs burned ids and never a second
+    // issue of one.
+    std::uint64_t high = 0;
+    // Ids handed to windows in this run: what the maintainer takes a rate from.
+    std::uint64_t taken = 0;
+    // A raise whose page write is made and whose sync is asked. `ticket` is
+    // empty for the moment the maintainer is between the two halves; `lost`
+    // once a core has had to persist for itself while it was in flight.
+    struct Pending {
+        std::uint64_t target = 0;
+        std::optional<std::uint64_t> ticket;
+        bool lost = false;
+    };
+    std::optional<Pending> pending;
+    std::uint64_t stretch = 1;
+    // The maintainer's: `taken` at its last tick, and the windows' ids a
+    // tick as a moving average in 1/256ths (a quarter of each new tick).
+    std::uint64_t taken_at_tick = 0;
+    std::uint64_t per_tick_q8 = 0;
+    // Raises made ahead by the maintainer, and raises a core made for itself.
+    std::uint64_t raises_ahead = 0;
+    std::uint64_t raises_inline = 0;
+
+    void Open(std::uint64_t ceiling) noexcept { carve = durable = high = ceiling; }
+    std::uint64_t room() const noexcept { return durable - carve; }
+    // Before a raise, with the ceiling as it stands: nothing below `ceiling`
+    // is cut from here on if anyone but the lead raised it.
+    void Rebase(std::uint64_t ceiling) noexcept {
+        if (ceiling != high) carve = durable = high = ceiling;
+    }
+};
 
 // A reserved run of ids: `[first, first + count)`.
 struct TrxIdRange {
@@ -155,9 +246,14 @@ public:
     // freezes it, and the floor - a minimum over cores - freezes with it,
     // so the commit window can never drop an entry again. Burning is how an
     // idle core stops holding the instance. It is a carve like any other,
-    // on any core, since AT-S10b.
+    // on any core, since AT-S10b - and with a lead a cut like any other,
+    // which writes nothing while the lead has room.
     Status BurnWindow();
 
+    // **Inert with a lead** (`SetLead`): a served instance's next window is
+    // a cut from room its maintainer keeps durable, and nothing is carved
+    // ahead. What follows is a sequence with none.
+    //
     // **The next block, carved before this one runs dry** (BA-S13, BA-R10):
     // once three-quarters of the window is issued, a `system`-group tick
     // carves the next block and keeps it ahead, so the `Begin` that drains
@@ -180,6 +276,31 @@ public:
     bool has_block_pending() const noexcept { return pending_.has_value(); }
     void SetStagedPersist(StagedCeilingPersist staged) { staged_ = std::move(staged); }
 
+    // **The instance's durable lead** (FA-S4, the block comment above),
+    // handed to every core's sequence of a served instance before its first
+    // id. From then on a window is cut from the lead and neither carved nor
+    // carved ahead: `CarveAheadIfLow` has nothing to do, and a burn's fresh
+    // window costs no write. Null - every fixture - is the sequence as it
+    // was: a carve a block. `lead` must outlive this. After `SetLatch`.
+    //
+    // **The sequence's cursor moves to the lead's carve point here.** It was
+    // built at the superblock's ceiling, which a raise has put above the
+    // carve point, and its owner publishes `peek()` as this core's issue
+    // cursor before its first id: a first window cut below a published
+    // cursor would be ids the instance's floor has already been told this
+    // core will not begin (`InstanceVisibility::FloorCandidate`). The carve
+    // point is at or above every id any core was handed, so it is the
+    // lowest value that claim is true of.
+    void SetLead(TrxIdLead* lead) noexcept;
+    // **The maintainer's tick**, on one core of the instance (core 0's
+    // writeback tick), every `period_ns`: settles a raise whose sync is
+    // done, takes the rate, and raises the ceiling ahead when the lead is
+    // low - the raise and the page write here, the sync on the data-sync
+    // thread, or whole on this thread where there is none. A no-op with no
+    // lead. A failed sync is returned, and the raise it was for is dropped:
+    // the ids it would have freed stay unissued.
+    Status MaintainLead(std::uint64_t period_ns);
+
 private:
     Status ReserveBlock();
     void InstallWindow(TrxIdRange window) noexcept;
@@ -199,6 +320,13 @@ private:
     };
     std::optional<Pending> pending_;
     StagedCeilingPersist staged_;
+    TrxIdLead* lead_ = nullptr;  // SetLead
+    // The next window, cut from the lead; persists the ceiling on this
+    // thread first where the lead has no durable room.
+    StatusOr<TrxIdRange> TakeWindow();
+    // A pending raise whose sync is done becomes durable room. The caller
+    // holds the superblock latch.
+    Status SettleLeadLocked();
     // `Carve`'s raise under the superblock latch, alone.
     StatusOr<TrxIdRange> Raise(std::uint64_t count);
 };

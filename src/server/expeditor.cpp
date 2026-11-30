@@ -1250,6 +1250,11 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                 [self] { return self->PersistTrxIdCeiling(); });
     expeditor->trx_ids_->SetLatch(&expeditor->superblock_latch_);
     expeditor->trx_ids_->SetStagedPersist(expeditor->StagedTrxIdCeiling());
+    // FA-S4: the instance's durable lead, opened empty at the mounted
+    // ceiling - recovery raised it above every id the log names, above - and
+    // handed to every core's sequence. Core 0's tick maintains it (`Start`).
+    expeditor->trx_id_lead_.Open(expeditor->database_->superblock.next_trx_id());
+    expeditor->trx_ids_->SetLead(&expeditor->trx_id_lead_);
     // Before the manager that publishes into it. **Unconditional**
     // (AM-S4(d)): a volume with more than one stream does not mount.
     // `visibility_` is therefore always engaged, and the
@@ -2192,7 +2197,7 @@ Status Expeditor::Start() {
             // under the same latch, and persists through the same call.
             core_config.trx_id_ceiling = {&database_->superblock, &superblock_latch_,
                                           [this] { return PersistTrxIdCeiling(); },
-                                          StagedTrxIdCeiling()};
+                                          StagedTrxIdCeiling(), &trx_id_lead_};
 
             auto core = CoreRuntime::Open(core_config, *device_, clock_, &*logger_);
             if (!core.ok()) return core.status();
@@ -2446,8 +2451,24 @@ Status Expeditor::Start() {
         // pinning from the first commit.
         if (txn_manager_.has_value()) {
             (void)txn_manager_->MaybeBurnIdleBlock();
-            // And the early carve (BA-S13), on the same tick.
+            // And the early carve (BA-S13), on the same tick: nothing here,
+            // where the sequence cuts from the lead maintained below.
             txn_manager_->CarveAheadIfLow();
+        }
+        // **FA-S4: the instance's durable lead of transaction ids is kept
+        // ahead here**, for every core: the persisted ceiling raised before
+        // the windows cut from it run low, its sync on the data-sync thread.
+        // A failed one is the next tick's to ask again; a core that finds no
+        // room meanwhile persists for itself.
+        if (trx_ids_.has_value()) {
+            const Status raised = trx_ids_->MaintainLead(kWritebackIntervalNs);
+            // Once a failure, not once a tick: a data-file sync that failed
+            // has stopped the instance, and a log that is stopped refuses
+            // every tick after it.
+            if (!raised.ok() && !trx_id_lead_warned_ && logger_->enabled(LogLevel::kWarn)) {
+                logger_->Warn("expeditor", "transaction-id lead not raised: " + raised.message());
+            }
+            trx_id_lead_warned_ = !raised.ok();
         }
     });
 

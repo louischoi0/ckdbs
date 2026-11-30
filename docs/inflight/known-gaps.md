@@ -293,6 +293,31 @@ after `41da315bf` has no number and no order.
   with fewer rows and a longer bound. **Owner: none**; the bound is not
   widened.
 
+- **A streamed walk emitted no row inside 5 s, once, under `-j4`, and did
+  not reproduce.** Seen once, on `fa-what-still-stops-a-core` with FA-S4's
+  step B uncommitted over `0379c7d81`, in
+  `StreamingReplyTest.AWalkParkedOnAClientThatDoesNotReadIsCancelledAtTheCeiling`
+  (`tests/ce_streaming_reply_test.cpp:319`): after the `SELECT` was sent,
+  `Within(5000ms, emitted > 0)` was false. The cell passed in the session's
+  four earlier full runs, 8 of 8 alone and 15 of 15 under `--repeat
+  until-fail:15 -j4` of its file at the same tree. It runs on the two-core
+  rig, whose sequences are handed no lead (`tests/two_core_rig.hpp`), so the
+  step's new branch is not on its path `[source-read]`. The cause is not
+  established: the host's swap was full (7 of 7 GiB by `free`) through the
+  run, and a reactor's 20 ms idle block cannot account for 5 s. Bound not
+  widened; keep the next failure's output. Owner: none.
+
+- **The simulator and the two-core rig carve a block at a time: neither
+  reaches the durable lead** (FA-S4, `[source-read]` on
+  `fa-what-still-stops-a-core`). `sim/instance.hpp`'s instance and
+  `tests/two_core_rig.hpp` build their `TrxIdSequence`s with no lead, so the
+  seeded crash corpus, the torn-write cells and every rig cell exercise
+  `Carve` and never `TakeWindow` or `MaintainLead`. The lead's crash order
+  is pinned at the sequence (`TrxIdLeadTest`, a write told from a sync) and
+  the wiring by one `ExpeditorTest` cell; no cell crashes a served instance
+  with a raise in flight. Making the lead the sequence's only mode would put
+  both on it and cut the block carve and its early carve. Owner: none.
+
 - **An expeditor's `Start()` failed once under `-j8` and did not reproduce.**
   Seen once, on `ay-s2-containment-wake` at `33b9433`, in
   `ExpeditorTest.AtOneCoreTheDispatcherHoldsTheInstancesLockTable`; green
@@ -1925,27 +1950,34 @@ closed 2026-10-11 at `ec827a19`) and DZ
 `27e85e848`). The entries below DZ rewrote were verified at `27e85e848`,
 each saying so.
 
-- **A `relaxed` carve's longest stall is still a data-file `fsync` at
-  `cores = 1`** (re-verified at DZ's close, `27e85e848`,
-  `bench/v3.5.0/results-dz-close-v3.4.17-209-g27e85e848.md`): 86-610 ms
-  under BA's `insert1` shape, against 50-459 ms at DZ's base, and the
-  reactor's longest hold outside a checkpoint run equal to it. Since DZ-S3
-  the early carve's sync is off the reactor (`txn.md` §4.2), but at that
-  rate the window's last quarter - 1,024 ids, about 10 ms - drains before
-  the sync is done, and the `BEGIN` that drains it persists the pending
-  block whole on its path. At `group`, `cores = 2` the split is not shown to
-  help either: over 12 pairs the longest carve was 0.8-273 ms against
-  1.7-440 ms at DZ's base, medians 10.4 and 11.0 ms (9-12 ms in B's first
-  three pairs, 273 ms in its fourth). A block or a trigger sized to the sync
-  is not built; BA-S13's exit, a carve under 10 ms, is met at neither
-  shape.
-- **The early carve's page-0 write can wait out a staged checkpoint batch**
-  (DZ-S3's review, `[source-read]`, verified at `27e85e848`): when page 0
-  is in a step's staged batch, the carve's `WriteBack(kWait)` waits for that
-  batch's write (armed) on the tick's reactor; `kSkip` would be unsound, the
-  claimed copy possibly predating the raise. Not measured beside a run. A staged block drained
-  before its sync is done counts as two carves in `contention_carves`, and
-  no cell drives the expeditor's staged persist through a crash.
+- **A `BEGIN` still persists the transaction-id ceiling on its own path
+  where the durable lead has no room** (FA-S4, on
+  `fa-what-still-stops-a-core`; `txn.md` §4.2). Until FA-S4 that was every
+  window whose early carve's sync had not landed: 327 ms to 1,025 ms, 77 to
+  86 times in 5 s at 60,000 ids a second
+  (`bench/v3.5.2/results-fa-s0-census-v3.5.2-6-geec5268ae.md`). A served
+  instance's windows are now cut from a lead core 0's tick keeps durable
+  ahead of them. What is left: **the instance's first id where it comes
+  before the first tick**, one data-file sync on that statement; **a window
+  that outruns a raise whose sync is still in flight**, which persists on its
+  path once and doubles the lead for the run; **a burst from idle**, since
+  the tick sizes the lead from the rate of its last ticks and a lead sized
+  for a trickle is 65,536 ids; and **every core but core 0 depends on core
+  0's tick** - a core 0 held past what the lead lasts sends the peers to the
+  same path. The lead's constants are `[PROPOSED]` and none is tuned. The
+  after-figure is FA-S4's measurement in the order's §7.
+- **The ceiling raise's page-0 write can wait out a staged checkpoint batch**
+  (DZ-S3's review, `[source-read]`; re-read at FA-S4 on
+  `fa-what-still-stops-a-core`): when page 0 is in a step's staged batch, the
+  raise's `WriteBack(kWait)` (`Expeditor::StageTrxIdCeiling`) waits for that
+  batch's write (armed) on core 0's tick; `kSkip` would be unsound, the
+  claimed copy possibly predating the raise. Reached only where a raise
+  meets a checkpoint that collected page 0 between the raise's encode and
+  its write, and a raise is now made once in seconds where a carve was made
+  once a window. Not measured beside a run. A raise that loses to a window
+  counts twice in `contention_carves` (the tick's and the core's own), and
+  no cell drives the expeditor's staged persist through a crash; the
+  sequence's is driven (`TrxIdLeadTest.ACrashWithARaiseWrittenAndNotSyncedReissuesNothing`).
 - **What a cadence checkpoint still does on its reactor, since DZ** (verified
   at `27e85e848` on `dz-checkpoint-reactor-residue`,
   `bench/v3.5.0/results-dz-close-v3.4.17-209-g27e85e848.md`): no poll over
