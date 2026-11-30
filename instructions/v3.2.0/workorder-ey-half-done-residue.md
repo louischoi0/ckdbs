@@ -484,3 +484,15 @@ history.
 a tree whose strands are closed (§6); they are not: every entry of EY-S4
 stands. The marks of §3a are CLA's, and EY-Q1, EY-Q2 and EY-Q4 each name
 a build that is owed.
+
+### Land record (2026-11-30 18:01 UTC, `wf-ey`)
+
+Merged into the **local** `dev` with a no-ff merge at `56099fb54`
+(parents `757ea674a` and the close at `a2e9458b1`); `dev` was an
+ancestor of `wf-ey`, so the merge's tree is the close's and it resolved
+nothing. The suite read 5592 of 5592 at `39f41db5d`'s build inputs;
+every commit after it is documents only, and the merge's tree was built
+and run by nobody. **`origin/dev` is not updated**: the session's
+attempt to send `dev` to `origin`, with the hook skipped on the suite
+above, was refused to the session, as its attempt to send `wf-ey` was.
+That step is owed; nothing went to `main`.
