@@ -1,0 +1,47 @@
+1796014542 INFO [expeditor] opening database '/home/ukjin/bench-runs/fa/s0/cell/fa.db', wal dir '/home/ukjin/bench-runs/fa/s0/cell/fa.db.wal'
+1796014542 INFO [bootstrap] core count changed from 1 to 4 at this mount; nothing on the volume names a core
+1796014542 INFO [bootstrap] mounted existing database, superblock version 41, inline_cell_width 64, cores 4; catalog bootstrap skipped
+1796014542 INFO [wal] writer thread started; syncs leave the reactor from here on
+1796014542 INFO [recovery] core 0: 3 records scanned, 0 committed, 0 aborted, 0 rolled back; redo applied 0, skipped 0, healed 0 page(s); undo wrote 0 compensation(s); analysis 15893us, redo 3us, high-water 3us, undo 0us
+1796014542 INFO [recovery] post-recovery catalog audit: 8 relation(s) checked, all openable
+1796014542 INFO [plan_stats] statistics rows kept from the last shutdown: 0
+1796014542 INFO [waystone] waystone_recording=on waystone_replay=on waystone_opted=0
+1796014542 INFO [recovery] assertion 1: 0 group(s) restored, 0 entr(ies) relinked, 0 record(s) folded
+1796014542 INFO [recovery] assertions resumed: 1 enforcing, 0 unrecovered
+1796014542 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1421116664 redo_start=1421116664 durable_lsn=1421116792 segment=21
+1796014542 INFO [recovery] core 0: completion checkpoint at lsn 1421116664, the next recovery starts at 1421116664 (0 page(s) flushed)
+1796014542 INFO [expeditor] INSERT durability relaxed, isolation read committed
+1796014542 INFO [expeditor] database ready: 33500 pages, superblock version 41
+1796014542 INFO [recovery] core 1: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+1796014542 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=1421116792 redo_start=1421116792 durable_lsn=1421116872 segment=21
+1796014542 INFO [recovery] core 1: completion checkpoint at lsn 1421116792, the next recovery starts at 1421116792 (0 page(s) flushed)
+1796014542 INFO [core] core 1 listening on port 17641 (SO_REUSEPORT)
+1796014542 INFO [recovery] core 2: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+1796014542 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=1421116872 redo_start=1421116872 durable_lsn=1421116952 segment=21
+1796014542 INFO [recovery] core 2: completion checkpoint at lsn 1421116872, the next recovery starts at 1421116872 (0 page(s) flushed)
+1796014542 INFO [core] core 2 listening on port 17641 (SO_REUSEPORT)
+1796014542 INFO [recovery] core 3: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+1796014542 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=1421116952 redo_start=1421116952 durable_lsn=1421117032 segment=21
+1796014542 INFO [recovery] core 3: completion checkpoint at lsn 1421116952, the next recovery starts at 1421116952 (0 page(s) flushed)
+1796014542 INFO [core] core 3 listening on port 17641 (SO_REUSEPORT)
+1796014542 INFO [core] core 1 reactor running
+1796014542 INFO [expeditor] running 4 cores; every statement runs on the core its session is on
+1796014542 INFO [core] core 3 reactor running
+1796014542 INFO [core] core 2 reactor running
+1796014542 INFO [expeditor] checkpoint cadence 5000ms
+1796014542 INFO [expeditor] cabin optimizer cadence 10000ms, switch off
+1796014542 INFO [expeditor] listening on 127.0.0.1:17641
+1796014545 INFO [wal] roll seg=22 core=3 start_ns=229824653999805 end_ns=229825245940022 hold_us=591940 seal_us=48 flush_us=0 sync_gate_us=591309 sync_us=2 sync_tail_us=0 sync_rest_us=0 sync_segs=1 sync_synced=0 waited_syncs=2 waited_sync_tail_us=634626 waited_sync_rest_us=0 waited_sync_segs=2 waited_sync_synced=2 create_us=576 body=hit body_wait_us=0 body_us=0 header_us=301 rename_us=21 dirsync_us=243
+1796014546 INFO [expeditor] stopping
+1796014546 INFO [core] core 1 reactor stopped
+1796014546 INFO [core] core 3 reactor stopped
+1796014546 INFO [core] core 2 reactor stopped
+1796014547 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=1538590968 redo_start=1538590968 durable_lsn=1538591048 segment=22
+1796014547 INFO [checkpoint] run: core=1 completed=1 resumed=0 start_ns=229827106901638 end_ns=229827109875077 wall_us=2973 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=0 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=863 start_max_us=855 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=786 end_wait_max_us=786 publish_writeback_n=2 publish_writeback_sum_us=414 publish_writeback_max_us=221 publish_sync_n=2 publish_sync_sum_us=857 publish_sync_max_us=581
+1796014547 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=1538591048 redo_start=1538591048 durable_lsn=1538591128 segment=22
+1796014547 INFO [checkpoint] run: core=2 completed=1 resumed=0 start_ns=229827110410872 end_ns=229827112793987 wall_us=2383 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=0 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=490 start_max_us=485 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=883 end_wait_max_us=883 publish_writeback_n=2 publish_writeback_sum_us=398 publish_writeback_max_us=201 publish_sync_n=2 publish_sync_sum_us=566 publish_sync_max_us=459
+1796014547 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=1538591128 redo_start=1538591128 durable_lsn=1538591208 segment=22
+1796014547 INFO [checkpoint] run: core=3 completed=1 resumed=0 start_ns=229827113325154 end_ns=229827127650698 wall_us=14325 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=0 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=508 start_max_us=503 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=752 end_wait_max_us=752 publish_writeback_n=2 publish_writeback_sum_us=401 publish_writeback_max_us=216 publish_sync_n=2 publish_sync_sum_us=12612 publish_sync_max_us=12468
+1796014547 INFO [expeditor] stopped cleanly; 35063 pages persisted
+1796014547 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1538591208 redo_start=1538591208 durable_lsn=1538591336 segment=22
+1796014547 INFO [checkpoint] run: core=0 completed=1 resumed=0 start_ns=229827129133286 end_ns=229827130766726 wall_us=1633 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=9 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=394 start_max_us=381 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=209 end_wait_max_us=209 publish_writeback_n=2 publish_writeback_sum_us=281 publish_writeback_max_us=149 publish_sync_n=2 publish_sync_sum_us=690 publish_sync_max_us=567

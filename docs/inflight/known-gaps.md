@@ -1428,7 +1428,9 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     outermost**: since FA-S1 the outermost index step gives its core back
     every 256 of the descents that resolve its rows (64 for an `analytic`
     session; `exec::SlicePolicy::descents_per_slice`), and the entries of
-    its range are still collected whole before the first descent;
+    its range are still collected whole before the first descent (verified
+    at `8c1b97995`: 19.0 ms to 28.0 ms a hold down to 1.5 ms to 4.4 ms for
+    50,000 rows);
   - a join's inner walk under one outer page.
 
   Each holds its core until it ends or `exec::Budget` stops it. 64 is
@@ -1516,7 +1518,9 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   its core for its own length** - the cold-page park is not built, and in
   FA-S0's cold cell one read took up to 24 ms beside the cell's dropper -
   and a slice cut by its time costs the write a resume (a parse, a compile
-  and a descent). No cell measures a cold walked write.
+  and a descent). **No cell shows the time bound**: FA-S2's cold walked
+  write held its reactor up to 25 ms to 26 ms in either arm, single stalled
+  reads. Re-read on `fa-what-still-stops-a-core` at `8c1b97995`.
   The census an order for the park would start from is DT's §7 (Census B
   and C).
 - **Three things DT-S0's measurement met and nobody owns** (measured at
@@ -2300,8 +2304,11 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   before. A relation with many rows blocked by open writers is
   walked whole again by each re-run inside PURGE's 1 s loop. To change the
   first: `PURGE INDEX`'s shape, the `IX` a slice, with a column-set digest
-  compared at each (FA-Q5 (b)). Verified on `fa-what-still-stops-a-core` at
-  FA-S3's commit. Owner: `docs/spec/alter.md`.
+  compared at each (FA-Q5 (b)). **Measured at `8c1b97995`**: the purge's
+  longest hold is its longest segment roll in six rounds of six, 7 ms to
+  2,079 ms (DY's wait at the sync gate, which a sliced purge meets on each
+  of its two rolls). Verified on `fa-what-still-stops-a-core` at `4cb5287d3`.
+  Owner: `docs/spec/alter.md`.
 - **The CABIN AUTO controller's memory-resident entry is keyed by
   (relation, position)** and survives a drop and a reuse: a candidate
   parked in BUILDING after a refused create on a dropped position stays
@@ -3738,6 +3745,9 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
   while the walk is parked (`RunReverseWalkStep`, `page.md` §12) - KG-340's
   blocking read, 26.8 ms to 30.4 ms on the reactor in FA-S0's cold cell at
   `eec5268ae` where the forward walk's read, which left, held it 2.5 ms.
+  Measured at `8c1b97995`: the probe beside it waits a median 68 µs to 218
+  µs where it waited 91 ms to 657 ms. Verified on
+  `fa-what-still-stops-a-core` at `8c1b97995`.
   **Left**: the descent after a park reads where it stands, so a step that
   misses an inner page and then its leaf blocks for the second (no cell
   reaches a park for an inner page: they stay resident); a reverse walk that
