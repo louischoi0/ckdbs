@@ -518,6 +518,17 @@ cells among them, so FA's changes moved none of the four outcomes.
 stage; 4 errors fixed by the reviewer, 12 findings applied, 1 rejected
 (S0's entry). Suites: 5,496 of 5,496 at `ecc238ad9`, 5,549 of 5,549 at
 `d16b44101`. Close measurement: none, and none owed - no engine source
-changed. Landing: `wf-ek` merged into `dev` with `--no-ff` and `dev`
-pushed under auto gate (runner run 1796020687400); nothing is pushed to
-`main`.
+changed. Landing: `wf-ek` merged with `--no-ff` onto `origin/dev`'s
+`d1e735717` as the local branch `dev`, under auto gate; **`dev` is not
+pushed, and neither is `wf-ek`**. A first attempt ran the pre-push hook
+and was cut off inside its serial suite when the session ended, nothing
+having left; the session that resumed was refused the push by its
+permission layer and told to keep the work local. `origin/dev` was still
+at `d1e735717` when the local merge was made, so the suite at `d16b44101`
+covers the merged tree. The push is retried later, by the runner or the
+operator; nothing is pushed to `main`.
+
+**The auto gate's run ids.** §4a names runner run 1796020687400, under
+which every item was adopted; the same adoption was asked under run
+1796006321689 before it (no mark had been written then) and stands under
+run 1796026392650 after it, in which nothing new was adopted.
