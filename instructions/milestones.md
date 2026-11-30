@@ -68,6 +68,8 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| FR | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | the agent's session: a lever set that holds the plan surface and nothing that destroys, with ownership, budgets and a record | v3.2.0/workorder-fr-agent-role.md |
+| FQ | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | templated transactions: a body registered once, called as one transaction, and kept compiled for the instance | v3.2.0/workorder-fq-templated-transaction.md |
 | FP | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | extension: an interface a user builds against, one function catalog under it, and packages of SQL | v3.2.0/workorder-fp-extension-interface.md |
 | FO | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | the plan written in the statement: a `PLAN` clause that is SQL, finer pins, and templated transactions the engine keeps compiled | v3.2.0/workorder-fo-plan-clause-templated-transaction.md |
 | FA | closed-narrow | 2026-11-30 | 2026-11-29 | 2026-11-30 | 2026-11-30 | 6837b9fd | - | what still stops a core: the statements, the passes and the syncs that do not give their reactor back | v3.2.0/workorder-fa-what-still-stops-a-core.md |

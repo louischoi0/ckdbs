@@ -9,7 +9,7 @@ FP-S0 waits for the operator's word. **Renamed 2026-11-30 on the operator's
 word** (`raft-marks-2026-11-30.md` §15): the feature is the **extension**;
 contrib stays the concept (§0.2). FP is the order after FO
 (`workorder-fo-plan-clause-templated-transaction.md`) and rests on it in
-one place only: FP-S5's packages hold FO-S5's templates.
+one place only: FP-S5's packages hold FQ-S1's templates.
 
 Tags: `[operator]` the operator's word; `[source-read]` read by CLA in the
 tree at `619d9f90a`, with `path:line`; `[design]` CLA's, unbuilt;
@@ -156,7 +156,7 @@ would have to be written twice, or be usable in half the grammar.
 
 `[source-read]` `include/kds/catalog/rows.hpp:941`: an expression Cabin's
 inputs are named by its `sys.cabin_exprs` text. A view's body (`sys.views`),
-a stored plan's statement (`sys.plans`) and, after FO-S5, a template's
+a stored plan's statement (`sys.plans`) and, after FQ-S1, a template's
 source hold statement text too. **A function named in any of them must
 mean the same thing after a restart**, or the object must say it does not.
 
@@ -269,7 +269,7 @@ KDS_EXTENSION(my_ext) { return kds::ext::Extension{ ... }; }
 
 | point | what it is | where it is reached | stage |
 |---|---|---|---|
-| E1 scalar function | `ext.f(args)` as a value | a `WHERE` residual, a `SET` value, a query-layer expression, a template's `CHECK` (FO-S7) | FP-S2 |
+| E1 scalar function | `ext.f(args)` as a value | a `WHERE` residual, a `SET` value, a query-layer expression, a template's `CHECK` (FQ-S4) | FP-S2 |
 | E2 Cabin key function | an `kImmutable` E1, with or without `cover` | `CREATE CABIN ... ON t (ext.f(col))` | FP-S4, by FP-Q4 |
 | E3 package | statements installed with the extension | `CREATE EXTENSION` | FP-S5 |
 | E4 aggregate | a fold with an initial state, a step and a result | `GROUP BY` | FP-Q5; not built unless marked |
@@ -294,7 +294,7 @@ is `InvalidArgument`; each at the name's byte.
 ## 4. Packages (FP-S5) - `[design]`
 
 - A package is the statements an extension installs: `CREATE VIEW`,
-  `CREATE TEMPLATE` (FO-S5), `CREATE PLAN`, `CREATE ASSERTION`, `CREATE
+  `CREATE TEMPLATE` (FQ-S1), `CREATE PLAN`, `CREATE ASSERTION`, `CREATE
   TRANSITION` - declarations only, no table, no data, no `DROP`.
 - `CREATE EXTENSION` runs them in one transaction, in the extension's own
   namespace (a namespace named for it, `namespace.md`), each object's row
@@ -310,7 +310,7 @@ is `InvalidArgument`; each at the name's byte.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FP-Q0 | Is FP opened, with what scope, and against FO in what order? | S0 and S1 at once - one catalog is owed whether or not anything is contributed; S2 to S4 on the marks below; S5 after FO-S5 | (b) after FO closes; (c) S1 alone | - |
+| FP-Q0 | Is FP opened, with what scope, and against FO in what order? | S0 and S1 at once - one catalog is owed whether or not anything is contributed; S2 to S4 on the marks below; S5 after FQ-S1 | (b) after FO closes; (c) S1 alone | - |
 | FP-Q1 | The extension points. | §3.2's E1, E2, E3 | (b) E1 and E3 only; (c) E4 too | - |
 | FP-Q2 | How native code reaches the server. | **linked at build** (§3.1): the simulator, the sanitizers and one address space's rules all hold, and FP-R10's trust is settled by whoever builds the binary, with nothing to verify at run time | (b) `dlopen` of a shared object against a C ABI: no rebuild, but a crash in it is the server's, the simulator does not see it, and FP-R10 then needs a supplier's signature checked at load; (c) a sandbox (WebAssembly): isolation FP-R10 makes less necessary, at a per-call cost and a runtime the engine would carry | - |
 | FP-Q3 | Names. | always qualified, `<extension>.<function>` (FP-R5) | (b) unqualified, a collision with a built-in refused at `CREATE EXTENSION` | - |
@@ -344,7 +344,7 @@ is `InvalidArgument`; each at the name's byte.
   `invalid` objects, the refusals; a restart, a crash and a restore each
   with the module present, absent and at another interface version.
 - **FP-S4 - a contributed function as a Cabin's key.** On FP-Q4's mark.
-- **FP-S5 - packages.** After FO-S5.
+- **FP-S5 - packages.** After FQ-S1.
 - **FP-S6 - the contract suite and the guide.** One suite a module's cells
   join: purity honoured (a `kVolatileRow` entry records no trail and keys
   no Cabin), NULL handling, FP-R4's bounds under the sanitizer builds, the
@@ -387,8 +387,8 @@ time budget:
 ## 9. What must be met first, and what waits for it
 
 - Nothing gates FP-S0 and FP-S1.
-- FP-S5 waits for FO-S5 (templates), and FO-S5 for CN-11's marks.
-- E1's use in a template's `CHECK` waits for FO-S7.
+- FP-S5 waits for FQ-S1 (templates), and FQ-S1 for FO-S1 and CN-11's marks.
+- E1's use in a template's `CHECK` waits for FQ-S4.
 
 ## 10. Stage log (CLA, appended as stages land)
 

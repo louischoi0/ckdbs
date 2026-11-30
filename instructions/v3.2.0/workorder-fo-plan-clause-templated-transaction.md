@@ -8,6 +8,15 @@ measured.** **No item of §5 is marked**: each carries CLA's proposal, and
 FO-S0 waits for the operator's word. **FO-S1's grammar (§3) is the part the
 operator asked for first**; everything after it is ordered behind it.
 
+**Amended 2026-11-30 on the operator's word** (`raft-marks-2026-11-30.md`
+§18: follow-up milestones for S3, S4 and S5 to S7 "if they are needed").
+**FO is S0 to S4.** S5, S6 and S7, with FO-Q8, FO-Q9 and FO-Q10, are
+`workorder-fq-templated-transaction.md`'s; §4.5 below stays as the design
+FQ starts from and is no longer a stage of this order. Who an agent's
+session may be - the half of S4 this order leaves open - is
+`workorder-fr-agent-role.md`'s. S3 stays here: it is the same production
+reaching its second surface (FO-R4).
+
 Tags: `[operator]` the operator's word; `[source-read]` read by CLA in the
 tree at `b43c374d3`, with `path:line`; `[reported]` read at `b43c374d3` by a
 sub-agent of the writing session and **not re-read line by line by CLA** -
@@ -431,9 +440,9 @@ role (FO-Q5) and leaves nothing behind: CN-1's R2 and R6 by construction.
 | FO-Q5 | Who may write a clause. | any role that may run the statement: it changes that execution alone | (b) a role bit, `plan`, held by `admin` and granted to an agent's role | - |
 | FO-Q6 | Statements the query layer answers (outer joins, set operations, derived tables). | a clause there is refused `NotImplemented` at its byte in FO; `ACCESS` per walked relation is a later order | (b) `ACCESS` admitted for each native walk | - |
 | FO-Q7 | `FOR UPDATE`, and an `INSERT ... SELECT`'s `SELECT`. | `FOR UPDATE` takes `ACCESS` as the `UPDATE` it mirrors does (`txn.md` §5), no `ORDER`, no `BUILD`; `INSERT ... SELECT` takes the `SELECT`'s clause whole | (b) both refused `NotImplemented` in FO | - |
-| FO-Q8 | The template's spelling. The operator's word is "templated_transaction"; CN-11 O1 proposes `CREATE TEMPLATE ... AS ... END` and `CALL`. | CN-11's, "templated transaction" the concept's name in prose | (b) `CREATE TEMPLATED TRANSACTION <name> ...`, `CALL` | - |
-| FO-Q9 | CN-11's O2 to O10 (a `CALL` inside `BEGIN`, the sigil, the reply, retry, the catalog, the `CHECK`'s soundness rule). | FO-S5 opens only on the operator's marks of O2, O3, O5, O7, O8 and O9; `CHECK` (O4, O6, O10) is FO-S7 and may be left out of FO | (b) the template without `CHECK` only, O4, O6 and O10 left to a later order | - |
-| FO-Q10 | A template's plan when the statistics move. | fixed at `CREATE TEMPLATE`, moved only by an explicit `REPLAN` (§4.5) | (b) it follows `join_order` as an unregistered statement does | - |
+| FO-Q8 | The template's spelling. The operator's word is "templated_transaction"; CN-11 O1 proposes `CREATE TEMPLATE ... AS ... END` and `CALL`. | CN-11's, "templated transaction" the concept's name in prose | (b) `CREATE TEMPLATED TRANSACTION <name> ...`, `CALL` | **moved to FQ-Q1** (§18) |
+| FO-Q9 | CN-11's O2 to O10 (a `CALL` inside `BEGIN`, the sigil, the reply, retry, the catalog, the `CHECK`'s soundness rule). | FO-S5 opens only on the operator's marks of O2, O3, O5, O7, O8 and O9; `CHECK` (O4, O6, O10) is FO-S7 and may be left out of FO | (b) the template without `CHECK` only, O4, O6 and O10 left to a later order | **moved to FQ-Q2** (§18) |
+| FO-Q10 | A template's plan when the statistics move. | fixed at `CREATE TEMPLATE`, moved only by an explicit `REPLAN` (§4.5) | (b) it follows `join_order` as an unregistered statement does | **moved to FQ-Q3** (§18) |
 | FO-Q11 | Whether FO builds an agent. | no: FO builds the surface and proves the loop with a scripted client in `tools/` that uses no model | (b) a reference agent outside the engine's tree | - |
 | FO-Q12 | Level 2's units (§3.2). | all ten rows, each cut if S0 finds its rung not separable | (b) `ORDER (..., *)` and the `INDEX` forms only | - |
 
@@ -461,9 +470,9 @@ role (FO-Q5) and leaves nothing behind: CN-1's R2 and R6 by construction.
   bump if the row changes); `sys.statement_stats` by `(fetch_id, plan_id)`.
 - **FO-S4 - the agent's loop.** `ADVISE PLAN` over a statement with a
   clause and over one relation; the scripted client of FO-Q11; the manual.
-- **FO-S5 - templates registered and called.** On FO-Q9's marks.
-- **FO-S6 - the instance's template cache.** On FO-S0's premise holding.
-- **FO-S7 - `CHECK`.** On CN-11 O10's mark.
+- **FO-S5 - moved to FQ** (FQ-S1, FQ-S2).
+- **FO-S6 - moved to FQ** (FQ-S2, FQ-S3).
+- **FO-S7 - moved to FQ** (FQ-S4).
 - **Close.** The full suite; the interleaved A/B overhead measurement over
   FO's whole change (§7).
 

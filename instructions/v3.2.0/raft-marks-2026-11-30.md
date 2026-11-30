@@ -154,3 +154,21 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Mark** | **The rename (§15) and the trusted-supplier rule (§16) go to `main` as one commit** from `worktree-fp-contrib-extension-interface`, whose name keeps the word it was cut under. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it, so no gate ran |
 | **Does not settle** | FP's opening or any unmarked FP-Q; a tag or a version |
 | **Recorded at** | this file |
+
+## 18. FQ and FR written: FO's templates and the agent's session, as orders of their own
+
+| | |
+|---|---|
+| **Word** | Quoting CLA's summary of FO's S3, S4 and S5 to S7: *"Write follow-up milestones for the above too, if they are needed."* (given in Korean, rendered here) |
+| **Mark** | **Two orders written, not opened**, by CLA in a Claude Code session on `worktree-fq-fr-templates-agent-role` from `c6cb7e8c3` (`v3.5.3-10-gc6cb7e8c3`), documents only; nothing built, run or measured. **`workorder-fq-templated-transaction.md` (FQ)** takes over FO-S5 to FO-S7 and FO-Q8 to FO-Q10. **`workorder-fr-agent-role.md` (FR)** is the part of FO-S4 that FO leaves open: who an agent's session may be. **For S3 no order was written**: it stays FO's. **Which of the three needed an order is CLA's judgement**, its reasons in FQ's §0; the operator may say otherwise. FO's header, stage list and three item rows are amended to say what moved; FP's references to FO-S5 and FO-S7 read FQ-S1 and FQ-S4 |
+| **Does not settle** | the opening of FO, FQ or FR, or any item of theirs; CN-11's O1 to O10; how the lever set is held (FR-Q1); a commit, a push, a tag or a version |
+| **Recorded at** | this file; the two orders; FO's header; `index.md`; `instructions/milestones.md` |
+
+## 19. FQ and FR pushed to `main` on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Merge and push"* (given in Korean, rendered here) |
+| **Mark** | **FQ and FR (§18), with FO's and FP's amendments and the registers, go to `main`** from `worktree-fq-fr-templates-agent-role`. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it, so no gate ran |
+| **Does not settle** | FQ's or FR's opening, or any unmarked FQ-Q or FR-Q; CLA's reading of which of FO's stages needed an order of their own (§18); a tag or a version |
+| **Recorded at** | this file |
