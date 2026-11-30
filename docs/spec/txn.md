@@ -1016,9 +1016,12 @@ with read view `V` over the *current* header `trx_id` (`cur`):
 
 Under `REPEATABLE READ` this is exactly first-updater-wins. Under `READ
 COMMITTED` the last arm can still fire in the narrow window between a statement's
-snapshot and its claim. **Its session's first `kClaimFirstAfterLosses` (4)
-such losses in a row are refused, retryably, and the next, if the
-statement has written nothing, is run again once, claiming the row first**
+snapshot and its claim. **In autocommit a session's first
+`kClaimFirstAfterLosses` (4) such losses in a row are refused, retryably,
+and the next, if the statement has written nothing, is run again once,
+claiming the row first; inside an explicit `READ COMMITTED` transaction a
+statement that has written nothing is run again at its first such loss**,
+the transaction holding the row's claim already and not failed by it
 (EN-S2 and EN-S4's remedy,
 `instructions/v3.2.0/workorder-en-two-core-cells.md` §2.2, §7): a loser
 that retries at once barges into the row, which at eight writers on one row

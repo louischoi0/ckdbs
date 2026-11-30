@@ -1,7 +1,11 @@
 # Work order CR - a `READ COMMITTED` write that lost to a decided newer version is run again, not refused
 
-Status: **OPEN since 2026-11-30**, re-scoped at CR-S0 to what EN left
-(§4a, CR-Q0). Opened on worktree `wf-cr` from `f82cbb11d`
+Status: **CLOSED NARROW 2026-11-30** (CR-S3, below): the residue EN left is
+built - the claim-first re-run waits for the ceiling, in autocommit and in an
+explicit transaction, with `DELETE` and `ON CONFLICT DO UPDATE` cells - and
+the sim cell, the deadlock cell, CQ-S0 M1's re-measure and a bench price
+for the wait are not (`known-gaps.md` KG-472). Re-scoped at CR-S0 to what EN
+left (§4a, CR-Q0). Opened 2026-11-30 on worktree `wf-cr` from `f82cbb11d`
 (`v3.5.3-72-gf82cbb11d`) in workflow mode under auto gate (runner run
 1796061739218). Written 2026-11-12 on
 `worktree-cr-read-committed-rerun` from `ce5347e6` (`v3.4.8-2-gce5347e6`)
@@ -482,3 +486,38 @@ not refused, so it would never reach the re-run; the cell uses a predicate
 only the newest version meets instead. Deleting the pre-existing duplicate
 cell `AnExplicitReadCommittedLoserIsRunAgainInItsTransaction` - EN's, out
 of this stage's change.
+
+### CR-S3 - the close, on `wf-cr` at `258b7c606` (2026-11-30)
+
+**The overhead A/B** (`ck-tester`, `build-release`,
+`bench/v3.5.3/results-cr-close-v3.5.3-75-g258b7c606.md`): NEW `258b7c606`
+(`v3.5.3-75-g258b7c606`) against OLD `f82cbb11d` (`v3.5.3-72-gf82cbb11d`),
+interleaved, server pinned to CPUs 0-7, 10 rounds a cell, 180 runs all
+verified. **Nothing is slower outside the spread.** The uncontended point
+`UPDATE` (three sizes): server CPU per statement 0.994 to 1.019 of OLD
+against a 2-6 % spread - CR-R5 met at that resolution. Hot row at 2, 4 and
+8 cores `relaxed`, 4 cores `group`, 4 and 8 cores `strict`: -5.0 % to
++12.1 % on the rate against 21-79 % spreads, so a small cost on a hot row
+would not show. **CR's wait fired in none of the 90 NEW runs**
+(`contention_ceiling_waits` 0), so its cost is unmeasured, not nil; the
+rig cells are its only evidence (KG-472). `tools/en_close.py` gained the
+two `strict` cells. About 18 minutes, builds included; cut: the select,
+insert and four-core update cells, the scenario drivers, PostgreSQL.
+
+**Narrow, and why**: the sim cell and the deadlock cell (CR-S1, CR-S2
+records), CQ-S0 M1's re-measure, and a measured price for the wait.
+
+**Marks**: every decision CR took was CLA's proposal adopted under auto
+gate (runner run 1796061739218), §4a; none is the operator's word.
+
+**The close review** (`critics-developer`): seven errors fixed by the
+reviewer - KG-472's row added to `known-gaps-coverage.md` §4; the four cuts
+named alike in the order, KG-472 and the index row; KG-472's "90 runs"
+split (60 on a hot row); `CLAUDE.md`'s sentence bounded by the fault net
+and per statement; the results file's spread floor (21 %, not 18 %), its
+run count (90) and its `strict` cut line. Applied after: `txn.md` §5 scoped
+the four-in-a-row threshold to autocommit and stated the explicit arm's
+first-loss re-run, which EN's code already did (the spec had said
+"its session's first 4" for both); the status line's double "Opened".
+Rejected: none. Documents and `tools/en_close.py` only; no build input since
+CR-S2's suite (5598/5598 at `258b7c606`'s inputs).

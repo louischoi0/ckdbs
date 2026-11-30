@@ -68,7 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
-| CR | open | 2026-11-30 | 2026-11-12 | 2026-11-30 | - | - | - | a READ COMMITTED write that lost to a newer version is run again (re-scoped at CR-S0 to what EN left: the marker wait, the census's cells, the tally, the manual) | v3.2.0/workorder-cr-read-committed-rerun.md |
+| CR | closed-narrow | 2026-11-30 | 2026-11-12 | 2026-11-30 | 2026-11-30 | - | - | a READ COMMITTED write that lost to a newer version is run again (re-scoped at CR-S0 to what EN left: the marker wait, the census's cells, the tally, the manual) | v3.2.0/workorder-cr-read-committed-rerun.md |
 | EW | closed-narrow | 2026-11-30 | 2026-11-29 | 2026-11-30 | 2026-11-30 | - | - | the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it (closed narrow: all 466 numbered and classed, 450 not re-read) | v3.2.0/workorder-ew-known-gaps-census.md |
 | FR | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | the agent's session: a lever set that holds the plan surface and nothing that destroys, with ownership, budgets and a record | v3.2.0/workorder-fr-agent-role.md |
 | FQ | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | templated transactions: a body registered once, called as one transaction, and kept compiled for the instance | v3.2.0/workorder-fq-templated-transaction.md |

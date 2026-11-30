@@ -1042,6 +1042,21 @@ re-read sixteen**; the others are as true as the commit each names.
 
 ## Transactions
 
+- **KG-472. The claim-first re-run's ceiling wait is unpriced on the bench,
+  and two of its cells are cut** (read at `258b7c606`, on `wf-cr`, CR's
+  close). CR-S1 made the re-run wait for the snapshot ceiling to cover the
+  commit it lost to (`txn.md` §5). Its rig cells force the marker case
+  (`ClaimFirstMarkerRigTest`), but in CR's close measurement
+  (`bench/v3.5.3/results-cr-close-v3.5.3-75-g258b7c606.md`) the wait fired
+  in none of its 90 NEW runs - 60 of them on a hot row at 2, 4 and 8 cores,
+  `relaxed`, `group` and `strict` - so what it costs where it fires is not
+  measured. Not built: a sim schedule reaching the marker case, and a cell
+  for a deadlock closed through a re-run (CR-S2's record says why); not
+  run: CQ-S0 M1's re-measure, debit first and last. Also observed there
+  and not examined: `hot-4c-group` answered 46,503 refusals with no
+  claim-first re-run, a shape where EN's four-in-a-row threshold may never
+  be reached.
+
 - **KG-063. An autocommit `SELECT` can answer a commit a crash would lose**
   (`[quiet-wrong]` for a client that acts on it; read at `188bd9fbf`, on
   `eq-commit-that-wrote-nothing`). A `group` or `relaxed` commit is
