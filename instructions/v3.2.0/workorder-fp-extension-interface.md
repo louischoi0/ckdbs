@@ -1,6 +1,8 @@
 # Work order FP - extension: an interface a user builds against, one function catalog under it, and packages of SQL
 
-Status: **OPENED 2026-11-30 in workflow mode** on `wf-fp` from `92c3b296d`
+Status: **CLOSED NARROW 2026-11-30** in workflow mode (§10's close entry):
+S0 to S4 and S6 landed, **S5 not built - it waits for FQ-S1**. Opened
+2026-11-30 on `wf-fp` from `92c3b296d`
 (`v3.5.3-21-g92c3b296d`, `origin/dev`), every FP-Q item marked under auto gate (§5,
 §5a). Was: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §13),
 on the operator's word (§0). Written by CLA in a Claude Code session on
@@ -671,3 +673,27 @@ entries replacing two of 2 and 21, `date` and `now` in both) and FP-R1's A/B at 
   unchecked baseline) and one guide overstatement corrected - all applied.
   Suite 5563/5563 (Debug, `-LE bs-nightly`) on this commit's tree.
   Overhead not measured; measured at the milestone's close.
+- **Close** (narrow) - on `wf-fp` at `f8eeb0d84` (`v3.5.3-27-gf8eeb0d84`).
+  **Narrow because FP-S5 (packages) is not built**: it waits for FQ-S1
+  (§9). Also narrower than written: an extension function is a native
+  WHERE comparison and a Cabin's key only (FP-M6); no simulator profile
+  creates an extension (FP-S6). Suites: every stage's full suite green on
+  its own commit (S1 5531, S2 5543, S3 5549, S4 5557, S6 5563; Debug,
+  `-LE bs-nightly`); the sanitizer and `bs-nightly` cells not run.
+  **Measured** (`bench/v3.5.3/results-fp-close-v3.5.3-27-gf8eeb0d84.md`,
+  `tools/fp_close.py`; `build-release`, `cores = 1`, server CPU 2, driver
+  CPU 4, 18 interleaved rounds of A = `92c3b296d`, B, B with `bucket`
+  created and unused, and A2 a second A; host load 1.8 to 3.6): median
+  server CPU per statement B/A - point read 1.000, keyed `UPDATE` 0.995,
+  `SET w = ABS(w)` 0.991, `INSERT` 1.007, a 60,000-row walk under
+  `DATE(ts) = ...` 1.010; B+ext/A 1.010, 0.997, 0.999, 1.005, 1.009;
+  control A2/A per-round spread 0.975 to 1.053. **No shape moved beyond the
+  control's band** (FP-R1 holds as measured); the walk's +1.0 % (15 of 18
+  rounds above 1) and B+ext's point read +1.0 % (14 of 18) sit inside it,
+  unattributed. A contributed function's walk (`bucket.thousand(k) = 5`)
+  took 2,802 us against 2,624 us for the `DATE(ts)` walk, not like for
+  like (1,165 rows against 2,000 returned). Cut: the size sweep,
+  `cores > 1`, `strict`/`group` durability. Landing: §10's dev offers
+  were skipped at every stage (the harness refused the push; the local
+  `dev` conflicts with `wf-fp` in `instructions/milestones.md`); the close's
+  merge is recorded in the commit that lands it.
