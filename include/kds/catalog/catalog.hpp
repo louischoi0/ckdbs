@@ -163,6 +163,11 @@ public:
                      std::uint32_t inline_cell_width = storage::kDefaultInlineCellWidth) noexcept
         : store_(store), inline_cell_width_(inline_cell_width) {}
 
+    // The page store the catalog reads and writes (FP-S2): for a reader of
+    // a declaration relation (`exec::ScanDeclarations`) that holds only the
+    // catalog.
+    storage::PageStore& store() noexcept { return store_; }
+
     // Diagnostic log, null (discard) by default. `log` must outlive the
     // catalog. Set rather than constructed with, because bootstrap builds
     // a Catalog before the server has decided anything about logging.

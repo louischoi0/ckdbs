@@ -176,6 +176,8 @@ add_library(kds
     src/exec/captured_plans.cpp
     src/exec/view_absorb.cpp
     src/exec/plan_catalog.cpp
+    src/exec/extension_catalog.cpp
+    src/ext/registry.cpp
     src/exec/plan_ddl.cpp
     src/exec/plan_rule.cpp
     src/exec/set_expr.cpp
@@ -218,6 +220,29 @@ add_library(kds
     src/sched/epoll_io_backend.cpp
 )
 target_include_directories(kds PUBLIC include)
+
+# The extension modules this build links (FP-S2, FP-Q2 (a), FP-R10): each id
+# is `contrib/<id>/extension.cpp`, compiled into `kds`, and a generated
+# source lists every module's registration for `ext::LinkedModules()`. The set
+# is a build fact, as KDS_WITH_TLS is; nothing adds native code to a running
+# server.
+set(KDS_EXTENSIONS "bucket" CACHE STRING "Extension modules to link (contrib/<id>/extension.cpp)")
+set(KDS_EXT_DECLARATIONS "")
+set(KDS_EXT_ENTRIES "")
+foreach(ext_id IN LISTS KDS_EXTENSIONS)
+    if(NOT ext_id MATCHES "^[A-Za-z_][A-Za-z0-9_]*$")
+        message(FATAL_ERROR "KDS_EXTENSIONS id '${ext_id}' is not an identifier (it names the module's registration function)")
+    endif()
+    if(NOT EXISTS ${CMAKE_SOURCE_DIR}/contrib/${ext_id}/extension.cpp)
+        message(FATAL_ERROR "KDS_EXTENSIONS names '${ext_id}', but contrib/${ext_id}/extension.cpp does not exist")
+    endif()
+    target_sources(kds PRIVATE contrib/${ext_id}/extension.cpp)
+    string(APPEND KDS_EXT_DECLARATIONS "::kds::ext::Extension KdsExtension_${ext_id}();\n")
+    string(APPEND KDS_EXT_ENTRIES "        &KdsExtension_${ext_id},\n")
+endforeach()
+configure_file(${CMAKE_SOURCE_DIR}/cmake/ext_modules.cpp.in
+               ${CMAKE_BINARY_DIR}/generated/ext_modules.cpp @ONLY)
+target_sources(kds PRIVATE ${CMAKE_BINARY_DIR}/generated/ext_modules.cpp)
 
 # `kds/base/version.hpp`: the build's `git describe --tags`, which a backup
 # manifest records (BR-R7). Regenerated at every build, rewritten only when it

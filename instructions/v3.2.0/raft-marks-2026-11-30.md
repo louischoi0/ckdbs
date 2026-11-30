@@ -172,3 +172,12 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Mark** | **FQ and FR (§18), with FO's and FP's amendments and the registers, go to `main`** from `worktree-fq-fr-templates-agent-role`. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it, so no gate ran |
 | **Does not settle** | FQ's or FR's opening, or any unmarked FQ-Q or FR-Q; CLA's reading of which of FO's stages needed an order of their own (§18); a tag or a version |
 | **Recorded at** | this file |
+
+## 20. FO, FP, FQ and FR carried to `dev` on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Reflect the milestones just added in dev and push"* (given in Korean, rendered here) |
+| **Mark** | **`main` at `1d99c3b4f` is merged into `dev`** (over `d1e735717`), which brings the four work orders written today - FO, FP, FQ, FR - with their registers and §11 to §19 of this file. The merge applied with no conflict; before it `dev` differed from `main` in nothing else. Documents only (`instructions/`); **the suite not executed** - this clone is on Windows, where the engine does not build - and no hook ran (`--no-verify`) |
+| **Does not settle** | Any order's opening or any unmarked item. That "the milestones just added" means all four orders of today, and not FQ and FR alone, is CLA's reading; on `dev` the two cannot be told apart, since FQ and FR amend FO and FP. This section is on `dev` only until `dev` is next merged to `main` |
+| **Recorded at** | this file |

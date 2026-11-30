@@ -18,6 +18,8 @@
 // value a predicate compares and the value a write keys on are identical by
 // construction.
 #include "kds/exec/cabin_expr.hpp"
+#include "kds/exec/extension_catalog.hpp"
+#include "kds/ext/registry.hpp"
 #include "kds/exec/admin_plans.hpp"
 #include "kds/exec/captured_plans.hpp"
 #include "kds/exec/index_key.hpp"
@@ -84,7 +86,18 @@ struct Scope {
     // function conjunct's context, which no step, kind, residual or class
     // reads.
     StatementContext context;
+
+    // The catalog the statement compiles against, set on the root scope: the
+    // one thing a qualified call's resolution reads (`ResolveQualified`,
+    // FP-S2) - whether its extension is created.
+    catalog::Catalog* catalog = nullptr;
 };
+
+catalog::Catalog* CatalogOf(const Scope& scope) {
+    const Scope* s = &scope;
+    while (s->parent != nullptr) s = s->parent;
+    return s->catalog;
+}
 
 const StatementContext& ContextOf(const Scope& scope) {
     const Scope* s = &scope;
@@ -274,11 +287,33 @@ Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t by
 // a StepPredicate, which is what keeps it from being a key (step_chain.hpp).
 // Called from both lowering sites, for CoercePredicate's reason.
 
+// A qualified call, `ext.fn(...)` (FP-S2): the linked module's entry, once the
+// extension is created in this instance. Refusals, each at the name's byte:
+// an extension no build links or a function it lacks is `InvalidArgument`; a
+// module the registry kept out, or one linked and not created, is
+// `Unsupported` (the architecture of FP-R6: present is not active); **an
+// extension with a row whose module is absent, invalid or at another interface
+// version is `Unsupported` "unavailable" (FP-S3, FP-R7)**, checked before any
+// other and for a function the module may not even have. **Only a
+// statement naming a qualified call reads `sys.extensions`** (FP-R1).
+StatusOr<const FunctionEntry*> ResolveQualified(const Scope& scope,
+                                                const parser::FunctionCall& call) {
+    // The one resolution a Cabin's key shares (`exec::ResolveExtensionCall`).
+    return ResolveExtensionCall(CatalogOf(scope), call.name, Position(call.byte_offset));
+}
+
 StatusOr<FunctionTerm> ResolveCall(const Scope& scope, const parser::FunctionCall& call) {
-    const FunctionEntry* fn = FindFunction(call.name);
-    if (fn == nullptr && IsScalarFunctionName(call.name)) {
-        // A value function the native catalog does not hold is the query
-        // layer's (BU-S4, BU-Q9): declined here so the layer is asked. The
+    const FunctionEntry* fn = nullptr;
+    if (call.name.find('.') != std::string::npos) {
+        auto resolved = ResolveQualified(scope, call);
+        if (!resolved.ok()) return resolved.status();
+        fn = resolved.value();
+    } else {
+        fn = FindFunction(call.name);
+    }
+    if (fn != nullptr && fn->evaluate == nullptr) {
+        // An entry with a value form and no row form is the query layer's
+        // (BU-S4, BU-Q9; FP-M1): declined here so the layer is asked. The
         // message is the reply only where no layer answers - an UPDATE's or
         // a DELETE's WHERE, or a SELECT the query grammar refuses too.
         return Status::NotImplemented("function '" + call.name +
@@ -2770,6 +2805,7 @@ StatusOr<Step> CompileWhere(catalog::Catalog& catalog, const catalog::TableAcces
                             const parser::SelectStmt* absorbed) {
     Scope scope = OneRelationScope(access, binding, absorbed);
     scope.context = context != nullptr ? *context : StatementContextNow();
+    scope.catalog = &catalog;
     // The statement's lens counter, for the views its subqueries absorb.
     std::uint32_t lens = absorbed != nullptr ? absorbed->lens_high : 0;
     scope.next_lens = &lens;
@@ -2998,6 +3034,7 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
     std::uint32_t root_lens = written_stmt.lens_high;
     if (parent == nullptr) {
         scope.context = context != nullptr ? *context : StatementContextNow();
+        scope.catalog = &catalog;
         scope.next_lens = &root_lens;
     }
     std::optional<parser::SelectStmt> absorbed;

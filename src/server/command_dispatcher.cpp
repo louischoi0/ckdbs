@@ -57,6 +57,8 @@
 #include "kds/exec/chain_frame.hpp"
 #include "kds/exec/fk_check.hpp"
 #include "kds/exec/assertion_catalog.hpp"
+#include "kds/exec/extension_catalog.hpp"
+#include "kds/ext/registry.hpp"
 #include "kds/exec/transition.hpp"
 #include "kds/exec/index_ddl.hpp"
 #include "kds/exec/index_purge.hpp"
@@ -2117,6 +2119,9 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         if (IEquals(sub, "PLAN")) {
             return HandleCreatePlan(Trim(line), session);
         }
+        if (IEquals(sub, "EXTENSION")) {
+            return HandleExtension(Trim(line), session, /*create=*/true);
+        }
         // `CREATE UNIQUE INDEX` (BX); `UNIQUE` before anything else is
         // refused by the parser at that word's byte.
         if (IEquals(sub, "INDEX") || IEquals(sub, "UNIQUE")) {
@@ -2195,6 +2200,9 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         if (IEquals(sub, "PLAN")) {
             return HandleDropPlan(Trim(line), session);
         }
+        if (IEquals(sub, "EXTENSION")) {
+            return HandleExtension(Trim(line), session, /*create=*/false);
+        }
         if (IEquals(sub, "NAMESPACE")) {
             return HandleNamespace(Trim(line), session);
         }
@@ -2205,7 +2213,7 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             return HandleDropTable(Trim(line), session);
         }
         return {"ERR only DROP TABLE, DROP VIEW, DROP NAMESPACE, DROP CABIN, DROP INDEX, DROP "
-                "ASSERTION, DROP TRANSITION and DROP PLAN are supported",
+                "ASSERTION, DROP TRANSITION, DROP PLAN and DROP EXTENSION are supported",
                 false};
     }
     if (IEquals(cmd, "INSERT")) {
@@ -3214,6 +3222,98 @@ Status PlanDdlBusy() {
 }
 
 }  // namespace
+
+DispatchOutcome CommandDispatcher::HandleExtension(std::string_view line, Session& session,
+                                                   bool create) {
+    // FP-S2, FP-R6: `CREATE EXTENSION <name>` activates a linked module by
+    // recording it in `sys.extensions`; `DROP EXTENSION <name>` removes the
+    // row, RESTRICTed by every stored text that names one of its functions.
+    // Admin (`RequiredRole`). Autocommit only, for `DROP PLAN`'s reason: a
+    // declaration relation's write commits at its statement, so a `ROLLBACK`
+    // could not undo it. Answered once durable at the session's rung.
+    const std::string_view verb = create ? "CREATE EXTENSION" : "DROP EXTENSION";
+    const auto refuse = [&](Status s, std::string_view at) {
+        const std::size_t byte = at.data() == nullptr || at.empty()
+                                     ? line.size()
+                                     : static_cast<std::size_t>(at.data() - line.data());
+        return Refused(s.WithMessage(s.message() + " (byte " + std::to_string(byte) + ")"));
+    };
+    if (session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(std::string(verb) +
+                                              " inside a transaction is not implemented; run it "
+                                              "in autocommit (byte 0)"));
+    }
+    std::string_view rest = SplitFirstToken(SplitFirstToken(line).second).second;
+    while (!rest.empty() && rest.back() == ';') rest = Trim(rest.substr(0, rest.size() - 1));
+    const auto [name, extra] = SplitFirstToken(Trim(rest));
+    if (name.empty() || !parser::IsIdentifier(name)) {
+        return refuse(Status::InvalidArgument(std::string(verb) + " takes an extension's name"),
+                      name);
+    }
+    if (!Trim(extra).empty()) {
+        return refuse(Status::InvalidArgument(std::string(verb) +
+                                              " takes one name and nothing after it"),
+                      Trim(extra));
+    }
+
+    auto created = exec::ExtensionCreated(catalog_, page_store_, name);
+    if (!created.ok()) return Refused(created.status());
+
+    if (create) {
+        // A row stands, available or not: drop it first (FP-S3). Asked ahead
+        // of the module, so an unavailable extension is never "unknown".
+        if (created.value()) {
+            return refuse(Status::AlreadyExists("extension \"" + std::string(name) +
+                                                "\" already exists"),
+                          name);
+        }
+        const ext::LinkedExtension* module = ext::FindLinkedExtension(name);
+        if (module == nullptr) {
+            return refuse(Status::InvalidArgument("unknown extension '" + std::string(name) +
+                                                  "': no linked module has that name"),
+                          name);
+        }
+        if (!module->valid()) {
+            return refuse(Status::Unsupported("extension '" + module->name +
+                                              "' does not meet the interface contract: " +
+                                              module->problem),
+                          name);
+        }
+        if (!module->install_sql.empty()) {
+            return refuse(Status::NotImplemented("extension '" + module->name +
+                                                 "' carries a package: packages are FP-S5"),
+                          name);
+        }
+        if (Status s = exec::CreateExtensionRow(catalog_, page_store_, wal_, *module); !s.ok()) {
+            return refuse(s, name);
+        }
+        if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+        if (logging(LogLevel::kInfo)) {
+            log_->Info("ddl", "created extension '" + module->name + "' version " + module->version);
+        }
+        return {"CREATED EXTENSION name=" + module->name + " version=" + module->version, false};
+    }
+
+    if (!created.value()) {
+        return refuse(Status::InvalidArgument("extension '" + std::string(name) +
+                                              "' is not created"),
+                      name);
+    }
+    auto dependant = exec::ExtensionDependant(catalog_, page_store_, name);
+    if (!dependant.ok()) return Refused(dependant.status());
+    if (dependant.value().has_value()) {
+        return refuse(Status::InvalidArgument("extension '" + std::string(name) +
+                                              "' is named by " + *dependant.value() +
+                                              "; drop it first (RESTRICT)"),
+                      name);
+    }
+    if (Status s = exec::DropExtensionRow(catalog_, page_store_, wal_, name); !s.ok()) {
+        return refuse(s, name);
+    }
+    if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+    if (logging(LogLevel::kInfo)) log_->Info("ddl", "dropped extension '" + std::string(name) + "'");
+    return {"DROPPED EXTENSION name=" + std::string(name), false};
+}
 
 DispatchOutcome CommandDispatcher::HandleDropPlan(std::string_view line, Session& session) {
     // CX-S1a, CX-Q17: `DROP PLAN <name>` removes the plan's `sys.plans` row
@@ -7606,6 +7706,19 @@ Status CommandDispatcher::CheckWriteAdmission(const catalog::TableAccess& access
     // checkpoint no snapshot run could carry the cabin for (AZ-S3), which
     // can land mid-statement - so the admissions ask again per row.
     if (enforcer_->CannotEnforce(access.oid)) return exec::AssertionEnforcer::CannotEnforceRefusal();
+    // **A Cabin keyed by an extension function the instance cannot resolve**
+    // (FP-Q8, FP-R7, `[quiet-wrong]`): it has no `F`, so a write could not
+    // witness the row it places, and the set - authoritative for what it
+    // observed - would then miss it. The write is refused before it writes
+    // (INSERT, `ON CONFLICT`, the KWP load, UPDATE and DELETE all pass here;
+    // `PURGE` and the column changes witness nothing) until the module
+    // returns or `DROP CABIN`. One `empty()` test for a relation with none.
+    for (const catalog::TableAccess::ExprCabinRef& ref : access.expr_cabins) {
+        if (ref.blocked_by.empty()) continue;
+        return Status::Unsupported("relation '" + RelationNameOf(access.oid) + "' has cabin " +
+                                   std::to_string(ref.id) + " keyed by unavailable extension '" +
+                                   ref.blocked_by + "'; restore the module or DROP CABIN");
+    }
     return Status::OK();
 }
 

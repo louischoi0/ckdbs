@@ -103,6 +103,7 @@ add_executable(kds_tests
     issue_under_the_leaf_rig_test.cpp
     lock_family_test.cpp
     locking_read_rig_test.cpp
+    write_skew_census_test.cpp
     locking_read_test.cpp
     insert_log_crash_rig_test.cpp
     ddl_fence_rig_test.cpp
@@ -133,6 +134,7 @@ add_executable(kds_tests
     types_predicate_test.cpp
     types_e2e_test.cpp
     types_contract_test.cpp
+    extension_contract_test.cpp
     row_layout_test.cpp
     alter_column_test.cpp
     column_name_case_test.cpp
@@ -169,6 +171,7 @@ add_executable(kds_tests
     trail_recorder_test.cpp
     waystone_replay_test.cpp
     waystone_opt_in_test.cpp
+    extension_test.cpp
     function_conjunct_test.cpp
     where_bool_test.cpp
     where_value_list_test.cpp
@@ -318,6 +321,13 @@ add_executable(kds_tests
     wal_recycle_premise_test.cpp
 )
 target_link_libraries(kds_tests PRIVATE kds kds_sim GTest::gtest GTest::gtest_main Threads::Threads)
+
+# A linked extension module's own cells (FP-S6, FP-R8): every
+# `contrib/<id>/tests/*.cpp` of a module in KDS_EXTENSIONS joins kds_tests.
+foreach(ext_id IN LISTS KDS_EXTENSIONS)
+    file(GLOB ext_cells CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/contrib/${ext_id}/tests/*.cpp)
+    target_sources(kds_tests PRIVATE ${ext_cells})
+endforeach()
 
 # The TLS and SCRAM contract suites exist exactly when their code does
 # (both ride KDS_WITH_TLS's OpenSSL; the TLS test also uses the OpenSSL

@@ -47,6 +47,10 @@
 // string by construction. It is a storage form, not SQL: `$3` is column 3,
 // and `RenderCabinExpr` gives the operator-facing spelling.
 
+namespace kds::catalog {
+class Catalog;
+}
+
 namespace kds::exec {
 
 // One side a Cabin's `F` reads: a column (`fn == nullptr`, one argument) or
@@ -101,14 +105,37 @@ std::string CabinConjunctText(const CabinConjunct& conjunct);
 // `NO CABIN`, a
 // literal that does not coerce, and every predicate form AQ-R6 does not
 // admit.
+//
+// A key function written `ext.fn` (FP-S4) resolves as a WHERE's does
+// (`exec::ResolveExtensionCall`, which reads `sys.extensions` through
+// `catalog`); with no catalog it is refused, nothing being created. It must
+// be `kImmutable` as a built-in must (FP-Q4 (a): any created module may key a
+// Cabin).
 StatusOr<CompiledCabinExpr> CompileCabinExpr(const parser::CabinStmt& stmt,
-                                             const catalog::Schema& schema);
+                                             const catalog::Schema& schema,
+                                             catalog::Catalog* catalog = nullptr);
+
+// The stored text `CompileCabinExpr` would give an expression key whose
+// extension cannot be resolved (`DROP CABIN` of a Cabin keyed by an
+// unavailable extension, FP-R7): the call as written, lower-cased, over the
+// columns' positions. Nullopt for a key that is not a qualified call, or
+// whose columns do not resolve.
+std::optional<std::string> UnresolvedExtensionKeyText(const parser::CabinStmt& stmt,
+                                                      const catalog::Schema& schema);
 
 // `F` again from its stored text, against the relation's current schema.
 // `Corruption` for text this build did not write, or that names a column
 // the relation no longer has.
+//
+// **A key naming an extension function the instance cannot resolve** - no
+// created row, an unavailable module, a changed contract (FP-R7, FP-Q8) - is
+// `Unsupported`, never `Corruption`, and `*blocked_by` (if given) is that
+// extension's name: the Cabin is then neither served nor witnessed, and its
+// relation takes no write (`CommandDispatcher::CheckWriteAdmission`).
 StatusOr<CompiledCabinExpr> DecodeCabinExpr(std::uint8_t shape, std::string_view text,
-                                             const catalog::Schema& schema);
+                                             const catalog::Schema& schema,
+                                             catalog::Catalog* catalog = nullptr,
+                                             std::string* blocked_by = nullptr);
 
 // `F` spelled for an operator, with the columns' current names:
 // `DATE(ts)`, `state = 'closed' AND amount > 1000`.

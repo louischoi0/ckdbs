@@ -835,6 +835,36 @@ rows. Nothing writes through a view: `INSERT`, `UPDATE`, `DELETE`, `PURGE`,
 an index, a Cabin, an assertion, a transition or a foreign key naming one
 is refused `NOT_IMPLEMENTED`. There is no materialized view.
 
+### CREATE EXTENSION / DROP EXTENSION (built, FP-S2)
+
+```sql
+CREATE EXTENSION bucket;
+SELECT id FROM t WHERE bucket.thousand(amount) = 3;
+DROP EXTENSION bucket;
+```
+
+An extension is a module linked into the server at build time
+(`kds_server --version` lists them) that adds scalar functions. It does
+nothing until an administrator creates it; its functions are always written
+qualified, `<extension>.<function>(...)`, and are admitted in a `WHERE`
+comparison only - a `SET` value, a select-list expression and a Cabin's key
+refuse one by name. Calling a function of a linked extension that is not
+created is refused `Unsupported`, naming `CREATE EXTENSION`; an unknown
+extension or function is `InvalidArgument`. Both statements are admin and
+autocommit only. `DROP EXTENSION` is refused while a view, plan, Cabin
+key, assertion or Transition names one of its functions. `SELECT * FROM
+sys.extensions` and `sys.functions` list what is linked, created and
+callable (`docs/spec/extension.md`, `manual/extension/README.md`).
+An extension created in a server whose build no longer links its module, or
+links it at another interface version, reads `unavailable` in
+`sys.extensions` (its `problem` says why); a statement calling it is refused
+`Unsupported`, naming it, and a plan naming it reads `invalid`. Drop it with
+`DROP EXTENSION`.
+A created extension's `kImmutable` function may key a Cabin, `CREATE CABIN ON
+t (bucket.thousand(v))`; `sys.cabins.key_origin` and `supplier` say so, and
+while its module is unavailable that Cabin is unserved and every write to its
+relation is refused until the module returns or the Cabin is dropped.
+
 ### CREATE CABIN / DROP CABIN (built, CB01-CB11; expressions and predicates since AQ)
 
 ```sql
@@ -2428,6 +2458,39 @@ Verified in `HandleBegin` / `HandleCommit` / `HandleRollback` /
 - `ALTER TABLE ... ADD COLUMN` and `DROP COLUMN` are transactional too
   (above). Other DDL (`ALTER TABLE`'s renames, cabins, patterns,
   assertions) is **not** transactional and is not rolled back.
+
+### Write skew: what both levels admit, and what closes it today
+
+**Neither level is serializable.** `REPEATABLE READ` is a snapshot with
+first-updater-wins: two transactions that write the *same* row do not both
+commit, but two that each read a condition and then write *different* rows
+do, and the condition both checked can be false afterwards. `READ
+COMMITTED` admits the same. No statement is refused and nothing is
+reported. Four shapes of it, each shape run on the engine at both levels
+(`tests/write_skew_census_test.cpp`; work order EK,
+`instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md` §7):
+
+| Shape | Example | What closes it today |
+|---|---|---|
+| A lower bound on a group | "At least one doctor of the ward stays on call": two transactions each see two on call and each take a different one off. Both commit; nobody is on call | Where the group's size is fixed, declare the complement as an upper bound: `CREATE ASSERTION ward_off_cap ON oncall GROUP BY (ward) CHECK SUM(off) <= 1`. The second departure is refused `ASSERTION_VIOLATION` at its statement. **Its limit**: the one literal bound applies to every group, so a ward of three is held to the bound written for a ward of two. Otherwise, the recipe of the next row |
+| A condition over two relations, or over a filtered group | Two accounts in two relations must sum to no less than zero: each transaction reads both and debits a different one. Both commit; the sum is negative | Both transactions read one row they both depend on with `FOR UPDATE` before they check - the same row, whichever they then write. The second waits for the first's decide |
+| A check on absence | "No booking overlaps mine, so insert one": both see none, both insert. Both commit; the bookings overlap | **`FOR UPDATE` over the predicate does not close it**: the clause claims the rows it returns, and it returned none. Three things do: a unique index, where the condition is an equality on its columns (`docs/spec/index.md` §10.2; not run by the census); a window on the tuple key (`WHERE id BETWEEN a AND b FOR UPDATE` claims every key of the window, present or absent); or a row that stands for the condition - the room's row - read `FOR UPDATE` by both, as in the row above |
+| A row read and not written | Each transaction reads the other's row and writes its own | The read asks `FOR UPDATE`: the other transaction's write of that row waits, and where the two would wait for each other one is refused naming the deadlock. **Its cost**: `FOR UPDATE` is the only strength, so two transactions that only read the row also wait for each other; `FOR SHARE` is refused by name |
+
+A statement that waits here runs on at the holder's decide; at
+`REPEATABLE READ` it is then refused if the holder wrote the row it waited
+for (first-updater-wins). The transaction that would close a wait cycle is
+refused `TXN_CONFLICT` naming the deadlock, and a wait that reaches the lock
+family's 1 s fault net is refused `TXN_CONFLICT` as a stuck holder, not a
+busy row (`docs/spec/txn.md` §5); each is retryable.
+
+**Not available**: `ISOLATION LEVEL SERIALIZABLE` (refused, above); a
+lower bound on an assertion (`CHECK COUNT(*) >= n` is refused); an
+assertion over two relations or with a `WHERE`; `FOR SHARE`; a lock on a
+range of a secondary index. A declared invariant - an assertion, a unique
+index, a foreign key, a Transition - is enforced on every write whoever
+wrote the transaction; every recipe in the table that uses `FOR UPDATE`
+holds only if **every** writer of the rows involved follows it.
 
 **Durability class.** Three classes exist — `strict` (D1, fsync per commit),
 `group` (D2, default), `relaxed` (D3) — but the class is set by the

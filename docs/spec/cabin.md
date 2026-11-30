@@ -352,6 +352,13 @@ the sort elision.
 
 ### 4d. Expression, predicate and cover serving (AQ)
 
+A key may call a function a created extension supplies (`ext.f(col)`, FP-S4,
+`extension.md` §4b): resolved as a WHERE's call is, `kImmutable` only, its
+`cover` used as `DATE`'s is. **A Cabin whose extension is unavailable is
+unserved and its relation takes no write** until the module returns or the
+Cabin is dropped - C1's completeness cannot be kept by a write that does not
+evaluate the key.
+
 **Identity is the compiled `F`, never its hash** `[quiet-wrong]`. `F` has
 one canonical text, built from its lowered form - column **positions**, the
 function's catalog name, the operator and the literal after coercion, every

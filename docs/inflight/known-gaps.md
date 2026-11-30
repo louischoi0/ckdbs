@@ -1062,6 +1062,28 @@ after `41da315bf` has no number and no order.
   then a relay claims rows by a state column, or deletes what it
   published, and never resumes from a key mark.
 
+- **Write skew outside the named units is admitted at both levels, with
+  no refusal** (`[quiet-wrong]` for an application that takes `REPEATABLE
+  READ` for serializable; verified on `wf-ek` at `ecc238ad9`, where
+  `tests/write_skew_census_test.cpp` pins it). Two transactions that each
+  check a condition by reading and then write different rows both commit
+  where the condition is (1) a lower bound on a group, (2) over two
+  relations or a filtered group, (3) the absence of a row over a predicate
+  that bounds no tuple key and that no unique index names, or (4) a row
+  the writer read without `FOR UPDATE`. This is the standing ruling, not a
+  defect of it (`txn.md` §1: no `SERIALIZABLE`; write skew closed by named
+  units), and the recipes that close each shape today are in
+  `manual/sql/sql.md` §5. **What no declaration covers**: shape 1 where the
+  groups differ in size (the complement's one literal bound fits one size;
+  only shape 2's locking read remains), and shapes 2 and 4 and shape 3
+  outside a unique index, each held by `FOR UPDATE` only while every writer
+  follows the recipe. **What is not
+  built**: a lower bound on an assertion's group, a share-strength
+  locking read (it needs a sixth lock mode, since `S` admits an
+  `UPDATE`'s `U`), and a level. The census and what each of the three
+  would need are in
+  `instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md` §7.
+
 ## Locks
 
 - **A named key meeting another transaction's undecided insert past 2^16
@@ -4518,3 +4540,35 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   on a heap, the case `WriteWalk::WriteByKeys`' guard is for - the decline
   itself is `KeySetWriteHoldTest`'s, the park after it needs a failed
   fetch and a second session together.
+
+## Extensions (FP)
+
+Verified on `wf-fp` at FP-S3 (`instructions/v3.2.0/workorder-fp-extension-interface.md`).
+
+- **A `DROP EXTENSION` racing a `CREATE VIEW` (or `CREATE PLAN`) that names
+  the extension can both succeed.** The drop's RESTRICT scan of stored texts
+  takes no claim the view's create also takes, so a view committed between
+  the scan and the delete names a dropped extension. The result is a
+  refusal, not a wrong answer: every statement reading the view is refused
+  `Unsupported` "extension '<x>' is not created" until the extension is
+  created again. Two concurrent `CREATE EXTENSION`s are not this gap:
+  `InsertDeclaration` checks the name under the root page's exclusive hold.
+- **An extension function is admitted in a native WHERE comparison only.**
+  A `SET` value and a query-layer expression refuse it `NotImplemented`, so
+  a `SELECT` only the query layer answers (`DISTINCT`, an outer join, ...)
+  with an extension call in its WHERE is refused whole.
+- **A module swapped under a stored object** - the same name and version,
+  another behaviour, after a rebuild - is not detected (the order's §8): a
+  module's version is its supplier's word.
+- **A Cabin keyed by an unavailable extension refuses its relation's every
+  write** (FP-Q8, `extension.md` §4b), including writes the Cabin would not
+  have witnessed (a `DELETE`): the refusal is per relation, not per row. It is
+  decided where the memo is loaded, so a module that returns inside one
+  process (a test's seam) is seen at the next memo load. A false
+  `kImmutable` on a supplied key function returns wrong rows with no check
+  (FP-R3, FP-Q4); only the module's contract suite (FP-S6) guards it.
+- **An unavailable extension is not shown by `sys.views`.** A view naming one
+  has no validity column; reading it is refused `Unsupported` "unavailable"
+  at compile (`extension.md` §4a). A test that hides a module
+  (`ext::ScopedLinkedOverrideForTest`) leaves `LinkedExtensions()` itself
+  unfiltered; the views and `FindLinkedExtension` honour it.

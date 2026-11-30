@@ -159,7 +159,15 @@ namespace {
 // them. No record kind or framing changes. Redo never verifies an image's
 // checksum, and an image reaches the device only through a writeback, which
 // stamps it.
-constexpr std::uint32_t kGoldenLogCrc = 0x47b4f573u;
+// **Re-pinned at FP-S2** (on `wf-fp`,
+// `instructions/v3.2.0/workorder-fp-extension-interface.md`): bootstrap
+// creates `sys.extensions`, the fifth declaration relation (page 20, oid
+// 169), so its `sys.objects`, `sys.tables` and six `sys.columns` rows join
+// the stream and every later record's LSN moves with them; its var-heap root
+// takes a page id, so every user page named after it is one higher. The
+// script creates no extension, so no row of the relation is logged, and no
+// record's format changes.
+constexpr std::uint32_t kGoldenLogCrc = 0x21987c89u;
 
 const char* const kScript[] = {
     "CREATE TABLE golden_heap (id int64, v int64, name varchar) HEAP",
