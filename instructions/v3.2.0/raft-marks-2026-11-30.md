@@ -92,3 +92,92 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Does not settle** | anything of §8's list; the tag message's bounds are the engine's as measured on one host |
 | **Recorded at** | this file; `CLAUDE.md`, Version Management; the tag's message |
 
+## 11. FO written: the plan clause that is SQL, and templated transactions
+
+| | |
+|---|---|
+| **Word** | *"I am going to write a new milestone now. Working together with an AI, it must be possible to set, for each SQL statement, an optimized plan that fits its situation. It is a feature like Oracle's hints. First: a hint is not treated as meta information in an Oracle-style comment - KDBS has the concept that the hint itself is SQL. And it must be possible to register frequently used queries on the server as a templated_transaction, and a templated_transaction registered this way must be cached and optimized at the core engine level. First of all, an interface that handles the execution plan in fine detail, as an explicit syntactic structure, must be written first."* (given in Korean, rendered here) |
+| **Mark** | **`workorder-fo-plan-clause-templated-transaction.md` written, not opened**, by CLA in a Claude Code session on `worktree-fo-plan-clause-templated-transaction` from `b43c374d3` (`v3.5.2-8-gb43c374d3`), documents only; nothing built, run or measured; committed at `c46001ed6` on that branch. FO-R1 (the clause is SQL) and FO-R5 (no model in the engine) are the operator's; every other rule, the grammar of its §3 and FO-Q0 to FO-Q12's proposals are CLA's, unmarked |
+| **Does not settle** | FO's opening (FO-Q0); the clause's word and place (FO-Q1); an unmet clause (FO-Q2); a clause against an administrator's plan, which touches CX-R9 (FO-Q3); CN-11's O1 to O10 (FO-Q8, FO-Q9); a version, a tag or a push |
+| **Recorded at** | this file; `workorder-fo-plan-clause-templated-transaction.md`; `index.md`; `instructions/milestones.md` |
+
+## 12. FO merged to `main` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Commit it"*, then *"Merge it into main and push"* (given in Korean, rendered here) |
+| **Mark** | **FO's order goes to `main`**: `origin/main` had moved to `997561b80` (FA's landing and `v3.5.3`), merged into the work branch with two conflicts resolved by keeping both sides - `instructions/milestones.md` (FO's row above FA's) and this file, where FO's record, written as §4 against `b43c374d3`, is §11. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it (`core.hooksPath` unset), so no gate ran |
+| **Does not settle** | FO's opening (FO-Q0) or any FO-Q; a tag or a version |
+| **Recorded at** | this file |
+
+## 13. FP written: the contrib extension interface
+
+| | |
+|---|---|
+| **Word** | *"And write the milestone that follows. It would be good if it now also included an extension integration interface, through which a user can contribute and extend the features."* (given in Korean, rendered here; given while §12's push was being made) |
+| **Mark** | **`workorder-fp-contrib-extension-interface.md` written, not opened**, by CLA in a Claude Code session on `worktree-fp-contrib-extension-interface` from `619d9f90a` (`v3.5.3-5-g619d9f90a`), documents only; nothing built, run or measured. **That "the milestone that follows" is the extension interface, and not a further stage of FO, is CLA's reading** of one sentence; the operator may say otherwise. Every rule, the interface of its §3 and FP-Q0 to FP-Q9's proposals are CLA's, unmarked |
+| **Does not settle** | FP's opening or its order against FO (FP-Q0); how native code reaches the server (FP-Q2); a contributed function as a Cabin's key (FP-Q4); the terms on which a contribution is taken (FP-Q7); a commit, a push, a tag or a version |
+| **Recorded at** | this file; `workorder-fp-contrib-extension-interface.md`; `index.md`; `instructions/milestones.md` |
+
+## 14. FP merged to `main` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Merge and push"*, to CLA's report that FP was written and not committed (given in Korean, rendered here) |
+| **Mark** | **FP's order goes to `main`**, committed at `b762195f4` on `worktree-fp-contrib-extension-interface`; `origin/main` had not moved from `619d9f90a`, so the sync merged nothing. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it, so no gate ran |
+| **Does not settle** | FP's opening (FP-Q0) or any FP-Q; a tag or a version |
+| **Recorded at** | this file |
+
+## 15. FP's feature is named the extension; contrib stays the concept
+
+| | |
+|---|---|
+| **Word** | *"Keep the concept of contrib as it is, but change only the name of the feature that lets an extension be connected to extension."* (given in Korean, rendered here) |
+| **Mark** | **The feature is the extension**: FP's title reads "extension: an interface a user builds against ...", its file is `workorder-fp-extension-interface.md` (§13 and §14 name it as it was, `workorder-fp-contrib-extension-interface.md`), "contrib module" reads "extension module", the build option `KDS_EXTENSIONS` and the manual chapter `manual/extension/`. **Contrib is kept as the concept** - a user contributes an extension - **and as `contrib/`, the tree contributed extensions live in, which is CLA's reading** of "keep the concept" (the order's §0.2); FP-Q7 still asks where they live. No rule, extension point, stage or FP-Q changed. Documents only; nothing built, run or measured |
+| **Does not settle** | whether the tree is `contrib/` or carries the feature's name (FP-Q7); FP's opening or any FP-Q; a push |
+| **Recorded at** | this file; the order's header and §0.2; `index.md`; `instructions/milestones.md` |
+
+## 16. Extensions come from trusted suppliers only
+
+| | |
+|---|---|
+| **Word** | *"And because the code is published but is not open source, only trusted suppliers will add extensions."* (given in Korean, rendered here; given while §15's rename was being made) |
+| **Mark** | **FP-R10, the operator's**: an extension is supplied by a supplier the operator trusts and by no one else. The order's §0.3 and FP-R10 state it; FP-Q7 is marked in part (who may supply), its place and naming still CLA's proposal; FP-Q2, FP-Q4 and FP-Q6's proposals are re-read against it - linked at build settles trust where the binary is built, a supplied immutable function may key a Cabin in every admitted module, a package's directory is the instance operator's. **That trust in a supplier leaves FP-R3, FP-R4 and FP-R8 binding is CLA's reading**, written into FP-R10. **No licence or terms were written**: the statement that the code is published and not open source is recorded as the operator's, and `README.md` and the manual are not touched |
+| **Does not settle** | who the trusted suppliers are and under what agreement; the licence's text; FP's opening or any other FP-Q; a push |
+| **Recorded at** | this file; the order's §0.3, FP-R10 and §5 |
+
+## 17. §15 and §16 committed as one and pushed to `main` on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Reflect all of the above and push it to main in one commit"* (given in Korean, rendered here) |
+| **Mark** | **The rename (§15) and the trusted-supplier rule (§16) go to `main` as one commit** from `worktree-fp-contrib-extension-interface`, whose name keeps the word it was cut under. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it, so no gate ran |
+| **Does not settle** | FP's opening or any unmarked FP-Q; a tag or a version |
+| **Recorded at** | this file |
+
+## 18. FQ and FR written: FO's templates and the agent's session, as orders of their own
+
+| | |
+|---|---|
+| **Word** | Quoting CLA's summary of FO's S3, S4 and S5 to S7: *"Write follow-up milestones for the above too, if they are needed."* (given in Korean, rendered here) |
+| **Mark** | **Two orders written, not opened**, by CLA in a Claude Code session on `worktree-fq-fr-templates-agent-role` from `c6cb7e8c3` (`v3.5.3-10-gc6cb7e8c3`), documents only; nothing built, run or measured. **`workorder-fq-templated-transaction.md` (FQ)** takes over FO-S5 to FO-S7 and FO-Q8 to FO-Q10. **`workorder-fr-agent-role.md` (FR)** is the part of FO-S4 that FO leaves open: who an agent's session may be. **For S3 no order was written**: it stays FO's. **Which of the three needed an order is CLA's judgement**, its reasons in FQ's §0; the operator may say otherwise. FO's header, stage list and three item rows are amended to say what moved; FP's references to FO-S5 and FO-S7 read FQ-S1 and FQ-S4 |
+| **Does not settle** | the opening of FO, FQ or FR, or any item of theirs; CN-11's O1 to O10; how the lever set is held (FR-Q1); a commit, a push, a tag or a version |
+| **Recorded at** | this file; the two orders; FO's header; `index.md`; `instructions/milestones.md` |
+
+## 19. FQ and FR pushed to `main` on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Merge and push"* (given in Korean, rendered here) |
+| **Mark** | **FQ and FR (§18), with FO's and FP's amendments and the registers, go to `main`** from `worktree-fq-fr-templates-agent-role`. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it, so no gate ran |
+| **Does not settle** | FQ's or FR's opening, or any unmarked FQ-Q or FR-Q; CLA's reading of which of FO's stages needed an order of their own (§18); a tag or a version |
+| **Recorded at** | this file |
+
+## 20. FO, FP, FQ and FR carried to `dev` on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Reflect the milestones just added in dev and push"* (given in Korean, rendered here) |
+| **Mark** | **`main` at `1d99c3b4f` is merged into `dev`** (over `d1e735717`), which brings the four work orders written today - FO, FP, FQ, FR - with their registers and §11 to §19 of this file. The merge applied with no conflict; before it `dev` differed from `main` in nothing else. Documents only (`instructions/`); **the suite not executed** - this clone is on Windows, where the engine does not build - and no hook ran (`--no-verify`) |
+| **Does not settle** | Any order's opening or any unmarked item. That "the milestones just added" means all four orders of today, and not FQ and FR alone, is CLA's reading; on `dev` the two cannot be told apart, since FQ and FR amend FO and FP. This section is on `dev` only until `dev` is next merged to `main` |
+| **Recorded at** | this file |
