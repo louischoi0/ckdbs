@@ -247,3 +247,41 @@ the S3 tree before the review's edits, 5,606 of 5,606 passed (5 disabled
 or skipped); the edits are a compile-time assertion and a comment, the
 build passed and the placer cells passed after them. Overhead not
 measured; measured at the milestone's close.
+
+**FB-S4, connections and the access byte - landed narrow, 2026-11-30, on
+`wf-fb` over `68a7e1bbb`.** Built:
+
+- **KG-272, retired: the access byte.** `C_TXN_BEGIN {durability u8,
+  [access u8]}` - `0` the session default (and absent), `1` `READ WRITE`,
+  `2` `READ ONLY`, else refused malformed with nothing opened - offered
+  under `TXN_ACCESS` (capability bit 5); the transaction is the one `BEGIN
+  ... READ WRITE | READ ONLY` opens, refusals included (`protocol.md` §9).
+  `tools/kwp.py`'s `begin(access=)`. Cell:
+  `KwpSessionTest.TheAccessByteOpensReadOnlyOrReadWriteAndAnUnknownOneIsRefused`.
+- **KG-375, narrowed: `SET MAX_CONNECTIONS [=] <n>`** (FB-Q5 (a), admin):
+  writes the instance's one cap, now an atomic, read by every core's next
+  handshake; a session already seated keeps its seat; a restart reads the
+  key again. `reserved_admin_connections` and `idle_session_timeout_s`
+  stay boot keys (CLA's narrowing of FB-Q5 (a), adopted under auto gate
+  (runner run 1796067270935): the reserve is defined beside a boot cap and
+  the idle sweep's timer is registered at attach). Cells:
+  `ConnectionLimitsTest.AnAdminRaisesTheCapOfAFullServerWithoutARestart`,
+  mutation-checked (the store removed, it fails), and
+  `ConnectionLimitsRoleTest.SetMaxConnectionsIsAnAdminStatement`.
+- **KG-376, stated**: named and not built, as FB-Q5 (a) proposes.
+- **KG-370, KG-371, KG-372, KG-373, KG-374 not built**: each stands as
+  written; none is a bound a setting names that the code does not keep
+  (FB-R1) - a pre-handshake socket cap, a cheaper refusal, a guaranteed
+  goodbye, a tighter sweep and a text-port count are each a new behaviour
+  this run did not take on.
+
+Review (`critics-developer`): no correctness bug; applied - the
+1,000,000 ceiling made one constant (`kMaxConnectionsCeiling`,
+`connection_limits.hpp`), `kwp.py`'s comment (the tool offers no
+capability bits), `OnTxn`'s comment; rejected - refusing bytes after the
+access byte (a behaviour change for clients that send them today, outside
+KG-272). Suite: `ctest -LE bs-nightly` on the S4 tree before the review's
+edits, 5,609 of 5,609 passed (5 disabled or skipped); after them the build
+passed and the 91 cells of `ConnectionLimits*`, `KwpSession*` and
+`CancelRegistry*` passed. Overhead not measured; measured at the
+milestone's close.

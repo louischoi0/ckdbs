@@ -2103,8 +2103,10 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         if (IEquals(sub, "CABIN_OPTIMIZER")) return HandleSetCabinOptimizer(sub_rest);
         if (IEquals(sub, "JOIN_ORDER")) return HandleSetJoinOrder(line, sub_rest);
         if (IEquals(sub, "ASH")) return HandleSetAsh(line, sub_rest);
+        if (IEquals(sub, "MAX_CONNECTIONS")) return HandleSetMaxConnections(line, sub_rest);
         return {"ERR unknown SET target; SET ISOLATION LEVEL, SET DURABILITY, SET PRIORITY, "
-                "SET CABIN_OPTIMIZER, SET JOIN_ORDER and SET ASH are supported",
+                "SET CABIN_OPTIMIZER, SET JOIN_ORDER, SET ASH and SET MAX_CONNECTIONS are "
+                "supported",
                 false};
     }
     if (IEquals(cmd, "PING")) {
@@ -3013,7 +3015,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     section("connections");
     if (connection_limits_ != nullptr) {
         const ConnectionLimits& c = *connection_limits_;
-        os << "max_connections=" << c.max_connections
+        os << "max_connections=" << c.max_connections.load(std::memory_order_relaxed)
            << " reserved_admin_connections=" << c.reserved_admin_connections
            << " connection_sessions=" << c.seats.load(std::memory_order_relaxed)
            << " connection_refusals=" << c.refused.load(std::memory_order_relaxed)
@@ -3241,6 +3243,47 @@ DispatchOutcome CommandDispatcher::HandleSetJoinOrder(std::string_view line,
     }
     set_join_order(*parsed);
     return {"OK join_order=" + std::string(exec::JoinOrderName(*parsed)), false};
+}
+
+DispatchOutcome CommandDispatcher::HandleSetMaxConnections(std::string_view line,
+                                                           std::string_view rest) {
+    // FB-S4, FB-Q5 (a): `SET MAX_CONNECTIONS [=] <n>`, the run-time half of
+    // the `max_connections` key, so an admin seated in the reserve can raise
+    // the cap of a full server without a restart (KG-375). Admin
+    // (`RequiredRole`). It writes the instance's one value, which every
+    // core's next handshake reads; a restart reads the boot key again. A
+    // lower cap seats no new session past it and closes none it holds. The
+    // reserve and `idle_session_timeout_s` stay boot keys: the reserve is in
+    // force only beside a cap set at boot (`ReservedAdminConnections`).
+    auto [value, extra] = SplitFirstToken(Trim(rest));
+    if (IEquals(value, "=")) std::tie(value, extra) = SplitFirstToken(Trim(extra));
+    const auto byte_of = [&](std::string_view at) {
+        return at.data() == nullptr || at.empty()
+                   ? line.size()
+                   : static_cast<std::size_t>(at.data() - line.data());
+    };
+    if (connection_limits_ == nullptr) {
+        return Refused(Status::Unsupported(
+            "SET MAX_CONNECTIONS: this dispatcher serves no listener with a connection cap "
+            "(byte 0)"));
+    }
+    constexpr std::uint64_t kCeiling = kMaxConnectionsCeiling;
+    std::uint64_t n = 0;
+    const bool digits = !value.empty() && value.size() <= 7 &&
+                        std::all_of(value.begin(), value.end(),
+                                    [](char c) { return c >= '0' && c <= '9'; });
+    if (digits) {
+        for (char c : value) n = n * 10 + static_cast<std::uint64_t>(c - '0');
+    }
+    if (!digits || n > kCeiling || !Trim(extra).empty()) {
+        const std::string_view at = !digits || n > kCeiling ? value : Trim(extra);
+        return Refused(Status::InvalidArgument(
+            "SET MAX_CONNECTIONS takes one count from 0 (no limit) to " +
+            std::to_string(kCeiling) + " (byte " + std::to_string(byte_of(at)) + ")"));
+    }
+    connection_limits_->max_connections.store(static_cast<std::uint32_t>(n),
+                                              std::memory_order_relaxed);
+    return {"OK max_connections=" + std::to_string(n), false};
 }
 
 namespace {

@@ -1750,6 +1750,7 @@ private:
                                            DdlBuildLock& out);
     DispatchOutcome HandleSetCabinOptimizer(std::string_view rest);
     DispatchOutcome HandleSetJoinOrder(std::string_view line, std::string_view rest);
+    DispatchOutcome HandleSetMaxConnections(std::string_view line, std::string_view rest);
     DispatchOutcome HandleDropPlan(std::string_view line, Session& session);
     // `CREATE EXTENSION <name>` and `DROP EXTENSION <name>` (FP-S2,
     // `docs/spec/extension.md`): admin, autocommit only.
@@ -2575,10 +2576,11 @@ public:
     stats::AccessStats& access_stats() noexcept { return *access_stats_; }
 
     // The instance's connection cap and its counts (DJ-S1,
-    // `connection_limits.hpp`), for `sys.meta`'s `connections` section. Read
-    // only, and null on a dispatcher no instance is behind, which prints no
-    // section: it has no answer, and zeroes would be one.
-    void set_connection_limits(const ConnectionLimits* limits) noexcept {
+    // `connection_limits.hpp`), for `sys.meta`'s `connections` section and
+    // `SET MAX_CONNECTIONS` (FB-S4), and null on a dispatcher no instance is
+    // behind, which prints no section: it has no answer, and zeroes would be
+    // one.
+    void set_connection_limits(ConnectionLimits* limits) noexcept {
         connection_limits_ = limits;
     }
 
@@ -3723,7 +3725,7 @@ private:
     // is nothing to show yet.
     std::shared_ptr<const exec::CabinOptimizerViewData> ControllerView() const;
     const MountRecovery* recovery_ = nullptr;  // RC09, set_recovery()
-    const ConnectionLimits* connection_limits_ = nullptr;  // DJ-S1, set_connection_limits()
+    ConnectionLimits* connection_limits_ = nullptr;  // DJ-S1, set_connection_limits()
     // DJ-S3: this statement's `Begin` was refused for want of a slot; read
     // into `DispatchOutcome::slot_wait` by `StageStatement`, cleared there.
     bool slot_refused_ = false;
