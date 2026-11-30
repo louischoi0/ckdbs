@@ -1151,6 +1151,7 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     // Kept from the first run: every re-run is the same text, and a reply
     // rebuilt below (a refused commit, a walk's end) need not carry it.
     const std::uint64_t fetch_id = out->fetch_id;
+    const std::uint64_t plan_id = out->plan_id;  // FO-S3, beside it
     // And what it bound, for a re-run that is answered before its bind: the
     // fetch id above would otherwise be recorded beside no binding.
     const stats::StatementBinding first_binding = out->binding;
@@ -1343,6 +1344,7 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
         }
     }
     out->fetch_id = fetch_id;
+    out->plan_id = plan_id;
     if (out->binding.none()) out->binding = first_binding;
     RecordStatement(line, *out, began_ns, head, session);
     co_return Status::OK();
@@ -17772,8 +17774,9 @@ StatusOr<std::string> CommandDispatcher::PlanExampleText(std::string_view line, 
     std::uint32_t depth = 0;
     for (;;) {
         // FO-S1: the example's own clause would be compiled past and dropped
-        // (FO-R3); a variant is where a stored plan states its items.
-        if (depth == 0 && parser::AtPlanClause(lexer)) {
+        // (FO-R3); a variant is where a stored plan states its items. An
+        // advice's statement may carry one: it is the plan priced (FO-S4).
+        if (depth == 0 && !IEquals(command, "ADVISE PLAN") && parser::AtPlanClause(lexer)) {
             return Status::NotImplemented(
                 std::string(command) +
                 " over a statement carrying a PLAN clause is not implemented: state the plan "
@@ -18351,7 +18354,30 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
     const std::shared_ptr<const exec::AdminPlan> managed =
         admin_plans_->any() ? admin_plans_->Find(key) : nullptr;
     const exec::JoinOrder join_order = this->join_order();
-    if (managed != nullptr) {
+    // **A statement carrying its own clause** (FO-S4, §4.4): the clause is
+    // the plan in force for it - source 0 (FO-Q3 (a)) - so the search's
+    // answer is priced against it, and the proposal names the statement
+    // without it.
+    std::optional<exec::PlanVariant> stated;
+    if (written_stmt.plan.has_value()) {
+        const parser::PlanClause& clause = *written_stmt.plan;
+        if (clause.items.order_rest) {
+            return Refused(Status::NotImplemented(
+                "ADVISE PLAN over a clause's ORDER (..., *) is not implemented: state the whole "
+                "order" + ByteSuffix(clause.items.order_at)));
+        }
+        exec::PlanVariantSpec spec;
+        exec::SpecFromItems(clause.items, spec);
+        if (!clause.items.has_order) spec.order = bindings;
+        auto resolved = exec::ResolvePlanVariant(bindings, /*arguments=*/0, spec);
+        if (!resolved.ok()) return Refused(resolved.status());
+        stated = std::move(resolved.value());
+    }
+    if (stated.has_value()) {
+        in_force_order = stated->order;
+        if (!stated->access.empty()) in_force_pins = &stated->access;
+        in_force = "clause";
+    } else if (managed != nullptr) {
         const exec::PlanVariant& variant = managed->Choose(padded);
         in_force_order = variant.order;
         if (!variant.access.empty()) in_force_pins = &variant.access;
@@ -18401,7 +18427,9 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
         advice.cost_ratio = note->in_force_ratio.value_or(1.0);
         advice.generation = note->generation;
     } else {
-        if (managed == nullptr) in_force = "written";  // the block runs as written
+        if (managed == nullptr && !stated.has_value()) {
+            in_force = "written";  // the block runs as written
+        }
         const Status refusal = exec::PlannableBlock(stmt);
         plannable = refusal.ok();
         why = plannable ? "a chain of tuple key descents is not searched"
@@ -18414,14 +18442,20 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
                std::string(statement) + " VARIANT advised ELSE ORDER " +
                OrderText(advice.order, bindings);
     };
-    if (plannable) advice.proposal = plan_text(parser::ShapeText(padded));
+    // The statement a proposal names is the one without its clause, which a
+    // `CREATE PLAN` example refuses (FO-S1): a SELECT's clause is its last.
+    const std::string_view proposed =
+        written_stmt.plan.has_value()
+            ? Trim(std::string_view(padded).substr(0, written_stmt.plan->byte_offset))
+            : Trim(padded);
+    if (plannable) advice.proposal = plan_text(parser::ShapeText(proposed));
     std::string reply = "ADVISED PLAN fetch_id=" + std::to_string(key.fetch_id) +
                         " in_force=" + in_force + " searched=" + (advice.searched ? "1" : "0") +
                         " cost_ratio=" + exec::RatioText(advice.cost_ratio) +
                         " generation=" + std::to_string(advice.generation) +
                         " order=" + OrderText(advice.order, bindings);
     if (!why.empty()) reply += " why=" + why;
-    if (plannable) reply += " plan=" + plan_text(Trim(padded));
+    if (plannable) reply += " plan=" + plan_text(proposed);
     plan_advices_->Record(std::move(advice));
     return {reply, false};
 }

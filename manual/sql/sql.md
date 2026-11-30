@@ -1704,7 +1704,17 @@ is one of (verified — the `PredicateKind` enum):
   RANGE | ORDERED)` (the last, the ordered walk that answers `ORDER BY ...
   LIMIT` with no sort); `ORDER (o, *)` fixes only the first table; `TRAIL
   ON | OFF` lets an opted-in statement use its Waystone trail, which a
-  statement with a clause otherwise does not. Not available
+  statement with a clause otherwise does not.
+
+  **Trying plans with an agent or a script** is the same loop a person
+  runs, all in SQL: `ANALYZE <statement>` prints the plan as a clause;
+  `ADVISE PLAN FOR <statement> PLAN (...)` prices the engine's own search
+  against that clause (`in_force=clause`) and proposes a `CREATE PLAN` for
+  the statement without it; running the statement under each candidate
+  clause touches nothing shared; and `sys.statement_stats` keeps one row
+  per clause (`plan_id`) to compare. `tools/fo_plan_loop.py` runs those
+  steps for one statement and prints the cheapest clause; it adopts
+  nothing. Not available
   in a subquery, on a statement whose `WHERE` holds a subquery, with
   `FOR UPDATE`, on a `sys` view, or on a query the engine answers through
   its general query layer (`DISTINCT`, outer joins, expressions in the

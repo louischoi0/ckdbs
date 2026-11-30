@@ -437,6 +437,29 @@ TEST_F(PlanClauseTest, OneShapeUnderTwoClausesIsTwoStatisticsRows) {
     EXPECT_GE(rows, 3u) << out;
     EXPECT_NE(out.find("\\n0,1,"), std::string::npos) << out;
     EXPECT_NE(out.find(",2,clause"), std::string::npos) << out;
+    // Each clause's row carries its own clause's hash.
+    const auto scan = parser::FingerprintOf(q + " PLAN (ACCESS results SCAN)");
+    ASSERT_TRUE(scan.has_value());
+    EXPECT_NE(out.find(std::to_string(scan->plan_id) + ",2,clause"),
+              std::string::npos)
+        << out;
+}
+
+TEST_F(PlanClauseTest, AdviceOverAClauseIsPricedAgainstTheClause) {
+    const std::string advised = Run(std::string("ADVISE PLAN FOR ") + kJoin +
+                                    " PLAN (ORDER (results, models))");
+    ASSERT_EQ(advised.rfind("ADVISED PLAN", 0), 0u) << advised;
+    EXPECT_NE(advised.find(" in_force=clause "), std::string::npos) << advised;
+    // The proposal names the statement without the clause, so it is a
+    // CREATE PLAN the engine takes.
+    const std::size_t at = advised.find(" plan=");
+    ASSERT_NE(at, std::string::npos) << advised;
+    const std::string proposal = advised.substr(at + 6);
+    EXPECT_EQ(proposal.find("PLAN ("), std::string::npos) << proposal;
+    Ok(proposal);
+    EXPECT_EQ(Do(std::string("ADVISE PLAN FOR ") + kJoin + " PLAN (ORDER (nobody, models))")
+                  .status.code(),
+              StatusCode::kInvalidArgument);
 }
 
 }  // namespace

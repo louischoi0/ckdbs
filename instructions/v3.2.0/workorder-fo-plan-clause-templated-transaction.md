@@ -678,3 +678,36 @@ On `wf-fo` from `f8197b475`; the commit is the one this entry lands in.
   the reviewer: an older build reading a row with a form refuses the row's
   load (`DecodeAccess` false), never serves it altered.
 - **Overhead**: not measured; measured at the milestone's close.
+
+### FO-S4 - landed 2026-11-30
+
+On `wf-fo` from `2cdc9df8a`; the commit is the one this entry lands in.
+
+- **Built**: `ADVISE PLAN FOR <select> PLAN (...)` - the clause is resolved
+  against the statement's bindings and is the plan in force the search's
+  answer is priced against (`in_force=clause`, FO-Q3 (a)'s source 0); the
+  proposal's `CREATE PLAN` names the statement without its clause, so the
+  engine takes it. `tools/fo_plan_loop.py` (FO-Q11 (a)): the loop of §4.4
+  over KWP with no model - `ANALYZE`'s `plan_clause=`, `ADVISE PLAN`, each
+  candidate clause run, `sys.statement_stats` read by `plan_id`; it adopts
+  nothing. The manual's paragraph on the loop.
+- **Found by the loop's smoke and fixed** `[measured]`: a statement's
+  `plan_id` reached `sys.statement_stats` as 0 - the re-staged outcome kept
+  `fetch_id` across a re-run and dropped `plan_id`
+  (`command_dispatcher.cpp`, the `fetch_id` kept from the first run). S3's
+  test checked the rows' sources and not their ids; it now checks the id.
+  Smoke: `tools/fo_plan_loop.py --start-server build/kds_server` (Debug,
+  `$HOME/bench-runs/fo/loop`), three clauses, three `plan_id` rows of 5
+  calls each; Debug timings, no claim on them.
+- **Cut, CLA's proposal adopted under auto gate (runner run
+  1796033558619)**: `ADVISE PLAN` over one relation still refuses (CX-Q33
+  (a)) - answering a one-relation statement with its arm is §4.4's second
+  half and is not built; `ADVISE PLAN` over a clause's `ORDER (..., *)` is
+  refused `NotImplemented`. FR owns who an agent's session may be (§0's
+  amendment).
+- **Review** (`critics-developer`, read-only while the suite ran): two
+  defects fixed by the reviewer - `ADVISE PLAN` over a clause whose search
+  left no note (a chain of tuple key descents) reported `in_force=written`
+  where the clause was in force; `fo_plan_loop.py` failed on an `ANALYZE`
+  refusal instead of printing it. Nothing rejected.
+- **Overhead**: not measured; measured at the milestone's close.
