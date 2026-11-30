@@ -1,4 +1,5 @@
 #include "kds/base/current_core.hpp"
+#include "index_by_name.hpp"
 #include "kds/server/core_runtime.hpp"
 
 #include "kds/storage/anchor_page.hpp"
@@ -1942,7 +1943,7 @@ TEST_F(CoreRuntimeTest, ADropIndexOnAPeerRelationIsAdmittedInsideATransactionAnd
     EXPECT_NE(dropped.find("DROPPED INDEX"), std::string::npos) << dropped;
     EXPECT_FALSE(session.failed());
     ASSERT_NE(rig.dispatcher->Dispatch("ROLLBACK", &session).response.rfind("ERR", 0), 0u);
-    EXPECT_TRUE(rig.catalog2->FindIndexByName("dix").ok()) << "the rollback lost the index";
+    EXPECT_TRUE(IndexByName(*rig.catalog2, "dix").ok()) << "the rollback lost the index";
 
     const std::string again = rig.dispatcher->Dispatch("DROP INDEX dix").response;
     EXPECT_NE(again.find("DROPPED INDEX"), std::string::npos) << again;

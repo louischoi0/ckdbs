@@ -4064,7 +4064,7 @@ the thirteen fixes leave, each `[source-read]` unless marked.
 - **KG-391. A volume that already holds a truncated name is not repaired.** Two
   relations, or two indexes, created under one 64-byte-or-longer spelling
   before G27/G28 keep their two rows under one stored name; the 63-byte
-  prefix reaches one (`FindIndexByName`: the larger oid; a relation: the
+  prefix reaches one (`LookupIndexByName`: the larger oid; a relation: the
   first in scan order), and dropping by it twice removes both.
 - **KG-392. No cell covers a restore's unreadable archive or unreadable archived
   segment** (`IoError`, G41's two other answers): the cells have a missing

@@ -1,4 +1,5 @@
 #include <optional>
+#include "index_by_name.hpp"
 #include <string>
 
 #include <gtest/gtest.h>
@@ -614,7 +615,7 @@ TEST_F(IndexCompileTest, NoCompileChoosesABuildingIndex) {
     Ok("CREATE TABLE t (id int64, a int64, b int64) BTREE");
     Ok("CREATE TABLE u (id int64, code int64) BTREE");
     Ok("CREATE INDEX built ON t (a)");
-    auto row = boot_->catalog.FindIndexByName("built");
+    auto row = IndexByName(boot_->catalog, "built");
     ASSERT_TRUE(row.ok()) << row.status().message();
 
     catalog::Catalog::IndexDef def;
@@ -645,7 +646,7 @@ TEST_F(IndexCompileTest, NoCompileChoosesABuildingIndex) {
 TEST_F(IndexCompileTest, EveryWriteMaintainsABuildingIndex) {
     Ok("CREATE TABLE t (id int64, a int64, b int64) BTREE");
     Ok("CREATE INDEX built ON t (a)");
-    auto row = boot_->catalog.FindIndexByName("built");
+    auto row = IndexByName(boot_->catalog, "built");
     ASSERT_TRUE(row.ok()) << row.status().message();
 
     catalog::Catalog::IndexDef def;

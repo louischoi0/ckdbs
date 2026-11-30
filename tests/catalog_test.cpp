@@ -1,4 +1,5 @@
 #include "kds/catalog/catalog.hpp"
+#include "index_by_name.hpp"
 
 #include "kds/storage/anchor_page.hpp"
 
@@ -468,7 +469,7 @@ TEST_F(CatalogTest, IndexRowsRoundTripAndFilterByTable) {
 
     EXPECT_EQ(IndexCountOn(catalog_, table_a.value()), 2u);
 
-    auto by_name = catalog_.FindIndexByName("a_owner");
+    auto by_name = IndexByName(catalog_, "a_owner");
     ASSERT_TRUE(by_name.ok());
     EXPECT_EQ(by_name.value().index_oid, by_owner.value());
     EXPECT_EQ(by_name.value().table_oid, table_a.value());
@@ -559,7 +560,7 @@ TEST_F(CatalogTest, ADroppedIndexIsRetiredSoTheNameIsFreeAgain) {
     ASSERT_TRUE(oid.ok());
     ASSERT_TRUE(catalog_.DropIndex(oid.value()).ok());
 
-    EXPECT_FALSE(catalog_.FindIndexByName("ix").ok());
+    EXPECT_FALSE(IndexByName(catalog_, "ix").ok());
     EXPECT_EQ(IndexCountOn(catalog_, table.value()), 0u);
 
     // Retired rather than delete-marked, so a re-creation does not collide
@@ -606,7 +607,7 @@ TEST_F(CatalogTest, AnIndexRootMovesInPlaceRatherThanInvalidatingTheCache) {
     // PW2-3: the sys.indexes row is CREATE-fixed - the durable half moved
     // to the anchor slot, and a fresh fill resolves it from there (the
     // f5686f8 review's C4.1, the previously unpinned write).
-    auto row = catalog_.FindIndexByName("ix");
+    auto row = IndexByName(catalog_, "ix");
     ASSERT_TRUE(row.ok());
     EXPECT_EQ(row.value().root_page_id, original_root);
     EXPECT_EQ(row.value().key_cols[0], 1u);  // the rest of the row survived
@@ -683,7 +684,7 @@ TEST_F(CatalogTest, IndexOnNamesLeadingKeyColumnsOnly) {
     // step a filter scan while leaving it exactly as slow. Column 0 is the
     // tuple key, which CreateIndex refuses.
     ASSERT_NE(access.value()->IndexOn(1), nullptr);
-    EXPECT_EQ(NameView(catalog_.FindIndexByName("composite").value().name), "composite");
+    EXPECT_EQ(NameView(IndexByName(catalog_, "composite").value().name), "composite");
     EXPECT_EQ(access.value()->IndexOn(2), nullptr);
     EXPECT_EQ(access.value()->IndexOn(0), nullptr);
 }
@@ -727,7 +728,7 @@ TEST_F(CatalogTest, ACachedTableAccessSeesAnIndexCreatedAfterItWasFilled) {
     // ...and a root that moved. This is the one field on TableAccess that
     // can change without DDL, which is why a caller holding the pointer
     // across an index insert that grows a level is holding a dangling one.
-    auto oid = catalog_.FindIndexByName("ix");
+    auto oid = IndexByName(catalog_, "ix");
     ASSERT_TRUE(oid.ok());
     ASSERT_TRUE(catalog_.PublishRoot(table.value(), oid.value().index_oid, 7777,
                                          after.value()->anchor_page_id)

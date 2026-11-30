@@ -183,18 +183,17 @@ private:
     // anchor while any core is still to publish (the warm-up above).
     wal::CheckpointAnchorRecord FoldedAnchor() const noexcept;
 
-    // The floor the warm-up holds to: the lowest redo start over the anchor
-    // slots the mount found **that were ever published into**, which is slot 0
-    // alone, since nothing else is ever written (AL-R3) and no volume
-    // carrying another published slot mounts (AM-S4(d)); the loop over the
-    // 64 entries is a canary for either of those ceasing to hold.
+    // The floor the warm-up holds to: anchor slot 0 as the mount found it,
+    // the one slot ever written - `SetWalAnchor` refuses every other (AL-R3),
+    // so no image this build encodes carries one, and the version test
+    // refuses every other build's (AM-S4(d)); `Decode` does not ask slots
+    // 1..63, and a page that carried one would be read past. The loop over the 64 slots
+    // that stood here as a canary went at FD-S2 (KG-036).
     //
-    // **Skipping the never-published slots is not a detail.** A zero
-    // `redo_start_lsn` means "this core has never checkpointed"
-    // (`superblock.hpp`), not "an anchor at 0" - and under one stream slots
-    // 1..63 hold exactly that forever. Treating them as candidates makes
-    // the minimum 0 on every mount, which both pins the warm-up at
-    // replay-the-whole-log and writes that zero over the real anchor.
+    // **An unpublished slot 0 seeds nothing.** A zero `redo_start_lsn` means
+    // "never checkpointed" (`superblock.hpp`), not "an anchor at 0": taken
+    // as one, it would pin the warm-up at replay-the-whole-log and write that
+    // zero over the real anchor.
     static wal::CheckpointAnchorRecord MountAnchorOf(const SuperBlock& superblock) noexcept;
 
     // The core's number into the fold, refusing a core the volume lacks.
