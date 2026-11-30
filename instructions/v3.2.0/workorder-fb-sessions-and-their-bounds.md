@@ -146,3 +146,45 @@ commit; and DY, which S3's re-measurement was to wait for, is abandoned
 (`instructions/milestones.md`), so the roll stall KG-106 attributes stands
 unmoved. FB-Q0..Q5 are marked in §3 as CLA's proposals adopted under the
 auto gate. No code changed, so no review and no suite ran for this stage.
+
+**FB-S1, the bounds - landed narrow, 2026-11-30, on `wf-fb` over
+`a58eb6bde`.** Built:
+
+- **KG-042, KG-265, narrowed: a statement ceiling** (FB-Q1 (a)).
+  `statement_ceiling_ms`, a boot key, `0` (off) by default: every
+  listener's sweep (`TcpServer::CancelOverdueStatements`, a period of
+  `max(ceiling / 8, 1 ms)`) sets the session's cancel flag of a statement
+  that has run for the ceiling, autocommit or not, so the statement ends
+  `CANCELLED` where a cancel is taken (`protocol.md` §10). No clock is read
+  on a statement's path: a per-connection count is bumped at submission
+  where the key is set, and a statement's start is the sweep's first sight
+  of it. A statement that reaches no cancel point runs to its end and the
+  ask lapses with it (`OnStatementComplete` takes the flag), so it refuses
+  no next frame; a `C_CANCEL` landing in that statement lapses too (the
+  review's spec fix). The client is told `CANCELLED`, not why (stated, as
+  KG-265's park). Cell:
+  `StreamingReplyTest.AStatementPastTheStatementCeilingIsCancelledThoughItsClientReads`,
+  mutation-checked (the `RequestCancel` removed, it fails).
+- **KG-098, KG-270, narrowed: the reader-lease bound is 4,096 a core**
+  (256 before), with two summary words over the bitmap so a register finds
+  a free word in one `countr_one` and a bound visits only held words; the
+  edge cells (`TxnManagerTest.SlotExhaustionIsOutOfSpaceAndAReleaseReopensIt`,
+  `ReadOnlyTxnTest.TheLeaseRegistryIsTheOnlyCapAndItsRefusalNamesTheHolders`,
+  `MidWalkWaitTest.AWriteRefusedAtItsSnapshotLeavesNoTransactionBehind`)
+  follow the constant to its new edge. The entries stand at the new number.
+- **KG-352 not built**: an uncapped portal's reply stays unbounded; a bound
+  there refuses a result that is answered today, a contract change no
+  setting names (FB-R1 is met by the entry's text and `protocol.md`).
+
+Review (`critics-developer`): no correctness bug; applied - the
+`protocol.md` sentence on a `C_CANCEL` lapsing with the ceiling's ask (the
+reviewer's edit), the bound stated as the ceiling plus two sweep periods,
+a test-local declaration; rejected - none. Suite: `ctest -LE bs-nightly`
+on the S1 tree, 5,603 of 5,604 passed (5 disabled or skipped); the one
+failure, `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreateTransitionOnCoreZero`
+(EZ-S4's cell), failed its non-vacuity check - the transition build ended
+inside the 50 ms net - in 1 of 10 runs alone as well; its net is now 20 ms
+and the three cells of its family passed 30 of 30. The review's and that
+fix's tree is covered by the S2 suite. Overhead not measured; measured at
+the milestone's close.
+

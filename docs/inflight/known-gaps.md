@@ -641,8 +641,11 @@ re-read sixteen**; the others are as true as the commit each names.
   (`txn_lifetime_ceiling_ms`, `docs/spec/txn.md` §1) rolls back an explicit
   transaction, idle or busy, DDL inside it included, between 1x and 1.25x
   its lifetime. What it leaves:
-  - **An autocommit statement is not bounded.** It is its own transaction
-    and the sweep reaches only a session's explicit one; a long autocommit
+  - **An autocommit statement is not bounded by it.** It is its own
+    transaction and the sweep reaches only a session's explicit one. Since
+    FB-S1 `statement_ceiling_ms` (off by default) cancels a statement that
+    has run for it, where a cancel is taken (`protocol.md` §10); unset, or
+    for a statement that reaches no cancel point, a long autocommit
     `SELECT` holds its view for as long as it walks.
   - **A statement in flight defers the sweep for as long as it runs.** It
     is never interrupted - a walked write gives its core back (Statement
@@ -1653,10 +1656,12 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   frame. So a dropped connection can still find such a write applied. No
   cell drives a write's cancel over the wire: the cells set the session's
   flag, which is what both set.
-- **KG-098. A core holds at most 256 suspended walks.** Each holds one of its
-  manager's `txn::kMaxRegisteredReaders` reader-lease slots across its
-  suspensions. The 257th walk suspended at once on one core is refused
-  `OutOfSpace` at its head.
+- **KG-098. A core holds at most 4,096 suspended walks** (256 before FB-S1).
+  Each holds one of its manager's `txn::kMaxRegisteredReaders` reader-lease
+  slots across its suspensions. The 4,097th walk suspended at once on one
+  core is refused `OutOfSpace` at its head (cell at the edge:
+  `TxnManagerTest.SlotExhaustionIsOutOfSpaceAndAReleaseReopensIt`, on
+  `wf-fb`).
 - **KG-099. What the suite does not cover:**
   - **A `strict` commit beside a suspended walk.** A deferred commit now
     names its `DispatchAsync` call, and that fix is covered by reading
@@ -2982,10 +2987,12 @@ bullet re-verified on `dj-connections-sessions-cursors` over `56855c48`
     connection with a statement running, and the park's own bound counts
     from the park's start or the client's last taken byte, not the
     transaction's - so a client that reads slowly holds the walk without
-    bound;
+    bound unless `statement_ceiling_ms` is set (FB-S1), which cancels the
+    statement at that ceiling however the client reads;
   - **the cancel says "cancelled by request"**: the client is not told the
     ceiling ended it; the server log says so;
-  - **256 parked walks fill their core's reader-lease slots**
+  - **4,096 parked walks fill their core's reader-lease slots** (256
+    before FB-S1)
     (`txn::kMaxRegisteredReaders`, `sched.md` §3), and a further walk's
     head on that core is refused `OutOfSpace` until one ends.
 - **KG-266. Only a walk longer than one slice streams.** Rows leave at the walk's
@@ -3018,8 +3025,8 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
 `instructions/v3.2.0/workorder-cs-read-only-transaction.md`.
 
 - **KG-270. A `READ ONLY` transaction holds a reader-lease slot for its whole
-  life**, idle time included, and shares the core's 256 with every
-  suspended `SELECT` walk (CS-R6, CS-Q5 (a)). 256 idle read-only
+  life**, idle time included, and shares the core's 4,096 (256 before
+  FB-S1) with every suspended `SELECT` walk (CS-R6, CS-Q5 (a)). 4,096 idle read-only
   transactions on one core refuse that core's next walk head and next
   `BEGIN READ ONLY` `OutOfSpace` until one ends - at the latest at the 60 s
   lifetime ceiling. No measurement has shown starvation; none was taken.

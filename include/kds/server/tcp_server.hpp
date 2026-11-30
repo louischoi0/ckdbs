@@ -261,6 +261,9 @@ public:
         // `idle_session_timeout_s` (DJ-S1); 0, the default, closes nothing
         // (DJ-R1). `CloseIdleSessions` is its meaning.
         sched::MonoTimeNs idle_session_timeout_ns = 0;
+        // `statement_ceiling_ms` (FB-S1); 0, the default, cancels nothing.
+        // `CancelOverdueStatements` is its meaning.
+        sched::MonoTimeNs statement_ceiling_ns = 0;
     };
     void Configure(const ClientSetup& setup) {
         protocol_ = setup.protocol;
@@ -268,6 +271,7 @@ public:
         keepalive_s_ = setup.keepalive_s;
         txn_lifetime_ceiling_ns_ = setup.txn_lifetime_ceiling_ns;
         idle_session_timeout_ns_ = setup.idle_session_timeout_ns;
+        statement_ceiling_ns_ = setup.statement_ceiling_ns;
         if (setup.limits != nullptr) limits_ = setup.limits;
         if (setup.identity) identity_source_ = setup.identity;
         if (setup.cancels != nullptr) cancels_ = setup.cancels;
@@ -364,6 +368,20 @@ private:
         bool worked = false;
         sched::MonoTimeNs idle_since_ns = 0;
 
+        // **The statement ceiling's two words** (FB-S1,
+        // `CancelOverdueStatements`), neither touched while
+        // `statement_ceiling_ms` is 0. `statement_seq` counts submissions;
+        // `ceiling_seen_seq` is the one the sweep last found running and
+        // `ceiling_seen_at_ns` when it first did, so no statement's path
+        // reads the clock - the sweep's first sight of a statement is its
+        // start, which the sweep's period bounds.
+        std::uint64_t statement_seq = 0;
+        std::uint64_t ceiling_seen_seq = 0;
+        sched::MonoTimeNs ceiling_seen_at_ns = 0;
+        // The running statement was asked to stop; cleared, with the flag,
+        // by `OnStatementComplete`.
+        bool ceiling_asked = false;
+
         // **When this connection's running walk parked on its socket**, or
         // the client last took a byte since (DJ-S4, P5a); 0 while it is not
         // parked. Set by the walk's `resume_when`, cleared there and by
@@ -459,6 +477,14 @@ private:
     // the contract). Rolls back each idle connection's overdue explicit
     // transaction and leaves its session expired (`Session::Expire`).
     void ExpireOverdueTransactions();
+
+    // **The statement ceiling** (FB-S1, FB-Q1 (a), `statement_ceiling_ms`;
+    // `docs/spec/protocol.md` §10 is the contract). Asks each connection's
+    // statement that has run for the ceiling to stop, as `C_CANCEL` does:
+    // the flag is taken where a cancel is, at a walk's or a build's slice
+    // boundary or a write's pause, and a statement that reaches none runs
+    // to its end. Autocommit or not; a statement is asked once.
+    void CancelOverdueStatements();
 
     // **The idle-session sweep** (DJ-S1, `idle_session_timeout_s`;
     // `docs/spec/protocol.md` §10 is the contract). Closes each connection
@@ -562,6 +588,10 @@ private:
     // the timeout is set and cancelled by `Detach`.
     sched::MonoTimeNs idle_session_timeout_ns_ = 0;
     sched::TimerId idle_session_sweep_ = sched::kInvalidTimerId;
+    // The statement ceiling's (FB-S1), registered by `Attach` only where the
+    // ceiling is set and cancelled by `Detach`.
+    sched::MonoTimeNs statement_ceiling_ns_ = 0;
+    sched::TimerId statement_sweep_ = sched::kInvalidTimerId;
     Clients clients_;
     std::uint64_t reply_writes_ = 0;  // `reply_writes()`
 };
