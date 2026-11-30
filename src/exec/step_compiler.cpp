@@ -3180,7 +3180,10 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
     // does not compile, or an added sort is one its LIMIT does not bound -
     // `PLAN STRICT` refuses `PlanUnmet`, and a plain clause is declined: the
     // other sources answer and the note says why (FO-Q2 (a)).
-    if (clause != nullptr) {
+    // Kept out of line and cold (FO-S1 close): a statement with no clause -
+    // the point read above all - pays one test here, not this block's frame.
+    if (clause != nullptr) [[unlikely]] {
+        return [&]() __attribute__((noinline, cold)) -> StatusOr<StepChain> {
         PlanVariantSpec spec;
         SpecFromItems(clause->items, spec);
         std::vector<std::string> bindings;
@@ -3297,6 +3300,7 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
         note.clause = PlanNote::Clause::kDeclined;
         note.clause_declined_because = std::move(declined_because);
         return std::move(*fallback);
+        }();
     }
 
     // ---- 1a'. An administrator's plan (CX-S1b; CX-R1's first source) -----

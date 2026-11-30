@@ -5,7 +5,7 @@ Per-statement server CPU of a point read, a keyed update and a single-row
 insert, interleaved A/B (A the commit FO opened from, B FO's head), no
 clause written (FO-R6); and on B the same read and update with a clause
 restating the plan they already run (a clause's own cost). Server CPU is the
-server process's utime+stime over a batch, per statement; one fresh server
+server process's threads' on-CPU time over a batch, per statement; one fresh server
 per arm and round, pinned to CPUs 0-7 (the host is P/E hybrid).
 
     tools/fo_close.py --bin-a A --bin-b B --run-dir $HOME/bench-runs/fo/close
@@ -13,6 +13,7 @@ per arm and round, pinned to CPUs 0-7 (the host is P/E hybrid).
 
 import argparse
 import os
+import shutil
 import socket
 import statistics
 import subprocess
@@ -22,20 +23,26 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ckdbs_cli import ServerConnection  # noqa: E402
 
-TICK = os.sysconf("SC_CLK_TCK")
 ROWS = 20000
 
 
 def cpu_s(pid):
-    with open(f"/proc/{pid}/stat") as f:
-        parts = f.read().rsplit(")", 1)[1].split()
-    return (int(parts[11]) + int(parts[12])) / TICK
+    """Every thread's on-CPU time, in seconds, at nanosecond resolution
+    (`/proc/<pid>/task/*/schedstat`): a tick-based utime quantizes a batch of
+    microsecond statements to 10 ms."""
+    total = 0
+    for tid in os.listdir(f"/proc/{pid}/task"):
+        try:
+            with open(f"/proc/{pid}/task/{tid}/schedstat") as f:
+                total += int(f.read().split()[0])
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+    return total / 1e9
 
 
 def start(binpath, run_dir, port):
-    os.makedirs(run_dir, exist_ok=True)
-    for name in os.listdir(run_dir):
-        os.remove(os.path.join(run_dir, name))
+    shutil.rmtree(run_dir, ignore_errors=True)  # a fresh volume each round
+    os.makedirs(run_dir)
     conf = os.path.join(run_dir, "s.conf")
     with open(conf, "w") as f:
         f.write(f"data_file = {run_dir}/d.db\nport = {port}\ncores = 1\n"
@@ -103,7 +110,10 @@ def main():
                     if arm == "A" and "+clause" in cell:
                         continue
                     results.setdefault((arm, cell), []).append(batch(proc, c, statements))
-                c.send_command("STOP")
+                try:
+                    c.send_command("STOP")
+                except ConnectionError:
+                    pass  # the server closes the connection as it stops
             finally:
                 try:
                     proc.wait(timeout=30)
