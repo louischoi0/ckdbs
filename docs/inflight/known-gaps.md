@@ -2261,13 +2261,28 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   column's are never reusable, and a `SPARE 0` relation gains no `ADD`
   capacity. Resizing (a `REBUILD` into a new tree) needs the invariant-13
   ruling and is not built.
-- **`PURGE DROPPED COLUMNS` does not yield its core** (CD-OI-11 (a)): an
-  O(rows) walk on one core; its stall is CD's close measurement's cell 4. It holds no
-  page across leaf windows. **DT read it and built nothing** (DT-Q6 (b),
-  `workorder-dt-write-path-yield.md` §7, DT-S3, at `6e43ec8c0`): it runs
-  in a DDL transaction it writes its flag in, under an epoch gate and a
-  re-run of its own, so made a run it is an index build's shape, not
-  `PURGE INDEX`'s, and its gate is `[quiet-wrong]`.
+- **`PURGE DROPPED COLUMNS` holds its relation against column DDL for its
+  whole length.** Since FA-S3 it yields its core every 16 leaves
+  (`PurgeColumnsRun`; KG-161's stall was 171 ms to 355 ms a statement at
+  400,000 rows at `eec5268ae`, and the hold after it is in the order's §7),
+  and across those yields it
+  keeps the relation's `IX` - the fence its `[quiet-wrong]` gate needs
+  (`alter.md` AL11, FA-Q5). So an `ALTER TABLE`, a `CREATE INDEX` that takes
+  `X`, a `DROP TABLE` or an assertion build on the relation waits for the
+  whole purge, however many statements ran between its slices, and is
+  refused `TxnConflict` at the 1 s fault net; the run registers no progress,
+  so the net is not stretched. **Its core's statement epoch is held at the
+  head's word for as long** (`SuspensionHold`), as the whole walk held it,
+  so for that wall time another relation's `PURGE DROPPED COLUMNS` asked
+  after a later DDL fails its gate and waits out its 1 s loop, and a dropped
+  relation's reclaim waits. A slice counts the leaves that hold a keyed row
+  at or above its start, so a run of leaves holding retired slots alone is
+  read inside one slice. **A dispatcher that cannot park runs it whole**, as
+  before. A relation with many rows blocked by open writers is
+  walked whole again by each re-run inside PURGE's 1 s loop. To change the
+  first: `PURGE INDEX`'s shape, the `IX` a slice, with a column-set digest
+  compared at each (FA-Q5 (b)). Verified on `fa-what-still-stops-a-core` at
+  FA-S3's commit. Owner: `docs/spec/alter.md`.
 - **The CABIN AUTO controller's memory-resident entry is keyed by
   (relation, position)** and survives a drop and a reuse: a candidate
   parked in BUILDING after a refused create on a dropped position stays

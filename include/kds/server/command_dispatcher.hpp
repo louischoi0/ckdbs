@@ -3421,6 +3421,7 @@ private:
     friend class DeclarationBuildRun;
     friend class GatherRun;
     friend class PurgeIndexRun;
+    friend class PurgeColumnsRun;
     template <typename Build>
     friend class DeclarationBuildRunOf;
 
