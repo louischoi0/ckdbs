@@ -13,6 +13,7 @@
 #include "kds/exec/step_chain.hpp"
 #include "kds/exec/trail_collector.hpp"
 #include "kds/exec/trail_replay.hpp"
+#include "kds/sched/clock.hpp"
 #include "kds/sched/coro.hpp"
 #include "kds/stats/cabin_store.hpp"
 #include "kds/storage/page_store.hpp"
@@ -337,7 +338,11 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
 // own driver passes a policy: `Execute` above passes none and runs to the
 // end as before, and a yield under the synchronous driver is resumed inline
 // anyway. The pages counted are the outermost walk's, which bounds a scan;
-// a nested-loop join's inner work under one outer page is not sliced.
+// a nested-loop join's inner work under one outer page is not sliced. **The
+// outermost index step yields too** (FA-S1), between two of the descents
+// that resolve its rows, counted by `descents_per_slice()`; its collection
+// of the range's entries is read whole first. **A slice ends at its time
+// too** (FA-S2, `SlicePolicy::clock`).
 //
 // **The boundary is where a cancel is observed** (docs/spec/protocol.md §10):
 // `cancel`, when set, is the session's flag, taken there - before the yield
@@ -351,6 +356,38 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
 // walk (CE-Q5 (a)). The caller owns both and keeps them alive for the walk.
 struct SlicePolicy {
     std::uint32_t pages_per_slice = 64;
+    // **An index step's slice is counted in descents** (FA-S1): the
+    // outermost index step resolves the rows its range named one descent
+    // each, and gives its core back every `descents_per_slice()` of them. A
+    // descent is a row's work where a page is a leaf's, so the slice is
+    // `kDescentsPerPage` descents a page: 1,024 by default, 256 for an
+    // `analytic` session. `[PROPOSED]`, read against FA-S0's 0.5 us a
+    // resolved row: a slice is about 0.5 ms hot, and a range under one
+    // slice never reaches a boundary. **16, not 4**: at 4 a 2,000-row range
+    // cost +1.8 % of its CPU at FA's close, gone at 16 (the close's results
+    // file, §3 and §11.10) - a boundary is a flush of the rows so far and a
+    // turn of the reactor, about 2 us by that figure's own arithmetic (14 us
+    // over 7 boundaries) - and the slice's time (below) is what bounds a
+    // slice whose descents are read from the device, so the count need not.
+    static constexpr std::uint32_t kDescentsPerPage = 16;
+    std::uint32_t descents_per_slice() const noexcept {
+        return pages_per_slice * kDescentsPerPage;
+    }
+    // **A slice ends at its count or at its time, whichever comes first**
+    // (FA-S2, `SliceClock` below). The count bounds a slice whose pages are
+    // in the pool; one whose pages are read from the device is as long as
+    // its reads. With a clock the walk asks it every `kPagesPerClockRead`
+    // pages, and a slice older than `kSliceTimeNs` is spent. **The bound is
+    // that plus the pages up to the next ask**: 2 ms and up to 8 pages for a
+    // slice that began at a boundary; for a statement's first slice, whose
+    // clock starts at its first ask, 8 pages, 2 ms and up to 8 more. A
+    // statement under 8 pages never asks. Unset - a walk run where it
+    // cannot park, a fixture - the count alone ends a slice. `[PROPOSED]`,
+    // both: 2 ms is a fifth of FA-R1's bar, and a clock read an eighth page
+    // is some 20 ns against a leaf's microseconds.
+    static constexpr sched::MonoTimeNs kSliceTimeNs = 2'000'000;
+    static constexpr std::uint32_t kPagesPerClockRead = 8;
+    const sched::Clock* clock = nullptr;
     std::atomic<bool>* cancel = nullptr;
     std::function<void()> at_boundary;
     const std::function<bool()>* resume_when = nullptr;
@@ -371,6 +408,36 @@ struct SlicePolicy {
             return Status::OK();
         }
         return Status::Cancelled("cancelled by request");
+    }
+};
+
+// **A slice's age** (FA-S2): one rule for a `SELECT`'s walks and a write's
+// (`CommandDispatcher::WalkSlice`). `Restart` begins the slice where its
+// holder resumed - a boundary, a park - and reads the clock once; a slice
+// never restarted begins at its first ask, so a statement that reaches no
+// boundary reads no clock before its eighth page.
+struct SliceClock {
+    bool running = false;
+    sched::MonoTimeNs began = 0;
+
+    void Restart(const sched::Clock* clock) noexcept {
+        running = clock != nullptr;
+        if (running) began = clock->Now();
+    }
+    // Whether the slice is older than `SlicePolicy::kSliceTimeNs`, asked of
+    // the clock at every `kPagesPerClockRead`th of the `done` pages or
+    // descents since the slice began.
+    bool Spent(const sched::Clock* clock, std::uint32_t done) noexcept {
+        if (clock == nullptr || done == 0 || done % SlicePolicy::kPagesPerClockRead != 0) {
+            return false;
+        }
+        const sched::MonoTimeNs now = clock->Now();
+        if (!running) {
+            running = true;
+            began = now;
+            return false;
+        }
+        return now - began >= SlicePolicy::kSliceTimeNs;
     }
 };
 

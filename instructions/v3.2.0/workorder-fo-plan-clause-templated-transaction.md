@@ -1,6 +1,6 @@
 # Work order FO - the plan written in the statement: a `PLAN` clause that is SQL, finer pins, and templated transactions the engine keeps compiled
 
-Status: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §4),
+Status: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §11),
 on the operator's word (§0). Written by CLA in a Claude Code session on
 `worktree-fo-plan-clause-templated-transaction` from `b43c374d3`
 (`v3.5.2-8-gb43c374d3`), documents only. **Nothing was built, run or

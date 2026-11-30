@@ -1,0 +1,38 @@
+{
+ "argv": [
+  "--bin",
+  "/home/ukjin/bench-runs/fa/bin/kds_server-eec5268ae",
+  "--port",
+  "17641",
+  "--workdir",
+  "/home/ukjin/bench-runs/fa/s0",
+  "--out",
+  "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/bench/v3.5.2/archive/fa-s4-ab-v3.5.2-10-ged0ffce03/a-r2",
+  "--cells",
+  "floor,group,strict,carve",
+  "--cores",
+  "1,4"
+ ],
+ "device": "/dev/mapper/fedora-root xfs",
+ "started": 1796009746.805681,
+ "probe_device": {
+  "p0_us": 3.1,
+  "p25_us": 91.0,
+  "p50_us": 104.3,
+  "p95_us": 165.5,
+  "p99_us": 265.6,
+  "p99.9_us": 807.2,
+  "max_us": 807.2,
+  "n": 500
+ },
+ "finished": 1796009798.8713708,
+ "lines": [
+  "floor           c1     2.000 s  hold <=2.60@c0 ms  fg <=0.71@c0 ms  sys 0.40@c0 ms  unpolled <=2.60@c0 ms  over10 0  probe p99 0.44 ms max 0.52 ms n 440",
+  "floor           c4     2.000 s  hold 1.27@c2 1.27@c0 <=3.44@c1 ms  fg <=0.73@c3 ms  sys 0.26@c3 ms  unpolled 1.27@c2 1.27@c0 <=3.44@c1 ms  over10 0  probe p99 0.36 ms max 0.79 ms n 440",
+  "group           c1     5.001 s  hold 11.02@c0 ms  fg <=0.96@c0 ms  sys 0.27@c0 ms  unpolled 10.97@c0 ms  over10 1  probe p99 2.69 ms max 7.33 ms n 1041",
+  "strict          c1     5.001 s  hold 27.24@c0 ms  fg 9.59@c0 ms  sys 0.24@c0 ms  unpolled <=2.65@c0 ms  over10 10  probe p99 26.03 ms max 41.21 ms n 1040",
+  "strict          c4     5.001 s  hold 1.34@c0 1.23@c1 <=2.77@c3 ms  fg 0.32@c2 <=1.17@c3 ms  sys 0.59@c3 ms  unpolled 1.34@c0 1.21@c1 <=2.77@c3 ms  over10 0  probe p99 0.38 ms max 0.57 ms n 1041",
+  "carve           c1     5.001 s  hold 371.59@c0 ms  fg 371.47@c0 ms  sys 0.41@c0 ms  unpolled 348.85@c0 ms  over10 6  probe p99 335.24 ms max 374.43 ms n 1040",
+  "carve           c4     5.001 s  hold 79.62@c3 79.28@c0 ms  fg 79.62@c3 79.26@c0 ms  sys 0.46@c1 ms  unpolled 1.42@c2 1.30@c3 ms  over10 5  probe p99 28.07 ms max 77.75 ms n 1040"
+ ]
+}

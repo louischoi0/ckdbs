@@ -737,19 +737,25 @@ public:
     // one caller, `Begin` - and costs no counter.
     //
     // Called from the `system`-group tick on every core. A burn is a carve
-    // - a superblock write and a sync, on any core since AT-S10b - which is
-    // why it is gated on the window having grown rather than on idleness
-    // alone: an instance whose window drains has nothing to buy.
+    // - a superblock write and a sync, on any core since AT-S10b - or, in a
+    // served instance, a window cut from the durable lead that costs neither
+    // (FA-S4). Gated on the commit window having grown rather than on
+    // idleness alone either way: an instance whose window drains has nothing
+    // to buy, and a burn discards ids.
     BurnOutcome MaybeBurnIdleBlock();
 
     // The early carve (BA-S13, `TrxIdSequence::CarveAheadIfLow`), on the
     // same `system`-group tick: the next block carved once three-quarters
     // of this core's window is issued. A failure is the next tick's to
     // retry - the `Begin` that drains the window carves for itself.
+    // **Nothing in a served instance**, whose sequences cut from the durable
+    // lead core 0's tick maintains (FA-S4, `TrxIdSequence::MaintainLead`):
+    // the sequence answers at once. It carves for a sequence with no lead -
+    // the two-core rig's.
     //
-    // **Only on a core that issued since the previous tick.** An idle core
-    // would carve a block its next burn drops, and a core that has begun
-    // nothing since boot would carve one it may never use.
+    // **Only on a core that issued since the previous tick**, the first
+    // tick counting as one: an idle core would carve a block its next burn
+    // drops.
     void CarveAheadIfLow() {
         const std::uint64_t cursor = ids_.peek();
         const bool issued = cursor != last_ahead_cursor_;

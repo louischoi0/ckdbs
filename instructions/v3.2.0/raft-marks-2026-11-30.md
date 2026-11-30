@@ -29,11 +29,83 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Does not settle** | "What This Project Is"; a tag or a version |
 | **Recorded at** | this file |
 
-## 4. FO written: the plan clause that is SQL, and templated transactions
+## 4. FA opened on the standing go-ahead; FA-S0 landed
+
+| | |
+|---|---|
+| **Word** | the standing word of `go-ahead-achieving-milestone`, invoked with `FA` named: *"go ahead until achieving milestone, I will follow CLA proposal if decision needed, keep going in this session."* |
+| **Mark** | **FA is open** (`workorder-fa-what-still-stops-a-core.md`), in the worktree `fa-what-still-stops-a-core` from `eec5268ae` (`v3.5.2-6-geec5268ae`). **Adopted on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone), each as CLA proposed and none the operator's own mark**: **FA-Q0 (a)**, the census over every entry and then the stages in the order it ranks them; **FA-Q6 (a)**, an item CLA wrote at the opening - FA opens ahead of EW-S1 and EX, which its §6 put before it and neither of which is opened, and does not wait for DY, which is abandoned. **FA-S0 is landed**: the census of 44 cells at `cores` 1 and 4 (`bench/v3.5.2/results-fa-s0-census-v3.5.2-6-geec5268ae.md`), the bar at 10 ms (FA-R1), the stages ranked **S4, S3, S1, S5, S2**. Nothing of the engine is changed by S0 |
+| **Does not settle** | FA-Q1 to FA-Q5, each adopted at the stage that reaches it; **FA-Q5**, which the order leaves to the operator as `[quiet-wrong]` and for which CLA writes a proposal at FA-S3 before adopting one under this word; FA-Q2, whose proposal rests on a slower device this host cannot provide and is revised at FA-S2; the segment roll's wait at the sync gate, the longest stall S0 measured, which is DY's and outside FA (§5); EW, EX and DY themselves; a push, a tag or a version |
+| **Recorded at** | this file; the order's header, §3, §6 and §7; its rows in `index.md` and `instructions/milestones.md` |
+
+## 5. FA-S4 landed; FA-Q3 and FA-Q4 revised against the tree and adopted as revised
+
+| | |
+|---|---|
+| **Word** | the standing word of §4, no new one |
+| **Mark** | **FA-S4 is landed** on `fa-what-still-stops-a-core` at `ed0ffce03` (`v3.5.2-10-ged0ffce03`; `0379c7d81`, `491564dfb`, `ed0ffce03`). **Two proposals were revised before adoption, each because the tree contradicted the premise it was written on, and each adopted as revised on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone), not as the operator's own mark.** **FA-Q3**: the proposal read deferring a one-core `strict` commit as a scheduling change; `txn.md` §4.1 makes a deferred `strict` commit cap every new snapshot for the length of its sync and refuse a synchronous caller for as long, and a one-core instance has neither - so the writer's kick is built, a `group` sync leaves the one-core reactor while the device is slow, and **`strict` stays inline there**. **FA-Q4**: the proposal was a block sized to the sync; a larger block holds the commit-order floor back on every other core, so **the ceiling's distance is sized to the sync and the window is not** (`txn::TrxIdLead`). Measured, four interleaved rounds against the base (`bench/v3.5.2/results-fa-s4-commit-and-carve-v3.5.2-10-ged0ffce03.md`): a `BEGIN`'s persists of the ceiling, 72 to 92 in 5 s, down to 2 raises made ahead; one 255 ms persist left in one cell of eight |
+| **Does not settle** | **whether a one-core instance takes `txn.md` §4.1's snapshot cap and refusal window so that its `strict` commit can leave the reactor** - the question FA-Q3 now is, and the operator's own; the back-off's and the lead's constants, all `[PROPOSED]`; FA-R3 for the `group` change, which the close's overhead measurement prices; FA-Q1, FA-Q2, FA-Q5; a push, a tag or a version |
+| **Recorded at** | this file; the order's header, §3 and §7; `docs/spec/txn.md` §4.2, `docs/spec/wal.md` §3 and §6, `docs/spec/sched.md` §7; `docs/inflight/known-gaps.md`; `CLAUDE.md`'s WAL row |
+
+## 6. A working rule: a confirmed stage is offered to `dev`
+
+| | |
+|---|---|
+| **Word** | "Where a worktree has work confirmed stage by stage, try the merge and push to dev at every stage, and if a conflict arises have this step skipped for that stage. If the merge goes through at once, commit to dev and push directly, with no additional test hook (where the stage verified the code's validity)." Then, to CLA's report that the first offer would carry `main`'s commits: "push" |
+| **Mark** | `docs/rules/rule-dev-branch.md` rule 2b and rule 3's exception; one paragraph in `CLAUDE.md`'s Session Workflow; the go-ahead skill's step 5 (`a0160347c`). **Two offers made, both applied and pushed with the hook skipped**: `4eb48a535..1fdebae6d` (FA-S0, FA-S4, FA-S3, the rule - and, on the second word, the 18 commits `main` held and `dev` did not, which CLA had held back under the same file's rule 8) and `1fdebae6d..789828795` (FA-S1, FA-S2) |
+| **Does not settle** | whether a work branch cut from `main` is to carry `main`'s commits into `dev` **as a standing matter** - the word was given for the offer in hand, and CLA applied it to this session's later offers as it said it would; the scope of rule 2b (every session, CLA's reading); a push to `main`, a tag or a version |
+| **Recorded at** | this file; `docs/rules/rule-dev-branch.md`; `CLAUDE.md`; `.claude/skills/go-ahead-achieving-milestone/SKILL.md`; the FA order's §7 |
+
+## 7. FA-S3, FA-S1, FA-S2 and FA-S5 landed; FA-Q1, FA-Q2 and FA-Q5 adopted
+
+| | |
+|---|---|
+| **Word** | the standing word of §4, no new one |
+| **Mark** | **FA-S3** at `4cb5287d3`, **FA-S1 and FA-S2** at `8c1b97995` (`v3.5.2-14-g8c1b97995`), **FA-S5** with nothing built. Each adoption is on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone), none the operator's own mark. **FA-Q5** (`[quiet-wrong]`): the order carried no proposal; CLA wrote one, re-read its premise against the tree and adopted it - `PURGE DROPPED COLUMNS` is a run whose relation `IX` is held under a holder of its own from its head to its decide. **FA-Q1**: (b), left and sized - the premise of (a) does not give the reactor back. **FA-Q2**: revised - the premise's device cannot be made on this host; built are the reverse walk's park and a slice's time bound, not built a write's park. Measured (`bench/v3.5.2/results-fa-s3-s1-s2-purge-index-cold-v3.5.2-14-g8c1b97995.md`): the purge's hold is its segment roll's in every round; the index step's hold 19.0 ms to 28.0 ms down to 1.5 ms to 4.4 ms; the probe beside a cold reverse walk a median 91 ms to 657 ms down to 68 µs to 218 µs |
+| **Does not settle** | the slice's time bound, which no cell on this host shows; whether the cold cells' stalled reads land on the reactor more often after the change (7 cells of 12 against 4); KG-054, left unsized; a write's park at a cold page; every `[PROPOSED]` constant (256 descents, 2 ms, 8 pages a clock read, 16 leaves a purge slice); FA-R3 for the yields, which the close prices |
+| **Recorded at** | this file; the order's header, §3 and §7; `docs/spec/alter.md`, `docs/spec/sched.md`, `docs/spec/page.md` §12; `docs/inflight/known-gaps.md`; `manual/sql/sql.md`; `CLAUDE.md` |
+
+## 8. FA closed narrow
+
+| | |
+|---|---|
+| **Word** | the standing word of §4, no new one |
+| **Mark** | **FA is closed narrow** on `fa-what-still-stops-a-core` at `b9ccf671a` (`v3.5.2-17-gb9ccf671a`), adopted on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone), not the operator's own mark. The close's overhead A/B (`bench/v3.5.2/results-fa-close-v3.5.2-14-g8c1b97995.md`) found two costs in `8c1b97995` - a walked `UPDATE` +12 % to +14 % on every core but core 0, a 2,000-row index range +1.8 % - bisected to FA-S1 and FA-S2 and removed by `8cc42322c` (the write slice's clock in the dispatcher; an index step's slice 1,024 descents) and `b9ccf671a` (that member declared last). The suite read 5,529 of 5,529 on the closing tree; `origin/main` had gained one bench-only merge (`b43c374d3`), merged at `41723ba23` with no conflict and no build input. **On `dev`, not on `main`** |
+| **Does not settle** | **the cause of the peer-core cost**, a hypothesis no profile could test on this host; whether a one-core instance defers a `strict` commit (FA-Q3); FA-R3 for the one-core `group` change, which the close could not price; the slice's time bound, shown by no cell; the close matrix at the closing commit, re-run in part; every statement and pass §7's FA-S6 lists as left; a push to `main`, a tag or a version |
+| **Recorded at** | this file; the order's header and §7; `index.md`; `instructions/milestones.md`; `docs/inflight/known-gaps.md` |
+
+## 9. FA pushed to `main` on the operator's word
+
+| | |
+|---|---|
+| **Word** | "push no verify", to the close's report |
+| **Mark** | the work branch at `2f8e58c79` merged into `main` with a merge commit, `6837b9fdc`, and pushed (`b43c374d3..6837b9fdc`) **with the pre-push hook skipped**. The suite had run green on the tree committed as `b9ccf671a` (5,529 of 5,529); nothing after it changed a build input, and `main` was an ancestor of the work branch, so the merge's tree is the work branch's. Made without a checkout of `main` (`git commit-tree`, then a push of the commit to `refs/heads/main`): no local `main` and no other tree was moved |
+| **Does not settle** | a tag or a version; `§8`'s list |
+| **Recorded at** | this file; the order's header; `index.md`; `instructions/milestones.md` |
+
+## 10. The version of record is `v3.5.3`
+
+| | |
+|---|---|
+| **Word** | "tag 3.5.3 and push" |
+| **Mark** | an annotated tag `v3.5.3` on `main` at `5f74ee6d2` (`v3.5.2-25-g5f74ee6d2`), **pushed**, the pre-push hook skipped: the suite had run green on the tree committed as `b9ccf671a` (5,529 of 5,529) and nothing after it changed a build input. Its message carries what is built since `v3.5.2` - FA, EI closed on paper, the PostgreSQL scenario results, rule 2b - and what bounds it. No superblock moved (41) |
+| **Does not settle** | anything of §8's list; the tag message's bounds are the engine's as measured on one host |
+| **Recorded at** | this file; `CLAUDE.md`, Version Management; the tag's message |
+
+## 11. FO written: the plan clause that is SQL, and templated transactions
 
 | | |
 |---|---|
 | **Word** | *"I am going to write a new milestone now. Working together with an AI, it must be possible to set, for each SQL statement, an optimized plan that fits its situation. It is a feature like Oracle's hints. First: a hint is not treated as meta information in an Oracle-style comment - KDBS has the concept that the hint itself is SQL. And it must be possible to register frequently used queries on the server as a templated_transaction, and a templated_transaction registered this way must be cached and optimized at the core engine level. First of all, an interface that handles the execution plan in fine detail, as an explicit syntactic structure, must be written first."* (given in Korean, rendered here) |
-| **Mark** | **`workorder-fo-plan-clause-templated-transaction.md` written, not opened**, by CLA in a Claude Code session on `worktree-fo-plan-clause-templated-transaction` from `b43c374d3` (`v3.5.2-8-gb43c374d3`), documents only; nothing built, run or measured; **not committed and not pushed** at the time of writing. FO-R1 (the clause is SQL) and FO-R5 (no model in the engine) are the operator's; every other rule, the grammar of its §3 and FO-Q0 to FO-Q12's proposals are CLA's, unmarked |
+| **Mark** | **`workorder-fo-plan-clause-templated-transaction.md` written, not opened**, by CLA in a Claude Code session on `worktree-fo-plan-clause-templated-transaction` from `b43c374d3` (`v3.5.2-8-gb43c374d3`), documents only; nothing built, run or measured; committed at `c46001ed6` on that branch. FO-R1 (the clause is SQL) and FO-R5 (no model in the engine) are the operator's; every other rule, the grammar of its §3 and FO-Q0 to FO-Q12's proposals are CLA's, unmarked |
 | **Does not settle** | FO's opening (FO-Q0); the clause's word and place (FO-Q1); an unmet clause (FO-Q2); a clause against an administrator's plan, which touches CX-R9 (FO-Q3); CN-11's O1 to O10 (FO-Q8, FO-Q9); a version, a tag or a push |
 | **Recorded at** | this file; `workorder-fo-plan-clause-templated-transaction.md`; `index.md`; `instructions/milestones.md` |
+
+## 12. FO merged to `main` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Commit it"*, then *"Merge it into main and push"* (given in Korean, rendered here) |
+| **Mark** | **FO's order goes to `main`**: `origin/main` had moved to `997561b80` (FA's landing and `v3.5.3`), merged into the work branch with two conflicts resolved by keeping both sides - `instructions/milestones.md` (FO's row above FA's) and this file, where FO's record, written as §4 against `b43c374d3`, is §11. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it (`core.hooksPath` unset), so no gate ran |
+| **Does not settle** | FO's opening (FO-Q0) or any FO-Q; a tag or a version |
+| **Recorded at** | this file |

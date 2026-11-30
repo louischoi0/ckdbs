@@ -364,8 +364,23 @@ NULL - before the decide; no value it shows is wrong.
 
 **`PURGE DROPPED COLUMNS FROM <t>`** (CD, `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md`)
 cleans every dropped column of the relation in place and flags it.
-- Autocommit, admin, under the relation's `IX`, in a DDL transaction of its
-  own: readers and writers go on; a column DDL waits. A heap, a
+- Autocommit, admin, under the relation's `IX`: readers and writers go on;
+  a column DDL waits. **It is a run** (FA-S3,
+  `command_dispatcher.cpp`'s `PurgeColumnsRun`): a head that waits for the
+  relation and asks the gate below, in a transaction that writes nothing; a
+  walk that reads 16 leaves a slice, cleans the dirty rows it found and
+  **yields its core between two slices**, holding no transaction and no
+  view; and a tail that sweeps and flags in a DDL transaction of its own.
+  **The `IX` is held under a holder of the run's own from the head's grant
+  to the decide**, so no column DDL is granted in between and every slice
+  and the tail read one column set; a column DDL that asks meanwhile waits
+  to the lock family's fault net and is refused `TxnConflict`. **An online
+  `CREATE INDEX`'s drain does not wait for it**, as it did while the `IX` was
+  a transaction's (`index.md` §10.3: the drain passes read holders): a clean
+  moves no value of a live column, and a dropped column is no index's key or
+  covered column, so the run owes the building index nothing. A btree
+  resumes by tuple key and a heap by page id. Where the statement cannot
+  park it runs whole in its head, the same slices with no yield. A heap, a
   Transition-governed relation and an FK child are admitted - it frees no
   key. A relation with no dropped column, a `WHERE`, and an explicit
   transaction are `NotImplemented`, each at its byte.
@@ -387,7 +402,9 @@ cleans every dropped column of the relation in place and flags it.
   in PURGE's loop for up to 1 s, then refuse `TXN_CONFLICT` - a row wait
   naming the key, the rows still blocked and the rows cleaned, the epoch's
   saying nothing was cleaned; the cleaned rows stay clean
-  and a re-run finishes. It does not yield its core (CD-OI-11 (a)).
+  and a re-run finishes - a run again. The gate is asked once, at the head,
+  and stays answered across the yields: a statement that begins after it
+  publishes a word at or above W.
 - **On an attempt that leaves no dirty row** it drops every column Cabin on
   a dropped position (a column `CREATE CABIN` takes no relation lock, so one
   can land there and no statement can name it), and flags each dropped

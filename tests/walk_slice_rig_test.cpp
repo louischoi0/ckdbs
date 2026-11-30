@@ -404,6 +404,40 @@ TEST_F(WalkSliceRigTest, AReverseOrderedIndexWalkYieldsAndMissesAndRepeatsNoRowU
         << "the reverse ordered walk read under its own view, in order, every row once";
 }
 
+TEST_F(WalkSliceRigTest, AnIndexRangeReadYieldsBetweenItsDescentsAndReadsUnderItsView) {
+    // FA-S1: the outermost index step collects its range's entries, then
+    // resolves each row by a descent - and gives its core back every
+    // `SlicePolicy::descents_per_slice()` of them, so the statements of
+    // another session run inside it. What they write is not in its answer:
+    // the keys were collected and the view minted before the first yield.
+    // **Mutation**, measured: the boundary taken out of `RunIndexStep`'s
+    // resolve loop - killed 1 in 1.
+    LoadOrdered(d(), kRows);
+    const std::string ranged = "SELECT id FROM o WHERE k BETWEEN 2 AND " + std::to_string(2 * kRows);
+    ASSERT_NE(d().Dispatch("ANALYZE " + ranged).response.find("IndexRange"), std::string::npos)
+        << d().Dispatch("ANALYZE " + ranged).response;
+    SliceTheReadWalkFiner();
+    Script walk{&long_, {ranged}};
+    Script writer{&other_,
+                  {"SELECT id FROM o WHERE id = 5",
+                   "DELETE FROM o WHERE id BETWEEN 1500 AND 1600",
+                   "INSERT INTO o VALUES (" + std::to_string(kRows + 1) + ", 4, 'x')",
+                   "UPDATE o SET k = 99999 WHERE id BETWEEN 1400 AND 1499"}};
+    std::atomic<bool> walk_running{false};
+    writer.after = [&] { walk_running.store(walk.done.load() == 0); };
+    RunBoth(walk, writer);
+
+    ASSERT_TRUE(walk_running.load()) << "the read ended before the writes: nothing yielded";
+    for (const DispatchOutcome& out : writer.outs) {
+        ASSERT_EQ(out.response.rfind("ERR", 0), std::string::npos) << out.response;
+    }
+    ASSERT_TRUE(walk.outs[0].status.ok()) << walk.outs[0].response;
+    std::vector<std::int64_t> expected;
+    for (int i = 1; i <= kRows; ++i) expected.push_back(i);
+    EXPECT_EQ(Ids(walk.outs[0].response), expected)
+        << "the range read under its own view, in tuple key order, every row once";
+}
+
 TEST_F(WalkSliceRigTest, APurgedKeyNamedAgainIsReadAtItsNewKeyOnly) {
     // The purged rows' entries stay (IX1) and name tuple keys a named INSERT
     // binds again, under another order value: each row comes out once, at

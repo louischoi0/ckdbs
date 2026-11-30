@@ -1,0 +1,8 @@
+22:38:28 floor           c1     2.000 s  hold 1.19@c0 ms  fg <=0.58@c0 ms  sys 0.24@c0 ms  unpolled 1.18@c0 ms  over10 0  probe p99 0.45 ms max 0.57 ms n 440
+22:38:33 floor           c4     2.000 s  hold 1.25@c1 1.25@c2 <=1.28@c3 ms  fg <=0.99@c3 ms  sys 0.26@c2 0.01@c0 ms  unpolled 1.25@c1 1.24@c2 ms  over10 0  probe p99 0.54 ms max 0.62 ms n 440
+22:38:41 group           c1     5.001 s  hold 17.09@c0 ms  fg <=0.51@c0 ms  sys 0.30@c0 ms  unpolled 17.05@c0 ms  over10 1  probe p99 1.58 ms max 14.52 ms n 1040
+22:38:50 strict          c1     5.002 s  hold 29.38@c0 ms  fg 29.38@c0 ms  sys 0.26@c0 ms  unpolled <=3.17@c0 ms  over10 242  probe p99 16.84 ms max 28.15 ms n 1040
+22:38:58 strict          c4     5.006 s  hold 1.34@c1 1.29@c2 ms  fg 0.63@c2 0.25@c0 ms  sys 0.38@c3 0.01@c0 ms  unpolled 1.34@c1 1.28@c2 ms  over10 0  probe p99 0.42 ms max 0.65 ms n 1041
+22:39:06 carve           c1     5.001 s  hold 1.34@c0 ms  fg 1.34@c0 ms  sys 0.41@c0 ms  unpolled 1.28@c0 ms  over10 0  probe p99 0.36 ms max 3.88 ms n 1040
+22:39:15 carve           c4     5.001 s  hold 1.24@c1 1.24@c0 ms  fg 1.23@c0 1.04@c1 ms  sys 0.92@c1 0.02@c0 ms  unpolled 1.23@c1 1.22@c2 ms  over10 0  probe p99 0.38 ms max 2.20 ms n 1040
+22:39:15 DONE
