@@ -1635,12 +1635,12 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   leave it silent past the net, and its waiters on other cores are then
   refused `TXN_CONFLICT` though the build is live. A rename registers and
   never advances, so its waiters always have the plain net.
-  Not covered: `CREATE ASSERTION`'s and `CREATE TRANSITION`'s waiters
-  have no fault-net cell of their own - they share `DdlBuildLock`'s
-  registration, `IndexBuildSliceRigTest`'s stage 2b cells drive a peer
-  writer that waits for the publish but not past the net, and
-  `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOnCoreZero`
-  drives `CREATE INDEX` only. Nor is an assertion adopted after a real
+  `CREATE ASSERTION`'s and `CREATE TRANSITION`'s waiters each have a
+  fault-net cell since EZ-S4 on `wf-ez`
+  (`DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreate{Assertion,Transition}OnCoreZero`);
+  the window above - a build its own core leaves silent past the net -
+  is what stands.
+  Not covered: an assertion adopted after a real
   yield with a checkpoint between its slices: `AssertionPublishRigTest`'s
   relations fit one slice, so its publish seam runs in a tail that never
   yielded.
@@ -2302,11 +2302,6 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   parked for the column that reuses the position until a restart (CD-S3's
   departure). Performance only; an operator's `DROP CABIN` of an auto Cabin
   leaves the same stale entry.
-- **KG-163. Readers see an open `ADD`/`DROP COLUMN`** (BW-Q8 (a)): the catalog row
-  is rewritten in place under the DDL's transaction, so another session's
-  read can see the undecided column set - a column missing from `SELECT *`,
-  a name refused, an added column reading NULL - before the decide. Writers
-  are fenced by the relation `X`; no value a reader shows is wrong.
 - **KG-164. A column `CREATE CABIN` takes no relation lock**, the controller's or
   an operator's, so a Cabin can land on a column between `DROP COLUMN`'s
   restrict check and its write, or on an open `ADD`'s column and outlive

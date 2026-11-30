@@ -219,3 +219,27 @@ on `wf-ez` over `cdfc803cf`, documents only.** EZ-Q1 and EZ-Q2 are marked
   16,384 distinct parents a transaction) is unchanged.
 
 All five entries stand. No code changed, so no review and no suite ran.
+
+**EZ-S4, a DDL beside the lock family - landed narrow, 2026-11-30, on
+`wf-ez` over `b72f2177d`, tests and documents only.**
+
+- **KG-096, narrowed**: the fault-net cells `CREATE ASSERTION` and `CREATE
+  TRANSITION` lacked, `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreate{Assertion,Transition}OnCoreZero`,
+  over one helper the `CREATE UNIQUE INDEX` cell now shares: a peer writer
+  waits past a 50 ms net behind the build and is granted. Each passed 3 of
+  3 alone and in the suite. A build its own core leaves silent past the net
+  stands.
+- **KG-163, retired**: EZ-Q4 (a), the contract in `alter.md` §AL11's
+  reader paragraph.
+- **Not built: KG-360, KG-364, KG-365.** EZ-R3 keeps the net; a drain
+  that draws every edge and a queue position for a waiting `X` are lock
+  table designs owed a measurement (EZ-R2). The entries stand.
+
+Review (`critics-developer`): no correctness bug; applied - the coverage
+rows' separators and KG-096's last sentence; kept as a stated risk - the
+cells' `past_the_net` rests on a Debug build's speed, and fails loudly
+rather than passing vacuously if a build ends inside the net; not taken -
+asserting the build's progress count moved (the original cell has the same
+shape). Suite: `ctest -LE bs-nightly`, 5,603 of 5,603 passed on the S4
+tree, before the two document fixes. Overhead not measured; measured at
+the milestone's close.
