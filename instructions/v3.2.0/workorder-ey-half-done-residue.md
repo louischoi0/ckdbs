@@ -244,3 +244,13 @@ two fixes (the row-id call ahead of the window, or a memo of the
 relation's `sys.tables` row) were not built either: the first moves a
 logged catalog write ahead of the refusal it is ordered after, and was not
 read far enough to be made. **Overhead not measured; nothing was built.**
+
+### EY-S2 - the log (2026-11-30, `wf-ey`)
+
+**Landed narrow: nothing built, the three entries kept.** KG-029's
+constants hold (EY-S0); no cell reaches the fail-stop, which needs other
+cores' appends between one core's four drains (EC), and it was not shown
+unreachable. KG-379 is a fail-stop by CL-Q7 (b) that EY-R1 keeps; it was
+not re-read. KG-031: EY-Q2 (a) is marked under the auto gate and not
+built (§3a). The stage's end - the fail-stop reached by a cell or shown
+unreachable - is **not met**. **Overhead not measured; nothing was built.**
