@@ -109,3 +109,21 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Mark** | **FO's order goes to `main`**: `origin/main` had moved to `997561b80` (FA's landing and `v3.5.3`), merged into the work branch with two conflicts resolved by keeping both sides - `instructions/milestones.md` (FO's row above FA's) and this file, where FO's record, written as §4 against `b43c374d3`, is §11. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it (`core.hooksPath` unset), so no gate ran |
 | **Does not settle** | FO's opening (FO-Q0) or any FO-Q; a tag or a version |
 | **Recorded at** | this file |
+
+## 13. FP written: the contrib extension interface
+
+| | |
+|---|---|
+| **Word** | *"And write the milestone that follows. It would be good if it now also included an extension integration interface, through which a user can contribute and extend the features."* (given in Korean, rendered here; given while §12's push was being made) |
+| **Mark** | **`workorder-fp-contrib-extension-interface.md` written, not opened**, by CLA in a Claude Code session on `worktree-fp-contrib-extension-interface` from `619d9f90a` (`v3.5.3-5-g619d9f90a`), documents only; nothing built, run or measured. **That "the milestone that follows" is the extension interface, and not a further stage of FO, is CLA's reading** of one sentence; the operator may say otherwise. Every rule, the interface of its §3 and FP-Q0 to FP-Q9's proposals are CLA's, unmarked |
+| **Does not settle** | FP's opening or its order against FO (FP-Q0); how native code reaches the server (FP-Q2); a contributed function as a Cabin's key (FP-Q4); the terms on which a contribution is taken (FP-Q7); a commit, a push, a tag or a version |
+| **Recorded at** | this file; `workorder-fp-contrib-extension-interface.md`; `index.md`; `instructions/milestones.md` |
+
+## 14. FP merged to `main` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Merge and push"*, to CLA's report that FP was written and not committed (given in Korean, rendered here) |
+| **Mark** | **FP's order goes to `main`**, committed at `b762195f4` on `worktree-fp-contrib-extension-interface`; `origin/main` had not moved from `619d9f90a`, so the sync merged nothing. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it, so no gate ran |
+| **Does not settle** | FP's opening (FP-Q0) or any FP-Q; a tag or a version |
+| **Recorded at** | this file |
