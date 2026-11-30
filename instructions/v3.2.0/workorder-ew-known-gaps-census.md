@@ -214,3 +214,36 @@ and the `path:line` (EW-R1).
   has not ended when this stage is committed.
 - Overhead not measured; measured at the milestone's close.
 
+
+### EW-S3 - the accepted and the deliberate (2026-11-30, `wf-ew`, over `c67cad0e7`)
+
+**Landed: nine entries re-read and taken out of `known-gaps.md` - eight
+stated in the owning spec (EW-Q3 (a), EW-R2), one struck because the tree
+had closed it.** Each number is retired with its row kept in
+`known-gaps-coverage.md` section 4.
+
+| KG | re-read `[source-read]` | the spec's section | what the spec gained |
+|---|---|---|---|
+| KG-004 | `OpenScanRing`'s one caller outside the stores is `src/exec/cabin_optimizer_exec.cpp:165` | `eviction.md` §7 | the ring's one reader, and that what the ring would add to an executor scan is not measured; the decision was already there |
+| KG-068 | the four `FkCrossCoreRigTest` cells the entry names are in `tests/fk_cross_core_rig_test.cpp`; not run by this stage | `foreign-keys.md` §2c | the cells' names; the closed class and the accepted one (CP-Q10 (a)) were already there |
+| KG-070 | `include/kds/server/read_borrow.hpp:31`, `:43` | `txn.md` §5 | nothing: the spec states it whole |
+| KG-073 | `src/server/kwp_load_server.cpp:460-466` (`fail_load` sends the error and runs `ROLLBACK`), `:534-539` (a chunk's `ExecuteInsert`, any refusal to `fail_load`); the lock ask below `ExecuteInsert` was not re-read | `bulkinsert.md` BI11 | the whole fact; no spec held it. The entry named `txn.md` §5 as owner; BI11 is where a load's transaction is specified |
+| KG-110 | `kMaxExprSize = 4096` at `src/parser/parser.cpp:388`; `types.md:338` (`UPPER`/`LOWER`), `:361`, `:372` already state three of the six; the cast and literal cases were not re-run | `types.md` §3.2b | the list whole |
+| KG-116 | `src/server/kwp_session.cpp:543-545`: `kPing` answers `S_PONG` from the frame switch | `protocol.md` §7 | that a `C_PING` reaches no engine path. **Re-read, not re-measured**; the figures, as the entry held them from BN's close: a round trip 12 µs of server CPU and 26 µs at p50 on a quiet host, 64 % of the CPU in its one `send()` and 33 % in the read and the reactor's wake (BN-Q8; `workorder-bn-opt-read-update-path.md:656` holds the 26.2 µs) |
+| KG-183 | `src/server/command_dispatcher.cpp:6161-6173`: `ReturningWithoutTransaction` refuses before any row work, asked at `:8630`, `:13235`, `:14717`, `:19003`; added by `c6caa100c` (2026-11-12) | `parser-v2.md` I20 | **the entry was false at the census**: it said the refusal comes after the rows are written. Struck; the spec states the refusal as it is |
+| KG-186 | `src/txn/manager.cpp:296` (`FinishCommitBody`: publish, retire, release), `tests/lock_release_before_sync_rig_test.cpp` present; `src/wal/manager.cpp`'s `group` return was not re-read line by line | `txn.md` §4 | that under `group` a commit's borrows are released before the batch's sync. **Re-read, not re-measured**: the figures are CP-S0's (`workorder-cp-lock-model-exploration.md:771`, cell M6; `:2025`), and the results file the entry cited, `bench/v3.4.7/results-cp-s0-premise-v3.4.7-1-gcc54a296.md`, is not in the tree |
+| KG-326 | `tests/keyed_write_test.cpp` holds `OnAHeapAnOrderDependentWriteIsJudgedInKeyOrder` | `index.md` §9a | the cell, the btree case and why the walk cannot be put in key order; its pointer to `known-gaps.md` removed |
+
+- **KG-183 departs from §1's reading** (`state`): the tree had closed it,
+  so it was struck with its commit (EW-R1) and nothing was "accepted".
+- **The suite for EW-S1 and EW-S2** `[measured]`: 5583 of 5583 passed, 0
+  failed (2 disabled and 2 skipped cells listed as not run), `ctest -j4 -LE
+  bs-nightly` on a Debug build in this worktree, 197 s, ended 2026-11-30
+  16:18 UTC. It was built from `a3e965e85`'s build inputs with EW-S1's
+  documents in the tree; `cff11285a`, `ccff09d33` and `c67cad0e7` change no
+  file outside `docs/` and `instructions/`, so it is their reading too.
+  This stage's own run is in the next entry.
+- **What "re-read" was** (EW-Q2 (a)): the code path each entry names, at the
+  lines above, and nothing run. Where a part was not re-read the row says
+  so.
+- Overhead not measured; measured at the milestone's close.

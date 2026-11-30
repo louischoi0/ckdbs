@@ -316,7 +316,11 @@ D9(a) is built as ratified, and its costs are the engine's:
   waits on that writer - at a `DELETE` of P, at another row the child
   wrote - deadlocks with it if the child writer then updates P; one of the
   two is refused retryably naming deadlock, where before CP-S2b the updater
-  waited at P first, holding nothing there. `txn.md` §5 states it.
+  waited at P first, holding nothing there
+  (`FkCrossCoreRigTest.AnUpdateThenADeleteOfAParentUnderAChildsShareWaitsAtTheDeleteAndDeadlocks`,
+  the same row; `...AParentUpdaterThatThenWaitsOnTheChildWriterElsewhereDeadlocks`,
+  another row; `...TwoChildWritersThatThenDeleteTheirParentDeadlock`, the
+  `X` shape that stays). `txn.md` §5 states it.
 - **Each distinct parent's `S` counts against `max_locks_per_txn`**
   beside the transaction's own row borrows, so a transaction reaches the
   cap sooner - a bulk insert whose every row names a distinct parent at

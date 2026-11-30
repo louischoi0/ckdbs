@@ -69,15 +69,6 @@ its number, never by its line.
 
   Owned by `docs/spec/eviction.md` (§3.3, EV8).
 
-- **KG-004. The executor does not scan through EV6's ring, by decision.** Re-read
-  at `0205444b`: `OpenScanRing`'s only caller is `cabin_optimizer_exec.cpp`
-  (the relayout planner, its other caller, is deleted since BZ). A `SELECT`'s outermost walk faults cold
-  instead (BE-R5, `eviction.md` §3.1), which keeps a scan larger than the
-  pool from displacing the working set without the ring's costs
-  (`workorder-be-bounded-pool.md` §1.6). What the ring would still add - a
-  scan's residency bounded to its slots rather than to the pool - is not
-  measured. Owned by `docs/spec/eviction.md` (EV6, §5, §7).
-
 - **KG-005. Two of BE's rules are argued, not tested.** Verified at `2f08b71c`:
   - **The reclaim walk's total bound** of `kClockUsageCap + 1` laps, which
     ends a reservation that other cores' hits keep warm. A two-core cell
@@ -1162,25 +1153,6 @@ its number, never by its line.
   **under EE-Q5 (a) it is re-proposed as its own item**, and no order for
   it is written. Read at `f5d310ec`; the measurement at `046b09053`.
 
-- **KG-068. A parent `UPDATE` no longer waits for child writers, and one class of
-  deadlock replaced the one that removed** (CP-S2b, `766f6a6d`; `txn.md`
-  §5, `foreign-keys.md` §2c). **Closed**: the parent `UPDATE`'s wait on
-  every open child writer's `S`, and the deadlock of two transactions that
-  each wrote a child of P and then updated P - they serialise on P's `U`
-  (`FkCrossCoreRigTest.TwoChildWritersThatThenUpdateTheirParentSerialise`).
-  **Open by the operator's acceptance** (CP-Q10 (a), `[loud]`): a
-  transaction granted `U` on a parent row over a child writer's share,
-  that then waits on that child writer for any reason, deadlocks with it
-  if the child writer then writes the parent row; one of the two is
-  refused retryably naming deadlock, where before CP-S2b the updater
-  waited at the parent row first. Pinned by
-  `FkCrossCoreRigTest.AnUpdateThenADeleteOfAParentUnderAChildsShareWaitsAtTheDeleteAndDeadlocks`
-  (the same row) and
-  `FkCrossCoreRigTest.AParentUpdaterThatThenWaitsOnTheChildWriterElsewhereDeadlocks`
-  (another row). Two child writers that then `DELETE` their parent still
-  deadlock (`...TwoChildWritersThatThenDeleteTheirParentDeadlock`): `X`
-  keeps that shape. Cells ran green in the suite at `766f6a6d`.
-
 - **KG-069. A hot row's client-visible refusal is not a lock's.** At CP-S0, eight
   sessions on one row had 7.9 % of their `UPDATE`s refused `TXN_CONFLICT`
   by `txn.md` §5's first-updater-wins - a version committed after the
@@ -1189,13 +1161,6 @@ its number, never by its line.
   the decide slot (CP's C4 design; its order, EE, was abandoned) would not
   either; removing it is a re-read loop, an
   isolation-level change no order has taken (the CP order's §8.5).
-
-- **KG-070. The relation `IS` is declared at the bind for every relation a
-  statement names** (closed at AT-S1, 2026-09-09; `step_compiler.cpp`). What
-  stays is one-directional by design: the ask is a non-queueing
-  `TryAcquire`, so a reader arriving while a DDL holds `X` reads on, sound by
-  catalog MVCC and the statement epoch rather than by the lock
-  (`include/kds/server/read_borrow.hpp`, `txn.md` §5, `drop-table.md` DT1).
 
 - **KG-071. A resolution `ResolveNames` discards keeps its `IS`.** Read 2026-10-14
   at `7ad21023` by the reviews of the instance-wide open-DDL gate; still so
@@ -1235,17 +1200,6 @@ its number, never by its line.
   rolled-back form above is, is not verified. EM's namespace map (C4) is read
   and filled only while `Catalog::MemoIsCurrent()` holds, so it adds no
   qualified name to this window (`CatalogNamespaceCacheTest`, EM-Q12).
-
-- **KG-073. A KWP load chunk refused by a relation `X` rolls back the whole
-  load.** Accepted by the operator on 2026-10-21. A chunk runs
-  `ExecuteInsert` outside `DispatchAsync`, so it cannot park: a relation
-  `IX` refused by an index, assertion or transition build's `X` - on an
-  index build's own core too, between its slices, since A1 stage 2 - or by
-  a rename's (`alter.md` AL4a) is refused `TxnConflict`, and
-  `HandleLoadChunk`'s `fail_load` rolls back the load's one transaction,
-  chunks already acknowledged included (`kwp_load_server.cpp`). Once a
-  chunk has written, the load holds the `IX` until it decides, so a DDL
-  arriving later waits for the load instead. Owner: `docs/spec/txn.md` §5.
 
 ## Page reclamation
 
@@ -1837,27 +1791,6 @@ Written at BJ's close on `worktree-bj-expression-update`. Owned by
   `DEFAULT`; timestamp arithmetic (there is no
   `INTERVAL`); a negative count of places in `ROUND`/`TRUNC`; an expression
   that reads a column or the clock assigned to a foreign-key column.
-- **KG-110. Where it differs from the reference dialect, on purpose:**
-  - **Exact types** (BJ-Q2 (b)): `int32 + int64` needs a `CAST`. The one
-    departure is a scaled decimal (`ROUND`/`TRUNC`/`CEIL`/`FLOOR` over a
-    decimal), which takes its context's precision.
-  - `CAST('1.5' AS int64)` is 2; PostgreSQL refuses it. `CAST(18446744073709551615
-    AS uint64)` is refused (a bare integer literal resolves to int64 first); `-128::int8`
-    is admitted through the fused minus where PostgreSQL refuses both spellings.
-  - Strings are bytes: `LENGTH` counts them and `UPPER`/`LOWER` change ASCII
-    letters only.
-  - **A decimal quotient has more places than its operands** and is never
-    narrowed implicitly; whether PostgreSQL's own division rounds twice was
-    not checked, and this engine's does not.
-  - **A scalar subquery is run once, before the walk, wherever it is
-    written**, so one in a `CASE` branch no row takes still runs and its
-    error stands; and a WHERE-position subquery in the same statement is
-    re-run per row of the read walk that collects the targets, before any
-    row is written (`parser-v2.md` R2).
-  - A simple `CASE x WHEN a` is the searched form with `x` repeated, so a
-    nested one multiplies its operand's size; the parser bounds an
-    expression at 4,096 nodes counting a shared child per reference. Holding
-    the operand once on the node is open.
 - **KG-111. What the suite does not cover:**
   - `NOW()` carried across a parked SET (the WHERE-position cell exists; the
     SET one is covered by reading, the same `ParkedWrite::context`).
@@ -1912,10 +1845,6 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   (`bench/v3.3.0/results-cf-s0-premise-v3.3.0-97-g3d628df4.md`); an opted
   point read still pays it. The gate's own saving is unmeasured until
   CF-S2's close.
-- **KG-116. The request path's floor is the kernel's**: a `C_PING` round trip costs
-  12 µs of server CPU and 26 µs at p50 on a quiet host at BN's close, 64 % of
-  the CPU in its one `send()` and 33 % in the read and the reactor's wake
-  (BN-Q8: no engine change in BN reaches it).
 - **KG-117. A spilled value an UPDATE re-assigns is still never released**: BN-R3
   stopped the copy of a value the SET list does not name, not the
   superseded one it does. The deferred-release drain stays unbuilt, and
@@ -2467,8 +2396,6 @@ rows of BU-S4 to S8). Each is a refusal or a cost, never a wrong answer.
   evaluation stage, returns a cached subquery result by value per outer row,
   and probes `IN (subquery)` linearly; `UPDATE ... FROM`'s EXISTS carries the
   target's own conjuncts, so even a point update walks the target.
-- **KG-183. Without a transaction manager** (a test configuration; production always
-  builds one) a RETURNING is refused after its rows are written.
 - **KG-184. `ON CONFLICT`'s pre-check** keeps the units it took across a wait and
   re-run inside an explicit transaction, and takes a key's unit before the
   foreign-key parent's - the reverse of the row path, a cycle the deadlock
@@ -2491,32 +2418,6 @@ Verified on `worktree-bz-background-advisory-optimizer` at `954abc20`
   (`bench/v3.2.0/results-ca-s0-premise-*.md`). The order's note, drain, steward and
   published route table (CA-R2..R4) are not built. Neither is the base-fetch hint
   (CA-S3).
-- **KG-186. Scenario 2's booking rate is not a hot row's lock held across the group
-  fsync (lock waits are 0.03 % of its DB time); a booker's time is CPU and
-  its own commit acknowledgement.** Corrected 2026-11-08
-  on `worktree-cp-lock-model-exploration` at `cc54a296` (CP-S0, cell M6,
-  `bench/v3.4.7/results-cp-s0-premise-v3.4.7-1-gcc54a296.md`); the earlier
-  text here, verified at `954abc20`, said the row's `X` is kept "until its
-  commit is durable", and the tree says otherwise: under `group`
-  `WalManager::Commit` returns after the append (`src/wal/manager.cpp:441-445`),
-  `FinishCommitBody` publishes, retires and releases every borrow
-  (`src/txn/manager.cpp:306-336`), and only the acknowledgement waits for the
-  batch (`txn.md` §4: "a reader sees a commit as soon as the record is
-  appended, which under `group` is before the platter has it"). Measured: a
-  second session's `UPDATE` of the row a first session had just committed
-  answered before the first's `COMMIT` in 300 of 300 iterations, by a margin
-  of 78 % of the acknowledgement's latency (p50 423 us of 539 us), and parked
-  on no lock; under `strict` above one core, where the deferred commit does
-  hold its borrows across the sync by design (BA-S7), the second waited the
-  whole sync (305 `sys.lock_waits` rows, p50 440 us) and answered first in
-  1.3 % of iterations. `tests/lock_release_before_sync_rig_test.cpp` pins
-  the `group` order on the two-core rig. So eight bookers each wait for their
-  own `commit.wal_flush` (44 % of the run's DB time in CP-S0's scenario 2
-  run, beside 53 % on CPU; lock waits 0.03 %), which is consistent with a
-  read path made 6 % cheaper moving the committed TPS by nothing
-  (`bench/v3.2.0/results-ca-r1-visibility-*.md`).
-  Releasing a lock before durability is not a decision left to take: the
-  engine does it, and CP withdrew the candidate (its order §3).
 - **KG-187. A pinned floor still costs a latched lookup per writer, per statement.** A
   memo removes the per-row cost (`txn.md` §4.4). Lowering the idle burn's
   threshold so the floor would follow was measured and reverted: it added
@@ -3639,16 +3540,6 @@ Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
   (65,536) is not written from, and an administrator's plan pins a shape
   to `SCAN`. Nothing prices the arm - the read ladder prices none of its
   index arms either (`index.md` IX9).
-- **KG-326. On a heap a keyed write is in key order and its walk was in page
-  order** (DU-Q7 (a), accepted; `tests/keyed_write_test.cpp`,
-  `OnAHeapAnOrderDependentWriteIsJudgedInKeyOrder`). A check made per row
-  against the rows as they stand - a unique key the statement shifts, an
-  assertion's bound - can answer one order and refuse the other, so a
-  statement that was answered before DU can be refused after it, and the
-  reverse. A btree's walk is in key order, so there nothing moved. CU-S3's
-  list and DR-S3a's unique key have written a heap in key order since they
-  landed; DU extends it to every bound and every indexed column. The walk's
-  order is the page chain's and cannot be had from the keys.
 - **KG-327. A wait is forgone for a version put on the page after the collection
   passed its entry** (`index.md` §9a, `txn.md` §5): a walk that reached
   that row would wait on its writer, and under `READ COMMITTED` a

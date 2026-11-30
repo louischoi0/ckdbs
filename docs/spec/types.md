@@ -403,6 +403,30 @@ whole expression must be the target column's type, or the statement is
 refused naming both types: "the expression is `int32` but column `v` is
 `int64`". The tuple key is read, never written (BJ-R5).
 
+**Where a SET value differs from the reference dialect, on purpose:**
+
+- **Exact types** (BJ-Q2 (b)): `int32 + int64` needs a `CAST`. The one
+  departure is a scaled decimal (`ROUND`/`TRUNC`/`CEIL`/`FLOOR` over a
+  decimal), which takes its context's precision.
+- `CAST('1.5' AS int64)` is 2; PostgreSQL refuses it.
+  `CAST(18446744073709551615 AS uint64)` is refused (a bare integer literal
+  resolves to int64 first); `-128::int8` is admitted through the fused minus
+  where PostgreSQL refuses both spellings.
+- Strings are bytes: `LENGTH` counts them and `UPPER`/`LOWER` change ASCII
+  letters only.
+- **A decimal quotient has more places than its operands** and is never
+  narrowed implicitly; whether PostgreSQL's own division rounds twice was
+  not checked, and this engine's does not.
+- **A scalar subquery is run once, before the walk, wherever it is
+  written**, so one in a `CASE` branch no row takes still runs and its error
+  stands; and a WHERE-position subquery in the same statement is re-run per
+  row of the read walk that collects the targets, before any row is written
+  (`parser-v2.md` R2).
+- A simple `CASE x WHEN a` is the searched form with `x` repeated, so a
+  nested one multiplies its operand's size; the parser bounds an expression
+  at 4,096 nodes (`kMaxExprSize`, `src/parser/parser.cpp`), counting a
+  shared child per reference. The operand is not held once on the node.
+
 ### 3.3 Rendering happens at the boundary
 
 `FormatValue` takes the column's `type_val` (signature
