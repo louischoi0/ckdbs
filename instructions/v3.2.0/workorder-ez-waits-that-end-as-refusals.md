@@ -204,3 +204,18 @@ did not show it keeps the verdict), dropping the `values.empty()` guard
 (not shown dead). Suite: `ctest -LE bs-nightly`, 5,601 of 5,601 passed on
 the S2 tree, before the comment. Overhead not measured; measured at the
 milestone's close.
+
+**EZ-S3, the family's own cost and fairness - landed narrow, 2026-11-30,
+on `wf-ez` over `cdfc803cf`, documents only.** EZ-Q1 and EZ-Q2 are marked
+(§3, under the auto gate), and nothing is built:
+
+- **KG-065, KG-350**: EZ-Q1 (a) builds the queued hand-off on a count of
+  waits that end at the net after a wake; S0 took none, so none is built
+  (EZ-R2: the decide slot stays abandoned).
+- **KG-067, KG-141**: EZ-Q2 marked (b), left; no new number since EE-Q5.
+- **KG-050**: the ledger's linear `Holds` stands. A keyed ledger is a
+  change to every lock ask's path, owed an eight-core measurement this
+  run's budget does not hold; the entry's own figure (AY's close, ~6 % at
+  16,384 distinct parents a transaction) is unchanged.
+
+All five entries stand. No code changed, so no review and no suite ran.
