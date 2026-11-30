@@ -233,9 +233,11 @@ struct DispatchOutcome {
         std::uint64_t ceiling_lsn = 0;  // `txn::kNoCommitLsn`: no ceiling wait
         // **Set: the holder had committed after the statement's view, and
         // the re-run claims this unit before it mints its view** (EN-S2,
-        // `txn.md` §5). Nothing is waited for - `trx_id` has decided - and
-        // `mode` is the claim's. Only a `READ COMMITTED` statement that
-        // wrote nothing, once a statement (`Session::claim_first_spent`).
+        // `txn.md` §5). No lock is waited for - `trx_id` has decided - and
+        // `mode` is the claim's; `ceiling_lsn` is that decide's commit LSN,
+        // which the re-run waits for the snapshot ceiling to cover (CR-S1).
+        // Only a `READ COMMITTED` statement that wrote nothing, once a
+        // statement (`Session::claim_first_spent`).
         std::optional<txn::LockKey> claim_first = std::nullopt;
     };
     std::optional<WriteBlock> write_block = std::nullopt;
@@ -2467,9 +2469,6 @@ public:
     // The statements `max_locks_per_txn` refused since this dispatcher was
     // built - a refusal, never a truncation (AO-S6c-c).
     std::uint64_t borrow_cap_stops() const noexcept { return borrow_cap_stops_; }
-    // EN-S2: statements re-run because a row's writer committed after the
-    // statement's view, each claiming the row before its new view.
-    std::uint64_t claim_first_reruns() const noexcept { return claim_first_reruns_; }
     // **How many committed-after-view losses in a row earn the claim-first
     // re-run** (EN-S4's remedy). Taken at the first loss, the re-run turns
     // every loss on a hot row into a lock-table handoff - a parked waiter
@@ -3558,15 +3557,19 @@ private:
         blocked_claim_first_.reset();
     }
     // EN-S2, on `blocking_writer_`'s terms: the claim a committed-after-view
-    // refusal held, for the re-run to take before its view.
-    std::optional<std::pair<txn::LockKey, txn::LockMode>> blocked_claim_first_ = std::nullopt;
+    // refusal held, for the re-run to take before its view, and (CR-S1) the
+    // commit it lost to, for the re-run to wait for the ceiling to cover.
+    struct ClaimFirstNote {
+        txn::LockKey unit;
+        txn::LockMode mode;
+        std::uint64_t commit_lsn;  // `txn::kNoCommitLsn`: none to wait for
+    };
+    std::optional<ClaimFirstNote> blocked_claim_first_ = std::nullopt;
 
     // EN-S2: the claim an owned scope takes in `BeginWrite` before it
     // re-mints its view, set and cleared around the one synchronous
     // `DispatchAndStage` of `AwaitWriteBlock`'s claim-first re-run.
     std::optional<std::pair<txn::LockKey, txn::LockMode>> claim_first_ = std::nullopt;
-    // Re-runs taken on that arm, for tests and the census (EN-S2).
-    std::uint64_t claim_first_reruns_ = 0;
 
     // On `blocking_writer_`'s terms, the relation lock wait (AO-S6e-b): set
     // where the borrow is refused, read back out by `DispatchAndStage` into

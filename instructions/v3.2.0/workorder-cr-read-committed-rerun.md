@@ -401,3 +401,45 @@ the manual item narrowed to what `client.md` §4 lacks. **Rejected**: a
 version", false under an open marker - CR-S1, the next commit on this
 branch, makes it true and states the wait in §5, so an entry would be
 added and struck in two consecutive commits.
+
+### CR-S1 - the ceiling wait before the claim-first re-run, on `wf-cr` from `64c9c37b1` (2026-11-30)
+
+**Built.** `CheckWriteConflictBlocking`'s claim-first arm records the lost
+writer's commit LSN (`ClaimFirstNote`, from `visibility().LookupCommit`);
+the outcome carries it as `WriteBlock::ceiling_lsn`; `AwaitWriteBlock`'s
+claim-first branch waits under `commit_ceiling_wait` (counted in by
+`CeilingWait` before its first read) until the ceiling covers it or the
+statement's net passes, then re-runs or answers. The dispatcher's
+`claim_first_reruns_` became `Tally::kClaimFirstReruns`
+(`contention_claim_first_reruns`, one name). `txn.md` §5,
+`client-manual.md` and `manual/client/client.md` §4 state the wait.
+
+**Hypothesis and falsifier** (`[measured]`, `build/tests/kds_tests
+--gtest_filter='ClaimFirst*'`): with the wait disabled (`false &&` on its
+condition) `AMarkerOverTheLostCommitIsWaitedOutNotRefused` fails, refused
+`TXN_CONFLICT ... row id=1 was written by transaction 4098`; with it, it
+passes in 235 ms and `AMarkerThatOutlivesTheNetIsTheRefusal` is refused at
+the 1 s net. The cells hold a marker (`InstanceVisibility::PendingCommit`)
+on core 1's slot across the winner's commit; their fixture shortens the
+rig's idle block to 10 ms, since the test thread that lifts the marker is
+the one turning core 0.
+
+**Cut**: the sim cell (the marker case is forced deterministically by the
+rig cells; a sim schedule reaching it was not built) and M4's re-measure,
+taken into CR-S3's close measurement.
+
+**Suite**: full (`ctest -LE bs-nightly`, Debug, `-j4`) on this stage's
+build inputs: **5594 of 5594 passed** (5597 listed, 3 disabled), 3 min 15 s.
+
+**The review** (`critics-developer`): no correctness defect - the wait
+cannot spin (each `continue` follows "covered" or "deadline"), a
+claim-first block's `ceiling_lsn` is read by no other branch, a reclaimed
+window entry is a covered commit, and an explicit transaction's units held
+across the wait close no cycle (a marker waits on no lock). Applied here:
+`client-manual.md` says the wait is counted *among* `ceiling_waits`.
+Moved to CR-S2, as build inputs after this suite: the same correction in
+`contention.hpp`'s comment; the net's refusal naming the ceiling where the
+wait ended uncovered; the deadline cell asserting `ceiling_waits` moved.
+**Rejected**: merging the two ceiling waits in `AwaitWriteBlock` - the
+reviewer's own reading: a helper costs what it saves and would pull the
+re-run into the lock wait's edge and `sys.lock_waits` bookkeeping.
