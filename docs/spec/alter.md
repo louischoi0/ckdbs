@@ -360,7 +360,9 @@ mount recovery undo either, and the decide moves the schema word before it
 releases. **Readers are not isolated** (BW-Q8 (a)): the row is rewritten
 in place, so another session's read can see an undecided column set - a
 column missing from `SELECT *`, a name refused, an added column reading
-NULL - before the decide; no value it shows is wrong.
+NULL - before the decide; no value it shows is wrong. This is the
+contract (EZ-Q4 (a)): isolating readers from an open column change is a
+catalog-MVCC item of its own, and no order builds it.
 
 **`PURGE DROPPED COLUMNS FROM <t>`** (CD, `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md`)
 cleans every dropped column of the relation in place and flags it.

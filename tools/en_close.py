@@ -25,6 +25,7 @@ Cells (name: cores, durability, clients, what one operation is):
   hot-4c-relaxed:     4, relaxed, 4: UPDATE t SET v = v + 1 WHERE id = 1; a refusal retried at once
   hot-4c-group:       4, group, 4: the same
   hot-8c-relaxed:     8, relaxed, 8: the same
+  hot-4c-strict, hot-8c-strict: the same at strict durability (1,500 and 800 operations a client)
   insert-4c-<rows>:   4, group, 4: INSERT INTO t VALUES (?, 0), disjoint keys, <rows> in all
 The op count is part of the cell; see CELLS.
 """
@@ -60,6 +61,8 @@ CELLS["hot-2c-relaxed"] = (2, "relaxed", 2, 15000, 1, "hot")
 CELLS["hot-4c-relaxed"] = (4, "relaxed", 4, 15000, 1, "hot")
 CELLS["hot-4c-group"] = (4, "group", 4, 15000, 1, "hot")
 CELLS["hot-8c-relaxed"] = (8, "relaxed", 8, 8000, 1, "hot")
+CELLS["hot-4c-strict"] = (4, "strict", 4, 1500, 1, "hot")
+CELLS["hot-8c-strict"] = (8, "strict", 8, 800, 1, "hot")
 WALL_CAP_S = 90.0
 
 

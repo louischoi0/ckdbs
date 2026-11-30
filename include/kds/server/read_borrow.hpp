@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <vector>
 
@@ -98,6 +99,13 @@ public:
     void Position(catalog::Oid rel, catalog::Oid unqualified_in) override {
         if (binding_ != nullptr) binding_->Declare(rel, unqualified_in);
         if (locks_ == nullptr) return;
+        // Bound again by the resolve made again: its ask, granted or not,
+        // stands as the first resolve made it (EZ-S1, KG-071).
+        if (auto again = std::find(redo_.begin(), redo_.end(), rel); again != redo_.end()) {
+            redo_.erase(again);
+            asked_.push_back(rel);
+            return;
+        }
         // The unit a `DROP TABLE` meets, and since CP-S2a the whole of the
         // borrow. **Asked once per relation, whatever the answer**: the
         // record is of the ask and not of the grant, because a reader that
@@ -114,6 +122,28 @@ public:
         if (took.ok() && took.value() && taken_ != nullptr) ++*taken_;
     }
 
+    // **A resolution made again forgets what the first declared** (EZ-S1,
+    // KG-071; `CommandDispatcher::ResolveNames`): `mark()` before the first
+    // resolve, `BeginRedo(mark)` before the second, `EndRedo()` after it.
+    // A relation the second resolve binds again keeps the first's ask, and
+    // one it does not is given back: the statement never bound it for use,
+    // so its `IS` only held a DDL's `X` off for the statement's length.
+    std::size_t mark() const noexcept { return asked_.size(); }
+    void BeginRedo(std::size_t mark) {
+        assert(redo_.empty() && mark <= asked_.size());  // no nested redo
+        redo_.assign(asked_.begin() + static_cast<std::ptrdiff_t>(mark), asked_.end());
+        asked_.resize(mark);
+    }
+    void EndRedo() {
+        if (locks_ != nullptr && !redo_.empty()) {
+            locks_->ReleaseIf(holder_, holdings_, [&](const txn::LockHoldings::Held& h) {
+                return h.key.unit == txn::LockUnit::kRelation &&
+                       std::find(redo_.begin(), redo_.end(), h.key.rel_oid) != redo_.end();
+            });
+        }
+        redo_.clear();
+    }
+
 private:
     txn::LockTable* locks_ = nullptr;
     std::uint64_t holder_ = 0;
@@ -125,6 +155,9 @@ private:
     // and never large enough for the scan to show, consulted once per
     // declaration.
     std::vector<catalog::Oid> asked_;
+    // What the first of two resolves asked and the second has not bound
+    // again, between `BeginRedo` and `EndRedo`.
+    std::vector<catalog::Oid> redo_;
 };
 
 // The holder id a read borrow is taken under, and the one spelling of its

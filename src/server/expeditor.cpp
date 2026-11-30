@@ -88,7 +88,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
             "join_build_max_rows",   "scan_kernel",  "join_order",  "lock_wait_fault_net_ms",
             "max_locks_per_txn",     "tcp_keepalive_s",
-            "txn_lifetime_ceiling_ms",
+            "txn_lifetime_ceiling_ms", "statement_ceiling_ms",
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
             "index_purge_driver",
@@ -499,6 +499,15 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         if (!ns.ok()) return ns.status();
         txn_lifetime_ceiling_ns = ns.value();
     }
+    if (file.Has("statement_ceiling_ms")) {
+        auto v = file.GetUint("statement_ceiling_ms");
+        if (!v.ok()) return v.status();
+        // 0 is off (FB-Q1 (a)): unlike the transaction ceiling this one
+        // reaches autocommit statements, and is the operator's to opt into.
+        auto ns = IntervalNs("statement_ceiling_ms", v.value(), 1'000'000ULL);
+        if (!ns.ok()) return ns.status();
+        statement_ceiling_ns = ns.value();
+    }
     if (file.Has("tcp_keepalive_s")) {
         auto v = file.GetUint("tcp_keepalive_s");
         if (!v.ok()) return v.status();
@@ -515,11 +524,8 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     // ---- DJ-S1: the connection cap and the idle-session timeout ----------
     //
     // Three keys, each off or inert unless set (DJ-R1). The two counts share
-    // one ceiling: their sum is compared against a 32-bit count of seats.
-    // A refusal bound, not a default: far above any count this host's
-    // descriptor limit admits (DJ-S0 opened 10,000), and well inside the
-    // 32-bit count of seats whatever the two keys sum to.
-    constexpr std::uint64_t kMaxConnectionsCeiling = 1'000'000;
+    // one ceiling, `kMaxConnectionsCeiling` (connection_limits.hpp): their
+    // sum is compared against a 32-bit count of seats.
     const auto connections = [&](const char* key, std::uint32_t& out) -> Status {
         if (!file.Has(key)) return Status::OK();
         auto v = file.GetUint(key);
@@ -1926,6 +1932,7 @@ Status Expeditor::Start() {
     client_setup.durability = config_.durability;
     client_setup.keepalive_s = config_.tcp_keepalive_s;
     client_setup.txn_lifetime_ceiling_ns = config_.txn_lifetime_ceiling_ns;
+    client_setup.statement_ceiling_ns = config_.statement_ceiling_ns;
     // **One cap for every listener on the port** (DJ-S1): each core's
     // listener is configured from this setup, so every one of them seats
     // its sessions in the instance's one count. Set here, before any
@@ -1975,6 +1982,7 @@ Status Expeditor::Start() {
         text_setup.protocol = Protocol::kText;
         text_setup.keepalive_s = config_.tcp_keepalive_s;
         text_setup.txn_lifetime_ceiling_ns = config_.txn_lifetime_ceiling_ns;
+        text_setup.statement_ceiling_ns = config_.statement_ceiling_ns;
         // The timeout closes an idle debug session too; the cap is the
         // default port's alone, so no limits are handed over (DJ-Q2).
         text_setup.idle_session_timeout_ns = config_.idle_session_timeout_ns;
@@ -2030,6 +2038,7 @@ Status Expeditor::Start() {
     dispatcher_->set_page_reader(&*page_reader_);
     if (config_.cores == 1) {
         one_core_wakers_.emplace(1U);
+        live.cancels.AttachWakers(&*one_core_wakers_, 1U);
         // No load word is published: no other core reads one (BL-R9).
         if (Status s = scheduler.AttachWakerTable(&*one_core_wakers_, /*core_id=*/0,
                                                   /*publish_load=*/false);
@@ -2069,6 +2078,7 @@ Status Expeditor::Start() {
         // this one - since AT-S10d the only cross-core path the instance
         // has (AR0-6-R1: write the shared state, then kick).
         wakers_.emplace(config_.cores);
+        live.cancels.AttachWakers(&*wakers_, config_.cores);
         // DE: a finished page read wakes its asker's core through the same
         // table. Started here; a core is woken only once a statement of its
         // own has parked, which is after it registered.

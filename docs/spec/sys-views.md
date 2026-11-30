@@ -201,8 +201,12 @@ table of single-writer words a core.
 
 ### 6.1 `sys.statement_stats` (`stats/statement_stats.hpp`)
 
-One row per `(fetch_id, kind, binding)` for the instance, the cores' parts
-merged at read: `binding`, `namespace`, `relations`, `relation_oids` (below),
+One row per `(fetch_id, plan_id, kind, binding)` for the instance, the
+cores' parts merged at read - `plan_id` (FO-S3), the last column, the hash
+of the statement's own `PLAN (...)` clause and 0 where it wrote none, so one
+shape under two clauses is two rows side by side, and a clause's
+`plan_source` is `clause` or `clause_declined` (`parser-v2.md` I11b);
+`sys.statement_histogram` carries the same `plan_id`, last: `binding`, `namespace`, `relations`, `relation_oids` (below),
 `calls`, `refused`, `total_us`, `max_us`, `first_seen`, `last_seen`,
 `plan_source`, `plan_name`, `variant`, the cost columns below
 and `shape_text`, the first statement seen, cut to 256 bytes at a character
@@ -795,6 +799,17 @@ decided:
 A `READ ONLY` transaction decides nothing and is in none of the six; nor is
 the lock-holder transaction a declaration's build takes and always rolls
 back, nor a mount's losers (`recovery_rolled_back`).
+
+**The id window and the in-flight table** (FD-S1): `txn_windows`, the id
+windows this core's sequence installed (`txn.md` §4.2) - a burn's fresh
+window among them, so the windows a spent one asked for are `txn_windows`
+less `txn_window_burns`; `txn_window_burns`, the idle burns it made, and
+`txn_window_burned_ids`, the ids those burns dropped; `txn_window_remaining`,
+the ids left in its window now; `inflight_high_water`, the most transactions
+this core's in-flight table has held at once (its cap is 1,024,
+`txn.md` §4.1), and `inflight_high_water_max` with `inflight_high_water_core`,
+the highest of every core's and the core holding it. Memory only, from
+words each core writes for itself; a restart zeroes them.
 
 **The read horizon, the instance's** (DF-Q8 (a)): `read_horizon_lsn`, the
 oldest snapshot LSN a live read view holds on any core, which bounds every

@@ -204,6 +204,11 @@ void FingerprintAccumulator::Reset() noexcept {
     select_list_open_ = false;
     select_item_due_ = false;
     paren_depth_ = 0;
+    plan_ = 0;
+    plan_seen_ = false;
+    plan_held_ = 0;
+    plan_depth_ = 0;
+    top_depth_ = 0;
 }
 
 void FingerprintAccumulator::Feed(const Token& tok) noexcept {
@@ -245,6 +250,9 @@ void FingerprintAccumulator::Feed(const Token& tok) noexcept {
     }
 
     if (tok.type == TokenType::kEof) {
+        // A `PLAN` [`STRICT`] held to the end opened no clause.
+        for (std::uint32_t i = 0; i < plan_held_ && valid_; ++i) FoldBody(held_[i]);
+        plan_held_ = 0;
         complete_ = true;
         return;
     }
@@ -255,6 +263,64 @@ void FingerprintAccumulator::Feed(const Token& tok) noexcept {
         valid_ = false;
         return;
     }
+
+    // ---- The plan clause's window (FO-S1, FO-Q4) --------------------------
+    //
+    // A top-level `PLAN [STRICT] ( ... )` folds into `plan_id` and into
+    // nothing else, so `pattern_id`, `fetch_id` and `arg_hash` are the
+    // statement's without it, and no statement that runs without one moves
+    // its hash. `PLAN` opens the window only before `(` or `STRICT (`, as the
+    // parser reads it (`plan_clause.hpp`), so the word is held until the
+    // next token says which: where it is not a clause, the held tokens fold
+    // as they always did.
+    if (plan_depth_ > 0) {
+        FoldPlan(tok);
+        if (tok.type == TokenType::kLParen) ++plan_depth_;
+        if (tok.type == TokenType::kRParen) --plan_depth_;
+        return;
+    }
+    if (plan_held_ > 0) {
+        if (plan_held_ == 1 && tok.type == TokenType::kIdent && IsWord(tok.text, "strict")) {
+            held_[plan_held_++] = tok;
+            return;
+        }
+        if (tok.type == TokenType::kLParen) {
+            plan_ = kFnvOffsetBasis;
+            plan_seen_ = true;
+            for (std::uint32_t i = 0; i < plan_held_; ++i) FoldPlan(held_[i]);
+            FoldPlan(tok);
+            plan_held_ = 0;
+            plan_depth_ = 1;
+            return;
+        }
+        const std::uint32_t held = plan_held_;
+        plan_held_ = 0;
+        for (std::uint32_t i = 0; i < held && valid_; ++i) FoldBody(held_[i]);
+        if (!valid_) return;
+    }
+    // Never on an INSERT, which takes no clause: `INSERT INTO plan (a) ...`
+    // names a table `plan`, and its tokens must keep folding as they did.
+    if (!insert_head_ && top_depth_ == 0 && tok.type == TokenType::kIdent &&
+        IsWord(tok.text, "plan")) {
+        held_[0] = tok;
+        plan_held_ = 1;
+        return;
+    }
+    if (tok.type == TokenType::kLParen) ++top_depth_;
+    if (tok.type == TokenType::kRParen && top_depth_ > 0) --top_depth_;
+    FoldBody(tok);
+}
+
+void FingerprintAccumulator::FoldPlan(const Token& tok) noexcept {
+    ShapeTag tag;
+    if (!ShapeTagOf(tok.type, tag)) return;  // the parser refuses any such clause
+    Fnv1a h(plan_);
+    h.Byte(static_cast<std::uint8_t>(tag));
+    if (tok.type == TokenType::kKeyword || tok.type == TokenType::kIdent) h.FoldedField(tok.text);
+    plan_ = h.value();
+}
+
+void FingerprintAccumulator::FoldBody(const Token& tok) noexcept {
     // Skipped, not tagged: `SELECT * FROM t;` and `SELECT * FROM t` are one
     // pattern, and the parser treats the semicolon as optional too.
     if (tok.type == TokenType::kSemicolon) return;
@@ -404,6 +470,7 @@ std::optional<Fingerprint> FingerprintAccumulator::Result() const noexcept {
     out.literal_count = literal_count_;
     out.param_count = param_count_;
     out.fetch_id = select_head_ ? fetch_ : shape_;
+    out.plan_id = plan_seen_ ? plan_ : 0;
     return out;
 }
 

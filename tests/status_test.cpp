@@ -25,7 +25,7 @@ const std::vector<StatusCode>& AllErrorCodes() {
         StatusCode::kFkViolation,          StatusCode::kAssertionViolation,
         StatusCode::kUnknownOutcome,      StatusCode::kNotImplemented,
         StatusCode::kCancelled,       StatusCode::kTransitionViolation,
-        StatusCode::kReadOnlyTransaction, StatusCode::kNotResident,
+        StatusCode::kReadOnlyTransaction, StatusCode::kNotResident, StatusCode::kPlanUnmet,
     };
     return codes;
 }
@@ -56,6 +56,7 @@ Status Make(StatusCode code) {
         case StatusCode::kTransitionViolation: return Status::TransitionViolation("m");
         case StatusCode::kReadOnlyTransaction: return Status::ReadOnlyTransaction("m");
         case StatusCode::kNotResident:     return Status::NotResident("m");
+        case StatusCode::kPlanUnmet:       return Status::PlanUnmet("m");
         case StatusCode::kOk:              return Status::OK();
     }
     // Unreachable for a code in AllErrorCodes(); a new enumerator lands

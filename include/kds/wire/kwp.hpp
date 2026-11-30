@@ -164,6 +164,20 @@ enum class Capability : std::uint64_t {
     // §3, §10): the session is at a new connection's settings. A flag on an
     // existing frame, so it is sent only to a client that offered this bit.
     kSessionDefaults = std::uint64_t{1} << 4,
+    // `C_TXN_BEGIN` carries an access byte after its durability byte
+    // (FB-S4, KG-272): a server offering this bit reads it; one that does
+    // not would ignore it and open `READ WRITE`, so a client asks for
+    // `READ ONLY` by the byte only where the bit was granted.
+    kTxnAccess = std::uint64_t{1} << 5,
+};
+
+// `C_TXN_BEGIN`'s optional second byte, under `Capability::kTxnAccess`.
+// Absent is `kSessionDefault`: the session's role decides, as a bare
+// `BEGIN`'s does (`READ ONLY` on a `readonly` connection, CS-Q3 (a)).
+enum class AccessMode : std::uint8_t {
+    kSessionDefault = 0,
+    kReadWrite = 1,
+    kReadOnly = 2,
 };
 
 // `S_READY`'s frame flags, bit 0 (§3), under `Capability::kSessionDefaults`:
@@ -260,6 +274,8 @@ enum class ErrorCategory : std::uint16_t {
     kTransitionViolation,
     // Appended for StatusCode::kReadOnlyTransaction (CS), 19.
     kReadOnlyTransaction,
+    // Appended for StatusCode::kPlanUnmet (FO-S1), 20.
+    kPlanUnmet,
 };
 
 // Packs a wire error code as `category u16 << 16 | detail u16` (spec

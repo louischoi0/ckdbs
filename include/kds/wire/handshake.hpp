@@ -132,6 +132,7 @@ HandshakeOutcome Negotiate(const ClientHello& hello, const HandshakeConfig& conf
 // that listed it would be claiming to require TLS of itself.
 inline constexpr std::uint64_t kServerCapabilities =
     static_cast<std::uint64_t>(Capability::kStreaming) | kCapBulkLoad |
-    static_cast<std::uint64_t>(Capability::kSessionDefaults);
+    static_cast<std::uint64_t>(Capability::kSessionDefaults) |
+    static_cast<std::uint64_t>(Capability::kTxnAccess);
 
 }  // namespace kds::wire

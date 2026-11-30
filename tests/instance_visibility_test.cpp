@@ -1412,5 +1412,24 @@ TEST_F(VisibilityWiringTest, AManagerTornDownWithAnOpenTransactionRetiresItsId) 
     EXPECT_EQ(vis_.InFlightCount(kCore0), 0u);
 }
 
+// FD-S1 (KG-139): the in-flight peak a core reached stays after its ids
+// retire, and the instance's peak names the core that holds it.
+TEST(InstanceVisibilityTest, TheInFlightPeakOutlivesItsIdsAndNamesItsCore) {
+    InstanceVisibility vis;
+    vis.AttachInFlight(kCore0);
+    vis.AttachInFlight(kCore1);
+    vis.PublishInFlight(kCore1, 11);
+    vis.PublishInFlight(kCore1, 12);
+    vis.PublishInFlight(kCore0, 13);
+    vis.RetireInFlight(kCore1, 11);
+    vis.RetireInFlight(kCore1, 12);
+    EXPECT_EQ(vis.InFlightCount(kCore1), 0u);
+    EXPECT_EQ(vis.InFlightHighWater(kCore1), 2u);
+    EXPECT_EQ(vis.InFlightHighWater(kCore0), 1u);
+    const InstanceVisibility::InFlightPeak peak = vis.InFlightHighWaterMax();
+    EXPECT_EQ(peak.high_water, 2u);
+    EXPECT_EQ(peak.core, kCore1);
+}
+
 }  // namespace
 }  // namespace kds::txn

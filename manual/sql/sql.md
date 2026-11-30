@@ -1706,6 +1706,49 @@ is one of (verified — the `PredicateKind` enum):
 | `col [NOT] LIKE 'pattern'` | kBoolTree | since BU-S2: `char`/`varchar` only; `%` any run, `_` one byte, case-sensitive bytes; no `ESCAPE` |
 | `value op col` | kCompareValue | since BU-S2: a literal on the left is the mirrored comparison, `100 < amount` is `amount > 100` |
 
+- **A statement can state its own plan** with a `PLAN` clause, the last
+  clause of a `SELECT` (after `LIMIT`/`OFFSET`) or of an `UPDATE` or
+  `DELETE` (before `RETURNING`). It is SQL - read, checked and refused like
+  any clause, never a comment - and it speaks the `CREATE PLAN` variant's
+  words:
+
+  ```
+  SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+  WHERE u.id BETWEEN 100 AND 164
+  PLAN (ORDER (u, l) ACCESS l INDEX loans_user_idx BUILD l OFF);
+
+  UPDATE orders SET status = 'closed' WHERE batch = 7 PLAN STRICT (ACCESS orders SCAN);
+  ```
+
+  The clause outranks an administrator's plan for the same statement and
+  touches no shared object: it governs that execution alone and captures
+  nothing. A pin restricts the engine's choice and never forces an access
+  the statement cannot use, so the rows are the same with or without it. A
+  name the statement does not bind, an index the table lacks, or an item
+  written twice is refused at its byte. Where these values leave the
+  clause nothing to run, the statement runs as it would without it and
+  `ANALYZE` says `clause_declined=1`; with `PLAN STRICT` it is refused
+  `PLAN_UNMET`. `ANALYZE` prints the plan a statement ran as a
+  `plan_clause=PLAN (...)` line you can paste back onto it. A pin may name
+  the arm too: `TUPLE_KEY (POINT | SET | RANGE)`, `INDEX [name] (PROBE |
+  RANGE | ORDERED)` (the last, the ordered walk that answers `ORDER BY ...
+  LIMIT` with no sort); `ORDER (o, *)` fixes only the first table; `TRAIL
+  ON | OFF` lets an opted-in statement use its Waystone trail, which a
+  statement with a clause otherwise does not.
+
+  **Trying plans with an agent or a script** is the same loop a person
+  runs, all in SQL: `ANALYZE <statement>` prints the plan as a clause;
+  `ADVISE PLAN FOR <statement> PLAN (...)` prices the engine's own search
+  against that clause (`in_force=clause`) and proposes a `CREATE PLAN` for
+  the statement without it; running the statement under each candidate
+  clause touches nothing shared; and `sys.statement_stats` keeps one row
+  per clause (`plan_id`) to compare. `tools/fo_plan_loop.py` runs those
+  steps for one statement and prints the cheapest clause; it adopts
+  nothing. Not available
+  in a subquery, on a statement whose `WHERE` holds a subquery, with
+  `FOR UPDATE`, on a `sys` view, or on a query the engine answers through
+  its general query layer (`DISTINCT`, outer joins, expressions in the
+  select list, ...): each is refused `NotImplemented`.
 - **What `OR` and `NOT` cost and what they cannot hold.** A top-level
   `AND` - with or without parentheses - is executed exactly as it always
   was, so `WHERE id = 5 AND (a = 1 OR b = 2)` is still a keyed descent on

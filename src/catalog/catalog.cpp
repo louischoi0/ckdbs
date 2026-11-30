@@ -4390,16 +4390,25 @@ StatusOr<bool> Catalog::DiscardUnloggedChain(
     // page that is not allocated (a growth whose free-map bit no crash kept:
     // the relation is unlogged, CR6, so nothing redoes the bit), a page that
     // fails its checksum, a page that is not a heap page or is another
-    // relation's, or more steps than any walk may take (a cycle) ends the
-    // chain at the page before it - never a page of another relation
-    // re-formatted, never one that does not return. A cut is the damage
-    // report, and the one place it is logged. A head that fails so has no
-    // page before it to cut at: it is refused, or with `heal_head` made
-    // again empty in place, which loses a statistic and nothing else.
+    // relation's, or a link to a page the walk has already visited (a cycle
+    // among pages that all carry the relation's oid, which the owner check
+    // cannot tell from a chain) ends the chain at the page before it - never
+    // a page of another relation re-formatted, never one that does not
+    // return. A cut is the damage report, and the one place it is logged.
+    //
+    // **The cycle is cut at its first repeat, by the ids visited** (EY-S3,
+    // KG-200): the link that closes a cycle is the first to name a page
+    // already visited, so cutting it leaves every page the walk reached on
+    // the chain, once, and re-formats none twice. A step budget re-formatted
+    // the cycle's pages 2^20 times and cut wherever it ran out, and
+    // `CycleGuard`'s check finds a cycle at the id it last remembered, not
+    // at the link that closes it: either drops the pages of the cycle past
+    // its cut. The set holds one id a page of the chain.
     PageId at = head;
     PageId previous = kInvalidPageId;
-    for (std::uint32_t step = 0; at != kInvalidPageId; ++step) {
-        if (step >= storage::kMaxPageWalkLength) break;  // a cycle
+    std::unordered_set<PageId> visited;
+    while (at != kInvalidPageId) {
+        if (!visited.insert(at).second) break;  // a cycle: `previous`'s link closes it
         auto page = store_.Get(at);
         if (!page.ok() && page.status().code() != StatusCode::kCorruption &&
             page.status().code() != StatusCode::kNotFound) {
@@ -4424,7 +4433,8 @@ StatusOr<bool> Catalog::DiscardUnloggedChain(
         at = next;
     }
     if (at == kInvalidPageId) return true;
-    // The walk stopped at a page that is not the chain's.
+    // The walk stopped at a page that is not the chain's, or at one it had
+    // already visited.
     if (previous == kInvalidPageId) {
         if (!heal_head) {
             return Status::Corruption("catalog: " + std::string(name) +

@@ -134,6 +134,62 @@ The join surface: inner equi-join chains over 2+ relations (`JOIN … ON a.col =
 
 **I11a — `FOR UPDATE`, the locking clause** (DC, `instructions/v3.2.0/workorder-dc-select-for-update.md`). `SELECT <* or plain columns> FROM <one relation> [WHERE ...] FOR UPDATE`: the clause stands after the pagination tail of the outermost block and ends the statement, and the statement claims the rows it returns (`txn.md` §5, "A locking read"). `FOR` and every word after it are ordinary identifiers matched by text at clause position, so nothing is reserved, `for` and `update` stay column names, and no statement that parsed before the clause existed parses differently: the positions the production is entered at admitted only `)`, `;`, the end of the text and an `INSERT`'s `ON` or `RETURNING` (`Parser::ParseLockClause`, one production for both grammars). A locking statement's words are hashed as shape, so it is a `pattern_id` and a `fetch_id` of its own, and `kFingerprintVersion` did not move (the golden corpus pins both). **Every other spelling is refused by name** (`NotImplemented`): `FOR SHARE`, `FOR KEY SHARE` and `FOR NO KEY UPDATE` at the byte of `FOR` - `FOR SHARE` is never served by the lock table's `S`, which admits another writer's claim - and `OF <relation>`, `NOWAIT` and `SKIP LOCKED` at their own byte; a word that spells no strength is `InvalidArgument`. **The shapes refused at the byte of `FOR`** (`NotImplemented`, DC-Q5 (a)): a join, an aggregate or `GROUP BY`, `ORDER BY`, `LIMIT`, `OFFSET`, a clause inside a subquery, a derived table or an `INSERT`'s source, and every form only the query layer answers (I19), whose grammar reads no locking clause and refuses one by name rather than answer with it dropped; a `sys` view is `Unsupported`, having no row to claim. **No path that does not claim answers a locking statement**: `HandleSelect` hands a parsed one to the locking read before a catalog view, a chain or the query layer is asked, and `exec::Compile` refuses a statement carrying the clause, so `ANALYZE`, `WAYSTONE ON`, `CREATE PLAN` and `ADVISE PLAN` refuse it and no trail, plan or Cabin serves it. It is a write for authorization and for access mode: it needs `readwrite`, is refused `READ_ONLY_TRANSACTION` inside a `READ ONLY` transaction, and is refused `NotImplemented` in autocommit, where its claim would end with the statement. None of these refusals fails a transaction.
 
+**I11b — `PLAN`, the statement's own plan clause** (FO-S1,
+`instructions/v3.2.0/workorder-fo-plan-clause-templated-transaction.md`).
+`PLAN [STRICT] ( <plan_items> )` is the last clause of a native `SELECT` -
+after its pagination tail - and of an `UPDATE` or `DELETE`, after the
+`WHERE` and before `RETURNING`. `PLAN` opens it only before `(` or
+`STRICT`; nothing is reserved, and a column named `plan` keeps its meaning.
+`plan_items` is one production (`include/kds/parser/plan_clause.hpp`)
+shared with a stored plan's variant: `ORDER (<binding>, ...)`, `ACCESS
+<binding> [NOT] TUPLE_KEY | INDEX [<name>] | CABIN [(<column>)] | SCAN, ...`,
+`BUILD <binding> ON | OFF, ...`, each kind at most once, in any order, no
+value in it. **What it means** is the stored variant's (`admin_plans.hpp`'s
+`ArmPin`): it is the block's first plan source, above an administrator's
+plan; what it leaves unstated - the order where it wrote no `ORDER`, a
+relation it pins nothing on - comes from the other sources, asked with
+nothing captured or remembered; a pin restricts the ladder and never
+forces it, so every clause returns the unclaused statement's rows. **It is
+checked**: an unknown binding, a relation pinned twice, an `ORDER` naming
+a relation twice or not each once, a missing index or Cabin column, and a
+write's `BUILD` or `CABIN`, are `InvalidArgument` at the byte; an `ORDER` on
+a block that may not be reordered is `Unsupported`. **Unmet for these
+values** - the order or a pin does not compile, or an added sort is one the
+`LIMIT` does not bound - a clause is declined (`ANALYZE`'s `planned` line
+says `clause_declined=1` and why; `plan_source` `clause_declined` where no
+other source ran) and `PLAN STRICT` is refused `PLAN_UNMET retryable=0`
+(`StatusCode::kPlanUnmet`, wire category 20). **Not built, refused
+`NotImplemented` at the clause**: a subquery's own clause, a clause on a
+block whose `WHERE` holds a subquery, on `FOR UPDATE`, on a `sys` view, and
+on a statement the query layer answers or an `INSERT`'s source (a
+statement that fails the native parse first is refused by that parse).
+**Identity**: the top-level clause folds into `Fingerprint::plan_id` alone,
+so `pattern_id`, `fetch_id` and `arg_hash` are the statement's without it
+and `kFingerprintVersion` did not move. `ANALYZE` prints the plan that ran
+as `plan_clause=PLAN (...)`, at Level 2's precision, which pasted onto the
+statement reads back and runs the same order and arms. **Level 2** (FO-S2):
+`TUPLE_KEY (POINT | SET | RANGE)` and `INDEX [<name>] (PROBE | RANGE |
+ORDERED)` name the arm of the class a pin is met by - a lookup or probe, a
+key set, a key range; an index's equality prefix, its window, the driving
+step's ordered walk. **A form is a met test, not a rank**: the ladder
+chooses within the class by its own rules, and a step whose arm is of
+another form leaves the pin unmet (declined, or `PLAN_UNMET` under
+`STRICT`). `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
+order the other sources give them, unpriced against the prefix. `TRAIL OFF`
+is a clause's default - a statement stating its plan reads and records no
+Waystone trail - and `TRAIL ON` admits the shape's trail, refused
+`Unsupported` where none can serve it (not opted in, recording and replay
+off, or no lookup or probe). `TUPLE_KEY (HOME)` is refused `NotImplemented`:
+a hashed key's home is tried by its index's probe, an index-class arm. A
+form on a write's pin, and every Level 2 word in a stored variant, are
+refused `NotImplemented`. **A stored variant holds the forms** (FO-S3):
+`CREATE PLAN` and `ALTER PLAN ... REPLACE VARIANT` read the same items, a
+`sys.plans` row writes a form as `~<FORM>` after its arm word - only where a
+pin has one, so a row without is byte for byte as before and no superblock
+moved - and a variant's `ORDER (..., *)` or `TRAIL` is refused
+`NotImplemented` (a variant states its whole order, and a stored plan
+records no trail choice).
+
 **I13 — Dialect compatibility is a non-goal.** No PG/MySQL emulation, no quoting mimicry, no shims. Compatibility requests are product decisions, not parser patches.
 
 ## 5. Execution contract
@@ -260,7 +316,7 @@ Two things the VM inherits from I15 rather than choosing: frames own their decod
 - **`ON CONFLICT [(col)] DO UPDATE SET ...`** (CG-S1, `instructions/v3.2.0/workorder-cg-on-conflict-do-update.md`): the arbiter is as `DO NOTHING`'s - none written means the tuple key, refused on a relation whose Keystone is hidden (`heap-and-tuple.md` §3.1b) but one whose primary key is embedded, where the tuple key is that key (EB-S4). Row by row (`InsertOnConflict`): an absent key takes the insert arm, `InsertOneRow`; a held key updates its holder through `UPDATE`'s per-row path (`UpdateParsed` with the holder as its target, under the holder's row `X`), the SET list typed and evaluated as an UPDATE's against the holder's before-image, with `EXCLUDED.<col>` bound to the proposed row's value and the target's own name qualifying its columns. On a unique index the holder is read again under its `X`, and one moved off the key takes the insert arm. **Refused**, each at its byte: a key held by a delete-marked row - committed, with `PURGE`'s hint (CG-Q2 (a)), or this transaction's own (CG-Q3 (a)) - `AlreadyExists`; two rows naming one key `CardinalityViolation` (CG-Q4 (a)); `DO UPDATE ... WHERE` `NotImplemented` (CG-Q5 (a)); a SET of the tuple key (K2). **A held row the statement's view does not see** - written by a transaction that committed after it - is refused `TxnConflict`, retryably, rather than left unwritten. The reply is `INSERTED oid=<o> rows=<inserted + updated>` (CG-Q7 (a)), and `RETURNING` answers both arms' rows.
 - **`UPDATE ... FROM u` / `DELETE ... USING u`** is the statement's WHERE made one `EXISTS (SELECT * FROM u WHERE ...)` (`ExistsOver`), whose block shares the statement's name space (`SelectStmt::shares_parent_names`: a bare column both relations hold is ambiguous, one name bound twice refused). `UPDATE`'s EXISTS is `at_most_one` (BU-Q16 `[quiet-wrong]`): never hoisted, it reads a second row and refuses `CardinalityViolation`. One relation after `FROM`/`USING`.
 - **An `UPDATE`'s or `DELETE`'s `WHERE`** is the native grammar's alone (I10): no query layer stands behind it as one does behind a `SELECT` (I19), so an expression operand (`n + 1 = 3`), a comparison with a literal on both sides (`1 = 0`) and any other form only the query grammar reads are refused `NotImplemented`, the message carrying the native refusal and its byte (`Parser::DeclineDmlWhereExpression`, asked of a second parse from `WHERE` on the refusal path only). A `WHERE` neither grammar reads keeps its native `InvalidArgument`, and so does one holding an aggregate outside a subquery, which is wrong in any `WHERE` (a `SELECT`'s query layer refuses it `InvalidArgument`). The second parse reads syntax and no types, so a `WHERE` a `SELECT` would refuse mistyped (`WHERE n LIKE 5`) is declined here `NotImplemented` before any typing.
-- **`RETURNING <items>`** (BU-Q17): the query grammar's select list (`Parser::ParseOutputItems`) after the statement's clauses; the dispatcher (`WithReturning`) finds the rows on the transaction's trail since the statement's mark, reads each back by tuple key, types the items over the relation's live columns with the query layer's typer, and emits them before the write scope ends.
+- **`RETURNING <items>`** (BU-Q17): the query grammar's select list (`Parser::ParseOutputItems`) after the statement's clauses; the dispatcher (`WithReturning`) finds the rows on the transaction's trail since the statement's mark, reads each back by tuple key, types the items over the relation's live columns with the query layer's typer, and emits them before the write scope ends. A dispatcher with no transaction manager (a test configuration; production always builds one) keeps no trail and refuses a `RETURNING` `NotImplemented` before any row is written (`ReturningWithoutTransaction`).
 - **A value the row encoder refuses names the value's byte** (DS-S3, `exec::EncodeRow`): a mistyped, malformed, over-long or out-of-range value in a `VALUES` row - positional, key-omitted or column-listed, in any row of the statement - is refused at the byte its token starts at, an expression at its first token, as a NULL into a NOT NULL column always was. **An `INSERT ... SELECT`'s row is at no byte of the statement** and its refusals name none: a literal keeps its offset through the query layer and a view's is in the view's text, so the rows are cleared of them (`InsertSelectRows`). An `UPDATE`'s bare literal is not covered (`known-gaps.md`, "Column slots").
 
 ## 8. Open decisions — do not assume

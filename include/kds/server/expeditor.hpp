@@ -491,6 +491,10 @@ public:
         // 0 is refused. The semantics have one home, `TcpServer`'s
         // `ExpireOverdueTransactions` (tcp_server.hpp).
         sched::MonoTimeNs txn_lifetime_ceiling_ns = kDefaultTxnLifetimeCeilingNs;
+        // `statement_ceiling_ms` (FB-S1, FB-Q1 (a)): how long a statement may
+        // run before the server cancels it; 0, the default, cancels nothing.
+        // The semantics have one home, `TcpServer::CancelOverdueStatements`.
+        sched::MonoTimeNs statement_ceiling_ns = 0;
 
         // `max_connections` (DJ-S1): how many sessions the default port
         // serves on every core together; 0, the default, is no limit. The

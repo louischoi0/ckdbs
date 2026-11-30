@@ -301,7 +301,7 @@ D9(a) is built as ratified, and its costs are the engine's:
   update its account"; they now serialise on P's `U`
   (`FkCrossCoreRigTest.TwoChildWritersThatThenUpdateTheirParentSerialise`;
   two that then `DELETE` P still deadlock, the `X` family keeping that
-  shape).
+  shape: `...TwoChildWritersThatThenDeleteTheirParentDeadlock`).
 - **A locking read of a parent row is passed the same way** (DC-Q1 (a),
   `[quiet-wrong]`): `SELECT ... FOR UPDATE` takes the row's `U`, so a
   child `INSERT` naming a locked parent proceeds and commits while the
@@ -316,7 +316,10 @@ D9(a) is built as ratified, and its costs are the engine's:
   waits on that writer - at a `DELETE` of P, at another row the child
   wrote - deadlocks with it if the child writer then updates P; one of the
   two is refused retryably naming deadlock, where before CP-S2b the updater
-  waited at P first, holding nothing there. `txn.md` §5 states it.
+  waited at P first, holding nothing there
+  (`FkCrossCoreRigTest.AnUpdateThenADeleteOfAParentUnderAChildsShareWaitsAtTheDeleteAndDeadlocks`,
+  the same row; `...AParentUpdaterThatThenWaitsOnTheChildWriterElsewhereDeadlocks`,
+  another row). `txn.md` §5 states it.
 - **Each distinct parent's `S` counts against `max_locks_per_txn`**
   beside the transaction's own row borrows, so a transaction reaches the
   cap sooner - a bulk insert whose every row names a distinct parent at
@@ -354,6 +357,15 @@ D9(a) is built as ratified, and its costs are the engine's:
   row is never reached, and its `S` protects no row either. A present
   parent's `S` stays. They go in one pass over the ledger
   (`LockTable::ReleaseIf`), O(ledger) however many there are.
+  **An `INSERT` refused for any other reason gives them back too** (EZ-S1,
+  KG-049; `CommandDispatcher::GiveBackAbsentParents`): a duplicate key, an
+  assertion, the cap or a refused hoist, at the `VALUES` path's exits and
+  in `ON CONFLICT`'s refusal - the same argument, since no row of the
+  statement stands on a parent it resolved as absent. What that gives back
+  is the insert hoist's: an `UPDATE`'s refusal keeps its own to the decide,
+  and so does an `ON CONFLICT DO UPDATE` arm's, which is an `UPDATE`'s
+  hoist - its `SET` value is constant, so that is at most one absent parent
+  per foreign key column.
 
 The existence/version split is built as a **mode** since CP-S2b - `U`,
 `txn.md` §5 - on the deadlock above, not on a measured cost (CP-S0 found

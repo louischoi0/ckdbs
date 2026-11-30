@@ -32,6 +32,10 @@ sized:
   (`TcpServer::Connection::txn_began_at_ns`). Nothing is read per
   statement, and `txn/manager.hpp` still has no clock - the transaction
   is the session's, and the session is the connection's.
+- **An autocommit statement, and a statement in flight, are the statement
+  ceiling's** (FB-S1, FB-Q1 (a)): `statement_ceiling_ms`, off by default,
+  cancels a statement that has run for it, as `C_CANCEL` does, where a
+  cancel is taken (`protocol.md` §10). This ceiling does not reach them.
 - **The sweep.** Every `TcpServer` listener, on both protocols, walks its
   own connections every quarter of the ceiling - the KWP load listener has
   none (exemption 4 below)
@@ -161,7 +165,7 @@ is no session default and no `SET TRANSACTION` spelling (CS-Q2 (a)); KWP's
   already, and then there is no wait - and at `relaxed` it waits for
   nothing; `ROLLBACK` never waits. A `DURABILITY` clause is accepted and
   binds nothing: the wait is the session rung's (CS-Q10 (a)). Its one refusal at `BEGIN` is the registry's
-  `OutOfSpace` past `kMaxRegisteredReaders` (256) per core, a slot it
+  `OutOfSpace` past `kMaxRegisteredReaders` (4,096 since FB-S1) per core, a slot it
   shares with every suspended `SELECT` walk for its whole life, idle time
   included (CS-R6, CS-Q5 (a)).
 - **The levels apply unchanged.** Under `REPEATABLE READ` the view taken at
@@ -281,6 +285,20 @@ a tuple key window, a unique index's key - and none is closed for a writer
 that names no such unit. The history checker counts the shape and fails
 nothing on it (`tests/bs/history.hpp`, `g2_pivots` and `g2_pairs`). Write
 skew is closed by named units, not by gap locks.
+
+**An autocommit read waits for no sync** (EX-S5; KG-063, `[quiet-wrong]`
+for a client that acts on what it read). A `group` or `relaxed` commit is
+published at its append, before its sync, and an autocommit `SELECT` mints
+its view over the published ceiling and replies without asking whether the
+log is durable up to its `snapshot_lsn`: its rows can include a commit the
+next crash undoes. EQ's wait ("The end of a transaction that wrote
+nothing") is the explicit transaction's alone (EQ-R2 names its two forms).
+**A client that must act only on what a crash keeps reads inside `BEGIN
+READ ONLY ... COMMIT` at `group` or `strict`** and acts on the `COMMIT`'s
+answer; at `relaxed` that `COMMIT` waits for nothing and the read is no
+safer than an autocommit one. Holding an
+autocommit read's reply on the same wait is not built; what it would cost
+every autocommit read has not been measured.
 
 ## 2. MVCC version identity
 
@@ -543,7 +561,26 @@ there lands at the address the page's first record had - its own
 `prior_undo_ptr`, when it supersedes that record. `ResolveThroughUndo`
 therefore classifies the stepped-back writer first and asks the guard only
 of a link it is about to read; `UndoLog::Walk` asks it only after its
-visitor returns `kContinue`. `kMaxUndoChainLength` survives
+visitor returns `kContinue`.
+
+**Every record `ResolveThroughUndo` reads must be about its row** (EX-S1):
+it is given the row's Keystone id and compares it with each record's
+`tuple_key` (§3.3) before it takes the record's image, and a record about
+another row is `Corruption`, never a version. The index backfill's
+`UndoLog::Walk` makes the same comparison in its visitor (`index.md`
+§10.1); a named key's undecided-insert test follows links without it, over
+records of writers still in flight, which no purge recycles. A view
+registered with the horizon cannot meet such a record. The view found that
+can is the foreign key reverse check's (`foreign-keys.md` §4), which
+registers nothing and reads a moved row's head after its leaf visit - the
+other views minted by `MintCheckView` were not traced into a walk made
+after a leaf's release: the row's writer can end
+and a growth recycle the head's page in between, and the comparison refuses
+that read where it used to answer another row's image as the row's earlier
+version. A record names no relation, so a record of another relation's row
+with the same Keystone id is not told apart, and the refusal names
+corruption on a sound volume; both are in `known-gaps.md` (Foreign keys).
+`kMaxUndoChainLength` survives
 only as how far a named key's undecided-insert test asks down a chain of
 in-flight versions before answering "not an insert".
 
@@ -605,7 +642,12 @@ whole or not at all.
 entry where the transaction leaves the in-flight set — after
 `WalManager::Commit` returns, never under the append latch — so a reader
 sees a commit as soon as the record is appended, which under `group` is
-before the platter has it, exactly as before (`wal.md` §3). **A `strict`
+before the platter has it, exactly as before (`wal.md` §3). **Under `group`
+the commit's borrows are released there too, before the batch's sync**:
+`FinishCommitBody` publishes, retires and releases, and only the
+acknowledgement waits, so a writer of a row just committed does not wait for
+that commit's sync and a row's lock is never held across the group `fsync`
+(`tests/lock_release_before_sync_rig_test.cpp`). **A `strict`
 commit above one core publishes once its record is durable** (BA-S7 part 2,
 BA-Q3 (b)): it stages the record, keeps its marker and its borrows, and
 parks; the publish, the marker's lift, the retire and the release run when
@@ -978,17 +1020,29 @@ with read view `V` over the *current* header `trx_id` (`cur`):
 
 Under `REPEATABLE READ` this is exactly first-updater-wins. Under `READ
 COMMITTED` the last arm can still fire in the narrow window between a statement's
-snapshot and its claim. **Its session's first `kClaimFirstAfterLosses` (4)
-such losses in a row are refused, retryably, and the next, if the
-statement has written nothing, is run again once, claiming the row first**
+snapshot and its claim. **In autocommit a session's first
+`kClaimFirstAfterLosses` (4) such losses in a row are refused, retryably,
+and the next, if the statement has written nothing, is run again once,
+claiming the row first; inside an explicit `READ COMMITTED` transaction a
+statement that has written nothing is run again at its first such loss**,
+the transaction holding the row's claim already and not failed by it
 (EN-S2 and EN-S4's remedy,
 `instructions/v3.2.0/workorder-en-two-core-cells.md` §2.2, §7): a loser
 that retries at once barges into the row, which at eight writers on one row
 outran a lock-table handoff by more than a quarter, so the re-run is kept
 for a session that is starving; the count is zeroed by a write that ends
 well and by a re-run that claimed first. At the re-run its claim on the
-row was granted and the row's writer has decided, so nothing is waited for;
-the re-run's scope takes that row's claim and only then mints the view it
+row was granted and the row's writer has decided, so no lock is waited for;
+**the re-run waits only for the snapshot ceiling to cover that writer's
+commit** (CR-S1, `instructions/v3.2.0/workorder-cr-read-committed-rerun.md`):
+another core's open commit marker can cap every mint below a commit already
+acknowledged (BA-R1c, `instance_visibility.hpp`), and a view minted under it
+could not see the commit the statement lost to, so the re-run would be
+refused on the same row. The wait is under `commit_ceiling_wait`, counted in
+`ceiling_waits`, ended by the marker's lift, and bounded by the statement's
+fault net, past which the refusal is answered; it holds what the refused
+attempt borrowed and asks no lock, so it draws no wait-for edge. Each re-run
+is counted in `SHOW META`'s `contention_claim_first_reruns`. Then the re-run's scope takes that row's claim and only then mints the view it
 runs under (`CommandDispatcher::BeginWrite`; an explicit transaction still
 holds the claim and re-mints at its statement boundary), so the view sees
 the newest committed version, no writer can commit a newer one before the

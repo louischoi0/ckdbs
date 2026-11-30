@@ -163,6 +163,7 @@ TcpServer::TcpServer(TcpServer&& other) noexcept
       txn_lifetime_ceiling_ns_(other.txn_lifetime_ceiling_ns_),
       limits_(other.limits_),
       idle_session_timeout_ns_(other.idle_session_timeout_ns_),
+      statement_ceiling_ns_(other.statement_ceiling_ns_),
       clients_(std::move(other.clients_)),
       reply_writes_(other.reply_writes_) {
     if (host_ != nullptr) host_->server = this;
@@ -203,6 +204,7 @@ TcpServer& TcpServer::operator=(TcpServer&& other) noexcept {
         txn_lifetime_ceiling_ns_ = other.txn_lifetime_ceiling_ns_;
         limits_ = other.limits_;
         idle_session_timeout_ns_ = other.idle_session_timeout_ns_;
+        statement_ceiling_ns_ = other.statement_ceiling_ns_;
         clients_ = std::move(other.clients_);
         other.listen_fd_ = -1;
         other.scheduler_ = nullptr;
@@ -284,6 +286,16 @@ Status TcpServer::Attach(sched::Scheduler& scheduler, CommandDispatcher& dispatc
             std::max(idle_session_timeout_ns_ / 8, kMinTxnSweepPeriodNs),
             [this] { CloseIdleSessions(); });
     }
+
+    // **The statement ceiling's caller** (FB-S1), on both protocols and only
+    // where the key is set. An eighth of the ceiling: a statement is first
+    // seen within a period of its start and asked to stop a ceiling after
+    // that, so the ask falls between the ceiling and a quarter more of it.
+    if (statement_ceiling_ns_ != 0) {
+        statement_sweep_ = scheduler_->SubmitEvery(
+            std::max(statement_ceiling_ns_ / 8, kMinTxnSweepPeriodNs),
+            [this] { CancelOverdueStatements(); });
+    }
     return Status::OK();
 }
 
@@ -303,6 +315,10 @@ void TcpServer::Detach() noexcept {
         if (idle_session_sweep_ != sched::kInvalidTimerId) {
             scheduler_->CancelTimer(idle_session_sweep_);
             idle_session_sweep_ = sched::kInvalidTimerId;
+        }
+        if (statement_sweep_ != sched::kInvalidTimerId) {
+            scheduler_->CancelTimer(statement_sweep_);
+            statement_sweep_ = sched::kInvalidTimerId;
         }
         // Copied first: CloseClient mutates clients_.
         std::vector<int> fds;
@@ -742,6 +758,8 @@ void TcpServer::SubmitStatement(int client_fd, Connection& conn) {
     // The idle sweep's mark (DJ-S1): this session worked since the last
     // tick. A byte, and only where the timeout is set (DJ-R6).
     if (idle_session_timeout_ns_ != 0) conn.worked = true;
+    // The statement ceiling's count (FB-S1): an add, and only where set.
+    if (statement_ceiling_ns_ != 0) ++conn.statement_seq;
     if (conn.kwp.has_value()) {
         // **Armed here, for every statement** (CE-A3): this is the one
         // place both a frame's dispatch and a moved connection's adoption
@@ -758,8 +776,9 @@ void TcpServer::SubmitStatement(int client_fd, Connection& conn) {
         // armed, and a boundary with no sealed batch ships nothing to arm
         // one, so parking on them would wait for an event never coming.
         // **A cancel resumes it too**: `C_CANCEL` arrives on another
-        // connection and kicks nothing, so a parked walk reads the flag
-        // here - read, not taken - and takes it at the boundary's check.
+        // connection and kicks every core (FB-S2, `CancelRegistry::Cancel`),
+        // so a parked walk reads the flag here at once - read, not taken -
+        // and takes it at the boundary's check.
         //
         // **A park is bounded** (DJ-S4, DJ-Q10 (a)): a walk that has waited
         // on a client that does not read for `txn_lifetime_ceiling_ms` - the
@@ -1046,6 +1065,28 @@ void TcpServer::ExpireOverdueTransactions() {
     }
 }
 
+void TcpServer::CancelOverdueStatements() {
+    const sched::MonoTimeNs now = scheduler_->clock().Now();
+    for (auto& [fd, conn] : clients_) {
+        // A closing connection's statement is already asked to stop.
+        if (!conn.in_flight || conn.closing) continue;
+        if (conn.ceiling_seen_seq != conn.statement_seq) {
+            conn.ceiling_seen_seq = conn.statement_seq;
+            conn.ceiling_seen_at_ns = now;
+            continue;
+        }
+        if (conn.ceiling_asked) continue;  // asked once
+        if (now - conn.ceiling_seen_at_ns < statement_ceiling_ns_) continue;
+        conn.ceiling_asked = true;
+        conn.session.RequestCancel();
+        if (logging(LogLevel::kInfo)) {
+            log_->Info("client", "fd=" + std::to_string(fd) +
+                                     " asked its statement to stop at statement_ceiling_ms = " +
+                                     std::to_string(statement_ceiling_ns_ / 1'000'000));
+        }
+    }
+}
+
 void TcpServer::CloseIdleSessions() {
     const sched::MonoTimeNs now = scheduler_->clock().Now();
     // Collected first: `CloseClient` erases from the map this walks.
@@ -1128,6 +1169,14 @@ void TcpServer::OnStatementComplete(int client_fd) {
     // asked for it, and a portal closed while its statement ran must not
     // leave the next statement encoding into a dead one.
     conn.session.set_result_sink(nullptr);
+    // **The statement ceiling's ask lapses with its statement** (FB-S1): one
+    // that ended before it reached a point that takes a cancel does not
+    // refuse the session's next frame. A `C_CANCEL` that landed in the same
+    // statement lapses with it - it named that statement, which has ended.
+    if (conn.ceiling_asked) {
+        conn.ceiling_asked = false;
+        (void)conn.session.TakeCancel();
+    }
 
     if (conn.kwp.has_value()) {
         if (conn.closing) {

@@ -8,7 +8,7 @@ namespace kds::txn {
 
 StatusOr<Visibility> ResolveThroughUndo(const ReadView& view, UndoLog& undo,
                                          std::uint64_t trx_id, bool deleted,
-                                         std::uint64_t undo_ptr,
+                                         std::uint64_t undo_ptr, std::uint64_t tuple_key,
                                          std::vector<std::byte>& payload) {
     // The loop is txn.md section 4.3 step 4, and it re-enters at step 2
     // every time - which is why Classify() is called on the *stepped-back*
@@ -19,6 +19,14 @@ StatusOr<Visibility> ResolveThroughUndo(const ReadView& view, UndoLog& undo,
     while (undo_ptr != kNoUndoPtr) {
         auto version = undo.Read(undo_ptr);
         if (!version.ok()) return version.status();
+        // Before the image is taken: a record about another row is not a
+        // version of this one (visibility.hpp).
+        if (version.value().tuple_key != tuple_key) {
+            return Status::Corruption("undo chain of the row with tuple key " +
+                                      std::to_string(tuple_key) + " reached a record of tuple key " +
+                                      std::to_string(version.value().tuple_key) + " at " +
+                                      std::to_string(undo_ptr));
+        }
 
         switch (version.value().type) {
             case UndoRecordType::kOverwrite:

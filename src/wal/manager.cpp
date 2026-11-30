@@ -136,13 +136,13 @@ Status WalManager::SyncAll() {
     return Sync();
 }
 
-void WalManager::StartWriter() {
+void WalManager::StartWriter(WalWriter::Threading threading) {
     if (writer_ != nullptr) return;
     // The writer syncs through the stream's gate, as the stream's own sync
     // does: one device sync at a time for the log, and a failure on either
     // thread stops it for both (`wal/stream.hpp`'s `SyncDevice`).
     owned_writer_ = std::make_unique<WalWriter>(
-        stream_->device(), [stream = stream_] { return stream->SyncDevice(); });
+        stream_->device(), [stream = stream_] { return stream->SyncDevice(); }, threading);
     writer_ = owned_writer_.get();
     if (log_ != nullptr && log_->enabled(LogLevel::kInfo)) {
         log_->Info("wal", "writer thread started; syncs leave the reactor from here on");
@@ -448,11 +448,15 @@ StatusOr<Lsn> WalManager::AppendThrough(const RecordSpec& spec,
         }
         return lsn.status();
     }
+    const std::size_t record_bytes = EncodedRecordSize(payload.size());
     ++stats_.records_appended;
-    stats_.bytes_appended += EncodedRecordSize(payload.size());
+    stats_.bytes_appended += record_bytes;
+    static_assert(sizeof(spec.type) == 1 && WalStats::kKindSlots == 256);
+    ++stats_.kind_records[static_cast<std::size_t>(spec.type)];
+    stats_.kind_bytes[static_cast<std::size_t>(spec.type)] += record_bytes;
     // The appending statement's own count (DF-Q12 (a)): this runs on the
     // appender's thread, where the task being polled is the statement's.
-    sched::BookLogAppend(EncodedRecordSize(payload.size()));
+    sched::BookLogAppend(record_bytes);
 
     // One line per WAL record. Trace only: an append accompanies every
     // logged page mutation, so this is a per-mutation syscall when enabled.

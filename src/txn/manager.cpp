@@ -678,7 +678,8 @@ HeldBound TransactionManager::LocalSnapshotBound() const noexcept {
         if (!t->active_) continue;
         bound.Take(t->view_.snapshot_lsn, t->view_minted_ns_);
     }
-    for (std::size_t word = 0; word < reader_used_.size(); ++word) {
+    for (std::uint64_t words = reader_words_; words != 0; words &= words - 1) {
+        const std::size_t word = static_cast<std::size_t>(std::countr_zero(words));
         std::uint64_t used = reader_used_[word];
         while (used != 0) {
             const unsigned bit = static_cast<unsigned>(std::countr_zero(used));
@@ -774,11 +775,15 @@ bool TransactionManager::IsInFlight(std::uint64_t trx_id) const noexcept {
 
 StatusOr<ReaderLease> TransactionManager::RegisterReader(const ReadView& view,
                                                          std::uint64_t now_ns) {
-    for (std::size_t word = 0; word < reader_used_.size(); ++word) {
-        if (reader_used_[word] == ~std::uint64_t{0}) continue;
+    // The first word with a free slot is the first zero of `reader_full_`;
+    // past the bitmap's words there is none.
+    const std::size_t word = static_cast<std::size_t>(std::countr_one(reader_full_));
+    if (word < reader_used_.size()) {
         const unsigned bit = static_cast<unsigned>(std::countr_one(reader_used_[word]));
         const std::uint32_t slot = static_cast<std::uint32_t>(word * 64 + bit);
         reader_used_[word] |= std::uint64_t{1} << bit;
+        reader_words_ |= std::uint64_t{1} << word;
+        if (reader_used_[word] == ~std::uint64_t{0}) reader_full_ |= std::uint64_t{1} << word;
         // Stored as-is, zero included: a fresh instance that has published
         // no commit mints `snapshot_lsn == 0`, and a bound of 0 simply
         // holds the horizon below every commit - which is what that view
@@ -804,7 +809,10 @@ void TransactionManager::RefreshReader(const ReaderLease& lease, const ReadView&
 }
 
 void TransactionManager::UnregisterReader(std::uint32_t slot) noexcept {
-    reader_used_[slot / 64] &= ~(std::uint64_t{1} << (slot % 64));
+    const std::size_t word = slot / 64;
+    reader_used_[word] &= ~(std::uint64_t{1} << (slot % 64));
+    reader_full_ &= ~(std::uint64_t{1} << word);
+    if (reader_used_[word] == 0) reader_words_ &= ~(std::uint64_t{1} << word);
     PublishCoreBounds();
 }
 

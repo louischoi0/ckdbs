@@ -100,7 +100,11 @@ read the count as zero resolves unfiltered, then asks whether the
 instance's DDL generation (`InstanceVisibility::DdlGeneration`, moved by
 every open, after the count) changed while it read, and resolves again
 under a view if it did. A DDL moves the generation before its first
-catalog write, so a reader that found its row sees the move. A write's
+catalog write, so a reader that found its row sees the move. **The `IS`
+the discarded resolve declared on a relation the second does not bind is
+given back there** (EZ-S1, KG-071; `ReadBorrow::BeginRedo`), so a DDL's `X`
+does not wait the statement out for a relation it never used; one bound
+by both keeps its first ask. A write's
 `WHERE` subqueries resolve through it too, and `CREATE INDEX` builds only
 over the relation it resolved and borrowed. `DROP INDEX`'s index name
 resolves through it, and again under the relation `X` under a view taken
@@ -126,6 +130,27 @@ disagree.
 
 `Catalog::catalog_version()` is not a sound freshness guard (`catalog.md`
 CT1 says why), and nothing here leans on it.
+
+**A DDL that opens and closes after a statement's head** (EX-S2). The
+head's reading covers a DDL open across it; a DDL that opens after the head
+and has closed before the statement resolves a name leaves both readings
+zero, and the fast path serves the cache as the head left it. Driven on two
+cores with a name cached, dropped and created again inside that span
+(`CatalogNameRigTest.AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsBeforeTheDrop`,
+`...AWriteWhoseNameWasDroppedAndCreatedAgainAfterItsHeadIsRefusedAndWritesNothing`):
+**a read binds the relation as it stood at its head and reads it under a
+view minted after the drop** - the dropped relation's rows as of the drop,
+through the statement's own memo and pages the reclaim leaves alone while
+a statement that could have bound them runs (`drop-table.md`) - and **a
+write is refused** `TxnConflict`, retryable, at its first intention, which
+asks whether the memo is still the instance's (`BorrowChain`). Over one
+relation the read's answer is that of a statement that ran before the drop
+(§5a). **Over two it is not**: the dropped name joined with a relation
+written after the drop answers the old rows of one beside the new rows of
+the other, which no serial order gives - an open defect
+(`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
+`ViewFor` does not ask `Catalog::MemoIsCurrent`, and a read's borrow does
+not ask what a write's first intention asks.
 
 ## 5. What is in scope
 

@@ -539,5 +539,41 @@ TEST(WalRollInstrumentsTest, AnAttachedCorePrintsTheSameRollTotals) {
     EXPECT_EQ(Meta(peer, "wal_rolls"), Meta(owner, "wal_rolls"));
 }
 
+// FD-S1 (KG-032, KG-037, KG-138, KG-139): `SHOW META` carries the figures
+// FD's measurement reads - the whole-page kinds apart, the device syncs the
+// sync totals are over, this core's id windows and the in-flight peaks - and
+// an index build moves the verbatim image's count: its root is imaged by
+// `storage::LogFullPageImage`, the one appender of that kind.
+TEST(WalRollInstrumentsTest, ShowMetaPrintsTheWholePageKindsTheSyncCallsAndTheTxnWindow) {
+    auto created = sim::SimInstance::Create();
+    ASSERT_TRUE(created.ok()) << created.status().message();
+    sim::SimInstance& db = *created.value();
+    ASSERT_EQ(db.Execute("CREATE TABLE k (id int64, v int64)").rfind("ERR", 0), std::string::npos);
+    std::string values;
+    for (int i = 0; i < 200; ++i) values += std::string(i == 0 ? "" : ", ") + "(" + std::to_string(i) + ")";
+    ASSERT_EQ(db.Execute("INSERT INTO k (v) VALUES " + values).rfind("ERR", 0), std::string::npos);
+    const std::string before = db.Execute("SHOW META");
+    ASSERT_EQ(db.Execute("CREATE INDEX k_v ON k (v)").rfind("ERR", 0), std::string::npos);
+    const std::string meta = db.Execute("SHOW META");
+
+    for (const char* name : {"wal_image_records", "wal_image_bytes", "wal_packed_image_records",
+                             "wal_packed_image_bytes", "wal_split_records", "wal_split_bytes"}) {
+        EXPECT_GE(Meta(meta, name), 0) << name << ' ' << meta;
+    }
+    EXPECT_GT(Meta(meta, "wal_image_records"), Meta(before, "wal_image_records")) << meta;
+    // A verbatim image is the whole page and its envelope.
+    EXPECT_GE(Meta(meta, "wal_image_bytes") - Meta(before, "wal_image_bytes"),
+              8192 * (Meta(meta, "wal_image_records") - Meta(before, "wal_image_records")));
+    EXPECT_GE(Meta(meta, "wal_sync_calls"), 0) << meta;
+
+    EXPECT_GE(Meta(meta, "txn_windows"), 1) << meta;
+    EXPECT_GE(Meta(meta, "txn_window_burns"), 0) << meta;
+    EXPECT_GE(Meta(meta, "txn_window_burned_ids"), 0) << meta;
+    EXPECT_GE(Meta(meta, "txn_window_remaining"), 0) << meta;
+    EXPECT_GE(Meta(meta, "inflight_high_water"), 1) << meta;
+    EXPECT_GE(Meta(meta, "inflight_high_water_max"), Meta(meta, "inflight_high_water")) << meta;
+    EXPECT_GE(Meta(meta, "inflight_high_water_core"), 0) << meta;
+}
+
 }  // namespace
 }  // namespace kds::wal

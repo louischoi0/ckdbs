@@ -19,6 +19,8 @@
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/sched/epoll_io_backend.hpp"
 #include "kds/server/command_dispatcher.hpp"
+#include "kds/sched/waker_table.hpp"
+#include "kds/server/cancel_registry.hpp"
 #include "kds/server/connection_limits.hpp"
 #include "kds/server/tcp_server.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
@@ -317,6 +319,62 @@ TEST_F(ConnectionLimitsTest, ASessionPastTheCapIsRefusedByNameAndOneBelowItIsSer
     EXPECT_EQ(limits_.seats.load(), 2u);
 }
 
+TEST_F(ConnectionLimitsTest, AnAdminRaisesTheCapOfAFullServerWithoutARestart) {
+    // FB-S4, FB-Q5 (a), KG-375: `SET MAX_CONNECTIONS` writes the instance's
+    // one value and the next handshake reads it. **The mutation**: drop the
+    // handler's store, and the third session is still refused.
+    port_ = 25831;
+    limits_.max_connections = 1;
+    dispatcher_->set_connection_limits(&limits_);
+    TcpServer::ClientSetup setup;
+    setup.limits = &limits_;
+    Serve(port_, setup);
+
+    Client admin(port_);
+    ASSERT_TRUE(admin.Admitted());  // no gate: every session is `admin`
+    Client late(port_);
+    ASSERT_FALSE(late.Admitted());
+    EXPECT_EQ(late.Refusal().detail_code(), kConnectionLimit);
+
+    // A malformed value is refused with its byte and changes nothing.
+    EXPECT_FALSE(admin.Run("SET MAX_CONNECTIONS = many"));
+    EXPECT_NE(admin.Refusal().message.find("(byte 22)"), std::string::npos)
+        << admin.Refusal().message;
+    EXPECT_FALSE(admin.Run("SET MAX_CONNECTIONS 1000001"));
+    EXPECT_EQ(limits_.max_connections.load(), 1u);
+
+    ASSERT_TRUE(admin.Run("SET MAX_CONNECTIONS = 2"));
+    EXPECT_EQ(limits_.max_connections.load(), 2u);
+    Client next(port_);
+    EXPECT_TRUE(next.Admitted()) << "the raised cap was not read at the next handshake";
+    EXPECT_EQ(limits_.seats.load(), 2u);
+
+    // Lowered, it seats no one new and closes no one it holds.
+    ASSERT_TRUE(admin.Run("SET MAX_CONNECTIONS 1"));
+    Client over(port_);
+    EXPECT_FALSE(over.Admitted());
+    EXPECT_TRUE(next.Ping());
+    EXPECT_EQ(limits_.seats.load(), 2u);
+}
+
+TEST(ConnectionLimitsRoleTest, SetMaxConnectionsIsAnAdminStatement) {
+    storage::InMemoryPageStore store{kFirstUserPageId};
+    auto boot = bootstrap::BootstrapDatabase(store, 1000);
+    ASSERT_TRUE(boot.ok());
+    CommandDispatcher d(boot.value().superblock, boot.value().catalog, store);
+    ConnectionLimits limits;
+    d.set_connection_limits(&limits);
+    Session reader;
+    reader.set_role(Role::kReadWrite);
+    const DispatchOutcome refused = d.Dispatch("SET MAX_CONNECTIONS 5", &reader);
+    EXPECT_EQ(refused.response.rfind("ERR permission", 0), 0u) << refused.response;
+    EXPECT_EQ(limits.max_connections.load(), 0u);
+    Session admin;
+    admin.set_role(Role::kAdmin);
+    EXPECT_EQ(d.Dispatch("SET MAX_CONNECTIONS 5", &admin).response, "OK max_connections=5");
+    EXPECT_EQ(limits.max_connections.load(), 5u);
+}
+
 TEST_F(ConnectionLimitsTest, WithNoCapEverySessionIsAdmittedAndCounted) {
     // DJ-R1: `max_connections = 0` refuses nobody. The count still moves,
     // which is what `sys.meta` reads.
@@ -378,6 +436,40 @@ TEST_F(ConnectionLimitsTest, ACancelIsAdmittedAtAFullServerAndItsTargetIsCancell
 
     // Before this cell's registry and counter go: the listener holds both.
     Stop();
+}
+
+// FB-S2 (KG-267): a hit kicks every core, after the flag is set, so a walk
+// parked on its socket reads the flag without waiting out its core's idle
+// block; a miss and a wrong key kick nothing. **The mutation**: drop
+// `Cancel`'s kick loop, and the hit's count stays 0.
+TEST(CancelRegistryTest, AHitKicksEveryCoreAfterItsFlagAndAMissKicksNone) {
+    struct CountingWakers final : sched::WakeRegistry {
+        void Register(std::uint32_t, std::atomic<std::uint8_t>*, const sched::Waker*) override {}
+        void Kick(std::uint32_t core) const noexcept override {
+            kicked.push_back(core);
+            flag_seen.push_back(flag != nullptr && flag->load());
+        }
+        std::uint64_t kicks() const noexcept override { return kicked.size(); }
+        mutable std::vector<std::uint32_t> kicked;
+        mutable std::vector<bool> flag_seen;
+        std::atomic<bool>* flag = nullptr;
+    };
+    CountingWakers wakers;
+    CancelRegistry registry;
+    registry.AttachWakers(&wakers, 3);
+    auto flag = std::make_shared<std::atomic<bool>>(false);
+    wakers.flag = flag.get();
+    registry.Register(7, 0xABC, flag);
+
+    EXPECT_FALSE(registry.Cancel(7, 0xABD)) << "a wrong key";
+    EXPECT_FALSE(registry.Cancel(8, 0xABC)) << "a miss";
+    EXPECT_TRUE(wakers.kicked.empty());
+
+    EXPECT_TRUE(registry.Cancel(7, 0xABC));
+    EXPECT_TRUE(flag->load());
+    EXPECT_EQ(wakers.kicked, (std::vector<std::uint32_t>{0, 1, 2}));
+    EXPECT_EQ(wakers.flag_seen, (std::vector<bool>{true, true, true}))
+        << "a kick before the flag's store wakes a core that reads it unset";
 }
 
 TEST_F(ConnectionLimitsTest, TheReserveAdmitsAnAdminAndRefusesAReadWrite) {

@@ -233,9 +233,11 @@ struct DispatchOutcome {
         std::uint64_t ceiling_lsn = 0;  // `txn::kNoCommitLsn`: no ceiling wait
         // **Set: the holder had committed after the statement's view, and
         // the re-run claims this unit before it mints its view** (EN-S2,
-        // `txn.md` §5). Nothing is waited for - `trx_id` has decided - and
-        // `mode` is the claim's. Only a `READ COMMITTED` statement that
-        // wrote nothing, once a statement (`Session::claim_first_spent`).
+        // `txn.md` §5). No lock is waited for - `trx_id` has decided - and
+        // `mode` is the claim's; `ceiling_lsn` is that decide's commit LSN,
+        // which the re-run waits for the snapshot ceiling to cover (CR-S1).
+        // Only a `READ COMMITTED` statement that wrote nothing, once a
+        // statement (`Session::claim_first_spent`).
         std::optional<txn::LockKey> claim_first = std::nullopt;
     };
     std::optional<WriteBlock> write_block = std::nullopt;
@@ -383,6 +385,9 @@ struct DispatchOutcome {
     // `SELECT`, `INSERT`, `UPDATE` and `DELETE` do). Carried for `poison_withheld`'s
     // reason: another statement of this core can run before this one ends.
     std::uint64_t fetch_id = 0;
+    // The statement's own clause's hash (FO-S3), `sys.statement_stats`' key
+    // beside `fetch_id`; 0 where it wrote none.
+    std::uint64_t plan_id = 0;
     // The same fingerprint's shape (CJ WE13), for ASH. Its argument hash is
     // not carried: a KWP bind is substituted into the text before the parse, so
     // the hash covers bind values, which WD11 forbids recording.
@@ -1458,8 +1463,14 @@ private:
     // read may then have found the row that DDL wrote. A DDL moves the
     // generation before its first catalog write, so a lookup that saw the
     // row sees the move. With no session there is no view to resolve under.
-    template <typename Fn>
-    auto ResolveNames(Session* session, Fn&& resolve) {
+    //
+    // `borrow`, where the resolve declares into one: what the first resolve
+    // asked of it and the second does not bind again is given back (EZ-S1,
+    // KG-071; `ReadBorrow::BeginRedo`). `Borrow` is `ReadBorrow` or
+    // `NoBorrow`, a template parameter so this header needs no definition of
+    // the first.
+    template <typename Borrow, typename Fn>
+    auto ResolveNames(Session* session, Borrow* borrow, Fn&& resolve) {
         if (session == nullptr) return resolve(nullptr);
         const std::uint64_t generation =
             txn_ != nullptr ? txn_->visibility().DdlGeneration() : 0;
@@ -1468,18 +1479,35 @@ private:
         // What the first resolve declares is forgotten if it is made again
         // (DI): the statement's binding is the resolution that answered.
         const stats::StatementBinding::Mark bound = statement_binding_.mark();
+        const std::size_t asked = borrow != nullptr ? borrow->mark() : 0;
         auto answer = resolve(view.has_value() ? &*view : nullptr);
         if (!view.has_value() && txn_ != nullptr &&
             txn_->visibility().DdlGeneration() != generation) {
             view = MintResolveView(*session);
             statement_binding_.Rewind(bound);
+            if (borrow != nullptr) borrow->BeginRedo(asked);
             answer = resolve(&*view);
+            if (borrow != nullptr) borrow->EndRedo();
         }
         return answer;
+    }
+    // A resolve that declares into no borrow.
+    struct NoBorrow {
+        std::size_t mark() const noexcept { return 0; }
+        void BeginRedo(std::size_t) noexcept {}
+        void EndRedo() noexcept {}
+    };
+    template <typename Fn>
+    auto ResolveNames(Session* session, Fn&& resolve) {
+        return ResolveNames(session, static_cast<NoBorrow*>(nullptr), std::forward<Fn>(resolve));
     }
     template <typename Fn>
     auto ResolveNames(Session& session, Fn&& resolve) {
         return ResolveNames(&session, std::forward<Fn>(resolve));
+    }
+    template <typename Borrow, typename Fn>
+    auto ResolveNames(Session& session, Borrow* borrow, Fn&& resolve) {
+        return ResolveNames(&session, borrow, std::forward<Fn>(resolve));
     }
 
     // **The statement boundary, taken exactly once per statement.**
@@ -1725,6 +1753,7 @@ private:
                                            DdlBuildLock& out);
     DispatchOutcome HandleSetCabinOptimizer(std::string_view rest);
     DispatchOutcome HandleSetJoinOrder(std::string_view line, std::string_view rest);
+    DispatchOutcome HandleSetMaxConnections(std::string_view line, std::string_view rest);
     DispatchOutcome HandleDropPlan(std::string_view line, Session& session);
     // `CREATE EXTENSION <name>` and `DROP EXTENSION <name>` (FP-S2,
     // `docs/spec/extension.md`): admin, autocommit only.
@@ -1827,6 +1856,13 @@ private:
     Status CheckForeignKeyOnWrite(const catalog::TableAccess& child,
                                   const catalog::ForeignKeyRef& fk, const parser::AstValue& value,
                                   const exec::FkParentVerdicts& held, const WriteScope& scope);
+    // Gives back the `S` of every parent `held` resolved as absent, in one
+    // pass over the ledger: what the violation above does, and what an
+    // `INSERT` statement's failure exit does for any other refusal (EZ-S1,
+    // KG-049) - no row of the statement stands on an absent parent, since a
+    // row naming one is refused `FK_VIOLATION`, so its `S` guards nothing.
+    // A present parent's `S` and the relation's `IS` stay.
+    void GiveBackAbsentParents(const exec::FkParentVerdicts& held, const WriteScope& scope);
 
     // The extraction pass (§2a, AH-R1): resolves every parent tuple key one row's
     // body names, into `into`, deduplicated by (parent relation, tuple key) so a
@@ -2227,7 +2263,8 @@ private:
     DispatchOutcome RunAnalyze(const exec::StepChain& chain, exec::TrailCollector* trail,
                                const exec::TrailReplay* replay,
                                const std::optional<StatementIdentity>& identity,
-                               const txn::Snapshot& snapshot, exec::OutputSort& sorter);
+                               const txn::Snapshot& snapshot, exec::OutputSort& sorter,
+                               const std::string& plan_clause);
 
 public:
     // AG11's caps, from `aggregate_max_groups` / `aggregate_max_distinct`.
@@ -2467,9 +2504,6 @@ public:
     // The statements `max_locks_per_txn` refused since this dispatcher was
     // built - a refusal, never a truncation (AO-S6c-c).
     std::uint64_t borrow_cap_stops() const noexcept { return borrow_cap_stops_; }
-    // EN-S2: statements re-run because a row's writer committed after the
-    // statement's view, each claiming the row before its new view.
-    std::uint64_t claim_first_reruns() const noexcept { return claim_first_reruns_; }
     // **How many committed-after-view losses in a row earn the claim-first
     // re-run** (EN-S4's remedy). Taken at the first loss, the re-run turns
     // every loss on a hot row into a lock-table handoff - a parked waiter
@@ -2546,10 +2580,11 @@ public:
     stats::AccessStats& access_stats() noexcept { return *access_stats_; }
 
     // The instance's connection cap and its counts (DJ-S1,
-    // `connection_limits.hpp`), for `sys.meta`'s `connections` section. Read
-    // only, and null on a dispatcher no instance is behind, which prints no
-    // section: it has no answer, and zeroes would be one.
-    void set_connection_limits(const ConnectionLimits* limits) noexcept {
+    // `connection_limits.hpp`), for `sys.meta`'s `connections` section and
+    // `SET MAX_CONNECTIONS` (FB-S4), and null on a dispatcher no instance is
+    // behind, which prints no section: it has no answer, and zeroes would be
+    // one.
+    void set_connection_limits(ConnectionLimits* limits) noexcept {
         connection_limits_ = limits;
     }
 
@@ -2900,6 +2935,17 @@ private:
     struct WritePlan {
         std::shared_ptr<const exec::AdminPlan> plan;
         const exec::PlanVariant* variant = nullptr;
+        // The statement's own clause (FO-S1), whose one variant `plan`
+        // holds: `PLAN STRICT` where `strict`.
+        const parser::PlanClause* clause = nullptr;
+        // `PLAN STRICT` whose pin no arm met (FO-Q2 (a)): refused before a
+        // row is written, as the walk has written none.
+        Status Unmet(bool declined) const {
+            if (!declined || clause == nullptr || !clause->strict) return Status::OK();
+            return Status::PlanUnmet(
+                "PLAN STRICT: no arm this write can take for these values is of the class its "
+                "pin names (byte " + std::to_string(clause->byte_offset) + ")");
+        }
         // The variant's pin on the relation, or null where it states none.
         const exec::ArmPin* pin() const noexcept {
             return variant != nullptr && !variant->access.empty() && variant->access[0].pins()
@@ -2908,6 +2954,18 @@ private:
         }
     };
     WritePlan WritePlanFor(catalog::Oid oid, std::string_view statement, const Session* session);
+    // **The plan a statement ran, as a clause** (FO-S1, FO-R4, §4.2):
+    // `PLAN (ORDER (...) ACCESS ... BUILD ...)` over `stmt`'s bindings, which
+    // pasted onto the statement asks for the same order and arm classes.
+    std::string PlanClauseOf(const exec::StepChain& chain, const parser::SelectStmt& stmt);
+    // **The write's own `PLAN (...)`** (FO-S1): the clause as a one-variant
+    // plan over the statement's one relation, `table` its binding, refused
+    // where it is wrong on its face (FO-R3) as `CREATE PLAN ... FOR <write>`
+    // refuses a variant; else, `WritePlanFor`'s answer.
+    StatusOr<WritePlan> StatementWritePlan(const std::optional<parser::PlanClause>& clause,
+                                           const catalog::TableAccess& ta,
+                                           const std::string& table, std::string_view statement,
+                                           const Session* session);
     // What became of it, for `sys.statement_stats` and `ANALYZE`: served,
     // or declined for this statement (CX-R2), counted either way.
     void NoteWritePlan(const WritePlan& plan, bool declined);
@@ -3558,15 +3616,19 @@ private:
         blocked_claim_first_.reset();
     }
     // EN-S2, on `blocking_writer_`'s terms: the claim a committed-after-view
-    // refusal held, for the re-run to take before its view.
-    std::optional<std::pair<txn::LockKey, txn::LockMode>> blocked_claim_first_ = std::nullopt;
+    // refusal held, for the re-run to take before its view, and (CR-S1) the
+    // commit it lost to, for the re-run to wait for the ceiling to cover.
+    struct ClaimFirstNote {
+        txn::LockKey unit;
+        txn::LockMode mode;
+        std::uint64_t commit_lsn;  // `txn::kNoCommitLsn`: none to wait for
+    };
+    std::optional<ClaimFirstNote> blocked_claim_first_ = std::nullopt;
 
     // EN-S2: the claim an owned scope takes in `BeginWrite` before it
     // re-mints its view, set and cleared around the one synchronous
     // `DispatchAndStage` of `AwaitWriteBlock`'s claim-first re-run.
     std::optional<std::pair<txn::LockKey, txn::LockMode>> claim_first_ = std::nullopt;
-    // Re-runs taken on that arm, for tests and the census (EN-S2).
-    std::uint64_t claim_first_reruns_ = 0;
 
     // On `blocking_writer_`'s terms, the relation lock wait (AO-S6e-b): set
     // where the borrow is refused, read back out by `DispatchAndStage` into
@@ -3577,6 +3639,7 @@ private:
     // The running statement's `fetch_id`, set by the parse that has one and
     // copied onto its outcome by `DispatchAndStage` (BO-S5).
     std::uint64_t statement_fetch_id_ = 0;
+    std::uint64_t statement_plan_id_ = 0;  // FO-S3, beside `statement_fetch_id_`
     std::uint64_t statement_pattern_id_ = 0;
     // What the running statement has bound so far (DI): every read borrow
     // of the statement declares into it (`read_borrow.hpp`), and it is
@@ -3690,7 +3753,7 @@ private:
     // is nothing to show yet.
     std::shared_ptr<const exec::CabinOptimizerViewData> ControllerView() const;
     const MountRecovery* recovery_ = nullptr;  // RC09, set_recovery()
-    const ConnectionLimits* connection_limits_ = nullptr;  // DJ-S1, set_connection_limits()
+    ConnectionLimits* connection_limits_ = nullptr;  // DJ-S1, set_connection_limits()
     // DJ-S3: this statement's `Begin` was refused for want of a slot; read
     // into `DispatchOutcome::slot_wait` by `StageStatement`, cleared there.
     bool slot_refused_ = false;

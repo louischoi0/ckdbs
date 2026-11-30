@@ -180,6 +180,15 @@ G19) - and not by a count of catalog pages: what
 it stops is a cyclic link, and a long chain is not a fault. `ForFirstRow`
 and `InsertRow` refuse a spent budget `Corruption` naming the chain's root.
 
+**The discard of an unlogged relation's chain is bounded by the ids it
+has visited, not by the budget** (`Catalog::DiscardUnloggedChain`,
+`sys.statistics`' at a mount and at a shutdown). That walk re-formats a
+page a step and is the one that meets damage, so the first link that names
+a page it has already visited - a cycle among growth pages that all carry
+the relation's oid, which the owner check cannot tell from a chain - is
+the link it cuts: every page the walk reached stays on the chain once, and
+none is re-formatted twice. The set holds one id a page of the chain.
+
 A row no empty page can hold leaves its new page allocated, unlinked and
 unreachable rather than freed - a free needs BF-R4's replay gate - a
 stated leak of one page (`drop-table.md` DT1, `known-gaps.md`), the trade

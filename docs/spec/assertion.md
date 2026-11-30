@@ -165,6 +165,18 @@ in-flight statements that have passed admission (§6).
 | UPDATE, group columns changed | Yes, on the **destination** group only | Modeled as departure (no check) + arrival (checked). The arrival is held from its check until its record, so no other core's admission sees the group between the two mutations with room it does not have (§6.2). |
 | DELETE | No | Strictly decreasing; cannot violate an upper bound (AS11). |
 
+**The departure's premise holds for `COUNT` and for `SUM` over non-negative
+values only** `[quiet-wrong]` (EX-S5; KG-378). A departure is reserved with
+no check of the bound (`AssertionEnforcer::ReserveDelete`; a group-moving
+`UPDATE`'s departure the same): `CheckDeparture` asks for a missing group
+and an underflow, nothing else. Where the summed column holds a negative
+value, removing that row raises its group's sum: under `CHECK SUM(x) <= 100
+GROUP BY grp`, `(1, 1, -50)` then `(2, 1, 140)` is admitted at 90, and the
+`DELETE` of row 1 is accepted with the group at 140. The declared bound is
+then broken with no refusal. Checking a departure narrows AS11 and is not
+built; a relation whose summed column can be negative is not held to its
+bound across a `DELETE` or a group move.
+
 The check runs inside the writing statement, the same way FK checks do —
 no trigger machinery. Statement classes are unaffected; pattern
 fingerprints are unaffected.

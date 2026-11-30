@@ -46,7 +46,7 @@ std::string_view StatementKindOf(std::string_view line) noexcept {
 std::size_t StatementStats::KeyHash::operator()(const Key& k) const noexcept {
     // The kind's pointer is its identity: every key's kind is a `kKinds`
     // entry or `kOther`.
-    std::uint64_t h = std::hash<std::uint64_t>{}(k.fetch_id) ^
+    std::uint64_t h = std::hash<std::uint64_t>{}(k.fetch_id ^ (k.plan_id * 0x9E3779B97F4A7C15ULL)) ^
                       (std::hash<const void*>{}(k.kind.data()) << 1);
     // The binding, folded word by word (splitmix64's finalizer constants):
     // one text's bindings differ in a namespace or an oid, each a small
@@ -73,7 +73,8 @@ void StatementStats::Record(std::uint32_t core, std::uint64_t fetch_id, std::str
                             std::string_view plan_source,
                             std::string_view plan_label,
                             const StatementCost& cost,
-                            const StatementBinding& binding) noexcept {
+                            const StatementBinding& binding,
+                            std::uint64_t plan_id) noexcept {
     const StatisticsRecordScope recording("sys.statement_stats");
     // Derived here, so every key's kind is `StatementKindOf`'s static
     // storage - the pointer `KeyHash` hashes by.
@@ -87,7 +88,7 @@ void StatementStats::Record(std::uint32_t core, std::uint64_t fetch_id, std::str
         part.busy.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    const Key key{fetch_id, kind, binding};
+    const Key key{fetch_id, plan_id, kind, binding};
     auto found = part.shapes.find(key);
     if (found == part.shapes.end()) {
         if (part.shapes.size() >= kShapesPerCore) {
@@ -99,6 +100,7 @@ void StatementStats::Record(std::uint32_t core, std::uint64_t fetch_id, std::str
         try {
             Row row;
             row.counts.fetch_id = fetch_id;
+            row.counts.plan_id = plan_id;
             row.counts.binding = binding;  // a fixed array: a row's copy still allocates nothing
             row.counts.first_seen_us = now_us;
             // Cut at a character boundary: a UTF-8 continuation byte
@@ -226,6 +228,7 @@ std::vector<StatementShape> StatementStats::Snapshot() {
     for (auto& [key, shape] : merged) out.push_back(std::move(shape));
     std::sort(out.begin(), out.end(), [](const StatementShape& a, const StatementShape& b) {
         if (a.fetch_id != b.fetch_id) return a.fetch_id < b.fetch_id;
+        if (a.plan_id != b.plan_id) return a.plan_id < b.plan_id;
         if (a.kind != b.kind) return a.kind < b.kind;
         // The unbound row first, then by namespace and relations, the row
         // whose binding is not known last.
