@@ -7,19 +7,24 @@ it carried across.
 
 An entry names the commit it was verified at and the doc that owns the
 fix, or its section's opening lines do; where neither does, the coverage
-file's `verified at` and `owner` columns say so. An entry whose verification predates its subsystem's last change is a
-statement about an engine that no longer exists; re-verify or strike it.
+file's `verified at` and `owner` columns say so. An entry whose
+verification predates its subsystem's last change is a statement about an
+engine that no longer exists; re-verify or strike it.
 A bug entry `d83bd502` closed unreproduced is cited here as
 `git show eeb88f47:<path>`.
 
-**Every entry carries a number, `KG-<n>`, at the head of its lead**, written
-by EW-S1 (`instructions/v3.2.0/workorder-ew-known-gaps-census.md`). A number
-is never reused: an entry struck, replaced or moved to a spec takes its
-number with it, and a new entry takes the next number above the highest
-ever given, wherever in the file it is placed. **Which order covers which
-entry, where each entry's verification stands and every retired number**
-are in `instructions/v3.2.0/known-gaps-coverage.md`. An entry is cited by
-its number, never by its line.
+**Every entry carries a number, `KG-<n>`, at the head of its lead**, given
+at the census commit `a3e965e85` by EW
+(`instructions/v3.2.0/workorder-ew-known-gaps-census.md`). **The numbering
+rule**: a number is never reused. An entry struck, replaced or moved to a
+spec takes its number with it; a new entry takes the next number above the
+highest row of `instructions/v3.2.0/known-gaps-coverage.md` section 4,
+wherever in this file it is placed, and adds its row there in the same
+commit. That table is the register of numbers: which order covers each
+entry, where its verification stood at the census, and every retired
+number with the commit that retired it. An entry is cited by its number,
+never by its line. **The census numbered and classed every entry and
+re-read sixteen**; the others are as true as the commit each names.
 
 ## Eviction
 

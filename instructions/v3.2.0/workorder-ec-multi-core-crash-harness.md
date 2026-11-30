@@ -28,7 +28,7 @@ paper).
 `:123`). The engine it tests runs every statement on its session's core,
 checkpoints each core in turn, and shares one pool, one log, one lock
 table and one registry between them. **No cell crashes a multi-core
-instance and mounts it** (`known-gaps.md:152`): "it needs a multi-core
+instance and mounts it** (KG-014): "it needs a multi-core
 crash harness that does not exist."
 
 `[design]` EC builds that harness: N cores of one instance, driven on

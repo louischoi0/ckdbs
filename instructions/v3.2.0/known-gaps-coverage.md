@@ -75,12 +75,19 @@ session and not committed (EW-R4 admits no file under `tools/` or
   tree or the commits `CLAUDE.md` names for emptied directories hold.
 
 **What the census did not do.** Of the 466 entries, 16 read `unchanged`,
-62 `moved` and 388 `no code cited`. **A class is not a
-reading, and EW-S1 re-read no entry against the tree.** The sixteen entries
-of EW's own section 1 are re-read by a reader in EW-S2 to EW-S4 as those
-stages land; the other 450 are numbered, given an owner and classed, and
-nothing more: the run that opened EW had no budget for 450 code readings.
-Each covering order re-reads its own entries in its first stage.
+62 `moved` and 388 `no code cited`. **A class is not a reading, and EW-S1
+re-read no entry against the tree.** The sixteen entries of EW's own
+section 1 were re-read by a reader in EW-S2 to EW-S4, each as far as EW's
+stage log states: five struck because the tree had closed them (KG-041,
+KG-066, KG-109, KG-183, KG-366), nine stated in the spec that owns them
+(KG-004, KG-068, KG-070, KG-073, KG-110, KG-116, KG-186, KG-289, KG-326),
+and two kept, the operator's to mark (KG-384, KG-385). The other 450 are
+numbered, given an owner and classed, and nothing more: the run that opened
+EW had no budget for 450 code readings. Each covering order re-reads its
+own entries in its first stage.
+
+**At EW's close**: 452 entries stand in `known-gaps.md`, 19 numbers are
+retired, and the next free number is KG-472.
 
 ## 2. The sequence
 
@@ -92,7 +99,7 @@ stage is enough. **The sequence is CLA's proposal and opens nothing.**
 
 | # | order | status | what | must be met first | entries |
 |---|---|---|---|---|---|
-| 1 | [EW](workorder-ew-known-gaps-census.md) | open | the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it | nothing | 16 |
+| 1 | [EW](workorder-ew-known-gaps-census.md) | closed-narrow | the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it | nothing | 16 |
 | 2 | [EC](workorder-ec-multi-core-crash-harness.md) | written | a multi-core instance crashed and mounted under a seed | nothing (independent of EW: it re-reads its own entries) | 13 |
 | 3 | [EX](workorder-ex-quiet-wrong-entries.md) | written | the quiet-wrong entries: each closed, shown unreachable by a cell that would fail, or put to the operator | EW-S1 | 13 |
 | 4 | [EY](workorder-ey-half-done-residue.md) | written | what a crash, a full pool or a refused step leaves half done | EW-S1, EX; EC for its cells above one core | 21 |
@@ -537,8 +544,8 @@ order, whose own text says what it does with it.
 | KG-381 | Assertion reservations (CK, CL) | A reservation under `kBootstrapXid` | EY | EY-S4 | fix | *`docs/spec/assertion.md`* | `291cc251e` (s) | no code cited |
 | KG-382 | Assertion reservations (CK, CL) | A checkpoint's `ASSERT_PENDING` list is as long as the open reservations, and is written under the registry's one directory latch | FA | FA-S3 | fix | *`docs/spec/assertion.md`* | `8751ec2fc` (n) | no code cited |
 | KG-383 | Assertion reservations (CK, CL) | `kEntryReserved` no longer means "in flight" | EX | EX-S3 | fix | *`docs/spec/assertion.md`* | `291cc251e` (s) | no code cited |
-| KG-384 | Decisions the revision has not taken | AR0's D1-D16: what is taken | EW | EW-S4 | mark | `ar0-architecture-revision.md` | `0733ec9f4` (a) | no code cited |
-| KG-385 | Decisions the revision has not taken | AR0 §6's prerequisite is answered only for the engine AR0 replaces | EW | EW-S4 | mark | `instructions/v3.0.0/ar0-architecture-revision.md` | `0733ec9f4` (a) | no code cited |
+| KG-384 | Decisions the revision has not taken | AR0's D1-D16: what is taken | EW | EW-S4 | mark | `ar0-architecture-revision.md` | `0733ec9f4` (a) | no code cited; **re-read by EW-S4** over `c74582497`, kept (`raft-marks-2026-11-30.md` §21) |
+| KG-385 | Decisions the revision has not taken | AR0 §6's prerequisite is answered only for the engine AR0 replaces | EW | EW-S4 | mark | `instructions/v3.0.0/ar0-architecture-revision.md` | `0733ec9f4` (a) | no code cited; **re-read by EW-S4** over `c74582497`, kept (`raft-marks-2026-11-30.md` §21) |
 | KG-386 | Power cuts (BS-S4) | A torn page of a logged class is healed; four tears are still refused | EY | EY-S3 | fix | *`docs/spec/wal.md`* | `c802fac91` (n) | unchanged |
 | KG-387 | Power cuts (BS-S4) | Unverified: an index job's `ANCHOR_SLOT_REMOVE` beside a `DROP TABLE` reclaim | EY | EY-S3 | prove | *`instructions/v3.0.0/workorder-bs-test-hardening.md`* | `480add9d8` (r) | moved (2 of 2) |
 | KG-388 | Power cuts (BS-S4) | The simulated cuts are narrower than a disk's | EC | - | - | *`docs/spec/wal.md`* | `cbe61e873` | no code cited |

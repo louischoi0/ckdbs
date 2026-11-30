@@ -1,8 +1,11 @@
 # Work order EW - the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it
 
-Status: **OPEN since 2026-11-30**, on `wf-ew`, every item of §3 CLA's
-proposal adopted under auto gate (runner run 1796054540311) and none the operator's
-own mark; the stage log is §7. Written 2026-11-29
+Status: **CLOSED NARROW 2026-11-30 in workflow mode, under auto gate**
+(runner run 1796054540311), on `wf-ew`; §7's "Close" entry says what is narrow. In one
+line: all 466 entries are numbered, owned and classed, the sixteen of §1
+are re-read and dealt with, and **the other 450 were not re-read**. Opened
+2026-11-30 with every item of §3 CLA's proposal adopted under auto gate
+and none the operator's own mark. Written 2026-11-29
 (`raft-marks-2026-11-29.md` §10), on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -307,3 +310,67 @@ there.
   an item (§21 names the files it read), or search for a v3 measurement
   that would answer AR0 §6.
 - Overhead not measured; measured at the milestone's close.
+
+### EW-S5 - the close (2026-11-30, `wf-ew`, over `1733afa93`)
+
+- **`known-gaps.md`'s head** states the census commit (`a3e965e85`) and the
+  numbering rule: never reused; a new entry takes the next number above the
+  highest row of `known-gaps-coverage.md` section 4 and adds its row there.
+- **Citations by line in open orders** `[measured]`: a script over every
+  order the register reads `open`, `written` or `paused` found three.
+  EC's (`known-gaps.md:152`) is now KG-014 and ED's (`known-gaps.md:1694`)
+  KG-142, each mapped through the file at the commit that wrote the
+  citation; the third is this order's own §0, which quotes one as its
+  example and is left. EX's citation of the retired KG-161 is restated.
+  **Closed and abandoned orders keep their line citations**: they are true
+  of the commit each was written at, and S5's row asks for open orders.
+- `known-gaps-coverage.md` section 1 states what the sixteen re-reads came
+  to and the counts at the close; KG-384's and KG-385's rows say they were
+  re-read and kept.
+
+### Close (2026-11-30)
+
+**EW closes narrow.** What is narrow, named:
+
+1. **450 of 466 entries were not re-read against the tree.** S1's premise -
+   that an entry can be re-verified from what it cites - was refuted by
+   measurement (388 cite no source file), and the run had no budget for
+   450 readings by a reader. They are numbered, owned and classed; the
+   class is in the coverage table and each covering order re-reads its own.
+2. **62 entries read `moved`**: a source file they cite changed since the
+   commit they name. By the file's own rule each is unverified until
+   re-read. KG-183, which the census itself found false, is the measure of
+   what that class can hold.
+3. **Eleven entries are named by no order** (KG-456 to KG-461, KG-467 to
+   KG-471), and 19 have no owner by any rule.
+4. **No item of §3 is the operator's mark**; KG-384's eight unmarked items
+   and KG-385's open part wait for the operator
+   (`raft-marks-2026-11-30.md` §21).
+5. **Left unchecked by a cell**: whether a one-column embedded key under a
+   `SCAN` or `BUILD ON` pin is built (EW-S2's review); the `uint64` literal
+   and `-128::int8` cases of `types.md` §3.2b (EW-S3's review). KG-287
+   names `FindWritePlan`, which no source file holds. Twelve entries cite a
+   `bench/` results file the tree lacks.
+
+What closed whole: the numbering (EW-Q1 (a)) and its register; five
+entries struck with the commit and `path:line` that closed each; nine
+stated in their owning spec; AR0's list restated item by item.
+
+- **Reviews** (`critics-developer`, one per stage, each recorded in its
+  entry above): S1 eight findings, S2 eight, S3 six, S4 seven; all applied
+  but one S3 proposal and one S4 remark, each rejected with its reason.
+- **Suites** `[measured]`: 5583 of 5583 passed at every stage's tree
+  (`a3e965e85`'s build inputs for S1 and S2, `c74582497`, `4ea156b18`), each
+  `ctest -j4 -LE bs-nightly` on a Debug build in this worktree.
+- **The close measurement: not measured, and nothing to measure.** EW
+  changes no file outside `docs/` and `instructions/` (`git diff --stat
+  a3e965e85` at the close), so the opening and closing commits build one
+  binary and an A/B would compare it with itself. No overhead figure is
+  claimed.
+- **Aspects that do not apply**: no on-disk format, no recovery path, no
+  concurrency and no per-statement cost is touched - no source file is.
+  The one test that reads a document, `tests/wait_event_doc_test.cpp`
+  (`docs/spec/wait-events.md`), reads a file EW did not change.
+- **Landing** (`rule-dev-branch.md` rule 2a): recorded in the entry below
+  once the merge is made.
+
