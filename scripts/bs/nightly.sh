@@ -21,7 +21,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BS_REPORTS="${BS_REPORTS:-$ROOT/build-bs-reports}"
 # The sanitizer configurations first: `io-sweep` runs noassert's ckdbs-sim and
 # `bs-cells` asan's kds_bs_tests, both built by the steps before them.
-STEPS="${BS_STEPS:-asan tsan noassert io-sweep bs-cells coverage fuzz difftest}"
+STEPS="${BS_STEPS:-asan tsan noassert io-sweep mc-sim bs-cells coverage fuzz difftest}"
 # Fresh sim seeds a configuration runs beside the committed ones: the
 # release build many, the sanitizer builds - 4 to 5 times slower - a few.
 SIM_FRESH="${BS_SIM_FRESH:-16}"
@@ -164,6 +164,11 @@ for s in $STEPS; do
             # BS-S3: the Nth operation of each device kind, every committed seed.
             step_run io-sweep python3 -I "$ROOT/scripts/bs/io_sweep.py" \
                 "$ROOT/build-bs-noassert/ckdbs-sim" --ops "${BS_SWEEP_OPS:-1500}"
+            ;;
+        mc-sim)
+            # EC: the multi-core harness's corpus, every seed run twice (EC-R1).
+            step_run mc-sim "$ROOT/build-bs-noassert/ckdbs-sim-mc" \
+                --seed 1 --seeds "${BS_MC_SEEDS:-1000}" --twice --quiet
             ;;
         coverage)
             # BS-S2: below the recorded floor fails the night (BS-Q4 (b)).

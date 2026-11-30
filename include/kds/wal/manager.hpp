@@ -289,7 +289,7 @@ public:
     // such assertion into a wait. The server starts one because the idle
     // tick must not block its reactor (bench/results-latency-matrix.md).
     // A no-op on a manager that already has a writer, attached or owned.
-    void StartWriter();
+    void StartWriter(WalWriter::Threading threading = WalWriter::Threading::kThread);
 
     // The writer thread's own device syncs and failures; 0 where no writer
     // was started - `stats().syncs` is the rest of this core's device cost.

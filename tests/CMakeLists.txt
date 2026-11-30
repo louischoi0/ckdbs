@@ -308,6 +308,7 @@ add_executable(kds_tests
     wal_roll_instruments_test.cpp
     sim_rng_test.cpp
     sim_loop_test.cpp
+    sim_mc_test.cpp
     bounded_pool_test.cpp
     de_page_read_test.cpp
     de_page_read_rig_test.cpp

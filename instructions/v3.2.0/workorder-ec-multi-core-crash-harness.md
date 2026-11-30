@@ -273,3 +273,87 @@ as a scheduled task, and the crash/mount path across N dispatchers. **EC-R3
 for the seam**: `Run()` gained one call frame to `BeginTurns`/`EndTurns`;
 the loop and the per-iteration path are untouched, and `Turn()` is reached
 by no server path. Not measured at S0 (the close measures it, EC-S4).
+
+### Marks - EC-Q7, raised by EC-S1 (CLA's proposal, adopted under auto gate (runner run 1796027488770))
+
+| item | options | adopted |
+|---|---|---|
+| EC-Q7 | **`holds-ignored` cannot die on this harness**, so EC-R4's "`holds-ignored` first" and EC-S1's "`holds-ignored` dies" cannot be met as written. `[source-read]` an `INSERT`'s admission (`command_dispatcher.cpp:9346`, `AdmitInsert`) and its reservation (`:9711`, `ReserveInsert`) are in one plain function with no suspension between them, and the hold is that function's local: it exists only inside one boundary, and two holds overlap only when two threads are inside it - EC-R6's case. `[measured]` the mutant survived 300 of 300 seeds twice. Options: (a) EC-S1's mutant bar is the two CL mutants the harness does reach - `pending-unlisted` and `loser-not-given-back` (`scripts/bs/mutants.sh`) - and `holds-ignored` stays the two `AssertionRaceTest` cells' and `tsan`'s, stated in `known-gaps.md` at the close; (b) a yield seam inside the `INSERT` between admission and reservation, which changes what the engine does and is outside EC-R2 | (a) |
+
+### EC-S1 - two cores, the virtual clock, the seeded schedule, crash and mount (2026-11-30)
+
+On `wf-ec` over `15ae22d65`. **Built**:
+
+- **The WAL writer with no thread** (EC-Q3 (a)): `WalWriter::Threading::kManual`
+  (`wal/writer.hpp`). The thread's loop body is `Pass(wait)`; the thread
+  calls `Pass(true)` in a loop, a driver calls `StepManual()` for one pass,
+  and a manual writer's `EnsureDurable` makes its own passes instead of
+  waiting. `WalManager::StartWriter(threading)` defaults to the thread.
+- **`CoreRuntime::Config::assertion_snapshot_source`**: a core-0
+  `CoreRuntime`'s checkpoints name the instance's assertions, as
+  `Expeditor`'s do; null by default (every server's peer).
+- **`sim/mc_instance.*`** - `McInstance`: N `CoreRuntime`s over one store,
+  stream, lock table, visibility, assertion registry, wake registry and
+  checkpoint gate, on `MemoryPageDevice`, `MemoryLogDevice` and a
+  `ManualClock`, one thread, no thread started by anything. The mount is
+  `Expeditor::Open`'s order: recovery, the advisory discard, the registry's
+  resume, each core's completion checkpoint. A crash takes the devices'
+  power first, tears the stack down, and cuts the devices last, so nothing
+  a dying frame does reaches the image. **Left out, as on the two-core rig**:
+  core 0's tick (reclaim and its mount-time collection, slot release,
+  unasked purge, plan capture, the transaction-id lead).
+- **`sim/mc_loop.*`, `ckdbs-sim-mc`** - a seed's run. Actors the schedule
+  picks among, a step: a core's turn, the writer's pass, **a client sending
+  its next statement** (without it a transaction ran whole inside one turn
+  of its core: the first corpus crashed 0 of 6 seeds mid-transaction). The
+  clock moves a seeded amount a step. Workload: 4 sessions over the cores,
+  explicit transactions of list appends, reads, locked read-modify-writes
+  over `kv` and inserts into `acct` under `SUM(amt) <= 100` a group, 20 ms
+  cadence checkpoints. The cut is one of three: both devices to their last
+  sync; the log cut inside its unsynced run; that and a seed-chosen subset
+  of unsynced page writes kept (none torn - EC-Q5's are EC-S3's). Verdict:
+  `tests/bs/history.hpp` over both phases' transactions, `acct` rows by
+  outcome, an in-flight `COMMIT` all there or all gone across both tables,
+  no group over its bound, and the registry against the table (each group
+  takes exactly the room left and not one unit more).
+- **Cells and hooks** (EC-Q2 (a)): `tests/sim_mc_test.cpp` (3 cells, in the
+  suite); `scripts/sim.sh` runs 20 seeds twice; `scripts/bs/nightly.sh`'s
+  `mc-sim` step runs 1,000 twice; `scripts/bs/mutants.sh` runs 300 seeds a
+  round beside the one-core sim.
+
+**Measured** (Debug `build/`, `ckdbs-sim-mc --seed 1 --seeds 1000`, two
+separate processes, their outputs compared with `cmp`): **identical**, 0
+failed of 1,000, 106 s a pass; 586 seeds crashed mid-run, 568 with a
+transaction open, **457 with one open on every core**, 395 after at least
+one cadence checkpoint had published. In one process, `--twice` over 150
+seeds: 0 disagreements. **Mutants** (applied by hand to the Debug tree, 300
+seeds each, the tree restored and rebuilt after): `holds-ignored` survived
+300 of 300 (EC-Q7); `pending-unlisted` died in 2 seeds (58, 150);
+`loser-not-given-back` died in 49. Each death is "group g at s refused the
+room it has" - the registry holding a crash loser's reservation the table
+does not. `scripts/bs/mutants.sh` itself (the `noassert` tree) was not run.
+**Not measured**: that a kept log tail reaches the mount's recovery for the
+two cut kinds that keep one is the device's contract
+(`MemoryLogDevice::Crash(keep)`), not separately counted here.
+
+**Review** (`critics-developer`, read-only, on the first staged tree):
+**failed**, four defects, all fixed and the gates re-run. (1) Two of the
+three cuts lost their log half: a second plain cut after the teardown
+erased the kept tail - now power off, teardown, one cut. (2) The teardown
+ran against already-cut devices - same fix. (3) A phase that hit its step
+cap left parked frames naming freed sessions - the phase discards them.
+(4) `--twice` did not re-run a failing seed - it does. Also applied:
+`commit_sent` set when the `COMMIT` is sent, not before the client's
+pause; the writer loop's comments restored (the first rewrite had dropped
+them); a dead counter removed. Found sound: `Pass(true)` against the old
+loop, the mount's order against `Expeditor::Open`, the oracle (no false
+positive found), determinism of the harness's own code. Rejected: none.
+Left as the review left it, unverified: engine hash containers keyed by
+address (no disagreement in 1,000 seeds across two processes).
+
+**Suite** (the hook's range, `-j4`, Debug) on the fixed tree `c59aaed7`:
+**0 failed of 5,533 run** (5,535 listed; the 2 not run are
+`StrictMarkerSnapshotRigTest`'s disabled cells, as at the base), 189 s.
+**Overhead**: not measured; measured at the milestone's close. **The `dev`
+offer** (`rule-dev-branch.md` 2b): skipped for EC-S0 and EC-S1 - this
+session's pushes are refused by its harness; `wf-ec` is kept local.

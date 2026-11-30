@@ -1,0 +1,532 @@
+#include "sim/mc_loop.hpp"
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <set>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "kds/base/current_core.hpp"
+#include "kds/sched/coro.hpp"
+#include "kds/sched/task.hpp"
+#include "kds/sched/wait_state.hpp"
+#include "kds/server/command_dispatcher.hpp"
+#include "kds/server/session.hpp"
+#include "sim/mc_instance.hpp"
+#include "sim/rng.hpp"
+#include "tests/bs/history.hpp"
+
+namespace kds::sim {
+namespace {
+
+constexpr std::uint64_t kKeys = 6;          // rows of `kv`
+constexpr std::int64_t kBound = 100;        // SUM(amt) a group
+constexpr std::uint64_t kStepsPerTxn = 40;  // the crash draw's range, a transaction
+constexpr std::uint64_t kMaxSteps = 400'000;  // a phase that does not end is a failure
+
+using List = std::vector<std::uint64_t>;
+
+struct Trace {
+    std::uint64_t h = 1469598103934665603ull;
+    void Mix(std::uint64_t v) {
+        for (int i = 0; i < 8; ++i) {
+            h ^= (v >> (8 * i)) & 0xff;
+            h *= 1099511628211ull;
+        }
+    }
+    void Mix(std::string_view s) {
+        for (const char c : s) {
+            h ^= static_cast<unsigned char>(c);
+            h *= 1099511628211ull;
+        }
+        Mix(s.size());
+    }
+};
+
+struct AcctRow {
+    std::uint64_t id = 0;
+    std::int64_t g = 0;
+    std::int64_t amt = 0;
+};
+
+struct McTxn {
+    history::Txn h;
+    std::vector<AcctRow> acct;
+};
+
+// What the sessions share: the element and id counters and the group window,
+// read at the moment a statement is issued - so they are the schedule's.
+struct World {
+    Trace trace;
+    std::uint64_t next_element = 1;
+    std::uint64_t next_acct_id = 1;
+    std::uint64_t acct_attempts = 0;
+};
+
+struct McSession {
+    McSession(std::uint32_t id_, std::uint32_t core_, Rng rng_, std::uint32_t txns)
+        : id(id_), core(core_), rng(rng_), txns_left(txns) {}
+    server::Session session;
+    std::uint32_t id;
+    std::uint32_t core;
+    Rng rng;
+    std::uint32_t txns_left;
+    McTxn current;
+    bool in_txn = false;
+    bool commit_sent = false;
+    bool done = false;
+    std::vector<McTxn> finished;
+    std::string failure;  // a reply the harness could not read
+    // **The client's side of the schedule**: a statement is sent when the
+    // driver says the client sends it (`go`), never as soon as the reply to
+    // the one before it is in - or a transaction would run whole inside one
+    // turn of its core and no other core's turn would ever fall inside it.
+    bool go = false;
+    std::function<bool()> ready = [this] { return go; };
+};
+
+// A SELECT's rows: the reply's segments after each literal `\n`.
+std::vector<std::string> Rows(const std::string& reply) {
+    std::vector<std::string> rows;
+    std::size_t at = reply.find("\\n");
+    while (at != std::string::npos) {
+        const std::size_t next = reply.find("\\n", at + 2);
+        rows.push_back(reply.substr(at + 2, next == std::string::npos ? std::string::npos
+                                                                     : next - at - 2));
+        at = next;
+    }
+    return rows;
+}
+
+List Elements(const std::string& val) {
+    List out;
+    std::size_t at = 0;
+    while (at < val.size()) {
+        const std::size_t next = val.find(';', at);
+        const std::string part =
+            val.substr(at, next == std::string::npos ? std::string::npos : next - at);
+        if (!part.empty()) out.push_back(std::stoull(part));
+        if (next == std::string::npos) break;
+        at = next + 1;
+    }
+    return out;
+}
+
+std::map<std::uint64_t, List> Lists(const std::string& reply) {
+    std::map<std::uint64_t, List> out;
+    for (const std::string& row : Rows(reply)) {
+        const std::size_t comma = row.find(',');
+        out[std::stoull(row.substr(0, comma))] =
+            Elements(comma == std::string::npos ? "" : row.substr(comma + 1));
+    }
+    return out;
+}
+
+bool Is(const std::string& reply, std::string_view head) { return reply.rfind(head, 0) == 0; }
+bool Err(const std::string& reply) { return Is(reply, "ERR"); }
+
+history::Op Append(std::uint64_t key, std::uint64_t value) {
+    history::Op op;
+    op.append = true;
+    op.key = key;
+    op.value = value;
+    return op;
+}
+history::Op Read(std::uint64_t key, List list) {
+    history::Op op;
+    op.key = key;
+    op.read = std::move(list);
+    return op;
+}
+
+// One session's transactions, through the served path - `DispatchAsync`,
+// which parks where a statement waits.
+sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
+    server::DispatchOutcome out;
+    const auto send = [&]() -> sched::Coro {
+        s.go = false;
+        // A client that has not sent its next statement: idle, under a scope
+        // (the reactor runs strict, CJ WE04).
+        sched::WaitScope idle(stats::WaitEvent::kIdleClient);
+        co_await sched::WaitUntil{&s.ready};
+        co_return Status::OK();
+    };
+    const auto run = [&](const std::string& sql) {
+        return d.DispatchAsync(sql, &s.session, &out);
+    };
+    const auto note = [&] {
+        w.trace.Mix(s.id);
+        w.trace.Mix(out.response);
+    };
+    while (s.txns_left > 0) {
+        --s.txns_left;
+        s.current = McTxn{};
+        s.commit_sent = false;
+        co_await send();
+        co_await run("BEGIN");
+        note();
+        bool failed = !Is(out.response, "BEGIN");
+        s.in_txn = !failed;
+        const std::uint64_t ops = 1 + s.rng.Below(4);
+        for (std::uint64_t i = 0; i < ops && !failed; ++i) {
+            const std::uint64_t pick = s.rng.Below(100);
+            const std::uint64_t k = 1 + s.rng.Below(kKeys);
+            const std::string where = " WHERE k = " + std::to_string(k);
+            if (pick < 30) {  // an insert under the assertion
+                AcctRow row;
+                row.id = w.next_acct_id++;
+                // A window of two groups that slides as inserts are tried, so
+                // two sessions meet in one group while it still has room.
+                row.g = static_cast<std::int64_t>(w.acct_attempts++ / 4 + s.rng.Below(2));
+                row.amt = s.rng.Range(30, 60);
+                co_await send();
+                co_await run("INSERT INTO acct VALUES (" + std::to_string(row.id) + ", " +
+                             std::to_string(row.g) + ", " + std::to_string(row.amt) + ")");
+                note();
+                if (Is(out.response, "INSERTED")) {
+                    s.current.acct.push_back(row);
+                } else {
+                    failed = true;
+                    if (!Err(out.response)) s.failure = "INSERT -> " + out.response;
+                }
+            } else if (pick < 60) {  // an append
+                const std::uint64_t element = w.next_element++;
+                co_await send();
+                co_await run("UPDATE kv SET val = val || ';" + std::to_string(element) + "'" +
+                             where);
+                note();
+                s.current.h.ops.push_back(Append(k, element));
+                if (Err(out.response)) {
+                    failed = true;
+                } else if (out.response != "UPDATED 1") {
+                    s.failure = "UPDATE -> " + out.response;
+                }
+            } else {  // a read, and for one in four a write of what it read
+                const bool rmw = pick >= 90;
+                co_await send();
+                co_await run("SELECT k, val FROM kv" + where + (rmw ? " FOR UPDATE" : ""));
+                note();
+                if (Err(out.response)) {
+                    failed = true;
+                    continue;
+                }
+                const auto lists = Lists(out.response);
+                const auto it = lists.find(k);
+                if (it == lists.end()) {
+                    s.failure = "SELECT -> " + out.response;
+                    failed = true;
+                    continue;
+                }
+                s.current.h.ops.push_back(Read(k, it->second));
+                if (!rmw) continue;
+                const std::uint64_t element = w.next_element++;
+                std::string val;
+                for (const std::uint64_t e : it->second) val += ";" + std::to_string(e);
+                co_await send();
+                co_await run("UPDATE kv SET val = '" + val + ";" + std::to_string(element) + "'" +
+                             where);
+                note();
+                s.current.h.ops.push_back(Append(k, element));
+                if (Err(out.response)) {
+                    failed = true;
+                } else if (out.response != "UPDATED 1") {
+                    s.failure = "UPDATE -> " + out.response;
+                }
+            }
+        }
+        if (failed || s.rng.Chance(10)) {
+            co_await send();
+            co_await run("ROLLBACK");
+            note();
+            s.current.h.outcome = history::Outcome::kAborted;
+        } else {
+            co_await send();
+            s.commit_sent = true;
+            co_await run("COMMIT");
+            note();
+            s.current.h.outcome = Is(out.response, "COMMIT") ? history::Outcome::kCommitted
+                                                             : history::Outcome::kIndeterminate;
+        }
+        s.in_txn = false;
+        s.commit_sent = false;
+        s.finished.push_back(std::move(s.current));
+    }
+    s.done = true;
+    co_return Status::OK();
+}
+
+// A statement on core 0 outside any phase: the setup's and the verdict's.
+std::string Exec(McInstance& in, const std::string& sql) {
+    const CurrentCoreGuard as(0);
+    return in.core(0).dispatcher().Dispatch(sql).response;
+}
+
+struct Run {
+    const McConfig& config;
+    McResult& r;
+    World world;
+    std::vector<McTxn> all;  // every transaction of every phase, outcomes settled
+
+    void Fail(const std::string& what) {
+        if (r.ok) {
+            r.ok = false;
+            r.failure = what;
+        }
+    }
+
+    // One phase: `sessions` over the cores, driven by `rng` until every
+    // session ends or `crash_step` arrives. True when the phase ran to its
+    // end; false when it stopped at the crash step (the sessions' open
+    // transactions are then settled as the cut settles them).
+    bool Phase(McInstance& in, Rng plan, Rng rng, std::uint64_t crash_step) {
+        std::vector<std::unique_ptr<McSession>> sessions;
+        for (std::uint32_t i = 0; i < config.sessions; ++i) {
+            const std::uint32_t core = i % in.cores();
+            sessions.push_back(std::make_unique<McSession>(
+                i, core, plan.Fork("session" + std::to_string(i)), config.txns));
+            const CurrentCoreGuard as(core);
+            in.core(core).scheduler().Submit(sched::MakeCoroTask(
+                sched::SchedulingGroup::kForeground,
+                RunSession(in.core(core).dispatcher(), *sessions.back(), world)));
+        }
+        const auto all_done = [&] {
+            for (const auto& s : sessions) {
+                if (!s->done) return false;
+            }
+            return true;
+        };
+        wal::Lsn last_checkpoint = in.folded_checkpoint_lsn();
+        std::uint64_t runs = 0;  // checkpoint runs published in this phase
+        const auto open_on_every_core = [&] {
+            std::set<std::uint32_t> open;
+            for (const auto& s : sessions) {
+                if (s->in_txn && !s->current.h.ops.empty()) open.insert(s->core);
+            }
+            return open.size() == in.cores();
+        };
+        bool crashed = false;
+        std::uint64_t step = 0;
+        for (; step < kMaxSteps; ++step) {
+            if (step >= crash_step &&
+                (!config.crash_between_runs ||
+                 (open_on_every_core() && runs > 0))) {
+                crashed = true;
+                break;
+            }
+            if (all_done()) break;
+            // The actor: a core's turn, or the writer's pass.
+            // or a client sending its next statement.
+            const std::uint64_t actor = rng.Below(in.cores() + 1 + sessions.size());
+            bool did = false;
+            if (actor < in.cores()) {
+                did = in.TurnCore(static_cast<std::uint32_t>(actor));
+            } else if (actor == in.cores()) {
+                did = in.StepWriter();
+            } else {
+                McSession& client = *sessions[actor - in.cores() - 1];
+                did = !client.go;
+                client.go = true;
+            }
+            world.trace.Mix(actor * 2 + (did ? 1 : 0));
+            if (const wal::Lsn now = in.folded_checkpoint_lsn(); now != last_checkpoint) {
+                last_checkpoint = now;
+                ++runs;
+            }
+            // The clock: mostly a few microseconds, sometimes a tick's worth,
+            // rarely a cadence's.
+            const std::uint64_t jump = rng.Below(100);
+            in.clock().Advance(jump < 80   ? static_cast<sched::MonoTimeNs>(rng.Below(50'000))
+                               : jump < 97 ? 1'000'000
+                                           : 10'000'000);
+        }
+        r.steps += step;
+        if (step == kMaxSteps) {
+            Fail("a phase did not end in " + std::to_string(kMaxSteps) + " steps");
+            // Its parked frames name `sessions`, which dies with this call.
+            for (std::uint32_t id = 0; id < in.cores(); ++id) {
+                const CurrentCoreGuard as(id);
+                in.core(id).scheduler().DiscardTasks();
+            }
+        }
+        if (crashed) {
+            r.crashed = true;
+            r.checkpoints_before_crash = runs;
+            std::set<std::uint32_t> open_cores;
+            for (const auto& s : sessions) {
+                if (!s->in_txn) continue;
+                ++r.open_at_crash;
+                open_cores.insert(s->core);
+                // A transaction whose `COMMIT` was not yet asked for cannot
+                // have committed; one whose `COMMIT` was in flight may have.
+                s->current.h.outcome = s->commit_sent ? history::Outcome::kIndeterminate
+                                                      : history::Outcome::kAborted;
+                s->finished.push_back(std::move(s->current));
+            }
+            r.cores_open_at_crash = static_cast<std::uint32_t>(open_cores.size());
+            // The cut: whole, the log's unsynced run cut inside, or that and
+            // a subset of the unsynced page writes kept.
+            const std::uint64_t kind = rng.Below(3);
+            world.trace.Mix(kind);
+            if (kind == 0) {
+                in.Crash();
+            } else {
+                const std::uint64_t keep = rng.Below(in.UnsyncedLogBytes() + 1);
+                world.trace.Mix(keep);
+                in.CrashCut(keep, /*persist_pages=*/kind == 2, rng.Next());
+            }
+        }
+        for (auto& s : sessions) {
+            if (!s->failure.empty()) Fail("session " + std::to_string(s->id) + ": " + s->failure);
+            for (McTxn& t : s->finished) all.push_back(std::move(t));
+        }
+        return !crashed;
+    }
+
+    // The verdict over everything run so far. `probe` also asks the
+    // assertion registry for exactly the room the table leaves, which writes.
+    void Verify(McInstance& in, bool probe) {
+        const std::string kv = Exec(in, "SELECT k, val FROM kv");
+        world.trace.Mix(kv);
+        if (Err(kv)) return Fail("SELECT kv -> " + kv);
+        const auto final_lists = Lists(kv);
+        if (final_lists.size() != kKeys) return Fail("kv holds " + std::to_string(final_lists.size()) + " rows");
+
+        std::vector<history::Txn> txns;
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            txns.push_back(all[i].h);
+            txns.back().id = i + 1;
+        }
+        const history::Result checked = history::Check(txns, final_lists, /*forbid_g_single=*/false);
+        for (const history::Anomaly& a : checked.anomalies) Fail("history " + a.kind + ": " + a.detail);
+
+        const std::string acct = Exec(in, "SELECT id, g, amt FROM acct");
+        world.trace.Mix(acct);
+        if (Err(acct)) return Fail("SELECT acct -> " + acct);
+        std::set<std::uint64_t> ids;
+        std::map<std::int64_t, std::int64_t> sums;
+        for (const std::string& row : Rows(acct)) {
+            const std::size_t a = row.find(',');
+            const std::size_t b = row.find(',', a + 1);
+            if (a == std::string::npos || b == std::string::npos) return Fail("acct row " + row);
+            ids.insert(std::stoull(row.substr(0, a)));
+            sums[std::stoll(row.substr(a + 1, b - a - 1))] += std::stoll(row.substr(b + 1));
+        }
+        std::set<std::pair<std::uint64_t, std::uint64_t>> present;
+        for (const auto& [key, list] : final_lists) {
+            for (const std::uint64_t e : list) present.insert({key, e});
+        }
+        r.committed = r.aborted = r.indeterminate = 0;
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            const McTxn& t = all[i];
+            const std::string name = "T" + std::to_string(i + 1);
+            std::size_t rows_there = 0;
+            for (const AcctRow& row : t.acct) rows_there += ids.count(row.id);
+            switch (t.h.outcome) {
+                case history::Outcome::kCommitted:
+                    ++r.committed;
+                    if (rows_there != t.acct.size()) Fail("committed " + name + " lost an acct row");
+                    break;
+                case history::Outcome::kAborted:
+                    ++r.aborted;
+                    if (rows_there != 0) Fail("aborted " + name + " left an acct row");
+                    break;
+                case history::Outcome::kIndeterminate: {
+                    ++r.indeterminate;
+                    std::size_t appends = 0, appends_there = 0;
+                    for (const history::Op& op : t.h.ops) {
+                        if (!op.append) continue;
+                        ++appends;
+                        appends_there += present.count({op.key, op.value});
+                    }
+                    const bool some = rows_there + appends_there > 0;
+                    const bool every = rows_there == t.acct.size() && appends_there == appends;
+                    if (some && !every) Fail("in-flight " + name + " is there in part");
+                    break;
+                }
+            }
+        }
+        for (const auto& [g, sum] : sums) {
+            if (sum > kBound) {
+                Fail("group " + std::to_string(g) + " holds " + std::to_string(sum) + " over its bound");
+            }
+        }
+        if (!probe || !r.ok) return;
+        // The registry against the table: each group, and one no row is in,
+        // takes exactly what is left and then not one unit.
+        sums[static_cast<std::int64_t>(world.acct_attempts / 4 + 7)];
+        for (const auto& [g, sum] : sums) {
+            const std::string group = std::to_string(g);
+            if (sum < kBound) {
+                const std::string fill =
+                    Exec(in, "INSERT INTO acct VALUES (" + std::to_string(world.next_acct_id++) +
+                                 ", " + group + ", " + std::to_string(kBound - sum) + ")");
+                world.trace.Mix(fill);
+                if (!Is(fill, "INSERTED")) {
+                    Fail("group " + group + " at " + std::to_string(sum) +
+                         " refused the room it has: " + fill);
+                }
+            }
+            const std::string over =
+                Exec(in, "INSERT INTO acct VALUES (" + std::to_string(world.next_acct_id++) +
+                             ", " + group + ", 1)");
+            world.trace.Mix(over);
+            if (over.find("ASSERTION_VIOLATION") == std::string::npos) {
+                Fail("group " + group + " took a unit past its bound: " + over);
+            }
+        }
+    }
+
+    void Go() {
+        Rng root(config.seed);
+        McOptions options;
+        options.cores = config.cores;
+        options.checkpoint_interval_ns = config.checkpoint_interval_ns;
+        auto made = McInstance::Create(options);
+        if (!made.ok()) return Fail("create: " + made.status().message());
+        McInstance& in = *made.value();
+
+        for (const std::string sql :
+             {std::string("CREATE TABLE kv (k int64, val varchar) BTREE"),
+              std::string("CREATE TABLE acct (id int64, g int64, amt int64) BTREE"),
+              std::string("CREATE ASSERTION acct_cap ON acct GROUP BY (g) CHECK SUM(amt) <= ") +
+                  std::to_string(kBound)}) {
+            const std::string made_reply = Exec(in, sql);
+            if (!Is(made_reply, "CREATED")) return Fail(sql + " -> " + made_reply);
+        }
+        for (std::uint64_t k = 1; k <= kKeys; ++k) {
+            const std::string put = Exec(in, "INSERT INTO kv VALUES (" + std::to_string(k) + ", '')");
+            if (!Is(put, "INSERTED")) return Fail("INSERT kv -> " + put);
+        }
+
+        Rng crash = root.Fork("crash");
+        const std::uint64_t crash_step =
+            config.crash ? 1 + crash.Below(std::uint64_t{config.sessions} * config.txns * kStepsPerTxn)
+                         : ~std::uint64_t{0};
+        const bool ended = Phase(in, root.Fork("plan1"), root.Fork("schedule1"), crash_step);
+        if (!r.ok) return;
+        if (!ended) {
+            const std::uint32_t cores = config.mount_cores != 0 ? config.mount_cores : config.cores;
+            if (Status s = in.Mount(cores); !s.ok()) return Fail("mount: " + s.message());
+            Verify(in, /*probe=*/false);
+            if (!r.ok) return;
+            // The mounted instance works: a second phase on it, to its end.
+            (void)Phase(in, root.Fork("plan2"), root.Fork("schedule2"), ~std::uint64_t{0});
+            if (!r.ok) return;
+        }
+        Verify(in, /*probe=*/true);
+    }
+};
+
+}  // namespace
+
+McResult RunMc(const McConfig& config) {
+    McResult r;
+    Run run{config, r, {}, {}};
+    run.Go();
+    r.trace = run.world.trace.h;
+    return r;
+}
+
+}  // namespace kds::sim

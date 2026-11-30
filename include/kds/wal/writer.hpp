@@ -82,7 +82,17 @@ public:
     // every syncer of the log goes through (`wal/stream.hpp`), and a writer
     // that synced the device itself would race the reactor's own sync past
     // a failure. A test without a stream passes the device's `Sync`.
-    WalWriter(LogDevice* device, std::function<Status()> sync);
+    // **`kManual` starts no thread** (EC, `sim/`'s multi-core harness; a
+    // server is always `kThread`): the passes the thread would make are made
+    // by `StepManual()`, which a driver calls as one of its scheduled
+    // actors, and by `EnsureDurable`, which makes its own instead of
+    // waiting. Everything else - what a pass does, the kick after it - is
+    // the thread's code.
+    enum class Threading : std::uint8_t { kThread, kManual };
+    WalWriter(LogDevice* device, std::function<Status()> sync,
+              Threading threading = Threading::kThread);
+    // One pass if anything is asked for; false when nothing was. Manual only.
+    bool StepManual();
     ~WalWriter();
 
     WalWriter(const WalWriter&) = delete;
@@ -207,6 +217,8 @@ public:
 
 private:
     void Run();
+    enum class PassResult : std::uint8_t { kWorked, kIdle, kStopped };
+    PassResult Pass(bool wait);
     void Reclaim();
     void KickDurableWaiters() noexcept;
 
@@ -235,6 +247,7 @@ private:
     bool stopping_ = false;
     bool reclaim_requested_ = false;  // under mutex_
     std::function<Status()> sync_;
+    const bool manual_;  // no thread: `StepManual` and `EnsureDurable` make the passes
     Status last_failure_;
 
     std::thread thread_;

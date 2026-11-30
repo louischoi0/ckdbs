@@ -6,9 +6,9 @@
 
 namespace kds::wal {
 
-WalWriter::WalWriter(LogDevice* device, std::function<Status()> sync)
-    : device_(device), sync_(std::move(sync)) {
-    thread_ = std::thread([this] { Run(); });
+WalWriter::WalWriter(LogDevice* device, std::function<Status()> sync, Threading threading)
+    : device_(device), sync_(std::move(sync)), manual_(threading == Threading::kManual) {
+    if (!manual_) thread_ = std::thread([this] { Run(); });
 }
 
 WalWriter::~WalWriter() { Stop(); }
@@ -35,8 +35,17 @@ void WalWriter::RequestSync(Lsn lsn) {
 Status WalWriter::EnsureDurable(Lsn lsn) {
     if (IsDurable(lsn)) return Status::OK();
     RequestSync(lsn);
+    // No thread to wait for: the passes it would have made are made here.
+    if (manual_) {
+        while (!IsDurable(lsn) && Pass(/*wait=*/false) == PassResult::kWorked) {
+        }
+    }
 
     std::unique_lock<std::mutex> guard(mutex_);
+    if (manual_ && durable_.load(std::memory_order_acquire) < lsn && last_failure_.ok()) {
+        return Status::IoError("wal writer (manual): lsn " + std::to_string(lsn) +
+                               " was not made durable by its own passes");
+    }
     done_.wait(guard, [&] {
         return stopping_ || durable_.load(std::memory_order_acquire) >= lsn ||
                !last_failure_.ok();
@@ -72,77 +81,90 @@ void WalWriter::Stop() {
 }
 
 void WalWriter::Run() {
-    for (;;) {
-        Lsn target = 0;
-        bool reclaim = false;
-        bool failed = false;
-        {
-            std::unique_lock<std::mutex> guard(mutex_);
-            // A failed writer has no sync left to do (`last_failure_` is set
-            // once and never cleared), so a request behind the watermark is
-            // no longer work - only a stop or a reclaim is.
-            work_.wait(guard, [&] {
-                return stopping_ || reclaim_requested_ ||
-                       (last_failure_.ok() && requested_.load(std::memory_order_acquire) >
-                                                  durable_.load(std::memory_order_relaxed));
-            });
-            if (stopping_) return;
-            target = requested_.load(std::memory_order_acquire);
-            reclaim = std::exchange(reclaim_requested_, false);
-            failed = !last_failure_.ok();
-        }
-
-        // **A removal runs after this pass's sync, never instead of it**
-        // (BC-Q5 (a)): a committer already waiting is not put behind it, and
-        // a removal is not starved by a stream of commits, which would leave
-        // the log growing. A committer that asks during the removal waits it
-        // out - the cost BC-Q5 accepted.
-        if (failed || target <= durable_.load(std::memory_order_acquire)) {
-            if (reclaim) Reclaim();
-            continue;
-        }
-
-        // **The snapshot rule.** `target` is where the reactor's writes had
-        // reached when it asked. The fsync below may cover bytes written
-        // since, and publishing those would be claiming durability for a
-        // write that might not have been included - so the watermark moves
-        // to what was asked for and no further.
-        //
-        // No lock is held here. That is the whole design: the reactor keeps
-        // appending, flushing and serving statements for the milliseconds
-        // this takes.
-        // Through the stream's gate when the manager gave one, which stops
-        // the log on a failure before it returns - so a waiter answered with
-        // the failure below finds the log already stopped.
-        const Status synced = sync_();
-
-        {
-            std::lock_guard<std::mutex> guard(mutex_);
-            if (synced.ok()) {
-                // Only ever forwards - two syncs can complete out of order
-                // only if a future version runs more than one, and the max
-                // is what stays true if that happens.
-                Lsn seen = durable_.load(std::memory_order_relaxed);
-                while (target > seen &&
-                       !durable_.compare_exchange_weak(seen, target,
-                                                       std::memory_order_release,
-                                                       std::memory_order_relaxed)) {
-                }
-                syncs_.fetch_add(1, std::memory_order_relaxed);
-                Contention::Add(Tally::kSyncsWriter);
-            } else {
-                // The watermark stays where it was: a failed sync proves
-                // nothing about what reached the platter. Recorded so a
-                // waiter can be told rather than left waiting for a
-                // watermark that is not coming.
-                failures_.fetch_add(1, std::memory_order_relaxed);
-                last_failure_ = synced;
-            }
-        }
-        done_.notify_all();
-        KickDurableWaiters();
-        if (reclaim) Reclaim();
+    while (Pass(/*wait=*/true) != PassResult::kStopped) {
     }
+}
+
+bool WalWriter::StepManual() { return Pass(/*wait=*/false) == PassResult::kWorked; }
+
+// One pass of the writer: what the thread's loop does once, and what a manual
+// writer's driver asks for. `wait` is a constant at both call sites.
+WalWriter::PassResult WalWriter::Pass(bool wait) {
+    Lsn target = 0;
+    bool reclaim = false;
+    bool failed = false;
+    {
+        std::unique_lock<std::mutex> guard(mutex_);
+        // A failed writer has no sync left to do (`last_failure_` is set
+        // once and never cleared), so a request behind the watermark is
+        // no longer work - only a stop or a reclaim is.
+        const auto has_work = [&] {
+            return stopping_ || reclaim_requested_ ||
+                   (last_failure_.ok() && requested_.load(std::memory_order_acquire) >
+                                              durable_.load(std::memory_order_relaxed));
+        };
+        if (wait) {
+            work_.wait(guard, has_work);
+        } else if (!has_work()) {
+            return PassResult::kIdle;
+        }
+        if (stopping_) return PassResult::kStopped;
+        target = requested_.load(std::memory_order_acquire);
+        reclaim = std::exchange(reclaim_requested_, false);
+        failed = !last_failure_.ok();
+    }
+
+    // **A removal runs after this pass's sync, never instead of it**
+    // (BC-Q5 (a)): a committer already waiting is not put behind it, and
+    // a removal is not starved by a stream of commits, which would leave
+    // the log growing. A committer that asks during the removal waits it
+    // out - the cost BC-Q5 accepted.
+    if (failed || target <= durable_.load(std::memory_order_acquire)) {
+        if (reclaim) Reclaim();
+        return PassResult::kWorked;
+    }
+
+    // **The snapshot rule.** `target` is where the reactor's writes had
+    // reached when it asked. The fsync below may cover bytes written
+    // since, and publishing those would be claiming durability for a
+    // write that might not have been included - so the watermark moves
+    // to what was asked for and no further.
+    //
+    // No lock is held here. That is the whole design: the reactor keeps
+    // appending, flushing and serving statements for the milliseconds
+    // this takes.
+    // Through the stream's gate when the manager gave one, which stops
+    // the log on a failure before it returns - so a waiter answered with
+    // the failure below finds the log already stopped.
+    const Status synced = sync_();
+
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (synced.ok()) {
+            // Only ever forwards - two syncs can complete out of order
+            // only if a future version runs more than one, and the max
+            // is what stays true if that happens.
+            Lsn seen = durable_.load(std::memory_order_relaxed);
+            while (target > seen &&
+                   !durable_.compare_exchange_weak(seen, target,
+                                                   std::memory_order_release,
+                                                   std::memory_order_relaxed)) {
+            }
+            syncs_.fetch_add(1, std::memory_order_relaxed);
+            Contention::Add(Tally::kSyncsWriter);
+        } else {
+            // The watermark stays where it was: a failed sync proves
+            // nothing about what reached the platter. Recorded so a
+            // waiter can be told rather than left waiting for a
+            // watermark that is not coming.
+            failures_.fetch_add(1, std::memory_order_relaxed);
+            last_failure_ = synced;
+        }
+    }
+    done_.notify_all();
+    KickDurableWaiters();
+    if (reclaim) Reclaim();
+    return PassResult::kWorked;
 }
 
 void WalWriter::SetWakeRegistry(const sched::WakeRegistry* wake) noexcept {

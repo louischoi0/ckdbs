@@ -260,6 +260,13 @@ public:
         // a runtime handed one resumes nothing. Null builds this runtime's
         // dispatcher its own and resumes into it - a fixture's shape.
         exec::AssertionEnforcer* assertions = nullptr;
+        // **Whose checkpoints name the instance's assertions** (EC): in a
+        // server that is core 0's, and core 0 is `Expeditor`, which hands
+        // its own checkpointer the registry. A core-0 `CoreRuntime` - the
+        // harness's, which mounts what it crashed - is handed it here;
+        // null, as every server's peer is, this core's checkpoints carry
+        // no snapshot of a shared registry.
+        wal::AssertionSnapshotSource* assertion_snapshot_source = nullptr;
 
         // **The instance's checkpoint anchor and its run** (AT-S8), borrowed
         // from `Expeditor`. A runtime handed an anchor builds a checkpointer

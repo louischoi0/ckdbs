@@ -367,7 +367,8 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
         // refusing writes for the mount, `assertion_recover.cpp`). A
         // runtime with its own registry - a fixture - snapshots it.
         wal::AssertionSnapshotSource* snapshot_source =
-            config.assertions == nullptr ? &runtime->dispatcher_->assertions() : nullptr;
+            config.assertions == nullptr ? &runtime->dispatcher_->assertions()
+                                         : config.assertion_snapshot_source;
         runtime->checkpointer_->SetAssertionSource(snapshot_source);
 
         // **The completion checkpoint** (RC08): an anchor past everything
