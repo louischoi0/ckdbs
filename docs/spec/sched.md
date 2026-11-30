@@ -97,7 +97,11 @@ Three consumers:
   while a batch-level session lives on the instance, a session on the
   wrong side of the priority partition - `max(1, cores / 4)` batch cores,
   core 0 first, then the highest-numbered - moves to its side at its next
-  head with neither, and a load move never leaves the side.
+  head with neither, and a load move never leaves the side. A core whose
+  load word is older than `LoadPlacer::kStaleNs` (four 50 ms windows)
+  reads as inside a hold and draws no session; that is sound only while an
+  idle block stays under three windows, which the build asserts of the
+  scheduler's default block (10 ms), the one a server runs (FB-S3).
 - **A stop** (AU-S3): the scheduler's stop flag is atomic, and core 0 sets
   a peer's and kicks it; a peer's STOP sets core 0's through the
   instance's hook and kicks it.

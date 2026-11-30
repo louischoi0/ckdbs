@@ -224,3 +224,26 @@ passed (5 disabled or skipped); after them the 29 cells of
 `StreamingReplyTest`, `CancelRegistryTest` and `ConnectionLimitsTest`
 passed, and the S3 suite covers the rest. Overhead not measured; measured
 at the milestone's close.
+
+**FB-S3, placement - landed narrow, 2026-11-30, on `wf-fb` over
+`7db110667`.** Built:
+
+- **KG-103, retired.** The staleness test's premise - an idle block under
+  three load windows - is asserted by the build of the block a server runs
+  (`SchedulerConfig`'s default, 10 ms; no key sets it), in
+  `src/server/load_placer.cpp`; `sched.md` §5 states it.
+- **KG-101, KG-104, KG-106 not built.** FB-Q3 (a) is marked, but the
+  drain word it proposes rests on a premise - that readers placed on core 0
+  are what BL's bar (v) misses by - that S0 did not re-measure (BL's mixed
+  cells cut for budget), and DY, whose roll fix the re-measurement was to
+  follow, is abandoned; CLAUDE.md's "re-measure a premise before building
+  the fix" holds the build back. The three entries stand; S3's "BL's bar
+  (v) read in every mixed cell" is not met.
+
+Review (`critics-developer`): correct; applied - the two conjuncts merged
+into one tied to `kStaleNs`, and `load_placer.hpp`'s comment no longer
+calls the block a key; rejected - none. Suite: `ctest -LE bs-nightly` on
+the S3 tree before the review's edits, 5,606 of 5,606 passed (5 disabled
+or skipped); the edits are a compile-time assertion and a comment, the
+build passed and the placer cells passed after them. Overhead not
+measured; measured at the milestone's close.

@@ -2,9 +2,20 @@
 
 #include <array>
 
+#include "kds/sched/scheduler.hpp"
 #include "kds/server/session.hpp"
 
 namespace kds::server {
+
+// **The staleness test's premise, held by the build** (FB-S3, KG-103): an
+// idle reactor publishes once its blocks add up to a window, so a word
+// older than `kStaleNs` means a hold only while one idle block stays under
+// three windows. The server runs the scheduler's default block - no key
+// sets it - so the default is what must stay under that.
+static_assert(static_cast<std::uint64_t>(sched::SchedulerConfig{}.max_idle_block_ms) *
+                      1'000'000ULL <
+                  LoadPlacer::kStaleNs - sched::CoreLoad::kWindowNs,
+              "an idle block of three windows or more makes an idle core read as held");
 
 std::uint32_t LoadPlacer::Decide(std::span<const CoreView> cores, std::uint32_t core,
                                  std::uint64_t now_ns, std::uint64_t moved_at_ns,
