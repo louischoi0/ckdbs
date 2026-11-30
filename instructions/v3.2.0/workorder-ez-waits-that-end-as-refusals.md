@@ -1,6 +1,6 @@
 # Work order EZ - waits that end as refusals: a wake that is not a grant, what still polls, and the windows a DDL leaves
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **OPENED 2026-11-30** in workflow mode on `wf-ez` (EZ-Q0 (a), auto gate); written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -93,11 +93,11 @@ before anything is built; `state` - moved to the owning spec as a fact;
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| EZ-Q0 | Is EZ opened, and with what scope? | S0's census first; S1..S4 as it reads | (b) the refusals a client sees most only, by `sys.refusal_stats` on the scenarios | - |
-| EZ-Q1 | A wake that is not a grant (KG-065, KG-350). | S0 counts, on the scenarios and the hot-row cell at `cores = 8`, the waits that end at the net after a wake; a queued hand-off is designed only if any do | (b) built regardless | - |
-| EZ-Q2 | The per-relation lock header (KG-067, KG-141). | the operator's: EE-Q5 (a) re-proposed it as its own item at +1.78 us a statement under a standing fence; EZ carries it as S3 if marked | (b) left | - |
-| EZ-Q3 | A statement's later rows and later waits (KG-169, KG-176, KG-184). | each parks where the first row does, if the statement can still be undone to its start | (b) left as refusals | - |
-| EZ-Q4 | Readers seeing an open `ADD`/`DROP COLUMN` (KG-163). | stated in `alter.md` as the contract unless the operator asks for isolation, which is a catalog-MVCC item of its own | (b) isolated | - |
+| EZ-Q0 | Is EZ opened, and with what scope? | S0's census first; S1..S4 as it reads | (b) the refusals a client sees most only, by `sys.refusal_stats` on the scenarios | (a): S0's census first, S1..S4 as it reads - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
+| EZ-Q1 | A wake that is not a grant (KG-065, KG-350). | S0 counts, on the scenarios and the hot-row cell at `cores = 8`, the waits that end at the net after a wake; a queued hand-off is designed only if any do | (b) built regardless | (a): the queued hand-off is built only on a count of waits that end at the net after a wake; S0 took no count (§7), so none is built and KG-065, KG-350 stand - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
+| EZ-Q2 | The per-relation lock header (KG-067, KG-141). | the operator's: EE-Q5 (a) re-proposed it as its own item at +1.78 us a statement under a standing fence; EZ carries it as S3 if marked | (b) left | (b) left: no new number since EE-Q5; EZ-R2 holds a declined design to a new number - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
+| EZ-Q3 | A statement's later rows and later waits (KG-169, KG-176, KG-184). | each parks where the first row does, if the statement can still be undone to its start | (b) left as refusals | (a), each where the statement can still be undone to its start - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
+| EZ-Q4 | Readers seeing an open `ADD`/`DROP COLUMN` (KG-163). | stated in `alter.md` as the contract unless the operator asks for isolation, which is a catalog-MVCC item of its own | (b) isolated | (a): stated in `alter.md` as the contract; isolation is a catalog-MVCC item of its own - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
 
 ## 4. Stages
 
@@ -131,4 +131,16 @@ and FL.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+**EZ-S0, the census - landed narrow, 2026-11-30, on `wf-ez` over
+`82af0e3f7`, documents only.** `[source-read]` Every one of §1's 21 entries
+still stands in `docs/inflight/known-gaps.md` at `82af0e3f7`, under the
+number §1 gives it (KG-049 at line 782 through KG-365 at line 3873; EW-S1
+wrote the numbers). **What S0 did not do, cut to fit the run's budget**: no
+scenario and no two-core rig was run, so no refusal is counted by code and
+site, and no wait that ends at the fault net after a wake is counted. EZ-Q1
+(a) builds the queued hand-off only on such a count, so **nothing is built
+for KG-065 or KG-350** and both stand as written; the count is the first
+thing a later order on them takes (`sys.refusal_stats` on the scenarios and
+the hot-row cell at `cores = 8`, `lock_wait`'s outcome by wake). EZ-Q0..Q4
+are marked in §3 as CLA's proposals adopted under the auto gate. No code
+changed, so no review and no suite ran for this stage.
