@@ -1,0 +1,10 @@
+2026-11-30 01:27:01 UTC run1 start
+2026-11-30 01:30:52 UTC run1 exit=0
+2026-11-30 01:30:52 UTC run2 start
+2026-11-30 01:34:46 UTC run2 exit=0
+2026-11-30 01:36:29 UTC repeat1 start (purge_cols,upd_index @ 1,4)
+2026-11-30 01:36:48 UTC repeat1 end
+2026-11-30 01:36:48 UTC repeat2 start (purge_cols,upd_index @ 1,4)
+2026-11-30 01:37:05 UTC repeat2 end
+2026-11-30 01:37:05 UTC repeat3 start (purge_cols,upd_index @ 1,4)
+2026-11-30 01:37:24 UTC repeat3 end

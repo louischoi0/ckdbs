@@ -1,0 +1,22 @@
+1796002021 INFO [expeditor] opening database '/home/ukjin/bench-runs/fa/s0/cell/fa.db', wal dir '/home/ukjin/bench-runs/fa/s0/cell/fa.db.wal'
+1796002021 INFO [bootstrap] mounted existing database, superblock version 41, inline_cell_width 64, cores 1; catalog bootstrap skipped
+1796002021 INFO [wal] writer thread started; syncs leave the reactor from here on
+1796002021 INFO [recovery] core 0: 3 records scanned, 0 committed, 0 aborted, 0 rolled back; redo applied 0, skipped 0, healed 0 page(s); undo wrote 0 compensation(s); analysis 16446us, redo 3us, high-water 1us, undo 0us
+1796002021 INFO [recovery] post-recovery catalog audit: 8 relation(s) checked, all openable
+1796002021 INFO [plan_stats] statistics rows kept from the last shutdown: 0
+1796002021 INFO [waystone] waystone_recording=on waystone_replay=on waystone_opted=0
+1796002021 INFO [recovery] assertion 1: 0 group(s) restored, 0 entr(ies) relinked, 0 record(s) folded
+1796002021 INFO [recovery] assertions resumed: 1 enforcing, 0 unrecovered
+1796002021 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1421116664 redo_start=1421116664 durable_lsn=1421116792 segment=21
+1796002021 INFO [recovery] core 0: completion checkpoint at lsn 1421116664, the next recovery starts at 1421116664 (0 page(s) flushed)
+1796002021 INFO [expeditor] INSERT durability relaxed, isolation read committed
+1796002021 INFO [expeditor] database ready: 33500 pages, superblock version 41
+1796002021 INFO [expeditor] checkpoint cadence 5000ms
+1796002021 INFO [expeditor] cabin optimizer cadence 10000ms, switch off
+1796002021 INFO [expeditor] listening on 127.0.0.1:17641
+1796002026 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1421116792 redo_start=1421116792 durable_lsn=1421116920 segment=21
+1796002026 INFO [checkpoint] run: core=0 completed=1 resumed=0 start_ns=217306685276211 end_ns=217306693189594 wall_us=7913 steps=0 pages=0 dirty_at_start=0 step_max_us=6 step_page_write_max_us=0 gate_parks=1 end_parks=1 log_park_us=2610 data_park_us=3854 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=4 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=244 start_max_us=238 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=0 end_wait_sum_us=0 end_wait_max_us=0 publish_writeback_n=2 publish_writeback_sum_us=0 publish_writeback_max_us=0 publish_sync_n=0 publish_sync_sum_us=0 publish_sync_max_us=0
+1796002026 INFO [expeditor] stopping
+1796002026 INFO [expeditor] stopped cleanly; 33500 pages persisted
+1796002026 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1421116920 redo_start=1421116920 durable_lsn=1421117048 segment=21
+1796002026 INFO [checkpoint] run: core=0 completed=1 resumed=0 start_ns=217306764444809 end_ns=217306765083667 wall_us=638 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=3 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=59 start_max_us=52 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=152 end_wait_max_us=152 publish_writeback_n=2 publish_writeback_sum_us=5 publish_writeback_max_us=4 publish_sync_n=2 publish_sync_sum_us=413 publish_sync_max_us=338

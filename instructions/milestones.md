@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| FA | open | 2026-11-30 | 2026-11-29 | 2026-11-30 | - | - | - | what still stops a core: the statements, the passes and the syncs that do not give their reactor back | v3.2.0/workorder-fa-what-still-stops-a-core.md |
 | EI | closed-paper | 2026-11-29 | 2026-11-28 | 2026-11-29 | 2026-11-29 | 04943633 | - | atomic commit across services: whether this engine is a two-phase participant, explored before anything is built | v3.2.0/workorder-ei-atomic-commit-across-services.md |
 | EL | closed | 2026-11-29 | 2026-11-28 | 2026-11-29 | 2026-11-29 | 0c1f6845 | - | a retry that cannot run twice: CN-5's token proved first as a row the client writes, and the truthful code where the engine does not know an outcome | v3.2.0/workorder-el-commit-outcome-and-at-most-once.md |
 | DY | abandoned | 2026-11-29 | 2026-11-26 | 2026-11-27 | 2026-11-29 | 033e377d | - | a WAL segment roll that does not hold the append latch across its I/O, a proof before any code | v3.2.0/workorder-dy-segment-roll-off-the-latch.md |
@@ -84,7 +85,6 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 | FD | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the log's volume, the replay range above one core, and what the per-core engine left | v3.2.0/workorder-fd-log-volume-and-replay-range.md |
 | FC | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | space given back: pages no root reaches, values never released, and the purges that nothing drives | v3.2.0/workorder-fc-space-given-back.md |
 | FB | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | sessions: a cancel that is taken, a placement that knows core 0, and bounds that hold | v3.2.0/workorder-fb-sessions-and-their-bounds.md |
-| FA | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | what still stops a core: the statements, the passes and the syncs that do not give their reactor back | v3.2.0/workorder-fa-what-still-stops-a-core.md |
 | EZ | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | waits that end as refusals: a wake that is not a grant, what still polls, and the windows a DDL leaves | v3.2.0/workorder-ez-waits-that-end-as-refusals.md |
 | EY | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | what a crash, a full pool or a refused step leaves half done | v3.2.0/workorder-ey-half-done-residue.md |
 | EX | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the quiet-wrong entries: each closed, shown unreachable by a cell that would fail, or put to the operator | v3.2.0/workorder-ex-quiet-wrong-entries.md |

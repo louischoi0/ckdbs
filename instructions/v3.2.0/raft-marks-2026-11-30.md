@@ -28,3 +28,12 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Mark** | **§2's rule pushed to `main` with `--no-verify`**, as written, the public repository known: documents only (`CLAUDE.md`, `instructions/`), no build input changed, the suite not executed for this push. The word "to main" decides the dev-branch rule's reach for this push alone, as §1's did |
 | **Does not settle** | "What This Project Is"; a tag or a version |
 | **Recorded at** | this file |
+
+## 4. FA opened on the standing go-ahead; FA-S0 landed
+
+| | |
+|---|---|
+| **Word** | the standing word of `go-ahead-achieving-milestone`, invoked with `FA` named: *"go ahead until achieving milestone, I will follow CLA proposal if decision needed, keep going in this session."* |
+| **Mark** | **FA is open** (`workorder-fa-what-still-stops-a-core.md`), in the worktree `fa-what-still-stops-a-core` from `eec5268ae` (`v3.5.2-6-geec5268ae`). **Adopted on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone), each as CLA proposed and none the operator's own mark**: **FA-Q0 (a)**, the census over every entry and then the stages in the order it ranks them; **FA-Q6 (a)**, an item CLA wrote at the opening - FA opens ahead of EW-S1 and EX, which its §6 put before it and neither of which is opened, and does not wait for DY, which is abandoned. **FA-S0 is landed**: the census of 44 cells at `cores` 1 and 4 (`bench/v3.5.2/results-fa-s0-census-v3.5.2-6-geec5268ae.md`), the bar at 10 ms (FA-R1), the stages ranked **S4, S3, S1, S5, S2**. Nothing of the engine is changed by S0 |
+| **Does not settle** | FA-Q1 to FA-Q5, each adopted at the stage that reaches it; **FA-Q5**, which the order leaves to the operator as `[quiet-wrong]` and for which CLA writes a proposal at FA-S3 before adopting one under this word; FA-Q2, whose proposal rests on a slower device this host cannot provide and is revised at FA-S2; the segment roll's wait at the sync gate, the longest stall S0 measured, which is DY's and outside FA (§5); EW, EX and DY themselves; a push, a tag or a version |
+| **Recorded at** | this file; the order's header, §3, §6 and §7; its rows in `index.md` and `instructions/milestones.md` |
