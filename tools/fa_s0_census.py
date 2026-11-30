@@ -459,6 +459,10 @@ CELLS = {
                  ["fa_hot"], "tpl", "cold", "a reverse walk of a cold fa_big"),
     "cold_fwd": ("KG-093", "S2", (1,), {}, None, one("SELECT id FROM fa_big WHERE c0 = -1"),
                  ["fa_hot"], "tpl", "cold", "a forward walk of a cold fa_big: the read that leaves"),
+    # FA-S2: the write whose slices the time bound is for. Not in FA-S0's census.
+    "cold_wupd": ("KG-089", "S2", (1,), {}, None,
+                  one("UPDATE fa_big SET c0 = c0 WHERE c0 = -1"),
+                  ["fa_hot"], "tpl", "cold", "a walked write of a cold fa_big, matching nothing"),
     "purge_cols": ("KG-161", "S3", (1, 4), {}, prep_purge_cols,
                    one("PURGE DROPPED COLUMNS FROM fa_cols"),
                    ["fa_hot", "fa_cols"], "tpl", "all", "PURGE DROPPED COLUMNS over fa_cols"),

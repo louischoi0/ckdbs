@@ -26,17 +26,26 @@ public:
     MonoTimeNs Now() const override;
 };
 
-// Deterministic clock for tests/simulation: time only moves when told to.
+// Deterministic clock for tests/simulation: time only moves when told to -
+// by `Advance`, or, once `StepEveryRead` has set a step, by that much after
+// every read, which is how a single-threaded cell makes time pass inside a
+// call it cannot interrupt. With no step a read writes nothing.
 class ManualClock final : public Clock {
 public:
     explicit ManualClock(MonoTimeNs start = 0) noexcept : now_(start) {}
 
-    MonoTimeNs Now() const override { return now_; }
+    MonoTimeNs Now() const override {
+        const MonoTimeNs read = now_;
+        if (step_ != 0) now_ += step_;
+        return read;
+    }
     void Advance(MonoTimeNs delta_ns) noexcept { now_ += delta_ns; }
     void SetNow(MonoTimeNs t) noexcept { now_ = t; }
+    void StepEveryRead(MonoTimeNs step_ns) noexcept { step_ = step_ns; }
 
 private:
-    MonoTimeNs now_;
+    mutable MonoTimeNs now_;
+    MonoTimeNs step_ = 0;
 };
 
 }  // namespace kds::sched

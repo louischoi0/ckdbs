@@ -2110,6 +2110,12 @@ private:
         std::uint32_t leaves = 0;  // 0: no slice boundary
         std::uint32_t walked = 0;
         bool paused = false;
+        // **A write's slice ends at its time too** (FA-S2,
+        // `exec::SliceClock`): asked by a write walk of its leaves or
+        // descents done; a slice found spent ends at the walk's next
+        // boundary as one that reached its count does. A resumed walk's
+        // slice begins at its resume (`WriteSliceFor`).
+        exec::SliceClock clock;
     };
 
     // **A write walk looks at a leaf before it takes it for writing** (DT's
@@ -3259,7 +3265,7 @@ private:
     // The slice a write's walk runs under for `scope` (`WalkSlice`): none
     // where there is no transaction to keep open across a pause, no lock
     // table to hold the relation by (DT-R7) or no driver that resumes one.
-    WalkSlice WriteSliceFor(const WriteScope& scope) const;
+    WalkSlice WriteSliceFor(const WriteScope& scope, bool resumed) const;
     // What a paused walk's statement answers: the mid-walk park's outcome,
     // carrying the pause. **The relation's `IX` first** (DT-R7,
     // `[quiet-wrong]`): a walk that has claimed no row holds nothing a DDL

@@ -325,6 +325,48 @@ TEST_F(DePageReadRigTest, AWalkParksAtALeafThatWouldWaitAndAnswersEveryRowOnce) 
         << "a walk is resumed where it parked, never run again";
 }
 
+TEST_F(DePageReadRigTest, AReverseWalkParksWhereItsDescentWouldWaitAndAnswersEveryRowOnce) {
+    // FA-S2: a step left is a descent, and a page of it the device cannot
+    // hand over is read by a thread while the walk is parked; the descent is
+    // then made again, reading where it stands. Every row is answered once,
+    // in descending order, and the walk is never run again from its head.
+    // The pages refused here are leaves: the descent's inner pages stay
+    // resident, so a park for an inner page is reached by no cell.
+    // **Mutation**, measured: the reverse walk never arming its descent -
+    // killed 1 in 1 (no fetch is refused).
+    Open();
+    Arm(2);
+    const std::uint64_t reruns_before = Contention::Read().of(Tally::kMissReruns);
+    const std::uint64_t refused_before = rig_->store().pool_counters().would_wait;
+
+    Session s0;
+    Script a{&s0};
+    a.lines.push_back("SELECT id FROM t WHERE grp = 5 ORDER BY id DESC LIMIT 100000");
+    Submit(0, a);
+    rig_->Start();
+    ASSERT_TRUE(Within(60000ms, [&] { return a.done.load() == 1; }))
+        << "a parked reverse walk was never resumed";
+
+    const std::string& reply = a.outs[0].response;
+    ASSERT_EQ(reply.rfind("ERR", 0), std::string::npos) << reply;
+    std::vector<std::string> rows;
+    for (std::size_t at = reply.find("\\n"); at != std::string::npos;) {
+        const std::size_t next = reply.find("\\n", at + 2);
+        rows.push_back(reply.substr(at + 2, next == std::string::npos ? next : next - at - 2));
+        at = next;
+    }
+    std::vector<std::string> want;
+    for (int k = kRows; k >= 1; --k) {
+        if (k % 97 == 5) want.push_back(std::to_string(k));
+    }
+    EXPECT_EQ(rows, want) << "a parked descent skipped or repeated a row";
+    EXPECT_GT(rig_->store().pool_counters().would_wait, refused_before)
+        << "no fetch was refused, so the reverse walk never parked";
+    EXPECT_GT(reader_->completed(), 0u);
+    EXPECT_EQ(Contention::Read().of(Tally::kMissReruns), reruns_before)
+        << "a walk is resumed where it parked, never run again";
+}
+
 TEST_F(DePageReadRigTest, WhileAWalkIsParkedOnItsReadTheCoreRunsOtherStatements) {
     // What DE is for. The reader's device does not finish the walk's read,
     // so the walk stays parked - and the core it would have been stalling
