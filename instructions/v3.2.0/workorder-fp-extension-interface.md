@@ -695,5 +695,10 @@ entries replacing two of 2 and 21, `date` and `now` in both) and FP-R1's A/B at 
   like (1,165 rows against 2,000 returned). Cut: the size sweep,
   `cores > 1`, `strict`/`group` durability. Landing: §10's dev offers
   were skipped at every stage (the harness refused the push; the local
-  `dev` conflicts with `wf-fp` in `instructions/milestones.md`); the close's
-  merge is recorded in the commit that lands it.
+  `dev` conflicts with `wf-fp` in `instructions/milestones.md`). **The
+  close's land**: the publish of `dev` to `origin` was refused by the
+  harness; `wf-fp` merged `--no-ff` into the **local** `dev` at
+  `1464c8ed9`, over EK's unpublished close, the one conflict the register's
+  rows (both sides kept); suite 5583/5583 (Debug, `-LE bs-nightly`) on that
+  merged tree. `origin`'s `dev` does not hold FP; publishing it is owed and
+  retried later.
