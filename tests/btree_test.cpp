@@ -1871,8 +1871,12 @@ TEST(BtreeTest, AWalkRightPastTheHopBudgetStartsOverAndIsRefused) {
     auto refused = BtreeInsert(backing, stale, 6905, MakeTuple(6905, 64), /*trx_id=*/1,
                                /*owner_oid=*/0);
     // The named root is an internal page a growth went over: the refusal is
-    // tallied as a stale root's (EX-S4).
-    EXPECT_EQ(Contention::Read().of(Tally::kRefusalBtreeDescendStaleRoot) - stale_refusals, 1u);
+    // tallied as a stale root's (EX-S4). Asked only of a refusal, so an
+    // insert that was placed fails on the assertions below first.
+    if (!refused.ok()) {
+        EXPECT_EQ(Contention::Read().of(Tally::kRefusalBtreeDescendStaleRoot) - stale_refusals,
+                  1u);
+    }
     ASSERT_FALSE(refused.ok()) << "6905 was placed past the hop budget";
     EXPECT_EQ(StatusCode::kTxnConflict, refused.status().code()) << refused.status().message();
     EXPECT_EQ(Hops() - before,
@@ -1903,7 +1907,10 @@ TEST(BtreeTest, AWriteFromAStaleRootLeafIsRefusedRatherThanMovedRight) {
     auto refused = BtreeInsert(backing, stale, 85, MakeTuple(85, 64), /*trx_id=*/1,
                                /*owner_oid=*/0);
     // A root leaf a growth went over carries the mark too (EX-S4).
-    EXPECT_EQ(Contention::Read().of(Tally::kRefusalBtreeDescendStaleRoot) - stale_refusals, 1u);
+    if (!refused.ok()) {
+        EXPECT_EQ(Contention::Read().of(Tally::kRefusalBtreeDescendStaleRoot) - stale_refusals,
+                  1u);
+    }
     ASSERT_FALSE(refused.ok()) << "85 was placed through a stale root leaf, in page "
                                << refused.value().page_id;
     EXPECT_EQ(StatusCode::kTxnConflict, refused.status().code()) << refused.status().message();

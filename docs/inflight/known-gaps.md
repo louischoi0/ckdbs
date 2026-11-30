@@ -909,8 +909,8 @@ re-read sixteen**; the others are as true as the commit each names.
   **Counted apart since EX-S4** (`wf-ex`, over `28a0fda61`): a descent's
   refusal whose named root carries the grown-over mark adds
   `refused_btree_descend_stale_root` beside `refused_btree_descend`
-  (`sys.meta`'s `contention_` fields), read at the refusal and nowhere on a
-  descent that is not refused; `BtreeTest`'s two stale-root cells pin it
+  (`sys.meta`'s `contention_` fields), the mark read from the root's hold
+  at the descent's first restart and never on a first attempt; `BtreeTest`'s two stale-root cells pin it
   for a root leaf and an internal root. The cure is not built (EX-Q4 (a):
   only once the count names the stale root as the cause).
   Owner: `docs/spec/heap-and-tuple.md` §5.
@@ -936,8 +936,9 @@ re-read sixteen**; the others are as true as the commit each names.
   names both causes (the stale-root-leaf entry above). **The causes are
   told apart since EX-S4** (`wf-ex`, over `28a0fda61`):
   `refused_btree_descend_stale_root` counts the refusals whose named root
-  was grown over, and the rest of `refused_btree_descend` is a descent
-  from the tree's root that the chain moved under. **No eight-core run has
+  carried the grown-over mark at the descent's first restart, and the rest
+  of `refused_btree_descend` is a descent that restarted from what was
+  then the tree's root, the chain moving under it. **No eight-core run has
   read the two**: the tree's rigs are two-core, and the scenario run that
   saw the refusal was not repeated. The cause is still not established;
   what is new is that the next eight-core run reads it off `sys.meta`.
@@ -3840,7 +3841,7 @@ Owned by `docs/spec/index.md` §10.3. The order is
   **Measured by EX-S3** on `wf-ex` at `ce82d7090`: with the rule's line
   removed (`src/exec/index_ddl.cpp:333`, `trusted` no longer answering
   false for a head in flight at the copy) all 455 cells matching
-  `Index|Backfill|Reindex` pass - the mutant survives. **Where a cell
+  `Index|Backfill|Reindex` pass in the Debug tree - the mutant survives. **Where a cell
   could stand** (read, not built): `IndexStagedRow` appends the current
   version before it asks `trusted`, so the append's first fetch of the
   index tree's root is between the copy and the decision, and

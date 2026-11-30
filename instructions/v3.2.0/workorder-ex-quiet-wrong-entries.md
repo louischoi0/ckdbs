@@ -227,7 +227,9 @@ written to do, and the entry is a contract question.
   (§3a): S1 builds the tuple key's comparison in `ResolveThroughUndo` and
   states the residue.
 - **KG-383's premise is pinned by no production path**: S3's mutant for it
-  is written against `ReplayEntry`, not against the named cell.
+  is written against `ReplayEntry`, not against the named cell. (**Corrected
+  by EX-S3**: the named cell does run the production recovery scan, and the
+  mutant was written against that scan, not `ReplayEntry`.)
 - **KG-404's leased autocommit view is covered by no release cell**: S3's
   mutant is the gate at `heap_release.cpp:114`, and the lease is named as
   what no cell holds across a release.
@@ -402,25 +404,31 @@ files were touched, the runner corrected, the tree rebuilt, and the suite
 run again: **5587 of 5587** on `wf-ex` at `2fdc364d3`, `ctest -LE
 bs-nightly -j4`, 189 s. The red run is a reading of its own `[measured]`:
 with all three mutants compiled in, the whole suite fails those two cells
-and no other, so **CI-R7's mutant survives all 5587 cells**, not the 455
-alone, and each of the other two premises is held by one cell in the whole
-suite. **Overhead not measured; measured at the milestone's close.**
+and no other. **That all three objects were mutated in that run is
+inferred** from the restore's modification times and the two failures,
+which show the first two; nothing shows `index_ddl.cpp`'s object was the
+mutated one, and one mutant masking another's kill is not excluded. On
+that inference CI-R7's mutant survives the whole suite and each of the
+other two premises is held by one cell in it; **what is measured** is the
+455 cells and the two single-mutant kills above. No single-mutant run of
+the whole suite was made. **Overhead not measured; measured at the milestone's close.**
 
 ### EX-S4 - the stale root (2026-11-30, `wf-ex`, over `28a0fda61`)
 
 **Landed narrow: the two causes are counted apart; no eight-core run has
 counted them.**
 
-- **The change.** `DescendTo`'s refusal (`src/storage/btree/btree.cpp`)
-  reads the root it was given once more and, where that page carries the
-  grown-over mark - a leaf's or an internal page's - adds
+- **The change** (as it stands after the review below). `DescendTo`
+  (`src/storage/btree/btree.cpp`) reads the grown-over mark of the root it
+  was given - a leaf's or an internal page's - from the hold its first
+  restart takes on that page, and its refusal adds
   `Tally::kRefusalBtreeDescendStaleRoot`
   (`refused_btree_descend_stale_root`, `include/kds/base/contention.hpp`)
-  beside `kRefusalBtreeDescend`. The read is at the refusal, after every
-  hold is given back, and a descent that is not refused runs the code it
-  ran before; a root that cannot be read is tallied as neither.
-  `refused_btree_descend` less the new tally is a descent from the tree's
-  own root that the chain moved under.
+  beside `kRefusalBtreeDescend` where the mark was set. No fetch, latch or
+  wait is made for the count; a first attempt reads nothing more than it
+  did, and every level of every descent runs one more comparison
+  (`attempt == 1`). `refused_btree_descend` less the new tally is a descent
+  that restarted from what was then the tree's own root.
 - **Cells** `[measured]`: `BtreeTest.AWriteFromAStaleRootLeafIsRefusedRatherThanMovedRight`
   and `...AWalkRightPastTheHopBudgetStartsOverAndIsRefused` each read the
   tally move by one (a root leaf; an internal root). No cell refuses a
@@ -466,3 +474,23 @@ Documents only; nothing built, no cell written.
   run that stands is EX-S4's, 5587 of 5587 on `wf-ex` over `28a0fda61`
   with `393a29018`'s tree. **Overhead not measured; measured at the
   milestone's close.**
+
+**Review of EX-S3 and EX-S4** (`critics-developer`, one pass over
+`28a0fda61` and `393a29018`, on `wf-ex`). **EX-S4, a rule broken**: the
+tally as first committed fetched the root again at the refusal only to
+count, which `docs/rules/rules.md` §3a forbids a statistics record (a miss
+reads the device, a growth's hold is waited on), and it read the mark
+after the attempts, so a root grown over during them was counted as stale
+from the start. Applied: the mark is read from the root's hold at the
+first restart and the fetch is gone. **Applied in part**: the review asked
+for the read at attempt 0; it is at attempt 1, so a descent that is not
+restarted reads nothing, and the tally's meaning is stated as "at the
+first restart" - four of five attempts. Applied: the two cells ask the
+tally only of a refusal. No deadlock, no false reading from a reused root
+or the index tree (which has its own descent and no such tally), and no
+other table indexed by `Tally` were found. **EX-S3**: "survives all 5587
+cells" is said to be an inference; KG-383's mutant is said to have moved
+from `ReplayEntry` to the recovery scan, and S0's line is marked
+corrected; `known-gaps-coverage.md`'s row for KG-383 says it is struck;
+KG-359's text names the Debug tree. **Rejected**: nothing. **Suite, after
+the change**: recorded with EX-S6.
