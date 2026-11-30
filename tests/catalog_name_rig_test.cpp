@@ -510,13 +510,15 @@ TEST(CatalogNameRigTest, AStatementHeadThatRevalidatedBeforeARollbackDoesNotBind
 // readings and the later one say no DDL is open and the fast path serves
 // the cached oid of the relation that is gone.
 //
-// **A read answers the relation as it stood at its head**: it binds the
-// dropped relation through its own memo and reads that relation's pages,
-// which the reclaim leaves alone while a statement that could have bound
-// them runs (the statement epoch). That is the answer of a statement that
-// ran before the drop, which its head did precede - `DROP TABLE` is not
-// isolated (`ddl-transactional.md` §5a) - and never a row of one relation
-// under another's name. **A write is refused**: its first intention asks
+// **A read binds the relation as it stood at its head and reads it under a
+// view minted after the drop**: the dropped relation through its own memo,
+// its rows as of the drop (nothing writes a dropped oid), on pages the
+// reclaim leaves alone while a statement that could have bound them runs
+// (the statement epoch; read in `drop-table.md`, not driven here - no
+// reclaim runs inside the seam). Over one relation that equals the answer
+// of a statement that ran before the drop. **Over two it is the answer of
+// no serial order**, and that cell is disabled with its bug file. **A write
+// is refused**: its first intention asks
 // whether the memo is still the instance's, and it is not, so nothing is
 // written to the relation that is gone and the client's retry binds the
 // one that has the name.
@@ -537,8 +539,11 @@ RecreatedUnderAStatement DriveThroughADropAndACreate(const std::string& statemen
     CommandDispatcher& d1 = rig->core(1).dispatcher();
     EXPECT_TRUE(StartsWith(d0.Dispatch("CREATE TABLE t (id int64, v int64)").response, "CREATED"));
     EXPECT_TRUE(StartsWith(d0.Dispatch("INSERT INTO t VALUES (1, 10)").response, "INSERTED"));
+    EXPECT_TRUE(StartsWith(d0.Dispatch("CREATE TABLE u (id int64, w int64)").response, "CREATED"));
+    EXPECT_TRUE(StartsWith(d0.Dispatch("INSERT INTO u VALUES (1, 100)").response, "INSERTED"));
     EXPECT_EQ(d1.Dispatch("SELECT v FROM t WHERE id = 1").response, "v\\n10")
         << "core 1 never cached the name";
+    EXPECT_EQ(d1.Dispatch("SELECT w FROM u WHERE id = 1").response, "w\\n100");
 
     bool fired = false;
     d1.SetEpochSeamForTest(CommandDispatcher::EpochSeam::kAfterRead, [&] {
@@ -548,6 +553,8 @@ RecreatedUnderAStatement DriveThroughADropAndACreate(const std::string& statemen
         EXPECT_TRUE(
             StartsWith(d0.Dispatch("CREATE TABLE t (id int64, v int64)").response, "CREATED"));
         EXPECT_TRUE(StartsWith(d0.Dispatch("INSERT INTO t VALUES (1, 20)").response, "INSERTED"));
+        // A commit after the drop, to a relation the statement may also read.
+        EXPECT_EQ(d0.Dispatch("UPDATE u SET w = 200 WHERE id = 1").response, "UPDATED 1");
     });
     out.reply = d1.Dispatch(statement).response;
     d1.SetEpochSeamForTest(CommandDispatcher::EpochSeam::kAfterRead, nullptr);
@@ -563,8 +570,30 @@ TEST(CatalogNameRigTest, AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnsw
     EXPECT_EQ(ran.next_read, "v\\n20") << "the next statement binds the relation that has the name";
 }
 
+// **Two relations**: the dropped name joined with a relation written after
+// the drop. The statement's view is minted after its head (`SnapshotFor`),
+// so after everything the seam committed: it reads `u` as of after the drop
+// and `t` through the memo from before it. `10|200` is the answer of no
+// serial order - `10,100` is before the drop, `20,200` after it.
+//
+// **Disabled: it is red.** On `wf-ex` over `ce82d7090` the statement answers
+// `t.v,u.w\\n10,200` (`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
+// Run it with `--gtest_also_run_disabled_tests`; the cure enables it.
+TEST(CatalogNameRigTest,
+     DISABLED_AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow) {
+    const auto ran =
+        DriveThroughADropAndACreate("SELECT t.v, u.w FROM t JOIN u ON u.id = t.id WHERE t.id = 1");
+    RecordProperty("answer", ran.reply);
+    const bool before = ran.reply.find("10,100") != std::string::npos;
+    const bool after = ran.reply.find("20,200") != std::string::npos;
+    EXPECT_TRUE(before || after || StartsWith(ran.reply, "ERR "))
+        << "old t beside new u, the answer of no serial order: " << ran.reply;
+}
+
 // **Mutation**: the first intention's `MemoIsCurrent` check removed - the
-// row is acknowledged into the dropped relation.
+// row is acknowledged into the dropped relation. The reply is what catches
+// it: `row_two` reads the relation that now has the name, which holds no
+// such row either way.
 TEST(CatalogNameRigTest, AWriteWhoseNameWasDroppedAndCreatedAgainAfterItsHeadIsRefusedAndWritesNothing) {
     const auto ran = DriveThroughADropAndACreate("INSERT INTO t VALUES (2, 30)");
     EXPECT_TRUE(StartsWith(ran.reply, "ERR TXN_CONFLICT retryable=1 relation oid")) << ran.reply;

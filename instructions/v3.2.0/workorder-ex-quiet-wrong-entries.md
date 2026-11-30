@@ -312,3 +312,24 @@ KG-135 driven by nothing.** No engine change.
 cells in the tree, `ctest -LE bs-nightly -j4`, 195 s; it is also the run
 over EX-S1's review change. **Overhead not measured; measured at the
 milestone's close.**
+
+**Review** (`critics-developer`, on `wf-ex` at `ce82d7090`), and what it
+turned up. **"The answer of a statement that ran before the drop" was
+wrong as written**: the statement's view is minted by `SnapshotFor`, after
+its head and so after the drop, and only over one relation does that equal
+the pre-drop answer. The two-relation form the review named was then
+**driven and is red** `[measured]`: `SELECT t.v, u.w FROM t JOIN u ...`
+answered `10,200`, the dropped `t` beside a `u` written after the drop,
+the answer of no serial order. **KG-072 is `[quiet-wrong]` in that form**,
+which no reading before this stage had shown. It is filed, not fixed
+(`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`,
+with three cures and their costs; the first is a new refusal on a read,
+which is a contract change and the operator's): the cell is in the tree
+disabled, with the right expectation. Applied besides: the reclaim gate
+cited as read, not driven; the write cell's comment saying its reply is
+what catches its mutation; the write's check said to be driven for
+`INSERT` only; KG-135's citation. **Rejected**: nothing. The paragraphs of
+this entry above stand as first written and are corrected by this one:
+where they say "neither a wrong answer", read "over one relation".
+**EX-R1 is met for neither entry, and KG-072 leaves this stage wider than
+it entered it.**

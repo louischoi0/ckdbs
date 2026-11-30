@@ -1191,7 +1191,7 @@ re-read sixteen**; the others are as true as the commit each names.
   `docs/spec/ddl-transactional.md` §4.
 
 - **KG-072. A DDL that opens and closes inside one statement leaves that
-  statement's cache window open.** Read 2026-10-16 on
+  statement's cache window open** `[quiet-wrong]` over two relations. Read 2026-10-16 on
   `worktree-fix-names-resolved-with-no-view` off `01d04fa8`; **driven by
   EX-S2** on `wf-ex` over `5817847f0`. The head records the open-DDL count
   before it revalidates (`ViewFor`), which covers a DDL that closes across
@@ -1199,13 +1199,19 @@ re-read sixteen**; the others are as true as the commit each names.
   resolution in the same statement leaves both readings zero, and a cache
   entry is then served. **What a server statement answers** (two cores,
   the name cached, then dropped and created again after the head): a
-  `SELECT` answers the dropped relation's committed row - the relation as
-  it stood at the statement's head, the answer of a statement that ran
-  before the drop - and an `INSERT` is refused `TXN_CONFLICT retryable=1
-  ... the catalog changed between this statement's resolution and its
-  first write`, writing nothing (`ddl-transactional.md` §4;
-  `CatalogNameRigTest`'s two cells). Neither is a wrong answer. **Not
-  driven**: a `SELECT ... FOR UPDATE`, a statement inside an explicit
+  `SELECT` answers the dropped relation's row as of the drop, read under a
+  view minted after it (`SnapshotFor` runs after the head) - over one
+  relation, the answer of a statement that ran before the drop - and an
+  `INSERT` is refused `TXN_CONFLICT retryable=1 ... the catalog changed
+  between this statement's resolution and its first write`
+  (`ddl-transactional.md` §4; `CatalogNameRigTest`). **A join of the
+  dropped name with a relation written after the drop answers a row no
+  serial order gives** - `10,200`, old `t` beside new `u` - run red and
+  filed
+  (`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
+  The write's check is `BorrowChain`'s, on the path every write's first
+  intention takes; only the `INSERT` was driven. **Not driven**: an
+  `UPDATE` or a `DELETE`, a `SELECT ... FOR UPDATE`, a statement inside an explicit
   transaction whose earlier statements bound the new relation, a view or a
   plan resolved in the window, and the rolled-back form with the head's
   reading in place (it answered `ERR no sys.tables row for this oid` with
@@ -2058,8 +2064,8 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
 - **KG-135. A stale fetch of a claimed id given back unpublished** would now be
   served in a release build where the armed hit used to answer `NotFound`
   (E4b's comment in `FetchAndPin`): a defect class `InsertFrame`'s create
-  refusal guards, with no known path into it. Re-read by EX-S0 and EX-S2
-  on `wf-ex` at `acbb5b13b`: the armed hit's guard is a debug `assert`
+  refusal guards, with no known path into it. Re-read by EX-S0 on `wf-ex`
+  at `acbb5b13b` (the file is unchanged at `ce82d7090`): the armed hit's guard is a debug `assert`
   (`src/storage/device_page_store.cpp:3046`), `InsertFrame` refuses the
   create `Corruption` (`:838-843`), and no cell names either. **Not driven
   and not shown unreachable**: a statement cannot hold an id it does not
