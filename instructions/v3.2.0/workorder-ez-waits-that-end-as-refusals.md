@@ -175,3 +175,32 @@ counter only), moving the violation's give-back to `UPDATE` (no behaviour
 change). Suite: `ctest -LE bs-nightly`, 5,600 of 5,600 passed (5 disabled
 or skipped) on the S1 tree before the review's assert, which the S2 suite
 covers. Overhead not measured; measured at the milestone's close.
+
+**EZ-S2, refusals where the first row would wait - landed narrow,
+2026-11-30, on `wf-ez` over `e924e6256`.** Built:
+
+- **KG-061, retired.** An omitted tuple key that loses all
+  `kMaxIssueRounds` issue rounds is refused `TXN_CONFLICT` with its row's
+  byte, where it was the leaf's bare `AlreadyExists` with none
+  (`heap-and-tuple.md` §4.1; CLA's proposal of the code, adopted under auto
+  gate (runner run 1796064917971)). Cell:
+  `IssueUnderTheLeafRig.AnOmittedKeyThatLosesEveryRoundIsAConflictWithTheRowsByte`.
+- **KG-064, retired.** `UndecidedInsert` is bounded by `CycleGuard`, not
+  `kMaxUndoChainLength`, so a named key meeting another transaction's own
+  insert updated 2^16 times waits for the decide. **No cell**: driving it
+  takes 2^16 updates in one transaction, which no cell of the suite pays.
+- **Not built: KG-168, KG-169, KG-176, KG-184, KG-327.** EZ-Q3 (a) has a
+  statement's later rows park where its first does, which needs a
+  statement that can be undone to its start mid-statement - a savepoint
+  the engine does not have - and is larger than this run's budget. The
+  refusals stand as written: each is `TXN_CONFLICT`, retryable, its row's
+  ordinal carried in a bulk statement. The entries stand.
+
+Review (`critics-developer`): no blocking bug; the KG-064 comment's
+"never recycled" claim corrected to what makes the walk safe (a misread
+ends in "not an insert") and the walk's unbounded length stated (applied,
+comment only, after the suite); rejected - a same-writer stop (the review
+did not show it keeps the verdict), dropping the `values.empty()` guard
+(not shown dead). Suite: `ctest -LE bs-nightly`, 5,601 of 5,601 passed on
+the S2 tree, before the comment. Overhead not measured; measured at the
+milestone's close.

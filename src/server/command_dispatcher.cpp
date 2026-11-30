@@ -1,4 +1,6 @@
 #include "kds/server/command_dispatcher.hpp"
+
+#include "kds/base/cycle_guard.hpp"
 #include "kds/sched/ash_sampler.hpp"
 #include "kds/server/backup.hpp"
 #include "kds/server/wal_archive.hpp"
@@ -8786,16 +8788,21 @@ namespace {
 // writer is still in flight, ends at no version at all - the key did not
 // exist before that transaction. A chain that reaches a decided writer is a
 // committed row under an undecided update or delete; an unreadable step is
-// answered the same.
+// answered the same. **Bounded by a cycle check, not a length** (EZ-S2,
+// KG-064): a link is followed only while its writer is in flight, and a
+// record misread because its writer decided mid-walk ends in a failed read,
+// a decided writer or a cycle - "not an insert" each, a refusal never a
+// wait. The walk is as long as the undecided writers' own chain, as a
+// visibility walk's is (`ResolveThroughUndo`), with no yield.
 bool UndecidedInsert(txn::TransactionManager& txn, std::uint64_t undo_ptr) {
-    std::uint64_t ptr = undo_ptr;
-    for (std::uint32_t steps = 0; steps < txn::kMaxUndoChainLength; ++steps) {
+    CycleGuard<std::uint64_t> guard(undo_ptr);
+    for (std::uint64_t ptr = undo_ptr;;) {
         if (ptr == txn::kNoUndoPtr) return true;  // no version before: an insert
         auto version = txn.undo().Read(ptr);
         if (!version.ok() || !txn.IsInFlight(version.value().prior_trx_id)) return false;
         ptr = version.value().prior_undo_ptr;
+        if (ptr != txn::kNoUndoPtr && guard.Revisits(ptr)) return false;
     }
-    return false;
 }
 
 // How many times an omitted tuple key is issued again when the id it drew was
@@ -9743,6 +9750,17 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         // A duplicate, BD-R5's first reason, carries the tuple key token's byte.
         if (explicit_key && code == StatusCode::kAlreadyExists) {
             return duplicate_at_tuple_key(placed.status());
+        }
+        // **An omitted key that lost every issue round** (EZ-S2, KG-061): each
+        // id it drew was placed first by a named key, so it is a lost race and
+        // retryable, never a duplicate of anything the statement wrote - and
+        // it carries the row's byte, the statement having named no key.
+        if (!explicit_key && code == StatusCode::kAlreadyExists) {
+            return Status::TxnConflict(
+                "every one of the " + std::to_string(kMaxIssueRounds) +
+                " tuple keys issued to this row was placed first by an INSERT naming it" +
+                (values.empty() ? std::string()
+                                : " (byte " + std::to_string(values.front().byte_offset) + ")"));
         }
         // Anything else - `OutOfRange` included, which is invariant 3
         // failing - is a placement failure, and is logged.

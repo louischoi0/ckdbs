@@ -262,5 +262,34 @@ TEST(IssueUnderTheLeafRig, AnIssuedIdANamedKeyPlacedFirstIsDrawnAgain) {
     EXPECT_EQ(d0.Dispatch("SELECT id, v FROM t").response, "id,v\\n1,10\\n2,20");
 }
 
+TEST(IssueUnderTheLeafRig, AnOmittedKeyThatLosesEveryRoundIsAConflictWithTheRowsByte) {
+    // EZ-S2, KG-061: every id core 1 is issued, core 0 names and commits
+    // before core 1 borrows it, so all eight rounds lose. The statement
+    // named no key, so the refusal is a lost race - `TXN_CONFLICT`, with
+    // the row's byte - not a duplicate. Driven synchronously, as
+    // `CatalogNameRigTest`'s hooks are. **Mutation**: the new arm removed,
+    // the refusal is the leaf's bare `AlreadyExists` and this fails.
+    std::unique_ptr<TwoCoreRig> rig = OpenRigWithRelation();
+    ASSERT_NE(rig, nullptr);
+    CommandDispatcher& d0 = rig->core(0).dispatcher();
+    CommandDispatcher& d1 = rig->core(1).dispatcher();
+    int rounds = 0;
+    d1.SetAfterRowIdIssuedForTest([&](std::uint64_t id) {
+        ++rounds;
+        const std::string named =
+            d0.Dispatch("INSERT INTO t VALUES (" + std::to_string(id) + ", 1)").response;
+        ASSERT_EQ(named.rfind("INSERTED", 0), 0u) << named;
+    });
+    const std::string refused = d1.Dispatch("INSERT INTO t VALUES (20)").response;
+    d1.SetAfterRowIdIssuedForTest(nullptr);
+    EXPECT_EQ(rounds, 8);
+    EXPECT_EQ(refused.rfind("ERR", 0), 0u) << refused;
+    EXPECT_NE(refused.find("placed first by an INSERT naming it (byte 22)"), std::string::npos)
+        << refused;
+    EXPECT_NE(d1.Dispatch("INSERT INTO t VALUES (21)").response.find("INSERTED"),
+              std::string::npos);
+}
+
 }  // namespace
+
 }  // namespace kds::server

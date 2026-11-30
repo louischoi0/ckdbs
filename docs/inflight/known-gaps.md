@@ -1001,18 +1001,6 @@ re-read sixteen**; the others are as true as the commit each names.
     (`heap-and-tuple.md` §4.1c; BH-S1's Census A).
   Owner: `heap-and-tuple.md` §4.1c.
 
-- **KG-061. An omitted tuple key on a btree can be refused `AlreadyExists`.** Verified at
-  `91c998a3` (BD-S5), by reading `CommandDispatcher::InsertOneRow`. The id
-  is issued before the descent, under no leaf's hold (BD-R6), so a named key
-  equal to it can be borrowed, placed and committed first; the placement's
-  duplicate check then burns the id and the issue draws again, at most
-  `kMaxIssueRounds` (8) times. A statement losing every round is refused
-  with the leaf's bare duplicate text and no byte - an `INSERT` that named
-  no key. Pinned for one round by
-  `IssueUnderTheLeafRig.AnIssuedIdANamedKeyPlacedFirstIsDrawnAgain`; eight
-  in a row needs a client naming each next id as it is issued. Owner:
-  `heap-and-tuple.md` §4.1.
-
 - **KG-062. The whole-relation walk is 1.2-1.8 % slower at 48 bits between fair
   placements of the two binaries, and no call accounts for it.** Verified
   at `efa6adba` (BK-S2) against `5979b5e7`,
@@ -1123,19 +1111,6 @@ re-read sixteen**; the others are as true as the commit each names.
   `instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md` §7.
 
 ## Locks
-
-- **KG-064. A named key meeting another transaction's undecided insert past 2^16
-  versions is refused rather than waited on** (a review finding next to the
-  audit's G21, verified by reading at `0304a822`). `UndecidedInsert`
-  (`command_dispatcher.cpp`) asks down a chain of in-flight versions at most
-  `kMaxUndoChainLength` steps before answering "not an insert", so a
-  transaction that inserts key `k` and then updates its own row 2^16 times
-  leaves a chain that a second session's `INSERT` naming `k` reads as a
-  committed row: refused `AlreadyExists` at once, where BD-Q9 (a) says it
-  waits for the decide - and wrongly if the first transaction rolls back.
-  Never a wrong row. The operator's G21 ruling kept the cap ("as
-  proposed"); a cycle check would close it, every record of such a chain
-  being an in-flight writer's and so never recycled.
 
 - **KG-065. A write refused by a lock unit waits on that unit's slot, and a wake is
   not a grant.** A refusal on the ask's own unit waits on its slot since
