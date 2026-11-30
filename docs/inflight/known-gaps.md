@@ -1748,10 +1748,6 @@ holds the history, and the mechanisms are `docs/spec/crosscore.md` CC1 and
   `LoadPlacer::Decide`'s conditions hold (`load_placer.hpp`). No setting
   turns the balancer off; against a pre-BL-S3 binary (`3552a03c`) they
   measure what their docstrings say.
-- **KG-103. The staleness test assumes an idle reactor publishes often**:
-  `LoadPlacer::kStaleNs` (four windows) holds while `max_idle_block_ms`
-  stays under three windows (150 ms); the default is 10. A larger idle
-  block makes an idle core read as held, and it draws no session.
 - **KG-104. BL-R5 is built only in part**: under D19's fallback core 0 still hands
   accepted sockets round-robin, not to the least busy core; since BL-S4 the
   round-robin passes over the batch cores while the partition is active.
