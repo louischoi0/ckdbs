@@ -585,3 +585,22 @@ bullet that already says an autocommit `SELECT` is not covered - the
 bullet says what EQ does not do, the paragraph says what a client does
 about it, and its back reference now names the section. The close
 commit's own title still says "ten kept"; this entry is the count.
+
+### Land record (2026-11-30)
+
+- **Merged into the local `dev` at `ed4fc9153`**, a `--no-ff` merge of
+  `wf-ex` at `12827f757` over `dev` at `acbb5b13b`. `dev` and `origin/dev`
+  (`92c3b296d`) were both ancestors of `wf-ex`, so nothing was resolved and
+  the merge's tree is `wf-ex`'s; `8b95d4d11` to `12827f757` changes no
+  build input, so the suite that stands for it is the one read at
+  `8b95d4d11`'s build inputs, 5587 of 5587.
+- **`origin/dev` is not updated.** The push of `dev` was refused in this
+  session, as the stage offer at EX-S0 (rule 2b) and the backup push of
+  `wf-ex` were; no later stage's offer was tried. It was made with
+  `--no-verify`, the suite having run on these build inputs, so no hook ran
+  either way. The local `dev` carries EX and, beneath it, EW's and FP's
+  merges, which `origin` also lacks. The push is to be retried; nothing was
+  forced and `main` was not touched.
+- **No overhead measurement was run** (the Close above); the land is of a
+  milestone closed narrow.
+- The runner holds the same record (`msync`).
