@@ -578,7 +578,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
                         co_return Status::OK();
                     }
                     if (Status s = BeginWith(collection->Table(), &busy); !s.ok()) {
-                        co_return FinishTask(core_id, s);
+                        co_return FinishTask(core_id, generation, s);
                     }
                 }
             } else {
@@ -586,7 +586,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
                 const sched::MonoTimeNs blocked = wal_.clock().Now();
                 const Status s = Start();
                 site.blocking_ns += wal_.clock().Now() - blocked;
-                if (!s.ok()) co_return FinishTask(core_id, s);
+                if (!s.ok()) co_return FinishTask(core_id, generation, s);
             }
             if (!busy) break;
             ++site.busy;
@@ -594,7 +594,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
             // with no park before it (§8.8 item 6).
             if (site.busy >= static_cast<std::uint64_t>(kLatchTries)) continue;
             if (Status s = co_await ParkOnBusy(CheckpointLatchSite::kBegin, kNoLsn, generation); !s.ok()) {
-                co_return FinishTask(core_id, s);
+                co_return FinishTask(core_id, generation, s);
             }
             if (generation != task_generation_) co_return Status::OK();
         }
@@ -607,7 +607,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     // reactor iteration, and under load an iteration is a statement long.
     if (!wal_.IsDurable(begin_lsn_)) ++task_report_.gate_parks;
     if (Status s = co_await ParkOnLog(begin_lsn_, core_id, generation); !s.ok()) {
-        co_return FinishTask(core_id, s);
+        co_return FinishTask(core_id, generation, s);
     }
     if (generation != task_generation_) co_return Status::OK();
     // **Every wait is a park** (BI-R2). A step that needs the log further
@@ -634,7 +634,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         if (generation != task_generation_) co_return Status::OK();
         if (!written.ok()) {
             LogStepFailure(batch, written);
-            co_return FinishTask(core_id, written);
+            co_return FinishTask(core_id, generation, written);
         }
         if (wrote > 0) {
             Contention::Add(Tally::kCheckpointPagesWritten, wrote);
@@ -656,7 +656,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
             ++parks;
             ++task_report_.gate_parks;
             if (Status s = co_await ParkOnLog(deferred, core_id, generation); !s.ok()) {
-                co_return FinishTask(core_id, s);
+                co_return FinishTask(core_id, generation, s);
             }
             if (generation != task_generation_) co_return Status::OK();
             continue;
@@ -688,7 +688,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
                 appended = AppendEnd();
                 site.blocking_ns += wal_.clock().Now() - blocked;
             }
-            if (!appended.ok()) co_return FinishTask(core_id, appended.status());
+            if (!appended.ok()) co_return FinishTask(core_id, generation, appended.status());
             if (!busy) {
                 end_lsn = appended.value();
                 break;
@@ -698,14 +698,14 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
             // with no park before it (§8.8 item 6).
             if (site.busy >= static_cast<std::uint64_t>(kLatchTries)) continue;
             if (Status s = co_await ParkOnBusy(CheckpointLatchSite::kEnd, kNoLsn, generation); !s.ok()) {
-                co_return FinishTask(core_id, s);
+                co_return FinishTask(core_id, generation, s);
             }
             if (generation != task_generation_) co_return Status::OK();
         }
     }
     if (!wal_.IsDurable(end_lsn)) ++task_report_.end_parks;
     if (Status s = co_await ParkOnLog(end_lsn, core_id, generation); !s.ok()) {
-        co_return FinishTask(core_id, s);
+        co_return FinishTask(core_id, generation, s);
     }
     if (generation != task_generation_) co_return Status::OK();
 
@@ -730,7 +730,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         const std::size_t end = std::min(dirty.size(), at + config_.pages_per_step);
         for (std::size_t i = at; i < end; ++i) batch.push_back(dirty[i].page_id);
         if (Status s = co_await WriteForPublish(batch, core_id, generation); !s.ok()) {
-            co_return FinishTask(core_id, s);
+            co_return FinishTask(core_id, generation, s);
         }
         if (generation != task_generation_) co_return Status::OK();
         co_await sched::Yield{};
@@ -744,11 +744,11 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     if (Status s = co_await TryMapHalf(
             [this](bool* busy) { return target_.WriteHeaderlessMaps(busy); }, &map_ticket, generation);
         !s.ok()) {
-        co_return FinishTask(core_id, s);
+        co_return FinishTask(core_id, generation, s);
     }
     if (generation != task_generation_) co_return Status::OK();
-    if (Status s = co_await ParkOnDataSyncTicket(map_ticket); !s.ok()) {
-        co_return FinishTask(core_id, s);
+    if (Status s = co_await ParkOnDataSyncTicket(map_ticket, generation); !s.ok()) {
+        co_return FinishTask(core_id, generation, s);
     }
     if (generation != task_generation_) co_return Status::OK();
     if (Status s = co_await TryMapHalf(
@@ -758,22 +758,26 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
             },
             nullptr, generation);
         !s.ok()) {
-        co_return FinishTask(core_id, s);
+        co_return FinishTask(core_id, generation, s);
     }
     if (generation != task_generation_) co_return Status::OK();
-    if (Status s = co_await ParkOnDataSync(); !s.ok()) co_return FinishTask(core_id, s);
+    if (Status s = co_await ParkOnDataSync(generation); !s.ok()) {
+        co_return FinishTask(core_id, generation, s);
+    }
     if (generation != task_generation_) co_return Status::OK();
 
     const CheckpointAnchorRecord anchor = AnchorRecord();
     auto anchor_page = anchor_.Encode(anchor);
-    if (!anchor_page.ok()) co_return FinishTask(core_id, anchor_page.status());
+    if (!anchor_page.ok()) co_return FinishTask(core_id, generation, anchor_page.status());
     if (anchor_page.value() != kInvalidPageId) {
         const PageId page[] = {anchor_page.value()};
         if (Status s = co_await WriteForPublish(page, core_id, generation); !s.ok()) {
-            co_return FinishTask(core_id, s);
+            co_return FinishTask(core_id, generation, s);
         }
         if (generation != task_generation_) co_return Status::OK();
-        if (Status s = co_await ParkOnDataSync(); !s.ok()) co_return FinishTask(core_id, s);
+        if (Status s = co_await ParkOnDataSync(generation); !s.ok()) {
+            co_return FinishTask(core_id, generation, s);
+        }
         if (generation != task_generation_) co_return Status::OK();
         // The recycle it owes, tried (C1c): skipped on a busy latch, and
         // counted either way it went past the try.
@@ -785,7 +789,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         }
     }
     Published(anchor);
-    co_return FinishTask(core_id, Status::OK());
+    co_return FinishTask(core_id, generation, Status::OK());
 }
 
 namespace {
@@ -885,11 +889,11 @@ sched::Coro Checkpointer::ParkBriefly() {
     co_return Status::OK();
 }
 
-sched::Coro Checkpointer::ParkOnDataSync() {
-    co_return co_await ParkOnDataSyncTicket(target_.RequestSync());
+sched::Coro Checkpointer::ParkOnDataSync(std::uint64_t generation) {
+    co_return co_await ParkOnDataSyncTicket(target_.RequestSync(), generation);
 }
 
-sched::Coro Checkpointer::ParkOnDataSyncTicket(std::uint64_t ticket) {
+sched::Coro Checkpointer::ParkOnDataSyncTicket(std::uint64_t ticket, std::uint64_t generation) {
     if (ticket == 0) co_return Status::OK();  // a target with nothing to wait on
     const std::function<bool()> synced = [this, ticket] { return target_.SyncDone(ticket); };
     const sched::MonoTimeNs parked = wal_.clock().Now();
@@ -897,6 +901,9 @@ sched::Coro Checkpointer::ParkOnDataSyncTicket(std::uint64_t ticket) {
         sched::WaitScope wait(stats::WaitEvent::kSysioCheckpoint);
         co_await sched::WaitUntil{&synced};
     }
+    // Abandoned meanwhile: the report is a newer task's, and the ticket's
+    // result is nothing this frame acts on.
+    if (generation != task_generation_) co_return Status::OK();
     task_report_.data_park_ns += wal_.clock().Now() - parked;
     co_return target_.SyncResult(ticket);
 }
@@ -1000,12 +1007,22 @@ sched::Coro Checkpointer::ParkOnLog(Lsn lsn, std::uint32_t core_id, std::uint64_
             sched::WaitScope wait(stats::WaitEvent::kSysioWalWrite, lsn);
             co_await sched::WaitUntil{&durable};
         }
+        if (generation != task_generation_) co_return Status::OK();
         task_report_.log_park_ns += wal_.clock().Now() - parked;
     }
     co_return wal_.IsDurable(lsn) ? Status::OK() : LogStopped();
 }
 
-Status Checkpointer::FinishTask(std::uint32_t core_id, const Status& ran) {
+Status Checkpointer::FinishTask(std::uint32_t core_id, std::uint64_t generation,
+                                const Status& ran) {
+    // **The generation before the status** (EY-S5, KG-216): a frame
+    // `Abandon` left behind, polled again with a park that failed, ends
+    // nothing - the run in flight is a newer task's, or there is none and
+    // `run_report_` is the null `Abandon` left. The second line: every park
+    // already answers a stale frame `OK` before it reads what it waited on,
+    // so no failure of one reaches here; this is what keeps a park added
+    // without that check from ending a run.
+    if (generation != task_generation_) return Status::OK();
     EndRun(core_id, ran);
     // A timer-driven run has no caller to return a status to, so a failure
     // unlogged is a silently widening loss window. A synchronous caller logs
