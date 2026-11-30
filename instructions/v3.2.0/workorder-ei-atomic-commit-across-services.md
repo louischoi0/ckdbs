@@ -1,7 +1,13 @@
 # Work order EI - atomic commit across services: whether this engine is a two-phase participant, explored before anything is built
 
-Status: **OPENED 2026-11-29 for EI-S0 only, on the operator's standing
-go-ahead (go-ahead-achieving-milestone), named with EL**
+Status: **CLOSED ON PAPER 2026-11-29 on the operator's word, the verdict
+not taken** (`raft-marks-2026-11-29.md` §17): the soft delete N rests on
+for its one unserved shape is held - "a PostgreSQL-style dead tuple and
+vacuum structure is hard to accept" - and the question is
+`docs/pending/two-non-compensable-deletes-and-the-soft-delete.md`. EI-S1
+and EI-S2 do not run; nothing is built and `txn.md` §9 records no
+decision. Opened 2026-11-29 for EI-S0 only, on the operator's standing
+go-ahead (go-ahead-achieving-milestone), named with EL
 (`raft-marks-2026-11-29.md` §15), on worktree
 `ei-atomic-commit-across-services` from `41da315bf`
 (`v3.5.1-147-g41da315bf`). EI-Q0 to EI-Q5 are CLA's proposals adopted on
@@ -329,3 +335,17 @@ named as worse; the TCC row spells what a Transition enforces; three
 citations. Cut: the outbox paragraph, now the pointer above. **Rejected**:
 folding B's paragraph and EI-Q3's table into P's rows - EI-Q3 (a) asks
 S0 to lay the three options out side by side, and the table is that.
+
+### Closed on paper (2026-11-29), the verdict not taken
+
+On the operator's word to the report of the soft delete
+(`raft-marks-2026-11-29.md` §17): *"a PostgreSQL-style dead tuple and
+vacuum structure is hard to accept; hold it for now and close the
+milestone."* The soft delete - rows kept under a state column, excluded by
+every reader and reclaimed later, if at all - is the one answer EI-S0 gave
+for the shape that meets EI-Q2 (a)'s letter, so **N is not taken**: it
+stands as CLA's proposal, unratified. EI-S1 and EI-S2 do not run, and
+`txn.md` §9 records no decision. The open question - what answers two
+non-compensable deletes, if not a prepare and not a soft delete - is
+`docs/pending/two-non-compensable-deletes-and-the-soft-delete.md`.
+On `ei-close-soft-delete-held` from `173690e01`, documents only.
