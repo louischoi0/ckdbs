@@ -353,3 +353,57 @@ cores, EC), KG-381, KG-405. The stage's end - the sim's corpus crashing
 between each pair of steps and reconciling - is **not met**: no crash
 point was added to the corpus. **Overhead not measured; nothing was
 built.**
+
+### EY-S5 - unreachable today by the shutdown's order (2026-11-30, `wf-ey`)
+
+**Landed narrow: KG-216 closed by construction, KG-043 and KG-132 kept.**
+
+**KG-216, the hypothesis and its check.** Hypothesis: a frame `Abandon`
+left parked, whose park then fails, ends a run that is not its own.
+Falsifier: a target whose first data sync is held and then failed
+(`HeldSyncTarget`, `tests/checkpoint_task_test.cpp`), the run abandoned
+while parked on it. `[measured]` on `wf-ey` over `757ea674a`, the engine's
+sources as at that commit and the cells added (`build/tests/kds_tests
+--gtest_filter='CheckpointTaskTest.AnAbandonedFrames*'`, Debug):
+`AnAbandonedFramesFailedParkEndsNoRunWhereNoneIsRunning` **ended the
+process with no result line** (the null `run_report_` in `EndRun`), and
+`AnAbandonedFramesFailedParkDoesNotEndANewerTasksRun` **failed**.
+Confirmed, in both forms the entry names. The reach stays what the entry
+says: `Abandon` runs only at shutdown, after the reactors stop, so no
+instance polls such a frame today; the cells poll it by hand.
+
+**What was built** (`src/wal/checkpointer.cpp`,
+`include/kds/wal/checkpointer.hpp`). Two parks returned what they waited
+on to a stale frame - `ParkOnDataSyncTicket` the sync's result,
+`ParkOnLog` the stopped log - and wrote the task's report on the way;
+each now compares its generation first and answers a stale frame `OK`.
+`FinishTask` takes the calling frame's generation and ends nothing for a
+stale one: the second line, which is what makes the entry closed by
+construction (EY-R2) and not by the present list of parks.
+`docs/spec/wal.md` §11 states the rule.
+
+**Kept**: KG-043 (a core that stops pins the commit-order floor: every
+core stops together today; neither a construction nor a cell pinning that
+order was written) and KG-132 (EY-Q4 (a) marked and not built, §3a). The
+stage's end - each closed by construction or pinned - is met for KG-216
+alone.
+
+**The review** (`critics-developer`, one pass over EY-S4's record and
+this change, read-only): **no correctness finding** - every path after a
+park read, the synchronous callers, both cells' windows. **Accepted**:
+the first cell did not show its stale frame was polled (it now counts the
+frame's asks of the sync before and after the release); the comment on
+`FinishTask`'s guard now says it is the second line; two clauses of
+EY-S4's record overstated a read (committed as `c6bcff9db`).
+**Rejected**: cutting `FinishTask`'s guard and its parameter as
+unreachable now that every park answers a stale frame `OK` - it is
+unreachable only while every park keeps its own check, and a park added
+without one is the defect again; the guard is the one place that holds
+whatever the parks do. **The accepted points were applied after the pass
+and were not reviewed again.**
+
+**The suite**: 5592 of 5592 passed on this stage's tree (`ctest --test-dir
+build -LE bs-nightly -j4`, Debug, 187 s), the two new cells among them.
+**Overhead not measured; measured at the milestone's close** - the change
+is a compare at a checkpoint task's parks and at its end, on no
+statement's path.
