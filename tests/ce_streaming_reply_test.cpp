@@ -18,6 +18,7 @@
 #include "kwp_test_client.hpp"
 #include "two_core_rig.hpp"
 
+#include <poll.h>
 #include <sys/time.h>
 
 #include <algorithm>
@@ -374,6 +375,51 @@ TEST_F(StreamingReplyTest, AClientThatReadsSlowlyIsNotCancelledAtTheCeiling) {
         << (reply.error.has_value() && wire::DecodeError(reply.error->payload).ok()
                 ? wire::DecodeError(reply.error->payload).value().message
                 : std::string());
+}
+
+// ---- FB-S1: the statement ceiling -----------------------------------------
+
+TEST_F(StreamingReplyTest, AStatementPastTheStatementCeilingIsCancelledThoughItsClientReads) {
+    // FB-Q1 (a): `statement_ceiling_ms` bounds the statement, not the park -
+    // the reader above, which the park's bound keeps, is cancelled here, in
+    // autocommit, at the ceiling's next sweep. **The mutation**: drop
+    // `CancelOverdueStatements`' `RequestCancel`, and the walk ends whole.
+    constexpr std::uint16_t kPort = 25621;
+    constexpr int kMany = 6400;
+    TcpServer::ClientSetup setup;
+    setup.statement_ceiling_ns = 1'000'000'000ULL;
+    OpenWith(kPort, kMany, setup);
+    wire::FrameDecoder decoder;
+    const int fd = Client(kPort, decoder, /*rcvbuf=*/16 * 1024);
+    const auto began = std::chrono::steady_clock::now();
+    Run(fd, "SELECT id, name FROM t");
+    std::uint64_t taken = 0;
+    // Reads slowly until the reply ends: the cancel ends it inside the
+    // ceiling and a quarter more, and a 3 s read would drain far less than
+    // the whole reply.
+    while (std::chrono::steady_clock::now() < began + 3000ms) {
+        pollfd p{fd, POLLIN, 0};
+        if (::poll(&p, 1, 300) <= 0) continue;
+        std::byte buf[32 * 1024];
+        const ssize_t n = ::read(fd, buf, sizeof(buf));
+        ASSERT_GT(n, 0);
+        taken += static_cast<std::uint64_t>(n);
+        ASSERT_TRUE(decoder.Feed(std::span<const std::byte>(buf, static_cast<std::size_t>(n))).ok());
+        std::this_thread::sleep_for(300ms);
+    }
+    ASSERT_LT(taken, 12'000'000u) << "the reader drained the reply; it did not read slowly";
+    const Reply reply = ReadToReady(fd, decoder);
+    ASSERT_TRUE(reply.error.has_value()) << "the statement ran past its ceiling uncancelled";
+    auto err = wire::DecodeError(reply.error->payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_EQ(err.value().category(), wire::ErrorCategory::kCancelled);
+    EXPECT_LT(reply.rows, static_cast<std::uint64_t>(kMany));
+
+    // The next statement is a new one: not asked to stop.
+    Run(fd, "SELECT id FROM t WHERE id = 1");
+    const Reply next = ReadToReady(fd, decoder);
+    EXPECT_FALSE(next.error.has_value());
+    EXPECT_EQ(next.rows, 1u);
 }
 
 TEST_F(StreamingReplyTest, ACappedPortalPastItsHeldBoundIsRefusedByName) {

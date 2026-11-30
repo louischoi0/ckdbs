@@ -12874,7 +12874,7 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // an owned transaction left behind here is never decided - it stays
         // in flight, holds the horizon and one of the core's in-flight
         // slots - and the refusal is the lease table's, which is full for
-        // as long as 256 walks stay parked (`known-gaps.md`).
+        // as long as `txn::kMaxRegisteredReaders` walks stay parked (`known-gaps.md`).
         if (!snapshot.ok()) return FinishWrite(session, scope, Refused(snapshot.status()), kind);
         snap = snapshot.value().snap;
     }

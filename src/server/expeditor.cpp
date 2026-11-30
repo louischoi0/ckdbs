@@ -88,7 +88,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
             "join_build_max_rows",   "scan_kernel",  "join_order",  "lock_wait_fault_net_ms",
             "max_locks_per_txn",     "tcp_keepalive_s",
-            "txn_lifetime_ceiling_ms",
+            "txn_lifetime_ceiling_ms", "statement_ceiling_ms",
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
             "index_purge_driver",
@@ -498,6 +498,15 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         auto ns = IntervalNs("txn_lifetime_ceiling_ms", v.value(), 1'000'000ULL);
         if (!ns.ok()) return ns.status();
         txn_lifetime_ceiling_ns = ns.value();
+    }
+    if (file.Has("statement_ceiling_ms")) {
+        auto v = file.GetUint("statement_ceiling_ms");
+        if (!v.ok()) return v.status();
+        // 0 is off (FB-Q1 (a)): unlike the transaction ceiling this one
+        // reaches autocommit statements, and is the operator's to opt into.
+        auto ns = IntervalNs("statement_ceiling_ms", v.value(), 1'000'000ULL);
+        if (!ns.ok()) return ns.status();
+        statement_ceiling_ns = ns.value();
     }
     if (file.Has("tcp_keepalive_s")) {
         auto v = file.GetUint("tcp_keepalive_s");
@@ -1926,6 +1935,7 @@ Status Expeditor::Start() {
     client_setup.durability = config_.durability;
     client_setup.keepalive_s = config_.tcp_keepalive_s;
     client_setup.txn_lifetime_ceiling_ns = config_.txn_lifetime_ceiling_ns;
+    client_setup.statement_ceiling_ns = config_.statement_ceiling_ns;
     // **One cap for every listener on the port** (DJ-S1): each core's
     // listener is configured from this setup, so every one of them seats
     // its sessions in the instance's one count. Set here, before any
@@ -1975,6 +1985,7 @@ Status Expeditor::Start() {
         text_setup.protocol = Protocol::kText;
         text_setup.keepalive_s = config_.tcp_keepalive_s;
         text_setup.txn_lifetime_ceiling_ns = config_.txn_lifetime_ceiling_ns;
+        text_setup.statement_ceiling_ns = config_.statement_ceiling_ns;
         // The timeout closes an idle debug session too; the cap is the
         // default port's alone, so no limits are handed over (DJ-Q2).
         text_setup.idle_session_timeout_ns = config_.idle_session_timeout_ns;

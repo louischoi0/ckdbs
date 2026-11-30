@@ -490,7 +490,10 @@ void ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(const std::string& buil
     std::unique_ptr<TwoCoreRig> rig = std::move(opened.value());
     PeerRelation(*rig, "built_ix");
     CommandDispatcher& d1 = rig->core(1).dispatcher();
-    constexpr sched::MonoTimeNs kNetNs = 50'000'000;
+    // 20 ms (FB-S1): at 50 ms the transition build over its 50,000 rows
+    // ended inside the net in 1 run of 10 on `wf-fb`, and the cell's
+    // non-vacuity check failed with nothing wrong.
+    constexpr sched::MonoTimeNs kNetNs = 20'000'000;
     d1.set_lock_wait_fault_net_ns(kNetNs);
     for (int batch = 0; batch < (zero_rows ? 100 : 20); ++batch) {
         std::string values;

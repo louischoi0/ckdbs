@@ -32,6 +32,10 @@ sized:
   (`TcpServer::Connection::txn_began_at_ns`). Nothing is read per
   statement, and `txn/manager.hpp` still has no clock - the transaction
   is the session's, and the session is the connection's.
+- **An autocommit statement, and a statement in flight, are the statement
+  ceiling's** (FB-S1, FB-Q1 (a)): `statement_ceiling_ms`, off by default,
+  cancels a statement that has run for it, as `C_CANCEL` does, where a
+  cancel is taken (`protocol.md` §10). This ceiling does not reach them.
 - **The sweep.** Every `TcpServer` listener, on both protocols, walks its
   own connections every quarter of the ceiling - the KWP load listener has
   none (exemption 4 below)
@@ -161,7 +165,7 @@ is no session default and no `SET TRANSACTION` spelling (CS-Q2 (a)); KWP's
   already, and then there is no wait - and at `relaxed` it waits for
   nothing; `ROLLBACK` never waits. A `DURABILITY` clause is accepted and
   binds nothing: the wait is the session rung's (CS-Q10 (a)). Its one refusal at `BEGIN` is the registry's
-  `OutOfSpace` past `kMaxRegisteredReaders` (256) per core, a slot it
+  `OutOfSpace` past `kMaxRegisteredReaders` (4,096 since FB-S1) per core, a slot it
   shares with every suspended `SELECT` walk for its whole life, idle time
   included (CS-R6, CS-Q5 (a)).
 - **The levels apply unchanged.** Under `REPEATABLE READ` the view taken at

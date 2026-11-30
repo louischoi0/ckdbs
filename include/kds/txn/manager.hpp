@@ -211,7 +211,12 @@ private:
 // statement's front door, and the bound refuses rather than drops: a
 // reader the registry could not admit would be a reader a purge cannot
 // see, so exhaustion refuses the reader rather than unsoundly proceeding.
-inline constexpr std::size_t kMaxRegisteredReaders = 256;
+// 4,096 (FB-S1): 64 words of 64 slots, so the two summary words below
+// cover the bitmap and neither a register nor a bound scans it whole. Each
+// slot is 16 bytes (its LSN and its stamp), 64 KiB a core.
+inline constexpr std::size_t kMaxRegisteredReaders = 4096;
+static_assert(kMaxRegisteredReaders % 64 == 0 && kMaxRegisteredReaders / 64 <= 64,
+              "the summary words hold one bit per bitmap word");
 
 class TransactionManager;
 
@@ -877,6 +882,12 @@ private:
     // rule. `LocalSnapshotBound()` visits only set bits.
     std::array<std::uint64_t, kMaxRegisteredReaders> reader_slots_{};
     std::array<std::uint64_t, kMaxRegisteredReaders / 64> reader_used_{};
+    // One bit per word of `reader_used_` (FB-S1): `reader_words_` set where
+    // the word holds any slot, `reader_full_` where it holds all 64, kept by
+    // register and release, so a register finds a free word and a bound
+    // visits only held words.
+    std::uint64_t reader_words_ = 0;
+    std::uint64_t reader_full_ = 0;
     // Each held slot's stamp (`Begin`'s `now_ns`), beside its LSN.
     std::array<std::uint64_t, kMaxRegisteredReaders> reader_minted_ns_{};
 };
