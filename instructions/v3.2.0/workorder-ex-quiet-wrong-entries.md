@@ -1,10 +1,12 @@
 # Work order EX - the quiet-wrong entries: each closed, shown unreachable by a cell that would fail, or put to the operator
 
-Status: **OPEN 2026-11-30 in workflow mode, under auto gate** (runner run
+Status: **CLOSED NARROW 2026-11-30 in workflow mode, under auto gate** (runner run
 1796056604836), on `wf-ex` from `acbb5b13b` (`v3.5.3-47-gacbb5b13b`, the local
 `dev`): every item of §3 is CLA's proposal adopted under the auto gate as its
-stage reaches it (§3a), none the operator's own mark; §7 is the record of what
-has landed. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+stage reaches it (§3a), none the operator's own mark; §7 is the record, and its
+Close says what is met and what is not: one entry struck, two wrong
+answers found - one refused now, one filed and not fixed - ten entries
+kept, no overhead measured. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -494,3 +496,68 @@ from `ReplayEntry` to the recovery scan, and S0's line is marked
 corrected; `known-gaps-coverage.md`'s row for KG-383 says it is struck;
 KG-359's text names the Debug tree. **Rejected**: nothing. **Suite, after
 the change**: recorded with EX-S6.
+
+### EX-S6 - the close (2026-11-30, `wf-ex`, over `8b95d4d11`)
+
+**EX closes narrow.** EX-R1 asks that every entry end closed by a change
+with a cell red before it, shown unreachable by a cell that would reach
+it, or accepted in the operator's own words. **One of thirteen ends in one
+of those states.** What each ended in:
+
+| KG | ended | by |
+|---|---|---|
+| KG-051 | **a wrong answer shown, and refused now**; kept for what is left | S1: the rig answered `DELETED 1` over a child with no parent; `ResolveThroughUndo` compares the tuple key. Left: another relation's record with the same id `[quiet-wrong]`, the refusal naming corruption on a sound volume, no two-core drive |
+| KG-086 | kept, unchanged | S1: re-read; a relation in the undo record is a format change (EX-R4) |
+| KG-072 | **wider than it entered: a wrong answer found and not fixed** | S2: a one-relation read answers as before the drop, a write is refused, **a join over the dropped name answers a row no serial order gives** - filed in `docs/inflight/bugs/`, its cell disabled red |
+| KG-135 | kept, unchanged | S2: driven by nothing, shown unreachable by nothing |
+| KG-359 | kept, with a surviving mutant | S3: CI-R7's line removed passes 455 index cells; the cell is not written |
+| KG-383 | **struck** | S3: `assertion.md` states it; its cell kills a recovery scan that trusts the bit |
+| KG-404 | kept, narrowed | S3: the gate's horizon half is killed by one cell; a leased autocommit view across a release is held by none |
+| KG-056, KG-057 | kept; the causes are counted apart | S4: `refused_btree_descend_stale_root`; **no eight-core count taken**, the cure not built |
+| KG-063, KG-158, KG-347, KG-378 | kept, each stated in its spec | S5: marks that are CLA's under the auto gate; the operator's own are owed |
+
+**What the stages' own ends asked and did not get**: S0's cell per entry
+(carried to the stages, written for KG-051, KG-072 and KG-057's tally
+only); S1's two-core rig (one thread); S2's statement through KG-135's
+window; S3's killed mutant for KG-359; S4's count at eight cores; S5's
+operator marks; and EX-R2 whole (§3a).
+
+**The close's gates.**
+
+- **Reviews** (`critics-developer`, every stage; S3 and S4 in one pass, S5
+  and this close in one pass, recorded below). What they changed that
+  mattered: S0 - the undo purge reads the floor alone, so EX-Q1 (b) would
+  not close KG-051; S2 - the read's view is minted after the drop, which
+  led to the join that is red; S4 - the tally's first form fetched a page
+  to count, against `rules.md` §3a, and was rewritten.
+- **Suites** (`ctest -LE bs-nightly -j4`, Debug, on `wf-ex`): 5583 of 5583
+  at `acbb5b13b` (S0); 5585 of 5585 over `4aabb0d39` (S1); 5587 of 5587
+  over `5817847f0` (S2); 2 of 5587 failed at `2fdc364d3`, the mutant
+  runner's objects left in the tree, then 5587 of 5587 at the same commit
+  rebuilt (S3); 5587 of 5587 over `28a0fda61` (S4); **5587 of 5587 over
+  `5ae253558` with the S3/S4 review's change in the tree, which is `8b95d4d11`'s
+  build inputs, 190 s - the run this close stands on.** One cell is in the
+  tree disabled because it is red (KG-072's join); it is not among the
+  5587.
+- **The overhead measurement: not run.** No interleaved A/B in
+  `build-release` was made over EX's change (`acbb5b13b` to `8b95d4d11`), and
+  nothing here is to be read as a pass. What the change puts on a running
+  statement, by reading: `ResolveThroughUndo` compares one word per undo
+  record it reads, and the step VM reads the Keystone id from the payload
+  it holds once per row that needs the walk - both only where a reader
+  meets a row whose writer its view does not see; `DescendTo` runs one
+  more comparison per level of every clustered descent (`attempt == 1`),
+  and reads one flag on a first restart. The measurement is owed and is
+  the first thing a session with a release build should take.
+- **The merge**: `origin/dev` (`92c3b296d`) and the local `dev`
+  (`acbb5b13b`) are both ancestors of `wf-ex`; nothing was resolved. The
+  land record follows.
+
+**What EX leaves for an order of its own** (CLA's, `[design]`, none
+opened): the join over a dropped name (the bug file's three cures, the
+first a refusal on a read); the reverse check answering busy and
+re-checking where its head's writer has ended, in place of `Corruption`;
+a cell for CI-R7 on the append's fetch of the index root; a cell holding a
+leased autocommit view across a heap release; the eight-core count of the
+descent's two causes; EX-Q2 (a)'s price.
+`known-gaps-coverage.md` is updated for KG-383 alone.
