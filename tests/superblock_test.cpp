@@ -347,7 +347,7 @@ TEST(SuperBlockTest, AVersion33VolumeDoesNotMount) {
 // binary refuses the record kind or leaves the loser's departure counted.
 TEST(SuperBlockTest, AVersion34VolumeDoesNotMount) {
     ExpectRefusedNamingBoth(34);
-    EXPECT_EQ(kSuperBlockVersion, 41u);
+    EXPECT_EQ(kSuperBlockVersion, 42u);
 }
 
 // DR-S3d: a version-40 binary reads the key form and the embedded key's

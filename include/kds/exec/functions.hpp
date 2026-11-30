@@ -165,6 +165,9 @@ struct FunctionEntry {
 // every other name in the grammar is.
 const FunctionEntry* FindFunction(std::string_view name) noexcept;
 
+// Every built-in entry, in the catalog's order (`sys.functions`).
+std::span<const FunctionEntry> BuiltinFunctions() noexcept;
+
 // Adds `entry` to the catalog for this object's lifetime - **tests only**.
 //
 // The catalog is compiled into the binary and no `kVolatileRow` function ships

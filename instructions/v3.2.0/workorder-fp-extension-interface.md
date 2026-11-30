@@ -363,6 +363,26 @@ not decide them):
   entry; `CURRENT_DATE`'s purity (`kStable`) is the typer's, as `NOW`'s
   constant-ness is (`IsConstantSetExpression`).
 
+- **FP-M3 - `sys.extensions` is a declaration relation, and its DDL is
+  autocommit.** The fifth of `declaration_relation.hpp`'s shape (oid 169,
+  root page 20, superblock 42), whose writes commit at their statement, so
+  `CREATE`/`DROP EXTENSION` inside `BEGIN` is refused `NotImplemented`, as
+  `DROP PLAN` is. FP-R6's "transactional" reads "atomic at its statement".
+  Passed over: a typed row under the DDL's transaction (`sys.views`' form),
+  about three times the code for a statement an administrator runs once.
+- **FP-M4 - `ext::Value` is `parser::AstValue` behind an alias**, the
+  header naming the fields a module may read (§9a); a narrower struct is
+  owed before a second interface version, not before the first.
+- **FP-M5 - one argument type for every argument**, as `FunctionEntry`
+  has; §3.1's per-argument span is not built.
+- **FP-M6 - E1 is a native WHERE comparison only at FP-S2.** A `SET` value
+  and a query-layer expression refuse an extension call `NotImplemented`;
+  admitting one needs a value-form arm over a row form in the typer, which
+  FP-M1 left out on purpose. `known-gaps.md` (Extensions).
+- **FP-M7 - FP-Q9's reference module is `bucket`**: `bucket.thousand(int64)
+  -> int64`, `floor(x / 1000)`, `kImmutable`, with a cover - small, pure,
+  and the cover's exercise FP-S4 needs.
+
 ## 6. Stages
 
 - **FP-S0 - inventory (no engine code).** Every site that resolves a
@@ -522,3 +542,38 @@ entries replacing two of 2 and 21, `date` and `now` in both) and FP-R1's A/B at 
   the two row-form entries set fields `ValueEntry` does not, and one
   helper would take every field as a parameter. Overhead not measured
   here; measured at the milestone's close.
+- **FP-S2** (the interface) - landed on `wf-fp` (this entry's commit).
+  Built: `include/kds/ext/extension.hpp` (`kInterfaceVersion` 1,
+  `ext::Function`, `ext::Extension`, `KDS_EXTENSION`), the linked-module
+  registry (`include/kds/ext/registry.hpp`, `src/ext/registry.cpp`) built
+  once from a CMake-generated list (`cmake/ext_modules.cpp.in`; no
+  static-initializer registration, which a static library would drop), a
+  module breaking the contract kept out with its `problem`, never an abort;
+  `KDS_EXTENSIONS` (default `bucket`, an id checked as an identifier at
+  configure); `contrib/README.md`, `contrib/SUPPLIERS.md`, `contrib/bucket/`
+  (FP-M7); `kds_server --version` listing each module, its version and its
+  supplier; a qualified call `ext.fn(col, ...)` in a native WHERE
+  comparison, resolved only for a statement naming one (FP-R1): not linked
+  `InvalidArgument` "unknown extension", absent function `InvalidArgument`
+  "unknown function", linked and not created `Unsupported` naming
+  `CREATE EXTENSION`, each at the name's byte; `CREATE`/`DROP EXTENSION`
+  (admin, autocommit, FP-M3), `DROP` RESTRICTed by a stored view, plan,
+  Cabin expression, assertion or Transition text naming the extension;
+  `sys.extensions` (oid 169, page 20, superblock 42) and the views
+  `sys.extensions` and `sys.functions`. Specs: `docs/spec/extension.md`
+  (new, owning), `sys-views.md`; `manual/sql/sql.md`,
+  `manual/extension/README.md`. Re-pinned: the golden log CRC and two
+  `DmlFormsTest` page ids (the new var-heap root shifts every later user
+  page by one, as `sys.plans` did). **Review** (`critics-developer`): (1) no
+  claim around extension DDL - **declined with evidence**: a duplicate
+  `CREATE` is refused `AlreadyExists` by `InsertDeclaration`'s name check
+  under the root's exclusive hold; the `DROP` racing a `CREATE VIEW` that
+  leaves is a refusal at use, never a wrong answer, entered in
+  `known-gaps.md` (Extensions); (2) a duplicated `IEquals` merged - applied;
+  (3) a `KDS_EXTENSIONS` id checked at configure - applied. Implemented by a
+  delegated agent to this design; CLA reviewed the dispatcher's
+  `HandleExtension` against the finding. Marks FP-M3 to FP-M7 (§5a).
+  Not built here: SET and query-layer positions (FP-M6), FP-S3's
+  `unavailable` refusals, FP-S4, FP-S5. Suite 5543/5543 (Debug, `-LE
+  bs-nightly`) on this commit's tree, after the re-pin. Overhead not
+  measured; measured at the milestone's close.

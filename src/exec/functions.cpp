@@ -160,6 +160,8 @@ const FunctionEntry* FindFunction(std::string_view name) noexcept {
     return nullptr;
 }
 
+std::span<const FunctionEntry> BuiltinFunctions() noexcept { return kBuiltins; }
+
 StatementContext StatementContextNow() {
     StatementContext out;
     if (PinnedClock().has_value()) {

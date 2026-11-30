@@ -1027,6 +1027,18 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseExprAfterIdent(const Token& t
         return ParseExprFunction(tok);
     }
     if (after.type == TokenType::kDot) {
+        // `ext.fn(`: an extension function (FP-S2) is a WHERE comparison's
+        // call and no value expression's.
+        {
+            Lexer probe = lexer_;
+            probe.Next();  // the '.'
+            probe.Next();  // the function's name
+            if (probe.Peek().type == TokenType::kLParen) {
+                return Status::NotImplemented(
+                    "an extension function is admitted in a WHERE comparison only (FP-S2) (byte " +
+                    std::to_string(tok.byte_offset) + ")");
+            }
+        }
         if (!query_mode_ && !conflict_set_) {
             return Status::NotImplemented(
                 "a qualified column in a SET value is not supported (byte " +
@@ -1427,13 +1439,16 @@ StatusOr<bool> Parser::ParseIsNull(CompareOp& op) {
 
 bool Parser::StartsFunctionCall(const ColumnName& head) {
     AggFunc ignored;
-    return lexer_.Peek().type == TokenType::kLParen && !head.qualified() &&
-           !AggFuncOf(head.name, ignored);
+    // A qualified head is an extension function, `ext.fn(` (FP-S2).
+    return lexer_.Peek().type == TokenType::kLParen &&
+           (head.qualified() || !AggFuncOf(head.name, ignored));
 }
 
 StatusOr<FunctionCall> Parser::ParseFunctionCall(ColumnName head) {
     FunctionCall call;
-    call.name = std::move(head.name);
+    // An extension function's name is the qualified `ext.fn` as written
+    // (FP-R5), its byte the qualifier's.
+    call.name = head.qualified() ? head.qualifier + "." + head.name : std::move(head.name);
     call.byte_offset = head.byte_offset;
     lexer_.Next();  // consume '('
 
@@ -2005,6 +2020,18 @@ StatusOr<CabinStmt> Parser::ParseCabin(bool drop) {
         stmt.column_name = std::move(column.value());
     }
 
+    // `ext.fn(`: an extension function as a Cabin's key is FP-S4's (FP-S2
+    // admits one in a WHERE comparison only).
+    if (named && lexer_.Peek().type == TokenType::kDot) {
+        Lexer probe = lexer_;
+        probe.Next();  // the '.'
+        probe.Next();  // the function's name
+        if (probe.Peek().type == TokenType::kLParen) {
+            return Status::NotImplemented(
+                "an extension function as a cabin's key is not built (FP-S4) (byte " +
+                std::to_string(stmt.column_byte_offset) + ")");
+        }
+    }
     if (named && lexer_.Peek().type == TokenType::kLParen) {
         ColumnName head;
         head.name = stmt.column_name;

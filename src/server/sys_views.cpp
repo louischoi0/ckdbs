@@ -17,6 +17,9 @@
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/assertion_catalog.hpp"
 #include "kds/exec/catalog_view.hpp"
+#include "kds/exec/extension_catalog.hpp"
+#include "kds/exec/functions.hpp"
+#include "kds/ext/registry.hpp"
 #include "kds/exec/transition_catalog.hpp"
 #include "kds/exec/step_chain.hpp"
 #include "kds/parser/fingerprint.hpp"
@@ -84,6 +87,8 @@ constexpr SysViewSpec kViews[] = {
     {"assertions"},
     {"transitions"},
     {"plans"},
+    {"extensions"},
+    {"functions"},
     {"views"},
     {"plan_advice"},
     {"statistics"},
@@ -326,6 +331,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "assertions") return AssertionsView();
     if (n == "transitions") return TransitionsView();
     if (n == "plans") return PlansView();
+    if (n == "extensions") return ExtensionsView();
+    if (n == "functions") return FunctionsView();
     if (n == "plan_advice") return PlanAdviceView();
     if (n == "statistics") return StatisticsView();
     if (n == "statistics_history") return StatisticsHistoryView();
@@ -1133,6 +1140,101 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
         view.rows.push_back({Int(plan.id), Str(plan.name), origin, Str(std::string(state)),
                              Int(plan.key.fetch_id), Str(relations), Str(join_order), variants,
                              Timestamp(plan.written_at_us), Str(plan.statement)});
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::ExtensionsView() {
+    // FP-S2 (`docs/spec/extension.md`): one row per linked module and per
+    // created row. `state` is `created` (a row and a valid module), `linked`
+    // (a valid module, no row), `invalid` (the registry kept the module out;
+    // `problem` says why) or `unavailable` (a row whose module is not
+    // linked - FP-S3 owns what that state refuses). An engine-state view: it
+    // reads no session view.
+    exec::CatalogView view;
+    Define(view, {{"name", kStr},
+                  {"version", kStr},
+                  {"interface_version", kInt},
+                  {"supplier", kStr},
+                  {"state", kStr},
+                  {"problem", kStr}});
+    auto rows = exec::ListExtensions(catalog_, page_store_);
+    if (!rows.ok()) return rows.status();
+    for (const ext::LinkedExtension& module : ext::LinkedExtensions()) {
+        const bool created = std::any_of(
+            rows.value().begin(), rows.value().end(),
+            [&](const exec::ExtensionRow& row) { return IEquals(row.name, module.name); });
+        const std::string_view state = !module.valid() ? "invalid" : created ? "created" : "linked";
+        view.rows.push_back({Str(module.name), Str(module.version), Int(module.interface_version),
+                             Str(module.supplier), Str(state),
+                             module.valid() ? Null() : Str(module.problem)});
+    }
+    for (const exec::ExtensionRow& row : rows.value()) {
+        if (ext::FindLinkedExtension(row.name) != nullptr) continue;
+        view.rows.push_back({Str(row.name), Str(row.version),
+                             Int(static_cast<std::uint64_t>(row.interface_version)),
+                             Str(row.supplier), Str("unavailable"), Null()});
+    }
+    return view;
+}
+
+namespace {
+
+std::string_view PurityWord(exec::Purity purity) {
+    switch (purity) {
+        case exec::Purity::kImmutable: return "immutable";
+        case exec::Purity::kStable: return "stable";
+        case exec::Purity::kVolatileStatement: return "volatile_statement";
+        case exec::Purity::kVolatileRow: return "volatile_row";
+    }
+    return "volatile_row";
+}
+
+// The type a catalog type tag names; NULL for a tag no entry declares (a
+// value-form entry's polymorphic arguments, a no-argument entry's).
+parser::AstValue TypeWord(std::uint32_t type_val) {
+    switch (type_val) {
+        case catalog::kTypeValInt8: return Str("int8");
+        case catalog::kTypeValInt16: return Str("int16");
+        case catalog::kTypeValInt32: return Str("int32");
+        case catalog::kTypeValInt64: return Str("int64");
+        case catalog::kTypeValUint64: return Str("uint64");
+        case catalog::kTypeValBool: return Str("bool");
+        case catalog::kTypeValVarchar: return Str("varchar");
+        case catalog::kTypeValChar: return Str("char");
+        case catalog::kTypeValDate: return Str("date");
+        case catalog::kTypeValTimestamp: return Str("timestamp");
+        case catalog::kTypeValDecimal:
+        case catalog::kTypeValDecimalWide: return Str("decimal");
+        default: return Null();
+    }
+}
+
+}  // namespace
+
+StatusOr<exec::CatalogView> CommandDispatcher::FunctionsView() {
+    // FP-S2: every built-in entry (`extension` NULL) and every function of a
+    // valid linked module (`extension` its name, `name` unqualified).
+    // `arity` is the fewest arguments. A type is NULL where the entry
+    // declares none (a value-form entry types its arguments by position).
+    // Engine state: the catalog is compiled in, so it reads no session view.
+    exec::CatalogView view;
+    Define(view, {{"extension", kStr},
+                  {"name", kStr},
+                  {"purity", kStr},
+                  {"arity", kInt},
+                  {"arg_type", kStr},
+                  {"result_type", kStr}});
+    for (const exec::FunctionEntry& fn : exec::BuiltinFunctions()) {
+        view.rows.push_back({Null(), Str(fn.name), Str(PurityWord(fn.purity)), Int(fn.arity),
+                             TypeWord(fn.arg_type_val), TypeWord(fn.result_type_val)});
+    }
+    for (const ext::LinkedExtension& module : ext::LinkedExtensions()) {
+        for (const exec::FunctionEntry& fn : module.functions) {
+            view.rows.push_back({Str(module.name), Str(fn.name.substr(module.name.size() + 1)),
+                                 Str(PurityWord(fn.purity)), Int(fn.arity),
+                                 TypeWord(fn.arg_type_val), TypeWord(fn.result_type_val)});
+        }
     }
     return view;
 }

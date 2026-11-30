@@ -303,6 +303,9 @@ bool HasSubquery(const TypedSetExpr& e) {
 // it (`step_compiler.cpp`'s `ResolveCall`, FP-M1), so the term is the
 // layer's to evaluate, not the walk's.
 bool HasRowForm(const std::string& name) {
+    // A qualified name is an extension function (FP-S2): its row form is the
+    // native compile's to resolve, and to refuse by name where it cannot.
+    if (name.find('.') != std::string::npos) return true;
     const FunctionEntry* fn = FindFunction(name);
     return fn != nullptr && fn->evaluate != nullptr;
 }

@@ -171,6 +171,12 @@ StatusOr<std::uint16_t> ResolveColumn(const catalog::Schema& schema,
 }
 
 StatusOr<CabinTerm> CompileCall(const parser::FunctionCall& call, const catalog::Schema& schema) {
+    // An extension function (`ext.fn`, FP-S2) is a WHERE comparison's; as a
+    // Cabin's key it is FP-S4's, not built.
+    if (call.name.find('.') != std::string::npos) {
+        return Status::NotImplemented("an extension function as a cabin's key is not built (FP-S4)" +
+                                      At(call.byte_offset));
+    }
     const FunctionEntry* fn = FindFunction(call.name);
     if (fn == nullptr) {
         return Status::InvalidArgument("unknown function '" + call.name + "'" +

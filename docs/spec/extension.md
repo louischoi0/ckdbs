@@ -1,0 +1,117 @@
+# Extensions
+
+Current contract only (`CLAUDE.md`). The work order is
+`instructions/v3.2.0/workorder-fp-extension-interface.md`; a supplier's rules
+are `contrib/README.md`; the SQL is `manual/sql/sql.md`.
+
+## 1. What an extension is
+
+An extension is a **module**: C++ under `contrib/<id>/`, built against
+`include/kds/ext/extension.hpp`, **linked** into the `kds` library by the
+build's `KDS_EXTENSIONS` (a cache variable, default `bucket`), and supplied
+by a supplier the operator trusts (FP-R10). It adds scalar functions and
+nothing else. No code is loaded into a running server; the set of modules is a
+build fact, listed by `kds_server --version` with each module's version and
+supplier.
+
+A linked module is **inactive until created** (FP-R6): `CREATE EXTENSION
+<name>` records it in `sys.extensions`, and only then does a statement
+resolve its functions.
+
+## 2. The interface
+
+`kds::ext::Extension` carries `name`, `version`, `supplier`,
+`interface_version` (`kInterfaceVersion`, 1), `functions` and `install_sql`
+(a package, empty - FP-S5). `kds::ext::Function` carries an unqualified
+`name`, `purity` (default `kVolatileRow`, FP-R3), `arity` (at most
+`exec::kMaxFunctionArgs`), one `arg_type_val` for every argument, a
+`result_type_val`, `evaluate` and an optional `cover` (`FunctionEntry::cover`'s
+meaning). A module registers with `KDS_EXTENSION(<id>)`, which defines
+`KdsExtension_<id>()`.
+
+`Value` is `parser::AstValue` behind an alias; a module reads only `type`,
+`int_val`, `str_val` and the decimal fields. A NULL argument yields NULL
+before `evaluate` is called. The module's rules - no engine state, no
+exception, no blocking, no clock but `StatementContext` - are FP-R2 to FP-R4
+in `include/kds/ext/extension.hpp` and `contrib/README.md`.
+
+## 3. The registry
+
+`ext::LinkedExtensions()` is built once from the list the build generates
+(`cmake/ext_modules.cpp.in`), not by static initializers. Each module is
+checked (`ext::LinkExtension`): `interface_version` equal to this build's,
+identifier names with no dot, an `evaluate` and at most
+`exec::kMaxFunctionArgs` arguments per function, no duplicate function name,
+no second module of one name. **A module that fails is kept out and reported**
+(`LinkedExtension::problem`, `sys.extensions.state = 'invalid'`), never
+aborted on. Each function of an accepted module is an owned
+`exec::FunctionEntry` named `<extension>.<function>` with a row form only
+(`value_form` none): it never answers an unqualified name (FP-R5).
+
+## 4. Calls and their refusals
+
+A native `WHERE` comparison of a function conjunct (`step_chain.hpp`'s
+`FunctionPredicate`; a `SELECT`, `UPDATE` or `DELETE`) takes a qualified call
+on either side: `WHERE bucket.thousand(v) = 1`. The call's name is
+`<extension>.<function>` as written, its byte the qualifier's. Resolution
+(`step_compiler.cpp`'s `ResolveQualified`), each refusal at that byte:
+
+| case | refusal |
+|---|---|
+| no linked module has the name | `InvalidArgument` "unknown extension" |
+| linked, function absent | `InvalidArgument` "unknown function 'x.f'" |
+| module kept out of the registry | `Unsupported`, with the problem |
+| linked, not created | `Unsupported` "extension 'x' is not created; CREATE EXTENSION x" |
+
+**Only a statement naming a qualified call reads `sys.extensions`** (FP-R1):
+the check runs in the compile of that conjunct, never for any other
+statement. The function's purity folds into the statement's determinism
+class as a built-in's does.
+
+**Not built**: a qualified call in a `SET` value or any query-layer value
+expression (including the query layer's `WHERE`, which it reads as a value
+expression) is `NotImplemented` "an extension function is admitted in a WHERE
+comparison only (FP-S2)" at the qualifier's byte, so a statement only the
+query layer answers is refused whole; a function as a Cabin's key is
+`NotImplemented` (FP-S4); a package (FP-S5); the refusals of an `unavailable`
+extension - a created row whose module is not linked - beyond the state
+being shown (FP-S3).
+
+## 5. Statements
+
+`CREATE EXTENSION <name>` and `DROP EXTENSION <name>` are admin statements
+and **autocommit only** (`NotImplemented` inside a transaction): a
+declaration relation's write commits at its statement, as `CREATE PLAN`'s
+does.
+
+- `CREATE EXTENSION`: not linked is `InvalidArgument`; kept out by the
+  registry, `Unsupported` naming the problem; already created,
+  `AlreadyExists`; a module carrying `install_sql`, `NotImplemented`
+  ("packages are FP-S5"); else one row is written.
+- `DROP EXTENSION`: not created is `InvalidArgument`; **RESTRICT**: refused
+  `InvalidArgument` while a view body (`sys.views`), a plan's statement
+  (`sys.plans`), a Cabin's key text (`sys.cabin_exprs`), an assertion's or a
+  Transition's declaration holds a token equal to the extension's name
+  (case-insensitively) followed by `.`, an identifier and `(`; else the row
+  is removed.
+
+## 6. `sys.extensions` and the views
+
+`sys.extensions` is the fifth declaration relation (oid 169, columns
+170..175, root page 20, superblock 42, **logged**, `exec/extension_catalog.hpp`):
+a row's `name` is the extension's, `aux` (`interface_version`) the module's
+declared interface version, `source_text` `version=<v>;supplier=<s>`.
+
+The views `sys.extensions` (`name`, `version`, `interface_version`,
+`supplier`, `state`, `problem`) and `sys.functions` (`extension`, `name`,
+`purity`, `arity`, `arg_type`, `result_type`) are in `sys-views.md` §5.
+`state`: `created`, `linked`, `invalid`, `unavailable`.
+
+## 7. Not stated here because not built
+
+The mount's behaviour for a row whose module is absent or at another
+interface version, beyond the `unavailable` state (FP-S3); a Cabin keyed by an
+extension function (FP-S4); packages of SQL (FP-S5); the extension contract
+suite and the supplier's guide (FP-S6, `manual/extension/`). A module's
+`version` is its author's word and is not checked: a rebuilt module of the
+same name and version with other behaviour changes what a stored view means.

@@ -4518,3 +4518,29 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   on a heap, the case `WriteWalk::WriteByKeys`' guard is for - the decline
   itself is `KeySetWriteHoldTest`'s, the park after it needs a failed
   fetch and a second session together.
+
+## Extensions (FP)
+
+Verified on `wf-fp` at FP-S2 (`instructions/v3.2.0/workorder-fp-extension-interface.md`).
+
+- **A `DROP EXTENSION` racing a `CREATE VIEW` (or `CREATE PLAN`) that names
+  the extension can both succeed.** The drop's RESTRICT scan of stored texts
+  takes no claim the view's create also takes, so a view committed between
+  the scan and the delete names a dropped extension. The result is a
+  refusal, not a wrong answer: every statement reading the view is refused
+  `Unsupported` "extension '<x>' is not created" until the extension is
+  created again. Two concurrent `CREATE EXTENSION`s are not this gap:
+  `InsertDeclaration` checks the name under the root page's exclusive hold.
+- **An extension function is admitted in a native WHERE comparison only.**
+  A `SET` value and a query-layer expression refuse it `NotImplemented`, so
+  a `SELECT` only the query layer answers (`DISTINCT`, an outer join, ...)
+  with an extension call in its WHERE is refused whole; a Cabin's key
+  naming one is refused until FP-S4.
+- **A module swapped under a stored object** - the same name and version,
+  another behaviour, after a rebuild - is not detected (the order's §8): a
+  module's version is its supplier's word.
+- **A created extension whose module is absent at a mount** shows
+  `state = 'unavailable'` in `sys.extensions`, and a statement naming it is
+  refused `InvalidArgument` "unknown extension", as a never-linked name is,
+  where FP-R7 asks for a refusal naming the unavailable extension; FP-R7's `invalid` objects and the Cabin write
+  refusal are FP-S3's.
