@@ -1,9 +1,12 @@
 # Work order EY - what a crash, a full pool or a refused step leaves half done
 
-Status: **OPENED 2026-11-30 in workflow mode, under auto gate** (runner run
+Status: **CLOSED NARROW 2026-11-30 in workflow mode, under auto gate** (runner run
 1796060014202), on `wf-ey` from `757ea674a` (`v3.5.3-61-g757ea674a`, the local
 `dev`): every item of §3 is CLA's proposal adopted under the auto gate (§3a),
-none the operator's own mark; §7 is the record. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+none the operator's own mark; §7 is the record, and its Close says what is
+met and what is not: of twenty-one entries two are struck (KG-200, KG-216),
+nineteen are kept, three stages built nothing, and no overhead was
+measured. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -407,3 +410,66 @@ build -LE bs-nightly -j4`, Debug, 187 s), the two new cells among them.
 **Overhead not measured; measured at the milestone's close** - the change
 is a compare at a checkpoint task's parks and at its end, on no
 statement's path.
+
+### EY-S6 - the close (2026-11-30, `wf-ey`, over `39f41db5d`, `v3.5.3-68-g39f41db5d`)
+
+**EY closes narrow.** Of the twenty-one entries of §1, **two are struck,
+each by a change with a cell that is red before it**, and **nineteen are
+kept**. No stage's end as §4 writes it is met whole; EY-S1, EY-S2 and
+EY-S4 built nothing. The run that opened EY was bounded in what it could
+spend, and it spent that on the two entries whose fix it could read
+whole, build, and show red first; what is left is named, not passed.
+
+| KG | ended | by |
+|---|---|---|
+| KG-200 | **struck** | S3: the discard cuts the first link that names a visited page; its cell failed on the base sources |
+| KG-216 | **struck** | S5: the generation is read before a park's status, and `FinishTask` ends nothing for a stale frame; of two cells on the base sources one ended the process and one failed |
+| KG-006 | kept; holds as read | S0, S1: EY-Q1 (a) marked under the auto gate, its price an estimate, nothing built |
+| KG-196 | kept; holds as read | S0, S1: neither fix built |
+| KG-154, KG-165 | kept; read as one window, with a second way in | S4: a mount sweep proposed, held behind KG-386's third tear |
+| KG-031 | kept | S2: EY-Q2 (a) marked under the auto gate, not built (EY-R3) |
+| KG-132 | kept | S5: EY-Q4 (a) marked under the auto gate, not built; EC not on this tree |
+| KG-386 | kept; one bullet reads stale and is annotated | S0, S3: EY-Q3 (a)'s statement made by reading, nothing built |
+| KG-029, KG-043, KG-052, KG-387, KG-391 | kept; a site re-read, nothing more | S0 |
+| KG-003, KG-028, KG-091, KG-129, KG-379, KG-381, KG-405 | kept; **not re-read** | - |
+
+**What the reviews found.** Two `critics-developer` passes, each
+read-only, one over EY-S0 to EY-S3 and one over EY-S4 and EY-S5. The
+first found EY-S3's first build wrong - a `CycleGuard` cut drops pages of
+a cycle as the budget did - and three overstatements in this order;
+all accepted. The second found no correctness defect; three points
+accepted and one cut rejected, with its reason (EY-S5). **Every accepted
+point was applied after its pass and none was reviewed a second time.**
+The documents-only stages had no pass of their own: EY-S0 to EY-S2 were
+read in the first, EY-S4 in the second.
+
+**What the suites showed.** The full suite - `ctest --test-dir build -LE
+bs-nightly -j4`, Debug - ran twice on `wf-ey`: 5590 of 5590 on EY-S3's
+tree (`33a4ae2b1`) and 5592 of 5592 on EY-S5's (`39f41db5d`), over a
+base of 5587. Two runs were started and stopped before they ended, each
+voided by a review's fix; neither is a reading. `asan`, `tsan`, the
+simulator's corpus and the nightly cells were **not executed**.
+
+**The close measurement: not run.** The overhead of EY's code change,
+`757ea674a` to `39f41db5d`, was **not measured**, and this close does not
+read as a pass of it. What the change touches is the ground for the
+decision, not a substitute for the figure: a mount's and a shutdown's
+walk of `sys.statistics`' chain, and a compare at a checkpoint task's
+parks and its end; no statement's path. CLA's decision, made without the
+operator; a measurement at the operator's word would be an interleaved
+A/B in `build-release` between those two commits.
+
+**What the merge resolved: nothing.** `origin/dev` (`92c3b296d`) and the
+local `dev` (`757ea674a`) are both ancestors of `wf-ey`, so the sync
+brought no commit and no build input. The push of `wf-ey` was refused to
+the session, and with it rule 2b's offer of each confirmed stage to
+`dev`: no stage was offered.
+
+**Contracts changed under the auto gate, each the operator's to
+reverse**: `catalog.md`'s walk budget gains an exception (EY-S3);
+`wal.md` §11 states the abandoned frame's rule (EY-S5).
+
+**What EY leaves for the orders after it.** FC and FL were to be built on
+a tree whose strands are closed (§6); they are not: every entry of EY-S4
+stands. The marks of §3a are CLA's, and EY-Q1, EY-Q2 and EY-Q4 each name
+a build that is owed.

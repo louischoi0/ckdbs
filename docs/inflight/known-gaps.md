@@ -2216,7 +2216,12 @@ Verified on `cn4-transition-refresh` (BV's close). Owned by
   Transitions leaves an inert row.** The row names a relation that is gone
   and can never return, because an oid is never reissued. It keeps its name
   taken until `DROP TRANSITION`, and `SHOW TRANSITIONS` prints it with
-  `rel=oid=<n>`. Nothing at mount sweeps it.
+  `rel=oid=<n>`. Nothing at mount sweeps it. Re-read on `wf-ey` at `33a4ae2b1` (EY-S4): the
+  retirement is the drop's own step after its commit
+  (`src/server/command_dispatcher.cpp:5716-5744`), so a retirement that
+  fails with no crash leaves the same row, logged at `Warn`. A mount sweep
+  is proposed and held behind KG-386's third tear
+  (`instructions/v3.2.0/workorder-ey-half-done-residue.md` §7, EY-S4).
 - **KG-155. The sim harness has no Transition op.** BV-S3 replaced it with
   exhaustive cut-everywhere crash cells (`tests/transition_crash_test.cpp`)
   for `CREATE`, an `UPDATE` along an edge, and `DROP`. A seeded workload
@@ -2626,18 +2631,6 @@ change's stages found and left.
   retires is correct. DT read it and built nothing (DT-Q6 (b)): it is a
   tick's call, no statement, and has no session a `BuildRun` is built on.
   **No owner.**
-- **KG-200. A cycle among `sys.statistics` growth pages that all carry its oid is
-  re-formatted for the whole walk budget before it is cut.**
-  `Catalog::DiscardUnloggedChain` cuts at once a link back to page 17 (its
-  owner, bootstrap's 0, is not the relation's) and at any foreign,
-  non-heap, unallocated or unreadable page, but a cycle such as 200 -> 201
-  -> 200 between pages it owns is walked, re-formatting a page per step, until
-  `kMaxPageWalkLength` (2^20 steps) is spent: bounded, but seconds of a
-  mount. Reachable only through damage that passes the checksum, since
-  nothing frees or relinks such a page. A visited set would cut it at the
-  first repeat. `sys.access_stats`' chain, where this was first found, is
-  walked by nothing since DA. **No owner.** (Re-read on
-  `da-access-stats-memory-resident` at DA-S1.)
 - **KG-201. The sim's restore with `skip_recovery` runs no advisory discard.**
   `SimInstance::CreateFromBackup` leaves the discard to `Boot`, which runs
   it only when it runs recovery, so a restored image booted with
@@ -2760,14 +2753,6 @@ Verified on `bo-relation-stats-checkpoints` at `86d1fe1a` (BO-S7). Owned by
   process-wide, so the sim harness's restart (`sim/`) and a test's second
   instance in one process see the rows the first wrote. A real restart
   empties them.
-- **KG-216. A checkpoint task's park reads its status before its generation**
-  (`Checkpointer::RunTask`, `src/wal/checkpointer.cpp`; found by BO-S7's
-  review, pre-existing): an abandoned frame polled again with a failed park
-  would end a newer task's run, or, with none running, dereference the null
-  report `Abandon` left. Unreachable today - `Abandon` runs only at
-  shutdown, after the reactors stop - and so not a defect entry; owned by
-  `docs/spec/wal.md` §11. Checking the generation first at each park closes
-  it.
 
 ### What a statement shape costs (DF-S1)
 
@@ -4026,7 +4011,10 @@ Verified on `bs-test-hardening` from `5d58f3ca`
     imaged, so a tear refuses the mount; no second copy exists;
   - **a page of an unlogged class** (`sys.statistics`, and a fenced index
     build's tree before its `LogBuiltTree`), whose content no record
-    describes;
+    describes (read on `wf-ey` at `757ea674a`, EY-S0: at the mount a torn
+    `sys.statistics` page is cut from its chain, or its head made again
+    empty, not refused - `Catalog::DiscardUnloggedChain`; the reclaim's
+    and the integrity sweep's reads of it were not re-read);
   - **a tear of the mount's own write**: images are off through the mount
     (DB-R2), so a page redo or the mount wrote back and a crash tore before
     the completion checkpoint is refused when its last image is below the
