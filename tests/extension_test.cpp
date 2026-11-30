@@ -1,9 +1,14 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
+#include "kds/base/current_core.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/extension_catalog.hpp"
@@ -11,8 +16,10 @@
 #include "kds/ext/extension.hpp"
 #include "kds/ext/registry.hpp"
 #include "kds/server/command_dispatcher.hpp"
+#include "kds/server/expeditor.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/manager.hpp"
+#include "reclaim_census.hpp"
 
 // FP-S2 (`instructions/v3.2.0/workorder-fp-extension-interface.md`,
 // `docs/spec/extension.md`): the extension interface, the registry of linked
@@ -273,6 +280,203 @@ TEST_F(ExtensionDispatchTest, DropIsRestrictedByAStoredTextNamingTheExtension) {
     EXPECT_EQ(Run("SELECT id FROM big"), Run("SELECT id FROM t WHERE id BETWEEN 2 AND 3"));
     Ok("DROP VIEW big");
     Ok("DROP EXTENSION bucket");
+}
+
+// ---- FP-S3: unavailable extensions, in one instance ------------------------
+
+TEST_F(ExtensionDispatchTest, AMissingModuleIsUnavailableAndRefusedByName) {
+    Ok("CREATE EXTENSION bucket");
+    Ok("CREATE VIEW big AS SELECT id FROM t WHERE bucket.thousand(v) = 1");
+    {
+        auto hidden = ext::ScopedLinkedOverrideForTest::Hide("bucket");
+        const DispatchOutcome refused = Do("SELECT id FROM t WHERE bucket.thousand(v) = 1");
+        EXPECT_EQ(refused.status.code(), StatusCode::kUnsupported) << refused.response;
+        EXPECT_NE(refused.response.find("extension 'bucket' is unavailable"), std::string::npos)
+            << refused.response;
+        EXPECT_NE(refused.response.find("byte 23"), std::string::npos) << refused.response;
+        // Whatever the function is called, and in a write.
+        EXPECT_EQ(CodeOf("DELETE FROM t WHERE bucket.hundred(v) = 1"), StatusCode::kUnsupported);
+        // A view naming it is refused when read, by the same resolution.
+        EXPECT_EQ(CodeOf("SELECT id FROM big"), StatusCode::kUnsupported);
+        // A statement with no qualified call is untouched (FP-R1).
+        EXPECT_EQ(Run("SELECT id FROM t WHERE id = 2"), Run("SELECT id FROM t WHERE id = 2"));
+        EXPECT_EQ(Do("SELECT id FROM t WHERE id = 2").response.rfind("ERR", 0), std::string::npos);
+        const std::string state = Run("SELECT name, state, problem FROM sys.extensions");
+        EXPECT_NE(state.find("unavailable"), std::string::npos) << state;
+        EXPECT_NE(state.find("no linked module"), std::string::npos) << state;
+        // A row stands: create says so, drop is still RESTRICTed by the view.
+        EXPECT_EQ(CodeOf("CREATE EXTENSION bucket"), StatusCode::kAlreadyExists);
+        EXPECT_EQ(CodeOf("DROP EXTENSION bucket"), StatusCode::kInvalidArgument);
+        Ok("DROP VIEW big");
+        Ok("DROP EXTENSION bucket");
+        EXPECT_EQ(CodeOf("CREATE EXTENSION bucket"), StatusCode::kInvalidArgument);
+    }
+    // The module is back: its row is gone with the drop, so it is linked only.
+    EXPECT_NE(Run("SELECT name, state FROM sys.extensions").find("linked"), std::string::npos);
+}
+
+TEST_F(ExtensionDispatchTest, AnotherInterfaceVersionIsUnavailableUntilTheModuleMatchesAgain) {
+    Ok("CREATE EXTENSION bucket");
+    {
+        auto other = ext::ScopedLinkedOverrideForTest::Declare("bucket", ext::kInterfaceVersion + 1);
+        const DispatchOutcome refused = Do("SELECT id FROM t WHERE bucket.thousand(v) = 1");
+        EXPECT_EQ(refused.status.code(), StatusCode::kUnsupported) << refused.response;
+        EXPECT_NE(refused.response.find("unavailable"), std::string::npos) << refused.response;
+        EXPECT_NE(refused.response.find("interface version"), std::string::npos)
+            << refused.response;
+        const std::string state = Run("SELECT state, problem FROM sys.extensions");
+        EXPECT_NE(state.find("unavailable"), std::string::npos) << state;
+        EXPECT_NE(state.find("recorded interface version 1"), std::string::npos) << state;
+    }
+    EXPECT_EQ(Run("SELECT id FROM t WHERE bucket.thousand(v) = 1"),
+              Run("SELECT id FROM t WHERE id BETWEEN 2 AND 3"));
+    EXPECT_NE(Run("SELECT state, problem FROM sys.extensions").find("created,NULL"),
+              std::string::npos);
+}
+
+TEST_F(ExtensionDispatchTest, APlanNamingAnUnavailableExtensionReadsInvalid) {
+    Ok("CREATE EXTENSION bucket");
+    const std::string select = "SELECT id FROM t WHERE bucket.thousand(v) = 1";
+    const DispatchOutcome made = Do("CREATE PLAN p FOR " + select + " VARIANT x ELSE ORDER (t)");
+    ASSERT_EQ(made.response.rfind("ERR", 0), std::string::npos) << made.response;
+    EXPECT_NE(Run("SELECT state FROM sys.plans WHERE name = 'p'").find("enabled"),
+              std::string::npos);
+    {
+        auto hidden = ext::ScopedLinkedOverrideForTest::Hide("bucket");
+        EXPECT_NE(Run("SELECT state FROM sys.plans WHERE name = 'p'").find("invalid"),
+                  std::string::npos);
+        // It is still a plan naming the extension: the drop is RESTRICTed.
+        EXPECT_EQ(CodeOf("DROP EXTENSION bucket"), StatusCode::kInvalidArgument);
+        Ok("DROP PLAN p");
+        Ok("DROP EXTENSION bucket");
+    }
+}
+
+TEST_F(ExtensionDispatchTest, AnInvalidPlanRestrictsNothingItWouldNotOtherwise) {
+    Ok("CREATE EXTENSION bucket");
+    Ok("CREATE PLAN p FOR SELECT id FROM t WHERE bucket.thousand(v) = 1 VARIANT x ELSE ORDER (t)");
+    // Available, the enabled plan restricts its relation's drop (CX-Q24).
+    const std::string restricted = Run("DROP TABLE t");
+    EXPECT_EQ(restricted.rfind("ERR", 0), 0u) << restricted;
+    EXPECT_NE(restricted.find("plan 'p'"), std::string::npos) << restricted;
+    {
+        auto hidden = ext::ScopedLinkedOverrideForTest::Hide("bucket");
+        // Invalid, it can serve no statement and holds nothing (DI-S4's rule).
+        Ok("DROP TABLE t");
+    }
+}
+
+// ---- FP-S3: a mount over rows whose module changed -------------------------
+
+namespace fs = std::filesystem;
+
+struct TempDir {
+    fs::path path;
+    TempDir() {
+        static std::atomic<int> counter{0};
+        path = fs::temp_directory_path() / ("kds_ext_" + std::to_string(::getpid()) + "_" +
+                                            std::to_string(counter++));
+        fs::create_directories(path);
+    }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+};
+
+std::string Do(Expeditor& db, const std::string& sql) {
+    return db.dispatcher().Dispatch(sql).response;
+}
+
+StatusCode CodeOf(Expeditor& db, const std::string& sql) {
+    return db.dispatcher().Dispatch(sql).status.code();
+}
+
+TEST(ExtensionMountTest, ARowSurvivesACleanStopAndACrashAndAnUnavailableModuleIsRefusedByName) {
+    constexpr const char* kSelect = "SELECT id FROM t WHERE bucket.thousand(v) = 1";
+    constexpr const char* kSame = "SELECT id FROM t WHERE id BETWEEN 2 AND 3";
+    TempDir live;
+    TempDir crashed;
+    {
+        auto opened = reclaim_census::Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        ASSERT_EQ(Do(db, "CREATE TABLE t (id int64, v int64) BTREE").rfind("ERR", 0),
+                  std::string::npos);
+        for (const int v : {500, 1500, 1999, 2000}) {
+            ASSERT_EQ(Do(db, "INSERT INTO t VALUES (" + std::to_string(v) + ")").rfind("ERR", 0),
+                      std::string::npos);
+        }
+        ASSERT_EQ(Do(db, "CREATE EXTENSION bucket").rfind("ERR", 0), std::string::npos);
+        ASSERT_EQ(Do(db, std::string("CREATE PLAN p FOR ") + kSelect + " VARIANT x ELSE ORDER (t)")
+                      .rfind("ERR", 0),
+                  std::string::npos);
+        ASSERT_TRUE(db.wal().Flush().ok());
+        // (b) a crash after the acknowledged CREATE EXTENSION.
+        reclaim_census::CrashImage(live.path, crashed.path);
+        reclaim_census::CleanShutdownCheckpoint(db);
+    }
+    // (a) a clean stop and (b) a crash: the row is there and the call answers.
+    for (const fs::path& dir : {live.path, crashed.path}) {
+        auto mounted = reclaim_census::Mount(dir);
+        ASSERT_TRUE(mounted.ok()) << dir << ": " << mounted.status().message();
+        Expeditor& db = *mounted.value();
+        CurrentCoreGuard as(0);
+        EXPECT_NE(Do(db, "SELECT name, state FROM sys.extensions").find("bucket,created"),
+                  std::string::npos)
+            << dir;
+        EXPECT_EQ(Do(db, kSelect), Do(db, kSame)) << dir;
+        reclaim_census::CleanShutdownCheckpoint(db);
+    }
+    // (c) the module absent at the mount; (d) another interface version.
+    for (const bool absent : {true, false}) {
+        auto scope = absent ? ext::ScopedLinkedOverrideForTest::Hide("bucket")
+                            : ext::ScopedLinkedOverrideForTest::Declare("bucket", ext::kInterfaceVersion + 1);
+        auto mounted = reclaim_census::Mount(live.path);
+        ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+        Expeditor& db = *mounted.value();
+        CurrentCoreGuard as(0);
+        const std::string state = Do(db, "SELECT name, state, problem FROM sys.extensions");
+        EXPECT_NE(state.find("bucket"), std::string::npos) << state;
+        EXPECT_NE(state.find("unavailable"), std::string::npos) << state;
+        const DispatchOutcome refused = db.dispatcher().Dispatch(kSelect);
+        EXPECT_EQ(refused.status.code(), StatusCode::kUnsupported) << refused.response;
+        EXPECT_NE(refused.response.find("unavailable"), std::string::npos) << refused.response;
+        EXPECT_NE(Do(db, "SELECT state FROM sys.plans WHERE name = 'p'").find("invalid"),
+                  std::string::npos);
+        // Nothing but the row's own state changed: the table reads as before.
+        EXPECT_EQ(Do(db, "SELECT id FROM t WHERE id = 2").rfind("ERR", 0), std::string::npos);
+        EXPECT_EQ(CodeOf(db, "DROP EXTENSION bucket"), StatusCode::kInvalidArgument);  // the plan
+        reclaim_census::CleanShutdownCheckpoint(db);
+    }
+    // (e) the module is back: created again and answering.
+    {
+        auto mounted = reclaim_census::Mount(live.path);
+        ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+        Expeditor& db = *mounted.value();
+        CurrentCoreGuard as(0);
+        EXPECT_NE(Do(db, "SELECT name, state FROM sys.extensions").find("bucket,created"),
+                  std::string::npos);
+        EXPECT_NE(Do(db, "SELECT state FROM sys.plans WHERE name = 'p'").find("enabled"),
+                  std::string::npos);
+        EXPECT_EQ(Do(db, kSelect), Do(db, kSame));
+        reclaim_census::CleanShutdownCheckpoint(db);
+    }
+    // An unavailable extension is dropped once nothing names it.
+    {
+        auto scope = ext::ScopedLinkedOverrideForTest::Hide("bucket");
+        auto mounted = reclaim_census::Mount(live.path);
+        ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+        Expeditor& db = *mounted.value();
+        CurrentCoreGuard as(0);
+        ASSERT_EQ(Do(db, "DROP PLAN p").rfind("ERR", 0), std::string::npos);
+        EXPECT_EQ(Do(db, "DROP EXTENSION bucket").rfind("ERR", 0), std::string::npos);
+        EXPECT_EQ(Do(db, "SELECT name FROM sys.extensions").find("bucket"), std::string::npos);
+        reclaim_census::CleanShutdownCheckpoint(db);
+    }
 }
 
 TEST(ExtensionTextTest, ANameIsFoundOnlyAsACallOfTheExtension) {

@@ -577,3 +577,33 @@ entries replacing two of 2 and 21, `date` and `now` in both) and FP-R1's A/B at 
   `unavailable` refusals, FP-S4, FP-S5. Suite 5543/5543 (Debug, `-LE
   bs-nightly`) on this commit's tree, after the re-pin. Overhead not
   measured; measured at the milestone's close.
+- **FP-S3** (persistence and the mount) - landed on `wf-fp` (this entry's
+  commit). An extension's state is computed, never persisted (no format
+  moved): a `sys.extensions` row is `created` where a valid linked module
+  has its name at the recorded interface version, else `unavailable`, with
+  its reason in the view's `problem` column. A qualified call checks the
+  row first, so a call naming an unavailable extension is refused
+  `Unsupported` "extension 'x' is unavailable: <reason>" at the name's
+  byte, before any module or function lookup - nothing is evaluated by
+  another function of the name (FP-R7). A stored plan whose statement names
+  one reads `invalid` and restricts nothing (`PlanRowCanMatch`, DI's rule);
+  `sys.views` has no validity column and none was added - reading such a
+  view is refused at its compile. `CREATE EXTENSION` over an unavailable
+  row is `AlreadyExists`; `DROP EXTENSION` removes it, RESTRICT standing.
+  FP-Q8's Cabin write refusal is vacuous until FP-S4 (no Cabin can be keyed
+  by an extension function) and is not built. Test seam
+  `ext::ScopedLinkedOverrideForTest` (`Hide`, `Declare`; tests only, one
+  thread). Cells: restart with the module present, an unclean crash image
+  after an acknowledged `CREATE EXTENSION` (`reclaim_census::CrashImage`),
+  restart with the module hidden and at another interface version, the
+  module back, an invalid plan restricting nothing, and a backup restore
+  with the extension created (`backup_restore_test.cpp`). Not covered: a
+  restore into a build missing the module. **Review**
+  (`critics-developer`): (1) `PlanRowCanMatch` scanned `sys.extensions` for
+  every plan whose text held a `.` - **fixed**: a lexical test for a
+  qualified call shape gates the scan (its callers are the `sys.plans` view
+  and a drop's RESTRICT check, neither a statement's compile, so FP-R1
+  holds); (2) the seam's global stack is unsynchronised - **declined**,
+  tests only and documented in its header; (3) the crash cell confirmed
+  unclean. Suite 5549/5549 (Debug, `-LE bs-nightly`) on this commit's
+  tree. Overhead not measured; measured at the milestone's close.

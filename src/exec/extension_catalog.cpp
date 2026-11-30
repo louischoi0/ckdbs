@@ -30,6 +30,51 @@ ExtensionRow ToRow(DeclarationRow&& row) {
 
 }  // namespace
 
+ExtensionAvailability AvailabilityOf(const ExtensionRow& row) {
+    const ext::LinkedExtension* module = ext::FindLinkedExtension(row.name);
+    if (module == nullptr) return {false, "no linked module has that name"};
+    // The version first: a module declaring another one is also kept out by
+    // the registry, and the row's own comparison says it better.
+    const std::uint32_t declared = ext::DeclaredInterfaceVersion(*module);
+    if (static_cast<std::int64_t>(declared) != row.interface_version) {
+        return {false, "the row recorded interface version " +
+                           std::to_string(row.interface_version) +
+                           "; the linked module declares " + std::to_string(declared)};
+    }
+    if (!module->valid()) {
+        return {false, "the linked module does not meet the interface contract: " +
+                           module->problem};
+    }
+    return {true, {}};
+}
+
+StatusOr<std::optional<ExtensionRow>> FindExtensionRow(catalog::Catalog& catalog,
+                                                       storage::PageStore& store,
+                                                       std::string_view name) {
+    auto found = FindDeclarationByName(catalog, store, catalog::kSysExtensionsTable, name);
+    if (!found.ok()) return found.status();
+    if (!found.value().has_value()) return std::optional<ExtensionRow>{};
+    return std::optional<ExtensionRow>(ToRow(std::move(*found.value())));
+}
+
+StatusOr<std::optional<std::pair<std::string, std::string>>> UnavailableExtensionNamedBy(
+    catalog::Catalog& catalog, storage::PageStore& store, std::string_view text) {
+    // FP-R1: the rows are read only for a text holding a qualified call
+    // (`x.f(`), found lexically; a plan match on a text without one reads none.
+    if (!TextNamesExtension(text, {})) {
+        return std::optional<std::pair<std::string, std::string>>{};
+    }
+    auto rows = ListExtensions(catalog, store);
+    if (!rows.ok()) return rows.status();
+    for (const ExtensionRow& row : rows.value()) {
+        const ExtensionAvailability state = AvailabilityOf(row);
+        if (!state.available && TextNamesExtension(text, row.name)) {
+            return std::optional<std::pair<std::string, std::string>>({row.name, state.reason});
+        }
+    }
+    return std::optional<std::pair<std::string, std::string>>{};
+}
+
 StatusOr<std::vector<ExtensionRow>> ListExtensions(catalog::Catalog& catalog,
                                                    storage::PageStore& store) {
     auto rows = ScanDeclarations(catalog, store, catalog::kSysExtensionsTable);
@@ -81,7 +126,7 @@ bool TextNamesExtension(std::string_view text, std::string_view ext_name) {
         const parser::Token& fn = window[(seen - 2) % 4];
         const parser::Token& paren = window[(seen - 1) % 4];
         if ((head.type == parser::TokenType::kIdent || head.type == parser::TokenType::kKeyword) &&
-            ext::IEquals(head.text, ext_name) && dot.type == parser::TokenType::kDot &&
+            (ext_name.empty() || ext::IEquals(head.text, ext_name)) && dot.type == parser::TokenType::kDot &&
             (fn.type == parser::TokenType::kIdent || fn.type == parser::TokenType::kKeyword) &&
             paren.type == parser::TokenType::kLParen) {
             return true;

@@ -1,4 +1,5 @@
 #include "kds/exec/plan_catalog.hpp"
+#include "kds/exec/extension_catalog.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -595,6 +596,14 @@ Status PersistCapturedPlans(catalog::Catalog& catalog, storage::PageStore& store
 bool PlanRowCanMatch(catalog::Catalog& catalog, const PlanRow& row,
                      const std::vector<catalog::SysObjectRow>& tables) {
     if (!row.readable || row.key.n == 0) return true;
+    // **A statement naming an unavailable extension can be run by none**
+    // (FP-S3, FP-R7): the compile refuses its call by name, so the plan is
+    // `invalid` and, as every plan that can match nothing, restricts nothing.
+    // A catalog that cannot be read leaves the plan as it was.
+    {
+        auto unavailable = UnavailableExtensionNamedBy(catalog, catalog.store(), row.statement);
+        if (unavailable.ok() && unavailable.value().has_value()) return false;
+    }
     // **A plan made through a view establishes nothing here** (DP-R4): its
     // statement names views where its key holds the base relations they
     // absorbed to, so reference `i` is not position `i`. What a view reads is

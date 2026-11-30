@@ -855,6 +855,11 @@ autocommit only. `DROP EXTENSION` is refused while a view, plan, Cabin
 key, assertion or Transition names one of its functions. `SELECT * FROM
 sys.extensions` and `sys.functions` list what is linked, created and
 callable (`docs/spec/extension.md`, `manual/extension/README.md`).
+An extension created in a server whose build no longer links its module, or
+links it at another interface version, reads `unavailable` in
+`sys.extensions` (its `problem` says why); a statement calling it is refused
+`Unsupported`, naming it, and a plan naming it reads `invalid`. Drop it with
+`DROP EXTENSION`.
 
 ### CREATE CABIN / DROP CABIN (built, CB01-CB11; expressions and predicates since AQ)
 

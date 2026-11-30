@@ -3260,6 +3260,13 @@ DispatchOutcome CommandDispatcher::HandleExtension(std::string_view line, Sessio
     if (!created.ok()) return Refused(created.status());
 
     if (create) {
+        // A row stands, available or not: drop it first (FP-S3). Asked ahead
+        // of the module, so an unavailable extension is never "unknown".
+        if (created.value()) {
+            return refuse(Status::AlreadyExists("extension \"" + std::string(name) +
+                                                "\" already exists"),
+                          name);
+        }
         const ext::LinkedExtension* module = ext::FindLinkedExtension(name);
         if (module == nullptr) {
             return refuse(Status::InvalidArgument("unknown extension '" + std::string(name) +
@@ -3270,11 +3277,6 @@ DispatchOutcome CommandDispatcher::HandleExtension(std::string_view line, Sessio
             return refuse(Status::Unsupported("extension '" + module->name +
                                               "' does not meet the interface contract: " +
                                               module->problem),
-                          name);
-        }
-        if (created.value()) {
-            return refuse(Status::AlreadyExists("extension \"" + module->name +
-                                                "\" already exists"),
                           name);
         }
         if (!module->install_sql.empty()) {

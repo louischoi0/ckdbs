@@ -62,7 +62,10 @@ on either side: `WHERE bucket.thousand(v) = 1`. The call's name is
 | linked, function absent | `InvalidArgument` "unknown function 'x.f'" |
 | module kept out of the registry | `Unsupported`, with the problem |
 | linked, not created | `Unsupported` "extension 'x' is not created; CREATE EXTENSION x" |
+| a row, and the extension is unavailable (§4a) | `Unsupported` "extension 'x' is unavailable: <reason>" |
 
+A row is read first, so an unavailable extension is refused by name for
+any function written after it, whether or not the module has it.
 **Only a statement naming a qualified call reads `sys.extensions`** (FP-R1):
 the check runs in the compile of that conjunct, never for any other
 statement. The function's purity folds into the statement's determinism
@@ -73,9 +76,34 @@ expression (including the query layer's `WHERE`, which it reads as a value
 expression) is `NotImplemented` "an extension function is admitted in a WHERE
 comparison only (FP-S2)" at the qualifier's byte, so a statement only the
 query layer answers is refused whole; a function as a Cabin's key is
-`NotImplemented` (FP-S4); a package (FP-S5); the refusals of an `unavailable`
-extension - a created row whose module is not linked - beyond the state
-being shown (FP-S3).
+`NotImplemented` (FP-S4); a package (FP-S5).
+
+## 4a. Availability (FP-S3)
+
+A row's state is **computed, never stored** (no superblock change): an
+extension with a row is **created** where a valid linked module has its name
+and declares the interface version the row recorded, and **unavailable**
+otherwise - no linked module has the name, the module is invalid, or it
+declares another interface version than the row recorded (a mount at a build
+with other modules, or a restored volume). `exec::AvailabilityOf` is the one
+test; its `reason` is `sys.extensions.problem`.
+
+- A statement naming a qualified call of an unavailable extension is
+  refused `Unsupported` "extension 'x' is unavailable: <reason>" at the
+  name's byte (FP-R7): nothing answers it by another function of that name.
+  A view whose body names one is refused when read, by the same
+  resolution; `sys.views` has no validity column and gains none.
+- A plan whose statement names one reads `invalid` in `sys.plans`
+  (`PlanRowCanMatch`) and, as every plan that can match nothing, restricts
+  no `DROP TABLE` or `DROP VIEW` (`EnabledPlanNaming`). It comes back `enabled`
+  when the module does (the plan row is untouched).
+- `DROP EXTENSION` of an unavailable extension is allowed, RESTRICT still
+  applying (a plan, view, assertion or Transition naming it holds it);
+  `CREATE EXTENSION` over its row is `AlreadyExists` - drop it first.
+- A Cabin keyed by an extension function cannot exist before FP-S4, so the
+  refusal of a write while its function is unavailable is not built.
+- The row survives a clean stop, a crash and a restore with the volume
+  (`ExtensionMountTest`, `BackupControlTest.ARestoreKeepsACreatedExtension`).
 
 ## 5. Statements
 
@@ -105,12 +133,13 @@ declared interface version, `source_text` `version=<v>;supplier=<s>`.
 The views `sys.extensions` (`name`, `version`, `interface_version`,
 `supplier`, `state`, `problem`) and `sys.functions` (`extension`, `name`,
 `purity`, `arity`, `arg_type`, `result_type`) are in `sys-views.md` §5.
-`state`: `created`, `linked`, `invalid`, `unavailable`.
+`state`: `created`, `linked`, `invalid`, `unavailable`; `problem` is NULL for
+`created` and `linked`, else why (§3, §4a). `interface_version` is the
+module's where it is linked, the row's where it is not.
 
 ## 7. Not stated here because not built
 
-The mount's behaviour for a row whose module is absent or at another
-interface version, beyond the `unavailable` state (FP-S3); a Cabin keyed by an
+A Cabin keyed by an
 extension function (FP-S4); packages of SQL (FP-S5); the extension contract
 suite and the supplier's guide (FP-S6, `manual/extension/`). A module's
 `version` is its author's word and is not checked: a rebuilt module of the

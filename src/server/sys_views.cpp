@@ -1145,12 +1145,14 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
 }
 
 StatusOr<exec::CatalogView> CommandDispatcher::ExtensionsView() {
-    // FP-S2 (`docs/spec/extension.md`): one row per linked module and per
-    // created row. `state` is `created` (a row and a valid module), `linked`
-    // (a valid module, no row), `invalid` (the registry kept the module out;
-    // `problem` says why) or `unavailable` (a row whose module is not
-    // linked - FP-S3 owns what that state refuses). An engine-state view: it
-    // reads no session view.
+    // FP-S2, FP-S3 (`docs/spec/extension.md` §4a): one row per linked module
+    // and per created row. `state` is `created` (a row, and a valid module
+    // declaring the interface version the row recorded), `linked` (a valid
+    // module, no row), `invalid` (the registry kept the module out, no row;
+    // `problem` says why) or `unavailable` (a row whose module is not linked,
+    // is invalid or declares another interface version; `problem` says
+    // which). `problem` is NULL for `created` and `linked`. An engine-state
+    // view: it reads no session view.
     exec::CatalogView view;
     Define(view, {{"name", kStr},
                   {"version", kStr},
@@ -1160,20 +1162,33 @@ StatusOr<exec::CatalogView> CommandDispatcher::ExtensionsView() {
                   {"problem", kStr}});
     auto rows = exec::ListExtensions(catalog_, page_store_);
     if (!rows.ok()) return rows.status();
+    const auto row_of = [&](std::string_view name) -> const exec::ExtensionRow* {
+        for (const exec::ExtensionRow& row : rows.value()) {
+            if (IEquals(row.name, name)) return &row;
+        }
+        return nullptr;
+    };
     for (const ext::LinkedExtension& module : ext::LinkedExtensions()) {
-        const bool created = std::any_of(
-            rows.value().begin(), rows.value().end(),
-            [&](const exec::ExtensionRow& row) { return IEquals(row.name, module.name); });
-        const std::string_view state = !module.valid() ? "invalid" : created ? "created" : "linked";
-        view.rows.push_back({Str(module.name), Str(module.version), Int(module.interface_version),
-                             Str(module.supplier), Str(state),
-                             module.valid() ? Null() : Str(module.problem)});
+        // A module a test hid is not linked (`ScopedLinkedOverrideForTest`).
+        if (ext::FindLinkedExtension(module.name) != &module) continue;
+        const exec::ExtensionRow* row = row_of(module.name);
+        std::string_view state = !module.valid() ? "invalid" : row != nullptr ? "created" : "linked";
+        parser::AstValue problem = module.valid() ? Null() : Str(module.problem);
+        if (row != nullptr) {
+            const exec::ExtensionAvailability available = exec::AvailabilityOf(*row);
+            state = available.available ? "created" : "unavailable";
+            problem = available.available ? Null() : Str(available.reason);
+        }
+        view.rows.push_back({Str(module.name), Str(module.version),
+                             Int(ext::DeclaredInterfaceVersion(module)), Str(module.supplier),
+                             Str(state), problem});
     }
     for (const exec::ExtensionRow& row : rows.value()) {
         if (ext::FindLinkedExtension(row.name) != nullptr) continue;
         view.rows.push_back({Str(row.name), Str(row.version),
                              Int(static_cast<std::uint64_t>(row.interface_version)),
-                             Str(row.supplier), Str("unavailable"), Null()});
+                             Str(row.supplier), Str("unavailable"),
+                             Str(exec::AvailabilityOf(row).reason)});
     }
     return view;
 }
@@ -1230,6 +1245,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::FunctionsView() {
                              TypeWord(fn.arg_type_val), TypeWord(fn.result_type_val)});
     }
     for (const ext::LinkedExtension& module : ext::LinkedExtensions()) {
+        if (ext::FindLinkedExtension(module.name) != &module) continue;  // hidden by a test
         for (const exec::FunctionEntry& fn : module.functions) {
             view.rows.push_back({Str(module.name), Str(fn.name.substr(module.name.size() + 1)),
                                  Str(PurityWord(fn.purity)), Int(fn.arity),

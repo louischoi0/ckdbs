@@ -291,7 +291,10 @@ Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t by
 // extension is created in this instance. Refusals, each at the name's byte:
 // an extension no build links or a function it lacks is `InvalidArgument`; a
 // module the registry kept out, or one linked and not created, is
-// `Unsupported` (the architecture of FP-R6: present is not active). **Only a
+// `Unsupported` (the architecture of FP-R6: present is not active); **an
+// extension with a row whose module is absent, invalid or at another interface
+// version is `Unsupported` "unavailable" (FP-S3, FP-R7)**, checked before any
+// other and for a function the module may not even have. **Only a
 // statement naming a qualified call reads `sys.extensions`** (FP-R1).
 StatusOr<const FunctionEntry*> ResolveQualified(const Scope& scope,
                                                 const parser::FunctionCall& call) {
@@ -299,6 +302,23 @@ StatusOr<const FunctionEntry*> ResolveQualified(const Scope& scope,
     std::string_view fn_name;
     if (!ext::SplitQualified(call.name, ext_name, fn_name)) {
         return Status::Corruption("a qualified call with no qualifier" + Position(call.byte_offset));
+    }
+    // The row first (FP-S3, FP-R7): an extension that was created and whose
+    // module is not there, or not as recorded, is refused by name - never
+    // answered by another function of the same name.
+    catalog::Catalog* catalog = CatalogOf(scope);
+    std::optional<ExtensionRow> row;
+    if (catalog != nullptr) {
+        auto found = FindExtensionRow(*catalog, catalog->store(), ext_name);
+        if (!found.ok()) return found.status();
+        row = std::move(found.value());
+    }
+    if (row.has_value()) {
+        const ExtensionAvailability state = AvailabilityOf(*row);
+        if (!state.available) {
+            return Status::Unsupported("extension '" + row->name + "' is unavailable: " +
+                                       state.reason + Position(call.byte_offset));
+        }
     }
     const ext::LinkedExtension* module = ext::FindLinkedExtension(ext_name);
     if (module == nullptr) {
@@ -315,14 +335,7 @@ StatusOr<const FunctionEntry*> ResolveQualified(const Scope& scope,
         return Status::InvalidArgument("unknown function '" + call.name + "'" +
                                        Position(call.byte_offset));
     }
-    catalog::Catalog* catalog = CatalogOf(scope);
-    bool created = false;
-    if (catalog != nullptr) {
-        auto row = ExtensionCreated(*catalog, catalog->store(), module->name);
-        if (!row.ok()) return row.status();
-        created = row.value();
-    }
-    if (!created) {
+    if (!row.has_value()) {
         return Status::Unsupported("extension '" + module->name + "' is not created; CREATE EXTENSION " +
                                    module->name + Position(call.byte_offset));
     }

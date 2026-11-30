@@ -61,6 +61,32 @@ const exec::FunctionEntry* FindLinkedFunction(const LinkedExtension& ext, std::s
 // A function name written `ext.fn`, split at its dot; false for none.
 bool SplitQualified(std::string_view name, std::string_view& ext, std::string_view& fn);
 
+// The interface version `module` declares: the module's own, or the one a
+// `ScopedLinkedOverrideForTest` reports for it. What a `sys.extensions` row's
+// recorded version is compared with (FP-S3).
+std::uint32_t DeclaredInterfaceVersion(const LinkedExtension& module);
+
+// **Tests only** (FP-S3): for its lifetime the registry reports the module
+// named `name` absent (`Hide`) or declaring interface version `version`
+// (`Declare`), as a build that did not link it or linked another would.
+// Mirrors `exec::ScopedTestFunction`: nests, restores in its destructor, and
+// nothing else may hold one across a statement another thread runs. The
+// registry's own storage is untouched, so a pointer already taken stays valid.
+class ScopedLinkedOverrideForTest {
+public:
+    static ScopedLinkedOverrideForTest Hide(std::string_view name);
+    static ScopedLinkedOverrideForTest Declare(std::string_view name, std::uint32_t version);
+    ~ScopedLinkedOverrideForTest();
+    ScopedLinkedOverrideForTest(ScopedLinkedOverrideForTest&& other) noexcept;
+    ScopedLinkedOverrideForTest(const ScopedLinkedOverrideForTest&) = delete;
+    ScopedLinkedOverrideForTest& operator=(const ScopedLinkedOverrideForTest&) = delete;
+    ScopedLinkedOverrideForTest& operator=(ScopedLinkedOverrideForTest&&) = delete;
+
+private:
+    ScopedLinkedOverrideForTest(std::string_view name, bool hide, std::uint32_t version);
+    bool armed_ = true;
+};
+
 // The generated list: each module's registration, in the build's order.
 using ModuleFn = Extension (*)();
 std::span<const ModuleFn> LinkedModules();

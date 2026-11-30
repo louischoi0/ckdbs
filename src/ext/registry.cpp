@@ -51,6 +51,25 @@ std::string CheckContract(const Extension& module) {
     return {};
 }
 
+// The test seam's stack (`ScopedLinkedOverrideForTest`), newest last.
+struct Override {
+    std::string name;
+    bool hide = false;
+    std::uint32_t version = 0;
+};
+std::vector<Override>& Overrides() {
+    static std::vector<Override> stack;
+    return stack;
+}
+
+const Override* OverrideFor(std::string_view name, bool want_hide) {
+    const std::vector<Override>& stack = Overrides();
+    for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
+        if (it->hide == want_hide && IEquals(it->name, name)) return &*it;
+    }
+    return nullptr;
+}
+
 std::vector<LinkedExtension> Build() {
     std::vector<LinkedExtension> out;
     const std::span<const ModuleFn> modules = LinkedModules();
@@ -118,10 +137,40 @@ std::span<const LinkedExtension> LinkedExtensions() {
 }
 
 const LinkedExtension* FindLinkedExtension(std::string_view name) {
+    if (OverrideFor(name, /*want_hide=*/true) != nullptr) return nullptr;
     for (const LinkedExtension& ext : LinkedExtensions()) {
         if (IEquals(ext.name, name)) return &ext;
     }
     return nullptr;
+}
+
+std::uint32_t DeclaredInterfaceVersion(const LinkedExtension& module) {
+    const Override* declared = OverrideFor(module.name, /*want_hide=*/false);
+    return declared != nullptr ? declared->version : module.interface_version;
+}
+
+ScopedLinkedOverrideForTest::ScopedLinkedOverrideForTest(std::string_view name, bool hide,
+                                                         std::uint32_t version) {
+    Overrides().push_back(Override{std::string(name), hide, version});
+}
+
+ScopedLinkedOverrideForTest ScopedLinkedOverrideForTest::Hide(std::string_view name) {
+    return ScopedLinkedOverrideForTest(name, true, 0);
+}
+
+ScopedLinkedOverrideForTest ScopedLinkedOverrideForTest::Declare(std::string_view name,
+                                                                 std::uint32_t version) {
+    return ScopedLinkedOverrideForTest(name, false, version);
+}
+
+ScopedLinkedOverrideForTest::ScopedLinkedOverrideForTest(
+    ScopedLinkedOverrideForTest&& other) noexcept
+    : armed_(other.armed_) {
+    other.armed_ = false;
+}
+
+ScopedLinkedOverrideForTest::~ScopedLinkedOverrideForTest() {
+    if (armed_) Overrides().pop_back();
 }
 
 const exec::FunctionEntry* FindLinkedFunction(const LinkedExtension& ext, std::string_view fn) {

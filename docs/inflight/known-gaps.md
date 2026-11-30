@@ -4521,7 +4521,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 
 ## Extensions (FP)
 
-Verified on `wf-fp` at FP-S2 (`instructions/v3.2.0/workorder-fp-extension-interface.md`).
+Verified on `wf-fp` at FP-S3 (`instructions/v3.2.0/workorder-fp-extension-interface.md`).
 
 - **A `DROP EXTENSION` racing a `CREATE VIEW` (or `CREATE PLAN`) that names
   the extension can both succeed.** The drop's RESTRICT scan of stored texts
@@ -4539,8 +4539,11 @@ Verified on `wf-fp` at FP-S2 (`instructions/v3.2.0/workorder-fp-extension-interf
 - **A module swapped under a stored object** - the same name and version,
   another behaviour, after a rebuild - is not detected (the order's §8): a
   module's version is its supplier's word.
-- **A created extension whose module is absent at a mount** shows
-  `state = 'unavailable'` in `sys.extensions`, and a statement naming it is
-  refused `InvalidArgument` "unknown extension", as a never-linked name is,
-  where FP-R7 asks for a refusal naming the unavailable extension; FP-R7's `invalid` objects and the Cabin write
-  refusal are FP-S3's.
+- **A Cabin keyed by an extension function has no write refusal while its
+  function is unavailable.** None can exist before FP-S4 (it is refused
+  `NotImplemented`), so FP-Q8's refusal is not built; FP-S4 owns it.
+- **An unavailable extension is not shown by `sys.views`.** A view naming one
+  has no validity column; reading it is refused `Unsupported` "unavailable"
+  at compile (`extension.md` §4a). A test that hides a module
+  (`ext::ScopedLinkedOverrideForTest`) leaves `LinkedExtensions()` itself
+  unfiltered; the views and `FindLinkedExtension` honour it.

@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "kds/base/status.hpp"
@@ -37,8 +38,30 @@ struct ExtensionRow {
     std::int64_t interface_version = 0;
 };
 
+// What a row's extension is now (FP-S3, `docs/spec/extension.md` §4a): computed
+// from the row and the linked registry, never stored. A row is **available**
+// where a valid linked module has its name and declares the interface version
+// the row recorded; **unavailable** otherwise, with `reason` saying which.
+struct ExtensionAvailability {
+    bool available = false;
+    std::string reason;  // empty when available
+};
+ExtensionAvailability AvailabilityOf(const ExtensionRow& row);
+
 StatusOr<std::vector<ExtensionRow>> ListExtensions(catalog::Catalog& catalog,
                                                    storage::PageStore& store);
+
+// The row named `name` (case-insensitively), or nullopt.
+StatusOr<std::optional<ExtensionRow>> FindExtensionRow(catalog::Catalog& catalog,
+                                                       storage::PageStore& store,
+                                                       std::string_view name);
+
+// Whether `text` holds a call of an extension that has a row and is
+// unavailable; that extension's name and reason, or nullopt. A plan whose
+// statement does is `invalid` (FP-R7). Reads `sys.extensions` only where the
+// text holds a qualified call, so a statement without one never does (FP-R1).
+StatusOr<std::optional<std::pair<std::string, std::string>>> UnavailableExtensionNamedBy(
+    catalog::Catalog& catalog, storage::PageStore& store, std::string_view text);
 
 // Whether a row named `name` (case-insensitively) is recorded.
 StatusOr<bool> ExtensionCreated(catalog::Catalog& catalog, storage::PageStore& store,
@@ -53,7 +76,8 @@ Status DropExtensionRow(catalog::Catalog& catalog, storage::PageStore& store,
                         wal::WalManager* wal, std::string_view name);
 
 // Whether `text` names a function of extension `ext_name`: a token equal to
-// it (case-insensitively), then `.`, an identifier and `(`.
+// it (case-insensitively; any token if `ext_name` is empty), then `.`, an
+// identifier and `(`.
 bool TextNamesExtension(std::string_view text, std::string_view ext_name);
 
 // What stored text names extension `ext_name`, or nullopt: a view's body, a
