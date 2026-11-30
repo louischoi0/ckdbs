@@ -318,3 +318,36 @@ was not reviewed again.**
 **The suite**: 5590 of 5590 passed on this stage's tree (`ctest --test-dir build -LE bs-nightly -j4`, Debug, 191 s), the three new cells among them; the base's count is 5587. **Overhead not measured; measured at the
 milestone's close** - the change is on a mount's and a shutdown's walk of
 one unlogged chain, and no statement runs it.
+
+### EY-S4 - strands between two steps (2026-11-30, `wf-ey`, at `33a4ae2b1`)
+
+**Landed narrow: nothing built, the six entries kept.** One site was read
+past EY-S0, `[source-read]` at `33a4ae2b1`: an autocommit `DROP TABLE`
+retires its relation's Transitions and its expression Cabins' texts after
+its commit, outside the drop's transaction
+(`src/server/command_dispatcher.cpp:5716-5744`, `exec::DeleteTransition`
+and `exec::ForgetCabinTexts`), each a logged catalog write of its own; a
+failure there is logged at `Warn` and the row stays. So KG-154 and KG-165
+are one window, and it has a second way in the entries do not name: the
+retirement failing with no crash.
+
+**The fix CLA would propose, and why it is not built** `[design]`: a sweep
+at the mount, after recovery's undo, that removes every `sys.transitions`
+row and every `sys.cabin_exprs` text whose relation is gone (an oid is
+never reissued, so "gone" is decidable from the catalog alone). It closes
+KG-154, the crash half of KG-165, and the transactional drop's texts at
+the next mount. **It is a logged write made by the mount**, and a page the
+mount wrote back is the third of KG-386's tears: images are off through
+the mount (DB-R2, `wal.md` §10), so a crash that tears it before the
+completion checkpoint refuses the next mount. Building the sweep before
+that tear is decided would trade an inert row for a wider refusal; the two
+are one decision, EY-Q3's, and the sweep waits for it. The other place for
+it - a `system` task after the listener is up, where images are on - was
+not read far enough to be built.
+
+**Kept, not re-read past EY-S0**: KG-052 (two cores; whether a reader
+depends on `sys.assertions`' key order is still not read), KG-129 (two
+cores, EC), KG-381, KG-405. The stage's end - the sim's corpus crashing
+between each pair of steps and reconciling - is **not met**: no crash
+point was added to the corpus. **Overhead not measured; nothing was
+built.**
