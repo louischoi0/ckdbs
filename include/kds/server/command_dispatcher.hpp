@@ -2124,8 +2124,9 @@ private:
     // Taking the walk's time check out did not remove that (§11.8); this
     // form did (§11.10). Whether the frame's size or the clock's place is
     // the cause was not separated, and that it is where a walk's scratch
-    // sits on its thread's stack is a hypothesis.
-    mutable exec::SliceClock write_slice_clock_;
+    // sits on its thread's stack is a hypothesis. The member is the class's
+    // last (`write_slice_clock_`, below), so no other member's place moves
+    // for it either.
 
     // **A write walk looks at a leaf before it takes it for writing** (DT's
     // close, `workorder-dt-write-path-yield.md` §7): whether the visitor
@@ -3735,6 +3736,10 @@ private:
     // boot, so two boots' ids can collide in one stream - a known gap of the
     // manager-less path, which no assembled instance takes.
     std::uint64_t next_txn_id_ = 1;
+
+    // The write slice's age (`WalkSlice`'s comment says why it is here and
+    // why last).
+    mutable exec::SliceClock write_slice_clock_;
 };
 
 }  // namespace kds::server

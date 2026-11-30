@@ -1438,6 +1438,22 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   BA-Q11's value, not re-measured in BA-S15, and not re-measured for a
   write: a write walk's slice is a `SELECT`'s by DT-Q2 (a), and a slice of
   leaves whose every row is written costs more than one that is read.
+- **A walked write's CPU moved 12 % with 20 bytes of its frame, and nobody
+  knows why** (FA's close, `bench/v3.5.2/results-fa-close-v3.5.2-14-g8c1b97995.md`
+  §11 to §13). With FA-S2's slice clock carried in `WalkSlice`, a walked
+  `UPDATE` matching nothing cost +12 % to +14 % CPU at `cores = 4` on every
+  core but core 0 - same polls, same counters, the time inside the poll - and
+  taking the walk's time check out did not remove it; with the clock a
+  member of the dispatcher (`8cc42322c`) it read zero, and with that member
+  declared last (`b9ccf671a`) the point writes read inside the control's
+  spread, where `8cc42322c` had read an `INSERT` 3 % above it. **The cause is
+  a hypothesis** - where a walk's scratch sits on its thread's stack - that
+  the host, which has no profiler, could not test, and the last step is not
+  separable from the placement of one binary copy against another (1.3 % to
+  4.1 % on the point shapes). **So a change to `WalkSlice`, to `WriteWalk`'s
+  members or to the dispatcher's member order is a change to measure on a
+  peer core**, and a same-binary control is owed beside any reading under
+  about 4 %. Verified on `fa-what-still-stops-a-core` at `b9ccf671a`.
 - **What a write's pause costs and what it can refuse** (DT, verified at
   `6e43ec8c0`; `instructions/v3.2.0/workorder-dt-write-path-yield.md`
   §7):

@@ -1,0 +1,19 @@
+
+PostgreSQL Database directory appears to contain a database; Skipping initialization
+
+2026-11-30 05:01:32.096 UTC [1] LOG:  starting PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-11-30 05:01:32.097 UTC [1] LOG:  listening on IPv4 address "127.0.0.1", port 15734
+2026-11-30 05:01:32.098 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.15734"
+2026-11-30 05:01:32.100 UTC [27] LOG:  database system was shut down at 2026-11-30 05:00:16 UTC
+2026-11-30 05:01:32.102 UTC [1] LOG:  database system is ready to accept connections
+2026-11-30 05:01:32.118 UTC [32] FATAL:  role "root" does not exist
+2026-11-30 05:01:32.180 UTC [34] FATAL:  role "root" does not exist
+2026-11-30 05:01:48.390 UTC [40] FATAL:  role "root" does not exist
+2026-11-30 05:01:48.482 UTC [41] ERROR:  relation "organizations_r1_pg_s2_b1" already exists
+2026-11-30 05:01:48.482 UTC [41] STATEMENT:  CREATE TABLE organizations_r1_pg_s2_b1 (id bigserial primary key, org_code text, name text, country integer, org_type integer, credit_limit bigint, outstanding bigint, tier integer, contact text, registered_day integer, status integer)
+2026-11-30 05:02:11.063 UTC [44] FATAL:  role "root" does not exist
+2026-11-30 05:02:11.109 UTC [45] ERROR:  relation "organizations_r2_pg_s2_b1" already exists
+2026-11-30 05:02:11.109 UTC [45] STATEMENT:  CREATE TABLE organizations_r2_pg_s2_b1 (id bigserial primary key, org_code text, name text, country integer, org_type integer, credit_limit bigint, outstanding bigint, tier integer, contact text, registered_day integer, status integer)
+2026-11-30 05:03:06.474 UTC [50] FATAL:  role "root" does not exist
+2026-11-30 05:03:06.580 UTC [51] ERROR:  relation "organizations_r3_pg_s2_b1" already exists
+2026-11-30 05:03:06.580 UTC [51] STATEMENT:  CREATE TABLE organizations_r3_pg_s2_b1 (id bigserial primary key, org_code text, name text, country integer, org_type integer, credit_limit bigint, outstanding bigint, tier integer, contact text, registered_day integer, status integer)

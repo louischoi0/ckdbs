@@ -68,7 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
-| FA | open | 2026-11-30 | 2026-11-29 | 2026-11-30 | - | - | - | what still stops a core: the statements, the passes and the syncs that do not give their reactor back | v3.2.0/workorder-fa-what-still-stops-a-core.md |
+| FA | closed-narrow | 2026-11-30 | 2026-11-29 | 2026-11-30 | 2026-11-30 | b9ccf671a (on `dev`; not on `main`) | - | what still stops a core: the statements, the passes and the syncs that do not give their reactor back | v3.2.0/workorder-fa-what-still-stops-a-core.md |
 | EI | closed-paper | 2026-11-29 | 2026-11-28 | 2026-11-29 | 2026-11-29 | 04943633 | - | atomic commit across services: whether this engine is a two-phase participant, explored before anything is built | v3.2.0/workorder-ei-atomic-commit-across-services.md |
 | EL | closed | 2026-11-29 | 2026-11-28 | 2026-11-29 | 2026-11-29 | 0c1f6845 | - | a retry that cannot run twice: CN-5's token proved first as a row the client writes, and the truthful code where the engine does not know an outcome | v3.2.0/workorder-el-commit-outcome-and-at-most-once.md |
 | DY | abandoned | 2026-11-29 | 2026-11-26 | 2026-11-27 | 2026-11-29 | 033e377d | - | a WAL segment roll that does not hold the append latch across its I/O, a proof before any code | v3.2.0/workorder-dy-segment-roll-off-the-latch.md |

@@ -1,0 +1,13 @@
+
+PostgreSQL Database directory appears to contain a database; Skipping initialization
+
+2026-11-30 05:04:56.538 UTC [1] LOG:  starting PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-11-30 05:04:56.538 UTC [1] LOG:  listening on IPv4 address "127.0.0.1", port 15734
+2026-11-30 05:04:56.539 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.15734"
+2026-11-30 05:04:56.542 UTC [27] LOG:  database system was shut down at 2026-11-30 05:04:34 UTC
+2026-11-30 05:04:56.543 UTC [1] LOG:  database system is ready to accept connections
+2026-11-30 05:04:56.561 UTC [32] FATAL:  role "root" does not exist
+2026-11-30 05:04:56.663 UTC [34] FATAL:  role "root" does not exist
+2026-11-30 05:05:12.838 UTC [40] FATAL:  role "root" does not exist
+2026-11-30 05:05:20.400 UTC [44] FATAL:  role "root" does not exist
+2026-11-30 05:05:52.794 UTC [48] FATAL:  role "root" does not exist

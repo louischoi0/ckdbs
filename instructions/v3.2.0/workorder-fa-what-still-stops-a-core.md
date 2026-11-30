@@ -1,19 +1,25 @@
 # Work order FA - what still stops a core: the statements, the passes and the syncs that do not give their reactor back
 
-Status: **OPEN since 2026-11-30** (`raft-marks-2026-11-30.md` §4), on the
-operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone,
-invoked with this order named): worktree `fa-what-still-stops-a-core`, from
-`eec5268ae` (`v3.5.2-6-geec5268ae`). **FA-S0, FA-S4, FA-S3, FA-S1, FA-S2 and FA-S5 are landed** (§7):
-the census measured, the bar set at 10 ms, the stages ranked S4, S3, S1, S5,
-S2; the transaction-id ceiling kept durable ahead of the cores' windows and a
-one-core `group` sync that leaves the reactor while the device is slow;
-`PURGE DROPPED COLUMNS` a run; the outermost index step yielding between its
-descents; the reverse walk parking at a read that would wait and a slice
-ending at its time; the frame table measured and nothing built for it.
+Status: **CLOSED narrow 2026-11-30** (`raft-marks-2026-11-30.md` §4 to §8),
+opened and closed on the operator's standing go-ahead of 2026-11-30
+(go-ahead-achieving-milestone, invoked with this order named): worktree
+`fa-what-still-stops-a-core`, from `eec5268ae` (`v3.5.2-6-geec5268ae`) to
+`b9ccf671a` (`v3.5.2-17-gb9ccf671a`), its closing code. **On `dev`, not on
+`main`**: every stage was offered to `dev` under
+`docs/rules/rule-dev-branch.md` rule 2b and pushed; `main`'s push waits for
+the operator's word. **Built**: the transaction-id ceiling kept durable ahead
+of the cores' windows; a one-core `group` sync that leaves the reactor while
+the device is slow; `PURGE DROPPED COLUMNS` as a run; the outermost index
+step yielding between its descents; the reverse walk parking at a read that
+would wait; a slice ending at its time. **Narrow, for what §7's FA-S6
+names**: the statements that still do not yield, KG-054, a write's park at a
+cold page, a one-core `strict` commit's deferral (the operator's own to
+mark), a time bound no cell on this host shows, a `group` change the close
+could not price, and a close matrix not re-run whole at the closing commit.
 **No item below is the operator's own mark**: FA-Q0 (a), FA-Q1 (b) and
 FA-Q6 (a) are adopted under that go-ahead as CLA proposed, FA-Q2, FA-Q3 and
-FA-Q4 **as CLA revised them first**, and FA-Q5, which carried no proposal, on
-one CLA wrote. **FA-S6, the close, is not started.**
+FA-Q4 as CLA revised them first, and FA-Q5, which carried no proposal, on
+one CLA wrote.
 
 **WRITTEN 2026-11-29** (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
@@ -529,4 +535,85 @@ Two offers were made and both applied:
 
 Both with the pre-push hook skipped; in both `dev` was an ancestor of the
 work branch, so the merge's tree was the tree the suite ran on.
+
+### FA-S6 - the close (2026-11-30)
+
+**Closed narrow** on `fa-what-still-stops-a-core` at `b9ccf671a`
+(`v3.5.2-17-gb9ccf671a`). **Results**: `bench/v3.5.2/results-fa-close-v3.5.2-14-g8c1b97995.md`.
+
+**The close's measurement** (`ck-tester`, server CPU a statement,
+interleaved, `relaxed`, pinned; the file's head states what each section was
+measured at):
+
+- **The matrix was taken on `8c1b97995`**, 15 rounds at one core and 9 + 9
+  at four. At one core nothing stood outside the same-binary control but a
+  2,000-row index range, +1.8 % (above the base in 12 rounds of 15). At four
+  cores a walked `UPDATE` matching nothing cost +12 % to +14 % **on every
+  core but core 0**, and nowhere else.
+- **Located by bisection, not by cause**: absent at `ed0ffce03` and at
+  `4cb5287d3`, present at `8c1b97995`, so FA-S1 and FA-S2's; still present
+  with the write walk's time check taken out; no counter moves but the time
+  inside the poll; no profiler exists on the host.
+- **The remedy, two commits.** `8cc42322c`: the write slice's clock is a
+  member of the dispatcher and `WalkSlice` its base layout again; an index
+  step's slice is 1,024 descents, not 256. The peer-core cost read zero
+  (1,964 µs to 1,982 µs on a peer against 1,969 µs to 1,978 µs on core 0)
+  and the 2,000-row range no cost outside the control - and an autocommit
+  `INSERT` then read about 3 % above its control. `b9ccf671a`: the member
+  declared last, so no other member's place moves. Nine rounds: the `INSERT`
+  0.998 of the base, the point `UPDATE` 1.014, the point `DELETE` 1.004, the
+  peer-core cost still zero.
+- **What it does not show.** The cause of the peer-core cost is a hypothesis
+  (where a walk's scratch sits on its thread's stack), and the last step
+  cannot be told from the placement of one binary copy against another: a
+  second copy of the same bytes reads 1.3 % to 4.1 % above the first on the
+  point shapes. A walked `UPDATE` at one core reads +0.7 % to +0.8 % in 9
+  rounds of 9, not attributed. **Not measured at `b9ccf671a`**: the ranges
+  of 100 and 50,000 rows, the full walk, the four-core matrix, and the
+  one-core `group` cell, whose reading is the device's sync mode and never
+  was a price - so **FA-R3 is not shown for FA-S4's `group` change**.
+- **What the yield bought beside it**: a 50,000-row range reaches its client
+  at 1.52 to 1.60 times the base's statements a second on `8c1b97995` (1.545
+  at `8cc42322c`) for the same server CPU - the rows leave at each boundary
+  and the client decodes while the server walks.
+- **Time**: about an hour of measurement and four diagnostic builds, past the
+  milestone's hour; what passed it is the diagnosis of the peer-core cost.
+
+**Review of the remedy** (`critics-developer`): correct; one clock a
+dispatcher is sound because a `WalkSlice` is made anew at every dispatch and
+only the write walk carries one. Applied: the comments, which stated the
+hypothesis as fact; a known-gaps figure taken at 256 descents. Rejected:
+folding two lines into one and dropping `mutable` (code the suite and the
+measurement ran on, for no behaviour). **The member's move to the end of the
+class was not reviewed apart.**
+
+**The suite**: 5,529 of 5,529 run passed on the tree committed as
+`b9ccf671a` (`ctest -LE bs-nightly -j4`, Debug).
+
+**The merge of `origin/main`**: `main` had gained one merge since FA opened
+(`b43c374d3`, the PostgreSQL scenario results under `bench/v3.5.2/`, 707
+files, all under `bench/`). Merged on the work branch at `41723ba23` with no
+conflict. It brought no build input, so the suite was not run again: the
+closing tree's source is `b9ccf671a`'s.
+
+**What FA leaves on a reactor, each in `known-gaps.md`.**
+
+- *Statements that do not yield* (FA-S1's table): a join's inner walk (82 ms
+  to 84 ms in FA-S0), a write's collection through an index (52 ms to 57
+  ms), a subquery's read pass, a locking read, an `INSERT` under an
+  assertion, the reverse foreign-key check (FA-Q1 (b)), an `INSERT ...
+  SELECT`'s source, an index step's own collection.
+- *Syncs*: a one-core `strict` commit (FA-Q3, the operator's to mark); every
+  inline `group` sync of 5 ms or less and the first slow one of a spell; a
+  `BEGIN`'s persist where the lead has no room.
+- *Passes*: KG-054, unsized; KG-197, KG-199 and KG-382, under the bar at the
+  sizes read; the `SYNC` statement's walk and syncs (FA-S5).
+- *Reads*: every page read but the three `page.md` §12 names.
+- *Not FA's and the largest*: a segment roll's wait at the sync gate, 245 ms
+  to 2,079 ms in the stages' rounds (DY's, abandoned).
+
+**Decisions adopted under the standing go-ahead**, none the operator's own
+mark: FA-Q5 (`[quiet-wrong]`, written by CLA, premise re-read) first; FA-Q0
+(a); FA-Q6 (a), written by CLA at the opening; FA-Q3 and FA-Q4, revised
+against the tree; FA-Q2, revised against the host; FA-Q1 (b).
 

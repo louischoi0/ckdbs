@@ -1,0 +1,48 @@
+
+postgresql benchmark - 34 columns, 200 rows resident, 1 connection
+server 127.0.0.1:15734  table users_r2_pg_s3_n200_all, books_r2_pg_s3_n200_all, reservations_r2_pg_s3_n200_all, loans_r2_pg_s3_n200_all
+
+phase                      ops       qps   mean us       p0      p25      p50      p95      p99       max   err
+---------------------------------------------------------------------------------------------------------------
+ddl                          4         0    1760.6    781.2    781.2    938.1   4023.5   4023.5    4023.5     0
+load                       380         0     373.0    134.6    157.4    180.7    384.5  13097.8   13398.6     0
+create-index                12         0     442.8    261.5    392.8    426.9    614.7    614.7     614.7     0
+pk-user                    200         0      39.6     34.2     34.7     35.0     50.4     60.6     147.0     0
+loans-by-user              200         0      33.3     24.0     28.9     31.1     50.2     63.1     100.3     0
+loans-by-book              200         0      29.6     25.4     27.7     29.6     33.1     34.0      34.1     0
+resv-by-user               200         0      23.9     20.9     22.9     23.6     25.6     27.7      51.0     0
+books-by-author            200         0      26.6     22.2     23.7     25.3     28.7     37.5     193.2     0
+books-by-genre             200         0      26.7     21.6     23.2     24.6     27.4     98.7     103.9     0
+loans-by-daterange         200         0      37.6     27.8     32.3     34.5     41.9    129.3     260.1     0
+overdue                    200         0      34.5     28.6     33.0     34.8     38.4     39.1      41.4     0
+join-loan-user             200         0      39.0     32.1     37.0     38.5     42.5     45.4      99.5     0
+join-no-literal            200         0     114.8    108.3    109.8    110.6    115.5    324.0     334.2     0
+exists-correlated          200         0      72.6     69.3     70.8     71.4     74.5    103.9     149.6     0
+count-by-user              200         0      33.6     25.3     26.5     26.7    100.9    122.3     241.5     0
+
+  ddl: CREATE TABLE x4
+  load: INSERT x all four relations
+  create-index: --index-mode all
+  pk-user: WHERE id = ? - index scan on the pk, the control
+  loans-by-user: WHERE user_id = ? - ~5 matches
+  loans-by-book: WHERE book_id = ? - ~5 matches
+  resv-by-user: WHERE user_id = ? on reservations
+  books-by-author: WHERE author_id = ? - middle selectivity
+  books-by-genre: WHERE genre = ? - 1/16 of the relation
+  loans-by-daterange: WHERE loaned_day BETWEEN ? AND ? - 30 days
+  overdue: WHERE status = ? AND due_day BETWEEN ? AND ?
+  join-loan-user: loans JOIN users ON user_id = id
+  join-no-literal: JOIN ON l.user_id = u.id, u.id BETWEEN 1 AND 16 - no literal to propagate
+  exists-correlated: EXISTS(loans WHERE user_id = users.id), 20 outer rows
+  count-by-user: SELECT COUNT(*) ... WHERE user_id = ?
+
+  index mode all (after load), analyze on
+  sizes: users=40, books=40, reservations=100, loans=200
+  no Cabin equivalent exists here - a --cabin ckdbs run has no twin column in the comparison
+  EXPLAIN:
+      loans-by-user: Seq Scan on loans_r2_pg_s3_n200_all  (cost=0.00..4.50 rows=6 width=8) /   Filter: (user_id = 1)
+      books-by-genre: Seq Scan on books_r2_pg_s3_n200_all  (cost=0.00..1.50 rows=3 width=13) /   Filter: (genre = 3)
+      overdue: Seq Scan on loans_r2_pg_s3_n200_all  (cost=0.00..5.50 rows=25 width=8) /   Filter: ((due_day >= 19700) AND (due_day <= 20000) AND (status = 2))
+      join-no-literal: Hash Join  (cost=1.79..6.37 rows=75 width=17) /   Hash Cond: (l.user_id = u.id) /   ->  Seq Scan on loans_r2_pg_s3_n200_all l  (cost=0.00..4.00 rows=200 width=1
+      exists-correlated: Hash Join  (cost=5.38..7.24 rows=19 width=8) /   Hash Cond: (users_r2_pg_s3_n200_all.id = l.user_id) /   ->  Seq Scan on users_r2_pg_s3_n200_all  (cost=0.00..1.
+  wrote /home/ukjin/bench-runs/bench-v3.5.2/run/json/r2-pg-s3-n200-all.json

@@ -1,0 +1,2 @@
+pg scenario2 aborted: could not create organizations_r2_pg_s2_b1
+  server said: ERR 42P07 relation "organizations_r2_pg_s2_b1" already exists
