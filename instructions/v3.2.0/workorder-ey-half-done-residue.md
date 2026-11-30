@@ -231,3 +231,16 @@ by. None is built.
 **The suite**: not executed by this stage, which changed no build input;
 the tree's build inputs are `8b95d4d11`'s, where EX's close run read
 5587 of 5587.
+
+### EY-S1 - the pool (2026-11-30, `wf-ey`)
+
+**Landed narrow: nothing built, the four entries kept.** KG-003 and KG-091
+were not re-read. KG-006 and KG-196 hold as EY-S0's rows say. The stage's
+end - a rollback driven into a pool that drain mode cannot clean, with
+nothing left un-undone - is **not met**: it is EY-Q1 (a)'s reservation,
+which is not built, and no cell drives the rollback there, the tree having
+no seam that refuses a frame to one named fetch of a compensation. KG-196's
+two fixes (the row-id call ahead of the window, or a memo of the
+relation's `sys.tables` row) were not built either: the first moves a
+logged catalog write ahead of the refusal it is ordered after, and was not
+read far enough to be made. **Overhead not measured; nothing was built.**
