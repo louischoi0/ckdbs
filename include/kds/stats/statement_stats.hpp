@@ -82,6 +82,10 @@ namespace kds::stats {
 
 struct StatementShape {
     std::uint64_t fetch_id = 0;
+    // The statement's own `PLAN (...)` clause, hashed (FO-S3,
+    // `Fingerprint::plan_id`); 0 where it wrote none. Part of the key, so one
+    // shape under two clauses is two rows.
+    std::uint64_t plan_id = 0;
     std::string kind;
     StatementBinding binding;
     std::uint64_t calls = 0;
@@ -160,7 +164,8 @@ public:
                        std::string_view plan_source = {},
                        std::string_view plan_label = {},
                        const StatementCost& cost = {},
-                       const StatementBinding& binding = {}) noexcept;
+                       const StatementBinding& binding = {},
+                       std::uint64_t plan_id = 0) noexcept;
 
     // Every shape, the cores' parts merged by key: every count and sum
     // added, the longest call the longest, the first statement the
@@ -185,6 +190,7 @@ public:
 private:
     struct Key {
         std::uint64_t fetch_id;
+        std::uint64_t plan_id;
         std::string_view kind;  // static storage, `StatementKindOf`'s
         StatementBinding binding;
         bool operator==(const Key&) const = default;

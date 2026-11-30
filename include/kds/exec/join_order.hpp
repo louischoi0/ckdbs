@@ -12,6 +12,7 @@
 #include "kds/exec/budget.hpp"
 #include "kds/exec/sort.hpp"
 #include "kds/exec/step_chain.hpp"
+#include "kds/parser/plan_clause.hpp"
 #include "kds/stats/plan_stats.hpp"
 
 // The join order's cost model (instructions/v3.2.0/workorder-cb-join-planner.md
@@ -141,6 +142,16 @@ struct PlanOptions {
     // and records nothing.
     const std::array<std::uint8_t, kMaxPlannedRelations>* advise_against = nullptr;
     const std::vector<ArmPin>* advise_pins = nullptr;
+    // **The statement's own `PLAN (...)` clause** (FO-S1, FO-Q3 (a)), or
+    // null: the first source of the top-level block's plan, above an
+    // administrator's. What it leaves unstated - the order where it wrote no
+    // `ORDER`, a relation it pins nothing on - comes from the other sources,
+    // asked with `capture` off, so a clause's statement captures nothing and
+    // stores nothing in the memo.
+    const parser::PlanClause* clause = nullptr;
+    // Whether a search's answer may be captured or remembered. Off only for
+    // the sources a clause's statement asks.
+    bool capture = true;
 };
 
 // What the model reads besides the chain itself (CC-S1).

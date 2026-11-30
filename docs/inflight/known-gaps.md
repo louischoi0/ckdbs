@@ -2646,6 +2646,33 @@ change's stages found and left.
   option said. A restore that skips recovery ships in no configuration;
   only the harness can build one. **No owner.**
 
+## The plan clause (FO)
+
+Verified at FO-S1 on `wf-fo`.
+
+- **A declined clause is said in `ANALYZE` alone.** FO-Q2 (a) asks for an
+  `S_NOTICE` in the reply; `wire::FrameKind::kNotice` is declared and no
+  path emits one, so a plain execution whose clause was declined answers
+  its rows with no word of it. `plan_source` reads `clause_declined` only
+  where no other source ran; otherwise the source that ran.
+- **No clause in a subquery, beside a subquery predicate, on `FOR UPDATE`,
+  or on a query-layer statement** (FO-R8's second sentence, FO-Q6, FO-Q7
+  (b)): each refused `NotImplemented`. A query-layer statement that fails
+  the native parse before the clause is refused by that parse's own error,
+  not by the clause's.
+- **Level 2's forms do not steer the ladder** (FO-S2): a form is met by
+  the arm the class's ladder chose, so `TUPLE_KEY (RANGE)` beside a key
+  equality is declined, not taken as a range. `ORDER (a, *)`'s rest is the
+  other sources' order with the prefix moved ahead, not a search entered
+  with the prefix fixed. `TUPLE_KEY (HOME)` is not built. With an
+  `ORDER BY ... LIMIT` the ordered walk is the index arm the ladder takes,
+  so `INDEX (PROBE)` there is declined. An index named `order`, `access`,
+  `build`, `trail` or `variant` cannot be named by an `INDEX` pin.
+- **The four byte-for-byte contract suites** (waystone, index, cabin,
+  inner-build) carry no clause cell; `tests/plan_clause_test.cpp` compares
+  eight clauses' rows with the unclaused statement's under every
+  `join_order`.
+
 ## The join planner (CB)
 
 - **KG-202. An aggregated join's `SUM` can overflow in one join order and not in

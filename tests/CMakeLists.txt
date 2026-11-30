@@ -124,6 +124,7 @@ add_executable(kds_tests
     captured_plans_test.cpp
     plan_catalog_test.cpp
     admin_plans_test.cpp
+    plan_clause_test.cpp
     plan_stats_test.cpp
     managed_statistics_test.cpp
     index_contract_test.cpp

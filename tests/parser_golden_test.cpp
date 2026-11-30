@@ -96,6 +96,7 @@ std::string_view StatusCodeName(StatusCode code) {
         case StatusCode::kReadOnlyTransaction: return "ReadOnlyTransaction";
         // A fetch's, never a parse's (DE).
         case StatusCode::kNotResident: return "NotResident";
+        case StatusCode::kPlanUnmet: return "PlanUnmet";
     }
     return "<unknown>";
 }

@@ -20,23 +20,6 @@ bool IsIdent(const Token& tok, std::string_view word) noexcept {
 std::string At(std::size_t byte) { return " (byte " + std::to_string(byte) + ")"; }
 std::string At(const Token& tok) { return At(tok.byte_offset); }
 
-// A relation's binding as a plan writes it: a name, or a view's inner
-// relation by its view's path - `v.o`, `v.w.o` (DP-Q7) - `first` being its
-// first name, already read. A `.` not followed by a name is refused there.
-StatusOr<std::string> BindingPath(parser::Lexer& lexer, const Token& first) {
-    std::string path(first.text);
-    while (lexer.Peek().type == TokenType::kDot) {
-        lexer.Next();
-        const Token next = lexer.Next();
-        if (next.type != TokenType::kIdent) {
-            return Status::InvalidArgument("a view's path names a relation after each '.'" +
-                                           At(next));
-        }
-        path.append(".").append(next.text);
-    }
-    return path;
-}
-
 // `<verb> PLAN <name>`, the head both statements share.
 Status ParseHead(parser::Lexer& lexer, std::string_view verb, std::string& name,
                  std::size_t& name_at) {
@@ -72,136 +55,25 @@ StatusOr<PlanVariantSpec> ParseVariant(parser::Lexer& lexer) {
     } else if (!IsIdent(kind, "ELSE")) {
         return Status::InvalidArgument("a variant is chosen by WHEN <rule> or by ELSE" + At(kind));
     }
-    if (const Token order = lexer.Next(); !IsIdent(order, "ORDER")) {
+    // The body is the plan grammar's one production (FO-R4), its join
+    // order stated first.
+    if (const Token& order = lexer.Peek(); !IsIdent(order, "ORDER")) {
         return Status::InvalidArgument("a variant states its join order: ORDER (<relation>, "
                                        "...)" + At(order));
     }
-    const Token open = lexer.Next();
-    if (open.type != TokenType::kLParen) {
-        return Status::InvalidArgument("ORDER takes a parenthesised list of relations" + At(open));
+    parser::PlanItems items;
+    if (Status s = parser::ParsePlanItems(lexer, items); !s.ok()) return s;
+    // A variant's row holds its whole order and no trail (FO-S3): a stored
+    // plan that dropped a word would enforce something other than what was
+    // written. Its pins' forms it holds.
+    if (items.order_rest) {
+        return Status::NotImplemented("a variant states its whole join order: no '*'" +
+                                      At(items.order_at));
     }
-    variant.order_at = open.byte_offset;
-    while (true) {
-        const Token relation = lexer.Next();
-        if (relation.type != TokenType::kIdent) {
-            return Status::InvalidArgument(
-                "ORDER lists the statement's relations by alias, or by table name where it "
-                "wrote none" + At(relation));
-        }
-        auto path = BindingPath(lexer, relation);
-        if (!path.ok()) return path.status();
-        variant.order.push_back(std::move(path.value()));
-        const Token sep = lexer.Next();
-        if (sep.type == TokenType::kRParen) break;
-        if (sep.type != TokenType::kComma) {
-            return Status::InvalidArgument("ORDER's relations are separated by ','" + At(sep));
-        }
+    if (items.trail != parser::PlanTrail::kDefault) {
+        return Status::NotImplemented("a variant takes no TRAIL item" + At(items.trail_at));
     }
-    // ACCESS <binding> <pin> {, <binding> <pin>} (CX-S3a).
-    if (IsIdent(lexer.Peek(), "ACCESS")) {
-        lexer.Next();
-        while (true) {
-            PlanVariantSpec::Access access;
-            const Token binding = lexer.Next();
-            if (binding.type != TokenType::kIdent) {
-                return Status::InvalidArgument(
-                    "ACCESS names a relation of the statement, then its pin" + At(binding));
-            }
-            auto path = BindingPath(lexer, binding);
-            if (!path.ok()) return path.status();
-            access.binding = std::move(path.value());
-            access.binding_at = binding.byte_offset;
-            Token arm = lexer.Next();
-            if (arm.type == TokenType::kKeyword && arm.kw == parser::Keyword::kNot) {
-                access.pin.forbid = true;
-                arm = lexer.Next();
-            }
-            const auto named = arm.type == TokenType::kIdent ? ArmFromName(arm.text)
-                                                             : std::nullopt;
-            if (!named.has_value()) {
-                return Status::InvalidArgument(
-                    "an ACCESS pin is TUPLE_KEY, INDEX [<name>], CABIN [(<column>)] or SCAN, or "
-                    "NOT before one of the first three" + At(arm));
-            }
-            access.pin.arm = *named;
-            if (access.pin.forbid && access.pin.arm == ArmPin::Arm::kScan) {
-                return Status::InvalidArgument(
-                    "NOT SCAN is no pin: the walk is what every other arm falls back to" +
-                    At(arm));
-            }
-            // A pinned index may be named; a forbidden one is every index.
-            if (access.pin.arm == ArmPin::Arm::kIndex &&
-                lexer.Peek().type == TokenType::kIdent && !IsIdent(lexer.Peek(), "VARIANT") &&
-                !IsIdent(lexer.Peek(), "BUILD")) {
-                const Token index = lexer.Next();
-                if (access.pin.forbid) {
-                    return Status::InvalidArgument(
-                        "NOT INDEX takes no name: it rules out every index" + At(index));
-                }
-                access.pin.name = std::string(index.text);
-                access.name_at = index.byte_offset;
-            }
-            // A pinned Cabin may be named by the column it is on (CX-S3b):
-            // the one spelling that admits a controller-made Cabin.
-            if (access.pin.arm == ArmPin::Arm::kCabin &&
-                lexer.Peek().type == TokenType::kLParen) {
-                const Token open = lexer.Next();
-                if (access.pin.forbid) {
-                    return Status::InvalidArgument(
-                        "NOT CABIN takes no name: it rules out every Cabin" + At(open));
-                }
-                const Token column = lexer.Next();
-                // `()` and a list never closed are simply wrong; anything
-                // else between the parentheses is a Cabin key this pin
-                // cannot name.
-                const Token& after = lexer.Peek();
-                if (column.type == TokenType::kRParen || column.type == TokenType::kEof ||
-                    (column.type == TokenType::kIdent && after.type == TokenType::kEof)) {
-                    return Status::InvalidArgument(
-                        "CABIN (<column>) names the column its Cabin is on" +
-                        At(column.type == TokenType::kIdent ? after : column));
-                }
-                if (column.type != TokenType::kIdent || after.type != TokenType::kRParen) {
-                    return Status::NotImplemented(
-                        "a pin naming an expression or predicate Cabin is not implemented: "
-                        "CABIN (<column>) names the Cabin on one column" + At(column));
-                }
-                lexer.Next();  // )
-                access.pin.name = std::string(column.text);
-                access.name_at = column.byte_offset;
-            }
-            variant.access.push_back(std::move(access));
-            if (lexer.Peek().type != TokenType::kComma) break;
-            lexer.Next();
-        }
-    }
-    // BUILD <binding> ON | OFF {, <binding> ON | OFF} (CX-S5).
-    if (IsIdent(lexer.Peek(), "BUILD")) {
-        lexer.Next();
-        while (true) {
-            PlanVariantSpec::Build build;
-            const Token binding = lexer.Next();
-            if (binding.type != TokenType::kIdent) {
-                return Status::InvalidArgument(
-                    "BUILD names a relation of the statement, then ON or OFF" + At(binding));
-            }
-            auto path = BindingPath(lexer, binding);
-            if (!path.ok()) return path.status();
-            build.binding = std::move(path.value());
-            build.binding_at = binding.byte_offset;
-            const Token word = lexer.Next();
-            if (word.type == TokenType::kKeyword && word.kw == parser::Keyword::kOn) {
-                build.build = ArmPin::Build::kOn;
-            } else if (IsIdent(word, "OFF")) {
-                build.build = ArmPin::Build::kOff;
-            } else {
-                return Status::InvalidArgument("a BUILD pin is ON or OFF" + At(word));
-            }
-            variant.builds.push_back(std::move(build));
-            if (lexer.Peek().type != TokenType::kComma) break;
-            lexer.Next();
-        }
-    }
+    SpecFromItems(items, variant);
     return variant;
 }
 
@@ -229,6 +101,49 @@ Status ExpectEnd(parser::Lexer& lexer, std::string_view what) {
 }
 
 }  // namespace
+
+void SpecFromItems(const parser::PlanItems& items, PlanVariantSpec& out) {
+    out.order = items.order;
+    out.order_at = items.order_at;
+    out.access.clear();
+    for (const parser::PlanItems::Access& written : items.access) {
+        PlanVariantSpec::Access access;
+        access.binding = written.binding;
+        access.binding_at = written.binding_at;
+        access.pin.arm = static_cast<ArmPin::Arm>(written.arm);
+        access.pin.forbid = written.forbid;
+        access.pin.name = written.name;
+        access.pin.form = static_cast<ArmPin::Form>(written.form);
+        access.name_at = written.name_at;
+        out.access.push_back(std::move(access));
+    }
+    out.builds.clear();
+    for (const parser::PlanItems::Build& written : items.builds) {
+        out.builds.push_back({written.binding, written.binding_at,
+                              static_cast<ArmPin::Build>(written.build)});
+    }
+}
+
+Status CheckPinNames(const catalog::TableAccess& ta, const PlanVariantSpec::Access& access) {
+    const ArmPin& pin = access.pin;
+    if (pin.name.empty()) return Status::OK();
+    const auto missing = [&](std::string_view what) {
+        return Status::InvalidArgument("PLAN: relation '" + access.binding + "' has no " +
+                                       std::string(what) + " '" + pin.name + "'" +
+                                       At(access.name_at));
+    };
+    if (pin.arm == ArmPin::Arm::kIndex &&
+        std::none_of(ta.indexes.begin(), ta.indexes.end(),
+                     [&](const auto& ix) { return SameName(ix.name, pin.name); })) {
+        return missing("index");
+    }
+    if (pin.arm == ArmPin::Arm::kCabin) {
+        auto column = ta.schema.FindColumn(pin.name, static_cast<std::uint32_t>(access.name_at));
+        if (!column.ok()) return column.status();
+        if (column.value() == nullptr) return missing("column");
+    }
+    return Status::OK();
+}
 
 StatusOr<AdvisePlanStmt> ParseAdvisePlan(std::string_view line) {
     auto lexed = LexAll(line);
@@ -349,11 +264,14 @@ std::size_t BindingPosition(const std::vector<std::string>& bindings, std::strin
     return bindings.size();
 }
 
+std::string PlanWho(const PlanVariantSpec& spec) {
+    return spec.name.empty() ? std::string("PLAN") : "variant '" + spec.name + "'";
+}
+
 StatusOr<CapturedOrder> ResolvePlanOrder(const std::vector<std::string>& bindings,
                                          const PlanVariantSpec& variant) {
     const auto refuse = [&](const std::string& what) {
-        return Status::InvalidArgument("variant '" + variant.name + "': " + what +
-                                       At(variant.order_at));
+        return Status::InvalidArgument(PlanWho(variant) + ": " + what + At(variant.order_at));
     };
     CapturedOrder order{};
     std::vector<bool> placed(bindings.size(), false);
@@ -388,7 +306,7 @@ StatusOr<PlanVariant> ResolvePlanVariant(const std::vector<std::string>& binding
     if (!spec.access.empty() || !spec.builds.empty()) variant.access.resize(bindings.size());
     const auto unbound = [&](std::string_view clause, const std::string& binding,
                              std::size_t at) {
-        return Status::InvalidArgument("variant '" + spec.name + "': " + std::string(clause) +
+        return Status::InvalidArgument(PlanWho(spec) + ": " + std::string(clause) +
                                        " names '" + binding +
                                        "', which the statement does not bind" + At(at));
     };
@@ -398,7 +316,7 @@ StatusOr<PlanVariant> ResolvePlanVariant(const std::vector<std::string>& binding
             return unbound("ACCESS", access.binding, access.binding_at);
         }
         if (variant.access[position].arm != ArmPin::Arm::kLadder) {
-            return Status::InvalidArgument("variant '" + spec.name + "': ACCESS pins '" +
+            return Status::InvalidArgument(PlanWho(spec) + ": ACCESS pins '" +
                                            access.binding + "' twice" + At(access.binding_at));
         }
         variant.access[position] = access.pin;
@@ -408,14 +326,14 @@ StatusOr<PlanVariant> ResolvePlanVariant(const std::vector<std::string>& binding
         if (position == bindings.size()) return unbound("BUILD", build.binding, build.binding_at);
         ArmPin& pin = variant.access[position];
         if (pin.build != ArmPin::Build::kLadder) {
-            return Status::InvalidArgument("variant '" + spec.name + "': BUILD pins '" +
+            return Status::InvalidArgument(PlanWho(spec) + ": BUILD pins '" +
                                            build.binding + "' twice" + At(build.binding_at));
         }
         // The build is a walk's annotation: a pin holding the step to a
         // keyed class leaves it none to take.
         if (build.build == ArmPin::Build::kOn && pin.keyed()) {
             return Status::InvalidArgument(
-                "variant '" + spec.name + "': BUILD " + build.binding + " ON is the walk's, and '" +
+                PlanWho(spec) + ": BUILD " + build.binding + " ON is the walk's, and '" +
                 build.binding + "' is pinned to " + std::string(ArmName(pin.arm)) +
                 At(build.binding_at));
         }
@@ -432,11 +350,17 @@ std::string PlanAccessText(const std::vector<ArmPin>& access,
         if (pin.arm == ArmPin::Arm::kLadder) continue;
         out.append(out.empty() ? " ACCESS " : ", ").append(bindings[w]);
         out.append(pin.forbid ? " NOT " : " ").append(ArmName(pin.arm));
-        if (pin.name.empty()) continue;
-        if (pin.arm == ArmPin::Arm::kCabin) {
-            out.append(" (").append(pin.name).append(")");
-        } else {
-            out.append(" ").append(pin.name);
+        if (!pin.name.empty()) {
+            if (pin.arm == ArmPin::Arm::kCabin) {
+                out.append(" (").append(pin.name).append(")");
+            } else {
+                out.append(" ").append(pin.name);
+            }
+        }
+        if (const std::string_view form =
+                parser::PlanFormName(static_cast<parser::PlanForm>(pin.form));
+            !form.empty()) {
+            out.append(" (").append(form).append(")");
         }
     }
     bool first_build = true;
