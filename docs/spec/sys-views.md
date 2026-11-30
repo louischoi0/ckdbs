@@ -199,8 +199,12 @@ table of single-writer words a core.
 
 ### 6.1 `sys.statement_stats` (`stats/statement_stats.hpp`)
 
-One row per `(fetch_id, kind, binding)` for the instance, the cores' parts
-merged at read: `binding`, `namespace`, `relations`, `relation_oids` (below),
+One row per `(fetch_id, plan_id, kind, binding)` for the instance, the
+cores' parts merged at read - `plan_id` (FO-S3), the last column, the hash
+of the statement's own `PLAN (...)` clause and 0 where it wrote none, so one
+shape under two clauses is two rows side by side, and a clause's
+`plan_source` is `clause` or `clause_declined` (`parser-v2.md` I11b);
+`sys.statement_histogram` carries the same `plan_id`, last: `binding`, `namespace`, `relations`, `relation_oids` (below),
 `calls`, `refused`, `total_us`, `max_us`, `first_seen`, `last_seen`,
 `plan_source`, `plan_name`, `variant`, the cost columns below
 and `shape_text`, the first statement seen, cut to 256 bytes at a character

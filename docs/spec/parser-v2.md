@@ -182,7 +182,13 @@ Waystone trail - and `TRAIL ON` admits the shape's trail, refused
 off, or no lookup or probe). `TUPLE_KEY (HOME)` is refused `NotImplemented`:
 a hashed key's home is tried by its index's probe, an index-class arm. A
 form on a write's pin, and every Level 2 word in a stored variant, are
-refused `NotImplemented` (a variant's row holds Level 1).
+refused `NotImplemented`. **A stored variant holds the forms** (FO-S3):
+`CREATE PLAN` and `ALTER PLAN ... REPLACE VARIANT` read the same items, a
+`sys.plans` row writes a form as `~<FORM>` after its arm word - only where a
+pin has one, so a row without is byte for byte as before and no superblock
+moved - and a variant's `ORDER (..., *)` or `TRAIL` is refused
+`NotImplemented` (a variant states its whole order, and a stored plan
+records no trail choice).
 
 **I13 — Dialect compatibility is a non-goal.** No PG/MySQL emulation, no quoting mimicry, no shims. Compatibility requests are product decisions, not parser patches.
 

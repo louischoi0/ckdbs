@@ -1500,6 +1500,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     last_refusal_detail_ = wire::kNoDetail;
     statement_trail_mark_ = 0;
     statement_fetch_id_ = 0;
+    statement_plan_id_ = 0;
     statement_pattern_id_ = 0;
     statement_binding_ = {};
     statement_plan_source_ = {};
@@ -1535,6 +1536,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     // DX-S2, on the same terms: `EndWrite` decided the statement may run again.
     outcome.pool_wait = std::exchange(pool_refused_, false) && !outcome.status.ok();
     outcome.fetch_id = std::exchange(statement_fetch_id_, 0);
+    outcome.plan_id = std::exchange(statement_plan_id_, 0);
     outcome.pattern_id = std::exchange(statement_pattern_id_, 0);
     outcome.binding = std::exchange(statement_binding_, {});
     outcome.plan_source = std::exchange(statement_plan_source_, {});
@@ -1772,7 +1774,8 @@ void CommandDispatcher::RecordStatement(std::string_view line, const DispatchOut
     // Nothing more than the record: a full part drops and counts the shape
     // (`statement_stats.hpp`).
     stats::StatementStats::Record(core_id_, out.fetch_id, line, refused, elapsed_us, now_us,
-                                  out.plan_source, out.plan_label, cost, out.binding);
+                                  out.plan_source, out.plan_label, cost, out.binding,
+                                  out.plan_id);
 }
 
 DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Session* session) {
@@ -1864,6 +1867,7 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
         DispatchOutcome refused{ErrorReply(s), outcome.should_stop, 0, s};
         refused.binding = outcome.binding;
         refused.fetch_id = outcome.fetch_id;  // still this shape's call (BO-S5)
+        refused.plan_id = outcome.plan_id;
         return refused;
     }
     outcome.pending_lsn = wal::kNoLsn;
@@ -8184,6 +8188,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
     if (const parser::BoundStatement* kept = KeptFor(session, line); kept != nullptr) {
         if (statement_fetch_id_ == 0) {
             statement_fetch_id_ = kept->fingerprint.fetch_id;
+            statement_plan_id_ = kept->fingerprint.plan_id;
             statement_pattern_id_ = kept->fingerprint.pattern_id;
         }
         return kept->Materialize();
@@ -8197,6 +8202,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
     if (const auto fingerprint = parser.fingerprint();
         fingerprint.has_value() && statement_fetch_id_ == 0) {
         statement_fetch_id_ = fingerprint->fetch_id;
+        statement_plan_id_ = fingerprint->plan_id;
         statement_pattern_id_ = fingerprint->pattern_id;
     }
     return parsed;
@@ -11504,6 +11510,7 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     if (const auto& fingerprint = run->fingerprint;
         fingerprint.has_value() && statement_fetch_id_ == 0) {
         statement_fetch_id_ = fingerprint->fetch_id;
+        statement_plan_id_ = fingerprint->plan_id;
         statement_pattern_id_ = fingerprint->pattern_id;
     }
     if (!parsed.ok()) {

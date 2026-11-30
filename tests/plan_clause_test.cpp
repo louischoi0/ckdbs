@@ -13,6 +13,8 @@
 
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/catalog/well_known.hpp"
+#include "kds/exec/plan_catalog.hpp"
+#include "kds/stats/statement_stats.hpp"
 #include "kds/parser/fingerprint.hpp"
 #include "kds/parser/parser.hpp"
 #include "kds/server/command_dispatcher.hpp"
@@ -380,7 +382,11 @@ TEST_F(PlanClauseTest, TrailAndWhatLevelTwoIsNotYetRefuse) {
                   .status.code(),
               StatusCode::kNotImplemented);
     EXPECT_EQ(Do(std::string("CREATE PLAN p FOR ") + kJoin +
-                 " VARIANT v ELSE ORDER (models, results) ACCESS results INDEX (PROBE)")
+                 " VARIANT v ELSE ORDER (models, *)")
+                  .status.code(),
+              StatusCode::kNotImplemented);
+    EXPECT_EQ(Do(std::string("CREATE PLAN p FOR ") + kJoin +
+                 " VARIANT v ELSE ORDER (models, results) TRAIL OFF")
                   .status.code(),
               StatusCode::kNotImplemented);
     EXPECT_EQ(ParseStatus("SELECT a FROM t PLAN (ACCESS t TUPLE_KEY (HOME))").code(),
@@ -389,6 +395,48 @@ TEST_F(PlanClauseTest, TrailAndWhatLevelTwoIsNotYetRefuse) {
               StatusCode::kInvalidArgument);
     EXPECT_EQ(ParseStatus("SELECT a FROM t PLAN (ACCESS t TUPLE_KEY (PROBE))").code(),
               StatusCode::kInvalidArgument);
+}
+
+TEST_F(PlanClauseTest, AStoredVariantHoldsLevelTwoAndItsRowReadsBack) {
+    const std::string probe = "SELECT pnl FROM results WHERE model_id = 3";
+    const std::string created = Run("CREATE PLAN p FOR " + probe +
+                                    " VARIANT v ELSE ORDER (results) ACCESS results INDEX "
+                                    "results_model (PROBE)");
+    ASSERT_EQ(created.rfind("CREATED PLAN", 0), 0u) << created;
+    auto rows = exec::ListPlans(boot_->catalog, store_);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    ASSERT_EQ(rows.value().size(), 1u);
+    const exec::ArmPin& pin = rows.value()[0].variants[0].access[0];
+    EXPECT_EQ(pin.arm, exec::ArmPin::Arm::kIndex);
+    EXPECT_EQ(pin.form, exec::ArmPin::Form::kProbe);
+    EXPECT_EQ(pin.name, "results_model");
+    EXPECT_NE(Plan(probe).find("planned order=plan plan=p/v"), std::string::npos) << Plan(probe);
+    // A form the example cannot meet is no plan for it (CX-R2).
+    const DispatchOutcome unmet = Do(
+        "CREATE PLAN q FOR SELECT pnl FROM results WHERE id = 4 VARIANT v ELSE ORDER (results) "
+        "ACCESS results TUPLE_KEY (RANGE)");
+    EXPECT_EQ(unmet.response.rfind("ERR", 0), 0u) << unmet.response;
+    // ALTER PLAN replaces a variant with a form too.
+    Ok("ALTER PLAN p REPLACE VARIANT v ELSE ORDER (results) ACCESS results INDEX (PROBE)");
+}
+
+TEST_F(PlanClauseTest, OneShapeUnderTwoClausesIsTwoStatisticsRows) {
+    stats::StatementStats::ResetForTest();
+    const std::string q = "SELECT pnl FROM results WHERE model_id = 3";
+    Ok(q);
+    Ok(q + " PLAN (ACCESS results SCAN)");
+    Ok(q + " PLAN (ACCESS results SCAN)");
+    Ok(q + " PLAN (ACCESS results INDEX (PROBE))");
+    const std::string out = Run(
+        "SELECT plan_id, calls, plan_source FROM sys.statement_stats WHERE kind = 'SELECT'");
+    // Three rows: the unclaused one (plan_id 0) and one per clause.
+    std::size_t rows = 0;
+    for (std::size_t at = out.find("\\n"); at != std::string::npos; at = out.find("\\n", at + 2)) {
+        ++rows;
+    }
+    EXPECT_GE(rows, 3u) << out;
+    EXPECT_NE(out.find("\\n0,1,"), std::string::npos) << out;
+    EXPECT_NE(out.find(",2,clause"), std::string::npos) << out;
 }
 
 }  // namespace

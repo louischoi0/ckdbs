@@ -383,6 +383,9 @@ struct DispatchOutcome {
     // `SELECT`, `INSERT`, `UPDATE` and `DELETE` do). Carried for `poison_withheld`'s
     // reason: another statement of this core can run before this one ends.
     std::uint64_t fetch_id = 0;
+    // The statement's own clause's hash (FO-S3), `sys.statement_stats`' key
+    // beside `fetch_id`; 0 where it wrote none.
+    std::uint64_t plan_id = 0;
     // The same fingerprint's shape (CJ WE13), for ASH. Its argument hash is
     // not carried: a KWP bind is substituted into the text before the parse, so
     // the hash covers bind values, which WD11 forbids recording.
@@ -3596,6 +3599,7 @@ private:
     // The running statement's `fetch_id`, set by the parse that has one and
     // copied onto its outcome by `DispatchAndStage` (BO-S5).
     std::uint64_t statement_fetch_id_ = 0;
+    std::uint64_t statement_plan_id_ = 0;  // FO-S3, beside `statement_fetch_id_`
     std::uint64_t statement_pattern_id_ = 0;
     // What the running statement has bound so far (DI): every read borrow
     // of the statement declares into it (`read_borrow.hpp`), and it is

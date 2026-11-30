@@ -166,6 +166,12 @@ std::string EncodeAccess(const std::vector<ArmPin>& access) {
         out.append(std::to_string(w)).push_back(':');
         if (pin.forbid) out.push_back('!');
         out.append(ArmName(pin.arm));
+        // FO-S3: a form after `~`, written only where the pin has one, so a
+        // row with none is byte for byte what it was before.
+        if (pin.form != ArmPin::Form::kAny) {
+            out.push_back('~');
+            out.append(parser::PlanFormName(static_cast<parser::PlanForm>(pin.form)));
+        }
         if (!pin.name.empty()) out.append(":").append(pin.name);
     }
     return out;
@@ -235,10 +241,36 @@ bool DecodeAccess(std::string_view text, std::size_t n, std::vector<ArmPin>& out
         }
         const std::size_t name_at = item.find(':');
         // The word as `EncodeAccess` writes it, and no other spelling.
-        const std::string_view word = item.substr(0, name_at);
+        std::string_view word = item.substr(0, name_at);
+        std::string_view form_word;
+        bool has_form = false;
+        if (const std::size_t tilde = word.find('~'); tilde != std::string_view::npos) {
+            has_form = true;  // `INDEX~` alone is no spelling `EncodeAccess` writes
+            form_word = word.substr(tilde + 1);
+            word = word.substr(0, tilde);
+        }
         const auto arm = ArmFromName(word);
         if (!arm.has_value() || ArmName(*arm) != word) return false;
         pin.arm = *arm;
+        if (has_form) {
+            // One of the arm's own forms, spelled as `EncodeAccess` spells it.
+            bool found = false;
+            for (const ArmPin::Form form :
+                 pin.arm == ArmPin::Arm::kTupleKey
+                     ? std::vector<ArmPin::Form>{ArmPin::Form::kPoint, ArmPin::Form::kSet,
+                                                 ArmPin::Form::kRange}
+                     : std::vector<ArmPin::Form>{ArmPin::Form::kProbe, ArmPin::Form::kIndexRange,
+                                                 ArmPin::Form::kOrdered}) {
+                if (parser::PlanFormName(static_cast<parser::PlanForm>(form)) == form_word) {
+                    pin.form = form;
+                    found = true;
+                }
+            }
+            if (!found || pin.forbid ||
+                (pin.arm != ArmPin::Arm::kTupleKey && pin.arm != ArmPin::Arm::kIndex)) {
+                return false;
+            }
+        }
         if (pin.forbid && pin.arm == ArmPin::Arm::kScan) return false;
         if (name_at != std::string_view::npos) {
             const std::string_view name = item.substr(name_at + 1);

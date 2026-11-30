@@ -648,3 +648,33 @@ On `wf-fo` from `3802d8ec2`; the commit is the one this entry lands in.
   an index pin cannot name. Tests added for the write `TRAIL`, the prefix
   refusal and a one-relation `PLAN STRICT (... TUPLE_KEY (POINT))`.
 - **Overhead**: not measured; measured at the milestone's close.
+
+### FO-S3 - landed 2026-11-30
+
+On `wf-fo` from `f8197b475`; the commit is the one this entry lands in.
+
+- **Built**: a stored variant reads Level 2's forms through the one
+  production; `sys.plans`' row text writes a pin's form as `~<FORM>` after
+  its arm word (`plan_catalog.cpp`, `EncodeAccess`/`DecodeAccess`), only
+  where the pin has one; `PlanAccessText` prints it.
+  `sys.statement_stats` is keyed `(fetch_id, plan_id, kind, binding)`, with
+  `plan_id` its last column, carried from the fingerprint (or the kept
+  parse's) through `DispatchOutcome::plan_id` to `StatementStats::Record`.
+- **Decisions, CLA's proposals adopted under auto gate (runner run
+  1796033558619)**: (1) **no superblock bump** - §6 asks for one "if the row
+  changes"; a row with no form is byte for byte what it was, and a row with
+  one is read by an older build as a text that breaks a rule, which
+  `PlanRowIsValid` leaves unserved (`AdminPlanTextTest.ATextThatBreaksARuleOfThePlanIsCorruptionAndLeavesTheRow`):
+  a refusal to serve, not a wrong plan or a wrong row. (2) a variant's
+  `ORDER (..., *)` and `TRAIL` stay refused `NotImplemented`: a variant's
+  order is a whole `CapturedOrder`, and an administrator's plan carries no
+  trail choice. (3) the `plan_clause` column §4.4 names is not added: the
+  row's `shape_text` is the first statement seen, its clause included.
+- **Review** (`critics-developer`, read-only while the suite ran): one
+  defect fixed by the reviewer - `DecodeAccess` read `INDEX~` (a tilde with
+  no form) as a plain pin, a spelling `EncodeAccess` never writes; now
+  refused. Applied: `sys.statement_histogram` gains `plan_id` too, else one
+  shape under two clauses printed two indistinguishable rows. Confirmed by
+  the reviewer: an older build reading a row with a form refuses the row's
+  load (`DecodeAccess` false), never serves it altered.
+- **Overhead**: not measured; measured at the milestone's close.

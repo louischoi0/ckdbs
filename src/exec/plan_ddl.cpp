@@ -63,15 +63,9 @@ StatusOr<PlanVariantSpec> ParseVariant(parser::Lexer& lexer) {
     }
     parser::PlanItems items;
     if (Status s = parser::ParsePlanItems(lexer, items); !s.ok()) return s;
-    // Level 2 (FO-S2) is a statement's clause's until a variant's row can
-    // hold it (FO-S3): a stored plan that dropped a word would enforce
-    // something other than what was written.
-    for (const parser::PlanItems::Access& access : items.access) {
-        if (access.form != parser::PlanForm::kAny) {
-            return Status::NotImplemented("a variant's pin takes no form yet" +
-                                          At(access.form_at));
-        }
-    }
+    // A variant's row holds its whole order and no trail (FO-S3): a stored
+    // plan that dropped a word would enforce something other than what was
+    // written. Its pins' forms it holds.
     if (items.order_rest) {
         return Status::NotImplemented("a variant states its whole join order: no '*'" +
                                       At(items.order_at));
@@ -356,11 +350,17 @@ std::string PlanAccessText(const std::vector<ArmPin>& access,
         if (pin.arm == ArmPin::Arm::kLadder) continue;
         out.append(out.empty() ? " ACCESS " : ", ").append(bindings[w]);
         out.append(pin.forbid ? " NOT " : " ").append(ArmName(pin.arm));
-        if (pin.name.empty()) continue;
-        if (pin.arm == ArmPin::Arm::kCabin) {
-            out.append(" (").append(pin.name).append(")");
-        } else {
-            out.append(" ").append(pin.name);
+        if (!pin.name.empty()) {
+            if (pin.arm == ArmPin::Arm::kCabin) {
+                out.append(" (").append(pin.name).append(")");
+            } else {
+                out.append(" ").append(pin.name);
+            }
+        }
+        if (const std::string_view form =
+                parser::PlanFormName(static_cast<parser::PlanForm>(pin.form));
+            !form.empty()) {
+            out.append(" (").append(form).append(")");
         }
     }
     bool first_build = true;
