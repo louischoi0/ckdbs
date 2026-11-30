@@ -2020,22 +2020,27 @@ StatusOr<CabinStmt> Parser::ParseCabin(bool drop) {
         stmt.column_name = std::move(column.value());
     }
 
-    // `ext.fn(`: an extension function as a Cabin's key is FP-S4's (FP-S2
-    // admits one in a WHERE comparison only).
+    // `ext.fn(`: an extension function (FP-S2) as a Cabin's key (FP-S4): the
+    // call's name is the qualified `ext.fn` as written, its byte the
+    // qualifier's.
+    ColumnName head;
+    head.byte_offset = stmt.column_byte_offset;
+    bool call_head = false;
     if (named && lexer_.Peek().type == TokenType::kDot) {
         Lexer probe = lexer_;
         probe.Next();  // the '.'
         probe.Next();  // the function's name
         if (probe.Peek().type == TokenType::kLParen) {
-            return Status::NotImplemented(
-                "an extension function as a cabin's key is not built (FP-S4) (byte " +
-                std::to_string(stmt.column_byte_offset) + ")");
+            lexer_.Next();  // the '.'
+            auto fn = ParseIdent();
+            if (!fn.ok()) return fn.status();
+            head.qualifier = stmt.column_name;
+            head.name = std::move(fn.value());
+            call_head = true;
         }
     }
-    if (named && lexer_.Peek().type == TokenType::kLParen) {
-        ColumnName head;
-        head.name = stmt.column_name;
-        head.byte_offset = stmt.column_byte_offset;
+    if (named && (call_head || lexer_.Peek().type == TokenType::kLParen)) {
+        if (!call_head) head.name = stmt.column_name;
         auto call = ParseFunctionCall(std::move(head));
         if (!call.ok()) return call.status();
         if (lexer_.Peek().type == TokenType::kRParen) {

@@ -4534,14 +4534,17 @@ Verified on `wf-fp` at FP-S3 (`instructions/v3.2.0/workorder-fp-extension-interf
 - **An extension function is admitted in a native WHERE comparison only.**
   A `SET` value and a query-layer expression refuse it `NotImplemented`, so
   a `SELECT` only the query layer answers (`DISTINCT`, an outer join, ...)
-  with an extension call in its WHERE is refused whole; a Cabin's key
-  naming one is refused until FP-S4.
+  with an extension call in its WHERE is refused whole.
 - **A module swapped under a stored object** - the same name and version,
   another behaviour, after a rebuild - is not detected (the order's §8): a
   module's version is its supplier's word.
-- **A Cabin keyed by an extension function has no write refusal while its
-  function is unavailable.** None can exist before FP-S4 (it is refused
-  `NotImplemented`), so FP-Q8's refusal is not built; FP-S4 owns it.
+- **A Cabin keyed by an unavailable extension refuses its relation's every
+  write** (FP-Q8, `extension.md` §4b), including writes the Cabin would not
+  have witnessed (a `DELETE`): the refusal is per relation, not per row. It is
+  decided where the memo is loaded, so a module that returns inside one
+  process (a test's seam) is seen at the next memo load. A false
+  `kImmutable` on a supplied key function returns wrong rows with no check
+  (FP-R3, FP-Q4); only the module's contract suite (FP-S6) guards it.
 - **An unavailable extension is not shown by `sys.views`.** A view naming one
   has no validity column; reading it is refused `Unsupported` "unavailable"
   at compile (`extension.md` §4a). A test that hides a module

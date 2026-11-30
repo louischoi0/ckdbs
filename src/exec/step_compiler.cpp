@@ -298,48 +298,8 @@ Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t by
 // statement naming a qualified call reads `sys.extensions`** (FP-R1).
 StatusOr<const FunctionEntry*> ResolveQualified(const Scope& scope,
                                                 const parser::FunctionCall& call) {
-    std::string_view ext_name;
-    std::string_view fn_name;
-    if (!ext::SplitQualified(call.name, ext_name, fn_name)) {
-        return Status::Corruption("a qualified call with no qualifier" + Position(call.byte_offset));
-    }
-    // The row first (FP-S3, FP-R7): an extension that was created and whose
-    // module is not there, or not as recorded, is refused by name - never
-    // answered by another function of the same name.
-    catalog::Catalog* catalog = CatalogOf(scope);
-    std::optional<ExtensionRow> row;
-    if (catalog != nullptr) {
-        auto found = FindExtensionRow(*catalog, catalog->store(), ext_name);
-        if (!found.ok()) return found.status();
-        row = std::move(found.value());
-    }
-    if (row.has_value()) {
-        const ExtensionAvailability state = AvailabilityOf(*row);
-        if (!state.available) {
-            return Status::Unsupported("extension '" + row->name + "' is unavailable: " +
-                                       state.reason + Position(call.byte_offset));
-        }
-    }
-    const ext::LinkedExtension* module = ext::FindLinkedExtension(ext_name);
-    if (module == nullptr) {
-        return Status::InvalidArgument("unknown extension '" + std::string(ext_name) + "'" +
-                                       Position(call.byte_offset));
-    }
-    if (!module->valid()) {
-        return Status::Unsupported("extension '" + module->name +
-                                   "' is linked but does not meet the interface contract: " +
-                                   module->problem + Position(call.byte_offset));
-    }
-    const FunctionEntry* fn = ext::FindLinkedFunction(*module, fn_name);
-    if (fn == nullptr) {
-        return Status::InvalidArgument("unknown function '" + call.name + "'" +
-                                       Position(call.byte_offset));
-    }
-    if (!row.has_value()) {
-        return Status::Unsupported("extension '" + module->name + "' is not created; CREATE EXTENSION " +
-                                   module->name + Position(call.byte_offset));
-    }
-    return fn;
+    // The one resolution a Cabin's key shares (`exec::ResolveExtensionCall`).
+    return ResolveExtensionCall(CatalogOf(scope), call.name, Position(call.byte_offset));
 }
 
 StatusOr<FunctionTerm> ResolveCall(const Scope& scope, const parser::FunctionCall& call) {

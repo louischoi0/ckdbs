@@ -965,7 +965,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::CabinsView() {
                   {"hits", kInt},
                   {"misses", kInt},
                   {"shape", kStr},
-                  {"key", kStr}});
+                  {"key", kStr},
+                  {"key_origin", kStr},
+                  {"supplier", kStr}});
     auto rows = catalog_.ListCabins();
     if (!rows.ok()) return rows.status();
     auto labels = RelationLabels::Read(catalog_, nullptr);
@@ -979,11 +981,36 @@ StatusOr<exec::CatalogView> CommandDispatcher::CabinsView() {
         const parser::AstValue column_label =
             column ? Str(ColumnLabel(access, row.column_no)) : Null();
         parser::AstValue key = column_label;
+        // FP-S4: a key naming an extension function says so, and whose it is -
+        // read from the compiled key and the registry, or, where the instance
+        // cannot resolve it, from the extension the entry is blocked by.
+        // Derived here, never stored (no format change).
+        std::string key_extension;
         if (!column && access.ok()) {
             for (const catalog::TableAccess::ExprCabinRef& ref : access.value()->expr_cabins) {
-                if (ref.id == row.cabin_id && ref.f != nullptr) {
-                    key = Str(exec::RenderCabinExpr(*ref.f, access.value()->schema));
-                }
+                if (ref.id != row.cabin_id) continue;
+                key_extension = ref.blocked_by;
+                if (ref.f == nullptr) continue;
+                key = Str(exec::RenderCabinExpr(*ref.f, access.value()->schema));
+                const auto named = [&](const exec::CabinTerm& term) {
+                    std::string_view ext_name;
+                    std::string_view fn_name;
+                    if (term.fn != nullptr && key_extension.empty() &&
+                        ext::SplitQualified(term.fn->name, ext_name, fn_name)) {
+                        key_extension = std::string(ext_name);
+                    }
+                };
+                named(ref.f->expr);
+                for (const exec::CabinConjunct& c : ref.f->conjuncts) named(c.term);
+            }
+        }
+        parser::AstValue supplier = Null();
+        if (!key_extension.empty()) {
+            if (const ext::LinkedExtension* module = ext::FindLinkedExtension(key_extension)) {
+                supplier = Str(module->supplier);
+            } else if (auto recorded = exec::FindExtensionRow(catalog_, page_store_, key_extension);
+                       recorded.ok() && recorded.value().has_value()) {
+                supplier = Str(recorded.value()->supplier);
             }
         }
         std::vector<parser::AstValue> out{
@@ -1008,6 +1035,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::CabinsView() {
                           : row.shape == catalog::kCabinShapePredicate ? "predicate"
                                                                        : "column"));
         out.push_back(std::move(key));
+        out.push_back(Str(key_extension.empty() ? "engine" : "extension"));
+        out.push_back(std::move(supplier));
         view.rows.push_back(std::move(out));
     }
     return view;

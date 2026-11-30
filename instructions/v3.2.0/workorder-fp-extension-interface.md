@@ -383,6 +383,16 @@ not decide them):
   -> int64`, `floor(x / 1000)`, `kImmutable`, with a cover - small, pure,
   and the cover's exercise FP-S4 needs.
 
+- **FP-M8 - `key_origin` and `supplier` are read, not stored.** FP-Q4 (a)
+  says the Cabin's `sys.cabins` row names its origin and supplier; both are
+  columns of the `sys.cabins` view, derived at read from the Cabin's
+  expression text and the registry, so no catalog format moves.
+- **FP-M9 - the write refusal is per relation.** While an extension keying
+  one of its Cabins is unavailable, every `INSERT`, `UPDATE` and `DELETE` on
+  the relation is refused, a `DELETE` too though it witnesses nothing - the
+  shape of an unenforceable assertion's refusal (`assertion.md` §7), and
+  the conservative end of a `[quiet-wrong]` class.
+
 ## 6. Stages
 
 - **FP-S0 - inventory (no engine code).** Every site that resolves a
@@ -607,3 +617,33 @@ entries replacing two of 2 and 21, `date` and `now` in both) and FP-R1's A/B at 
   tests only and documented in its header; (3) the crash cell confirmed
   unclean. Suite 5549/5549 (Debug, `-LE bs-nightly`) on this commit's
   tree. Overhead not measured; measured at the milestone's close.
+- **FP-S4** (a contributed function as a Cabin's key, FP-Q4 (a), FP-Q8
+  (a)) - landed on `wf-fp` (this entry's commit). `CREATE CABIN ON t
+  (ext.f(col))` parses, and the call resolves through the one
+  `ResolveExtensionCall` the WHERE uses, then the Cabin rules (`kImmutable`,
+  types, arity); a module's `cover` serves a two-sided range as `DATE`'s
+  does. The stored text carries the qualified name and reads back through
+  the same resolution. A Cabin whose extension is unavailable at a mount
+  is loaded with no compiled key (`ExprCabinRef::blocked_by`): every probe
+  arm requires a key, so it is never served, and `CheckWriteAdmission`
+  refuses every write to its relation `Unsupported` naming the extension
+  until the module returns or `DROP CABIN` (FP-M9). `sys.cabins` gains
+  `key_origin` and `supplier` (FP-M8). **Review** (`critics-developer`,
+  aimed at the `[quiet-wrong]` paths): no finding. Writes traced to the gate
+  in `ExecuteInsert` (plain, `INSERT ... SELECT`, `ON CONFLICT`, the KWP
+  load), `UpdateParsed` (`DO UPDATE`, `UPDATE ... FROM`, a DT-resumed
+  write) and the `DELETE` path; `NoteCabinWrite`'s two callers sit behind
+  it; `PURGE` and undo witness nothing. Reads: every probe arm requires a
+  compiled key. Not traced end to end: an administrator's `ACCESS ...
+  CABIN` pin. CLA's reading is that a pin restricts the ladder and never
+  forces an arm (CX-S3a), so a blocked Cabin offers no arm to pin. Not
+  covered: a supplied non-`kImmutable` function as a key (the seam cannot
+  add a module; the refusal is the built-ins' code). Suite 5557/5557
+  (Debug, `-LE bs-nightly`) on this commit's tree. Overhead not measured;
+  measured at the milestone's close.
+- **FP-S5** (packages) - **not built: waits for FQ-S1** (§9, FP-Q0 (a)).
+  At `origin/dev` `92c3b296d`, FQ's order reads "WRITTEN 2026-11-30, not
+  opened", its stage log "Nothing has landed", and no `CREATE TEMPLATE`
+  exists in `src/`. A dependency, not an operator item, so the auto gate
+  does not open it; `CREATE EXTENSION` keeps refusing a module whose
+  `install_sql` is non-empty `NotImplemented` (FP-S2).

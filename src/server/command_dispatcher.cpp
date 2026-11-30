@@ -7706,6 +7706,19 @@ Status CommandDispatcher::CheckWriteAdmission(const catalog::TableAccess& access
     // checkpoint no snapshot run could carry the cabin for (AZ-S3), which
     // can land mid-statement - so the admissions ask again per row.
     if (enforcer_->CannotEnforce(access.oid)) return exec::AssertionEnforcer::CannotEnforceRefusal();
+    // **A Cabin keyed by an extension function the instance cannot resolve**
+    // (FP-Q8, FP-R7, `[quiet-wrong]`): it has no `F`, so a write could not
+    // witness the row it places, and the set - authoritative for what it
+    // observed - would then miss it. The write is refused before it writes
+    // (INSERT, `ON CONFLICT`, the KWP load, UPDATE and DELETE all pass here;
+    // `PURGE` and the column changes witness nothing) until the module
+    // returns or `DROP CABIN`. One `empty()` test for a relation with none.
+    for (const catalog::TableAccess::ExprCabinRef& ref : access.expr_cabins) {
+        if (ref.blocked_by.empty()) continue;
+        return Status::Unsupported("relation '" + RelationNameOf(access.oid) + "' has cabin " +
+                                   std::to_string(ref.id) + " keyed by unavailable extension '" +
+                                   ref.blocked_by + "'; restore the module or DROP CABIN");
+    }
     return Status::OK();
 }
 

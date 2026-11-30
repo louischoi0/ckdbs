@@ -111,7 +111,7 @@ returns only what it names, so that conjunct is not compared again.
 | `fkeys` | schema | - | a declared foreign key, listed where its child is visible |
 | `access_stats` | engine | - | an access shape `(rel, kind, columns)`, every core's part merged (§6.2d) |
 | `relation_stats` | engine | - | a relation's Keystone budget, its tree's shape, the join planner's prior, its write activity (§6.2), its lock waits (§6.2a) and its space (§6.2c) |
-| `cabins` | engine | - | a Cabin and its store counters |
+| `cabins` | engine | - | a Cabin and its store counters; `key_origin` (`engine`, or `extension` where the key calls an extension's function) and `supplier` (that module's; NULL otherwise) (FP-S4) |
 | `assertions` | engine | - | an assertion, whether it is enforcing, and its counters |
 | `transitions` | engine | - | a declared Transition, verbatim |
 | `statistics` | engine | - | the planner's relation statistics (CY-S1b, CY-S4, `plan-stats.md` PS23): `relation_oid`, `namespace`, `name`, `kind` (`relation`), `state` (`published`, `pending`, or `none` for a locked relation that holds nothing), `origin` (`gathered`, `imported`, or `observed` for the steward's sampled prior, whose `version`, `leaves` and `made_at` are NULL), `version`, `rows`, `leaves`, `made_at`, `locked`, `used` (1 on the row the planner prices the relation from), `document` (the row's export text, `EXPORT STATISTICS`'s answer) |

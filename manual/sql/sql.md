@@ -860,6 +860,10 @@ links it at another interface version, reads `unavailable` in
 `sys.extensions` (its `problem` says why); a statement calling it is refused
 `Unsupported`, naming it, and a plan naming it reads `invalid`. Drop it with
 `DROP EXTENSION`.
+A created extension's `kImmutable` function may key a Cabin, `CREATE CABIN ON
+t (bucket.thousand(v))`; `sys.cabins.key_origin` and `supplier` say so, and
+while its module is unavailable that Cabin is unserved and every write to its
+relation is refused until the module returns or the Cabin is dropped.
 
 ### CREATE CABIN / DROP CABIN (built, CB01-CB11; expressions and predicates since AQ)
 

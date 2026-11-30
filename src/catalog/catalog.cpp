@@ -2961,7 +2961,7 @@ StatusOr<const TableAccess*> Catalog::InitTableAccess(Oid oid) {
         // declaration loader's to fill (below), from sys.cabin_exprs.
         if (cabin.shape == kCabinShapeExpression || cabin.shape == kCabinShapePredicate) {
             access.expr_cabins.push_back(
-                TableAccess::ExprCabinRef{cabin.cabin_id, cabin.origin, cabin.shape, cabin.expr_id, {}});
+                TableAccess::ExprCabinRef{cabin.cabin_id, cabin.origin, cabin.shape, cabin.expr_id, {}, {}});
             continue;
         }
         if (cabin.shape != kCabinShapeColumn) continue;

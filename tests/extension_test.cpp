@@ -17,6 +17,7 @@
 #include "kds/ext/registry.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/expeditor.hpp"
+#include "kds/stats/cabin_store.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/manager.hpp"
 #include "reclaim_census.hpp"
@@ -242,8 +243,8 @@ TEST_F(ExtensionDispatchTest, AnExtensionFunctionIsAWhereComparisonOnly) {
     EXPECT_NE(set.response.find("byte 17"), std::string::npos) << set.response;
     // A select-list value expression is no position for one either.
     EXPECT_EQ(Run("SELECT v + bucket.thousand(v) FROM t").rfind("ERR", 0), 0u);
-    // A Cabin's key naming one is FP-S4's.
-    EXPECT_EQ(CodeOf("CREATE CABIN ON t (bucket.thousand(v))"), StatusCode::kNotImplemented);
+    // A Cabin's key naming one is FP-S4's, with the module created.
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
 }
 
 TEST_F(ExtensionDispatchTest, TheViewsListModulesAndFunctions) {
@@ -369,6 +370,192 @@ TEST_F(ExtensionDispatchTest, AnInvalidPlanRestrictsNothingItWouldNotOtherwise) 
 // ---- FP-S3: a mount over rows whose module changed -------------------------
 
 namespace fs = std::filesystem;
+
+// ---- FP-S4: a contributed function as a Cabin's key ------------------------
+
+class ExtensionCabinTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        auto boot = bootstrap::BootstrapDatabase(store_, 1000);
+        ASSERT_TRUE(boot.ok()) << boot.status().message();
+        boot_.emplace(std::move(boot.value()));
+        cabins_.emplace();
+        ids_.emplace(boot_->superblock);
+        undo_.emplace(store_, /*wal=*/nullptr);
+        mgr_.emplace(*ids_, *undo_, store_, /*wal=*/nullptr);
+        Reopen();
+        Ok("CREATE TABLE t (id int64, v int64) BTREE");
+        // bucket.thousand(v) = 0, 1, 1, 2, -1, -1, -2 for ids 1..7.
+        for (const int v : {500, 1500, 1999, 2000, -1, -1000, -1001}) {
+            Ok("INSERT INTO t VALUES (" + std::to_string(v) + ")");
+        }
+        Ok("CREATE EXTENSION bucket");
+    }
+
+    // A dispatcher over the same catalog drops the memo and re-reads every
+    // Cabin's key (the declaration loader), as a restart does.
+    void Reopen() {
+        dispatcher_.reset();
+        dispatcher_.emplace(boot_->superblock, boot_->catalog, store_, /*log=*/nullptr,
+                            /*clock=*/nullptr, /*wal=*/nullptr, wal::DurabilityClass::kRelaxed,
+                            exec::Budget(), /*recorder=*/nullptr, /*replay=*/false,
+                            /*access_statistics=*/true, &*cabins_, &*mgr_);
+    }
+    DispatchOutcome Do(const std::string& sql) { return dispatcher_->Dispatch(sql); }
+    std::string Run(const std::string& sql) { return Do(sql).response; }
+    void Ok(const std::string& sql) {
+        const std::string reply = Run(sql);
+        ASSERT_NE(reply.rfind("ERR", 0), 0u) << sql << " -> " << reply;
+    }
+    StatusCode CodeOfQuery(const std::string& sql) { return Do(sql).status.code(); }
+    bool Served(const std::string& sql) {
+        return Run("ANALYZE " + sql).find("cabin_hits=1") != std::string::npos;
+    }
+
+    static constexpr const char* kEq = "SELECT id, v FROM t WHERE bucket.thousand(v) = 1";
+    static constexpr const char* kRange = "SELECT id, v FROM t WHERE v >= 1500 AND v <= 2500";
+
+    storage::InMemoryPageStore store_{kFirstUserPageId};
+    std::optional<bootstrap::BootstrapResult> boot_;
+    std::optional<stats::CabinStore> cabins_;
+    std::optional<txn::TrxIdSequence> ids_;
+    std::optional<txn::UndoLog> undo_;
+    std::optional<txn::TransactionManager> mgr_;
+    std::optional<CommandDispatcher> dispatcher_;
+};
+
+TEST_F(ExtensionCabinTest, AnExtensionKeyIsServedAndAnswersAsTheWalkDoes) {
+    const std::string walked_eq = Run(kEq);
+    const std::string walked_range = Run(kRange);
+    ASSERT_EQ(walked_eq.rfind("ERR", 0), std::string::npos) << walked_eq;
+    const std::string created = Run("CREATE CABIN ON t (bucket.thousand(v))");
+    ASSERT_EQ(created.rfind("CREATED CABIN on=t (bucket.thousand(v)) cabin_id=", 0), 0u) << created;
+    // A declared Cabin records on its first probe; the next is served.
+    EXPECT_EQ(Run(kEq), walked_eq);
+    EXPECT_TRUE(Served(kEq)) << Run(std::string("ANALYZE ") + kEq);
+    EXPECT_EQ(Run(kEq), walked_eq);
+    // The module's cover serves a two-sided range once its buckets are observed.
+    ASSERT_EQ(Run("SELECT id, v FROM t WHERE bucket.thousand(v) = 2").rfind("ERR", 0),
+              std::string::npos);
+    EXPECT_EQ(Run(kRange), walked_range);
+    EXPECT_TRUE(Served(kRange)) << Run(std::string("ANALYZE ") + kRange);
+    EXPECT_EQ(Run(kRange), walked_range);
+    // Dropped, the same queries answer byte for byte as before.
+    Ok("DROP CABIN ON t (bucket.thousand(v))");
+    EXPECT_FALSE(Served(kEq));
+    EXPECT_EQ(Run(kEq), walked_eq);
+    EXPECT_EQ(Run(kRange), walked_range);
+}
+
+TEST_F(ExtensionCabinTest, WritesKeepAnExtensionKeyedCabinCorrect) {
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
+    ASSERT_EQ(Run(kEq), Run(kEq));
+    ASSERT_TRUE(Served(kEq));
+    Ok("INSERT INTO t VALUES (1200)");
+    EXPECT_TRUE(Served(kEq));
+    EXPECT_EQ(Run(kEq), Run("SELECT id, v FROM t WHERE v >= 1000 AND v < 2000"));
+    Ok("UPDATE t SET v = 1300 WHERE id = 1");
+    EXPECT_EQ(Run(kEq), Run("SELECT id, v FROM t WHERE v >= 1000 AND v < 2000"));
+    Ok("UPDATE t SET v = 5 WHERE id = 2");
+    EXPECT_EQ(Run(kEq), Run("SELECT id, v FROM t WHERE v >= 1000 AND v < 2000"));
+    Ok("DELETE FROM t WHERE id = 3");
+    EXPECT_EQ(Run(kEq), Run("SELECT id, v FROM t WHERE v >= 1000 AND v < 2000"));
+    EXPECT_TRUE(Served(kEq));
+}
+
+TEST_F(ExtensionCabinTest, TheViewNamesTheKeyOriginAndTheSupplier) {
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
+    Ok("CREATE CABIN ON t (v)");
+    const std::string view = Run("SELECT key, key_origin, supplier FROM sys.cabins");
+    EXPECT_NE(view.find("bucket.thousand(v),extension,KDS project (reference module)"),
+              std::string::npos)
+        << view;
+    EXPECT_NE(view.find("engine,"), std::string::npos) << view;
+}
+
+TEST_F(ExtensionCabinTest, ARefusalNamesTheByteAndTheModuleMustBeCreated) {
+    const DispatchOutcome unknown = Do("CREATE CABIN ON t (bucket.hundred(v))");
+    EXPECT_EQ(unknown.status.code(), StatusCode::kInvalidArgument) << unknown.response;
+    const DispatchOutcome arity = Do("CREATE CABIN ON t (bucket.thousand(v, id))");
+    EXPECT_EQ(arity.status.code(), StatusCode::kInvalidArgument) << arity.response;
+    EXPECT_NE(arity.response.find("byte"), std::string::npos) << arity.response;
+    Ok("DROP EXTENSION bucket");
+    const DispatchOutcome not_created = Do("CREATE CABIN ON t (bucket.thousand(v))");
+    EXPECT_EQ(not_created.status.code(), StatusCode::kUnsupported) << not_created.response;
+    EXPECT_NE(not_created.response.find("CREATE EXTENSION bucket"), std::string::npos)
+        << not_created.response;
+    EXPECT_NE(not_created.response.find("byte"), std::string::npos) << not_created.response;
+}
+
+TEST_F(ExtensionCabinTest, DropExtensionIsRestrictedWhileTheCabinStands) {
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
+    const DispatchOutcome refused = Do("DROP EXTENSION bucket");
+    EXPECT_EQ(refused.status.code(), StatusCode::kInvalidArgument) << refused.response;
+    EXPECT_NE(refused.response.find("cabin"), std::string::npos) << refused.response;
+    Ok("DROP CABIN ON t (bucket.thousand(v))");
+    Ok("DROP EXTENSION bucket");
+}
+
+TEST_F(ExtensionCabinTest, AnUnavailableModuleLeavesTheCabinUnservedAndTheWritesRefused) {
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
+    const std::string walked = Run(kEq);
+    ASSERT_EQ(Run(kEq), walked);
+    ASSERT_TRUE(Served(kEq));
+    const std::string all = Run("SELECT id, v FROM t WHERE id > 0");
+    {
+        auto hidden = ext::ScopedLinkedOverrideForTest::Hide("bucket");
+        Reopen();  // a restart's memo: every Cabin's key is read again
+        // A read that does not name the function answers, and the Cabin is not served.
+        EXPECT_EQ(Run("SELECT id, v FROM t WHERE id > 0"), all);
+        EXPECT_EQ(CodeOfQuery(kEq), StatusCode::kUnsupported);
+        for (const char* write : {"INSERT INTO t VALUES (3000)", "UPDATE t SET v = 7 WHERE id = 1",
+                                  "DELETE FROM t WHERE id = 1",
+                                  "INSERT INTO t VALUES (9, 3000) ON CONFLICT (id) DO NOTHING"}) {
+            const DispatchOutcome refused = Do(write);
+            EXPECT_EQ(refused.status.code(), StatusCode::kUnsupported) << write << refused.response;
+            EXPECT_NE(refused.response.find("keyed by unavailable extension 'bucket'"),
+                      std::string::npos)
+                << refused.response;
+            EXPECT_NE(refused.response.find("relation 't'"), std::string::npos)
+                << refused.response;
+            EXPECT_NE(refused.response.find("DROP CABIN"), std::string::npos) << refused.response;
+        }
+        EXPECT_EQ(Run("SELECT id, v FROM t WHERE id > 0"), all);
+        // The view still lists it, with the extension and its supplier.
+        const std::string view = Run("SELECT key_origin, supplier FROM sys.cabins");
+        EXPECT_NE(view.find("extension,KDS project (reference module)"), std::string::npos)
+            << view;
+    }
+    // The module back, and no write having happened: served again, correct.
+    Reopen();
+    EXPECT_EQ(Run("SELECT id, v FROM t WHERE id > 0"), all);
+    EXPECT_EQ(Run(kEq), walked);
+    Ok("INSERT INTO t VALUES (1100)");
+    EXPECT_EQ(Run(kEq), Run("SELECT id, v FROM t WHERE v >= 1000 AND v < 2000"));
+    EXPECT_TRUE(Served(kEq));
+}
+
+TEST_F(ExtensionCabinTest, ACabinKeyedByAnUnavailableModuleCanBeDropped) {
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
+    {
+        auto hidden = ext::ScopedLinkedOverrideForTest::Hide("bucket");
+        Reopen();
+        ASSERT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
+        const std::string dropped = Run("DROP CABIN ON t (Bucket.Thousand(v))");
+        EXPECT_EQ(dropped.rfind("DROPPED CABIN on=t cabin_id=", 0), 0u) << dropped;
+        // Nothing stands any more: the write is admitted, and the extension droppable.
+        Ok("INSERT INTO t VALUES (3000)");
+        Ok("DROP EXTENSION bucket");
+    }
+}
+
+TEST_F(ExtensionCabinTest, ACabinKeyedByAnotherInterfaceVersionBlocksWritesToo) {
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
+    auto other = ext::ScopedLinkedOverrideForTest::Declare("bucket", ext::kInterfaceVersion + 1);
+    Reopen();
+    EXPECT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
+    EXPECT_EQ(CodeOfQuery("DELETE FROM t WHERE id = 1"), StatusCode::kUnsupported);
+}
 
 struct TempDir {
     fs::path path;

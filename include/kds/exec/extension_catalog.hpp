@@ -56,6 +56,17 @@ StatusOr<std::optional<ExtensionRow>> FindExtensionRow(catalog::Catalog& catalog
                                                        storage::PageStore& store,
                                                        std::string_view name);
 
+// The linked entry a qualified call `ext.fn` names, once the extension is
+// created in this instance and available (`docs/spec/extension.md` §4): the
+// one resolution a WHERE conjunct and a Cabin's key (FP-S4) share. `at` is
+// appended to every refusal (" (byte N)"). Refusals: no linked module or no
+// such function `InvalidArgument`; a module kept out, linked and not
+// created, or recorded and unavailable (FP-R7) `Unsupported`. A null
+// `catalog` has no rows, so nothing is created.
+StatusOr<const FunctionEntry*> ResolveExtensionCall(catalog::Catalog* catalog,
+                                                    std::string_view qualified,
+                                                    std::string_view at);
+
 // Whether `text` holds a call of an extension that has a row and is
 // unavailable; that extension's name and reason, or nullopt. A plan whose
 // statement does is `invalid` (FP-R7). Reads `sys.extensions` only where the

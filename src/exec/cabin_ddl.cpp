@@ -112,7 +112,7 @@ StatusOr<CabinDdlResult> CreateExprCabin(catalog::Catalog& catalog, storage::Pag
     auto resolved = ResolveRelation(catalog, stmt, default_namespace, view);
     if (!resolved.ok()) return resolved.status();
     const catalog::Oid rel_oid = resolved.value().rel_oid;
-    auto f = CompileCabinExpr(stmt, resolved.value().access->schema);
+    auto f = CompileCabinExpr(stmt, resolved.value().access->schema, &catalog);
     if (!f.ok()) return f.status();
 
     CabinDdlResult out;
@@ -162,6 +162,25 @@ StatusOr<std::optional<std::uint64_t>> FindExprCabin(catalog::Catalog& catalog,
         auto holds = HoldsKey(catalog, store, row, f);
         if (!holds.ok()) return holds.status();
         if (holds.value()) return std::optional<std::uint64_t>(row.cabin_id);
+    }
+    return std::optional<std::uint64_t>();
+}
+
+// The expression Cabin of `rel_oid` whose stored key text is `text`.
+StatusOr<std::optional<std::uint64_t>> FindExprCabinByText(catalog::Catalog& catalog,
+                                                           storage::PageStore& store,
+                                                           catalog::Oid rel_oid,
+                                                           const std::string& text) {
+    auto rows = catalog.ListCabins();
+    if (!rows.ok()) return rows.status();
+    auto texts = TextsOf(catalog, store, rel_oid);
+    if (!texts.ok()) return texts.status();
+    for (const catalog::SysCabinRow& row : rows.value()) {
+        if (row.rel_oid != rel_oid || row.shape != catalog::kCabinShapeExpression) continue;
+        const DeclarationRow* stored = TextFor(texts.value(), row.cabin_id);
+        if (stored != nullptr && stored->source_text == text) {
+            return std::optional<std::uint64_t>(row.cabin_id);
+        }
     }
     return std::optional<std::uint64_t>();
 }
@@ -219,9 +238,22 @@ StatusOr<std::uint64_t> DropCabin(catalog::Catalog& catalog, storage::PageStore&
     if (stmt.shape != catalog::kCabinShapeColumn) {
         auto relation = ResolveRelation(catalog, stmt, default_namespace, nullptr);
         if (!relation.ok()) return relation.status();
-        auto f = CompileCabinExpr(stmt, relation.value().access->schema);
-        if (!f.ok()) return f.status();
-        auto found = FindExprCabin(catalog, store, relation.value().rel_oid, f.value());
+        auto f = CompileCabinExpr(stmt, relation.value().access->schema, &catalog);
+        StatusOr<std::optional<std::uint64_t>> found = std::optional<std::uint64_t>();
+        if (f.ok()) {
+            found = FindExprCabin(catalog, store, relation.value().rel_oid, f.value());
+        } else if (f.status().code() == StatusCode::kUnsupported) {
+            // A key naming an extension the instance cannot resolve (FP-R7):
+            // the Cabin stands, unserved, and its relation takes no write
+            // until it is dropped - so it is found by its stored text, which
+            // needs the columns and no function.
+            const std::optional<std::string> text =
+                UnresolvedExtensionKeyText(stmt, relation.value().access->schema);
+            if (!text.has_value()) return f.status();
+            found = FindExprCabinByText(catalog, store, relation.value().rel_oid, *text);
+        } else {
+            return f.status();
+        }
         if (!found.ok()) return found.status();
         if (!found.value().has_value()) {
             return Status::NotFound("no cabin on '" + stmt.table_name + "' with this key (byte " +
@@ -266,7 +298,17 @@ Status LoadExprCabins(catalog::Catalog& catalog, storage::PageStore& store,
             return Status::Corruption("cabin " + std::to_string(ref.id) +
                                       " has no key function in sys.cabin_exprs");
         }
-        auto f = DecodeCabinExpr(ref.shape, text->source_text, access.schema);
+        std::string blocked_by;
+        auto f = DecodeCabinExpr(ref.shape, text->source_text, access.schema, &catalog,
+                                 &blocked_by);
+        if (!f.ok() && !blocked_by.empty()) {
+            // FP-R7, FP-Q8: the relation opens, so a read that does not name
+            // the function answers and `DROP CABIN` can find the Cabin; the
+            // Cabin has no `F`, so nothing serves or witnesses it, and
+            // `CheckWriteAdmission` refuses every write while it stands.
+            ref.blocked_by = std::move(blocked_by);
+            continue;
+        }
         if (!f.ok()) return f.status();
         if (f.value().expr_id != ref.expr_id) {
             return Status::Corruption("cabin " + std::to_string(ref.id) +
@@ -291,7 +333,7 @@ StatusOr<bool> AnyCabinKeyReads(catalog::Catalog& catalog, storage::PageStore& s
         }
         const DeclarationRow* text = TextFor(*texts, row.cabin_id);
         if (text == nullptr) continue;  // a Cabin with no text fails its fill, not this check
-        auto f = DecodeCabinExpr(row.shape, text->source_text, access.schema);
+        auto f = DecodeCabinExpr(row.shape, text->source_text, access.schema, &catalog);
         if (!f.ok()) return f.status();
         if (std::binary_search(f.value().inputs.begin(), f.value().inputs.end(), col_pos)) {
             return true;

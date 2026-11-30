@@ -75,6 +75,52 @@ StatusOr<std::optional<std::pair<std::string, std::string>>> UnavailableExtensio
     return std::optional<std::pair<std::string, std::string>>{};
 }
 
+StatusOr<const FunctionEntry*> ResolveExtensionCall(catalog::Catalog* catalog,
+                                                    std::string_view qualified,
+                                                    std::string_view at) {
+    std::string_view ext_name;
+    std::string_view fn_name;
+    if (!ext::SplitQualified(qualified, ext_name, fn_name)) {
+        return Status::Corruption("a qualified call with no qualifier" + std::string(at));
+    }
+    // The row first (FP-S3, FP-R7): an extension that was created and whose
+    // module is not there, or not as recorded, is refused by name - never
+    // answered by another function of the same name.
+    std::optional<ExtensionRow> row;
+    if (catalog != nullptr) {
+        auto found = FindExtensionRow(*catalog, catalog->store(), ext_name);
+        if (!found.ok()) return found.status();
+        row = std::move(found.value());
+    }
+    if (row.has_value()) {
+        const ExtensionAvailability state = AvailabilityOf(*row);
+        if (!state.available) {
+            return Status::Unsupported("extension '" + row->name + "' is unavailable: " +
+                                       state.reason + std::string(at));
+        }
+    }
+    const ext::LinkedExtension* module = ext::FindLinkedExtension(ext_name);
+    if (module == nullptr) {
+        return Status::InvalidArgument("unknown extension '" + std::string(ext_name) + "'" +
+                                       std::string(at));
+    }
+    if (!module->valid()) {
+        return Status::Unsupported("extension '" + module->name +
+                                   "' is linked but does not meet the interface contract: " +
+                                   module->problem + std::string(at));
+    }
+    const FunctionEntry* fn = ext::FindLinkedFunction(*module, fn_name);
+    if (fn == nullptr) {
+        return Status::InvalidArgument("unknown function '" + std::string(qualified) + "'" +
+                                       std::string(at));
+    }
+    if (!row.has_value()) {
+        return Status::Unsupported("extension '" + module->name + "' is not created; CREATE EXTENSION " +
+                                   module->name + std::string(at));
+    }
+    return fn;
+}
+
 StatusOr<std::vector<ExtensionRow>> ListExtensions(catalog::Catalog& catalog,
                                                    storage::PageStore& store) {
     auto rows = ScanDeclarations(catalog, store, catalog::kSysExtensionsTable);

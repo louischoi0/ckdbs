@@ -75,8 +75,7 @@ class as a built-in's does.
 expression (including the query layer's `WHERE`, which it reads as a value
 expression) is `NotImplemented` "an extension function is admitted in a WHERE
 comparison only (FP-S2)" at the qualifier's byte, so a statement only the
-query layer answers is refused whole; a function as a Cabin's key is
-`NotImplemented` (FP-S4); a package (FP-S5).
+query layer answers is refused whole; a package (FP-S5).
 
 ## 4a. Availability (FP-S3)
 
@@ -100,10 +99,54 @@ test; its `reason` is `sys.extensions.problem`.
 - `DROP EXTENSION` of an unavailable extension is allowed, RESTRICT still
   applying (a plan, view, assertion or Transition naming it holds it);
   `CREATE EXTENSION` over its row is `AlreadyExists` - drop it first.
-- A Cabin keyed by an extension function cannot exist before FP-S4, so the
-  refusal of a write while its function is unavailable is not built.
+- A Cabin keyed by an unavailable extension's function is unserved and
+  its relation takes no write (§4b).
 - The row survives a clean stop, a crash and a restore with the volume
   (`ExtensionMountTest`, `BackupControlTest.ARestoreKeepsACreatedExtension`).
+
+## 4b. A function as a Cabin's key (FP-S4)
+
+`CREATE CABIN [ON] t (ext.f(col, ...))` (also a predicate Cabin's conjunct)
+resolves the call exactly as a WHERE's does (`exec::ResolveExtensionCall`:
+the §3 refusals and §4a's, each at the call's byte), then binds it as a
+built-in's: a row form, `kImmutable` only (a `kStable` or `kVolatileRow`
+function is `InvalidArgument`), the declared arity and argument types
+(FP-R3: the declared purity is honoured here and nowhere is it checked, so
+a false `kImmutable` returns wrong rows - FP-Q4 (a) admits every created
+module on that account). The canonical text in `sys.cabin_exprs` carries
+the qualified lower-case name (`bucket.thousand($1)`) and is read back
+through the same resolution, never `FindFunction`. A `cover` the module
+declares serves a two-sided range as `DATE`'s does (`cabin.md` §4d).
+
+`sys.cabins` gains `key_origin` (`extension` where the key names an
+extension function, else `engine`) and `supplier` (the module's, from the
+registry, else the `sys.extensions` row's; NULL for `engine`). Both are
+derived at read; no format moved.
+
+**An unavailable extension (FP-Q8, FP-R7, `[quiet-wrong]`).** At the load of
+a relation's memo, a key text whose extension has no created row, an
+unavailable module (§4a), or a function no longer immutable, of the arity
+or the argument type the text recorded, is not `Corruption`: the Cabin
+is held with no compiled key (`ExprCabinRef::blocked_by`), so
+
+- nothing serves it and nothing witnesses it;
+- **every `INSERT` (`ON CONFLICT` and the KWP load included), `UPDATE` and
+  `DELETE` of its relation is refused `Unsupported` "relation 't' has cabin
+  <id> keyed by unavailable extension 'x'; restore the module or DROP
+  CABIN"** before it writes, at `CommandDispatcher::CheckWriteAdmission`
+  beside an assertion's `CannotEnforce`. A write that skipped the key
+  would leave an authoritative set missing the row it placed;
+- a read that does not name the function answers, and `DROP CABIN ON t
+  (ext.f(col))` finds the Cabin by its stored text and succeeds, after
+  which the relation takes writes;
+- the module back at the next load, the Cabin is served again - with no
+  write in between, because each was refused. The memo is read at a mount,
+  not on a module's return in one process (a process cannot change its
+  linked modules), so a test releasing its seam reloads the memo.
+
+`PURGE`, `ALTER TABLE ... DROP COLUMN` (refused while any Cabin text cannot
+be read) and a rollback witness nothing and are not gated. `DROP EXTENSION`
+stays RESTRICTed by the key's text (§5).
 
 ## 5. Statements
 
@@ -139,8 +182,7 @@ module's where it is linked, the row's where it is not.
 
 ## 7. Not stated here because not built
 
-A Cabin keyed by an
-extension function (FP-S4); packages of SQL (FP-S5); the extension contract
+Packages of SQL (FP-S5); the extension contract
 suite and the supplier's guide (FP-S6, `manual/extension/`). A module's
 `version` is its author's word and is not checked: a rebuilt module of the
 same name and version with other behaviour changes what a stored view means.
