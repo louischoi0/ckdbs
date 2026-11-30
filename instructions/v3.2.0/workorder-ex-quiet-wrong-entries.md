@@ -333,3 +333,50 @@ this entry above stand as first written and are corrected by this one:
 where they say "neither a wrong answer", read "over one relation".
 **EX-R1 is met for neither entry, and KG-072 leaves this stage wider than
 it entered it.**
+
+### EX-S3 - premises with no test that fails without them (2026-11-30, `wf-ex`, mutants at `ce82d7090`)
+
+**Landed narrow: two of three mutants killed, CI-R7's survives and no cell
+was written for it.** No engine change; each mutant is one line, built in
+the Debug tree, run against its subsystem's cells, restored from a copy
+and the tree rebuilt (`$HOME/bench-runs/wf-ex/bin/mutants.py`) `[measured]`.
+
+| KG | the mutant | cells run | result |
+|---|---|---|---|
+| KG-404 | `HeapSlotRelease::Collect`'s gate without `!ResolvedForEveryReader(deleter)` (`src/exec/heap_release.cpp:114`) | 84 (`HeapRowid\|HeapConsumers\|HeapRelease\|IndexPurgeDriver\|PurgeKey`) | **killed**, by one cell: `HeapRowidTest.ATombstoneTheReleaseHadToDeferIsReleasedLater` |
+| KG-383 | `RecoverAssertions`' linkage scan reading a reserved entry as it reads an orphaned one (`src/exec/assertion_recover.cpp:65`) | 172 (`Assertion`) | **killed**, by one cell: the one the entry names, `AssertionRecoverTest.ACommittedReservationsEntryKeepsItsBitAndEveryConsumerAnswersAsBefore` |
+| KG-359 | `trusted` without CI-R7's line (`src/exec/index_ddl.cpp:333`) | 455 (`Index\|Backfill\|Reindex`) | **survives**: 455 of 455 pass |
+
+- **KG-383 is struck from `known-gaps.md`.** `assertion.md` (the entry
+  layout's `flags` row) already states that the bit is set on every entry
+  the reservation path wrote, is never cleared on the live path and may be
+  trusted by no reader as "in flight"; the named cell runs the production
+  recovery scan and fails a scan that trusts the bit. **S0's row for it
+  was wrong in one respect**: "reaches no production reader" is true of
+  `reserved()`'s one reader, `ReplayEntry`, and not of the consumers the
+  premise is about - the recovery scan and `VerifyAgainstEntries` - which
+  the cell does run.
+- **KG-404 is kept, narrowed**: the horizon half of the gate is held by
+  one cell through a `REPEATABLE READ` reader; that a leased autocommit
+  view parked mid-walk holds a tombstone back is held by none. No mutant of
+  `RegisterReader` was run.
+- **KG-359 is kept, with its measurement**: the rule is held by review
+  alone, now shown by a surviving mutant, and the entry names where a cell
+  could stand (the append's fetch of the index root, between the copy and
+  `trusted`). The cell is not written: it needs the online build's fixture
+  over `ActOnFetchStore` and a writer older than the build, and this run's
+  budget went to the two wrong answers S1 and S2 found. **The stage's "a
+  mutant for each premise that the suite kills" is not met for KG-359.**
+
+**Suite, and a red run that was this stage's own doing.** The first run on
+`wf-ex` at `2fdc364d3` failed 2 of 5587: exactly the two killers above.
+The mutant runner restored each file with its old modification time, so
+the build skipped the restore and the tree still held all three mutants'
+objects; nothing in the source was mutated (`git status` clean). The three
+files were touched, the runner corrected, the tree rebuilt, and the suite
+run again: **5587 of 5587** on `wf-ex` at `2fdc364d3`, `ctest -LE
+bs-nightly -j4`, 189 s. The red run is a reading of its own `[measured]`:
+with all three mutants compiled in, the whole suite fails those two cells
+and no other, so **CI-R7's mutant survives all 5587 cells**, not the 455
+alone, and each of the other two premises is held by one cell in the whole
+suite. **Overhead not measured; measured at the milestone's close.**

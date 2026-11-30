@@ -3802,6 +3802,17 @@ Owned by `docs/spec/index.md` §10.3. The order is
   trusted resolved. Showing it needs a seam between the backfill's copy and
   its append (one synchronous slice), and a writer whose id sorts below the
   build's. Neither exists, so the rule is held by review alone.
+  **Measured by EX-S3** on `wf-ex` at `ce82d7090`: with the rule's line
+  removed (`src/exec/index_ddl.cpp:333`, `trusted` no longer answering
+  false for a head in flight at the copy) all 455 cells matching
+  `Index|Backfill|Reindex` pass - the mutant survives. **Where a cell
+  could stand** (read, not built): `IndexStagedRow` appends the current
+  version before it asks `trusted`, so the append's first fetch of the
+  index tree's root is between the copy and the decision, and
+  `testing_race::ActOnFetchStore` can roll the writer back there; the
+  writer must have begun before the `CREATE INDEX`, so the floor can pass
+  its id while the build runs. Without the rule the index then holds the
+  rolled-back value's entry and none for the row's restored version.
 - **KG-360. A writer transaction open past the fault net refuses the build.** The
   drain's wait is the lock family's 1 s net, restarted each time a writer it
   waits on decides. A transaction granted the relation's `IX` before the
@@ -3932,11 +3943,6 @@ a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
   at `8751ec2f` (800 open reservations against a back-to-back snapshot loop,
   killed past 80 minutes); the cell now commits each row, as the dispatcher
   does. Not measured on a server.
-- **KG-383. `kEntryReserved` no longer means "in flight"** (CK-R1): no reader may
-  trust it as such (CK-R4, `[quiet-wrong]`); the cell
-  `AssertionRecoverTest.ACommittedReservationsEntryKeepsItsBitAndEveryConsumerAnswersAsBefore`
-  pins it.
-
 ## Decisions the revision has not taken
 
 - **KG-384. AR0's D1-D16: what is taken.** `workorder-al-m0-single-wal.md` took D3,
@@ -4103,7 +4109,16 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   `DELETE`**: the release retires a hidden-Keystone heap's tombstone once
   `ResolvedForEveryReader` passes its deleter, unasked and on any core's
   rows - every view that can see a superseded row must stay registered with
-  the horizon (`heap-and-tuple.md` §4.1c).
+  the horizon (`heap-and-tuple.md` §4.1c). **Measured by EX-S3** on `wf-ex`
+  at `ce82d7090`: the gate without its horizon half
+  (`src/exec/heap_release.cpp:114`, `!ResolvedForEveryReader(deleter)`
+  removed) fails one of 84 release, purge and heap cells,
+  `HeapRowidTest.ATombstoneTheReleaseHadToDeferIsReleasedLater`, whose
+  reader is a `REPEATABLE READ` transaction. **The other half of the
+  premise is held by no cell**: that a leased autocommit view
+  (`RegisterReader`, through `AutocommitSnapshot`) parked mid-walk keeps a
+  tombstone from the release - a view left unregistered would retire a row
+  that view can still see, with no error.
 - **KG-405. A take-back's unlogged index entry can name a freed slot after a
   crash** (predates DN, E5): DN-R3's Keystone check at the slot makes it a
   miss.
