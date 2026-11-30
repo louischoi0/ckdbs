@@ -1,6 +1,9 @@
 # Work order EY - what a crash, a full pool or a refused step leaves half done
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **OPENED 2026-11-30 in workflow mode, under auto gate** (runner run
+1796060014202), on `wf-ey` from `757ea674a` (`v3.5.3-61-g757ea674a`, the local
+`dev`): every item of §3 is CLA's proposal adopted under the auto gate (§3a),
+none the operator's own mark; §7 is the record. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -102,6 +105,34 @@ before anything is built; `state` - moved to the owning spec as a fact;
 | EY-Q3 | The four tears still refused (KG-386). | S0 states for each whether an image could be owed for it; none is built before the operator's mark | (b) left as refused | - |
 | EY-Q4 | The fuzzy table's premise checked in debug builds only (KG-132). | the release build counts a violation in `sys.meta` and the two-core cell is written on EC's harness when it exists | (b) fatal in release | - |
 
+## 3a. Marks
+
+**No item below is the operator's.** Each is CLA's proposal, adopted under
+the auto gate the run was started with (runner run 1796060014202), on
+`wf-ey` on 2026-11-30; the operator's own mark on each is owed and may
+reverse it. A mark here opens a direction; what the run built of it is
+said beside it.
+
+- **EY-Q0 (a)**: CLA's proposal, adopted under auto gate (runner run
+  1796060014202). EY is opened with the entries of §1 in the order of §4.
+- **EY-Q1 (a)**: CLA's proposal, adopted under auto gate (runner run
+  1796060014202). The abort reserves what its compensation needs. **Its
+  price is an estimate by reading, not a measurement** (§7, EY-S0), and
+  **nothing of it is built**: KG-006 stands.
+- **EY-Q2 (a)**: CLA's proposal, adopted under auto gate (runner run
+  1796060014202). A word at the door names the lowest build that can replay
+  the log. **Not built**: it moves a version word (EY-R3), and the run that
+  adopted the mark did not build a change to what a mount refuses on a mark
+  that is CLA's own. KG-031 stands.
+- **EY-Q3 (a)**: CLA's proposal, adopted under auto gate (runner run
+  1796060014202). EY-S0 states for each of the four tears whether an image
+  could be owed (§7); none is built.
+- **EY-Q4 (a)**: CLA's proposal, adopted under auto gate (runner run
+  1796060014202). The release build counts a violation in `sys.meta`, and
+  the two-core cell waits for EC's harness. **Not built**: EC is `written`
+  on the tree this run was cut from, so no harness with cores exists here,
+  and the counter was not reached. KG-132 stands.
+
 ## 4. Stages
 
 | stage | what | entries | ends in |
@@ -134,4 +165,69 @@ a tree whose existing ones are closed) and FL.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+### EY-S0 - the census (2026-11-30, `wf-ey`, at `757ea674a`, `v3.5.3-61-g757ea674a`)
+
+**Landed narrow.** Seven entries' sites were re-read on `wf-ey` at
+`757ea674a` `[source-read]`, the lines below being that commit's; **the
+other fourteen were not re-read**, and each of those is as true as the
+commit its entry names. **Every row is a read and none was run**, but for
+the half of KG-200's row that says so. The
+stage's second product, the reservation's price (EY-Q1), is an estimate by
+reading and is said to be one. Reach: `cell` - a cell on the in-memory
+devices and one thread can put the state in place; `EC` - the window is
+two cores', and the tree holds no simulator with cores (EC is `written`
+at this commit); `seam` - reachable only through a failure the tree has no
+seam to inject at that site; `-` - not determined, the entry not re-read.
+
+| KG | the claim at `757ea674a` | reach | what EY does with it |
+|---|---|---|---|
+| KG-003 | not re-read beyond `HeldFrames::kSkipPinned` (`include/kds/storage/device_page_store.hpp:406`) | - | kept |
+| KG-006 | **holds**: `TransactionManager::Abort`'s loop keeps unwinding past a failed `Compensate` (`src/txn/manager.cpp:556-562`) and logs the abort record after it (`:565-573`), so a compensation refused a frame leaves its write standing under a `TXN_ABORT` | seam | kept; EY-Q1 (a), not built |
+| KG-028 | not re-read | - | kept |
+| KG-029 | the constants hold: `kRingDrainAttempts` is 4 (`src/wal/manager.cpp:25`, its loop at `:426`), `kLargestSplitRecord` at `include/kds/wal/stream.hpp:164`; the refill arithmetic not re-derived | EC | kept |
+| KG-031 | redo's refusal stands at `src/wal/redo.cpp:592`; no older binary was run | - | kept; EY-Q2 (a), not built |
+| KG-043 | `PinsFloor` is asked on the core's own tick only (`src/txn/manager.cpp:614`, `src/txn/instance_visibility.cpp:224`); that every core stops together was not re-read | EC | kept |
+| KG-052 | the id is issued at `src/exec/assertion_catalog.cpp:292` and the row placed by `InsertDeclaration` (`:93`): two spans, as the entry says; whether a reader depends on the key order is still not read | EC | kept |
+| KG-091 | not re-read | seam | kept |
+| KG-129 | not re-read | EC | kept |
+| KG-132 | the audit is `include/kds/wal/stamp_audit.hpp` and `src/wal/stamp_audit.cpp`; not re-read further | EC | kept; EY-Q4 (a), not built |
+| KG-154 | not re-read beyond the drop's own retirement (`src/server/command_dispatcher.cpp:5723`) | cell | kept |
+| KG-165 | not re-read | cell | kept |
+| KG-196 | **holds**: an `INSERT`'s `NoRefuseWindow::Open` is at `src/server/command_dispatcher.cpp:9529`, and `AdmitExplicitRowId` (`:9598`) and `AllocateRowId` (`:9680`) walk `sys.tables` after it; `kWindowFrames` is 64 (`include/kds/storage/page_store.hpp:922`) | cell, at about 3,900 relations and a full pool | kept |
+| KG-200 | **holds**: `Catalog::DiscardUnloggedChain` (`src/catalog/catalog.cpp:4373`) bounds its walk by `kMaxPageWalkLength` steps (`:4401-4402`) and re-formats a page a step, so a cycle among pages that carry the relation's oid is walked for the whole budget. **And the cut then drops a page** - the one claim of this table that is a run, `[measured]` under EY-S3 below: the budget runs out wherever it does, and the pages of the cycle past that point leave the chain | cell | taken by EY-S3 |
+| KG-216 | **holds**: every park of `Checkpointer::RunTask` (`src/wal/checkpointer.cpp:540`) reads the park's status and calls `FinishTask` before it compares its generation (`:596-599`, `:609-612`, `:658-661`, `:700-703`, `:707-710`, `:732-735`, `:744-765`, `:772-777`), and `EndRun` (`:1059`) dereferences the `run_report_` that `Abandon` (`:1022`) nulls | cell | taken by EY-S5 |
+| KG-379 | not re-read; a fail-stop by CL-Q7 (b), which EY-R1 keeps | seam | kept |
+| KG-381 | not re-read | cell | kept |
+| KG-386 | not re-read as a whole; **one bullet reads stale**: a torn `sys.statistics` page is not refused at the mount - `DiscardUnloggedChain` cuts the chain at a growth page that fails its checksum and makes a torn head again empty (`src/catalog/catalog.cpp:4401-4410`, `:4428-4439`; `StatisticsPersistenceTest.AHeadThatIsNoHeapPageIsMadeAgainEmptyAndTheMountGoesOn`). The reclaim's and the integrity sweep's reads of that page were not re-read, so the bullet is not struck | - | kept; EY-Q3 (a), below |
+| KG-387 | the record is logged at `src/catalog/catalog.cpp:1045`; the race with the reclaim not re-read | EC | kept |
+| KG-391 | the refusal of a long name is the dispatcher's (`include/kds/catalog/catalog.hpp:105`); no repair read | cell | kept |
+| KG-405 | not re-read | - | kept |
+
+**EY-Q1's price, an estimate** (basis: reading `Abort`'s loop and
+`Compensate`, `src/txn/manager.cpp:412-562`; confidence: low; nothing
+measured). A compensation is one write descent a trail entry, run one
+after another, so what an abort needs at once is one descent's frames -
+the path, a right sibling, an undo page - not the trail's. A reservation
+held by every open transaction from its first write would take that many
+frames out of the pool a transaction, up to 1,024 a core; a share one
+abort holds at a time, as `NoRefuseWindow`'s 64 frames are
+(`include/kds/storage/page_store.hpp:922`), takes it once and makes a
+second abort at a full pool wait for the first. The second is what CLA
+would build; neither is built, and the figure a measurement would give is
+owed before either is.
+
+**EY-Q3's statement, by reading and not by a run**, for each tear KG-386
+still names: **page 0 and the two map regions** - no image can be owed,
+since each is read before the log is, and what would heal one is a second
+copy on the device; **a page of an unlogged class** - none by
+construction, no record describing it, and `sys.statistics` is cut or
+made again empty at the mount today (the row above); **a tear of the
+mount's own write** - an image could be owed, were images on through the
+mount (DB-R2 turns them off), at the cost of logging through redo; **a
+headerless page** - none, the page carrying no checksum to find the tear
+by. None is built.
+
+**The review**: read in the pass that reviewed EY-S3's change, below.
+**The suite**: not executed by this stage, which changed no build input;
+the tree's build inputs are `8b95d4d11`'s, where EX's close run read
+5587 of 5587.
