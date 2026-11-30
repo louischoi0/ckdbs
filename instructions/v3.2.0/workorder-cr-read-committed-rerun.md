@@ -443,3 +443,42 @@ wait ended uncovered; the deadline cell asserting `ceiling_waits` moved.
 **Rejected**: merging the two ceiling waits in `AwaitWriteBlock` - the
 reviewer's own reading: a helper costs what it saves and would pull the
 re-run into the lock wait's edge and `sys.lock_waits` bookkeeping.
+
+### CR-S2 - inside an explicit transaction, and the census's statements, on `wf-cr` from `27ac51e48` (2026-11-30)
+
+**Built.** No new mechanism: CR-S1's wait serves both arms. Cells
+(`tests/claim_first_rerun_rig_test.cpp`): an explicit `READ COMMITTED`
+transaction with an earlier write, its statement held by a marker and
+waited out - not failed, its earlier write intact, `COMMIT` answered
+(CR-R4); the same past the net - answered and the transaction failed
+(CR-R3, CR-R4a); a `DELETE` whose predicate only the winner's version
+meets, and `INSERT ... ON CONFLICT DO UPDATE`'s update arm, each run
+again on the newest version (CR-Q5). At the net a wait that ended with the
+ceiling uncovered now leaves the claim-first branch for the ceiling arm's
+refusal, which names a slow or stuck sync (CR-S1's review item).
+`manual/client/client.md` §4 states the explicit transaction's re-run and
+what is still answered; §5's CQ-S0 figures are marked as predating it.
+
+**Cut**: "a deadlock through a re-run refused by the detector" - the
+ceiling wait asks no lock and draws no edge, so a deadlock through it is
+the detector's existing path for the walk's own claim, which CR does not
+change (`[design]`, no cell); CQ-S0 M1's re-measure, not run (the close
+measures the hot-row cells only).
+
+**Suite**: full, Debug, `-j4`, on this stage's build inputs: **5598 of
+5598 passed**, 3 min 8 s (run twice more before the review's fixes, both
+green).
+
+**The review** (`critics-developer`): no correctness defect; the new
+refusal branch replaces only the attempt's own `TxnConflict`. Applied: the
+manual's "the statement's earlier writes stand" (false by CR-R1) and
+"a second loss" (a refused pre-claim gives the re-run back) corrected by
+the reviewer; the duplicated refusal text cut by leaving for the shared
+ceiling arm; the explicit cells assert the tallies and the refusal text;
+the "durable" comment and a no-op line cut. **Rejected**: the reviewer's
+`DELETE` shape (the winner moving `v` out of the predicate) - under F4 a
+row whose newest version fails the `WHERE` at `READ COMMITTED` is skipped,
+not refused, so it would never reach the re-run; the cell uses a predicate
+only the newest version meets instead. Deleting the pre-existing duplicate
+cell `AnExplicitReadCommittedLoserIsRunAgainInItsTransaction` - EN's, out
+of this stage's change.

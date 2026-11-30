@@ -494,6 +494,13 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                 // (`BeginWrite`), so without the net a row committed to
                 // in every window would re-run the statement for ever.
                 if (NowNs() >= deadline_ns) {
+                    // A wait that ended with the ceiling still below the
+                    // lost commit leaves for the ceiling arm's refusal below,
+                    // which names a slow or stuck sync rather than the row.
+                    if (block.ceiling_lsn != txn::kNoCommitLsn &&
+                        !txn_->CeilingCovers(block.ceiling_lsn)) {
+                        break;
+                    }
                     RefuseParkedWrite(*out, waiting_session,
                                       out->status.ok()
                                           ? Status::TxnConflict(held_name(block.tuple_key) +

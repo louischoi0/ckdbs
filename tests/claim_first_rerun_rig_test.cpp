@@ -392,12 +392,109 @@ TEST_F(ClaimFirstMarkerRigTest, AMarkerThatOutlivesTheNetIsTheRefusal) {
         winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
     });
     const std::uint64_t reruns = Reruns();
+    const std::uint64_t ceiling_waits = Contention::Read().of(Tally::kCeilingWaits);
     const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
     ASSERT_EQ(winner_reply_, "UPDATED 1");
     EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
+    EXPECT_NE(out.response.find("no new snapshot covers"), std::string::npos) << out.response;
+    EXPECT_EQ(Contention::Read().of(Tally::kCeilingWaits), ceiling_waits + 1)
+        << "the refusal did not come from the ceiling wait";
     EXPECT_EQ(Reruns(), reruns);
     marker.reset();
     EXPECT_EQ(Value(1), "v\\n10");
+}
+
+// ---- CR-S2: inside an explicit transaction, and the census's statements ---
+
+TEST_F(ClaimFirstMarkerRigTest, InsideAnExplicitTransactionTheWaitKeepsItsEarlierWrites) {
+    // CR-R4: the transaction is left as if the statement had been sent once
+    // after the commit it lost to was visible - its earlier write intact,
+    // not failed, and its COMMIT committed.
+    ASSERT_EQ(d0().Dispatch("BEGIN ISOLATION LEVEL READ COMMITTED", &loser_).response.substr(0, 5),
+              "BEGIN");
+    ASSERT_EQ(d0().Dispatch("UPDATE c SET v = 5 WHERE id = 2", &loser_).response, "UPDATED 1");
+    std::optional<txn::InstanceVisibility::PendingCommit> marker;
+    d0().SetAfterWriteScopeForTest([&] {
+        if (!winner_reply_.empty()) return;
+        marker.emplace(rig_->visibility(), 1);
+        winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
+    });
+    const std::uint64_t reruns = Reruns();
+    const std::uint64_t ceiling_waits = Contention::Read().of(Tally::kCeilingWaits);
+    DispatchOutcome out;
+    bool done = false;
+    sched::Scheduler& s = rig_->core(0).scheduler();
+    s.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kForeground,
+                                 RunOne(d0(), "UPDATE c SET v = v + 1 WHERE id = 1", &loser_,
+                                        &out, &done)));
+    const auto parked = std::chrono::steady_clock::now() + 200ms;
+    while (!done && std::chrono::steady_clock::now() < parked) s.RunOnce();
+    ASSERT_FALSE(done) << "the statement did not wait for the ceiling: " << out.response;
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(Reruns(), reruns) << "re-run before the ceiling covered the lost commit";
+    marker.reset();
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while (!done && std::chrono::steady_clock::now() < deadline) s.RunOnce();
+    ASSERT_TRUE(done);
+    EXPECT_EQ(out.response, "UPDATED 1");
+    EXPECT_EQ(Reruns(), reruns + 1);
+    EXPECT_EQ(Contention::Read().of(Tally::kCeilingWaits), ceiling_waits + 1);
+    EXPECT_NE(loser_.state(), Session::State::kFailedTxn);
+    d0().SetAfterWriteScopeForTest(nullptr);
+    ASSERT_EQ(d0().Dispatch("COMMIT", &loser_).response.substr(0, 6), "COMMIT");
+    EXPECT_EQ(Value(1), "v\\n11");
+    EXPECT_EQ(Value(2), "v\\n5") << "the transaction's earlier write was lost";
+}
+
+TEST_F(ClaimFirstMarkerRigTest, InsideAnExplicitTransactionTheNetFailsIt) {
+    // CR-R3 inside a transaction: past the net the refusal is answered and
+    // the transaction failed, as before CR.
+    ASSERT_EQ(d0().Dispatch("BEGIN ISOLATION LEVEL READ COMMITTED", &loser_).response.substr(0, 5),
+              "BEGIN");
+    std::optional<txn::InstanceVisibility::PendingCommit> marker;
+    d0().SetAfterWriteScopeForTest([&] {
+        if (!winner_reply_.empty()) return;
+        marker.emplace(rig_->visibility(), 1);
+        winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
+    });
+    const std::uint64_t ceiling_waits = Contention::Read().of(Tally::kCeilingWaits);
+    const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
+    EXPECT_NE(out.response.find("no new snapshot covers"), std::string::npos) << out.response;
+    EXPECT_EQ(Contention::Read().of(Tally::kCeilingWaits), ceiling_waits + 1);
+    EXPECT_EQ(loser_.state(), Session::State::kFailedTxn);
+    marker.reset();
+    d0().Dispatch("ROLLBACK", &loser_);
+    EXPECT_EQ(Value(1), "v\\n10");
+}
+
+TEST_F(ClaimFirstRerunRigTest, ADeleteLoserIsRunAgainOnTheNewestVersion) {
+    // CR-Q5: `DELETE` reaches the arm through the same row function.
+    // Only the winner's version meets `v >= 1`: a re-run on the first view's
+    // version would delete nothing.
+    LandOnce("UPDATE c SET v = v + 1 WHERE id = 1");
+    const std::uint64_t before = Reruns();
+    const DispatchOutcome out = RunOnCore0("DELETE FROM c WHERE id = 1 AND v >= 1", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.response, "DELETED 1");
+    EXPECT_EQ(Reruns(), before + 1);
+    EXPECT_EQ(Value(1), "v");
+    EXPECT_EQ(Value(2), "v\\n0");
+}
+
+TEST_F(ClaimFirstRerunRigTest, AnOnConflictUpdateArmLoserIsRunAgainOnTheNewestVersion) {
+    // CR-Q5: `ON CONFLICT DO UPDATE`'s update arm runs as an `UPDATE`
+    // (`UpdateParsed`), so a loss there is run again too, on the winner's
+    // version: 0 + 10 + 1.
+    LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
+    const std::uint64_t before = Reruns();
+    const DispatchOutcome out = RunOnCore0(
+        "INSERT INTO c VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET v = v + EXCLUDED.v", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.response.substr(0, 8), "INSERTED") << out.response;
+    EXPECT_EQ(Reruns(), before + 1);
+    EXPECT_EQ(Value(1), "v\\n11");
 }
 
 }  // namespace

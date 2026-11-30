@@ -120,8 +120,13 @@ could resolve; a read-committed session that loses four statements in a
 row to a row committed after their view has its next such statement run
 again by the engine with the row claimed first - after waiting, where
 another core's commit still hides the one it lost to, until a new view
-can see it - so a retry loop cannot lose the row without bound. The
-correct response, always: `ROLLBACK`, then retry the whole transaction.
+can see it - so a retry loop cannot lose the row without bound. Inside
+an explicit `READ COMMITTED` transaction that re-run is taken at the first
+such loss, so the transaction's earlier writes stand and it is not
+failed; a loss after the statement's re-run has claimed its row, a
+statement that had already written a row, or a wait that reached the lock
+fault net is still answered. When a conflict does reach you, the correct response is always:
+`ROLLBACK`, then retry the whole transaction.
 After a conflict inside an explicit transaction the session is **failed**
 and answers only `ROLLBACK`/`ABORT`/`SYNC`/`STOP`/`PING` until rolled
 back - except a statement-owned DDL lock's refusal: a `TXN_CONFLICT`
@@ -207,7 +212,8 @@ nothing else.
   `4,402 tps` for sessions that share no row. What it does not do:
   - **It trades waiting for retries.** `2.5 %` of those transactions were
     refused `TXN_CONFLICT` with `retryable = 1` (§4) with the debit last,
-    against `1.4 %` with it first.
+    against `1.4 %` with it first. Those figures predate the engine's
+    re-run of a read-committed statement (§4) and are not re-measured.
   - Under `strict` durability above one core the row is held across the
     commit's sync, and the last-written form reaches about a third of
     the unshared figure (`1,300 tps` against `3,827 tps`).
