@@ -543,3 +543,18 @@ harness's limits; the I2 entry); `CLAUDE.md`'s simulation row;
 **Landing.** Every push from this session was refused by its harness, so
 no stage was offered to `dev` (`rule-dev-branch.md` 2b) and the close's
 merge is recorded below as it went.
+
+**How the land step went (2026-11-30 10:15 UTC).** `wf-ec` was synced
+with `origin/dev` at `92c3b296d`: 7 files, all under `instructions/`, no
+conflict and no build input, so EC-S2's suite stands for the synced tree.
+The `--no-ff` merge of `wf-ec` over `origin/dev` was made without a
+checkout and **its push to `dev` was refused by the session's harness**,
+as every push of this run was. The fallback - a merge into the local
+`dev` - **was not made**: the local `dev` holds 6 commits `origin/dev`
+does not (another run's close, EK, also unpushed) and lacks 15 it does,
+and the merge conflicts in `instructions/milestones.md`; resolving it here
+would have put a tree nobody built or ran, EC's code beside EK's, on a ref
+another run owns. So **EC is committed on `wf-ec` and nowhere else**: the
+worktree and the branch are left in place, the clean merge over
+`origin/dev` is kept at the local ref `wf-ec-dev-merge` for the push to be
+retried, and `instructions/milestones.md`'s `landed` column stays `-`.
