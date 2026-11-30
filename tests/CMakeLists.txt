@@ -7,6 +7,7 @@ add_executable(kds_tests
     waker_table_test.cpp
     sim_waker_table_test.cpp
     two_core_rig_test.cpp
+    ec_turn_spike_test.cpp
     statement_cost_rig_test.cpp
     txn_stats_rig_test.cpp
     index_usage_rig_test.cpp

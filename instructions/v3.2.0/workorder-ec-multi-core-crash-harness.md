@@ -1,6 +1,7 @@
 # Work order EC - a multi-core instance crashed and mounted under a seed: the simulator given cores
 
-Status: **WRITTEN 2026-11-26, not opened.** Written on worktree
+Status: **OPENED 2026-11-30 under the auto gate (see §7, Marks); stage log in §7.**
+Written 2026-11-26 on worktree
 `known-gaps-milestone-orders` (branch
 `worktree-known-gaps-milestone-orders`) from `8274c951`
 (`v3.4.17-148-g8274c951e`) on the operator's word of 2026-11-26
@@ -154,3 +155,121 @@ No stage is opened and no code is written. **Not reviewed**: the
 `critics-developer` review was started and stopped before it reported,
 so no line reference or reading in this order has a second reader behind
 it.
+
+### Marks - EC-Q0 to EC-Q6 (CLA's proposal, adopted under auto gate (runner run 1796026475540; re-confirmed under runs 1796027357266 and 1796027488770))
+
+The operator's standing auto gate was on for this run, so the order's
+proposed option stands for each item, recorded as made without the
+operator's word and reversible by saying so. The order is opened under it.
+
+| item | adopted |
+|---|---|
+| EC-Q0 | (a): §2 whole, S1 at two cores and S2 at N |
+| EC-Q1 | (a): S0 gates; its census is below and it does not stop EC (the spike turned two cores from one thread without changing what either decides) |
+| EC-Q2 | (a): outside the push gate under `bs-nightly`, run by `scripts/bs/nightly.sh`, with a short smoke corpus inside `scripts/sim.sh` |
+| EC-Q3 | (a): each real thread run as a scheduled task of the harness, its completion a boundary - see the census's "Threads" |
+| EC-Q4 | (a): each flaky cell re-expressed where S0 shows it can be, the original kept until its replacement kills the same mutant |
+| EC-Q5 | (a): a last stage |
+| EC-Q6 | (a): outside EC |
+
+### EC-S0 - the census of a core's turn (2026-11-30, `wf-ec` at `d1e735717` plus the S0 diff)
+
+`[source-read]` unless tagged. A "turn" is one `Scheduler::RunOnce()` of one
+core (`src/sched/scheduler.cpp`); the boundaries EC drives are the turn's
+edges, and everything below is what a turn reads that a schedule must own.
+
+**Per-thread words (the one thread that turns every core must re-point
+them at each turn).** Each is set by `CoreRuntime::Run` on a server's
+reactor thread (`src/server/core_runtime.cpp`, `Run`):
+
+| word | where | what it holds | at a turn's edge |
+|---|---|---|---|
+| `g_current_core` | `include/kds/base/current_core.hpp:30` | the core the thread is, written into page-latch words and read by the pool | `RunOnce` re-declares it each iteration (its header says so); `Turn()` declares it under a guard and restores the caller's, so a driver's own synchronous `Dispatch` between turns runs as the core the driver declared |
+| `t_ctx` (`shared`, `current`, `strict_scopes`, `clock`, `cpu_since`) | `src/sched/wait_state.cpp:17` | the bound core's wait totals; the task being polled (null between polls) | `shared` is re-bound by `Turn()` (`BindWaitContext`); `current` is null between polls; `strict_scopes` is one value for the thread, set by `BeginTurns` |
+| `g_audit`, `g_live_spans`, `g_guard_tripped` | `src/sched/coro.cpp:33`, `src/exec/step_vm.cpp:54` | the suspend audit and the count of live page spans | one install serves every core on the thread; the audit's own rule makes the counts zero at every suspension, so a turn's edge sees zero |
+| `t_pins_here`, `t_fill`, `t_pool_refused`, `held` | `src/storage/device_page_store.cpp:913-920`, `:3286` | this thread's page pins and fill mode | zero at a turn's edge by the same audit (a page pin held across a suspension aborts a debug build) |
+| `held_latches` | `include/kds/base/latch.hpp:150` | latches this thread holds (debug order check) | empty at a turn's edge: no latch is held across a suspension (`sched.md` §3) |
+| `g_miss_refusal_*`, `g_structural_refusal`, `g_statistics_record`, `g_checkpoint_sink`, `t_notes` (`stamp_audit`) | `include/kds/storage/miss_refusal.hpp:42-45`, `insert_placement.hpp:60`, `base/statistics_scope.hpp:36`, `sched/checkpoint_census.hpp:132`, `src/wal/stamp_audit.cpp:27` | per-statement flags and sinks, armed and cleared inside one statement's turn or one checkpoint phase | not read across a boundary except `g_parked_read_page` (a park at a page read, armed only where a page reader exists) and the checkpoint sink (installed around a run's phases); the sim gives the dispatcher no page reader unless `read_off_reactor`, and EC-S1 installs the sink per run as the sim's `RunCheckpoint` does |
+
+**Clocks.** The scheduler, the transaction manager, the WAL and the
+checkpointer take an injected `sched::Clock` (`CoreRuntime::Open(..., clock,
+...)`), so a `ManualClock` is the virtual clock (EC-S1 hands it in). What
+reads a wall clock outside it, and what it decides:
+
+- `std::chrono::steady_clock` in `src/wal/stream.cpp:25,136,185,276` and
+  `src/wal/file_log_device.cpp` (latency statistics around I/O),
+  `include/kds/base/latch.hpp:81-129` (contention statistics),
+  `src/stats/plan_stats.cpp:33` - statistics only, no decision. Not
+  reproducible numbers, reproducible verdicts.
+- `src/wal/checkpointer.cpp:1072`, `src/exec/functions.cpp:108` (`NOW()`),
+  `src/base/log.cpp:44`, `src/server/main.cpp:82` - `system_clock`: a
+  checkpoint record's wall stamp and `NOW()`. A `NOW()` result depends on
+  it: the harness's workload does not generate `NOW()` (the oracle's op set
+  has none), so it decides no seed's verdict.
+- `src/storage/device_page_store.cpp:2676` (`kChunkHandover`, a bounded
+  spin for a handover that only another thread can make) - a no-op on the
+  one thread, where nothing waits on a latch (a latch is never held across
+  a boundary).
+- `sched::WaitNow()` with no `SetWaitClock`: wait statistics only.
+
+**Spins and sleeps that need another thread.** `PageLatch::Acquire`
+(`storage/page_latch.hpp:155`), `WalStream::WaitOutFlushInFlight`
+(`wal/stream.cpp:579`), `DevicePageStore`'s writing-frame wait
+(`device_page_store.cpp:2087-2089`) and `PageWriteFence::Arm`
+(`storage/page_write_fence.cpp:39`) spin until another thread finishes. On
+one thread none is entered while a peer holds what it waits for, because a
+latch, a pin and a flush are inside one boundary (EC-R6) - with one
+exception the harness must own: `Checkpointer::Abandon`
+(`wal/checkpointer.cpp:1028`) and `DevicePageStore`'s staged-claim wait
+sleep until the **data-sync thread's writer** finishes a staged batch. A
+harness with no such thread must not stage (below).
+
+**Threads that are real in a server, and what each does to a turn.**
+
+| thread | source | reads/writes what a core reads | harness treatment (EC-Q3 (a)) |
+|---|---|---|---|
+| WAL writer | `src/wal/writer.cpp:11`, `WalManager::StartWriter` | syncs the log and kicks the parked committer's core | not started; `DrainForIdlePolicy` in the core's post-task hook syncs inline - the one-core path (`wal.md` §6) - so a sync is a boundary inside a turn. Where a multi-core wake path is the subject, the harness drives the writer's step as its own scheduled task and its kick goes through `SimWakerTable` |
+| data-sync thread and its writer | `src/storage/data_syncer.cpp:11-12` (`Expeditor` only) | the checkpoint's data-file sync and staged `pwrite`s | none; the checkpoint runs as the sim's `RunCheckpoint`/`RunLiveCheckpoint` do, on the driving thread, with no staged batch |
+| page reader's four | `src/storage/page_reader.cpp` | answers a read a statement parked on | none by default (the sim gives none, `read_off_reactor` re-runs the refusal inline); where wanted, a scheduled task |
+| log segment preparer | `src/wal/file_log_device.cpp:344` | pre-creates the next segment | absent on `MemoryLogDevice`, which the harness uses |
+| WAL archiver, backup copier | `src/server/wal_archive.cpp:107`, `src/server/backup.cpp:166` | archive/backup only | out of scope (the sim drives backup on the driving thread already) |
+
+**Descriptors.** A core's `Scheduler` owns an epoll fd and a `Waker` fd
+(`sched/epoll_io_backend.hpp`). With `scheduler.max_idle_block_ms = 0` a
+turn never blocks in `PollReady`; the fds exist and are never waited on.
+The harness adds no socket: a statement enters as a task
+(`DispatchAsync`), as `ddl_fence_rig_test.cpp`'s do.
+
+**Boundaries (from `sched.md` §3, §5, §7 and the code).** A turn's edges
+are: a task's yield (a walk's slice, a DDL build's slice, `AwaitWalkPause`),
+a park under a `WaitScope` (a lock wait, a durability wait, an `io.page_read`
+park, a paced gather's `resume_when`), a wake (the lock table's slot flip
+and kick, the WAL writer's kick, a visibility-marker lift, `Kick`), and the
+statement's end. Every one is a suspension the engine's own audit proves
+holds no latch, no pin and no no-refuse window.
+
+**What was built for the spike (`[measured]`, `wf-ec` at the S0 diff,
+`build/` Debug).** A seam in how a core is turned and nothing in what it
+decides (EC-R2): `CoreRuntime::Run` split into `BeginTurns()` (the cadence
+registrations, the suspend audit, the wait binding - moved verbatim),
+`Turn()` (declares the core under a guard, binds its wait context, one `RunOnce`) and
+`EndTurns()` (the tail); `Run` is the three in order, so a server's path is
+the same instructions with two calls between them. The cell
+`EcTurnSpikeTest.OneThreadTurnsTwoCoresThroughAParkAndACrossCoreWake`
+(`tests/ec_turn_spike_test.cpp`) opens `TwoCoreRig` without starting it
+(`max_idle_block_ms = 0`), `BeginTurns` on both, and turns `core(0)` then
+`core(1)` from the test's thread: an `INSERT` on core 1 parks on the
+relation `X` a `CREATE INDEX` holds on core 0 (`WaiterCount == 1`), stays
+parked across 200 further turn pairs, and runs to `INSERTED` after core 0's
+`COMMIT`, the wake crossing through the lock table. It passed on its first
+build.
+
+**EC-Q1 read: EC proceeds.** A core is turned from a schedule without a
+change to what it decides. What the spike did not use and EC-S1 must: a
+`ManualClock` in place of `SystemClock` (`TwoCoreRig` builds with
+`SystemClock`; the harness builds its own instance from `SimInstance`'s
+devices), `MemoryLogDevice` in place of `FileLogDevice`, the writer's step
+as a scheduled task, and the crash/mount path across N dispatchers. **EC-R3
+for the seam**: `Run()` gained one call frame to `BeginTurns`/`EndTurns`;
+the loop and the per-iteration path are untouched, and `Turn()` is reached
+by no server path. Not measured at S0 (the close measures it, EC-S4).
