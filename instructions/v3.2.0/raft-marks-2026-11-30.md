@@ -73,3 +73,13 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Mark** | **FA is closed narrow** on `fa-what-still-stops-a-core` at `b9ccf671a` (`v3.5.2-17-gb9ccf671a`), adopted on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone), not the operator's own mark. The close's overhead A/B (`bench/v3.5.2/results-fa-close-v3.5.2-14-g8c1b97995.md`) found two costs in `8c1b97995` - a walked `UPDATE` +12 % to +14 % on every core but core 0, a 2,000-row index range +1.8 % - bisected to FA-S1 and FA-S2 and removed by `8cc42322c` (the write slice's clock in the dispatcher; an index step's slice 1,024 descents) and `b9ccf671a` (that member declared last). The suite read 5,529 of 5,529 on the closing tree; `origin/main` had gained one bench-only merge (`b43c374d3`), merged at `41723ba23` with no conflict and no build input. **On `dev`, not on `main`** |
 | **Does not settle** | **the cause of the peer-core cost**, a hypothesis no profile could test on this host; whether a one-core instance defers a `strict` commit (FA-Q3); FA-R3 for the one-core `group` change, which the close could not price; the slice's time bound, shown by no cell; the close matrix at the closing commit, re-run in part; every statement and pass §7's FA-S6 lists as left; a push to `main`, a tag or a version |
 | **Recorded at** | this file; the order's header and §7; `index.md`; `instructions/milestones.md`; `docs/inflight/known-gaps.md` |
+
+## 9. FA pushed to `main` on the operator's word
+
+| | |
+|---|---|
+| **Word** | "push no verify", to the close's report |
+| **Mark** | the work branch at `2f8e58c79` merged into `main` with a merge commit, `6837b9fdc`, and pushed (`b43c374d3..6837b9fdc`) **with the pre-push hook skipped**. The suite had run green on the tree committed as `b9ccf671a` (5,529 of 5,529); nothing after it changed a build input, and `main` was an ancestor of the work branch, so the merge's tree is the work branch's. Made without a checkout of `main` (`git commit-tree`, then a push of the commit to `refs/heads/main`): no local `main` and no other tree was moved |
+| **Does not settle** | a tag or a version; `§8`'s list |
+| **Recorded at** | this file; the order's header; `index.md`; `instructions/milestones.md` |
+
