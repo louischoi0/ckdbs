@@ -100,7 +100,11 @@ read the count as zero resolves unfiltered, then asks whether the
 instance's DDL generation (`InstanceVisibility::DdlGeneration`, moved by
 every open, after the count) changed while it read, and resolves again
 under a view if it did. A DDL moves the generation before its first
-catalog write, so a reader that found its row sees the move. A write's
+catalog write, so a reader that found its row sees the move. **The `IS`
+the discarded resolve declared on a relation the second does not bind is
+given back there** (EZ-S1, KG-071; `ReadBorrow::BeginRedo`), so a DDL's `X`
+does not wait the statement out for a relation it never used; one bound
+by both keeps its first ask. A write's
 `WHERE` subqueries resolve through it too, and `CREATE INDEX` builds only
 over the relation it resolved and borrowed. `DROP INDEX`'s index name
 resolves through it, and again under the relation `X` under a view taken

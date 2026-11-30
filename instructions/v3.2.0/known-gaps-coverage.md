@@ -209,7 +209,7 @@ order, whose own text says what it does with it.
 | KG-046 | Multi-core state | A Cabin builds rarely on a busy instance, and that is the price of one store | FJ | FJ-S1 | fix | `docs/spec/cabin.md` | `7dd9b7891` | no code cited |
 | KG-047 | Multi-core state | A cabined join whose misses are all recording touches walks once per outer row, and can be refused for its budget where the uncabined join answers | FJ | FJ-S1 | mark | `docs/spec/cabin.md` | `68e5a69fd` (n) | no code cited |
 | KG-048 | Multi-core state | A converged cabined join reads dearer after DQ, and the cause is not isolated | FM | FM-S4 | measure | `docs/spec/join-inner-build.md` | `7e31d272b` (n) | no code cited |
-| KG-049 | Foreign keys | A statement that fails for any reason but a foreign-key violation keeps every absent parent's `S` it resolved | EZ | EZ-S1 | fix | *`docs/spec/foreign-keys.md`* | `e2340c427` (n) | no code cited |
+| KG-049 | Foreign keys | A statement that fails for any reason but a foreign-key violation keeps every absent parent's `S` it resolved | EZ | EZ-S1 | fix | *`docs/spec/foreign-keys.md`* | `e2340c427` (n) | no code cited; narrowed by EZ-S1 to an `UPDATE`'s and an `ON CONFLICT` arm's refusal |
 | KG-050 | Foreign keys | The borrow ledger's `Holds` is a linear scan, and D9(a) asks it more | EZ | EZ-S3 | fix | *`docs/spec/foreign-keys.md`* | `9a0525db8` (r) | no code cited |
 | KG-051 | Foreign keys | A moved row's undo head is read after the leaf visit, under a view that holds back no floor | EX | EX-S1 | prove | *`docs/spec/foreign-keys.md`* | `012820e3e` (n) | unchanged |
 | KG-052 | Multi-core state, continued | Two concurrent `CREATE ASSERTION`s can place `sys.assertions` rows out of issue order | EY | EY-S4 | fix | `docs/spec/assertion.md` | `6dc792c9c` (n) | moved (1 of 1) |
@@ -221,17 +221,17 @@ order, whose own text says what it does with it.
 | KG-058 | Multi-core state, continued | No cell drives a stale writeback against a re-faulted frame | EC | - | - | `docs/spec/page.md` | `7dd9b7891` | moved (1 of 1) |
 | KG-059 | Keystone ids | An engine-internal purge of a user relation still owes a keyed tombstone, and none is built; `PURGE` frees a key by design | FC | FC-S3 | mark | `docs/rules/keystoneid-invariant.md` | `267666999` | no code cited |
 | KG-060 | Keystone ids | What bounds `PURGE` | FC | FC-S3 | measure | `docs/spec/heap-and-tuple.md` | `469e0b92a` | no code cited |
-| KG-061 | Keystone ids | An omitted tuple key on a btree can be refused `AlreadyExists` | EZ | EZ-S2 | fix | `docs/spec/heap-and-tuple.md` | `91c998a30` | no code cited |
+| KG-061 | Keystone ids | An omitted tuple key on a btree can be refused `AlreadyExists` | EZ | EZ-S2 | fix | `docs/spec/heap-and-tuple.md` | `91c998a30` | no code cited; **retired** by EZ-S2: an exhausted issue is `TXN_CONFLICT` with the row's byte (`heap-and-tuple.md` §4.1) |
 | KG-062 | Keystone ids | The whole-relation walk is 1.2-1.8 % slower at 48 bits between fair placements of the two binaries, and no call accounts for it | FM | FM-S1 | measure | `docs/spec/heap-and-tuple.md` | `efa6adbab` | no code cited; no `RowKeystoneId` |
 | KG-063 | Transactions | An autocommit `SELECT` can answer a commit a crash would lose | EX | EX-S5 | mark | *`docs/spec/txn.md`* | `188bd9fbf` | no code cited |
-| KG-064 | Locks | A named key meeting another transaction's undecided insert past 2^16 versions is refused rather than waited on | EZ | EZ-S2 | fix | *`docs/spec/txn.md`* | `0304a8228` (n) | moved (1 of 1) |
+| KG-064 | Locks | A named key meeting another transaction's undecided insert past 2^16 versions is refused rather than waited on | EZ | EZ-S2 | fix | *`docs/spec/txn.md`* | `0304a8228` (n) | moved (1 of 1); **retired** by EZ-S2: `UndecidedInsert` bounded by a cycle check |
 | KG-065 | Locks | A write refused by a lock unit waits on that unit's slot, and a wake is not a grant | EZ | EZ-S3 | fix | *`docs/spec/foreign-keys.md`* | `046b09053` | unchanged |
 | KG-066 | Locks | The decide slot is designed and not built | EW | EW-S2 | strike | *`docs/spec/txn.md`* | `f5d310eca` | **retired** by EW-S2: struck. Its order, EE, was abandoned with nothing built, landed `da8b9436` (`workorder-ee-decide-slot.md:3`); no source file holds a decide slot; what still polls and what a poll costs stay in KG-065 |
 | KG-067 | Locks | The per-relation lock header is not built, and its eight-core number reproduces BP-H10's | EZ | EZ-S3 | mark | *`docs/spec/txn.md`* | `046b09053` | no code cited; cites 1 file the tree lacks |
 | KG-068 | Locks | A parent `UPDATE` no longer waits for child writers, and one class of deadlock replaced the one that removed | EW | EW-S3 | state | *`docs/spec/foreign-keys.md`* | `766f6a6dc` (n) | **retired** by EW-S3: moved to `docs/spec/foreign-keys.md` §2c, which already stated it; the pinning cells added there |
 | KG-069 | Locks | A hot row's client-visible refusal is not a lock's | CR | - | - | *`docs/spec/txn.md`* | `7d21468ac` (a) | no code cited |
 | KG-070 | Locks | The relation `IS` is declared at the bind for every relation a statement names | EW | EW-S3 | state | *`docs/spec/drop-table.md`* | `0733ec9f4` (a) | **retired** by EW-S3: deleted: `docs/spec/txn.md` §5 ("What the bind-time ask therefore gives is one-directional") already states it whole |
-| KG-071 | Locks | A resolution `ResolveNames` discards keeps its `IS` | EZ | EZ-S1 | fix | `docs/spec/ddl-transactional.md` | `01d04fa88` (n) | no code cited |
+| KG-071 | Locks | A resolution `ResolveNames` discards keeps its `IS` | EZ | EZ-S1 | fix | `docs/spec/ddl-transactional.md` | `01d04fa88` (n) | no code cited; **retired** by EZ-S1: fixed, its contract in `docs/spec/ddl-transactional.md` §4 |
 | KG-072 | Locks | A DDL that opens and closes inside one statement leaves that statement's cache window open | EX | EX-S2 | prove | `docs/spec/ddl-transactional.md` | `b46ac5140` (n) | no code cited |
 | KG-073 | Locks | A KWP load chunk refused by a relation `X` rolls back the whole load | EW | EW-S3 | state | `docs/spec/txn.md` | `7f0fa91d3` (a) | **retired** by EW-S3: moved to `docs/spec/bulkinsert.md` BI11 |
 | KG-074 | Page reclamation | Pages no root reaches stay leaked | FC | FC-S1 | measure | *`docs/spec/drop-table.md`* | `8204fbec2` (n) | no code cited |
@@ -256,7 +256,7 @@ order, whose own text says what it does with it.
 | KG-093 | Statement scheduling | What the read that leaves costs, and where it stops | FA | FA-S2 | measure | *`docs/spec/sched.md`* | `1942cb9a5` | no code cited |
 | KG-094 | Statement scheduling | What DE costs work that never misses | FM | FM-S2 | measure | *`docs/spec/sched.md`* | `1942cb9a5` (n) | moved (1 of 1) |
 | KG-095 | Statement scheduling | A yielding build still stalls its core at a WAL segment roll | DY | - | - | *`docs/spec/sched.md`* | `f53e62dba` (n) | no code cited; cites 1 file the tree lacks |
-| KG-096 | Statement scheduling | A live build's waiters can still meet the fault net | EZ | EZ-S4 | fix | *`docs/spec/txn.md`* | `0064d8bdd` (s) | moved (1 of 1) |
+| KG-096 | Statement scheduling | A live build's waiters can still meet the fault net | EZ | EZ-S4 | fix | *`docs/spec/txn.md`* | `0064d8bdd` (s) | moved (1 of 1); narrowed by EZ-S4: the assertion and transition cells added |
 | KG-097 | Statement scheduling | A cancel is observed only where a walk - a `SELECT`'s or a write's - or a build run (a relation-`X` build, `GATHER STATISTICS`, `PURGE INDEX`) yields, or at the next frame | FB | FB-S2 | fix | *`docs/spec/sched.md`* | `6e43ec8c0` | no code cited |
 | KG-098 | Statement scheduling | A core holds at most 256 suspended walks | FB | FB-S1 | fix | *`docs/spec/sched.md`* | `0064d8bdd` (s) | no code cited |
 | KG-099 | Statement scheduling | What the suite does not cover | FL | FL-S4 | cell | *`docs/spec/sched.md`* | `0e9ea02ef` (n) | no code cited |
@@ -323,7 +323,7 @@ order, whose own text says what it does with it.
 | KG-160 | Column slots and `ADD`/`DROP COLUMN` (BW) | Rows are never resized after a `DROP COLUMN` | FC | FC-S5 | mark | *`docs/spec/alter.md`* | `0badb7d61` (n) | no code cited |
 | KG-161 | Column slots and `ADD`/`DROP COLUMN` (BW) | `PURGE DROPPED COLUMNS` does not yield its core | FA | FA-S3 | fix | - | - | **retired**: rewritten by FA at `4cb5287d3`, replaced by KG-465 |
 | KG-162 | Column slots and `ADD`/`DROP COLUMN` (BW) | The CABIN AUTO controller's memory-resident entry is keyed by (relation, position) | FJ | FJ-S3 | fix | *`docs/spec/alter.md`* | `bc42a011c` (s) | no code cited |
-| KG-163 | Column slots and `ADD`/`DROP COLUMN` (BW) | Readers see an open `ADD`/`DROP COLUMN` | EZ | EZ-S4 | fix | *`docs/spec/alter.md`* | `bc42a011c` (s) | no code cited |
+| KG-163 | Column slots and `ADD`/`DROP COLUMN` (BW) | Readers see an open `ADD`/`DROP COLUMN` | EZ | EZ-S4 | fix | *`docs/spec/alter.md`* | `bc42a011c` (s) | no code cited; **retired** by EZ-S4: moved to `docs/spec/alter.md` as the contract (EZ-Q4 (a)) |
 | KG-164 | Column slots and `ADD`/`DROP COLUMN` (BW) | A column `CREATE CABIN` takes no relation lock | FJ | FJ-S3 | fix | *`docs/spec/alter.md`* | `0badb7d61` | no code cited |
 | KG-165 | Expression and predicate Cabins (AQ) | A `DROP TABLE` inside an explicit transaction leaves its expression Cabins' texts in `sys.cabin_exprs` | EY | EY-S4 | fix | *`docs/spec/cabin.md`* | `f3e6d1fd4` (a) | no code cited |
 | KG-166 | Expression and predicate Cabins (AQ) | A column Cabin's `CREATE` and `DROP` take no relation lock | FJ | FJ-S3 | fix | *`docs/spec/cabin.md`* | `f3e6d1fd4` (a) | no code cited |

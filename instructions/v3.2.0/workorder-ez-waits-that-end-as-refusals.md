@@ -1,6 +1,6 @@
 # Work order EZ - waits that end as refusals: a wake that is not a grant, what still polls, and the windows a DDL leaves
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **CLOSED NARROW 2026-11-30** on `wf-ez` (§7, EZ-S5); opened the same day in workflow mode (EZ-Q0 (a), auto gate); written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -93,11 +93,11 @@ before anything is built; `state` - moved to the owning spec as a fact;
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| EZ-Q0 | Is EZ opened, and with what scope? | S0's census first; S1..S4 as it reads | (b) the refusals a client sees most only, by `sys.refusal_stats` on the scenarios | - |
-| EZ-Q1 | A wake that is not a grant (KG-065, KG-350). | S0 counts, on the scenarios and the hot-row cell at `cores = 8`, the waits that end at the net after a wake; a queued hand-off is designed only if any do | (b) built regardless | - |
-| EZ-Q2 | The per-relation lock header (KG-067, KG-141). | the operator's: EE-Q5 (a) re-proposed it as its own item at +1.78 us a statement under a standing fence; EZ carries it as S3 if marked | (b) left | - |
-| EZ-Q3 | A statement's later rows and later waits (KG-169, KG-176, KG-184). | each parks where the first row does, if the statement can still be undone to its start | (b) left as refusals | - |
-| EZ-Q4 | Readers seeing an open `ADD`/`DROP COLUMN` (KG-163). | stated in `alter.md` as the contract unless the operator asks for isolation, which is a catalog-MVCC item of its own | (b) isolated | - |
+| EZ-Q0 | Is EZ opened, and with what scope? | S0's census first; S1..S4 as it reads | (b) the refusals a client sees most only, by `sys.refusal_stats` on the scenarios | (a): S0's census first, S1..S4 as it reads - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
+| EZ-Q1 | A wake that is not a grant (KG-065, KG-350). | S0 counts, on the scenarios and the hot-row cell at `cores = 8`, the waits that end at the net after a wake; a queued hand-off is designed only if any do | (b) built regardless | (a): the queued hand-off is built only on a count of waits that end at the net after a wake; S0 took no count (§7), so none is built and KG-065, KG-350 stand - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
+| EZ-Q2 | The per-relation lock header (KG-067, KG-141). | the operator's: EE-Q5 (a) re-proposed it as its own item at +1.78 us a statement under a standing fence; EZ carries it as S3 if marked | (b) left | (b) left: no new number since EE-Q5; EZ-R2 holds a declined design to a new number - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
+| EZ-Q3 | A statement's later rows and later waits (KG-169, KG-176, KG-184). | each parks where the first row does, if the statement can still be undone to its start | (b) left as refusals | (a), each where the statement can still be undone to its start - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
+| EZ-Q4 | Readers seeing an open `ADD`/`DROP COLUMN` (KG-163). | stated in `alter.md` as the contract unless the operator asks for isolation, which is a catalog-MVCC item of its own | (b) isolated | (a): stated in `alter.md` as the contract; isolation is a catalog-MVCC item of its own - CLA's proposal, adopted under auto gate (runner run 1796064917971) |
 
 ## 4. Stages
 
@@ -131,4 +131,130 @@ and FL.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+**EZ-S0, the census - landed narrow, 2026-11-30, on `wf-ez` over
+`82af0e3f7`, documents only.** `[source-read]` Every one of §1's 21 entries
+still stands in `docs/inflight/known-gaps.md` at `82af0e3f7`, under the
+number §1 gives it (KG-049 at line 782 through KG-365 at line 3873; EW-S1
+wrote the numbers). **What S0 did not do, cut to fit the run's budget**: no
+scenario and no two-core rig was run, so no refusal is counted by code and
+site, and no wait that ends at the fault net after a wake is counted. EZ-Q1
+(a) builds the queued hand-off only on such a count, so **nothing is built
+for KG-065 or KG-350** and both stand as written; the count is the first
+thing a later order on them takes (`sys.refusal_stats` on the scenarios and
+the hot-row cell at `cores = 8`, `lock_wait`'s outcome by wake). EZ-Q0..Q4
+are marked in §3 as CLA's proposals adopted under the auto gate. No code
+changed, so no review and no suite ran for this stage.
+
+**EZ-S1, shares and intentions kept past their use - landed narrow,
+2026-11-30, on `wf-ez` over `d5fde5435`.** Built:
+
+- **KG-049, narrowed.** `CommandDispatcher::GiveBackAbsentParents`, factored
+  out of the violation path, runs at every refusal of an `INSERT`'s
+  `VALUES` path and in `ON CONFLICT`'s `refuse`: no row of the statement
+  stands on a parent it resolved as absent (EZ-R1's argument,
+  `foreign-keys.md` §2c). An `UPDATE`'s refusal and an `ON CONFLICT DO
+  UPDATE` arm's keep theirs (the review's finding 1, accepted as a narrowing
+  of the spec's sentence rather than a fix, on the budget); the entry stays
+  for them. Cell: `FkParentHoldTest.AStatementRefusedForAnotherReasonGivesBackItsAbsentParentsToo`,
+  mutation-checked (the give-back removed, it fails).
+- **KG-071, retired.** `ReadBorrow::mark`/`BeginRedo`/`EndRedo`, and a
+  `ResolveNames` overload taking the borrow at the eleven sites that
+  declare into one: what the discarded resolve asked and the second does
+  not bind again is given back; a relation bound by both keeps its first
+  ask. Cell: `LockTableTest.AReadBorrowGivesBackWhatOnlyTheDiscardedResolveDeclared`.
+- **KG-351, KG-353 not built**: both are DC-Q8 (a)'s window, the operator's
+  mark; giving a window's keys back before the decide is a contract change
+  this stage does not make (CLA's proposal, adopted under auto gate (runner
+  run 1796064917971)). Both entries stand.
+
+Review (`critics-developer`): no correctness bug; finding 1 above taken as
+a spec narrowing; `BeginRedo`'s nesting precondition asserted (applied);
+rejected - re-asking a refused first ask on the redo (behaviour-preserving
+today, outside KG-071), `read_borrows_` not lowered by a give-back (a cell
+counter only), moving the violation's give-back to `UPDATE` (no behaviour
+change). Suite: `ctest -LE bs-nightly`, 5,600 of 5,600 passed (5 disabled
+or skipped) on the S1 tree before the review's assert, which the S2 suite
+covers. Overhead not measured; measured at the milestone's close.
+
+**EZ-S2, refusals where the first row would wait - landed narrow,
+2026-11-30, on `wf-ez` over `e924e6256`.** Built:
+
+- **KG-061, retired.** An omitted tuple key that loses all
+  `kMaxIssueRounds` issue rounds is refused `TXN_CONFLICT` with its row's
+  byte, where it was the leaf's bare `AlreadyExists` with none
+  (`heap-and-tuple.md` §4.1; CLA's proposal of the code, adopted under auto
+  gate (runner run 1796064917971)). Cell:
+  `IssueUnderTheLeafRig.AnOmittedKeyThatLosesEveryRoundIsAConflictWithTheRowsByte`.
+- **KG-064, retired.** `UndecidedInsert` is bounded by `CycleGuard`, not
+  `kMaxUndoChainLength`, so a named key meeting another transaction's own
+  insert updated 2^16 times waits for the decide. **No cell**: driving it
+  takes 2^16 updates in one transaction, which no cell of the suite pays.
+- **Not built: KG-168, KG-169, KG-176, KG-184, KG-327.** EZ-Q3 (a) has a
+  statement's later rows park where its first does, which needs a
+  statement that can be undone to its start mid-statement - a savepoint
+  the engine does not have - and is larger than this run's budget. The
+  refusals stand as written: each is `TXN_CONFLICT`, retryable, its row's
+  ordinal carried in a bulk statement. The entries stand.
+
+Review (`critics-developer`): no blocking bug; the KG-064 comment's
+"never recycled" claim corrected to what makes the walk safe (a misread
+ends in "not an insert") and the walk's unbounded length stated (applied,
+comment only, after the suite); rejected - a same-writer stop (the review
+did not show it keeps the verdict), dropping the `values.empty()` guard
+(not shown dead). Suite: `ctest -LE bs-nightly`, 5,601 of 5,601 passed on
+the S2 tree, before the comment. Overhead not measured; measured at the
+milestone's close.
+
+**EZ-S3, the family's own cost and fairness - landed narrow, 2026-11-30,
+on `wf-ez` over `cdfc803cf`, documents only.** EZ-Q1 and EZ-Q2 are marked
+(§3, under the auto gate), and nothing is built:
+
+- **KG-065, KG-350**: EZ-Q1 (a) builds the queued hand-off on a count of
+  waits that end at the net after a wake; S0 took none, so none is built
+  (EZ-R2: the decide slot stays abandoned).
+- **KG-067, KG-141**: EZ-Q2 marked (b), left; no new number since EE-Q5.
+- **KG-050**: the ledger's linear `Holds` stands. A keyed ledger is a
+  change to every lock ask's path, owed an eight-core measurement this
+  run's budget does not hold; the entry's own figure (AY's close, ~6 % at
+  16,384 distinct parents a transaction) is unchanged.
+
+All five entries stand. No code changed, so no review and no suite ran.
+
+**EZ-S4, a DDL beside the lock family - landed narrow, 2026-11-30, on
+`wf-ez` over `b72f2177d`, tests and documents only.**
+
+- **KG-096, narrowed**: the fault-net cells `CREATE ASSERTION` and `CREATE
+  TRANSITION` lacked, `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreate{Assertion,Transition}OnCoreZero`,
+  over one helper the `CREATE UNIQUE INDEX` cell now shares: a peer writer
+  waits past a 50 ms net behind the build and is granted. Each passed 3 of
+  3 alone and in the suite. A build its own core leaves silent past the net
+  stands.
+- **KG-163, retired**: EZ-Q4 (a), the contract in `alter.md` §AL11's
+  reader paragraph.
+- **Not built: KG-360, KG-364, KG-365.** EZ-R3 keeps the net; a drain
+  that draws every edge and a queue position for a waiting `X` are lock
+  table designs owed a measurement (EZ-R2). The entries stand.
+
+Review (`critics-developer`): no correctness bug; applied - the coverage
+rows' separators and KG-096's last sentence; kept as a stated risk - the
+cells' `past_the_net` rests on a Debug build's speed, and fails loudly
+rather than passing vacuously if a build ends inside the net; not taken -
+asserting the build's progress count moved (the original cell has the same
+shape). Suite: `ctest -LE bs-nightly`, 5,603 of 5,603 passed on the S4
+tree, before the two document fixes. Overhead not measured; measured at
+the milestone's close.
+
+**EZ-S5, the close - 2026-11-30, on `wf-ez` at `678cf048f`.** The
+overhead A/B, `7a4db7833` (`v3.5.3-82-g7a4db7833`) against `82af0e3f7`,
+Release, interleaved, 10 rounds, 180 runs, by `ck-tester`
+(`bench/v3.5.3/results-ez-close-v3.5.3-82-g7a4db7833.md`): **nothing slower
+outside the spread** - point `SELECT` +1.5 to +3.8 %, point `UPDATE` -0.9
+to +5.1 %, server CPU a statement 0.974 to 1.000 of OLD; the insert cells
+inside spreads of 22 to 88 %. The refusal exits are on no cell's path and
+are not priced; the contended cells were cut. **Closed narrow**: of §1's 21
+entries KG-061, KG-064, KG-071 and KG-163 are retired, KG-049 and KG-096
+narrowed, and KG-050, 065, 067, 141, 168, 169, 176, 184, 327, 350, 351,
+353, 360, 364 and 365 stand, each with the reason its stage gives. EZ-S0's
+count was not taken; it is what a later order on KG-065 and KG-350 takes
+first. Every mark in §3 is CLA's proposal, adopted under the auto gate
+(runner run 1796064917971).

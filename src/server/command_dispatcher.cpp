@@ -1,4 +1,6 @@
 #include "kds/server/command_dispatcher.hpp"
+
+#include "kds/base/cycle_guard.hpp"
 #include "kds/sched/ash_sampler.hpp"
 #include "kds/server/backup.hpp"
 #include "kds/server/wal_archive.hpp"
@@ -6442,6 +6444,17 @@ std::optional<std::uint64_t> KeystoneIdOf(const parser::AstValue& value) {
 
 }  // namespace
 
+void CommandDispatcher::GiveBackAbsentParents(const exec::FkParentVerdicts& held,
+                                              const WriteScope& scope) {
+    // One pass over the ledger, whatever the count (`LockTable::ReleaseIf`).
+    if (locks_ == nullptr || scope.txn == nullptr) return;
+    locks_->ReleaseIf(scope.txn->id(), scope.txn->borrows(), [&](const txn::LockHoldings::Held& h) {
+        if (h.mode != txn::LockMode::kShared || h.key.unit != txn::LockUnit::kTuple) return false;
+        const exec::FkVerdict* verdict = held.Find(h.key.rel_oid, h.key.lo);
+        return verdict != nullptr && *verdict == exec::FkVerdict::kViolation;
+    });
+}
+
 Status CommandDispatcher::ResolveForeignKeyParents(const catalog::TableAccess& child,
                                                     const std::vector<parser::AstValue>& body,
                                                     exec::FkParentVerdicts& into,
@@ -6628,19 +6641,7 @@ Status CommandDispatcher::CheckForeignKeyOnWrite(const catalog::TableAccess& chi
     // **The relation's `IS` stays**: the statement's present parent rows
     // stand under it, and without it a relation `X` could be granted over
     // them.
-    // One pass over the ledger, whatever the count (`LockTable::ReleaseIf`).
-    if (locks_ != nullptr && scope.txn != nullptr) {
-        locks_->ReleaseIf(scope.txn->id(), scope.txn->borrows(),
-                          [&](const txn::LockHoldings::Held& h) {
-                              if (h.mode != txn::LockMode::kShared ||
-                                  h.key.unit != txn::LockUnit::kTuple) {
-                                  return false;
-                              }
-                              const exec::FkVerdict* verdict = held.Find(h.key.rel_oid, h.key.lo);
-                              return verdict != nullptr &&
-                                     *verdict == exec::FkVerdict::kViolation;
-                          });
-    }
+    GiveBackAbsentParents(held, scope);
     // The value as written - a literal's own digits, which a wrapped
     // `int_val` is not - and its byte (a computed value carries its
     // expression's).
@@ -8568,7 +8569,7 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
             CollectSubqueries(a.expr.get(), &subqueries);
         }
         for (const parser::Expr* node : subqueries) {
-            (void)ResolveNames(scope.session, [&](const txn::ReadView* v) {
+            (void)ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
                 return exec::Compile(catalog_, *node->subquery, v, &borrow, &context).status();
             });
         }
@@ -8730,6 +8731,7 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         for (const auto& values : stmt.rows) {
             const std::vector<parser::AstValue> body = InsertBodyOf(ta, values);
             if (Status s = ResolveForeignKeyParents(ta, body, fk_held, scope); !s.ok()) {
+                GiveBackAbsentParents(fk_held, scope);  // EZ-S1, KG-049
                 return Refused(s);
             }
         }
@@ -8751,6 +8753,9 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
                 bulk ? Status::FromWire(static_cast<std::uint32_t>(err->code()),
                                         err->message() + " (row " + std::to_string(k + 1) + ")")
                      : *err;
+            // Any refusal, not only a violation, gives back what the hoist
+            // resolved as absent (EZ-S1, KG-049).
+            GiveBackAbsentParents(fk_held, scope);
             return Refused(carried);
         }
         if (k == 0) first = row;
@@ -8783,16 +8788,21 @@ namespace {
 // writer is still in flight, ends at no version at all - the key did not
 // exist before that transaction. A chain that reaches a decided writer is a
 // committed row under an undecided update or delete; an unreadable step is
-// answered the same.
+// answered the same. **Bounded by a cycle check, not a length** (EZ-S2,
+// KG-064): a link is followed only while its writer is in flight, and a
+// record misread because its writer decided mid-walk ends in a failed read,
+// a decided writer or a cycle - "not an insert" each, a refusal never a
+// wait. The walk is as long as the undecided writers' own chain, as a
+// visibility walk's is (`ResolveThroughUndo`), with no yield.
 bool UndecidedInsert(txn::TransactionManager& txn, std::uint64_t undo_ptr) {
-    std::uint64_t ptr = undo_ptr;
-    for (std::uint32_t steps = 0; steps < txn::kMaxUndoChainLength; ++steps) {
+    CycleGuard<std::uint64_t> guard(undo_ptr);
+    for (std::uint64_t ptr = undo_ptr;;) {
         if (ptr == txn::kNoUndoPtr) return true;  // no version before: an insert
         auto version = txn.undo().Read(ptr);
         if (!version.ok() || !txn.IsInFlight(version.value().prior_trx_id)) return false;
         ptr = version.value().prior_undo_ptr;
+        if (ptr != txn::kNoUndoPtr && guard.Revisits(ptr)) return false;
     }
-    return false;
 }
 
 // How many times an omitted tuple key is issued again when the id it drew was
@@ -9029,13 +9039,17 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
                                                     const exec::StatementContext& context) {
     const bool update = written.on_conflict_do_update;
     const bool bulk = shaped.rows.size() > 1;
+    // The forward check's verdicts, filled by the hoist below.
+    exec::FkParentVerdicts fk_held;
     // A row's refusal carries its ordinal in a bulk statement, as the
-    // insert loop's does.
+    // insert loop's does, and gives back what the hoist resolved as absent
+    // (EZ-S1, KG-049).
     const auto refuse = [&](const Status& s, std::size_t k) {
         const Status carried =
             bulk ? Status::FromWire(static_cast<std::uint32_t>(s.code()),
                                     s.message() + " (row " + std::to_string(k + 1) + ")")
                  : s;
+        GiveBackAbsentParents(fk_held, scope);
         return Refused(carried);
     };
     if (txn_ == nullptr || scope.txn == nullptr || scope.session == nullptr) {
@@ -9101,7 +9115,6 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
     // Hoisted as the insert loop hoists it, so its waits come before any
     // row is written. A row that ends in the update arm holds a parent's
     // `S` it may not use; the update arm checks the fk columns it assigns.
-    exec::FkParentVerdicts fk_held;
     if (!ta.fkeys_out.empty()) {
         for (std::size_t k = 0; k < plans.size(); ++k) {
             if (Status s = ResolveForeignKeyParents(ta, plans[k].body, fk_held, scope); !s.ok()) {
@@ -9737,6 +9750,17 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         // A duplicate, BD-R5's first reason, carries the tuple key token's byte.
         if (explicit_key && code == StatusCode::kAlreadyExists) {
             return duplicate_at_tuple_key(placed.status());
+        }
+        // **An omitted key that lost every issue round** (EZ-S2, KG-061): each
+        // id it drew was placed first by a named key, so it is a lost race and
+        // retryable, never a duplicate of anything the statement wrote - and
+        // it carries the row's byte, the statement having named no key.
+        if (!explicit_key && code == StatusCode::kAlreadyExists) {
+            return Status::TxnConflict(
+                "every one of the " + std::to_string(kMaxIssueRounds) +
+                " tuple keys issued to this row was placed first by an INSERT naming it" +
+                (values.empty() ? std::string()
+                                : " (byte " + std::to_string(values.front().byte_offset) + ")"));
         }
         // Anything else - `OutOfRange` included, which is invariant 3
         // failing - is a placement failure, and is logged.
@@ -11790,7 +11814,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // The written block, kept while a view exists: a second resolve absorbs
     // again from it, under its own view (DP-S2).
     std::optional<parser::SelectStmt> written;
-    auto chain = ResolveNames(session, [&](const txn::ReadView* v) -> StatusOr<exec::StepChain> {
+    auto chain = ResolveNames(session, &borrow, [&](const txn::ReadView* v) -> StatusOr<exec::StepChain> {
         // This resolve's binds alone: one made again because a DDL moved
         // under it forgets the first (`statement_binding.hpp`).
         run->binding = {};
@@ -13158,7 +13182,7 @@ public:
         // Resolved as the native path resolves a name, and declared into the
         // statement's one borrow, held until the statement ends (AT-S1): a
         // `DROP TABLE` waits for the layer's walks, as for a native read's.
-        auto chain = d_.ResolveNames(session_, [&](const txn::ReadView* v) {
+        auto chain = d_.ResolveNames(session_, &borrow_, [&](const txn::ReadView* v) {
             return exec::Compile(d_.catalog_, probe, v, &borrow_, &context_);
         });
         if (!chain.ok()) return chain.status();
@@ -14804,7 +14828,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // step carries, and is evaluated by the same evaluator (V16). UPDATE
     // reads one relation, so the frame has one step. A subquery's relations
     // resolve under the session's view, as the written relation's did.
-    auto predicates = ResolveNames(scope.session, [&](const txn::ReadView* v) {
+    auto predicates = ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
         return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, v, &borrow,
                                   &context);
     });
@@ -15554,7 +15578,7 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     // own resolution, so the claims are an UPDATE's with this WHERE and the
     // rows the plain statement's. The WHERE first, as a chain is compiled.
     const std::string& binding = stmt.from.binding();
-    auto predicates = ResolveNames(session, [&](const txn::ReadView* v) {
+    auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
         return exec::CompileWhere(catalog_, ta, binding, stmt.where, v, &borrow, &context,
                                   through);
     });
@@ -17484,7 +17508,7 @@ DispatchOutcome CommandDispatcher::HandleWaystone(std::string_view line, Session
             auto& stmt = std::get<parser::SelectStmt>(parsed.value());
             stats::StatementBinding resolved;
             ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, &resolved);
-            auto chain = ResolveNames(session, [&](const txn::ReadView* v) {
+            auto chain = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
                 resolved = {};
                 return exec::Compile(catalog_, stmt, v, &borrow, &context, nullptr);
             });
@@ -17513,7 +17537,7 @@ DispatchOutcome CommandDispatcher::HandleWaystone(std::string_view line, Session
             ReadBorrow& borrow =
                 example_borrow.emplace(locks_, NextReadHolder(), &read_borrows_, &resolved);
             {
-                auto chain = ResolveNames(session, [&](const txn::ReadView* v) {
+                auto chain = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
                     resolved = {};
                     return exec::Compile(catalog_, stmt, v, &borrow, &context, nullptr);
                 });
@@ -17860,7 +17884,7 @@ StatusOr<exec::PlanRow> CommandDispatcher::WritePlanRow(const exec::CreatePlanSt
     }
     const catalog::TableAccess& ta = *access.value();
     ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr);
-    auto predicates = ResolveNames(session, [&](const txn::ReadView* v) {
+    auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
         return exec::CompileWhere(catalog_, ta, table, where, v, &borrow, &context);
     });
     if (!predicates.ok()) return AtByte(predicates.status(), create.statement_at);
@@ -18009,7 +18033,7 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
     const auto create_row = [&]() -> StatusOr<exec::PlanRow> {
         ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr);
         const auto compile = [&](const exec::PlanOptions* options) {
-            return ResolveNames(session, [&](const txn::ReadView* v) {
+            return ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
                 return exec::Compile(catalog_, stmt, v, &borrow, &context, options);
             });
         };
@@ -18301,7 +18325,7 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
     const exec::StatementContext context = StatementContextFor(session);
     ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr);
     const auto compile = [&](const exec::PlanOptions* options) {
-        return ResolveNames(session, [&](const txn::ReadView* v) {
+        return ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
             return exec::Compile(catalog_, stmt, v, &borrow, &context, options);
         });
     };
@@ -19046,7 +19070,7 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
 
     // The same WHERE compilation UPDATE uses, so a DELETE's predicate means
     // exactly what the SELECT that found the rows meant.
-    auto predicates = ResolveNames(scope.session, [&](const txn::ReadView* v) {
+    auto predicates = ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
         return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, v, &borrow,
                                   &context);
     });

@@ -779,17 +779,13 @@ re-read sixteen**; the others are as true as the commit each names.
 
 ## Foreign keys
 
-- **KG-049. A statement that fails for any reason but a foreign-key violation keeps
-  every absent parent's `S` it resolved.** Found by the review of AZ-R5's
-  second amendment on `worktree-az-q3b-release-every-absent-parent` at
-  `e2340c4`; read, not run. The hoist takes the parents' `S` before any row
-  is written, and only a failed foreign-key check gives the absent ones back
-  (`foreign-keys.md` §2c). In `BEGIN; INSERT INTO c VALUES (5, 10), (6, 98)`
-  where `c` row 5 exists, row 1 fails on its key and `S(98)` stays to the
-  rollback; an assertion refusal or the cap mid-hoist does the same. **Cost:
-  a refusal, bounded by the client's rollback**, never a wrong answer.
-  Giving them back at the statement's failure exit is the same argument,
-  and **the operator's** to mark. **Owner: none.**
+- **KG-049. An `UPDATE` that fails for any reason but a foreign-key violation
+  keeps the absent parent's `S` it resolved**, and so does an `ON CONFLICT
+  DO UPDATE` arm, whose `SET` is an `UPDATE`'s hoist. Narrowed by EZ-S1 on
+  `wf-ez` (`foreign-keys.md` §2c): an `INSERT`'s refusals give the insert
+  hoist's absent parents back. What is left is at most one absent parent a
+  foreign key column, the `SET` value being constant. **Cost: a refusal,
+  bounded by the client's rollback**, never a wrong answer. **Owner: none.**
 - **KG-050. The borrow ledger's `Holds` is a linear scan, and D9(a) asks it more.**
   Every parent `S` and the `IS` above it go through `BorrowChain`, whose
   intention test scans the transaction's holdings, so a transaction's asks
@@ -1005,18 +1001,6 @@ re-read sixteen**; the others are as true as the commit each names.
     (`heap-and-tuple.md` §4.1c; BH-S1's Census A).
   Owner: `heap-and-tuple.md` §4.1c.
 
-- **KG-061. An omitted tuple key on a btree can be refused `AlreadyExists`.** Verified at
-  `91c998a3` (BD-S5), by reading `CommandDispatcher::InsertOneRow`. The id
-  is issued before the descent, under no leaf's hold (BD-R6), so a named key
-  equal to it can be borrowed, placed and committed first; the placement's
-  duplicate check then burns the id and the issue draws again, at most
-  `kMaxIssueRounds` (8) times. A statement losing every round is refused
-  with the leaf's bare duplicate text and no byte - an `INSERT` that named
-  no key. Pinned for one round by
-  `IssueUnderTheLeafRig.AnIssuedIdANamedKeyPlacedFirstIsDrawnAgain`; eight
-  in a row needs a client naming each next id as it is issued. Owner:
-  `heap-and-tuple.md` §4.1.
-
 - **KG-062. The whole-relation walk is 1.2-1.8 % slower at 48 bits between fair
   placements of the two binaries, and no call accounts for it.** Verified
   at `efa6adba` (BK-S2) against `5979b5e7`,
@@ -1128,19 +1112,6 @@ re-read sixteen**; the others are as true as the commit each names.
 
 ## Locks
 
-- **KG-064. A named key meeting another transaction's undecided insert past 2^16
-  versions is refused rather than waited on** (a review finding next to the
-  audit's G21, verified by reading at `0304a822`). `UndecidedInsert`
-  (`command_dispatcher.cpp`) asks down a chain of in-flight versions at most
-  `kMaxUndoChainLength` steps before answering "not an insert", so a
-  transaction that inserts key `k` and then updates its own row 2^16 times
-  leaves a chain that a second session's `INSERT` naming `k` reads as a
-  committed row: refused `AlreadyExists` at once, where BD-Q9 (a) says it
-  waits for the decide - and wrongly if the first transaction rolls back.
-  Never a wrong row. The operator's G21 ruling kept the cap ("as
-  proposed"); a cycle check would close it, every record of such a chain
-  being an in-flight writer's and so never recycled.
-
 - **KG-065. A write refused by a lock unit waits on that unit's slot, and a wake is
   not a grant.** A refusal on the ask's own unit waits on its slot since
   AX-S2b, one in another unit since AY-S2, and a first encounter with a
@@ -1215,15 +1186,6 @@ re-read sixteen**; the others are as true as the commit each names.
   the decide slot (CP's C4 design; its order, EE, was abandoned) would not
   either; removing it is a re-read loop, an
   isolation-level change no order has taken (the CP order's §8.5).
-
-- **KG-071. A resolution `ResolveNames` discards keeps its `IS`.** Read 2026-10-14
-  at `7ad21023` by the reviews of the instance-wide open-DDL gate; still so
-  on `worktree-fix-names-resolved-with-no-view` off `01d04fa8`. When the
-  generation moved and the name is resolved again under a view, whatever
-  `IS` the first compile declared on the relation it bound is held until
-  the statement ends. That relation was never bound for use, so no answer
-  is wrong; a DDL wanting its `X` waits for the statement. Owner:
-  `docs/spec/ddl-transactional.md` §4.
 
 - **KG-072. A DDL that opens and closes inside one statement leaves that
   statement's cache window open** `[quiet-wrong]` over two relations. Read 2026-10-16 on
@@ -1673,12 +1635,12 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   leave it silent past the net, and its waiters on other cores are then
   refused `TXN_CONFLICT` though the build is live. A rename registers and
   never advances, so its waiters always have the plain net.
-  Not covered: `CREATE ASSERTION`'s and `CREATE TRANSITION`'s waiters
-  have no fault-net cell of their own - they share `DdlBuildLock`'s
-  registration, `IndexBuildSliceRigTest`'s stage 2b cells drive a peer
-  writer that waits for the publish but not past the net, and
-  `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOnCoreZero`
-  drives `CREATE INDEX` only. Nor is an assertion adopted after a real
+  `CREATE ASSERTION`'s and `CREATE TRANSITION`'s waiters each have a
+  fault-net cell since EZ-S4 on `wf-ez`
+  (`DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreate{Assertion,Transition}OnCoreZero`);
+  the window above - a build its own core leaves silent past the net -
+  is what stands.
+  Not covered: an assertion adopted after a real
   yield with a checkpoint between its slices: `AssertionPublishRigTest`'s
   relations fit one slice, so its publish seam runs in a tail that never
   yielded.
@@ -2340,11 +2302,6 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   parked for the column that reuses the position until a restart (CD-S3's
   departure). Performance only; an operator's `DROP CABIN` of an auto Cabin
   leaves the same stale entry.
-- **KG-163. Readers see an open `ADD`/`DROP COLUMN`** (BW-Q8 (a)): the catalog row
-  is rewritten in place under the DDL's transaction, so another session's
-  read can see the undecided column set - a column missing from `SELECT *`,
-  a name refused, an added column reading NULL - before the decide. Writers
-  are fenced by the relation `X`; no value a reader shows is wrong.
 - **KG-164. A column `CREATE CABIN` takes no relation lock**, the controller's or
   an operator's, so a Cabin can land on a column between `DROP COLUMN`'s
   restrict check and its write, or on an open `ADD`'s column and outlive
