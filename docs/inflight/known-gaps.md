@@ -1053,7 +1053,12 @@ re-read sixteen**; the others are as true as the commit each names.
   and EQ-R2 names those two alone, so the autocommit read is outside it.
   Closing it would
   hold an autocommit read's reply on the same wait, which an autocommit
-  read pays nowhere today.
+  read pays nowhere today. **EX-S5** (`wf-ex`, over `393a29018`): stated
+  in `txn.md` §1 as the level's contract, with the read a client that must
+  not act on a lost commit uses (`BEGIN READ ONLY ... COMMIT`) - EX-Q2 (b),
+  CLA's proposal adopted under auto gate, **not the operator's mark**. The
+  wait (EX-Q2 (a)) is not built and not priced; no cell drives the read
+  across a crash (`tests/no_write_commit_test.cpp`'s fixture would).
 - **KG-458. A unique key's refusal can answer a commit a crash would lose**, the
   same gap reached by a write (`[quiet-wrong]` for a client that acts on
   it; measured by EL-S0's cells on `el-commit-outcome-and-at-most-once`
@@ -2252,7 +2257,19 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   (BW-Q10). The column list closes it for a writer who uses it: built in
   BW-S6 (BW-Q11 (a), BW-R13), a column-listed `INSERT` names its columns,
   so no column change can shift it. Verified for BW-S6 on
-  `worktree-bw-instant-add-drop-column` over `e3450498`.
+  `worktree-bw-instant-add-drop-column` over `e3450498`. **Re-read by
+  EX-S0** on `wf-ex` at `acbb5b13b`
+  (`NormalizeInsertRows`, `src/server/command_dispatcher.cpp:6339-6340`):
+  on a changed btree only a row of `live` values passes, so the admitted
+  stale rows are exactly the two above; on a changed hidden-Keystone heap
+  only a row of `live - 1` values passes, so an old row of equal width
+  after a `DROP` and an `ADD` is admitted there too (read, not run). No
+  cell pins an admission. **EX-S5**: the entry is kept and `alter.md` AL11
+  states it - EX-Q5, CLA's proposal adopted under auto gate, **not the
+  operator's mark**. A count cannot tell these rows from current ones;
+  the cures left are a refusal of every positional row on a relation a
+  `DROP` has changed, or a described shape for prepared positional text,
+  each a change to the SQL surface.
 - **KG-159. An `UPDATE`'s bare literal is refused by the encoder with no byte**
   (BJ-Q3 (c); verified by running on `ds-known-gaps-contained` over
   `e8597253`, DS-S3's review): `UPDATE t SET v = 'seven'` on an integer
@@ -3732,6 +3749,10 @@ the order is `instructions/v3.2.0/workorder-dc-select-for-update.md`.
   parent can be refused RESTRICT. No strength that keeps a key share out
   is built: `X` under this spelling is DC-Q1 (b), and `FOR SHARE`, `FOR KEY
   SHARE` and the spelling `FOR NO KEY UPDATE` are refused by name.
+  **EX-S5**: restated, no change (EX-Q3 (a), adopted under auto gate, not
+  the operator's mark); `txn.md` §5, "A locking read", states it and
+  `LockingReadTest.AForeignKeyChildPassesTheClaimAndTheHoldersDeleteIsThenRefused`
+  pins it.
 - **KG-348. A locking read finds its rows by the write's arms and no others**
   (DC-Q0 (a); DU): the tuple key, a list on it, a unique key named whole,
   a bound on the tuple key, an index its `WHERE` enters. Any other
@@ -3922,7 +3943,12 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   row 1 is accepted with the group then summing to 140. The declared
   invariant is broken with no refusal. Admitting such a departure narrows
   AS11, a contract change that waits for the operator. `COUNT` and `SUM`
-  over non-negative values are unaffected.
+  over non-negative values are unaffected. **EX-S5**: restated, no change
+  (EX-Q3 (a), adopted under auto gate, not the operator's mark);
+  `assertion.md` §5's table now says where the departure's premise fails.
+  No cell holds the example; it is the entry's reading at `0304a822`,
+  re-read at `acbb5b13b` (`ReserveDelete`, `BoundCabin::Departed`) and not
+  run.
 
 ## Assertion reservations (CK, CL)
 

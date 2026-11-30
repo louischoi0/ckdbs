@@ -136,6 +136,25 @@ run.
   only if the count names the stale root, and as an item of its own. **The
   counter is built and the count is not taken** (EX-S4), so the cure is
   not built and the item it would be is not opened.
+- **EX-Q2 (b)**: CLA's proposal, adopted under auto gate (runner run
+  1796056604836), 2026-11-30, on `wf-ex` over `393a29018`. The order's
+  column gives the operator two options and proposes neither; the one CLA
+  would propose is (b), the autocommit read stated in `txn.md` as the
+  level's contract, because (a) holds every autocommit read's reply on a
+  durability wait - the axis weighted 45 - and the order itself says it is
+  priced first, which this run did not do. (a) stays open.
+- **EX-Q3 (a)**: CLA's proposal, adopted under auto gate (runner run
+  1796056604836), 2026-11-30, on `wf-ex` over `393a29018`. `FOR UPDATE` as
+  `U` and the unchecked departure are restated with what each admits
+  (EX-S5); no change.
+- **EX-Q5, the entry kept**: CLA's proposal, adopted under auto gate
+  (runner run 1796056604836), 2026-11-30, on `wf-ex` over `393a29018`. Of
+  the order's three, the first - a refusal of every key-omitted positional
+  row on a changed relation - is what the code already does on a btree and
+  does not reach the admitted rows, which have the full form's length
+  (EX-S0); the second, a digest, needs a described shape positional text
+  does not carry. The third is adopted: the column list is the cure a
+  writer has.
 
 ## 4. Stages
 
@@ -420,3 +439,30 @@ counted them.**
 **Suite**: 5587 of 5587 on `wf-ex` over `28a0fda61` with this stage's
 change in the tree, `ctest -LE bs-nightly -j4`, 191 s. **Overhead not
 measured; measured at the milestone's close.**
+
+### EX-S5 - what is admitted by decision (2026-11-30, `wf-ex`, over `393a29018`)
+
+**Landed on paper: four entries stated in their specs and kept, each on a
+mark that is CLA's proposal under the auto gate and not the operator's.**
+Documents only; nothing built, no cell written.
+
+| KG | what is admitted | where it is stated | mark (§3a) |
+|---|---|---|---|
+| KG-063 | an autocommit `SELECT` answers a `group` or `relaxed` commit before its sync, so a crash can undo what the client read | `txn.md` §1, after EQ's section, with `BEGIN READ ONLY ... COMMIT` as the read that waits | EX-Q2 (b) |
+| KG-158 | after a `DROP`, a key-omitted positional row written for the old columns (first value read as the key); after a `DROP` and an `ADD`, an old full row; on a hidden-Keystone heap the equal-width old row | `alter.md` AL11, "Positional rows after a change" (as it stood) | EX-Q5, kept |
+| KG-347 | `FOR UPDATE` holds `U`: a foreign key child's `INSERT` naming the locked parent commits under the claim | `txn.md` §5, "A locking read" (as it stood) | EX-Q3 (a) |
+| KG-378 | a `DELETE` or a group move that removes a negative contribution raises a `SUM` past its bound, unrefused | `assertion.md` §5's table, added: the departure's premise holds for `COUNT` and non-negative `SUM` only | EX-Q3 (a) |
+
+- **EX-R1's third state is reached by none of the four**: it asks for the
+  operator's own words. Each entry stays in `known-gaps.md` with its mark
+  named as not the operator's, and none is deleted to its spec as an
+  accepted decision would be.
+- **The stage's "each marked" is met only in that sense.** What the
+  operator is left to rule: EX-Q2 (a) against (b), with (a)'s price to be
+  measured; whether KG-378's departure is checked (it narrows AS11);
+  whether a relation a `DROP` has changed refuses positional rows; whether
+  `FOR UPDATE` should be the stronger mode.
+- **Suite**: not run again; this stage changes no build input, and the
+  run that stands is EX-S4's, 5587 of 5587 on `wf-ex` over `28a0fda61`
+  with `393a29018`'s tree. **Overhead not measured; measured at the
+  milestone's close.**

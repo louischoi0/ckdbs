@@ -282,6 +282,18 @@ that names no such unit. The history checker counts the shape and fails
 nothing on it (`tests/bs/history.hpp`, `g2_pivots` and `g2_pairs`). Write
 skew is closed by named units, not by gap locks.
 
+**An autocommit read waits for no sync** (EX-S5; KG-063, `[quiet-wrong]`
+for a client that acts on what it read). A `group` or `relaxed` commit is
+published at its append, before its sync, and an autocommit `SELECT` mints
+its view over the published ceiling and replies without asking whether the
+log is durable up to its `snapshot_lsn`: its rows can include a commit the
+next crash undoes. The wait above is the explicit transaction's alone
+(EQ-R2 names its two forms). **A client that must act only on what a crash
+keeps reads inside `BEGIN READ ONLY ... COMMIT`** and acts on the
+`COMMIT`'s answer, which waits at `group` and `strict`. Holding an
+autocommit read's reply on the same wait is not built; what it would cost
+every autocommit read has not been measured.
+
 ## 2. MVCC version identity
 
 **Identity is per logical tuple, not per version.** It is forced by facts
