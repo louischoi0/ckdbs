@@ -776,8 +776,9 @@ void TcpServer::SubmitStatement(int client_fd, Connection& conn) {
         // armed, and a boundary with no sealed batch ships nothing to arm
         // one, so parking on them would wait for an event never coming.
         // **A cancel resumes it too**: `C_CANCEL` arrives on another
-        // connection and kicks nothing, so a parked walk reads the flag
-        // here - read, not taken - and takes it at the boundary's check.
+        // connection and kicks every core (FB-S2, `CancelRegistry::Cancel`),
+        // so a parked walk reads the flag here at once - read, not taken -
+        // and takes it at the boundary's check.
         //
         // **A park is bounded** (DJ-S4, DJ-Q10 (a)): a walk that has waited
         // on a client that does not read for `txn_lifetime_ceiling_ms` - the

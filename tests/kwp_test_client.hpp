@@ -64,7 +64,10 @@ inline std::optional<wire::DecodedFrame> ReadFrame(int fd, wire::FrameDecoder& d
     }
 }
 
-inline bool Handshake(int fd, wire::FrameDecoder& decoder) {
+// `server_hello`, where given, keeps `S_HELLO`'s fields - the session id and
+// cancel key a `C_CANCEL` names.
+inline bool Handshake(int fd, wire::FrameDecoder& decoder,
+                      wire::ServerHello* server_hello = nullptr) {
     wire::ClientHello hello;
     hello.client_name = "endpoint-test";
     SendFrame(fd, wire::ClientFrameType::kHello, wire::EncodeClientHello(hello));
@@ -72,6 +75,11 @@ inline bool Handshake(int fd, wire::FrameDecoder& decoder) {
     if (!s_hello.has_value() ||
         s_hello->type != static_cast<std::uint8_t>(wire::ServerFrameType::kHello)) {
         return false;
+    }
+    if (server_hello != nullptr) {
+        auto decoded = wire::DecodeServerHello(s_hello->payload);
+        if (!decoded.ok()) return false;
+        *server_hello = decoded.value();
     }
     auto ready = ReadFrame(fd, decoder);
     return ready.has_value() &&
