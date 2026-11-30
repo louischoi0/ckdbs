@@ -41,8 +41,9 @@ Kind: documents only; no engine change.
 last change "is a statement about an engine that no longer exists; re-verify
 or strike it". At `41da315bf` the file holds 455 entries verified at well
 over a hundred different commits, about twenty of them naming no owner, and
-it is cited by line number - ED's order cites `known-gaps.md:1711` for an
-entry that has since moved. EW is the pass that makes the file citable and
+it is cited by line number - ED's order cited `known-gaps.md:1694` for an
+entry that had since moved (KG-142 since EW-S5; this line read `:1711` as
+written, which ED's order never held). EW is the pass that makes the file citable and
 true at one commit, and it takes as its own the entries whose only remaining
 work is on paper: an entry that records a closed item, an abandoned design,
 a decision the operator has already accepted, or a decision that is still
@@ -337,10 +338,11 @@ there.
    measurement (388 cite no source file), and the run had no budget for
    450 readings by a reader. They are numbered, owned and classed; the
    class is in the coverage table and each covering order re-reads its own.
-2. **62 entries read `moved`**: a source file they cite changed since the
-   commit they name. By the file's own rule each is unverified until
-   re-read. KG-183, which the census itself found false, is the measure of
-   what that class can hold.
+2. **62 entries read `moved` at the census, and 55 of them still stand**
+   (seven were among the sixteen re-read): a source file they cite changed
+   since the commit they name. By the file's own rule each is unverified
+   until re-read. KG-183, which EW-S3's re-read found false, is the measure
+   of what an unread entry can hold.
 3. **Eleven entries are named by no order** (KG-456 to KG-461, KG-467 to
    KG-471), and 19 have no owner by any rule.
 4. **No item of §3 is the operator's mark**; KG-384's eight unmarked items
@@ -371,6 +373,15 @@ stated in their owning spec; AR0's list restated item by item.
   concurrency and no per-statement cost is touched - no source file is.
   The one test that reads a document, `tests/wait_event_doc_test.cpp`
   (`docs/spec/wait-events.md`), reads a file EW did not change.
+- **Review of the close** (`critics-developer`, of `fb6024251`): the counts
+  (452 entries, 471 rows, 19 retired, set equality of rows and entries),
+  the retired lists, EW-R4 and the three citation edits passed clean. Four
+  record errors, all applied: the `moved` count given as if all 62 still
+  stood; §0's `:1711`, a line ED's order never cited; KG-183's row still
+  reading `state`; the register row saying nothing of what is narrow.
+- **Suite at the close commit** `[measured]`: 5583 of 5583 passed, 0
+  failed, `ctest -j4 -LE bs-nightly`, Debug, 191 s, ended 2026-11-30 16:35
+  UTC, on the tree at `fb6024251`.
 - **Landing** (`rule-dev-branch.md` rule 2a): recorded in the entry below
   once the merge is made.
 
