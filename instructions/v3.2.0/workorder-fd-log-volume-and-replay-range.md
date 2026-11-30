@@ -84,6 +84,7 @@ before anything is built; `state` - moved to the owning spec as a fact;
 | FD-Q1 | The replay range at eight cores (KG-034). | measured over five rounds: mount time, log directory size, reclaim delay; a retry of a lost turn sooner than a whole period is proposed only if the range passes `cores + 1` intervals in the run | (b) one instance-wide run (BP-Q5 (b), a recovery-correctness change, not taken) | (a) - CLA's proposal, adopted under auto gate (runner run 1796080570634) |
 | FD-Q2 | Packing the other whole-page records (KG-032). | their volume measured on the index build and the split; packed only above a share S1 reports | (b) packed regardless | (a) - CLA's proposal, adopted under auto gate (runner run 1796080570634) |
 | FD-Q3 | The dead code (KG-036, KG-394). | removed, each with the cell that shows nothing reads it | (b) kept as canaries | (a) - CLA's proposal, adopted under auto gate (runner run 1796080570634) |
+| FD-Q4 | Packing `BTREE_SPLIT`'s pages (KG-032, named by FD-S1). | measured by FD-S1 (65 % of an online index build's log, 28 % of an ascending insert's); a packed split is a record-format change, so it is its own item under FD-R2 and its own order, not built in FD | (b) built in FD-S2 | (a) - CLA's proposal, adopted under auto gate (runner run 1796080570634) |
 
 ## 4. Stages
 
@@ -152,3 +153,50 @@ them, at lines EW's edits moved (KG-032 at 441, KG-036 at 501, KG-037 at
 FD-Q0..Q3 are marked in §3 as CLA's proposals adopted under the auto gate.
 No code changed, so no review ran for this stage; the hook's suite ran on
 `b4a5e983c` as the milestone's baseline (its count is in FD-S1's entry).
+
+**FD-S1, the measurements - landed, 2026-11-30, on `wf-fd` at `edbfd3066`.**
+`SHOW META` gained the figures that had none (`wal.md` §13's observability
+list, `sys-views.md`'s `txn` section): the whole-page kinds apart
+(`wal_image_*`, `wal_packed_image_*`, `wal_split_*`), the device syncs the
+sync totals are over (`wal_sync_calls`), each core's id windows, burns and
+burned ids, and the in-flight peaks (`inflight_high_water`,
+`inflight_high_water_max`, `inflight_high_water_core`); memory only, each
+written by its owning core. `[measured]`
+`bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md` (release, one host,
+rule 4 not met and said so):
+
+- KG-034, FD-Q1: five rounds at eight cores, 50 s of update load, `kill -9`:
+  the mount 0.81 to 1.43 s (p50 0.98), 3.7 to 4.9 million records replayed,
+  the replay about 40.6 to 47.1 s of load (estimate, medium confidence)
+  against `cores + 1` = 45 s; the WAL directory 335 to 470 MB at the kill.
+  The range is not shown to pass `cores + 1` intervals, so no retry is
+  proposed (FD-Q1 (a)).
+- KG-032, KG-033, FD-Q2: the verbatim image is not the volume - an online
+  index build images one page (8,224 bytes of 15.9 MB) and an insert load
+  none; `BTREE_SPLIT` is 65 % of the build's log and 28 % of an ascending
+  insert's. Packing the verbatim image saves 8,040 bytes a build and is not
+  built (FD-Q2 (a)); a packed split is FD-Q4, its own order under FD-R2.
+- KG-037: a sync looks at 3.5 to 4.1 live segments and syncs 1.0; the copy
+  of the live run costs 12.0 ns at 5 segments, 0.005 % of ET's 232.4 us
+  `strict` payment. Within the accepted cost; nothing proposed.
+- KG-138: a busy core installs 38 to 97 windows in 50 s; the core the
+  placer left idle burned its window each tick, about 4,500 ids a second.
+- KG-139: at 8 x 8 load every peak is 1; under skew (four cores, 1,100
+  `analytic` sessions holding writes on the one batch core) core 0 reached
+  1,024 while cores 1 to 3 held 0, and the 76 past it waited 1 s on
+  `res.txn_slot` and were refused. One core can reach the cap while others
+  have room; nothing proposed.
+- KG-136, KG-137: BP's figures stand as the per-core cadence's (FD-S0).
+
+Review (`critics-developer`): two correctness findings, both fixed - the
+three new cells sat outside their test namespaces and would not compile,
+and a `wal_live_segments` field read the device's segment deque unlocked
+across threads (replaced by `wal_sync_calls`, read from the sync totals'
+own words); a burn's dropped count omitted a block ahead or pending
+(fixed), the per-kind array was sized below `SLOT_FREE` (now 256, one a
+kind byte), and the driver's core-0 reads, row-count decode and setup were
+fixed. Rejected: none. The hook's suite at `edbfd3066`: 5,612 of 5,612
+passed. The baseline at `b4a5e983c` (FD-S0): 5,608 of 5,609, the one
+failure `KwpLoadServerTest.ALoadSessionOutlivesTheLifetimeCeilingThatEndsATextTransaction`
+at a fixed port's listen, passing 3 of 3 alone - KG-473. Overhead not
+measured; measured at the milestone's close.

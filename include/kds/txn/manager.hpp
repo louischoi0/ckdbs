@@ -649,6 +649,8 @@ public:
 
     // The instance's open-DDL count (`InstanceVisibility::AnyDdlOpen`).
     InstanceVisibility& visibility() const noexcept { return *visibility_; }
+    // This core's id sequence, read by `SHOW META` (FD-S1).
+    const TrxIdSequence& ids() const noexcept { return ids_; }
 
     // **`IsInFlight`'s partner** (AX-S2): no id below this is running on
     // any core and none will begin, for as long as the caller holds it -

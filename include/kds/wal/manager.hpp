@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cassert>
 #include <cstdint>
@@ -168,6 +169,14 @@ struct WalStats {
     // bounded the retry over a shared ring). Zero is the expected reading at
     // every load; nonzero is a sizing bug, not a slow device.
     std::uint64_t ring_full_refusals = 0;
+
+    // **Records and bytes by kind** (FD-S1, KG-032), indexed by the kind's
+    // byte: what `SHOW META` reports of the whole-page kinds, which no other
+    // figure splits from `bytes_appended`. One slot a value of the kind's
+    // byte, so no kind goes uncounted.
+    static constexpr std::size_t kKindSlots = 256;
+    std::array<std::uint64_t, kKindSlots> kind_records{};
+    std::array<std::uint64_t, kKindSlots> kind_bytes{};
 
     // Mean commits per batch-resolving sync, `group` and staged `strict`
     // alike - the number section 16-7 is about. Zero when no batch has

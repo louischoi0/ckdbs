@@ -418,6 +418,16 @@ re-read sixteen**; the others are as true as the commit each names.
   summary line still calls a relation a heap with no index; no measurement
   reads that text. Owner: `instructions/v3.2.0/workorder-bz-heap-hidden-key.md`.
 
+- **KG-473. `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one
+  failed when its port was taken.** On `wf-fd` at `b4a5e983c`, 2026-11-30,
+  the hook's suite at `-j4` on the shared host failed
+  `KwpLoadServerTest.ALoadSessionOutlivesTheLifetimeCeilingThatEndsATextTransaction`
+  at `TcpServer::Listen(25725)` (`text.ok()` false in 0 ms,
+  `tests/kwp_load_server_test.cpp:887`), and the cell passed 3 runs of 3
+  alone. The file binds 22 `constexpr` ports; a port another process holds
+  refuses the listen. Which process held it is unverified (a socket census
+  at the failure would show it). Owner: `tests/kwp_load_server_test.cpp`.
+
 ## WAL
 
 - **KG-031. A log this build wrote is not one a pre-DH build of the same

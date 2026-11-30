@@ -255,6 +255,9 @@ void InstanceVisibility::PublishInFlight(std::uint32_t core, std::uint64_t trx_i
     // the id at its place.
     table.ids[n].store(trx_id, std::memory_order_release);
     table.count.store(n + 1, std::memory_order_release);
+    if (n + 1 > table.high_water.load(std::memory_order_relaxed)) {
+        table.high_water.store(n + 1, std::memory_order_relaxed);
+    }
 }
 
 void InstanceVisibility::RetireInFlight(std::uint32_t core, std::uint64_t trx_id) noexcept {
@@ -296,6 +299,21 @@ bool InstanceVisibility::InFlight(std::uint64_t trx_id, std::uint32_t first_core
     Contention::Add(Tally::kInFlightMisses);
     Contention::Add(Tally::kInFlightMissIdsRead, ids_read);
     return false;
+}
+
+std::uint32_t InstanceVisibility::InFlightHighWater(std::uint32_t core) const noexcept {
+    const CoreInFlightTable* table = in_flight_table(core);
+    return table != nullptr ? table->high_water.load(std::memory_order_relaxed) : 0;
+}
+
+InstanceVisibility::InFlightPeak InstanceVisibility::InFlightHighWaterMax() const noexcept {
+    InFlightPeak peak;
+    const std::uint32_t in_use = slots_in_use_.load(std::memory_order_acquire);
+    for (std::uint32_t core = 0; core < in_use; ++core) {
+        const std::uint32_t hw = InFlightHighWater(core);
+        if (hw > peak.high_water) peak = {hw, core};
+    }
+    return peak;
 }
 
 std::uint32_t InstanceVisibility::InFlightCount(std::uint32_t core) const noexcept {

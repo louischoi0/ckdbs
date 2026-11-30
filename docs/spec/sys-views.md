@@ -796,6 +796,17 @@ A `READ ONLY` transaction decides nothing and is in none of the six; nor is
 the lock-holder transaction a declaration's build takes and always rolls
 back, nor a mount's losers (`recovery_rolled_back`).
 
+**The id window and the in-flight table** (FD-S1): `txn_windows`, the id
+windows this core's sequence installed (`txn.md` §4.2) - a burn's fresh
+window among them, so the windows a spent one asked for are `txn_windows`
+less `txn_window_burns`; `txn_window_burns`, the idle burns it made, and
+`txn_window_burned_ids`, the ids those burns dropped; `txn_window_remaining`,
+the ids left in its window now; `inflight_high_water`, the most transactions
+this core's in-flight table has held at once (its cap is 1,024,
+`txn.md` §4.1), and `inflight_high_water_max` with `inflight_high_water_core`,
+the highest of every core's and the core holding it. Memory only, from
+words each core writes for itself; a restart zeroes them.
+
 **The read horizon, the instance's** (DF-Q8 (a)): `read_horizon_lsn`, the
 oldest snapshot LSN a live read view holds on any core, which bounds every
 purge (`txn.md` §4.1); `read_horizon_core`, the core whose bound that is;
