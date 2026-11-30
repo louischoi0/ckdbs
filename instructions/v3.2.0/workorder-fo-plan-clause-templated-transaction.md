@@ -1,0 +1,513 @@
+# Work order FO - the plan written in the statement: a `PLAN` clause that is SQL, finer pins, and templated transactions the engine keeps compiled
+
+Status: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §11),
+on the operator's word (§0). Written by CLA in a Claude Code session on
+`worktree-fo-plan-clause-templated-transaction` from `b43c374d3`
+(`v3.5.2-8-gb43c374d3`), documents only. **Nothing was built, run or
+measured.** **No item of §5 is marked**: each carries CLA's proposal, and
+FO-S0 waits for the operator's word. **FO-S1's grammar (§3) is the part the
+operator asked for first**; everything after it is ordered behind it.
+
+Tags: `[operator]` the operator's word; `[source-read]` read by CLA in the
+tree at `b43c374d3`, with `path:line`; `[reported]` read at `b43c374d3` by a
+sub-agent of the writing session and **not re-read line by line by CLA** -
+FO-S0 re-reads each before a stage rests on it; `[design]` CLA's, unbuilt;
+`[quiet-wrong]` where a wrong choice turns a correct answer into a wrong one
+with no error. Nothing is `[measured]`.
+
+Related: `workorder-cx-managed-plans.md` (the plan as a managed object:
+CX-R1 to CX-R11, the vocabulary FO reuses), `docs/conceptnotes/cn1-agent-operable-optimization-surface.md`
+(the agent as a session, B1-B3, R1-R6), `docs/conceptnotes/cn11-templated-transaction.md`
+(the template, and its ten unmarked decisions O1-O10),
+`workorder-ea-prepared-statement-reuse.md` and
+`workorder-eu-prepared-chain-reuse.md` (the kept parse and the kept chain),
+`docs/spec/parser-v2.md` I11, I11a, I12, `docs/spec/plan-stats.md`,
+`manual/sql/sql.md` (`CREATE PLAN`, under SELECT).
+
+---
+
+## 0. What FO is
+
+`[operator]` (2026-11-30, given in Korean, rendered here): *"I am going to
+write a new milestone now. Working together with an AI, it must be possible
+to set, for each SQL statement, an optimized plan that fits its situation.
+It is a feature like Oracle's hints. First: a hint is not treated as meta
+information in an Oracle-style comment - KDBS has the concept that the hint
+itself is SQL. And it must be possible to register frequently used queries
+on the server as a templated_transaction, and a templated_transaction
+registered this way must be cached and optimized at the core engine level.
+First of all, an interface that handles the execution plan in fine detail,
+as an explicit syntactic structure, must be written first."*
+
+`[design]` Restated in this tree's terms, FO has three parts and one order
+among them:
+
+1. **The plan clause** (§3, FO-S1 to FO-S3). A statement states its own
+   plan in a clause of the grammar: `PLAN ( ... )`. It is lexed, parsed,
+   bound, fingerprinted and refused as any other clause is. No comment
+   carries meaning - the lexer discards `--` comments
+   (`[source-read]` `src/parser/lexer.cpp:80`) and FO does not change that.
+2. **The agent's loop** (§4.4, FO-S4). An AI is a session (CN-1 B1-B3): it
+   observes through `sys` views and `ANALYZE`, asks through `ADVISE PLAN`,
+   and acts by writing a clause, a stored plan or a template. The engine
+   links, calls and consults no model.
+3. **Templated transactions** (§4.5, FO-S5 to FO-S7). A named,
+   parameterised body of statements registered in the catalog (CN-11),
+   whose parse, bindings and compiled chains the engine keeps for the
+   instance, and whose plans are decided when it is registered.
+
+**The order**: the grammar first (the operator's last sentence). FO-S1
+ships the clause over the vocabulary `CREATE PLAN` already has; FO-S2 adds
+the finer units; the template stages wait for CN-11's marks (FO-Q9).
+
+### 0.1 Not in FO
+
+- A hint in a comment, in any spelling.
+- Any model, heuristic service or network call inside the engine (CN-1 §1).
+- A new join method, a new access structure, parallel execution, or a
+  rewrite of a statement into another. FO chooses among what the ladder
+  already has (`[source-read]` `src/exec/step_compiler.cpp`, section 4,
+  from `:3723`).
+- Control flow, variables, cursors or triggers in a template (CN-11 §7).
+- A version number, a tag or a push.
+
+## 1. The tree as read at `b43c374d3`
+
+### 1.1 A plan can be set today, but only beside the statement
+
+- `[source-read]` `include/kds/exec/admin_plans.hpp:19-47`. `CREATE PLAN
+  <name> FOR <statement> VARIANT ...` attaches a plan to a statement
+  **shape**. A variant is a join order (`CapturedOrder`), a rule over the
+  statement's arguments (`PlanRule`), and per relation at most one
+  `ArmPin`.
+- `[source-read]` `admin_plans.hpp:121-151`. `ArmPin` holds an arm class
+  (`kLadder`, `kTupleKey`, `kIndex`, `kCabin`, `kScan`), `forbid`, a name
+  (an index, or a Cabin's column) and a build pin (`kOn`, `kOff`).
+  `Admits()` is how the ladder asks it.
+- `[source-read]` `admin_plans.hpp:163-175`. Eight access kinds fold into
+  four classes (`ArmClassOf`): a pin cannot tell a point lookup from a key
+  set or a range, nor an index probe from an index range.
+- `[source-read]` `src/exec/plan_ddl.cpp:56-232`. The variant's text is
+  read by `ParseVariant` over the statement lexer: `VARIANT`, `WHEN`/`ELSE`,
+  `ORDER (...)`, `ACCESS ...` (`:101`), `BUILD ...` (`:179`). This is a
+  second parser beside `src/parser/parser.cpp`, asked by the plan DDL only.
+- `[source-read]` `include/kds/exec/join_order.hpp:94-141`. A compile takes
+  its plan sources through `PlanOptions`: `admin`, `captured`, `memo`,
+  `statistics`, `search`. **No field carries a plan the statement itself
+  wrote.**
+- `[source-read]` `manual/sql/sql.md:1463-1627`. The stored plan is an
+  admin statement, outside a transaction, one plan a shape, matched by
+  fetch id and every relation oid (CX-R3). A statement with a subquery in
+  its `WHERE` takes none.
+
+**So**: a plan is an object an administrator manages out of band, keyed by
+shape. A statement cannot say how *this* execution should run, an
+application cannot ship a plan with its SQL, and an agent that wants to try
+two plans for one shape must replace a shared object between runs.
+
+### 1.2 The ladder's rungs
+
+`[source-read]` `src/exec/step_compiler.cpp`, section 4: the four `Admits`
+gates (`kTupleKey`, `kIndex`, `kCabin`, `kScan`) and the assignments of
+`kLookup`, `kProbe`, `kRange`, `kIndexProbe`, `kIndexRange`, `kCabinProbe`,
+`kFilterScan` and the driving step's `emit_order`.
+
+`[reported]` The rungs in rank order (`step_compiler.cpp:3723-4026`): tuple
+key equality (literal `kLookup`, earlier or outer column `kProbe`); tuple
+key `IN` (a key set); embedded primary key probe, two-sided tuple key range
+(`kRange`), embedded-key window; a literal secondary index, with the hashed
+primary key's home; a correlated index probe; the Cabin arms (column,
+expression, predicate, correlated with the build's fallback, cover, key
+set); the filter scan; the statement-local build annotation; an open or
+strict tuple key range, then a strict index window; and, for the driving
+step only, an ordered index walk that elides `ORDER BY`.
+
+`[reported]` Every arm sits over a residual that still holds the whole
+predicate, the key equality included (`include/kds/exec/step_chain.hpp`), so
+any step taken down to a walk returns the same rows. **This is what makes a
+plan clause result-neutral** (FO-R2), and FO adds no arm that lacks it.
+
+### 1.3 Identity
+
+`[reported]` `src/parser/lexer.cpp:111-128`, `src/parser/fingerprint.cpp`.
+The lexer folds every token once into the fingerprint: `pattern_id` (the
+shape, literals as one marker), `arg_hash` (the literals), and `fetch_id`
+(the shape with the leading `SELECT`'s select list left out, the window
+closing at the top-level `FROM`). `fetch_id` keys Waystone opt-ins and
+trails, captured and administrator's plans, and statement statistics.
+`[source-read]` `include/kds/parser/fingerprint.hpp:100-109`, `:203`:
+`pattern_id` is persisted, a change to the algorithm is a format change, and
+`kFingerprintVersion` is 2.
+
+### 1.4 What is kept between executions today
+
+- `[reported]` `include/kds/parser/kept_parse.hpp`. A named statement's
+  parse is kept with `?` as typed holes (EA).
+- `[reported]` `include/kds/exec/kept_chain.hpp`. A named `SELECT` whose
+  chain is tuple key lookups and probes alone keeps its compiled chain and
+  patches its `int64` holes (EU P3-K); every other shape compiles at every
+  execution.
+- `[source-read]` `workorder-cx-managed-plans.md` §8, "CX-S6 - done
+  2026-11-18: measured, no cache built". A general compiled-chain cache was
+  measured and not built. **FO-S0 re-measures that premise before FO-S6
+  builds one for templates** (CLAUDE.md, Working Rules: re-measure a premise
+  before building the fix).
+- Both are **per session** (a session holds at most 64 named statements,
+  CN-11 §2). Nothing compiled is shared by the instance.
+
+### 1.5 The template is a concept note with ten open decisions
+
+`[source-read]` `docs/conceptnotes/cn11-templated-transaction.md:3-5`, `:329-344`.
+CN-11 (`CREATE TEMPLATE ... AS ... END`, `CALL`, a positional `CHECK`) is a
+concept, and *"no work starts on this note until the operator rules on
+§9"*. O1 to O10 are unmarked. FO takes the note up; it does not mark them
+(FO-Q9).
+
+## 2. Rules
+
+- **FO-R1 - the plan clause is SQL** `[operator]`. It is a production of
+  the statement grammar, read by the statement parser into the statement's
+  AST. Nothing outside the grammar - a comment, a session flag keyed to a
+  text pattern, a magic string - carries a plan.
+- **FO-R2 - a clause never changes a result** `[quiet-wrong]`. CX-R2
+  carried whole: an item selects only among arms the ladder could legally
+  take for that step, legality is checked at every compile, located rows
+  are re-checked against the whole residual, and nothing forces an arm. A
+  join order is any permutation of an inner-join block, which returns the
+  same rows; without `ORDER BY`, emission order stays no contract
+  (`parser-v2.md` I12).
+- **FO-R3 - a written clause is never silently dropped** `[design]`. This
+  is what separates it from a comment hint. A clause that is wrong on its
+  face - an unknown binding, an index that does not exist, a pin no
+  execution of the statement can meet, an item written twice for one
+  relation - is refused at the offending token's byte, by the three codes'
+  rule (`include/kds/base/status.hpp`): `InvalidArgument` simply wrong,
+  `NotImplemented` not built, `Unsupported` not admitted. A clause that is
+  right on its face and that one binding's values leave nothing for is
+  FO-Q2's: whichever arm is marked, the statement's reply says which
+  happened.
+- **FO-R4 - one vocabulary, one parser, one form, one printer** `[design]`.
+  The items of a clause and the body of a stored plan's variant are the
+  same production (`plan_items`, §3.2). `plan_ddl.cpp`'s variant reader
+  becomes that production's reader, in the statement parser; both surfaces
+  build the same `PlanVariant` and `ArmPin`; and `ANALYZE` prints a
+  statement's plan **as a clause the parser reads back** (§4.2). No second
+  spelling names a pin (CLAUDE.md: never a second name for one quantity).
+- **FO-R5 - no model in the engine** `[operator]` (CN-1 §1, restated). An
+  agent has no path a user does not have. FO adds statements and views,
+  never a hook.
+- **FO-R6 - a statement without a clause pays nothing** `[design]`. The
+  clause is found by the parse the statement already runs. The point path
+  leaves the compile where it leaves today (CX-R6). The close measures it
+  (§7).
+- **FO-R7 - a clause holds no value** `[design]`. No literal and no `?`
+  appears in a clause. `ARG(k)` numbering, `arg_hash`, `literal_count` and
+  a kept parse's holes are those of the statement without it.
+- **FO-R8 - a clause governs its own block** `[design]`. It names only the
+  bindings of the query block it closes, by alias, or by table name where
+  there is no alias, as a variant does today. A subquery's block takes its
+  own clause inside its own parentheses. A view's inner relation is named
+  by its path (`v.o`), as a stored plan names it (DP-Q7).
+- **FO-R9 - a template is statements, and its compiled form is droppable**
+  `[design]`. Each body statement keeps its own fingerprint (CN-11 §3) and
+  may carry its own clause. What the engine keeps for a template is a
+  cache: discarding it costs a compile and changes no result, as with
+  every structure the engine learns.
+
+## 3. The grammar (FO-S1, FO-S2) - the first deliverable
+
+Everything here is `[design]`. The words are matched as identifiers by
+text, as `CHECK` and `GROUP` are; **nothing is reserved** (CLAUDE.md,
+Working Rules).
+
+### 3.1 Where the clause stands
+
+```
+select_block  := SELECT ... FROM ... [WHERE ...] [GROUP BY ...] [ORDER BY ...]
+                 [LIMIT n] [OFFSET n] [plan_clause]
+update_stmt   := UPDATE ... SET ... [FROM ...] [WHERE ...] [plan_clause] [RETURNING ...]
+delete_stmt   := DELETE FROM ... [USING ...] [WHERE ...] [plan_clause] [RETURNING ...]
+plan_clause   := PLAN [STRICT] '(' plan_items ')'
+```
+
+- The clause is the last clause of its block: after the pagination tail of
+  a `SELECT`, after the `WHERE` of a write and before its `RETURNING`.
+- **`PLAN` begins a clause only where a `(` follows it.** `FROM t plan`
+  keeps naming an alias, and a column named `plan` stays a column. S0
+  confirms that `PLAN (` in that position is a parse refusal today, so no
+  statement that runs now changes meaning.
+- A subquery carries its own clause inside its parentheses:
+  `WHERE EXISTS (SELECT 1 FROM l WHERE l.user_id = u.id PLAN (ACCESS l INDEX loans_user_idx))`.
+- `FOR UPDATE` with a clause, an `INSERT ... SELECT`'s `SELECT` with a
+  clause, and a statement the query layer answers (`parser-v2.md` I19) are
+  FO-Q6 and FO-Q7.
+
+### 3.2 The items
+
+```
+plan_items  := plan_item { plan_item }           -- each kind at most once
+plan_item   := order_item | access_item | build_item | trail_item
+
+order_item  := ORDER '(' binding { ',' binding } [ ',' '*' ] ')'
+access_item := ACCESS access_pin { ',' access_pin }
+access_pin  := binding [ NOT ] arm
+build_item  := BUILD build_pin { ',' build_pin }
+build_pin   := binding ( ON | OFF )
+trail_item  := TRAIL ( ON | OFF )
+
+arm         := TUPLE_KEY [ '(' key_form ')' ]
+             | INDEX [ index_name ] [ '(' index_form ')' ]
+             | CABIN [ '(' column ')' ]
+             | SCAN
+key_form    := POINT | SET | RANGE | HOME
+index_form  := PROBE | RANGE | ORDERED
+```
+
+**Level 1 - the vocabulary that exists (FO-S1).** `ORDER (...)` complete,
+`ACCESS <binding> [NOT] TUPLE_KEY | INDEX [<name>] | CABIN [(<column>)] |
+SCAN`, `BUILD <binding> ON | OFF`. Their meaning is the stored variant's,
+word for word (`manual/sql/sql.md:1479-1539`): an order names each relation
+of the block once; a pin restricts the ladder and never forces it; `NOT
+SCAN` is refused; `BUILD ON` beside a keyed pin is refused; a write takes
+`ACCESS` alone.
+
+**Level 2 - the finer units (FO-S2).** Each is a restriction inside a class
+the ladder already ranks, so FO-R2 holds by the same argument. FO-S0's
+inventory confirms, per unit, that the rung is separable in the compiler
+as it stands; a unit that is not is cut and named in the stage log.
+
+| item | what it pins | the rung it restricts |
+|---|---|---|
+| `ORDER (a, b, *)` | a leading prefix; the engine orders the rest by its own sources (CX-R1) | the join search, entered with the prefix fixed |
+| `TUPLE_KEY (POINT)` | one descent per row: a literal lookup or a probe | `kLookup`, `kProbe` |
+| `TUPLE_KEY (SET)` | a key set, one descent per distinct value | `kLookup` with `key_set` |
+| `TUPLE_KEY (RANGE)` | a range of the key, two-sided or open | `kRange` |
+| `TUPLE_KEY (HOME)` | a hashed primary key's home descent | the hashed-key shortcut (`exec/hashed_key.hpp`) |
+| `INDEX <name> (PROBE)` | an equality prefix | `kIndexProbe` |
+| `INDEX <name> (RANGE)` | a window after the prefix | `kIndexRange` |
+| `INDEX <name> (ORDERED)` | the ordered index walk that answers `ORDER BY ... LIMIT` with no sort; the driving step only | `emit_order` (`parser-v2.md` I11, `index.md` IX8c) |
+| `TRAIL OFF` | this statement reads and records no Waystone trail, whatever its shape's opt-in | the replay gate (`waystone_replay`'s per-statement half) |
+| `TRAIL ON` | refused `Unsupported` unless the shape is opted in: an opt-in is a logged act of its own (`WAYSTONE ON`) | - |
+
+**What is deliberately not an item.** Hoisting an uncorrelated subquery is
+not a choice (`step_chain.hpp`: its answer is the same for every outer
+row). Filter scan against bare scan differ in statistics only. `sort_max_rows`,
+`join_build_max_rows` and durability are settings with their own names. A
+join method other than the nested loop and the statement-local build does
+not exist.
+
+### 3.3 Examples
+
+```sql
+-- The order, an index by name, and no build: every word is checked.
+SELECT u.name, l.amount
+FROM users u JOIN loans l ON l.user_id = u.id
+WHERE u.id BETWEEN 100 AND 164
+PLAN (ORDER (u, l) ACCESS u TUPLE_KEY (RANGE), l INDEX loans_user_idx (PROBE) BUILD l OFF);
+
+-- Only the driver is fixed; the engine orders the rest.
+SELECT ... FROM orders o JOIN lines n ON ... JOIN items i ON ...
+PLAN (ORDER (o, *));
+
+-- A write finds its rows by the walk, and says a miss is an error.
+UPDATE orders SET status = 'closed' WHERE batch = 7
+PLAN STRICT (ACCESS orders SCAN);
+
+-- A typo is a refusal, not a silently ignored hint.
+SELECT * FROM orders WHERE state = 'open' PLAN (ACCESS orders INDEX no_such_idx);
+-- ERR InvalidArgument retryable=0 PLAN: relation 'orders' has no index 'no_such_idx' (byte 68)
+```
+
+### 3.4 What a clause is checked against, and when
+
+| check | when | outcome |
+|---|---|---|
+| the production; an item kind written twice; a relation pinned twice | parse | `InvalidArgument` at the byte |
+| every binding names a relation of this block; an `ORDER` names each once (or a prefix before `*`) | bind | `InvalidArgument` at the byte |
+| a named index or Cabin exists on that relation | bind | `InvalidArgument` at the byte |
+| the block may be reordered at all (an inner-join block with no subquery predicate, I12) | compile | `Unsupported` at `ORDER`'s byte |
+| a pin's class can be met by this statement's text under some values | compile | `InvalidArgument` at the pin's byte |
+| the pin is met under **these** values; an order adds no sort its `LIMIT` does not bound (CC-Q10) | compile, every execution | FO-Q2 |
+
+The first five do not depend on values, so a kept parse and a template
+check them once. The last is asked at every compile, as a stored variant's
+is (`admin_plans.hpp:41-46`).
+
+## 4. Semantics beyond the grammar
+
+### 4.1 The sources of a plan (amends CX-R1)
+
+`[design]`, FO-Q3. First match wins:
+
+0. **the statement's own clause**;
+1. the chosen variant of an enabled administrator's plan (CX-R9);
+2. under `fixed`, the shape's captured plan;
+3. the search, or the written order, by `join_order`.
+
+A clause that states part of a plan - an `ACCESS` with no `ORDER`, or a
+prefix before `*` - fixes that part, and the rest comes from sources 1 to 3
+with the stated part held. A statement with a clause is never captured, and
+its search's answer is not installed for the shape.
+
+### 4.2 `ANALYZE` prints a clause
+
+`ANALYZE <statement>` already names each step's arm and marks a pinned step
+`arm=plan`. FO adds one line, `plan_clause=`, holding the plan the
+statement ran **as `PLAN (...)` text at Level 2's precision**, whatever its
+source. Pasting that line onto the statement reproduces the plan. This
+round trip is the unit test of FO-R4 and the agent's simplest act: run,
+read, keep.
+
+### 4.3 Identity (FO-Q4)
+
+- The fingerprint's skip window gains a second span: the top-level clause.
+  `pattern_id` and `fetch_id` are those of the statement without it, so a
+  Waystone opt-in, a Cabin signal and access statistics keep following the
+  shape, and no statement that runs today moves its hash.
+- A third hash, `plan_id`, is the clause's tokens folded as the shape is (0
+  where there is none). `sys.statement_stats`' row key takes it, so one
+  shape under two clauses is two rows: calls, cost, refusals and
+  `plan_declined` side by side.
+- Whether `kFingerprintVersion` moves is decided by `fingerprint.hpp`'s
+  bump rule and the golden corpus at FO-S1, not here.
+
+### 4.4 The agent's loop (FO-S4)
+
+`[design]` CN-1's observe-by-SQL, act-by-SQL, with what exists and what FO
+adds:
+
+| step | statement | state |
+|---|---|---|
+| find a shape that costs | `SELECT ... FROM sys.statement_stats` (`plan_source`, cost columns) | exists; FO adds `plan_id`, `plan_clause` |
+| read its plan | `ANALYZE <statement>` | exists; FO adds `plan_clause=` |
+| ask for a proposal, running nothing | `ADVISE PLAN FOR <statement>` | exists; FO lets the statement carry a clause, which is then the plan priced against the one in force, and answers single-relation statements with their arm |
+| try a plan on one execution | the statement with `PLAN (...)` | FO-S1 |
+| compare | `sys.statement_stats` by `(fetch_id, plan_id)` | FO-S3 |
+| adopt for every caller | `CREATE PLAN ... VARIANT ... <plan_items>` | exists; FO-S3 widens the variant to Level 2 |
+| adopt for one operation | the clause inside a template's statement | FO-S5 |
+
+Trying a plan through a clause touches no shared object, needs no admin
+role (FO-Q5) and leaves nothing behind: CN-1's R2 and R6 by construction.
+
+### 4.5 Templated transactions (FO-S5 to FO-S7)
+
+`[design]`, on CN-11 and waiting for its marks (FO-Q9).
+
+- **Registration.** `CREATE TEMPLATE <name> (<param> <type>, ...) AS
+  <statements> END`, `DROP TEMPLATE`, `CALL <name>(<arg>, ...)`: CN-11 §3,
+  the spelling FO-Q8's. One call is one transaction. A body statement is
+  any statement the grammar reads there, **its `PLAN` clause included**.
+- **What `CREATE TEMPLATE` decides once.** Each body statement is parsed
+  with its parameters as typed holes (the kept parse's mechanism), bound to
+  oids, checked by §3.4's first five rows, and its plan fixed: its clause
+  where it wrote one, else the plan sources' answer at that moment, stored
+  with the template as a clause. **A template's plan does not move with the
+  statistics**; `ALTER TEMPLATE ... REPLAN` (or drop and create) is the
+  explicit act, as `DROP PLAN` re-arms a capture.
+- **What the engine keeps (FO-S6).** One table for the instance, as
+  `AdminPlans` is (`admin_plans.hpp:47-52`): per template an immutable
+  object - the parses, the bound relations, the compiled chains with their
+  holes, the write statements' compiled `WHERE` steps - handed out by
+  shared pointer and read with no latch held. A call fills holes and
+  compiles nothing. It is invalid when the instance's schema word or a
+  named relation's catalog version has moved, and is then rebuilt from the
+  stored text at the next call; a relation a template names is RESTRICTed
+  from `DROP` and `RENAME` (CN-11 O9).
+- **What the kept chain must grow.** EU P3-K rebinds `int64` holes of
+  lookups and probes only. A template's statements need the other kinds and
+  the other types, and a write's row walk. FO-S0 lists what each needs;
+  this is the largest unknown of FO.
+- **`CHECK`** (CN-11 §4) is FO-S7, and only on O10's mark.
+
+## 5. Items for the operator (FO-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| FO-Q0 | Is FO opened, and with what scope? | S0, then S1 to S4 (the clause and the agent's loop); S5 to S7 once FO-Q9 is marked | (b) S0 to S2 only, the grammar alone | - |
+| FO-Q1 | The clause's word and place. | `PLAN ( ... )` as the block's last clause, recognised only before `(` | (b) `USING PLAN ( ... )`; (c) right after `SELECT`, where Oracle's comment stands | - |
+| FO-Q2 | A clause right on its face that one binding's values leave nothing for (a pin unmet under these values; an added sort `LIMIT` no longer bounds). | **declined for that execution, said in the reply** (an `S_NOTICE` naming the item and its byte, `plan_declined` counted per `plan_id`), the statement running by sources 1 to 3; **`PLAN STRICT` refuses it instead**, with a code of its own (`PlanUnmet`, `retryable=0`) | (b) always refused, no `STRICT` word; (c) always declined, no `STRICT` word | - |
+| FO-Q3 | A clause against an administrator's plan for the same shape. CX-R9 `[operator]` says the administrator's plan outranks every value of `join_order`; a clause is not such a value. | **the clause first** (§4.1): it is the statement; an administrator who must stop a clause shipped in an application refuses it by FO-Q5's role | (b) the administrator's plan first, the clause declined and said so; (c) an instance setting choosing between them | - |
+| FO-Q4 | Identity. | §4.3: `fetch_id` without the clause, `plan_id` beside it, statistics keyed by both | (b) the clause inside `fetch_id`: a planned statement is another shape, with its own opt-ins and trails | - |
+| FO-Q5 | Who may write a clause. | any role that may run the statement: it changes that execution alone | (b) a role bit, `plan`, held by `admin` and granted to an agent's role | - |
+| FO-Q6 | Statements the query layer answers (outer joins, set operations, derived tables). | a clause there is refused `NotImplemented` at its byte in FO; `ACCESS` per walked relation is a later order | (b) `ACCESS` admitted for each native walk | - |
+| FO-Q7 | `FOR UPDATE`, and an `INSERT ... SELECT`'s `SELECT`. | `FOR UPDATE` takes `ACCESS` as the `UPDATE` it mirrors does (`txn.md` §5), no `ORDER`, no `BUILD`; `INSERT ... SELECT` takes the `SELECT`'s clause whole | (b) both refused `NotImplemented` in FO | - |
+| FO-Q8 | The template's spelling. The operator's word is "templated_transaction"; CN-11 O1 proposes `CREATE TEMPLATE ... AS ... END` and `CALL`. | CN-11's, "templated transaction" the concept's name in prose | (b) `CREATE TEMPLATED TRANSACTION <name> ...`, `CALL` | - |
+| FO-Q9 | CN-11's O2 to O10 (a `CALL` inside `BEGIN`, the sigil, the reply, retry, the catalog, the `CHECK`'s soundness rule). | FO-S5 opens only on the operator's marks of O2, O3, O5, O7, O8 and O9; `CHECK` (O4, O6, O10) is FO-S7 and may be left out of FO | (b) the template without `CHECK` only, O4, O6 and O10 left to a later order | - |
+| FO-Q10 | A template's plan when the statistics move. | fixed at `CREATE TEMPLATE`, moved only by an explicit `REPLAN` (§4.5) | (b) it follows `join_order` as an unregistered statement does | - |
+| FO-Q11 | Whether FO builds an agent. | no: FO builds the surface and proves the loop with a scripted client in `tools/` that uses no model | (b) a reference agent outside the engine's tree | - |
+| FO-Q12 | Level 2's units (§3.2). | all ten rows, each cut if S0 finds its rung not separable | (b) `ORDER (..., *)` and the `INDEX` forms only | - |
+
+## 6. Stages
+
+- **FO-S0 - premise and inventory (no engine code).** Confirm `PLAN (` is
+  a refusal today in every position §3.1 names. Re-read every `[reported]`
+  line of §1. List, per Level 2 unit, the compiler site that would ask it.
+  Measure in `build-release` the share of a statement's server CPU that is
+  parse, bind and compile on scenario statements of each kind, **the
+  premise of FO-S6** (CX-S6's reading re-taken). List what a kept chain
+  lacks for each statement kind a template may hold. Closes with the
+  operator's marks on FO-Q1 to FO-Q7.
+- **FO-S1 - the clause, Level 1.** `plan_items` in the statement parser;
+  the AST node; `plan_ddl.cpp`'s variant reader replaced by it; the
+  fingerprint window and `plan_id`; `PlanOptions` carrying the statement's
+  variant as source 0; §3.4's checks; FO-Q2's arm; `ANALYZE`'s
+  `plan_clause=` and the round-trip test. Contract suites extended: every
+  clause's rows compared byte for byte with the unclaused statement's
+  (waystone, index, cabin, inner-build).
+- **FO-S2 - Level 2.** The finer units FO-Q12 leaves standing, `ArmPin`
+  widened once for both surfaces.
+- **FO-S3 - the stored plan reads the same items.** `CREATE PLAN` and
+  `ALTER PLAN` variants at Level 2; `sys.plans`' row format (a superblock
+  bump if the row changes); `sys.statement_stats` by `(fetch_id, plan_id)`.
+- **FO-S4 - the agent's loop.** `ADVISE PLAN` over a statement with a
+  clause and over one relation; the scripted client of FO-Q11; the manual.
+- **FO-S5 - templates registered and called.** On FO-Q9's marks.
+- **FO-S6 - the instance's template cache.** On FO-S0's premise holding.
+- **FO-S7 - `CHECK`.** On CN-11 O10's mark.
+- **Close.** The full suite; the interleaved A/B overhead measurement over
+  FO's whole change (§7).
+
+## 7. Measurement
+
+At the close, in `build-release`, by `bench/README.md`'s rules, inside the
+time budget (CLAUDE.md, Working Rules):
+
+- **FO-R6**: per-statement server CPU of the point read, the keyed update
+  and the single-row insert, interleaved A/B against the commit FO opened
+  from - no clause written. The CRUD weights (read 45, update 25, insert 20,
+  delete 10) give the direction; nothing passes or fails on a weighted
+  figure.
+- A clause's own cost: the same statements with a clause that restates the
+  plan they already run.
+- FO-S6: a template's call against the same statements pipelined as named
+  statements in one explicit transaction - round trips, server CPU per
+  transaction, p50 and p99.
+
+## 8. `[quiet-wrong]` risks
+
+- **A pin that forces.** Any path where a clause's arm is taken without the
+  ladder's own legality check, or where located rows skip the residual,
+  returns wrong rows with no error. FO-R2; the byte-for-byte suites are the
+  gate.
+- **A clause applied to another block.** A binding resolved outside its own
+  block (a subquery's alias shadowing an outer one) pins the wrong relation.
+  FO-R8; refused at bind, with a test per nesting depth.
+- **A stale template.** A cached chain run after a DDL moved a column, an
+  index or a relation's oid reads the wrong bytes. §4.5's invalidation is
+  on the schema word and the catalog version, the kept chain's own
+  conditions (`protocol.md` §5); a test per DDL kind.
+- **`plan_id` collisions** merge two clauses' statistics rows. That is a
+  wrong number in a view, never a wrong plan: nothing is matched by
+  `plan_id` alone.
+
+## 9. What must be met first, and what waits for it
+
+- Nothing gates FO-S0.
+- FO-S5 to FO-S7 wait for CN-11's marks (FO-Q9).
+- FJ-Q3 (`ADVISE PLAN` proposing a controller-made Cabin's pin) and FO-S4
+  touch the same statement; whichever opens second reads the other's stage
+  log first.
+
+## 10. Stage log (CLA, appended as stages land)
+
+Nothing has landed.

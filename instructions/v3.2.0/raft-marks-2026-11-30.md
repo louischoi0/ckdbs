@@ -92,3 +92,20 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Does not settle** | anything of §8's list; the tag message's bounds are the engine's as measured on one host |
 | **Recorded at** | this file; `CLAUDE.md`, Version Management; the tag's message |
 
+## 11. FO written: the plan clause that is SQL, and templated transactions
+
+| | |
+|---|---|
+| **Word** | *"I am going to write a new milestone now. Working together with an AI, it must be possible to set, for each SQL statement, an optimized plan that fits its situation. It is a feature like Oracle's hints. First: a hint is not treated as meta information in an Oracle-style comment - KDBS has the concept that the hint itself is SQL. And it must be possible to register frequently used queries on the server as a templated_transaction, and a templated_transaction registered this way must be cached and optimized at the core engine level. First of all, an interface that handles the execution plan in fine detail, as an explicit syntactic structure, must be written first."* (given in Korean, rendered here) |
+| **Mark** | **`workorder-fo-plan-clause-templated-transaction.md` written, not opened**, by CLA in a Claude Code session on `worktree-fo-plan-clause-templated-transaction` from `b43c374d3` (`v3.5.2-8-gb43c374d3`), documents only; nothing built, run or measured; committed at `c46001ed6` on that branch. FO-R1 (the clause is SQL) and FO-R5 (no model in the engine) are the operator's; every other rule, the grammar of its §3 and FO-Q0 to FO-Q12's proposals are CLA's, unmarked |
+| **Does not settle** | FO's opening (FO-Q0); the clause's word and place (FO-Q1); an unmet clause (FO-Q2); a clause against an administrator's plan, which touches CX-R9 (FO-Q3); CN-11's O1 to O10 (FO-Q8, FO-Q9); a version, a tag or a push |
+| **Recorded at** | this file; `workorder-fo-plan-clause-templated-transaction.md`; `index.md`; `instructions/milestones.md` |
+
+## 12. FO merged to `main` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Commit it"*, then *"Merge it into main and push"* (given in Korean, rendered here) |
+| **Mark** | **FO's order goes to `main`**: `origin/main` had moved to `997561b80` (FA's landing and `v3.5.3`), merged into the work branch with two conflicts resolved by keeping both sides - `instructions/milestones.md` (FO's row above FA's) and this file, where FO's record, written as §4 against `b43c374d3`, is §11. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it (`core.hooksPath` unset), so no gate ran |
+| **Does not settle** | FO's opening (FO-Q0) or any FO-Q; a tag or a version |
+| **Recorded at** | this file |
