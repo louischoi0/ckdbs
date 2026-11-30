@@ -835,6 +835,36 @@ rows. Nothing writes through a view: `INSERT`, `UPDATE`, `DELETE`, `PURGE`,
 an index, a Cabin, an assertion, a transition or a foreign key naming one
 is refused `NOT_IMPLEMENTED`. There is no materialized view.
 
+### CREATE EXTENSION / DROP EXTENSION (built, FP-S2)
+
+```sql
+CREATE EXTENSION bucket;
+SELECT id FROM t WHERE bucket.thousand(amount) = 3;
+DROP EXTENSION bucket;
+```
+
+An extension is a module linked into the server at build time
+(`kds_server --version` lists them) that adds scalar functions. It does
+nothing until an administrator creates it; its functions are always written
+qualified, `<extension>.<function>(...)`, and are admitted in a `WHERE`
+comparison only - a `SET` value, a select-list expression and a Cabin's key
+refuse one by name. Calling a function of a linked extension that is not
+created is refused `Unsupported`, naming `CREATE EXTENSION`; an unknown
+extension or function is `InvalidArgument`. Both statements are admin and
+autocommit only. `DROP EXTENSION` is refused while a view, plan, Cabin
+key, assertion or Transition names one of its functions. `SELECT * FROM
+sys.extensions` and `sys.functions` list what is linked, created and
+callable (`docs/spec/extension.md`, `manual/extension/README.md`).
+An extension created in a server whose build no longer links its module, or
+links it at another interface version, reads `unavailable` in
+`sys.extensions` (its `problem` says why); a statement calling it is refused
+`Unsupported`, naming it, and a plan naming it reads `invalid`. Drop it with
+`DROP EXTENSION`.
+A created extension's `kImmutable` function may key a Cabin, `CREATE CABIN ON
+t (bucket.thousand(v))`; `sys.cabins.key_origin` and `supplier` say so, and
+while its module is unavailable that Cabin is unserved and every write to its
+relation is refused until the module returns or the Cabin is dropped.
+
 ### CREATE CABIN / DROP CABIN (built, CB01-CB11; expressions and predicates since AQ)
 
 ```sql

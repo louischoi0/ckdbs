@@ -855,7 +855,7 @@ Status Catalog::Bootstrap() {
         }
     }
 
-    // Phase 5: the four declaration relations, sys.assertions, sys.plans,
+    // Phase 5: the five declaration relations, sys.assertions, sys.plans, sys.extensions,
     // sys.transitions and sys.cabin_exprs - the catalog relations stored in ordinary user tuple
     // format (well_known.hpp explains why). Built here by hand rather than
     // through CreateTable() for two reasons: CreateTable() takes its oids
@@ -888,6 +888,9 @@ Status Catalog::Bootstrap() {
         // CX-S1a: a managed plan, by its shape's fetch id.
         {kSysPlansTable, "plans", kCatalogPagePlans, kSysPlansColumnOidBase, "fetch_id",
          kTypeValInt64, 8},
+        // FP-S2: an extension an administrator created, by name.
+        {kSysExtensionsTable, "extensions", kCatalogPageExtensions,
+         kSysExtensionsColumnOidBase, "interface_version", kTypeValInt64, 8},
     };
     for (const Declarations& d : kDeclarations) {
         if (Status s = BootstrapDeclarations(
@@ -2958,7 +2961,7 @@ StatusOr<const TableAccess*> Catalog::InitTableAccess(Oid oid) {
         // declaration loader's to fill (below), from sys.cabin_exprs.
         if (cabin.shape == kCabinShapeExpression || cabin.shape == kCabinShapePredicate) {
             access.expr_cabins.push_back(
-                TableAccess::ExprCabinRef{cabin.cabin_id, cabin.origin, cabin.shape, cabin.expr_id, {}});
+                TableAccess::ExprCabinRef{cabin.cabin_id, cabin.origin, cabin.shape, cabin.expr_id, {}, {}});
             continue;
         }
         if (cabin.shape != kCabinShapeColumn) continue;

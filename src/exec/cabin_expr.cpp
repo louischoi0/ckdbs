@@ -6,6 +6,8 @@
 #include <charconv>
 #include <string>
 
+#include "kds/catalog/catalog.hpp"
+#include "kds/exec/extension_catalog.hpp"
 #include "kds/exec/row_codec.hpp"
 
 namespace kds::exec {
@@ -170,11 +172,29 @@ StatusOr<std::uint16_t> ResolveColumn(const catalog::Schema& schema,
     return static_cast<std::uint16_t>(found.value()->pos);
 }
 
-StatusOr<CabinTerm> CompileCall(const parser::FunctionCall& call, const catalog::Schema& schema) {
-    const FunctionEntry* fn = FindFunction(call.name);
+StatusOr<CabinTerm> CompileCall(const parser::FunctionCall& call, const catalog::Schema& schema,
+                                catalog::Catalog* catalog) {
+    // An extension function (`ext.fn`, FP-S4) resolves as a WHERE's does; the
+    // rules below (row form, immutable, arity, types) then bind it as they
+    // bind a built-in.
+    const FunctionEntry* fn = nullptr;
+    if (call.name.find('.') != std::string::npos) {
+        auto resolved = ResolveExtensionCall(catalog, call.name, At(call.byte_offset));
+        if (!resolved.ok()) return resolved.status();
+        fn = resolved.value();
+    } else {
+        fn = FindFunction(call.name);
+    }
     if (fn == nullptr) {
         return Status::InvalidArgument("unknown function '" + call.name + "'" +
                                        At(call.byte_offset));
+    }
+    // A Cabin's key runs the entry's row form on the write path; an entry
+    // with a value form alone (`UPPER`, FP-M1) has none to run.
+    if (fn->evaluate == nullptr) {
+        return Status::NotImplemented("function '" + std::string(fn->name) +
+                                      "' cannot key a cabin: it has no row form" +
+                                      At(call.byte_offset));
     }
     // AQ-R4: `F` runs on the write path, once per row, and its value is
     // banked across statements - so it must be a function of its arguments
@@ -207,7 +227,8 @@ StatusOr<CabinTerm> CompileCall(const parser::FunctionCall& call, const catalog:
 }
 
 StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
-                                        const catalog::Schema& schema) {
+                                        const catalog::Schema& schema,
+                                        catalog::Catalog* catalog) {
     const auto not_admitted = [](std::string what, std::uint32_t at) {
         return Status::NotImplemented("a predicate cabin is a conjunction of comparisons "
                                       "of a column or an immutable call with a literal; " +
@@ -238,7 +259,7 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
                 return not_admitted("a call compared with anything but a literal", where);
             }
             at = cond.lhs_fn->byte_offset;
-            auto term = CompileCall(*cond.lhs_fn, schema);
+            auto term = CompileCall(*cond.lhs_fn, schema, catalog);
             if (!term.ok()) return term.status();
             out.term = std::move(term.value());
             out.type_val = out.term.fn->result_type_val;
@@ -295,6 +316,12 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
 struct Reader {
     std::string_view text;
     std::size_t pos = 0;
+    // Resolves a qualified key function (FP-S4); null refuses every one.
+    catalog::Catalog* catalog = nullptr;
+    // Set where a qualified function could not be resolved or no longer
+    // meets what a Cabin's key needs: the extension's name (FP-R7).
+    std::string blocked_by;
+    std::string blocked_why;
 
     bool Eat(std::string_view s) {
         if (text.substr(pos, s.size()) != s) return false;
@@ -333,8 +360,44 @@ bool ReadTerm(Reader& r, const catalog::Schema& schema, CabinTerm& out) {
         return true;
     }
     const std::string_view name = r.Until('(');
+    std::string_view ext_name;
+    std::string_view fn_name;
+    const bool qualified = ext::SplitQualified(name, ext_name, fn_name);
+    if (qualified) {
+        // A stored text that names an extension the instance cannot resolve
+        // is not corrupt: the Cabin is held unservable and its relation's
+        // writes refused until the module returns (FP-R7, FP-Q8).
+        const auto block = [&](std::string why) {
+            r.blocked_by = std::string(ext_name);
+            r.blocked_why = std::move(why);
+            return false;
+        };
+        auto resolved = ResolveExtensionCall(r.catalog, name, "");
+        if (!resolved.ok()) return block(resolved.status().message());
+        out.fn = resolved.value();
+        if (out.fn->evaluate == nullptr || out.fn->purity != Purity::kImmutable) {
+            return block("function '" + std::string(name) + "' is no longer immutable");
+        }
+        if (!r.Eat("(")) return false;
+        do {
+            std::uint16_t pos = 0;
+            if (!ReadPosition(r, schema, pos)) return false;
+            if (schema.columns[pos].type_val != out.fn->arg_type_val) {
+                return block("function '" + std::string(name) + "' takes another argument type");
+            }
+            out.args.push_back(pos);
+        } while (r.Eat(","));
+        if (!r.Eat(")")) return false;
+        if (out.args.size() != out.fn->arity) {
+            return block("function '" + std::string(name) + "' takes another arity");
+        }
+        return true;
+    }
     out.fn = FindFunction(name);
-    if (out.fn == nullptr || out.fn->purity != Purity::kImmutable || !r.Eat("(")) return false;
+    if (out.fn == nullptr || out.fn->evaluate == nullptr ||
+        out.fn->purity != Purity::kImmutable || !r.Eat("(")) {
+        return false;
+    }
     do {
         std::uint16_t pos = 0;
         if (!ReadPosition(r, schema, pos)) return false;
@@ -418,7 +481,11 @@ std::string RenderTerm(const CabinTerm& term, const catalog::Schema& schema) {
     };
     if (term.fn == nullptr) return name(term.args.front());
     std::string out;
-    for (const char c : term.fn->name) out += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    // A built-in is spelled as its SQL name is; an extension's, `ext.fn`, as written.
+    const bool qualified = term.fn->name.find('.') != std::string_view::npos;
+    for (const char c : term.fn->name) {
+        out += qualified ? c : static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
     out += '(';
     for (std::size_t i = 0; i < term.args.size(); ++i) {
         if (i > 0) out += ", ";
@@ -456,16 +523,17 @@ std::string CabinConjunctText(const CabinConjunct& conjunct) {
 }
 
 StatusOr<CompiledCabinExpr> CompileCabinExpr(const parser::CabinStmt& stmt,
-                                             const catalog::Schema& schema) {
+                                             const catalog::Schema& schema,
+                                             catalog::Catalog* catalog) {
     CompiledCabinExpr f;
     f.shape = stmt.shape;
     if (stmt.shape == catalog::kCabinShapeExpression) {
-        auto term = CompileCall(*stmt.expr, schema);
+        auto term = CompileCall(*stmt.expr, schema, catalog);
         if (!term.ok()) return term.status();
         f.expr = std::move(term.value());
     } else if (stmt.shape == catalog::kCabinShapePredicate) {
         for (const parser::Condition& cond : stmt.predicate) {
-            auto c = CompileConjunct(cond, schema);
+            auto c = CompileConjunct(cond, schema, catalog);
             if (!c.ok()) return c.status();
             f.conjuncts.push_back(std::move(c.value()));
         }
@@ -490,11 +558,32 @@ StatusOr<CompiledCabinExpr> CompileCabinExpr(const parser::CabinStmt& stmt,
     return f;
 }
 
+std::optional<std::string> UnresolvedExtensionKeyText(const parser::CabinStmt& stmt,
+                                                      const catalog::Schema& schema) {
+    if (stmt.shape != catalog::kCabinShapeExpression || !stmt.expr.has_value() ||
+        stmt.expr->name.find('.') == std::string::npos) {
+        return std::nullopt;
+    }
+    std::string out;
+    for (const char c : stmt.expr->name) {
+        out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    out += '(';
+    for (std::size_t i = 0; i < stmt.expr->args.size(); ++i) {
+        auto pos = ResolveColumn(schema, stmt.expr->args[i]);
+        if (!pos.ok()) return std::nullopt;
+        if (i > 0) out += ',';
+        out += "$" + std::to_string(pos.value());
+    }
+    return out + ')';
+}
+
 StatusOr<CompiledCabinExpr> DecodeCabinExpr(std::uint8_t shape, std::string_view text,
-                                             const catalog::Schema& schema) {
+                                             const catalog::Schema& schema,
+                                             catalog::Catalog* catalog, std::string* blocked_by) {
     CompiledCabinExpr f;
     f.shape = shape;
-    Reader r{text};
+    Reader r{text, 0, catalog};
     bool ok = false;
     if (shape == catalog::kCabinShapeExpression) {
         ok = ReadTerm(r, schema, f.expr) && f.expr.fn != nullptr && r.AtEnd();
@@ -505,6 +594,11 @@ StatusOr<CompiledCabinExpr> DecodeCabinExpr(std::uint8_t shape, std::string_view
             if (ok) f.conjuncts.push_back(std::move(c));
         } while (ok && r.Eat(" AND "));
         ok = ok && r.AtEnd();
+    }
+    if (!ok && !r.blocked_by.empty()) {
+        if (blocked_by != nullptr) *blocked_by = r.blocked_by;
+        return Status::Unsupported("sys.cabin_exprs: a key function of extension '" +
+                                   r.blocked_by + "' cannot be resolved: " + r.blocked_why);
     }
     if (!ok) {
         return Status::Corruption("sys.cabin_exprs: a key function this build cannot read: '" +

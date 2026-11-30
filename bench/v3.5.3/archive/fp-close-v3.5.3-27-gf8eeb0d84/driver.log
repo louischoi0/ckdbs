@@ -1,0 +1,36 @@
+round 1 A load 3.26 wall 3s sel=5.4us upd=6.3us updabs=6.0us ins=5.8us walk_date=2589.1us
+round 1 B load 3.26 wall 3s sel=5.2us upd=6.2us updabs=5.8us ins=5.8us walk_date=2620.6us
+round 1 B+ext load 3.24 wall 5s sel=5.3us upd=6.2us updabs=6.0us ins=5.8us walk_date=2621.4us walk_ext=2803.9us
+round 1 A2 load 3.62 wall 4s sel=5.2us upd=6.3us updabs=5.9us ins=5.7us walk_date=2613.5us
+round 2 B load 3.41 wall 3s sel=5.3us upd=6.1us updabs=5.9us ins=5.8us walk_date=2650.3us
+round 2 B+ext load 3.41 wall 4s sel=5.4us upd=6.2us updabs=6.0us ins=5.7us walk_date=2625.4us walk_ext=2788.7us
+round 2 A2 load 3.21 wall 3s sel=5.4us upd=6.2us updabs=5.9us ins=5.7us walk_date=2587.0us
+round 2 A load 3.20 wall 3s sel=5.4us upd=6.2us updabs=6.0us ins=5.8us walk_date=2626.3us
+round 3 B+ext load 3.20 wall 4s sel=5.4us upd=6.2us updabs=5.9us ins=5.8us walk_date=2620.7us walk_ext=2787.4us
+round 3 A2 load 3.18 wall 3s sel=5.3us upd=6.2us updabs=5.9us ins=5.7us walk_date=2592.4us
+round 3 A load 2.93 wall 4s sel=5.4us upd=6.2us updabs=5.9us ins=5.7us walk_date=2603.6us
+round 3 B load 3.01 wall 3s sel=5.4us upd=6.2us updabs=6.0us ins=5.8us walk_date=2614.9us
+round 4 A2 load 3.01 wall 3s sel=5.5us upd=6.2us updabs=6.0us ins=5.8us walk_date=2588.7us
+round 4 A load 2.93 wall 3s sel=5.4us upd=6.2us updabs=5.9us ins=5.8us walk_date=2591.1us
+round 4 B load 2.94 wall 3s sel=5.4us upd=6.2us updabs=5.9us ins=5.8us walk_date=2614.6us
+round 4 B+ext load 2.94 wall 4s sel=5.4us upd=6.2us updabs=5.9us ins=5.8us walk_date=2619.8us walk_ext=2788.7us
+round 5 A load 2.78 wall 4s sel=5.4us upd=6.2us updabs=5.9us ins=5.8us walk_date=2620.5us
+round 5 B load 2.96 wall 4s sel=5.4us upd=6.2us updabs=5.9us ins=5.7us walk_date=2646.6us
+round 5 B+ext load 2.96 wall 4s sel=5.4us upd=6.2us updabs=5.9us ins=5.8us walk_date=2624.6us walk_ext=2801.8us
+round 5 A2 load 2.96 wall 3s sel=5.4us upd=6.2us updabs=5.9us ins=5.7us walk_date=2590.5us
+round 6 B load 2.97 wall 3s sel=5.3us upd=6.2us updabs=5.9us ins=5.7us walk_date=2627.8us
+round 6 B+ext load 2.89 wall 4s sel=5.4us upd=6.1us updabs=5.9us ins=5.7us walk_date=2626.8us walk_ext=2790.0us
+round 6 A2 load 2.82 wall 4s sel=5.3us upd=6.2us updabs=5.9us ins=5.7us walk_date=2594.0us
+round 6 A load 2.82 wall 4s sel=5.3us upd=6.1us updabs=5.9us ins=5.7us walk_date=2590.1us
+round 7 B+ext load 2.83 wall 4s sel=5.4us upd=6.2us updabs=6.0us ins=5.8us walk_date=2615.8us walk_ext=2809.7us
+round 7 A2 load 2.77 wall 3s sel=5.4us upd=6.1us updabs=5.9us ins=5.7us walk_date=2588.6us
+round 7 A load 2.78 wall 3s sel=5.3us upd=6.3us updabs=5.9us ins=5.7us walk_date=2623.0us
+round 7 B load 2.78 wall 3s sel=5.3us upd=6.2us updabs=5.9us ins=5.8us walk_date=2623.9us
+round 8 A2 load 2.96 wall 3s sel=5.3us upd=6.2us updabs=5.9us ins=5.7us walk_date=2595.7us
+round 8 A load 3.13 wall 4s sel=5.4us upd=6.3us updabs=6.0us ins=5.7us walk_date=2621.3us
+round 8 B load 3.13 wall 4s sel=5.4us upd=6.2us updabs=5.9us ins=5.8us walk_date=2621.0us
+round 8 B+ext load 2.87 wall 4s sel=5.3us upd=6.1us updabs=5.9us ins=5.7us walk_date=2629.7us walk_ext=2787.4us
+round 9 A load 2.89 wall 3s sel=5.3us upd=6.2us updabs=6.0us ins=5.7us walk_date=2603.4us
+round 9 B load 3.05 wall 3s sel=5.4us upd=6.1us updabs=5.9us ins=5.7us walk_date=2624.8us
+round 9 B+ext load 3.05 wall 4s sel=5.4us upd=6.2us updabs=5.9us ins=5.8us walk_date=2617.9us walk_ext=2788.7us
+round 9 A2 load 3.05 wall 4s sel=5.4us upd=6.2us updabs=5.9us ins=5.7us walk_date=2586.7us

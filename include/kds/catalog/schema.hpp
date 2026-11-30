@@ -519,6 +519,12 @@ struct TableAccess {
         std::uint8_t shape = kCabinShapeUnset;
         std::uint64_t expr_id = 0;
         std::shared_ptr<const exec::CompiledCabinExpr> f;
+        // The extension whose function keys this Cabin when the instance
+        // cannot resolve it (FP-R7, FP-Q8): `f` is then null and **the
+        // relation takes no write** (`CheckWriteAdmission`), since a write
+        // that did not evaluate the key would leave the set missing a row.
+        // Empty otherwise.
+        std::string blocked_by;
     };
     std::vector<ExprCabinRef> expr_cabins;
 

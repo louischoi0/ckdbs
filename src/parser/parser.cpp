@@ -1027,6 +1027,18 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseExprAfterIdent(const Token& t
         return ParseExprFunction(tok);
     }
     if (after.type == TokenType::kDot) {
+        // `ext.fn(`: an extension function (FP-S2) is a WHERE comparison's
+        // call and no value expression's.
+        {
+            Lexer probe = lexer_;
+            probe.Next();  // the '.'
+            probe.Next();  // the function's name
+            if (probe.Peek().type == TokenType::kLParen) {
+                return Status::NotImplemented(
+                    "an extension function is admitted in a WHERE comparison only (FP-S2) (byte " +
+                    std::to_string(tok.byte_offset) + ")");
+            }
+        }
         if (!query_mode_ && !conflict_set_) {
             return Status::NotImplemented(
                 "a qualified column in a SET value is not supported (byte " +
@@ -1427,13 +1439,16 @@ StatusOr<bool> Parser::ParseIsNull(CompareOp& op) {
 
 bool Parser::StartsFunctionCall(const ColumnName& head) {
     AggFunc ignored;
-    return lexer_.Peek().type == TokenType::kLParen && !head.qualified() &&
-           !AggFuncOf(head.name, ignored);
+    // A qualified head is an extension function, `ext.fn(` (FP-S2).
+    return lexer_.Peek().type == TokenType::kLParen &&
+           (head.qualified() || !AggFuncOf(head.name, ignored));
 }
 
 StatusOr<FunctionCall> Parser::ParseFunctionCall(ColumnName head) {
     FunctionCall call;
-    call.name = std::move(head.name);
+    // An extension function's name is the qualified `ext.fn` as written
+    // (FP-R5), its byte the qualifier's.
+    call.name = head.qualified() ? head.qualifier + "." + head.name : std::move(head.name);
     call.byte_offset = head.byte_offset;
     lexer_.Next();  // consume '('
 
@@ -2005,10 +2020,27 @@ StatusOr<CabinStmt> Parser::ParseCabin(bool drop) {
         stmt.column_name = std::move(column.value());
     }
 
-    if (named && lexer_.Peek().type == TokenType::kLParen) {
-        ColumnName head;
-        head.name = stmt.column_name;
-        head.byte_offset = stmt.column_byte_offset;
+    // `ext.fn(`: an extension function (FP-S2) as a Cabin's key (FP-S4): the
+    // call's name is the qualified `ext.fn` as written, its byte the
+    // qualifier's.
+    ColumnName head;
+    head.byte_offset = stmt.column_byte_offset;
+    bool call_head = false;
+    if (named && lexer_.Peek().type == TokenType::kDot) {
+        Lexer probe = lexer_;
+        probe.Next();  // the '.'
+        probe.Next();  // the function's name
+        if (probe.Peek().type == TokenType::kLParen) {
+            lexer_.Next();  // the '.'
+            auto fn = ParseIdent();
+            if (!fn.ok()) return fn.status();
+            head.qualifier = stmt.column_name;
+            head.name = std::move(fn.value());
+            call_head = true;
+        }
+    }
+    if (named && (call_head || lexer_.Peek().type == TokenType::kLParen)) {
+        if (!call_head) head.name = stmt.column_name;
         auto call = ParseFunctionCall(std::move(head));
         if (!call.ok()) return call.status();
         if (lexer_.Peek().type == TokenType::kRParen) {

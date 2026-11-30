@@ -1726,6 +1726,9 @@ private:
     DispatchOutcome HandleSetCabinOptimizer(std::string_view rest);
     DispatchOutcome HandleSetJoinOrder(std::string_view line, std::string_view rest);
     DispatchOutcome HandleDropPlan(std::string_view line, Session& session);
+    // `CREATE EXTENSION <name>` and `DROP EXTENSION <name>` (FP-S2,
+    // `docs/spec/extension.md`): admin, autocommit only.
+    DispatchOutcome HandleExtension(std::string_view line, Session& session, bool create);
     // **The statistics statements** (CY-S1b, CY-S4; `plan-stats.md` §9):
     // `GATHER`, `LOCK`, `UNLOCK`, `PUBLISH`, `DISCARD PENDING`, `RESTORE`,
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.
@@ -2968,6 +2971,8 @@ private:
     StatusOr<exec::CatalogView> AssertionsView();
     StatusOr<exec::CatalogView> TransitionsView();
     StatusOr<exec::CatalogView> PlansView();
+    StatusOr<exec::CatalogView> ExtensionsView();  // FP-S2
+    StatusOr<exec::CatalogView> FunctionsView();   // FP-S2
     StatusOr<exec::CatalogView> PlanAdviceView();
     StatusOr<exec::CatalogView> StatisticsView();
     StatusOr<exec::CatalogView> StatisticsHistoryView();

@@ -4540,3 +4540,35 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   on a heap, the case `WriteWalk::WriteByKeys`' guard is for - the decline
   itself is `KeySetWriteHoldTest`'s, the park after it needs a failed
   fetch and a second session together.
+
+## Extensions (FP)
+
+Verified on `wf-fp` at FP-S3 (`instructions/v3.2.0/workorder-fp-extension-interface.md`).
+
+- **A `DROP EXTENSION` racing a `CREATE VIEW` (or `CREATE PLAN`) that names
+  the extension can both succeed.** The drop's RESTRICT scan of stored texts
+  takes no claim the view's create also takes, so a view committed between
+  the scan and the delete names a dropped extension. The result is a
+  refusal, not a wrong answer: every statement reading the view is refused
+  `Unsupported` "extension '<x>' is not created" until the extension is
+  created again. Two concurrent `CREATE EXTENSION`s are not this gap:
+  `InsertDeclaration` checks the name under the root page's exclusive hold.
+- **An extension function is admitted in a native WHERE comparison only.**
+  A `SET` value and a query-layer expression refuse it `NotImplemented`, so
+  a `SELECT` only the query layer answers (`DISTINCT`, an outer join, ...)
+  with an extension call in its WHERE is refused whole.
+- **A module swapped under a stored object** - the same name and version,
+  another behaviour, after a rebuild - is not detected (the order's §8): a
+  module's version is its supplier's word.
+- **A Cabin keyed by an unavailable extension refuses its relation's every
+  write** (FP-Q8, `extension.md` §4b), including writes the Cabin would not
+  have witnessed (a `DELETE`): the refusal is per relation, not per row. It is
+  decided where the memo is loaded, so a module that returns inside one
+  process (a test's seam) is seen at the next memo load. A false
+  `kImmutable` on a supplied key function returns wrong rows with no check
+  (FP-R3, FP-Q4); only the module's contract suite (FP-S6) guards it.
+- **An unavailable extension is not shown by `sys.views`.** A view naming one
+  has no validity column; reading it is refused `Unsupported` "unavailable"
+  at compile (`extension.md` §4a). A test that hides a module
+  (`ext::ScopedLinkedOverrideForTest`) leaves `LinkedExtensions()` itself
+  unfiltered; the views and `FindLinkedExtension` honour it.

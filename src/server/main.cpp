@@ -7,6 +7,8 @@
 #include <string>
 
 #include "kds/base/fail_stop.hpp"
+#include "kds/base/version.hpp"
+#include "kds/ext/registry.hpp"
 #include "kds/server/config_file.hpp"
 #include "kds/server/backup_manifest.hpp"
 #include "kds/server/expeditor.hpp"
@@ -50,6 +52,7 @@ constexpr const char* kUsage =
     "                  [--restore-archive <dir>] [--restore-target <lsn>|latest]\n"
     "                  [--restore-only] [<data_file>] [--config <path>] ...\n"
     "       kds_server --verify-backup <backup_dir>\n"
+    "       kds_server --version\n"
     "\n"
     "  --config <path>   key = value settings file; see docs/spec/client-manual.md\n"
     "  --debug-text-port <n>\n"
@@ -249,6 +252,16 @@ bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, Cl
 
         if (arg == "--config") {
             ++i;  // already consumed above
+        } else if (arg == "--version") {
+            // The build and the extension modules it links, each with its
+            // supplier (FP-R10: trust is where the binary is built).
+            std::cout << "kds_server " << kds::kGitDescribe << "\n";
+            for (const kds::ext::LinkedExtension& module : kds::ext::LinkedExtensions()) {
+                std::cout << "extension " << module.name << " " << module.version
+                          << " supplier=\"" << module.supplier << "\""
+                          << (module.valid() ? "" : " INVALID: " + module.problem) << "\n";
+            }
+            std::exit(EXIT_SUCCESS);
         } else if (arg == "--help" || arg == "-h") {
             std::cout << kUsage;
             std::exit(EXIT_SUCCESS);

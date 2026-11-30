@@ -395,7 +395,7 @@ TEST_F(CommandDispatcherTest, DropIsAKnownVerbWithANamedTargetList) {
     // the same terms (`Parser::ParseView`).
     EXPECT_EQ(d.Dispatch("DROP EVERYTHING").response,
               "ERR only DROP TABLE, DROP VIEW, DROP NAMESPACE, DROP CABIN, DROP INDEX, DROP "
-              "ASSERTION, DROP TRANSITION and DROP PLAN are supported");
+              "ASSERTION, DROP TRANSITION, DROP PLAN and DROP EXTENSION are supported");
     EXPECT_EQ(d.Dispatch("DROP TABLE t").response, "ERR no relation named 't' (byte 11)");
 
     const auto parsed = parser::Parse("DROP EVERYTHING");
