@@ -1699,7 +1699,12 @@ is one of (verified — the `PredicateKind` enum):
   clause nothing to run, the statement runs as it would without it and
   `ANALYZE` says `clause_declined=1`; with `PLAN STRICT` it is refused
   `PLAN_UNMET`. `ANALYZE` prints the plan a statement ran as a
-  `plan_clause=PLAN (...)` line you can paste back onto it. Not available
+  `plan_clause=PLAN (...)` line you can paste back onto it. A pin may name
+  the arm too: `TUPLE_KEY (POINT | SET | RANGE)`, `INDEX [name] (PROBE |
+  RANGE | ORDERED)` (the last, the ordered walk that answers `ORDER BY ...
+  LIMIT` with no sort); `ORDER (o, *)` fixes only the first table; `TRAIL
+  ON | OFF` lets an opted-in statement use its Waystone trail, which a
+  statement with a clause otherwise does not. Not available
   in a subquery, on a statement whose `WHERE` holds a subquery, with
   `FOR UPDATE`, on a `sys` view, or on a query the engine answers through
   its general query layer (`DISTINCT`, outer joins, expressions in the

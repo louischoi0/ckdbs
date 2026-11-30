@@ -11284,6 +11284,12 @@ std::string CommandDispatcher::PlanClauseOf(const exec::StepChain& chain,
                 if (ix.index_oid == step.index->index_oid) out += " " + ix.name;
             }
         }
+        // Level 2's form (FO-S2), so the line pins the arm, not the class.
+        if (const std::string_view form =
+                parser::PlanFormName(static_cast<parser::PlanForm>(exec::FormOf(step)));
+            !form.empty()) {
+            out.append(" (").append(form).append(")");
+        }
         // A controller-made Cabin is reached only by naming it (CX-S3b).
         if (arm == exec::ArmPin::Arm::kCabin && step.cabin.has_value() && step.cabin->managed &&
             step.cabin->f == nullptr && access.ok() &&
@@ -11901,7 +11907,9 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     const catalog::PatternAccess* opted = nullptr;
     // A statement stating its own plan reads and records no trail (FO-S1):
     // the plan it ran is the one it wrote.
-    if ((recorder_ != nullptr || replay_enabled_) && trailable && !clause.has_value() &&
+    const bool trail_on = clause.has_value() && clause->items.trail == parser::PlanTrail::kOn;
+    if ((recorder_ != nullptr || replay_enabled_) && trailable &&
+        (!clause.has_value() || trail_on) &&
         fingerprint.has_value() &&
         !catalog_.NoOptedPatterns() && exec::HasReplayableStep(compiled)) {
         // **Opted under what this compile bound** (DI-S3): the shape's
@@ -11915,6 +11923,14 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         }
     }
     const bool waystone_usable = opted != nullptr;
+    // `TRAIL ON` (FO-S2) admits the shape's trail; it opts nothing in, so a
+    // statement no trail can serve is refused rather than run without one.
+    if (trail_on && !waystone_usable) {
+        return Refused(Status::Unsupported(
+            "PLAN's TRAIL ON: no trail serves this statement - its shape is not opted in "
+            "(WAYSTONE ON), replay and recording are off, or its plan has no lookup or probe "
+            "(byte " + std::to_string(clause->items.trail_at) + ")"));
+    }
 
     std::optional<StatementIdentity>& identity = run->identity;
     // The optimizer's S1 widens this beyond Waystone's gate, and the
@@ -12708,6 +12724,12 @@ StatusOr<CommandDispatcher::WritePlan> CommandDispatcher::StatementWritePlan(
     const std::optional<parser::PlanClause>& clause, const catalog::TableAccess& ta,
     const std::string& table, std::string_view statement, const Session* session) {
     if (!clause.has_value()) return WritePlanFor(ta.oid, statement, session);
+    // A write reads and records no trail: TRAIL is a SELECT's item (FO-S2),
+    // and a spelling accepted and ignored would enforce nothing of what it said.
+    if (clause->items.trail != parser::PlanTrail::kDefault) {
+        return Status::NotImplemented(std::string("a write's PLAN takes no TRAIL item") +
+                                      " (byte " + std::to_string(clause->items.trail_at) + ")");
+    }
     exec::PlanVariantSpec spec;
     exec::SpecFromItems(clause->items, spec);
     const std::vector<std::string> bindings{table};
@@ -17791,6 +17813,13 @@ Status CommandDispatcher::WritePinAdmitted(const exec::PlanVariantSpec& spec,
         return Status::InvalidArgument(
             exec::PlanWho(spec) + ": BUILD pins a join's method, and a write has no join" +
             ByteSuffix(clause && !spec.builds.empty() ? spec.builds.front().binding_at
+                                                      : spec.order_at));
+    }
+    // FO-S2's forms name the read ladder's arms; a write's arms are its own.
+    if (pin.form != exec::ArmPin::Form::kAny) {
+        return Status::NotImplemented(
+            exec::PlanWho(spec) + ": a write's pin takes no form" +
+            ByteSuffix(clause && !spec.access.empty() ? spec.access.front().binding_at
                                                       : spec.order_at));
     }
     if (pin.arm == exec::ArmPin::Arm::kCabin && !pin.forbid) {

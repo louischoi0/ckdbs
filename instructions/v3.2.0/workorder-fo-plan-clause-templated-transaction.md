@@ -611,3 +611,40 @@ On `wf-fo` from `c3ad62f04`; the commit is the one this entry lands in.
   join clause - its cost falls on a clause's statement only, which FO-R6
   does not cover; the close measures a clause's own cost (§7).
 - **Overhead**: not measured; measured at the milestone's close.
+
+### FO-S2 - landed 2026-11-30
+
+On `wf-fo` from `3802d8ec2`; the commit is the one this entry lands in.
+
+- **Built**: `TUPLE_KEY (POINT | SET | RANGE)`, `INDEX [<name>] (PROBE |
+  RANGE | ORDERED)`, `ORDER (a, ..., *)` and `TRAIL ON | OFF` in the one
+  production; `ArmPin::Form`, and `exec::FormOf(step)` - the one mapping
+  from a step's kind, key set and emit order to its form, read by the
+  compile's met test and by `ANALYZE`'s `plan_clause=`, which now prints
+  each arm's form.
+- **FO-Q12's cut rule applied** `[source-read]`, each named in
+  `known-gaps.md`: (1) **a form is a met test, not a rank** - the ladder's
+  rungs inside a class are assigned in one cascade (`step_compiler.cpp`,
+  section 4) with no per-rung gate, so a form restricts by declining a step
+  whose chosen arm is another form; it never steers to a lower rung of the
+  class. (2) **`TUPLE_KEY (HOME)` cut**: the hashed key's home is tried by an
+  `kIndexProbe` (DR-S3f), an index-class arm, so no tuple key pin can be met
+  by it; refused `NotImplemented`. (3) **`ORDER (a, *)`'s rest** is the other
+  sources' order with the prefix moved ahead, unpriced; the join search is
+  not entered with the prefix fixed. (4) `TRAIL ON` admits an opted shape's
+  trail and is refused `Unsupported` where none can serve; `TRAIL OFF` is
+  the clause's default since S1.
+- **Not yet on the stored plan**: every Level 2 word in a `CREATE PLAN` or
+  `ALTER PLAN` variant is refused `NotImplemented` until S3 widens the row;
+  a form or `TRAIL` on a write's clause is refused `NotImplemented` (a
+  write's ladder has its own arms).
+- **Review** (`critics-developer`, read-only while the suite ran): one
+  defect fixed by the reviewer - a write's `PLAN (TRAIL ON)` was accepted
+  and ignored (now refused). Applied: one `FormOf` for the met test and the
+  printer (two switches that could drift); all seven `Form` values
+  `static_assert`ed against the parser's; an `ORDER (x, *)` naming no binding
+  is refused at its byte before the other sources compile; known-gaps
+  lines for the ordered walk outranking `INDEX (PROBE)` and the item words
+  an index pin cannot name. Tests added for the write `TRAIL`, the prefix
+  refusal and a one-relation `PLAN STRICT (... TUPLE_KEY (POINT))`.
+- **Overhead**: not measured; measured at the milestone's close.

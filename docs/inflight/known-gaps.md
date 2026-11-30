@@ -2704,6 +2704,14 @@ Verified at FO-S1 on `wf-fo`.
   (b)): each refused `NotImplemented`. A query-layer statement that fails
   the native parse before the clause is refused by that parse's own error,
   not by the clause's.
+- **Level 2's forms do not steer the ladder** (FO-S2): a form is met by
+  the arm the class's ladder chose, so `TUPLE_KEY (RANGE)` beside a key
+  equality is declined, not taken as a range. `ORDER (a, *)`'s rest is the
+  other sources' order with the prefix moved ahead, not a search entered
+  with the prefix fixed. `TUPLE_KEY (HOME)` is not built. With an
+  `ORDER BY ... LIMIT` the ordered walk is the index arm the ladder takes,
+  so `INDEX (PROBE)` there is declined. An index named `order`, `access`,
+  `build`, `trail` or `variant` cannot be named by an `INDEX` pin.
 - **The four byte-for-byte contract suites** (waystone, index, cabin,
   inner-build) carry no clause cell; `tests/plan_clause_test.cpp` compares
   eight clauses' rows with the unclaused statement's under every

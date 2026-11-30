@@ -39,7 +39,50 @@ constexpr std::array<ArmWord, 4> kArmWords{{{PlanArm::kTupleKey, "TUPLE_KEY"},
 // name is any other identifier after `INDEX`.
 bool BeginsItem(const Token& tok) noexcept {
     return IsIdent(tok, "ORDER") || IsIdent(tok, "ACCESS") || IsIdent(tok, "BUILD") ||
-           IsIdent(tok, "VARIANT");
+           IsIdent(tok, "TRAIL") || IsIdent(tok, "VARIANT");
+}
+
+// `(<form>)` after `TUPLE_KEY` or `INDEX [name]` (FO-S2), the lexer standing
+// on `(`: one of the arm's own forms.
+Status ParseForm(Lexer& lexer, PlanItems::Access& access) {
+    const Token open = lexer.Next();
+    if (access.forbid) {
+        return Status::InvalidArgument("a NOT pin takes no form: it rules out its whole class" +
+                                       At(open.byte_offset));
+    }
+    const Token word = lexer.Next();
+    const bool tuple_key = access.arm == PlanArm::kTupleKey;
+    PlanForm form = PlanForm::kAny;
+    if (IsIdent(word, "RANGE")) {
+        form = tuple_key ? PlanForm::kRange : PlanForm::kIndexRange;
+    } else if (tuple_key && IsIdent(word, "POINT")) {
+        form = PlanForm::kPoint;
+    } else if (tuple_key && IsIdent(word, "SET")) {
+        form = PlanForm::kSet;
+    } else if (!tuple_key && IsIdent(word, "PROBE")) {
+        form = PlanForm::kProbe;
+    } else if (!tuple_key && IsIdent(word, "ORDERED")) {
+        form = PlanForm::kOrdered;
+    } else if (tuple_key && IsIdent(word, "HOME")) {
+        // A hashed key's home is tried by an index probe (DR-S3f), an arm of
+        // the index class: no tuple key pin can be met by it (FO-S2's cut).
+        return Status::NotImplemented(
+            "TUPLE_KEY (HOME) is not implemented: a hashed key's home is tried by its index's "
+            "probe" + At(word.byte_offset));
+    } else {
+        return Status::InvalidArgument(
+            std::string(tuple_key ? "TUPLE_KEY's form is POINT, SET or RANGE"
+                                  : "INDEX's form is PROBE, RANGE or ORDERED") +
+            At(word.byte_offset));
+    }
+    access.form = form;
+    access.form_at = word.byte_offset;
+    const Token close = lexer.Next();
+    if (close.type != TokenType::kRParen) {
+        return Status::InvalidArgument("a pin's form is one word in parentheses" +
+                                       At(close.byte_offset));
+    }
+    return Status::OK();
 }
 
 // A relation's binding as a plan writes it: a name, or a view's inner
@@ -77,7 +120,16 @@ Status ParseOrder(Lexer& lexer, PlanItems& out) {
         auto path = BindingPath(lexer, relation);
         if (!path.ok()) return path.status();
         out.order.push_back(std::move(path.value()));
-        const Token sep = lexer.Next();
+        Token sep = lexer.Next();
+        // `, *)`: the rest is the other sources' (FO-S2).
+        if (sep.type == TokenType::kComma && lexer.Peek().type == TokenType::kStar) {
+            lexer.Next();
+            out.order_rest = true;
+            sep = lexer.Next();
+            if (sep.type != TokenType::kRParen) {
+                return Status::InvalidArgument("'*' ends an ORDER list" + At(sep.byte_offset));
+            }
+        }
         if (sep.type == TokenType::kRParen) return Status::OK();
         if (sep.type != TokenType::kComma) {
             return Status::InvalidArgument("ORDER's relations are separated by ','" +
@@ -127,6 +179,10 @@ Status ParseAccess(Lexer& lexer, PlanItems& out) {
             }
             access.name = std::string(index.text);
             access.name_at = index.byte_offset;
+        }
+        if ((access.arm == PlanArm::kTupleKey || access.arm == PlanArm::kIndex) &&
+            lexer.Peek().type == TokenType::kLParen) {
+            if (Status s = ParseForm(lexer, access); !s.ok()) return s;
         }
         // A pinned Cabin may be named by the column it is on (CX-S3b): the
         // one spelling that admits a controller-made Cabin.
@@ -197,6 +253,19 @@ std::string_view PlanArmName(PlanArm arm) noexcept {
     return "LADDER";
 }
 
+std::string_view PlanFormName(PlanForm form) noexcept {
+    switch (form) {
+        case PlanForm::kAny: return {};
+        case PlanForm::kPoint: return "POINT";
+        case PlanForm::kSet: return "SET";
+        case PlanForm::kRange:
+        case PlanForm::kIndexRange: return "RANGE";
+        case PlanForm::kProbe: return "PROBE";
+        case PlanForm::kOrdered: return "ORDERED";
+    }
+    return {};
+}
+
 std::optional<PlanArm> PlanArmFromName(std::string_view word) noexcept {
     for (const ArmWord& entry : kArmWords) {
         if (SameWord(entry.word, word)) return entry.arm;
@@ -207,6 +276,7 @@ std::optional<PlanArm> PlanArmFromName(std::string_view word) noexcept {
 Status ParsePlanItems(Lexer& lexer, PlanItems& out) {
     bool access_seen = false;
     bool build_seen = false;
+    bool trail_seen = false;
     while (true) {
         const Token& head = lexer.Peek();
         const auto twice = [&](std::string_view word) {
@@ -229,9 +299,23 @@ Status ParsePlanItems(Lexer& lexer, PlanItems& out) {
             build_seen = true;
             lexer.Next();
             s = ParseBuild(lexer, out);
+        } else if (IsIdent(head, "TRAIL")) {
+            if (trail_seen) return twice("TRAIL");
+            trail_seen = true;
+            out.trail_at = head.byte_offset;
+            lexer.Next();
+            const Token word = lexer.Next();
+            if (word.type == TokenType::kKeyword && word.kw == Keyword::kOn) {
+                out.trail = PlanTrail::kOn;
+            } else if (IsIdent(word, "OFF")) {
+                out.trail = PlanTrail::kOff;
+            } else {
+                return Status::InvalidArgument("TRAIL is ON or OFF" + At(word.byte_offset));
+            }
         } else if (out.empty()) {
             return Status::InvalidArgument(
-                "a plan states ORDER (...), ACCESS <relation> <pin> or BUILD <relation> ON | OFF" +
+                "a plan states ORDER (...), ACCESS <relation> <pin>, BUILD <relation> ON | OFF or "
+                "TRAIL ON | OFF" +
                 At(head.byte_offset));
         } else {
             return Status::OK();

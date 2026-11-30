@@ -314,7 +314,81 @@ TEST_F(PlanClauseTest, AnalyzePrintsTheClauseThatReproducesThePlan) {
         EXPECT_EQ(Rows(sql + " " + clause), Rows(sql));
     }
     EXPECT_EQ(ClauseLine(Plan("SELECT pnl FROM results WHERE model_id = 3")),
-              "PLAN (ACCESS results INDEX results_model)");
+              "PLAN (ACCESS results INDEX results_model (PROBE))");
+}
+
+TEST_F(PlanClauseTest, LevelTwoFormsAreMetByTheirArmAlone) {
+    const auto source = [&](const std::string& sql) {
+        const std::string plan = Plan(sql);
+        if (plan.find("clause_declined=1") != std::string::npos) return std::string("declined");
+        if (plan.find("planned order=clause") != std::string::npos) return std::string("ran");
+        return plan;
+    };
+    const std::string point = "SELECT pnl FROM results WHERE id = 5";
+    const std::string set = "SELECT pnl FROM results WHERE id IN (3, 5, 9)";
+    const std::string range = "SELECT pnl FROM results WHERE id BETWEEN 3 AND 9";
+    EXPECT_EQ(source(point + " PLAN (ACCESS results TUPLE_KEY (POINT))"), "ran");
+    EXPECT_EQ(source(point + " PLAN (ACCESS results TUPLE_KEY (RANGE))"), "declined");
+    EXPECT_EQ(source(set + " PLAN (ACCESS results TUPLE_KEY (SET))"), "ran");
+    EXPECT_EQ(source(set + " PLAN (ACCESS results TUPLE_KEY (POINT))"), "declined");
+    EXPECT_EQ(source(range + " PLAN (ACCESS results TUPLE_KEY (RANGE))"), "ran");
+    const std::string probe = "SELECT pnl FROM results WHERE model_id = 3";
+    EXPECT_EQ(source(probe + " PLAN (ACCESS results INDEX results_model (PROBE))"), "ran");
+    EXPECT_EQ(source(probe + " PLAN (ACCESS results INDEX (ORDERED))"), "declined");
+    const std::string ordered = "SELECT model_id FROM results ORDER BY model_id LIMIT 3";
+    EXPECT_EQ(source(ordered + " PLAN (ACCESS results INDEX (ORDERED))"), "ran");
+    for (const std::string sql : {point, set, range, probe, ordered}) {
+        for (const char* clause : {" PLAN (ACCESS results TUPLE_KEY (POINT))",
+                                   " PLAN (ACCESS results TUPLE_KEY (SET))",
+                                   " PLAN (ACCESS results TUPLE_KEY (RANGE))",
+                                   " PLAN (ACCESS results INDEX (PROBE))",
+                                   " PLAN (ACCESS results INDEX (RANGE))",
+                                   " PLAN (ACCESS results INDEX (ORDERED))"}) {
+            EXPECT_EQ(Rows(sql + clause), Rows(sql)) << sql << clause;  // FO-R2
+        }
+    }
+    EXPECT_EQ(Do(point + " PLAN STRICT (ACCESS results TUPLE_KEY (RANGE))").status.code(),
+              StatusCode::kPlanUnmet);
+}
+
+TEST_F(PlanClauseTest, AnOrderPrefixFixesTheDriverAndTheRestIsTheEngines) {
+    const std::string plan = Plan(std::string(kJoin) + " PLAN (ORDER (models, *))");
+    EXPECT_NE(plan.find("reordered=1"), std::string::npos) << plan;
+    EXPECT_NE(plan.find("planned order=clause"), std::string::npos) << plan;
+    EXPECT_EQ(Rows(std::string(kJoin) + " PLAN (ORDER (results, *))"), Rows(kJoin));
+    const DispatchOutcome nobody = Do(std::string(kJoin) + " PLAN (ORDER (nobody, *))");
+    EXPECT_EQ(nobody.status.code(), StatusCode::kInvalidArgument);
+    EXPECT_NE(nobody.response.find("'nobody', which the statement does not bind"),
+              std::string::npos)
+        << nobody.response;
+}
+
+TEST_F(PlanClauseTest, TrailAndWhatLevelTwoIsNotYetRefuse) {
+    // TRAIL ON opts nothing in: with no opted shape it is refused.
+    EXPECT_EQ(Do("SELECT pnl FROM results WHERE id = 5 PLAN (TRAIL ON)").status.code(),
+              StatusCode::kUnsupported);
+    Ok("SELECT pnl FROM results WHERE id = 5 PLAN (TRAIL OFF)");
+    EXPECT_EQ(Do("DELETE FROM results WHERE id = 5 PLAN (TRAIL ON)").status.code(),
+              StatusCode::kNotImplemented);
+    EXPECT_EQ(Do("SELECT pnl FROM results WHERE id = 5 PLAN STRICT (ACCESS results TUPLE_KEY "
+                 "(POINT))")
+                  .status.code(),
+              StatusCode::kOk);
+    // A write's arms are its own; a variant's row holds no Level 2 word yet.
+    EXPECT_EQ(Do("UPDATE results SET pnl = pnl WHERE id = 3 PLAN (ACCESS results TUPLE_KEY "
+                 "(POINT))")
+                  .status.code(),
+              StatusCode::kNotImplemented);
+    EXPECT_EQ(Do(std::string("CREATE PLAN p FOR ") + kJoin +
+                 " VARIANT v ELSE ORDER (models, results) ACCESS results INDEX (PROBE)")
+                  .status.code(),
+              StatusCode::kNotImplemented);
+    EXPECT_EQ(ParseStatus("SELECT a FROM t PLAN (ACCESS t TUPLE_KEY (HOME))").code(),
+              StatusCode::kNotImplemented);
+    EXPECT_EQ(ParseStatus("SELECT a FROM t PLAN (ACCESS t NOT INDEX (PROBE))").code(),
+              StatusCode::kInvalidArgument);
+    EXPECT_EQ(ParseStatus("SELECT a FROM t PLAN (ACCESS t TUPLE_KEY (PROBE))").code(),
+              StatusCode::kInvalidArgument);
 }
 
 }  // namespace

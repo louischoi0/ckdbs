@@ -3187,6 +3187,40 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
         for (const parser::RelationRef* ref : refs) bindings.push_back(ref->display());
         const bool has_order = clause->items.has_order;
         if (!has_order) spec.order = bindings;  // resolved for the pins alone
+        // The clause's other sources, asked with the clause taken away and
+        // nothing captured or remembered: the order where the clause wrote
+        // none or a prefix of one (FO-S2), and the plan a declined clause
+        // leaves to run.
+        PlanOptions others = *plan;
+        others.clause = nullptr;
+        others.capture = false;
+        const auto other_sources = [&]() -> StatusOr<StepChain> {
+            std::uint32_t ids = base_step_id;
+            return CompileBlock(catalog, written_stmt, parent, ids, depth, view, inner_build,
+                                declare, context, &others);
+        };
+        std::optional<StepChain> fallback;
+        // `ORDER (a, *)`: the prefix, then every other relation in the order
+        // the other sources run them.
+        if (has_order && clause->items.order_rest) {
+            for (const std::string& name : spec.order) {
+                if (BindingPosition(bindings, name) == bindings.size()) {
+                    return Status::InvalidArgument("PLAN: ORDER names '" + name +
+                                                   "', which the statement does not bind (byte " +
+                                                   std::to_string(clause->items.order_at) + ")");
+                }
+            }
+            auto chosen = other_sources();
+            if (!chosen.ok()) return chosen;
+            for (const Step& step : chosen.value().steps) {
+                const std::string& name = bindings[step.step_id - base_step_id];
+                if (std::none_of(spec.order.begin(), spec.order.end(),
+                                 [&](const std::string& o) { return SameName(o, name); })) {
+                    spec.order.push_back(name);
+                }
+            }
+            fallback = std::move(chosen.value());
+        }
         auto resolved = ResolvePlanVariant(bindings, /*arguments=*/0, spec);
         if (!resolved.ok()) return resolved.status();
         if (has_order && !single && WhyUnplanned(stmt) != nullptr) {
@@ -3201,18 +3235,6 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
                 *scope.relations[BindingPosition(bindings, access.binding)].access;
             if (Status st = CheckPinNames(ta, access); !st.ok()) return st;
         }
-        // The other sources, asked with the clause taken away and nothing
-        // captured or remembered: the order where the clause wrote none, and
-        // the plan a declined clause leaves to run.
-        PlanOptions others = *plan;
-        others.clause = nullptr;
-        others.capture = false;
-        const auto other_sources = [&]() -> StatusOr<StepChain> {
-            std::uint32_t ids = base_step_id;
-            return CompileBlock(catalog, written_stmt, parent, ids, depth, view, inner_build,
-                                declare, context, &others);
-        };
-        std::optional<StepChain> fallback;
         std::vector<std::size_t> perm;
         std::vector<ArmPin> pins = resolved.value().access;
         if (has_order) {
@@ -4146,6 +4168,18 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                 step.index = std::move(ordered);
                 step.emit_order = driver_order->descending ? EmitOrder::kIndexKeyBackward
                                                            : EmitOrder::kIndexKeyForward;
+            }
+        }
+
+        // FO-S2: a form is met only by its arm of the class (`ArmPin::Form`).
+        if (pin.form != ArmPin::Form::kAny && !pin.forbid) {
+            const bool met = FormOf(step) == pin.form;
+            if (!met) {
+                return Status::Unsupported("the statement's step over '" +
+                                           scope.relations[i].binding +
+                                           "' cannot take the pinned form " +
+                                           std::string(parser::PlanFormName(
+                                               static_cast<parser::PlanForm>(pin.form))));
             }
         }
 

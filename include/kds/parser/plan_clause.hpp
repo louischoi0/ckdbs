@@ -15,10 +15,13 @@
 // `exec/plan_ddl.cpp`) are read by `ParsePlanItems` and nothing else.
 //
 //   plan_items  := plan_item { plan_item }      -- each kind at most once
-//   plan_item   := ORDER '(' binding { ',' binding } ')'
+//   plan_item   := ORDER '(' binding { ',' binding } [ ',' '*' ] ')'
 //                | ACCESS binding [NOT] arm { ',' binding [NOT] arm }
 //                | BUILD binding (ON | OFF) { ',' binding (ON | OFF) }
-//   arm         := TUPLE_KEY | INDEX [name] | CABIN ['(' column ')'] | SCAN
+//                | TRAIL (ON | OFF)
+//   arm         := TUPLE_KEY ['(' (POINT | SET | RANGE) ')']
+//                | INDEX [name] ['(' (PROBE | RANGE | ORDERED) ')']
+//                | CABIN ['(' column ')'] | SCAN
 //   binding     := name { '.' name }            -- a view's path (DP-Q7)
 //
 // The words are matched as identifiers by text; nothing is reserved. No
@@ -35,18 +38,31 @@ class Lexer;
 // `static_assert` in `admin_plans.hpp` holds the two together).
 enum class PlanArm : std::uint8_t { kLadder, kTupleKey, kIndex, kCabin, kScan };
 enum class PlanBuild : std::uint8_t { kLadder, kOn, kOff };
+// Level 2's forms (FO-S2, §3.2): which arm of its class a pin is met by;
+// `kAny`, every arm of the class. `exec::ArmPin::Form`'s values.
+enum class PlanForm : std::uint8_t { kAny, kPoint, kSet, kRange, kProbe, kIndexRange, kOrdered };
+// `TRAIL ON | OFF` (FO-S2); `kDefault` where the clause wrote none.
+enum class PlanTrail : std::uint8_t { kDefault, kOn, kOff };
 
 // A pin's word - `TUPLE_KEY`, `INDEX`, `CABIN`, `SCAN` - the one spelling the
 // grammar reads, a `sys.plans` row stores and `ANALYZE` prints; and the arm a
 // word names, case-insensitively, or nullopt.
 std::string_view PlanArmName(PlanArm arm) noexcept;
 std::optional<PlanArm> PlanArmFromName(std::string_view word) noexcept;
+// A form's word, `POINT` ... `ORDERED`, as the grammar reads it after its
+// arm (empty for `kAny`).
+std::string_view PlanFormName(PlanForm form) noexcept;
 
 struct PlanItems {
     // `ORDER (...)`: the bindings in executed order; `order_at` its `(`.
     bool has_order = false;
     std::uint32_t order_at = 0;
     std::vector<std::string> order;
+    // `ORDER (a, b, *)`: `order` is a leading prefix, the rest the other
+    // sources' (FO-S2).
+    bool order_rest = false;
+    PlanTrail trail = PlanTrail::kDefault;
+    std::uint32_t trail_at = 0;
     struct Access {
         std::string binding;
         std::uint32_t binding_at = 0;
@@ -55,6 +71,8 @@ struct PlanItems {
         // A pinned index's name or a pinned Cabin's column; empty for none.
         std::string name;
         std::uint32_t name_at = 0;
+        PlanForm form = PlanForm::kAny;
+        std::uint32_t form_at = 0;
     };
     std::vector<Access> access;
     struct Build {
@@ -64,7 +82,9 @@ struct PlanItems {
     };
     std::vector<Build> builds;
 
-    bool empty() const noexcept { return !has_order && access.empty() && builds.empty(); }
+    bool empty() const noexcept {
+        return !has_order && access.empty() && builds.empty() && trail == PlanTrail::kDefault;
+    }
 };
 
 // A statement's own clause (FO-S1): `PLAN [STRICT] ( <items> )`.

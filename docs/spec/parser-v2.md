@@ -166,8 +166,23 @@ statement that fails the native parse first is refused by that parse).
 **Identity**: the top-level clause folds into `Fingerprint::plan_id` alone,
 so `pattern_id`, `fetch_id` and `arg_hash` are the statement's without it
 and `kFingerprintVersion` did not move. `ANALYZE` prints the plan that ran
-as `plan_clause=PLAN (...)`, which pasted onto the statement reads back and
-runs the same order and arm classes.
+as `plan_clause=PLAN (...)`, at Level 2's precision, which pasted onto the
+statement reads back and runs the same order and arms. **Level 2** (FO-S2):
+`TUPLE_KEY (POINT | SET | RANGE)` and `INDEX [<name>] (PROBE | RANGE |
+ORDERED)` name the arm of the class a pin is met by - a lookup or probe, a
+key set, a key range; an index's equality prefix, its window, the driving
+step's ordered walk. **A form is a met test, not a rank**: the ladder
+chooses within the class by its own rules, and a step whose arm is of
+another form leaves the pin unmet (declined, or `PLAN_UNMET` under
+`STRICT`). `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
+order the other sources give them, unpriced against the prefix. `TRAIL OFF`
+is a clause's default - a statement stating its plan reads and records no
+Waystone trail - and `TRAIL ON` admits the shape's trail, refused
+`Unsupported` where none can serve it (not opted in, recording and replay
+off, or no lookup or probe). `TUPLE_KEY (HOME)` is refused `NotImplemented`:
+a hashed key's home is tried by its index's probe, an index-class arm. A
+form on a write's pin, and every Level 2 word in a stored variant, are
+refused `NotImplemented` (a variant's row holds Level 1).
 
 **I13 — Dialect compatibility is a non-goal.** No PG/MySQL emulation, no quoting mimicry, no shims. Compatibility requests are product decisions, not parser patches.
 

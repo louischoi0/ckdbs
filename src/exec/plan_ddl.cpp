@@ -63,6 +63,22 @@ StatusOr<PlanVariantSpec> ParseVariant(parser::Lexer& lexer) {
     }
     parser::PlanItems items;
     if (Status s = parser::ParsePlanItems(lexer, items); !s.ok()) return s;
+    // Level 2 (FO-S2) is a statement's clause's until a variant's row can
+    // hold it (FO-S3): a stored plan that dropped a word would enforce
+    // something other than what was written.
+    for (const parser::PlanItems::Access& access : items.access) {
+        if (access.form != parser::PlanForm::kAny) {
+            return Status::NotImplemented("a variant's pin takes no form yet" +
+                                          At(access.form_at));
+        }
+    }
+    if (items.order_rest) {
+        return Status::NotImplemented("a variant states its whole join order: no '*'" +
+                                      At(items.order_at));
+    }
+    if (items.trail != parser::PlanTrail::kDefault) {
+        return Status::NotImplemented("a variant takes no TRAIL item" + At(items.trail_at));
+    }
     SpecFromItems(items, variant);
     return variant;
 }
@@ -103,6 +119,7 @@ void SpecFromItems(const parser::PlanItems& items, PlanVariantSpec& out) {
         access.pin.arm = static_cast<ArmPin::Arm>(written.arm);
         access.pin.forbid = written.forbid;
         access.pin.name = written.name;
+        access.pin.form = static_cast<ArmPin::Form>(written.form);
         access.name_at = written.name_at;
         out.access.push_back(std::move(access));
     }
