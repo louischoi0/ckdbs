@@ -203,12 +203,43 @@ TEST(DurableKickRigTest, AnOwningManagersGroupSyncIsTheWritersOnceTheWriterKicks
     EXPECT_GE(writer_syncs, 1u);
 }
 
-TEST(DurableKickRigTest, AtOneCoreAnOwningManagersGroupSyncStaysInline) {
-    // No registry is set at `cores = 1`, so nothing would kick a parked
-    // committer: the drain syncs inline, as before BA-S7.
+TEST(DurableKickRigTest, WithNoRegistryAnOwningManagersGroupSyncStaysInline) {
+    // No registry, so nothing would kick a parked committer: the drain
+    // syncs inline, as before BA-S7. Every in-process rig and tool is this
+    // shape; a served instance is not, at any core count, since FA-S4
+    // (`ExpeditorTest.AOneCoreInstancesGroupSyncIsTheWritersAndItsStrictCommitStaysInline`).
     std::uint64_t inline_syncs = 0, writer_syncs = 0;
     DrainOneGroupCommit(/*with_registry=*/false, inline_syncs, writer_syncs);
     EXPECT_EQ(inline_syncs, 1u);
+}
+
+// **A kick is not leave to defer a `strict` commit** (FA-S4,
+// `WalManager::KeepStrictCommitsInline`): a one-core instance takes the
+// writer's kick for its `group` commits and keeps `strict` on the
+// statement's stack. `DefersStrictCommits` is what a dispatcher asks.
+TEST(DurableKickRigTest, AKickAloneDoesNotDeferAStrictCommit) {
+    auto device = wal::MemoryLogDevice::Create(wal::kDefaultSegmentSize);
+    ASSERT_TRUE(device.ok()) << device.status().message();
+    sched::ManualClock clock;
+    NullWakers wakers;  // ahead of the manager: it outlives the writer that kicks through it
+    auto opened = wal::WalManager::Open(device.value().get(), clock, /*core_id=*/0);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    wal::WalManager& wal = *opened.value();
+    wal.StartWriter();
+
+    EXPECT_FALSE(wal.KicksDurableWaiters());
+    EXPECT_FALSE(wal.DefersStrictCommits()) << "no kick, and a strict commit defers";
+
+    wal.SetWakeRegistry(&wakers);
+    EXPECT_TRUE(wal.KicksDurableWaiters());
+    EXPECT_TRUE(wal.DefersStrictCommits())
+        << "the multi-core shape: the writer kicks and a strict commit does not defer";
+
+    wal.KeepStrictCommitsInline();
+    EXPECT_TRUE(wal.KicksDurableWaiters()) << "keeping strict inline took the kick away";
+    EXPECT_FALSE(wal.DefersStrictCommits())
+        << "the one-core shape: the writer kicks and a strict commit still defers";
+    wal.StopKicking();
 }
 
 }  // namespace

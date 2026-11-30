@@ -3162,9 +3162,9 @@ private:
     void DeferCommit(txn::Transaction* txn, wal::Lsn lsn);
 
     // Whether a commit of `txn` here takes the deferred path: `strict`, a
-    // statement that may park, a writer that kicks (above one core - at one
-    // core the commit syncs inline, as before), and no catalog write in the
-    // transaction, whose second half `EndDdlScope` owns.
+    // statement that may park, an instance whose `strict` commits defer
+    // (`WalManager::DefersStrictCommits`: above one core), and no catalog
+    // write in the transaction, whose second half `EndDdlScope` owns.
     bool DefersCommit(std::uint64_t txn_id) const;
     // A refused durability wait's answer (EL-S1): `UnknownOutcome` unless
     // the wait staged no record of its own.

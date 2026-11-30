@@ -1645,7 +1645,7 @@ Status CommandDispatcher::CommitDurabilityRefusal(const Status& refused, bool wr
 
 bool CommandDispatcher::DefersCommit(std::uint64_t txn_id) const {
     return effective_durability_ == wal::DurabilityClass::kStrict && may_park_ &&
-           wal_ != nullptr && wal_->KicksDurableWaiters() &&
+           wal_ != nullptr && wal_->DefersStrictCommits() &&
            std::find(ddl_txns_.begin(), ddl_txns_.end(), txn_id) == ddl_txns_.end();
 }
 

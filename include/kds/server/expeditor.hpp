@@ -77,8 +77,9 @@
 // records. Open() runs mount recovery over the stream before any core
 // serves (`mount_recovery.hpp`).
 //
-// **The teardown order the WAL writer imposes.** Above one core the writer
-// thread kicks parked committers' cores through `wakers_` and outlives
+// **The teardown order the WAL writer imposes.** The writer thread kicks
+// parked committers' cores through `wakers_` - at one core, core 0 through
+// `one_core_wakers_` (FA-S4) - and outlives
 // every reactor - it joins in `~WalManager`. So both teardown paths - the
 // tail of RunUntilStopped() and `StopStartedCores` (a failed or never-run
 // Start) - join the reactors, then call `wal_->StopKicking()`, which
@@ -761,6 +762,13 @@ public:
     const sched::WakerTable* wakers() const noexcept {
         return wakers_.has_value() ? &*wakers_ : nullptr;
     }
+    // **The one-core instance's table of one entry** (DE-Q14, FA-S4), null
+    // above one core and before `Start`. Exposed as `wakers()` is: that the
+    // WAL writer kicks core 0 through *this* table is a wiring fact whose
+    // failure is a committer that waits out a drain interval.
+    const sched::WakerTable* one_core_wakers() const noexcept {
+        return one_core_wakers_.has_value() ? &*one_core_wakers_ : nullptr;
+    }
     // **The page reader** (DE, `storage/page_reader.hpp`), null before
     // `Start`. Exposed as the two above are: that its threads run at every
     // core count, and that every dispatcher was handed it, are wiring facts
@@ -985,12 +993,17 @@ private:
     // (`storage/page_reader.hpp`), built by `Start` and stopped before any
     // reactor goes. Its threads wake an asker's core through `wakers_` -
     // and at `cores = 1`, where that table is not built, through
-    // `page_read_wakers_`, a table of one entry that only the reader writes
-    // to. **Two departures from G2's "build nothing" at one core** (DE-Q14):
-    // this table, with its descriptor in core 0's readiness set, and the
-    // reader's threads. Declared after both tables and after `device_`, so
-    // the reader - whose destructor joins its threads - dies first.
-    std::optional<sched::WakerTable> page_read_wakers_;
+    // `one_core_wakers_`, a table of one entry. **Three departures from G2's
+    // "build nothing" at one core**: this table, with its descriptor in core
+    // 0's readiness set, and the reader's threads (DE-Q14); and, since
+    // FA-S4, the WAL writer's kick through it, so a one-core `group`
+    // commit's sync is the writer's and not the drain's on the reactor
+    // (`WalManager::SetWakeRegistry`). The writer is quiesced before the
+    // table goes, at the two exits that quiesce it above one core
+    // (`WalManager::StopKicking`). Declared after both tables and after
+    // `device_`, so the reader - whose destructor joins its threads - dies
+    // first.
+    std::optional<sched::WakerTable> one_core_wakers_;
     std::optional<storage::PageReader> page_reader_;
     // **The instance's connection cap and its count of seats** (DJ-S1,
     // `connection_limits.hpp`): one object every core's listener seats its

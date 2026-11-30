@@ -391,6 +391,81 @@ TEST_F(ExpeditorTest, TwoCoresComeUpOnOneLogAndEachHoldsTheVolumesOwnImage) {
         << "the shutdown tail left the WAL writer kicking through the waker table";
 }
 
+// **FA-S4: a one-core instance's `group` sync is the writer's, and its
+// `strict` commit stays on the statement's stack.** Until FA-S4 a one-core
+// instance gave its WAL writer no wake registry, so the drain made every
+// `group` batch's sync itself, on the reactor. It now kicks core 0 through
+// the one-entry table the page reader uses - and what must not come with
+// the kick is a `strict` commit deferred at one core
+// (`WalManager::KeepStrictCommitsInline`).
+TEST_F(ExpeditorTest, AOneCoreInstancesGroupSyncIsTheWritersAndItsStrictCommitStaysInline) {
+    Expeditor::Config config = ConfigAt(1);
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    EXPECT_FALSE(db.wal().KicksDurableWaiters()) << "the registry was set before Start";
+    ASSERT_TRUE(db.Start().ok());
+    EXPECT_TRUE(db.wal().KicksDurableWaiters())
+        << "a one-core instance's WAL writer kicks no parked committer";
+    EXPECT_FALSE(db.wal().DefersStrictCommits())
+        << "a one-core instance defers its strict commits";
+
+    RunningInstance running(db, config.debug_text_port);
+    ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+    const int c = running.client();
+    // The DDL first: its commit syncs on its statement's stack at any
+    // durability, and is not what is counted below.
+    ASSERT_NE(SendLine(c, "CREATE TABLE fa (id int64, v int64)").rfind("ERR", 0), 0u);
+
+    const auto syncs = [&](const char* field) -> std::uint64_t {
+        const auto text = testing_view::MetaField(SendLine(c, "SHOW META"), field);
+        EXPECT_TRUE(text.has_value()) << field;
+        return text.has_value() ? std::stoull(*text) : 0;
+    };
+
+    ASSERT_NE(db.one_core_wakers(), nullptr);
+    const auto kick_attempts = [&] {
+        return db.one_core_wakers()->kicks() + db.one_core_wakers()->kicks_skipped();
+    };
+
+    ASSERT_EQ(SendLine(c, "SET DURABILITY GROUP"), "SET durability=group");
+    const std::uint64_t inline_before = syncs("contention_syncs_inline");
+    const std::uint64_t writer_before = syncs("contention_syncs_writer");
+    const std::uint64_t kicks_before = kick_attempts();
+    for (int i = 1; i <= 3; ++i) {
+        // Answered: the parked committer was kicked, or at worst found its
+        // commit durable at the reactor's next turn.
+        ASSERT_EQ(SendLine(c, "INSERT INTO fa VALUES (" + std::to_string(i) + ", 1)")
+                      .rfind("INSERTED", 0),
+                  0u);
+    }
+    EXPECT_EQ(syncs("contention_syncs_inline"), inline_before)
+        << "a one-core group commit's sync ran on the reactor";
+    EXPECT_GE(syncs("contention_syncs_writer"), writer_before + 1)
+        << "no writer sync covered three group commits";
+    // **And the writer kicked core 0 for a parked committer**: written, or
+    // left pending for a reactor that was not blocking - either is the
+    // writer finding core 0 counted in and reaching its entry. Without it
+    // the three commits above still answer, a drain interval late each. The
+    // page reader wakes through this table too, on a page miss this cell's
+    // four rows do not make.
+    EXPECT_GE(kick_attempts(), kicks_before + 1)
+        << "three group commits parked and the writer kicked core 0 for none";
+
+    ASSERT_EQ(SendLine(c, "SET DURABILITY STRICT"), "SET durability=strict");
+    const std::uint64_t strict_before = syncs("contention_syncs_inline");
+    ASSERT_EQ(SendLine(c, "INSERT INTO fa VALUES (4, 1)").rfind("INSERTED", 0), 0u);
+    EXPECT_EQ(syncs("contention_syncs_inline"), strict_before + 1)
+        << "a one-core strict commit did not sync on its statement's stack";
+
+    EXPECT_TRUE(running.Stop().ok());
+    // **And the writer stopped kicking before the reactor and the table
+    // went**, as above one core: red if the tail's `StopKicking` is made
+    // conditional on the multi-core registry.
+    EXPECT_FALSE(db.wal().KicksDurableWaiters())
+        << "the shutdown tail left the WAL writer kicking through the one-core table";
+}
+
 // BP-S4 (BP-H11): core 0's `system` tick runs the delete-mark purge, so a
 // drop's marks are retired on a serving instance with no further DDL.
 TEST_F(ExpeditorTest, TheTickRetiresADropsMarksWithNoFurtherDdl) {

@@ -525,24 +525,28 @@ after `41da315bf` has no number and no order.
 
 - **On a one-core instance a `strict` commit syncs on its reactor, so
   every other session waits out each commit's sync** (EG-S0, recorded on
-  `eg-one-client-durable-write` at `d50d304f8`, not built: EG-Q3 (a)).
-  Nothing defers the commit there - the instance's wake registry is built
-  above one core only, so at one core the WAL writer kicks no parked
-  committer (`src/server/expeditor.cpp`; the page reader's one-entry wake
-  table there is not given to it) and `DefersCommit`
-  (`src/server/command_dispatcher.cpp`) answers false - and
-  `WalManager::Commit` calls `Sync()` on the statement's stack; `group`
-  parks its committers and the reactor's post-task hook covers one
-  iteration's commits with one sync. Eight bookers on one core, one run
-  each: 3,325.2 bookings a second at `strict` with a commit p99 of
-  2,114.5 µs, against 4,191.9 and 413.1 µs at `group`
-  (`bench/v3.5.1/results-eg-s0-premise-v3.5.1-26-gd50d304f8.md`). Since
-  EG-S1 the inline sync is at least visible: booked under
-  `commit.wal_flush` in `sys.wait_stats` and `sys.session_waits`
-  (`docs/spec/wait-events.md`), though never in `sys.ash`. To build:
-  the deferred path at one core, which needs the writer to kick a
-  one-core reactor or a park the hook's drain resumes. Owner:
-  `docs/spec/wal.md` §6.
+  `eg-one-client-durable-write` at `d50d304f8`; re-measured and narrowed
+  by FA-S4 on `fa-what-still-stops-a-core`,
+  `instructions/v3.2.0/workorder-fa-what-still-stops-a-core.md` §7).
+  `DefersCommit` (`src/server/command_dispatcher.cpp`) answers false there
+  and `WalManager::Commit` calls `Sync()` on the statement's stack. **Kept
+  so, and no longer for want of a kick**: since FA-S4 a one-core instance's
+  writer kicks core 0, and its `group` commits' sync is the writer's - the
+  drain no longer makes it on the reactor. A `strict` commit is not
+  deferred there because deferring is `txn.md` §4.1's publish-after-durable:
+  its marker caps every new snapshot for the length of its sync (the level
+  table's disclosed `READ COMMITTED` exception) and a synchronous caller
+  that meets what the parked commit holds is refused for as long, neither
+  of which a one-core instance has (`WalManager::KeepStrictCommitsInline`).
+  Eight sessions' autocommit writes on one core, FA-S0
+  (`bench/v3.5.2/results-fa-s0-census-v3.5.2-6-geec5268ae.md`): the longest
+  hold 15.3 ms to 15.4 ms, 89 to 127 holds over 10 ms in 5 s, one inline
+  sync a commit. The inline sync is booked under `commit.wal_flush` in
+  `sys.wait_stats` and `sys.session_waits` (`docs/spec/wait-events.md`),
+  never in `sys.ash`. **`group` is the one-core rung that does not stop its
+  core.** To change it: the operator's mark on whether a one-core instance
+  takes the cap and the refusal window (FA-Q3). Owner: `docs/spec/wal.md`
+  §6.
 - **A segment roll does I/O inside the instance's append latch, and at
   `relaxed` under a bulk writer its hold is hundreds of milliseconds.**
   `WalStream::Append` rolls under the stream latch; `Roll` reaches

@@ -178,8 +178,9 @@ Status WalManager::Sync() {
     // has someone waiting on the result - a parked committer, a client's
     // SYNC, a synchronous checkpoint's gate (mount, shutdown, a cadence
     // step's inline remainder) - and a hand-off would add a wake-up to that
-    // latency. A `group` commit's sync at `cores > 1` does not come here (the
-    // drain hands it to the writer, BA-R4 part 1), nor does a cadence
+    // latency. A `group` commit's sync on a manager whose writer kicks does
+    // not come here (the drain hands it to the writer, BA-R4 part 1; a
+    // one-core instance's too since FA-S4), nor does a cadence
     // checkpoint's since BI-S3 (`RequestSyncNow`, then park); the writer also
     // takes D3's loss-window tick (`DrainOnce`).
     //
@@ -602,8 +603,9 @@ Status WalManager::DrainOnce() {
         // **An owning manager hands it over too once the writer kicks**
         // (BA-R4 part 1; the BA-S4 census measured the inline sync far slower
         // than the writer's). Without a kick the parked committer would wait
-        // out an idle block, so at one core - no registry - the sync stays
-        // inline.
+        // out an idle block, so an owner with no registry - every in-process
+        // rig - syncs inline. A served one-core instance has a registry since
+        // FA-S4 and hands its sync over like any other.
         return attached() || KicksDurableWaiters() ? RequestSyncNow() : Sync();
     }
 

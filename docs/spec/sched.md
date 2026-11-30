@@ -216,7 +216,7 @@ drain interval on *every commit* — trading a spin for a durability
 regression. That is why `SetPostTaskHook` takes a `std::function<bool()>`
 and why both drain sites (`Expeditor`, `CoreRuntime`) answer it with
 `WalManager::StagedCommitIsWork()`, read before the drain clears it - false
-once the writer kicks a parked committer instead (above one core, BA-R4).
+once the writer kicks a parked committer instead (BA-R4; at one core too since FA-S4).
 
 **The cost of sleeping** falls where the core was idle anyway: a reactor
 that spins notices its reply in nanoseconds, and one that sleeps has to be
@@ -229,7 +229,7 @@ indistinguishable from one that has a wake it never needed.
 
 | Park site | Predicate | What satisfies it | Ends the block? |
 |---|---|---|---|
-| `CommandDispatcher::DispatchAsync` (**group commit**) | `wal_->IsDurable(lsn) \|\| wal_->stopped()` | at one core, the post-task hook on **this** core, once per iteration (`Expeditor`'s and `CoreRuntime`'s `SetPostTaskHook`), with the drain timer as backstop; above one core, the WAL writer's sync, which kicks the parked committer's core (BA-R4, `wal.md` §3) | at one core on-core: nothing to wake, and any "parked is not ready" rule must count the hook's own work as progress, or every commit gains a drain interval; above one core the writer's kick → **wake** |
+| `CommandDispatcher::DispatchAsync` (**group commit**) | `wal_->IsDurable(lsn) \|\| wal_->stopped()` | the WAL writer's sync, which kicks the parked committer's core (BA-R4, `wal.md` §3; at one core through the table of one entry, FA-S4), asked for by the post-task hook on **this** core once per iteration (`Expeditor`'s and `CoreRuntime`'s `SetPostTaskHook`), with the drain timer as backstop | the writer's kick → **wake**, at any core count; where no writer kicks (an in-process rig) on-core: nothing to wake, and any "parked is not ready" rule must count the hook's own work as progress, or every commit gains a drain interval |
 | `tcp_server.cpp` `RunHost` (**D19's handoff**, a peer's hosting task; only where the port cannot be shared) | `handoff->Pending(core)`, or the server gone | core 0's `Offer`, which sets `pending` under the inbox latch and then kicks | the kick → **wake**; an offer racing the reactor into its block leaves the idle word's pending bit, and the reactor re-polls instead of blocking (§5, and above) |
 | `BuildRun::Execute` (**a paced gather**, CY-Q31 (a), `plan-stats.md` PS20) | `NowNs() >= resume_at \|\| cancel` | the clock passing `resume_at` (2 ms after the slice began), or the session's cancel flag | nothing wakes it: another event on the core, or the block's ceiling (`max_idle_block_ms`), ends the block, so on an idle core a slice takes up to the ceiling |
 

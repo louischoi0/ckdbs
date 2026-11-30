@@ -150,6 +150,16 @@ public:
     bool kicks_durable_waiters() const noexcept {
         return wake_.load(std::memory_order_acquire) != nullptr;
     }
+    // `WalManager::KeepStrictCommitsInline`'s flag (FA-S4), which says why.
+    // The instance's one answer, so it lives beside the registry every
+    // core's manager reads through its writer; set once, before the first
+    // statement.
+    void KeepStrictCommitsInline() noexcept {
+        strict_inline_.store(true, std::memory_order_release);
+    }
+    bool strict_commits_inline() const noexcept {
+        return strict_inline_.load(std::memory_order_acquire);
+    }
     void EnterDurableWait(std::uint32_t core) noexcept {
         durable_waiters_[core].fetch_add(1, std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -201,6 +211,7 @@ private:
     // written and kicked through only under `kick_mutex_`.
     std::atomic<const sched::WakeRegistry*> wake_{nullptr};
     std::mutex kick_mutex_;
+    std::atomic<bool> strict_inline_{false};  // KeepStrictCommitsInline
 
     LogDevice* device_;
 

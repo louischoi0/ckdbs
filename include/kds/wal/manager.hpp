@@ -62,10 +62,12 @@
 //
 // A D2 committer does not block here. It takes the commit LSN Commit()
 // returned and parks on `IsDurable(lsn)`; building that wait is the
-// dispatcher's job, not this one's. **At `cores > 1` the writer kicks the
-// parked core when the watermark passes** (BA-R4 part 1, `DurableWait`);
-// at one core the drain syncs inline and its hook reports the staged
-// commit as work, so the parked task is polled until it holds.
+// dispatcher's job, not this one's. **Where the writer has a wake registry
+// it kicks the parked core when the watermark passes** (BA-R4 part 1,
+// `DurableWait`) - every served instance, at one core since FA-S4; with
+// none (an in-process rig or tool) the drain syncs inline and its hook
+// reports the staged commit as work, so the parked task is polled until it
+// holds.
 //
 // What the manager does require is that **something calls DrainOnce()**: a
 // `system`-group task, once per reactor iteration (wal.md section 6-2/6-3
@@ -273,7 +275,8 @@ public:
     // Starts the WAL writer thread, which from then on performs the syncs
     // **nobody is waiting on** - D3's loss-window tick in DrainOnce() - and
     // the ones a parked task asked for through `RequestSyncNow`: a `group`
-    // commit's above one core (BA-R4 part 1) and a cadence checkpoint's
+    // commit's where the writer kicks (BA-R4 part 1; at one core too since
+    // FA-S4) and a cadence checkpoint's
     // (BI-S3). Every other waited-on sync stays on the reactor, by the
     // decision Sync() states: a client's SYNC, a `strict` commit at one core
     // and a checkpoint's inline remainder pay a hand-off if theirs is handed
@@ -362,15 +365,35 @@ public:
 
     // **BA-R4 part 1: a parked committer is kicked by the writer.** Set on
     // the owning manager, after `StartWriter`, once the instance has a wake
-    // registry (`cores > 1`), and carried to its writer. From then on the
+    // registry, and carried to its writer. From then on the
     // drain hands an owning manager's `group` sync to the writer as an
     // attached manager's always was, and every core's drain stops reporting
     // a staged commit as work, so a reactor with nothing else to do blocks
-    // until the writer's kick. At one core nothing sets it and both stay as
-    // they were.
+    // until the writer's kick. **A one-core instance sets it too** (FA-S4):
+    // its registry is the one-entry table the page reader already wakes
+    // core 0 through, so its `group` sync leaves the reactor as well - and
+    // it calls `KeepStrictCommitsInline` beside it.
     void SetWakeRegistry(const sched::WakeRegistry* wake) noexcept {
         assert(owned_writer_ != nullptr && "SetWakeRegistry before StartWriter");
         if (owned_writer_ != nullptr) owned_writer_->SetWakeRegistry(wake);
+    }
+    // **A `strict` commit that leaves its reactor publishes only once it is
+    // durable, and that is more than a scheduling fact** (`txn.md` §4.1):
+    // its pending-commit marker caps every new snapshot for the length of
+    // its sync - the level table's disclosed `READ COMMITTED` exception -
+    // and a synchronous caller that meets what the parked commit still
+    // holds is refused for as long. An instance above one core has both; a
+    // one-core instance has neither, and taking the writer's kick for its
+    // `group` commits must not hand it them. So the one-core owner says so
+    // here, once, after `SetWakeRegistry`, and `DefersStrictCommits` is what
+    // a dispatcher asks - never `KicksDurableWaiters`.
+    void KeepStrictCommitsInline() noexcept {
+        assert(owned_writer_ != nullptr && "KeepStrictCommitsInline before StartWriter");
+        if (owned_writer_ != nullptr) owned_writer_->KeepStrictCommitsInline();
+    }
+    bool DefersStrictCommits() const noexcept {
+        return writer_ != nullptr && writer_->kicks_durable_waiters() &&
+               !writer_->strict_commits_inline();
     }
     // **The writer's quiesce, before teardown destroys a reactor**: clears
     // the registry and returns once no kick through it is in flight

@@ -460,8 +460,10 @@ public:
     std::uint64_t wakes_sent() const noexcept {
         return wakers_ != nullptr ? wakers_->kicks() : 0;
     }
-    // Whether this reactor can be woken at all. False on every single-core
-    // build, where nothing can kick it.
+    // Whether this reactor can be woken at all: true once it attached to a
+    // wake table, which a served instance's every core does - core 0 of a
+    // one-core instance to its table of one entry (DE-Q14, FA-S4). False on
+    // a reactor driven by hand with none.
     bool wake_armed() const noexcept { return waker_.has_value(); }
 
 private:

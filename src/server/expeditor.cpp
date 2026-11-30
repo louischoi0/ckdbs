@@ -1741,9 +1741,10 @@ Expeditor::~Expeditor() {
     // after `RunUntilStopped` and after a failed `Start`, both of which have
     // already unwound it.
     if (running_ != nullptr) StopStartedCores();
-    // **The WAL writer has stopped kicking before `wakers_` goes** (`wal_` is
-    // declared ahead of it, so the table dies first and the writer, joined
-    // only in `~WalManager`, would hold it dangling): only `Start` sets the
+    // **The WAL writer has stopped kicking before its table goes** -
+    // `wakers_`, or `one_core_wakers_` at one core (`wal_` is declared ahead
+    // of both, so the table dies first and the writer, joined only in
+    // `~WalManager`, would hold it dangling): only `Start` sets the
     // registry, after `running_`, and every exit from there - the tail,
     // `StopStartedCores` - cleared it before a reactor was destroyed.
     assert(wal_ == nullptr || !wal_->KicksDurableWaiters());
@@ -2018,20 +2019,29 @@ Status Expeditor::Start() {
     // handed it before it dispatches. **At `cores = 1` it is what the
     // paragraph below no longer says nothing of** (DE-Q14): a read that
     // left the reactor has to end the reactor's idle block when it
-    // completes, so core 0 registers in a wake table of one entry that only
-    // the reader writes to, and the reader's threads are started. Nothing
-    // else of the fan-out is built there.
+    // completes, so core 0 registers in a wake table of one entry, and the
+    // reader's threads are started.
     page_reader_.emplace(*device_);
     dispatcher_->set_page_reader(&*page_reader_);
     if (config_.cores == 1) {
-        page_read_wakers_.emplace(1U);
+        one_core_wakers_.emplace(1U);
         // No load word is published: no other core reads one (BL-R9).
-        if (Status s = scheduler.AttachWakerTable(&*page_read_wakers_, /*core_id=*/0,
+        if (Status s = scheduler.AttachWakerTable(&*one_core_wakers_, /*core_id=*/0,
                                                   /*publish_load=*/false);
             !s.ok()) {
             return s;
         }
-        page_reader_->Start(storage::PageReader::kPageReadThreads, &*page_read_wakers_);
+        page_reader_->Start(storage::PageReader::kPageReadThreads, &*one_core_wakers_);
+        // **FA-S4: and the WAL writer kicks core 0 through the same table**,
+        // so a `group` commit's sync is the writer's here as it is above one
+        // core: the drain asks for it and the parked committers are kicked
+        // when it lands (`WalManager::DrainOnce`). A `strict` commit stays on
+        // its statement's stack (`WalManager::KeepStrictCommitsInline` says
+        // why), said first so that no moment has a kick and a deferral.
+        // Quiesced as the multi-core registry is, at the same two exits
+        // (`StopKicking`), each before a reactor or this table goes.
+        wal_->KeepStrictCommitsInline();
+        wal_->SetWakeRegistry(&*one_core_wakers_);
     }
 
     // ---- The fan-out (workplan-crosscore.md P2) -------------------------
@@ -2040,7 +2050,7 @@ Status Expeditor::Start() {
     // no reactor thread is spawned, and the reactor below is the same single
     // one that has always served. G2 asks for zero overhead on the
     // single-core path, and the cheapest way to mean it is to build nothing
-    // - but for the page reader above.
+    // - but for the page reader and the writer's kick above.
     //
     // BL-S1: the cores whose load every core may read (`core_load.hpp`) -
     // none at one core, where nothing writes a load word (BL-R9).
