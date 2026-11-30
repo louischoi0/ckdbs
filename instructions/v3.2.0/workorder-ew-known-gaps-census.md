@@ -290,6 +290,19 @@ there.
   the merge of `wf-ew` at `4d43ef279` into `origin/dev` (`92c3b296d`)
   applied, its tree equal to `wf-ew`'s; **the push was not allowed in this
   session**, so `origin/dev` is not updated and no hook was involved.
+- **Review** (`critics-developer`, of `4ea156b18`): **the list of eight
+  unmarked items holds** - it grepped every `raft-marks` file of v3.0.0 and
+  v3.2.0 for them and found no mark. Seven findings in §21, all applied:
+  the closing paragraph proposed "(a)" for D12, whose proposal is (b), and
+  called four items "built as proposed" where D12 and D13 are not on the
+  log core or ring AR0 named; D12's proposal cell had dropped "on the log
+  core"; later marks of D2 and D9 uncited; a file cited and not listed as
+  read; AR0 §6 quoted without its second sentence; AL-R8 unattributed. Its
+  remark that the commit trailer is not this session's attribution was
+  rejected: the trailer is the one this session was given.
+- **Suite at this stage's commit** `[measured]`: 5583 of 5583 passed, 0
+  failed, `ctest -j4 -LE bs-nightly`, Debug, 187 s, ended 2026-11-30 16:30
+  UTC, on the tree at `4ea156b18`.
 - **What it did not do**: read every `raft-marks` file for a later mark of
   an item (§21 names the files it read), or search for a v3 measurement
   that would answer AR0 §6.
