@@ -8,6 +8,7 @@
 
 #include "kds/base/status.hpp"
 #include "kds/exec/admin_plans.hpp"
+#include "kds/catalog/schema.hpp"
 #include "kds/exec/plan_rule.hpp"
 
 // **The plan DDL's grammar** (CX-S1b, instructions/v3.2.0/
@@ -86,6 +87,20 @@ struct PlanVariantSpec {
     };
     std::vector<Build> builds;
 };
+
+// The grammar's items (`parser/plan_clause.hpp`) as a variant holds them:
+// what `CREATE PLAN`'s variants and a statement's own clause (FO-S1) both
+// resolve through. `out`'s name and rule are left as they are.
+void SpecFromItems(const parser::PlanItems& items, PlanVariantSpec& out);
+
+// A statement's own clause's named index or Cabin column, against the
+// relation it pins (FO-S1, §3.4): `InvalidArgument` at the name where the
+// relation has none such.
+Status CheckPinNames(const catalog::TableAccess& ta, const PlanVariantSpec::Access& access);
+
+// "variant '<name>'", or "PLAN" for a statement's own clause (no name): the
+// subject of a refusal.
+std::string PlanWho(const PlanVariantSpec& spec);
 
 struct CreatePlanStmt {
     std::string name;

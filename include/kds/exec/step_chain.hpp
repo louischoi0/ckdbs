@@ -1014,6 +1014,8 @@ enum class PlanSource : std::uint8_t {
     kDeclined,       // the written order: the captured one was declined for this statement
     kAdmin,          // an administrator's plan's variant
     kAdminDeclined,  // the written order: the plan's variant was declined for this statement
+    kClause,         // the statement's own PLAN clause (FO-S1)
+    kClauseDeclined, // the written order: the statement's clause was declined, no other source
 };
 
 // The name a plan source reads as in `sys.statement_stats`' `plan_source`
@@ -1030,6 +1032,8 @@ constexpr std::string_view PlanSourceName(PlanSource source) noexcept {
         case PlanSource::kDeclined: return "declined";
         case PlanSource::kAdmin: return "admin";
         case PlanSource::kAdminDeclined: return "admin_declined";
+        case PlanSource::kClause: return "clause";
+        case PlanSource::kClauseDeclined: return "clause_declined";
     }
     return "?";
 }
@@ -1060,6 +1064,13 @@ struct PlanNote {
     // `kAdminDeclined`: why - the compile's own refusal of the variant's
     // order or pin, or the sort rule. For `CREATE PLAN`'s refusal.
     std::string declined_because;
+    // The statement's own `PLAN (...)` clause (FO-S1): whether it wrote one,
+    // and whether it ran or was declined for this execution (FO-Q2 (a)) -
+    // then `clause_declined_because` says why, and the rest of this note is
+    // the sources that ran instead.
+    enum class Clause : std::uint8_t { kNone, kRan, kDeclined };
+    Clause clause = Clause::kNone;
+    std::string clause_declined_because;
 };
 
 // The relations a block the join planner searches may hold and still have

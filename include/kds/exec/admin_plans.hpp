@@ -15,6 +15,7 @@
 #include "kds/catalog/oid.hpp"
 #include "kds/exec/captured_plans.hpp"
 #include "kds/exec/plan_rule.hpp"
+#include "kds/parser/plan_clause.hpp"
 
 // **The administrator's plans** (CX-S1b, instructions/v3.2.0/
 // workorder-cx-managed-plans.md CX-R1, CX-R9): the plan a DBA or an agent
@@ -140,6 +141,16 @@ struct ArmPin {
     }
     bool operator==(const ArmPin&) const = default;
 };
+
+// The grammar's arm and build values are these (`parser/plan_clause.hpp`).
+static_assert(static_cast<int>(ArmPin::Arm::kLadder) == static_cast<int>(parser::PlanArm::kLadder) &&
+              static_cast<int>(ArmPin::Arm::kTupleKey) == static_cast<int>(parser::PlanArm::kTupleKey) &&
+              static_cast<int>(ArmPin::Arm::kIndex) == static_cast<int>(parser::PlanArm::kIndex) &&
+              static_cast<int>(ArmPin::Arm::kCabin) == static_cast<int>(parser::PlanArm::kCabin) &&
+              static_cast<int>(ArmPin::Arm::kScan) == static_cast<int>(parser::PlanArm::kScan));
+static_assert(static_cast<int>(ArmPin::Build::kLadder) == static_cast<int>(parser::PlanBuild::kLadder) &&
+              static_cast<int>(ArmPin::Build::kOn) == static_cast<int>(parser::PlanBuild::kOn) &&
+              static_cast<int>(ArmPin::Build::kOff) == static_cast<int>(parser::PlanBuild::kOff));
 
 // A pin's word - `TUPLE_KEY`, `INDEX`, `CABIN`, `SCAN` - the one spelling
 // the DDL reads, a `sys.plans` row stores and `ANALYZE` and the view print;

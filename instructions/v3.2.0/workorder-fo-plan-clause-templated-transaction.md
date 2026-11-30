@@ -562,3 +562,52 @@ On `wf-fo` at `92c3b296d` (`v3.5.3-21-g92c3b296d`), no engine code.
 - **Marks**: §5's FO-Q0 to FO-Q7, FO-Q11 and FO-Q12, CLA's proposals adopted
   under auto gate (runner run 1796033558619); FO-Q2 and FO-Q7 as stated
   there.
+
+### FO-S1 - landed 2026-11-30
+
+On `wf-fo` from `c3ad62f04`; the commit is the one this entry lands in.
+
+- **Built** `[source-read]`: `PLAN [STRICT] ( <plan_items> )`, one
+  production (`include/kds/parser/plan_clause.hpp`,
+  `src/parser/plan_clause.cpp`) read by the statement parser at a native
+  `SELECT`'s tail and an `UPDATE`'s or `DELETE`'s before `RETURNING`, and by
+  `CREATE PLAN`/`ALTER PLAN`'s variant reader (`plan_ddl.cpp`'s
+  `ParseVariant` keeps only its head, FO-R4); the arm words moved to the
+  parser, `exec::ArmName` reading them. The clause is `PlanOptions::clause`,
+  source 0 in `CompileBlock` (section 1a0): resolved against the block's
+  bindings, checked by §3.4's rows, compiled through `compile_order` as an
+  administrator's variant is; with no `ORDER` the other sources are asked
+  by a second `CompileBlock` with `capture` off (no capture, no memo store),
+  and an administrator's pins stand for relations the clause leaves
+  unpinned. A write's clause is a one-variant plan
+  (`StatementWritePlan`), refused by `WritePinAdmitted`'s rules. Declined,
+  the other sources run and `ANALYZE`'s `planned` line says
+  `clause_declined=1` with the reason; `PLAN STRICT` is refused
+  `PLAN_UNMET retryable=0` (`StatusCode::kPlanUnmet`, wire category 20,
+  before a write's first row). `ANALYZE` prints `plan_clause=PLAN (...)`;
+  the round trip is `PlanClauseTest.AnalyzePrintsTheClauseThatReproducesThePlan`.
+  The fingerprint's window folds a top-level clause into `plan_id` alone;
+  `kFingerprintVersion` did not move (no hash of a statement that runs
+  moved: `PlanClauseFingerprintTest`).
+- **Cut and named** (`known-gaps.md`, "The plan clause (FO)"): the
+  `S_NOTICE` of FO-Q2 (nothing emits `kNotice`); a subquery's own clause and
+  a clause beside a subquery predicate (`NotImplemented`: such a block
+  compiles once and has nothing to decline to); clauses on `FOR UPDATE`
+  (FO-Q7 (b)), a `sys` view, a view's body, a `CREATE PLAN` or `ADVISE PLAN`
+  example, and a query-layer statement (refused, never dropped: FO-R3). A
+  statement with a clause reads and records no Waystone trail. The four
+  contract suites carry no clause cell; `tests/plan_clause_test.cpp`
+  compares eight clauses' rows with the unclaused statement's under each
+  `join_order`. `plan_id` reaches no view yet (S3).
+- **Review** (`critics-developer`): two defects found and fixed by the
+  reviewer - `INSERT INTO plan (a) ...` had its table name and column list
+  dropped from every hash (the window now never opens on an `INSERT`), and
+  a view body's clause was stored and never applied (now refused). Applied
+  from its findings: a clause in a `CREATE PLAN`/`ADVISE PLAN` example is
+  refused; a clause's statement takes no trail; `AtPlanClause` looks ahead
+  on a lexer copy, so a comment between `PLAN` and `(` reads as the
+  fingerprint reads it; the index/Cabin name check is one function
+  (`exec::CheckPinNames`). Not applied: the second compile of a no-`ORDER`
+  join clause - its cost falls on a clause's statement only, which FO-R6
+  does not cover; the close measures a clause's own cost (§7).
+- **Overhead**: not measured; measured at the milestone's close.

@@ -284,6 +284,9 @@ inline constexpr ErrorSpelling kErrorSpellings[] = {
     // token of its own, because a client must tell it from the statement
     // being wrong - outside the transaction it would run.
     {StatusCode::kReadOnlyTransaction, "READ_ONLY_TRANSACTION retryable=0 "},
+    // A `PLAN STRICT` clause this execution's values cannot meet (FO-S1):
+    // a client tells it from the statement being wrong.
+    {StatusCode::kPlanUnmet, "PLAN_UNMET retryable=0 "},
     // A commit whose sync failed (EL-S1, `CommitDurabilityRefusal`). Its
     // own spelling because it is the one refusal here that does **not**
     // mean "nothing happened": the statement may have committed. A client must be able to
@@ -11249,12 +11252,59 @@ DispatchOutcome CommandDispatcher::RunAggregated(
 // the dispatcher's own row formatting is skipped, because the reply is the
 // plan. Anything more clever here (stopping early, skipping the sink) would
 // make ANALYZE describe a run that never happened.
+std::string CommandDispatcher::PlanClauseOf(const exec::StepChain& chain,
+                                            const parser::SelectStmt& stmt) {
+    if (chain.steps.empty()) return {};
+    std::vector<std::string> bindings{stmt.from.display()};
+    for (const parser::JoinClause& join : stmt.joins) bindings.push_back(join.relation.display());
+    if (chain.steps.size() != bindings.size()) return {};  // a shape no clause states
+    std::uint32_t base = chain.steps.front().step_id;
+    for (const exec::Step& step : chain.steps) base = std::min(base, step.step_id);
+    const auto binding = [&](const exec::Step& step) -> const std::string& {
+        return bindings[step.step_id - base];
+    };
+    std::string out = "PLAN (";
+    if (chain.steps.size() > 1) {
+        out += "ORDER (";
+        for (std::size_t k = 0; k < chain.steps.size(); ++k) {
+            out += (k == 0 ? "" : ", ") + binding(chain.steps[k]);
+        }
+        out += ") ";
+    }
+    out += "ACCESS ";
+    std::string builds;
+    for (std::size_t k = 0; k < chain.steps.size(); ++k) {
+        const exec::Step& step = chain.steps[k];
+        out += (k == 0 ? "" : ", ") + binding(step) + " ";
+        const exec::ArmPin::Arm arm = exec::ArmClassOf(step.kind);
+        out += exec::ArmName(arm);
+        auto access = catalog_.InitTableAccess(step.rel_oid);
+        if (arm == exec::ArmPin::Arm::kIndex && step.index.has_value() && access.ok()) {
+            for (const auto& ix : access.value()->indexes) {
+                if (ix.index_oid == step.index->index_oid) out += " " + ix.name;
+            }
+        }
+        // A controller-made Cabin is reached only by naming it (CX-S3b).
+        if (arm == exec::ArmPin::Arm::kCabin && step.cabin.has_value() && step.cabin->managed &&
+            step.cabin->f == nullptr && access.ok() &&
+            step.cabin->col_pos < access.value()->schema.columns.size()) {
+            out.append(" (")
+                .append(catalog::NameView(access.value()->schema.columns[step.cabin->col_pos].name))
+                .append(")");
+        }
+        if (step.build.has_value()) builds += (builds.empty() ? "" : ", ") + binding(step) + " ON";
+    }
+    if (!builds.empty()) out += " BUILD " + builds;
+    return out + ")";
+}
+
 DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
                                               exec::TrailCollector* trail,
                                               const exec::TrailReplay* replay,
                                               const std::optional<StatementIdentity>& identity,
                                               const txn::Snapshot& snapshot,
-                                              exec::OutputSort& sorter) {
+                                              exec::OutputSort& sorter,
+                                              const std::string& plan_clause) {
     exec::ExecStats stats;
     std::uint64_t rows = 0;
 
@@ -11374,6 +11424,11 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
 
     os << "\\n";
     AppendEscaped(os, exec::FormatPlan(chain));
+    // FO-S1 (§4.2): the plan that ran, as the clause that asks for it.
+    if (!plan_clause.empty()) {
+        os << "\\n";
+        AppendEscaped(os, "plan_clause=" + plan_clause);
+    }
 
     const std::string per_step = exec::FormatStepStats(chain, stats);
     if (!per_step.empty()) {
@@ -11608,6 +11663,13 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
                         "relation for a join step to walk",
                         false};
             }
+            // FO-S1: a view's rows are no walk, so a clause would pin nothing.
+            if (stmt.plan.has_value()) {
+                return Refused(Status::NotImplemented(
+                    "a PLAN clause on a sys view is not implemented: its rows are produced by "
+                    "the catalog's readers, with no plan to state (byte " +
+                    std::to_string(stmt.plan->byte_offset) + ")"));
+            }
             return HandleCatalogView(stmt, session);
         }
     }
@@ -11648,6 +11710,9 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // The written block, kept while a view exists: a second resolve absorbs
     // again from it, under its own view (DP-S2).
     std::optional<parser::SelectStmt> written;
+    // The statement's own `PLAN (...)` (FO-S1), held apart from the block a
+    // view's absorption may replace.
+    const std::optional<parser::PlanClause> clause = stmt.plan;
     auto chain = ResolveNames(session, [&](const txn::ReadView* v) -> StatusOr<exec::StepChain> {
         // This resolve's binds alone: one made again because a DDL moved
         // under it forgets the first (`statement_binding.hpp`).
@@ -11683,6 +11748,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // An administrator's plan is asked under every value (CX-R9).
         plan.admin = admin_plans_;
         plan.search = join_order != exec::JoinOrder::kWritten;
+        plan.clause = clause.has_value() ? &*clause : nullptr;
         plan.statement = line;
         // A kept parse's arguments, its holes' values in place (EA-S2); else
         // the run's own parse's (EM's C3), or nullptr, and the plan lexes.
@@ -11715,7 +11781,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // compile): kept and served only with no minted view, no view in the
         // instance, no administrator's plan enabled, and not for `ANALYZE`.
         const bool keepable = kept != nullptr && v == nullptr && !analyze &&
-                              !catalog_.AnyView() && !admin_plans_->any();
+                              !catalog_.AnyView() && !admin_plans_->any() && !clause.has_value();
         exec::kept_chain::Key key;
         key.default_namespace = context->default_namespace;
         key.join_order = static_cast<std::uint8_t>(join_order);
@@ -11724,7 +11790,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // Under `written` the options are handed only while a plan is
         // enabled, so an instance with none compiles as it always did.
         const exec::PlanOptions* const options =
-            plan.search || admin_plans_->any() ? &plan : nullptr;
+            plan.search || admin_plans_->any() || clause.has_value() ? &plan : nullptr;
         return exec::kept_chain::CompileOrServe(
             catalog_, kept, keepable, key, borrow, [&] { run->binding = {}; },
             [&](exec::PositionSink* declare) {
@@ -11833,7 +11899,10 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // key literal, a plan that turned a probe into a scan), so a scan-only
     // run asks no map and never triggers the fill.
     const catalog::PatternAccess* opted = nullptr;
-    if ((recorder_ != nullptr || replay_enabled_) && trailable && fingerprint.has_value() &&
+    // A statement stating its own plan reads and records no trail (FO-S1):
+    // the plan it ran is the one it wrote.
+    if ((recorder_ != nullptr || replay_enabled_) && trailable && !clause.has_value() &&
+        fingerprint.has_value() &&
         !catalog_.NoOptedPatterns() && exec::HasReplayableStep(compiled)) {
         // **Opted under what this compile bound** (DI-S3): the shape's
         // text opted over another namespace's relations, or over a
@@ -11910,7 +11979,8 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // replay would report descents a real execution does not perform, which
     // is the one thing it must not do.
     if (analyze) {
-        return RunAnalyze(compiled, trail, replay_ptr, identity, snap, run->scratch().sorter);
+        return RunAnalyze(compiled, trail, replay_ptr, identity, snap, run->scratch().sorter,
+                          PlanClauseOf(compiled, stmt));
     }
 
     // ---- AG1: the fold wraps the sink, and nothing else moves -----------
@@ -12634,8 +12704,42 @@ CommandDispatcher::WritePlan CommandDispatcher::WritePlanFor(catalog::Oid oid,
     return found;
 }
 
+StatusOr<CommandDispatcher::WritePlan> CommandDispatcher::StatementWritePlan(
+    const std::optional<parser::PlanClause>& clause, const catalog::TableAccess& ta,
+    const std::string& table, std::string_view statement, const Session* session) {
+    if (!clause.has_value()) return WritePlanFor(ta.oid, statement, session);
+    exec::PlanVariantSpec spec;
+    exec::SpecFromItems(clause->items, spec);
+    const std::vector<std::string> bindings{table};
+    if (!clause->items.has_order) spec.order = bindings;
+    auto variant = exec::ResolvePlanVariant(bindings, /*arguments=*/0, spec);
+    if (!variant.ok()) return variant.status();
+    if (!variant.value().access.empty()) {
+        const exec::ArmPin& pin = variant.value().access[0];
+        if (Status s = WritePinAdmitted(spec, pin); !s.ok()) return s;
+        if (Status s = exec::CheckPinNames(ta, spec.access.front()); !s.ok()) return s;
+    }
+    auto plan = std::make_shared<exec::AdminPlan>();
+    plan->variants.push_back(std::move(variant.value()));
+    WritePlan found;
+    found.variant = &plan->variants.front();
+    found.plan = std::move(plan);
+    found.clause = &*clause;
+    return found;
+}
+
 void CommandDispatcher::NoteWritePlan(const WritePlan& plan, bool declined) {
     if (plan.variant == nullptr) return;
+    if (plan.clause != nullptr) {
+        statement_plan_source_ = exec::PlanSourceName(
+            declined ? exec::PlanSource::kClauseDeclined : exec::PlanSource::kClause);
+        statement_plan_label_.clear();
+        if (write_analysis_.has_value()) {
+            write_analysis_->plan = std::string("planned order=clause") +
+                                    (declined ? " clause_declined=1" : "");
+        }
+        return;
+    }
     admin_plans_->CountServed();
     if (declined) admin_plans_->CountDeclined();
     statement_plan_source_ = exec::PlanSourceName(declined ? exec::PlanSource::kAdminDeclined
@@ -13531,6 +13635,15 @@ DispatchOutcome CommandDispatcher::HandleView(std::string_view line, Session& se
             const parser::SelectStmt* body = nullptr;
             if (native.ok() && std::holds_alternative<parser::SelectStmt>(native.value())) {
                 body = &std::get<parser::SelectStmt>(native.value());
+                // FO-R3: a view's body never changes under its oid and no
+                // read applies a clause stored in it, so one written here
+                // would be a spelling that enforces nothing.
+                if (body->plan.has_value()) {
+                    return Status::NotImplemented(
+                        "a PLAN clause in a view's body is not implemented: state it on the "
+                        "statement that reads the view (byte " +
+                        std::to_string(body->plan->byte_offset) + " of the body)");
+                }
                 out.why_not = NotAbsorbable(*body);
                 if (out.why_not != nullptr) body = nullptr;
             }
@@ -14795,10 +14908,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // an administrator gave its shape one, pins the arm it finds its rows
     // by (DU-S3); the window declared above is the statement's whatever arm
     // that is.
-    const WritePlan plan =
-        arm_target.has_value() ? WritePlan{} : WritePlanFor(ta.oid, statement, scope.session);
+    WritePlan plan;
     if (!arm_target.has_value()) {
+        auto stated = StatementWritePlan(stmt.plan, ta, stmt.table_name, statement, scope.session);
+        if (!stated.ok()) return Refused(stated.status());
+        plan = std::move(stated.value());
         walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());
+        if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
         NoteWritePlan(plan, walk.pin_declined());
     }
     if (declared.has_value()) {
@@ -17624,8 +17740,21 @@ StatusOr<std::string> CommandDispatcher::PlanExampleText(std::string_view line, 
     // The statement's two words, `CREATE PLAN` or `ADVISE PLAN`.
     const std::string_view command = head.substr(0, head.find(' ', head.find(' ') + 1));
     parser::Lexer lexer(padded);
-    for (parser::Token tok = lexer.Next(); tok.type != parser::TokenType::kEof;
-         tok = lexer.Next()) {
+    std::uint32_t depth = 0;
+    for (;;) {
+        // FO-S1: the example's own clause would be compiled past and dropped
+        // (FO-R3); a variant is where a stored plan states its items.
+        if (depth == 0 && parser::AtPlanClause(lexer)) {
+            return Status::NotImplemented(
+                std::string(command) +
+                " over a statement carrying a PLAN clause is not implemented: state the plan "
+                "in the command's own items" +
+                ByteSuffix(lexer.Peek().byte_offset));
+        }
+        const parser::Token tok = lexer.Next();
+        if (tok.type == parser::TokenType::kEof) break;
+        if (tok.type == parser::TokenType::kLParen) ++depth;
+        if (tok.type == parser::TokenType::kRParen && depth > 0) --depth;
         if (tok.type != parser::TokenType::kParam) continue;
         return Status::NotImplemented(
             std::string(command) +
@@ -17655,16 +17784,21 @@ StatusOr<exec::PlanRow> CommandDispatcher::InstallAdminPlan(exec::PlanRow row,
 
 Status CommandDispatcher::WritePinAdmitted(const exec::PlanVariantSpec& spec,
                                            const exec::ArmPin& pin) {
+    // A variant is refused at its ORDER list; a statement's own clause,
+    // which may write none, at the item's relation (FO-S1).
+    const bool clause = spec.name.empty();
     if (pin.build != exec::ArmPin::Build::kLadder) {
-        return Status::InvalidArgument("variant '" + spec.name +
-                                       "': BUILD pins a join's method, and a write has no join" +
-                                       ByteSuffix(spec.order_at));
+        return Status::InvalidArgument(
+            exec::PlanWho(spec) + ": BUILD pins a join's method, and a write has no join" +
+            ByteSuffix(clause && !spec.builds.empty() ? spec.builds.front().binding_at
+                                                      : spec.order_at));
     }
     if (pin.arm == exec::ArmPin::Arm::kCabin && !pin.forbid) {
-        return Status::InvalidArgument("variant '" + spec.name +
-                                       "': a write reads through no Cabin, so no arm of it "
-                                       "meets a CABIN pin" +
-                                       ByteSuffix(spec.order_at));
+        return Status::InvalidArgument(
+            exec::PlanWho(spec) + ": a write reads through no Cabin, so no arm of it meets a "
+                                  "CABIN pin" +
+            ByteSuffix(clause && !spec.access.empty() ? spec.access.front().binding_at
+                                                      : spec.order_at));
     }
     return Status::OK();
 }
@@ -18924,8 +19058,11 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
     // states the argument.
     const std::optional<txn::LockKey> declared = DeclaredWriteBorrow(ta, stmt.where);
     // DU-S1 and DU-S3, as UPDATE's: the bound, and the plan's pin.
-    const WritePlan plan = WritePlanFor(ta.oid, line, scope.session);
+    auto stated = StatementWritePlan(stmt.plan, ta, stmt.table_name, line, scope.session);
+    if (!stated.ok()) return Refused(stated.status());
+    const WritePlan plan = std::move(stated.value());
     walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());
+    if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
     NoteWritePlan(plan, walk.pin_declined());
     if (declared.has_value()) {
         // `kFutile`, and `UpdateParsed`'s site states the argument.

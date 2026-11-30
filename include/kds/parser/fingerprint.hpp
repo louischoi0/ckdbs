@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -241,6 +242,13 @@ struct Fingerprint {
     // (see "fetch_id" above). Equal to `pattern_id` for every statement
     // that does not lead with SELECT.
     std::uint64_t fetch_id = 0;
+
+    // The statement's top-level `PLAN (...)` clause's tokens, folded as the
+    // shape's are (FO-S1, FO-Q4); 0 where it wrote none. Outside every other
+    // hash, so one shape under two clauses is one `fetch_id` and two
+    // `plan_id`s. Matched by nothing: a collision merges two clauses'
+    // statistics rows and never chooses a plan.
+    std::uint64_t plan_id = 0;
 };
 
 // Reduces `sql` to its function form, or reports that it has none.
@@ -345,6 +353,19 @@ private:
     // Shared by the INSERT group and the SELECT window: one statement has
     // one leading word, so at most one of them ever counts.
     std::uint32_t paren_depth_ = 0;
+
+    // FO-S1's window: a top-level `PLAN [STRICT] (...)` folds into `plan_`
+    // alone. `held_` keeps `PLAN` and `STRICT` until the token after them
+    // says whether a clause opened; `top_depth_` counts every paren outside
+    // the clause, `plan_depth_` those inside it.
+    void FoldBody(const Token& tok) noexcept;
+    void FoldPlan(const Token& tok) noexcept;
+    std::uint64_t plan_ = 0;
+    bool plan_seen_ = false;
+    std::uint32_t plan_held_ = 0;
+    std::uint32_t plan_depth_ = 0;
+    std::uint32_t top_depth_ = 0;
+    std::array<Token, 2> held_{};
 };
 
 }  // namespace kds::parser

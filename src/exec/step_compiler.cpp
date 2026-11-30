@@ -22,6 +22,7 @@
 #include "kds/exec/captured_plans.hpp"
 #include "kds/exec/index_key.hpp"
 #include "kds/exec/join_order.hpp"
+#include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_memo.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/step_vm.hpp"
@@ -3080,10 +3081,23 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
     // none, as it takes no order (CB-Q4 (a)): its sub-chains are lowered
     // with side effects a second compile would repeat.
     const bool single = stmt.joins.empty();
-    const bool single_planned = single && plan != nullptr && plan->admin != nullptr &&
-                                plan->admin->any_single() && plan->fetch_id != 0 &&
+    const parser::PlanClause* const clause = plan != nullptr ? plan->clause : nullptr;
+    // A clause over a block with a subquery predicate is not built: such a
+    // block is compiled once, its sub-chains lowered with side effects a
+    // second compile would repeat (above), so it has no fallback to decline
+    // to - and a clause it ignored would enforce nothing (FO-R3).
+    if (clause != nullptr && HasSubqueryPredicate(stmt)) {
+        return Status::NotImplemented(
+            "a PLAN clause on a statement whose WHERE holds a subquery is not implemented "
+            "(byte " + std::to_string(clause->byte_offset) + ")");
+    }
+    const bool single_planned = single && plan != nullptr &&
+                                (clause != nullptr ||
+                                 (plan->admin != nullptr && plan->admin->any_single() &&
+                                  plan->fetch_id != 0)) &&
                                 !HasSubqueryPredicate(stmt);
-    if (plan == nullptr || (single ? !single_planned : WhyUnplanned(stmt) != nullptr)) {
+    if (plan == nullptr ||
+        (single ? !single_planned : clause == nullptr && WhyUnplanned(stmt) != nullptr)) {
         return CompileBound(catalog, stmt, scope, refs, next_step_id, depth, view, inner_build,
                             declare);
     }
@@ -3152,6 +3166,116 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
         for (std::size_t w = 0; w < refs.size(); ++w) key.oids[w] = scope.relations[w].access->oid;
         return key;
     };
+
+    // ---- 1a0. The statement's own clause (FO-S1; FO-Q3 (a), source 0) ----
+    //
+    // Resolved against this block's bindings, by alias or by table name
+    // where none was written, a view's relation by its path (FO-R8): an
+    // unknown binding, a relation pinned twice, an `ORDER` that does not
+    // name each relation once, a named index or Cabin column the relation
+    // lacks, or an `ORDER` on a block that may not be reordered, is refused
+    // at its byte (FO-R3, §3.4). Its order and pins then go through the full
+    // ladder as an administrator's variant's do (FO-R2): a pin restricts and
+    // never forces. Where this execution cannot meet it - the order or a pin
+    // does not compile, or an added sort is one its LIMIT does not bound -
+    // `PLAN STRICT` refuses `PlanUnmet`, and a plain clause is declined: the
+    // other sources answer and the note says why (FO-Q2 (a)).
+    if (clause != nullptr) {
+        PlanVariantSpec spec;
+        SpecFromItems(clause->items, spec);
+        std::vector<std::string> bindings;
+        for (const parser::RelationRef* ref : refs) bindings.push_back(ref->display());
+        const bool has_order = clause->items.has_order;
+        if (!has_order) spec.order = bindings;  // resolved for the pins alone
+        auto resolved = ResolvePlanVariant(bindings, /*arguments=*/0, spec);
+        if (!resolved.ok()) return resolved.status();
+        if (has_order && !single && WhyUnplanned(stmt) != nullptr) {
+            return Status::Unsupported(std::string("PLAN: this block's join order is not "
+                                                   "the engine's to choose: ") +
+                                       WhyUnplanned(stmt) + " (byte " +
+                                       std::to_string(clause->items.order_at) + ")");
+        }
+        for (const PlanVariantSpec::Access& access : spec.access) {
+            if (access.pin.name.empty()) continue;
+            const catalog::TableAccess& ta =
+                *scope.relations[BindingPosition(bindings, access.binding)].access;
+            if (Status st = CheckPinNames(ta, access); !st.ok()) return st;
+        }
+        // The other sources, asked with the clause taken away and nothing
+        // captured or remembered: the order where the clause wrote none, and
+        // the plan a declined clause leaves to run.
+        PlanOptions others = *plan;
+        others.clause = nullptr;
+        others.capture = false;
+        const auto other_sources = [&]() -> StatusOr<StepChain> {
+            std::uint32_t ids = base_step_id;
+            return CompileBlock(catalog, written_stmt, parent, ids, depth, view, inner_build,
+                                declare, context, &others);
+        };
+        std::optional<StepChain> fallback;
+        std::vector<std::size_t> perm;
+        std::vector<ArmPin> pins = resolved.value().access;
+        if (has_order) {
+            perm.assign(resolved.value().order.begin(),
+                        resolved.value().order.begin() + refs.size());
+        } else if (single) {
+            perm = written;
+        } else {
+            auto chosen = other_sources();
+            if (!chosen.ok()) return chosen;
+            for (const Step& step : chosen.value().steps) perm.push_back(step.step_id - base_step_id);
+            fallback = std::move(chosen.value());
+        }
+        // A relation the clause leaves unpinned keeps an administrator's
+        // variant's pin, where one is in force for the shape (§4.1).
+        if (plan->admin != nullptr && plan->admin->any() && shape.has_value()) {
+            if (const auto managed = plan->admin->Find(*shape); managed != nullptr) {
+                const PlanVariant& variant = managed->Choose(plan->statement, plan->arguments);
+                pins.resize(refs.size());
+                for (std::size_t w = 0; w < variant.access.size() && w < pins.size(); ++w) {
+                    if (!pins[w].pins()) pins[w] = variant.access[w];
+                }
+            }
+        }
+        std::string declined_because;
+        auto ordered = compile_order(perm, pins.empty() ? nullptr : &pins);
+        if (!ordered.ok()) {
+            declined_because = ordered.status().message();
+        } else if (!AddedSortCannotRefuse(ordered.value(), written_sorted, plan->sort_max_rows)) {
+            declined_because = "it adds a sort the statement's LIMIT does not bound";
+        }
+        if (declined_because.empty()) {
+            StepChain chain = std::move(ordered.value());
+            if (plan->search && !single) {
+                for (const BoundRelation& relation : scope.relations) {
+                    chain.planned_relations.push_back(relation.access->oid);
+                }
+                chain.planned = statistics_key();
+            }
+            PlanNote& note = chain.plan_note.emplace();
+            note.source = PlanSource::kClause;
+            note.clause = PlanNote::Clause::kRan;
+            return chain;
+        }
+        if (clause->strict) {
+            return Status::PlanUnmet("PLAN STRICT: this execution cannot meet the clause: " +
+                                     declined_because + " (byte " +
+                                     std::to_string(clause->byte_offset) + ")");
+        }
+        if (!fallback.has_value()) {
+            auto chosen = other_sources();
+            if (!chosen.ok()) return chosen;
+            fallback = std::move(chosen.value());
+        }
+        // The sources that ran instead keep their own note; a written order
+        // with none gets one, so the decline is said (FO-Q2 (a)).
+        const bool noted = fallback->plan_note.has_value();
+        PlanNote& note = noted ? *fallback->plan_note : fallback->plan_note.emplace();
+        if (!noted) note.source = PlanSource::kClauseDeclined;
+        note.clause = PlanNote::Clause::kDeclined;
+        note.clause_declined_because = std::move(declined_because);
+        return std::move(*fallback);
+    }
 
     // ---- 1a'. An administrator's plan (CX-S1b; CX-R1's first source) -----
     //
@@ -3265,7 +3389,7 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
     // order - were it not read, every captured shape on every core would
     // follow the statistics for as long as one session held a DDL open.
     CapturedPlans* const captured = plan->captured;
-    const bool may_capture = view == nullptr;
+    const bool may_capture = view == nullptr && plan->capture;
     const CapturedKey captured_key = shape.value_or(CapturedKey{});
     // A chain this compile did not price: the written order or a captured
     // one.
@@ -3441,7 +3565,7 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
     const auto written_position = [&](std::size_t k) {
         return static_cast<std::uint8_t>(chosen.steps[k].step_id - base_step_id);
     };
-    if (memo != nullptr && !from_memo) {
+    if (memo != nullptr && !from_memo && plan->capture) {
         std::array<std::uint8_t, stats::kMaxPosteriorRelations> remembered{};
         for (std::size_t k = 0; k < chosen.steps.size(); ++k) remembered[k] = written_position(k);
         memo->Store(memo_key, remembered);

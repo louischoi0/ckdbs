@@ -177,6 +177,13 @@ enum class StatusCode {
     // "the pool is full" - can match it. Not retryable by a client: a
     // client never sees it.
     kNotResident,
+    // **A statement's `PLAN STRICT (...)` this execution cannot meet**
+    // (FO-S1, FO-Q2 (a)): the clause is right on its face, and these values
+    // leave its order or a pin nothing to run - a refusal that is neither
+    // the statement being wrong (`InvalidArgument`, refused for every
+    // value) nor a feature (`NotImplemented`). Not retryable: the same
+    // values meet the same clause.
+    kPlanUnmet,
 };
 
 // True for a Status a caller may sensibly re-issue the same statement for.
@@ -247,6 +254,9 @@ public:
     static Status ReadOnlyTransaction(std::string msg) {
         return Status(StatusCode::kReadOnlyTransaction, std::move(msg));
     }
+    static Status PlanUnmet(std::string msg) {
+        return Status(StatusCode::kPlanUnmet, std::move(msg));
+    }
     static Status NotResident(std::string msg) {
         return Status(StatusCode::kNotResident, std::move(msg));
     }
@@ -281,6 +291,7 @@ public:
             case StatusCode::kTransitionViolation: return TransitionViolation(std::move(msg));
             case StatusCode::kReadOnlyTransaction: return ReadOnlyTransaction(std::move(msg));
             case StatusCode::kNotResident: return NotResident(std::move(msg));
+            case StatusCode::kPlanUnmet: return PlanUnmet(std::move(msg));
         }
         return IoError(std::move(msg));
     }

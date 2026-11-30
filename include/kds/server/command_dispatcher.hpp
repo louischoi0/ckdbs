@@ -2224,7 +2224,8 @@ private:
     DispatchOutcome RunAnalyze(const exec::StepChain& chain, exec::TrailCollector* trail,
                                const exec::TrailReplay* replay,
                                const std::optional<StatementIdentity>& identity,
-                               const txn::Snapshot& snapshot, exec::OutputSort& sorter);
+                               const txn::Snapshot& snapshot, exec::OutputSort& sorter,
+                               const std::string& plan_clause);
 
 public:
     // AG11's caps, from `aggregate_max_groups` / `aggregate_max_distinct`.
@@ -2897,6 +2898,17 @@ private:
     struct WritePlan {
         std::shared_ptr<const exec::AdminPlan> plan;
         const exec::PlanVariant* variant = nullptr;
+        // The statement's own clause (FO-S1), whose one variant `plan`
+        // holds: `PLAN STRICT` where `strict`.
+        const parser::PlanClause* clause = nullptr;
+        // `PLAN STRICT` whose pin no arm met (FO-Q2 (a)): refused before a
+        // row is written, as the walk has written none.
+        Status Unmet(bool declined) const {
+            if (!declined || clause == nullptr || !clause->strict) return Status::OK();
+            return Status::PlanUnmet(
+                "PLAN STRICT: no arm this write can take for these values is of the class its "
+                "pin names (byte " + std::to_string(clause->byte_offset) + ")");
+        }
         // The variant's pin on the relation, or null where it states none.
         const exec::ArmPin* pin() const noexcept {
             return variant != nullptr && !variant->access.empty() && variant->access[0].pins()
@@ -2905,6 +2917,18 @@ private:
         }
     };
     WritePlan WritePlanFor(catalog::Oid oid, std::string_view statement, const Session* session);
+    // **The plan a statement ran, as a clause** (FO-S1, FO-R4, §4.2):
+    // `PLAN (ORDER (...) ACCESS ... BUILD ...)` over `stmt`'s bindings, which
+    // pasted onto the statement asks for the same order and arm classes.
+    std::string PlanClauseOf(const exec::StepChain& chain, const parser::SelectStmt& stmt);
+    // **The write's own `PLAN (...)`** (FO-S1): the clause as a one-variant
+    // plan over the statement's one relation, `table` its binding, refused
+    // where it is wrong on its face (FO-R3) as `CREATE PLAN ... FOR <write>`
+    // refuses a variant; else, `WritePlanFor`'s answer.
+    StatusOr<WritePlan> StatementWritePlan(const std::optional<parser::PlanClause>& clause,
+                                           const catalog::TableAccess& ta,
+                                           const std::string& table, std::string_view statement,
+                                           const Session* session);
     // What became of it, for `sys.statement_stats` and `ANALYZE`: served,
     // or declined for this statement (CX-R2), counted either way.
     void NoteWritePlan(const WritePlan& plan, bool declined);
