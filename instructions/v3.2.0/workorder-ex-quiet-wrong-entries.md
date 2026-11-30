@@ -225,3 +225,46 @@ btree's rule in KG-158's row, which is BI's surface and not the entry's.
 **Suite**: 5583 of 5583 on `wf-ex` at `acbb5b13b`, `ctest -LE bs-nightly
 -j4`, 197 s; S0 changes no build input. **Overhead not measured; measured
 at the milestone's close.**
+
+### EX-S1 - undo records read past their recycling (2026-11-30, `wf-ex`, over `4aabb0d39`)
+
+**Landed narrow: KG-051 shown and narrowed, KG-086 re-read and unchanged.**
+
+- **The rig, red first** `[measured]`. On `wf-ex` over `4aabb0d39`, before
+  any change to the engine,
+  `FkParentHoldTest.AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEarlierVersion`
+  (`tests/fk_parent_hold_test.cpp`) answered `DELETED 1` for the parent and
+  left `k(1, pid = 7)` with no parent: KG-051 was a wrong answer and not a
+  reading. One thread, as the file's other cells: the seam is the walk's
+  own fetch of the undo page (`testing_race::ActOnFetchStore`), inside
+  which the mover rolls back and other rows' updates fill the log until
+  one of their records is at the head's address; the cell asserts that a
+  stranger's record is there before it reads the answer. **The order asked
+  for a two-core rig; this is its interleaving on one thread, and two cores
+  have driven nothing.**
+- **The change** (EX-Q1 (a), §3a). `txn::ResolveThroughUndo` takes the row's
+  Keystone id and refuses `Corruption` a record whose `tuple_key` is
+  another's, before it takes the image (`src/txn/visibility.cpp`). Three
+  callers: the reverse check (`src/exec/fk_check.cpp`), the step VM
+  (`src/exec/step_vm.cpp`, the id read from the payload it already holds,
+  only where a row needs the walk) and the write walk
+  (`src/server/command_dispatcher.cpp`). Green after: the rig, and
+  `VisibilityTest.ARecordOfAnotherRowIsCorruptionNotAVersion` at the
+  walk's own level. `tests/step_vm_mvcc_test.cpp` appended bare records
+  with no `tuple_key`; they carry their row's now, as
+  `TransactionManager::AppendUndo` writes them.
+- **KG-086**: no change. The backfill already compares the tuple key and
+  judges a failed read against the superseder's resolution; what it cannot
+  tell apart is another relation's row of the same key, which is a surplus
+  entry readers re-check and never a wrong answer, and which only a
+  relation in the record would close (EX-R4).
+- **What is left of KG-051** (`known-gaps.md`, rewritten): another
+  relation's record with the same Keystone id passes `[quiet-wrong]`; the
+  refusal names corruption on a sound volume where a busy answer and a
+  re-check would be right; two cores have not driven it. EX-R1's first
+  state is met for the window the rig reaches and not for the entry whole.
+- `txn.md` §3.7 states the comparison.
+
+**Suite**: 5585 of 5585 on `wf-ex` over `4aabb0d39` with this stage's
+change in the tree, `ctest -LE bs-nightly -j4`, 195 s. **Overhead not
+measured; measured at the milestone's close.**

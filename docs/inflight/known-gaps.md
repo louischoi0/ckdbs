@@ -803,23 +803,37 @@ re-read sixteen**; the others are as true as the commit each names.
   file is not in the working tree. Source structure re-read at `7dd9b789`.
 
 - **KG-051. A moved row's undo head is read after the leaf visit, under a view
-  that holds back no floor** `[quiet-wrong]`, unverified. Found by EP-S1's
-  review on `ep-undo-chain-revisit` at `012820e3e`. This is a source read and
-  was not run. The reverse check collects a row an undecided writer moved
-  (`src/exec/fk_check.cpp:323`), then walks its undo only after
-  `BtreeVisit` returns (`:360`), under `MintCheckView`, which registers no
-  lease. Above one core, that writer could commit in the window, the floor
-  pass it, and its core's undo growth recycle the page that holds the head
-  record. The head read would then land on a foreign record.
-  `ResolveThroughUndo` does not compare the record's `tuple_key`, so the
-  result would be a wrong version, not a refusal: a child missed and a
-  parent `DELETE` admitted. Not reachable at `cores = 1`, where nothing runs
-  between the visit and the walk. **Method to check**: a two-core rig that
-  commits the writer and forces two undo growths between the visit's end
-  and the walk. **Proposal (CLA's)**: `ResolveThroughUndo` compares each
-  record's `tuple_key` with the row's, as the index backfill does
-  (`src/exec/index_ddl.cpp:382`), which turns a stale read into
-  `Corruption`. **Owner: none**; the operator's to open.
+  that holds back no floor** `[quiet-wrong]` in what is left. **Shown and
+  narrowed by EX-S1** (`wf-ex`, over `4aabb0d39`). The reverse check
+  collects a row an undecided writer moved (`src/exec/fk_check.cpp:323`),
+  then walks its undo only after `BtreeVisit` returns (`:360`), under
+  `MintCheckView`. The writer can end in that span, the floor pass it, and
+  a growth of its log recycle the page that holds the head record. **Run,
+  on one thread**: with the writer rolled back and another row's record at
+  the head's address, the parent `DELETE` answered `DELETED 1` and left the
+  child referencing no parent
+  (`FkParentHoldTest.AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEarlierVersion`,
+  red at `4aabb0d39`). `ResolveThroughUndo` now compares each record's
+  `tuple_key` with the row's (`txn.md` §3.7), so that read is refused and
+  the parent stays. **What is left**:
+  - **A record of another relation's row with the same Keystone id passes
+    the comparison** `[quiet-wrong]`: an undo record names no relation
+    (`txn.md` §3.3), and adding one moves a persisted format. Its
+    `target_page_id` and `target_slot` would tell a heap's rows apart and
+    not a btree's. No cell reaches it.
+  - **The refusal names corruption on a sound volume**: the `DELETE` is
+    answered `ERR undo chain of the row with tuple key ... reached a record
+    of tuple key ...` where its retry would answer correctly. Answering busy
+    and re-checking at the writer's decide, which it has already reached,
+    would be the correct answer with no refusal; not built.
+  - **Two cores have not driven it**: the rig puts the interleaving in
+    place through the walk's own fetch of the undo page
+    (`testing_race::ActOnFetchStore`), on one manager and one log.
+  - A lease on the check view would not close it: the undo purge is bounded
+    by the floor alone (`include/kds/txn/undo_log.hpp`). What would is the
+    walk done under the leaf's hold, or the checker's id held below the
+    mover's.
+  **Owner**: `docs/spec/foreign-keys.md` §4; EX's order, §7.
 
 **The check-to-write window closed at AY-S5** (D9(a), `foreign-keys.md`
 §2a, §3a), pinned on one thread by
@@ -1337,7 +1351,11 @@ pages and the cases it does not reach.
   relation's row with the same tuple key passes the backfill's identity
   check: its append is refused `Corruption` or leaves a surplus entry
   readers re-check (IX2). Never a wrong answer; no cell forces the window.
-  Re-verified at `7dd9b789` (`index.md` §10.1 states the same).
+  Re-verified at `7dd9b789` (`index.md` §10.1 states the same). Re-read by
+  EX-S0 on `wf-ex` at `acbb5b13b`: the backfill's comparison is the tuple
+  key's (`src/exec/index_ddl.cpp:383`), an undo record names no relation
+  (`txn.md` §3.3), and EX-S1 changed nothing here - telling relations apart
+  moves a persisted format (EX-R4).
 
 ## Statement scheduling
 
