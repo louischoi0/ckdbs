@@ -1,0 +1,40 @@
+{
+ "argv": [
+  "--bin",
+  "/home/ukjin/bench-runs/fa/bin/kds_server-8c1b97995",
+  "--port",
+  "17641",
+  "--workdir",
+  "/home/ukjin/bench-runs/fa/s0",
+  "--out",
+  "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/bench/v3.5.2/archive/fa-s3-s1-s2-ab-v3.5.2-14-g8c1b97995/more/b-r1",
+  "--cells",
+  "floor,purge_cols,index_walk,cold_rev,cold_fwd,cold_wupd",
+  "--cores",
+  "1,4"
+ ],
+ "device": "/dev/mapper/fedora-root xfs",
+ "started": 1796014717.1640677,
+ "probe_device": {
+  "p0_us": 2.2,
+  "p25_us": 94.4,
+  "p50_us": 105.9,
+  "p95_us": 270.6,
+  "p99_us": 607.7,
+  "p99.9_us": 4763.8,
+  "max_us": 4763.8,
+  "n": 500
+ },
+ "finished": 1796014760.2998884,
+ "lines": [
+  "floor           c1     2.000 s  hold 1.16@c0 ms  fg <=0.54@c0 ms  sys 0.26@c0 ms  unpolled 1.16@c0 ms  over10 0  probe p99 0.44 ms max 1.22 ms n 440",
+  "floor           c4     2.000 s  hold 1.64@c0 1.55@c2 ms  fg <=0.81@c0 ms  sys 0.13@c0 0.00@c3 ms  unpolled 1.55@c2 1.51@c0 ms  over10 0  probe p99 0.53 ms max 0.55 ms n 440",
+  "purge_cols      c1     2.806 s  hold 1706.87@c0 ms  fg 1706.82@c0 ms  sys 0.41@c0 ms  unpolled <=1.18@c0 ms  over10 2  probe p99 2023.80 ms max 2044.25 ms n 601",
+  "purge_cols      c4     2.948 s  hold 1682.59@c3 1675.62@c0 ms  fg 1682.43@c3 ms  sys 1.07@c1 ms  unpolled 1675.62@c0 4.11@c3 ms  over10 4  probe p99 2140.14 ms max 2160.76 ms n 630  [probe c3->c2]",
+  "index_walk      c1     0.020 s  hold 3.26@c0 ms  fg 3.25@c0 ms  sys <=0.00@c0 ms  unpolled <=0.77@c0 ms  over10 0  probe p99 1.97 ms max 1.97 ms n 44",
+  "index_walk      c4     0.024 s  hold 3.42@c3 ms  fg 3.40@c3 0.32@c0 ms  sys 0.01@c0 0.00@c1 ms  unpolled <=0.72@c0 ms  over10 0  probe p99 0.44 ms max 0.44 ms n 45  [probe c3->c1]",
+  "cold_rev        c1     1.904 s  hold <=1.23@c0 ms  fg 1.20@c0 ms  sys <=0.00@c0 ms  unpolled <=1.19@c0 ms  over10 0  probe p99 0.45 ms max 0.55 ms n 421",
+  "cold_fwd        c1     0.060 s  hold 21.36@c0 ms  fg 21.34@c0 ms  sys <=0.00@c0 ms  unpolled <=1.27@c0 ms  over10 1  probe p99 18.25 ms max 18.25 ms n 52",
+  "cold_wupd       c1     0.076 s  hold 7.80@c0 ms  fg 7.78@c0 ms  sys <=0.00@c0 ms  unpolled <=2.66@c0 ms  over10 0  probe p99 6.29 ms max 6.29 ms n 55"
+ ]
+}

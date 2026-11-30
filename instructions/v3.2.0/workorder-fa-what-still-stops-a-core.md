@@ -3,14 +3,17 @@
 Status: **OPEN since 2026-11-30** (`raft-marks-2026-11-30.md` §4), on the
 operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone,
 invoked with this order named): worktree `fa-what-still-stops-a-core`, from
-`eec5268ae` (`v3.5.2-6-geec5268ae`). **FA-S0 and FA-S4 are landed** (§7):
+`eec5268ae` (`v3.5.2-6-geec5268ae`). **FA-S0, FA-S4, FA-S3, FA-S1, FA-S2 and FA-S5 are landed** (§7):
 the census measured, the bar set at 10 ms, the stages ranked S4, S3, S1, S5,
-S2; then the transaction-id ceiling kept durable ahead of the cores' windows
-and a one-core `group` sync that leaves the reactor while the device is slow.
-**No item below is the operator's own mark**: FA-Q0 (a) and FA-Q6 (a) are
-adopted under that go-ahead as CLA proposed, FA-Q3 and FA-Q4 **as CLA revised
-them against the tree first**, and every other item is adopted at the stage
-that reaches it. **FA-S3, FA-S1, FA-S5, FA-S2 and FA-S6 are not started.**
+S2; the transaction-id ceiling kept durable ahead of the cores' windows and a
+one-core `group` sync that leaves the reactor while the device is slow;
+`PURGE DROPPED COLUMNS` a run; the outermost index step yielding between its
+descents; the reverse walk parking at a read that would wait and a slice
+ending at its time; the frame table measured and nothing built for it.
+**No item below is the operator's own mark**: FA-Q0 (a), FA-Q1 (b) and
+FA-Q6 (a) are adopted under that go-ahead as CLA proposed, FA-Q2, FA-Q3 and
+FA-Q4 **as CLA revised them first**, and FA-Q5, which carried no proposal, on
+one CLA wrote. **FA-S6, the close, is not started.**
 
 **WRITTEN 2026-11-29** (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
@@ -360,4 +363,170 @@ file. Not reproduced, cause not established, recorded in `known-gaps.md`
 **FA-R3 is not shown met for the `group` change**: while the writer has the
 syncs the committers pay two wake-ups a batch, and no control here shows
 that as nothing. The close's overhead measurement prices it.
+
+### FA-S3 - background passes in one callback (landed 2026-11-30)
+
+On `fa-what-still-stops-a-core` at `4cb5287d3`. **Results**: `bench/v3.5.2/results-fa-s3-s1-s2-purge-index-cold-v3.5.2-14-g8c1b97995.md`
+(measured at `8c1b97995`, `v3.5.2-14-g8c1b97995`, with FA-S1 and FA-S2).
+Overhead not measured; measured at the milestone's close.
+
+**Built: `PURGE DROPPED COLUMNS` is a run** (KG-161, FA-Q5 as written and
+adopted in §3): a head that asks the gate in a transaction that writes
+nothing, a walk of 16 leaves a slice with no transaction and no view, a tail
+that flags in a DDL transaction of its own, and the relation's `IX` under a
+holder of the run's own from the head's grant to the decide. Measured, six
+interleaved rounds: the base holds its reactor 178 ms to 802 ms less its
+longest roll; after it **the longest hold is the longest roll in every
+round**, to within 1.2 ms, and in the two cells where the rolls were short no
+hold passed 10 ms (7.65 ms and 2.35 ms, the base 194.78 ms and 228.26 ms).
+
+**What is left of it**: the log's segment roll at the sync gate, 7 ms to
+2,079 ms here, which the sliced purge meets on each of its two rolls where
+the whole walk, flushing nothing until its end, often met none. DY's, and
+reported apart (FA-Q6).
+
+**Not built, and why.**
+
+- **KG-054** (the Cabin controller's seeded build): re-read `[source-read]`.
+  The walk is an `EXTEND`'s and FA-S0 did not provoke one; the controller is
+  off by default; the build runs in the tick's timer callback with no
+  statement and no session, so a run needs a task of its own that keeps
+  `cabin.md` §6's announce-to-serve order across its yields - a correctness
+  surface of its own, opened by no measurement here. Left, unsized.
+- **KG-197, KG-199, KG-382**: under the bar at the sizes FA-S0 read - no
+  figure above the cell's floor at 1,500 opted rows, 2.4 ms to 2.9 ms at
+  2,000 relations, 2.4 ms to 2.5 ms at 20,000 open reservations - and each
+  linear in a size read once. Nothing built; the entries keep their sizes.
+
+**Review** (`critics-developer`): no defect on the gated path. Applied: a
+heap cell for the page-id resume; the manual's sentence on what waits (an
+online `CREATE INDEX` no longer waits for the purge, whose `IX` is a read
+holder's); the holder's name to a waiter; the tail's refusal; a cell that
+depended on the fault net; one slot walk for both purges; one tail function;
+the entry's widened epoch hold. Nothing rejected. Three mutants are killed by
+the cells that name them (no hand-on; no fence; a heap's run ending at its
+first slice boundary).
+
+**The suite**: 5,526 of 5,526 run passed at `4cb5287d3`.
+
+### FA-S1 - statements that never yield (landed 2026-11-30)
+
+On `fa-what-still-stops-a-core` at `8c1b97995`, one commit with FA-S2.
+**Results**: `bench/v3.5.2/results-fa-s3-s1-s2-purge-index-cold-v3.5.2-14-g8c1b97995.md`. Overhead not measured; measured at the milestone's
+close.
+
+**Built: the outermost index step yields** between the descents that resolve
+its rows, every 256 of them (64 for `analytic`). Measured, six rounds of
+six at either core count: 19.0 ms to 20.4 ms a hold at one core and 22.6 ms
+to 28.0 ms at four, down to 3.3 ms to 4.4 ms and 1.5 ms to 3.5 ms; the
+probe's p99 from 14.5 ms to 26.3 ms down to 0.36 ms to 3.25 ms.
+
+**FA-Q1 adopted as (b)**, the reverse foreign-key check left and sized (§3).
+
+**What yields, measured (the stage's exit), and what does not.** Beside
+FA-S0's sizes at `eec5268ae`, none of these is built for:
+
+| statement | its hold in FA-S0 | why it is left |
+|---|---|---|
+| a join's inner walk under one outer page | 82 ms to 84 ms for 8 inner walks | the outer leaf is held shared while the inner step runs; a yield there needs the outer page's rows copied out first |
+| a write found through an index: the collection | 52 ms to 57 ms for 50,000 entries | the collection has no cursor; a pause inside it is a second resume form |
+| an index step's collection of its range | 3.3 ms to 4.4 ms here, what the step still holds (an estimate) | under the bar at 50,000 entries |
+| the read pass of a write whose `WHERE` holds a subquery | 19.8 ms to 21.3 ms | a whole-relation walk with no cursor |
+| a locking read's walk | 16 ms to 19 ms | DT-Q7 (a): no row leaves before every row is claimed |
+| a 1,000-row `INSERT` under an assertion | 14.2 ms to 14.5 ms | an `INSERT` has no resume path |
+| the reverse foreign-key check | 10.8 ms to 12.1 ms a parent row | FA-Q1 (b) |
+| an `INSERT ... SELECT`'s source | 10.0 ms to 10.5 ms | read whole before the cap is asked |
+
+**KG-088** (a write's pause): `upd_list` held 7.7 ms to 8.9 ms at one core
+and its probe waited at most 12.5 ms to 13.7 ms, in both arms; FA-S0 read
+19.3 ms to 25.6 ms. Longer than one hold in every pass, and not located
+beyond that. **KG-316, KG-320**: FA-S0's readings stand (a write by list's
+slices at most 6.9 ms; a set-driven statement 4.4 ms to 4.6 ms at 4,096
+values).
+
+### FA-S2 - a page read on the reactor (landed 2026-11-30)
+
+On `fa-what-still-stops-a-core` at `8c1b97995`. **Results**: `bench/v3.5.2/results-fa-s3-s1-s2-purge-index-cold-v3.5.2-14-g8c1b97995.md`.
+Overhead not measured; measured at the milestone's close.
+
+**FA-Q2 revised against the host and adopted as revised** (§3): the slow
+device its premise asks for cannot be made here, and FA-S0's cold cells show
+one read and where it is made.
+
+**Built.**
+
+- **The outermost reverse walk parks at a read that would wait** (KG-340).
+  Measured, six rounds of six: the probe beside a reverse walk of a cold
+  relation waited a median 91 ms to 657 ms and waits 68 µs to 218 µs; its
+  longest wait 249 ms to 1,443 ms, down to 0.42 ms to 20.3 ms.
+- **A slice ends at its count or at its time** (`exec::SliceClock`), for a
+  `SELECT`'s walks and index step and a write's walk and key loops. **No
+  cell here shows it**: where a read is fast the count ends the slice first,
+  and the cold cells' 20 ms to 27 ms holds are single stalled reads. It
+  stands on its unit cell.
+
+**Not built**: a write's park at a cold page (KG-089, KG-092), and KG-093's
+remaining readers. A read still stops its core for its own length everywhere
+but the three readers `page.md` §12 names.
+
+**One thing the rounds do not settle**: the cold cells' stalled reads are
+counted in 7 of arm B's 12 `cold_fwd` and `cold_wupd` cells against 4 of arm
+A's 12. Whether that is the change's is not established; an unrecorded
+interleaved probe of three rounds before it read none in either arm's
+forward walk.
+
+**Reviews** (`critics-developer`, two, of FA-S1 and FA-S2 together): no
+wrong-result defect in either.
+
+- *The first*: the slice's age started 8 pages into every slice, so the
+  bound was looser than every document said and never reached an `analytic`
+  slice. Applied: the age restarted at every boundary, at a write's resume
+  and after a page-read park; one slice clock for reads and writes; the
+  documents' statement of the bound; a stale sentence in `sched.md`.
+- *The second*, of the reverse walk's park: a park that timed out was
+  followed by another park, eight times a step, where DE-R7 asks a blocking
+  read. Applied: one park a step, then a descent that reads where it stands;
+  `page.md` §12's count of callers; the cell's statement of what it reaches.
+- **Rejected**: an unwind guard for the arm (the path that would need it is
+  an allocation failure, which the engine's own cell treats as a death; not
+  verified further); dropping the test of a foreign arm (it guards another
+  statement's note on a `[quiet-wrong]` rule); cells for every pairing of a
+  walk and a time cut, a key-set index step, a heap index step and a cancel
+  at the new boundary (the five sites share one function and one boundary,
+  which the count's cells reach at each site).
+
+Five mutants are killed by the cells that name them. **The suite**: 5,529 of
+5,529 run passed on the tree committed as `8c1b97995`.
+
+### FA-S5 - the frame table's synchronous walk and its fetch waits (landed 2026-11-30, nothing built)
+
+**Measured in FA-S0, and under or at the bar** (`eec5268ae`, in process, at
+262,144 frames): a synchronous dirty-table walk beside three readers took a
+median 4.17 ms and 10.47 ms the longest of 29 (KG-130); a fetch waited 338
+µs the longest of 9.26 million (KG-131). **Nothing is built**, by the
+stage's own rule ("built only past the bar"), and for KG-130 for a second
+reason `[source-read]`: at serving time the synchronous walk's caller is the
+client's `SYNC` statement (`CommandDispatcher::HandleSync`), which makes its
+log sync and its data-file sync on its statement's stack as well, so the walk
+is not what bounds that statement's hold. The mount's and the shutdown's
+callers serve nobody. A cadence run's walks are DZ's, sliced. At 1 Mi frames
+the walk is past the bar by DO's reading (about 49 ms), which this host's
+bench did not re-take. To build: `SYNC` as a request of the cadence run, not
+a run of its own.
+
+### The stages and `dev` (2026-11-30)
+
+The operator added a rule while the milestone ran: a confirmed stage is
+offered to `dev`, a conflict skips the offer, a merge that applies is pushed
+with no further hook (`docs/rules/rule-dev-branch.md` rule 2b, `a0160347c`).
+Two offers were made and both applied:
+
+- `4eb48a535..1fdebae6d`: FA-S0, FA-S4, FA-S3 and the rule. The work branch
+  is cut from `main`, so the merge also carried the 18 commits `main` held
+  and `dev` did not - held back by CLA under rule 8 and pushed on the
+  operator's word ("push").
+- `1fdebae6d..789828795`: FA-S1 and FA-S2.
+
+Both with the pre-push hook skipped; in both `dev` was an ancestor of the
+work branch, so the merge's tree was the tree the suite ran on.
 
