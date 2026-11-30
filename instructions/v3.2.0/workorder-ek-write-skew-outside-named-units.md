@@ -489,3 +489,35 @@ and `txn.md` §9's paragraph is cut to a pointer at §1. None rejected.
 `ecc238ad9` - 5,496 of 5,496 - and this stage changed no build input
 (`docs/`, `instructions/`, `manual/` only; no test or CMake file reads
 any of them).
+
+### The land, 2026-11-30 - `origin/dev` merged, the suite run again
+
+`origin/dev` had moved from `4eb48a535` to `d1e735717` (FA's close and
+its records, EI's and EL's closes, DY abandoned, the `v3.5.3` record:
+1,772 files, engine source among them), so the suite at `ecc238ad9` no
+longer covered what lands. Merged on `wf-ek` at `d16b44101`
+(`docs/rules/rule-dev-branch.md` rule 1). **Two conflicts, both in
+records and both resolved by keeping each side's rows**: the register
+(`instructions/milestones.md`: EK's closed row beside FA's, EI's, EL's and
+DY's new ones, the two stale `written` rows dropped) and
+`instructions/v3.2.0/index.md` (EK's row from this branch, EL's from
+`dev`). Against `origin/dev` each file differs by EK's row alone. Every
+other file merged without a conflict, `docs/spec/txn.md`,
+`docs/inflight/known-gaps.md`, `manual/sql/sql.md` and
+`tests/CMakeLists.txt` among them. The `path:line` citations of the S0
+entry are of the tree it names, `4eb48a535`, and were not re-read on the
+merged one.
+
+**The suite on the merged tree**, `d16b44101` (`v3.5.2-34-gd16b44101` by
+`git describe --tags` in this clone), Debug, `ctest -LE
+bs-nightly -j4`: **5,549 of 5,549 passed, 0 failed**; the census's 20
+cells among them, so FA's changes moved none of the four outcomes.
+`BsHistory*` by hand: 19 of 19.
+
+**Milestone totals.** Reviews: two `critics-developer` passes, one a
+stage; 4 errors fixed by the reviewer, 12 findings applied, 1 rejected
+(S0's entry). Suites: 5,496 of 5,496 at `ecc238ad9`, 5,549 of 5,549 at
+`d16b44101`. Close measurement: none, and none owed - no engine source
+changed. Landing: `wf-ek` merged into `dev` with `--no-ff` and `dev`
+pushed under auto gate (runner run 1796020687400); nothing is pushed to
+`main`.
