@@ -334,3 +334,10 @@ give the direction.
   (`5d5bcf100`, another run's unpushed EK merge) conflicts in
   `instructions/milestones.md`, so rule-dev-branch.md 2b's step is skipped
   for this stage.
+- **FQ-S1 stopped 2026-11-30, not started**: its precondition (§9, FQ-Q0
+  (a)) is FO-S1 landed. FO closed narrow on the local branch `wf-fo` at
+  `d4b8af987`, which is on neither `origin/dev` nor the local `dev`;
+  building on it would merge another milestone's unlanded branch into
+  `wf-fq`. FQ-S1 resumes once FO is merged into `dev`, by syncing `wf-fq`
+  with `dev`. CN-11's O2, O3, O5, O7, O8, O9 and FQ-Q3, FQ-Q5 to FQ-Q8 stay
+  unmarked until then.
