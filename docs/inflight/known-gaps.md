@@ -556,8 +556,11 @@ after `41da315bf` has no number and no order.
   `DefersCommit` (`src/server/command_dispatcher.cpp`) answers false there
   and `WalManager::Commit` calls `Sync()` on the statement's stack. **Kept
   so, and no longer for want of a kick**: since FA-S4 a one-core instance's
-  writer kicks core 0, and its `group` commits' sync is the writer's - the
-  drain no longer makes it on the reactor. A `strict` commit is not
+  writer kicks core 0, and its `group` commits' sync is the writer's once
+  the device is slow - the drain keeps it while a sync takes under 5 ms,
+  since a hand-off costs a batch two thread wake-ups, and gives a run of
+  them away after one that did not (`WalManager::SyncGroupInlineWhileFast`).
+  A `strict` commit is not
   deferred there because deferring is `txn.md` §4.1's publish-after-durable:
   its marker caps every new snapshot for the length of its sync (the level
   table's disclosed `READ COMMITTED` exception) and a synchronous caller
@@ -568,10 +571,14 @@ after `41da315bf` has no number and no order.
   hold 15.3 ms to 15.4 ms, 89 to 127 holds over 10 ms in 5 s, one inline
   sync a commit. The inline sync is booked under `commit.wal_flush` in
   `sys.wait_stats` and `sys.session_waits` (`docs/spec/wait-events.md`),
-  never in `sys.ash`. **`group` is the one-core rung that does not stop its
-  core.** To change it: the operator's mark on whether a one-core instance
-  takes the cap and the refusal window (FA-Q3). Owner: `docs/spec/wal.md`
-  §6.
+  never in `sys.ash`. **`group` is the one-core rung that does not keep
+  stopping its core**: what it still leaves on the reactor is every inline
+  sync of 5 ms or less, and the one that showed the device had turned slow
+  - the rule learns only from a sync it made, so each spike of an otherwise
+  fast device is met inline once, at its full length. To change `strict`:
+  the operator's mark on whether a
+  one-core instance takes the cap and the refusal window (FA-Q3). Owner:
+  `docs/spec/wal.md` §6.
 - **A segment roll does I/O inside the instance's append latch, and at
   `relaxed` under a bulk writer its hold is hundreds of milliseconds.**
   `WalStream::Append` rolls under the stream latch; `Roll` reaches

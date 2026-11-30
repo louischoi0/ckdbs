@@ -766,13 +766,6 @@ public:
     // `txn/trx_id.hpp`), for a cell to read once the reactors are joined:
     // every field is the superblock latch's while one turns.
     const txn::TrxIdLead& trx_id_lead() const noexcept { return trx_id_lead_; }
-    // **The one-core instance's table of one entry** (DE-Q14, FA-S4), null
-    // above one core and before `Start`. Exposed as `wakers()` is: that the
-    // WAL writer kicks core 0 through *this* table is a wiring fact whose
-    // failure is a committer that waits out a drain interval.
-    const sched::WakerTable* one_core_wakers() const noexcept {
-        return one_core_wakers_.has_value() ? &*one_core_wakers_ : nullptr;
-    }
     // **The page reader** (DE, `storage/page_reader.hpp`), null before
     // `Start`. Exposed as the two above are: that its threads run at every
     // core count, and that every dispatcher was handed it, are wiring facts
@@ -1007,8 +1000,9 @@ private:
     // "build nothing" at one core**: this table, with its descriptor in core
     // 0's readiness set, and the reader's threads (DE-Q14); and, since
     // FA-S4, the WAL writer's kick through it, so a one-core `group`
-    // commit's sync is the writer's and not the drain's on the reactor
-    // (`WalManager::SetWakeRegistry`). The writer is quiesced before the
+    // commit's sync can be the writer's and not the drain's on the reactor,
+    // as it is while the device is slow (`WalManager::SetWakeRegistry`,
+    // `SyncGroupInlineWhileFast`). The writer is quiesced before the
     // table goes, at the two exits that quiesce it above one core
     // (`WalManager::StopKicking`). Declared after both tables and after
     // `device_`, so the reader - whose destructor joins its threads - dies

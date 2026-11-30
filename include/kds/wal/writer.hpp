@@ -179,6 +179,14 @@ public:
     // failed one dropped, and publishing that would claim durability for
     // bytes that may be gone.
     std::uint64_t syncs() const noexcept { return syncs_.load(std::memory_order_relaxed); }
+    // No sync is asked for that is not already made: the writer is waiting
+    // for work. Read by the owner's drain before it makes a sync of its own
+    // (`WalManager::GroupSyncIsInlineNow`), which would otherwise wait at
+    // the stream's gate for the one in flight.
+    bool idle() const noexcept {
+        return requested_.load(std::memory_order_acquire) <=
+               durable_.load(std::memory_order_acquire);
+    }
     std::uint64_t failures() const noexcept { return failures_.load(std::memory_order_relaxed); }
 
     // Reclaims that failed. A failed one leaves its segments queued on the

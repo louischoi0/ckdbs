@@ -2040,13 +2040,17 @@ Status Expeditor::Start() {
         // **FA-S4: and the WAL writer kicks core 0 through the same table**,
         // so a `group` commit's sync is the writer's here as it is above one
         // core: the drain asks for it and the parked committers are kicked
-        // when it lands (`WalManager::DrainOnce`). A `strict` commit stays on
+        // when it lands (`WalManager::DrainOnce`) - **while the device is
+        // slow, and only then**: a hand-off costs a batch two thread
+        // wake-ups, so the drain keeps the sync while it is fast
+        // (`WalManager::SyncGroupInlineWhileFast`). A `strict` commit stays on
         // its statement's stack (`WalManager::KeepStrictCommitsInline` says
         // why), said first so that no moment has a kick and a deferral.
         // Quiesced as the multi-core registry is, at the same two exits
         // (`StopKicking`), each before a reactor or this table goes.
         wal_->KeepStrictCommitsInline();
         wal_->SetWakeRegistry(&*one_core_wakers_);
+        wal_->SyncGroupInlineWhileFast();
     }
 
     // ---- The fan-out (workplan-crosscore.md P2) -------------------------
@@ -2482,13 +2486,17 @@ Status Expeditor::Start() {
         // on (Scheduler::SetPostTaskHook). Read before the drain clears it.
         // Not once the writer kicks a parked committer (BA-R4 part 1,
         // `WalManager::StagedCommitIsWork`).
-        const bool staged_commit_is_work = wal_->StagedCommitIsWork();
-        if (Status s = wal_->DrainOnce(); !s.ok()) {
+        // Or once the drain made the batch's sync itself (a one-core
+        // instance beside a fast device, FA-S4). The rule is the manager's
+        // (`WalManager::DrainForIdlePolicy`).
+        Status drained;
+        const bool work = wal_->DrainForIdlePolicy(&drained);
+        if (!drained.ok()) {
             // Same shape as the checkpoint timer: no caller to return
             // to, so the log is the only place this becomes visible.
-            logger_->Error("wal", "drain failed: " + s.message());
+            logger_->Error("wal", "drain failed: " + drained.message());
         }
-        return staged_commit_is_work;
+        return work;
     };
 
     // **The group committer.** Once per reactor iteration, after every

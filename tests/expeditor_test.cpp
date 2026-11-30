@@ -391,14 +391,17 @@ TEST_F(ExpeditorTest, TwoCoresComeUpOnOneLogAndEachHoldsTheVolumesOwnImage) {
         << "the shutdown tail left the WAL writer kicking through the waker table";
 }
 
-// **FA-S4: a one-core instance's `group` sync is the writer's, and its
-// `strict` commit stays on the statement's stack.** Until FA-S4 a one-core
-// instance gave its WAL writer no wake registry, so the drain made every
-// `group` batch's sync itself, on the reactor. It now kicks core 0 through
-// the one-entry table the page reader uses - and what must not come with
-// the kick is a `strict` commit deferred at one core
-// (`WalManager::KeepStrictCommitsInline`).
-TEST_F(ExpeditorTest, AOneCoreInstancesGroupSyncIsTheWritersAndItsStrictCommitStaysInline) {
+// **FA-S4: what a one-core instance wires for its commits.** Until FA-S4 a
+// one-core instance gave its WAL writer no wake registry, so the drain made
+// every `group` batch's sync itself, on the reactor, however long the device
+// took. It now gives the writer the one-entry table the page reader uses,
+// keeps a `group` batch's sync while the device is fast and hands a run of
+// them over once one was slow (`GroupSyncPolicyTest` pins that rule), and
+// keeps a `strict` commit on its statement's stack
+// (`WalManager::KeepStrictCommitsInline`). Pinned here: the registry set and
+// quiesced, no `strict` deferral, a `group` batch synced inline before
+// anything has been slow, and a `strict` commit synced inline.
+TEST_F(ExpeditorTest, AOneCoreInstanceWiresItsWriterAndKeepsItsCommitSyncsInlineWhileFast) {
     Expeditor::Config config = ConfigAt(1);
     auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
     ASSERT_TRUE(opened.ok()) << opened.status().message();
@@ -423,34 +426,25 @@ TEST_F(ExpeditorTest, AOneCoreInstancesGroupSyncIsTheWritersAndItsStrictCommitSt
         return text.has_value() ? std::stoull(*text) : 0;
     };
 
-    ASSERT_NE(db.one_core_wakers(), nullptr);
-    const auto kick_attempts = [&] {
-        return db.one_core_wakers()->kicks() + db.one_core_wakers()->kicks_skipped();
-    };
-
     ASSERT_EQ(SendLine(c, "SET DURABILITY GROUP"), "SET durability=group");
     const std::uint64_t inline_before = syncs("contention_syncs_inline");
     const std::uint64_t writer_before = syncs("contention_syncs_writer");
-    const std::uint64_t kicks_before = kick_attempts();
     for (int i = 1; i <= 3; ++i) {
-        // Answered: the parked committer was kicked, or at worst found its
-        // commit durable at the reactor's next turn.
+        // Answered: the drain made the sync and said so to its hook, or the
+        // writer made it and kicked this core.
         ASSERT_EQ(SendLine(c, "INSERT INTO fa VALUES (" + std::to_string(i) + ", 1)")
                       .rfind("INSERTED", 0),
                   0u);
     }
-    EXPECT_EQ(syncs("contention_syncs_inline"), inline_before)
-        << "a one-core group commit's sync ran on the reactor";
-    EXPECT_GE(syncs("contention_syncs_writer"), writer_before + 1)
-        << "no writer sync covered three group commits";
-    // **And the writer kicked core 0 for a parked committer**: written, or
-    // left pending for a reactor that was not blocking - either is the
-    // writer finding core 0 counted in and reaching its entry. Without it
-    // the three commits above still answer, a drain interval late each. The
-    // page reader wakes through this table too, on a page miss this cell's
-    // four rows do not make.
-    EXPECT_GE(kick_attempts(), kicks_before + 1)
-        << "three group commits parked and the writer kicked core 0 for none";
+    // **The first batch is the drain's own**: nothing has been slow yet,
+    // whatever the device, so a one-core instance that syncs none of three
+    // batches inline never asked for the policy
+    // (`WalManager::SyncGroupInlineWhileFast`). Whose the later ones are is
+    // the device's speed.
+    EXPECT_GE(syncs("contention_syncs_inline"), inline_before + 1)
+        << "a one-core instance's first group batch was not synced by its drain";
+    EXPECT_GE(syncs("contention_syncs_inline") + syncs("contention_syncs_writer"),
+              inline_before + writer_before + 1);
 
     ASSERT_EQ(SendLine(c, "SET DURABILITY STRICT"), "SET durability=strict");
     const std::uint64_t strict_before = syncs("contention_syncs_inline");

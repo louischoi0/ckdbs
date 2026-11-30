@@ -67,7 +67,8 @@
 // `DurableWait`) - every served instance, at one core since FA-S4; with
 // none (an in-process rig or tool) the drain syncs inline and its hook
 // reports the staged commit as work, so the parked task is polled until it
-// holds.
+// holds. A one-core instance's drain syncs inline too while its device is
+// fast (`SyncGroupInlineWhileFast`), and says so to its hook.
 //
 // What the manager does require is that **something calls DrainOnce()**: a
 // `system`-group task, once per reactor iteration (wal.md section 6-2/6-3
@@ -275,8 +276,8 @@ public:
     // Starts the WAL writer thread, which from then on performs the syncs
     // **nobody is waiting on** - D3's loss-window tick in DrainOnce() - and
     // the ones a parked task asked for through `RequestSyncNow`: a `group`
-    // commit's where the writer kicks (BA-R4 part 1; at one core too since
-    // FA-S4) and a cadence checkpoint's
+    // commit's where the writer kicks (BA-R4 part 1; at one core while the
+    // device is slow, FA-S4) and a cadence checkpoint's
     // (BI-S3). Every other waited-on sync stays on the reactor, by the
     // decision Sync() states: a client's SYNC, a `strict` commit at one core
     // and a checkpoint's inline remainder pay a hand-off if theirs is handed
@@ -371,8 +372,9 @@ public:
     // a staged commit as work, so a reactor with nothing else to do blocks
     // until the writer's kick. **A one-core instance sets it too** (FA-S4):
     // its registry is the one-entry table the page reader already wakes
-    // core 0 through, so its `group` sync leaves the reactor as well - and
-    // it calls `KeepStrictCommitsInline` beside it.
+    // core 0 through, so its `group` sync can leave the reactor as well -
+    // which it does while the device is slow (`SyncGroupInlineWhileFast`) -
+    // and it calls `KeepStrictCommitsInline` beside it.
     void SetWakeRegistry(const sched::WakeRegistry* wake) noexcept {
         assert(owned_writer_ != nullptr && "SetWakeRegistry before StartWriter");
         if (owned_writer_ != nullptr) owned_writer_->SetWakeRegistry(wake);
@@ -410,6 +412,51 @@ public:
     bool KicksDurableWaiters() const noexcept {
         return writer_ != nullptr && writer_->kicks_durable_waiters();
     }
+
+    // **A one-core instance's `group` sync: inline while the device is
+    // fast, the writer's once it is not** (FA-S4). Handing a batch's sync
+    // to the writer keeps the reactor free for the length of the sync, and
+    // costs the batch two thread wake-ups - the writer's, then the
+    // reactor's on its kick. Beside a device that syncs in a fraction of a
+    // millisecond that is most of a batch's time, and beside one whose
+    // syncs run to tens of milliseconds the inline drain holds every
+    // session of the core for each of them (the order's FA-S4 log has both
+    // figures). So the owner's drain makes the sync itself and times it,
+    // and **an inline sync past `kInlineSyncBudgetNs` gives the writer
+    // the syncs that follow**: for the next 64 the writer makes - of any
+    // kind, so a loss-window or a checkpoint's sync shortens a run a little
+    // - then twice as many each time the first inline sync after such a run
+    // is slow again, to `kMaxGroupHandoffSyncs`; `kInlineForgiveRun` fast
+    // inline syncs in a row return it to 64. **The policy learns only from
+    // a sync it made**: every spike of a device that is otherwise fast is
+    // met inline, once, at its full length, and what a run saves is the
+    // syncs after it. The inline sync that ends a run is made once the
+    // writer has none in flight - it would wait for that one at the
+    // stream's gate and hold the reactor for two - unless the writer stays
+    // busy for `kProbeWaits` passes. `[PROPOSED]`, the five numbers. Above
+    // one core every `group` sync is the writer's, as before: nothing calls
+    // this there.
+    //
+    // Called once, by the owner, after `SetWakeRegistry` (the hand-off needs
+    // the kick).
+    void SyncGroupInlineWhileFast() noexcept { inline_while_fast_ = true; }
+    // Half the 10 ms a reactor may be held (FA-R1): a sync under it is not
+    // worth two wake-ups a batch, and one over it is on its way to the bar.
+    static constexpr sched::MonoTimeNs kInlineSyncBudgetNs = 5'000'000;  // 5 ms
+    static constexpr std::uint32_t kGroupHandoffSyncs = 64;
+    static constexpr std::uint32_t kMaxGroupHandoffSyncs = 16'384;
+    static constexpr std::uint32_t kInlineForgiveRun = 1'024;
+    static constexpr std::uint32_t kProbeWaits = 8;
+
+    // **What a reactor's drain hook runs, and what it answers the idle
+    // policy** (`Scheduler::SetPostTaskHook`): `DrainOnce`, and whether a
+    // parked committer now depends on this reactor's next turn - a commit
+    // was staged and no writer will kick for it (`StagedCommitIsWork`, read
+    // before the drain clears it), or the drain made a batch's sync itself,
+    // which covers committers that nothing will kick either. One home for
+    // the rule: core 0's hook and a peer's both call it. `drained` is the
+    // drain's status, for the caller's log.
+    bool DrainForIdlePolicy(Status* drained);
 
     // What a drain hook answers the idle policy, read **before** the drain
     // that clears it: a staged commit is work for the reactor only while
@@ -551,6 +598,18 @@ private:
     // The batch: how many D2 commits are staged, and the LSN of the last
     // of them. One sync past that LSN resolves all of them at once.
     std::uint64_t pending_group_commits_ = 0;
+    // `SyncGroupInlineWhileFast`'s state, the owning core's alone.
+    bool inline_while_fast_ = false;
+    bool last_drain_synced_inline_ = false;
+    std::uint32_t handoff_left_ = 0;
+    std::uint32_t handoff_penalty_ = kGroupHandoffSyncs;
+    std::uint32_t inline_clean_run_ = 0;
+    std::uint32_t probe_waits_ = 0;
+    std::uint64_t writer_syncs_seen_ = 0;
+    // Whether this pass's `group` sync is this thread's; counts a hand-off
+    // run down by the writer's finished syncs.
+    bool GroupSyncIsInlineNow() noexcept;
+    Status SyncGroupInline();
     Lsn highest_group_commit_lsn_ = 0;
 
     sched::MonoTimeNs last_sync_ns_ = 0;

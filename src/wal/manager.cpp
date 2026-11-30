@@ -179,8 +179,9 @@ Status WalManager::Sync() {
     // SYNC, a synchronous checkpoint's gate (mount, shutdown, a cadence
     // step's inline remainder) - and a hand-off would add a wake-up to that
     // latency. A `group` commit's sync on a manager whose writer kicks does
-    // not come here (the drain hands it to the writer, BA-R4 part 1; a
-    // one-core instance's too since FA-S4), nor does a cadence
+    // not come here (the drain hands it to the writer, BA-R4 part 1) - but
+    // a one-core instance's while its device is fast, which does
+    // (`SyncGroupInline`, FA-S4) - nor does a cadence
     // checkpoint's since BI-S3 (`RequestSyncNow`, then park); the writer also
     // takes D3's loss-window tick (`DrainOnce`).
     //
@@ -546,7 +547,54 @@ StatusOr<Lsn> WalManager::Abort(std::uint64_t txn_id) {
     return Append({RecordType::kTxnAbort, txn_id, kInvalidPageId, 0});
 }
 
+bool WalManager::GroupSyncIsInlineNow() noexcept {
+    if (!inline_while_fast_) return false;
+    if (handoff_left_ == 0) return true;
+    // Counted in syncs the writer finished, not in drain passes: a pass asks
+    // again for a sync already in flight.
+    const std::uint64_t synced = writer_->syncs();
+    const std::uint64_t since = synced - writer_syncs_seen_;
+    writer_syncs_seen_ = synced;
+    handoff_left_ -= static_cast<std::uint32_t>(std::min<std::uint64_t>(since, handoff_left_));
+    if (handoff_left_ != 0) return false;
+    // The run is over. **Not while the writer has a sync in flight**: this
+    // thread's would wait for it at the stream's gate, and the reactor would
+    // be held for two. One more batch is the writer's instead - a few times
+    // at most, so a writer that is never idle cannot keep the run forever.
+    if (!writer_->idle() && probe_waits_ < kProbeWaits) {
+        ++probe_waits_;
+        handoff_left_ = 1;
+        return false;
+    }
+    probe_waits_ = 0;
+    return true;
+}
+
+bool WalManager::DrainForIdlePolicy(Status* drained) {
+    const bool staged_commit_is_work = StagedCommitIsWork();
+    *drained = DrainOnce();
+    return staged_commit_is_work || last_drain_synced_inline_;
+}
+
+Status WalManager::SyncGroupInline() {
+    const sched::MonoTimeNs began = clock_.Now();
+    const Status synced = Sync();
+    last_drain_synced_inline_ = true;
+    if (clock_.Now() - began > kInlineSyncBudgetNs) {
+        // The device has turned: the next run of batches is the writer's,
+        // and a longer one each time it turns out still slow.
+        handoff_left_ = handoff_penalty_;
+        handoff_penalty_ = std::min(handoff_penalty_ * 2, kMaxGroupHandoffSyncs);
+        writer_syncs_seen_ = writer_->syncs();
+        inline_clean_run_ = 0;
+    } else if (++inline_clean_run_ >= kInlineForgiveRun) {
+        handoff_penalty_ = kGroupHandoffSyncs;
+    }
+    return synced;
+}
+
 Status WalManager::DrainOnce() {
+    last_drain_synced_inline_ = false;
     // A stopped log takes no drain: every sync would be refused and logged
     // as a failure on every tick, for the life of the process
     // (`wal/stream.hpp`'s fail-stop).
@@ -604,9 +652,13 @@ Status WalManager::DrainOnce() {
         // (BA-R4 part 1; the BA-S4 census measured the inline sync far slower
         // than the writer's). Without a kick the parked committer would wait
         // out an idle block, so an owner with no registry - every in-process
-        // rig - syncs inline. A served one-core instance has a registry since
-        // FA-S4 and hands its sync over like any other.
-        return attached() || KicksDurableWaiters() ? RequestSyncNow() : Sync();
+        // rig - syncs inline. **A one-core instance has a registry since
+        // FA-S4 and hands its sync over only while the device is slow**
+        // (`SyncGroupInlineWhileFast`): the hand-off costs a batch two
+        // thread wake-ups, which a sync of 0.2 ms does not earn.
+        if (attached()) return RequestSyncNow();
+        if (!KicksDurableWaiters()) return Sync();
+        return GroupSyncIsInlineNow() ? SyncGroupInline() : RequestSyncNow();
     }
 
     // **The loss window is the log's, and under one stream the log has one
