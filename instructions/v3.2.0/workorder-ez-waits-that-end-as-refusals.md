@@ -144,3 +144,34 @@ thing a later order on them takes (`sys.refusal_stats` on the scenarios and
 the hot-row cell at `cores = 8`, `lock_wait`'s outcome by wake). EZ-Q0..Q4
 are marked in §3 as CLA's proposals adopted under the auto gate. No code
 changed, so no review and no suite ran for this stage.
+
+**EZ-S1, shares and intentions kept past their use - landed narrow,
+2026-11-30, on `wf-ez` over `d5fde5435`.** Built:
+
+- **KG-049, narrowed.** `CommandDispatcher::GiveBackAbsentParents`, factored
+  out of the violation path, runs at every refusal of an `INSERT`'s
+  `VALUES` path and in `ON CONFLICT`'s `refuse`: no row of the statement
+  stands on a parent it resolved as absent (EZ-R1's argument,
+  `foreign-keys.md` §2c). An `UPDATE`'s refusal and an `ON CONFLICT DO
+  UPDATE` arm's keep theirs (the review's finding 1, accepted as a narrowing
+  of the spec's sentence rather than a fix, on the budget); the entry stays
+  for them. Cell: `FkParentHoldTest.AStatementRefusedForAnotherReasonGivesBackItsAbsentParentsToo`,
+  mutation-checked (the give-back removed, it fails).
+- **KG-071, retired.** `ReadBorrow::mark`/`BeginRedo`/`EndRedo`, and a
+  `ResolveNames` overload taking the borrow at the eleven sites that
+  declare into one: what the discarded resolve asked and the second does
+  not bind again is given back; a relation bound by both keeps its first
+  ask. Cell: `LockTableTest.AReadBorrowGivesBackWhatOnlyTheDiscardedResolveDeclared`.
+- **KG-351, KG-353 not built**: both are DC-Q8 (a)'s window, the operator's
+  mark; giving a window's keys back before the decide is a contract change
+  this stage does not make (CLA's proposal, adopted under auto gate (runner
+  run 1796064917971)). Both entries stand.
+
+Review (`critics-developer`): no correctness bug; finding 1 above taken as
+a spec narrowing; `BeginRedo`'s nesting precondition asserted (applied);
+rejected - re-asking a refused first ask on the redo (behaviour-preserving
+today, outside KG-071), `read_borrows_` not lowered by a give-back (a cell
+counter only), moving the violation's give-back to `UPDATE` (no behaviour
+change). Suite: `ctest -LE bs-nightly`, 5,600 of 5,600 passed (5 disabled
+or skipped) on the S1 tree before the review's assert, which the S2 suite
+covers. Overhead not measured; measured at the milestone's close.

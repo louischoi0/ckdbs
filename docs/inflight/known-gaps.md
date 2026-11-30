@@ -779,17 +779,13 @@ re-read sixteen**; the others are as true as the commit each names.
 
 ## Foreign keys
 
-- **KG-049. A statement that fails for any reason but a foreign-key violation keeps
-  every absent parent's `S` it resolved.** Found by the review of AZ-R5's
-  second amendment on `worktree-az-q3b-release-every-absent-parent` at
-  `e2340c4`; read, not run. The hoist takes the parents' `S` before any row
-  is written, and only a failed foreign-key check gives the absent ones back
-  (`foreign-keys.md` §2c). In `BEGIN; INSERT INTO c VALUES (5, 10), (6, 98)`
-  where `c` row 5 exists, row 1 fails on its key and `S(98)` stays to the
-  rollback; an assertion refusal or the cap mid-hoist does the same. **Cost:
-  a refusal, bounded by the client's rollback**, never a wrong answer.
-  Giving them back at the statement's failure exit is the same argument,
-  and **the operator's** to mark. **Owner: none.**
+- **KG-049. An `UPDATE` that fails for any reason but a foreign-key violation
+  keeps the absent parent's `S` it resolved**, and so does an `ON CONFLICT
+  DO UPDATE` arm, whose `SET` is an `UPDATE`'s hoist. Narrowed by EZ-S1 on
+  `wf-ez` (`foreign-keys.md` §2c): an `INSERT`'s refusals give the insert
+  hoist's absent parents back. What is left is at most one absent parent a
+  foreign key column, the `SET` value being constant. **Cost: a refusal,
+  bounded by the client's rollback**, never a wrong answer. **Owner: none.**
 - **KG-050. The borrow ledger's `Holds` is a linear scan, and D9(a) asks it more.**
   Every parent `S` and the `IS` above it go through `BorrowChain`, whose
   intention test scans the transaction's holdings, so a transaction's asks
@@ -1215,15 +1211,6 @@ re-read sixteen**; the others are as true as the commit each names.
   the decide slot (CP's C4 design; its order, EE, was abandoned) would not
   either; removing it is a re-read loop, an
   isolation-level change no order has taken (the CP order's §8.5).
-
-- **KG-071. A resolution `ResolveNames` discards keeps its `IS`.** Read 2026-10-14
-  at `7ad21023` by the reviews of the instance-wide open-DDL gate; still so
-  on `worktree-fix-names-resolved-with-no-view` off `01d04fa8`. When the
-  generation moved and the name is resolved again under a view, whatever
-  `IS` the first compile declared on the relation it bound is held until
-  the statement ends. That relation was never bound for use, so no answer
-  is wrong; a DDL wanting its `X` waits for the statement. Owner:
-  `docs/spec/ddl-transactional.md` §4.
 
 - **KG-072. A DDL that opens and closes inside one statement leaves that
   statement's cache window open** `[quiet-wrong]` over two relations. Read 2026-10-16 on

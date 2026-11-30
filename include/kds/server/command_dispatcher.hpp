@@ -1460,8 +1460,14 @@ private:
     // read may then have found the row that DDL wrote. A DDL moves the
     // generation before its first catalog write, so a lookup that saw the
     // row sees the move. With no session there is no view to resolve under.
-    template <typename Fn>
-    auto ResolveNames(Session* session, Fn&& resolve) {
+    //
+    // `borrow`, where the resolve declares into one: what the first resolve
+    // asked of it and the second does not bind again is given back (EZ-S1,
+    // KG-071; `ReadBorrow::BeginRedo`). `Borrow` is `ReadBorrow` or
+    // `NoBorrow`, a template parameter so this header needs no definition of
+    // the first.
+    template <typename Borrow, typename Fn>
+    auto ResolveNames(Session* session, Borrow* borrow, Fn&& resolve) {
         if (session == nullptr) return resolve(nullptr);
         const std::uint64_t generation =
             txn_ != nullptr ? txn_->visibility().DdlGeneration() : 0;
@@ -1470,18 +1476,35 @@ private:
         // What the first resolve declares is forgotten if it is made again
         // (DI): the statement's binding is the resolution that answered.
         const stats::StatementBinding::Mark bound = statement_binding_.mark();
+        const std::size_t asked = borrow != nullptr ? borrow->mark() : 0;
         auto answer = resolve(view.has_value() ? &*view : nullptr);
         if (!view.has_value() && txn_ != nullptr &&
             txn_->visibility().DdlGeneration() != generation) {
             view = MintResolveView(*session);
             statement_binding_.Rewind(bound);
+            if (borrow != nullptr) borrow->BeginRedo(asked);
             answer = resolve(&*view);
+            if (borrow != nullptr) borrow->EndRedo();
         }
         return answer;
+    }
+    // A resolve that declares into no borrow.
+    struct NoBorrow {
+        std::size_t mark() const noexcept { return 0; }
+        void BeginRedo(std::size_t) noexcept {}
+        void EndRedo() noexcept {}
+    };
+    template <typename Fn>
+    auto ResolveNames(Session* session, Fn&& resolve) {
+        return ResolveNames(session, static_cast<NoBorrow*>(nullptr), std::forward<Fn>(resolve));
     }
     template <typename Fn>
     auto ResolveNames(Session& session, Fn&& resolve) {
         return ResolveNames(&session, std::forward<Fn>(resolve));
+    }
+    template <typename Borrow, typename Fn>
+    auto ResolveNames(Session& session, Borrow* borrow, Fn&& resolve) {
+        return ResolveNames(&session, borrow, std::forward<Fn>(resolve));
     }
 
     // **The statement boundary, taken exactly once per statement.**
@@ -1829,6 +1852,13 @@ private:
     Status CheckForeignKeyOnWrite(const catalog::TableAccess& child,
                                   const catalog::ForeignKeyRef& fk, const parser::AstValue& value,
                                   const exec::FkParentVerdicts& held, const WriteScope& scope);
+    // Gives back the `S` of every parent `held` resolved as absent, in one
+    // pass over the ledger: what the violation above does, and what an
+    // `INSERT` statement's failure exit does for any other refusal (EZ-S1,
+    // KG-049) - no row of the statement stands on an absent parent, since a
+    // row naming one is refused `FK_VIOLATION`, so its `S` guards nothing.
+    // A present parent's `S` and the relation's `IS` stay.
+    void GiveBackAbsentParents(const exec::FkParentVerdicts& held, const WriteScope& scope);
 
     // The extraction pass (§2a, AH-R1): resolves every parent tuple key one row's
     // body names, into `into`, deduplicated by (parent relation, tuple key) so a

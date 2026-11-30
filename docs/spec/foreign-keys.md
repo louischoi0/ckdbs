@@ -357,6 +357,15 @@ D9(a) is built as ratified, and its costs are the engine's:
   row is never reached, and its `S` protects no row either. A present
   parent's `S` stays. They go in one pass over the ledger
   (`LockTable::ReleaseIf`), O(ledger) however many there are.
+  **An `INSERT` refused for any other reason gives them back too** (EZ-S1,
+  KG-049; `CommandDispatcher::GiveBackAbsentParents`): a duplicate key, an
+  assertion, the cap or a refused hoist, at the `VALUES` path's exits and
+  in `ON CONFLICT`'s refusal - the same argument, since no row of the
+  statement stands on a parent it resolved as absent. What that gives back
+  is the insert hoist's: an `UPDATE`'s refusal keeps its own to the decide,
+  and so does an `ON CONFLICT DO UPDATE` arm's, which is an `UPDATE`'s
+  hoist - its `SET` value is constant, so that is at most one absent parent
+  per foreign key column.
 
 The existence/version split is built as a **mode** since CP-S2b - `U`,
 `txn.md` §5 - on the deadlock above, not on a measured cost (CP-S0 found

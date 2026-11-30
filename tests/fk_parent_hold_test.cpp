@@ -367,6 +367,26 @@ TEST_F(FkParentHoldTest, AFailedCheckGivesBackTheAbsentParentsHold) {
     ASSERT_EQ(Run(child, "ROLLBACK").rfind("ROLLBACK", 0), 0u);
 }
 
+// EZ-S1, KG-049: a statement refused for any reason but a violation gives
+// its absent parents' `S` back too - here row 1's duplicate key, before row
+// 2 ever reaches its check. No row of the statement stands on an absent
+// parent, so the `S` guarded nothing. **Mutation**: the give-back at the
+// row loop's exit removed, killed here.
+TEST_F(FkParentHoldTest, AStatementRefusedForAnotherReasonGivesBackItsAbsentParentsToo) {
+    ASSERT_EQ(Run("INSERT INTO p VALUES (7, 0)").rfind("INSERTED", 0), 0u);
+    ASSERT_EQ(Run("INSERT INTO c VALUES (5, 7)").rfind("INSERTED", 0), 0u);
+    Session child;
+    ASSERT_EQ(Run(child, "BEGIN").rfind("BEGIN", 0), 0u);
+    const std::string failed = Run(child, "INSERT INTO c VALUES (5, 7), (6, 98)");
+    ASSERT_EQ(failed.find("FK_VIOLATION"), std::string::npos) << failed;
+    ASSERT_NE(failed.find("row 1"), std::string::npos) << failed;
+
+    const std::string parent = Other("INSERT INTO p VALUES (98, 0)");
+    EXPECT_EQ(parent.rfind("INSERTED", 0), 0u)
+        << "the refused statement still holds its absent parent: " << parent;
+    ASSERT_EQ(Run(child, "ROLLBACK").rfind("ROLLBACK", 0), 0u);
+}
+
 TEST_F(FkParentHoldTest, AHoldTakenByAnEarlierStatementGoesWithTheViolationToo) {
     // A zero-row `UPDATE` resolves its SET's parent and holds its `S`
     // (`UPDATED 0`, byte-identical by design) - an `S` on an absent key the
