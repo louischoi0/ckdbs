@@ -852,7 +852,8 @@ void CommandDispatcher::EndStrandedPark(Session& waiting, DispatchOutcome* out) 
     RefuseParkedWrite(*out, waiting, refused);
 }
 
-CommandDispatcher::WalkSlice CommandDispatcher::WriteSliceFor(const WriteScope& scope) const {
+CommandDispatcher::WalkSlice CommandDispatcher::WriteSliceFor(const WriteScope& scope,
+                                                              bool resumed) const {
     WalkSlice slice;
     if (scope.txn == nullptr || scope.session == nullptr || locks_ == nullptr ||
         !(may_park_ || reruns_structural_)) {
@@ -860,6 +861,9 @@ CommandDispatcher::WalkSlice CommandDispatcher::WriteSliceFor(const WriteScope& 
     }
     // The walking session's level sets the slice, as a `SELECT`'s (DT-Q2 (a)).
     slice.leaves = PagesPerSlice(scope.session->priority());
+    // A resume's slice is as old as its resume; a statement's first begins
+    // at its first ask of the clock (FA-S2).
+    if (resumed) slice.clock.Restart(clock_);
     return slice;
 }
 
@@ -7813,6 +7817,7 @@ public:
         slice_.cancel = session.cancel_flag().get();
         // The walking session's level sets the slice (BL-R2, `priority.hpp`).
         slice_.pages_per_slice = PagesPerSlice(session.priority());
+        slice_.clock = d_.clock_;  // FA-S2: and its time ends it too
         if (d_.select_scratch_pool_.empty()) {
             scratch_ = std::make_unique<CommandDispatcher::SelectScratch>();
         } else {
@@ -9918,6 +9923,12 @@ Status CommandDispatcher::WalkBtreeLeaves(
             cut_tuple_key = *high_key + 1;
             break;
         }
+        // FA-S2: a slice whose time is spent takes this leaf as its last, so
+        // its highest key is read and the boundary after it is a pause.
+        if (slice != nullptr && leaves_done + 1 < slice->leaves &&
+            slice->clock.Spent(clock_, leaves_done)) {
+            leaves_done = slice->leaves - 1;
+        }
         // Whether a pause can follow this leaf: the slice's last, and any
         // after it. Only those leaves' highest keys are read (DT-R4).
         const bool may_end_slice = slice != nullptr && leaves_done + 1 >= slice->leaves;
@@ -10146,7 +10157,8 @@ Status CommandDispatcher::WalkHeapPages(
         // DT: the boundary between two pages, `WalkBtreeLeaves`' with a
         // place in hand already - this page's first slot, since a heap's
         // rows never move.
-        if (slice != nullptr && crossed && pages_done >= slice->leaves) {
+        if (slice != nullptr && crossed &&
+            (pages_done >= slice->leaves || slice->clock.Spent(clock_, pages_done))) {
             slice->paused = true;
             cut = true;
             cut_page = page;
@@ -14356,7 +14368,10 @@ public:
     // and `slice.paused` set; a descent whose page would wait is read where
     // it stands (§2.5).
     bool PauseBeforeKey(std::uint32_t descents_done, std::uint64_t key, WalkCursor& cursor) {
-        if (slice.leaves == 0 || descents_done < slice.leaves) return false;
+        if (slice.leaves == 0) return false;
+        if (descents_done < slice.leaves && !slice.clock.Spent(d_.clock_, descents_done)) {
+            return false;
+        }
         cursor.tuple_key = key;
         cursor.active = true;
         slice.paused = true;
@@ -14659,7 +14674,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // out of the page.
     WriteWalk walk(*this, scope, ta, snapshot, predicates.value(), resume_from.targets);
     // DT: an arm writes one row by its key and has nothing to pause in.
-    if (!arm_target.has_value()) walk.slice = WriteSliceFor(scope);
+    if (!arm_target.has_value()) walk.slice = WriteSliceFor(scope, resume_from.active);
     const std::vector<std::byte>& payload_copy = walk.payload_copy;
     // Per-row scratch, owned by the statement rather than by the row loop:
     // cleared and refilled per scanned row, so after the first row it does
@@ -18892,7 +18907,7 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
     // (`WriteWalk`). Stage 1 decodes only what the WHERE reads; `mark`
     // completes a row that qualified.
     WriteWalk walk(*this, scope, ta, snapshot, predicates.value(), resume_from.targets);
-    walk.slice = WriteSliceFor(scope);  // DT, as UPDATE
+    walk.slice = WriteSliceFor(scope, resume_from.active);  // DT, as UPDATE
     exec::ChainFrame& frame = walk.frame;
     const std::vector<std::byte>& payload_copy = walk.payload_copy;
     const std::uint64_t filter_mask = predicates.value().filter_columns;

@@ -612,5 +612,55 @@ TEST_F(WriteYieldTest, ACancelIsTakenAtAnIndexedWritesPause) {
     }
 }
 
+// ---- FA-S2: a slice ends at its time ---------------------------------------
+
+TEST_F(WriteYieldTest, ASliceEndsAtItsTimeBeforeItsCount) {
+    // Some sixty leaves are under one slice of 64 by count, so neither a
+    // walked read nor a walked write of them pauses - until the clock says
+    // the slice is older than `SlicePolicy::kSliceTimeNs`, which a slice of
+    // pages read from the device is. The clock here moves 3 ms a read, so
+    // the second ask of it, 16 leaves in, finds the first slice spent, and
+    // every slice after a boundary - whose age runs from its resume - is
+    // spent at its first ask, 8 leaves in.
+    // **Mutation**, measured: `SliceSpent` and a write walk never asking the
+    // clock - killed 1 in 1 each (the read's cell, then the write's).
+    Make("z", 400);
+    for (const std::string table : {"zh", "zb"}) {
+        Session s;
+        Started read = Start("SELECT id FROM " + table + " WHERE v = 7", s);
+        Pump(1);
+        ASSERT_TRUE(*read.done) << table << ": the premise - by count the read is one slice";
+        const std::uint64_t before = dispatcher_->write_walk_pauses();
+        Started write = Start("UPDATE " + table + " SET v = v + 1 WHERE v >= 0", s);
+        TurnsToFinish(write);
+        ASSERT_EQ(dispatcher_->write_walk_pauses(), before)
+            << table << ": the premise - by count the write is one slice";
+    }
+
+    clock_.StepEveryRead(3'000'000);
+    for (const std::string table : {"zh", "zb"}) {
+        Session s;
+        Started read = Start("SELECT id FROM " + table + " WHERE v = 7", s);
+        Pump(1);
+        EXPECT_FALSE(*read.done) << table << ": the read's slice did not end at its time";
+        // Some sixty leaves: a first slice of 16, then slices of 8.
+        EXPECT_GE(TurnsToFinish(read), 4)
+            << table << ": a slice after a boundary did not begin at its resume";
+        EXPECT_EQ(read.out->response.rfind("ERR", 0), std::string::npos) << read.out->response;
+
+        const std::uint64_t before = dispatcher_->write_walk_pauses();
+        Started write = Start("UPDATE " + table + " SET v = v + 1 WHERE v >= 0", s);
+        TurnsToFinish(write);
+        EXPECT_GE(dispatcher_->write_walk_pauses() - before, 1u)
+            << table << ": the write's slice did not end at its time";
+        EXPECT_EQ(write.out->response.rfind("UPDATED 400", 0), 0u)
+            << table << ": " << write.out->response;
+    }
+    clock_.StepEveryRead(0);
+    for (const std::string table : {"zh", "zb"}) {
+        EXPECT_EQ(Count(table, "v = 2"), 400) << table << ": a row was missed or written twice";
+    }
+}
+
 }  // namespace
 }  // namespace kds::server

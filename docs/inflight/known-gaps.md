@@ -1416,11 +1416,19 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     reverse foreign-key check** (`CheckNoChildrenBeforeDelete`), which
     walks a child relation whole under the parent leaf's exclusive hold:
     no slice boundary splits it, so one row of such a `DELETE` can hold
-    its core for a child's whole walk. Named by DT-S0's review, not sized;
+    its core for a child's whole walk. Named by DT-S0's review; **sized by
+    FA-S0** at 10.8 ms to 12.1 ms a deleted parent row over a 400,000-row
+    child with no Cabin on its foreign-key column, and left (FA-Q1 (b): what
+    stops the core is the walk, wherever it is made; a column Cabin on the
+    child's column answers the check by a probe);
   - a locking read's walk (DT-Q7 (a));
   - a tuple key descent, run inline by design, and a key set's descents
     (CU-Q8; "Key sets (CU)" below states the bound);
-  - an index walk (`RunIndexStep`);
+  - **an index step's collection, and an index step that is not the
+    outermost**: since FA-S1 the outermost index step gives its core back
+    every 256 of the descents that resolve its rows (64 for an `analytic`
+    session; `exec::SlicePolicy::descents_per_slice`), and the entries of
+    its range are still collected whole before the first descent;
   - a join's inner walk under one outer page.
 
   Each holds its core until it ends or `exec::Budget` stops it. 64 is
@@ -1499,8 +1507,18 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   with no device in the path. DT-Q1's bar read p99 and stopped the
   run-again and the cold-leaf park there. **One host, one rate, `cores =
   1`, `relaxed`**: on a device as slow as DE-S0's (463 µs a read) one read
-  is near the bar. Owned by nobody until an order reopens it; the census
-  that order would start from is DT's §7 (Census B and C).
+  is near the bar. **Since FA-S2 a write's slice ends at its time as well
+  as at its count** (`exec::SliceClock`, FA-Q2 as revised): the walk asks
+  the clock every 8 leaves or descents and a slice older than 2 ms ends at
+  its next boundary - 2 ms and up to 8 leaves for a resumed slice, 8
+  leaves, 2 ms and up to 8 more for a statement's first, so an `analytic`
+  session's first slice of 16 is its count's alone. **Each read still stops
+  its core for its own length** - the cold-page park is not built, and in
+  FA-S0's cold cell one read took up to 24 ms beside the cell's dropper -
+  and a slice cut by its time costs the write a resume (a parse, a compile
+  and a descent). No cell measures a cold walked write.
+  The census an order for the park would start from is DT's §7 (Census B
+  and C).
 - **Three things DT-S0's measurement met and nobody owns** (measured at
   `60dc593af`, the same file):
   - the co-located sessions' p99 is near 5 ms beside 2,000 point
@@ -1526,11 +1544,12 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   departure a second time and its `COMMIT` keep both. **Unverified**: no cell
   refuses that append; a pool at its floor under a `DELETE` on an asserted
   relation, with the append's fetch failed, would check it.
-- **A page read still stops its core for every reader but two** (DE,
-  verified at `1942cb9a`; `page.md` §12). A read that would have to wait
-  for the device leaves the reactor only for a statement that is itself a
-  plain `SELECT` whose head is a descent run inline, and for a `SELECT`'s
-  outermost walk awaited on a reactor. A blocking `pread` on the reactor,
+- **A page read still stops its core for every reader but three** (DE,
+  verified at `1942cb9a`; the third FA-S2's; `page.md` §12). A read that
+  would have to wait for the device leaves the reactor only for a statement
+  that is itself a plain `SELECT` whose head is a descent run inline, for a
+  `SELECT`'s outermost walk awaited on a reactor, and for its outermost
+  reverse walk's descent. A blocking `pread` on the reactor,
   for the device's whole time, is still what these make:
   - a write and its read phase - an `UPDATE`'s or `DELETE`'s locate, an
     `INSERT`'s descent, a foreign-key or unique check (DE-Q7 (a): an issued
@@ -3713,12 +3732,18 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
   the subtree's right part, per step. Correct (the rig cell grows a level
   under the walk), not measured; a LIMIT keeps it short, and a filter that
   matches nothing walks it whole.
-- **A reverse walk's leaf miss is a blocking read on its reactor.** DE
-  gives the forward walk's leaf fetch a read off the reactor and a park
-  (`page.md` §12); the reverse walk (O2) fetches each leaf, and makes each
-  step's descent, as a blocking read. A resident relation pays nothing for
-  it; a cold one stops its core for each leaf it misses, as every walk did
-  before DE.
+- **A reverse walk parks at a read that would wait, once a step.**
+  Since FA-S2 its descent to each leaf is made under the miss-refusal arm
+  and a page the device cannot hand over at once goes to the page reader
+  while the walk is parked (`RunReverseWalkStep`, `page.md` §12) - KG-340's
+  blocking read, 26.8 ms to 30.4 ms on the reactor in FA-S0's cold cell at
+  `eec5268ae` where the forward walk's read, which left, held it 2.5 ms.
+  **Left**: the descent after a park reads where it stands, so a step that
+  misses an inner page and then its leaf blocks for the second (no cell
+  reaches a park for an inner page: they stay resident); a reverse walk that
+  is not the statement's outermost, or run where it cannot park, reads as
+  before; and the ordered index walks' leaf and row fetches are blocking
+  reads still.
 - **A reverse walk makes one descent per leaf** (CV-Q1 (a)): no left
   sibling link exists, so each step left is a seek from the last leaf's
   `min_key`. The join planner prices an elided chain at the rows its LIMIT
