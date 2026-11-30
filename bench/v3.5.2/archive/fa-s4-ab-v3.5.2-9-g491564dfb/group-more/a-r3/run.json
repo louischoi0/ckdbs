@@ -1,0 +1,32 @@
+{
+ "argv": [
+  "--bin",
+  "/home/ukjin/bench-runs/fa/bin/kds_server-eec5268ae",
+  "--port",
+  "17641",
+  "--workdir",
+  "/home/ukjin/bench-runs/fa/s0",
+  "--out",
+  "/home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/bench/v3.5.2/archive/fa-s4-ab-v3.5.2-9-g491564dfb/group-more/a-r3",
+  "--cells",
+  "group",
+  "--cores",
+  "1"
+ ],
+ "device": "/dev/mapper/fedora-root xfs",
+ "started": 1796007654.2385077,
+ "probe_device": {
+  "p0_us": 1.7,
+  "p25_us": 87.2,
+  "p50_us": 88.8,
+  "p95_us": 177.3,
+  "p99_us": 290.0,
+  "p99.9_us": 453.1,
+  "max_us": 453.1,
+  "n": 500
+ },
+ "finished": 1796007662.5530665,
+ "lines": [
+  "group           c1     5.001 s  hold 25.98@c0 ms  fg <=0.82@c0 ms  sys 0.24@c0 ms  unpolled 25.83@c0 ms  over10 190  probe p99 14.88 ms max 26.04 ms n 1041"
+ ]
+}

@@ -609,8 +609,11 @@ public:
     // **Also the in-flight tables' short-circuit** (AX-S2): no id below it
     // is running, and none will begin - an attached core's next id is at or
     // above its cursor, and a core not yet attached opens its first window
-    // by a carve from the superblock's high-water, above every published
-    // cursor - so a caller that takes it *once* and then meets ids over
+    // above every published cursor - by a carve from the superblock's
+    // high-water, or in a served instance by a cut at the lead's carve
+    // point, which is where `TrxIdSequence::SetLead` puts its cursor and is
+    // above every id any core was handed - so a caller that takes it *once*
+    // and then meets ids over
     // time, a catalog scan meeting delete-marks, may answer every id below
     // it "not in flight" without asking `InFlight`. The oldest unresolved
     // id alone would not do: a transaction that begins after the read, on a

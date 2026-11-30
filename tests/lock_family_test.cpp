@@ -1933,13 +1933,16 @@ TEST_F(FailedCommitTest, ACleanWhoseCommitFailsLeavesTheColumnUnflagged) {
 // the statement answered. A failure there replaces the answer - and has to
 // carry its `Status` beside the line, as the served path's arm does: KWP and
 // the load stream read `status`, and the bare line folds to InvalidArgument.
+// The code is `UnknownOutcome` since EL-S1: the record was appended, so the
+// commit may be durable (`txn.md` §6).
 TEST_F(LockDeadlockTest, AGroupCommitWhoseInlineSyncFailsCarriesItsCodeBesideItsLine) {
     ASSERT_EQ(Local("INSERT INTO t VALUES (5, 0)").rfind("INSERTED", 0), 0u);
     log_device_->FailNextSync(Status::IoError("injected"));
     const DispatchOutcome out = dispatcher_->Dispatch("UPDATE t SET v = 1 WHERE id = 5");
     ASSERT_EQ(out.response.rfind("ERR ", 0), 0u)
         << "the injected sync failure did not reach the statement: " << out.response;
-    EXPECT_EQ(out.status.code(), StatusCode::kIoError) << out.response;
+    EXPECT_EQ(out.status.code(), StatusCode::kUnknownOutcome) << out.response;
+    EXPECT_NE(out.response.find("injected"), std::string::npos) << out.response;
 }
 
 // An explicit transaction's COMMIT, through `CommitLocal`. The failed sync
@@ -1962,8 +1965,8 @@ TEST_F(FailedCommitTest, ACommitWhoseRollbackAlsoFailsKeepsTheCommitsCode) {
     EXPECT_NE(out.response.find("injected"), std::string::npos) << out.response;
     EXPECT_NE(out.response.find("rolling it back failed"), std::string::npos)
         << "the failed sync stops the log, so the abort's record is refused: " << out.response;
-    EXPECT_EQ(out.status.code(), StatusCode::kIoError)
-        << "the double failure dropped the commit's code: " << out.response;
+    EXPECT_EQ(out.status.code(), StatusCode::kUnknownOutcome)
+        << "the double failure dropped the commit's code (EL-S1): " << out.response;
 
     EXPECT_EQ(txns_->ActiveCount(), 0u);
     EXPECT_EQ(locks_->EntryCount(), held_before);

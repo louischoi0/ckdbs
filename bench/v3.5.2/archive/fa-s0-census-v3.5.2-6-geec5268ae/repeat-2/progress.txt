@@ -1,0 +1,5 @@
+20:36:53 purge_cols      c1     1.510 s  hold 1509.37@c0 ms  fg 1509.34@c0 ms  sys <=0.00@c0 ms  unpolled <=3.08@c0 ms  over10 1  probe p99 1492.09 ms max 1506.85 ms n 342
+20:36:58 purge_cols      c4     1.209 s  hold 1208.46@c3 570.56@c0 ms  fg 1208.44@c3 ms  sys 0.01@c1 ms  unpolled 570.56@c0 ms  over10 4  probe p99 1195.65 ms max 1205.17 ms n 281  [probe c3->c1]
+20:37:02 upd_index       c1     0.208 s  hold 56.87@c0 ms  fg 56.78@c0 ms  sys <=0.00@c0 ms  unpolled <=3.38@c0 ms  over10 1  probe p99 57.17 ms max 57.17 ms n 82
+20:37:05 upd_index       c4     0.219 s  hold 52.42@c3 1.64@c0 ms  fg 52.42@c3 0.20@c2 ms  sys 0.01@c1 <=0.01@c0 ms  unpolled 1.64@c0 <=3.02@c2 ms  over10 1  probe p99 3.59 ms max 3.59 ms n 84  [probe c3->c1]
+20:37:05 DONE

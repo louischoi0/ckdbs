@@ -1,0 +1,73 @@
+{
+ "cell": "RN",
+ "round": 1,
+ "n": 30000,
+ "warm": 1000,
+ "elapsed_s": 7.351537181006279,
+ "cps": 4080.7791977858974,
+ "p0": 133.43599857762456,
+ "p25": 144.94999777525663,
+ "p50": 146.37800632044673,
+ "p90": 171.12100613303483,
+ "p99": 230.06999981589615,
+ "max": 1516557.2599798907,
+ "mean": 244.91889585527434,
+ "server_cpu_us_per_call": 20.333333333333336,
+ "bal": 310000,
+ "bal_expected": 310000,
+ "waits_delta": {
+  "commit.wal_flush": [
+   30000,
+   6336036
+  ],
+  "sysio.checkpoint": [
+   7,
+   6134
+  ],
+  "sysio.wal_write": [
+   2,
+   8952
+  ],
+  "sched.run_queue": [
+   120007,
+   204934
+  ]
+ },
+ "statement_stats": [
+  [
+   "31000",
+   "15608",
+   "BEGIN"
+  ],
+  [
+   "31000",
+   "19086",
+   "COMMIT"
+  ],
+  [
+   "3",
+   "327",
+   "CREATE TABLE acct (id int64, bal int64)"
+  ],
+  [
+   "1",
+   "419",
+   "INSERT INTO acct VALUES (1, 0)"
+  ],
+  [
+   "1",
+   "40",
+   "SELECT bal FROM acct WHERE id = 1"
+  ],
+  [
+   "31000",
+   "89446",
+   "INSERT INTO tok64 VALUES (1000001, 1, 10)"
+  ],
+  [
+   "31000",
+   "113656",
+   "UPDATE acct SET bal = bal + 10 WHERE id = 1"
+  ]
+ ]
+}

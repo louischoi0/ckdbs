@@ -757,8 +757,8 @@ never reissued to a real transaction. The field was added in superblock
 format version **9** and lives past the WAL anchor table
 (`kNextTrxIdOffset`); ids are handed out a block at a time
 (`txn::TrxIdSequence`, `kTrxIdBlockSize = 4096` `[PROPOSED]`), so a crash
-burns the block's remainder - ids are unique and monotonic per core, never
-gapless. Exhaustion of the 48-bit space is
+burns the block's remainder, and the durable lead's - ids are unique and
+monotonic per core, never gapless. Exhaustion of the 48-bit space is
 reported `OutOfRange` and never wrapped, exactly as the row-id sequence does.
 The superblock is unlogged, so a crash between raising the ceiling and the
 page reaching the platter reissues the block; that is the exposure
@@ -766,45 +766,55 @@ page reaching the platter reissues the block; that is the exposure
 with recovery. This mirrors PostgreSQL's `FrozenTransactionId`, which is what
 `kBootstrapXid`'s own comment says.
 
-**Every core carves its own block from the one ceiling.**
-Each core's `TrxIdSequence` is built over the instance's one `SuperBlock`,
-the superblock latch and one persist callback, which encodes page 0 under
-the latch and writes page 0 alone through `WriteBack`'s claim, then syncs
-the data file unconditionally (BA-S13; `CoreRuntime::Config::trx_id_ceiling`,
-handed by `Expeditor`; `Expeditor::PersistTrxIdCeiling`). The next block is
-carved ahead on the `system`-group tick once three-quarters of the window
-is issued (`TrxIdSequence::CarveAheadIfLow`), by a core that issued an id
-since the previous tick; a burn drops it. **That early carve's sync is off
-its reactor since DZ-S3** (`txn::StagedCeilingPersist`,
-`Expeditor::StageTrxIdCeiling`): the tick raises the ceiling and writes page
-0, asks the data-sync thread for the sync and holds the block pending; a
-later tick that finds the sync done makes it the block ahead, so nothing
-issues from it before its ceiling is durable. A `BEGIN` that drains the
-window with the block pending persists it whole on its path, and a failed
-sync drops it, its ids burned. DZ-S3 measured a carve's whole persist at
-437-511 ms at `relaxed`, `cores = 1`, the reactor's longest hold outside a
-checkpoint run. **At that shape the split does not take the stall off the
-reactor**: the longest carve stayed 86-610 ms at DZ's close
-(`bench/v3.5.0/results-dz-close-v3.4.17-209-g27e85e848.md`), read there as
-the window's last quarter (1,024 ids) draining before the staged sync is
-done and the `BEGIN` that drains it persisting the block whole
-(`known-gaps.md`). Core 0's tick runs at every core count, so at
-`cores = 1` the early carve is that tick's; a peer's tick runs only while
-`wal_drain_interval_us` is above 0, and without it a peer carves on
-`BEGIN`'s path as before. `Carve()` reads
-the ceiling and raises it **in one step under the latch** - two cores
-carving at once get two disjoint blocks - and the raised ceiling is durable
-before the block is issued from, because a mount refuses a log naming an id
-above it. A spent window is another carve: no grant, no refill, no
-refusal.
-The row-id sequence keeps no per-core block (`heap-and-tuple.md` §4.1a).
+**Every core cuts its window from the instance's one carve point, and the
+ceiling is kept durable ahead of it** (`txn/trx_id.hpp`). A served instance
+has one `txn::TrxIdLead` under the superblock latch: `[carve, durable)` is a
+run of ids whose ceiling is already on the platter and that no core has
+taken. A core whose window is spent cuts the next `kTrxIdBlockSize` from it -
+a latch and an addition, no write and no sync - so two cores cutting at once
+get disjoint windows, and the cores' cursors stay within a few windows of
+each other. **A window is never larger for the device's sake**: the
+commit-order floor is the minimum of those cursors (§4.1), and a core holding
+a larger block would hold every other core's commits in the commit window
+until its cursor left it. What is sized to the device's sync is the ceiling's
+distance.
+
+**Core 0's `system`-group tick maintains the lead for every core**
+(`TrxIdSequence::MaintainLead`). Once less than a second of the instance's
+rate of taking windows is left, or one window, it raises the superblock's
+ceiling to four seconds of that rate above the carve point (between
+`kTrxIdLeadFloor`, 65,536 ids, and `kMaxTrxIdLead`, 2^22), writes page 0 and
+asks the data-sync thread for the sync (`txn::StagedCeilingPersist`,
+`Expeditor::StageTrxIdCeiling`). **The raise is room only once that sync is
+done**, so no id is issued above a ceiling that is not durable - a mount
+refuses a log naming an id above it. One raise is in flight at a time, and a
+failed sync frees no id.
+
+**A core that finds no room persists the ceiling itself**, on its `BEGIN`'s
+path (`Expeditor::PersistTrxIdCeiling`: page 0 encoded under the latch,
+written through `WriteBack`'s claim, the data file synced): the instance's
+first id where it comes before the first tick, or a window that outran a
+raise whose sync was still in flight. **A raise that loses that way doubles
+the lead** for the rest of the run, to eight times: every later raise is that
+much further and that much earlier. A crash burns what is left of the lead
+and of each core's window; ids are unique and monotonic per core, never
+gapless.
+
+**A sequence never handed the lead** - an in-process rig's, the simulator's -
+carves a block at a time from the ceiling (`Carve`, and the early carve of
+`CarveAheadIfLow`, whose sync is the data-sync thread's where one is given).
+A block so carved above a lead is never cut by it: the lead's next raise
+finds a ceiling it did not leave, gives up the room it has and starts again
+above the block. The row-id sequence keeps no per-core block
+(`heap-and-tuple.md` §4.1a).
 
 **An idle core burns its window** (AN-R13): `TransactionManager::MaybeBurnIdleBlock`,
 on each core's periodic tick (core 0's rides `Expeditor`'s, a peer's its
-drain tick), carves a fresh block when the core has issued nothing
+drain tick), takes a fresh window when the core has issued nothing
 since its last tick, the instance's floor is waiting on its issue cursor,
 and the window has grown past `kBurnWindowThreshold`, so an idle core stops
-holding the floor. It is a carve like any other, on any core.
+holding the floor. With a lead the fresh window is a cut from durable room
+and costs no write.
 
 ### 4.3 The predicate
 
@@ -1475,10 +1485,20 @@ cover is a crash inside the unwind**: `TXN_ABORT` is appended without a
 durability wait, so a stream whose `TXN_COMMIT` bytes reached the device
 while the compensations and the abort record did not replays the
 transaction as a winner and redoes writes its client was told had failed.
-The truthful code for a strict commit whose sync failed is
-`UnknownOutcome` rather than the device's own error, and it is not what the
-engine returns; the gap is the durability layer's and is stated here rather
-than left to be inferred from "aborts".
+**So such a commit is answered `UNKNOWN_OUTCOME retryable=0`, not the
+device's error** (EL-S1, `instructions/v3.2.0/workorder-el-commit-outcome-and-at-most-once.md`):
+every commit whose record was appended and whose durability the log then
+refused - a `strict` commit synced on its own stack (`WalManager::Commit`),
+a `strict` commit deferred to the writer's sync and a `group` commit parked
+on it (`CommandDispatcher::CommitDurabilityRefusal`), autocommit or
+explicit, DDL included. A `strict` one is still aborted for the run; a
+`group` one was published at its append and stands for the run, where
+another session may already have read it. What a restart makes of either
+is unknown, which the code says. A `COMMIT` that
+wrote nothing (§1, EQ) and whose wait is refused keeps the device's error:
+its outcome is known. The engine does not record whether a failed flush
+reached the device, so a record that never left the ring is answered
+unknown too.
 
 ## 7. Catalog and DDL
 

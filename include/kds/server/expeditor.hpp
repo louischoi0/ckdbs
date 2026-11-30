@@ -77,8 +77,9 @@
 // records. Open() runs mount recovery over the stream before any core
 // serves (`mount_recovery.hpp`).
 //
-// **The teardown order the WAL writer imposes.** Above one core the writer
-// thread kicks parked committers' cores through `wakers_` and outlives
+// **The teardown order the WAL writer imposes.** The writer thread kicks
+// parked committers' cores through `wakers_` - at one core, core 0 through
+// `one_core_wakers_` (FA-S4) - and outlives
 // every reactor - it joins in `~WalManager`. So both teardown paths - the
 // tail of RunUntilStopped() and `StopStartedCores` (a failed or never-run
 // Start) - join the reactors, then call `wal_->StopKicking()`, which
@@ -761,6 +762,10 @@ public:
     const sched::WakerTable* wakers() const noexcept {
         return wakers_.has_value() ? &*wakers_ : nullptr;
     }
+    // **The instance's durable lead of transaction ids** (FA-S4,
+    // `txn/trx_id.hpp`), for a cell to read once the reactors are joined:
+    // every field is the superblock latch's while one turns.
+    const txn::TrxIdLead& trx_id_lead() const noexcept { return trx_id_lead_; }
     // **The page reader** (DE, `storage/page_reader.hpp`), null before
     // `Start`. Exposed as the two above are: that its threads run at every
     // core count, and that every dispatcher was handed it, are wiring facts
@@ -937,6 +942,12 @@ private:
     bool cabin_view_owed_ = false;
     wal::CheckpointGate checkpoint_gate_;
 
+    // **The instance's durable lead of transaction ids** (FA-S4,
+    // `txn/trx_id.hpp`): every core's sequence cuts its windows from it, and
+    // core 0's writeback tick keeps it ahead. Under `superblock_latch_`.
+    // Declared before the sequences that borrow it.
+    txn::TrxIdLead trx_id_lead_;
+    bool trx_id_lead_warned_ = false;  // core 0's tick: the last raise failed and was logged
     std::optional<txn::TrxIdSequence> trx_ids_;
     std::optional<txn::UndoLog> undo_log_;
     std::optional<txn::TransactionManager> txn_manager_;
@@ -985,12 +996,18 @@ private:
     // (`storage/page_reader.hpp`), built by `Start` and stopped before any
     // reactor goes. Its threads wake an asker's core through `wakers_` -
     // and at `cores = 1`, where that table is not built, through
-    // `page_read_wakers_`, a table of one entry that only the reader writes
-    // to. **Two departures from G2's "build nothing" at one core** (DE-Q14):
-    // this table, with its descriptor in core 0's readiness set, and the
-    // reader's threads. Declared after both tables and after `device_`, so
-    // the reader - whose destructor joins its threads - dies first.
-    std::optional<sched::WakerTable> page_read_wakers_;
+    // `one_core_wakers_`, a table of one entry. **Three departures from G2's
+    // "build nothing" at one core**: this table, with its descriptor in core
+    // 0's readiness set, and the reader's threads (DE-Q14); and, since
+    // FA-S4, the WAL writer's kick through it, so a one-core `group`
+    // commit's sync can be the writer's and not the drain's on the reactor,
+    // as it is while the device is slow (`WalManager::SetWakeRegistry`,
+    // `SyncGroupInlineWhileFast`). The writer is quiesced before the
+    // table goes, at the two exits that quiesce it above one core
+    // (`WalManager::StopKicking`). Declared after both tables and after
+    // `device_`, so the reader - whose destructor joins its threads - dies
+    // first.
+    std::optional<sched::WakerTable> one_core_wakers_;
     std::optional<storage::PageReader> page_reader_;
     // **The instance's connection cap and its count of seats** (DJ-S1,
     // `connection_limits.hpp`): one object every core's listener seats its

@@ -1,6 +1,18 @@
 # Work order FA - what still stops a core: the statements, the passes and the syncs that do not give their reactor back
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **OPEN since 2026-11-30** (`raft-marks-2026-11-30.md` §4), on the
+operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone,
+invoked with this order named): worktree `fa-what-still-stops-a-core`, from
+`eec5268ae` (`v3.5.2-6-geec5268ae`). **FA-S0 and FA-S4 are landed** (§7):
+the census measured, the bar set at 10 ms, the stages ranked S4, S3, S1, S5,
+S2; then the transaction-id ceiling kept durable ahead of the cores' windows
+and a one-core `group` sync that leaves the reactor while the device is slow.
+**No item below is the operator's own mark**: FA-Q0 (a) and FA-Q6 (a) are
+adopted under that go-ahead as CLA proposed, FA-Q3 and FA-Q4 **as CLA revised
+them against the tree first**, and every other item is adopted at the stage
+that reaches it. **FA-S3, FA-S1, FA-S5, FA-S2 and FA-S6 are not started.**
+
+**WRITTEN 2026-11-29** (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -13,9 +25,9 @@ tag, so no `git describe` is given. **Nothing was built, run or measured.**
 Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
 and carries that entry's own verification commit; **none was re-verified in
 the session that wrote this order**, and §1's "reading" column is CLA's
-first reading of the entry's text, not of the tree. **No item of §3 is
-marked**: each carries CLA's proposal, and FA-S0 waits for the operator's
-word.
+first reading of the entry's text, not of the tree. As written, no item of §3
+was marked and FA-S0 waited for the operator's word; the paragraph above says
+what has moved since.
 
 Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
 with `path:line`; `[measured]` with its results file; `[design]` CLA's,
@@ -98,12 +110,13 @@ before anything is built; `state` - moved to the owning spec as a fact;
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FA-Q0 | Is FA opened, and with what scope? | S0's census over every entry, then the stages in the order S0 ranks them by the co-located p99 they cost | (b) the background passes only (S3), which touch no statement | - |
+| FA-Q0 | Is FA opened, and with what scope? | S0's census over every entry, then the stages in the order S0 ranks them by the co-located p99 they cost | (b) the background passes only (S3), which touch no statement | **(a)**, adopted on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone); S0 ranks by the reactor's longest hold, FA-R1's own measure, with the probe's latency beside it (§7) |
 | FA-Q1 | The reverse foreign-key check under the parent leaf's hold (KG-087). | S0 sizes it; the check is made before the leaf is taken exclusive where D9(a)'s `S` already keeps child writers off, argued in the item | (b) left, sized | - |
 | FA-Q2 | A write's page miss (KG-089, KG-092). | re-measured on a device as slow as DE-S0's; the cold-leaf park is built only past DT-Q1's bar there | (b) built regardless; (c) left | - |
-| FA-Q3 | A one-core `strict` commit (KG-039). | the deferred path at one core: the writer kicks the one reactor, as the entry's "to build" says | (b) left: `group` is the one-core answer | - |
-| FA-Q4 | The carve (KG-124, KG-125). | a block sized to the sync, the entry's unbuilt remedy, priced in S0 | (b) left | - |
-| FA-Q5 | `PURGE DROPPED COLUMNS` as a run (KG-161). | the operator's: its gate is `[quiet-wrong]` | - | - |
+| FA-Q3 | A one-core `strict` commit (KG-039). | the deferred path at one core: the writer kicks the one reactor, as the entry's "to build" says | (b) left: `group` is the one-core answer | **(a) revised against the tree before adoption, 2026-11-30, and adopted as revised on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone)**: the writer kicks the one reactor, and the `strict` commit is **not** deferred there. The proposal read deferral as a scheduling change, and it is not one `[source-read]`: `docs/spec/txn.md` §4.1 makes a deferred `strict` commit publish only once durable, its pending-commit marker capping every new snapshot for the length of its sync - the level table's disclosed `READ COMMITTED` exception - and a synchronous caller that meets what it holds is refused for as long; a one-core instance has neither today. **Built**: the kick, with `strict` kept on its statement's stack (`WalManager::KeepStrictCommitsInline`), and a one-core `group` sync that is the writer's **once the device is slow** (`WalManager::SyncGroupInlineWhileFast`) - the hand-off taken always was measured at 0.36 to 1.25 of the base's commits over eight rounds, lower in seven, because it costs a batch two thread wake-ups (§7). **Not adopted, and the operator's own to mark**: whether a one-core instance takes the cap and the window in exchange for a `strict` commit that leaves its reactor. KG-039 stays open on that question alone, and (b)'s sentence is true for the first time: `group` is the one-core rung that does not stop its core |
+| FA-Q4 | The carve (KG-124, KG-125). | a block sized to the sync, the entry's unbuilt remedy, priced in S0 | (b) left | **(a) revised against the tree before adoption, 2026-11-30, and adopted as revised on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone)**: what is sized to the sync is the **ceiling's distance**, never the block. A block sized to the issue rate was built first, passed the suite, and was withdrawn on its review before any commit `[source-read]`: the commit-order floor is the minimum over cores of each core's id cursor (`InstanceVisibility::FloorCandidate`), so a core in a block 64 to 512 times larger holds every other core's commits in the commit window that much longer - a cost on every read above one core, which no cell measures. **Built**: windows stay `kTrxIdBlockSize` and are cut from one instance-wide carve point; core 0's tick keeps the persisted ceiling four seconds of the rate ahead, its sync on the data-sync thread (`txn::TrxIdLead`, `txn.md` §4.2). The "to price in S0" is S0's: 77 to 86 persists on a `BEGIN`'s path in 5 s, 327 ms to 1,025 ms each |
+| FA-Q5 | `PURGE DROPPED COLUMNS` as a run (KG-161). `[quiet-wrong]`: a clean under a column set the gate was not asked for zeroes a live column's cells or flags a slot whose rows still hold bytes. **The proposal was written by CLA at FA-S3, 2026-11-30** - the order carried none ("the operator's") | **The statement in three parts.** A head that waits for the relation and asks the statement-epoch gate as before, in a transaction that writes nothing and ends there; a walk in slices of 16 leaves that holds **no transaction** and yields between two; a tail that sweeps and flags in a DDL transaction of its own. **The relation's `IX` is held under a holder of the run's own from the head's grant to the decide**, so no column DDL is granted in between and every slice and the tail read the column set the gate was asked for. Changed only with cells that kill the mutants: no hand-on, and no fence | (b) `PURGE INDEX`'s shape - the `IX` a slice, a column-set digest compared at each: kinder to a DDL that asks meanwhile, and a new comparison on the `[quiet-wrong]` path; (c) left, sized (171 ms to 355 ms a statement at 400,000 rows) | **(a), adopted on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone), after the premise was re-read against the tree** `[source-read]`: (1) **the gate stays answered across a yield** - a statement head publishes `kEntering`, reads the word and publishes it (`statement_epoch.hpp`), so one that begins after the gate publishes a word at or above `W`; (2) **the column set cannot move** - a column DDL asks the relation `X`, which the run's `IX` refuses, and `TryAcquire` never queues (`lock_table.hpp`), so the tail's own `IX` is granted beside the run's whatever waits; (3) **a statement between two slices on the purge's core is one another core could already run beside the whole walk**, so the yield admits no interleaving the statement did not have above one core; (4) the cleans are at `kNoTxnId` and a clean row is left, so a slice run twice changes nothing. **Revised against DT-Q6 (b)'s reading** ("an index build's shape", its DDL transaction held across the walk): a write scope registers a view, and a view of the run's own held across its yields is a reader the rows written between two slices are not resolved for - the run would block its own cleans. So no transaction is held, `PURGE INDEX`'s reason. Both mutants were built and are killed (§7) |
+| FA-Q6 | **Written 2026-11-30, by CLA, at the opening.** §6 puts EW-S1 and EX before FA and DY before FA's close; neither EW nor EX is opened, DY is abandoned (`instructions/milestones.md`), and the operator named FA as the milestone to achieve. Is FA opened ahead of them? | **FA opens now.** S0 measures every entry of §1 again at one commit, which is what EW-S1 would do for these 21; no `KG-<n>` is written into `known-gaps.md` (EW-Q1 stays unmarked); KG-161, the one entry whose gate is EX's subject, keeps its own item (FA-Q5). DY being abandoned, the close does not wait for it: every cell reports its rolls' share apart, as §5 already asks. Reason: the sequence in `known-gaps-coverage.md` is CLA's proposal and "opens nothing", and what it protects - an entry re-verified before code is added on its path - S0 does for FA's entries | (b) FA waits until EW-S1 and EX are opened and met | **(a)**, adopted on the operator's standing go-ahead of 2026-11-30 (go-ahead-achieving-milestone) |
 
 ## 4. Stages
 
@@ -132,11 +145,219 @@ this order's row in `index.md` and in `instructions/milestones.md`.
 ## 6. What must be met first, and what waits for it
 
 **Before FA**: EW-S1 and EX. DY must be met before FA's close can read its
-bar in a cell whose log rolls; FA's S0..S3 do not wait for it.
+bar in a cell whose log rolls; FA's S0..S3 do not wait for it. **FA was
+opened ahead of all three** (FA-Q6 (a), §3): S0 re-measures FA's own entries,
+and DY, abandoned, is answered by reporting each cell's rolls apart.
 
 **FA before**: FB (a cancel is taken where a statement yields, so KG-097 and
 KG-267 follow FA-S1), FC (a purge pass that is a run) and FM.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+### FA-S0 - the census (landed 2026-11-30)
+
+On `fa-what-still-stops-a-core`, the engine at `eec5268ae`
+(`v3.5.2-6-geec5268ae`). **Results**:
+`bench/v3.5.2/results-fa-s0-census-v3.5.2-6-geec5268ae.md`, with its records
+under `bench/v3.5.2/archive/fa-s0-census-v3.5.2-6-geec5268ae/`. **Driver**:
+`tools/fa_s0_census.py`, tables by `tools/fa_s0_report.py`. Overhead not
+measured; measured at the milestone's close (S0 changes no engine source).
+
+**The suite at the base**: `ctest -LE bs-nightly -j4` in the worktree's own
+Debug tree at `eec5268ae`, 5,498 of 5,498 run passed in 197.53 s; 2 cells are
+disabled in the tree and 2 are skipped without `KDS_TEST_LARGE_CATALOG`. S0
+adds no build input, so the suite was not run again for it.
+
+**The bar (FA-R1)**: 10 ms, what DT and DZ met; the operator set no other.
+
+**The ranking**, by the longest hold the engine itself can remove at 400,000
+rows: the transaction-id carve on a `BEGIN`'s path (327 ms to 1,025 ms);
+`PURGE DROPPED COLUMNS` less its rolls (171 ms to 355 ms); a join's inner
+walks under one outer page (82 ms to 84 ms for 8); a commit's log sync on a
+one-core reactor (13.7 ms to 64.7 ms, 89 to 226 holds over 10 ms in 5 s); the
+collection of a write found through an index (52 ms to 57 ms); six
+statements at 10 ms to 29 ms each; a synchronous dirty-table walk (10.5 ms at
+262,144 frames). **The stages run in that order: S4, S3, S1, S5, S2, then
+S6** (FA-Q0 (a)).
+
+**What S0 found that §1 does not say**, each measured unless tagged:
+
+- **KG-039 is wider than its text**: at one core `group`'s drain syncs inline
+  too - 11,993 inline syncs for 11,993 batches, outside any poll - and holds
+  the reactor more often than `strict` does (221 to 226 holds over 10 ms in 5
+  s against 89 to 127). `relaxed`'s interval sync is the writer thread's at
+  one core.
+- **KG-087's `INSERT` is bounded by `max_insert_rows`**, 1,024 by default,
+  for `VALUES` and for `INSERT ... SELECT` alike: 1.6 ms to 2.1 ms at the cap,
+  under the bar. What is not bounded is an `INSERT ... SELECT`'s source, read
+  whole before the cap is asked, and an insert under an assertion (14.2 ms to
+  14.5 ms for 1,000 rows).
+- **KG-054's walk is an `EXTEND`'s, not a `CREATE`'s** `[source-read]`
+  (`src/exec/cabin_optimizer_exec.cpp`, `ApplyCreate`: a first-time column's
+  seeds are empty), and an extend needs coverage misses that only a statement
+  under an administrator's plan naming the Cabin records. **Not provoked**;
+  the cell measures the create (1.3 ms to 7.1 ms). To check it: a cell that
+  writes `CREATE PLAN ... ACCESS <relation> CABIN (<column>)` before it probes
+  unobserved values.
+- **KG-197, KG-199 and KG-382 are under the bar at the sizes read**: 1,500
+  opted rows (no figure above the cell's 3.2 ms floor), 2,000 relations (2.4
+  ms to 2.9 ms), 20,000 open reservations (2.4 ms to 2.5 ms). Each is linear
+  in a size S0 read once.
+- **The longest stall measured is not FA's**: a segment roll that meets the
+  writer thread's sync waits for it at the sync gate under the stream latch
+  (491 ms to 1,248 ms of roll hold in the slow mode of two cells), and at
+  four cores core 0 is held outside any poll for as long. KG-040, KG-095 and
+  KG-100 are DY's, DY is abandoned, and §5 keeps them out of FA: every cell
+  reports its rolls' share apart, and nothing here is built for it.
+- **Two waits are not located**: a reactor held 25 ms to 27 ms outside any
+  poll beside a writer-thread interval sync, twice; and KG-088's wait beside
+  a sliced write (a probe waited up to 25.6 ms beside slices of at most 6.9
+  ms). The second is S1's to measure.
+- **KG-125 and KG-128 were not re-read in S0**: both are `[source-read]`
+  entries no cell reaches; S4 reads them.
+- **The cold cells are weak evidence**, and say so: the device's time a read
+  (61 µs to 201 µs) is measured, no hold is attributed to a page read.
+- **FA-Q2 (a)'s device does not exist on this host** `[measured]`: one NVMe
+  (O_DIRECT probe p50 89 µs), the user's cgroup holds `cpu memory pids` and no
+  `io` controller, and `sudo` asks for a password, so neither a slower disk,
+  an `io.max` throttle nor a `dm-delay` is available. S2 revises the proposal
+  before it adopts one.
+
+**What was cut**: one relation size; two runs a cell (five for the two
+bimodal cells); the checkpoint and the frame table at 262,144 frames, not 1
+Mi; 17 min 13 s of measurement against the stage's 20 min, 7 min 56 s of it
+in two passes that were discarded.
+
+**Review** (`critics-developer`, the driver, read while the first pass ran,
+findings only): **no figure computed wrongly**; twelve findings on what a
+line said and how a cell failed. **Applied**: each figure carries its core,
+and a maximum that moved is printed apart from one that only bounds (1, 2,
+3); the probe's and the action session's cores are recorded and a move is
+flagged (4, 5); both `sys.meta` reads are checked core by core and a moved
+control session is placed again (6); the probe's window is cut by completion
+(7); an empty probe prints `n/a` (8); a refusal, an error count and an
+unbuilt Cabin are printed on the line (9); a wait's lifetime maximum is named
+`max_us_since_start` (10); a failed cell is recorded and the run goes on
+(12); one reply helper and one `workers` form (the two cuts proposed).
+**Rejected**: finding 11's alternative, a smaller memory slack for the cold
+cells - the memory limit itself was dropped instead, after it killed a cell's
+server, for a thread that drops the page cache; its other half, the label, is
+applied. The whole census was run again with the reviewed driver, and those
+are the runs the results file reports.
+
+**A fact about the host**, for whoever reads the journal of that hour: one
+cell's server was killed by the memory-cgroup limit the driver had set
+(01:19:50 UTC, the driver's own scope and nothing else), which systemd logs
+as `-.slice: The kernel OOM killer killed some processes in this unit`. The
+restart of `milestone-runner.service` beside that line was a `systemctl` from
+a tmux scope, not this session's.
+
+### FA-S4 - the commit, the carve and the checkpoint's residue (landed 2026-11-30)
+
+On `fa-what-still-stops-a-core`, in three commits: `0379c7d81` (step A),
+`491564dfb` (step B), `ed0ffce03` (step A amended), the last
+`v3.5.2-10-ged0ffce03`. **Results**:
+`bench/v3.5.2/results-fa-s4-commit-and-carve-v3.5.2-10-ged0ffce03.md`.
+Overhead not measured; measured at the milestone's close.
+
+**Built.**
+
+- **The carve (KG-124, FA-Q4 as revised).** A served instance's cores cut
+  their 4,096-id windows from one durable lead, which core 0's tick keeps
+  four seconds of the rate ahead with its sync on the data-sync thread
+  (`txn::TrxIdLead`, `txn.md` §4.2). A `BEGIN` that drains its window persists
+  nothing. Measured against the base, four interleaved rounds: 72 to 92
+  raises of the ceiling in 5 s down to 2; the longest hold at one core 14.5 ms
+  to 371.6 ms down to nothing above the cell's floor; at four cores 1.4 ms to
+  1,054 ms down to 1.2 ms to 13.8 ms in three rounds **and 255 ms in one**,
+  where a burst from idle outran its first raise.
+- **A one-core `group` commit (KG-039, FA-Q3 as revised).** The writer kicks
+  core 0, and the drain gives it the syncs that follow an inline sync over
+  5 ms, keeping the sync while the device is fast
+  (`WalManager::SyncGroupInlineWhileFast`). Beside a clean device: 0.97 to
+  1.01 of the base's statements and the same holds. Beside a slower one, in
+  the one round that had it: 7 holds over 10 ms against 41, at 0.41 of the
+  base's statements - a figure the device's state confounds (the results
+  file's §3).
+
+**Decided against the proposals, each recorded in §3.**
+
+- **FA-Q3**: a one-core `strict` commit is **not** deferred. Deferring is
+  `txn.md` §4.1's publish-after-durable, which caps every new snapshot for
+  the length of the sync and refuses a synchronous caller for as long; a
+  one-core instance has neither. KG-039 stays open on that question, the
+  operator's own to mark.
+- **FA-Q4**: what is sized to the sync is the ceiling's distance, never the
+  block. A block sized to the issue rate was built, passed the suite (5,506
+  of 5,506) and was withdrawn on its review before any commit: the
+  commit-order floor is the minimum of the cores' id cursors, so a larger
+  block holds every other core's commits in the commit window.
+- **The hand-off is not taken always.** Step A first gave the writer every
+  one-core `group` batch's sync. Its A/B read no hold over 10 ms in eight
+  rounds and 0.36 to 1.25 of the base's statements, lower in seven: two
+  thread wake-ups a batch. The amendment keeps the sync inline until one is
+  slow.
+
+**Not built, and why.**
+
+- **KG-125** (the raise's page-0 write waiting out a staged checkpoint
+  batch): re-read, `[source-read]`. Reachable only where a raise meets a
+  checkpoint that collected page 0 between the raise's encode and its write,
+  and a raise is now made once in seconds where a carve was made every 68 ms
+  at the census's rate. Not measured beside a run; nothing built.
+- **KG-126, KG-127** (a cadence checkpoint's residue; the collector's
+  slice): under the bar where read - 1.22 ms to 1.31 ms the longest `system`
+  poll at 262,144 dirty frames (FA-S0), no poll over 10 ms at 1 Mi at DZ's
+  close, and neither file changed since. Nothing built.
+- **KG-128** (a claim staged across a park): `[source-read]`, not a reactor's
+  hold but through KG-125's path and a `SYNC`. Nothing built.
+- **The stage's exit as §4 wrote it** - "the longest poll under the bar at 1
+  Mi dirty frames; a crash cell for the staged persist" - is met in part: the
+  1 Mi read is DZ's, not re-taken; the staged persist's crash order is pinned
+  at the sequence (`TrxIdLeadTest`, a write told from a sync) and not by
+  crashing a served instance.
+
+**What is left on a reactor after it**, each in `known-gaps.md`: a one-core
+`strict` commit's sync (FA-Q3); every inline `group` sync of 5 ms or less,
+and the first slow one of a spell; a `BEGIN`'s persist where the lead has no
+room - the instance's first id before its first tick, and a burst from idle
+that outruns its first raise (the 255 ms above); and the segment roll's wait
+at the sync gate, which is DY's.
+
+**Reviews** (`critics-developer`, one a step, four in all).
+
+- *Step A*: no defect. Applied: the flag set before the registry; the
+  rationale in one place; the stale statements it listed; a kick assertion.
+  Rejected: folding the flag into `SetWakeRegistry`'s signature (every caller
+  would change for one site); a fixture helper for six lines.
+- *Step B, the block sized to the rate*: **the floor**. The design was
+  withdrawn on this finding, not patched.
+- *Step B, the lead*: the durability order holds. Applied: `SetLead` moves
+  the sequence's cursor to the carve point (a window is never below a
+  published cursor); a block carved beside the lead is never cut by it; a
+  data race in a cell; one log line a failure. The three cells for those
+  guards were checked by mutation and fail with the guards removed.
+  Rejected: the lead as the sequence's only mode in this step (it rewrites
+  every fixture's carve and the simulator's - recorded in `known-gaps.md`); a
+  separate tally for the maintainer's write; the elapsed interval for the
+  rate.
+- *Step A amended*: correct. Applied: the inline sync that ends a run waits
+  for the writer to have none in flight; the hook's rule moved into
+  `WalManager::DrainForIdlePolicy` where a cell pins it; cells by behaviour,
+  no test-only accessors; the instance cell pins the first batch's inline
+  sync. Nothing rejected.
+
+**The suite**: 5,522 of 5,522 run passed at `ed0ffce03` (`ctest -LE bs-nightly
+-j4`, Debug), and at each step before its commit. **One cell failed once**,
+in the first run over step B's lead and in none of the session's other seven
+full runs:
+`StreamingReplyTest.AWalkParkedOnAClientThatDoesNotReadIsCancelledAtTheCeiling`
+emitted no row inside 5 s. It runs on the two-core rig, which the lead is
+not handed to; it passed 8 of 8 alone and 15 of 15 under a repeat of its
+file. Not reproduced, cause not established, recorded in `known-gaps.md`
+("Testing").
+
+**FA-R3 is not shown met for the `group` change**: while the writer has the
+syncs the committers pay two wake-ups a batch, and no control here shows
+that as nothing. The close's overhead measurement prices it.
+

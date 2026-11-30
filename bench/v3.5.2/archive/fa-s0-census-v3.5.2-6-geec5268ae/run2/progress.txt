@@ -1,0 +1,45 @@
+20:30:58 floor           c1     2.000 s  hold <=1.30@c0 ms  fg <=0.37@c0 ms  sys 0.25@c0 ms  unpolled <=1.25@c0 ms  over10 0  probe p99 0.43 ms max 0.46 ms n 441
+20:31:03 floor           c4     2.000 s  hold 1.53@c0 1.28@c1 <=3.56@c2 ms  fg <=0.72@c0 ms  sys 0.24@c3 0.01@c0 ms  unpolled 1.53@c0 1.28@c1 <=3.56@c2 ms  over10 0  probe p99 0.44 ms max 0.46 ms n 440
+20:31:06 ins_values      c1     0.003 s  hold 1.76@c0 ms  fg 1.56@c0 ms  sys <=0.00@c0 ms  unpolled <=1.24@c0 ms  over10 0  probe p99 0.38 ms max 0.38 ms n 41
+20:31:10 ins_values      c4     0.003 s  hold 2.24@c3 <=3.49@c2 ms  fg 2.02@c3 ms  sys 0.01@c3 <=0.02@c0 ms  unpolled 0.22@c3 0.09@c0 <=3.48@c2 ms  over10 0  probe p99 0.88 ms max 0.88 ms n 41
+20:31:13 ins_values_16k  c1     0.120 s  hold 113.47@c0 ms  fg 111.56@c0 ms  sys <=0.00@c0 ms  unpolled <=3.22@c0 ms  over10 1  probe p99 109.64 ms max 109.64 ms n 64
+20:31:16 ins_select      c1     0.010 s  hold 35.41@c0 ms  fg 10.08@c0 ms  sys <=0.00@c0 ms  unpolled 25.33@c0 ms  over10 1  probe p99 35.26 ms max 35.26 ms n 42
+20:31:20 ins_select      c4     0.011 s  hold 26.22@c0 10.47@c3 ms  fg 10.47@c3 0.28@c1 ms  sys 0.01@c1 <=0.01@c0 ms  unpolled 26.22@c0 ms  over10 2  probe p99 5.86 ms max 5.86 ms n 42  [probe c3->c2]
+20:31:23 upd_one         c1     0.008 s  hold <=3.24@c0 ms  fg <=0.61@c0 ms  sys <=0.00@c0 ms  unpolled <=3.24@c0 ms  over10 0  probe p99 0.40 ms max 0.40 ms n 41
+20:31:27 upd_index       c1     0.209 s  hold 52.21@c0 ms  fg 52.12@c0 ms  sys <=0.00@c0 ms  unpolled <=2.07@c0 ms  over10 1  probe p99 52.23 ms max 52.23 ms n 82
+20:31:33 upd_index       c4     1.079 s  hold 779.13@c3 770.07@c0 ms  fg 779.13@c3 ms  sys 0.02@c0 0.01@c1 ms  unpolled 770.07@c0 4.67@c3 ms  over10 3  probe p99 776.46 ms max 784.42 ms n 256
+20:31:36 upd_subq        c1     0.020 s  hold 23.53@c0 ms  fg 19.78@c0 ms  sys <=0.00@c0 ms  unpolled 3.75@c0 ms  over10 1  probe p99 23.34 ms max 23.34 ms n 44
+20:31:39 upd_subq        c4     0.021 s  hold 27.10@c0 21.33@c3 ms  fg 21.31@c3 0.21@c2 ms  sys 0.01@c2 ms  unpolled 27.09@c0 ms  over10 2  probe p99 17.73 ms max 17.73 ms n 44  [probe c3->c2]
+20:31:43 del_parent      c1     0.011 s  hold 10.81@c0 ms  fg 10.78@c0 ms  sys <=0.00@c0 ms  unpolled <=3.10@c0 ms  over10 1  probe p99 6.33 ms max 6.33 ms n 43
+20:31:46 del_parent      c4     0.012 s  hold 12.06@c3 ms  fg 12.05@c3 ms  sys 0.01@c1 0.00@c3 <=0.02@c0 ms  unpolled <=0.77@c3 ms  over10 1  probe p99 10.32 ms max 10.32 ms n 43  [probe c3->c1]
+20:31:49 for_update      c1     0.044 s  hold 26.57@c0 ms  fg 16.84@c0 ms  sys <=0.00@c0 ms  unpolled 26.55@c0 ms  over10 2  probe p99 39.44 ms max 39.44 ms n 48
+20:31:53 for_update      c4     0.017 s  hold 22.94@c0 16.07@c3 ms  fg 16.06@c3 ms  sys <=0.02@c0 ms  unpolled 22.92@c0 ms  over10 2  probe p99 21.83 ms max 21.83 ms n 43  [probe c3->c0]
+20:31:56 index_walk      c1     0.025 s  hold 24.92@c0 ms  fg 24.91@c0 ms  sys <=0.00@c0 ms  unpolled <=3.23@c0 ms  over10 1  probe p99 20.71 ms max 20.71 ms n 45
+20:31:59 index_walk      c4     0.029 s  hold 29.00@c3 ms  fg 28.99@c3 ms  sys 0.01@c3 <=0.02@c0 ms  unpolled <=3.48@c2 ms  over10 1  probe p99 29.14 ms max 29.14 ms n 46  [probe c3->c1]
+20:32:03 join_walk       c1     0.085 s  hold 82.18@c0 ms  fg 82.17@c0 ms  sys <=0.00@c0 ms  unpolled <=3.22@c0 ms  over10 1  probe p99 78.58 ms max 78.58 ms n 57
+20:32:06 join_walk       c4     0.085 s  hold 83.48@c3 0.23@c0 ms  fg 83.47@c3 0.21@c0 ms  sys <=0.01@c0 ms  unpolled <=0.75@c2 ms  over10 1  probe p99 80.97 ms max 80.97 ms n 57  [probe c3->c2]
+20:32:10 set_4096        c1     0.014 s  hold 4.35@c0 ms  fg 4.34@c0 ms  sys <=0.00@c0 ms  unpolled <=3.25@c0 ms  over10 0  probe p99 3.44 ms max 3.44 ms n 43
+20:32:13 set_4096        c4     0.012 s  hold 4.55@c3 0.35@c2 ms  fg 4.54@c3 0.34@c2 ms  sys 0.02@c0 ms  unpolled <=0.73@c3 ms  over10 0  probe p99 0.49 ms max 0.49 ms n 42
+20:32:16 set_join        c1     0.090 s  hold 83.16@c0 ms  fg 83.15@c0 ms  sys <=0.00@c0 ms  unpolled <=3.12@c0 ms  over10 1  probe p99 83.17 ms max 83.17 ms n 58
+20:32:20 set_join        c4     0.092 s  hold 83.47@c3 0.78@c0 ms  fg 83.44@c3 0.77@c0 ms  sys <=0.02@c0 ms  unpolled 0.56@c0 <=3.27@c2 ms  over10 1  probe p99 81.17 ms max 81.17 ms n 58  [probe c3->c2]
+20:32:23 upd_list        c1     0.180 s  hold 5.60@c0 ms  fg 4.30@c0 ms  sys <=0.00@c0 ms  unpolled <=3.22@c0 ms  over10 0  probe p99 19.31 ms max 19.31 ms n 76
+20:32:27 upd_list        c4     0.174 s  hold 6.94@c3 ms  fg 6.94@c3 ms  sys 0.01@c1 <=0.02@c0 ms  unpolled 0.16@c3 <=0.61@c0 ms  over10 0  probe p99 5.44 ms max 5.44 ms n 74  [probe c3->c1]
+20:32:36 cold_upd        c1     5.009 s  hold 24.23@c0 ms  fg 24.18@c0 ms  sys 1.83@c0 ms  unpolled 4.42@c0 ms  over10 125  probe p99 182.28 ms max 201.30 ms n 1041
+20:32:40 cold_rev        c1     0.717 s  hold 26.75@c0 ms  fg 26.74@c0 ms  sys <=0.00@c0 ms  unpolled <=0.76@c0 ms  over10 1  probe p99 273.68 ms max 274.86 ms n 183
+20:32:43 cold_fwd        c1     0.040 s  hold <=0.73@c0 ms  fg <=0.53@c0 ms  sys <=0.00@c0 ms  unpolled <=0.73@c0 ms  over10 0  probe p99 0.55 ms max 0.55 ms n 48
+20:32:47 purge_cols      c1     0.187 s  hold 186.93@c0 ms  fg 186.90@c0 ms  sys <=0.00@c0 ms  unpolled <=0.84@c0 ms  over10 1  probe p99 183.48 ms max 183.48 ms n 77
+20:32:50 purge_cols      c4     0.236 s  hold 235.37@c3 1.14@c0 ms  fg 235.37@c3 ms  sys 0.01@c1 0.00@c3 <=0.01@c0 ms  unpolled 1.14@c0 <=3.03@c2 ms  over10 1  probe p99 234.59 ms max 234.59 ms n 87  [probe c3->c1]
+20:32:54 waystone_on     c1     0.002 s  hold <=2.70@c0 ms  fg 0.77@c0 ms  sys <=0.00@c0 ms  unpolled <=2.70@c0 ms  over10 0  probe p99 1.39 ms max 1.39 ms n 41
+20:32:59 waystone_on     c4     0.002 s  hold <=3.39@c1 ms  fg <=2.52@c3 ms  sys 0.01@c1 <=0.02@c0 ms  unpolled 0.08@c0 <=3.39@c1 ms  over10 0  probe p99 1.04 ms max 1.04 ms n 40
+20:33:06 cat_purge       c1     3.115 s  hold 2.45@c0 ms  fg 2.33@c0 ms  sys 0.12@c0 ms  unpolled 1.13@c0 ms  over10 0  probe p99 2.35 ms max 3.16 ms n 663
+20:33:13 cat_purge       c4     3.107 s  hold 2.85@c3 2.55@c1 ms  fg 2.84@c3 2.55@c1 ms  sys 0.30@c2 0.02@c0 ms  unpolled 1.67@c2 1.65@c1 ms  over10 0  probe p99 1.13 ms max 1.76 ms n 661  [action c3->c1]
+20:33:32 cabin_seed      c1    15.908 s  hold <=3.44@c0 ms  fg <=0.71@c0 ms  sys 0.31@c0 ms  unpolled <=3.44@c0 ms  over10 0  probe p99 0.30 ms max 1.64 ms n 3222
+20:33:52 cabin_seed      c4    16.400 s  hold 1.27@c2 1.27@c3 ms  fg 0.38@c0 0.28@c2 <=0.61@c3 ms  sys 0.37@c2 0.36@c1 ms  unpolled 1.27@c2 1.27@c3 ms  over10 0  probe p99 0.46 ms max 1.86 ms n 3320  [probe c3->c2, action c3->c0]
+20:33:58 assert_pending  c1     3.193 s  hold 14.32@c0 ms  fg 14.18@c0 ms  sys 2.41@c0 ms  unpolled <=1.15@c0 ms  over10 7  probe p99 8.74 ms max 13.76 ms n 679
+20:34:05 assert_pending  c4     3.182 s  hold 14.51@c3 2.52@c0 ms  fg 14.39@c3 0.25@c0 ms  sys 2.49@c0 0.29@c1 ms  unpolled <=1.59@c3 ms  over10 8  probe p99 1.80 ms max 7.00 ms n 677  [probe c3->c1]
+20:34:13 strict          c1     5.002 s  hold 15.38@c0 ms  fg 13.92@c0 ms  sys 0.23@c0 ms  unpolled <=3.23@c0 ms  over10 89  probe p99 124.55 ms max 130.63 ms n 1041
+20:34:21 strict          c4     5.013 s  hold 13.90@c2 2.51@c0 ms  fg 0.32@c2 0.16@c0 <=0.38@c3 ms  sys 0.44@c3 0.02@c0 ms  unpolled 13.90@c2 2.51@c0 ms  over10 1  probe p99 0.45 ms max 1.05 ms n 1043
+20:34:29 group           c1     5.004 s  hold 13.70@c0 ms  fg <=0.70@c0 ms  sys 0.24@c0 ms  unpolled 13.67@c0 ms  over10 226  probe p99 11.81 ms max 13.54 ms n 1041
+20:34:38 carve           c1     5.001 s  hold 359.91@c0 ms  fg 359.76@c0 ms  sys 1.52@c0 ms  unpolled 1.21@c0 ms  over10 5  probe p99 316.84 ms max 359.87 ms n 1041
+20:34:46 carve           c4     5.001 s  hold 1025.10@c0 1014.03@c3 ms  fg 1024.94@c0 1014.02@c3 ms  sys 0.55@c1 ms  unpolled 12.50@c2 5.53@c0 ms  over10 17  probe p99 974.77 ms max 1018.98 ms n 1040  [probe c3->c0]
+20:34:46 DONE

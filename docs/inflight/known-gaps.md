@@ -293,6 +293,31 @@ after `41da315bf` has no number and no order.
   with fewer rows and a longer bound. **Owner: none**; the bound is not
   widened.
 
+- **A streamed walk emitted no row inside 5 s, once, under `-j4`, and did
+  not reproduce.** Seen once, on `fa-what-still-stops-a-core` with FA-S4's
+  step B uncommitted over `0379c7d81`, in
+  `StreamingReplyTest.AWalkParkedOnAClientThatDoesNotReadIsCancelledAtTheCeiling`
+  (`tests/ce_streaming_reply_test.cpp:319`): after the `SELECT` was sent,
+  `Within(5000ms, emitted > 0)` was false. The cell passed in the session's
+  four earlier full runs, 8 of 8 alone and 15 of 15 under `--repeat
+  until-fail:15 -j4` of its file at the same tree. It runs on the two-core
+  rig, whose sequences are handed no lead (`tests/two_core_rig.hpp`), so the
+  step's new branch is not on its path `[source-read]`. The cause is not
+  established: the host's swap was full (7 of 7 GiB by `free`) through the
+  run, and a reactor's 20 ms idle block cannot account for 5 s. Bound not
+  widened; keep the next failure's output. Owner: none.
+
+- **The simulator and the two-core rig carve a block at a time: neither
+  reaches the durable lead** (FA-S4, `[source-read]` on
+  `fa-what-still-stops-a-core`). `sim/instance.hpp`'s instance and
+  `tests/two_core_rig.hpp` build their `TrxIdSequence`s with no lead, so the
+  seeded crash corpus, the torn-write cells and every rig cell exercise
+  `Carve` and never `TakeWindow` or `MaintainLead`. The lead's crash order
+  is pinned at the sequence (`TrxIdLeadTest`, a write told from a sync) and
+  the wiring by one `ExpeditorTest` cell; no cell crashes a served instance
+  with a raise in flight. Making the lead the sequence's only mode would put
+  both on it and cut the block carve and its early carve. Owner: none.
+
 - **An expeditor's `Start()` failed once under `-j8` and did not reproduce.**
   Seen once, on `ay-s2-containment-wake` at `33b9433`, in
   `ExpeditorTest.AtOneCoreTheDispatcherHoldsTheInstancesLockTable`; green
@@ -525,23 +550,34 @@ after `41da315bf` has no number and no order.
 
 - **On a one-core instance a `strict` commit syncs on its reactor, so
   every other session waits out each commit's sync** (EG-S0, recorded on
-  `eg-one-client-durable-write` at `d50d304f8`, not built: EG-Q3 (a)).
-  Nothing defers the commit there - the instance's wake registry is built
-  above one core only, so at one core the WAL writer kicks no parked
-  committer (`src/server/expeditor.cpp`; the page reader's one-entry wake
-  table there is not given to it) and `DefersCommit`
-  (`src/server/command_dispatcher.cpp`) answers false - and
-  `WalManager::Commit` calls `Sync()` on the statement's stack; `group`
-  parks its committers and the reactor's post-task hook covers one
-  iteration's commits with one sync. Eight bookers on one core, one run
-  each: 3,325.2 bookings a second at `strict` with a commit p99 of
-  2,114.5 µs, against 4,191.9 and 413.1 µs at `group`
-  (`bench/v3.5.1/results-eg-s0-premise-v3.5.1-26-gd50d304f8.md`). Since
-  EG-S1 the inline sync is at least visible: booked under
-  `commit.wal_flush` in `sys.wait_stats` and `sys.session_waits`
-  (`docs/spec/wait-events.md`), though never in `sys.ash`. To build:
-  the deferred path at one core, which needs the writer to kick a
-  one-core reactor or a park the hook's drain resumes. Owner:
+  `eg-one-client-durable-write` at `d50d304f8`; re-measured and narrowed
+  by FA-S4 on `fa-what-still-stops-a-core`,
+  `instructions/v3.2.0/workorder-fa-what-still-stops-a-core.md` §7).
+  `DefersCommit` (`src/server/command_dispatcher.cpp`) answers false there
+  and `WalManager::Commit` calls `Sync()` on the statement's stack. **Kept
+  so, and no longer for want of a kick**: since FA-S4 a one-core instance's
+  writer kicks core 0, and its `group` commits' sync is the writer's once
+  the device is slow - the drain keeps it while a sync takes under 5 ms,
+  since a hand-off costs a batch two thread wake-ups, and gives a run of
+  them away after one that did not (`WalManager::SyncGroupInlineWhileFast`).
+  A `strict` commit is not
+  deferred there because deferring is `txn.md` §4.1's publish-after-durable:
+  its marker caps every new snapshot for the length of its sync (the level
+  table's disclosed `READ COMMITTED` exception) and a synchronous caller
+  that meets what the parked commit holds is refused for as long, neither
+  of which a one-core instance has (`WalManager::KeepStrictCommitsInline`).
+  Eight sessions' autocommit writes on one core, FA-S0
+  (`bench/v3.5.2/results-fa-s0-census-v3.5.2-6-geec5268ae.md`): the longest
+  hold 15.3 ms to 15.4 ms, 89 to 127 holds over 10 ms in 5 s, one inline
+  sync a commit. The inline sync is booked under `commit.wal_flush` in
+  `sys.wait_stats` and `sys.session_waits` (`docs/spec/wait-events.md`),
+  never in `sys.ash`. **`group` is the one-core rung that does not keep
+  stopping its core**: what it still leaves on the reactor is every inline
+  sync of 5 ms or less, and the one that showed the device had turned slow
+  - the rule learns only from a sync it made, so each spike of an otherwise
+  fast device is met inline once, at its full length. To change `strict`:
+  the operator's mark on whether a
+  one-core instance takes the cap and the refusal window (FA-Q3). Owner:
   `docs/spec/wal.md` §6.
 - **A segment roll does I/O inside the instance's append latch, and at
   `relaxed` under a bulk writer its hold is hundreds of milliseconds.**
@@ -553,7 +589,7 @@ after `41da315bf` has no number and no order.
   `group` (numbers in `wal.md` §6 step 5). BQ closed with the latch kept
   (BQ-Q6 (a)); the open leads are H4 option 3 (no zero prewrite, tail
   unchanged) and rung 4, H6 - releasing the latch for the roll's I/O,
-  `[quiet-wrong]` and unlicensed without the operator's word
+  `[quiet-wrong]`, licensed since DY-Q0 (a) (below) and not built
   (`instructions/v3.0.0/workorder-bq-wal-segment-roll.md` §7). The
   re-dirtied-page recLSN fix that kept the log from recycling is at
   `0e88060a`, not re-measured. Re-verified at `7dd9b789` by reading.
@@ -575,8 +611,7 @@ after `41da315bf` has no number and no order.
     its samples of 10 ms or more at `group` (76 % at `strict`) are due
     inside that `fsync`.
   - Without the fill, the commit's median rises 76-94 % instead.
-  - DG was closed on 2026-11-21, abandoned with nothing built, and no order
-    owns the stall. The body stays reserved, zero-filled and synced ahead. Owner:
+  - DG was closed on 2026-11-21, abandoned with nothing built. The body stays reserved, zero-filled and synced ahead. Owner:
     `docs/spec/wal.md` §6.
 
   **Re-measured by DY-S0** on worktree `dy-segment-roll-off-the-latch` at
@@ -589,12 +624,16 @@ after `41da315bf` has no number and no order.
   two rolls a run, and the reader is not slowed. With the sync, the header,
   the rename and the directory sync taken out, a seal and a flush of at
   most 74 us would stay under the latch; the body was ready at every one
-  of 122 rolls. **DY is open for its proof only and builds nothing**: the
-  proof of rung 4 closes on paper for a segment entered under its
-  temporary name and named by the next sync
+  of 122 rolls. The proof of rung 4 closes on paper for a segment entered
+  under its temporary name and named by the next sync
   (`instructions/v3.2.0/workorder-dy-segment-roll-off-the-latch.md` §7),
-  at the price of a `relaxed` commit lost at a process kill (DY-Q6), and
-  rung 4 is still unlicensed (DY-Q0).
+  at the price of a `relaxed` commit lost at a process kill. **DY was
+  closed on 2026-11-29, abandoned with nothing built**: the operator
+  licensed rung 4 (DY-Q0 (a)) and refused that price (DY-Q6 (b)), and the
+  one way round it, a mount that adopts a temporary segment (DY-Q6 (c)),
+  amends the open and was not taken. No order owns the stall. DY's proof was
+  read against the whole-run sync ET has since narrowed (`a351dfa2c`), so
+  a later order re-proves lemmas B to D against ET's per-segment sync first.
 
 ## Multi-core state
 
@@ -994,6 +1033,34 @@ after `41da315bf` has no number and no order.
   Closing it would
   hold an autocommit read's reply on the same wait, which an autocommit
   read pays nowhere today.
+- **A unique key's refusal can answer a commit a crash would lose**, the
+  same gap reached by a write (`[quiet-wrong]` for a client that acts on
+  it; measured by EL-S0's cells on `el-commit-outcome-and-at-most-once`
+  from `41da315bf`, `tests/el_token_recipe_rig_test.cpp`). At `group`,
+  with the holder's commit published and its sync held, a resend's token
+  insert inside a transaction and an autocommit burn are both refused
+  `already present` / `already held` at once, and a log cut before the
+  holder's sync mounts with no token row. So a client that reads "the
+  first attempt committed" off the refusal can be told a commit that a
+  power cut then takes back. At `strict` above one core the refusal waits
+  for the holder's sync. The client's remedy is a `READ ONLY` transaction
+  after the refusal, whose `COMMIT` waits for the durable point (EQ;
+  `client-manual.md` §3). E2 - a refusal that waits for the holder's
+  durability - is not built: EL-Q7 (a) puts it to the operator with
+  EL-S0's numbers.
+- **A relay that reads a table in tuple key order from the highest key it
+  has seen can skip a committed row** (`[quiet-wrong]` for an outbox built
+  that way; reasoned by EI-S0 on `ei-atomic-commit-across-services` from
+  `41da315bf`, not cell-tested; EJ §1.3 and F0 state it). Issued keys
+  follow the issue cursor, not commit order (`heap-and-tuple.md` §4.1,
+  §4.1a), so a transaction holding key 10 can commit after one holding key
+  11: a relay that saw 11 and resumes above it never reads 10. A hashed or
+  embedded primary key's id is not drawn from the cursor at all, so there
+  a key mark orders nothing. Nothing in the engine gives a reader commit
+  order; EJ's feed is the order that would
+  (`instructions/v3.2.0/workorder-ej-change-feed-and-standby.md`). Until
+  then a relay claims rows by a state column, or deletes what it
+  published, and never resumes from a key mark.
 
 ## Locks
 
@@ -1890,27 +1957,40 @@ closed 2026-10-11 at `ec827a19`) and DZ
 `27e85e848`). The entries below DZ rewrote were verified at `27e85e848`,
 each saying so.
 
-- **A `relaxed` carve's longest stall is still a data-file `fsync` at
-  `cores = 1`** (re-verified at DZ's close, `27e85e848`,
-  `bench/v3.5.0/results-dz-close-v3.4.17-209-g27e85e848.md`): 86-610 ms
-  under BA's `insert1` shape, against 50-459 ms at DZ's base, and the
-  reactor's longest hold outside a checkpoint run equal to it. Since DZ-S3
-  the early carve's sync is off the reactor (`txn.md` §4.2), but at that
-  rate the window's last quarter - 1,024 ids, about 10 ms - drains before
-  the sync is done, and the `BEGIN` that drains it persists the pending
-  block whole on its path. At `group`, `cores = 2` the split is not shown to
-  help either: over 12 pairs the longest carve was 0.8-273 ms against
-  1.7-440 ms at DZ's base, medians 10.4 and 11.0 ms (9-12 ms in B's first
-  three pairs, 273 ms in its fourth). A block or a trigger sized to the sync
-  is not built; BA-S13's exit, a carve under 10 ms, is met at neither
-  shape.
-- **The early carve's page-0 write can wait out a staged checkpoint batch**
-  (DZ-S3's review, `[source-read]`, verified at `27e85e848`): when page 0
-  is in a step's staged batch, the carve's `WriteBack(kWait)` waits for that
-  batch's write (armed) on the tick's reactor; `kSkip` would be unsound, the
-  claimed copy possibly predating the raise. Not measured beside a run. A staged block drained
-  before its sync is done counts as two carves in `contention_carves`, and
-  no cell drives the expeditor's staged persist through a crash.
+- **A `BEGIN` still persists the transaction-id ceiling on its own path
+  where the durable lead has no room** (FA-S4, on
+  `fa-what-still-stops-a-core`; `txn.md` §4.2). Until FA-S4 that was every
+  window whose early carve's sync had not landed: 327 ms to 1,025 ms, 77 to
+  86 times in 5 s at 60,000 ids a second
+  (`bench/v3.5.2/results-fa-s0-census-v3.5.2-6-geec5268ae.md`). A served
+  instance's windows are now cut from a lead core 0's tick keeps durable
+  ahead of them. What is left: **the instance's first id where it comes
+  before the first tick**, one data-file sync on that statement; **a window
+  that outruns a raise whose sync is still in flight**, which persists on its
+  path once and doubles the lead for the run; **a burst from idle**, since
+  the tick sizes the lead from the rate of its last ticks and a lead sized
+  for a trickle is 65,536 ids; and **every core but core 0 depends on core
+  0's tick** - a core 0 held past what the lead lasts sends the peers to the
+  same path. The lead's constants are `[PROPOSED]` and none is tuned.
+  **Measured at `ed0ffce03`**, four interleaved rounds against the base
+  (`bench/v3.5.2/results-fa-s4-commit-and-carve-v3.5.2-10-ged0ffce03.md`): 2
+  raises in 5 s where the base made 72 to 92; no hold above the cell's floor
+  at one core; at four cores 1.2 ms to 13.8 ms in three rounds and **255 ms
+  in one** - the burst from idle, whose first raise's sync lost to its
+  windows. A larger `kTrxIdLeadFloor` is the knob for that case and is not
+  tried.
+- **The ceiling raise's page-0 write can wait out a staged checkpoint batch**
+  (DZ-S3's review, `[source-read]`; re-read at FA-S4 on
+  `fa-what-still-stops-a-core`): when page 0 is in a step's staged batch, the
+  raise's `WriteBack(kWait)` (`Expeditor::StageTrxIdCeiling`) waits for that
+  batch's write (armed) on core 0's tick; `kSkip` would be unsound, the
+  claimed copy possibly predating the raise. Reached only where a raise
+  meets a checkpoint that collected page 0 between the raise's encode and
+  its write, and a raise is now made once in seconds where a carve was made
+  once a window. Not measured beside a run. A raise that loses to a window
+  counts twice in `contention_carves` (the tick's and the core's own), and
+  no cell drives the expeditor's staged persist through a crash; the
+  sequence's is driven (`TrxIdLeadTest.ACrashWithARaiseWrittenAndNotSyncedReissuesNothing`).
 - **What a cadence checkpoint still does on its reactor, since DZ** (verified
   at `27e85e848` on `dz-checkpoint-reactor-residue`,
   `bench/v3.5.0/results-dz-close-v3.4.17-209-g27e85e848.md`): no poll over
@@ -2181,13 +2261,28 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   column's are never reusable, and a `SPARE 0` relation gains no `ADD`
   capacity. Resizing (a `REBUILD` into a new tree) needs the invariant-13
   ruling and is not built.
-- **`PURGE DROPPED COLUMNS` does not yield its core** (CD-OI-11 (a)): an
-  O(rows) walk on one core; its stall is CD's close measurement's cell 4. It holds no
-  page across leaf windows. **DT read it and built nothing** (DT-Q6 (b),
-  `workorder-dt-write-path-yield.md` §7, DT-S3, at `6e43ec8c0`): it runs
-  in a DDL transaction it writes its flag in, under an epoch gate and a
-  re-run of its own, so made a run it is an index build's shape, not
-  `PURGE INDEX`'s, and its gate is `[quiet-wrong]`.
+- **`PURGE DROPPED COLUMNS` holds its relation against column DDL for its
+  whole length.** Since FA-S3 it yields its core every 16 leaves
+  (`PurgeColumnsRun`; KG-161's stall was 171 ms to 355 ms a statement at
+  400,000 rows at `eec5268ae`, and the hold after it is in the order's §7),
+  and across those yields it
+  keeps the relation's `IX` - the fence its `[quiet-wrong]` gate needs
+  (`alter.md` AL11, FA-Q5). So an `ALTER TABLE`, a `CREATE INDEX` that takes
+  `X`, a `DROP TABLE` or an assertion build on the relation waits for the
+  whole purge, however many statements ran between its slices, and is
+  refused `TxnConflict` at the 1 s fault net; the run registers no progress,
+  so the net is not stretched. **Its core's statement epoch is held at the
+  head's word for as long** (`SuspensionHold`), as the whole walk held it,
+  so for that wall time another relation's `PURGE DROPPED COLUMNS` asked
+  after a later DDL fails its gate and waits out its 1 s loop, and a dropped
+  relation's reclaim waits. A slice counts the leaves that hold a keyed row
+  at or above its start, so a run of leaves holding retired slots alone is
+  read inside one slice. **A dispatcher that cannot park runs it whole**, as
+  before. A relation with many rows blocked by open writers is
+  walked whole again by each re-run inside PURGE's 1 s loop. To change the
+  first: `PURGE INDEX`'s shape, the `IX` a slice, with a column-set digest
+  compared at each (FA-Q5 (b)). Verified on `fa-what-still-stops-a-core` at
+  FA-S3's commit. Owner: `docs/spec/alter.md`.
 - **The CABIN AUTO controller's memory-resident entry is keyed by
   (relation, position)** and survives a drop and a reuse: a candidate
   parked in BUILDING after a refused create on a dropped position stays
