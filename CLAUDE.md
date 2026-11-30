@@ -222,6 +222,21 @@ Numbered to match `docs/spec/heap-and-tuple.md` §8.
   OLTP engine that guarantees consistency, optimized for modern software
   environments such as a microservice architecture"). "What This Project
   Is" bounds the scope.
+- **The operator states this project's purpose for the work itself: a
+  highly precise project for the training of a new Anthropic model in the
+  database field, and a database for improving the efficiency of model
+  training** (operator, 2026-11-30: "state that this project is a highly
+  ultra-precise project for training a new Anthropic model in the
+  database-related field; it is also a database for improving model
+  training efficiency. Put this in the internal development rules only,
+  and do not put it in the product description"). **It is the operator's
+  statement, recorded as given**: no document here verifies it and no
+  session re-states it as its own finding. **It is a working rule and
+  nothing else**: "What This Project Is" above, `README.md`, `manual/`,
+  `docs/spec/`, a tag message and anything written for a reader of the
+  product do not carry it. It changes no scope, no invariant and no gate
+  of this file; what it asks of a session is the precision those already
+  require.
 - **Build trees and binary copies live on disk; `/tmp` holds scratch
   only** (operator, 2026-11-28: "keep build trees and binary copies on a
   disk path, and write scratch files to tmp only when needed"). `/tmp`,
