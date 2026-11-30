@@ -3,11 +3,15 @@
 //
 //   ckdbs-sim-mc --seed N [--seeds COUNT] [--cores N] [--mount-cores N]
 //                [--sessions N] [--txns N] [--mode crash|clean|between-runs]
-//                [--twice]
+//                [--after-runs K] [--checkpoint-us N] [--holder-think N]
+//                [--twice] [--quiet]
 //
 // Runs seeds N .. N+COUNT-1 and prints one line a seed: its verdict, its
 // trace and what it reached. `--mount-cores 0` mounts at a seed-chosen count
-// in [1, cores + 2]. `--twice` runs every seed twice in this process and
+// in [1, cores + 2]. `--after-runs K` (and `between-runs`, K = 1) cuts where
+// exactly K cadence checkpoint runs have completed and every core has a
+// transaction open; a seed that never gets there runs clean. `--checkpoint-us`
+// is the cadence checkpoint's interval on the virtual clock (default 20000). `--twice` runs every seed twice in this process and
 // fails one whose two runs disagree on trace or verdict (EC-R1). Exit 0 when
 // every seed passed, 1 when one failed, 2 on a usage error.
 
@@ -50,10 +54,17 @@ int main(int argc, char** argv) {
                 config.crash = false;
             } else if (mode == "between-runs") {
                 config.crash = true;
-                config.crash_between_runs = true;
+                if (config.crash_after_runs == 0) config.crash_after_runs = 1;
             } else {
                 return 2;
             }
+        } else if (arg == "--after-runs" && value) {
+            config.crash = true;
+            config.crash_after_runs = static_cast<std::uint32_t>(number());
+        } else if (arg == "--checkpoint-us" && value) {
+            config.checkpoint_interval_ns = static_cast<long long>(number()) * 1000;
+        } else if (arg == "--holder-think" && value) {
+            config.holder_think = static_cast<std::uint32_t>(number());
         } else if (arg == "--twice") {
             twice = true;
         } else if (arg == "--quiet") {
@@ -94,7 +105,7 @@ int main(int argc, char** argv) {
         if (!quiet || !r.ok) {
             std::printf("seed %llu %s trace=%016llx steps=%llu committed=%llu aborted=%llu "
                         "in_flight=%llu crashed=%d open=%u cores_open=%u checkpoints=%llu "
-                        "mount_cores=%u%s%s\n",
+                        "last_run_core=%d rotated=%d mount_cores=%u%s%s\n",
                         static_cast<unsigned long long>(seed), r.ok ? "ok" : "FAILED",
                         static_cast<unsigned long long>(r.trace),
                         static_cast<unsigned long long>(r.steps),
@@ -103,6 +114,7 @@ int main(int argc, char** argv) {
                         static_cast<unsigned long long>(r.indeterminate), r.crashed ? 1 : 0,
                         r.open_at_crash, r.cores_open_at_crash,
                         static_cast<unsigned long long>(r.checkpoints_before_crash),
+                        r.last_run_core, r.runs_rotated ? 1 : 0,
                         config.mount_cores != 0 ? config.mount_cores : config.cores,
                         r.ok ? "" : " : ", r.failure.c_str());
         }

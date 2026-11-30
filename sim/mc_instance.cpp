@@ -108,6 +108,7 @@ Status McInstance::Boot(std::uint32_t cores) {
     anchor_->SetRecycler([wal = wal_.get()](wal::Lsn redo_start, bool tried) {
         return wal->RecycleBelow(redo_start, tried);
     });
+    counted_.emplace(*anchor_);
     gate_.emplace();
     if (cores > 1 && options_.checkpoint_interval_ns > 0) {
         gate_->SetRotation(static_cast<std::uint64_t>(options_.checkpoint_interval_ns));
@@ -145,7 +146,7 @@ Status McInstance::Boot(std::uint32_t cores) {
         config.assertion_snapshot_source = id == 0 ? &*assertions_ : nullptr;
         config.optimizer.index_stats = &*index_stats_;
         config.optimizer.access_stats = &*access_stats_;
-        config.checkpoint_anchor = &*anchor_;
+        config.checkpoint_anchor = &*counted_;
         config.checkpoint_gate = &*gate_;
         config.checkpoint_interval_ns = options_.checkpoint_interval_ns;
         config.wal_drain_interval_ns = options_.wal_drain_interval_ns;
@@ -182,11 +183,6 @@ Status McInstance::PersistSuperBlock() {
     return store_->PersistPage(server::kSuperBlockPageId);
 }
 
-wal::Lsn McInstance::folded_checkpoint_lsn() {
-    LatchGuard hold(&superblock_latch_);
-    return boot_->superblock.wal_anchor(0).checkpoint_lsn;
-}
-
 void McInstance::TearDown() {
     // Every parked frame first, each on its own core: a frame's destructors
     // release what a statement held (a borrow, a lock wait's slot) into
@@ -205,6 +201,7 @@ void McInstance::TearDown() {
     locks_.reset();
     wakers_.reset();
     gate_.reset();
+    counted_.reset();
     anchor_.reset();
     assertions_.reset();
     visibility_.reset();

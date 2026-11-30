@@ -3,6 +3,8 @@
 // (`scripts/sim.sh`'s smoke, `scripts/bs/nightly.sh`'s `mc-sim`); these pin
 // what the corpus stands on.
 
+#include <set>
+
 #include <gtest/gtest.h>
 
 #include "sim/mc_instance.hpp"
@@ -81,6 +83,59 @@ TEST(SimMcTest, TheWriterMakesNoPassUntilTheScheduleAsksForOne) {
     }
     EXPECT_TRUE(done);
     EXPECT_EQ(out.response.rfind("INSERTED", 0), 0u) << out.response;
+}
+
+TEST(SimMcTest, ACrashBetweenEveryPairOfCheckpointRunsWithATransactionOpenOnEveryCore) {
+    // EC-S2, `known-gaps.md`'s "No cell crashes a multi-core instance under
+    // the rotated checkpoint gate and mounts it": three cores under the
+    // rotated gate, the cut taken where exactly k cadence runs have completed
+    // and every core has a transaction open, for k = 1, 2, 3 - so after a
+    // run of each core in its turn - and the image mounted at another core
+    // count. Every seed that reaches its cut must pass the whole verdict.
+    std::set<std::int32_t> last_run_cores;
+    for (std::uint32_t k = 1; k <= 3; ++k) {
+        std::uint32_t reached = 0;
+        for (std::uint64_t seed = 1; seed <= 30; ++seed) {
+            McConfig config;
+            config.seed = seed;
+            config.cores = 3;
+            config.sessions = 6;
+            config.txns = 8;
+            config.crash_after_runs = k;
+            config.mount_cores = 1 + static_cast<std::uint32_t>(seed % 4);
+            const McResult r = RunMc(config);
+            ASSERT_TRUE(r.ok) << "k " << k << " seed " << seed << ": " << r.failure;
+            if (!r.crashed) continue;
+            ++reached;
+            EXPECT_EQ(r.checkpoints_before_crash, k);
+            EXPECT_EQ(r.cores_open_at_crash, 3u);
+            last_run_cores.insert(r.last_run_core);
+        }
+        EXPECT_GT(reached, 0u) << "no seed cut after exactly " << k << " runs";
+    }
+    // Between every pair: over these 90 seeds the cut followed a run of each
+    // core. A claim about this corpus's reach, not about the gate - which may
+    // pass a core over (`McResult::runs_rotated`); if a scheduling change
+    // thins it, widen the seeds.
+    EXPECT_EQ(last_run_cores, (std::set<std::int32_t>{0, 1, 2}));
+}
+
+TEST(SimMcTest, AnInstanceCrashedAtTwoCoresMountsAtOneAndAtFour) {
+    // Nothing on disk names a core (`crosscore.md` CC7-CC10): the image a
+    // two-core run left is mounted at one core and at four, and the second
+    // phase runs there.
+    for (const std::uint32_t mount : {1u, 4u}) {
+        std::uint32_t crashed = 0;
+        for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+            McConfig config;
+            config.seed = seed;
+            config.mount_cores = mount;
+            const McResult r = RunMc(config);
+            EXPECT_TRUE(r.ok) << "mount " << mount << " seed " << seed << ": " << r.failure;
+            crashed += r.crashed ? 1 : 0;
+        }
+        EXPECT_GT(crashed, 0u);
+    }
 }
 
 }  // namespace

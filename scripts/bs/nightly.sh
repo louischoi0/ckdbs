@@ -169,6 +169,9 @@ for s in $STEPS; do
             # EC: the multi-core harness's corpus, every seed run twice (EC-R1).
             step_run mc-sim "$ROOT/build-bs-noassert/ckdbs-sim-mc" \
                 --seed 1 --seeds "${BS_MC_SEEDS:-1000}" --twice --quiet
+            # And at four cores, mounted at a seed-chosen count (EC-S2).
+            step_run mc-sim-n "$ROOT/build-bs-noassert/ckdbs-sim-mc" --cores 4 --sessions 8 \
+                --mount-cores 0 --seed 1 --seeds "${BS_MC_N_SEEDS:-300}" --twice --quiet
             ;;
         coverage)
             # BS-S2: below the recorded floor fails the night (BS-Q4 (b)).

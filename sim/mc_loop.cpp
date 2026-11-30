@@ -84,6 +84,9 @@ struct McSession {
     // the one before it is in - or a transaction would run whole inside one
     // turn of its core and no other core's turn would ever fall inside it.
     bool go = false;
+    std::uint32_t think = 0;       // sends the client still lets pass
+    std::uint32_t holder_think = 0;  // what a write sets `think` to (McConfig::holder_think)
+    bool held = false;             // this transaction has taken its pause
     std::function<bool()> ready = [this] { return go; };
 };
 
@@ -164,6 +167,7 @@ sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
         --s.txns_left;
         s.current = McTxn{};
         s.commit_sent = false;
+        s.held = false;
         co_await send();
         co_await run("BEGIN");
         note();
@@ -187,6 +191,8 @@ sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
                 note();
                 if (Is(out.response, "INSERTED")) {
                     s.current.acct.push_back(row);
+                    if (!s.held) s.think = s.holder_think;
+                    s.held = true;
                 } else {
                     failed = true;
                     if (!Err(out.response)) s.failure = "INSERT -> " + out.response;
@@ -202,6 +208,9 @@ sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
                     failed = true;
                 } else if (out.response != "UPDATED 1") {
                     s.failure = "UPDATE -> " + out.response;
+                } else {
+                    if (!s.held) s.think = s.holder_think;
+                    s.held = true;
                 }
             } else {  // a read, and for one in four a write of what it read
                 const bool rmw = pick >= 90;
@@ -286,6 +295,8 @@ struct Run {
             const std::uint32_t core = i % in.cores();
             sessions.push_back(std::make_unique<McSession>(
                 i, core, plan.Fork("session" + std::to_string(i)), config.txns));
+            // The first session of each core is its holder.
+            if (i < in.cores()) sessions.back()->holder_think = config.holder_think;
             const CurrentCoreGuard as(core);
             in.core(core).scheduler().Submit(sched::MakeCoroTask(
                 sched::SchedulingGroup::kForeground,
@@ -297,8 +308,10 @@ struct Run {
             }
             return true;
         };
-        wal::Lsn last_checkpoint = in.folded_checkpoint_lsn();
-        std::uint64_t runs = 0;  // checkpoint runs published in this phase
+        // Cadence runs completed in this phase: the anchor's count past the
+        // mount's completion checkpoints and any earlier phase's.
+        const std::size_t runs_at_start = in.run_cores().size();
+        const auto runs = [&] { return in.run_cores().size() - runs_at_start; };
         const auto open_on_every_core = [&] {
             std::set<std::uint32_t> open;
             for (const auto& s : sessions) {
@@ -310,8 +323,8 @@ struct Run {
         std::uint64_t step = 0;
         for (; step < kMaxSteps; ++step) {
             if (step >= crash_step &&
-                (!config.crash_between_runs ||
-                 (open_on_every_core() && runs > 0))) {
+                (config.crash_after_runs == 0 ||
+                 (runs() == config.crash_after_runs && open_on_every_core()))) {
                 crashed = true;
                 break;
             }
@@ -326,14 +339,14 @@ struct Run {
                 did = in.StepWriter();
             } else {
                 McSession& client = *sessions[actor - in.cores() - 1];
-                did = !client.go;
-                client.go = true;
+                if (client.think > 0) {
+                    --client.think;  // a holder's pause: the statement is not sent yet
+                } else {
+                    did = !client.go;
+                    client.go = true;
+                }
             }
             world.trace.Mix(actor * 2 + (did ? 1 : 0));
-            if (const wal::Lsn now = in.folded_checkpoint_lsn(); now != last_checkpoint) {
-                last_checkpoint = now;
-                ++runs;
-            }
             // The clock: mostly a few microseconds, sometimes a tick's worth,
             // rarely a cadence's.
             const std::uint64_t jump = rng.Below(100);
@@ -352,7 +365,15 @@ struct Run {
         }
         if (crashed) {
             r.crashed = true;
-            r.checkpoints_before_crash = runs;
+            r.checkpoints_before_crash = runs();
+            const std::vector<std::uint32_t>& ran = in.run_cores();
+            if (runs() > 0) r.last_run_core = static_cast<std::int32_t>(ran.back());
+            // Whether the runs were strictly rotated (`McResult::runs_rotated`).
+            for (std::size_t i = runs_at_start; i < ran.size(); ++i) {
+                for (std::size_t j = i + 1; j < ran.size() && j < i + in.cores(); ++j) {
+                    if (ran[i] == ran[j]) r.runs_rotated = false;
+                }
+            }
             std::set<std::uint32_t> open_cores;
             for (const auto& s : sessions) {
                 if (!s->in_txn) continue;

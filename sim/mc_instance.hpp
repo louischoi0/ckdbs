@@ -42,6 +42,7 @@
 #include <optional>
 #include <vector>
 
+#include "kds/base/current_core.hpp"
 #include "kds/base/latch.hpp"
 #include "kds/base/status.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
@@ -72,6 +73,37 @@ struct McOptions {
     // it, as `Expeditor::Start` rotates it.
     sched::MonoTimeNs checkpoint_interval_ns = 0;
     sched::MonoTimeNs wal_drain_interval_ns = 1'000'000;
+};
+
+// The instance's checkpoint anchor with its runs counted: every run of any
+// core that lands ends in one successful `Publish`, or in the `Commit` after
+// its `Encode`, on the core that ran it - so a driver knows how many runs completed and whose each was.
+// (The fold's own LSN says less: it is held at the mount's anchor until every
+// core has published once, `superblock_checkpoint_anchor.cpp`'s warm-up.)
+class RunCountingAnchor final : public wal::CheckpointAnchor {
+public:
+    explicit RunCountingAnchor(wal::CheckpointAnchor& inner) : inner_(inner) {}
+    Status Publish(const wal::CheckpointAnchorRecord& anchor) override {
+        const Status s = inner_.Publish(anchor);
+        if (s.ok()) run_cores_.push_back(CurrentCore());
+        return s;
+    }
+    StatusOr<PageId> Encode(const wal::CheckpointAnchorRecord& anchor) override {
+        return inner_.Encode(anchor);
+    }
+    // Counted here, not at `Encode`: between the two a cadence run still
+    // writes page 0 and syncs it, parking at each, and a run that fails
+    // there never commits.
+    wal::RecycleOutcome Commit() override {
+        const wal::RecycleOutcome outcome = inner_.Commit();
+        run_cores_.push_back(CurrentCore());
+        return outcome;
+    }
+    const std::vector<std::uint32_t>& run_cores() const noexcept { return run_cores_; }
+
+private:
+    wal::CheckpointAnchor& inner_;
+    std::vector<std::uint32_t> run_cores_;
 };
 
 class McInstance {
@@ -110,9 +142,9 @@ public:
     storage::DevicePageStore& store() noexcept { return *store_; }
     // What the last mount's recovery did; zeroed on fresh devices.
     const server::MountRecovery& recovery() const noexcept { return recovery_; }
-    // The fold's `checkpoint_lsn` in page 0's image: it moves when a
-    // checkpoint run publishes, which is how a driver counts completed runs.
-    wal::Lsn folded_checkpoint_lsn();
+    // The core of every checkpoint run completed since the stack came up, in
+    // order - the mount's completion checkpoints first, one a core.
+    const std::vector<std::uint32_t>& run_cores() const noexcept { return counted_->run_cores(); }
 
 private:
     McInstance() = default;
@@ -141,6 +173,7 @@ private:
     std::optional<txn::InstanceVisibility> visibility_;
     std::optional<exec::AssertionEnforcer> assertions_;
     std::optional<server::SuperBlockCheckpointAnchor> anchor_;
+    std::optional<RunCountingAnchor> counted_;
     std::optional<wal::CheckpointGate> gate_;
     std::optional<sched::WakerTable> wakers_;
     std::unique_ptr<txn::LockTable> locks_;

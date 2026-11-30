@@ -357,3 +357,67 @@ address (no disagreement in 1,000 seeds across two processes).
 **Overhead**: not measured; measured at the milestone's close. **The `dev`
 offer** (`rule-dev-branch.md` 2b): skipped for EC-S0 and EC-S1 - this
 session's pushes are refused by its harness; `wf-ec` is kept local.
+
+### EC-S2 - N cores, the rotated gate, a mount at another `cores` (2026-11-30)
+
+On `wf-ec` over `b67f83017`. EC-S1's instance and loop took N cores as
+built; this stage adds what its bar needs.
+
+- **A run counted where it lands**: `RunCountingAnchor` (`sim/mc_instance.hpp`)
+  wraps the instance's `SuperBlockCheckpointAnchor` and records the core of
+  each run at its successful `Publish` or its `Commit`. The fold's own LSN
+  cannot count runs: it is held at the mount's anchor until every core has
+  published once.
+- **`McConfig::crash_after_runs = k`**: the cut is taken at the first step
+  where exactly k cadence runs have completed in the phase and every core
+  has a transaction that has run a statement; a seed that never gets there
+  runs clean. **`McConfig::holder_think`**: one session a core lets that
+  many of its turns to send pass after its transaction's first write, so a
+  transaction stays open and idle across several runs.
+  `ckdbs-sim-mc --after-runs K --checkpoint-us N --holder-think N --mount-cores 0`
+  (0: a seed-chosen count in `[1, cores + 2]`).
+- **`known-gaps.md`'s cell** ("No cell crashes a multi-core instance under
+  the rotated checkpoint gate and mounts it"):
+  `SimMcTest.ACrashBetweenEveryPairOfCheckpointRunsWithATransactionOpenOnEveryCore`
+  - three cores, the cut after exactly 1, 2 and 3 runs with a transaction
+  open on each core, 30 seeds each, mounted at 1 to 4 cores, the whole
+  verdict on every seed that reaches its cut, and the cut seen after a run
+  of each of the three cores. And
+  `SimMcTest.AnInstanceCrashedAtTwoCoresMountsAtOneAndAtFour`.
+
+**Measured** (Debug `build/`). `--cores 4 --sessions 8 --mount-cores 0
+--seeds 300`, two processes: outputs **identical**, 0 failed, 44 s a pass;
+216 crashed, 131 with a transaction open on all four cores; mounted at 1,
+2, 3, 4, 5, 6 cores in 43, 49, 52, 56, 48, 52 seeds. Three cores,
+`--after-runs k`, 60 seeds: k = 1, 2, 3 reached in 13, 17, 21 seeds, 0
+failed. **Mutants** (by hand on the Debug tree, restored and rebuilt
+after; both are in `scripts/bs/mutants.sh` with their corpora, and that
+script was not run):
+
+| mutant | corpus (3 cores, 6 sessions, 8 transactions) | result |
+|---|---|---|
+| `begin-omits-open-txn` (`TransactionManager::Snapshot` lists nothing) | `--after-runs 8 --checkpoint-us 3000 --holder-think 40`, 150 seeds | **dies in 21** (`history G1a`: an aborted transaction's append in the final list) |
+| the same | `--after-runs 2`, 120 seeds; `--after-runs 6 --checkpoint-us 3000`, 150 seeds (no holder) | survives both: a transaction must stay open and idle across several runs for its records to lie below the scan start, which is what `holder_think` is for |
+| `fold-past-unrun-core` (the fold takes the highest redo start, the newest runner's, where it takes the lowest) | `--after-runs 2`, 120 seeds | **dies in 11** (the mounted instance cannot enforce its assertion) |
+| `fold-warmup-off` (the fold does not wait for every core's first publish) | `--after-runs 2`, 120 seeds | survives, and is not in `mutants.sh`: every core publishes its completion checkpoint at the mount, before any transaction, so no core is unrun while one is open. Not reachable here; `tests/` pins the warm-up by unit cell |
+
+**What the stage found about the gate** `[measured]`: a core does run twice
+within `cores` consecutive runs where the schedule starves another of
+turns for two periods - 5 of 103 crashed seeds at the 20 ms interval, 36
+of 41 at 3 ms with 10 ms clock jumps. That is the gate's contract
+(`CheckpointGate::kRecentAskPeriods`), so `McResult::runs_rotated` is
+reported and is no verdict.
+
+**Review** (`critics-developer`, read-only): **one harness defect**, fixed
+and the gates re-run - a run was counted at `Encode`, before its page-0
+write, sync and `Commit`, so a cut "after k runs" could land inside run k;
+it is counted at `Commit`. Applied too: the cell searches all 30 seeds a
+k. Rejected: weakening the cell's "after a run of each core" to two cores
+- it is a claim about this corpus's reach and says so in the cell. Found
+sound: teardown order, the holder's pause (it cannot outlive a phase or
+stall one), the script edits.
+
+**Suite** (the hook's range, `-j4`, Debug) on the fixed tree `1f0e13b2`:
+**0 failed of 5,535 run** (2 disabled, as at the base), 188 s.
+**Overhead**: not measured; measured at the milestone's close. **The `dev`
+offer**: skipped, as for EC-S0 and EC-S1 (pushes refused in this session).

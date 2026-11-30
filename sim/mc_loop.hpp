@@ -39,10 +39,18 @@ struct McConfig {
     bool crash = true;
     // The cadence checkpoint's interval on the virtual clock; 0, none.
     sched::MonoTimeNs checkpoint_interval_ns = 20'000'000;
-    // **A crash only where every core has a transaction open and a cadence
-    // checkpoint run has completed since the phase began** (EC-S2's cell):
-    // the seed's crash step is the first such step at or after its draw.
-    bool crash_between_runs = false;
+    // **A crash between two checkpoint runs with a transaction open on every
+    // core** (EC-S2's cell): where not 0, the cut is taken at the first step,
+    // at or after the seed's draw, at which exactly this many cadence runs
+    // have completed in the phase and every core has a transaction that has
+    // run a statement. A seed that never meets the condition does not crash.
+    std::uint32_t crash_after_runs = 0;
+    // **One session a core holds its transaction open and idle** (EC-S2): after
+    // a transaction's first write its client lets this many of its turns to
+    // send pass before the next statement, so the transaction stays open,
+    // writing nothing, across several checkpoint runs - the shape whose
+    // records fall below a later run's redo start. 0: no session does.
+    std::uint32_t holder_think = 0;
 };
 
 struct McResult {
@@ -56,7 +64,13 @@ struct McResult {
     bool crashed = false;
     std::uint32_t open_at_crash = 0;        // transactions open at the cut
     std::uint32_t cores_open_at_crash = 0;  // cores with one open
-    std::uint64_t checkpoints_before_crash = 0;  // gate runs completed in phase 1
+    std::uint64_t checkpoints_before_crash = 0;  // cadence runs completed in phase 1
+    std::int32_t last_run_core = -1;             // the core of the last of them
+    // No core ran twice within any `cores` consecutive runs. **Reported, not
+    // a verdict**: the rotated gate passes over a core that has not asked
+    // within two periods (`CheckpointGate::kRecentAskPeriods`), and a
+    // schedule that starves a core of turns makes that happen.
+    bool runs_rotated = true;
 };
 
 McResult RunMc(const McConfig& config);
