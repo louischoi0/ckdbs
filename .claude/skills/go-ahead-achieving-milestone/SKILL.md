@@ -72,6 +72,11 @@ For each stage, in the order's sequence:
    statement "overhead not measured; measured at the milestone's close".
 4. **Commit** on the work branch when the step is reviewed and green. A
    red-cell census stage commits its red cells red, if its order says so.
+5. **Offer the confirmed stage to `dev`** (`docs/rules/rule-dev-branch.md`
+   rule 2b; operator, 2026-11-30): try the merge into `origin/dev`; a
+   conflict skips the step for that stage, a merge that applies is pushed
+   with `--no-verify`. This is the one push the skill makes; §5's stop on a
+   push is of `main`.
 
 A failing gate is work, not a stop:
 

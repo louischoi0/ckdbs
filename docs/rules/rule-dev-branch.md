@@ -14,6 +14,10 @@ adds this file.
 push prohibition, and have dev merged and pushed at every milestone's close
 ... the push prohibition is for main only."*
 
+**Amended 2026-11-30, a second time** (operator, in a session on worktree
+`fa-what-still-stops-a-core`, recorded in English): *"Where a worktree has work confirmed stage by stage, try the merge and push to dev at every stage, and if a conflict arises have this step skipped for that stage. If the merge goes through at once, commit to dev and push directly, with no additional test hook (where the stage verified the code's validity)."* Rule 2b
+below, and rule 3's exception for it.
+
 ## What this file changes and what it does not
 
 It changes **where workflow mode lands its work and who may push it**. It does
@@ -22,9 +26,11 @@ not change any Hard Invariant, any coding rule, the per-step
 measurement, Version Management, or the worktree-and-commit-in-text
 convention. Those apply on `dev` exactly as on `main`.
 
-Interactive sessions that are not in workflow mode are untouched: they work
-against `main` and push only on the word (`CLAUDE.md`, Session Workflow
-step 4).
+Interactive sessions that are not in workflow mode still work against
+`main` and push **`main`** only on the word (`CLAUDE.md`, Session Workflow
+step 4). **Rule 2b reaches them too**: the operator's sentence names a
+worktree with confirmed stages and no mode, and was given in such a session.
+That scope is CLA's reading of the sentence, recorded as a reading.
 
 ## The rules
 
@@ -45,11 +51,38 @@ step 4).
    `dev` with `git merge --no-ff` and runs `git push origin dev` immediately.
    A milestone that closes narrow, on paper, or is abandoned is merged the
    same way with whatever it committed. Nothing waits for a go-ahead.
+2b. **A confirmed stage is offered to `dev`, and a conflict skips the
+   offer** (operator, 2026-11-30, the second amendment above). A stage is
+   **confirmed** when its work is committed on the work branch with its
+   review applied and the full suite green on that commit. At each such
+   stage the session tries the merge of the work branch into `origin/dev`:
+   - **It conflicts**: nothing is resolved, nothing is pushed, and the step
+     is skipped for that stage. The stage's record says so. A branch merges
+     whole, so the next stage's offer carries this stage's commits with it.
+   - **It applies**: the merge is committed on `dev` and pushed at once,
+     **with no further test hook** (`--no-verify`). What was verified is the
+     stage's commit; where `dev` held commits the work branch does not, the
+     merge's own tree was built and run by nobody, and the reply and the
+     stage's record name the hook as skipped and the commit the suite ran
+     at - never the merge as tested.
+   - A stage that is not confirmed - a red or unrun suite, a review not
+     applied - is not offered (rule 3).
+   - `main` is not touched by this rule, and rule 2a's merge at the close
+     stands: it is what carries a milestone whose every offer was skipped.
+
+   **How, in a worktree** (CLA's mechanics, `[design]`): `dev` may be
+   checked out in another tree, so the merge is made without a checkout -
+   `git merge-tree --write-tree` decides whether it applies, `git
+   commit-tree` makes the merge commit over `origin/dev`, and the push is of
+   that commit to `refs/heads/dev`. No local `dev` and no other tree is
+   moved. A push rejected because `dev` moved is fetched and offered once
+   more; it is never forced (rule 5).
 3. **The gates still gate.** "Free" means free of the operator's word, not
    free of the mechanical gates. `scripts/githooks/pre-push` runs on a push to
    `dev` as on any push, and `--no-verify` is allowed only on the hook's own
    terms (documentation only, toolchain unavailable — said so in the commit
-   message). A phase whose review fails, whose suite is red or unrun, or
+   message) **and for rule 2b's push of a confirmed stage, which the
+   operator exempted**. A phase whose review fails, whose suite is red or unrun, or
    whose measurement regressed stays committed on its work branch, is
    reported with the failure named, and does not reach `dev` (its work
    branch may still be pushed).
@@ -85,6 +118,12 @@ git switch -c wf-<letter> origin/dev
 
 # any time during the milestone (optional backup)
 git push -u origin wf-<letter>
+
+# a confirmed stage (rule 2b), from the work branch's worktree
+git fetch origin dev
+tree=$(git merge-tree --write-tree origin/dev HEAD) || exit 0   # conflicts: skipped for this stage
+merge=$(git commit-tree "$tree" -p origin/dev -p HEAD -m "Merge <branch> at <stage> into dev")
+git push --no-verify origin "$merge":refs/heads/dev
 
 # milestone close, after the close gates pass
 git fetch origin

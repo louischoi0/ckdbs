@@ -286,6 +286,9 @@ public:
             std::function<Status()> persist;
             // The early carve's persist in halves (DZ-S3); empty: whole.
             txn::StagedCeilingPersist staged;
+            // The instance's durable lead (FA-S4, `txn/trx_id.hpp`), which
+            // core 0 maintains; null: this core carves a block at a time.
+            txn::TrxIdLead* lead = nullptr;
         };
         TrxIdCeiling trx_id_ceiling;
     };

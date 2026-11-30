@@ -1,0 +1,12 @@
+frames=262144 resident=262144 fill_s=1.97 (two tally reads an insert included)
+fill_rehash    n=0
+h1_hold        n=20 p0=1118.30 p25=1132.86 p50=1144.16 p90=1384.85 p99=1819.53 p999=1819.53 max=2120.58 mean=1239.83 us
+h1_call        n=20 p0=2923.72 p25=2956.30 p50=2995.32 p90=3287.68 p99=3853.31 p999=3853.31 max=4527.95 mean=3119.50 us
+h2_hold        n=20 p0=847.82 p25=872.74 p50=889.47 p90=1071.52 p99=1099.84 p999=1099.84 max=1143.61 mean=925.30 us
+h2_call        n=20 p0=2413.90 p25=2439.43 p50=2458.25 p90=2640.39 p99=2672.71 p999=2672.71 max=2710.02 mean=2491.79 us
+contend readers=3 seconds=3.0 every_ms=100 fetches=9259714 fetches_per_s=3086571
+contend_h1     n=29 p0=1143.18 p25=1283.20 p50=1336.68 p90=1833.18 p99=3848.79 p999=3848.79 max=4755.52 mean=1576.76 us
+contend_h1_call n=29 p0=3896.27 p25=4003.09 p50=4165.11 p90=4666.44 p99=9650.18 p999=9650.18 max=10474.44 mean=4626.85 us
+contend_fetch  n=9259714 p0=0.05 p25=0.11 p50=0.51 p90=2.63 p99=6.54 p999=13.86 max=338.27 mean=0.95 us
+contend frame_table_waits=6972327 frame_table_wait_us=4916249.7
+walk_longest_us=128.5 walks=17664 over_100us=1 over_1ms=0 over_10ms=0

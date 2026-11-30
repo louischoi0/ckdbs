@@ -818,5 +818,143 @@ TEST(IndexBuildSliceCrashTest, AnAssertionBuildCrashedBetweenSlicesMountsWithout
     rig.reset();
 }
 
+// ---- FA-S3: `PURGE DROPPED COLUMNS` is a run -------------------------------
+//
+// The statement cleans `PurgeColumnsRun::kLeavesPerSlice` leaves a slice and
+// yields between two, holding the relation's `IX` under a holder of its own
+// from its head to its decide (`command_dispatcher.cpp`, `PurgeColumnsRun`).
+
+TEST_F(IndexBuildSliceRigTest, AWriterOnAColumnPurgesCoreRunsInsideItAndEveryRowIsClean) {
+    // **Mutation**, measured: `PurgeColumnsRun::Start` handing nothing on
+    // (`HandOn(false)`) - killed 1 in 1.
+    ASSERT_EQ(d().Dispatch("ALTER TABLE t DROP COLUMN v").response.rfind("ERR", 0),
+              std::string::npos);
+    Script purge{&build_, {"PURGE DROPPED COLUMNS FROM t"}};
+    Script writer{&other_, {"UPDATE t SET name = 'y' WHERE id = 1500"}};
+    std::atomic<bool> purge_running_at_write{false};
+    std::atomic<bool> purge_done_after_write{false};
+    writer.before = [&] { purge_running_at_write.store(purge.done.load() == 0); };
+    writer.after = [&] { purge_done_after_write.store(purge.done.load() == 1); };
+    RunBoth(purge, writer);
+
+    ASSERT_TRUE(purge_running_at_write.load()) << "the writer ran after the purge: nothing yielded";
+    ASSERT_EQ(writer.outs[0].response.rfind("UPDATED", 0), 0u) << writer.outs[0].response;
+    EXPECT_FALSE(purge_done_after_write.load()) << "the writer waited for the purge";
+    ASSERT_EQ(purge.outs[0].response.rfind("PURGED DROPPED COLUMNS t: 1 column(s) clean, ", 0), 0u)
+        << purge.outs[0].response;
+    // Every row is clean, the one written inside the purge among them: a
+    // second pass finds nothing to clean.
+    const std::string again = d().Dispatch("PURGE DROPPED COLUMNS FROM t").response;
+    EXPECT_NE(again.find(" 0 row(s) cleaned"), std::string::npos) << again;
+    EXPECT_NE(d().Dispatch("SELECT name FROM t WHERE id = 1500").response.find("y"),
+              std::string::npos);
+}
+
+TEST_F(IndexBuildSliceRigTest, AColumnDropMeetingAColumnPurgeWaitsForItsDecide) {
+    // The run's fence: a `DROP COLUMN` asked between two slices is granted
+    // only once the purge has decided, so the flag the purge writes names
+    // the columns its slices cleaned and no other.
+    // **Mutation**, measured: `PurgeColumnsRun::Fence` taking nothing -
+    // killed 1 in 1 (the drop is granted inside the purge).
+    ASSERT_EQ(d().Dispatch("ALTER TABLE t DROP COLUMN v").response.rfind("ERR", 0),
+              std::string::npos);
+    Script purge{&build_, {"PURGE DROPPED COLUMNS FROM t"}};
+    Script drop{&other_, {"ALTER TABLE t DROP COLUMN name"}};
+    std::atomic<bool> purge_running_at_drop{false};
+    std::atomic<bool> purge_done_after_drop{false};
+    drop.before = [&] { purge_running_at_drop.store(purge.done.load() == 0); };
+    drop.after = [&] { purge_done_after_drop.store(purge.done.load() == 1); };
+    RunBoth(purge, drop);
+
+    ASSERT_TRUE(purge_running_at_drop.load()) << "the drop ran after the purge: nothing yielded";
+    // What the fence promises is that the drop is not granted inside the
+    // purge. A purge slower than the lock family's fault net - a sanitizer
+    // build, a loaded host - refuses the drop instead, naming its holder.
+    if (drop.outs[0].response.rfind("ERR", 0) == 0) {
+        EXPECT_EQ(drop.outs[0].status.code(), StatusCode::kTxnConflict) << drop.outs[0].response;
+        EXPECT_NE(drop.outs[0].response.find("a purge pass"), std::string::npos)
+            << drop.outs[0].response;
+        return;
+    }
+    EXPECT_TRUE(purge_done_after_drop.load()) << "the drop was granted inside the purge";
+    ASSERT_EQ(purge.outs[0].response.rfind(
+                  "PURGED DROPPED COLUMNS t: 1 column(s) clean, " + std::to_string(kRows) +
+                      " row(s) cleaned",
+                  0),
+              0u)
+        << purge.outs[0].response;
+    // The second column's cells were cleaned by no slice of the first purge.
+    const std::string second = d().Dispatch("PURGE DROPPED COLUMNS FROM t").response;
+    EXPECT_NE(second.find("2 column(s) clean, " + std::to_string(kRows) + " row(s) cleaned"),
+              std::string::npos)
+        << second;
+}
+
+TEST_F(IndexBuildSliceRigTest, AColumnPurgeThatMetAnUndecidedWriterIsRunAgainAndFinishes) {
+    // A row whose writer has not decided is left dirty and the tail answers
+    // with the wait; `DispatchAsync` waits the writer out and runs the
+    // statement again, which finishes the relation.
+    ASSERT_EQ(d().Dispatch("ALTER TABLE t DROP COLUMN v").response.rfind("ERR", 0),
+              std::string::npos);
+    ASSERT_EQ(d().Dispatch("BEGIN", &other_).response.rfind("ERR", 0), std::string::npos);
+    ASSERT_EQ(d().Dispatch("UPDATE t SET name = 'q' WHERE id = 1", &other_).response.rfind(
+                  "UPDATED", 0),
+              0u);
+    Script purge{&build_, {"PURGE DROPPED COLUMNS FROM t"}};
+    Script commit{&other_, {"COMMIT"}};
+    std::atomic<bool> purge_running_at_commit{false};
+    commit.before = [&] { purge_running_at_commit.store(purge.done.load() == 0); };
+    RunBoth(purge, commit);
+
+    ASSERT_TRUE(purge_running_at_commit.load()) << "the commit ran after the purge";
+    ASSERT_EQ(commit.outs[0].response.rfind("ERR", 0), std::string::npos)
+        << commit.outs[0].response;
+    // The first run cleaned every row but the writer's; the run that
+    // answered cleaned that one.
+    ASSERT_EQ(purge.outs[0].response.rfind(
+                  "PURGED DROPPED COLUMNS t: 1 column(s) clean, 1 row(s) cleaned", 0),
+              0u)
+        << purge.outs[0].response;
+    const std::string again = d().Dispatch("PURGE DROPPED COLUMNS FROM t").response;
+    EXPECT_NE(again.find(" 0 row(s) cleaned"), std::string::npos) << again;
+}
+
+TEST_F(IndexBuildSliceRigTest, AHeapsColumnPurgeGoesOnFromThePageItStoppedAt) {
+    // A heap's rows are in no key order, so its run resumes by page id: every
+    // page is read by exactly one slice, and a row a writer of the same core
+    // changed between two slices is clean at the end like every other.
+    // **Mutation**, measured: a heap's run ending at its first slice
+    // boundary (`more` left false there) - killed 1 in 1 (the flag is
+    // written over dirty rows, which the second pass then counts).
+    ASSERT_EQ(d().Dispatch("CREATE TABLE h (id int64, v int64, name varchar(2000)) HEAP")
+                  .response.rfind("CREATED", 0),
+              0u);
+    for (int i = 1; i <= kRows;) {
+        std::string sql = "INSERT INTO h VALUES ";
+        for (int k = 0; k < 100 && i <= kRows; ++k, ++i) {
+            if (k != 0) sql += ", ";
+            sql += "(" + std::to_string(i) + ", " + std::to_string(i) + ", 'x')";
+        }
+        const std::string reply = d().Dispatch(sql).response;
+        ASSERT_EQ(reply.rfind("ERR", 0), std::string::npos) << reply;
+    }
+    ASSERT_EQ(d().Dispatch("ALTER TABLE h DROP COLUMN v").response.rfind("ERR", 0),
+              std::string::npos);
+    Script purge{&build_, {"PURGE DROPPED COLUMNS FROM h"}};
+    Script writer{&other_, {"UPDATE h SET name = 'y' WHERE id = 1500"}};
+    std::atomic<bool> purge_running_at_write{false};
+    writer.before = [&] { purge_running_at_write.store(purge.done.load() == 0); };
+    RunBoth(purge, writer);
+
+    ASSERT_TRUE(purge_running_at_write.load()) << "the writer ran after the purge: nothing yielded";
+    ASSERT_EQ(writer.outs[0].response.rfind("UPDATED", 0), 0u) << writer.outs[0].response;
+    ASSERT_EQ(purge.outs[0].response.rfind("PURGED DROPPED COLUMNS h: 1 column(s) clean, ", 0), 0u)
+        << purge.outs[0].response;
+    // Each row cleaned once: a slice that read a page twice would count its
+    // rows clean already, one that skipped a page would leave them dirty.
+    const std::string again = d().Dispatch("PURGE DROPPED COLUMNS FROM h").response;
+    EXPECT_NE(again.find(" 0 row(s) cleaned"), std::string::npos) << again;
+}
+
 }  // namespace
 }  // namespace kds::server

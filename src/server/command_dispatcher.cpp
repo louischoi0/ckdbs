@@ -123,11 +123,12 @@ std::string_view Trim(std::string_view s) {
     return s;
 }
 
-// Who a waiter is held by, in words (AO-S6e-b). A read borrow, and a
-// `PURGE INDEX` slice (DD), hold under an id from a space of their own
-// (`txn::kReadHolderBit`) and are no transaction.
+// Who a waiter is held by, in words (AO-S6e-b). A read borrow, a
+// `PURGE INDEX` slice (DD) and a `PURGE DROPPED COLUMNS` run (FA-S3) hold
+// under an id from a space of their own (`txn::kReadHolderBit`) and are no
+// transaction.
 std::string HolderName(std::uint64_t holder) {
-    return txn::IsReadHolder(holder) ? std::string("a positioned reader or an index purge")
+    return txn::IsReadHolder(holder) ? std::string("a positioned reader or a purge pass")
                                      : "transaction " + std::to_string(holder);
 }
 
@@ -851,7 +852,8 @@ void CommandDispatcher::EndStrandedPark(Session& waiting, DispatchOutcome* out) 
     RefuseParkedWrite(*out, waiting, refused);
 }
 
-CommandDispatcher::WalkSlice CommandDispatcher::WriteSliceFor(const WriteScope& scope) const {
+CommandDispatcher::WalkSlice CommandDispatcher::WriteSliceFor(const WriteScope& scope,
+                                                              bool resumed) const {
     WalkSlice slice;
     if (scope.txn == nullptr || scope.session == nullptr || locks_ == nullptr ||
         !(may_park_ || reruns_structural_)) {
@@ -859,6 +861,10 @@ CommandDispatcher::WalkSlice CommandDispatcher::WriteSliceFor(const WriteScope& 
     }
     // The walking session's level sets the slice, as a `SELECT`'s (DT-Q2 (a)).
     slice.leaves = PagesPerSlice(scope.session->priority());
+    // A resume's slice is as old as its resume; a statement's first begins
+    // at its first ask of the clock (FA-S2).
+    write_slice_clock_ = exec::SliceClock{};
+    if (resumed) write_slice_clock_.Restart(clock_);
     return slice;
 }
 
@@ -1645,7 +1651,7 @@ Status CommandDispatcher::CommitDurabilityRefusal(const Status& refused, bool wr
 
 bool CommandDispatcher::DefersCommit(std::uint64_t txn_id) const {
     return effective_durability_ == wal::DurabilityClass::kStrict && may_park_ &&
-           wal_ != nullptr && wal_->KicksDurableWaiters() &&
+           wal_ != nullptr && wal_->DefersStrictCommits() &&
            std::find(ddl_txns_.begin(), ddl_txns_.end(), txn_id) == ddl_txns_.end();
 }
 
@@ -7812,6 +7818,7 @@ public:
         slice_.cancel = session.cancel_flag().get();
         // The walking session's level sets the slice (BL-R2, `priority.hpp`).
         slice_.pages_per_slice = PagesPerSlice(session.priority());
+        slice_.clock = d_.clock_;  // FA-S2: and its time ends it too
         if (d_.select_scratch_pool_.empty()) {
             scratch_ = std::make_unique<CommandDispatcher::SelectScratch>();
         } else {
@@ -9917,6 +9924,12 @@ Status CommandDispatcher::WalkBtreeLeaves(
             cut_tuple_key = *high_key + 1;
             break;
         }
+        // FA-S2: a slice whose time is spent takes this leaf as its last, so
+        // its highest key is read and the boundary after it is a pause.
+        if (slice != nullptr && leaves_done + 1 < slice->leaves &&
+            write_slice_clock_.Spent(clock_, leaves_done)) {
+            leaves_done = slice->leaves - 1;
+        }
         // Whether a pause can follow this leaf: the slice's last, and any
         // after it. Only those leaves' highest keys are read (DT-R4).
         const bool may_end_slice = slice != nullptr && leaves_done + 1 >= slice->leaves;
@@ -10145,7 +10158,8 @@ Status CommandDispatcher::WalkHeapPages(
         // DT: the boundary between two pages, `WalkBtreeLeaves`' with a
         // place in hand already - this page's first slot, since a heap's
         // rows never move.
-        if (slice != nullptr && crossed && pages_done >= slice->leaves) {
+        if (slice != nullptr && crossed &&
+            (pages_done >= slice->leaves || write_slice_clock_.Spent(clock_, pages_done))) {
             slice->paused = true;
             cut = true;
             cut_page = page;
@@ -14355,7 +14369,11 @@ public:
     // and `slice.paused` set; a descent whose page would wait is read where
     // it stands (§2.5).
     bool PauseBeforeKey(std::uint32_t descents_done, std::uint64_t key, WalkCursor& cursor) {
-        if (slice.leaves == 0 || descents_done < slice.leaves) return false;
+        if (slice.leaves == 0) return false;
+        if (descents_done < slice.leaves &&
+            !d_.write_slice_clock_.Spent(d_.clock_, descents_done)) {
+            return false;
+        }
         cursor.tuple_key = key;
         cursor.active = true;
         slice.paused = true;
@@ -14658,7 +14676,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // out of the page.
     WriteWalk walk(*this, scope, ta, snapshot, predicates.value(), resume_from.targets);
     // DT: an arm writes one row by its key and has nothing to pause in.
-    if (!arm_target.has_value()) walk.slice = WriteSliceFor(scope);
+    if (!arm_target.has_value()) walk.slice = WriteSliceFor(scope, resume_from.active);
     const std::vector<std::byte>& payload_copy = walk.payload_copy;
     // Per-row scratch, owned by the statement rather than by the row loop:
     // cleared and refilled per scanned row, so after the first row it does
@@ -17080,21 +17098,26 @@ Status PurgeConjunctRefusal(const catalog::TableAccess& access, const parser::Co
 }
 
 // Every keyed slot of `ta`'s leaves from tuple key `from` up, live and
-// delete-marked, in key order, with its key: the read walk both PURGEs judge
-// by. A retired slot carries no key and is passed over.
+// delete-marked, in key order, with its key and the page it is on: the read
+// walk both PURGEs judge by. A retired slot carries no key and is passed
+// over. `heap_from` is the page a heap's walk starts at, where one that
+// stopped goes on from; a heap's first page when it is `kInvalidPageId`.
 Status VisitKeyedSlotsFrom(
     storage::PageStore& store, const catalog::TableAccess& ta, std::uint64_t from,
-    FunctionRef<StatusOr<storage::VisitControl>(std::uint64_t, const heap::PageView::Tuple&)>
-        visit) {
+    FunctionRef<StatusOr<storage::VisitControl>(PageId, std::uint64_t,
+                                                const heap::PageView::Tuple&)>
+        visit,
+    PageId heap_from = kInvalidPageId) {
     // A heap's rows are in no key order (DN): every page is walked, and the
     // keys below `from` passed over where they lie.
     auto first = ta.heap()
-                     ? StatusOr<PageId>(ta.desc_page_id)
+                     ? StatusOr<PageId>(heap_from != kInvalidPageId ? heap_from : ta.desc_page_id)
                      : btree::BtreeSeekLeaf(store, ta.desc_page_id, from);
     if (!first.ok()) return first.status();
     return btree::BtreeVisitFrom(
         store, first.value(), storage::PageAccess::kRead,
-        [&](PageId, heap::PageView& page, std::uint16_t slot) -> StatusOr<storage::VisitControl> {
+        [&](PageId id, heap::PageView& page,
+            std::uint16_t slot) -> StatusOr<storage::VisitControl> {
             auto tuple = page.ReadTuple(slot);
             if (!tuple.ok()) {
                 if (tuple.status().code() == StatusCode::kNotFound) {
@@ -17105,7 +17128,7 @@ Status VisitKeyedSlotsFrom(
             auto tuple_key = KeystoneIdOfPayload(tuple.value().payload);
             if (!tuple_key.ok()) return tuple_key.status();
             if (tuple_key.value() < from) return storage::VisitControl::kContinue;
-            return visit(tuple_key.value(), tuple.value());
+            return visit(id, tuple_key.value(), tuple.value());
         });
 }
 
@@ -18388,7 +18411,7 @@ DispatchOutcome CommandDispatcher::HandlePurge(std::string_view line, Session& s
     const bool one_key = hi - lo == 1;
     Status walked = VisitKeyedSlotsFrom(
         page_store_, ta, lo,
-        [&](std::uint64_t tuple_key,
+        [&](PageId, std::uint64_t tuple_key,
             const heap::PageView::Tuple& tuple) -> StatusOr<storage::VisitControl> {
             // A heap's walk is in no key order (DN): a key past the window
             // ends nothing there.
@@ -18504,6 +18527,271 @@ DispatchOutcome CommandDispatcher::HandlePurgeIndex(const parser::PurgeStmt& stm
     return run->Start();
 }
 
+// ---- `PURGE DROPPED COLUMNS` as a run (FA-S3) --------------------------------
+//
+// A `BuildRun` whose walk holds no transaction: **the statement is three
+// parts** - a head that waits for the relation and asks the statement-epoch
+// gate, as it always did, in a transaction that writes nothing and ends
+// there; a walk that reads `kLeavesPerSlice` leaves a slice, cleans the dirty
+// rows it found and **yields between two slices**; and a tail that sweeps
+// and writes the clean flag in a DDL transaction of its own.
+//
+// **What it holds from the head's grant to the decide is the relation's
+// `IX`, under a holder of its own** (`Fence`), taken while the head's
+// transaction still holds its `IX` and given back when the run is destroyed,
+// after the tail has decided. That is the fence the statement had when it ran
+// whole: no `DROP COLUMN`, no `ADD COLUMN`, no drop of the relation is
+// granted its `X` in between, so every slice and the tail read one column
+// set - the one the head's gate was asked for - and the flag the tail writes
+// names columns every slice cleaned. **Nothing else of this function's
+// correctness is new** (`[quiet-wrong]`, FA-Q5): a statement that runs
+// between two slices on this core is one another core could already run
+// beside the whole walk, begun at or after the gate's word.
+//
+// **No transaction across the walk, and so no view** - `PURGE INDEX`'s
+// reason (`PurgeIndexRun`): a clean asks the horizon, never a view, and a
+// view of the run's own held across its yields would be a reader the rows
+// written between two slices are not resolved for. A column DDL that asks
+// the relation while the run holds it waits as it waits for any holder and
+// is refused at the lock family's fault net; the run registers no progress,
+// so nothing waits on it past that (FA-R2).
+//
+// Across a yield the run's `SuspensionHold` holds the statement epoch and a
+// pin on the catalog memo. **A btree resumes by tuple key and a heap by page
+// id**: a heap's rows are in no key order (DN), its pages leave the chain
+// only with the relation, and the fence keeps the relation.
+class PurgeColumnsRun final : public BuildRun {
+public:
+    static constexpr std::uint32_t kLeavesPerSlice = PagesPerSlice(Priority::kAnalytic);
+
+    PurgeColumnsRun(CommandDispatcher& d, Session& session, catalog::Oid oid, std::string name)
+        : BuildRun(d, session), oid_(oid), name_(std::move(name)) {
+        slice_.pages_per_slice = kLeavesPerSlice;
+    }
+    ~PurgeColumnsRun() override {
+        if (fenced_) d_.locks_->Release(holder_, holdings_);
+    }
+
+    // The run's own `IX`. Asked under the head's, so nothing holds the
+    // relation exclusive and the ask is granted; were it not, the statement
+    // is refused before a row is cleaned.
+    Status Fence() {
+        if (d_.locks_ == nullptr) return Status::OK();
+        holder_ = d_.NextReadHolder();
+        auto took = d_.locks_->TryAcquire(holder_, txn::LockKey::Relation(oid_),
+                                          txn::LockMode::kIntentionExclusive, holdings_);
+        if (!took.ok()) return took.status();
+        if (!took.value()) {
+            return Status::TxnConflict("PURGE DROPPED COLUMNS could not keep '" + name_ +
+                                       "' held for its walk; nothing was cleaned");
+        }
+        fenced_ = true;
+        return Status::OK();
+    }
+
+    // Handed on only with the fence: without one nothing keeps the column
+    // set across a yield, and the statement runs whole in its head.
+    DispatchOutcome Start() { return HandOn(fenced_); }
+
+private:
+    Status Step(std::uint32_t leaves) override {
+        // A whole run is the same slices with no yield between them, so what
+        // is remembered between a read walk and its cleans has one bound.
+        while (!walked_ && leaves > 0) {
+            const std::uint32_t slice = std::min(leaves, kLeavesPerSlice);
+            if (Status cleaned = CleanLeaves(slice); !cleaned.ok()) return cleaned;
+            leaves -= slice;
+        }
+        return Status::OK();
+    }
+
+    // A read walk judges up to `leaves` leaves, then each dirty row is
+    // cleaned: the walk holds each leaf shared and writes nothing, and the
+    // clean re-reads every row under its own exclusive hold, so what the
+    // walk saw is a hint.
+    Status CleanLeaves(std::uint32_t leaves) {
+        auto access = d_.catalog_.InitTableAccess(oid_);
+        if (!access.ok()) return access.status();
+        const catalog::TableAccess& ta = *access.value();
+        const std::vector<std::uint16_t> targets = exec::DroppedColumns(ta);
+        dirty_.clear();
+        // The leaves counted are those that hold a keyed row at or above the
+        // slice's start: a leaf of retired slots alone is read and not
+        // counted.
+        std::uint32_t read = 0;
+        PageId at = kInvalidPageId;
+        bool more = false;
+        const Status walked = VisitKeyedSlotsFrom(
+            d_.page_store_, ta, from_,
+            [&](PageId id, std::uint64_t tuple_key,
+                const heap::PageView::Tuple& tuple) -> StatusOr<storage::VisitControl> {
+                if (id != at) {
+                    // The slice's leaves are read and this row is on the
+                    // next: where the next slice starts.
+                    if (read == leaves) {
+                        if (ta.heap()) {
+                            next_page_ = id;
+                        } else {
+                            from_ = tuple_key;
+                        }
+                        more = true;
+                        return storage::VisitControl::kStop;
+                    }
+                    at = id;
+                    ++read;
+                }
+                if (!exec::DroppedCellsClean(ta, targets, tuple.payload)) {
+                    dirty_.push_back(tuple_key);
+                }
+                return storage::VisitControl::kContinue;
+            },
+            next_page_);
+        if (!walked.ok()) return walked;
+
+        if (d_.purge_seam_for_test_) d_.purge_seam_for_test_();
+        const auto resolved = [this](std::uint64_t trx) {
+            return d_.txn_ == nullptr || d_.txn_->ResolvedForEveryReader(trx);
+        };
+        const storage::DrainOnPressure drain(d_.page_store_);  // PURGE's phase 2
+        for (const std::uint64_t key : dirty_) {
+            auto one =
+                exec::CleanDroppedCells(d_.page_store_, d_.wal_, ta, targets, key, resolved);
+            if (!one.ok()) return one.status();
+            switch (one.value().outcome) {
+                case exec::CleanOutcome::kCleaned:
+                    ++cleaned_;
+                    released_ += one.value().spills_released;
+                    break;
+                case exec::CleanOutcome::kUnresolved: {
+                    ++blocked_;
+                    if (pending_.has_value()) break;
+                    const std::uint64_t trx = one.value().trx_id;
+                    const bool in_flight = d_.txn_ != nullptr && d_.txn_->IsInFlight(trx);
+                    pending_ = DispatchOutcome::PurgeWait{key, trx, !in_flight};
+                    break;
+                }
+                case exec::CleanOutcome::kAlreadyClean:
+                case exec::CleanOutcome::kAbsent: break;
+            }
+        }
+        walked_ = !more;
+        return Status::OK();
+    }
+    bool walked() const override { return walked_; }
+
+    Status Partly(const Status& s) const {
+        return s.WithMessage(s.message() + "; this PURGE cleaned " + std::to_string(cleaned_) +
+                             " row(s) before it, and running it again finishes the relation");
+    }
+
+    DispatchOutcome Tail(const Status& ran) override { return FramedTail(session_, ran); }
+
+    // The statement's answer. A walk that was refused, or that met a row it
+    // could not clean, flags nothing; every row it cleaned stays clean.
+    DispatchOutcome FramedTail(Session& session, const Status& ran) override {
+        if (!ran.ok()) return Refused(Partly(ran));
+        if (pending_.has_value()) {
+            const std::string why =
+                pending_->horizon
+                    ? "a snapshot older than its writer's commit is still open"
+                    : "its writer, transaction " + std::to_string(pending_->trx_id) +
+                          ", has not decided";
+            DispatchOutcome out = Refused(Status::TxnConflict(
+                "PURGE DROPPED COLUMNS cannot clean tuple key " +
+                std::to_string(pending_->tuple_key) + " of '" + name_ + "' yet: " + why + "; " +
+                std::to_string(blocked_) + " row(s) are blocked, " + std::to_string(cleaned_) +
+                " were cleaned, and running it again finishes it"));
+            out.purge_wait = pending_;
+            return out;
+        }
+
+        // ---- CD-S3: every reachable version clean - sweep, then flag ------
+        //
+        // Reached only by a walk that met no dirty row it could not clean. A
+        // dirty head was cleaned only under its writer's resolution, so no
+        // reader reaches below it; and a clean head's older versions are
+        // clean, because no writer but this gated pass turns a dirty image
+        // clean - an UPDATE copies the dropped cells and a rollback restores
+        // what its writer copied (CD-S0 P3).
+        //
+        // **A DDL transaction of the tail's own**, under its `IX` beside the
+        // run's (CD-OI-9 (a)), so a rollback - here or at mount - clears the
+        // flag. The cleans are no transaction's.
+        return d_.InDdlStatement(session, [&](CommandDispatcher::WriteScope& scope)
+                                              -> DispatchOutcome {
+            if (std::optional<Status> held =
+                    d_.BorrowOrWait(scope, txn::LockKey::Relation(oid_),
+                                    CommandDispatcher::RepeatableReadWait::kCapable)) {
+                // The fence keeps the relation, so what refuses here is the
+                // ask's own memo check: another core's catalog write since
+                // this tail's head. Nothing runs the tail again, and the
+                // refusal says so.
+                if (held->code() == StatusCode::kTxnConflict) {
+                    return Refused(Partly(Status::TxnConflict(
+                        "PURGE DROPPED COLUMNS did not flag '" + name_ +
+                        "' clean: the catalog changed as it came to")));
+                }
+                return Refused(Partly(*held));
+            }
+            auto access = d_.catalog_.InitTableAccess(oid_);
+            if (!access.ok()) return Refused(Partly(access.status()));
+            const catalog::TableAccess& ta = *access.value();
+            // The fence's column set, read again: `ta` is not read past the
+            // flag check below, since the flag moves the memo it lives in.
+            const std::vector<std::uint16_t> targets = exec::DroppedColumns(ta);
+            const bool all_flagged =
+                std::all_of(targets.begin(), targets.end(), [&](std::uint16_t pos) {
+                    return ta.schema.columns[pos].slot_clean();
+                });
+            // (a) A column Cabin on a target position (CD-OI-10 (a)): a
+            // column CREATE CABIN takes no relation lock, so the controller's
+            // or an operator's can land between a DROP's restrict and its
+            // write, or on a reusing ADD that then rolls back to the dropped
+            // row (CD-S0 P5). No statement can name the column to drop it,
+            // and a reuse would inherit it. Asked of every target, flagged
+            // already or not, so a re-run removes one. Transactionless, as
+            // DROP CABIN is: a Cabin on a dropped position is never served,
+            // so dropping it is always right.
+            auto swept = d_.SweepColumnCabins(oid_, targets);
+            if (!swept.ok()) return Refused(Partly(swept.status()));
+            // (b) The flag. A run with every target flagged opens no DDL and
+            // moves no word.
+            if (!all_flagged) {
+                CommandDispatcher::DdlScope ddl = d_.DdlScopeFor(scope);
+                std::vector<catalog::CatalogRowChange> changed;
+                auto flagged = d_.catalog_.MarkColumnsSlotClean(oid_, targets, ddl.trx_id, &changed);
+                d_.NoteCatalogRowChanges(ddl, changed);
+                if (!flagged.ok()) return Refused(Partly(flagged.status()));
+            }
+
+            std::string reply = "PURGED DROPPED COLUMNS " + name_ + ": " +
+                                std::to_string(targets.size()) + " column(s) clean, " +
+                                std::to_string(cleaned_) + " row(s) cleaned, " +
+                                std::to_string(released_) + " spill(s) released";
+            for (const std::uint64_t cabin_id : swept.value()) {
+                reply += ", cabin " + std::to_string(cabin_id) + " dropped";
+            }
+            return DispatchOutcome{reply, false, cleaned_};
+        });
+    }
+    txn::HolderProgress::Scope* progress_scope() override { return nullptr; }
+
+    catalog::Oid oid_;
+    std::string name_;
+    std::uint64_t holder_ = 0;
+    txn::LockHoldings holdings_;
+    bool fenced_ = false;
+    // Where the next slice starts: a btree's tuple key, a heap's page.
+    std::uint64_t from_ = catalog::kFirstRowId;
+    PageId next_page_ = kInvalidPageId;
+    bool walked_ = false;
+    std::vector<std::uint64_t> dirty_;
+    std::uint64_t cleaned_ = 0;
+    std::uint64_t released_ = 0;
+    std::uint64_t blocked_ = 0;
+    std::optional<DispatchOutcome::PurgeWait> pending_;
+};
+
 DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::PurgeStmt& stmt,
                                                               Session& session) {
     const std::string at_name = " (byte " + std::to_string(stmt.table_byte_offset) + ")";
@@ -18515,11 +18803,12 @@ DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::Purge
     if (!oid.ok()) return Refused(oid.status());
     ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr, oid.value(), 0);  // IS, AT-R1
 
-    // **A DDL transaction, though S2 writes no catalog row**: CD-S3's flag is
-    // written in it, under the same `IX` (CD-OI-9). The cleans are no
-    // transaction's - `kNoTxnId` - so a refusal or an abort keeps every row
-    // already cleaned, and a re-run reads it clean and moves on.
-    return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
+    // **The head: a transaction that writes nothing** (FA-S3). It waits for
+    // the relation as a writer does, asks the gate, hands the relation's
+    // `IX` to the run and ends; the walk is no transaction's, and the flag is
+    // the tail's (`PurgeColumnsRun`).
+    std::shared_ptr<PurgeColumnsRun> run;
+    DispatchOutcome head = InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
         // The relation's `IX`, PURGE's (BH-R4): writers and readers proceed,
         // a column DDL waits. Its first grant is where a memo that moved
         // since this statement's head re-runs the statement
@@ -18532,9 +18821,7 @@ DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::Purge
         }
         auto access = catalog_.InitTableAccess(oid.value());
         if (!access.ok()) return Refused(access.status());
-        const catalog::TableAccess& ta = *access.value();
-        const std::vector<std::uint16_t> targets = exec::DroppedColumns(ta);
-        if (targets.empty()) {
+        if (exec::DroppedColumns(*access.value()).empty()) {
             return Refused(Status::NotImplemented("'" + stmt.table_name +
                                                  "' has no dropped column, so PURGE DROPPED "
                                                  "COLUMNS has nothing to clean" +
@@ -18549,7 +18836,10 @@ DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::Purge
         // `IX` revalidates - and at or above every drop the layout shows, so
         // every statement at or above it bound the column as dropped. With
         // no epochs there is no other core to wait for (the synchronous
-        // path).
+        // path). **Asked once, and it stays answered across the run's
+        // yields**: a statement that begins after it publishes the word it
+        // revalidated against, which is at or above `W`, and the run's
+        // fence keeps the column set `W` showed.
         const std::uint64_t word = catalog_.cache_built_at();
         if (epochs_ != nullptr && !epochs_->AllAtLeast(word)) {
             DispatchOutcome out = Refused(Status::TxnConflict(
@@ -18559,138 +18849,16 @@ DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::Purge
             out.purge_wait = DispatchOutcome::PurgeWait{0, 0, false, word};
             return out;
         }
-
-        // ---- Batches: a read walk judges, then each dirty row is cleaned --
-        //
-        // The walk holds each leaf shared and writes nothing; the clean
-        // re-reads every row under its own exclusive hold, so what the walk
-        // saw is a hint. A batch bounds what is remembered between the two.
-        constexpr std::size_t kCleanBatch = 512;
-        std::uint64_t cleaned = 0;
-        std::uint64_t released = 0;
-        std::uint64_t blocked = 0;
-        std::optional<DispatchOutcome::PurgeWait> pending;
-        const auto partly = [&](const Status& s) {
-            return s.WithMessage(s.message() + "; this PURGE cleaned " + std::to_string(cleaned) +
-                                 " row(s) before it, and running it again finishes the relation");
-        };
-        const auto resolved = [this](std::uint64_t trx) {
-            return txn_ == nullptr || txn_->ResolvedForEveryReader(trx);
-        };
-        std::vector<std::uint64_t> dirty;
-        std::uint64_t from = catalog::kFirstRowId;
-        for (;;) {
-            dirty.clear();
-            std::optional<std::uint64_t> resume;
-            Status walked = VisitKeyedSlotsFrom(
-                page_store_, ta, from,
-                [&](std::uint64_t tuple_key,
-                    const heap::PageView::Tuple& tuple) -> StatusOr<storage::VisitControl> {
-                    if (exec::DroppedCellsClean(ta, targets, tuple.payload)) {
-                        return storage::VisitControl::kContinue;
-                    }
-                    // A heap's walk is in no key order, so a key is no place
-                    // to resume from (DN): its dirty rows are taken in one walk.
-                    if (dirty.size() == kCleanBatch &&
-                        !ta.heap()) {
-                        resume = tuple_key;
-                        return storage::VisitControl::kStop;
-                    }
-                    dirty.push_back(tuple_key);
-                    return storage::VisitControl::kContinue;
-                });
-            if (!walked.ok()) return Refused(partly(walked));
-
-            if (purge_seam_for_test_) purge_seam_for_test_();
-            {
-                const storage::DrainOnPressure drain(page_store_);  // PURGE's phase 2
-                for (const std::uint64_t key : dirty) {
-                    auto one = exec::CleanDroppedCells(page_store_, wal_, ta, targets, key,
-                                                       resolved);
-                    if (!one.ok()) return Refused(partly(one.status()));
-                    switch (one.value().outcome) {
-                        case exec::CleanOutcome::kCleaned:
-                            ++cleaned;
-                            released += one.value().spills_released;
-                            break;
-                        case exec::CleanOutcome::kUnresolved: {
-                            ++blocked;
-                            if (pending.has_value()) break;
-                            const std::uint64_t trx = one.value().trx_id;
-                            const bool in_flight = txn_ != nullptr && txn_->IsInFlight(trx);
-                            pending = DispatchOutcome::PurgeWait{key, trx, !in_flight};
-                            break;
-                        }
-                        case exec::CleanOutcome::kAlreadyClean:
-                        case exec::CleanOutcome::kAbsent: break;
-                    }
-                }
-            }
-            if (!resume.has_value()) break;
-            from = *resume;
+        run = std::make_shared<PurgeColumnsRun>(*this, session, oid.value(), stmt.table_name);
+        if (Status kept = run->Fence(); !kept.ok()) {
+            run.reset();
+            return Refused(kept);
         }
-
-        if (pending.has_value()) {
-            const std::string why =
-                pending->horizon
-                    ? "a snapshot older than its writer's commit is still open"
-                    : "its writer, transaction " + std::to_string(pending->trx_id) +
-                          ", has not decided";
-            DispatchOutcome out = Refused(Status::TxnConflict(
-                "PURGE DROPPED COLUMNS cannot clean tuple key " +
-                std::to_string(pending->tuple_key) + " of '" + stmt.table_name + "' yet: " + why +
-                "; " + std::to_string(blocked) + " row(s) are blocked, " +
-                std::to_string(cleaned) + " were cleaned, and running it again finishes it"));
-            out.purge_wait = pending;
-            return out;
-        }
-
-        // ---- CD-S3: every reachable version clean - sweep, then flag ------
-        //
-        // Reached only by an attempt whose epoch gate passed and whose walk
-        // met no dirty row it could not clean. A dirty head was cleaned only
-        // under its writer's resolution, so no reader reaches below it; and a
-        // clean head's older versions are clean, because no writer but this
-        // gated pass turns a dirty image clean - an UPDATE copies the dropped
-        // cells and a rollback restores what its writer copied (CD-S0 P3).
-        // `ta` is not read past the flag check below: a drop or the flag
-        // moves the memo it lives in.
-        const bool all_flagged =
-            std::all_of(targets.begin(), targets.end(), [&](std::uint16_t pos) {
-                return ta.schema.columns[pos].slot_clean();
-            });
-        //
-        // (a) A column Cabin on a target position (CD-OI-10 (a)): a column
-        // CREATE CABIN takes no relation lock, so the controller's or an
-        // operator's can land between a DROP's restrict and its write, or on
-        // a reusing ADD that then rolls back to the dropped row (CD-S0 P5).
-        // No statement can name the column to drop it, and a reuse would
-        // inherit it. Asked of every target, flagged already or not, so a
-        // re-run removes one. Transactionless, as DROP CABIN is: a Cabin on a
-        // dropped position is never served, so dropping it is always right.
-        auto swept = SweepColumnCabins(oid.value(), targets);
-        if (!swept.ok()) return Refused(partly(swept.status()));
-        // (b) The flag, in this statement's DDL transaction under its `IX`
-        // (CD-OI-9 (a)), so a rollback - here or at mount - clears it. A
-        // re-run with every target flagged opens no DDL and moves no word.
-        if (!all_flagged) {
-            DdlScope ddl = DdlScopeFor(scope);
-            std::vector<catalog::CatalogRowChange> changed;
-            auto flagged =
-                catalog_.MarkColumnsSlotClean(oid.value(), targets, ddl.trx_id, &changed);
-            NoteCatalogRowChanges(ddl, changed);
-            if (!flagged.ok()) return Refused(partly(flagged.status()));
-        }
-
-        std::string reply = "PURGED DROPPED COLUMNS " + stmt.table_name + ": " +
-                            std::to_string(targets.size()) + " column(s) clean, " +
-                            std::to_string(cleaned) + " row(s) cleaned, " +
-                            std::to_string(released) + " spill(s) released";
-        for (const std::uint64_t cabin_id : swept.value()) {
-            reply += ", cabin " + std::to_string(cabin_id) + " dropped";
-        }
-        return {reply, false, cleaned};
+        return DispatchOutcome{"", false};
     });
+    // A refusal, or a head whose transaction did not end: the answer.
+    if (run == nullptr || head.response.rfind("ERR ", 0) == 0) return head;
+    return run->Start();
 }
 
 DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope& scope,
@@ -18741,7 +18909,7 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
     // (`WriteWalk`). Stage 1 decodes only what the WHERE reads; `mark`
     // completes a row that qualified.
     WriteWalk walk(*this, scope, ta, snapshot, predicates.value(), resume_from.targets);
-    walk.slice = WriteSliceFor(scope);  // DT, as UPDATE
+    walk.slice = WriteSliceFor(scope, resume_from.active);  // DT, as UPDATE
     exec::ChainFrame& frame = walk.frame;
     const std::vector<std::byte>& payload_copy = walk.payload_copy;
     const std::uint64_t filter_mask = predicates.value().filter_columns;

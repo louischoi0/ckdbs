@@ -1,10 +1,157 @@
 #include "kds/txn/trx_id.hpp"
 
+#include <algorithm>
+#include <cassert>
+#include <limits>
 #include <string>
 
 #include "kds/base/contention.hpp"
 
 namespace kds::txn {
+
+namespace {
+
+// A rate times a duration, held at the top of the range: the product only
+// ever feeds a clamp or a comparison.
+std::uint64_t SaturatingMul(std::uint64_t a, std::uint64_t b) noexcept {
+    if (a != 0 && b > std::numeric_limits<std::uint64_t>::max() / a) {
+        return std::numeric_limits<std::uint64_t>::max();
+    }
+    return a * b;
+}
+
+// `first + count`, held at the top of the id space as `Raise` holds a block.
+std::uint64_t CeilingAt(std::uint64_t first, std::uint64_t count) noexcept {
+    const std::uint64_t ceiling = first + count;
+    return ceiling > kMaxTrxId + 1 || ceiling < first ? kMaxTrxId + 1 : ceiling;
+}
+
+}  // namespace
+
+void TrxIdSequence::SetLead(TrxIdLead* lead) noexcept {
+    lead_ = lead;
+    if (lead == nullptr) return;
+    assert(next_ == ceiling_ && "SetLead after an id was issued");
+    LatchGuard hold(superblock_latch_);
+    next_ = ceiling_ = lead->carve;
+}
+
+Status TrxIdSequence::SettleLeadLocked() {
+    TrxIdLead& lead = *lead_;
+    if (!lead.pending.has_value() || !lead.pending->ticket.has_value()) return Status::OK();
+    if (!staged_.done(*lead.pending->ticket)) return Status::OK();
+    const Status synced = staged_.result(*lead.pending->ticket);
+    // Durable only on a sync that succeeded. A failed one leaves the ceiling
+    // raised in memory - the safe direction, as a failed carve does - and
+    // the room where it was. A target the lead has since moved above
+    // (`Rebase`) adds nothing either: `durable` is already past it, as it is
+    // past every raise made before the rebase.
+    if (synced.ok() && lead.pending->target > lead.durable) lead.durable = lead.pending->target;
+    lead.pending.reset();
+    return synced;
+}
+
+StatusOr<TrxIdRange> TrxIdSequence::TakeWindow() {
+    TrxIdLead& lead = *lead_;
+    for (;;) {
+        std::uint64_t raised_to = 0;
+        {
+            LatchGuard hold(superblock_latch_);
+            if (Status s = SettleLeadLocked(); !s.ok()) return s;
+            if (lead.carve > kMaxTrxId) {
+                return Status::OutOfRange("transaction id space exhausted at " +
+                                          std::to_string(lead.carve) + "; ids are never wrapped");
+            }
+            // The last window is whatever is left of the space, as the last
+            // block is.
+            const std::uint64_t count = CeilingAt(lead.carve, kTrxIdBlockSize) - lead.carve;
+            if (lead.room() >= count) {
+                const TrxIdRange window{lead.carve, count};
+                lead.carve += count;
+                lead.taken += count;
+                return window;
+            }
+            // **No durable room: this core makes it**, on its own path, as a
+            // carve always could - the maintainer was late, or was never
+            // asked (the first id of an instance, before its first tick).
+            // Raised by the floor lead and no more: sizing is the
+            // maintainer's. Where a raise of its is in flight the ceiling
+            // already stands at its target, and the persist below makes all
+            // of that durable.
+            lead.Rebase(superblock_.next_trx_id());
+            const std::uint64_t target = CeilingAt(lead.carve, kTrxIdLeadFloor);
+            if (superblock_.next_trx_id() < target) {
+                if (Status s = superblock_.SetNextTrxId(target); !s.ok()) return s;
+            }
+            // Whatever the image holds now is what the persist below writes.
+            raised_to = lead.high = superblock_.next_trx_id();
+            ++lead.raises_inline;
+            // A raise was in flight and lost to this window: the device is
+            // slower than the lead it was given (trx_id.hpp). Once a raise.
+            if (lead.pending.has_value() && !lead.pending->lost) {
+                lead.pending->lost = true;
+                if (lead.stretch < kMaxTrxIdLeadStretch) lead.stretch *= 2;
+            }
+        }
+        if (persist_ != nullptr) {
+            const StallTimer stall(Tally::kCarves, Longest::kCarveNs);
+            if (Status s = persist_(); !s.ok()) return s;
+        }
+        LatchGuard hold(superblock_latch_);
+        if (raised_to > lead.durable) lead.durable = raised_to;
+    }
+}
+
+Status TrxIdSequence::MaintainLead(std::uint64_t period_ns) {
+    if (lead_ == nullptr) return Status::OK();
+    TrxIdLead& lead = *lead_;
+    std::uint64_t target = 0;
+    {
+        LatchGuard hold(superblock_latch_);
+        if (Status s = SettleLeadLocked(); !s.ok()) return s;
+        const std::uint64_t since = lead.taken - lead.taken_at_tick;
+        lead.taken_at_tick = lead.taken;
+        lead.per_tick_q8 = (lead.per_tick_q8 * 3 + (since << 8)) / 4;
+        if (lead.pending.has_value()) return Status::OK();
+        const std::uint64_t rate =
+            period_ns == 0 ? 0 : (SaturatingMul(lead.per_tick_q8, 1'000'000'000ULL) / period_ns) >> 8;
+        const std::uint64_t low = std::max(
+            kTrxIdBlockSize,
+            SaturatingMul(SaturatingMul(rate, kTrxIdLeadLowWaterSeconds), lead.stretch));
+        if (lead.room() > low || lead.carve > kMaxTrxId) return Status::OK();
+        lead.Rebase(superblock_.next_trx_id());
+        const std::uint64_t supply = std::clamp(
+            SaturatingMul(SaturatingMul(rate, kTrxIdLeadSupplySeconds), lead.stretch),
+            kTrxIdLeadFloor, kMaxTrxIdLead);
+        target = CeilingAt(lead.carve, supply);
+        if (target <= lead.durable) return Status::OK();  // the top of the space
+        if (superblock_.next_trx_id() < target) {
+            if (Status s = superblock_.SetNextTrxId(target); !s.ok()) return s;
+        }
+        lead.high = superblock_.next_trx_id();
+        lead.pending = TrxIdLead::Pending{target, std::nullopt, false};
+        ++lead.raises_ahead;
+    }
+    // Outside the latch: both persists encode the superblock under it. The
+    // raise and the page write are this reactor's; `Carve`'s wait for the
+    // sync is not made where the data-sync thread takes it.
+    const StallTimer stall(Tally::kCarves, Longest::kCarveNs);
+    if (!staged_.stage) {
+        const Status persisted = persist_ != nullptr ? persist_() : Status::OK();
+        LatchGuard hold(superblock_latch_);
+        if (persisted.ok() && target > lead.durable) lead.durable = target;
+        lead.pending.reset();
+        return persisted;
+    }
+    auto ticket = staged_.stage();
+    LatchGuard hold(superblock_latch_);
+    if (!ticket.ok()) {
+        lead.pending.reset();  // the raise stays in memory; the next tick asks again
+        return ticket.status();
+    }
+    if (lead.pending.has_value()) lead.pending->ticket = ticket.value();
+    return Status::OK();
+}
 
 StatusOr<TrxIdRange> TrxIdSequence::Carve(std::uint64_t count) {
     // BA-R0's carve count and longest carve: the latched raise and the
@@ -52,10 +199,7 @@ StatusOr<TrxIdRange> TrxIdSequence::Raise(std::uint64_t count) {
         // Clamped at the top of the space rather than allowed to overflow
         // past it: the last block is whatever is left, and it is still a
         // block.
-        ceiling = first + count;
-        if (ceiling > kMaxTrxId + 1 || ceiling < first) {
-            ceiling = kMaxTrxId + 1;
-        }
+        ceiling = CeilingAt(first, count);
         if (Status s = superblock_.SetNextTrxId(ceiling); !s.ok()) return s;
     }
     return TrxIdRange{first, ceiling - first};
@@ -70,6 +214,16 @@ Status TrxIdSequence::ReserveBlock() {
     if (next_ > kMaxTrxId) {
         return Status::OutOfRange("transaction id space exhausted at " + std::to_string(next_) +
                                   "; ids are never wrapped");
+    }
+    // **A served instance's window is cut from the lead** (FA-S4): durable
+    // already, so installing it is the whole of the work.
+    if (lead_ != nullptr) {
+        auto window = TakeWindow();
+        if (!window.ok()) return window.status();
+        // The carve point only rises, and `SetLead` put this cursor on it.
+        assert(window.value().first >= next_ && "a window cut below this core's cursor");
+        InstallWindow(window.value());
+        return Status::OK();
     }
 
     // A block the early carve staged and whose sync is not yet known done
@@ -110,6 +264,9 @@ Status TrxIdSequence::BurnWindow() {
 }
 
 Status TrxIdSequence::CarveAheadIfLow() {
+    // With a lead there is no block to carve ahead: the next window is a cut
+    // from room the maintainer keeps durable (`MaintainLead`).
+    if (lead_ != nullptr) return Status::OK();
     if (pending_.has_value()) {
         // The staged block's sync (DZ-S3): ahead once done, dropped on a
         // failure - its ids burned - and asked again at the next tick.

@@ -1,0 +1,47 @@
+{"load_s": 6.4, "rows": 400000, "data_pages": 33664, "data_bytes": 275775488}
+{"catalog_s": 1.1, "tables": 2000, "opted": 1500, "data_pages": 39424}
+floor           c1     2.000 s  hold <=3.38 ms  over10    0  fg <=1.06 ms  sys 0.26 ms  unpolled <=3.38 ms  probe p99 0.42 ms max 0.50 ms n 440
+floor           c4     2.000 s  hold 1.68 ms  over10    0  fg <=1.23 ms  sys 0.36 ms  unpolled 1.56 ms  probe p99 0.54 ms max 0.61 ms n 440
+ins_values      c1     0.003 s  hold <=3.21 ms  over10    0  fg 1.68 ms  sys <=0.00 ms  unpolled <=3.21 ms  probe p99 0.48 ms max 0.48 ms n 41
+ins_values      c4     0.003 s  hold 2.17 ms  over10    0  fg 2.08 ms  sys <=0.01 ms  unpolled 0.10 ms  probe p99 0.38 ms max 0.38 ms n 40
+ins_values_16k  c1     0.116 s  hold 113.26 ms  over10    1  fg 111.39 ms  sys <=0.00 ms  unpolled <=3.27 ms  probe p99 112.83 ms max 112.83 ms n 63
+ins_select      c1     0.011 s  hold 10.19 ms  over10    1  fg 10.12 ms  sys <=0.00 ms  unpolled <=3.23 ms  probe p99 9.33 ms max 9.33 ms n 42
+ins_select      c4     0.011 s  hold 10.65 ms  over10    1  fg 10.64 ms  sys <=0.02 ms  unpolled 0.07 ms  probe p99 8.83 ms max 8.83 ms n 42
+upd_one         c1     0.005 s  hold <=1.04 ms  over10    0  fg <=0.88 ms  sys <=0.00 ms  unpolled <=1.04 ms  probe p99 0.50 ms max 0.50 ms n 41
+upd_index       c1     0.227 s  hold 51.75 ms  over10    3  fg 51.72 ms  sys <=0.00 ms  unpolled <=2.86 ms  probe p99 47.94 ms max 47.94 ms n 85
+upd_index       c4     0.849 s  hold 635.05 ms  over10    3  fg 635.05 ms  sys <=0.05 ms  unpolled 627.22 ms  probe p99 626.48 ms max 633.01 ms n 210
+upd_subq        c1     0.021 s  hold 20.27 ms  over10    1  fg 20.24 ms  sys <=0.00 ms  unpolled <=2.01 ms  probe p99 16.07 ms max 16.07 ms n 44
+upd_subq        c4     0.025 s  hold 25.32 ms  over10    1  fg 25.30 ms  sys 0.01 ms  unpolled <=3.08 ms  probe p99 23.74 ms max 23.74 ms n 45
+del_parent      c1     0.012 s  hold 11.31 ms  over10    1  fg 11.28 ms  sys <=0.00 ms  unpolled <=2.21 ms  probe p99 11.05 ms max 11.05 ms n 43
+del_parent      c4     0.011 s  hold 11.26 ms  over10    1  fg 11.24 ms  sys <=0.01 ms  unpolled <=3.02 ms  probe p99 9.82 ms max 9.82 ms n 42
+for_update      c1     0.017 s  hold 16.34 ms  over10    1  fg 16.33 ms  sys <=0.00 ms  unpolled <=2.07 ms  probe p99 12.42 ms max 12.42 ms n 43
+for_update      c4     0.017 s  hold 16.29 ms  over10    1  fg 16.27 ms  sys 0.00 ms  unpolled <=3.44 ms  probe p99 12.89 ms max 12.89 ms n 43
+index_walk      c1     0.019 s  hold 18.54 ms  over10    1  fg 18.52 ms  sys <=0.00 ms  unpolled <=3.50 ms  probe p99 15.20 ms max 15.20 ms n 44
+index_walk      c4     0.024 s  hold 23.38 ms  over10    1  fg 23.37 ms  sys 0.02 ms  unpolled <=3.37 ms  probe p99 23.08 ms max 23.08 ms n 45
+join_walk       c1     0.093 s  hold 83.08 ms  over10    1  fg 83.06 ms  sys <=0.00 ms  unpolled <=3.19 ms  probe p99 82.92 ms max 82.92 ms n 59
+join_walk       c4     0.092 s  hold 83.65 ms  over10    1  fg 83.64 ms  sys <=0.03 ms  unpolled 0.06 ms  probe p99 83.52 ms max 83.52 ms n 59
+set_4096        c1     0.008 s  hold 5.83 ms  over10    0  fg 5.66 ms  sys <=0.00 ms  unpolled <=3.19 ms  probe p99 4.29 ms max 4.29 ms n 42
+set_4096        c4     0.009 s  hold 6.00 ms  over10    0  fg 5.84 ms  sys <=0.02 ms  unpolled 0.17 ms  probe p99 3.12 ms max 3.12 ms n 41
+set_join        c1     0.084 s  hold 82.69 ms  over10    1  fg 82.69 ms  sys <=0.00 ms  unpolled <=3.34 ms  probe p99 79.81 ms max 79.81 ms n 57
+set_join        c4     0.087 s  hold 85.37 ms  over10    1  fg 85.36 ms  sys 0.01 ms  unpolled <=0.77 ms  probe p99 81.27 ms max 81.27 ms n 57
+upd_list        c1     0.174 s  hold 7.76 ms  over10    0  fg 7.71 ms  sys <=0.00 ms  unpolled <=2.70 ms  probe p99 13.89 ms max 13.89 ms n 75
+upd_list        c4     0.181 s  hold 7.03 ms  over10    0  fg 7.03 ms  sys <=0.03 ms  unpolled 0.13 ms  probe p99 24.09 ms max 24.09 ms n 76
+cold_upd        c1     5.008 s  hold 271.22 ms  over10  113  fg 50.37 ms  sys 5.82 ms  unpolled 269.19 ms  probe p99 341.85 ms max 369.60 ms n 1042
+cold_rev        c1     0.490 s  hold 25.37 ms  over10    1  fg 25.35 ms  sys <=0.00 ms  unpolled <=3.32 ms  probe p99 44.90 ms max 45.38 ms n 138
+cold_fwd        c1     0.066 s  hold 29.25 ms  over10    1  fg 29.24 ms  sys <=0.00 ms  unpolled <=3.02 ms  probe p99 25.00 ms max 25.00 ms n 53
+purge_cols      c1     1.559 s  hold 1558.48 ms  over10    1  fg 1558.45 ms  sys <=0.00 ms  unpolled <=3.05 ms  probe p99 1544.02 ms max 1558.64 ms n 352
+purge_cols      c4     1.139 s  hold 1138.38 ms  over10    3  fg 1138.37 ms  sys 0.01 ms  unpolled 702.44 ms  probe p99 1125.40 ms max 1134.79 ms n 267
+waystone_on     c1     0.002 s  hold <=2.55 ms  over10    0  fg <=1.16 ms  sys <=0.00 ms  unpolled <=2.55 ms  probe p99 1.37 ms max 1.37 ms n 41
+waystone_on     c4     0.001 s  hold <=3.16 ms  over10    0  fg <=2.73 ms  sys <=0.02 ms  unpolled <=3.16 ms  probe p99 1.48 ms max 1.48 ms n 41
+cat_purge       c1     3.107 s  hold <=2.99 ms  over10    0  fg 2.68 ms  sys 0.13 ms  unpolled <=2.99 ms  probe p99 1.93 ms max 2.31 ms n 661
+cat_purge       c4     3.101 s  hold 3.08 ms  over10    0  fg 3.07 ms  sys 0.17 ms  unpolled 1.42 ms  probe p99 1.19 ms max 3.22 ms n 660
+cabin_seed      c1    14.925 s  hold <=3.19 ms  over10    0  fg 2.05 ms  sys 0.31 ms  unpolled <=3.19 ms  probe p99 0.32 ms max 1.56 ms n 3025
+cabin_seed      c4    15.375 s  hold 1.68 ms  over10    0  fg 0.41 ms  sys 0.33 ms  unpolled 1.68 ms  probe p99 0.48 ms max 1.72 ms n 3115
+assert_pending  c1     3.182 s  hold 14.39 ms  over10    7  fg 14.24 ms  sys 2.66 ms  unpolled <=3.70 ms  probe p99 10.74 ms max 19.43 ms n 676
+assert_pending  c4     3.194 s  hold 14.57 ms  over10    7  fg 14.46 ms  sys 2.85 ms  unpolled <=2.70 ms  probe p99 1.18 ms max 6.01 ms n 679
+strict          c1     5.002 s  hold 8.64 ms  over10    0  fg 7.53 ms  sys 0.27 ms  unpolled 1.22 ms  probe p99 2.47 ms max 9.18 ms n 1040
+strict          c4     5.007 s  hold 10.58 ms  over10    1  fg <=1.14 ms  sys 0.30 ms  unpolled 10.58 ms  probe p99 0.45 ms max 1.39 ms n 1041
+group           c1     5.001 s  hold 13.29 ms  over10  215  fg <=0.65 ms  sys 0.24 ms  unpolled 13.27 ms  probe p99 12.01 ms max 12.90 ms n 1040
+carve           c1     5.005 s  hold 280.22 ms  over10    3  fg 280.10 ms  sys 1.52 ms  unpolled <=2.96 ms  probe p99 232.02 ms max 276.59 ms n 1041
+carve           c4     5.255 s  hold 371.23 ms  over10   16  fg 371.19 ms  sys 1.59 ms  unpolled 6.24 ms  probe p99 316.10 ms max 365.47 ms n 1091
+exit=0
