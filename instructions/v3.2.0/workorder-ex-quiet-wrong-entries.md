@@ -130,6 +130,12 @@ run.
   that leaves is stated by EX-S1. **Option (b) would not close the window**
   (S0's review): the undo purge is bounded by the floor alone
   (`include/kds/txn/undo_log.hpp:76-83`), which no lease holds.
+- **EX-Q4 (a)**: CLA's proposal, adopted under auto gate (runner run
+  1796056604836), 2026-11-30, on `wf-ex` over `28a0fda61`. A counter on
+  each cause; the descent that re-reads its root from the anchor is built
+  only if the count names the stale root, and as an item of its own. **The
+  counter is built and the count is not taken** (EX-S4), so the cure is
+  not built and the item it would be is not opened.
 
 ## 4. Stages
 
@@ -380,3 +386,37 @@ with all three mutants compiled in, the whole suite fails those two cells
 and no other, so **CI-R7's mutant survives all 5587 cells**, not the 455
 alone, and each of the other two premises is held by one cell in the whole
 suite. **Overhead not measured; measured at the milestone's close.**
+
+### EX-S4 - the stale root (2026-11-30, `wf-ex`, over `28a0fda61`)
+
+**Landed narrow: the two causes are counted apart; no eight-core run has
+counted them.**
+
+- **The change.** `DescendTo`'s refusal (`src/storage/btree/btree.cpp`)
+  reads the root it was given once more and, where that page carries the
+  grown-over mark - a leaf's or an internal page's - adds
+  `Tally::kRefusalBtreeDescendStaleRoot`
+  (`refused_btree_descend_stale_root`, `include/kds/base/contention.hpp`)
+  beside `kRefusalBtreeDescend`. The read is at the refusal, after every
+  hold is given back, and a descent that is not refused runs the code it
+  ran before; a root that cannot be read is tallied as neither.
+  `refused_btree_descend` less the new tally is a descent from the tree's
+  own root that the chain moved under.
+- **Cells** `[measured]`: `BtreeTest.AWriteFromAStaleRootLeafIsRefusedRatherThanMovedRight`
+  and `...AWalkRightPastTheHopBudgetStartsOverAndIsRefused` each read the
+  tally move by one (a root leaf; an internal root). No cell refuses a
+  descent from the tree's own root, so the tally staying still under churn
+  is read from the code and held by no cell.
+- **The count at eight cores: not taken.** The stage's end, "the cause
+  counted at eight cores", is not met. The tree's rigs are two-core
+  (`TwoCoreRig`), the scenario runs that saw the refusal are not in the
+  tree (KG-057), and a server run at `cores = 8` with a driver was not made
+  in this run. KG-057's cause is as unestablished as it was; the tally is
+  what the next eight-core run reads.
+- **KG-056**: the refusal stands as DK left it (`BtreeTest`'s cell pins
+  it); its cure waits on the count (EX-Q4 (a), §3a). EX-R1 is met for
+  neither entry.
+
+**Suite**: 5587 of 5587 on `wf-ex` over `28a0fda61` with this stage's
+change in the tree, `ctest -LE bs-nightly -j4`, 191 s. **Overhead not
+measured; measured at the milestone's close.**

@@ -906,6 +906,13 @@ re-read sixteen**; the others are as true as the commit each names.
   leaf (`bench/v3.5.0/results-dk-close-v3.5.0-15-g9a551ddd.md`; the order's
   DK-S4 entry). Curing it is a descent re-reading its root from the anchor
   when the root it was given is marked grown over, which no order owns.
+  **Counted apart since EX-S4** (`wf-ex`, over `28a0fda61`): a descent's
+  refusal whose named root carries the grown-over mark adds
+  `refused_btree_descend_stale_root` beside `refused_btree_descend`
+  (`sys.meta`'s `contention_` fields), read at the refusal and nowhere on a
+  descent that is not refused; `BtreeTest`'s two stale-root cells pin it
+  for a root leaf and an internal root. The cure is not built (EX-Q4 (a):
+  only once the count names the stale root as the cause).
   Owner: `docs/spec/heap-and-tuple.md` §5.
 
 - **KG-057. An eight-core append workload reaches the clustered tree's bounded
@@ -926,8 +933,15 @@ re-read sixteen**; the others are as true as the commit each names.
   tree. Constant and message re-verified at `bf289a82`: since DK (`46ee8a6e`)
   a descent moves right up to `storage::kMaxLeafHops` leaves before a
   restart, `DescendTo` still reads no grown-over mark, and the message
-  names both causes (the stale-root-leaf entry above). Owner:
-  `docs/spec/heap-and-tuple.md` §5.
+  names both causes (the stale-root-leaf entry above). **The causes are
+  told apart since EX-S4** (`wf-ex`, over `28a0fda61`):
+  `refused_btree_descend_stale_root` counts the refusals whose named root
+  was grown over, and the rest of `refused_btree_descend` is a descent
+  from the tree's root that the chain moved under. **No eight-core run has
+  read the two**: the tree's rigs are two-core, and the scenario run that
+  saw the refusal was not repeated. The cause is still not established;
+  what is new is that the next eight-core run reads it off `sys.meta`.
+  Owner: `docs/spec/heap-and-tuple.md` §5.
 
 - **KG-058. No cell drives a stale writeback against a re-faulted frame.** AT-S8
   step 1b draws every frame's dirty generation from the store's own counter

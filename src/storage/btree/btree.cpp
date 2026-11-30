@@ -288,6 +288,18 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
     // crosses a task boundary, where `Revalidate()` drops the memo and the
     // fill re-reads the anchor), so the message names both causes.
     Contention::Add(Tally::kRefusalBtreeDescend);
+    // **The stale root counted apart** (EX-S4, KG-057), here and not in
+    // the loop, so a descent that is not refused reads nothing more than
+    // it did. A root that carries the grown-over mark was grown over: this
+    // descent started below the tree's root. One that does not is the
+    // tree's root, and the chain moved under every attempt. Nothing is
+    // held here; a root that cannot be read is tallied as neither.
+    if (auto named = store.GetForRead(root); named.ok()) {
+        const bool grown_over = IsLeafPage(named.value().bytes())
+                                    ? heap::PageView(named.value().bytes()).grown_over()
+                                    : InternalView(named.value().bytes()).grown_over();
+        if (grown_over) Contention::Add(Tally::kRefusalBtreeDescendStaleRoot);
+    }
     storage::NoteStructuralRefusal();
     return Status::TxnConflict("btree descent for key " + std::to_string(key) + " from page " +
                                std::to_string(root) + " gave up after " +
