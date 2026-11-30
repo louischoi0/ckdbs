@@ -610,8 +610,7 @@ the commit's borrows are released there too, before the batch's sync**:
 `FinishCommitBody` publishes, retires and releases, and only the
 acknowledgement waits, so a writer of a row just committed does not wait for
 that commit's sync and a row's lock is never held across the group `fsync`
-(`tests/lock_release_before_sync_rig_test.cpp`; measured at CP-S0, cell M6,
-`instructions/v3.2.0/workorder-cp-lock-model-exploration.md`). **A `strict`
+(`tests/lock_release_before_sync_rig_test.cpp`). **A `strict`
 commit above one core publishes once its record is durable** (BA-S7 part 2,
 BA-Q3 (b)): it stages the record, keeps its marker and its borrows, and
 parks; the publish, the marker's lift, the retire and the release run when

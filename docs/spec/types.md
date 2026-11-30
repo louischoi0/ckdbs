@@ -415,8 +415,7 @@ refused naming both types: "the expression is `int32` but column `v` is
 - Strings are bytes: `LENGTH` counts them and `UPPER`/`LOWER` change ASCII
   letters only.
 - **A decimal quotient has more places than its operands** and is never
-  narrowed implicitly; whether PostgreSQL's own division rounds twice was
-  not checked, and this engine's does not.
+  narrowed implicitly; the quotient is divided once.
 - **A scalar subquery is run once, before the walk, wherever it is
   written**, so one in a `CASE` branch no row takes still runs and its error
   stands; and a WHERE-position subquery in the same statement is re-run per
