@@ -377,6 +377,15 @@ the gate had passed. This stops CLA, not the operator: an operator who
 asks for the push anyway gets it, with what was skipped named in the reply
 and never reported as a pass.
 
+**A confirmed stage is offered to `dev`** (operator, 2026-11-30: "Where a worktree has work confirmed stage by stage, try the merge and push to dev at every stage, and if a conflict arises have this step skipped for that stage. If the merge goes through at once, commit to dev and push directly, with no additional test hook (where the stage verified the code's validity).").
+After a stage's commit - its review applied, its suite green - the session
+tries a merge of the work branch into `origin/dev`. A merge that conflicts
+is not resolved: the step is skipped for that stage and the stage's record
+says so. A merge that applies is committed and pushed to `dev` at once, with
+`--no-verify`, and the reply names the hook as skipped. `main` is untouched
+by this: step 4 and its word stand. `docs/rules/rule-dev-branch.md` rule 2b
+is the full rule.
+
 **Workflow mode** is an outer loop — `intermediary-agent` pulling tasks
 from `cws` and `reporter-agent` syncing outcomes back — that wraps this
 four-step process unmodified; it never relaxes a gate, and it activates
