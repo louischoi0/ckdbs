@@ -177,3 +177,28 @@ rules are `known-gaps-coverage.md` section 1, and are not repeated here.
   `a3e965e85`'s, when the stage was committed; its result is recorded in the
   next entry and the stage is offered to `dev` only after it.
 - Overhead not measured; measured at the milestone's close.
+
+### EW-S2 - the closed and the superseded (2026-11-30, `wf-ew`, over `cff11285a`)
+
+**Landed: five entries re-read against the tree and taken out of
+`known-gaps.md`, four struck and one moved to its spec.** Each number is
+retired, its row kept in `known-gaps-coverage.md` section 4 with the commit
+and the `path:line` (EW-R1).
+
+| KG | read in the tree `[source-read]` | what was done |
+|---|---|---|
+| KG-041 | `src/server/core_runtime.cpp:71-74`: `CoreRuntime::Open` refuses `InvalidArgument` where `config.superblock` is null; `include/kds/server/core_runtime.hpp:187` states it. Since `f027a3c3e` (2026-09-03) | struck |
+| KG-066 | no file under `src/` or `include/` holds a decide slot (`git grep -i "decide slot\|DecideSlot\|decide_slot"`: nothing); `workorder-ee-decide-slot.md:3` records EE abandoned at EE-S0 with nothing built, landed `da8b9436` | struck; the design is CP's §3, §8.4 and EE's order, and what still polls stays in KG-065 |
+| KG-109 | `docs/spec/parser-v2.md:240` (I19: the query layer's select list and WHERE) and `:254` (I20: an `INSERT` value); BU landed `621b93da` | struck |
+| KG-289 | `src/exec/step_compiler.cpp:2222-2227`: `BuildKeyOf` declines a tuple key equality, and the map is never keyed on one; `workorder-ev-filtered-keyed-inner-build.md:3`: EV abandoned at G0, nothing built (`f41bc0bba`) | **not struck: moved** to `docs/spec/join-inner-build.md` §5 as a fact |
+| KG-366 | `include/kds/catalog/well_known.hpp:201` (oid 130 retired) and `:414` (page 11 reserved and unused); `docs/spec/sys-views.md:516`; DI landed `fba5529f` | struck |
+
+- **KG-289 departs from §1's reading** (`strike`). The tree shows EV's
+  order closed, not the behaviour gone: a keyed inner is still descended per
+  outer row. EW-R1 admits no strike there, so the entry went the way EW-Q3
+  (a) sends an accepted decision: the spec states the behaviour, and EV's
+  order keeps the figures. CLA's reading, made without the operator.
+- **The suite at EW-S1's build inputs**: recorded in the next entry if it
+  has not ended when this stage is committed.
+- Overhead not measured; measured at the milestone's close.
+

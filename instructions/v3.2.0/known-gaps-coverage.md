@@ -194,7 +194,7 @@ order, whose own text says what it does with it.
 | KG-038 | WAL | Two inline syncs are still booked to no wait event | FE | FE-S2 | measure | `docs/spec/wait-events.md` | `01c6c741c` (n) | moved (1 of 1) |
 | KG-039 | WAL | On a one-core instance a `strict` commit syncs on its reactor, so every other session waits out each commit's sync | FA | FA-S4 | fix | `docs/spec/wal.md` | `eec5268ae` (n) | moved (1 of 1) |
 | KG-040 | WAL | A segment roll does I/O inside the instance's append latch, and at `relaxed` under a bulk writer its hold is hundreds of milliseconds | DY | - | - | `docs/spec/wal.md` | `7dd9b7891` | moved (2 of 2) |
-| KG-041 | Multi-core state | A peer's superblock is the volume's whole image | EW | EW-S2 | strike | `include/kds/server/core_runtime.hpp` | `0733ec9f4` (a) | moved (1 of 1) |
+| KG-041 | Multi-core state | A peer's superblock is the volume's whole image | EW | EW-S2 | strike | `include/kds/server/core_runtime.hpp` | `0733ec9f4` (a) | **retired** by EW-S2: struck. Closed at `f027a3c3e`: `CoreRuntime::Open` refuses a config with no superblock (`src/server/core_runtime.cpp:71`) |
 | KG-042 | Multi-core state | The transaction lifetime ceiling bounds explicit transactions only, and defers to a statement that is running | FB | FB-S1 | fix | `docs/spec/txn.md` | `1aebdfe8d` (n) | no code cited |
 | KG-043 | Multi-core state | A core that stops is not an idle core, and it pins the instance's commit-order floor for good | EY | EY-S5 | fix | `instructions/v3.0.0/workorder-an-read-view.md` | `7dd9b7891` | moved (2 of 2) |
 | KG-044 | Multi-core state | Two cores recording one pattern can strand a trail in a directory slot | FJ | FJ-S4 | fix | `docs/spec/waystone-concpets.md` | `7dd9b7891` | moved (1 of 1) |
@@ -219,7 +219,7 @@ order, whose own text says what it does with it.
 | KG-063 | Transactions | An autocommit `SELECT` can answer a commit a crash would lose | EX | EX-S5 | mark | *`docs/spec/txn.md`* | `188bd9fbf` | no code cited |
 | KG-064 | Locks | A named key meeting another transaction's undecided insert past 2^16 versions is refused rather than waited on | EZ | EZ-S2 | fix | *`docs/spec/txn.md`* | `0304a8228` (n) | moved (1 of 1) |
 | KG-065 | Locks | A write refused by a lock unit waits on that unit's slot, and a wake is not a grant | EZ | EZ-S3 | fix | *`docs/spec/foreign-keys.md`* | `046b09053` | unchanged |
-| KG-066 | Locks | The decide slot is designed and not built | EW | EW-S2 | strike | *`docs/spec/txn.md`* | `f5d310eca` | no code cited |
+| KG-066 | Locks | The decide slot is designed and not built | EW | EW-S2 | strike | *`docs/spec/txn.md`* | `f5d310eca` | **retired** by EW-S2: struck. Its order, EE, was abandoned with nothing built, landed `da8b9436` (`workorder-ee-decide-slot.md:3`); no source file holds a decide slot; what still polls and what a poll costs stay in KG-065 |
 | KG-067 | Locks | The per-relation lock header is not built, and its eight-core number reproduces BP-H10's | EZ | EZ-S3 | mark | *`docs/spec/txn.md`* | `046b09053` | no code cited; cites 1 file the tree lacks |
 | KG-068 | Locks | A parent `UPDATE` no longer waits for child writers, and one class of deadlock replaced the one that removed | EW | EW-S3 | state | *`docs/spec/foreign-keys.md`* | `766f6a6dc` (n) | no code cited |
 | KG-069 | Locks | A hot row's client-visible refusal is not a lock's | CR | - | - | *`docs/spec/txn.md`* | `7d21468ac` (a) | no code cited |
@@ -262,7 +262,7 @@ order, whose own text says what it does with it.
 | KG-106 | Placement per transaction (BL) | BL-R7's remainder: a declared partition does not bring a `transactional` reader inside 2x its isolated p99 | FB | FB-S3 | fix | *`docs/spec/crosscore.md`* | `27e9d03ac` (r) | no code cited; cites 1 file the tree lacks |
 | KG-107 | Placement per transaction (BL) | What the suite does not cover | FL | FL-S4 | cell | *`docs/spec/crosscore.md`* | `3552a03cf` (s) | no code cited |
 | KG-108 | Expressions in `UPDATE ... SET` (BJ) | Refused by name at their byte, never parsed and dropped | FI | FI-S3 | fix | *`docs/spec/types.md`* | `5627300ea` (a) | no code cited |
-| KG-109 | Expressions in `UPDATE ... SET` (BJ) | An expression in `INSERT ... VALUES`, a select list or a WHERE | EW | EW-S2 | strike | *`docs/spec/parser-v2.md`* | `b3022c06c` (a) | no code cited |
+| KG-109 | Expressions in `UPDATE ... SET` (BJ) | An expression in `INSERT ... VALUES`, a select list or a WHERE | EW | EW-S2 | strike | *`docs/spec/parser-v2.md`* | `b3022c06c` (a) | **retired** by EW-S2: struck. Built by BU, landed `621b93da`: `docs/spec/parser-v2.md:240` (I19) and `:254` (I20) |
 | KG-110 | Expressions in `UPDATE ... SET` (BJ) | Where it differs from the reference dialect, on purpose | EW | EW-S3 | state | *`docs/spec/parser-v2.md`* | `5627300ea` (a) | no code cited |
 | KG-111 | Expressions in `UPDATE ... SET` (BJ) | What the suite does not cover | FL | FL-S1 | cell | *`docs/spec/types.md`* | `a53d9e23c` (a) | no code cited |
 | KG-112 | Expressions in `UPDATE ... SET` (BJ) | What it costs, measured at `e458e272` | FM | FM-S2 | measure | *`docs/spec/types.md`* | `e458e2720` | no code cited |
@@ -442,7 +442,7 @@ order, whose own text says what it does with it.
 | KG-286 | Captured plans (CX) | Every `ALTER PLAN` leaves its old row's text in `sys.plans`' var-heap until the next mount's sweep | FG | FG-S2 | fix | `exec/plan_catalog.hpp` | `4f12b44d7` (a) | moved (1 of 1) |
 | KG-287 | Captured plans (CX) | A multi-variant plan lexes a write's text a second time at every compile | FG | FG-S3 | measure | `exec/admin_plans.hpp` | `aa8eaebbc` (n) | unchanged; no `FindWritePlan` |
 | KG-288 | Captured plans (CX) | A block run in an order other than its written one compiles twice, and only a key-descent chain is kept across executions | FG | FG-S3 | fix | `instructions/v3.2.0/workorder-cx-managed-plans.md` | `828899f60` (r) | moved (1 of 1) |
-| KG-289 | Captured plans (CX) | A keyed inner that its own filter leaves small is descended per outer row, never built | EW | EW-S2 | strike | *`docs/spec/parser-v2.md`* | `0bf5003c4` (n) | moved (1 of 1) |
+| KG-289 | Captured plans (CX) | A keyed inner that its own filter leaves small is descended per outer row, never built | EW | EW-S2 | strike | *`docs/spec/parser-v2.md`* | `0bf5003c4` (n) | **retired** by EW-S2: moved to `docs/spec/join-inner-build.md` §5 as a fact. Its order, EV, was abandoned at G0 with nothing built (`f41bc0bba`, `workorder-ev-filtered-keyed-inner-build.md:3`) |
 | KG-290 | Captured plans (CX) | A kept parse is materialized at every execution | FG | FG-S3 | fix | `instructions/v3.2.0/workorder-ea-prepared-statement-reuse.md` | `22ee93c88` (r) | no code cited |
 | KG-291 | Captured plans (CX) | With the cabin controller on and no plan naming its Cabins, the controller accelerates nothing | FJ | FJ-S2 | fix | `docs/spec/cabin-controller.md` | `828899f60` (r) | no code cited |
 | KG-292 | Captured plans (CX) | A one-relation plan puts every one-relation `SELECT` through the plan table, a point read included | FG | FG-S3 | fix | `exec/admin_plans.hpp` | `828899f60` (r) | moved (1 of 1) |
@@ -519,7 +519,7 @@ order, whose own text says what it does with it.
 | KG-363 | The online index build (CI) | A refusal between H2 and H3 leaks the root page | FC | FC-S1 | fix | *`docs/spec/index.md`* | `614864c4b` (s) | no code cited |
 | KG-364 | The online index build (CI) | The drain draws one wait-for edge | EZ | EZ-S4 | fix | *`docs/spec/index.md`* | `614864c4b` (s) | no code cited |
 | KG-365 | The online index build (CI) | A stream of online builds can keep an `X`-taker waiting | EZ | EZ-S4 | fix | *`docs/spec/index.md`* | `614864c4b` (s) | moved (1 of 1) |
-| KG-366 | Access statistics in memory (DA) | DA-S3 is done at superblock 38 | EW | EW-S2 | strike | *`docs/spec/sys-views.md`* | `78468dc82` (a) | no code cited |
+| KG-366 | Access statistics in memory (DA) | DA-S3 is done at superblock 38 | EW | EW-S2 | strike | *`docs/spec/sys-views.md`* | `78468dc82` (a) | **retired** by EW-S2: struck. Done at superblock 38, DI landed `fba5529f`: `include/kds/catalog/well_known.hpp:201`, `:414`; `docs/spec/sys-views.md:516` |
 | KG-367 | Access statistics in memory (DA) | A forget orders the writes, not the statements | FE | FE-S3 | fix | *`docs/spec/sys-views.md`* | `ffe7c501f` (a) | no code cited |
 | KG-368 | Access statistics in memory (DA) | A part's bound is per core | FE | FE-S3 | fix | *`docs/spec/sys-views.md`* | `ffe7c501f` (a) | no code cited |
 | KG-369 | Access statistics in memory (DA) | A dropped relation's shapes stay until a restart | FE | FE-S3 | fix | *`docs/spec/sys-views.md`* | `ffe7c501f` (a) | no code cited |

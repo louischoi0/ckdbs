@@ -639,11 +639,6 @@ its number, never by its line.
 
 ## Multi-core state
 
-- **KG-041. A peer's superblock is the volume's whole image** (closed 2026-09-03,
-  AL-S9's review): `CoreRuntime::Open` refuses a config without it, so no
-  field is carried across one at a time. Owner:
-  `include/kds/server/core_runtime.hpp`.
-
 - **KG-042. The transaction lifetime ceiling bounds explicit transactions only, and
   defers to a statement that is running.** Verified on
   `worktree-txn-lifetime-ceiling` from `1aebdfe8`, 2026-10-12. The sweep
@@ -1149,30 +1144,6 @@ its number, never by its line.
   cells exist); the unique check's `kBusy` arm at `f1ce9953`, by the four
   `RowWaitWakeRigTest.ABusyUniqueKey*` cells, red before it. Spec:
   `docs/spec/txn.md` §5.
-
-- **KG-066. The decide slot is designed and not built** (CP's C4,
-  `instructions/v3.2.0/workorder-cp-lock-model-exploration.md` §3, §8.4).
-  One slot per in-flight transaction, flipped where `Release` runs today
-  (`FinishCommitBody` after `RetireInFlight` and the schema word; `Abort`),
-  would put a wake behind every entry of "what still polls" but the
-  no-table case. No number asked for it: at CP-S0 the family's whole share
-  of a point `UPDATE` was about 0.4 µs of 39 µs, every parked ask in
-  scenario 2, scenario 0 and the hot-row cell was granted, and no wait
-  ended at the fault net. Its second half - the row's table entry
-  published only while a fence stands - carries a `[loud]` risk: a fenced
-  bulk statement that today waits before its walk would meet an undecided
-  row mid-walk and be refused retryably. CP-Q4 (a) marks the form that
-  avoids it, (α): the fence-taker waits out the statements that began
-  before its publish, so no wait becomes a refusal. It is a design for its
-  own order. Read at `f5d310ec`; nothing of it is in the tree. **Its order,
-  EE (`instructions/v3.2.0/workorder-ee-decide-slot.md`), was abandoned at
-  EE-S0 on 2026-11-27 with nothing built**: the poll it would replace
-  costs at most one drain tick, under a millisecond at the default, on
-  waits an operator reaches only at an assertion group's last unit of room
-  or by an administrator's `PURGE`, and no wait ended at the net (EE-Q1
-  (a)'s bar,
-  CLA's reading on the operator's standing go-ahead; "What a poll costs"
-  above).
 
 - **KG-067. The per-relation lock header is not built, and its eight-core number
   reproduces BP-H10's** (CP's C3, the order's §3, §8.4). A standing range
@@ -1865,10 +1836,6 @@ Written at BJ's close on `worktree-bj-expression-update`. Owned by
   `DEFAULT`; timestamp arithmetic (there is no
   `INTERVAL`); a negative count of places in `ROUND`/`TRUNC`; an expression
   that reads a column or the clock assigned to a foreign-key column.
-- **KG-109. An expression in `INSERT ... VALUES`, a select list or a WHERE** was
-  not built by BJ (BJ-Q8); since BU an `INSERT` value is a SET value
-  (`parser-v2.md` I20) and a `SELECT`'s select list and WHERE operands are
-  the query layer's (I19).
 - **KG-110. Where it differs from the reference dialect, on purpose:**
   - **Exact types** (BJ-Q2 (b)): `int32 + int64` needs a `CAST`. The one
     departure is a scaled decimal (`ROUND`/`TRUNC`/`CEIL`/`FLOOR` over a
@@ -3313,22 +3280,6 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   or boolean residual, an embedded or hashed key, a non-`int64` slot -
   still compiles at every execution.
 
-- **KG-289. A keyed inner that its own filter leaves small is descended per outer
-  row, never built.** Verified at EV-S0 (`0bf5003c4`,
-  `instructions/v3.2.0/workorder-ev-filtered-keyed-inner-build.md` §9).
-  The tuple key arm ends the ladder for a step (`step_compiler.cpp:3775-3797`)
-  and `BuildKeyOf` declines a tuple-key equality, so scenario 2's customer
-  statement runs its captured order (the filtered `s2_cargos` outer, all
-  3,000 freights bucketed: 177.6 µs server CPU a call at S0's probe, where
-  ER's close read 180 µs against PostgreSQL's 138 µs for its hash join on
-  the filtered side); building the 9 filtered
-  cargos instead is estimated at about 29 % less (confidence low). EV
-  dropped it at G0 (EV-Q7 (d)): of the rules examined none is sound - a
-  shape rule loses scenario 5's `stock-level`, a price rule needs a capture
-  that records each step's arm; a run-time rule (a build walked a slice
-  each outer row beside the descents, EV-Q7 (e)) was named and not
-  examined. Owned by that order.
-
 - **KG-290. A kept parse is materialized at every execution.** Verified at EU-S0
   (`fe3cc190f`, `bench/v3.5.1/results-eu-s0-premise-v3.5.1-128-gfe3cc190f.md`).
   `BoundStatement::Materialize` copies the kept AST and fills its holes
@@ -3955,10 +3906,6 @@ Verified on `da-access-stats-memory-resident` at DA-S1
 (`instructions/v3.2.0/workorder-da-access-stats-memory-resident.md`; owner
 `docs/spec/sys-views.md` §6.2d, `docs/spec/heap-and-tuple.md` §7).
 
-- **KG-366. DA-S3 is done at superblock 38** (on `di-shape-identity`, carried by
-  DI's format event): bootstrap makes no page 11 and no `sys.objects` or
-  `sys.tables` row for oid 130, which is retired; page 11 is reserved and
-  unused, as page 10. A version-37 volume does not mount.
 - **KG-367. A forget orders the writes, not the statements** (DA-R5): a `SELECT`
   whose borrow was refused and that records after an `ADD COLUMN`'s forget
   can re-admit the reused position's shape, as page 11's hold allowed.
