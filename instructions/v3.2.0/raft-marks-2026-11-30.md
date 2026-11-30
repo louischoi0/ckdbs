@@ -28,3 +28,12 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Mark** | **§2's rule pushed to `main` with `--no-verify`**, as written, the public repository known: documents only (`CLAUDE.md`, `instructions/`), no build input changed, the suite not executed for this push. The word "to main" decides the dev-branch rule's reach for this push alone, as §1's did |
 | **Does not settle** | "What This Project Is"; a tag or a version |
 | **Recorded at** | this file |
+
+## 4. FO written: the plan clause that is SQL, and templated transactions
+
+| | |
+|---|---|
+| **Word** | *"I am going to write a new milestone now. Working together with an AI, it must be possible to set, for each SQL statement, an optimized plan that fits its situation. It is a feature like Oracle's hints. First: a hint is not treated as meta information in an Oracle-style comment - KDBS has the concept that the hint itself is SQL. And it must be possible to register frequently used queries on the server as a templated_transaction, and a templated_transaction registered this way must be cached and optimized at the core engine level. First of all, an interface that handles the execution plan in fine detail, as an explicit syntactic structure, must be written first."* (given in Korean, rendered here) |
+| **Mark** | **`workorder-fo-plan-clause-templated-transaction.md` written, not opened**, by CLA in a Claude Code session on `worktree-fo-plan-clause-templated-transaction` from `b43c374d3` (`v3.5.2-8-gb43c374d3`), documents only; nothing built, run or measured; **not committed and not pushed** at the time of writing. FO-R1 (the clause is SQL) and FO-R5 (no model in the engine) are the operator's; every other rule, the grammar of its §3 and FO-Q0 to FO-Q12's proposals are CLA's, unmarked |
+| **Does not settle** | FO's opening (FO-Q0); the clause's word and place (FO-Q1); an unmet clause (FO-Q2); a clause against an administrator's plan, which touches CX-R9 (FO-Q3); CN-11's O1 to O10 (FO-Q8, FO-Q9); a version, a tag or a push |
+| **Recorded at** | this file; `workorder-fo-plan-clause-templated-transaction.md`; `index.md`; `instructions/milestones.md` |
