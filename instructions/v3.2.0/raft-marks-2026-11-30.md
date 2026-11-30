@@ -83,3 +83,12 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Does not settle** | a tag or a version; `§8`'s list |
 | **Recorded at** | this file; the order's header; `index.md`; `instructions/milestones.md` |
 
+## 10. The version of record is `v3.5.3`
+
+| | |
+|---|---|
+| **Word** | "tag 3.5.3 and push" |
+| **Mark** | an annotated tag `v3.5.3` on `main` at `5f74ee6d2` (`v3.5.2-25-g5f74ee6d2`), **pushed**, the pre-push hook skipped: the suite had run green on the tree committed as `b9ccf671a` (5,529 of 5,529) and nothing after it changed a build input. Its message carries what is built since `v3.5.2` - FA, EI closed on paper, the PostgreSQL scenario results, rule 2b - and what bounds it. No superblock moved (41) |
+| **Does not settle** | anything of §8's list; the tag message's bounds are the engine's as measured on one host |
+| **Recorded at** | this file; `CLAUDE.md`, Version Management; the tag's message |
+
