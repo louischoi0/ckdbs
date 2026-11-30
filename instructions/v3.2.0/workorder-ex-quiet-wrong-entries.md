@@ -4,9 +4,9 @@ Status: **CLOSED NARROW 2026-11-30 in workflow mode, under auto gate** (runner r
 1796056604836), on `wf-ex` from `acbb5b13b` (`v3.5.3-47-gacbb5b13b`, the local
 `dev`): every item of §3 is CLA's proposal adopted under the auto gate as its
 stage reaches it (§3a), none the operator's own mark; §7 is the record, and its
-Close says what is met and what is not: one entry struck, two wrong
-answers found - one refused now, one filed and not fixed - ten entries
-kept, no overhead measured. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Close says what is met and what is not: one entry struck and twelve
+kept, two of them wrong answers found - KG-051 refused in the form shown,
+KG-072 filed and not fixed - and no overhead measured. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -501,8 +501,10 @@ the change**: recorded with EX-S6.
 
 **EX closes narrow.** EX-R1 asks that every entry end closed by a change
 with a cell red before it, shown unreachable by a cell that would reach
-it, or accepted in the operator's own words. **One of thirteen ends in one
-of those states.** What each ended in:
+it, or accepted in the operator's own words. **None of thirteen ends in
+one of those states as written; one is struck** - KG-383, with no engine
+change: its premise is stated in `assertion.md` and held by a cell that
+kills its mutant. Twelve are kept. What each ended in:
 
 | KG | ended | by |
 |---|---|---|
@@ -512,8 +514,8 @@ of those states.** What each ended in:
 | KG-135 | kept, unchanged | S2: driven by nothing, shown unreachable by nothing |
 | KG-359 | kept, with a surviving mutant | S3: CI-R7's line removed passes 455 index cells; the cell is not written |
 | KG-383 | **struck** | S3: `assertion.md` states it; its cell kills a recovery scan that trusts the bit |
-| KG-404 | kept, narrowed | S3: the gate's horizon half is killed by one cell; a leased autocommit view across a release is held by none |
-| KG-056, KG-057 | kept; the causes are counted apart | S4: `refused_btree_descend_stale_root`; **no eight-core count taken**, the cure not built |
+| KG-404 | kept, narrowed | S3: the mutant of the gate's horizon half is killed by one cell; a leased autocommit view across a release is held by none |
+| KG-056, KG-057 | kept; the causes are counted apart as of a descent's first restart | S4: `refused_btree_descend_stale_root`; **no eight-core count taken**, the cure not built |
 | KG-063, KG-158, KG-347, KG-378 | kept, each stated in its spec | S5: marks that are CLA's under the auto gate; the operator's own are owed |
 
 **What the stages' own ends asked and did not get**: S0's cell per entry
@@ -525,7 +527,8 @@ operator marks; and EX-R2 whole (§3a).
 **The close's gates.**
 
 - **Reviews** (`critics-developer`, every stage; S3 and S4 in one pass, S5
-  and this close in one pass, recorded below). What they changed that
+  and this close in one pass at `da1326030`, its record at the end of this
+  entry). What they changed that
   mattered: S0 - the undo purge reads the floor alone, so EX-Q1 (b) would
   not close KG-051; S2 - the read's view is minted after the drop, which
   led to the join that is red; S4 - the tally's first form fetched a page
@@ -535,8 +538,11 @@ operator marks; and EX-R2 whole (§3a).
   over `5817847f0` (S2); 2 of 5587 failed at `2fdc364d3`, the mutant
   runner's objects left in the tree, then 5587 of 5587 at the same commit
   rebuilt (S3); 5587 of 5587 over `28a0fda61` (S4); **5587 of 5587 over
-  `5ae253558` with the S3/S4 review's change in the tree, which is `8b95d4d11`'s
-  build inputs, 190 s - the run this close stands on.** One cell is in the
+  `5ae253558` with the S3/S4 review's change in the tree, 190 s - the run
+  this close stands on.** That tree was committed whole as `8b95d4d11`
+  with no edit between the run and the commit, and `8b95d4d11` to
+  `da1326030` changes documents only (`git diff --stat`: `CLAUDE.md`, the
+  two registers, this order). One cell is in the
   tree disabled because it is red (KG-072's join); it is not among the
   5587.
 - **The overhead measurement: not run.** No interleaved A/B in
@@ -561,3 +567,21 @@ a cell for CI-R7 on the append's fetch of the index root; a cell holding a
 leased autocommit view across a heap release; the eight-core count of the
 descent's two causes; EX-Q2 (a)'s price.
 `known-gaps-coverage.md` is updated for KG-383 alone.
+
+**Review of EX-S5 and the close** (`critics-developer`, one pass over
+`5ae253558` and `da1326030`, on `wf-ex`). Two claims wrong, the rest
+wording. Applied: **the close cited this review as recorded before it
+existed** - it is recorded here; **`CLAUDE.md`'s sentence and the index
+row claimed the walk refuses any record not about its row**, where the
+comparison is the tuple key's and another relation's record of the same
+id passes; the counts ("one struck, ten kept" beside a table that keeps
+twelve); "one of thirteen ends in one of those states", which KG-383's
+strike does not literally meet; `txn.md`'s read inside `BEGIN READ ONLY`
+said to wait at `group` and `strict` only, a `relaxed` session's `COMMIT`
+waiting for nothing; `assertion.md`'s "no admission check" as no check of
+the bound; KG-404's and KG-056's rows; how the suite's tree is known to be
+`8b95d4d11`'s. **Rejected**: folding `txn.md`'s new paragraph into EQ's
+bullet that already says an autocommit `SELECT` is not covered - the
+bullet says what EQ does not do, the paragraph says what a client does
+about it, and its back reference now names the section. The close
+commit's own title still says "ten kept"; this entry is the count.

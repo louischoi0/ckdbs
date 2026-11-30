@@ -167,8 +167,9 @@ in-flight statements that have passed admission (§6).
 
 **The departure's premise holds for `COUNT` and for `SUM` over non-negative
 values only** `[quiet-wrong]` (EX-S5; KG-378). A departure is reserved with
-no admission check (`AssertionEnforcer::ReserveDelete`; a group-moving
-`UPDATE`'s departure the same). Where the summed column holds a negative
+no check of the bound (`AssertionEnforcer::ReserveDelete`; a group-moving
+`UPDATE`'s departure the same): `CheckDeparture` asks for a missing group
+and an underflow, nothing else. Where the summed column holds a negative
 value, removing that row raises its group's sum: under `CHECK SUM(x) <= 100
 GROUP BY grp`, `(1, 1, -50)` then `(2, 1, 140)` is admitted at 90, and the
 `DELETE` of row 1 is accepted with the group at 140. The declared bound is
