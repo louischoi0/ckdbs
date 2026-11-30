@@ -1,6 +1,7 @@
 # Work order FO - the plan written in the statement: a `PLAN` clause that is SQL, finer pins, and templated transactions the engine keeps compiled
 
-Status: **OPENED 2026-11-30 in workflow mode** on branch `wf-fo` (runner run
+Status: **CLOSED 2026-11-30 in workflow mode** (S0 to S4; S5 to S7 are
+FQ's). **Opened 2026-11-30 in workflow mode** on branch `wf-fo` (runner run
 1796033558619, auto gate on; §5's marks below are CLA's proposals adopted
 under it). Written
 (`raft-marks-2026-11-30.md` §11), on the operator's word (§0), by CLA in a Claude Code session on
@@ -711,3 +712,25 @@ On `wf-fo` from `2cdc9df8a`; the commit is the one this entry lands in.
   where the clause was in force; `fo_plan_loop.py` failed on an `ANALYZE`
   refusal instead of printing it. Nothing rejected.
 - **Overhead**: not measured; measured at the milestone's close.
+
+### Close - 2026-11-30
+
+On `wf-fo` at `0d1a6cb1b` (`v3.5.3-27-g0d1a6cb1b`).
+
+- **Suite**: 5,544 of 5,544 (`ctest -j4 -LE bs-nightly`, Debug) at
+  `0d1a6cb1b`.
+- **Measurement** (`bench/v3.5.3/results-fo-close-v3.5.3-27-g0d1a6cb1b.md`):
+  no clause, B against `92c3b296d` - read +1.3 %, update +0.5 %, insert
+  +1.7 %, each inside both arms' round spread. A first run at `6a6788a5d`
+  read +3.0 % to +7.8 %; the clause section moved out of line in
+  `CompileBlock` (`0d1a6cb1b`, reviewed: no finding) and the read returned to
+  the noise. A clause restating the plan costs +2.7 us a point read and
+  +0.8 us a keyed update.
+- **What closes narrow** (each in `known-gaps.md`, "The plan clause (FO)"):
+  no `S_NOTICE` for a declined clause; no clause in a subquery, beside a
+  subquery predicate, on `FOR UPDATE` or on a query-layer statement;
+  Level 2's forms are met tests, not ranks, and `TUPLE_KEY (HOME)` is cut;
+  `ORDER (..., *)` is unpriced and not storable; `ADVISE PLAN` over one
+  relation is not built; the four contract suites carry no clause cell.
+- **Landing**: `wf-fo` merged into `dev` with `--no-ff`; the push's outcome
+  is in the run's msync record.
