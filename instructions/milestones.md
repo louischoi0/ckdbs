@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| EK | closed-narrow | 2026-11-30 | 2026-11-28 | 2026-11-30 | 2026-11-30 | ecc238ad9 | - | the write skew that named units do not close: a declaration, a lock or a level | v3.2.0/workorder-ek-write-skew-outside-named-units.md |
 | FN | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | scenario 5 above one core: the stop mid-mix found, the harness freed of its eight-warehouse limit, and the plateau read beside PostgreSQL on the same CPUs | v3.2.0/workorder-fn-scenario-5-above-one-core.md |
 | FM | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | costs measured and never located: the per-statement and per-row figures a close reported and nobody attributed | v3.2.0/workorder-fm-costs-never-located.md |
 | FL | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | cells the suite lacks: what is argued and not tested, and the mutants nothing kills | v3.2.0/workorder-fl-cells-the-suite-lacks.md |
@@ -97,7 +98,6 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 | EN | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | 5f411af6 | - | the two-core cells: a kick that cannot be lost, and a row's loser that cannot lose forever | v3.2.0/workorder-en-two-core-cells.md |
 | EM | closed-narrow | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | a398b2f4 | - | the statement front end's repeated work, cut only where no cut can change an answer | v3.2.0/workorder-em-front-end-reuse-without-quiet-wrong.md |
 | EL | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | a retry that cannot run twice: CN-5's token proved first as a row the client writes, and the truthful code where the engine does not know an outcome | v3.2.0/workorder-el-commit-outcome-and-at-most-once.md |
-| EK | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | the write skew that named units do not close: a declaration, a lock or a level | v3.2.0/workorder-ek-write-skew-outside-named-units.md |
 | EJ | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | what leaves the instance: a feed of committed changes and a standby, explored from the one log | v3.2.0/workorder-ej-change-feed-and-standby.md |
 | EI | written | 2026-11-28 | 2026-11-28 | - | - | n/a | - | atomic commit across services: whether this engine is a two-phase participant, explored before anything is built | v3.2.0/workorder-ei-atomic-commit-across-services.md |
 | EH | closed | 2026-11-28 | 2026-11-28 | 2026-11-28 | 2026-11-28 | 7c9fcf5b | - | what the native fold pays for a row: an aggregate over a whole relation | v3.2.0/workorder-eh-native-fold-per-row.md |

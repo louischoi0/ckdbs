@@ -268,6 +268,20 @@ is the *read* side and only that: nothing tracks which rows a reader read.
 (§4.1's reader registration is not that: it records which *snapshots* exist,
 never which rows they read.)
 
+**What the two levels therefore admit is write skew, and four shapes of
+it are pinned** (EK, `instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md`
+§7; `tests/write_skew_census_test.cpp`, each cell at both levels): two
+transactions that each read a condition and write different rows both
+commit, where the condition is a lower bound on a group, spans two
+relations, is the absence of a row over a predicate that bounds no tuple
+key, or rests on a row the writer read without the locking clause. What
+closes each is a unit of §5 the transactions name - an assertion's upper
+bound on the complementary group, a locking read of a row both read or of
+a tuple key window, a unique index's key - and none is closed for a writer
+that names no such unit. The history checker counts the shape and fails
+nothing on it (`tests/bs/history.hpp`, `g2_pivots` and `g2_pairs`). Write
+skew is closed by named units, not by gap locks.
+
 ## 2. MVCC version identity
 
 **Identity is per logical tuple, not per version.** It is forced by facts
@@ -1517,6 +1531,11 @@ writes, which is worse than none.
 The open decisions of this subsystem are unrecorded here. Explicitly **not**
 open, and out of scope: `SERIALIZABLE` (§1), savepoints and statement-level
 rollback (§6). Lock-based waiting is built (§5).
+
+**Write skew** is §1's. Not built, and not open here: a lower bound on an
+assertion's group, a share-strength locking read (the lock table's `S`
+would not serve one: it admits an `UPDATE`'s `U`), and a level
+(`instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md` §7).
 
 **A transaction commits or rolls back whole, and every other spelling is
 refused** (operator, 2026-10-13). `COMMIT`, `ROLLBACK` and `ABORT` take one

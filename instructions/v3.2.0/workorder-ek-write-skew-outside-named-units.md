@@ -1,7 +1,8 @@
 # Work order EK - the write skew that named units do not close: what `REPEATABLE READ` still admits, and whether the answer is a declaration, a lock or a level
 
-Status: **OPENED 2026-11-30 under auto gate, EK-S0 only (EK-Q0 (a), §4a);
-EK-S0 landed 2026-11-30 (§7).** Written 2026-11-28 on worktree
+Status: **CLOSED narrow 2026-11-30 (§7): EK-S0 landed at `ecc238ad9`, EK-S1
+not opened (EK-Q0 (a)), EK-S2 the close. Opened under auto gate, every
+item of §4 CLA's proposal (§4a); nothing was built in the engine.** Written 2026-11-28 on worktree
 `service-txn-orders` (branch `worktree-service-txn-orders`) from
 `72580aa04` (`v3.5.1-6-g72580aa04`) on the operator's word of 2026-11-28
 (`raft-marks-2026-11-28.md` §6, §7). **Exploratory, and it re-reads two
@@ -428,3 +429,63 @@ cells not run and two skipped, as at the base; the census's 20 cells
 among them. `kds_bs_tests`'s `BsHistory*`, outside that range, was run by
 hand: 19 of 19. **Overhead not measured**: no engine source changed in
 this stage, so there is nothing for an A/B to compare.
+
+### EK-S2 landed 2026-11-30 - the close, narrow
+
+On `wf-ek` above `ecc238ad9` (`v3.5.1-153-gecc238ad9`), under auto gate.
+Documents only; no build input changed.
+
+- **`docs/spec/txn.md` §1 and §9** state what the two levels admit and
+  what was not built. D1 and D8 are restated as they stood (EK-R6).
+- **`manual/sql/sql.md` §5** has the section EK-Q5 (a) asks for: the four
+  shapes, the recipe for each and each recipe's limit, every row of it a
+  census cell or a standing test's, but one - the row for a check on
+  absence names "a row that stands for the condition", which is shape 2's
+  recipe on another schema and is run by no cell on a booking schema.
+- **`docs/inflight/known-gaps.md`**, Transactions: the admission, what no
+  recipe covers and what is not built, verified at `ecc238ad9`.
+- **`assertion.md` and `parser-v2.md` are unchanged**: no surface moved.
+- **The register and the index** carry the close.
+
+**Why the close is narrow**: the order wrote three stages and two ran.
+EK-S1 was not opened (EK-Q0 (a)), so no demonstration cell turned and
+EK-R5's rollback cell was not written. **The overhead measurement was not
+run and is not owed**: §5 asks it "if S1 built anything", and the
+milestone's whole change from `4eb48a535` is tests and documents, with no
+file under `src/` or `include/`.
+
+**What EK leaves for the operator**, none of it decided here:
+
+1. Every row of §4a, and S0's verdict, are CLA's proposals adopted under
+   auto gate.
+2. Whether K1 is written as an order, and its three matters (§7, S0).
+3. `cws` holds no record of this run: `GET /help` on the default server
+   answered 401 to an unauthenticated request and the run was given no
+   credential, so no milestone or task was registered there. The order,
+   the register and this log are the record.
+
+**The stage review** (`critics-developer`, 2026-11-30, over the
+uncommitted documents above `ecc238ad9`; aspects: every claim against
+the tree, the documents' own rules, consistency across the six files; no
+code, so no other aspect applies). It fixed three errors itself: the
+manual said a waiting statement "is refused `TXN_CONFLICT` at the 1 s
+fault net", which describes the net for a stuck holder as the normal end
+of a wait - the paragraph now says a wait ends at the holder's decide,
+names first-updater-wins, the deadlock refusal and the net each for what
+it is, and rests on `tests/locking_read_test.cpp`'s served waits, since
+the census's dispatcher cannot park; `txn.md` carried two clauses of
+history ("added by EK", "which built none"); and the known gap said no
+recipe covers shape 1 with groups of unequal size and that every shape is
+open to a writer that does not cooperate, both against the manual and the
+second false for a declared unit. Its four findings were all applied:
+the register's `landed` names a commit that is **on `wf-ek` and, at the
+close, `dev` - not on `main`** (`docs/rules/rule-dev-branch.md` rule 7;
+EN's row is the precedent), said here; the manual says each *shape* was
+run and marks the unique index's recipe as not run by the census; the
+known gap names what is not built without the order's letters or a plan;
+and `txn.md` §9's paragraph is cut to a pointer at §1. None rejected.
+
+**The suite**: not run again for this stage. It ran green at
+`ecc238ad9` - 5,496 of 5,496 - and this stage changed no build input
+(`docs/`, `instructions/`, `manual/` only; no test or CMake file reads
+any of them).
