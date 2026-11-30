@@ -1,6 +1,6 @@
 # Work order EZ - waits that end as refusals: a wake that is not a grant, what still polls, and the windows a DDL leaves
 
-Status: **OPENED 2026-11-30** in workflow mode on `wf-ez` (EZ-Q0 (a), auto gate); written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
+Status: **CLOSED NARROW 2026-11-30** on `wf-ez` (§7, EZ-S5); opened the same day in workflow mode (EZ-Q0 (a), auto gate); written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -243,3 +243,18 @@ asserting the build's progress count moved (the original cell has the same
 shape). Suite: `ctest -LE bs-nightly`, 5,603 of 5,603 passed on the S4
 tree, before the two document fixes. Overhead not measured; measured at
 the milestone's close.
+
+**EZ-S5, the close - 2026-11-30, on `wf-ez` at `678cf048f`.** The
+overhead A/B, `7a4db7833` (`v3.5.3-82-g7a4db7833`) against `82af0e3f7`,
+Release, interleaved, 10 rounds, 180 runs, by `ck-tester`
+(`bench/v3.5.3/results-ez-close-v3.5.3-82-g7a4db7833.md`): **nothing slower
+outside the spread** - point `SELECT` +1.5 to +3.8 %, point `UPDATE` -0.9
+to +5.1 %, server CPU a statement 0.974 to 1.000 of OLD; the insert cells
+inside spreads of 22 to 88 %. The refusal exits are on no cell's path and
+are not priced; the contended cells were cut. **Closed narrow**: of §1's 21
+entries KG-061, KG-064, KG-071 and KG-163 are retired, KG-049 and KG-096
+narrowed, and KG-050, 065, 067, 141, 168, 169, 176, 184, 327, 350, 351,
+353, 360, 364 and 365 stand, each with the reason its stage gives. EZ-S0's
+count was not taken; it is what a later order on KG-065 and KG-350 takes
+first. Every mark in §3 is CLA's proposal, adopted under the auto gate
+(runner run 1796064917971).
