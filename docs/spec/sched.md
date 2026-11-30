@@ -265,6 +265,18 @@ reactor that "parked is not ready" has allowed to sleep, with the test
 carrying **its own deadline** so a lost wake fails a named assertion rather
 than timing out a suite.
 
+**The multi-core harness is a second seed-driven shape, and it has no idle
+block either** (`sim/README.md`, `ckdbs-sim-mc`): N `CoreRuntime`s of one
+instance turned on one thread - `CoreRuntime::Turn`, one `RunOnce` as that
+core, the caller's core restored after it - with the WAL writer's passes
+made by the driver (`WalWriter::Threading::kManual`) and every clock one
+`ManualClock`. A seed fixes which core turns at every step, so the whole
+run reproduces; what it cannot show is a lost wake, because every reactor
+runs with `max_idle_block_ms = 0` and polls every parked task each turn.
+`CoreRuntime::Run` is `BeginTurns()`, the scheduler's loop and `EndTurns()`;
+what `BeginTurns` installs is the thread's, and no server path reaches
+`Turn`.
+
 **The two-core rig is the other deterministic shape, and it is deterministic
 over less** (`instructions/v3.0.0/workorder-av-two-core-rig.md` AV-R3).
 Two real reactors on two threads over one store, one stream and one

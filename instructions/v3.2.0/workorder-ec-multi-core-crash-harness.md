@@ -1,6 +1,6 @@
 # Work order EC - a multi-core instance crashed and mounted under a seed: the simulator given cores
 
-Status: **OPENED 2026-11-30 under the auto gate (see §7, Marks); stage log in §7.**
+Status: **CLOSED NARROW 2026-11-30** (opened the same day under the auto gate, §7's Marks): EC-S0, S1 and S2 built; EC-S3 a determination that built nothing; EC-S4 the close. What is left is in §7's close and `docs/inflight/known-gaps.md`.
 Written 2026-11-26 on worktree
 `known-gaps-milestone-orders` (branch
 `worktree-known-gaps-milestone-orders`) from `8274c951`
@@ -472,3 +472,74 @@ one of an unimaged class (DB-Q6), which the verdict does not yet read.
 
 **Gates**: no build input changed, so no suite run; the stage's text is
 read by the close's review.
+
+### EC-S4 - the close (2026-11-30): CLOSED NARROW
+
+On `wf-ec` at `2ab3052f7` plus the close's documents.
+
+**EC-R3, measured** (`bench/v3.5.2/results-ec-close-v3.5.2-35-g2ab3052f7.md`;
+`ck-tester`, Release, the server pinned to CPUs 0-7, interleaved, A =
+`v3.5.2-31-gd1e735717`, B = `v3.5.2-35-g2ab3052f7`, A2 = a second copy of
+A's binary as the noise control):
+
+| cell | A | B | B/A | A2/A |
+|---|---|---|---|---|
+| point `SELECT` by key, one core, server CPU a statement, 3 key ranges, 6 rounds | 5.37 / 5.45 / 5.41 us | 5.43 / 5.45 / 5.45 us | 1.011 / 1.000 / 1.007 | 0.989 / 1.006 / 0.994 |
+| one-row `INSERT`, `group`, two cores, fast-mode QPS, 16 rounds | 6,312 | 6,261 | 0.992 | 0.985 |
+
+**No regression measurable**: every B/A is inside the same-binary spread.
+**One reading is unresolved and is not a pass**: the `INSERT` cell is
+bimodal on every binary, the control included (about 6,200 and about 2,300
+QPS), and in the slow mode B/A is 0.90 on 6 rounds of B against 4 of A with
+overlapping ranges (A2/A 1.00); the sample cannot separate that from the
+mode mix. Not measured: four cores, `strict`, `UPDATE` and `DELETE`, the
+wait split. The seams themselves: `CoreRuntime::Run` gained two calls at a
+reactor's start and stop; the WAL writer's thread runs its old loop body as
+`Pass(true)`, once a sync pass; no server path reaches `Turn`,
+`StepManual` or the manual branch of `EnsureDurable`. "A release server
+executes no instruction EC adds" is therefore not literally met - the
+writer's loop is a call and a constant branch a sync - and is stated as
+that.
+
+**EC-R5, the corpus's runtime** (Debug): two cores, 1,000 seeds, 106 s a
+pass; four cores, 300 seeds, 44 s; the suite's five cells, 13 s; the
+smoke in `scripts/sim.sh`, 20 seeds twice, about 4 s.
+
+**The rules at the close.** EC-R1 shown (1,000 seeds at two cores and 300
+at four, each in two processes, outputs identical). EC-R2 held: three
+seams, each in how a core, a writer or a checkpoint source is driven.
+EC-R3 as above. **EC-R4 met in part**: of its three named mutants,
+`holds-ignored` cannot die here (EC-Q7) and the two checkpoint mutants
+die; `pending-unlisted` and `loser-not-given-back` die too; all are in
+`scripts/bs/mutants.sh`, **which was not run** - every kill was by hand on
+the Debug tree. EC-R5 held. EC-R6 stated (`sim/README.md`, `known-gaps.md`).
+
+**Why narrow.** EC-S3 built nothing (EC-Q8): no wall-clock cell is
+re-expressed, and EC-Q5's cuts are not built. §2 item 5 is reached in two
+of four: a crash between two cores' checkpoint runs with a transaction
+open on each (EC-S2) is; two admissions into one group in flight at once
+is not reachable (EC-Q7); **a writer on one core against a DDL on another
+and a stale writeback against a re-faulted frame were not built** - the
+workload has no DDL and no eviction pressure cell. The `bs-nightly` steps
+and `mutants.sh` were not run. `scripts/sim.sh` was not run end to end
+with its new smoke line (the binary and the arguments were).
+
+**Review** (`critics-developer`, read-only, the close's documents and
+EC-S3's text against the code): one false claim, fixed - the index's ED
+row had taken EC's close text; one missing flag in `sim/README.md`, added;
+one full stop in `CLAUDE.md`'s row. `sched.md`'s paragraph, the
+`known-gaps.md` entry and EC-S3's citations were found true.
+
+**Suites.** The code of the close is EC-S2's: **0 failed of 5,535**
+(the hook's range, `-j4`, Debug) on tree `1f0e13b2`; nothing after it is a
+build input (`instructions/`, `docs/`, `bench/`, `sim/README.md`,
+`CLAUDE.md`).
+
+**Documents.** `sim/README.md` (new); `docs/spec/sched.md` §8;
+`docs/inflight/known-gaps.md` (the rotated-gate entry replaced by the
+harness's limits; the I2 entry); `CLAUDE.md`'s simulation row;
+`instructions/milestones.md`; `instructions/v3.2.0/index.md`.
+
+**Landing.** Every push from this session was refused by its harness, so
+no stage was offered to `dev` (`rule-dev-branch.md` 2b) and the close's
+merge is recorded below as it went.
