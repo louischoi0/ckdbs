@@ -421,3 +421,54 @@ stall one), the script edits.
 **0 failed of 5,535 run** (2 disabled, as at the base), 188 s.
 **Overhead**: not measured; measured at the milestone's close. **The `dev`
 offer**: skipped, as for EC-S0 and EC-S1 (pushes refused in this session).
+
+### Marks - EC-Q8, raised by EC-S3 (CLA's proposal, adopted under auto gate (runner run 1796027488770))
+
+| item | options | adopted |
+|---|---|---|
+| EC-Q8 | EC-S3 as written needs two things the harness does not have: an **idle block** (below) for EC-Q4's cells, and new device modes for EC-Q5's cuts. (a) EC-S3 is a determination: nothing is re-expressed, no original cell is touched, both needs are named in `known-gaps.md` as what a later order builds, and EC closes narrow; (b) both are built inside EC before it closes | (a) |
+
+### EC-S3 - the cells EC-Q4 marks, the cuts EC-Q5 marks: a determination, nothing built (2026-11-30)
+
+On `wf-ec` at `183c85129`; no source changed.
+
+**EC-Q4: no wall-clock cell can be re-expressed on this harness so that
+its replacement kills the original's mutant.** `[measured]` two mutants,
+by hand on the Debug tree (restored after), default corpus, 150 seeds
+each: the lock table's release kicking no core (`lock_table.cpp:444`) and
+the WAL writer kicking no parked committer (`writer.cpp:187`) **both
+survived 150 of 150**. `[source-read]` why: every core here runs with
+`max_idle_block_ms = 0`, so a reactor never blocks and every turn polls
+each parked task's predicate; a kick is what ends an idle block
+(`sched.md` §7), and with no block to end a lost kick costs nothing and
+shows nowhere. `sched.md` §8 says the same of the one-core sim. The cells
+`known-gaps.md` lists, each against that:
+
+| cell | what it times | on this harness |
+|---|---|---|
+| a group-commit kick (`DurableKick...`), AX-S2b's release kick (`RowWaitWakeRigTest`), a `strict` park (`StrictParkRigTest`) | a kick ending an idle block | not expressible: no idle block |
+| `ContentionCountersTest.APageLatchWaitCountsItsSpinTurns` | two threads at one page latch | EC-R6: inside one boundary |
+| `DropTableReclaimServingTest.ATwoCoreMountReclaims...` | core 0's reclaim tick while serving | core 0's tick is not driven here (EC-S1) |
+| an expeditor's `Start()` | a loopback port clash | not an engine schedule |
+
+The two-core cells the EN order closed as defects (the increment race, the
+id sequence) are not flaky cells any more and are not EC's.
+
+**What would make the first row expressible** `[design]`, not built: a
+core that would block - its scheduler's idle timeout not 0 and no kick
+pending - is given no turn until a kick lands on it or its next timer is
+due on the virtual clock. A lost kick is then a phase that does not end.
+It needs the scheduler's would-block decision readable by a driver, or an
+`IoBackend` the harness supplies in place of the epoll one `CoreRuntime`
+builds for itself.
+
+**EC-Q5: not built.** A log cut that scatters within the unsynced run, and
+a second pending image a page, are new modes of `MemoryLogDevice` and
+`MemoryPageDevice`. The harness's cuts are the devices' existing ones less
+the torn page: both devices to their last sync; the log's unsynced run cut
+at a byte; that with a subset of unsynced page writes kept. A torn page
+(`CrashPersisting(tear = true)`) is not taken either: a mount may refuse
+one of an unimaged class (DB-Q6), which the verdict does not yet read.
+
+**Gates**: no build input changed, so no suite run; the stage's text is
+read by the close's review.
