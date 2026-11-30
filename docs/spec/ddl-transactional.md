@@ -127,6 +127,22 @@ disagree.
 `Catalog::catalog_version()` is not a sound freshness guard (`catalog.md`
 CT1 says why), and nothing here leans on it.
 
+**A DDL that opens and closes after a statement's head** (EX-S2). The
+head's reading covers a DDL open across it; a DDL that opens after the head
+and has closed before the statement resolves a name leaves both readings
+zero, and the fast path serves the cache as the head left it. Driven on two
+cores with a name cached, dropped and created again inside that span
+(`CatalogNameRigTest.AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsBeforeTheDrop`,
+`...AWriteWhoseNameWasDroppedAndCreatedAgainAfterItsHeadIsRefusedAndWritesNothing`):
+**a read answers the relation as it stood at its head** - the dropped
+relation's committed rows, through the statement's own memo and pages the
+reclaim leaves alone while a statement that could have bound them runs,
+which is the answer of a statement that ran before the drop (§5a) - and
+**a write is refused** `TxnConflict`, retryable, at its first intention,
+which asks whether the memo is still the instance's. No row of one
+relation is answered under another's name. `ViewFor` does not ask
+`Catalog::MemoIsCurrent`; `known-gaps.md` (Locks) holds what that leaves.
+
 ## 5. What is in scope
 
 Built, and what each gets:

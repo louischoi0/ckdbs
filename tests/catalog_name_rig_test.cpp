@@ -503,5 +503,74 @@ TEST(CatalogNameRigTest, AStatementHeadThatRevalidatedBeforeARollbackDoesNotBind
     EXPECT_EQ(RelationsNamed(*rig, "t"), 0);
 }
 
+// **A DDL that opens and closes after the head** (EX-S2, KG-072). Core 1
+// holds `t` in its cache from an earlier statement. Its next statement
+// passes its head - the schema word read, no DDL open - and core 0 then
+// drops `t` and creates `t` again, both autocommit, so both of the head's
+// readings and the later one say no DDL is open and the fast path serves
+// the cached oid of the relation that is gone.
+//
+// **A read answers the relation as it stood at its head**: it binds the
+// dropped relation through its own memo and reads that relation's pages,
+// which the reclaim leaves alone while a statement that could have bound
+// them runs (the statement epoch). That is the answer of a statement that
+// ran before the drop, which its head did precede - `DROP TABLE` is not
+// isolated (`ddl-transactional.md` §5a) - and never a row of one relation
+// under another's name. **A write is refused**: its first intention asks
+// whether the memo is still the instance's, and it is not, so nothing is
+// written to the relation that is gone and the client's retry binds the
+// one that has the name.
+//
+// The read cell pins what is; a `ViewFor` that asked
+// `Catalog::MemoIsCurrent` would answer the new relation or a refusal
+// instead, and it would move.
+struct RecreatedUnderAStatement {
+    std::string reply;       // the statement driven through the window
+    std::string next_read;   // `SELECT v FROM t` by the same core afterwards
+    std::string row_two;     // `SELECT v FROM t WHERE id = 2` afterwards
+};
+RecreatedUnderAStatement DriveThroughADropAndACreate(const std::string& statement) {
+    RecreatedUnderAStatement out;
+    auto rig = OpenRig();
+    if (rig == nullptr) return out;
+    CommandDispatcher& d0 = rig->core(0).dispatcher();
+    CommandDispatcher& d1 = rig->core(1).dispatcher();
+    EXPECT_TRUE(StartsWith(d0.Dispatch("CREATE TABLE t (id int64, v int64)").response, "CREATED"));
+    EXPECT_TRUE(StartsWith(d0.Dispatch("INSERT INTO t VALUES (1, 10)").response, "INSERTED"));
+    EXPECT_EQ(d1.Dispatch("SELECT v FROM t WHERE id = 1").response, "v\\n10")
+        << "core 1 never cached the name";
+
+    bool fired = false;
+    d1.SetEpochSeamForTest(CommandDispatcher::EpochSeam::kAfterRead, [&] {
+        if (fired) return;
+        fired = true;
+        EXPECT_TRUE(StartsWith(d0.Dispatch("DROP TABLE t").response, "DROPPED"));
+        EXPECT_TRUE(
+            StartsWith(d0.Dispatch("CREATE TABLE t (id int64, v int64)").response, "CREATED"));
+        EXPECT_TRUE(StartsWith(d0.Dispatch("INSERT INTO t VALUES (1, 20)").response, "INSERTED"));
+    });
+    out.reply = d1.Dispatch(statement).response;
+    d1.SetEpochSeamForTest(CommandDispatcher::EpochSeam::kAfterRead, nullptr);
+    EXPECT_TRUE(fired) << "the seam never ran; the cell tested nothing";
+    out.next_read = d1.Dispatch("SELECT v FROM t WHERE id = 1").response;
+    out.row_two = d1.Dispatch("SELECT v FROM t WHERE id = 2").response;
+    return out;
+}
+
+TEST(CatalogNameRigTest, AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsBeforeTheDrop) {
+    const auto ran = DriveThroughADropAndACreate("SELECT v FROM t WHERE id = 1");
+    EXPECT_EQ(ran.reply, "v\\n10") << "the relation as it stood at the statement's head";
+    EXPECT_EQ(ran.next_read, "v\\n20") << "the next statement binds the relation that has the name";
+}
+
+// **Mutation**: the first intention's `MemoIsCurrent` check removed - the
+// row is acknowledged into the dropped relation.
+TEST(CatalogNameRigTest, AWriteWhoseNameWasDroppedAndCreatedAgainAfterItsHeadIsRefusedAndWritesNothing) {
+    const auto ran = DriveThroughADropAndACreate("INSERT INTO t VALUES (2, 30)");
+    EXPECT_TRUE(StartsWith(ran.reply, "ERR TXN_CONFLICT retryable=1 relation oid")) << ran.reply;
+    EXPECT_EQ(ran.next_read, "v\\n20");
+    EXPECT_EQ(ran.row_two, "v") << "the refused row reached the relation the name now means";
+}
+
 }  // namespace
 }  // namespace kds::server

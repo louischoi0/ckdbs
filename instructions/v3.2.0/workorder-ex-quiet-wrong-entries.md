@@ -280,3 +280,35 @@ walkers named and the other `MintCheckView` views said to be untraced.
 **Rejected**: a helper for the two three-line key assignments in
 `tests/step_vm_mvcc_test.cpp` - two sites, each an `ASSERT` in a fixture
 helper, and a third function to hold them is more than they are.
+
+### EX-S2 - names and frames resolved through a stale reading (2026-11-30, `wf-ex`, over `5817847f0`)
+
+**Landed narrow: KG-072 driven in two forms and neither a wrong answer;
+KG-135 driven by nothing.** No engine change.
+
+- **KG-072** `[measured]`. Two cells on `CatalogNameRigTest`'s two-core
+  rig (`tests/catalog_name_rig_test.cpp`), the seam the statement head's
+  (`EpochSeam::kAfterRead`): core 1 caches `t`, its next statement passes
+  its head, and core 0 drops `t`, creates `t` again and inserts, all
+  autocommit, before the statement resolves the name. **The hypothesis was
+  that the statement would be refused or would read the new relation, and
+  the read refuted it**: the `SELECT` answered `v\n10`, the dropped
+  relation's row. Read against `ddl-transactional.md` §5a that is the
+  answer of a statement that ran before the drop, which its head preceded,
+  and the cell pins it as what is. **The write is refused**: the `INSERT`
+  answered `ERR TXN_CONFLICT retryable=1 relation oid 4000: the catalog
+  changed between this statement's resolution and its first write to the
+  relation`, and the new relation holds no such row. `ddl-transactional.md`
+  §4 states both; the entry is kept, rewritten, with what was not driven
+  (`FOR UPDATE`, an explicit transaction, a view or a plan in the window).
+- **KG-135**: not driven and not shown unreachable. No statement holds an
+  id it does not own, no seam stands between a claim and `ReleaseClaim`,
+  and EX-R3's cure - the debug `assert` made a refusal in every build -
+  asks the free-map bit on a hit, which DO built the hit not to ask. The
+  entry is kept with that said. **EX-R1 is met for neither entry**: KG-072
+  is narrowed to the forms not driven, KG-135 is as it was.
+
+**Suite**: 5587 of 5587 on `wf-ex` over `5817847f0` with this stage's two
+cells in the tree, `ctest -LE bs-nightly -j4`, 195 s; it is also the run
+over EX-S1's review change. **Overhead not measured; measured at the
+milestone's close.**

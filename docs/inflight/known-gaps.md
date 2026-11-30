@@ -1192,33 +1192,32 @@ re-read sixteen**; the others are as true as the commit each names.
 
 - **KG-072. A DDL that opens and closes inside one statement leaves that
   statement's cache window open.** Read 2026-10-16 on
-  `worktree-fix-names-resolved-with-no-view` off `01d04fa8` by the
-  `critics-developer` review. The head records the open-DDL count before it
-  revalidates (`ViewFor`), which covers a DDL that closes across the head.
-  A DDL that opens after the head and closes before a later resolution in
-  the same statement leaves both readings zero. A cache entry filled while
-  it was open - the duplicate check, the name renderer, or a resolution
-  `ResolveNames` discarded - is then served. Not reproduced; the cross-head
-  form of the same window, run by
-  `CatalogNameRigTest.AStatementHeadThatRevalidatedBeforeARollbackDoesNotBindItsRelation`
-  with the head's reading removed, answered
-  `ERR no sys.tables row for this oid`: a refusal with a wrong
-  reason, not a wrong row, because oids are never reissued and a reclaim is
-  gated on the statement epoch. The full close is `ViewFor` taking the fast
-  path only while `Catalog::MemoIsCurrent()` holds. It went red on
+  `worktree-fix-names-resolved-with-no-view` off `01d04fa8`; **driven by
+  EX-S2** on `wf-ex` over `5817847f0`. The head records the open-DDL count
+  before it revalidates (`ViewFor`), which covers a DDL that closes across
+  the head. A DDL that opens after the head and closes before a later
+  resolution in the same statement leaves both readings zero, and a cache
+  entry is then served. **What a server statement answers** (two cores,
+  the name cached, then dropped and created again after the head): a
+  `SELECT` answers the dropped relation's committed row - the relation as
+  it stood at the statement's head, the answer of a statement that ran
+  before the drop - and an `INSERT` is refused `TXN_CONFLICT retryable=1
+  ... the catalog changed between this statement's resolution and its
+  first write`, writing nothing (`ddl-transactional.md` §4;
+  `CatalogNameRigTest`'s two cells). Neither is a wrong answer. **Not
+  driven**: a `SELECT ... FOR UPDATE`, a statement inside an explicit
+  transaction whose earlier statements bound the new relation, a view or a
+  plan resolved in the window, and the rolled-back form with the head's
+  reading in place (it answered `ERR no sys.tables row for this oid` with
+  the reading removed: a refusal with a wrong reason). The full close is
+  `ViewFor` taking the fast path only while `Catalog::MemoIsCurrent()`
+  holds; it went red on
   `InRunReclaimTest.ABindPastAGateDefectIsRefusedByTheRootCheck`, which
   binds through a stale memo to reach BF-R10's root check, so taking it
-  needs that cell to reach the check another way. Owner:
-  `docs/spec/ddl-transactional.md` §4.
-  **The same window holds an entry filled before the head** (EM-S1, on
-  `em-front-end-reuse` off `b46ac5140`, at catalog level). Core 1 caches
-  `t`, passes a statement head, and core 0 then drops `t` and creates `t`
-  again. Core 1's next resolution in that statement answers the dropped
-  relation's oid: 4000, where a scan answers 4003. Whether a server
-  statement then reads rows through that oid, or is refused as the
-  rolled-back form above is, is not verified. EM's namespace map (C4) is read
-  and filled only while `Catalog::MemoIsCurrent()` holds, so it adds no
-  qualified name to this window (`CatalogNamespaceCacheTest`, EM-Q12).
+  needs that cell to reach the check another way. EM's namespace map (C4)
+  is read and filled only while `Catalog::MemoIsCurrent()` holds, so it
+  adds no qualified name to this window (`CatalogNamespaceCacheTest`,
+  EM-Q12). Owner: `docs/spec/ddl-transactional.md` §4.
 
 ## Page reclamation
 
@@ -2059,7 +2058,14 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
 - **KG-135. A stale fetch of a claimed id given back unpublished** would now be
   served in a release build where the armed hit used to answer `NotFound`
   (E4b's comment in `FetchAndPin`): a defect class `InsertFrame`'s create
-  refusal guards, with no known path into it.
+  refusal guards, with no known path into it. Re-read by EX-S0 and EX-S2
+  on `wf-ex` at `acbb5b13b`: the armed hit's guard is a debug `assert`
+  (`src/storage/device_page_store.cpp:3046`), `InsertFrame` refuses the
+  create `Corruption` (`:838-843`), and no cell names either. **Not driven
+  and not shown unreachable**: a statement cannot hold an id it does not
+  own, no seam puts a fetch between a claim and `ReleaseClaim`, and a
+  release-build check on the hit is the free-map bit the hit was built not
+  to ask (`page.md` §8, DO).
 
 ## Per-core structures kept (BP)
 
