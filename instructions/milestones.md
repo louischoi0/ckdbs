@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| CR | open | 2026-11-30 | 2026-11-12 | 2026-11-30 | - | - | - | a READ COMMITTED write that lost to a newer version is run again (re-scoped at CR-S0 to what EN left: the marker wait, the census's cells, the tally, the manual) | v3.2.0/workorder-cr-read-committed-rerun.md |
 | EW | closed-narrow | 2026-11-30 | 2026-11-29 | 2026-11-30 | 2026-11-30 | - | - | the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it (closed narrow: all 466 numbered and classed, 450 not re-read) | v3.2.0/workorder-ew-known-gaps-census.md |
 | FR | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | the agent's session: a lever set that holds the plan surface and nothing that destroys, with ownership, budgets and a record | v3.2.0/workorder-fr-agent-role.md |
 | FQ | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | templated transactions: a body registered once, called as one transaction, and kept compiled for the instance | v3.2.0/workorder-fq-templated-transaction.md |
@@ -147,7 +148,6 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 | CX | closed | 2026-11-19 | 2026-11-18 | 2026-11-18 | 2026-11-18 | 828899f6 | v3.4.13 | the plan as a managed object | v3.2.0/workorder-cx-managed-plans.md |
 | CU | closed | 2026-11-17 | 2026-11-15 | 2026-11-16 | 2026-11-17 | a0672010 | v3.4.12 | a value list as a key: IN (...) served by one descent per value | v3.2.0/workorder-cu-key-set-access.md |
 | CS | closed | 2026-11-16 | 2026-11-15 | 2026-11-15 | 2026-11-15 | 1edf5c54 | v3.4.12 | BEGIN READ ONLY: no id, nothing logged, a held snapshot | v3.2.0/workorder-cs-read-only-transaction.md |
-| CR | written | 2026-11-12 | 2026-11-12 | - | - | n/a | - | a READ COMMITTED write that lost to a newer version is run again | v3.2.0/workorder-cr-read-committed-rerun.md |
 | CQ | closed-narrow | 2026-11-12 | 2026-11-11 | 2026-11-11 | 2026-11-12 | ce5347e6 | v3.4.9 | column reservations: a numeric delta that does not hold its row | v3.2.0/workorder-cq-column-reservation.md |
 | CP | closed | 2026-11-11 | 2026-11-07 | 2026-11-08 | 2026-11-11 | b0c11e0a | v3.4.8 | the lock model re-examined: modes and units | v3.2.0/workorder-cp-lock-model-exploration.md |
 | CL | closed | 2026-11-07 | 2026-11-01 | 2026-11-02 | 2026-11-06 | 6c4b9a6d | v3.4.7 | an undecided transaction's reservations: crash loser, failed commit | v3.2.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md |
