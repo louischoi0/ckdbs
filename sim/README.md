@@ -1,0 +1,71 @@
+# `sim/` - the simulation harnesses
+
+Two harnesses over the engine's own code on crashable in-memory devices
+(`MemoryPageDevice`, `MemoryLogDevice`). Every random choice comes from one
+seed; neither links a test framework.
+
+## The one-core loop - `ckdbs-sim`
+
+`instance.*`, `loop.*`, `workload.*`, `oracle.*`, `faults.*`, `integrity.*`,
+`minimize.*`, `view_diff.*`, `sim_main.cpp`. One `CommandDispatcher` and one
+session: a generated statement stream, crashed at a seed-chosen op, restarted
+and reconciled against an oracle; torn and reordered power cuts, swept I/O
+failures, paired runs with the advisory features on and off.
+`scripts/sim.sh` runs its corpus; `tests/sim_loop_test.cpp` pins it.
+
+## The multi-core harness - `ckdbs-sim-mc`
+
+`mc_instance.*`, `mc_loop.*`, `mc_main.cpp`
+(`instructions/v3.2.0/workorder-ec-multi-core-crash-harness.md`).
+
+**What it is.** N `CoreRuntime`s over one store, one WAL stream, one lock
+table, one visibility state, one assertion registry and one checkpoint
+gate - a server's arrangement above one core - **on one thread**. No core
+has a thread (`CoreRuntime::Turn` is one scheduler iteration), the WAL
+writer has none (`WalWriter::Threading::kManual`), and every clock is one
+`ManualClock`. A seeded schedule picks, a step, one actor - a core's turn,
+the writer's pass, or a client sending its next statement - and moves the
+clock. At a seed-chosen step the devices are cut and the instance is
+mounted, at the same core count or another; a second phase runs on the
+mounted instance.
+
+**The verdict.** The list-append history checker (`tests/bs/history.hpp`)
+over every transaction of both phases; every row of a committed
+transaction present, of an aborted one absent, of one whose `COMMIT` was in
+flight all there or all gone; no assertion group over its bound; and the
+assertion registry agreeing with the table to the unit.
+
+**A seed is a run**: the same seed, binary and configuration give the same
+schedule, cut and verdict, in one process or two.
+
+```
+ckdbs-sim-mc --seed 1 --seeds 1000 --twice --quiet        # two cores, every seed run twice
+ckdbs-sim-mc --seed 1 --seeds 300 --cores 4 --sessions 8 --mount-cores 0
+ckdbs-sim-mc --seed 1 --seeds 120 --cores 3 --sessions 6 --txns 8 --after-runs 2
+ckdbs-sim-mc --seed 9 --cores 3 --sessions 6 --txns 8 \
+             --after-runs 8 --checkpoint-us 3000 --holder-think 40
+```
+
+`--mode crash` (the default) cuts at a seed-chosen step, `--mode clean` never
+cuts, and `--mode between-runs` is `--after-runs 1` where no count is given.
+`--after-runs K` cuts where exactly K cadence checkpoint runs have
+completed and every core has a transaction open. `--holder-think N` keeps
+one transaction a core open and idle across runs. One line a seed: verdict,
+trace, what the run reached.
+
+**Where it runs.** `tests/sim_mc_test.cpp` (five cells, in the suite);
+`scripts/sim.sh` (20 seeds twice); `scripts/bs/nightly.sh`'s `mc-sim` and
+`mc-sim-n` steps; `scripts/bs/mutants.sh` (three corpora a round).
+
+**What it cannot produce, by construction.**
+
+- An interleaving inside one turn: two threads in one latch's critical
+  section. That is `tsan`'s and the two-core rig's.
+- A lost wake: its reactors never block (`max_idle_block_ms = 0`), every
+  turn polls every parked task, so a kick that never arrives costs nothing
+  and shows nowhere.
+- Core 0's tick: the dropped-relation reclaim, the heap slot release, the
+  unasked index purge, the plan capture writer, the transaction-id lead.
+  Core 0 is a `CoreRuntime` here and an `Expeditor` in a server.
+- A torn page, a log cut scattered within its unsynced run, a second
+  pending image a page.

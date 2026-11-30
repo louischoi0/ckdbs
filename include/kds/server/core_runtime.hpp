@@ -260,6 +260,13 @@ public:
         // a runtime handed one resumes nothing. Null builds this runtime's
         // dispatcher its own and resumes into it - a fixture's shape.
         exec::AssertionEnforcer* assertions = nullptr;
+        // **Whose checkpoints name the instance's assertions** (EC): in a
+        // server that is core 0's, and core 0 is `Expeditor`, which hands
+        // its own checkpointer the registry. A core-0 `CoreRuntime` - the
+        // harness's, which mounts what it crashed - is handed it here;
+        // null, as every server's peer is, this core's checkpoints carry
+        // no snapshot of a shared registry.
+        wal::AssertionSnapshotSource* assertion_snapshot_source = nullptr;
 
         // **The instance's checkpoint anchor and its run** (AT-S8), borrowed
         // from `Expeditor`. A runtime handed an anchor builds a checkpointer
@@ -365,6 +372,22 @@ public:
     // entry, so a stop that lands before this is called returns immediately
     // rather than being erased, and a CoreRuntime is run exactly once.
     void Run();
+
+    // **One thread turning several cores** (EC-S0, `sim/`'s multi-core
+    // harness; never called by a server). `Run()` is `BeginTurns()`, the
+    // scheduler's loop, `EndTurns()`; a driver that owns the thread calls
+    // `BeginTurns()` once, `Turn()` for each of this core's turns - one
+    // scheduler iteration, which does not block when the core's
+    // `scheduler.max_idle_block_ms` is 0 - and `EndTurns()` once. The caller
+    // declares the core (`CurrentCoreGuard`) around `BeginTurns()` and
+    // `EndTurns()`; `Turn()` declares it itself and restores the caller's.
+    // **What `BeginTurns` installs and `EndTurns` lifts - the suspend audit
+    // and the strict wait scopes - is the thread's, not this core's**: a
+    // driver calls `EndTurns` on any core only after the last `Turn` of
+    // every core it turns on that thread.
+    void BeginTurns();
+    bool Turn();
+    void EndTurns();
 
     // Drains and syncs this core's log. Called on the way down, after Run()
     // returns, so an acknowledged commit on this core survives the stop.

@@ -326,12 +326,18 @@ if(KDS_BUILD_SIM)
         sim/oracle.cpp
         sim/loop.cpp
         sim/view_diff.cpp
+        sim/mc_instance.cpp
+        sim/mc_loop.cpp
     )
     target_include_directories(kds_sim PUBLIC ${CMAKE_SOURCE_DIR})
     target_link_libraries(kds_sim PUBLIC kds)
 
     add_executable(ckdbs-sim sim/sim_main.cpp)
     target_link_libraries(ckdbs-sim PRIVATE kds_sim)
+
+    # EC: the multi-core harness's corpus runner.
+    add_executable(ckdbs-sim-mc sim/mc_main.cpp)
+    target_link_libraries(ckdbs-sim-mc PRIVATE kds_sim)
 endif()
 
 option(KDS_BUILD_TESTS "Build ckdbs unit tests" ON)

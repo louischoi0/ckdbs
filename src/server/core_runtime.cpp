@@ -367,7 +367,8 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
         // refusing writes for the mount, `assertion_recover.cpp`). A
         // runtime with its own registry - a fixture - snapshots it.
         wal::AssertionSnapshotSource* snapshot_source =
-            config.assertions == nullptr ? &runtime->dispatcher_->assertions() : nullptr;
+            config.assertions == nullptr ? &runtime->dispatcher_->assertions()
+                                         : config.assertion_snapshot_source;
         runtime->checkpointer_->SetAssertionSource(snapshot_source);
 
         // **The completion checkpoint** (RC08): an anchor past everything
@@ -396,7 +397,12 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
 void CoreRuntime::Run() {
     // As this core, wherever called from - see `~CoreRuntime` (AM-S2 step 3).
     const CurrentCoreGuard as_this_core(core_id());
+    BeginTurns();
+    scheduler_->Run();
+    EndTurns();
+}
 
+void CoreRuntime::BeginTurns() {
     // The `system`-group cadences, per core: the WAL drain below and the
     // checkpoint tick further down.
     auto drain = [this]() -> bool {
@@ -472,12 +478,25 @@ void CoreRuntime::Run() {
     if (log_ != nullptr && log_->enabled(LogLevel::kInfo)) {
         log_->Info("core", "core " + std::to_string(config_.core_id) + " reactor running");
     }
-    scheduler_->Run();
+}
+
+void CoreRuntime::EndTurns() {
     sched::SetStrictWaitScopes(false);
     exec::UninstallSuspendAudit();
     if (log_ != nullptr && log_->enabled(LogLevel::kInfo)) {
         log_->Info("core", "core " + std::to_string(config_.core_id) + " reactor stopped");
     }
+}
+
+bool CoreRuntime::Turn() {
+    // This thread is this core for the turn, and what it was again after
+    // it: the two per-thread words a server's reactor thread sets once
+    // (`CurrentCore`, the wait context's core slot) are pointed here, so
+    // one thread can turn several cores in turn. The wait binding stays the
+    // last turned core's between turns; it carries statistics only.
+    const CurrentCoreGuard as_this_core(core_id());
+    sched::BindWaitContext(core_id());
+    return scheduler_->RunOnce();
 }
 
 Status CoreRuntime::Checkpoint() {
