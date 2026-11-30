@@ -1,7 +1,9 @@
 # Work order FO - the plan written in the statement: a `PLAN` clause that is SQL, finer pins, and templated transactions the engine keeps compiled
 
-Status: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §11),
-on the operator's word (§0). Written by CLA in a Claude Code session on
+Status: **OPENED 2026-11-30 in workflow mode** on branch `wf-fo` (runner run
+1796033558619, auto gate on; §5's marks below are CLA's proposals adopted
+under it). Written
+(`raft-marks-2026-11-30.md` §11), on the operator's word (§0), by CLA in a Claude Code session on
 `worktree-fo-plan-clause-templated-transaction` from `b43c374d3`
 (`v3.5.2-8-gb43c374d3`), documents only. **Nothing was built, run or
 measured.** **No item of §5 is marked**: each carries CLA's proposal, and
@@ -432,19 +434,19 @@ role (FO-Q5) and leaves nothing behind: CN-1's R2 and R6 by construction.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FO-Q0 | Is FO opened, and with what scope? | S0, then S1 to S4 (the clause and the agent's loop); S5 to S7 once FO-Q9 is marked | (b) S0 to S2 only, the grammar alone | - |
-| FO-Q1 | The clause's word and place. | `PLAN ( ... )` as the block's last clause, recognised only before `(` | (b) `USING PLAN ( ... )`; (c) right after `SELECT`, where Oracle's comment stands | - |
-| FO-Q2 | A clause right on its face that one binding's values leave nothing for (a pin unmet under these values; an added sort `LIMIT` no longer bounds). | **declined for that execution, said in the reply** (an `S_NOTICE` naming the item and its byte, `plan_declined` counted per `plan_id`), the statement running by sources 1 to 3; **`PLAN STRICT` refuses it instead**, with a code of its own (`PlanUnmet`, `retryable=0`) | (b) always refused, no `STRICT` word; (c) always declined, no `STRICT` word | - |
-| FO-Q3 | A clause against an administrator's plan for the same shape. CX-R9 `[operator]` says the administrator's plan outranks every value of `join_order`; a clause is not such a value. | **the clause first** (§4.1): it is the statement; an administrator who must stop a clause shipped in an application refuses it by FO-Q5's role | (b) the administrator's plan first, the clause declined and said so; (c) an instance setting choosing between them | - |
-| FO-Q4 | Identity. | §4.3: `fetch_id` without the clause, `plan_id` beside it, statistics keyed by both | (b) the clause inside `fetch_id`: a planned statement is another shape, with its own opt-ins and trails | - |
-| FO-Q5 | Who may write a clause. | any role that may run the statement: it changes that execution alone | (b) a role bit, `plan`, held by `admin` and granted to an agent's role | - |
-| FO-Q6 | Statements the query layer answers (outer joins, set operations, derived tables). | a clause there is refused `NotImplemented` at its byte in FO; `ACCESS` per walked relation is a later order | (b) `ACCESS` admitted for each native walk | - |
-| FO-Q7 | `FOR UPDATE`, and an `INSERT ... SELECT`'s `SELECT`. | `FOR UPDATE` takes `ACCESS` as the `UPDATE` it mirrors does (`txn.md` §5), no `ORDER`, no `BUILD`; `INSERT ... SELECT` takes the `SELECT`'s clause whole | (b) both refused `NotImplemented` in FO | - |
+| FO-Q0 | Is FO opened, and with what scope? | S0, then S1 to S4 (the clause and the agent's loop); S5 to S7 once FO-Q9 is marked | (b) S0 to S2 only, the grammar alone | (a), as amended (§18): S0 to S4 here, S5 to S7 FQ's; CLA's proposal, adopted under auto gate (runner run 1796033558619) |
+| FO-Q1 | The clause's word and place. | `PLAN ( ... )` as the block's last clause, recognised only before `(` | (b) `USING PLAN ( ... )`; (c) right after `SELECT`, where Oracle's comment stands | (a); CLA's proposal, adopted under auto gate (runner run 1796033558619) |
+| FO-Q2 | A clause right on its face that one binding's values leave nothing for (a pin unmet under these values; an added sort `LIMIT` no longer bounds). | **declined for that execution, said in the reply** (an `S_NOTICE` naming the item and its byte, `plan_declined` counted per `plan_id`), the statement running by sources 1 to 3; **`PLAN STRICT` refuses it instead**, with a code of its own (`PlanUnmet`, `retryable=0`) | (b) always refused, no `STRICT` word; (c) always declined, no `STRICT` word | (a); its `S_NOTICE` half is carried, not built: `wire::FrameKind::kNotice` is declared (`include/kds/wire/kwp.hpp:148`) and nothing emits it, so S1 says a decline in `ANALYZE` and `sys.statement_stats` alone (`known-gaps.md`); CLA's proposal, adopted under auto gate (runner run 1796033558619) |
+| FO-Q3 | A clause against an administrator's plan for the same shape. CX-R9 `[operator]` says the administrator's plan outranks every value of `join_order`; a clause is not such a value. | **the clause first** (§4.1): it is the statement; an administrator who must stop a clause shipped in an application refuses it by FO-Q5's role | (b) the administrator's plan first, the clause declined and said so; (c) an instance setting choosing between them | (a); CLA's proposal, adopted under auto gate (runner run 1796033558619) |
+| FO-Q4 | Identity. | §4.3: `fetch_id` without the clause, `plan_id` beside it, statistics keyed by both | (b) the clause inside `fetch_id`: a planned statement is another shape, with its own opt-ins and trails | (a); CLA's proposal, adopted under auto gate (runner run 1796033558619) |
+| FO-Q5 | Who may write a clause. | any role that may run the statement: it changes that execution alone | (b) a role bit, `plan`, held by `admin` and granted to an agent's role | (a); CLA's proposal, adopted under auto gate (runner run 1796033558619) |
+| FO-Q6 | Statements the query layer answers (outer joins, set operations, derived tables). | a clause there is refused `NotImplemented` at its byte in FO; `ACCESS` per walked relation is a later order | (b) `ACCESS` admitted for each native walk | (a); CLA's proposal, adopted under auto gate (runner run 1796033558619) |
+| FO-Q7 | `FOR UPDATE`, and an `INSERT ... SELECT`'s `SELECT`. | `FOR UPDATE` takes `ACCESS` as the `UPDATE` it mirrors does (`txn.md` §5), no `ORDER`, no `BUILD`; `INSERT ... SELECT` takes the `SELECT`'s clause whole | (b) both refused `NotImplemented` in FO | **(b)**, CLA's changed proposal: `FOR UPDATE` finds its rows by an `UPDATE`'s arms "less a plan's pin" (CLAUDE.md, Transactions), so no stored variant pins it either, and a clause reaching where a variant does not breaks FO-R4's one vocabulary; an `INSERT ... SELECT`'s source is a query-layer query (`src/parser/parser.cpp`, the tail of `ParseQuery`), which FO-Q6 already refuses; CLA's proposal, adopted under auto gate (runner run 1796033558619) |
 | FO-Q8 | The template's spelling. The operator's word is "templated_transaction"; CN-11 O1 proposes `CREATE TEMPLATE ... AS ... END` and `CALL`. | CN-11's, "templated transaction" the concept's name in prose | (b) `CREATE TEMPLATED TRANSACTION <name> ...`, `CALL` | **moved to FQ-Q1** (§18) |
 | FO-Q9 | CN-11's O2 to O10 (a `CALL` inside `BEGIN`, the sigil, the reply, retry, the catalog, the `CHECK`'s soundness rule). | FO-S5 opens only on the operator's marks of O2, O3, O5, O7, O8 and O9; `CHECK` (O4, O6, O10) is FO-S7 and may be left out of FO | (b) the template without `CHECK` only, O4, O6 and O10 left to a later order | **moved to FQ-Q2** (§18) |
 | FO-Q10 | A template's plan when the statistics move. | fixed at `CREATE TEMPLATE`, moved only by an explicit `REPLAN` (§4.5) | (b) it follows `join_order` as an unregistered statement does | **moved to FQ-Q3** (§18) |
-| FO-Q11 | Whether FO builds an agent. | no: FO builds the surface and proves the loop with a scripted client in `tools/` that uses no model | (b) a reference agent outside the engine's tree | - |
-| FO-Q12 | Level 2's units (§3.2). | all ten rows, each cut if S0 finds its rung not separable | (b) `ORDER (..., *)` and the `INDEX` forms only | - |
+| FO-Q11 | Whether FO builds an agent. | no: FO builds the surface and proves the loop with a scripted client in `tools/` that uses no model | (b) a reference agent outside the engine's tree | (a); CLA's proposal, adopted under auto gate (runner run 1796033558619) |
+| FO-Q12 | Level 2's units (§3.2). | all ten rows, each cut if S0 finds its rung not separable | (b) `ORDER (..., *)` and the `INDEX` forms only | (a), each unit cut at S2 where its rung is not separable; CLA's proposal, adopted under auto gate (runner run 1796033558619) |
 
 ## 6. Stages
 
@@ -519,4 +521,44 @@ time budget (CLAUDE.md, Working Rules):
 
 ## 10. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+### FO-S0 - landed 2026-11-30 (documents only)
+
+On `wf-fo` at `92c3b296d` (`v3.5.3-21-g92c3b296d`), no engine code.
+
+- **`PLAN (` is a refusal today in every position §3.1 names**
+  `[measured]`: a probe linked against that commit's `libkds.a` and its
+  headers (`$HOME/bench-runs/fo/probe.cpp`) parsed eight statements; every
+  one was refused - `unexpected token 'PLAN' after end of statement` after a
+  `WHERE`, after a pagination tail, after an `UPDATE`'s and a `DELETE`'s
+  `WHERE`, for `PLAN STRICT (`, and for `FROM t plan (`; a subquery's clause
+  is refused earlier, at its select list. `FROM t plan WHERE ...` is refused
+  too: `plan` is no alias today, so the clause takes no statement's meaning.
+- **§1's `[reported]` lines re-read** `[source-read]`: the lexer feeds every
+  token to the fingerprint once, in `Lexer::ReadToken`
+  (`src/parser/lexer.cpp:110-129`); the four `Admits` gates are at
+  `src/exec/step_compiler.cpp:3727-3744` and the rungs' assignments from
+  `:3786` to `:4023`, as §1.2 lists them; the kept parse and kept chain are
+  `include/kds/parser/kept_parse.hpp` and `exec::kept_chain::CompileOrServe`
+  (`src/server/command_dispatcher.cpp:11722`), served only with no
+  administrator's plan enabled.
+- **Level 2's compiler sites** `[source-read]`, the unit's restriction to be
+  asked at each: `TUPLE_KEY (POINT)` the `kLookup`/`kProbe` assignments
+  (`step_compiler.cpp:3786`, `:3795`, `:3809`, `:3846`, `:3856`); `(SET)`
+  the key set (`key_set`, CU, inside the same rung); `(RANGE)` `kRange`
+  (`:3849`, `:3859`, `:3995`, `:4004`); `(HOME)` the hashed key's home
+  (`:3876`); `INDEX (PROBE)`/`(RANGE)` `kIndexProbe` (`:3900`) and the index
+  window rung; `(ORDERED)` the driving step's `emit_order` (`:4023`);
+  `TRAIL OFF` the replay gate in the dispatcher. S2 re-reads each before it
+  cuts or builds a unit.
+- **Cut from S0, carried to FQ**: the `build-release` share of parse, bind
+  and compile in a statement's server CPU, and what a kept chain lacks per
+  statement kind, are FO-S6's premise and S5's inventory (§6); both stages
+  moved to `workorder-fq-templated-transaction.md` (§18), so FQ-S0 takes
+  them. Nothing in S1 to S4 rests on either.
+- **The suite** on this tree: `ctest -j4 -LE bs-nightly` in `build` (Debug),
+  5,529 of 5,529 passed, 197.5 s.
+- **Review**: no code changed; the stage's record is this entry and the marks
+  in §5.
+- **Marks**: §5's FO-Q0 to FO-Q7, FO-Q11 and FO-Q12, CLA's proposals adopted
+  under auto gate (runner run 1796033558619); FO-Q2 and FO-Q7 as stated
+  there.
