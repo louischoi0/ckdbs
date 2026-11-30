@@ -19,3 +19,12 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Mark** | **One bullet added to `CLAUDE.md`'s Working Rules**, by CLA in a claude.ai session on `working-rule-model-training-purpose` from `2acd2a5c`, documents only. The statement is recorded as the operator's, verified by no document in the tree. "What This Project Is", `README.md`, `manual/` and `docs/spec/` are not touched. **That it changes no scope, invariant or gate is CLA's reading, written into the rule and not the operator's words**; the operator may strike it. **An earlier commit of this section (`9303d73d`, never pushed) overwrote §1 of this file; the commit after it restores §1.** **This repository is public on GitHub**: `CLAUDE.md` is readable by anyone once pushed, which CLA reported before any push |
 | **Does not settle** | "What This Project Is" (CF-Q6 (b)); any scope or feature; a push; a tag or a version |
 | **Recorded at** | this file; `CLAUDE.md`, Working Rules |
+
+## 3. The working rule pushed to `main` on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Push no verify to main"*, to CLA's report that the rule was committed locally at `a4038062` and not pushed, that this repository is public on GitHub, that the statement is recorded as the operator's and verified by no document, and that the sentence on scope, invariants and gates is CLA's reading |
+| **Mark** | **§2's rule pushed to `main` with `--no-verify`**, as written, the public repository known: documents only (`CLAUDE.md`, `instructions/`), no build input changed, the suite not executed for this push. The word "to main" decides the dev-branch rule's reach for this push alone, as §1's did |
+| **Does not settle** | "What This Project Is"; a tag or a version |
+| **Recorded at** | this file |
