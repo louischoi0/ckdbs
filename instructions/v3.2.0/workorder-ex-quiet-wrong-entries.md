@@ -116,8 +116,8 @@ this order's row in `index.md` and in `instructions/milestones.md`.
 
 - It does not take the segment roll's `[quiet-wrong]` rung (DY's), a `READ
   COMMITTED` re-read (CR's) or write skew (EK's).
-- It does not build `PURGE DROPPED COLUMNS` as a run (KG-161, FA's), though
-  that entry's gate is `[quiet-wrong]`: FA's item says so.
+- It does not build `PURGE DROPPED COLUMNS` as a run: FA-S3 built it
+  (`4cb5287d3`), which retired KG-161; KG-465 is what that left.
 
 ## 6. What must be met first, and what waits for it
 

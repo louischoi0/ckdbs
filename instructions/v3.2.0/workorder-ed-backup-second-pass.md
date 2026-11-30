@@ -28,7 +28,7 @@ today, and not ED's**: the backup tool's authentication and a hung
 archive and PITR to an LSN (`CLAUDE.md`, "Backup and restore"). It left
 unbuilt, by its §0.2: incremental backup, compression and encryption, an
 object-storage target, a parallel copy, concurrent backups, a logical
-dump, a streaming standby (`known-gaps.md:1694`). `[design]` ED takes
+dump, a streaming standby (KG-142). `[design]` ED takes
 the four an operator of a financial system meets first, each a stage
 that lands whole, and leaves the rest named.
 

@@ -181,3 +181,60 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Mark** | **`main` at `1d99c3b4f` is merged into `dev`** (over `d1e735717`), which brings the four work orders written today - FO, FP, FQ, FR - with their registers and §11 to §19 of this file. The merge applied with no conflict; before it `dev` differed from `main` in nothing else. Documents only (`instructions/`); **the suite not executed** - this clone is on Windows, where the engine does not build - and no hook ran (`--no-verify`) |
 | **Does not settle** | Any order's opening or any unmarked item. That "the milestones just added" means all four orders of today, and not FQ and FR alone, is CLA's reading; on `dev` the two cannot be told apart, since FQ and FR amend FO and FP. This section is on `dev` only until `dev` is next merged to `main` |
 | **Recorded at** | this file |
+
+## 21. EW-S4: AR0's D1-D16 and AR0 §6's prerequisite, as they stand; nothing marked
+
+| | |
+|---|---|
+| **Word** | None on any item below. The run that opened EW was given *"AUTO GATE is ON for this run, by the operator's standing word for it"* (runner run 1796054540311); EW-Q4 (a), adopted under it, is that EW "records the marks and decides none", and EW's order §5 keeps KG-384 and KG-385 the operator's |
+| **Mark** | **No item is marked by this section.** It restates the list so that each unmarked item can be marked by its letter. By CLA in a Claude Code session on `wf-ew` over `c74582497` (`v3.5.3-36-ga3e965e85` plus EW's documents), documents only |
+| **Does not settle** | Every row below that reads "unmarked". Where the tree already does something, that is what was built, not a ratification: `CLAUDE.md`'s rule stands, that no decision is inferred from a merged diff |
+| **How it was read** | `[source-read]`: `instructions/v3.0.0/ar0-architecture-revision.md` §5, §6 and its AR0-M headings; KG-384 and KG-385; `CLAUDE.md`'s "Open Decisions" paragraph and milestone rows; `raft-marks-2026-09-05.md` §2 (D17-D22), `raft-marks-2026-09-29.md:91`, `raft-marks-2026-09-30.md:120`, `:169`; `src/server/expeditor.cpp:205-206`. `raft-marks-2026-09-28.md` and `raft-marks-2026-09-08.md` are cited from KG-384, `CLAUDE.md` and the review, their headings checked and their text not read. **The section's own reading was not exhaustive; its review's was a grep**: `critics-developer` searched every `raft-marks` file of v3.0.0 and v3.2.0 for the eight unmarked items and found no mark of any |
+| **Recorded at** | this file; `workorder-ew-known-gaps-census.md` §7 (EW-S4); KG-384 and KG-385 in `docs/inflight/known-gaps.md` point here |
+
+**AR0 §5, item by item.** "Proposal" is AR0's own, quoted short.
+
+| item | AR0's proposal | stands as | what the tree does `[source-read]` |
+|---|---|---|---|
+| D1 isolation target | (b) SI plus explicit locks on assertion and FK paths | **marked** (b), conditionally (AR0-M1); its levels re-marked (`raft-marks-2026-09-28.md`) | - |
+| D2 lock manager structure | (a) a shared partitioned lock table | **marked** (a) (AR0-M2), amended (`raft-marks-2026-09-08.md:135`) | one table for the instance in 64 partitions (`CLAUDE.md`, Transactions) |
+| D3 log appender | (a) a dedicated log core | **ratified as built, not as proposed** (AR0-5-R's R10, `raft-marks-2026-09-28.md` §7) | every core appends under core 0's latch, with a writer thread |
+| D4 free-map and superblock authority | on the log core, by ring | **unmarked**; taken for M0's scope by `workorder-al-m0-single-wal.md`, not stamped | no log core exists (D3). The free map is unlogged and repaired by recovery (`CLAUDE.md`, Multi-page free map); the page carries no stream stamp |
+| D5 `range_size_ids = 4,096` | keep 4,096 | **unmarked, and overtaken** | the key is refused by name: "retired since v3.0.0's M3" (`src/server/expeditor.cpp:205-206`) |
+| D6 DA1 arming default | disarmed by default | **unmarked, and overtaken** with D5 | insert spreading went with the range (the same refusal's text) |
+| D7 Cabin invariant removal | with D1(b)'s locking, not before | **marked** as proposed (AR0-M8, 2026-09-29); its last gate lifted in AT-0 item 6. `[quiet-wrong]` | - |
+| D8 which keys take gap locks | assertion and FK keys, declared at `CREATE` | **marked** as proposed (AR0-M3), revised (`raft-marks-2026-09-28.md`). `[quiet-wrong]` | - |
+| D9 FK check mechanism | (a) a shared lock on the parent row | **marked** (a) (AR0-M4), ratified (`raft-marks-2026-09-28.md` §6). `[quiet-wrong]` | D9(a): `IS` on the parent relation, `S` on the parent row (`foreign-keys.md`) |
+| D10 affinity term in the optimizer | add it at weight 0 | **unmarked as D10; D18 marks its value**: "D10 weight 0 until AS-E" (`raft-marks-2026-09-05.md` §2) | a namespace declares an affinity nothing reads (`CLAUDE.md`, Namespaces) |
+| D11 R5 mover | retire it | **marked** (AR0-M5) | no mover exists (`CLAUDE.md`, Page epoch and decay score) |
+| D12 deadlock handling | (b) wait-for graph detection on the log core, with a 1 s safety timeout | **unmarked** | a wait-for graph and a deadlock detector; the fault net is 1 s, `lock_wait_fault_net_ms` (`txn.md` §5). Not on a log core |
+| D13 scheduler blocking model | lock acquisition is asynchronous; a waiter yields | **unmarked** | a writer meeting an undecided holder parks and is woken at the decide; what still polls is KG-065 |
+| D14 on-disk format migration | none in place; a new major version mounts only its own volumes | **unmarked**; taken for M0's scope by AL, not stamped; applied since as "D14's rule" (`raft-marks-2026-09-30.md:120`, `:169`) | a pre-M0 volume does not mount: the superblock's `log_topology` (`CLAUDE.md`, WAL) |
+| D15 versioning and baselines | v3.0.0; no v2.x number restamped | **marked** (AR0-M6); stamped by AL-R8, CLA's, 2026-09-03 | - |
+| D16 milestone series naming | an M-series; work-order letters continue | **unmarked** (`raft-marks-2026-09-29.md:91` says so) | orders take the next free letters |
+
+**Eight items are unmarked: D4, D5, D6, D10, D12, D13, D14 and D16.** For
+each, CLA's proposal is AR0's, except: **D5 and D6** - CLA proposes they be
+marked *withdrawn*, since the setting they fix is deleted; **D4** - CLA
+proposes it be marked *superseded by D3 as ratified*, there being no log
+core to hold the authority; **D10** - *settled by D18*. D12, D13, D14 and
+D16 are built or practised in substance - D12 and D13 not on the log core
+or the ring AR0 named, and some waits still polling (KG-065) - and marking
+each as proposed (D12's is (b)) would make the record say so. None of the eight is `[quiet-wrong]` in AR0's own tagging.
+
+**AR0 §6's prerequisite** (KG-385): "RW-C1 attribution must complete before
+D6 and D10 are set to non-zero and before M0 baselines are interpreted. The
+revision's performance case partially rests on the claim that cross-core cost
+is scheduler latency; if attribution shows otherwise, D2 and D3 should be
+reconsidered."
+
+| part | stands as |
+|---|---|
+| before D6 is non-zero | moot: D6's setting is deleted (above) |
+| before D10 is non-zero | holding: the weight is 0 by D18, and nothing reads the affinity |
+| before M0 baselines are interpreted | **open**. AR0-V1 answers the attribution for the v2.x engine only, from three results files at `1769487`; KG-385 records that the v3 figure, AL-S8's `fdatasync`-share cell, was not run, and AL closed on paper on 2026-10-20 (its order's header). Whether a later v3 measurement answers it was not searched for by this section. The prerequisite's second sentence - D2 and D3 reconsidered if the attribution shows otherwise - belongs to this part |
+
+CLA's proposal for the open part: mark the prerequisite *met for D6 and
+D10 as moot and holding*, and decide whether the M0 baseline part still
+binds anything, the per-core engine it guarded being gone. It is the
+operator's.

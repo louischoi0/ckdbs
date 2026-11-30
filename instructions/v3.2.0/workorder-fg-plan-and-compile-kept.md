@@ -116,7 +116,7 @@ this order's row in `index.md` and in `instructions/milestones.md`.
 - It builds no compiled-chain cache for every shape (CX-S6, not built by
   ruling) unless FG-Q2 marks it.
 - It does not reopen the keyed inner built once (EV, abandoned; KG-289 is
-  EW's to strike).
+  stated in `join-inner-build.md` §5 since EW-S2).
 
 ## 6. What must be met first, and what waits for it
 

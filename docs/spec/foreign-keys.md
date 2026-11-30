@@ -301,7 +301,7 @@ D9(a) is built as ratified, and its costs are the engine's:
   update its account"; they now serialise on P's `U`
   (`FkCrossCoreRigTest.TwoChildWritersThatThenUpdateTheirParentSerialise`;
   two that then `DELETE` P still deadlock, the `X` family keeping that
-  shape).
+  shape: `...TwoChildWritersThatThenDeleteTheirParentDeadlock`).
 - **A locking read of a parent row is passed the same way** (DC-Q1 (a),
   `[quiet-wrong]`): `SELECT ... FOR UPDATE` takes the row's `U`, so a
   child `INSERT` naming a locked parent proceeds and commits while the
@@ -316,7 +316,10 @@ D9(a) is built as ratified, and its costs are the engine's:
   waits on that writer - at a `DELETE` of P, at another row the child
   wrote - deadlocks with it if the child writer then updates P; one of the
   two is refused retryably naming deadlock, where before CP-S2b the updater
-  waited at P first, holding nothing there. `txn.md` §5 states it.
+  waited at P first, holding nothing there
+  (`FkCrossCoreRigTest.AnUpdateThenADeleteOfAParentUnderAChildsShareWaitsAtTheDeleteAndDeadlocks`,
+  the same row; `...AParentUpdaterThatThenWaitsOnTheChildWriterElsewhereDeadlocks`,
+  another row). `txn.md` §5 states it.
 - **Each distinct parent's `S` counts against `max_locks_per_txn`**
   beside the transaction's own row borrows, so a transaction reaches the
   cap sooner - a bulk insert whose every row names a distinct parent at

@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| EW | closed-narrow | 2026-11-30 | 2026-11-29 | 2026-11-30 | 2026-11-30 | - | - | the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it (closed narrow: all 466 numbered and classed, 450 not re-read) | v3.2.0/workorder-ew-known-gaps-census.md |
 | FR | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | the agent's session: a lever set that holds the plan surface and nothing that destroys, with ownership, budgets and a record | v3.2.0/workorder-fr-agent-role.md |
 | FQ | written | 2026-11-30 | 2026-11-30 | - | - | n/a | - | templated transactions: a body registered once, called as one transaction, and kept compiled for the instance | v3.2.0/workorder-fq-templated-transaction.md |
 | FP | closed-narrow | 2026-11-30 | 2026-11-30 | 2026-11-30 | 2026-11-30 | - | - | extension: an interface a user builds against, one function catalog under it, and packages of SQL | v3.2.0/workorder-fp-extension-interface.md |
@@ -93,7 +94,6 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 | EZ | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | waits that end as refusals: a wake that is not a grant, what still polls, and the windows a DDL leaves | v3.2.0/workorder-ez-waits-that-end-as-refusals.md |
 | EY | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | what a crash, a full pool or a refused step leaves half done | v3.2.0/workorder-ey-half-done-residue.md |
 | EX | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the quiet-wrong entries: each closed, shown unreachable by a cell that would fail, or put to the operator | v3.2.0/workorder-ex-quiet-wrong-entries.md |
-| EW | written | 2026-11-29 | 2026-11-29 | - | - | n/a | - | the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it | v3.2.0/workorder-ew-known-gaps-census.md |
 | EV | abandoned | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | n/a | - | a keyed inner that its own filter leaves small, built once instead of descended per outer row: explored first, weighed as a read-only gain | v3.2.0/workorder-ev-filtered-keyed-inner-build.md |
 | EU | closed-narrow | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | 22ee93c8 | - | a prepared statement's compile, paid once where nothing can answer differently: explored first, built in the order the CRUD weights give | v3.2.0/workorder-eu-prepared-chain-reuse.md |
 | ET | closed | 2026-11-29 | 2026-11-29 | 2026-11-29 | 2026-11-29 | b991582a | - | a writing commit's sync covers the segments written since the last sync, not every live segment: BQ's rung 3 with the commit as its consumer | v3.2.0/workorder-et-sync-only-what-was-written.md |
