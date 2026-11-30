@@ -544,7 +544,7 @@ harness's limits; the I2 entry); `CLAUDE.md`'s simulation row;
 no stage was offered to `dev` (`rule-dev-branch.md` 2b) and the close's
 merge is recorded below as it went.
 
-**How the land step went (2026-11-30 10:15 UTC).** `wf-ec` was synced
+**How the land step went (2026-11-30 10:12 UTC).** `wf-ec` was synced
 with `origin/dev` at `92c3b296d`: 7 files, all under `instructions/`, no
 conflict and no build input, so EC-S2's suite stands for the synced tree.
 The `--no-ff` merge of `wf-ec` over `origin/dev` was made without a
