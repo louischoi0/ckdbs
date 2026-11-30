@@ -1,0 +1,734 @@
+{
+  "meta": {
+    "engine": "postgresql",
+    "scenario": "backtest",
+    "columns": 49,
+    "rows": 128536,
+    "host": "127.0.0.1",
+    "port": 15734,
+    "table": "7 relations, suffix _r3_pg_s1",
+    "clustered": "btree",
+    "years": 30,
+    "symbols": 8,
+    "sessions": 7560,
+    "bars": 60480,
+    "rebalance": 21,
+    "periods": 359,
+    "top_k": 3,
+    "replay": 1,
+    "compare_rounds": 4,
+    "batch": 200,
+    "seed": 1,
+    "accelerator": "index",
+    "ranking": [
+      {
+        "model_id": 7,
+        "name": "vol-tgt",
+        "family": "volatility",
+        "periods": 359,
+        "total_bp": 45114,
+        "mean_bp": 125.66573816155989,
+        "stdev_bp": 487.16625284075906,
+        "best_bp": 1776,
+        "worst_bp": -1721,
+        "win_rate": 0.5905292479108635,
+        "risk_adj": 0.2579524698781557,
+        "trades": 1390
+      },
+      {
+        "model_id": 2,
+        "name": "mom-20",
+        "family": "momentum",
+        "periods": 359,
+        "total_bp": 43700,
+        "mean_bp": 121.72701949860725,
+        "stdev_bp": 636.2867279249634,
+        "best_bp": 2009,
+        "worst_bp": -1871,
+        "win_rate": 0.5543175487465181,
+        "risk_adj": 0.19130843714999252,
+        "trades": 1305
+      },
+      {
+        "model_id": 1,
+        "name": "mom-5",
+        "family": "momentum",
+        "periods": 359,
+        "total_bp": 43031,
+        "mean_bp": 119.86350974930362,
+        "stdev_bp": 642.5091359093327,
+        "best_bp": 2348,
+        "worst_bp": -1717,
+        "win_rate": 0.5598885793871866,
+        "risk_adj": 0.18655533913873884,
+        "trades": 1241
+      },
+      {
+        "model_id": 6,
+        "name": "vol-high",
+        "family": "volatility",
+        "periods": 359,
+        "total_bp": 39288,
+        "mean_bp": 109.43732590529248,
+        "stdev_bp": 812.6975617361616,
+        "best_bp": 2449,
+        "worst_bp": -2273,
+        "win_rate": 0.5403899721448467,
+        "risk_adj": 0.13465935060947162,
+        "trades": 223
+      },
+      {
+        "model_id": 3,
+        "name": "mom-60",
+        "family": "momentum",
+        "periods": 359,
+        "total_bp": 37658,
+        "mean_bp": 104.89693593314763,
+        "stdev_bp": 666.9134433416615,
+        "best_bp": 2061,
+        "worst_bp": -1601,
+        "win_rate": 0.532033426183844,
+        "risk_adj": 0.15728718168814698,
+        "trades": 709
+      },
+      {
+        "model_id": 4,
+        "name": "mom-120",
+        "family": "momentum",
+        "periods": 359,
+        "total_bp": 28349,
+        "mean_bp": 78.96657381615599,
+        "stdev_bp": 604.1490841459032,
+        "best_bp": 1730,
+        "worst_bp": -1871,
+        "win_rate": 0.5292479108635098,
+        "risk_adj": 0.1307070984437434,
+        "trades": 575
+      },
+      {
+        "model_id": 5,
+        "name": "vol-low",
+        "family": "volatility",
+        "periods": 359,
+        "total_bp": 28306,
+        "mean_bp": 78.84679665738162,
+        "stdev_bp": 391.86220139901445,
+        "best_bp": 1732,
+        "worst_bp": -912,
+        "win_rate": 0.596100278551532,
+        "risk_adj": 0.20121051832987513,
+        "trades": 533
+      },
+      {
+        "model_id": 8,
+        "name": "vol-break",
+        "family": "volatility",
+        "periods": 359,
+        "total_bp": -1003,
+        "mean_bp": -2.7938718662952646,
+        "stdev_bp": 508.61981233535374,
+        "best_bp": 3163,
+        "worst_bp": -2795,
+        "win_rate": 0.08635097493036212,
+        "risk_adj": -0.005493045686653573,
+        "trades": 162
+      }
+    ],
+    "verify_problems": [],
+    "qps_sweep": [
+      {
+        "shape": "bar-lookup",
+        "detail": "pk equality, a btree descent",
+        "cabin_on": "pk - already indexed by the primary key",
+        "cold_ops": 100,
+        "warm_ops": 100,
+        "cold": {
+          "qps": 13519.4,
+          "mean_us": 73.4,
+          "p50_us": 65.4,
+          "errors": 0
+        },
+        "warm": {
+          "qps": 22488.8,
+          "mean_us": 44.2,
+          "p50_us": 43.8,
+          "errors": 0
+        },
+        "cabin": null,
+        "dropped": null
+      },
+      {
+        "shape": "bar-range",
+        "detail": "pk BETWEEN, 200 wide - a Range step",
+        "cabin_on": "pk - already indexed by the primary key",
+        "cold_ops": 100,
+        "warm_ops": 100,
+        "cold": {
+          "qps": 1591.2,
+          "mean_us": 628.3,
+          "p50_us": 616.8,
+          "errors": 0
+        },
+        "warm": {
+          "qps": 1767.4,
+          "mean_us": 565.6,
+          "p50_us": 589.5,
+          "errors": 0
+        },
+        "cabin": null,
+        "dropped": null
+      },
+      {
+        "shape": "day-slice",
+        "detail": "one session's features - a FilterScan",
+        "cabin_on": "daily_stats.session_no",
+        "cold_ops": 100,
+        "warm_ops": 100,
+        "cold": {
+          "qps": 810.4,
+          "mean_us": 1233.7,
+          "p50_us": 1208.1,
+          "errors": 0
+        },
+        "warm": {
+          "qps": 770.7,
+          "mean_us": 1297.1,
+          "p50_us": 1270.0,
+          "errors": 0
+        },
+        "cabin": {
+          "qps": 7999.0,
+          "mean_us": 124.6,
+          "p50_us": 78.3,
+          "errors": 0
+        },
+        "dropped": {
+          "qps": 735.6,
+          "mean_us": 1358.7,
+          "p50_us": 1361.3,
+          "errors": 0
+        }
+      },
+      {
+        "shape": "symbol-history",
+        "detail": "one symbol's whole 30 years - a FilterScan",
+        "cabin_on": "daily_stats.symbol_id",
+        "cold_ops": 8,
+        "warm_ops": 100,
+        "cold": {
+          "qps": 46.3,
+          "mean_us": 21577.5,
+          "p50_us": 21202.1,
+          "errors": 0
+        },
+        "warm": {
+          "qps": 46.9,
+          "mean_us": 21302.0,
+          "p50_us": 21223.4,
+          "errors": 0
+        },
+        "cabin": {
+          "qps": 48.6,
+          "mean_us": 20567.0,
+          "p50_us": 20449.9,
+          "errors": 0
+        },
+        "dropped": {
+          "qps": 46.6,
+          "mean_us": 21440.9,
+          "p50_us": 21313.2,
+          "errors": 0
+        }
+      },
+      {
+        "shape": "cross-join",
+        "detail": "the backtest read - FilterScan + Probe + Probe",
+        "cabin_on": "daily_stats.session_no",
+        "cold_ops": 100,
+        "warm_ops": 100,
+        "cold": {
+          "qps": 760.2,
+          "mean_us": 1315.0,
+          "p50_us": 1277.2,
+          "errors": 0
+        },
+        "warm": {
+          "qps": 754.4,
+          "mean_us": 1325.1,
+          "p50_us": 1289.8,
+          "errors": 0
+        },
+        "cabin": {
+          "qps": 5138.3,
+          "mean_us": 194.2,
+          "p50_us": 147.7,
+          "errors": 0
+        },
+        "dropped": {
+          "qps": 760.2,
+          "mean_us": 1314.8,
+          "p50_us": 1280.7,
+          "errors": 0
+        }
+      },
+      {
+        "shape": "point-join",
+        "detail": "bar -> symbol -> exchange, anchored on a pk",
+        "cabin_on": "pk - already indexed by the primary key",
+        "cold_ops": 100,
+        "warm_ops": 100,
+        "cold": {
+          "qps": 9591.2,
+          "mean_us": 103.8,
+          "p50_us": 80.5,
+          "errors": 0
+        },
+        "warm": {
+          "qps": 15308.6,
+          "mean_us": 65.1,
+          "p50_us": 66.1,
+          "errors": 0
+        },
+        "cabin": null,
+        "dropped": null
+      },
+      {
+        "shape": "model-join",
+        "detail": "one model's results joined to its model",
+        "cabin_on": "model_results.model_id",
+        "cold_ops": 8,
+        "warm_ops": 100,
+        "cold": {
+          "qps": 1453.3,
+          "mean_us": 688.0,
+          "p50_us": 718.6,
+          "errors": 0
+        },
+        "warm": {
+          "qps": 1428.4,
+          "mean_us": 699.9,
+          "p50_us": 722.0,
+          "errors": 0
+        },
+        "cabin": {
+          "qps": 1484.5,
+          "mean_us": 673.5,
+          "p50_us": 700.6,
+          "errors": 0
+        },
+        "dropped": {
+          "qps": 1447.0,
+          "mean_us": 690.9,
+          "p50_us": 713.2,
+          "errors": 0
+        }
+      }
+    ],
+    "write_sweep": [
+      {
+        "batch": 1,
+        "ops": 2000,
+        "qps": 2778.8,
+        "errors": 0
+      },
+      {
+        "batch": 10,
+        "ops": 2000,
+        "qps": 17835.3,
+        "errors": 0
+      },
+      {
+        "batch": 100,
+        "ops": 2000,
+        "qps": 47508.5,
+        "errors": 0
+      },
+      {
+        "batch": 1000,
+        "ops": 2000,
+        "qps": 38521.4,
+        "errors": 0
+      }
+    ],
+    "concurrency_sweep": [
+      {
+        "connections": 1,
+        "ops": 200,
+        "qps": 715.3,
+        "errors": 0
+      },
+      {
+        "connections": 2,
+        "ops": 200,
+        "qps": 1394.6,
+        "errors": 0
+      },
+      {
+        "connections": 4,
+        "ops": 200,
+        "qps": 2644.7,
+        "errors": 0
+      },
+      {
+        "connections": 8,
+        "ops": 200,
+        "qps": 4889.4,
+        "errors": 0
+      }
+    ]
+  },
+  "phases": [
+    {
+      "phase": "load-exchanges",
+      "detail": "venues",
+      "ops": 2,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.000446,
+      "qps": 4482.3,
+      "mean_us": 223.1,
+      "p0_us": 163.0,
+      "p25_us": 163.0,
+      "p50_us": 163.0,
+      "p95_us": 283.2,
+      "p99_us": 283.2,
+      "max_us": 283.2
+    },
+    {
+      "phase": "load-symbols",
+      "detail": "instruments",
+      "ops": 8,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.002442,
+      "qps": 3275.7,
+      "mean_us": 305.3,
+      "p0_us": 141.1,
+      "p25_us": 141.9,
+      "p50_us": 149.8,
+      "p95_us": 1367.3,
+      "p99_us": 1367.3,
+      "max_us": 1367.3
+    },
+    {
+      "phase": "load-sessions",
+      "detail": "7,560 business days",
+      "ops": 7560,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.158084,
+      "qps": 47822.8,
+      "mean_us": 20.9,
+      "p0_us": 19.0,
+      "p25_us": 20.3,
+      "p50_us": 20.5,
+      "p95_us": 21.3,
+      "p99_us": 25.7,
+      "max_us": 299.6
+    },
+    {
+      "phase": "load-bars",
+      "detail": "OHLCV, one row per (symbol, session)",
+      "ops": 60480,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 1.577357,
+      "qps": 38342.6,
+      "mean_us": 26.1,
+      "p0_us": 22.6,
+      "p25_us": 24.3,
+      "p50_us": 24.5,
+      "p95_us": 26.5,
+      "p99_us": 50.6,
+      "max_us": 656.8
+    },
+    {
+      "phase": "load-stats",
+      "detail": "derived features, one row per bar",
+      "ops": 60480,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 1.712875,
+      "qps": 35309.1,
+      "mean_us": 28.3,
+      "p0_us": 23.7,
+      "p25_us": 25.3,
+      "p50_us": 25.5,
+      "p95_us": 30.7,
+      "p99_us": 118.7,
+      "max_us": 858.5
+    },
+    {
+      "phase": "load-models",
+      "detail": "8 strategies",
+      "ops": 8,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.001994,
+      "qps": 4011.6,
+      "mean_us": 249.3,
+      "p0_us": 149.3,
+      "p25_us": 206.5,
+      "p50_us": 237.4,
+      "p95_us": 346.4,
+      "p99_us": 346.4,
+      "max_us": 346.4
+    },
+    {
+      "phase": "backtest-read",
+      "detail": "3-relation join, one cross-section per rebalance",
+      "ops": 360,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.476721,
+      "qps": 755.2,
+      "mean_us": 1324.2,
+      "p0_us": 1215.7,
+      "p25_us": 1277.1,
+      "p50_us": 1296.3,
+      "p95_us": 1468.5,
+      "p99_us": 2110.4,
+      "max_us": 2494.3
+    },
+    {
+      "phase": "result-insert",
+      "detail": "8 rows per rebalance, one per model",
+      "ops": 2872,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.934383,
+      "qps": 3073.7,
+      "mean_us": 325.3,
+      "p0_us": 135.9,
+      "p25_us": 147.0,
+      "p50_us": 155.9,
+      "p95_us": 531.9,
+      "p99_us": 2099.6,
+      "max_us": 90078.5
+    },
+    {
+      "phase": "backtest-replay",
+      "detail": "the same cross-sections re-read, x1",
+      "ops": 360,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.485009,
+      "qps": 742.3,
+      "mean_us": 1347.2,
+      "p0_us": 1158.3,
+      "p25_us": 1253.1,
+      "p50_us": 1290.2,
+      "p95_us": 1597.5,
+      "p99_us": 1710.6,
+      "max_us": 2083.9
+    },
+    {
+      "phase": "compare-all",
+      "detail": "every result row, joined to its model",
+      "ops": 1,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.009068,
+      "qps": 110.3,
+      "mean_us": 9068.4,
+      "p0_us": 9068.4,
+      "p25_us": 9068.4,
+      "p50_us": 9068.4,
+      "p95_us": 9068.4,
+      "p99_us": 9068.4,
+      "max_us": 9068.4
+    },
+    {
+      "phase": "compare-one",
+      "detail": "one model's history joined to its model, x4",
+      "ops": 32,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.024965,
+      "qps": 1281.8,
+      "mean_us": 780.2,
+      "p0_us": 579.7,
+      "p25_us": 717.9,
+      "p50_us": 780.0,
+      "p95_us": 942.7,
+      "p99_us": 990.7,
+      "max_us": 990.7
+    },
+    {
+      "phase": "read-bar-lookup",
+      "detail": "pk equality on daily_bars",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.006059,
+      "qps": 33006.4,
+      "mean_us": 30.3,
+      "p0_us": 22.3,
+      "p25_us": 24.1,
+      "p50_us": 24.4,
+      "p95_us": 34.9,
+      "p99_us": 220.5,
+      "max_us": 283.5
+    },
+    {
+      "phase": "read-bar-range",
+      "detail": "pk BETWEEN on daily_bars, 200 wide",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.114637,
+      "qps": 1744.6,
+      "mean_us": 573.2,
+      "p0_us": 464.4,
+      "p25_us": 490.5,
+      "p50_us": 599.1,
+      "p95_us": 652.7,
+      "p99_us": 670.9,
+      "max_us": 700.8
+    },
+    {
+      "phase": "read-symbol-history",
+      "detail": "seqscan, one symbol's whole run",
+      "ops": 10,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.212827,
+      "qps": 47.0,
+      "mean_us": 21282.7,
+      "p0_us": 20389.8,
+      "p25_us": 20887.0,
+      "p50_us": 21089.5,
+      "p95_us": 22147.8,
+      "p99_us": 22147.8,
+      "max_us": 22147.8
+    },
+    {
+      "phase": "read-day-slice",
+      "detail": "seqscan, one session's features",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.266044,
+      "qps": 751.8,
+      "mean_us": 1330.2,
+      "p0_us": 1115.8,
+      "p25_us": 1188.5,
+      "p50_us": 1303.0,
+      "p95_us": 1616.3,
+      "p99_us": 1998.6,
+      "max_us": 2600.9
+    },
+    {
+      "phase": "read-join-point",
+      "detail": "bar -> symbol -> exchange, by pk",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.01646,
+      "qps": 12151.0,
+      "mean_us": 82.3,
+      "p0_us": 49.0,
+      "p25_us": 52.3,
+      "p50_us": 64.0,
+      "p95_us": 282.9,
+      "p99_us": 358.3,
+      "max_us": 571.7
+    },
+    {
+      "phase": "read-join-exists",
+      "detail": "semi-join: symbols with a bar",
+      "ops": 10,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.044968,
+      "qps": 222.4,
+      "mean_us": 4496.8,
+      "p0_us": 4239.4,
+      "p25_us": 4355.0,
+      "p50_us": 4555.4,
+      "p95_us": 4698.0,
+      "p99_us": 4698.0,
+      "max_us": 4698.0
+    },
+    {
+      "phase": "agg-global",
+      "detail": "whole-relation fold, no GROUP BY",
+      "ops": 10,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.02392,
+      "qps": 418.1,
+      "mean_us": 2392.0,
+      "p0_us": 2323.0,
+      "p25_us": 2339.2,
+      "p50_us": 2369.3,
+      "p95_us": 2489.2,
+      "p99_us": 2489.2,
+      "max_us": 2489.2
+    },
+    {
+      "phase": "agg-by-symbol",
+      "detail": "GROUP BY symbol_id - 8 groups",
+      "ops": 10,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.036466,
+      "qps": 274.2,
+      "mean_us": 3646.6,
+      "p0_us": 3533.3,
+      "p25_us": 3569.1,
+      "p50_us": 3572.4,
+      "p95_us": 3779.7,
+      "p99_us": 3779.7,
+      "max_us": 3779.7
+    },
+    {
+      "phase": "agg-by-session",
+      "detail": "GROUP BY session_no - one per day",
+      "ops": 10,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.124691,
+      "qps": 80.2,
+      "mean_us": 12469.1,
+      "p0_us": 11618.1,
+      "p25_us": 11809.2,
+      "p50_us": 11853.7,
+      "p95_us": 17823.0,
+      "p99_us": 17823.0,
+      "max_us": 17823.0
+    },
+    {
+      "phase": "agg-day-slice",
+      "detail": "one session's cross section, grouped",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.261748,
+      "qps": 764.1,
+      "mean_us": 1308.7,
+      "p0_us": 1163.2,
+      "p25_us": 1212.0,
+      "p50_us": 1252.2,
+      "p95_us": 1500.3,
+      "p99_us": 1594.7,
+      "max_us": 1821.4
+    },
+    {
+      "phase": "agg-distinct",
+      "detail": "COUNT(DISTINCT symbol_id) over the run",
+      "ops": 10,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.022786,
+      "qps": 438.9,
+      "mean_us": 2278.6,
+      "p0_us": 2070.0,
+      "p25_us": 2117.8,
+      "p50_us": 2278.3,
+      "p95_us": 2574.6,
+      "p99_us": 2574.6,
+      "max_us": 2574.6
+    }
+  ]
+}

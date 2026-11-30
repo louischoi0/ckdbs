@@ -1,0 +1,61 @@
+
+ckdbs benchmark - 34 columns, 200 rows resident, 1 connection
+server 127.0.0.1:15791  table users_r2_s3_n200_all, books_r2_s3_n200_all, reservations_r2_s3_n200_all, loans_r2_s3_n200_all
+
+phase                      ops       qps   mean us       p0      p25      p50      p95      p99       max   err
+---------------------------------------------------------------------------------------------------------------
+ddl                          4         0     545.0    370.6    370.6    370.9    916.5    916.5     916.5     0
+load                       380         0     434.4    146.2    177.7    204.9    490.1  13414.1   13953.1     0
+create-index                 8         0     635.0    332.2    420.2    632.4    880.4    880.4     880.4     0
+pk-user                    200         0      54.3     19.6     50.7     51.7     70.2    288.9     532.3     0
+loans-by-user              200         0      27.9     18.5     24.9     26.9     32.6     34.4     177.9     0
+loans-by-book              200         0      26.7     20.3     24.7     26.8     30.8     32.3      33.7     0
+resv-by-user               200         0      22.8     17.7     21.7     22.8     25.2     26.7      44.1     0
+books-by-author            200         0      24.6     20.2     22.5     24.0     28.3     28.8      38.7     0
+books-by-genre             200         0      23.2     20.0     22.0     23.0     25.9     26.8      34.5     0
+loans-by-daterange         200         0      31.2     25.1     28.8     30.7     36.5     38.3      49.3     0
+overdue                    200         0      27.3     20.0     25.9     27.6     31.2     32.9      35.0     0
+join-loan-user             200         0      30.9     23.0     28.7     30.7     34.9     37.3      64.5     0
+join-no-literal            200         0     111.2     95.1     96.8     97.5    236.3    340.6     359.5     0
+exists-correlated          200         0      52.1     50.1     51.2     51.9     53.6     54.9      83.5     0
+count-by-user              200         0      21.4     19.3     20.7     21.3     22.8     24.1      37.7     0
+
+  ddl: CREATE TABLE x4
+  load: INSERT x all four relations
+  create-index: --index-mode all
+  pk-user: WHERE id = ? - Lookup, the control
+  loans-by-user: WHERE user_id = ? - ~5 matches
+  loans-by-book: WHERE book_id = ? - ~5 matches
+  resv-by-user: WHERE user_id = ? on reservations
+  books-by-author: WHERE author_id = ? - middle selectivity
+  books-by-genre: WHERE genre = ? - 1/16 of the relation
+  loans-by-daterange: WHERE loaned_day BETWEEN ? AND ? - 30 days
+  overdue: WHERE status = ? AND due_day BETWEEN ? AND ?
+  join-loan-user: loans JOIN users ON user_id = id
+  join-no-literal: JOIN ON user_id, u.id BETWEEN 1 AND 16 - no literal to propagate
+  exists-correlated: EXISTS(loans.user_id = users.id), 20 outer rows - under --cabin the mean mixes the observation charge
+  count-by-user: SELECT COUNT(*) ... WHERE user_id = ?
+
+  index mode all (after load), cabin off, server indexes on
+  sizes: users=40, books=40, reservations=100, loans=200
+  ANALYZE (the access kind each shape compiled to):
+      loans-by-user: IndexProbe
+      loans-by-book: IndexProbe
+      resv-by-user: IndexProbe
+      books-by-author: IndexProbe
+      books-by-genre: IndexProbe
+      loans-by-daterange: Scan
+      overdue: IndexRange
+      join-no-literal: Range, IndexProbe
+      exists-correlated: Range, IndexProbe
+  SHOW INDEXES:
+      index_oid,name,rel_oid,namespace,rel_name,keys,covering,root_page,key_width,entry_width,height,entries,unique,probes,ranges,entries_scanned,rows_resolved,last_used,leaf_divisions
+      1,loans_user_r2_s3_n200_all,4029,public,loans_r2_s3_n200_all,user_id,NULL,148,9,17,1,200,0,7898,0,39139,23181,2026-11-30 04:32:19.639890,0
+      2,loans_book_r2_s3_n200_all,4029,public,loans_r2_s3_n200_all,book_id,NULL,149,9,17,1,200,0,201,0,1045,1045,2026-11-30 04:32:19.637907,0
+      3,resv_user_r2_s3_n200_all,4021,public,reservations_r2_s3_n200_all,user_id,NULL,150,9,17,1,100,0,201,0,471,471,2026-11-30 04:32:19.637955,0
+      4,books_author_r2_s3_n200_all,4010,public,books_r2_s3_n200_all,author_id,NULL,151,9,17,1,40,0,201,0,805,805,2026-11-30 04:32:19.637996,0
+      5,books_genre_r2_s3_n200_all,4010,public,books_r2_s3_n200_all,genre,NULL,152,5,13,1,40,0,201,0,521,521,2026-11-30 04:32:19.638033,0
+      6,loans_status_due_r2_s3_n200_all,4029,public,loans_r2_s3_n200_all,status,due_day,NULL,153,10,18,1,200,0,0,201,958,958,2026-11-30 04:32:19.638114,0
+      7,books_branch_genre_r2_s3_n200_all,4010,public,books_r2_s3_n200_all,branch_id,genre,NULL,154,10,18,1,40,0,0,0,0,0,NULL,0
+      8,loans_user_cov_r2_s3_n200_all,4029,public,loans_r2_s3_n200_all,user_id,book_id,due_day,status,155,9,33,1,200,0,0,0,0,0,NULL,0
+  wrote /home/ukjin/bench-runs/bench-v3.5.2/run/json/r2-s3-n200-all.json
