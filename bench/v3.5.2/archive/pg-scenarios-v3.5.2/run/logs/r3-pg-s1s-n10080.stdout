@@ -1,0 +1,148 @@
+loading: 5 years x 252 sessions x 8 symbols = 10,080 bars, 10,080 feature rows  (tables suffixed _r3_pg_s1s_n10080)  [200-row transactions]
+  sessions      1,260 rows
+  symbol 1/8: 1,260 bars
+  symbol 2/8: 1,260 bars
+  symbol 3/8: 1,260 bars
+  symbol 4/8: 1,260 bars
+  symbol 5/8: 1,260 bars
+  symbol 6/8: 1,260 bars
+  symbol 7/8: 1,260 bars
+  symbol 8/8: 1,260 bars
+  models            8 rows   (load took 1.0s)
+backtesting: 8 models over 60 rebalance periods (21 sessions apart)
+  59 periods scored in 0.2s
+QPS sweep:
+  sweeping bar-lookup...
+  sweeping bar-range...
+  sweeping day-slice...
+  sweeping symbol-history...
+  sweeping cross-join...
+  sweeping point-join...
+  sweeping model-join...
+write sweep:
+  batch     1:      2,394 rows/s
+  batch    10:      6,424 rows/s
+  batch   100:     42,944 rows/s
+  batch  1000:     50,469 rows/s
+concurrency sweep:
+    1 connection(s):      3,584 q/s
+    2 connection(s):      5,596 q/s
+    4 connection(s):     11,400 q/s
+    8 connection(s):     15,383 q/s
+
+postgresql benchmark - 49 columns, 21436 rows resident, btree-clustered, 1 connection
+server 127.0.0.1:15734  table 7 relations, suffix _r3_pg_s1s_n10080
+
+phase                      ops       qps   mean us       p0      p25      p50      p95      p99       max   err
+---------------------------------------------------------------------------------------------------------------
+load-exchanges               2       179    5587.8    315.3    315.3    315.3  10860.4  10860.4   10860.4     0
+load-symbols                 8     3,595     278.2    140.5    144.2    171.1    764.4    764.4     764.4     0
+load-sessions             1260    45,278      22.1     19.3     20.7     21.0     25.7     28.3     102.4     0
+load-bars                10080    36,569      27.3     23.0     24.5     24.8     27.4     94.1     681.1     0
+load-stats               10080    37,047      27.0     23.8     25.3     25.6     27.1     39.2     867.8     0
+load-models                  8       680    1471.2    139.7    141.1    141.7  10652.5  10652.5   10652.5     0
+backtest-read               60     2,618     381.9    307.7    343.9    364.1    538.3    646.6     646.6     0
+result-insert              472     3,012     331.9    136.7    146.2    159.0    321.8  10717.4   11143.5     0
+backtest-replay             60     2,875     347.9    277.5    294.6    308.7    470.7    712.0     712.0     0
+compare-all                  1       913    1095.0   1095.0   1095.0   1095.0   1095.0   1095.0    1095.0     0
+compare-one                 32     7,407     135.0    127.7    128.4    130.3    151.0    191.3     191.3     0
+read-bar-lookup            200    40,795      24.5     23.0     24.1     24.4     25.0     26.1      54.0     0
+read-bar-range             200     1,652     605.4    461.7    592.3    621.2    696.3    745.8     807.7     0
+read-symbol-history         10       272    3669.6   3544.1   3594.2   3654.8   3856.9   3856.9    3856.9     0
+read-day-slice             200     3,981     251.2    229.0    231.5    232.9    441.3    528.1     563.1     0
+read-join-point            200    19,947      50.1     47.2     48.6     48.9     51.1     74.1     152.2     0
+read-join-exists            10     1,405     711.8    681.9    702.6    704.8    752.6    752.6     752.6     0
+agg-global                  10     2,797     357.5    336.8    342.6    349.6    444.3    444.3     444.3     0
+agg-by-symbol               10     1,720     581.2    556.9    567.3    571.4    642.6    642.6     642.6     0
+agg-by-session              10       449    2225.9   2158.8   2174.4   2206.2   2368.4   2368.4    2368.4     0
+agg-day-slice              200     3,548     281.9    205.9    215.3    232.7    480.4    524.3     605.1     0
+agg-distinct                10     2,654     376.8    355.5    362.5    364.7    452.0    452.0     452.0     0
+
+  load-exchanges: venues
+  load-symbols: instruments
+  load-sessions: 1,260 business days
+  load-bars: OHLCV, one row per (symbol, session)
+  load-stats: derived features, one row per bar
+  load-models: 8 strategies
+  backtest-read: 3-relation join, one cross-section per rebalance
+  result-insert: 8 rows per rebalance, one per model
+  backtest-replay: the same cross-sections re-read, x1
+  compare-all: every result row, joined to its model
+  compare-one: one model's history joined to its model, x4
+  read-bar-lookup: pk equality on daily_bars
+  read-bar-range: pk BETWEEN on daily_bars, 200 wide
+  read-symbol-history: seqscan, one symbol's whole run
+  read-day-slice: seqscan, one session's features
+  read-join-point: bar -> symbol -> exchange, by pk
+  read-join-exists: semi-join: symbols with a bar
+  agg-global: whole-relation fold, no GROUP BY
+  agg-by-symbol: GROUP BY symbol_id - 8 groups
+  agg-by-session: GROUP BY session_no - one per day
+  agg-day-slice: one session's cross section, grouped
+  agg-distinct: COUNT(DISTINCT symbol_id) over the run
+
+  ingest: 10,080 bars + 10,080 feature rows, batched 200 per transaction
+  backtest-read is the same 3-relation join the ckdbs run issues, written identically and in the same order
+  daily_stats and model_results carry no index, matching the ckdbs run's HEAP relations - which is what the sweep's index column adds
+  no aggregates: the model comparison is reduced client-side, because the other engine's grammar has none
+  every row is decoded and formatted client-side, as the ckdbs client does, so neither side is handed a client-cost advantage
+
+QPS by read shape and case - 100 statements per cell, 8 distinct arguments in the warm cases
+shape                  cold       warm      index    dropped  warm/cold  index/warm   notes
+-------------------------------------------------------------------------------------------------------------------
+bar-lookup           26,093     27,740          -          -      1.06x           -   pk - already indexed by the primary key
+bar-range             1,669      1,608          -          -      0.96x           -   pk - already indexed by the primary key
+day-slice             4,062      4,045      4,417      3,797      1.00x       1.09x   daily_stats.session_no
+symbol-history          277        271        270        263      0.98x       1.00x   daily_stats.symbol_id
+cross-join            2,954      3,662      3,196      2,646      1.24x       0.87x   daily_stats.session_no
+point-join           18,757     18,189          -          -      0.97x           -   pk - already indexed by the primary key
+model-join            5,301      7,272      8,160      7,932      1.37x       1.12x   model_results.model_id
+
+  symbol-history: cold ran 8 of 100 - the shape has fewer distinct arguments than that, and repeating one would have made it a warm case
+  model-join: cold ran 8 of 100 - the shape has fewer distinct arguments than that, and repeating one would have made it a warm case
+
+  cold    every argument seen for the first time: nothing of it is in
+          shared_buffers or the OS page cache.
+  warm    the same few arguments cycled. warm/cold is what repetition
+          alone buys - here, almost entirely the buffer cache.
+  index   warm, with a btree index on the filter column, created at
+          runtime and ANALYZEd. It is `-` where the filter is the
+          primary key, which already has one - the same reason the
+          ckdbs side prints `-` there for a Cabin.
+  dropped warm again straight after DROP INDEX, which is what makes
+          the third column an isolated measurement of the index and
+          not of whatever else warmed up while it existed.
+
+INSERT QPS by transaction batch size
+rows/transaction          ops      rows/s   vs autocommit   err
+---------------------------------------------------------------
+1 (autocommit)          2,000       2,394           1.00x     0
+10                      2,000       6,424           2.68x     0
+100                     2,000      42,944          17.94x     0
+1,000                   2,000      50,469          21.08x     0
+
+  every row is one round trip in every case; what changes is how
+  many durability points they cost. A batch of one is a batch.
+
+QPS by connection count - the backtest's 3-relation join
+connections         ops         q/s   vs 1 conn   per conn   err
+----------------------------------------------------------------
+1                   200       3,584       1.00x      3,584     0
+2                   200       5,596       1.56x      2,798     0
+4                   200      11,400       3.18x      2,850     0
+8                   200      15,383       4.29x      1,923     0
+
+  PostgreSQL runs a backend process per connection, so a rising
+  aggregate here is genuine parallel execution and not only
+  round-trip overlap - which is the one line of this comparison
+  where the two engines' numbers mean structurally different
+  things. Read it against the ckdbs table's flat curve as an
+  architectural difference, not a defect in either measurement.
+
+models: 8 scored from the comparison join over 12.0 periods/year  (--show-models for the full table)
+  momentum     4 models, total 2,254 bp, best 6,147 bp, worst -3,867 bp
+  volatility   4 models, total 18,937 bp, best 11,760 bp, worst -4,703 bp
+
+verify: OK - all 8 models' P&L read back through the comparison join matches what was accumulated
+  wrote /home/ukjin/bench-runs/bench-v3.5.2/run/json/r3-pg-s1s-n10080.json
+  dropped the run's tables (--keep to leave them)

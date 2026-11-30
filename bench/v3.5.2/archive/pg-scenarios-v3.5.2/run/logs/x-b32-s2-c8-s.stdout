@@ -1,0 +1,78 @@
+created 8 relations with suffix _x_b32_s2_c8_s:
+  organizations_x_b32_s2_c8_s
+  ships_x_b32_s2_c8_s
+  operations_x_b32_s2_c8_s
+  cargos_x_b32_s2_c8_s
+  fees_x_b32_s2_c8_s
+  recipes_x_b32_s2_c8_s
+  freights_x_b32_s2_c8_s
+  charges_x_b32_s2_c8_s
+
+read probe - which of the reads S2-02..S2-04 need does this server take?
+
+  pk lookup           ok
+  capacity aggregate  ok
+  recipe filterscan   ok
+  voyage manifest     ok
+  voyage rollup       ok
+  customer statement  ok
+
+
+ckdbs benchmark - 68 columns, 24669 rows resident, 1 connection
+server 127.0.0.1:15791  table scenario2_x_b32_s2_c8_s
+
+phase                      ops       qps   mean us       p0      p25      p50      p95      p99       max   err
+---------------------------------------------------------------------------------------------------------------
+ddl                          8         0     314.5    166.3    175.4    268.5    541.0    541.0     541.0     0
+load-organizations         300         0     459.2    137.4    147.7    169.7    428.7  13323.4   13789.5     0
+load-ships                  30         0     190.8    174.9    177.0    179.2    307.3    347.9     347.9     0
+load-operations            300         0     477.2    160.9    172.3    180.7    464.8  13396.0   13661.4     0
+load-fees                   12         0     186.9    178.1    180.8    181.9    219.2    219.2     219.2     0
+load-recipes                93         0     490.8    163.3    177.0    181.9    361.0  13687.5   13687.5     0
+load-cargos               4000         0     520.8    133.7    176.1    185.0    529.5  13680.7   40815.8     0
+booking                   3331     6,270    3949.5    141.1    876.6   1156.1  17102.7  18200.6   23189.5     0
+cargo-lookup              3697     6,959      63.9     22.5     35.4     44.9    126.9    520.2    1052.2     0
+credit-lookup             3697     6,959      54.2     20.5     28.7     36.9    109.0    465.9    1363.5     0
+capacity-read             3697     6,959      50.5     19.5     27.4     35.9    101.6    336.8    1280.8     0
+recipe-read               3697     6,959      72.9     35.1     48.2     58.4    124.8    382.9    1071.7     0
+freight-insert            3374     6,351      57.4     18.0     29.2     38.4    112.2    552.3    1569.4     0
+charge-insert            18990    35,746      51.4     15.4     25.4     36.1    106.4    267.9    1708.2     0
+operation-update          3374     6,351     152.6     18.2     26.8     35.1    107.8    940.5   16498.2   120
+org-update                3254     6,125     124.6     16.8     25.6     33.3     96.3    862.5   16620.5   246
+commit                    3008     5,662    2739.8    131.1    211.4    259.7  16048.2  16422.1   16880.5     0
+manifest-scan               20        38      40.7     18.5     18.9     19.0     37.6    426.9     426.9     0
+voyage-rollup               20        38      28.8     18.8     19.8     20.1     26.9    187.2     187.2     0
+customer-statement          10        19      25.7     21.2     21.4     21.6     56.8     56.8      56.8     0
+
+  ddl: 8 relations
+  booking: BEGIN/COMMIT, capacity=cached, 32 bookers, contended
+  operation-update: 120 error replies, first: ERR TXN_CONFLICT retryable=1 row id=2 was written by transaction 41076
+  org-update: 246 error replies, first: ERR TXN_CONFLICT retryable=1 row id=166 was written by transaction 53272
+
+  S2-01..S2-05: builds, loads, books from --bookers processes, and
+  runs the analytic reporter beside them. The PostgreSQL twin is
+  tools/pg_scenario2_freight.py (single booker, reporter interleaved);
+  diff the two --json files with tools/compare_scenario2.py.
+  every relation is BTREE (AS-Q6, 2026-09-08: heap relations are suspended under SUS-1 and measurement is BTREE only for now); freights/charges were HEAP in the AL-S8 files at f6ed10c, so a number from this driver compares only with a number from this driver.
+bookings
+  committed                 3008      5662.2 TPS
+  rejected-capacity          292        8.8% of attempts
+  rejected-credit             31        0.9% of attempts
+  conflicted                 366        346 retries
+    on operations             120       32.8% of conflicts
+    on organizations          246       67.2% of conflicts
+    retries/booking         0.12
+  abandoned                   20  <- out of retries after --max-retries 5
+
+  mode                 BEGIN/COMMIT, capacity=cached, max_fees=uncapped
+  bookers              32, contended (shared voyages and customers)
+  per booker           #0:94  #1:94  #2:94  #3:94  #4:94  #5:94  #6:94  #7:94  #8:94  #9:94  #10:94  #11:94  #12:94  #13:94  #14:94  #15:94  #16:94  #17:94  #18:94  #19:94  #20:94  #21:94  #22:94  #23:94  #24:94  #25:94  #26:94  #27:94  #28:94  #29:94  #30:94  #31:94
+  cargo pool left      961
+
+  manifest reporter    1 passes, 50 reads, 0 freight rows scanned
+                       latency is in the table above, beside the bookings it contended with
+
+verify (§4)          400 checks, 56 failure(s)
+  first: I1 operation 97: booked_cbm=2974000, SUM(freights.cbm)=3030000
+
+  wrote /home/ukjin/bench-runs/bench-v3.5.2/run/json/x-b32-s2-c8-s.json

@@ -1,0 +1,166 @@
+loading: 5 years x 252 sessions x 8 symbols = 10,080 bars, 10,080 feature rows  (tables suffixed _r3_s1s_n10080_c1_g)  [daily_bars BTREE]  [200-row transactions]
+  sessions      1,260 rows
+  symbol 1/8: 1,260 bars
+  symbol 2/8: 1,260 bars
+  symbol 3/8: 1,260 bars
+  symbol 4/8: 1,260 bars
+  symbol 5/8: 1,260 bars
+  symbol 6/8: 1,260 bars
+  symbol 7/8: 1,260 bars
+  symbol 8/8: 1,260 bars
+  models            8 rows   (load took 0.8s)
+backtesting: 8 models over 60 rebalance periods (21 sessions apart)
+  59 periods scored in 0.1s
+QPS sweep:
+  sweeping bar-lookup...
+  sweeping bar-range...
+  sweeping day-slice...
+  sweeping symbol-history...
+  sweeping cross-join...
+  sweeping point-join...
+  sweeping model-join...
+write sweep:
+  batch     1:      2,882 rows/s
+  batch    10:     19,996 rows/s
+  batch   100:     37,829 rows/s
+  batch  1000:     54,037 rows/s
+concurrency sweep:
+    1 connection(s):      5,991 q/s
+    2 connection(s):      7,659 q/s
+    4 connection(s):      7,731 q/s
+    8 connection(s):      7,855 q/s
+
+ckdbs benchmark - 49 columns, 21436 rows resident, btree-clustered, 1 connection
+server 127.0.0.1:15791  table 7 relations, suffix _r3_s1s_n10080_c1_g
+
+phase                      ops       qps   mean us       p0      p25      p50      p95      p99       max   err
+---------------------------------------------------------------------------------------------------------------
+load-exchanges               2     5,250     190.5    139.9    139.9    139.9    241.1    241.1     241.1     0
+load-symbols                 8     7,370     135.7    132.3    132.6    132.7    145.5    145.5     145.5     0
+load-sessions             1260    51,480      19.4     15.8     17.3     17.6     28.6     32.1     277.7     0
+load-bars                10080    51,688      19.3     16.5     18.0     18.2     19.2     27.9     527.5     0
+load-stats               10080    53,373      18.7     16.0     18.0     18.2     19.1     26.4     459.7     0
+load-models                  8     5,398     185.2    133.9    155.8    156.1    291.0    291.0     291.0     0
+backtest-read               60     5,227     191.3    168.6    172.7    174.7    235.9    588.5     588.5     0
+result-insert              472     6,968     143.5    131.4    133.1    134.5    163.5    181.6    1266.5     0
+backtest-replay             60     6,174     162.0    156.9    159.2    161.1    168.3    172.1     172.1     0
+compare-all                  1       911    1097.4   1097.4   1097.4   1097.4   1097.4   1097.4    1097.4     0
+compare-one                 32     8,263     121.0    117.2    118.6    119.5    129.9    154.8     154.8     0
+read-bar-lookup            200    41,220      24.3     22.9     23.9     24.1     24.9     25.8      48.7     0
+read-bar-range             200     1,640     609.9    512.5    531.4    637.1    701.8    715.7     729.8     0
+read-symbol-history         10       234    4269.0   4149.9   4198.1   4218.9   4499.6   4499.6    4499.6     0
+read-day-slice             200     5,483     182.4    146.4    149.8    150.9    412.3    461.6    1372.2     0
+read-join-point            200    37,104      27.0     24.5     26.1     26.3     27.4     36.3      89.8     0
+read-join-exists            10     2,825     354.0    334.5    336.4    342.5    437.2    437.2     437.2     0
+agg-global                  10     3,232     309.4    300.5    303.2    303.9    344.3    344.3     344.3     0
+agg-by-symbol               10     1,646     607.7    591.2    596.7    599.0    661.7    661.7     661.7     0
+agg-by-session              10       466    2144.4   1907.8   1918.5   1931.6   3814.2   3814.2    3814.2     0
+agg-day-slice              200     7,364     135.8    129.5    131.9    133.2    144.1    168.6     342.5     0
+agg-distinct                10     2,108     474.4    455.7    463.0    475.2    489.1    489.1     489.1     0
+sync                         1        38   26458.8  26458.8  26458.8  26458.8  26458.8  26458.8   26458.8     0
+
+  load-exchanges: venues
+  load-symbols: instruments
+  load-sessions: 1,260 business days
+  load-bars: OHLCV, one row per (symbol, session)
+  load-stats: derived features, one row per bar
+  load-models: 8 strategies
+  backtest-read: 3-relation join, one cross-section per rebalance
+  result-insert: 8 rows per rebalance, one per model
+  backtest-replay: the same cross-sections re-read, x1
+  compare-all: every result row, joined to its model
+  compare-one: one model's history joined to its model, x4
+  read-bar-lookup: pk equality on daily_bars
+  read-bar-range: pk BETWEEN on daily_bars, 200 wide
+  read-symbol-history: FilterScan, one symbol's whole run
+  read-day-slice: FilterScan, one session's features
+  read-join-point: bar -> symbol -> exchange, by pk
+  read-join-exists: semi-join: symbols with a bar
+  agg-global: whole-relation fold, no GROUP BY
+  agg-by-symbol: GROUP BY symbol_id - 8 groups
+  agg-by-session: GROUP BY session_no - one per day
+  agg-day-slice: one session's cross section, grouped
+  agg-distinct: COUNT(DISTINCT symbol_id) over the run
+  sync: SYNC after the run
+
+  ingest: 10,080 bars + 10,080 feature rows, batched 200 per transaction
+  backtest-read is a 3-relation join: FilterScan(daily_stats) + Probe(daily_bars) + Probe(symbols)
+  daily_bars is BTREE: a pk Probe descends
+  money and P&L are int64 basis points; float/decimal columns are refused at CREATE TABLE
+  the model totals are computed client-side because the comparison phase prices a join, not a fold; the agg-* phases price the fold on its own, and means and deviations stay client-side because there is still no arithmetic in a select list
+  this table is the workload as it ran, with tail latency; the QPS matrix below re-measures the same shapes as a controlled A/B. Both are here because throughput and p99 are different questions
+
+QPS by read shape and case - 100 statements per cell, 8 distinct arguments in the warm cases
+shape                  cold       warm      cabin    dropped  warm/cold  cabin/warm   notes
+-------------------------------------------------------------------------------------------------------------------
+bar-lookup           42,025     42,414          -          -      1.01x           -   pk - a cabin on the pk column is refused
+bar-range             1,853      1,735          -          -      0.94x           -   pk - a cabin on the pk column is refused
+day-slice             6,224      6,690     21,268      6,630      1.07x       3.18x   daily_stats.session_no
+symbol-history          246        236        230        237      0.96x       0.97x   daily_stats.symbol_id
+cross-join            5,041      6,000     13,076      5,212      1.19x       2.18x   daily_stats.session_no
+point-join           29,941     33,521          -          -      1.12x           -   pk - a cabin on the pk column is refused
+model-join            6,475      7,806      8,397      7,799      1.21x       1.08x   model_results.model_id
+
+  symbol-history: cold ran 8 of 100 - the shape has fewer distinct arguments than that, and repeating one would have made it a warm case
+  model-join: cold ran 8 of 100 - the shape has fewer distinct arguments than that, and repeating one would have made it a warm case
+
+  cold    every argument seen for the first time: no warm page,
+          no Waystone trail, no observed Cabin value.
+  warm    the same few arguments cycled - a dashboard on a fixed
+          filter. warm/cold is what repetition alone buys.
+  cabin   warm, with a Cabin on the filter column, observed. It
+          is `-` where the filter is the primary key, because a
+          cabin on the pk column is refused: the clustered tree
+          already is one.
+  dropped warm again straight after DROP CABIN. It should return
+          to the warm column - un-observing is always legal, and
+          a Cabin's removal is a performance event, never a
+          correctness one.
+
+INSERT QPS by transaction batch size
+rows/transaction          ops      rows/s   vs autocommit   err
+---------------------------------------------------------------
+1 (autocommit)          2,000       2,882           1.00x     0
+10                      2,000      19,996           6.94x     0
+100                     2,000      37,829          13.12x     0
+1,000                   2,000      54,037          18.75x     0
+
+  every row is one round trip in every case; what changes is how
+  many durability points they cost. A batch of one is a batch.
+
+QPS by connection count - the backtest's 3-relation join
+connections         ops         q/s   vs 1 conn   per conn   err
+----------------------------------------------------------------
+1                   200       5,991       1.00x      5,991     0
+2                   200       7,659       1.28x      3,830     0
+4                   200       7,731       1.29x      1,933     0
+8                   200       7,855       1.31x        982     0
+
+  the server dispatches one core's statements on one thread, so
+  a rising aggregate here is round-trip overlap, not parallel
+  execution. Where it stops rising is where the client stopped
+  being the bottleneck.
+
+plans (ANALYZE)
+statement             steps                                   rows    examined
+------------------------------------------------------------------------------
+backtest-read         FilterScan+Probe+Probe                     8      10,096
+compare-all           Scan+Scan                                472         893
+compare-one           Lookup+FilterScan                         59         473
+read-bar-lookup       Lookup                                     1           1
+read-bar-range        Range                                    200         261
+read-day-slice        FilterScan                                 8      10,080
+
+  a Probe or Lookup step on a HEAP relation has no index to
+  descend and walks the chain instead: `examined` far above
+  `rows` is that, and is what --bars-clustered heap measures.
+  read-bar-lookup is the clean read of it. No Waystone trail hides
+  it on the joins: nothing records without WAYSTONE ON, and this
+  driver opts no shape in (docs/spec/waystone-concpets.md).
+
+models: 8 scored from the comparison join over 12.0 periods/year  (--show-models for the full table)
+  momentum     4 models, total 2,254 bp, best 6,147 bp, worst -3,867 bp
+  volatility   4 models, total 18,937 bp, best 11,760 bp, worst -4,703 bp
+
+verify: OK - all 8 models' P&L read back through the comparison join matches what was accumulated
+  wrote /home/ukjin/bench-runs/bench-v3.5.2/run/json/r3-s1s-n10080-c1-g.json

@@ -1,0 +1,9 @@
+pid 899677's current affinity list: 0-7 postgres -c port=15734 -c listen_addresses=127.0.0.1 
+pid 899720's current affinity list: 0-7 postgres: io worker 0                                
+pid 899721's current affinity list: 0-7 postgres: io worker 1                                
+pid 899722's current affinity list: 0-7 postgres: io worker 2                                
+pid 899723's current affinity list: 0-7 postgres: checkpointer                               
+pid 899724's current affinity list: 0-7 postgres: background writer                          
+pid 899728's current affinity list: 0-7 postgres: walwriter                                  
+pid 899729's current affinity list: 0-7 postgres: autovacuum launcher                        
+pid 899730's current affinity list: 0-7 postgres: logical replication launcher               

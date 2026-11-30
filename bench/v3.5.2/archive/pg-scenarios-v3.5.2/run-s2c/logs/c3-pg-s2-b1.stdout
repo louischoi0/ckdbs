@@ -1,0 +1,52 @@
+created 8 relations with suffix _c3_pg_s2_b1
+
+postgresql benchmark - 68 columns, 24624 rows resident, 1 connection
+server 127.0.0.1:15734  table scenario2_c3_pg_s2_b1
+
+phase                      ops       qps   mean us       p0      p25      p50      p95      p99       max   err
+---------------------------------------------------------------------------------------------------------------
+ddl                         10         0     678.8    256.5    433.5    468.7   2343.5   2343.5    2343.5     0
+load-organizations         300         0     147.5    133.9    139.9    141.5    169.9    194.1     323.6     0
+load-ships                  30         0     150.9    140.4    142.1    143.6    179.9    222.2     222.2     0
+load-operations            300         0     156.3    139.3    142.2    143.9    201.5    286.9     553.3     0
+load-fees                   12         0     155.4    143.6    147.2    147.9    236.2    236.2     236.2     0
+load-recipes                93         0     153.7    141.7    147.0    148.7    165.9    288.0     288.0     0
+load-cargos               4000         0     154.8    132.8    143.2    145.4    176.7    291.8    2472.3     0
+booking                   3340         0     426.2    128.3    430.9    452.5    493.4    575.1    1919.8     0
+cargo-lookup              3340         0      24.8     20.5     24.1     24.5     26.0     29.4     192.5     0
+credit-lookup             3340         0      22.9     19.1     21.8     22.8     24.0     26.2     198.4     0
+capacity-read             3340         0      22.1     18.5     21.6     21.9     23.0     24.9     204.9     0
+recipe-read               3340         0      38.3     33.4     36.9     37.9     39.9     43.6     241.4     0
+freight-insert            3000         0      28.9     26.0     27.7     28.0     30.4     43.8     269.9     0
+charge-insert            16889         0      19.8     17.4     18.9     19.1     20.6     30.4     241.0     0
+operation-update          3000         0      23.2     21.1     22.6     22.8     24.6     26.1     174.3     0
+org-update                3000         0      21.4     19.3     20.9     21.1     22.1     23.3     186.2     0
+commit                    3000         0     136.3    121.1    130.4    131.9    158.9    164.7     498.6     0
+manifest-scan               20        14      41.1     25.2     35.7     39.5     51.2     68.6      68.6     0
+voyage-rollup               20        14      38.6     28.4     30.1     30.7     42.6    172.4     172.4     0
+customer-statement          10         7     170.8    144.7    147.5    148.0    332.5    332.5     332.5     0
+
+  ddl: 8 relations + 2 indexes
+  booking: BEGIN/COMMIT, capacity=cached
+
+  PostgreSQL twin of tools/scenario2_freight.py: same booking, same
+  work target, same seed. freights and charges carry a pk index they
+  do not want and the two non-pk reads carry one they do.
+bookings
+  committed                 3000      2098.3 TPS
+  rejected-capacity          289        8.7% of attempts
+  rejected-credit             51        1.5% of attempts
+  conflicted                   0          0 retries
+
+  mode                 BEGIN/COMMIT, capacity=cached, max_fees=uncapped
+  bookers              1, partitioned (disjoint slices, no conflict possible)
+  cargo pool left      949
+
+  manifest reporter    1 passes, 50 reads, 154 freight rows scanned
+                       latency is in the table above, beside the bookings it contended with
+
+verify (§4)          400 checks, 0 failure(s)
+  I1 booked_cbm == SUM(freights.cbm), I2 within ship capacity,
+  I3 outstanding == recomputed charges, I4 charge rows == rules
+
+  wrote /home/ukjin/bench-runs/bench-v3.5.2/run-s2c/json/c3-pg-s2-b1.json

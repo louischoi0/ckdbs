@@ -1,0 +1,121 @@
+********************************************************************************
+WARNING: POSTGRES_HOST_AUTH_METHOD has been set to "trust". This will allow
+         anyone with access to the Postgres port to access your database without
+         a password, even if POSTGRES_PASSWORD is set. See PostgreSQL
+         documentation about "trust":
+         https://www.postgresql.org/docs/current/auth-trust.html
+         In Docker's default configuration, this is effectively any other
+         container on the same system.
+
+         It is not recommended to use POSTGRES_HOST_AUTH_METHOD=trust. Replace
+         it with "-e POSTGRES_PASSWORD=password" instead to set a password in
+         "docker run".
+********************************************************************************
+The files belonging to this database system will be owned by user "postgres".
+This user must also own the server process.
+
+The database cluster will be initialized with locale "C".
+The default text search configuration will be set to "english".
+
+Data page checksums are enabled.
+
+fixing permissions on existing directory /var/lib/postgresql/data/pgdata ... ok
+creating subdirectories ... ok
+selecting dynamic shared memory implementation ... posix
+selecting default "max_connections" ... 100
+selecting default "shared_buffers" ... 128MB
+selecting default time zone ... Etc/UTC
+creating configuration files ... ok
+running bootstrap script ... ok
+performing post-bootstrap initialization ... ok
+syncing data to disk ... ok
+
+
+Success. You can now start the database server using:
+
+    pg_ctl -D /var/lib/postgresql/data/pgdata -l logfile start
+
+initdb: warning: enabling "trust" authentication for local connections
+initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+waiting for server to start....2026-11-30 04:11:28.726 UTC [45] LOG:  starting PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-11-30 04:11:28.727 UTC [45] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-11-30 04:11:28.730 UTC [51] LOG:  database system was shut down at 2026-11-30 04:11:28 UTC
+2026-11-30 04:11:28.732 UTC [45] LOG:  database system is ready to accept connections
+ done
+server started
+CREATE DATABASE
+
+
+/usr/local/bin/docker-entrypoint.sh: ignoring /docker-entrypoint-initdb.d/*
+
+waiting for server to shut down....2026-11-30 04:11:28.894 UTC [45] LOG:  received fast shutdown request
+2026-11-30 04:11:28.895 UTC [45] LOG:  aborting any active transactions
+2026-11-30 04:11:28.896 UTC [45] LOG:  background worker "logical replication launcher" (PID 54) exited with exit code 1
+2026-11-30 04:11:28.897 UTC [49] LOG:  shutting down
+2026-11-30 04:11:28.897 UTC [49] LOG:  checkpoint starting: shutdown immediate
+2026-11-30 04:11:28.926 UTC [49] LOG:  checkpoint complete: wrote 952 buffers (5.8%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.007 s, sync=0.021 s, total=0.030 s; sync files=303, longest=0.002 s, average=0.001 s; distance=4427 kB, estimate=4427 kB; lsn=0/1BC6D18, redo lsn=0/1BC6D18
+2026-11-30 04:11:28.938 UTC [45] LOG:  database system is shut down
+ done
+server stopped
+
+PostgreSQL init process complete; ready for start up.
+
+2026-11-30 04:11:29.022 UTC [1] LOG:  starting PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-11-30 04:11:29.022 UTC [1] LOG:  listening on IPv4 address "127.0.0.1", port 15734
+2026-11-30 04:11:29.023 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.15734"
+2026-11-30 04:11:29.026 UTC [67] LOG:  database system was shut down at 2026-11-30 04:11:28 UTC
+2026-11-30 04:11:29.028 UTC [1] LOG:  database system is ready to accept connections
+2026-11-30 04:11:29.478 UTC [72] FATAL:  role "root" does not exist
+2026-11-30 04:11:29.545 UTC [74] FATAL:  role "root" does not exist
+2026-11-30 04:11:45.713 UTC [80] FATAL:  role "root" does not exist
+2026-11-30 04:11:55.356 UTC [83] FATAL:  role "root" does not exist
+2026-11-30 04:12:02.731 UTC [87] FATAL:  role "root" does not exist
+2026-11-30 04:12:10.106 UTC [90] FATAL:  role "root" does not exist
+2026-11-30 04:12:17.445 UTC [93] FATAL:  role "root" does not exist
+2026-11-30 04:13:37.923 UTC [100] FATAL:  role "root" does not exist
+2026-11-30 04:16:29.126 UTC [65] LOG:  checkpoint starting: time
+2026-11-30 04:17:52.237 UTC [116] FATAL:  role "root" does not exist
+2026-11-30 04:18:03.563 UTC [65] LOG:  checkpoint complete: wrote 942 buffers (5.7%), wrote 18 SLRU buffers; 0 WAL file(s) added, 0 removed, 1 recycled; write=94.407 s, sync=0.027 s, total=94.438 s; sync files=245, longest=0.001 s, average=0.001 s; distance=12729 kB, estimate=12729 kB; lsn=0/2D83678, redo lsn=0/2835438
+2026-11-30 04:22:35.685 UTC [133] FATAL:  role "root" does not exist
+2026-11-30 04:23:02.197 UTC [153] FATAL:  role "root" does not exist
+2026-11-30 04:26:29.672 UTC [65] LOG:  checkpoint starting: time
+2026-11-30 04:26:31.674 UTC [181] FATAL:  role "root" does not exist
+2026-11-30 04:26:43.104 UTC [200] FATAL:  role "root" does not exist
+2026-11-30 04:27:12.714 UTC [65] LOG:  checkpoint complete: wrote 430 buffers (2.6%), wrote 7 SLRU buffers; 0 WAL file(s) added, 0 removed, 2 recycled; write=42.994 s, sync=0.043 s, total=43.043 s; sync files=183, longest=0.025 s, average=0.001 s; distance=32267 kB, estimate=32267 kB; lsn=0/4F003C8, redo lsn=0/47B80B0
+2026-11-30 04:31:26.157 UTC [232] FATAL:  role "root" does not exist
+2026-11-30 04:31:29.768 UTC [65] LOG:  checkpoint starting: time
+2026-11-30 04:31:45.844 UTC [236] FATAL:  role "root" does not exist
+2026-11-30 04:32:08.072 UTC [240] FATAL:  role "root" does not exist
+2026-11-30 04:32:15.371 UTC [243] FATAL:  role "root" does not exist
+2026-11-30 04:32:16.472 UTC [65] LOG:  checkpoint complete: wrote 466 buffers (2.8%), wrote 2 SLRU buffers; 0 WAL file(s) added, 0 removed, 1 recycled; write=46.603 s, sync=0.096 s, total=46.704 s; sync files=150, longest=0.025 s, average=0.001 s; distance=12417 kB, estimate=30282 kB; lsn=0/5C264F0, redo lsn=0/53D8780
+2026-11-30 04:32:22.894 UTC [247] FATAL:  role "root" does not exist
+2026-11-30 04:32:30.270 UTC [250] FATAL:  role "root" does not exist
+2026-11-30 04:34:49.446 UTC [260] FATAL:  role "root" does not exist
+2026-11-30 04:35:59.098 UTC [266] FATAL:  role "root" does not exist
+2026-11-30 04:36:12.314 UTC [270] FATAL:  role "root" does not exist
+2026-11-30 04:36:29.495 UTC [65] LOG:  checkpoint starting: time
+2026-11-30 04:40:56.887 UTC [302] FATAL:  role "root" does not exist
+2026-11-30 04:40:59.039 UTC [65] LOG:  checkpoint complete: wrote 1370 buffers (8.4%), wrote 28 SLRU buffers; 0 WAL file(s) added, 0 removed, 2 recycled; write=269.510 s, sync=0.022 s, total=269.545 s; sync files=275, longest=0.002 s, average=0.001 s; distance=44046 kB, estimate=44046 kB; lsn=0/832FBD0, redo lsn=0/7EDBF80
+2026-11-30 04:41:05.693 UTC [321] FATAL:  role "root" does not exist
+2026-11-30 04:41:16.321 UTC [339] FATAL:  role "root" does not exist
+2026-11-30 04:41:29.070 UTC [65] LOG:  checkpoint starting: time
+2026-11-30 04:41:30.030 UTC [358] FATAL:  role "root" does not exist
+2026-11-30 04:41:53.041 UTC [65] LOG:  checkpoint complete: wrote 239 buffers (1.5%), wrote 4 SLRU buffers; 0 WAL file(s) added, 0 removed, 1 recycled; write=23.949 s, sync=0.019 s, total=23.972 s; sync files=140, longest=0.001 s, average=0.001 s; distance=11557 kB, estimate=40797 kB; lsn=0/8F27C78, redo lsn=0/8A256F0
+2026-11-30 04:46:29.136 UTC [65] LOG:  checkpoint starting: time
+2026-11-30 04:46:47.585 UTC [377] FATAL:  role "root" does not exist
+2026-11-30 04:46:58.996 UTC [380] FATAL:  role "root" does not exist
+2026-11-30 04:47:16.996 UTC [65] LOG:  checkpoint complete: wrote 476 buffers (2.9%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 1 recycled; write=47.706 s, sync=0.129 s, total=47.861 s; sync files=103, longest=0.040 s, average=0.002 s; distance=6130 kB, estimate=37330 kB; lsn=0/96B7868, redo lsn=0/9022260
+2026-11-30 04:50:16.294 UTC [393] FATAL:  role "root" does not exist
+2026-11-30 04:50:23.354 UTC [397] FATAL:  role "root" does not exist
+2026-11-30 04:50:30.772 UTC [400] FATAL:  role "root" does not exist
+2026-11-30 04:50:41.069 UTC [404] FATAL:  role "root" does not exist
+2026-11-30 04:51:03.337 UTC [408] FATAL:  role "root" does not exist
+2026-11-30 04:51:30.079 UTC [65] LOG:  checkpoint starting: time
+2026-11-30 04:52:19.298 UTC [414] FATAL:  role "root" does not exist
+2026-11-30 04:52:52.097 UTC [434] FATAL:  role "root" does not exist
+2026-11-30 04:53:04.092 UTC [453] FATAL:  role "root" does not exist
+2026-11-30 04:53:16.102 UTC [471] FATAL:  role "root" does not exist
+2026-11-30 04:53:34.980 UTC [65] LOG:  checkpoint complete: wrote 1246 buffers (7.6%), wrote 25 SLRU buffers; 0 WAL file(s) added, 0 removed, 1 recycled; write=124.841 s, sync=0.049 s, total=124.902 s; sync files=348, longest=0.027 s, average=0.001 s; distance=17947 kB, estimate=35392 kB; lsn=0/C509AA0, redo lsn=0/A1A8EE8
+2026-11-30 04:56:31.080 UTC [65] LOG:  checkpoint starting: time
+2026-11-30 04:56:55.811 UTC [65] LOG:  checkpoint complete: wrote 246 buffers (1.5%), wrote 2 SLRU buffers; 0 WAL file(s) added, 0 removed, 2 recycled; write=24.700 s, sync=0.028 s, total=24.732 s; sync files=47, longest=0.025 s, average=0.001 s; distance=36316 kB, estimate=36316 kB; lsn=0/C520310, redo lsn=0/C520280
+2026-11-30 04:58:02.828 UTC [504] FATAL:  role "root" does not exist

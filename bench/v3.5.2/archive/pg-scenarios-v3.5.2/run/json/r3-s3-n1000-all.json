@@ -1,0 +1,311 @@
+{
+  "meta": {
+    "timed_client": {
+      "reads": "rows",
+      "writes": "count"
+    },
+    "engine": "ckdbs",
+    "scenario": "scenario3-library",
+    "columns": 34,
+    "rows": 1000,
+    "host": "127.0.0.1",
+    "port": 15791,
+    "table": "users_r3_s3_n1000_all, books_r3_s3_n1000_all, reservations_r3_s3_n1000_all, loans_r3_s3_n1000_all",
+    "connections": 1,
+    "sizes": {
+      "users": 200,
+      "books": 200,
+      "reservations": 500,
+      "loans": 1000
+    },
+    "index_mode": "all",
+    "index_when": "after",
+    "server_indexes": "on",
+    "cabin": false,
+    "matches_per_key": 5,
+    "ops_per_shape": 200,
+    "seed": 1,
+    "started_utc": "2026-11-30T04:50:27+00:00",
+    "git": {
+      "branch": "",
+      "commit": "",
+      "dirty": false,
+      "committed_at": ""
+    },
+    "server_meta": "section,field,value; volume,version,41; volume,create_time,1796014226; volume,last_mount_time,1796014226; volume,wal_lineage,16964299827790631474; volume,wal_topology,single; volume,core,0; volume,cat",
+    "plans": {
+      "loans-by-user": [
+        "IndexProbe"
+      ],
+      "loans-by-book": [
+        "IndexProbe"
+      ],
+      "resv-by-user": [
+        "IndexProbe"
+      ],
+      "books-by-author": [
+        "IndexProbe"
+      ],
+      "books-by-genre": [
+        "IndexProbe"
+      ],
+      "loans-by-daterange": [
+        "Scan"
+      ],
+      "overdue": [
+        "IndexRange"
+      ],
+      "join-no-literal": [
+        "Range",
+        "IndexProbe"
+      ],
+      "exists-correlated": [
+        "Range",
+        "IndexProbe"
+      ]
+    },
+    "verify_problems": []
+  },
+  "phases": [
+    {
+      "phase": "ddl",
+      "detail": "CREATE TABLE x4",
+      "ops": 4,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 563.6,
+      "p0_us": 318.9,
+      "p25_us": 318.9,
+      "p50_us": 358.3,
+      "p95_us": 1094.0,
+      "p99_us": 1094.0,
+      "max_us": 1094.0
+    },
+    {
+      "phase": "load",
+      "detail": "INSERT x all four relations",
+      "ops": 1900,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 150.1,
+      "p0_us": 127.7,
+      "p25_us": 136.5,
+      "p50_us": 139.6,
+      "p95_us": 185.2,
+      "p99_us": 294.5,
+      "max_us": 569.3
+    },
+    {
+      "phase": "create-index",
+      "detail": "--index-mode all",
+      "ops": 8,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 585.0,
+      "p0_us": 265.5,
+      "p25_us": 270.8,
+      "p50_us": 457.4,
+      "p95_us": 964.2,
+      "p99_us": 964.2,
+      "max_us": 964.2
+    },
+    {
+      "phase": "pk-user",
+      "detail": "WHERE id = ? - Lookup, the control",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 29.7,
+      "p0_us": 25.8,
+      "p25_us": 27.7,
+      "p50_us": 28.3,
+      "p95_us": 30.1,
+      "p99_us": 33.2,
+      "max_us": 243.1
+    },
+    {
+      "phase": "loans-by-user",
+      "detail": "WHERE user_id = ? - ~5 matches",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 31.0,
+      "p0_us": 20.2,
+      "p25_us": 26.2,
+      "p50_us": 29.2,
+      "p95_us": 43.4,
+      "p99_us": 48.3,
+      "max_us": 203.1
+    },
+    {
+      "phase": "loans-by-book",
+      "detail": "WHERE book_id = ? - ~5 matches",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 27.1,
+      "p0_us": 21.3,
+      "p25_us": 25.0,
+      "p50_us": 26.9,
+      "p95_us": 32.3,
+      "p99_us": 33.9,
+      "max_us": 42.9
+    },
+    {
+      "phase": "resv-by-user",
+      "detail": "WHERE user_id = ? on reservations",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 23.9,
+      "p0_us": 18.7,
+      "p25_us": 22.4,
+      "p50_us": 23.8,
+      "p95_us": 27.8,
+      "p99_us": 30.4,
+      "max_us": 40.4
+    },
+    {
+      "phase": "books-by-author",
+      "detail": "WHERE author_id = ? - middle selectivity",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 25.4,
+      "p0_us": 19.2,
+      "p25_us": 23.6,
+      "p50_us": 25.4,
+      "p95_us": 29.4,
+      "p99_us": 31.7,
+      "max_us": 39.0
+    },
+    {
+      "phase": "books-by-genre",
+      "detail": "WHERE genre = ? - 1/16 of the relation",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 34.2,
+      "p0_us": 28.0,
+      "p25_us": 32.7,
+      "p50_us": 33.9,
+      "p95_us": 40.6,
+      "p99_us": 43.4,
+      "max_us": 46.2
+    },
+    {
+      "phase": "loans-by-daterange",
+      "detail": "WHERE loaned_day BETWEEN ? AND ? - 30 days",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 71.1,
+      "p0_us": 36.6,
+      "p25_us": 68.1,
+      "p50_us": 70.7,
+      "p95_us": 82.0,
+      "p99_us": 84.6,
+      "max_us": 110.9
+    },
+    {
+      "phase": "overdue",
+      "detail": "WHERE status = ? AND due_day BETWEEN ? AND ?",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 51.5,
+      "p0_us": 21.5,
+      "p25_us": 48.2,
+      "p50_us": 51.4,
+      "p95_us": 61.0,
+      "p99_us": 63.3,
+      "max_us": 64.0
+    },
+    {
+      "phase": "join-loan-user",
+      "detail": "loans JOIN users ON user_id = id",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 30.7,
+      "p0_us": 23.8,
+      "p25_us": 29.0,
+      "p50_us": 30.2,
+      "p95_us": 35.7,
+      "p99_us": 37.5,
+      "max_us": 61.9
+    },
+    {
+      "phase": "join-no-literal",
+      "detail": "JOIN ON user_id, u.id BETWEEN 1 AND 16 - no literal to propagate",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 102.0,
+      "p0_us": 99.6,
+      "p25_us": 101.0,
+      "p50_us": 101.6,
+      "p95_us": 104.1,
+      "p99_us": 108.0,
+      "max_us": 135.6
+    },
+    {
+      "phase": "exists-correlated",
+      "detail": "EXISTS(loans.user_id = users.id), 20 outer rows - under --cabin the mean mixes the observation charge",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 53.4,
+      "p0_us": 51.5,
+      "p25_us": 52.8,
+      "p50_us": 53.1,
+      "p95_us": 54.6,
+      "p99_us": 56.3,
+      "max_us": 72.7
+    },
+    {
+      "phase": "count-by-user",
+      "detail": "SELECT COUNT(*) ... WHERE user_id = ?",
+      "ops": 200,
+      "errors": 0,
+      "first_error": null,
+      "elapsed_s": 0.0,
+      "qps": 0.0,
+      "mean_us": 25.6,
+      "p0_us": 20.2,
+      "p25_us": 21.4,
+      "p50_us": 21.9,
+      "p95_us": 24.6,
+      "p99_us": 155.2,
+      "max_us": 174.7
+    }
+  ]
+}
