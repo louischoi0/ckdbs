@@ -484,15 +484,23 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
         bool deadlocked = false;
         while (out->write_block.has_value()) {
             const DispatchOutcome::WriteBlock block = *out->write_block;
-            // **EN-S2: no wait, a re-run that claims first.** The holder has
-            // decided; what the re-run owes is the claim before its view,
-            // and the statement's one such re-run is spent by it.
+            // **EN-S2: no lock wait, a re-run that claims first.** The holder
+            // has decided; what the re-run owes is the claim before its view
+            // - and a ceiling that covers the decide (CR-S1) - and the
+            // statement's one such re-run is spent by it.
             if (block.claim_first.has_value()) {
                 // Bounded by the statement's fault net, as every other
                 // re-run here is: a refused pre-claim gives the re-run back
                 // (`BeginWrite`), so without the net a row committed to
                 // in every window would re-run the statement for ever.
                 if (NowNs() >= deadline_ns) {
+                    // A wait that ended with the ceiling still below the
+                    // lost commit leaves for the ceiling arm's refusal below,
+                    // which names a slow or stuck sync rather than the row.
+                    if (block.ceiling_lsn != txn::kNoCommitLsn &&
+                        !txn_->CeilingCovers(block.ceiling_lsn)) {
+                        break;
+                    }
                     RefuseParkedWrite(*out, waiting_session,
                                       out->status.ok()
                                           ? Status::TxnConflict(held_name(block.tuple_key) +
@@ -500,6 +508,26 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                                                                 std::to_string(block.trx_id))
                                           : out->status);
                     break;
+                }
+                // **CR-S1: the ceiling first.** Another core's commit marker
+                // can cap every mint below the commit the statement lost to
+                // (`instance_visibility.hpp`, BA-R1c), and a re-run minted
+                // under it cannot see that commit: it would be refused on
+                // the same row with its one re-run spent - a sure refusal,
+                // never a cheaper retry. So it waits for the marker's lift,
+                // which kicks this core, inside the same net. The wait
+                // holds what the refused attempt borrowed - an explicit
+                // transaction's units stay its own - and asks no lock, so
+                // it draws no wait-for edge (CR-R4b).
+                if (block.ceiling_lsn != txn::kNoCommitLsn &&
+                    !txn_->CeilingCovers(block.ceiling_lsn)) {
+                    const txn::TransactionManager::CeilingWait counted(*txn_);
+                    const std::function<bool()> covered = [this, &block, deadline_ns] {
+                        return txn_->CeilingCovers(block.ceiling_lsn) || NowNs() >= deadline_ns;
+                    };
+                    sched::WaitScope wait(stats::WaitEvent::kCommitCeilingWait, block.ceiling_lsn);
+                    co_await sched::WaitUntil{&covered};
+                    continue;  // the net is asked above, the ceiling again here
                 }
                 if (logging(LogLevel::kDebug)) {
                     log_->Debug("lock", "core " + std::to_string(core_id_) + ": " +
@@ -512,7 +540,7 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                 // No wake travels with it: the arm requires a granted claim,
                 // and a refused pre-claim drops its own (`BeginWrite`).
                 assert(block.slot == nullptr);
-                ++claim_first_reruns_;
+                Contention::Add(Tally::kClaimFirstReruns);
                 const MayParkScope parking(*this, /*allowed=*/true, out->statement);
                 waiting_session.set_claim_first_spent(out->statement);
                 claim_first_.emplace(*block.claim_first, block.mode);
@@ -1559,8 +1587,9 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     if (blocking_writer_ != 0 && !lock_wait_.has_value()) {
         outcome.write_block = DispatchOutcome::WriteBlock{blocking_writer_, blocked_tuple_key_};
         if (blocked_claim_first_.has_value()) {
-            outcome.write_block->claim_first = blocked_claim_first_->first;
-            outcome.write_block->mode = blocked_claim_first_->second;
+            outcome.write_block->claim_first = blocked_claim_first_->unit;
+            outcome.write_block->mode = blocked_claim_first_->mode;
+            outcome.write_block->ceiling_lsn = blocked_claim_first_->commit_lsn;
         }
         // The unit's wake travels with the block (AX-S2b). Its holder is
         // the blocker recorded: every `NoteBlockingWriter` that can follow
@@ -16903,7 +16932,8 @@ Status CommandDispatcher::CheckWriteConflictBlocking(const WriteScope& scope, st
     // **A writer that committed after this `READ COMMITTED` statement's view
     // is answered by one re-run that claims the row first** (EN-S2,
     // `txn.md` §5). The claim was granted (`blocker` 0) and the row's writer
-    // has decided, so nothing is to be waited for; refused here, the
+    // has decided, so no lock is to be waited for - only, where a marker
+    // caps it, the ceiling (CR-S1, `AwaitWriteBlock`); refused here, the
     // statement could lose the same race on every retry - the other core's
     // whole statement fitting between this one's view and its claim. The
     // re-run takes the claim before it mints its view (`BeginWrite`), so no
@@ -16933,7 +16963,10 @@ Status CommandDispatcher::CheckWriteConflictBlocking(const WriteScope& scope, st
         }
         blocking_writer_ = cur;
         blocked_tuple_key_ = tuple_key;
-        blocked_claim_first_.emplace(*unit, mode);
+        // The commit's LSN, for the re-run's ceiling wait (CR-S1): read
+        // from the window, which a commit enters before it releases.
+        blocked_claim_first_.emplace(
+            ClaimFirstNote{*unit, mode, txn_->visibility().LookupCommit(cur).commit_lsn});
         blocker = cur;
         return verdict;
     }

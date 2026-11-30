@@ -632,3 +632,4 @@ order, whose own text says what it does with it.
 | KG-469 | Extensions (FP) | A module swapped under a stored object | - | - | - | *`docs/spec/extension.md`* | `5fc3cbb4e` (b) | no code cited |
 | KG-470 | Extensions (FP) | A Cabin keyed by an unavailable extension refuses its relation's every write | - | - | - | *`docs/spec/extension.md`* | `5fc3cbb4e` (b) | no code cited |
 | KG-471 | Extensions (FP) | An unavailable extension is not shown by `sys.views` | - | - | - | *`docs/spec/extension.md`* | `5fc3cbb4e` (b) | no code cited |
+| KG-472 | Transactions | The claim-first re-run's ceiling wait is unpriced on the bench, and two of its cells are cut | - | - | - | `docs/spec/txn.md` | `258b7c606` | added at CR's close, after the census |

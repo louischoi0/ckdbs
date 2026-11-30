@@ -1016,17 +1016,29 @@ with read view `V` over the *current* header `trx_id` (`cur`):
 
 Under `REPEATABLE READ` this is exactly first-updater-wins. Under `READ
 COMMITTED` the last arm can still fire in the narrow window between a statement's
-snapshot and its claim. **Its session's first `kClaimFirstAfterLosses` (4)
-such losses in a row are refused, retryably, and the next, if the
-statement has written nothing, is run again once, claiming the row first**
+snapshot and its claim. **In autocommit a session's first
+`kClaimFirstAfterLosses` (4) such losses in a row are refused, retryably,
+and the next, if the statement has written nothing, is run again once,
+claiming the row first; inside an explicit `READ COMMITTED` transaction a
+statement that has written nothing is run again at its first such loss**,
+the transaction holding the row's claim already and not failed by it
 (EN-S2 and EN-S4's remedy,
 `instructions/v3.2.0/workorder-en-two-core-cells.md` §2.2, §7): a loser
 that retries at once barges into the row, which at eight writers on one row
 outran a lock-table handoff by more than a quarter, so the re-run is kept
 for a session that is starving; the count is zeroed by a write that ends
 well and by a re-run that claimed first. At the re-run its claim on the
-row was granted and the row's writer has decided, so nothing is waited for;
-the re-run's scope takes that row's claim and only then mints the view it
+row was granted and the row's writer has decided, so no lock is waited for;
+**the re-run waits only for the snapshot ceiling to cover that writer's
+commit** (CR-S1, `instructions/v3.2.0/workorder-cr-read-committed-rerun.md`):
+another core's open commit marker can cap every mint below a commit already
+acknowledged (BA-R1c, `instance_visibility.hpp`), and a view minted under it
+could not see the commit the statement lost to, so the re-run would be
+refused on the same row. The wait is under `commit_ceiling_wait`, counted in
+`ceiling_waits`, ended by the marker's lift, and bounded by the statement's
+fault net, past which the refusal is answered; it holds what the refused
+attempt borrowed and asks no lock, so it draws no wait-for edge. Each re-run
+is counted in `SHOW META`'s `contention_claim_first_reruns`. Then the re-run's scope takes that row's claim and only then mints the view it
 runs under (`CommandDispatcher::BeginWrite`; an explicit transaction still
 holds the claim and re-mints at its statement boundary), so the view sees
 the newest committed version, no writer can commit a newer one before the

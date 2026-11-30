@@ -17,13 +17,16 @@
 #include "two_core_rig.hpp"
 
 #include <chrono>
+#include <optional>
 #include <string>
 
 #include <gtest/gtest.h>
 
+#include "kds/base/contention.hpp"
 #include "kds/sched/coro.hpp"
 #include "kds/sched/task.hpp"
 #include "kds/server/session.hpp"
+#include "kds/txn/instance_visibility.hpp"
 #include "kds/wal/durability.hpp"
 
 namespace kds::server {
@@ -40,8 +43,12 @@ sched::Coro RunOne(CommandDispatcher& d, std::string sql, Session* session, Disp
 
 class ClaimFirstRerunRigTest : public ::testing::Test {
 protected:
+    // The rig's options; a fixture whose statement parks between two turns
+    // shortens the idle block (below).
+    virtual TwoCoreRig::Options RigOptions() const { return {}; }
+
     void SetUp() override {
-        auto opened = TwoCoreRig::Open();
+        auto opened = TwoCoreRig::Open(RigOptions());
         ASSERT_TRUE(opened.ok()) << opened.status().message();
         rig_ = std::move(opened.value());
         ASSERT_EQ(d0().Dispatch("CREATE TABLE c (id int64, v int64) BTREE").response.substr(0, 3),
@@ -80,6 +87,10 @@ protected:
         return out;
     }
 
+    // The claim-first re-runs taken, process-wide (`Tally::kClaimFirstReruns`);
+    // a cell reads a delta across what it drives.
+    static std::uint64_t Reruns() { return Contention::Read().of(Tally::kClaimFirstReruns); }
+
     std::string Value(std::uint64_t id) {
         return d0().Dispatch("SELECT v FROM c WHERE id = " + std::to_string(id)).response;
     }
@@ -92,13 +103,13 @@ protected:
 
 TEST_F(ClaimFirstRerunRigTest, AnAutocommitLoserIsRunAgainOnTheNewestVersion) {
     LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
-    const std::uint64_t before = d0().claim_first_reruns();
+    const std::uint64_t before = Reruns();
 
     const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
 
     ASSERT_EQ(winner_reply_, "UPDATED 1") << "the seam did not land core 1's commit";
     EXPECT_EQ(out.response, "UPDATED 1") << "the loser was refused, not run again";
-    EXPECT_EQ(d0().claim_first_reruns(), before + 1);
+    EXPECT_EQ(Reruns(), before + 1);
     // The re-run read the winner's version: 0 + 10 + 1. A re-run that read
     // its first view's version would leave 1, the winner's increment lost.
     EXPECT_EQ(Value(1), "v\\n11");
@@ -114,19 +125,19 @@ TEST_F(ClaimFirstRerunRigTest, BelowTheThresholdALossIsRefusedAndCounted) {
     // A loser that is not starving barges as before EN: refused, its loss
     // counted, no re-run; the loss that reaches the threshold is re-run.
     loser_.set_committed_after_view_losses(CommandDispatcher::kClaimFirstAfterLosses - 1);
-    const std::uint64_t before = d0().claim_first_reruns();
+    const std::uint64_t before = Reruns();
     for (int i = 0; i < 2; ++i) {
         LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
         const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
         ASSERT_EQ(winner_reply_, "UPDATED 1");
         if (i == 0) {
             EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
-            EXPECT_EQ(d0().claim_first_reruns(), before);
+            EXPECT_EQ(Reruns(), before);
             EXPECT_EQ(loser_.committed_after_view_losses(),
                       CommandDispatcher::kClaimFirstAfterLosses);
         } else {
             EXPECT_EQ(out.response, "UPDATED 1");
-            EXPECT_EQ(d0().claim_first_reruns(), before + 1);
+            EXPECT_EQ(Reruns(), before + 1);
             EXPECT_EQ(loser_.committed_after_view_losses(), 0u) << "a write that ends well ends it";
         }
     }
@@ -166,11 +177,11 @@ TEST_F(ClaimFirstRerunRigTest, RepeatableReadKeepsItsRefusal) {
         d0().Dispatch("BEGIN ISOLATION LEVEL REPEATABLE READ", &loser_).response.substr(0, 5),
         "BEGIN");
     LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
-    const std::uint64_t before = d0().claim_first_reruns();
+    const std::uint64_t before = Reruns();
     const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
     ASSERT_EQ(winner_reply_, "UPDATED 1");
     EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
-    EXPECT_EQ(d0().claim_first_reruns(), before);
+    EXPECT_EQ(Reruns(), before);
     EXPECT_EQ(loser_.committed_after_view_losses(), CommandDispatcher::kClaimFirstAfterLosses)
         << "a repeatable-read loss is not counted";
     d0().Dispatch("ROLLBACK", &loser_);
@@ -243,12 +254,12 @@ TEST_F(ClaimFirstRerunRigTest, ARerunWhosePreClaimIsRefusedDoesNotSpendTheStatem
         }
         if (landed == 2) d1().Dispatch("COMMIT", &holder);
     });
-    const std::uint64_t before = d0().claim_first_reruns();
+    const std::uint64_t before = Reruns();
     const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
     ASSERT_EQ(winner_reply_, "UPDATED 1");
     ASSERT_GE(landed, 2);
     EXPECT_EQ(out.response, "UPDATED 1");
-    EXPECT_EQ(d0().claim_first_reruns(), before + 2);
+    EXPECT_EQ(Reruns(), before + 2);
     EXPECT_EQ(Value(1), "v\\n111");
 }
 
@@ -271,14 +282,14 @@ TEST_F(ClaimFirstRerunRigTest, ASecondCommittedRowAfterTheRerunIsItsAnswer) {
     d0().SetAfterBeginForTest([&] {
         if (++begun == 2) d1().Dispatch("UPDATE c SET v = 10 WHERE id = 1", &winner_);
     });
-    const std::uint64_t before = d0().claim_first_reruns();
+    const std::uint64_t before = Reruns();
     const DispatchOutcome out =
         RunOnCore0("UPDATE c SET v = v + 1 WHERE id IN (1, 2) AND v < 5", loser_);
     ASSERT_EQ(winner_reply_, "UPDATED 1");
     EXPECT_EQ(landed, 2);
     EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
     EXPECT_NE(out.response.find("row id=2"), std::string::npos) << out.response;
-    EXPECT_EQ(d0().claim_first_reruns(), before + 1);
+    EXPECT_EQ(Reruns(), before + 1);
     EXPECT_EQ(Value(1), "v\\n10");
     EXPECT_EQ(Value(2), "v\\n1");
 }
@@ -290,11 +301,11 @@ TEST_F(ClaimFirstRerunRigTest, AReadCommittedLockingReadIsRunAgainToo) {
     ASSERT_EQ(d0().Dispatch("BEGIN ISOLATION LEVEL READ COMMITTED", &loser_).response.substr(0, 5),
               "BEGIN");
     LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
-    const std::uint64_t before = d0().claim_first_reruns();
+    const std::uint64_t before = Reruns();
     const DispatchOutcome out = RunOnCore0("SELECT v FROM c WHERE id = 1 FOR UPDATE", loser_);
     ASSERT_EQ(winner_reply_, "UPDATED 1");
     EXPECT_EQ(out.response, "v\\n10");
-    EXPECT_EQ(d0().claim_first_reruns(), before + 1);
+    EXPECT_EQ(Reruns(), before + 1);
     d0().Dispatch("ROLLBACK", &loser_);
 }
 
@@ -309,15 +320,181 @@ TEST_F(ClaimFirstRerunRigTest, TheRerunIsTheStatementsOne) {
         if (landed == 1) winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
         if (landed == 2) d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 2", &winner_);
     });
-    const std::uint64_t before = d0().claim_first_reruns();
+    const std::uint64_t before = Reruns();
     const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id IN (1, 2)", loser_);
     ASSERT_EQ(winner_reply_, "UPDATED 1");
     EXPECT_EQ(landed, 2);
     EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
     EXPECT_NE(out.response.find("row id=2"), std::string::npos) << out.response;
-    EXPECT_EQ(d0().claim_first_reruns(), before + 1);
+    EXPECT_EQ(Reruns(), before + 1);
     EXPECT_EQ(Value(1), "v\\n10") << "the refused statement's write of row 1 was undone";
     EXPECT_EQ(Value(2), "v\\n10");
+}
+
+// ---- CR-S1: a marker over the lost commit is waited out ------------------
+//
+// Core 1's commit is acknowledged under a marker set before it on core 1's
+// slot - another commit open across it, as a parked `strict` commit holds
+// one (`instance_visibility.hpp`, BA-R1c) - so every mint caps below it until
+// the marker lifts. Without the wait, the re-run's view is minted below the
+// commit it lost to and it is refused on the same row, its one re-run spent.
+//
+// The marker is lifted from the test thread between two turns of core 0, so
+// core 0's idle block is shortened to well inside the 1 s net: nothing kicks
+// it while the test thread is the one turning it.
+class ClaimFirstMarkerRigTest : public ClaimFirstRerunRigTest {
+protected:
+    TwoCoreRig::Options RigOptions() const override {
+        TwoCoreRig::Options options;
+        options.max_idle_block_ms = 10;
+        return options;
+    }
+};
+
+TEST_F(ClaimFirstMarkerRigTest, AMarkerOverTheLostCommitIsWaitedOutNotRefused) {
+    std::optional<txn::InstanceVisibility::PendingCommit> marker;
+    d0().SetAfterWriteScopeForTest([&] {
+        if (!winner_reply_.empty()) return;
+        marker.emplace(rig_->visibility(), 1);
+        winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
+    });
+    const std::uint64_t reruns = Reruns();
+    const std::uint64_t ceiling_waits = Contention::Read().of(Tally::kCeilingWaits);
+    DispatchOutcome out;
+    bool done = false;
+    sched::Scheduler& s = rig_->core(0).scheduler();
+    s.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kForeground,
+                                 RunOne(d0(), "UPDATE c SET v = v + 1 WHERE id = 1", &loser_,
+                                        &out, &done)));
+    // Turned for 200 ms - well inside the 1 s net - then the marker lifts.
+    const auto parked = std::chrono::steady_clock::now() + 200ms;
+    while (!done && std::chrono::steady_clock::now() < parked) s.RunOnce();
+    ASSERT_FALSE(done) << "the statement did not wait for the ceiling: " << out.response;
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(Reruns(), reruns) << "re-run before the ceiling covered the lost commit";
+    marker.reset();
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while (!done && std::chrono::steady_clock::now() < deadline) s.RunOnce();
+    ASSERT_TRUE(done);
+    EXPECT_EQ(out.response, "UPDATED 1");
+    EXPECT_EQ(Reruns(), reruns + 1);
+    EXPECT_EQ(Contention::Read().of(Tally::kCeilingWaits), ceiling_waits + 1);
+    EXPECT_EQ(Value(1), "v\\n11");
+}
+
+TEST_F(ClaimFirstMarkerRigTest, AMarkerThatOutlivesTheNetIsTheRefusal) {
+    // CR-R3: the wait shares the statement's fault net, and past it the
+    // refusal is answered as before - retryable, nothing written.
+    std::optional<txn::InstanceVisibility::PendingCommit> marker;
+    d0().SetAfterWriteScopeForTest([&] {
+        if (!winner_reply_.empty()) return;
+        marker.emplace(rig_->visibility(), 1);
+        winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
+    });
+    const std::uint64_t reruns = Reruns();
+    const std::uint64_t ceiling_waits = Contention::Read().of(Tally::kCeilingWaits);
+    const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
+    EXPECT_NE(out.response.find("no new snapshot covers"), std::string::npos) << out.response;
+    EXPECT_EQ(Contention::Read().of(Tally::kCeilingWaits), ceiling_waits + 1)
+        << "the refusal did not come from the ceiling wait";
+    EXPECT_EQ(Reruns(), reruns);
+    marker.reset();
+    EXPECT_EQ(Value(1), "v\\n10");
+}
+
+// ---- CR-S2: inside an explicit transaction, and the census's statements ---
+
+TEST_F(ClaimFirstMarkerRigTest, InsideAnExplicitTransactionTheWaitKeepsItsEarlierWrites) {
+    // CR-R4: the transaction is left as if the statement had been sent once
+    // after the commit it lost to was visible - its earlier write intact,
+    // not failed, and its COMMIT committed.
+    ASSERT_EQ(d0().Dispatch("BEGIN ISOLATION LEVEL READ COMMITTED", &loser_).response.substr(0, 5),
+              "BEGIN");
+    ASSERT_EQ(d0().Dispatch("UPDATE c SET v = 5 WHERE id = 2", &loser_).response, "UPDATED 1");
+    std::optional<txn::InstanceVisibility::PendingCommit> marker;
+    d0().SetAfterWriteScopeForTest([&] {
+        if (!winner_reply_.empty()) return;
+        marker.emplace(rig_->visibility(), 1);
+        winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
+    });
+    const std::uint64_t reruns = Reruns();
+    const std::uint64_t ceiling_waits = Contention::Read().of(Tally::kCeilingWaits);
+    DispatchOutcome out;
+    bool done = false;
+    sched::Scheduler& s = rig_->core(0).scheduler();
+    s.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kForeground,
+                                 RunOne(d0(), "UPDATE c SET v = v + 1 WHERE id = 1", &loser_,
+                                        &out, &done)));
+    const auto parked = std::chrono::steady_clock::now() + 200ms;
+    while (!done && std::chrono::steady_clock::now() < parked) s.RunOnce();
+    ASSERT_FALSE(done) << "the statement did not wait for the ceiling: " << out.response;
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(Reruns(), reruns) << "re-run before the ceiling covered the lost commit";
+    marker.reset();
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while (!done && std::chrono::steady_clock::now() < deadline) s.RunOnce();
+    ASSERT_TRUE(done);
+    EXPECT_EQ(out.response, "UPDATED 1");
+    EXPECT_EQ(Reruns(), reruns + 1);
+    EXPECT_EQ(Contention::Read().of(Tally::kCeilingWaits), ceiling_waits + 1);
+    EXPECT_NE(loser_.state(), Session::State::kFailedTxn);
+    d0().SetAfterWriteScopeForTest(nullptr);
+    ASSERT_EQ(d0().Dispatch("COMMIT", &loser_).response.substr(0, 6), "COMMIT");
+    EXPECT_EQ(Value(1), "v\\n11");
+    EXPECT_EQ(Value(2), "v\\n5") << "the transaction's earlier write was lost";
+}
+
+TEST_F(ClaimFirstMarkerRigTest, InsideAnExplicitTransactionTheNetFailsIt) {
+    // CR-R3 inside a transaction: past the net the refusal is answered and
+    // the transaction failed, as before CR.
+    ASSERT_EQ(d0().Dispatch("BEGIN ISOLATION LEVEL READ COMMITTED", &loser_).response.substr(0, 5),
+              "BEGIN");
+    std::optional<txn::InstanceVisibility::PendingCommit> marker;
+    d0().SetAfterWriteScopeForTest([&] {
+        if (!winner_reply_.empty()) return;
+        marker.emplace(rig_->visibility(), 1);
+        winner_reply_ = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
+    });
+    const std::uint64_t ceiling_waits = Contention::Read().of(Tally::kCeilingWaits);
+    const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.response.substr(0, 29), "ERR TXN_CONFLICT retryable=1 ") << out.response;
+    EXPECT_NE(out.response.find("no new snapshot covers"), std::string::npos) << out.response;
+    EXPECT_EQ(Contention::Read().of(Tally::kCeilingWaits), ceiling_waits + 1);
+    EXPECT_EQ(loser_.state(), Session::State::kFailedTxn);
+    marker.reset();
+    d0().Dispatch("ROLLBACK", &loser_);
+    EXPECT_EQ(Value(1), "v\\n10");
+}
+
+TEST_F(ClaimFirstRerunRigTest, ADeleteLoserIsRunAgainOnTheNewestVersion) {
+    // CR-Q5: `DELETE` reaches the arm through the same row function.
+    // Only the winner's version meets `v >= 1`: a re-run on the first view's
+    // version would delete nothing.
+    LandOnce("UPDATE c SET v = v + 1 WHERE id = 1");
+    const std::uint64_t before = Reruns();
+    const DispatchOutcome out = RunOnCore0("DELETE FROM c WHERE id = 1 AND v >= 1", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.response, "DELETED 1");
+    EXPECT_EQ(Reruns(), before + 1);
+    EXPECT_EQ(Value(1), "v");
+    EXPECT_EQ(Value(2), "v\\n0");
+}
+
+TEST_F(ClaimFirstRerunRigTest, AnOnConflictUpdateArmLoserIsRunAgainOnTheNewestVersion) {
+    // CR-Q5: `ON CONFLICT DO UPDATE`'s update arm runs as an `UPDATE`
+    // (`UpdateParsed`), so a loss there is run again too, on the winner's
+    // version: 0 + 10 + 1.
+    LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
+    const std::uint64_t before = Reruns();
+    const DispatchOutcome out = RunOnCore0(
+        "INSERT INTO c VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET v = v + EXCLUDED.v", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.response.substr(0, 8), "INSERTED") << out.response;
+    EXPECT_EQ(Reruns(), before + 1);
+    EXPECT_EQ(Value(1), "v\\n11");
 }
 
 }  // namespace
