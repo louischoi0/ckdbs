@@ -1,6 +1,10 @@
 # Work order EX - the quiet-wrong entries: each closed, shown unreachable by a cell that would fail, or put to the operator
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **OPEN 2026-11-30 in workflow mode, under auto gate** (runner run
+1796056604836), on `wf-ex` from `acbb5b13b` (`v3.5.3-47-gacbb5b13b`, the local
+`dev`): every item of §3 is CLA's proposal adopted under the auto gate as its
+stage reaches it (§3a), none the operator's own mark; §7 is the record of what
+has landed. Was: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -96,6 +100,28 @@ before anything is built; `state` - moved to the owning spec as a fact;
 | EX-Q4 | The stale root that is a leaf (KG-056, KG-057). | S0 isolates which cause fires at eight cores with a counter on each; a descent re-reading its root from the anchor is built only if the stale root is the cause, and as its own `[quiet-wrong]` item | (b) left: the dispatcher's re-run answers it | - |
 | EX-Q5 | The positional `INSERT` after a `DROP COLUMN` (KG-158). | S0 states exactly which stale rows are admitted; the cure is the operator's among a refusal of every key-omitted positional row on a changed relation, a digest in a prepared statement, or the entry kept | - | - |
 
+## 3a. Marks
+
+**None of these is the operator's own mark.** EX-R2 reserves every
+`[quiet-wrong]` item for the operator's own mark and admits none on a
+standing go-ahead; this run's prompt names a quiet-wrong decision among what
+the auto gate adopts without asking. Both are recorded as given: each item
+below is CLA's proposal, adopted under auto gate (runner run 1796056604836),
+it stands until the operator marks it otherwise, and EX-R1's third state -
+"marked by the operator as accepted, in the operator's own words" - is
+reached by no entry in this run.
+
+- **EX-Q0 (a)**: CLA's proposal, adopted under auto gate (runner run
+  1796056604836), 2026-11-30, on `wf-ex` at `acbb5b13b`. The thirteen
+  entries of §1, S0 first.
+- **EX-Q1 (a)**: CLA's proposal, adopted under auto gate (runner run
+  1796056604836), 2026-11-30, on `wf-ex` at `acbb5b13b`. The identity
+  check on each undo record a version walk reads, the rig written first and
+  red. S0's reading bounds it: an undo record carries its row's `tuple_key`
+  and no relation (`txn.md` §3.3), so "and relation" would move a persisted
+  format, which EX-R4 keeps for an item of its own; (a) is adopted as the
+  tuple key's comparison, and what that leaves is stated by EX-S1.
+
 ## 4. Stages
 
 | stage | what | entries | ends in |
@@ -130,4 +156,48 @@ undo read, the name window, the purge horizon premise KG-404 that every heap
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+### EX-S0 - the census (2026-11-30, `wf-ex`, at `acbb5b13b`, `v3.5.3-47-gacbb5b13b`)
+
+**Landed narrow.** Every entry's path was re-read on `wf-ex` at `acbb5b13b`
+`[source-read]`, the lines below being that commit's. **No cell or rig was
+written by this stage**: the stage's "for each a cell or rig written" is
+carried by the stage that owns the entry (S1 to S5), and the last column
+says what that stage has to stand on. **All thirteen entries hold as
+written; none is struck.** Reach: `reachable` - a statement or a rig the
+tree can write drives the window; `not determined` - no seam drives it and
+no reading rules it out; `by decision` - the behaviour is what the code is
+written to do, and the entry is a contract question.
+
+| KG | the claim at `acbb5b13b` | reach | what a cell has |
+|---|---|---|---|
+| KG-051 | `src/exec/fk_check.cpp:323-327` collects a row an undecided writer moved; `:360` walks its undo after `BtreeVisit` returned (`:345`), under `CommandDispatcher::CheckView`'s `MintCheckView` (`src/server/command_dispatcher.cpp:6075`), which registers no lease. `ResolveThroughUndo` (`src/txn/visibility.cpp:9`) compares no `tuple_key`. The floor is held at or below the checking transaction's own id, so the window needs the moving writer to be older than the checker, to end, and its undo page to be the newest settled page at a growth: the recycle list is taken from its back (`src/txn/undo_log.cpp`, `TailFor`). **A rollback is the wrong answer** (the row references the parent again and a stranger's image answers "no reference"); a commit can only give a false busy | reachable | `testing_race::ActOnFetchStore::OnFetch` on the undo page the walk reads (`tests/act_on_fetch_store.hpp`), `FkParentHoldTest`'s one manager and one undo log (`tests/fk_parent_hold_test.cpp`) |
+| KG-086 | `src/exec/index_ddl.cpp:383` already refuses a version of another tuple key `Corruption`, judged after the walk against the superseder's resolution (`:424-426`). The record names no relation, so another relation's row of the same key and row size passes; readers re-check a surplus entry (IX2). Not a wrong answer, as the entry says | not determined | none: no seam between `ResolvedForEveryReader` and the read |
+| KG-056 | `src/storage/btree/btree.cpp:244` gives a root leaf no hop (`d.depth > 0 ? kMaxLeafHops : 0`), `:256` restarts, `:187` bounds it at `kMaxDescentRestarts` (4) | reachable | `BtreeTest.AWriteFromAStaleRootLeafIsRefusedRatherThanMovedRight` (`tests/btree_test.cpp:1884`) pins the refusal |
+| KG-057 | The refusal is built at `btree.cpp:292-298` and names both causes. The grown-over mark is set by `InternalView::MarkGrownOver` (`src/storage/btree/btree_page.cpp:90`) and read only by `SecureParents` (`btree.cpp:542-551`); `DescendTo` reads none. `refused_btree_descend` (`include/kds/base/contention.hpp:89-95`) is one tally for both causes | not determined | the tally exists; nothing separates split churn from the stale root inside it |
+| KG-063 | `TransactionManager::FinishCommitBody` publishes at `src/txn/manager.cpp:315`, after the append and before any sync; an autocommit read's view is `SnapshotFor`'s (`command_dispatcher.cpp:16259`), and `AwaitSeenDurable` (`:15871`) has two callers, the `READ ONLY` commit (`:15862`) and the no-write commit (`:15916`) | by decision | `tests/no_write_commit_test.cpp`'s fixture with an autocommit `SELECT` in the transaction's place |
+| KG-072 | `CommandDispatcher::ViewFor` (`command_dispatcher.cpp:10507`) takes the fast path on `!ddl_open_at_head_ && !AnyDdlOpen()` and does not ask `Catalog::MemoIsCurrent` (`include/kds/catalog/catalog.hpp:322`); the head's reading is `:1416`, before `Revalidate` | not determined at statement level | `SetAfterViewForTest` (`include/kds/server/command_dispatcher.hpp:2429`), `SetEpochSeamForTest` (`:2388`), `CatalogNameRigTest`'s two-core rig (`tests/catalog_name_rig_test.cpp:477`) |
+| KG-135 | `DevicePageStore::FetchAndPin`'s E4b comment (`src/storage/device_page_store.cpp:3035-3045`), guarded by a debug `assert` (`:3046`); `InsertFrame` refuses the create `Corruption` (`:838-843`) | not determined | none: it needs a caller holding an id it does not own, and no path into that is known |
+| KG-158 | `NormalizeInsertRows` (`command_dispatcher.cpp:6339-6340`): on a changed btree only `row.size() == live` passes. **Admitted stale rows**: after one `DROP`, a key-omitted row written for the old columns (first value read as the key); after one `DROP` and one `ADD`, an old full row (values past the dropped column one over). After an `ADD` alone both old forms are refused. On a changed hidden-Keystone heap only `row.size() + 1 == live` passes, so an old row of equal width after a `DROP` and an `ADD` is admitted (read from the code, not run) | reachable | plain SQL; no cell pins the admission (`AlterColumnTest`, `InsertColumnListTest` pin the refusals and the listed form) |
+| KG-347 | `RunLockingRead` claims `LockMode::kUpdate` (`command_dispatcher.cpp:15566`, `:15583`); `txn.md` §5, "A locking read" | by decision | `LockingReadTest.AForeignKeyChildPassesTheClaimAndTheHoldersDeleteIsThenRefused` (`tests/locking_read_test.cpp:566`) pins it |
+| KG-359 | CI-R7 is `src/exec/index_ddl.cpp:333` (`trusted` answers false for a head in flight at the copy), `:365` and `:424-426`; `head_in_flight` is set at `:544-545` and `:293`. `ResolvedForEveryReader` answers true for a rolled-back id below the floor (`src/txn/manager.cpp:823`), which is why the rule is needed | not determined | none: copy and append are one synchronous `BackfillLeaf` call, and no test names `head_in_flight` |
+| KG-378 | `AssertionEnforcer::ReserveDelete` (`src/exec/assertion_check.cpp:835`) reserves a departure through `ReserveOne` with `CheckDeparture` only (`:634-635`); `BoundCabin::Departed` (`src/exec/bound_cabin.cpp:353-368`) asks for a missing group and an underflow, never the bound; `Admit` has one caller, arrivals (`:416`) | reachable | plain SQL; no cell holds a negative `SUM` departure |
+| KG-383 | The bit's one production reader is `ReplayEntry` (`src/exec/assertion_replay.cpp:48`); `CommitTxn` clears nothing (`assertion_check.cpp:859-869`). **The cell the entry names reaches no production reader**: it writes entries with no record, recovers from a checkpoint, and its mutant is a reader inside the test (`tests/assertion_recover_test.cpp:476`, `:506-512`) | reachable | `tests/assertion_wal_test.cpp:198`, `:314` read the bit through replay |
+| KG-404 | `HeapSlotRelease::Collect` (`src/exec/heap_release.cpp:114`) defers on `IsInFlight(deleter) \|\| !ResolvedForEveryReader(deleter)` and retires at `:136`; a view reaches the horizon through `RegisterReader` (`src/txn/manager.cpp:775-796`), whose one caller is `AutocommitSnapshot` (`include/kds/txn/manager.hpp:925`), or through `live_` for a transaction | reachable | `HeapRowidTest.ATombstoneTheReleaseHadToDeferIsReleasedLater` (`tests/heap_rowid_test.cpp:305`), whose reader is a `REPEATABLE READ` transaction, not a leased autocommit view |
+
+**What S0 changes in the plan.**
+
+- **EX-Q1's "and relation" is not available without a format change**
+  (§3a): S1 builds the tuple key's comparison in `ResolveThroughUndo` and
+  states the residue.
+- **KG-383's premise is pinned by no production path**: S3's mutant for it
+  is written against `ReplayEntry`, not against the named cell.
+- **KG-404's leased autocommit view is covered by no release cell**: S3's
+  mutant is the gate at `heap_release.cpp:114`, and the lease is named as
+  what no cell holds across a release.
+- **KG-057 needs a tally the tree does not have**: S4 adds one at the
+  refusal, where it costs a statement nothing.
+
+**Review** (`critics-developer`): recorded with the commit below.
+**Suite**: 5583 of 5583 on `wf-ex` at `acbb5b13b`, `ctest -LE bs-nightly
+-j4`, 197 s; S0 changes no build input. **Overhead not measured; measured
+at the milestone's close.**
