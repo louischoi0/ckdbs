@@ -127,3 +127,30 @@ The operator's words of 2026-11-30 (UTC), recorded in English.
 | **Mark** | **FP's order goes to `main`**, committed at `b762195f4` on `worktree-fp-contrib-extension-interface`; `origin/main` had not moved from `619d9f90a`, so the sync merged nothing. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it, so no gate ran |
 | **Does not settle** | FP's opening (FP-Q0) or any FP-Q; a tag or a version |
 | **Recorded at** | this file |
+
+## 15. FP's feature is named the extension; contrib stays the concept
+
+| | |
+|---|---|
+| **Word** | *"Keep the concept of contrib as it is, but change only the name of the feature that lets an extension be connected to extension."* (given in Korean, rendered here) |
+| **Mark** | **The feature is the extension**: FP's title reads "extension: an interface a user builds against ...", its file is `workorder-fp-extension-interface.md` (§13 and §14 name it as it was, `workorder-fp-contrib-extension-interface.md`), "contrib module" reads "extension module", the build option `KDS_EXTENSIONS` and the manual chapter `manual/extension/`. **Contrib is kept as the concept** - a user contributes an extension - **and as `contrib/`, the tree contributed extensions live in, which is CLA's reading** of "keep the concept" (the order's §0.2); FP-Q7 still asks where they live. No rule, extension point, stage or FP-Q changed. Documents only; nothing built, run or measured |
+| **Does not settle** | whether the tree is `contrib/` or carries the feature's name (FP-Q7); FP's opening or any FP-Q; a push |
+| **Recorded at** | this file; the order's header and §0.2; `index.md`; `instructions/milestones.md` |
+
+## 16. Extensions come from trusted suppliers only
+
+| | |
+|---|---|
+| **Word** | *"And because the code is published but is not open source, only trusted suppliers will add extensions."* (given in Korean, rendered here; given while §15's rename was being made) |
+| **Mark** | **FP-R10, the operator's**: an extension is supplied by a supplier the operator trusts and by no one else. The order's §0.3 and FP-R10 state it; FP-Q7 is marked in part (who may supply), its place and naming still CLA's proposal; FP-Q2, FP-Q4 and FP-Q6's proposals are re-read against it - linked at build settles trust where the binary is built, a supplied immutable function may key a Cabin in every admitted module, a package's directory is the instance operator's. **That trust in a supplier leaves FP-R3, FP-R4 and FP-R8 binding is CLA's reading**, written into FP-R10. **No licence or terms were written**: the statement that the code is published and not open source is recorded as the operator's, and `README.md` and the manual are not touched |
+| **Does not settle** | who the trusted suppliers are and under what agreement; the licence's text; FP's opening or any other FP-Q; a push |
+| **Recorded at** | this file; the order's §0.3, FP-R10 and §5 |
+
+## 17. §15 and §16 committed as one and pushed to `main` on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Reflect all of the above and push it to main in one commit"* (given in Korean, rendered here) |
+| **Mark** | **The rename (§15) and the trusted-supplier rule (§16) go to `main` as one commit** from `worktree-fp-contrib-extension-interface`, whose name keeps the word it was cut under. Documents only (`instructions/`), no build input changed; **the suite not executed** - this clone is on Windows, where the engine does not build - and the pre-push hook not enabled in it, so no gate ran |
+| **Does not settle** | FP's opening or any unmarked FP-Q; a tag or a version |
+| **Recorded at** | this file |

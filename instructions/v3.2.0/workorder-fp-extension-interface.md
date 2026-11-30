@@ -1,11 +1,13 @@
-# Work order FP - contrib: an extension interface a user builds against, one function catalog under it, and packages of SQL
+# Work order FP - extension: an interface a user builds against, one function catalog under it, and packages of SQL
 
 Status: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §13),
 on the operator's word (§0). Written by CLA in a Claude Code session on
 `worktree-fp-contrib-extension-interface` from `619d9f90a`
 (`v3.5.3-5-g619d9f90a`), documents only. **Nothing was built, run or
 measured.** **No item of §5 is marked**: each carries CLA's proposal, and
-FP-S0 waits for the operator's word. FP is the order after FO
+FP-S0 waits for the operator's word. **Renamed 2026-11-30 on the operator's
+word** (`raft-marks-2026-11-30.md` §15): the feature is the **extension**;
+contrib stays the concept (§0.2). FP is the order after FO
 (`workorder-fo-plan-clause-templated-transaction.md`) and rests on it in
 one place only: FP-S5's packages hold FO-S5's templates.
 
@@ -37,7 +39,7 @@ run it under the engine's rules.** FP has three parts.
 
 1. **One function catalog** (FP-S1). The engine has two today (§1.1), and
    an extension point with two homes is two interfaces.
-2. **The native extension interface** (FP-S2 to FP-S4). A contrib module
+2. **The native extension interface** (FP-S2 to FP-S4). An extension module
    is C++ under `contrib/<name>/`, built against one header, linked into
    the binary, and inactive until an administrator creates it. What it may
    add is a closed list (§3.2); what it may never touch is §2's FP-R2.
@@ -60,6 +62,35 @@ package; it does not widen what the engine is, and FP-R2 is how.
   (FO-R5, CN-11 §7).
 - Triggers, hooks on another statement's write, background workers.
 - A version, a tag or a push.
+
+### 0.2 Names
+
+`[operator]` (2026-11-30, given in Korean, rendered here): *"Keep the
+concept of contrib as it is, but change only the name of the feature that
+lets an extension be connected to extension."*
+
+- **The feature is the extension**: the extension interface
+  (`kds/ext/extension.hpp`), an extension module, `CREATE EXTENSION`,
+  `sys.extensions`, the build's `KDS_EXTENSIONS`, `manual/extension/`. No
+  statement, setting, view or manual chapter is named contrib.
+- **Contrib is the concept and nothing else**: that a user contributes an
+  extension, and `contrib/`, the tree where contributed extensions live -
+  CLA's reading of "keep the concept"; FP-Q7 is where the operator may
+  place them elsewhere.
+
+### 0.3 Who supplies an extension
+
+`[operator]` (2026-11-30, given in Korean, rendered here): *"And because
+the code is published but is not open source, only trusted suppliers will
+add extensions."*
+
+- **An extension comes from a supplier the operator trusts, and from no
+  one else** (FP-R10). The interface is published with the code and is not
+  an open invitation: "a user contributes" in §0's word reads, from here
+  on, "a trusted supplier supplies".
+- **FP writes no licence and no terms.** Who is a trusted supplier, and
+  under what agreement, is the operator's; FP records only where the
+  engine and the build show it (FP-Q7).
 
 ## 1. The tree as read at `619d9f90a`
 
@@ -168,11 +199,20 @@ mean the same thing after a restart**, or the object must say it does not.
   assertion does (`assertion.md` §7), until the module is back or the
   Cabin is dropped. Nothing is evaluated by a different function of the
   same name.
-- **FP-R8 - an extension runs where the engine is tested** `[design]`. A
-  contrib module is linked into `kds`, so the simulation harness, the
+- **FP-R8 - an extension runs where the engine is tested** `[design]`. An
+  extension module is linked into `kds`, so the simulation harness, the
   sanitizer builds and the fuzz targets run it. A module arrives with
   cells in the extension contract suite (FP-S6) or it is not built by
   default.
+- **FP-R10 - trusted suppliers only** `[operator]` (§0.3). A module is in
+  a build because the operator admitted its supplier; the engine takes
+  code from nowhere else. Trust is established **where the binary is
+  built** - the modules `KDS_EXTENSIONS` names, each declaring its supplier
+  - and shown where it runs (`sys.extensions.supplier`, `kds_server
+  --version`). No statement, file or connection adds native code to a
+  running server. **Trust in a supplier is not a proof of its code**:
+  FP-R3, FP-R4 and FP-R8 bind a trusted supplier's module as they would
+  anyone's.
 - **FP-R9 - one catalog** `[design]`. After FP-S1 every scalar function,
   built in or contributed, in a `WHERE`, a `SET` value, a query-layer
   expression or a Cabin's key, is one `FunctionEntry` found by one lookup.
@@ -183,7 +223,7 @@ mean the same thing after a restart**, or the object must say it does not.
 
 ```
 contrib/
-  README.md                 the contract: FP-R2 to FP-R8, and how to contribute
+  README.md                 the contract: FP-R2 to FP-R8, FP-R10, and what a supplier delivers
   <name>/
     extension.cpp           the module: one registration, its entries
     install.sql             optional: the package's statements (FP-S5)
@@ -218,7 +258,7 @@ struct Extension {
 KDS_EXTENSION(my_ext) { return kds::ext::Extension{ ... }; }
 ```
 
-- **Linked, not loaded.** `-DKDS_CONTRIB="a;b"` names the modules a build
+- **Linked, not loaded.** `-DKDS_EXTENSIONS="a;b"` names the modules a build
   links; `kds_server --version` lists them with their versions. The set is
   a build fact, as `KDS_WITH_TLS` is.
 - **`Value` is the engine's own value type behind a stable alias**
@@ -272,12 +312,12 @@ is `InvalidArgument`; each at the name's byte.
 |---|---|---|---|---|
 | FP-Q0 | Is FP opened, with what scope, and against FO in what order? | S0 and S1 at once - one catalog is owed whether or not anything is contributed; S2 to S4 on the marks below; S5 after FO-S5 | (b) after FO closes; (c) S1 alone | - |
 | FP-Q1 | The extension points. | §3.2's E1, E2, E3 | (b) E1 and E3 only; (c) E4 too | - |
-| FP-Q2 | How native code reaches the server. | **linked at build** (§3.1): the simulator, the sanitizers and one address space's rules all hold | (b) `dlopen` of a shared object against a C ABI: no rebuild, but a crash in it is the server's, and the simulator does not see it; (c) a sandbox (WebAssembly): isolation, at a per-call cost and a runtime the engine would carry | - |
+| FP-Q2 | How native code reaches the server. | **linked at build** (§3.1): the simulator, the sanitizers and one address space's rules all hold, and FP-R10's trust is settled by whoever builds the binary, with nothing to verify at run time | (b) `dlopen` of a shared object against a C ABI: no rebuild, but a crash in it is the server's, the simulator does not see it, and FP-R10 then needs a supplier's signature checked at load; (c) a sandbox (WebAssembly): isolation FP-R10 makes less necessary, at a per-call cost and a runtime the engine would carry | - |
 | FP-Q3 | Names. | always qualified, `<extension>.<function>` (FP-R5) | (b) unqualified, a collision with a built-in refused at `CREATE EXTENSION` | - |
-| FP-Q4 | A contributed `kImmutable` function as a Cabin's key - the one place a false claim returns wrong rows. | admitted only for a module the build marks trusted (`contrib/<name>/` in this tree, reviewed and under the contract suite), and the Cabin's `sys.cabins` row says `key_origin = extension` | (b) never: contributed functions are residuals only; (c) always, on the declaration alone | - |
+| FP-Q4 | A supplied `kImmutable` function as a Cabin's key - the one place a false claim returns wrong rows. | admitted for every module of a build: under FP-R10 each is a trusted supplier's, reviewed and under the contract suite; the Cabin's `sys.cabins` row says `key_origin = extension` and names the supplier | (b) never: supplied functions are residuals only; (c) per module, on a flag its admission sets | - |
 | FP-Q5 | Aggregates (E4). | not in FP; a consumer first | (b) built, on `aggregate.md`'s fold rules | - |
-| FP-Q6 | A package created with no rebuild. | `CREATE EXTENSION <name> FROM '<path>'`, admin, the file read on the server from a configured directory, declarations only | (b) only what is linked; (c) the statements sent inline by the client | - |
-| FP-Q7 | Where contributions live, and on what terms. | in this tree under `contrib/`, each with an owner named in its `README.md`; the terms of contribution are the operator's to state | (b) out of tree, against installed headers | - |
+| FP-Q6 | A package created with no rebuild. A package is declarations, not code, so FP-R10's concern is who may install one. | `CREATE EXTENSION <name> FROM '<path>'`, admin, the file read on the server from a configured directory only the instance's operator writes, declarations only | (b) only what is linked; (c) the statements sent inline by the client | - |
+| FP-Q7 | Where supplied extensions live, and how a supplier is named. **Who may supply is settled** `[operator]` (§0.3): trusted suppliers only. | in this tree under `contrib/`, each module's `README.md` naming its supplier and owner, and `contrib/SUPPLIERS.md` listing the suppliers the operator admitted - the list is the operator's to write; the licence and the terms are the operator's and are not FP's | (b) out of tree, in each supplier's own repository, built against installed headers | **partly: suppliers are trusted ones only** (operator, 2026-11-30, `raft-marks-2026-11-30.md` §16) |
 | FP-Q8 | An extension whose module is missing at a mount, for a Cabin keyed by it (FP-R7). | the relation's writes are refused until the module returns or the Cabin is dropped | (b) the Cabin is discarded at the mount and rebuilt by traffic when the module returns | - |
 | FP-Q9 | The first reference module. | the string functions a `WHERE` lacks today are **not** it - FP-S1 gives the built-ins to every position; a small pure one chosen at S0 to exercise `cover` | (b) none: the test module only | - |
 
@@ -297,7 +337,7 @@ is `InvalidArgument`; each at the name's byte.
   position's determinism class follows from the entry's purity (`UPPER` in
   a `WHERE` is `kImmutable`, so the statement stays D0).
 - **FP-S2 - the interface.** `kds/ext/extension.hpp`, `KDS_EXTENSION`, the
-  `contrib/` tree and `KDS_CONTRIB`, qualified names in the grammar,
+  `contrib/` tree and `KDS_EXTENSIONS`, qualified names in the grammar,
   `CREATE EXTENSION` / `DROP EXTENSION`, `sys.extensions` (a logged
   catalog relation, a superblock bump) and `sys.functions`.
 - **FP-S3 - persistence and the mount.** FP-R7: the `unavailable` state,
@@ -308,8 +348,8 @@ is `InvalidArgument`; each at the name's byte.
 - **FP-S6 - the contract suite and the guide.** One suite a module's cells
   join: purity honoured (a `kVolatileRow` entry records no trail and keys
   no Cabin), NULL handling, FP-R4's bounds under the sanitizer builds, the
-  simulator's crash profiles with an extension created. `manual/contrib/`:
-  how to write, build, test and submit a module.
+  simulator's crash profiles with an extension created. `manual/extension/`:
+  how a supplier writes, builds, tests and delivers a module.
 - **Close.** The full suite; the A/B overhead measurement over FP's whole
   change (§7).
 
@@ -340,7 +380,8 @@ time budget:
   its purity.
 - **An extension function that throws or blocks**: the process stops, or a
   core stalls. FP-R4 is a contract the engine cannot enforce on linked
-  code; the sanitizer cells and the review of `contrib/` are what stand
+  code; FP-R10's admission of the supplier, the sanitizer cells and the
+  review of `contrib/` are what stand
   behind it, which is FP-Q2's reason for (a).
 
 ## 9. What must be met first, and what waits for it
