@@ -155,7 +155,7 @@ No code changed, so no review ran for this stage; the hook's suite ran on
 `b4a5e983c` as the milestone's baseline (its count is in FD-S1's entry).
 
 **FD-S1, the measurements - landed, 2026-11-30, on `wf-fd` at `edbfd3066`.**
-`SHOW META` gained the figures that had none (`wal.md` §8's observability
+`SHOW META` gained the figures that had none (`wal.md` §13's observability
 list, `sys-views.md`'s `txn` section): the whole-page kinds apart
 (`wal_image_*`, `wal_packed_image_*`, `wal_split_*`), the device syncs the
 sync totals are over (`wal_sync_calls`), each core's id windows, burns and
