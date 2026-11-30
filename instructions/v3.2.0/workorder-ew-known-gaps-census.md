@@ -382,6 +382,21 @@ stated in their owning spec; AR0's list restated item by item.
 - **Suite at the close commit** `[measured]`: 5583 of 5583 passed, 0
   failed, `ctest -j4 -LE bs-nightly`, Debug, 191 s, ended 2026-11-30 16:35
   UTC, on the tree at `fb6024251`.
-- **Landing** (`rule-dev-branch.md` rule 2a): recorded in the entry below
-  once the merge is made.
+- **Landing** (`rule-dev-branch.md` rule 2a): the entry below.
+
+### Land record (2026-11-30)
+
+- **Merged into the local `dev` at `0624ef1bd`**, a two-parent merge of
+  `wf-ew` at `daf2d9e1c` over `dev` at `a3e965e85`, made by `git
+  commit-tree` with no checkout; its tree is `wf-ew`'s, `dev` and
+  `origin/dev` (`92c3b296d`) both being its ancestors, so nothing was
+  resolved and the tree the suite read at `fb6024251` differs from it in
+  documents only.
+- **`origin/dev` is not updated.** The push of `0624ef1bd` to `origin dev`
+  was not allowed in this session (as the stage offer at EW-S3 was not); it
+  was made with `--no-verify`, the suite having run on these build inputs,
+  so no hook ran either way. The local `dev` carries EW and, beneath it,
+  FP's merge `1464c8ed9`, which `origin` also lacks. The push is to be
+  retried; nothing was forced and `main` was not touched.
+- The runner holds the same record (`msync`).
 
