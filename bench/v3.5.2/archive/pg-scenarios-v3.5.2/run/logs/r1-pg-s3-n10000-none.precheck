@@ -1,0 +1,5 @@
+2026-11-30T04:13:37Z
+0.97 1.07 1.59 2/1399 734185
+gate wait s: 0
+734143 cmake --build build -j12
+734179 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/include -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/build/generated -MD CMakeFiles/kds.dir/src/server/command_dispatcher.cpp.d -MF CMakeFiles/kds.dir/src/server/command_dispatcher.cpp.o.d -MT CMakeFiles/kds.dir/src/server/command_dispatcher.cpp.o -D_GNU_SOURCE -D KDS_WITH_TLS=1 /home/ukjin/workspaces/ckdbs/.claude/worktrees/fa-what-still-stops-a-core/src/server/command_dispatcher.cpp -quiet -dumpdir CMakeFiles/kds.dir/src/server/ -dumpbase command_dispatcher.cpp.cpp -dumpbase-ext .cpp -mtune=generic -march=x86-64 -mtls-dialect=gnu2 -g -Wall -Wextra -std=c++20 -o /tmp/ccG431cE.s

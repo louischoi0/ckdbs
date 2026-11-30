@@ -1,0 +1,6 @@
+fsync|on|
+jit|on|
+max_wal_size|1024|MB
+shared_buffers|16384|8kB
+synchronous_commit|on|
+wal_sync_method|fdatasync|

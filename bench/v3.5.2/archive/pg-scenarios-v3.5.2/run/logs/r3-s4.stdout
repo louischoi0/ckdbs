@@ -1,0 +1,155 @@
+/home/ukjin/bench-runs/bench-v3.5.2/tools/scenario4_cabinopt_days.py:581: DeprecationWarning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+  "started_utc": datetime.datetime.utcfromtimestamp(run_t0)
+
+ckdbs benchmark - id int64, symbol varchar, qty int64, price int64 columns, boards 2x10000, tapes 200/1000/10000 rows resident, BTREE-clustered, 1 connection
+server 127.0.0.1:15651/15652/15653  table board_*/tape_*_a
+
+phase                      ops       qps   mean us       p0      p25      p50      p95      p99       max   err
+---------------------------------------------------------------------------------------------------------------
+load[off]                31200    56,353      17.7     15.2     16.7     16.9     17.8     28.8     329.6     0
+load[on]                 31200    56,336      17.8     15.2     16.7     16.8     17.8     29.7    1175.1     0
+load[declared]           31200    57,076      17.5     15.2     16.7     16.9     17.9     29.5    1161.6     0
+d1-open[off]               240     2,572     388.8    130.6    134.4    170.7    533.0  10731.5   14929.4     0
+d1-open[on]                240     2,586     386.8    130.6    143.9    170.8    457.5  10730.8   11094.2     0
+d1-open[declared]          240     2,503     399.5    132.8    157.6    176.0    479.2  11001.8   13533.4     0
+d1-board[off]             2400     4,902     204.0    132.1    146.9    155.8    549.8    731.6    1279.6     0
+d1-tape200[off]            396    30,820      32.4     23.5     26.0     27.1     36.3    243.4     394.6     0
+d1-tape1k[off]             396    27,818      35.9     32.1     34.4     35.6     39.1     43.3      74.6     0
+d1-tape10k[off]            396     7,335     136.3    127.5    131.6    133.1    152.6    231.8     339.6     0
+d1-pk[off]                 240    49,006      20.4     17.8     19.1     19.8     23.7     31.3      38.0     0
+d1-board[on]              2400     6,484     154.2    133.3    142.5    146.2    173.9    388.6     964.2     0
+d1-tape200[on]             396    38,800      25.8     23.1     24.7     25.1     29.8     32.7      41.4     0
+d1-tape1k[on]              396    28,813      34.7     32.2     33.6     34.1     38.4     42.2      45.7     0
+d1-tape10k[on]             396     6,970     143.5    131.0    134.7    138.0    171.5    302.8     391.4     0
+d1-pk[on]                  240    51,066      19.6     17.5     18.7     19.1     24.1     26.8      29.1     0
+d1-board[declared]        2400    11,926      83.9     22.8     31.9     32.8    298.0    336.8     652.3     0
+d1-tape200[declared]       396    41,242      24.2     21.9     23.2     23.5     28.9     32.6      59.2     0
+d1-tape1k[declared]        396    35,318      28.3     21.8     23.3     23.6     51.4     59.0     220.2     0
+d1-tape10k[declared]       396    14,332      69.8     21.6     23.3     23.7    297.7    313.5     324.9     0
+d1-pk[declared]            240    51,787      19.3     17.3     18.7     19.0     23.3     26.2      27.5     0
+d1-close[off]               12     1,791     558.4    169.9    229.2    325.9   1589.0   1589.0    1589.0     0
+d1-close[on]                12     1,934     517.1    222.8    265.4    319.8   1422.4   1422.4    1422.4     0
+d1-close[declared]          12     1,774     563.8    178.9    303.3    398.1   1382.7   1382.7    1382.7     0
+d2-open[off]               240     2,156     463.7    131.9    161.7    175.1    524.5  10967.6   23110.8     0
+d2-open[on]                240     2,894     345.5    131.6    143.5    156.4    364.0  11130.0   13242.1     0
+d2-open[declared]          240     2,614     382.6    130.4    151.1    161.3    400.0  10741.1   13089.9     0
+d2-board[off]             2400     5,317     188.1    130.8    142.1    149.5    440.5    659.4    1394.4     0
+d2-tape200[off]            396    38,129      26.2     23.6     24.9     25.3     32.6     34.9      44.1     0
+d2-tape1k[off]             396    26,260      38.1     31.9     33.5     33.8     41.4    179.6     232.5     0
+d2-tape10k[off]            396     7,378     135.5    127.0    129.5    130.8    165.2    207.5     314.5     0
+d2-pk[off]                 240    49,588      20.2     17.5     19.0     19.3     25.2     30.6      34.8     0
+d2-board[on]              2400     6,422     155.7    130.5    142.4    146.6    217.1    376.3     641.7     0
+d2-tape200[on]             396    37,328      26.8     24.0     25.0     25.4     32.2     37.3      46.4     0
+d2-tape1k[on]              396    27,917      35.8     32.6     33.8     34.6     41.3     46.0      71.1     0
+d2-tape10k[on]             396     7,071     141.4    127.0    134.6    137.5    170.4    238.9     303.7     0
+d2-pk[on]                  240    44,993      22.2     17.5     19.0     19.2     26.9    138.3     217.2     0
+d2-board[declared]        2400    12,740      78.5     22.8     31.4     33.0    300.1    334.7    1081.2     0
+d2-tape200[declared]       396    41,844      23.9     21.7     23.4     23.7     25.6     29.4      33.3     0
+d2-tape1k[declared]        396    39,044      25.6     21.7     23.4     23.7     49.7     54.1      56.4     0
+d2-tape10k[declared]       396    17,854      56.0     22.0     23.5     23.8    300.1    314.0     372.0     0
+d2-pk[declared]            240    51,349      19.5     17.5     18.9     19.1     22.3     27.2      27.7     0
+d2-close[off]               12     1,800     555.5    163.9    224.1    436.7   1551.7   1551.7    1551.7     0
+d2-close[on]                12     1,879     532.1    231.6    272.6    352.5   1250.2   1250.2    1250.2     0
+d2-close[declared]          12     2,084     479.9    226.8    233.9    307.7   1047.0   1047.0    1047.0     0
+d3-open[off]               240     2,574     388.6    123.7    160.2    235.0    574.1   2274.5   18030.7     0
+d3-open[on]                240     3,663     273.0    131.2    146.8    160.4    550.2   2401.7    2591.9     0
+d3-open[declared]          240     3,190     313.5    129.8    137.9    152.5    671.5   2460.6    4466.2     0
+d3-board[off]             2400     5,097     196.2    131.2    150.8    160.4    431.6    700.8    1171.6     0
+d3-tape200[off]            396    36,999      27.0     23.5     25.1     26.2     30.4     38.0      40.0     0
+d3-tape1k[off]             396    26,632      37.5     31.9     33.8     35.2     39.8     87.1     257.2     0
+d3-tape10k[off]            396     7,164     139.6    126.2    133.0    137.2    157.0    191.1     197.8     0
+d3-pk[off]                 240    49,415      20.2     17.8     18.9     19.3     27.5     32.7      47.9     0
+d3-board[on]              2400     6,291     159.0    135.9    146.9    150.8    185.6    387.1     931.2     0
+d3-tape200[on]             396    37,885      26.4     23.3     24.8     25.2     31.0     37.6     175.5     0
+d3-tape1k[on]              396    28,608      35.0     32.1     33.6     34.2     39.5     41.5      47.6     0
+d3-tape10k[on]             396     6,948     143.9    131.2    135.2    138.3    169.9    333.9     411.4     0
+d3-pk[on]                  240    49,152      20.3     17.7     18.8     19.1     27.9     30.8      42.6     0
+d3-board[declared]        2400    15,099      66.2     22.4     31.9     33.4    302.9    344.5    1179.4     0
+d3-tape200[declared]       396    41,998      23.8     21.8     23.2     23.6     25.2     30.4      36.2     0
+d3-tape1k[declared]        396    34,186      29.3     21.9     23.3     23.7     49.6    179.7     414.0     0
+d3-tape10k[declared]       396    16,272      61.5     22.0     23.3     23.8    294.7    318.9     450.3     0
+d3-pk[declared]            240    51,923      19.3     17.3     18.6     19.0     21.0     25.9      28.7     0
+d3-close[off]               12     1,714     583.3    260.4    310.8    355.3   1474.1   1474.1    1474.1     0
+d3-close[on]                12     1,922     520.4    186.0    251.7    324.5   1423.6   1423.6    1423.6     0
+d3-close[declared]          12     1,832     545.7    268.0    280.6    357.0   1505.9   1505.9    1505.9     0
+
+  load[off]: setup, txn batches of 500
+  load[on]: setup, txn batches of 500
+  load[declared]: setup, txn batches of 500
+  d1-open[off]: 240 inserts, board_a_a
+  d1-open[on]: 240 inserts, board_a_a
+  d1-open[declared]: 240 inserts, board_a_a
+  d1-board[off]: hot equality on board_a_a, 8 hot syms
+  d1-tape200[off]: 200 rows, rotating hot values
+  d1-tape1k[off]: 1000 rows, rotating hot values
+  d1-tape10k[off]: 10000 rows, rotating hot values
+  d1-pk[off]: control: touches no Cabin
+  d1-board[on]: hot equality on board_a_a, 8 hot syms
+  d1-tape200[on]: 200 rows, rotating hot values
+  d1-tape1k[on]: 1000 rows, rotating hot values
+  d1-tape10k[on]: 10000 rows, rotating hot values
+  d1-pk[on]: control: touches no Cabin
+  d1-board[declared]: hot equality on board_a_a, 8 hot syms
+  d1-tape200[declared]: 200 rows, rotating hot values
+  d1-tape1k[declared]: 1000 rows, rotating hot values
+  d1-tape10k[declared]: 10000 rows, rotating hot values
+  d1-pk[declared]: control: touches no Cabin
+  d1-close[off]: COUNT/SUM/GROUP BY full scans
+  d1-close[on]: COUNT/SUM/GROUP BY full scans
+  d1-close[declared]: COUNT/SUM/GROUP BY full scans
+  d2-open[off]: 240 inserts, board_b_a
+  d2-open[on]: 240 inserts, board_b_a
+  d2-open[declared]: 240 inserts, board_b_a
+  d2-board[off]: hot equality on board_b_a, 8 hot syms
+  d2-tape200[off]: 200 rows, rotating hot values
+  d2-tape1k[off]: 1000 rows, rotating hot values
+  d2-tape10k[off]: 10000 rows, rotating hot values
+  d2-pk[off]: control: touches no Cabin
+  d2-board[on]: hot equality on board_b_a, 8 hot syms
+  d2-tape200[on]: 200 rows, rotating hot values
+  d2-tape1k[on]: 1000 rows, rotating hot values
+  d2-tape10k[on]: 10000 rows, rotating hot values
+  d2-pk[on]: control: touches no Cabin
+  d2-board[declared]: hot equality on board_b_a, 8 hot syms
+  d2-tape200[declared]: 200 rows, rotating hot values
+  d2-tape1k[declared]: 1000 rows, rotating hot values
+  d2-tape10k[declared]: 10000 rows, rotating hot values
+  d2-pk[declared]: control: touches no Cabin
+  d2-close[off]: COUNT/SUM/GROUP BY full scans
+  d2-close[on]: COUNT/SUM/GROUP BY full scans
+  d2-close[declared]: COUNT/SUM/GROUP BY full scans
+  d3-open[off]: 240 inserts, board_a_a
+  d3-open[on]: 240 inserts, board_a_a
+  d3-open[declared]: 240 inserts, board_a_a
+  d3-board[off]: hot equality on board_a_a, 8 hot syms
+  d3-tape200[off]: 200 rows, rotating hot values
+  d3-tape1k[off]: 1000 rows, rotating hot values
+  d3-tape10k[off]: 10000 rows, rotating hot values
+  d3-pk[off]: control: touches no Cabin
+  d3-board[on]: hot equality on board_a_a, 8 hot syms
+  d3-tape200[on]: 200 rows, rotating hot values
+  d3-tape1k[on]: 1000 rows, rotating hot values
+  d3-tape10k[on]: 10000 rows, rotating hot values
+  d3-pk[on]: control: touches no Cabin
+  d3-board[declared]: hot equality on board_a_a, 8 hot syms
+  d3-tape200[declared]: 200 rows, rotating hot values
+  d3-tape1k[declared]: 1000 rows, rotating hot values
+  d3-tape10k[declared]: 10000 rows, rotating hot values
+  d3-pk[declared]: control: touches no Cabin
+  d3-close[off]: COUNT/SUM/GROUP BY full scans
+  d3-close[on]: COUNT/SUM/GROUP BY full scans
+  d3-close[declared]: COUNT/SUM/GROUP BY full scans
+
+per-arm busy-time TPS (timed ops / summed latencies):
+  day 1 [declared ]  ops=  4080  busy=   0.36s  tps=   11430
+  day 2 [declared ]  ops=  4080  busy=   0.33s  tps=   12273
+  day 3 [declared ]  ops=  4080  busy=   0.29s  tps=   14035
+  day 1 [off      ]  ops=  4080  busy=   0.68s  tps=    6039
+  day 2 [off      ]  ops=  4080  busy=   0.65s  tps=    6245
+  day 3 [off      ]  ops=  4080  busy=   0.66s  tps=    6211
+  day 1 [on       ]  ops=  4080  busy=   0.55s  tps=    7356
+  day 2 [on       ]  ops=  4080  busy=   0.55s  tps=    7429
+  day 3 [on       ]  ops=  4080  busy=   0.54s  tps=    7564
+
+verify (byte-identical replies across arms, per day): PASS PASS PASS
+json -> /home/ukjin/bench-runs/bench-v3.5.2/run/json/r3-s4.json

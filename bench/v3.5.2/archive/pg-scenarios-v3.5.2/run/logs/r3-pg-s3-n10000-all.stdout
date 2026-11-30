@@ -1,0 +1,48 @@
+
+postgresql benchmark - 34 columns, 10000 rows resident, 1 connection
+server 127.0.0.1:15734  table users_r3_pg_s3_n10000_all, books_r3_pg_s3_n10000_all, reservations_r3_pg_s3_n10000_all, loans_r3_pg_s3_n10000_all
+
+phase                      ops       qps   mean us       p0      p25      p50      p95      p99       max   err
+---------------------------------------------------------------------------------------------------------------
+ddl                          4         0     968.8    564.8    564.8    715.3   1816.7   1816.7    1816.7     0
+load                     19000         0     172.9    123.4    139.1    142.7    200.4    608.6   63411.6     0
+create-index                12         0    2178.1    589.3    660.2   1619.7   6709.5   6709.5    6709.5     0
+pk-user                    200         0      42.2     31.4     31.9     32.2     62.3     69.2     208.0     0
+loans-by-user              200         0      37.9     23.8     28.9     31.9     60.9     66.0     109.2     0
+loans-by-book              200         0      28.7     21.0     26.3     28.4     34.2     36.7      38.3     0
+resv-by-user               200         0      24.3     19.5     22.5     23.9     27.7     31.0      55.5     0
+books-by-author            200         0      27.2     20.3     25.0     26.9     32.9     36.9      71.3     0
+books-by-genre             200         0     154.3    129.7    139.5    144.4    186.2    350.8     464.5     0
+loans-by-daterange         200         0     664.8    263.3    569.1    694.9    787.5    827.4     847.1     0
+overdue                    200         0     428.1     30.4    347.9    473.0    544.2    566.3     572.3     0
+join-loan-user             200         0      39.1     32.3     36.0     38.1     44.4     62.9     115.0     0
+join-no-literal            200         0     342.1    316.2    323.2    326.9    501.2    533.1     550.8     0
+exists-correlated          200         0      85.9     83.2     84.5     85.2     89.6    104.2     120.3     0
+count-by-user              200         0      25.5     23.3     24.6     25.2     26.6     28.5      66.6     0
+
+  ddl: CREATE TABLE x4
+  load: INSERT x all four relations
+  create-index: --index-mode all
+  pk-user: WHERE id = ? - index scan on the pk, the control
+  loans-by-user: WHERE user_id = ? - ~5 matches
+  loans-by-book: WHERE book_id = ? - ~5 matches
+  resv-by-user: WHERE user_id = ? on reservations
+  books-by-author: WHERE author_id = ? - middle selectivity
+  books-by-genre: WHERE genre = ? - 1/16 of the relation
+  loans-by-daterange: WHERE loaned_day BETWEEN ? AND ? - 30 days
+  overdue: WHERE status = ? AND due_day BETWEEN ? AND ?
+  join-loan-user: loans JOIN users ON user_id = id
+  join-no-literal: JOIN ON l.user_id = u.id, u.id BETWEEN 1 AND 16 - no literal to propagate
+  exists-correlated: EXISTS(loans WHERE user_id = users.id), 20 outer rows
+  count-by-user: SELECT COUNT(*) ... WHERE user_id = ?
+
+  index mode all (after load), analyze on
+  sizes: users=2000, books=2000, reservations=5000, loans=10000
+  no Cabin equivalent exists here - a --cabin ckdbs run has no twin column in the comparison
+  EXPLAIN:
+      loans-by-user: Bitmap Heap Scan on loans_r3_pg_s3_n10000_all  (cost=4.32..20.93 rows=5 width=8) /   Recheck Cond: (user_id = 1) /   ->  Bitmap Index Scan on loans_user_cov_r3_
+      books-by-genre: Bitmap Heap Scan on books_r3_pg_s3_n10000_all  (cost=5.29..31.93 rows=131 width=13) /   Recheck Cond: (genre = 3) /   ->  Bitmap Index Scan on books_genre_r3_pg
+      overdue: Bitmap Heap Scan on loans_r3_pg_s3_n10000_all  (cost=29.51..147.15 rows=1351 width=8) /   Recheck Cond: ((status = 2) AND (due_day >= 19700) AND (due_day <= 200
+      join-no-literal: Hash Join  (cost=8.80..229.10 rows=80 width=17) /   Hash Cond: (l.user_id = u.id) /   ->  Seq Scan on loans_r3_pg_s3_n10000_all l  (cost=0.00..194.00 rows=10000
+      exists-correlated: Nested Loop Semi Join  (cost=0.56..120.09 rows=20 width=8) /   ->  Index Only Scan using users_r3_pg_s3_n10000_all_pkey on users_r3_pg_s3_n10000_all  (cost=0.28
+  wrote /home/ukjin/bench-runs/bench-v3.5.2/run/json/r3-pg-s3-n10000-all.json
