@@ -822,8 +822,15 @@ class Connection:
 
     # -- transactions -------------------------------------------------------
 
-    def begin(self, durability=0):
-        self._send(C_TXN_BEGIN, _Writer().u8(durability).take())
+    def begin(self, durability=0, access=None):
+        # access (FB-S4): None sends the one-byte form; 0 session default,
+        # 1 READ WRITE, 2 READ ONLY. This client offers no capability bits,
+        # so it cannot see TXN_ACCESS (bit 5): a server older than FB-S4
+        # ignores the byte and opens the session default.
+        w = _Writer().u8(durability)
+        if access is not None:
+            w.u8(access)
+        self._send(C_TXN_BEGIN, w.take())
         return self._await_txn_ok()
 
     def commit(self):

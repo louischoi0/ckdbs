@@ -3039,9 +3039,6 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   syncs at `COMMIT` (CS-S0: `bench/v3.4.11/results-cs-s0-premise-v3.4.11-3-gbbaff33a.md`).
   Lazy id assignment is not built; its census is
   `docs/pending/lazy-id-assignment-census.md` (CS-Q9).
-- **KG-272. KWP has no access byte.** `C_TXN_BEGIN{durability}` opens a `READ WRITE`
-  transaction (`READ ONLY` on a `readonly` connection), and a KWP client
-  asks for `READ ONLY` by sending the statement text (CS-Q4 (a)).
 - **KG-273. The refusal is on the routing token, not the parse.** An admitted verb
   that a later grammar let carry a write (a data-modifying `WITH`, say)
   would pass the head gate. `BeginWrite`'s second line refuses it there,
@@ -3885,10 +3882,15 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   times it after its last statement ended.
 - **KG-374. A debug text session is closed by the timeout and counted nowhere**:
   `idle_session_closes` is the default port's.
-- **KG-375. The three keys are boot keys** (DJ-Q7 (a)): raising the cap on a full
-  server is a restart, which the reserve exists to make an `admin` able to
-  ask for.
+- **KG-375. Two of the three keys are boot keys** (DJ-Q7 (a)): since FB-S4
+  an `admin` raises or lowers the cap for the run with `SET MAX_CONNECTIONS`
+  (FB-Q5 (a); cell `ConnectionLimitsTest.AnAdminRaisesTheCapOfAFullServerWithoutARestart`,
+  on `wf-fb`), but `reserved_admin_connections` and `idle_session_timeout_s`
+  are read at boot only, and the reserve is in force only beside a cap set
+  at boot - a cap first set by `SET` on a server booted without one has no
+  reserve.
 - **KG-376. No per-role, per-user or per-address limit** stands beside the reserve.
+  Named and not built (FB-Q5 (a), CLA's proposal adopted under auto gate).
 - **KG-377. What `connection_limits_test.cpp` and the two `expeditor_test.cpp`
   cells do not cover**: a seat given back by keepalive's reap (the read
   error path a hangup takes, which is covered); D19's fallback listener; a

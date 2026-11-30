@@ -524,11 +524,8 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     // ---- DJ-S1: the connection cap and the idle-session timeout ----------
     //
     // Three keys, each off or inert unless set (DJ-R1). The two counts share
-    // one ceiling: their sum is compared against a 32-bit count of seats.
-    // A refusal bound, not a default: far above any count this host's
-    // descriptor limit admits (DJ-S0 opened 10,000), and well inside the
-    // 32-bit count of seats whatever the two keys sum to.
-    constexpr std::uint64_t kMaxConnectionsCeiling = 1'000'000;
+    // one ceiling, `kMaxConnectionsCeiling` (connection_limits.hpp): their
+    // sum is compared against a 32-bit count of seats.
     const auto connections = [&](const char* key, std::uint32_t& out) -> Status {
         if (!file.Has(key)) return Status::OK();
         auto v = file.GetUint(key);

@@ -57,9 +57,17 @@ namespace kds::server {
 // a starting point and not measured here.
 inline constexpr std::uint32_t kDefaultReservedAdminConnections = 3;
 
+// The most `max_connections`, `reserved_admin_connections` and `SET
+// MAX_CONNECTIONS` take: far above any count a host's descriptor limit
+// admits (DJ-S0 opened 10,000), and well inside the 32-bit count of seats
+// whatever the two keys sum to.
+inline constexpr std::uint64_t kMaxConnectionsCeiling = 1'000'000;
+
 struct ConnectionLimits {
-    // `max_connections`; 0 is no limit (DJ-R1).
-    std::uint32_t max_connections = 0;
+    // `max_connections`; 0 is no limit (DJ-R1). Atomic since FB-S4: an
+    // admin's `SET MAX_CONNECTIONS` writes it while every core's handshakes
+    // read it; a session already seated keeps its seat whatever it moves to.
+    std::atomic<std::uint32_t> max_connections{0};
     // `reserved_admin_connections`, as it applies: 0 where no gate stamps a
     // role.
     std::uint32_t reserved_admin_connections = 0;
@@ -98,7 +106,7 @@ public:
     // `limits` admits and counts nothing.
     bool Take(ConnectionLimits* limits, bool reserve) noexcept {
         if (limits == nullptr || limits_ != nullptr) return true;
-        const std::uint32_t cap = limits->max_connections;
+        const std::uint32_t cap = limits->max_connections.load(std::memory_order_relaxed);
         const std::uint32_t ceiling = cap + (reserve ? limits->reserved_admin_connections : 0);
         std::uint32_t held = limits->seats.load(std::memory_order_relaxed);
         do {
