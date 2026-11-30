@@ -590,8 +590,11 @@ class was not reviewed apart.**
 **The suite**: 5,529 of 5,529 run passed on the tree committed as
 `b9ccf671a` (`ctest -LE bs-nightly -j4`, Debug).
 
-**The merge of `origin/main`**: `main` stood at `eec5268ae`, the commit FA
-opened from, when the close was taken; nothing to merge and nothing resolved.
+**The merge of `origin/main`**: `main` had gained one merge since FA opened
+(`b43c374d3`, the PostgreSQL scenario results under `bench/v3.5.2/`, 707
+files, all under `bench/`). Merged on the work branch at `41723ba23` with no
+conflict. It brought no build input, so the suite was not run again: the
+closing tree's source is `b9ccf671a`'s.
 
 **What FA leaves on a reactor, each in `known-gaps.md`.**
 
