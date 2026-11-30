@@ -1,6 +1,7 @@
 # Work order FB - sessions: a cancel that is taken, a placement that knows core 0, and bounds that hold
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **OPENED 2026-11-30** on `wf-fb` from `6371fb3fb` (workflow mode,
+auto gate, runner run 1796067270935); written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -91,12 +92,12 @@ before anything is built; `state` - moved to the owning spec as a fact;
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FB-Q0 | Is FB opened, and with what scope? | the entries of §1; S0 first | (b) the cancel and the bounds only (S1, S2) | - |
-| FB-Q1 | An autocommit statement and the lifetime ceiling (KG-042). | a statement ceiling of its own, off by default, taken at a slice boundary as a cancel is | (b) the transaction ceiling extended to autocommit; (c) stated only | - |
-| FB-Q2 | A cancel of a statement that never yields (KG-097). | follows FA-S1: wherever a statement gains a yield it gains the cancel; what still does not yield is listed in `protocol.md` | (b) a write's cancel undone after the fact | - |
-| FB-Q3 | The balancer and core 0 (KG-101, KG-104, KG-106). | core 0's drain is published as a load word the placer reads; re-measured in BL's cells after DY | (b) core 0 always a batch core; (c) left until DY closes | - |
-| FB-Q4 | Lazy id assignment for an undeclared read-only `BEGIN` (KG-271). | the operator's: the census is `docs/pending/lazy-id-assignment-census.md` | - | - |
-| FB-Q5 | Per-role, per-user and per-address limits; the keys as run-time settings (KG-375, KG-376). | the keys become `SET`table by an admin; the per-role limits are named and not built | (b) both built; (c) neither | - |
+| FB-Q0 | Is FB opened, and with what scope? | the entries of §1; S0 first | (b) the cancel and the bounds only (S1, S2) | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
+| FB-Q1 | An autocommit statement and the lifetime ceiling (KG-042). | a statement ceiling of its own, off by default, taken at a slice boundary as a cancel is | (b) the transaction ceiling extended to autocommit; (c) stated only | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
+| FB-Q2 | A cancel of a statement that never yields (KG-097). | follows FA-S1: wherever a statement gains a yield it gains the cancel; what still does not yield is listed in `protocol.md` | (b) a write's cancel undone after the fact | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
+| FB-Q3 | The balancer and core 0 (KG-101, KG-104, KG-106). | core 0's drain is published as a load word the placer reads; re-measured in BL's cells after DY | (b) core 0 always a batch core; (c) left until DY closes | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935); DY is abandoned, so the re-measurement has no roll fix to wait for |
+| FB-Q4 | Lazy id assignment for an undeclared read-only `BEGIN` (KG-271). | the operator's: the census is `docs/pending/lazy-id-assignment-census.md` | - | not built in FB: lazy id assignment stays the census's (`docs/pending/lazy-id-assignment-census.md`) and KG-271 stands - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
+| FB-Q5 | Per-role, per-user and per-address limits; the keys as run-time settings (KG-375, KG-376). | the keys become `SET`table by an admin; the per-role limits are named and not built | (b) both built; (c) neither | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
 
 ## 4. Stages
 
@@ -129,4 +130,19 @@ re-measurement means anything: the stall it measures is the roll's.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+**FB-S0, the census - landed narrow, 2026-11-30, on `wf-fb` over
+`6371fb3fb`, documents only.** `[source-read]` Every one of §1's 21 entries
+still stands in `docs/inflight/known-gaps.md` at `6371fb3fb`, under the
+number §1 gives it, at a line moved by EW and EZ's edits (KG-042 at 638,
+KG-097 at 1647, KG-101 at 1724, KG-265 at 2974, KG-352 at 3743, KG-370 at
+3856). Read against the tree: KG-098 and KG-270 are one bound,
+`txn::kMaxRegisteredReaders` (256, `include/kds/txn/manager.hpp:214`);
+KG-042's first two bullets and KG-265's first are one missing bound, a
+statement's own; KG-097 and KG-267 stand as written (FA-S1 gave more
+statements a yield, and each took the cancel with it, `protocol.md` §10).
+**What S0 did not do, cut to fit the run's budget**: BL's mixed cells were
+not re-run, so no figure of KG-101 or KG-106 is taken at the opening
+commit; and DY, which S3's re-measurement was to wait for, is abandoned
+(`instructions/milestones.md`), so the roll stall KG-106 attributes stands
+unmoved. FB-Q0..Q5 are marked in §3 as CLA's proposals adopted under the
+auto gate. No code changed, so no review and no suite ran for this stage.
