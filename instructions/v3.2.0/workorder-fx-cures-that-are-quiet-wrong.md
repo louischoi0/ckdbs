@@ -175,7 +175,8 @@ Measured on `build-release` at `74aa16870` (`v3.5.3-246-g74aa16870`), driver
   at the 1 s fault net" - the DDL's wait was not cut at 1 s. FX-R5's cell is
   met (a DDL refused behind a purge).
 - **KG-040**: a `relaxed` roll held the append latch a mean 1.5 s to 3.6 s
-  (max 16.3 s), most of it the sync gate; `group` and `strict` 16-25 ms
+  (max 16.3 s), the sync gate 1.4-2.3 s of it a roll and the next
+  segment's creation 0.03-1.6 s; `group` and `strict` 16-25 ms
   mean. The stall is paid; FX-S3 stays on paper (FX-R4).
 
 No engine change. Review: the driver read by the FX-S1/S2 review (below).
@@ -337,3 +338,126 @@ round; kept as is, for a later driver).
 
 Suite on the S2 tree (the review's fixes applied): 5730 of 5730. Overhead
 not measured; measured at the milestone's close.
+
+### FX-S3 (2026-12-01): the roll, on paper
+
+Documents only. Read on `wf-fx` at `74aa16870` `[source-read]`; the proof is
+of DY-S0's mechanism P0 (`workorder-dy-segment-roll-off-the-latch.md` §7)
+against the tree as ET left it. **Nothing is built (FX-R4); FX-Q3 (a): no
+build order is opened.** The figures FX-R5 asks for are FX-S0's §3: at
+`relaxed` a roll holds the append latch a mean 1.5-3.6 s: the sync gate
+1.4-2.3 s of it and the next segment's creation 0.03-1.6 s (round 1's
+creation, 1.57 s a roll, outweighs its sync gate, 1.44 s).
+
+**What ET changed under DY's proof.** `FileLogDevice::SyncTimed`
+(`src/wal/file_log_device.cpp:592-662`) no longer `fdatasync`s every
+descriptor of the live run: a segment whose `written` equals its `synced` is
+skipped. `WriteAt` bumps `written` (release) after its `pwrite` returns
+(`:546`), and a completed `fdatasync` stores the `written` it loaded before
+the call into `synced` (`:657`). A created segment enters the table clean
+(`written = synced = 0`, `:509`) because its body and header were synced
+before its name existed. DY's lemmas read "every descriptor in the copy is
+`fdatasync`ed"; that premise is gone - **DY's P0.4 ("every sync still covers
+the whole live run; no per-segment durable record is kept") is void under ET
+and replaced by the counts above** - and each lemma is re-proved below.
+
+- **B under ET (a sync covers what was flushed before it began).** Let `F`
+  be read before a `SyncDevice` call begins, and `b` a byte below `F` in
+  segment `K`. `b` was written by a `WriteAt` whose bump of `K.written`
+  happened before `F`'s store (lemma A), hence before the read of `F`,
+  hence before this call's acquire load of `K.written`: the load returns
+  some `w` counting that write. Either `w > K.synced` as loaded, and the call
+  `fdatasync`s `K` after the load - covering `b`, whose `pwrite` returned
+  before the bump - or `w == K.synced`, and that `synced` was stored by an
+  earlier sync that loaded `written >= w` before its own `fdatasync` began
+  and completed it: `b` was covered then. The table argument (a segment
+  with a byte below `F` is in the copy unless detached below a published
+  redo start, so durable already) is DY's, unchanged. **B holds**, with one
+  added premise: `synced` and `written` of one segment are only ever the
+  counts of that descriptor, which P0's adoption must keep - an adopted
+  prepared segment enters the table with counts that say its header write
+  was synced (the preparer's sync), as a created one does (ET-S0, P9).
+- **C under ET (a name follows its predecessor's seal).** P0.3 renames a
+  segment listed unnamed in a sync's copy only after that sync's pass over
+  the copy has returned. The predecessor `N` was sealed by a `pwrite` whose
+  bump of `N.written` returned before the adoption (P0.2), and the adoption
+  and the copy are ordered by `segments_mutex_`, so the pass loads a
+  `N.written` counting the seal. By B's case split the seal is durable when
+  the pass returns: synced by this pass, or by an earlier completed one.
+  **C holds**, on a condition ET makes newly load-bearing: **the rename step
+  must not be under the dirty skip** - a pass that `continue`s past a clean
+  segment must still reach P0.3's renames. A sync whose copy lists an
+  unnamed segment and finds every segment clean still names it.
+- **D under ET (durable inside a segment means the segment is named).**
+  Unchanged: D rests on the copy listing `K` (the adoption precedes the
+  read of `F`) and on P0.3 returning OK only after `K` and every lower
+  unnamed segment have their names and directory syncs. ET's skip touches
+  neither. **D holds**, with C's condition.
+
+**DY-Q6 (c), as a proof of its own: not provable on today's segment header.**
+(c) has the mount adopt a temporary segment `N+1.tmp` that stands behind a
+durably sealed `N`, so a `relaxed` commit flushed into it survives a
+process kill. The claim it must keep (quiet-wrong): **a temporary file's
+records are read as the stream only if they are this stream's records at
+those positions.** The header a scan checks (`ValidateSegmentHeader`,
+`src/wal/log_scanner.cpp:10-33`) carries `magic`, `format_version`,
+`core_id`, `segment_no` and `start_lsn` and nothing that names a history:
+a temporary file holding segment `N+1` of **another history of the same
+directory** passes it, and its records carry valid CRCs at the right LSNs.
+A restore is not such a path: it refuses a `wal_dir` that is not empty
+(`src/server/restore.cpp:531-535`, `EmptyOrAbsent` at `:85-89`), and a
+PITR's cut (`CutLogAt`, `:95-120`) runs in that fresh directory. No path
+that leaves another history's temporary file in the directory was found;
+the argument does not need one, since the header cannot tell the two
+apart wherever the file comes from, and a `[quiet-wrong]` proof cannot
+rest on no such path being known.
+Today that file is harmless - `Open` adopts only `<prefix><n>.log` and the
+next creation of that number removes it (`BuildBody`, `file_log_device.cpp:373`); under
+(c) it would be read as the stream past `N`'s seal: a wrong answer, not a
+refusal. No case was found in which (c) gives a wrong answer; what is shown
+is that the header cannot vouch for a temporary file's history, so the
+claim cannot be proved. **Two remedies would let it be**: a header field the
+mount checks against the predecessor - a lineage word, or `N`'s seal record
+carrying a nonce that `N+1`'s header repeats - which moves the segment
+header's format, an item of its own under FX-R6; or, weaker and with no
+format move, a directory sync after every removal of a temporary file
+before the segment it stood behind is sealed durably, which closes the one
+in-directory case traced from DY's P3 (a mount removes `N+1.tmp` behind an
+unsealed `N`, writes a new history into `N`'s tail, and a crash before the
+removal is durable brings the old `N+1.tmp` back behind a now sealed `N`) -
+not traced in code here. The other cases (a
+temporary file behind an unsealed `N` is removed; one with a header and no
+record is an empty successor; a torn tail is scrubbed as a named one is)
+hold as DY-S0's P3 table states them. **No build follows**: the format item
+is not opened here (FX-Q3 (a)).
+
+**H4 option 3 (no zero prewrite), priced from DG-S0**
+(`bench/v3.5.0/results-dg-s0-premise-v3.5.0-36-ge9952d64.md`, ext4,
+`e9952d64`): today a body built ahead is 64 MiB of zero writes (35-50 ms)
+and an `fsync` of 287-503 ms, which stalls the one-row commits due inside
+it, about 280 ms a segment. Without the fill (DG's `nofill` arm, extents
+reserved by `posix_fallocate` and left unwritten), **a commit's median rose
+76-94 %**: each `fdatasync` then also commits the extent conversion the
+append made. Read by the CRUD weights (`CLAUDE.md`: insert 20, update 25,
+delete 10 of 100 are commits), option 3 moves a once-a-segment stall onto
+every write's commit. It does not remove KG-040's hold either: the sync
+gate (a mean 1.4-2.3 s of each roll in FX-S0's `relaxed` rounds) stays,
+and only the creation's share (0.03-1.6 s a roll, the body built inline)
+could shrink. **Not proposed.**
+
+**What FD and FB's placement stage read in DY's place** (§6): the roll stays
+latched; rung 4 is proved sound under ET for `group` and `strict` (B to D
+above), its `relaxed` price (DY-Q6 (b)) stands refused, and (c), the one way
+round that price, is not provable until one of the two remedies above is
+built.
+
+**The review of FX-S3** (`critics-developer`, 2026-12-01, over `f345189c0`):
+B, C and D read as holding under ET, the `written == synced` case included
+(`SyncDevice` serializes the syncs under `sync_mutex_`, and an out-of-order
+store could only make a segment read dirty). Fixed by the reviewer: the
+share of a `relaxed` hold that is the sync gate (in round 1 the creation is
+larger; here and in the S0 entry and results file), the restore example
+(a restore refuses a non-empty `wal_dir`, `restore.cpp:531-535`), and three
+line citations. Applied by CLA: the (c) paragraph retitled from "refuted"
+to "not provable", the directory sync named as a second remedy, DY's P0.4
+marked void. Documents only: no build input changed, no suite.
