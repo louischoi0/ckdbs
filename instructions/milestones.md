@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| FS | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | the hot row's hold: where a writing transaction spends the time between taking a hot row and releasing it, and which lever would shorten it (exploratory) | v3.2.0/workorder-fs-hot-row-hold.md |
 | EZ | closed-narrow | 2026-11-30 | 2026-11-29 | 2026-11-30 | 2026-11-30 | - | - | waits that end as refusals (closed narrow: 6 entries retired or narrowed - KG-049, 061, 064, 071, 096, 163 - and 15 stand; no census count, so no hand-off built) | v3.2.0/workorder-ez-waits-that-end-as-refusals.md |
 | CR | closed-narrow | 2026-11-30 | 2026-11-12 | 2026-11-30 | 2026-11-30 | - | - | a READ COMMITTED write that lost to a newer version is run again (re-scoped at CR-S0 to what EN left: the marker wait, the census's cells, the tally, the manual) | v3.2.0/workorder-cr-read-committed-rerun.md |
 | EW | closed-narrow | 2026-11-30 | 2026-11-29 | 2026-11-30 | 2026-11-30 | - | - | the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it (closed narrow: all 466 numbered and classed, 450 not re-read) | v3.2.0/workorder-ew-known-gaps-census.md |
