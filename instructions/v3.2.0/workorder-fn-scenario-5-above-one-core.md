@@ -454,3 +454,71 @@ count of the trace dropped every call that blocked (strace splits those
 over two lines), read as "a 0 ms timeout only", and was recounted before
 it was written down. **The review**: at FN-S5, with FN-S3's (as there).
 **The suite**: not run; no file it builds or reads changed.
+
+### FN-S5, part 1, 2026-12-01: the reading over S2 to S4 (the close is not made - see the next entry)
+
+One row a cell. Throughput is the mix's, round 1 then round 2 where there
+is one; PostgreSQL's round 2 is its profiled round. The floor is the
+larger spread of the two engines' rounds, or FN-S0's 18 % where the cell
+has one round. Waits are µs an operation, KDS's from `sys.session_waits`
+and PostgreSQL's sampled at 1 ms in its profiled round.
+
+| cores | warehouses | terminals | KDS tps | PostgreSQL tps | KDS / PG (r1; means) | floor | claim | KDS's largest waits | PostgreSQL's largest waits |
+|---|---|---|---|---|---|---|---|---|---|
+| 4 | 8 | 8 | 3,868 | 6,554 | 0.59 | 18 % | behind | `commit.wal_flush` 1,156 | not sampled |
+| 4 | 8 | 32 | 3,972, 4,656 | 6,306, 6,603 | 0.63; 0.67 | 16 % | behind | `commit.wal_flush` 3,643 to 3,894, `sched.run_queue` 770 to 887, `app.lock_wait` 544 to 869 | `WALWrite` 2,150, `transactionid` 1,035 |
+| 4 | 32 | 8 | 4,649 | 6,707 | 0.69 | 18 % | behind | `commit.wal_flush` 934 | not sampled |
+| 4 | 32 | 32 | 5,068, 4,958 | 6,581, 4,559 | 0.77; 0.90 | 36 % | none (FN-Q5) | `commit.wal_flush` 3,133 to 3,281, `sched.run_queue` 1,079 to 1,093 | `WALWrite` 6,061 |
+| 8 | 8 | 8 | 3,572 | 7,227 | 0.49 | 18 % | behind | `commit.wal_flush` 1,456 | not sampled |
+| 8 | 8 | 32 | 4,032, 2,698 | 8,722, 7,506 | 0.46; 0.41 | 40 % | behind | `commit.wal_flush` 4,941 to 8,998, `app.lock_wait` 516 to 557 | `WALWrite` 1,997, `transactionid` 1,116 |
+| 8 | 32 | 8 | 2,696 | 7,421 | 0.36 | 18 % | behind | `commit.wal_flush` 2,161 | not sampled |
+| 8 | 32 | 32 | 3,783, 3,605 | 8,748, 5,815 | 0.43; 0.51 | 40 % | behind | `commit.wal_flush` 5,076 to 5,686, `sched.run_queue` 676 to 725 | `WALWrite` 4,459 |
+
+**What binds each KDS cell.**
+
+| bound | cells | source | owner |
+|---|---|---|---|
+| The wait for the commit's sync: `commit.wal_flush` is the largest wait in all eight cells, at 1.3 to 2.7 transactions a device sync; at 32 terminals a commit waits about nine sync periods at four cores and the syncs come less often at eight (1,007 to 2,344 a second against 2,225 to 3,523) | all eight | FN-S2 and FN-S3, `sys.session_waits` and core 0's `sys.meta` WAL counters | **none open**: EQ, ET and FA are closed and DY was abandoned; ES keeps scenarios 0 and 1 |
+| The row lock wait, 0.5 to 0.9 ms an operation, gone at 32 warehouses; its worth in rate at four cores (+16 % of means) is inside the spread | 8 warehouses at 32 terminals, both core counts | the same | FS (`workorder-fs-*`, written 2026-12-01 on `dev`: the hot row's hold) |
+| Eight cores slower than four at 32 warehouses and 32 terminals (-26 %), with a KDS operation's CPU up from 345-500 to 454-733 µs | 8-core cells | FN-S3 beside FN-S2 | none; the first bound's order reads it, since the sync rate is what moved |
+| The kernel time of rA16: a statement's `read`, `sendto`, 1.33 `epoll_wait` and 0.45 `futex`; not divided by CPU | the 16-core diagnostic | FN-S4 | none |
+| An idle reactor's wake every millisecond, 1 % user and 1 % system of a CPU a reactor | every core count | FN-S4 | none (KG-479) |
+
+**FN-Q5's question, answered as far as the cells go**: about 3.5k to 5k tps
+on these cells is not the workload's ceiling - PostgreSQL at its defaults
+reads 6.3k to 8.7k on the same CPUs, device and client - and it is not the
+hot rows' either, which 32 warehouses remove without closing the gap.
+What PostgreSQL does across its flush is not claimed (§4): its WAL
+flushes a second were not measured, so no transactions-a-sync figure
+stands beside KDS's 1.3 to 2.7.
+
+**FN-Q6: what follows, as proposals for new orders. None is adopted here;
+each is CLA's proposal.**
+
+1. **The commit's wait above one core, measured before anything is built.**
+   Basis: the largest wait in all eight cells, and the write axes are 55 of
+   the 100 points the working rules weigh (update 25, insert 20, delete
+   10). First stage: the WAL writer's timeline a sync (its write, its
+   `fdatasync`, the wake of its committers and the gap to the next), the
+   count of commits appended and not yet durable when each sync begins,
+   and PostgreSQL's WAL flushes a second in the same cells
+   (`pg_stat_wal`), so that "two commits a sync with fourteen waiting" is
+   either a batch the sync does not take or a wait the sync does not own.
+   The remedy is priced from that. Trade-off: a stage that builds nothing.
+2. **FS takes the row lock's hold** (written on `dev`); FN's cells give it
+   its premise: 0.5 to 0.9 ms an operation at 8 warehouses and 32
+   terminals, and the lock wait is the third wait there, not the first.
+   The `[quiet-wrong]` candidate of §4 (locks released before the sync
+   returns) is **not proposed**: shortening the sync wait shortens every
+   hold by the same time, so it is weighed after proposal 1.
+3. **The idle reactor's millisecond wake** (KG-479): find the timer by
+   owner, then let an idle reactor block to the scheduler's own cap.
+   Basis: 18 % of a CPU for an idle 16-core server. Trade-off: small, and
+   below proposal 1 on every weight.
+4. **Thread names and a profiler on the bench host** (KG-480): a
+   `pthread_setname_np` a thread and `perf` installed by the operator;
+   without them the next kernel-time question ends where FN-S4 did.
+
+**The wait-before-sync constant of §4** ("more transactions a device sync
+at low concurrency") is not proposed: proposal 1's first stage says
+whether a wait would be covering commits that are already there.

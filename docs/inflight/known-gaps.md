@@ -666,6 +666,20 @@ re-read sixteen**; the others are as true as the commit each names.
   read against the whole-run sync ET has since narrowed (`a351dfa2c`), so
   a later order re-proves lemmas B to D against ET's per-segment sync first.
 
+- **KG-478. Scenario 5's mix above one core runs at 0.36 to 0.77 of
+  PostgreSQL's rate on the same CPUs, and eight cores are slower than
+  four.** On `wf-fn` at `a25bdd434` (`v3.5.3-152-ga25bdd434`), 2026-12-01
+  (`bench/v3.5.3/results-fn-s2-floor-cores4-v3.5.3-154-g0868f4032.md`,
+  `results-fn-s3-floor-cores8-v3.5.3-154-g0868f4032.md`): KDS at `group`
+  beside PostgreSQL 18.7 at its defaults, 8 and 32 warehouses, 8 and 32
+  terminals, reads 3,868 to 5,068 tps against 6,306 to 6,707 at four cores
+  and 2,696 to 4,032 against 7,227 to 8,748 at eight; at 32 warehouses and
+  32 terminals KDS falls 26 % from four cores to eight. `commit.wal_flush`
+  is the largest wait in all eight cells, at 1.3 to 2.7 transactions a
+  device sync. No order owns the commit's wait above one core; FN's order,
+  §5 (FN-Q6), proposes one. Not a wrong answer: every cell passed its
+  checks.
+
 ## Multi-core state
 
 - **KG-042. The transaction lifetime ceiling bounds explicit transactions only, and
@@ -1712,6 +1726,22 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     BS-S1's `asan` configuration, which the nightly runs (`scripts/bs/`),
     the mutant dies of a heap-use-after-free 5 runs in 5 (verified on
     `bs-test-hardening` at `0e9ea02e`).
+
+- **KG-479. An idle reactor wakes every millisecond.** On `wf-fn` at
+  `a25bdd434`, 2026-12-01
+  (`bench/v3.5.3/results-fn-s4-kernel-time-16-cores-v3.5.3-155-g2646468ef.md`):
+  every `epoll_wait` of an idle server asks a 1 ms or a 0 ms timeout, about
+  2,000 calls a second a reactor, though `max_idle_block_ms` is 10
+  (`include/kds/sched/scheduler.hpp:78`); with no tracer an idle server
+  uses 18 % of one CPU at 16 cores, 5.8 % at 4 and 2 % at 1. A timer is due
+  within a millisecond at every wake; every core arms a
+  `wal_drain_interval_ns` timer (`src/server/core_runtime.cpp:434`), and
+  that it is the one is unverified (its default, and a count of firings by
+  owner, would say). Cost only.
+- **KG-480. The build names no thread.** Every thread of `kds_server` reads
+  `kds_server` in `/proc/<pid>/task/*/comm` (the same file, 24 threads at
+  16 cores), so per-thread CPU is told apart by its amount alone and a
+  profile cannot be read by role. Verified at `a25bdd434`.
 
 ## Placement per transaction (BL)
 

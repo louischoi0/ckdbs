@@ -104,3 +104,10 @@ throughput figure from this harness is read with the failed run named.
 - **Still open**: the cause of A8b's stop is not found. What would find it
   is a recurrence under a build at or after `a25bdd434`, whose log names
   the sender.
+
+**FN-S1 to FN-S4, 2026-12-01** (the engine of `a25bdd434`): 16 more server
+lives under scenario 5's mix - 4 and 8 cores at 8 and 32 terminals, and
+the 16-core cell - each checked for a stop of its own before its cell's
+kill (`bench/v3.5.3/archive/fn/cell.sh`, `stopcheck`). **None stopped.**
+With FN-S0's 12 that is 28 clean lives since the line was built; the cause
+of A8b's stop is still not found.
