@@ -2203,7 +2203,7 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             return HandleTransition(Trim(line), session);
         }
         if (IEquals(sub, "PLAN")) {
-            return HandleCreatePlan(Trim(line), session);
+            return LeverRecorded(HandleCreatePlan(Trim(line), session), "CREATE PLAN", line, session);
         }
         if (IEquals(sub, "EXTENSION")) {
             return HandleExtension(Trim(line), session, /*create=*/true);
@@ -2253,13 +2253,13 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         // `ALTER PLAN` is the plan DDL's (`exec/plan_ddl.hpp`); every other
         // ALTER is the parser's `ALTER TABLE`.
         if (IEquals(SplitFirstToken(rest).first, "PLAN")) {
-            return HandleAlterPlan(Trim(line), session);
+            return LeverRecorded(HandleAlterPlan(Trim(line), session), "ALTER PLAN", line, session);
         }
         return HandleAlter(Trim(line), session);
     }
     if (IEquals(cmd, "ADVISE")) {
         if (IEquals(SplitFirstToken(rest).first, "PLAN")) {
-            return HandleAdvisePlan(Trim(line), session);
+            return LeverRecorded(HandleAdvisePlan(Trim(line), session), "ADVISE PLAN", line, session);
         }
         const std::string_view head = Trim(line);
         const std::string_view target = Trim(SplitFirstToken(head).second);
@@ -2287,7 +2287,7 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             return HandleTransition(Trim(line), session);
         }
         if (IEquals(sub, "PLAN")) {
-            return HandleDropPlan(Trim(line), session);
+            return LeverRecorded(HandleDropPlan(Trim(line), session), "DROP PLAN", line, session);
         }
         if (IEquals(sub, "PLANS")) {
             return HandleDropPlansOf(Trim(line), session);
@@ -18812,6 +18812,49 @@ StatusOr<std::string> CommandDispatcher::PlanExampleText(std::string_view line, 
             ByteSuffix(tok.byte_offset));
     }
     return padded;
+}
+
+DispatchOutcome CommandDispatcher::LeverRecorded(DispatchOutcome out, std::string_view lever,
+                                                 std::string_view line, const Session& session) {
+    if (RoleCovers(session.role(), Role::kAdmin)) return out;
+    exec::LeverRecord record;
+    record.at_us = exec::StatementContextNow().now_us;
+    record.user = session.user();
+    record.lever = std::string(lever);
+    const bool failed = out.response.rfind("ERR ", 0) == 0;
+    record.outcome = !failed                                              ? "ok"
+                     : out.response.rfind("ERR permission", 0) == 0       ? "permission"
+                     : out.status.code() == StatusCode::kResourceExhausted ? "resource_exhausted"
+                                                                           : "refused";
+    // The words up to `FOR`, one space between (`LeverRecord`): the verb,
+    // the plan's name, an `ALTER`'s action - and none of the example's
+    // literals. A statement by example is cut at its name whether or not it
+    // reaches a `FOR`, so a malformed one keeps no value either.
+    const std::size_t by_example =
+        lever == "CREATE PLAN" ? 3 : lever == "ADVISE PLAN" ? 2 : std::string::npos;
+    std::size_t words = 0;
+    for (std::string_view rest = Trim(line); !rest.empty() && words < by_example; ++words) {
+        const auto [word, after] = SplitFirstToken(rest);
+        if (word.empty() || IEquals(word, "FOR")) break;
+        if (!record.statement.empty()) record.statement.push_back(' ');
+        record.statement.append(word);
+        rest = after;
+    }
+    // One line whatever the client's whitespace, cut on a character.
+    for (char& c : record.statement) {
+        if (static_cast<unsigned char>(c) < 0x20) c = ' ';
+    }
+    if (record.statement.size() > exec::kLeverTextBytes) {
+        std::size_t cut = exec::kLeverTextBytes;
+        while (cut > 0 && (static_cast<unsigned char>(record.statement[cut]) & 0xC0) == 0x80) --cut;
+        record.statement.resize(cut);
+    }
+    if (logging(LogLevel::kInfo)) {
+        log_->Info("lever", "user='" + record.user + "' " + record.statement + " -> " +
+                                record.outcome);
+    }
+    admin_plans_->RecordLever(std::move(record));
+    return out;
 }
 
 Status CommandDispatcher::ChargeHolderPlanDdl(const Session& session) {

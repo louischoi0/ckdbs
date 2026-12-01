@@ -1770,6 +1770,12 @@ private:
     // `DROP PLANS OF <user>` (FR-S3): an administrator's lapse of every plan
     // a holder owns, in one statement.
     DispatchOutcome HandleDropPlansOf(std::string_view line, Session& session);
+    // **FR-R6: what a holder did is readable.** `out`, after recording the
+    // lever statement `line` of a session below admin in the instance's
+    // lever log and the server's log at Info. An administrator's statement
+    // is returned as it came: one rank comparison, on plan statements only.
+    DispatchOutcome LeverRecorded(DispatchOutcome out, std::string_view lever,
+                                  std::string_view line, const Session& session);
     // **FR-R5's rate**: one plan DDL statement charged to a session below
     // admin's user where the statement begins, `ResourceExhausted` past
     // `plan_holder_ddl_per_minute`. An administrator is charged nothing.
@@ -3095,6 +3101,7 @@ private:
     StatusOr<exec::CatalogView> TemplatesView();   // FQ-S1
     StatusOr<exec::CatalogView> FunctionsView();   // FP-S2
     StatusOr<exec::CatalogView> PlanAdviceView();
+    StatusOr<exec::CatalogView> LeverLogView();
     StatusOr<exec::CatalogView> StatisticsView();
     StatusOr<exec::CatalogView> StatisticsHistoryView();
     StatusOr<exec::CatalogView> CabinOptimizerView(std::uint32_t byte);

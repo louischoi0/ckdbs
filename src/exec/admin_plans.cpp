@@ -138,6 +138,18 @@ std::optional<std::string> AdminPlans::EnabledPinningCabin(catalog::Oid oid,
     return EnabledPinning(oid, ArmPin::Arm::kCabin, column);
 }
 
+void AdminPlans::RecordLever(LeverRecord record) {
+    const LatchGuard hold(&lever_latch_);
+    record.seq = ++lever_seq_;
+    lever_log_.push_back(std::move(record));
+    if (lever_log_.size() > kLeverLogCapacity) lever_log_.pop_front();
+}
+
+std::vector<LeverRecord> AdminPlans::LeverLog() {
+    const LatchGuard hold(&lever_latch_);
+    return {lever_log_.begin(), lever_log_.end()};
+}
+
 bool AdminPlans::ChargeHolderDdl(std::string_view user, std::int64_t now_us) {
     constexpr std::int64_t kWindowUs = 60'000'000;
     const LatchGuard hold(&holder_ddl_latch_);
