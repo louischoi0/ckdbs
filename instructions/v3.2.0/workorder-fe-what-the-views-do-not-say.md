@@ -1,21 +1,19 @@
 # Work order FE - what the views do not say: the statistics stores', the wait events' and `ANALYZE`'s residue
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
-on the operator's word *"Sort out the items of the known gaps that no
+Status: **OPENED 2026-12-01** in workflow mode under the auto gate (runner
+run 1796088024227), on worktree `wf-fe` cut from `dev` at `5549c2fd7`
+(`v3.5.3-142-g5549c2fd7`); every FE-Q item is marked with CLA's proposal,
+adopted under auto gate (§3). Written 2026-11-29 (`raft-marks-2026-11-29.md`
+§10), on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
 number them, then commit and push all of it."* (given in Korean, rendered
 here). Order 9 of the seventeen written on that word;
 `known-gaps-coverage.md` holds the whole sequence and the entry-by-entry
 map. Written by CLA in a claude.ai session in the main checkout on `main` at
-`41da315bf`, documents only, no worktree; the clone is shallow and holds no
-tag, so no `git describe` is given. **Nothing was built, run or measured.**
-Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
-and carries that entry's own verification commit; **none was re-verified in
-the session that wrote this order**, and §1's "reading" column is CLA's
-first reading of the entry's text, not of the tree. **No item of §3 is
-marked**: each carries CLA's proposal, and FE-S0 waits for the operator's
-word.
+`41da315bf`, documents only. §1 is the entries as they stood at
+`41da315bf`; FE-S0 re-read each in `known-gaps.md` on `wf-fe` at
+`5549c2fd7` (§4a).
 
 Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
 with `path:line`; `[measured]` with its results file; `[design]` CLA's,
@@ -135,11 +133,11 @@ before anything is built; `state` - moved to the owning spec as a fact;
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FE-Q0 | Is FE opened, and with what scope? | S1 and S2 first - the columns FM and FF need; the rest in §4's order | (b) whole | - |
-| FE-Q1 | A write's read cost and `sys.access_stats`' `rows_examined` / `rows_matched` (KG-217, KG-230, KG-355, KG-336). | counted in the dispatcher's write walk and the locking read, into the existing per-core part | (b) `ANALYZE` only | - |
-| FE-Q2 | A part's bound and a dropped relation's rows (KG-214, KG-246, KG-369). | a reclaim on core 0's tick, never on a statement's record - the form DI-S1 took out was on the statement's path | (b) a larger part; (c) left | - |
-| FE-Q3 | `ash_capture_arg_hash` (KG-256). | the operator's ruling, as the entry says | - | - |
-| FE-Q4 | ON_CPU in `sys.ash` (KG-255). | stated as the sampler's limit; `sys.wait_stats`' `cpu.on_cpu` is the figure | (b) a sampler on its own thread | - |
+| FE-Q0 | Is FE opened, and with what scope? | S1 and S2 first - the columns FM and FF need; the rest in §4's order | (b) whole | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
+| FE-Q1 | A write's read cost and `sys.access_stats`' `rows_examined` / `rows_matched` (KG-217, KG-230, KG-355, KG-336). | counted in the dispatcher's write walk and the locking read, into the existing per-core part | (b) `ANALYZE` only | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
+| FE-Q2 | A part's bound and a dropped relation's rows (KG-214, KG-246, KG-369). | a reclaim on core 0's tick, never on a statement's record - the form DI-S1 took out was on the statement's path | (b) a larger part; (c) left | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
+| FE-Q3 | `ash_capture_arg_hash` (KG-256). | the operator's ruling, as the entry says; CLA's proposal at FE-S0: (a) nothing hashed from a bind value is published (WD11) - the key stays inert outside its unit test and `wait-events.md` says so | (b) publish the hash | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
+| FE-Q4 | ON_CPU in `sys.ash` (KG-255). | stated as the sampler's limit; `sys.wait_stats`' `cpu.on_cpu` is the figure | (b) a sampler on its own thread | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
 
 ## 4. Stages
 
@@ -157,6 +155,43 @@ Each stage lands carrying "overhead not measured; measured at the
 milestone's close", and the close updates `known-gaps.md`, the owning specs,
 this order's row in `index.md` and in `instructions/milestones.md`.
 
+## 4a. The entries sorted (FE-S0)
+
+Re-read in `known-gaps.md` on `wf-fe` at `5549c2fd7`: every entry stands
+as §1 gives it, at a new line (the file moved, the `KG-<n>` did not). Class:
+**col** - a column or a count missing; **wrong** - a view reads something
+other than what its name says; **bound** - a bound of a store, reached or
+not; **is** - a statement of what a view is, true as built, which belongs in
+the owning spec. Disposition is CLA's plan at S0 `[design]`, re-planned at a
+stage where the tree says otherwise (the Stage log records it).
+
+| KG | class | disposition at S0 |
+|---|---|---|
+| 217 | col | build: a walked or keyed `UPDATE`/`DELETE` counts the rows it judged and the pages they sat on (FE-Q1 (a)); the query layer's and a subquery's chain stated |
+| 355 | col | build: the locking read by the same count |
+| 230 | col | build: `rows_examined`, `rows_matched` a shape in `sys.access_stats` |
+| 336 | col | build: `ANALYZE` of a write prints the count |
+| 337 | wrong | check the offset; fix or state |
+| 231 | col | state, or count if the chain's counters reach the record |
+| 203 | is | state in `parser-v2.md` I12 |
+| 428 | is | state in `view.md` |
+| 038 | col | build: the two inline syncs booked; `wal.md` §2, §6, §16 corrected |
+| 257 | col | state the unfilled fields in `wait-events.md` |
+| 258 | col | state |
+| 259 | wrong | build where the cap is local, else state |
+| 264 | is | state |
+| 214, 368 | bound | state the bound; the key raises it |
+| 246, 369 | bound | build: a reclaim of a dropped relation's rows on core 0's tick (FE-Q2 (a)) |
+| 219, 248 | bound | state (FM prices copies) |
+| 245, 322, 367 | is | state |
+| 211 | wrong | build: `SHOW PAGE` spells the page type |
+| 173 | wrong | build or state, as the count's path allows |
+| 446, 453 | wrong | build or state, as `SHOW BUDGET`'s reading allows |
+| 080, 222, 223, 224, 225, 228, 232, 233, 236-240 | wrong / is | state each in the view's text |
+| 105, 212, 213, 215, 220, 226, 241, 243, 244, 249, 260, 261, 262, 303, 424 | is | state, building where a column is one word |
+| 255 | is | FE-Q4 (a): stated as the sampler's limit |
+| 256 | is | FE-Q3 (a): stated, nothing published |
+
 ## 5. What FE does not do
 
 - It adds no persisted statistics and no column statistics (FF's question).
@@ -173,4 +208,10 @@ unlocated cost is located with these columns).
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+- **FE-S0 landed** 2026-12-01 on `wf-fe` from `5549c2fd7`, documents only:
+  §4a, the order's status and §3's marks (auto gate). Review
+  (`critics-developer`): every §1 id once in §4a, no disposition against its
+  entry; its question on the open date rejected, the clock read 2026-12-01
+  UTC. Suite: the full suite at `5549c2fd7`, whose build inputs this stage
+  does not change (recorded at FE-S1). Overhead not measured; measured at
+  the milestone's close.
