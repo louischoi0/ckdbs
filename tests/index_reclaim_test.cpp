@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "index_by_name.hpp"
 #include <array>
 #include <optional>
 #include <string>
@@ -79,7 +80,7 @@ protected:
     Catalog& catalog() { return boot_->catalog; }
 
     Oid IndexOid(const std::string& name) {
-        auto row = catalog().FindIndexByName(name);
+        auto row = IndexByName(catalog(), name);
         EXPECT_TRUE(row.ok()) << row.status().message();
         return row.ok() ? row.value().index_oid : 0;
     }
@@ -219,8 +220,8 @@ TEST(AnchorSlotRemoveCrashTest, AMountReplaysTheRemovalAndOwesNothing) {
         crash_rig::Ok(d0, "CREATE INDEX by_a ON t (a)");
         crash_rig::Ok(d0, "CREATE INDEX by_b ON t (b)");
         catalog::Catalog& cat = rig->core(0).catalog();
-        const catalog::Oid dropped = cat.FindIndexByName("by_a").value().index_oid;
-        kept = cat.FindIndexByName("by_b").value().index_oid;
+        const catalog::Oid dropped = IndexByName(cat, "by_a").value().index_oid;
+        kept = IndexByName(cat, "by_b").value().index_oid;
         crash_rig::Ok(d0, "DROP INDEX by_a");
         const PageId anchor =
             cat.GetSysTableRow(cat.FindTableOidByName(catalog::kNamespacePublic, "t").value())
@@ -263,7 +264,7 @@ TEST(AnchorSlotRemoveCrashTest, ACreateOpenAtTheCrashIsOwedAfterUndo) {
         Session s;
         crash_rig::Ok(d0, "BEGIN", &s);
         crash_rig::Ok(d0, "CREATE INDEX by_a ON t (a)", &s);
-        open_index = rig->core(0).catalog().FindIndexByName("by_a").value().index_oid;
+        open_index = IndexByName(rig->core(0).catalog(), "by_a").value().index_oid;
         ASSERT_TRUE(rig->Snapshot(snap.path).ok());
     }
     auto mounted = crash_rig::Mount(snap.path);

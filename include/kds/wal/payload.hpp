@@ -581,12 +581,24 @@ StatusOr<DecodedCheckpointBegin> DecodeCheckpointBegin(std::span<const std::byte
 // it from the superblock anchor; it is logged too so a stream is
 // self-describing without one (wal.md section 11-3).
 
+//
+// **A wall-clock mark rides after it** (ED-S1, `docs/spec/backup.md` B14a):
+// the Unix time in microseconds read just before the record is appended,
+// which a recovery to a time resolves against. It is a trailing field, so
+// no record kind and no superblock moved: every decoder reads `>=` its
+// size (`CheckInputSize`), a build that predates it reads the first 8 bytes
+// and ignores the rest, and a pre-ED record of 8 bytes decodes with
+// `wall_time_us` 0 - "no mark".
 struct CheckpointEndPayload {
     Lsn redo_start_lsn;
+    std::uint64_t wall_time_us = 0;  // 0: written by a build with no mark
 };
 
 inline constexpr std::size_t kCheckpointEndRedoStartOffset = 0;
-inline constexpr std::size_t kCheckpointEndPayloadSize = 8;
+inline constexpr std::size_t kCheckpointEndWallTimeOffset = 8;
+// The record before ED: the redo start alone.
+inline constexpr std::size_t kCheckpointEndBaseSize = 8;
+inline constexpr std::size_t kCheckpointEndPayloadSize = 16;
 
 static_assert(offsetof(CheckpointEndPayload, redo_start_lsn) == kCheckpointEndRedoStartOffset);
 

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "index_by_name.hpp"
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -87,7 +88,7 @@ void Settle(Expeditor& db) {
 }
 
 catalog::Oid IndexOid(Expeditor& db, const std::string& name) {
-    auto row = db.catalog().FindIndexByName(name);
+    auto row = IndexByName(db.catalog(), name);
     EXPECT_TRUE(row.ok()) << row.status().message();
     return row.ok() ? row.value().index_oid : 0;
 }

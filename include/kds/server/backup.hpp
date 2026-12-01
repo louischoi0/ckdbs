@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <ostream>
 #include <string>
 #include <thread>
@@ -12,6 +13,7 @@
 
 #include "kds/base/log.hpp"
 #include "kds/base/status.hpp"
+#include "kds/server/backup_chain.hpp"
 #include "kds/server/backup_manifest.hpp"
 #include "kds/wal/manager.hpp"
 #include "kds/wal/record.hpp"
@@ -82,7 +84,9 @@ public:
     // `BACKUP START '<label>'`, through the calling core's log manager.
     StatusOr<std::string> Start(const std::string& label, wal::WalManager& wal);
     // `BACKUP COPY TO '<dir>'`: starts the data copy; returns at once.
-    StatusOr<std::string> Copy(const std::string& dir);
+    // `parent_dir` non-empty: an incremental over that backup (ED-S3,
+    // `backup_chain.hpp`) - only the pages `MustCopyPage` names are written.
+    StatusOr<std::string> Copy(const std::string& dir, const std::string& parent_dir = {});
     // `BACKUP STOP TO '<dir>'`: returns with the stop once it is durable; the
     // log copy and the manifest follow on a thread (`StatusLine`).
     StatusOr<std::string> Stop(const std::string& dir, wal::WalManager& wal,
@@ -150,6 +154,12 @@ private:
     bool copier_running_ = false;
     std::string copy_error_;
     std::vector<std::byte> copy_buffer_;  // CopyPages', one chunk
+    // ED-S3, the copier's and then STOP's, never both at once (STOP runs
+    // only once `copier_running_` is false under `mu_`): every copied page's
+    // CRC32C as read, and an incremental's parent and the pages it wrote.
+    std::optional<IncrementalParent> parent_;
+    std::vector<std::uint32_t> page_crc_;
+    std::vector<std::uint32_t> copied_pages_;
     // The last backup that ended: its id, how, and why if it did not finish.
     std::uint64_t last_id_ = 0;
     std::string last_outcome_ = "none";

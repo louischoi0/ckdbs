@@ -129,6 +129,31 @@ Status ValidatePageHeader(std::span<const std::byte, kPageSize> page);
 Status ValidatePageHeader(std::span<const std::byte, kPageSize> page, PageType expected);
 
 // Field accessors, for the common cases that do not want a whole struct.
+// **The logged page types, listed** (`base/common.hpp`), so a class added
+// later is unlogged - its torn page refused (DB), its page copied whole by an
+// incremental backup (ED-S3) - until it is named here. Not listed: kInvalid
+// (a created frame not yet formatted, a Waystone target), kCatalog
+// (assigned, unused), kSuperBlock, the two map types, and kWaystone (trails
+// are unlogged, `stats/trail_store.hpp`). A type listed here can still be
+// unlogged by its owner or its id (`DevicePageStore::ImagedClass`).
+constexpr bool IsLoggedPageType(std::uint8_t type) noexcept {
+    switch (static_cast<PageType>(type)) {
+        case PageType::kHeap:
+        case PageType::kBtreeInternal:
+        case PageType::kBtreeLeaf:
+        case PageType::kUndo:
+        case PageType::kVarHeap:
+        case PageType::kIndexInternal:
+        case PageType::kIndexLeaf:
+        case PageType::kCabinBound:
+        case PageType::kAnchor:
+        case PageType::kHeapData:
+            return true;
+        default:
+            return false;
+    }
+}
+
 std::uint8_t RawPageType(std::span<const std::byte, kPageSize> page);
 std::uint64_t GetPageLsn(std::span<const std::byte, kPageSize> page);
 void SetPageLsn(std::span<std::byte, kPageSize> page, std::uint64_t lsn);

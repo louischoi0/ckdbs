@@ -88,6 +88,7 @@ add_library(kds
     src/server/volume_census.cpp
     src/server/restore.cpp
     src/server/backup.cpp
+    src/server/backup_chain.cpp
     src/server/backup_manifest.cpp
     src/server/wal_archive.cpp
     src/server/core_runtime.cpp
