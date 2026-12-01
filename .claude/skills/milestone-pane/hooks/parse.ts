@@ -34,8 +34,11 @@ export function parseWorkOrder(markdown: string, file: string): Summary {
   const title = clean(top.replace(/^#\s+(Work order\s+)?/, '').replace(new RegExp(`^${L}\\s*[—-]\\s*`), ''))
 
   const S = `${L}-S\\d+[a-z]?`
-  const stageRow = new RegExp(`^\\|\\s*(${S})\\s*\\|`)
-  const itemRow = new RegExp(`^\\|\\s*(${L}-Q\\d+)\\s*\\|`)
+  // A row's id cell may be bold and may carry more after the id: "| DX-S0 |", "| **DX-S0** |",
+  // "| **DE-S0 - census** |", "| **BO-Q2** `[quiet-wrong]` |" are one row form.
+  const idCell = (id: string) => new RegExp(`^\\|\\s*(?:\\*\\*)?(${id})(?![\\w-])[^|]*\\|`)
+  const stageRow = idCell(S)
+  const itemRow = idCell(`${L}-Q\\d+`)
   const ruling = new RegExp(`^###\\s+(${L}-R\\d+)\\b(.*)$`)
   // A heading may name several ids before its dash: "### BN-S2, BN-S6, BN-S7 — not built", "### AY-Q9 and AY-S3 — built".
   const status = new RegExp(`^###\\s+((?:${L}-[SQR]\\d+[a-z]?(?:\\s*,\\s*|\\s+and\\s+)?)+)\\s*[—-]\\s*(.*)$`)
@@ -146,11 +149,11 @@ export function toMarkdown(s: Summary): string {
   ].join('\n')
 }
 
-/** The close the version's `index.md` records on a work order's row ("CLOSED 2026-09-08", "Closed 2026-10-10"), else undefined. */
+/** The close the version's `index.md` records on a work order's row ("CLOSED 2026-09-08", "Closed 2026-10-10", "CLOSED NARROW 2026-11-23", "Closed on 2026-11-17"), else undefined. */
 export function closedMark(index: string, file: string): string | undefined {
   const name = file.replace(/^.*\//, '')
   const row = index.split('\n').find(l => l.startsWith(`| \`${name}\` |`))
-  return row && /\bclosed\s+(\d{4}-\d{2}-\d{2})/i.exec(row)?.[1]
+  return row && /\bclosed(?:\s+(?:narrow|on))?\s+(\d{4}-\d{2}-\d{2})/i.exec(row)?.[1]
 }
 
 /** `/milestone list`: one row per open work order, in the order given - progress and the next stage. */

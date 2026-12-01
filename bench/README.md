@@ -192,6 +192,40 @@ later"*; and, asked where its results live, *"commit the drivers only"*.
   committed Oracle figures are published in a public repository with that
   question open; the operator accepted it on 2026-11-28.
 
+## The last run of a repeated cell collects its waits - since 2026-12-01
+
+The operator's words of 2026-12-01 (`instructions/v3.2.0/raft-marks-2026-12-01.md`
+§4): *"When a scenario cell is run repeatedly, have the last run collect the
+wait statistics using ASH, and have the benchmark results file keep this
+information too. When an analysis or a summary is asked for, mention this
+too"* (given in Korean, rendered here).
+
+- **Which run.** A cell run more than once - rounds, repeats, a loop - collects
+  its waits on its **last** run only, so the runs before it are not read under
+  a sampler. A cell run once is its own last run.
+- **What KDS collects.** The last run's server sets `ash_interval_ms = 100`
+  (10 Hz, the PostgreSQL sampler's rate; the default is 1000) in its config,
+  and over the timed window: `sys.ash` grouped by core, `state`, `event` and
+  `class`, with its sample count and `late` count; the deltas of
+  `sys.wait_stats` and `sys.wait_histogram` by core and event, which carry the
+  exact figures `sys.ash` cannot (`docs/spec/sys-views.md` §6.7: the sampler
+  never shows ON_CPU, CPU reads as RUNNABLE, and `idle.client` is never
+  sampled); `sys.lock_waits`; and `sys.meta`'s `ash_busy` and dropped counts.
+  A changed `ash_interval_ms` makes the last run a configuration of its own:
+  its throughput is reported beside the others and is not averaged into the
+  cell unless the file shows it inside the cell's spread.
+- **What PostgreSQL collects.** `pg_stat_activity` (client backends, grouped
+  by state and wait event) at 10 Hz over the same window, as
+  `bench/v3.5.1/results-pg-core-scaling-v3.5.1-124-g23e092f1b.md` ran it.
+- **What the results file carries.** A section, `Waits (last run)`, per cell:
+  the run it was, the window, the rate and sample count, the shares by class
+  and the top events, by core where KDS has more than one, and what the
+  sampler cannot show. The raw reads go under the cell's archive. A file
+  that has no such section says why in its stamp.
+- **What an analysis carries.** An analysis or a summary of a results file,
+  by CLA or a subagent, states the cell's waits beside its throughput, and
+  says so where a file has none.
+
 ## What was deleted, and where it is held
 
 Each deletion was on the operator's word. The last commit holding the files

@@ -1,0 +1,1297 @@
+{
+ "P4": {
+  "tag": "P4",
+  "terminals": 4,
+  "tps": 4360.328341446318,
+  "ops": 174419,
+  "tpm_no": 116598.57823597068,
+  "failed": 0,
+  "rollbacks": 839,
+  "lat": {
+   "p0_us": 82.661,
+   "p25_us": 276.757,
+   "p50_us": 554.098,
+   "p95_us": 1668.986,
+   "p99_us": 11177.114,
+   "mean_us": 917.2361295501064
+  },
+  "srv_cpu_us": 235.0036865249772,
+  "cli_cpu_us": 137.67300026946606,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 220012.941,
+    "mean_us": 2259.850246438746,
+    "ops": 7020,
+    "p0_us": 1452.016,
+    "p25_us": 1600.442,
+    "p50_us": 1651.944,
+    "p95_us": 3960.926,
+    "p99_us": 12935.306
+   },
+   "new-order": {
+    "max_us": 2883542.425,
+    "mean_us": 1298.1257485431272,
+    "ops": 77735,
+    "p0_us": 513.031,
+    "p25_us": 731.677,
+    "p50_us": 908.652,
+    "p95_us": 1778.96,
+    "p99_us": 11700.731
+   },
+   "new-order-rollback": {
+    "max_us": 2416.004,
+    "mean_us": 694.1206114421931,
+    "ops": 839,
+    "p0_us": 360.839,
+    "p25_us": 498.656,
+    "p50_us": 672.748,
+    "p95_us": 1003.588,
+    "p99_us": 1650.08
+   },
+   "order-status": {
+    "max_us": 2236.1,
+    "mean_us": 126.96220501368678,
+    "ops": 6941,
+    "p0_us": 82.661,
+    "p25_us": 101.501,
+    "p50_us": 107.4,
+    "p95_us": 163.565,
+    "p99_us": 828.976
+   },
+   "payment": {
+    "max_us": 2883173.696,
+    "mean_us": 522.9795210760177,
+    "ops": 74943,
+    "p0_us": 233.264,
+    "p25_us": 260.235,
+    "p50_us": 278.642,
+    "p95_us": 510.135,
+    "p99_us": 4058.945
+   },
+   "stock-level": {
+    "max_us": 3150.886,
+    "mean_us": 367.6975336406858,
+    "ops": 6941,
+    "p0_us": 210.611,
+    "p25_us": 307.92,
+    "p50_us": 342.395,
+    "p95_us": 533.499,
+    "p99_us": 1048.186
+   }
+  },
+  "load_s": 17.128456213,
+  "ended": 1795938529,
+  "cores_used": 1.0246932346992241,
+  "nsamples": 401,
+  "sess_samples": 2406,
+  "split": {
+   "active/Client/ClientRead": 0.034912718204488775,
+   "idle//": 0.3458021612635079,
+   "idle in transaction//": 0.25311720698254364,
+   "active/CPU/CPU": 0.08187863674147963,
+   "active/IO/WalSync": 0.0968412302576891,
+   "active/LWLock/WALWrite": 0.17871986699916875,
+   "active/IO/WalInitSync": 0.007481296758104738,
+   "active/IO/WalWrite": 0.00041562759767248546,
+   "active/IO/WalInitWrite": 0.00041562759767248546,
+   "active/IO/DataFileRead": 0.00041562759767248546
+  },
+  "fsyncs_s": 3510.3076923076924,
+  "wal_writes_s": 3513.076923076923,
+  "commits_s": 4272.153846153846,
+  "rollbacks_s": 20.82051282051282,
+  "deadlocks": 0.0,
+  "wal_mb_s": 15.39870482051282
+ },
+ "P8": {
+  "tag": "P8",
+  "terminals": 8,
+  "tps": 6565.428397257056,
+  "ops": 262627,
+  "tpm_no": 175926.89204519326,
+  "failed": 0,
+  "rollbacks": 1248,
+  "lat": {
+   "p0_us": 80.973,
+   "p25_us": 351.918,
+   "p50_us": 637.162,
+   "p95_us": 3043.902,
+   "p99_us": 12298.067,
+   "mean_us": 1218.3454593396718
+  },
+  "srv_cpu_us": 253.54513054636425,
+  "cli_cpu_us": 144.09996646955568,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 228799.78,
+    "mean_us": 3146.706473778872,
+    "ops": 10564,
+    "p0_us": 1501.267,
+    "p25_us": 1695.144,
+    "p50_us": 1761.238,
+    "p95_us": 12349.583,
+    "p99_us": 14540.427
+   },
+   "new-order": {
+    "max_us": 228464.507,
+    "mean_us": 1713.5994930897184,
+    "ops": 117289,
+    "p0_us": 525.558,
+    "p25_us": 787.451,
+    "p50_us": 987.04,
+    "p95_us": 4747.974,
+    "p99_us": 13022.132
+   },
+   "new-order-rollback": {
+    "max_us": 8789.693,
+    "mean_us": 761.7519334935897,
+    "ops": 1248,
+    "p0_us": 372.873,
+    "p25_us": 524.169,
+    "p50_us": 707.217,
+    "p95_us": 1058.296,
+    "p99_us": 2625.341
+   },
+   "order-status": {
+    "max_us": 3513.176,
+    "mean_us": 151.7284840308895,
+    "ops": 10489,
+    "p0_us": 80.973,
+    "p25_us": 109.236,
+    "p50_us": 117.286,
+    "p95_us": 242.204,
+    "p99_us": 1148.107
+   },
+   "payment": {
+    "max_us": 158670.418,
+    "mean_us": 700.8252846318519,
+    "ops": 112577,
+    "p0_us": 239.929,
+    "p25_us": 305.749,
+    "p50_us": 357.741,
+    "p95_us": 1475.516,
+    "p99_us": 11341.312
+   },
+   "stock-level": {
+    "max_us": 4860.238,
+    "mean_us": 411.4034671128107,
+    "ops": 10460,
+    "p0_us": 217.362,
+    "p25_us": 330.625,
+    "p50_us": 371.817,
+    "p95_us": 668.925,
+    "p99_us": 1408.433
+   }
+  },
+  "load_s": 20.028212636,
+  "ended": 1795938595,
+  "cores_used": 1.6646324000753472,
+  "nsamples": 401,
+  "sess_samples": 4010,
+  "split": {
+   "active/Client/ClientRead": 0.059102244389027433,
+   "active/IO/WalSync": 0.08079800498753117,
+   "idle//": 0.22144638403990025,
+   "idle in transaction//": 0.228927680798005,
+   "active/CPU/CPU": 0.06433915211970075,
+   "active/LWLock/WALWrite": 0.33790523690773067,
+   "active/IO/WalInitSync": 0.005486284289276808,
+   "active/IO/DataFileWrite": 0.0007481296758104738,
+   "active/IO/WalInitWrite": 0.0007481296758104738,
+   "active/IO/WalWrite": 0.00024937655860349125,
+   "active/LWLock/BufferContent": 0.00024937655860349125
+  },
+  "fsyncs_s": 3686.3333333333335,
+  "wal_writes_s": 3690.6666666666665,
+  "commits_s": 6441.48717948718,
+  "rollbacks_s": 30.615384615384617,
+  "deadlocks": 0.0,
+  "wal_mb_s": 23.85712651282051
+ },
+ "P16": {
+  "tag": "P16",
+  "terminals": 16,
+  "tps": 6204.424701050161,
+  "ops": 248243,
+  "tpm_no": 165590.45502126432,
+  "failed": 0,
+  "rollbacks": 1078,
+  "lat": {
+   "p0_us": 93.613,
+   "p25_us": 451.463,
+   "p50_us": 963.105,
+   "p95_us": 11960.763,
+   "p99_us": 15786.202,
+   "mean_us": 2578.5723671241485
+  },
+  "srv_cpu_us": 341.58842746824683,
+  "cli_cpu_us": 172.747325133035,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 2417077.067,
+    "mean_us": 6741.755243619028,
+    "ops": 10069,
+    "p0_us": 1712.048,
+    "p25_us": 2289.19,
+    "p50_us": 2507.982,
+    "p95_us": 14476.257,
+    "p99_us": 34080.983
+   },
+   "new-order": {
+    "max_us": 2430788.526,
+    "mean_us": 3497.489366825752,
+    "ops": 110423,
+    "p0_us": 565.07,
+    "p25_us": 1093.013,
+    "p50_us": 1396.704,
+    "p95_us": 12531.19,
+    "p99_us": 17895.736
+   },
+   "new-order-rollback": {
+    "max_us": 14289.057,
+    "mean_us": 1130.160357142857,
+    "ops": 1078,
+    "p0_us": 389.284,
+    "p25_us": 746.58,
+    "p50_us": 998.757,
+    "p95_us": 1802.421,
+    "p99_us": 5399.799
+   },
+   "order-status": {
+    "max_us": 8613.221,
+    "mean_us": 185.35790161792787,
+    "ops": 9951,
+    "p0_us": 93.613,
+    "p25_us": 135.74,
+    "p50_us": 148.363,
+    "p95_us": 385.86,
+    "p99_us": 875.935
+   },
+   "payment": {
+    "max_us": 2431087.143,
+    "mean_us": 1671.557160404029,
+    "ops": 106824,
+    "p0_us": 259.002,
+    "p25_us": 415.5,
+    "p50_us": 476.907,
+    "p95_us": 4711.758,
+    "p99_us": 13986.27
+   },
+   "stock-level": {
+    "max_us": 3856.342,
+    "mean_us": 444.66627439886844,
+    "ops": 9898,
+    "p0_us": 206.06,
+    "p25_us": 370.215,
+    "p50_us": 417.969,
+    "p95_us": 628.185,
+    "p99_us": 1106.001
+   }
+  },
+  "load_s": 20.625372296,
+  "ended": 1795938663,
+  "cores_used": 2.119359676976872,
+  "nsamples": 401,
+  "sess_samples": 7218,
+  "split": {
+   "active/CPU/CPU": 0.04239401496259352,
+   "active/IO/WalSync": 0.03948462177888612,
+   "active/LWLock/WALWrite": 0.49778331947908006,
+   "active/Lock/transactionid": 0.06774729842061512,
+   "idle//": 0.16666666666666666,
+   "idle in transaction//": 0.14172901080631753,
+   "active/Client/ClientRead": 0.02881684677195899,
+   "active/IO/WalWrite": 0.0002770850651149903,
+   "active/IO/WalInitSync": 0.0077583818232197285,
+   "active/IO/DataFileExtend": 0.0002770850651149903,
+   "active/LWLock/WALInsert": 0.005680243834857301,
+   "active/LWLock/BufferContent": 0.0009697977279024661,
+   "active/IO/DataFileRead": 0.0002770850651149903,
+   "active/IO/DataFileWrite": 0.00013854253255749516
+  },
+  "fsyncs_s": 1962.0,
+  "wal_writes_s": 1966.05,
+  "commits_s": 5540.575,
+  "rollbacks_s": 24.425,
+  "deadlocks": 0.0,
+  "wal_mb_s": 21.954953225
+ },
+ "P32": {
+  "tag": "P32",
+  "terminals": 32,
+  "tps": 7775.56781313567,
+  "ops": 311041,
+  "tpm_no": 207443.80274521667,
+  "failed": 0,
+  "rollbacks": 1340,
+  "lat": {
+   "p0_us": 92.041,
+   "p25_us": 917.373,
+   "p50_us": 1644.959,
+   "p95_us": 13834.666,
+   "p99_us": 20500.577,
+   "mean_us": 4115.031364755771
+  },
+  "srv_cpu_us": 391.9288003832292,
+  "cli_cpu_us": 189.65506340321693,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 467737.248,
+    "mean_us": 10405.131484998405,
+    "ops": 12532,
+    "p0_us": 1816.545,
+    "p25_us": 4122.871,
+    "p50_us": 6680.948,
+    "p95_us": 19238.977,
+    "p99_us": 93440.04
+   },
+   "new-order": {
+    "max_us": 593310.418,
+    "mean_us": 4870.360847372454,
+    "ops": 138304,
+    "p0_us": 657.847,
+    "p25_us": 1500.782,
+    "p50_us": 2143.006,
+    "p95_us": 13979.216,
+    "p99_us": 22140.73
+   },
+   "new-order-rollback": {
+    "max_us": 120295.808,
+    "mean_us": 2108.368780597015,
+    "ops": 1340,
+    "p0_us": 415.426,
+    "p25_us": 1012.931,
+    "p50_us": 1403.451,
+    "p95_us": 3909.462,
+    "p99_us": 13971.345
+   },
+   "order-status": {
+    "max_us": 11052.901,
+    "mean_us": 308.75396157219166,
+    "ops": 12543,
+    "p0_us": 92.041,
+    "p25_us": 164.343,
+    "p50_us": 188.367,
+    "p95_us": 734.076,
+    "p99_us": 2462.296
+   },
+   "payment": {
+    "max_us": 734660.989,
+    "mean_us": 3431.5458537341533,
+    "ops": 133859,
+    "p0_us": 275.147,
+    "p25_us": 673.134,
+    "p50_us": 1121.177,
+    "p95_us": 12893.702,
+    "p99_us": 17866.569
+   },
+   "stock-level": {
+    "max_us": 15335.572,
+    "mean_us": 795.5359687876113,
+    "ops": 12463,
+    "p0_us": 282.46,
+    "p25_us": 447.448,
+    "p50_us": 509.195,
+    "p95_us": 2102.016,
+    "p99_us": 3450.575
+   }
+  },
+  "load_s": 20.621497044,
+  "ended": 1795938730,
+  "cores_used": 3.0474689653007117,
+  "nsamples": 401,
+  "sess_samples": 13634,
+  "split": {
+   "active/CPU/CPU": 0.020390200968167817,
+   "active/Client/ClientRead": 0.02442423353381253,
+   "active/IO/WalSync": 0.0235440809740355,
+   "active/LWLock/WALWrite": 0.43640897755610975,
+   "active/Lock/transactionid": 0.23236027578113538,
+   "idle//": 0.086474988998093,
+   "idle in transaction//": 0.13781722165175297,
+   "active/IO/WalInitSync": 0.003300572099163855,
+   "active/Lock/tuple": 0.03095203168549215,
+   "active/IO/WalInitWrite": 0.00029338418659234265,
+   "active/IO/WalWrite": 0.000220038139944257,
+   "active/LWLock/BufferContent": 0.000220038139944257,
+   "active/LWLock/WALInsert": 0.0012468827930174563,
+   "active/IO/DataFileRead": 0.001100190699721285,
+   "active/IO/DataFileWrite": 0.0010268446530731993,
+   "active/IO/DataFileExtend": 0.00014669209329617132,
+   "active/LWLock/WALBufMapping": 7.334604664808566e-05
+  },
+  "fsyncs_s": 2176.725,
+  "wal_writes_s": 2351.775,
+  "commits_s": 7503.825,
+  "rollbacks_s": 32.625,
+  "deadlocks": 0.0,
+  "wal_mb_s": 30.7492321
+ },
+ "P4b": {
+  "tag": "P4b",
+  "terminals": 4,
+  "tps": 2984.5280536237015,
+  "ops": 119384,
+  "tpm_no": 79741.07772569686,
+  "failed": 0,
+  "rollbacks": 577,
+  "lat": {
+   "p0_us": 80.886,
+   "p25_us": 286.713,
+   "p50_us": 648.291,
+   "p95_us": 3400.447,
+   "p99_us": 12688.317,
+   "mean_us": 1340.0774243114656
+  },
+  "srv_cpu_us": 247.22135294511827,
+  "cli_cpu_us": 149.95000095490184,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 318827.321,
+    "mean_us": 3265.9384150197625,
+    "ops": 4807,
+    "p0_us": 1470.28,
+    "p25_us": 1619.159,
+    "p50_us": 1700.095,
+    "p95_us": 12381.703,
+    "p99_us": 14630.871
+   },
+   "new-order": {
+    "max_us": 329272.442,
+    "mean_us": 1906.7351653436665,
+    "ops": 53162,
+    "p0_us": 515.034,
+    "p25_us": 773.407,
+    "p50_us": 989.392,
+    "p95_us": 11129.936,
+    "p99_us": 13496.448
+   },
+   "new-order-rollback": {
+    "max_us": 4304.99,
+    "mean_us": 759.4181334488735,
+    "ops": 577,
+    "p0_us": 365.494,
+    "p25_us": 509.064,
+    "p50_us": 686.541,
+    "p95_us": 1346.117,
+    "p99_us": 2567.853
+   },
+   "order-status": {
+    "max_us": 2613.119,
+    "mean_us": 155.08363765353664,
+    "ops": 4722,
+    "p0_us": 80.886,
+    "p25_us": 101.872,
+    "p50_us": 108.676,
+    "p95_us": 386.231,
+    "p99_us": 1211.132
+   },
+   "payment": {
+    "max_us": 297957.286,
+    "mean_us": 774.0636615318786,
+    "ops": 51414,
+    "p0_us": 231.909,
+    "p25_us": 260.24,
+    "p50_us": 289.654,
+    "p95_us": 2128.956,
+    "p99_us": 11487.833
+   },
+   "stock-level": {
+    "max_us": 3504.242,
+    "mean_us": 414.7988321990642,
+    "ops": 4702,
+    "p0_us": 209.808,
+    "p25_us": 318.949,
+    "p50_us": 361.547,
+    "p95_us": 796.874,
+    "p99_us": 1453.428
+   }
+  },
+  "load_s": 21.344133599,
+  "ended": 1795938799,
+  "cores_used": 0.737839063319512,
+  "nsamples": 401,
+  "sess_samples": 2406,
+  "split": {
+   "idle//": 0.3541147132169576,
+   "idle in transaction//": 0.18453865336658354,
+   "active/IO/WalSync": 0.11388196176226101,
+   "active/LWLock/WALWrite": 0.23690773067331672,
+   "active/Client/ClientRead": 0.03158769742310889,
+   "active/CPU/CPU": 0.06691604322527016,
+   "active/IO/WalWrite": 0.0012468827930174563,
+   "active/IO/WalInitSync": 0.009559434746467166,
+   "active/IO/WalInitWrite": 0.00041562759767248546,
+   "active/IO/DataFileRead": 0.00041562759767248546,
+   "active/IPC/BgworkerShutdown": 0.00041562759767248546
+  },
+  "fsyncs_s": 2358.175,
+  "wal_writes_s": 2360.075,
+  "commits_s": 2983.425,
+  "rollbacks_s": 14.45,
+  "deadlocks": 0.0,
+  "wal_mb_s": 10.464881949999999
+ },
+ "P8b": {
+  "tag": "P8b",
+  "terminals": 8,
+  "tps": 3082.56672633058,
+  "ops": 123344,
+  "tpm_no": 82439.36639651834,
+  "failed": 0,
+  "rollbacks": 556,
+  "lat": {
+   "p0_us": 85.417,
+   "p25_us": 364.073,
+   "p50_us": 778.903,
+   "p95_us": 12567.698,
+   "p99_us": 16580.59,
+   "mean_us": 2595.013247640745
+  },
+  "srv_cpu_us": 286.9718916201842,
+  "cli_cpu_us": 183.82228364573876,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 1125223.103,
+    "mean_us": 6660.797315073971,
+    "ops": 5002,
+    "p0_us": 1481.183,
+    "p25_us": 1743.051,
+    "p50_us": 2008.235,
+    "p95_us": 15299.526,
+    "p99_us": 23062.823
+   },
+   "new-order": {
+    "max_us": 1122984.187,
+    "mean_us": 3562.2768947760924,
+    "ops": 54978,
+    "p0_us": 532.012,
+    "p25_us": 868.272,
+    "p50_us": 1124.175,
+    "p95_us": 13918.027,
+    "p99_us": 17550.132
+   },
+   "new-order-rollback": {
+    "max_us": 9857.234,
+    "mean_us": 959.8027068345323,
+    "ops": 556,
+    "p0_us": 373.399,
+    "p25_us": 579.811,
+    "p50_us": 804.135,
+    "p95_us": 2185.939,
+    "p99_us": 3360.853
+   },
+   "order-status": {
+    "max_us": 2911.051,
+    "mean_us": 224.3305659329356,
+    "ops": 4861,
+    "p0_us": 85.417,
+    "p25_us": 111.954,
+    "p50_us": 122.946,
+    "p95_us": 928.48,
+    "p99_us": 1557.069
+   },
+   "payment": {
+    "max_us": 1122312.383,
+    "mean_us": 1637.569022352586,
+    "ops": 53014,
+    "p0_us": 240.423,
+    "p25_us": 324.155,
+    "p50_us": 368.38,
+    "p95_us": 11193.968,
+    "p99_us": 14074.671
+   },
+   "stock-level": {
+    "max_us": 3846.105,
+    "mean_us": 502.1166407865396,
+    "ops": 4933,
+    "p0_us": 199.304,
+    "p25_us": 350.739,
+    "p50_us": 410.907,
+    "p95_us": 1196.792,
+    "p99_us": 1711.641
+   }
+  },
+  "load_s": 18.685856096,
+  "ended": 1795938864,
+  "cores_used": 0.8846100045005252,
+  "nsamples": 401,
+  "sess_samples": 4010,
+  "split": {
+   "active/CPU/CPU": 0.03740648379052369,
+   "active/IO/WalSync": 0.07256857855361595,
+   "active/LWLock/WALWrite": 0.5039900249376559,
+   "idle//": 0.21870324189526186,
+   "idle in transaction//": 0.1314214463840399,
+   "active/IO/WalInitSync": 0.012967581047381545,
+   "active/Client/ClientRead": 0.022443890274314215,
+   "active/IO/WalWrite": 0.0004987531172069825
+  },
+  "fsyncs_s": 1723.9,
+  "wal_writes_s": 1725.925,
+  "commits_s": 3031.325,
+  "rollbacks_s": 13.8,
+  "deadlocks": 0.0,
+  "wal_mb_s": 11.165714150000001
+ },
+ "P16b": {
+  "tag": "P16b",
+  "terminals": 16,
+  "tps": 5900.0387405228,
+  "ops": 236007,
+  "tpm_no": 157535.36177201886,
+  "failed": 0,
+  "rollbacks": 1022,
+  "lat": {
+   "p0_us": 93.486,
+   "p25_us": 455.31,
+   "p50_us": 988.448,
+   "p95_us": 12559.571,
+   "p99_us": 17293.047,
+   "mean_us": 2711.596174350761
+  },
+  "srv_cpu_us": 342.9028545763473,
+  "cli_cpu_us": 172.79106396420445,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 607817.158,
+    "mean_us": 6203.8469001465355,
+    "ops": 9554,
+    "p0_us": 1695.575,
+    "p25_us": 2298.846,
+    "p50_us": 2652.815,
+    "p95_us": 16070.427,
+    "p99_us": 24925.511
+   },
+   "new-order": {
+    "max_us": 1374587.521,
+    "mean_us": 3721.8522374364443,
+    "ops": 105026,
+    "p0_us": 616.887,
+    "p25_us": 1109.082,
+    "p50_us": 1429.389,
+    "p95_us": 13964.634,
+    "p99_us": 17954.053
+   },
+   "new-order-rollback": {
+    "max_us": 193600.517,
+    "mean_us": 1313.5452015655576,
+    "ops": 1022,
+    "p0_us": 387.002,
+    "p25_us": 737.995,
+    "p50_us": 993.398,
+    "p95_us": 1766.624,
+    "p99_us": 4681.371
+   },
+   "order-status": {
+    "max_us": 3010.726,
+    "mean_us": 185.49918018588932,
+    "ops": 9468,
+    "p0_us": 93.486,
+    "p25_us": 136.344,
+    "p50_us": 149.051,
+    "p95_us": 424.036,
+    "p99_us": 809.322
+   },
+   "payment": {
+    "max_us": 1373679.59,
+    "mean_us": 1797.3371095157909,
+    "ops": 101547,
+    "p0_us": 271.264,
+    "p25_us": 415.561,
+    "p50_us": 484.695,
+    "p95_us": 11142.36,
+    "p99_us": 15179.377
+   },
+   "stock-level": {
+    "max_us": 7072.933,
+    "mean_us": 445.1470769968051,
+    "ops": 9390,
+    "p0_us": 226.609,
+    "p25_us": 371.476,
+    "p50_us": 412.736,
+    "p95_us": 641.486,
+    "p99_us": 1078.521
+   }
+  },
+  "load_s": 21.881817635,
+  "ended": 1795938932,
+  "cores_used": 2.023140126236305,
+  "nsamples": 401,
+  "sess_samples": 7218,
+  "split": {
+   "active/IO/WalInitSync": 0.007065669160432253,
+   "active/LWLock/WALWrite": 0.5167636464394569,
+   "active/Lock/transactionid": 0.08132446661124966,
+   "idle//": 0.13757273482959267,
+   "active/CPU/CPU": 0.04087004710446107,
+   "active/Client/ClientRead": 0.026184538653366583,
+   "active/IO/WalSync": 0.042671100027708506,
+   "idle in transaction//": 0.1460238293155999,
+   "active/IO/WalWrite": 0.0005541701302299807,
+   "active/LWLock/BufferContent": 0.00013854253255749516,
+   "active/IO/DataFileWrite": 0.0005541701302299807,
+   "active/LWLock/WALBufMapping": 0.00013854253255749516,
+   "active/LWLock/WALInsert": 0.00013854253255749516
+  },
+  "fsyncs_s": 2039.975,
+  "wal_writes_s": 2043.625,
+  "commits_s": 5781.525,
+  "rollbacks_s": 25.15,
+  "deadlocks": 0.0,
+  "wal_mb_s": 20.083280475000002
+ },
+ "P32b": {
+  "tag": "P32b",
+  "terminals": 32,
+  "tps": 7852.163913058488,
+  "ops": 314142,
+  "tpm_no": 209585.00344215627,
+  "failed": 0,
+  "rollbacks": 1351,
+  "lat": {
+   "p0_us": 96.179,
+   "p25_us": 918.446,
+   "p50_us": 1639.549,
+   "p95_us": 13815.526,
+   "p99_us": 19599.777,
+   "mean_us": 4074.6732415022507
+  },
+  "srv_cpu_us": 388.6041471691146,
+  "cli_cpu_us": 189.63543029585347,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 832882.083,
+    "mean_us": 10867.50828299352,
+    "ops": 12654,
+    "p0_us": 1803.467,
+    "p25_us": 3996.815,
+    "p50_us": 6652.861,
+    "p95_us": 18978.962,
+    "p99_us": 73323.741
+   },
+   "new-order": {
+    "max_us": 733297.424,
+    "mean_us": 4829.230291295761,
+    "ops": 139748,
+    "p0_us": 658.722,
+    "p25_us": 1499.073,
+    "p50_us": 2123.248,
+    "p95_us": 13978.455,
+    "p99_us": 20494.517
+   },
+   "new-order-rollback": {
+    "max_us": 18774.645,
+    "mean_us": 1922.2470629163583,
+    "ops": 1351,
+    "p0_us": 535.983,
+    "p25_us": 1002.484,
+    "p50_us": 1414.073,
+    "p95_us": 4411.811,
+    "p99_us": 13786.148
+   },
+   "order-status": {
+    "max_us": 12103.233,
+    "mean_us": 275.40769445102217,
+    "ops": 12669,
+    "p0_us": 96.179,
+    "p25_us": 161.702,
+    "p50_us": 179.196,
+    "p95_us": 677.669,
+    "p99_us": 1930.935
+   },
+   "payment": {
+    "max_us": 974932.839,
+    "mean_us": 3341.512699571546,
+    "ops": 135137,
+    "p0_us": 285.365,
+    "p25_us": 671.97,
+    "p50_us": 1125.574,
+    "p95_us": 12867.972,
+    "p99_us": 17366.044
+   },
+   "stock-level": {
+    "max_us": 15661.298,
+    "mean_us": 793.5452059127393,
+    "ops": 12583,
+    "p0_us": 268.945,
+    "p25_us": 448.094,
+    "p50_us": 511.612,
+    "p95_us": 2092.588,
+    "p99_us": 3457.312
+   }
+  },
+  "load_s": 20.293406301,
+  "ended": 1795938999,
+  "cores_used": 3.0513834608661914,
+  "nsamples": 401,
+  "sess_samples": 13634,
+  "split": {
+   "active/CPU/CPU": 0.023104004694146984,
+   "active/Client/ClientRead": 0.02999853307906704,
+   "active/IO/WalSync": 0.023250696787443157,
+   "active/Lock/transactionid": 0.22311867390347662,
+   "active/Lock/tuple": 0.02963180284582661,
+   "idle//": 0.08970221505060877,
+   "idle in transaction//": 0.15571365703388587,
+   "active/LWLock/WALWrite": 0.4216664221798445,
+   "active/IO/WalInitSync": 0.00271380372597917,
+   "active/LWLock/BufferContent": 0.000220038139944257,
+   "active/IO/WalWrite": 0.000220038139944257,
+   "active/IO/DataFileRead": 0.00029338418659234265,
+   "active/LWLock/WALBufMapping": 7.334604664808566e-05,
+   "active/IO/DataFileWrite": 0.00014669209329617132,
+   "active/LWLock/WALInsert": 7.334604664808566e-05,
+   "active/LWLock/LockManager": 7.334604664808566e-05
+  },
+  "fsyncs_s": 2204.0,
+  "wal_writes_s": 2209.4871794871797,
+  "commits_s": 7558.5641025641025,
+  "rollbacks_s": 33.0,
+  "deadlocks": 0.0,
+  "wal_mb_s": 30.201878743589745
+ },
+ "P4c": {
+  "tag": "P4c",
+  "terminals": 4,
+  "tps": 3192.0581160989077,
+  "ops": 127717,
+  "tpm_no": 85326.82734766453,
+  "failed": 0,
+  "rollbacks": 622,
+  "lat": {
+   "p0_us": 80.379,
+   "p25_us": 284.992,
+   "p50_us": 623.834,
+   "p95_us": 2928.699,
+   "p99_us": 12551.906,
+   "mean_us": 1252.9628634794115
+  },
+  "srv_cpu_us": 244.8416890468771,
+  "cli_cpu_us": 143.28848796166525,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 1039593.307,
+    "mean_us": 3317.790024785324,
+    "ops": 5124,
+    "p0_us": 1478.386,
+    "p25_us": 1614.522,
+    "p50_us": 1679.636,
+    "p95_us": 12310.367,
+    "p99_us": 14745.118
+   },
+   "new-order": {
+    "max_us": 1039040.076,
+    "mean_us": 1749.8221271880493,
+    "ops": 56900,
+    "p0_us": 512.288,
+    "p25_us": 759.419,
+    "p50_us": 964.014,
+    "p95_us": 6897.25,
+    "p99_us": 13292.809
+   },
+   "new-order-rollback": {
+    "max_us": 7316.975,
+    "mean_us": 742.7463311897106,
+    "ops": 622,
+    "p0_us": 367.195,
+    "p25_us": 499.969,
+    "p50_us": 678.44,
+    "p95_us": 1219.831,
+    "p99_us": 2175.315
+   },
+   "order-status": {
+    "max_us": 4069.59,
+    "mean_us": 161.5733395928049,
+    "ops": 5059,
+    "p0_us": 80.379,
+    "p25_us": 102.057,
+    "p50_us": 108.76,
+    "p95_us": 416.913,
+    "p99_us": 1176.783
+   },
+   "payment": {
+    "max_us": 583371.105,
+    "mean_us": 730.4683858694664,
+    "ops": 54959,
+    "p0_us": 236.058,
+    "p25_us": 260.988,
+    "p50_us": 287.398,
+    "p95_us": 1590.849,
+    "p99_us": 11464.974
+   },
+   "stock-level": {
+    "max_us": 3328.254,
+    "mean_us": 402.5773103107065,
+    "ops": 5053,
+    "p0_us": 212.162,
+    "p25_us": 314.822,
+    "p50_us": 353.155,
+    "p95_us": 717.839,
+    "p99_us": 1373.935
+   }
+  },
+  "load_s": 20.806933953,
+  "ended": 1795939161,
+  "cores_used": 0.7815489006814491,
+  "nsamples": 401,
+  "sess_samples": 2406,
+  "split": {
+   "active/CPU/CPU": 0.06192851205320033,
+   "active/IO/WalSync": 0.1113881961762261,
+   "idle//": 0.35369908561928515,
+   "idle in transaction//": 0.19534497090606817,
+   "active/LWLock/WALWrite": 0.24106400665004157,
+   "active/IO/WalWrite": 0.0020781379883624274,
+   "active/IO/WalInitSync": 0.010806317539484621,
+   "active/Client/ClientRead": 0.021612635078969242,
+   "active/IO/DataFileRead": 0.0008312551953449709,
+   "active/IO/DataFileExtend": 0.00041562759767248546,
+   "active/IO/WalInitWrite": 0.00041562759767248546,
+   "active/IO/DataFileWrite": 0.00041562759767248546
+  },
+  "fsyncs_s": 2494.974358974359,
+  "wal_writes_s": 2496.897435897436,
+  "commits_s": 3114.4102564102564,
+  "rollbacks_s": 15.333333333333334,
+  "deadlocks": 0.0,
+  "wal_mb_s": 10.879653333333334
+ },
+ "P8c": {
+  "tag": "P8c",
+  "terminals": 8,
+  "tps": 4678.629768523736,
+  "ops": 187152,
+  "tpm_no": 125333.93973713607,
+  "failed": 0,
+  "rollbacks": 863,
+  "lat": {
+   "p0_us": 83.306,
+   "p25_us": 359.007,
+   "p50_us": 700.801,
+   "p95_us": 11063.733,
+   "p99_us": 13302.198,
+   "mean_us": 1709.7363700147473
+  },
+  "srv_cpu_us": 266.63839552876806,
+  "cli_cpu_us": 155.3868321631615,
+  "errors": {},
+  "checks": [
+   [
+    "warehouse-ytd",
+    true
+   ],
+   [
+    "district-next-order",
+    true
+   ],
+   [
+    "order-line-count",
+    true
+   ],
+   [
+    "stock-ytd",
+    true
+   ],
+   [
+    "customer-balance",
+    true
+   ]
+  ],
+  "kinds": {
+   "delivery": {
+    "max_us": 1031645.429,
+    "mean_us": 4335.556913934426,
+    "ops": 7564,
+    "p0_us": 1487.725,
+    "p25_us": 1728.729,
+    "p50_us": 1836.486,
+    "p95_us": 12824.125,
+    "p99_us": 17980.35
+   },
+   "new-order": {
+    "max_us": 1032260.166,
+    "mean_us": 2396.9791665649423,
+    "ops": 83559,
+    "p0_us": 534.987,
+    "p25_us": 819.541,
+    "p50_us": 1037.984,
+    "p95_us": 11667.422,
+    "p99_us": 13927.771
+   },
+   "new-order-rollback": {
+    "max_us": 5548.82,
+    "mean_us": 796.0021853997683,
+    "ops": 863,
+    "p0_us": 376.684,
+    "p25_us": 529.817,
+    "p50_us": 742.942,
+    "p95_us": 1421.075,
+    "p99_us": 2554.128
+   },
+   "order-status": {
+    "max_us": 11216.224,
+    "mean_us": 239.94408706102286,
+    "ops": 7489,
+    "p0_us": 83.306,
+    "p25_us": 112.43,
+    "p50_us": 129.417,
+    "p95_us": 758.029,
+    "p99_us": 1685.737
+   },
+   "payment": {
+    "max_us": 1031633.531,
+    "mean_us": 1010.2364316785282,
+    "ops": 80231,
+    "p0_us": 240.755,
+    "p25_us": 314.376,
+    "p50_us": 362.015,
+    "p95_us": 2431.074,
+    "p99_us": 11716.955
+   },
+   "stock-level": {
+    "max_us": 4416.075,
+    "mean_us": 451.39351880204134,
+    "ops": 7446,
+    "p0_us": 206.704,
+    "p25_us": 340.578,
+    "p50_us": 388.577,
+    "p95_us": 914.3,
+    "p99_us": 1621.005
+   }
+  },
+  "load_s": 23.139174437,
+  "ended": 1795939086,
+  "cores_used": 1.2475023347523004,
+  "nsamples": 401,
+  "sess_samples": 4010,
+  "split": {
+   "active/IO/DataFileExtend": 0.0007481296758104738,
+   "active/IO/DataFileRead": 0.003740648379052369,
+   "active/IO/WalSync": 0.07381546134663342,
+   "active/LWLock/WALWrite": 0.3855361596009975,
+   "idle//": 0.2281795511221945,
+   "active/Client/ClientRead": 0.04837905236907731,
+   "idle in transaction//": 0.19201995012468828,
+   "active/CPU/CPU": 0.055860349127182046,
+   "active/IO/WalInitSync": 0.00972568578553616,
+   "active/IO/WalInitWrite": 0.00024937655860349125,
+   "active/IO/WalWrite": 0.00024937655860349125,
+   "active/IO/DataFileWrite": 0.0012468827930174563,
+   "active/IO/AioIoCompletion": 0.00024937655860349125
+  },
+  "fsyncs_s": 2633.5,
+  "wal_writes_s": 2676.775,
+  "commits_s": 4613.75,
+  "rollbacks_s": 21.175,
+  "deadlocks": 0.0,
+  "wal_mb_s": 16.99615415
+ }
+}
