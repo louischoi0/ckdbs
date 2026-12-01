@@ -1,0 +1,404 @@
+{
+  "checks": [
+    {
+      "detail": "",
+      "name": "warehouse-ytd",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "district-next-order",
+      "ok": true
+    },
+    {
+      "detail": "1770442 lines, 1770442 declared",
+      "name": "order-line-count",
+      "ok": true
+    },
+    {
+      "detail": "ytd 5341824 vs ordered 5341824; count 971026 vs lines 971026",
+      "name": "stock-ytd",
+      "ok": true
+    },
+    {
+      "detail": "114825158924 vs 138128262774 - 23303103850",
+      "name": "customer-balance",
+      "ok": true
+    }
+  ],
+  "ended_unix": 1796096359,
+  "engine": "pg",
+  "harness": "eqbench",
+  "meta": {
+    "load_seconds": 19.729422832,
+    "mix": {
+      "new_order_business_rollbacks": 1022,
+      "new_orders_committed": 96999,
+      "new_orders_per_minute": 193937.70836078282,
+      "note": "not tpmC: not TPC-C, not audited",
+      "transactions_failed": 0
+    },
+    "scale": {
+      "alone_ops": 50,
+      "customers_per_district": 1000,
+      "districts_per_warehouse": 10,
+      "initial_orders_per_district": 1000,
+      "items": 10000,
+      "seconds": 30.0,
+      "terminals": 8,
+      "warehouses": 8,
+      "warmup_per_kind": 10
+    }
+  },
+  "options": {
+    "alone": "50",
+    "seconds": "30",
+    "terminals": "8",
+    "warehouses": "8",
+    "warmup": "10"
+  },
+  "phases": [
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 1.47744,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 228.67176,
+      "client_decode_us_per_op": 1.47744,
+      "errors": {},
+      "events": [],
+      "kinds": {
+        "new-order": {
+          "max_us": 1569.291,
+          "mean_us": 905.0308,
+          "ops": 50,
+          "p0_us": 588.291,
+          "p25_us": 740.651,
+          "p50_us": 935.509,
+          "p95_us": 1162.533,
+          "p99_us": 1569.291
+        }
+      },
+      "latency": {
+        "max_us": 1569.291,
+        "mean_us": 905.0308,
+        "ops": 50,
+        "p0_us": 588.291,
+        "p25_us": 740.651,
+        "p50_us": 935.509,
+        "p95_us": 1162.533,
+        "p99_us": 1569.291
+      },
+      "name": "new-order",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 328.02,
+      "terminals": 1,
+      "throughput_ops": 1101.09033268013,
+      "wall_s": 0.045409535
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.16408,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 40.67788,
+      "client_decode_us_per_op": 0.16408,
+      "errors": {},
+      "events": [],
+      "kinds": {
+        "payment": {
+          "max_us": 1064.709,
+          "mean_us": 296.4868,
+          "ops": 50,
+          "p0_us": 242.686,
+          "p25_us": 246.279,
+          "p50_us": 250.589,
+          "p95_us": 631.17,
+          "p99_us": 1064.709
+        }
+      },
+      "latency": {
+        "max_us": 1064.709,
+        "mean_us": 296.4868,
+        "ops": 50,
+        "p0_us": 242.686,
+        "p25_us": 246.279,
+        "p50_us": 250.589,
+        "p95_us": 631.17,
+        "p99_us": 1064.709
+      },
+      "name": "payment",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 64.92,
+      "terminals": 1,
+      "throughput_ops": 3341.830941050236,
+      "wall_s": 0.014961858
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.46537999999999996,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 25.25886,
+      "client_decode_us_per_op": 0.46537999999999996,
+      "errors": {},
+      "events": [],
+      "kinds": {
+        "order-status": {
+          "max_us": 138.051,
+          "mean_us": 87.4305,
+          "ops": 50,
+          "p0_us": 77.606,
+          "p25_us": 83.263,
+          "p50_us": 86.216,
+          "p95_us": 101.192,
+          "p99_us": 138.051
+        }
+      },
+      "latency": {
+        "max_us": 138.051,
+        "mean_us": 87.4305,
+        "ops": 50,
+        "p0_us": 77.606,
+        "p25_us": 83.263,
+        "p50_us": 86.216,
+        "p95_us": 101.192,
+        "p99_us": 138.051
+      },
+      "name": "order-status",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 41.94,
+      "terminals": 1,
+      "throughput_ops": 11125.146100981172,
+      "wall_s": 0.004494323
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 1.04318,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 320.4625,
+      "client_decode_us_per_op": 1.04318,
+      "errors": {},
+      "events": [],
+      "kinds": {
+        "delivery": {
+          "max_us": 15550.46,
+          "mean_us": 1870.46802,
+          "ops": 50,
+          "p0_us": 1455.046,
+          "p25_us": 1504.497,
+          "p50_us": 1524.546,
+          "p95_us": 2194.375,
+          "p99_us": 15550.46
+        }
+      },
+      "latency": {
+        "max_us": 15550.46,
+        "mean_us": 1870.46802,
+        "ops": 50,
+        "p0_us": 1455.046,
+        "p25_us": 1504.497,
+        "p50_us": 1524.546,
+        "p95_us": 2194.375,
+        "p99_us": 15550.46
+      },
+      "name": "delivery",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 846.62,
+      "terminals": 1,
+      "throughput_ops": 533.1312893698131,
+      "wall_s": 0.093785529
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.0645,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 18.30782,
+      "client_decode_us_per_op": 0.0645,
+      "errors": {},
+      "events": [],
+      "kinds": {
+        "stock-level": {
+          "max_us": 671.158,
+          "mean_us": 206.37612,
+          "ops": 50,
+          "p0_us": 175.089,
+          "p25_us": 186.124,
+          "p50_us": 192.943,
+          "p95_us": 238.799,
+          "p99_us": 671.158
+        }
+      },
+      "latency": {
+        "max_us": 671.158,
+        "mean_us": 206.37612,
+        "ops": 50,
+        "p0_us": 175.089,
+        "p25_us": 186.124,
+        "p50_us": 192.943,
+        "p95_us": 238.799,
+        "p99_us": 671.158
+      },
+      "name": "stock-level",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 167.16,
+      "terminals": 1,
+      "throughput_ops": 4794.108385969447,
+      "wall_s": 0.010429468
+    },
+    {
+      "breakdown": {
+        "commit": null,
+        "disk_read": null,
+        "execution": null,
+        "formatting_client": 0.9116102391973885,
+        "lock": null,
+        "network": null,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": null
+      },
+      "client_cpu_us_per_op": 139.60922753720746,
+      "client_decode_us_per_op": 0.9116102391973885,
+      "errors": {},
+      "events": [],
+      "kinds": {
+        "delivery": {
+          "max_us": 377762.928,
+          "mean_us": 2831.9554707565526,
+          "ops": 8737,
+          "p0_us": 1450.486,
+          "p25_us": 1669.667,
+          "p50_us": 1733.575,
+          "p95_us": 11592.416,
+          "p99_us": 13713.201
+        },
+        "new-order": {
+          "max_us": 379514.918,
+          "mean_us": 1549.7238898236064,
+          "ops": 96999,
+          "p0_us": 520.72,
+          "p25_us": 770.551,
+          "p50_us": 962.369,
+          "p95_us": 3370.324,
+          "p99_us": 12195.914
+        },
+        "new-order-rollback": {
+          "max_us": 4913.071,
+          "mean_us": 731.0509344422701,
+          "ops": 1022,
+          "p0_us": 371.095,
+          "p25_us": 514.302,
+          "p50_us": 692.68,
+          "p95_us": 1022.335,
+          "p99_us": 2214.465
+        },
+        "order-status": {
+          "max_us": 2740.668,
+          "mean_us": 144.1185019134872,
+          "ops": 8623,
+          "p0_us": 81.553,
+          "p25_us": 106.89,
+          "p50_us": 114.392,
+          "p95_us": 206.516,
+          "p99_us": 1030.327
+        },
+        "payment": {
+          "max_us": 379200.698,
+          "mean_us": 640.7836998073342,
+          "ops": 92907,
+          "p0_us": 236.006,
+          "p25_us": 296.101,
+          "p50_us": 349.48,
+          "p95_us": 1110.999,
+          "p99_us": 11156.536
+        },
+        "stock-level": {
+          "max_us": 4486.37,
+          "mean_us": 401.5962941655044,
+          "ops": 8604,
+          "p0_us": 212.568,
+          "p25_us": 325.302,
+          "p50_us": 366.438,
+          "p95_us": 617.259,
+          "p99_us": 1353.17
+        }
+      },
+      "latency": {
+        "max_us": 379514.918,
+        "mean_us": 1106.7395576923077,
+        "ops": 216892,
+        "p0_us": 81.553,
+        "p25_us": 346.736,
+        "p50_us": 615.662,
+        "p95_us": 2248.693,
+        "p99_us": 11883.546
+      },
+      "name": "mix",
+      "raw": {
+        "wait_samples": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 248.3020120613024,
+      "terminals": 8,
+      "throughput_ops": 7227.486441748009,
+      "wall_s": 30.009326444
+    }
+  ],
+  "profile": true,
+  "scenario": "s5",
+  "seed": 1,
+  "started_unix": 1796096308
+}

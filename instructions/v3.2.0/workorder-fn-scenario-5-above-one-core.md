@@ -392,3 +392,33 @@ and measure nothing (FN-R2 is about the driver).
 not measured; measured at the milestone's close if at all (FN builds no
 engine change but S0's line).
 
+### FN-S3, 2026-12-01: the floor at `cores = 8` - KDS at 0.36 to 0.51 of PostgreSQL's rate, and slower than at four cores
+
+`[measured]` `bench/v3.5.3/results-fn-s3-floor-cores8-v3.5.3-154-g0868f4032.md`,
+the engine `a25bdd434`'s, 03:37 to 03:56 UTC, 19 minutes, FN-S2's cells and
+cuts with `cores = 8`; raw cells in `bench/v3.5.3/archive/fn/s3/`. FN-S2's
+offer to `dev` was skipped on the same conflict.
+
+| warehouses | terminals | KDS tps (r1, r2) | PostgreSQL tps (r1 timed, r2 profiled) | KDS / PG, r1 | of means | larger spread |
+|---|---|---|---|---|---|---|
+| 8 | 8 | 3,572 | 7,227 | 0.49 | - | one round |
+| 8 | 32 | 4,032, 2,698 | 8,722, 7,506 | 0.46 | 0.41 | 40 % |
+| 32 | 8 | 2,696 | 7,421 | 0.36 | - | one round |
+| 32 | 32 | 3,783, 3,605 | 8,748, 5,815 | 0.43 | 0.51 | 40 % |
+
+- Each two-round ratio is further from 1 than its spread: the claim stands.
+- **Four more CPUs buy PostgreSQL 10 to 38 % (round 1) and buy KDS
+  nothing**; at 32 warehouses and 32 terminals KDS falls 26 % of means
+  from four cores to eight, with spreads of 2 % and 5 %.
+- `commit.wal_flush` is the largest wait in every cell again, and longer:
+  1.5 to 2.2 ms an operation at 8 terminals, 4.9 to 9.0 at 32, at 1,007 to
+  2,344 device syncs a second (four cores: 2,225 to 3,523) and 1.5 to 2.7
+  transactions a sync.
+- A KDS operation costs 454 to 733 µs of CPU against 345 to 500 at four
+  cores; the server uses 1.3 to 2.8 of its 8 CPUs.
+
+Every cell passed its five checks; no server stopped on its own. **The
+review**: read at FN-S5 with FN-S4's file, in one pass - the run's budget
+did not hold a pass a stage, and that is a departure from the Session
+Workflow's step 2, named here. **The suite**: not run; no file it builds
+or reads changed.
