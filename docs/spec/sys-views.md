@@ -884,6 +884,55 @@ counted). Read relaxed from three words written where a session is seated,
 refused or closed - a count, never a decision - and absent on a dispatcher
 with no instance behind it.
 
+## 7a. What a reading is, where it is loose (FE-S4, FE-S5)
+
+Stated at FE-S4 and FE-S5 (`instructions/v3.2.0/workorder-fe-what-the-views-do-not-say.md`);
+each is the engine as built.
+
+- **`sys.page_slots` (`SHOW PAGE`)** names a page by its type byte (FE-S4,
+  KG-211): `HEAP`, `HEAP_DATA`, `BTREE_LEAF`, `BTREE_INTERNAL`, `UNDO`,
+  `VAR_HEAP`, `ANCHOR`, the maps and the rest, `UNKNOWN(<n>)` for a byte no
+  type has; slots are read only of a slotted page (heap, heap data, btree
+  leaf; `CATALOG` is assigned and unused, a catalog chain's pages being
+  `HEAP`), any other being its header row's type and LSN alone. It
+  reads any page id a client names, a freed and reused one included, so a
+  reused id shows its new owner's bytes (KG-080).
+- **`sys.relation_stats`' `inserts` and `updates`**: an `INSERT ... ON
+  CONFLICT DO UPDATE`'s updated rows are `updates` (FE-S4, KG-173), while
+  its reply's one `rows=` count stays inserted plus updated (CG-Q7 (a)).
+- **The read horizon's fields** (§7; KG-222..KG-225): a view's age is its
+  minter's statement head, not a clock read at the mint, so it overstates
+  by the parse and the catalog revalidation, and a statement resumed after
+  a park mints under the head its core staged last; the three fields are
+  published in two stores a reader pairs unguarded, so one mid-mint core
+  answers its new bound with its old stamp; a reader of them reads its own
+  view where nothing older is held; a view the engine holds outside a
+  session (a declaration build's lock holder) is in the fields and in no
+  `sys.session_state` row, and a session the listener has run no statement
+  for has no row.
+- **`wait_aborts`** (KG-228) takes a statement whose descent noted a stale
+  path and which then failed, having written nothing, for another reason:
+  the site tests the note, not the refusal's code.
+- **`lock_deadlocks`** (KG-232) counts the deadlocks that write a
+  `sys.lock_waits` row; a victim whose slot had flipped and an online
+  build's drain write none and are in no column.
+- **`sys.indexes`' `last_used`** (KG-233) is a statement's head, not the
+  run's instant; a resumed statement stamps the head its core staged last.
+- **`est_delete_marked`** (KG-236..KG-240) exists only for a relation the
+  join planner's steward seeds (a searched join block named it, or a clean
+  shutdown carried its prior), else NULL; it is a sample of at most four
+  leaves above height 1 scaled by the prior's leaf count, so clustered
+  deletes read 0 or many times their number; a seed that read no leaf
+  keeps the estimate before it. `leaf_divisions` counts no append, so says
+  nothing of growth (`leaves` does); a division is counted under the
+  divided leaf's exclusive hold, a core's first division of any tree
+  allocating there (unmeasured).
+- **`SHOW BUDGET` and the budget columns** read the issue mark (KG-446,
+  KG-453): a hashed primary key's relation issues from 2 to the 47th,
+  above every home, so half the id space reads as issued; an embedded
+  key's relation names every row's id, so `next_id` is its highest key's
+  id plus one and is read as ids issued.
+
 ## 8. What is not here
 
 - `sys.sessions` (W2: excluded by the operator).

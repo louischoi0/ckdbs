@@ -7812,7 +7812,13 @@ DispatchOutcome CommandDispatcher::FinishWrite(Session& session, WriteScope& sco
     EndWriteWith(session, scope, out);
     // `sys.relation_stats`' count (BO-S6), once the statement has answered.
     if (out.response.rfind("ERR ", 0) != 0) {
-        stats::RelationStats::Record(core_id_, out.written_oid, kind, out.rows_affected);
+        // FE-S4 (KG-173): an upsert's updated rows are updates.
+        const std::uint64_t updated = std::min(out.rows_conflict_updated, out.rows_affected);
+        stats::RelationStats::Record(core_id_, out.written_oid, kind, out.rows_affected - updated);
+        if (updated != 0) {
+            stats::RelationStats::Record(core_id_, out.written_oid, stats::RelationWrite::kUpdate,
+                                         updated);
+        }
     }
     return out;
 }
@@ -9377,9 +9383,11 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
 
     if (update) {
         // CG-Q7 (a): one count, inserted rows and updated rows together.
-        return WroteRows("INSERTED oid=" + std::to_string(oid) +
-                             " rows=" + std::to_string(inserted + updated),
-                         inserted + updated, oid);
+        DispatchOutcome out = WroteRows("INSERTED oid=" + std::to_string(oid) +
+                                            " rows=" + std::to_string(inserted + updated),
+                                        inserted + updated, oid);
+        out.rows_conflict_updated = updated;
+        return out;
     }
     if (inserted == 0) return {"INSERTED oid=" + std::to_string(oid) + " rows=0", false, 0};
     return WroteRows("INSERTED oid=" + std::to_string(oid) + " rows=" + std::to_string(inserted) +

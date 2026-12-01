@@ -269,3 +269,15 @@ unlocated cost is located with these columns).
   its doc note applied - `sys.relation_stats` and `sys.indexes` keep a
   dropped relation's counts. Suite: 5648/5648 green on the stage's tree.
   Overhead not measured; measured at the milestone's close.
+- **FE-S4 landed** 2026-12-01 on `wf-fe` (from `20332949f`). Built:
+  `SHOW PAGE` names a page by its type byte and reads slots only of a
+  slotted page (KG-211); `sys.relation_stats` counts an upsert's updated
+  rows as updates, the reply's count unchanged (KG-173). Stated in
+  `sys-views.md` §7a: KG-080, KG-222..KG-225, KG-228, KG-232, KG-233,
+  KG-236..KG-240, KG-446, KG-453 - each read as built; none corrected in
+  code, the order's "or its view's text says what it reads". Review
+  (`critics-developer`): one bug, fixed - `kCatalog` is an unused type and
+  not a slot directory, so it is no longer read as slots. Suite: 5650/5650
+  green on the stage's tree. A shell edit was refused by the environment
+  and made with the editor instead (msync note). Overhead not measured;
+  measured at the milestone's close.

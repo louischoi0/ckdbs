@@ -411,6 +411,10 @@ struct DispatchOutcome {
     // **The relation `rows_affected` counts rows of** (BO-S6), for
     // `sys.relation_stats`: set beside a write's count, 0 everywhere else.
     catalog::Oid written_oid = 0;
+    // Of `rows_affected`, the rows an `INSERT ... ON CONFLICT DO UPDATE`
+    // updated: `sys.relation_stats` counts them as updates (FE-S4, KG-173),
+    // while the reply's one count stays CG-Q7 (a)'s.
+    std::uint64_t rows_conflict_updated = 0;
 
     // **The reply carries rows besides its tag** (RETURNING, BU-Q17): the
     // rows went out through the session's sink, and `response` is still the

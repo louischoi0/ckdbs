@@ -818,6 +818,19 @@ TEST_F(ShowSugarTest, AWriteIsCountedWhenItAnswersWhateverItsTransactionDecides)
     EXPECT_EQ(testing_view::RelationField(*dispatcher_, "relation_stats", "t", "updates"), "1");
 }
 
+TEST_F(ShowSugarTest, AnUpsertsUpdatedRowsAreUpdatesInRelationStats) {
+    // FE-S4 (KG-173): the reply's one count stays CG-Q7 (a)'s; the view
+    // tells the rows it inserted from the rows it updated.
+    ASSERT_EQ(Text("INSERT INTO t (id, v, name) VALUES (300, 1, 'a')").rfind("INSERTED", 0), 0u);
+    stats::RelationStats::ResetForTest();
+    const std::string reply = Text(
+        "INSERT INTO t (id, v, name) VALUES (300, 2, 'a'), (301, 1, 'b') "
+        "ON CONFLICT (id) DO UPDATE SET v = 9");
+    ASSERT_NE(reply.find("rows=2"), std::string::npos) << reply;
+    EXPECT_EQ(testing_view::RelationField(*dispatcher_, "relation_stats", "t", "inserts"), "1");
+    EXPECT_EQ(testing_view::RelationField(*dispatcher_, "relation_stats", "t", "updates"), "1");
+}
+
 // ---- BO-S7: `sys.checkpoints` ---------------------------------------------
 
 TEST_F(ShowSugarTest, ACheckpointRunIsOneRowOfSysCheckpoints) {
