@@ -181,3 +181,75 @@ Measured on `build-release` at `74aa16870` (`v3.5.3-246-g74aa16870`), driver
 No engine change. Review: the driver read by the FX-S1/S2 review (below).
 Suite: no build input changed (`tools/`, `bench/`, this order), so the
 suite of the stage that follows covers it.
+
+### FX-S1 (2026-12-01): the stale root re-read from the anchor
+
+**The process, as it ran**: the lemmas below and the code were written in
+one pass and reviewed together; **FX-R1's order (lemmas reviewed before a
+line of the cure) was not kept**. The cells and mutants FX-R2 asks for were
+run before the stage landed.
+
+**The change** `[design]`, built: `DescendTo`
+(`src/storage/btree/btree.cpp`) takes the relation's anchor; at a restart,
+the root it starts from read under its own hold, a root carrying the
+grown-over mark is released and the anchor is asked (`AnchoredRoot`, under
+the anchor's shared hold, nothing else held), and the descent goes on from
+the root the anchor names, which is the descent's root from then on - once
+an attempt. `BtreeInsert` passes its anchor; every other caller passes none
+and is unchanged. Both a root leaf and an internal root are re-read: the
+lemmas below do not depend on which, and FX-Q1 (a)'s "root leaf first"
+named the form DK-S4 counted, not a limit.
+
+**The lemmas** (the invariant the cure must keep: a growth goes over a page
+that was the tree's root when it was read, never over a page a descent
+moved to, DK-Q10):
+
+- **S1-L1 (the anchor names a root).** The anchor's clustered root is written
+  at a create and by `StageAnchorRoot`, under the anchor's exclusive hold,
+  by a growth that still holds every page it wrote
+  (`CommandDispatcher::LogSplit`'s publish). A value read under the
+  anchor's shared hold is therefore a root some growth published, or the
+  create's; a growth not yet published leaves the old, marked root there,
+  and the descent goes on from it as today (a refusal, retryable). Cell:
+  `BtreeTest.AWriteFromAStaleRootLeafIsPlacedThroughTheAnchorsRoot`;
+  mutant: a re-read whose root is not descended from - killed.
+- **S1-L2 (`path[0]` is never reached by a move).** `path[0]` is the
+  caller's root or the anchor's value; no hop is taken at depth 0
+  (`hops = d.depth > 0 ? kMaxLeafHops : 0`, unchanged). A growth goes over
+  `path[0]` only after `SecureParents` holds it exclusive and finds no mark,
+  and a page a later growth went over carries the mark under that hold, so
+  the refusal stands. Cell: `BtreeTest.SplitsFromAStaleRootLeafStayInTheAnchorsTree`
+  (writes from a stale root leaf split the leaf they land in; no split
+  grows a level and every key stays in the anchor's tree); mutant: a write
+  hopping from the named root - killed (and by the existing
+  `AWriteFromAStaleRootLeafIsRefusedRatherThanMovedRight`).
+- **S1-L3 (no inversion).** The anchor is read with nothing held: the root's
+  read hold is released first. A growth holds tree pages and then takes the
+  anchor exclusive; the descent holds the anchor alone. No cycle. Argued;
+  no cell (no mutant of it is a correctness change a single thread shows).
+- **S1-L4 (bounded, and the count unchanged).** One anchor read an attempt,
+  `kMaxDescentRestarts + 1` attempts; the stale-root tally is still read
+  from the root the caller named, at the first restart. With no anchor the
+  restart is today's (`AWriteFromAStaleRootLeafIsRefusedRatherThanMovedRight`
+  unchanged and green).
+- The relation and its anchor outlive the descent: the statement holds the
+  relation's borrow (`IS`/`IX`), and the anchor page leaves only with the
+  relation.
+
+Mutants, single-mutant runs (FU-R1's procedure, `$HOME/bench-runs/fx/bin/mutant.sh`):
+`s1-ma` (hop from the named root) killed by 3 cells; `s1-mc` (re-read not
+descended from) killed by 2.
+
+**A cell the cure took away its provocation from.** The first suite on the
+S1 tree failed `StructuralRerunRigTest`'s two cells ("no round met a
+structural refusal"): two cores inserting into one relation reached the
+dispatcher's structural re-run (BA-S14) only through the stale-root
+refusals FX-S1 removes. The rig now runs 5 rounds and asserts what still
+holds - no client is answered a refusal, and every btree structural refusal
+it meets is re-run (`kStructuralReruns` delta at least the
+descend/parent/secure refusals' delta) - which a round meeting none passes.
+**What is lost is a forced exercise of the re-run**, recorded in
+`known-gaps.md` (KG-056's entry). CLA's decision under auto gate (runner run
+1796118833032); the other option, provoking a stale-root `UPDATE` (a write
+lookup names no anchor), was passed over as racy. Suite on the S1 tree after
+it: 5729 of 5729.
