@@ -7,7 +7,12 @@
 #   engine  kds | pg
 #   mode    (kds) "strace": the server under `strace -c -f`; "idle": no client
 #           and no sampler, the server left alone for <seconds> under
-#           `strace -c -f`
+#           `strace -c -f`; "perf": the server sampled by `perf record -F 999
+#           -g` for 25 s from 3 s into the mix; "idleperf": no client, the
+#           idle server sampled for <seconds> with `--call-graph dwarf`.
+#           perf.data is not kept: its text is (perf.dso.txt by object,
+#           perf.self.txt by symbol, perf.children.txt by symbol with what it
+#           called, which is where a system call's whole kernel time reads)
 #           (pg)  "profile": pg_stat_statements and track_io_timing, which is
 #           what turns eqbench's 1 ms wait sampler on (EO's profile pass)
 # PostgreSQL ignores <durability>: it runs at its defaults
@@ -44,7 +49,14 @@ fail() { echo "$1" > "$d/FAIL"; echo "rc fail 0s" > "$d/rc"; touch "$d/done"; ex
 host > "$d/host.txt"
 sets=(--set terminals=$term --set warehouses=$wh --set seconds=$secs --set alone=50 --set warmup=10)
 common=(--scenario s5 --seed 1 --status "$d/status.cell" --json "$d/out.json.part")
-kpid=""; spid=""; smp=""; snap=""; win=""
+kpid=""; spid=""; smp=""; snap=""; win=""; prf=""
+perf_text() {
+  local p="$d/data/perf.data" k; [ -s "$p" ] || return
+  for k in "dso --no-children --sort dso" "self --no-children --sort sym" "children --children --sort sym"; do
+    set -- $k
+    taskset -c $hcpu perf report -i "$p" --stdio -g none --percent-limit 0.4 "${@:2}" 2> /dev/null | grep -v '^$' | head -n 400 > "$d/perf.$1.txt"
+  done
+}
 t0=$(date +%s)
 # window.py beside the client; ended with the cell where the mix never began.
 window() { taskset -c $hcpu python3 -I "$HERE/window.py" "$engine" "$d/status.cell" "$secs" "$scpu" "$hcpu" "$port" "$d/window.json" "$REPO/tools" "$ash" "${rtt:-0}" 2> "$d/window.err" & win=$!; }
@@ -75,9 +87,13 @@ if [ "$engine" = kds ]; then
   fi
   for _ in $(seq 1 150); do (exec 3<>/dev/tcp/127.0.0.1/$kport) 2>/dev/null && break; sleep 0.2; done
   kill -0 "$kpid" 2>/dev/null || { [ -n "$spid" ] && kill "$spid" 2>/dev/null; fail "server failed"; }
-  if [ "$mode" = idle ]; then
+  if [ "$mode" = idle ] || [ "$mode" = idleperf ]; then
     taskset -c $hcpu python3 -I "$HERE/threads.py" "$kpid" > "$d/threads.a.json"
-    sleep "$secs"
+    if [ "$mode" = idleperf ]; then
+      taskset -c $hcpu perf record -F 999 --call-graph dwarf -p "$kpid" -o "$d/data/perf.data" -- sleep "$secs" > "$d/perf.record.txt" 2>&1
+    else
+      sleep "$secs"
+    fi
     taskset -c $hcpu python3 -I "$HERE/threads.py" "$kpid" > "$d/threads.b.json"
     rc=0
   else
@@ -90,10 +106,16 @@ if [ "$engine" = kds ]; then
       sleep 30; taskset -c $hcpu python3 -I "$HERE/threads.py" "$kpid" > "$d/threads.b.json.part" && mv "$d/threads.b.json.part" "$d/threads.b.json" ) &
     snap=$!
     window
+    if [ "$mode" = perf ]; then
+      ( for _ in $(seq 1 3000); do grep -q "phase mix" "$d/status.cell" 2>/dev/null && break; sleep 0.1; done
+        sleep 3; exec taskset -c $hcpu perf record -F 999 -g -p "$kpid" -o "$d/data/perf.data" -- sleep 25 > "$d/perf.record.txt" 2>&1 ) &
+      prf=$!
+    fi
     timeout --foreground 900 taskset -c $hcpu "$BIN/eqbench" --engine kds --kds 127.0.0.1:$kport --kds-durability "$dur" \
       "${common[@]}" --server-cpu "pid:$kpid" "${sets[@]}" 2> "$d/stderr"
     rc=$?
     window_end
+    [ -n "$prf" ] && wait "$prf" 2>/dev/null
     kill "$snap" 2>/dev/null; wait "$snap" 2>/dev/null
     # The sampler is stopped and waited for before the next cell can reuse the port.
     touch "$d/stop"; for _ in $(seq 1 30); do kill -0 "$smp" 2>/dev/null || break; sleep 0.1; done
@@ -104,6 +126,7 @@ if [ "$engine" = kds ]; then
   echo "server_alive_at_return=$alive stop_lines_before_kill=$(grep -c -E 'stopping|STOP from' "$d/data/kds.log" 2>/dev/null)" > "$d/stopcheck"
   kill "$kpid" 2>/dev/null; for _ in $(seq 1 100); do kill -0 "$kpid" 2>/dev/null || break; sleep 0.1; done; kill -9 "$kpid" 2>/dev/null
   [ -n "$spid" ] && wait "$spid" 2>/dev/null
+  perf_text
   grep -v "TXN_CONFLICT" "$d/data/kds.log" > "$d/serverlog.other" 2>/dev/null
   grep -c "TXN_CONFLICT" "$d/data/kds.log" > "$d/serverlog.conflicts" 2>/dev/null
 else

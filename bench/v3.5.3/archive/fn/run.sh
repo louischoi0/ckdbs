@@ -19,6 +19,9 @@
 #         cells alone are 10 minutes beside round 1's 14.
 #   s4    FN-S4: rA16's cell (16 cores, 8 terminals, relaxed) and the same
 #         server idle, each under strace -c -f
+#   s4a   FN-S4a: rA16's cell again and the same server idle, each sampled
+#         by perf (the kernel time by symbol, which FN-S4's strace counts
+#         could not divide)
 #   s1a   FN-S1's close-driver arm: tools/db_close.py with one binary as A
 #         and as B, at cores 1 and 4 - `shared` (driver and server under
 #         `taskset -c 0-7`, the closes' placement) against `split` (server on
@@ -93,6 +96,7 @@ s1) cell "check-w8" kds 4 8 8 group 10; cell "check-w32" kds 4 8 32 group 10
 s2) floor 4 ;;
 s3) floor 8 ;;
 s4) cell "rA16-strace" kds 16 8 8 relaxed 40 strace; cell "idle16-strace" kds 16 8 8 relaxed 40 idle ;;
+s4a) cell "rA16-perf" kds 16 8 8 relaxed 40 perf; cell "idle16-perf" kds 16 8 8 relaxed 10 idleperf ;;
 s1a) close_aa ;;
 s3a) round_trip 8 0 kds pg; round_trip 8 200 pg kds; round_trip 8 600 kds pg
      round_trip 32 0 pg kds; round_trip 32 200 kds pg ;;
