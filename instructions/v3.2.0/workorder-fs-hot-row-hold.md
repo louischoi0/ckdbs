@@ -1,7 +1,7 @@
 # Work order FS - the hot row's hold and the parallel ceiling: where a writing transaction spends the time between taking a hot row and releasing it, what the waits behind the 1 s fault net say, and which lever would shorten the hold
 
-Status: **WRITTEN 2026-12-01, not opened; amended 2026-12-01**
-(`raft-marks-2026-12-01.md` §1, §3), on the operator's words *"Create an
+Status: **WRITTEN 2026-12-01, not opened; amended 2026-12-01, twice**
+(`raft-marks-2026-12-01.md` §1, §3, §5), on the operator's words *"Create an
 exploratory milestone on the basis of this analysis"* and then *"Do that.
 To analyse what decides the current parallel performance ceiling, I think
 the work of collecting and analysing wait statistics for the 19 waits
@@ -14,7 +14,13 @@ differs from PostgreSQL's. Written by CLA in a claude.ai session on
 `worktree-fs-hot-row-hold`, a branch of the session's clone and no
 worktree, first from `d85f7e71e` (`v3.5.3-123-gd85f7e71e`), amended from
 `33c060d23` (`v3.5.3-153-g33c060d23`), documents only. Nothing was
-built, run or measured.
+built, run or measured. **The second amendment** (§5), on the operator's
+word *"Add it, reflect it in the work order; this has to be on remote
+dev"* (given in Korean, rendered here), from `d1b719ee0`, adds the
+measurement conditions FN now carries: the server and the harness on
+separate cores with the harness's load recorded (FN-R7), and the hold
+read at an added network round trip as well as on loopback (FS-R7,
+FS-Q7).
 
 **Exploratory.** FS measures and names; it builds no remedy (FS-R1).
 
@@ -151,6 +157,15 @@ orders that follow (FS-Q6).
   and nothing more.
 - **FS-R6. The harness defaults do not move.** Every arm is opt-in by
   name; `warehouses = 2` and the statement order stay the defaults.
+- **FS-R7. The hold is read at a round trip, not only on loopback.**
+  Every round trip a transaction makes after taking a hot row lies
+  inside the hold, and loopback's is microseconds where a client on
+  another host adds tens to hundreds (FN §0 item 4). S3's 32-terminal
+  cells are run at FN-S3a's added round trips as well as at 0 us, on
+  both engines, with FN-R8's tool, and S5 prices each lever at each
+  setting. A lever's price read on loopback alone is not reported as
+  its price. FN-R7's placement, clock and harness-load records hold in
+  every FS cell, and a run with a saturated harness is excluded.
 - Measurement discipline as `bench/README.md` and `CLAUDE.md`: release
   build, results named by `git describe --tags`, the same-binary control
   for any A/B, the PostgreSQL floor on the same CPUs, each stage's
@@ -168,6 +183,7 @@ orders that follow (FS-Q6).
 | FS-Q3 | Whether S2's accounting stays after FS | **(a)** it stays if the close's A/B shows it inside the same-binary floor, and is removed otherwise; (b) it is built behind a compile flag from the start |
 | FS-Q4 | The fault net's line (S1) | **(a)** a waiter that reaches the net logs at `warn`, once: the unit, the holder's transaction id and core, the holder session's current wait event and its time in it, the holder's transaction age, the depth of the holder core's run queue and the task its core is running; the line is the only change, and it is written where the net already ends the wait |
 | FS-Q5 | S1's and S3's cells | **(a)** S1: scenario 5's mix at 8 warehouses, 32 terminals, `relaxed` at 4 and 16 cores (rB4, rB16) and 8 terminals at 4 cores (rA4) as the no-contention control, `group` at 4 cores 32 terminals (gB4); S3: warehouses 8 and 32 x terminals 8 and 32 x `group` and `relaxed` at `cores = 4` on KDS, `synchronous_commit = on` on PostgreSQL, two rounds an engine, the engine order rotated |
+| FS-Q7 | The round trips S3 and S5 read (FS-R7) | **(a)** FN-Q8's settings (0, 200 and 600 us added), with FN-S1's `tools/rtt_arm.sh`; S3 reuses FN-S3a's cells where they are the same cell and runs only those it lacks (8 and 32 terminals at 8 warehouses). (b) if the bench host refuses `tc`: the harness sleeps the setting before each statement's send, applied to both engines alike (FS-R3), and every file says the delay is client-side and not on the wire |
 | FS-Q6 | What follows FS | written at S6 from what dominates the hold, as proposals for new orders; none of §4's levers is adopted by this order |
 
 ## 3. Stages
@@ -211,9 +227,12 @@ orders that follow (FS-Q6).
   percentiles, and for KDS the hold time of a transaction that took a
   hot row, split by wait event (`held_us`); for PostgreSQL the share of
   sampled `idle in transaction`, `Lock:transactionid` and the commit
-  flush among the backends holding a warehouse or district row. G: a
-  table, a row a cell, the hold's parts in µs and as shares, each engine
-  beside the other.
+  flush among the backends holding a warehouse or district row. Each
+  32-terminal cell is read at every added round trip of FS-Q7, and the
+  hold's `idle.client` part is reported beside the measured round trip
+  times the round trips the transaction makes after its first hot row.
+  G: a table, a row a cell and round trip, the hold's parts in µs and as
+  shares, each engine beside the other.
 - **FS-S4 (reserved for S1's findings).** If S1 names a class no lever
   of S5 covers, a stage is written here before S5 opens; else it is
   struck.
@@ -228,14 +247,15 @@ orders that follow (FS-Q6).
     32-terminal cells would bound at without it - a `[design]` bound
     with its basis, not a measurement.
   - **Templated transactions (FQ)**: the same bound with the hold's
-    `idle.client` part at zero.
+    `idle.client` part at zero, read at each added round trip; FQ's
+    price on loopback is its lower bound, not its price.
   - **A holder's lock wait as a refusal**: the share of hold time parked
     on another lock, and the abort count that share implies at 8 hot
     rows.
   - **Release before the sync** (FS-R5) and **delta writes (CN-7)**: the
     hold time each would remove, read from S3's parts.
-- **FS-S6 the reading and the close.** One table: a row a cell, KDS and
-  PostgreSQL tps, the hold's dominant part on each engine, S1's classes
+- **FS-S6 the reading and the close.** One table: a row a cell and
+  round trip, KDS and PostgreSQL tps, the hold's dominant part on each engine, S1's classes
   of the fault-net waits, and each lever's price beside it. FS-Q6
   written. The close's A/B prices S1's line and S2's accounting against
   the base (FS-Q3). `known-gaps.md` brought to what was found.
@@ -272,3 +292,12 @@ S1's findings, the levers are S5 with a lock holder first on its run
 queue added, the close is S6. Every `[source-read]` line of §0 was read
 at `33c060d23` in this session; every `[measured]` line is quoted from
 the named file.
+
+### Amended 2026-12-01, second
+
+From `d1b719ee0` (`v3.5.3-154-gd1b719ee0`), on the operator's word
+(`raft-marks-2026-12-01.md` §5), documents only, alongside FN's
+amendment of the same commit: the status header, FS-R7 (the hold read
+at an added round trip; FN-R7's placement and harness load in every
+cell), FS-Q7, S3's cells and table by round trip, S5's FQ bound by
+round trip, and S6's table. Nothing built, run or measured.

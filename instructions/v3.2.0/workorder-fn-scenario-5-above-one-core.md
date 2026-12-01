@@ -8,6 +8,16 @@ claude.ai session on `fn-scenario-5-above-one-core`, a branch of the
 session's clone and no worktree, from `ae887d44`, documents only. Nothing
 was built or run.
 
+**Amended 2026-12-01** (`raft-marks-2026-12-01.md` §5), on the
+operator's word *"Add it, reflect it in the work order; this has to be
+on remote dev"* (given in Korean, rendered here), after CLA's answer in
+a claude.ai session to whether clients on E-cores and the server on
+P-cores would model a real deployment: **the measurement conditions**
+(§0 item 4, FN-R7, FN-R8, FN-Q7 to FN-Q9, FN-S1's close-driver arm and
+FN-S3a, the round trip). Amended from `d1b719ee0`
+(`v3.5.3-154-gd1b719ee0`), documents only; nothing built, run or
+measured.
+
 Tags: `[operator]`, `[source-read]`, `[measured]` (quoted), `[design]`,
 as in DT's order.
 
@@ -62,6 +72,40 @@ is those three and nothing else:
    engine's ceiling or the workload's is not known, and a remedy for
    lock holds is priced very differently in the two cases.
 
+4. **The measurement conditions do not model a deployment, and they set
+   the floor of every close.** `[measured]` The two most recent closes
+   pin the driver and the server to the same CPUs 0-7
+   (`bench/v3.5.3/results-fd-close-v3.5.3-103-g8620282c9.md`,
+   `bench/v3.5.3/results-ed-close-v3.5.3-136-ga10563f14.md`): FD's
+   update-lit at one core ran 4,305 / 7,724 / 13,046 statements a second
+   in three rounds of one binary with p50 near 270 us, so the clients set
+   the rate, and both files state a floor of about +/-10 % on a one-core
+   write. The core-scaling files already separate the two (server on
+   CPUs 0 to N-1, harness on E-cores 16-23) and record the governor as
+   `powersave` (`bench/v3.5.1/results-core-scaling-v3.5.1-120-g4ca8ec4ea.md:33`).
+   `[design]` Separating the CPUs removes the sharing, which a deployment
+   does not have either; it does not make the cell a deployment:
+   - **No network round trip.** Driver and server talk over loopback, a
+     round trip of microseconds (not measured on this host; S3a measures
+     it). A client on another host adds tens to hundreds of
+     microseconds a round trip, and every round trip a transaction makes
+     after taking a row lies inside that row's hold. Loopback therefore
+     **understates the hold** that FS studies and the throughput that
+     hot rows bound, and it understates the price of any lever that
+     removes round trips (FQ).
+   - **The harness on E-cores can be the bound.** At 32 terminals the
+     harness's eight E-cores may saturate before the server does; a
+     cell whose harness is saturated measures the harness. No run
+     records the harness's CPU today.
+   - **The governor.** `powersave` lets each CPU's frequency follow its
+     load, so a lightly loaded server core and a busy one run at
+     different clocks; a deployment's database host is commonly run at
+     `performance`. Which one the bench host runs is recorded per run,
+     not assumed.
+   - **Beyond eight server cores the host has no like-for-like CPUs**:
+     the 16-core cell's eight E-core reactors are a mixed-core server
+     no deployment of this engine targets (FN-R1 keeps it a diagnostic).
+
 **FN builds no engine remedy.** It ends with the bound of each cell named
 beside PostgreSQL's figure for it, and the remedy orders are written from
 that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
@@ -86,6 +130,27 @@ that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
   run (`bench/README.md`, "The Oracle control").
 - **FN-R5** A remedy belongs to a later order. A cause S5 names that an
   existing order owns (EN, EQ, DY, ES) is handed to it.
+- **FN-R7 Placement, clock and the harness's load are recorded, and a
+  saturated harness voids its cell.** In every FN cell, and in the close
+  driver's arm of FN-S1: the server on P-cores only (CPUs 0 to N-1, N at
+  most 8), the driver or harness on E-cores only (CPUs 8 to 23, or 16 to
+  23 where FN-R1 says so), never a CPU shared. Each run records the
+  governor and the CPU frequency of the server's CPUs at the window's
+  start and end (`/sys/devices/system/cpu/cpu*/cpufreq/`), and the
+  harness process's CPU over the window as a share of its pinned CPUs
+  (`/proc/<pid>/stat` deltas). A run whose harness share is at or above
+  FN-Q7's bar is reported and excluded from every comparison, and the
+  file says so.
+- **FN-R8 The round trip is an arm, never a default.** An added round
+  trip is applied with `tc qdisc ... netem delay` on the loopback device
+  for the cell's duration and removed after it (a qdisc on `lo` delays
+  every packet of the host's loopback, so the host runs nothing else
+  over it during the cell). It is applied to KDS and PostgreSQL alike in
+  the same cell. One-way `netem delay d` on `lo` adds 2d to a
+  request-reply; every file names the **added round trip**, and S3a
+  measures the round trip actually seen (a ping-pong of one byte over
+  the cell's port) at each setting before the cell. Cells with an added
+  round trip are compared only with cells at the same setting.
 - **FN-R6** `bench/README.md`'s rules, the 20-minute stage budget and the
   one-hour milestone budget hold; what is cut to fit is named in each
   results file.
@@ -100,6 +165,9 @@ that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
 | FN-Q3 | S0's bar, at an incidence of 1 in 15 | **(a)** S0 loops the A8 cell inside its budget with the sender of any signal recorded. Reproduced: the cause is named, and a defect in the engine is fixed here only if it is the stop path itself, else it gets its own order. Not reproduced: the bug file is updated with the count, stays open, and S2 to S4 run with FN-Q2's line in place so a recurrence names itself. FN does not wait on a reproduction |
 | FN-Q4 | S2's and S3's cells | **(a)** scenario 5's mix, `group` against PostgreSQL 18.7 at its defaults (`synchronous_commit = on`): warehouses 8 and 32, terminals 8 and 32, four cells an engine a core count, two rounds with the engine order rotated. `relaxed` is not paired (PostgreSQL's `synchronous_commit = off` is not the same contract) and is S4's |
 | FN-Q5 | The bar for "the engine's ceiling" | **(a)** none set in advance. S5 reports, per cell, KDS's rate over PostgreSQL's with both spreads and each engine's dominant wait, and a ratio inside the larger spread carries no claim |
+| FN-Q7 | The bar at which the harness counts as saturated (FN-R7) | **(a)** provisional **85 %** of its pinned CPUs over the window, marked provisional (Guideline 2) until S1's same-binary control shows where the rate stops following the harness: S1 reports throughput against harness share for the close driver's cells at 1 and 4 clients a CPU, and the bar is restated from that figure at S5 |
+| FN-Q8 | The round trip's settings (FN-R8) | **(a)** added round trips **0, 200 and 600 us** (`netem delay` 0, 100 and 300 us on `lo`), provisional: 200 us stands for a client in the same zone, 600 us for one across zones, and both are restated if S3a's ping-pong shows the host's own round trip or the qdisc's granularity moves them. `tc` needs root: if the bench host refuses it, S3a is struck, the file says so, and FS-R7 falls back to its (b) |
+| FN-Q9 | The close driver's placement after S1 (`tools/db_close.py`) | **(a)** FN-S1 adds it as an opt-in arm and measures the same-binary floor with and without it; making it the default for every later close is a `bench/README.md` rule written only on the operator's word after S1's figure. (b) the default changes at S1 |
 | FN-Q6 | What follows FN | written at S5 from what dominates, as proposals for new orders; the candidates in §4 are not adopted by this order |
 
 ## 3. Stages
@@ -121,6 +189,19 @@ that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
   phases; an 8-warehouse run passes its five checks; a 32-warehouse run
   loads and passes them, with its load time, which sizes S2. The new
   `eqbench` hash is recorded.
+  **The close driver's arm and the round-trip tool** (FN-R7, FN-R8,
+  FN-Q9): `tools/db_close.py` gains `--server-cpus` and `--client-cpus`
+  (each a `taskset` list; absent, the driver behaves as today), the
+  governor and frequency readings and the client process's CPU share
+  written into each line of its JSONL; and one script,
+  `tools/rtt_arm.sh <added-us>|off`, that sets or clears the `lo` qdisc
+  and prints the ping-pong round trip it then measures. Shown, by a
+  **same-binary A against A** run of the close driver's default cells at
+  `cores = 1` and 4, three rounds each way: the spread of throughput and
+  of p50 with the CPUs shared (today's `taskset -c 0-7`) against the
+  spread with the server on P-cores and the driver on E-cores, and the
+  client share in each. This is the floor every later close inherits;
+  it is reported, and no bar is set on it in advance.
 - **FN-S2 the floor at `cores = 4`** (FN-Q4, FN-R1): 4 cells x 2 engines
   x 2 rounds. Per run: throughput, the all-kinds and per-kind
   percentiles, server CPU an operation, KDS's `sys.wait_stats` by class
@@ -129,13 +210,23 @@ that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
   32-warehouse load does not fit the budget, the second round of the
   8-warehouse cells is what is cut, and the file says so.
 - **FN-S3 the floor at `cores = 8`**: the same cells and readings.
+- **FN-S3a the round trip** (FN-R8, FN-Q8). At `cores = 4`, 32
+  terminals, warehouses 8 and 32, `group` against PostgreSQL at
+  `synchronous_commit = on`, each added round trip of FN-Q8, one round an
+  engine a setting, the engine order rotated. Per run, S2's readings and
+  the measured round trip. Reading asked: how KDS's and PostgreSQL's
+  throughput and row lock wait move as the round trip grows, and
+  whether the ratio between them at 0 us holds at 200 and 600 us. If the
+  stage does not fit its 20 minutes, the 32-warehouse cells at 600 us
+  are cut first and the file names the cut. FS-S3 reads its hold
+  anatomy at these settings (FS-R7).
 - **FN-S4 the unnamed bound**: rA16's cell (16 cores, 8 terminals,
   `relaxed`) and the same server idle, each under `strace -c -f`, and
   per-thread CPU with the threads named if the build names them. One
   reading asked: what the 44 % of kernel time is. A diagnostic; no
   comparison and no bar.
-- **FN-S5 the reading and the close**: one table, a row a cell - KDS
-  tps, PostgreSQL tps, the ratio and its floor, each engine's dominant
+- **FN-S5 the reading and the close**: one table, a row a cell (S3a's
+  rows with their round trip) - KDS tps, PostgreSQL tps, the ratio and its floor, each engine's dominant
   wait - and under it what binds each KDS cell, with its source and the
   order that owns it or "none". FN-Q6 written. `known-gaps.md` and the
   bug file brought to what was found. The close's suite is owed only if
@@ -165,6 +256,12 @@ that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
 - It does not run scenarios 0 to 4, `strict`, or an Oracle arm.
 - It does not move the harness's defaults: `warehouses = 2` stays the
   default, and 32 is an arm.
+- It does not make the round trip, the CPU split or a governor setting a
+  default of any driver, and it does not change the governor of the
+  bench host; a run records what the host runs (FN-R7, FN-Q9).
+- It does not model a client on another host beyond a delay: loss,
+  jitter, bandwidth and a real NIC's interrupt cost are not emulated,
+  and a claim about them is not made from S3a.
 
 ## 5. Stage log (CLA, appended as stages land)
 
@@ -183,3 +280,15 @@ First committed in the session's clone as EW at `bad81e82`, never pushed:
 still naming the main checkout and without its register, index and raft
 rows: the script that wrote them failed and the push went out regardless.
 The commit after it carries the corrected header and the rows.
+
+### Amended 2026-12-01
+
+From `d1b719ee0` (`v3.5.3-154-gd1b719ee0`), on the operator's word
+(`raft-marks-2026-12-01.md` §5), documents only: §0 item 4 (the
+measurement conditions: the CPUs the closes share, loopback's missing
+round trip, a harness that can saturate, the governor), FN-R7 and FN-R8,
+FN-Q7 to FN-Q9, FN-S1's close-driver arm, `tools/rtt_arm.sh` and the
+same-binary floor, FN-S3a the round trip, and §4's two lines. Every
+`[measured]` line is quoted from the named file; the loopback round
+trip and the bench host's `tc` permission are not checked in this
+session and are S1's and S3a's to read.
