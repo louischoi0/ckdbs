@@ -373,10 +373,20 @@ cleans every dropped column of the relation in place and flags it.
   walk that reads 16 leaves a slice, cleans the dirty rows it found and
   **yields its core between two slices**, holding no transaction and no
   view; and a tail that sweeps and flags in a DDL transaction of its own.
-  **The `IX` is held under a holder of the run's own from the head's grant
-  to the decide**, so no column DDL is granted in between and every slice
-  and the tail read one column set; a column DDL that asks meanwhile waits
-  to the lock family's fault net and is refused `TxnConflict`. **An online
+  **The `IX` is a slice's** (FX-S2, `[quiet-wrong]`), under a holder of the
+  run's own: taken under the head's, **given back at every yield** and asked
+  again, try only, at the next slice's start, and kept from the last
+  slice's start to the decide - so a column DDL behind the purge is granted
+  between two slices. Under each new grant the slice revalidates its core's
+  memo (a DDL moves the word before it releases its `X`, so the memo then
+  shows every DDL committed on the relation) and asks that the relation's
+  column-set digest (`catalog::ColumnSetDigest`) is the head's; a DDL
+  holding the relation or a moved digest **stops the run `TxnConflict`**, cleaning
+  nothing more and flagging nothing, every row already cleaned staying clean
+  - so every slice and the tail read the column set the head's gate was
+  asked for (`workorder-fx-cures-that-are-quiet-wrong.md` §7, S2-L1 to
+  S2-L4). The run's statement epoch and memo pin are kept across its yields
+  (below). **An online
   `CREATE INDEX`'s drain does not wait for it**, as it did while the `IX` was
   a transaction's (`index.md` §10.3: the drain passes read holders): a clean
   moves no value of a live column, and a dropped column is no index's key or

@@ -253,3 +253,87 @@ descend/parent/secure refusals' delta) - which a round meeting none passes.
 1796118833032); the other option, provoking a stale-root `UPDATE` (a write
 lookup names no anchor), was passed over as racy. Suite on the S1 tree after
 it: 5729 of 5729.
+
+### FX-S2 (2026-12-01): the purge's `IX` a slice
+
+**The process, as it ran**: as FX-S1's, lemmas and code in one pass;
+FX-R1's order not kept.
+
+**The change** `[design]`, built (`PurgeColumnsRun`,
+`src/server/command_dispatcher.cpp`): the run's `IX` is taken at the head as
+before, **given back at every yield** (`Step` ending with the walk not done)
+and asked again, try only, at the next slice's start (`Refence`); it is kept
+from the last slice's start through the tail's decide. Under each new grant
+the slice revalidates the core's memo (`Catalog::Revalidate`, the resume
+being a task boundary, as the heap release and the index purge driver ask
+it) and compares the relation's `catalog::ColumnSetDigest` with the head's;
+a DDL holding the relation or a moved digest stops the run `TxnConflict`
+("stopped between two slices"), cleaning nothing more and flagging nothing. **Built narrow**:
+the run's `SuspensionHold` - the core's statement epoch and the memo pin -
+is kept across the yields, so KG-465's second half (another relation's purge
+gate and a dropped relation's reclaim wait for the run) stands.
+
+**The lemmas** (the invariant: the flag the tail writes names columns every
+slice cleaned, and no slice zeroes a cell of a column that is live in the
+relation as it stands):
+
+- **S2-L1 (a slice is fenced).** Every `CleanLeaves` runs under the run's
+  `IX`: the first under the head's grant, each later one after `Refence`'s
+  grant. No column DDL, no `DROP TABLE` and no `X` build holds the relation
+  during a slice.
+- **S2-L2 (the slice's memo is the word's).** A DDL on the relation bumps
+  the schema word at its write, before its `X` is released at the decide
+  (AT-S5e's premise, `catalog.cpp`'s `BumpVersion`). With the `IX` granted
+  no DDL on the relation can commit, so a memo revalidated under the grant
+  shows every DDL committed on it. A resumed run passes no statement head,
+  so without the revalidation its memo can be the head's after another
+  core's DDL. Cell:
+  `PurgeBetweenSlicesTest.AReusingAddOnAnotherCoreBetweenTwoSlicesZeroesNoLiveCell`
+  (another core's `ADD COLUMN` reuses a clean slot between two slices and a
+  row takes a value there); mutant `s2-mc` (no revalidation) - killed:
+  the purge cleaned the reused slot as the dropped column's and the row
+  read 0. **The quiet-wrong is real**: this mutant is the cure built wrong.
+- **S2-L3 (the column set is the head's).** Under S2-L2's memo the digest
+  moves with a `DROP COLUMN`, an `ADD COLUMN` (a reuse moves the column's
+  generation) and a rename; the clean flag is outside it. Equal digests
+  mean the head's targets and layout. Cell:
+  `PurgeBetweenSlicesTest.AColumnDropBetweenTwoSlicesIsGrantedAndStopsThePurge`;
+  mutant `s2-ma` (no digest compare) - killed: the purge went on and
+  flagged a column its first slice had not cleaned.
+- **S2-L4 (the tail reads the last slice's set).** The fence is released
+  only by a `Step` that ends with the walk not done, so from the last
+  slice's grant through the tail's decide no DDL on the relation commits;
+  the tail's own `IX` and memo check stand as before. Argued; no cell can
+  place a DDL between the last slice and the tail on one core (no yield is
+  there).
+- **Liveness, the stage's point.** A column DDL behind the purge is granted
+  at the next yield (both cells); mutant `s2-mb` (the fence kept across the
+  yields, the old behaviour) - killed by both.
+- A relation dropped between two slices: its reclaim waits for the run's
+  epoch (kept), and the next slice's grant meets a moved word and stops.
+  A rolled-back DDL leaves the digest and the layout the head's: the slice
+  goes on, rightly.
+
+`AColumnDropMeetingAColumnPurgeWaitsForItsDecide` is replaced by the two
+cells above: what it pinned is the behaviour FX-S2 removes.
+
+**The review of FX-S1 and FX-S2** (`critics-developer`, 2026-12-01 10:19
+UTC, over the uncommitted tree on `74aa16870`): no wrong answer found, every
+lemma's argument read as holding. Applied: **L1** - the first build refused
+the run whenever `MemoIsCurrent` was false, and the word moves on every DDL
+and every root growth anywhere in the instance, so a purge alone on its core
+was refused by unrelated work; now the memo is revalidated under a new grant
+and the digest decides (the S2 text above is the built form); the
+`TryAcquire` of `Fence` and `Refence` made one (`TakeIx`); a cell comment
+naming the wrong column; the live cell's assertion made exact (`c\n7`).
+After the fix the three S2 mutants were run again, each killed (`s2-ma` by
+2 cells, `s2-mc` by 1, `s2-mb` by 2). **Not applied**: L2 (a try-only re-ask
+can win against a woken DDL for one slice - bounded by the slice cadence,
+not a correctness question, unmeasured); one helper for the two mark reads
+in `btree.cpp` (small); the driver's roll threads not catching a refusal
+and its server logs removed at each stop (the S0 figures show every roll
+thread ran its 40 s: `bulk_rows` and probe counts are non-zero in every
+round; kept as is, for a later driver).
+
+Suite on the S2 tree (the review's fixes applied): 5730 of 5730. Overhead
+not measured; measured at the milestone's close.

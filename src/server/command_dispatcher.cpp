@@ -19882,36 +19882,45 @@ DispatchOutcome CommandDispatcher::HandlePurgeIndex(const parser::PurgeStmt& stm
 // rows it found and **yields between two slices**; and a tail that sweeps
 // and writes the clean flag in a DDL transaction of its own.
 //
-// **What it holds from the head's grant to the decide is the relation's
-// `IX`, under a holder of its own** (`Fence`), taken while the head's
-// transaction still holds its `IX` and given back when the run is destroyed,
-// after the tail has decided. That is the fence the statement had when it ran
-// whole: no `DROP COLUMN`, no `ADD COLUMN`, no drop of the relation is
-// granted its `X` in between, so every slice and the tail read one column
-// set - the one the head's gate was asked for - and the flag the tail writes
-// names columns every slice cleaned. **Nothing else of this function's
-// correctness is new** (`[quiet-wrong]`, FA-Q5): a statement that runs
-// between two slices on this core is one another core could already run
-// beside the whole walk, begun at or after the gate's word.
+// **The relation's `IX` a slice, under a holder of its own** (`Fence`,
+// FX-S2, FA-Q5 (b), `[quiet-wrong]`): taken while the head's transaction
+// still holds its `IX`, **given back at every yield** and asked again, try
+// only, at the next slice's start; held from the last slice's start through
+// the tail's decide, and given back when the run is destroyed. So a column
+// DDL behind the purge is granted between two slices rather than after the
+// whole run. **What keeps the column set one** is asked at each slice's
+// start under the new grant (`Refence`, then `CleanLeaves`): the memo the
+// slice reads is revalidated under it (AT-S5e's premise: a DDL bumps the
+// word before its `X` goes), and its column-set digest
+// (`catalog::ColumnSetDigest`) must be the head's. A slice that finds it
+// moved, or the relation held by a DDL, stops the run `TxnConflict` before
+// it cleans a row, and the tail flags nothing; every row already cleaned
+// stays clean. So every slice and the tail read the column set the head's
+// gate was asked for, and the flag names columns every slice cleaned (the
+// order's §7, FX-S2 lemmas S2-L1 to S2-L4). A statement that runs between
+// two slices on this core is one another core could already run beside the
+// whole walk, begun at or after the gate's word.
 //
 // **No transaction across the walk, and so no view** - `PURGE INDEX`'s
 // reason (`PurgeIndexRun`): a clean asks the horizon, never a view, and a
 // view of the run's own held across its yields would be a reader the rows
 // written between two slices are not resolved for. A column DDL that asks
-// the relation while the run holds it waits as it waits for any holder and
-// is refused at the lock family's fault net; the run registers no progress,
-// so nothing waits on it past that (FA-R2).
+// the relation while a slice holds it waits that slice out; the run
+// registers no progress (FA-R2).
 //
 // Across a yield the run's `SuspensionHold` holds the statement epoch and a
-// pin on the catalog memo. **A btree resumes by tuple key and a heap by page
-// id**: a heap's rows are in no key order (DN), its pages leave the chain
-// only with the relation, and the fence keeps the relation.
+// pin on the catalog memo - **the epoch is kept** (FX-S2 built narrow): it
+// is what keeps a relation dropped between two slices from being reclaimed
+// under the next slice's walk, which then stops on the moved word. **A
+// btree resumes by tuple key and a heap by page id**: a heap's rows are in
+// no key order (DN), and its pages leave the chain only with the relation.
 class PurgeColumnsRun final : public BuildRun {
 public:
     static constexpr std::uint32_t kLeavesPerSlice = PagesPerSlice(Priority::kAnalytic);
 
-    PurgeColumnsRun(CommandDispatcher& d, Session& session, catalog::Oid oid, std::string name)
-        : BuildRun(d, session), oid_(oid), name_(std::move(name)) {
+    PurgeColumnsRun(CommandDispatcher& d, Session& session, catalog::Oid oid, std::string name,
+                    std::uint64_t digest)
+        : BuildRun(d, session), oid_(oid), name_(std::move(name)), digest_(digest) {
         slice_.pages_per_slice = kLeavesPerSlice;
     }
     ~PurgeColumnsRun() override {
@@ -19924,19 +19933,12 @@ public:
     Status Fence() {
         if (d_.locks_ == nullptr) return Status::OK();
         holder_ = d_.NextReadHolder();
-        auto took = d_.locks_->TryAcquire(holder_, txn::LockKey::Relation(oid_),
-                                          txn::LockMode::kIntentionExclusive, holdings_);
-        if (!took.ok()) return took.status();
-        if (!took.value()) {
-            return Status::TxnConflict("PURGE DROPPED COLUMNS could not keep '" + name_ +
-                                       "' held for its walk; nothing was cleaned");
-        }
-        fenced_ = true;
-        return Status::OK();
+        return TakeIx(Status::TxnConflict("PURGE DROPPED COLUMNS could not keep '" + name_ +
+                                          "' held for its walk; nothing was cleaned"));
     }
 
-    // Handed on only with the fence: without one nothing keeps the column
-    // set across a yield, and the statement runs whole in its head.
+    // Handed on only with the fence: without a lock table nothing keeps the
+    // column set across a yield, and the statement runs whole in its head.
     DispatchOutcome Start() { return HandOn(fenced_); }
 
 private:
@@ -19944,11 +19946,49 @@ private:
         // A whole run is the same slices with no yield between them, so what
         // is remembered between a read walk and its cleans has one bound.
         while (!walked_ && leaves > 0) {
+            if (Status held = Refence(); !held.ok()) return held;
             const std::uint32_t slice = std::min(leaves, kLeavesPerSlice);
             if (Status cleaned = CleanLeaves(slice); !cleaned.ok()) return cleaned;
             leaves -= slice;
         }
+        // The yield holds nothing of the relation (FX-S2); the last slice's
+        // grant is kept through the tail.
+        if (!walked_ && fenced_) {
+            d_.locks_->Release(holder_, holdings_);
+            fenced_ = false;
+        }
         return Status::OK();
+    }
+
+    Status TakeIx(Status refused) {
+        auto took = d_.locks_->TryAcquire(holder_, txn::LockKey::Relation(oid_),
+                                          txn::LockMode::kIntentionExclusive, holdings_);
+        if (!took.ok()) return took.status();
+        if (!took.value()) return refused;
+        fenced_ = true;
+        return Status::OK();
+    }
+
+    // The slice's grant after a yield, asked try only: a DDL holding the
+    // relation ends the run. **Then the memo is revalidated** - a resumed
+    // run passes no statement head, so without it the memo can be the
+    // head's after another core's DDL. Under the grant no DDL on the
+    // relation can commit, and a DDL moves the word before it releases its
+    // `X` (AT-S5e), so the memo read now shows every DDL committed on the
+    // relation; the digest in `CleanLeaves` then decides. The resume is a
+    // task boundary, asked as one (as `heap_release` and the index purge
+    // driver ask it); the run's `SuspensionHold` pins what it bound.
+    Status Refence() {
+        if (d_.locks_ == nullptr || fenced_) return Status::OK();
+        if (Status took = TakeIx(Stopped("a DDL holds it")); !took.ok()) return took;
+        d_.catalog_.Revalidate();
+        return Status::OK();
+    }
+
+    Status Stopped(const std::string& why) const {
+        return Status::TxnConflict("PURGE DROPPED COLUMNS stopped between two slices of '" + name_ +
+                                   "': " + why + ", so its column set may have moved and "
+                                   "nothing more was cleaned or flagged");
     }
 
     // A read walk judges up to `leaves` leaves, then each dirty row is
@@ -19959,6 +19999,9 @@ private:
         auto access = d_.catalog_.InitTableAccess(oid_);
         if (!access.ok()) return access.status();
         const catalog::TableAccess& ta = *access.value();
+        if (catalog::ColumnSetDigest(ta.schema) != digest_) {
+            return Stopped("its columns changed");
+        }
         const std::vector<std::uint16_t> targets = exec::DroppedColumns(ta);
         dirty_.clear();
         // The leaves counted are those that hold a keyed row at or above the
@@ -20124,6 +20167,8 @@ private:
 
     catalog::Oid oid_;
     std::string name_;
+    // The head's column set (`catalog::ColumnSetDigest`): every slice's.
+    std::uint64_t digest_;
     std::uint64_t holder_ = 0;
     txn::LockHoldings holdings_;
     bool fenced_ = false;
@@ -20195,7 +20240,8 @@ DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::Purge
             out.purge_wait = DispatchOutcome::PurgeWait{0, 0, false, word};
             return out;
         }
-        run = std::make_shared<PurgeColumnsRun>(*this, session, oid.value(), stmt.table_name);
+        run = std::make_shared<PurgeColumnsRun>(*this, session, oid.value(), stmt.table_name,
+                                                catalog::ColumnSetDigest(access.value()->schema));
         if (Status kept = run->Fence(); !kept.ok()) {
             run.reset();
             return Refused(kept);
