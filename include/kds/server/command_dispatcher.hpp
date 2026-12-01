@@ -2799,7 +2799,7 @@ private:
     // row-returning path and ANALYZE, for the reason RecordTrail is: two
     // call sites that could disagree about when a statistic is written
     // would make the statistic mean two things.
-    void RecordAccessShapes(const exec::StepChain& chain);
+    void RecordAccessShapes(const exec::StepChain& chain, const exec::ExecStats& stats);
 
     // The cabin optimizer's S1/S2 (cabin-controller.md §II.2,
     // workplan PHY01): one decayed touch per successful fingerprinted
@@ -3808,6 +3808,30 @@ private:
     // The write slice's age (`WalkSlice`'s comment says why it is here and
     // why last).
     mutable exec::SliceClock write_slice_clock_;
+
+    // **What a write's or a locking read's row walk judged** (FE-S1,
+    // KG-217, KG-355): every row `WriteWalk::Qualify` was asked of - the
+    // leaf's look before its write fetch included, less a wanted leaf's -
+    // and the pages they sat on, a page counted as the
+    // walk moves onto it (a frame's bytes, so an empty leaf counts none).
+    // The leaf's look counts the rows it judges, and gives a wanted leaf's
+    // back to the visit that judges them again (`looked_*`).
+    // Reset at the statement's head, carried across a park on the session
+    // (`Session::ParkedWrite`), and handed to the statement's record as
+    // `DispatchOutcome::examined`, which `sys.statement_stats` sums.
+    // **A dispatcher member, after the slice clock**, for that clock's
+    // reason: no walk's frame grows and no other member's place moves.
+    struct WriteExamined {
+        std::uint64_t rows = 0;
+        std::uint64_t pages = 0;
+        const std::byte* last_page = nullptr;
+        const std::byte* looked_page = nullptr;
+        std::uint64_t looked_rows = 0;
+    };
+    WriteExamined write_examined_;
+    DispatchOutcome::Examined WriteExaminedSoFar() const noexcept {
+        return {write_examined_.rows, write_examined_.pages};
+    }
 };
 
 }  // namespace kds::server

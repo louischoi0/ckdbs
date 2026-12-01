@@ -215,3 +215,26 @@ unlocated cost is located with these columns).
   UTC. Suite: the full suite at `5549c2fd7`, whose build inputs this stage
   does not change (recorded at FE-S1). Overhead not measured; measured at
   the milestone's close.
+- **FE-S1 landed** 2026-12-01 on `wf-fe` (commit below `9a708b3cc`).
+  Built: a write's and a locking read's row walk counts the rows it judged
+  and their pages (`CommandDispatcher::write_examined_`, counted in
+  `WriteWalk::Qualify` and the leaf's look), carried across a park, handed
+  to `sys.statement_stats`' `rows_examined`/`pages` (KG-217's write half,
+  KG-355) and printed by `ANALYZE` of a write as `examined rows= pages=`
+  (KG-336, a declined arm's rows and the walk's together); `sys.access_stats`
+  `rows_examined`/`rows_matched` a shape (KG-230; 56-byte slots, the key's
+  range `[112, 256 MiB]` and default 458,752 - a contract change adopted
+  under auto gate, runner run 1796088024227). Stated: KG-203 (`parser-v2.md`
+  I12), KG-428 (`view.md`), KG-337 (already `parser-v2.md`'s contract: a
+  byte is the analysed statement's), KG-217's query-layer and subquery
+  remainder and KG-231 (`sys-views.md` §6.1). Hypothesis "every write row
+  passes `Qualify`" held; refuted at the first cell: the leaf's look
+  passes unwanted leaves under `Judge` alone, so the look counts and gives
+  a wanted leaf's count back. Review (`critics-developer`): no correctness
+  bug; applied - a subquery `WHERE` counted twice (collection and write
+  pass), one saturation helper; stated as limits - a held row's resume
+  counts it again, a page known by its frame; rejected - one `Examined`
+  in `ParkedWrite` (`session.hpp` does not see `DispatchOutcome`). Suite:
+  5644/5644 green on the stage's tree (4 cells pinning the old NULL
+  contract updated first). Overhead not measured; measured at the
+  milestone's close (FE-S6's point read and point write).

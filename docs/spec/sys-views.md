@@ -310,10 +310,22 @@ its compile.
 - `rows_examined`, `pages`: the rows and pages the statement's own step
   chain counted (`pages` exact on a walk and one a keyed access, whatever
   the tree's height), summed over the calls whose chain ran to its end: a
-  native `SELECT`'s, a fold's, an `ANALYZE`'s. **NULL where no chain of
-  the statement's own counts**: an `INSERT`; an `UPDATE` and a `DELETE`,
-  whose walk is the dispatcher's; a query-layer `SELECT`; a view's
-  `SELECT`. A subquery's chain and a query-layer walk's are in no row.
+  native `SELECT`'s, a fold's, an `ANALYZE`'s. **An `UPDATE`, a `DELETE`
+  and a locking read count their row walk** (FE-S1, FE-Q1 (a)): every row
+  `WriteWalk::Qualify` judged - by a key, through an index, or walked, a
+  delete-marked slot included, a leaf its look passed over included - and
+  the pages those rows sat on, a page counted as the walk moves onto it,
+  so an empty leaf counts none; a parked write's resume counts on from its
+  park. A `WHERE` holding a subquery is counted by its collection pass,
+  which judges every row, and its write pass adds nothing. **Its limits**:
+  a resume after a held row judges that row and its leaf again and counts
+  them (one row and one page over); a page is known by its frame, so one
+  evicted between the look and the visit counts twice, and another loaded
+  into the same frame within the walk counts none; a statement re-run whole
+  records its last run. **NULL where nothing of the statement's own counts**: an `INSERT`;
+  a query-layer `SELECT`; a view's `SELECT`. A subquery's chain - a
+  `SELECT`'s or a write's `WHERE`'s - and a query-layer walk's are in no
+  row (KG-217's remainder, stated at FE-S1).
 - `compile_us`: from the head of the call's last run to its own chain
   compiled - a `SELECT`'s chain, an `UPDATE`'s or `DELETE`'s `WHERE` - so
   the parse and the name resolution are inside it, and for an `UPDATE` so
@@ -512,10 +524,15 @@ allocation drops the count, never the split.
 ### 6.2d `sys.access_stats` (`stats/access_stats.hpp`)
 
 `rel_oid`, `namespace`, `rel_name`, `kind`, `columns`, `column_mask`,
-`uses`, `last_seen`: one row per access shape `(kind, rel_oid,
-column_mask)` for the instance, every core's part merged - `uses` summed
-and saturating, `last_seen` the latest, on the instance's monotonic clock
-in ns. What a shape is and what counts is `heap-and-tuple.md` §7's. **Rows
+`uses`, `last_seen`, `rows_examined`, `rows_matched`: one row per access
+shape `(kind, rel_oid, column_mask)` for the instance, every core's part
+merged - `uses` summed and saturating, `last_seen` the latest, on the
+instance's monotonic clock in ns. **`rows_examined` and `rows_matched`**
+(FE-S1, KG-230) are the shape's step's `exec::StepStats` pair summed over
+its executions, saturating - the rows the step filtered and those that
+passed its residual, the selectivity `ANALYZE` prints as `sel=` - for a
+native `SELECT`'s chain, sub-chains and hoisted steps included, by the
+step's `step_id`; nothing else records a shape. What a shape is and what counts is `heap-and-tuple.md` §7's. **Rows
 in key order** (DA-Q2 (a)): `rel_oid`, then the kind's name, then
 `column_mask`. A catalog relation at page 11 until DA, whose dead
 bootstrap left at superblock 38 (oid 130 retired, page 11 reserved and
@@ -524,7 +541,7 @@ the instance's
 (`Expeditor`'s, handed to every core; DA-R6), so a restart, a restore and
 a second instance in one process each start empty.
 
-**A part is a flat table of 40-byte slots, at most half of them live**
+**A part is a flat table of 56-byte slots, at most half of them live**
 (DA-Q8 (a), DA-Q11 (a)), allocated whole at its core's first record and
 never grown, **and takes no latch** (§6; DL-S2): a slot's state is one
 atomic word, a record claims or adds, and a column change's forget marks a
@@ -532,7 +549,9 @@ slot dead where it stands and waits for nothing - the slot is free again,
 for its own shape from zero or for a new one, and no tombstone counts
 against the bound. A reader leaves out a slot that changed hands under its
 copy; its bytes are the boot key `access_stats_bytes_per_core`
-(DA-Q12 (a): `[80, 256 MiB]`, default 327,680, 4,096 shapes a core). A new
+(DA-Q12 (a): `[112, 256 MiB]`, default 458,752, 4,096 shapes a core;
+40-byte slots, `[80, ...]` and 327,680 before FE-S1 added the two counts -
+a configured value below 112 is refused at boot since). A new
 shape past a part's bound, or every record of a part whose table could not
 be allocated, is dropped and counted: `sys.meta`'s `access_stats_dropped`,
 beside `access_stats_shapes_per_core`. `access_statistics = off` records

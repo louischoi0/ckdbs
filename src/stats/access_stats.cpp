@@ -9,6 +9,7 @@
 
 #include "kds/catalog/rows.hpp"
 #include "kds/exec/plan_printer.hpp"
+#include "kds/exec/step_vm.hpp"
 
 namespace kds::stats {
 
@@ -65,9 +66,17 @@ AccessStats::Slot* AccessStats::TableOf(Part& part) noexcept {
     return table;
 }
 
+namespace {
+std::uint64_t SaturatingAdd(std::uint64_t a, std::uint64_t b) noexcept {
+    return b > std::numeric_limits<std::uint64_t>::max() - a
+               ? std::numeric_limits<std::uint64_t>::max()
+               : a + b;
+}
+}  // namespace
+
 void AccessStats::Fill(Slot& slot, std::uint32_t claiming, exec::AccessKind kind,
-                       catalog::Oid rel_id, std::uint64_t column_mask,
-                       std::uint64_t now) noexcept {
+                       catalog::Oid rel_id, std::uint64_t column_mask, std::uint64_t now,
+                       std::uint64_t rows_examined, std::uint64_t rows_matched) noexcept {
     // The claim is ordered before the key's words: a reader that copies a
     // word of the new key then sees the state moved on its second read
     // (paired with the acquire fence in `Snapshot`).
@@ -77,6 +86,8 @@ void AccessStats::Fill(Slot& slot, std::uint32_t claiming, exec::AccessKind kind
     slot.kind.store(static_cast<std::uint8_t>(kind), std::memory_order_relaxed);
     slot.uses.set(1);
     slot.last_seen.set(now);
+    slot.rows_examined.set(rows_examined);
+    slot.rows_matched.set(rows_matched);
     slot.state.store((claiming & ~kStateMask) | kLive, std::memory_order_release);
 }
 
@@ -87,7 +98,8 @@ bool AccessStats::RoomForANewShape(const Part& part) const noexcept {
 }
 
 void AccessStats::Record(std::uint32_t core, exec::AccessKind kind, catalog::Oid rel_id,
-                         std::uint64_t column_mask, std::uint64_t now) noexcept {
+                         std::uint64_t column_mask, std::uint64_t now,
+                         std::uint64_t rows_examined, std::uint64_t rows_matched) noexcept {
     const StatisticsRecordScope recording("sys.access_stats");
     Part& part = parts_[core % kStatsParts];
     Slot* const table = TableOf(part);
@@ -135,6 +147,8 @@ void AccessStats::Record(std::uint32_t core, exec::AccessKind kind, catalog::Oid
             }
             slot.uses.set(1);
             slot.last_seen.set(now);
+            slot.rows_examined.set(rows_examined);
+            slot.rows_matched.set(rows_matched);
             std::uint32_t dead = state;
             if (slot.state.compare_exchange_strong(dead, NextAs(state, kLive),
                                                    std::memory_order_acq_rel,
@@ -144,11 +158,10 @@ void AccessStats::Record(std::uint32_t core, exec::AccessKind kind, catalog::Oid
             }
             // Revived by another thread recording as this part: counted below.
         }
-        if (const std::uint64_t uses = slot.uses.get();
-            uses != std::numeric_limits<std::uint64_t>::max()) {
-            slot.uses.set(uses + 1);
-        }
+        slot.uses.set(SaturatingAdd(slot.uses.get(), 1));
         slot.last_seen.set(now);
+        slot.rows_examined.set(SaturatingAdd(slot.rows_examined.get(), rows_examined));
+        slot.rows_matched.set(SaturatingAdd(slot.rows_matched.get(), rows_matched));
         return;
     }
     // **Trailing dead slots are given back.** Every stored key's slots from
@@ -184,7 +197,8 @@ void AccessStats::Record(std::uint32_t core, exec::AccessKind kind, catalog::Oid
                                                               std::memory_order_acq_rel,
                                                               std::memory_order_acquire)) {
                 part.dead.fetch_sub(1, std::memory_order_relaxed);
-                Fill(table[reusable], claiming, kind, rel_id, column_mask, now);
+                Fill(table[reusable], claiming, kind, rel_id, column_mask, now, rows_examined,
+                     rows_matched);
                 return;
             }
         }
@@ -194,7 +208,8 @@ void AccessStats::Record(std::uint32_t core, exec::AccessKind kind, catalog::Oid
                                                            std::memory_order_acq_rel,
                                                            std::memory_order_acquire)) {
                 part.claimed.fetch_add(1, std::memory_order_relaxed);
-                Fill(table[empty], claiming, kind, rel_id, column_mask, now);
+                Fill(table[empty], claiming, kind, rel_id, column_mask, now, rows_examined,
+                     rows_matched);
                 return;
             }
         }
@@ -242,7 +257,8 @@ std::vector<AccessShape> AccessStats::Snapshot() const {
             if (StateOf(state) != kLive) continue;
             const AccessShape row{
                 static_cast<exec::AccessKind>(slot.kind.load(std::memory_order_relaxed)),
-                slot.rel_id.get(), slot.column_mask.get(), slot.uses.get(), slot.last_seen.get()};
+                slot.rel_id.get(), slot.column_mask.get(), slot.uses.get(), slot.last_seen.get(),
+                slot.rows_examined.get(), slot.rows_matched.get()};
             // The slot changed hands under the copy - forgotten, or forgotten
             // and given to another shape: the row is left out. The fence
             // keeps the copy's loads ahead of the second read (`Fill`'s pair).
@@ -262,10 +278,10 @@ std::vector<AccessShape> AccessStats::Snapshot() const {
     for (const AccessShape& row : rows) {
         if (!merged.empty() && key(merged.back()) == key(row)) {
             AccessShape& into = merged.back();
-            into.uses = row.uses > std::numeric_limits<std::uint64_t>::max() - into.uses
-                            ? std::numeric_limits<std::uint64_t>::max()
-                            : into.uses + row.uses;
+            into.uses = SaturatingAdd(into.uses, row.uses);
             into.last_seen = std::max(into.last_seen, row.last_seen);
+            into.rows_examined = SaturatingAdd(into.rows_examined, row.rows_examined);
+            into.rows_matched = SaturatingAdd(into.rows_matched, row.rows_matched);
         } else {
             merged.push_back(row);
         }
@@ -286,12 +302,18 @@ std::uint64_t ColumnMaskOf(const exec::Step& step) noexcept {
 }
 
 void RecordChainAccess(AccessStats& store, std::uint32_t core, const exec::StepChain& chain,
-                       std::uint64_t now) noexcept {
+                       const exec::ExecStats& stats, std::uint64_t now) noexcept {
     // Every step, sub-chains and hoisted ones included: each is a real
     // access against a real relation, and where in the statement it sat is
-    // not part of the shape. **No branch on `step.kind`.**
+    // not part of the shape. **No branch on `step.kind`.** Each carries its
+    // rows (FE-S1): `stats` is indexed by `step_id`, one counter over the
+    // statement, and a step it holds nothing for adds none.
     exec::ForEachStep(chain, [&](const exec::Step& step) {
-        store.Record(core, step.kind, step.rel_oid, ColumnMaskOf(step), now);
+        const exec::StepStats* const counted =
+            step.step_id < stats.steps.size() ? &stats.steps[step.step_id] : nullptr;
+        store.Record(core, step.kind, step.rel_oid, ColumnMaskOf(step), now,
+                     counted != nullptr ? counted->rows_examined : 0,
+                     counted != nullptr ? counted->rows_matched : 0);
         return true;
     });
 }

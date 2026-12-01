@@ -829,7 +829,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::AccessStatsView() {
                   {"columns", kStr},
                   {"column_mask", kInt},
                   {"uses", kInt},
-                  {"last_seen", kInt}});
+                  {"last_seen", kInt},
+                  {"rows_examined", kInt},
+                  {"rows_matched", kInt}});
     // The instance's store, every core's part merged, in key order (DA-Q2 (a)).
     const std::vector<stats::AccessShape> shapes = access_stats_->Snapshot();
     auto labels = RelationLabels::Read(catalog_, nullptr);
@@ -844,7 +846,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::AccessStatsView() {
         }
         view.rows.push_back({Int(row.rel_id), labels.value().Namespace(row.rel_id), labels.value().Name(row.rel_id),
                              Str(exec::AccessKindName(row.kind)), Str(std::move(columns)),
-                             Int(row.column_mask), Int(row.uses), Int(row.last_seen)});
+                             Int(row.column_mask), Int(row.uses), Int(row.last_seen),
+                             Int(row.rows_examined), Int(row.rows_matched)});
     }
     return view;
 }

@@ -52,6 +52,15 @@ std::uint64_t OidOf(const std::string& insert_reply) {
 
 // ---- The leaves a bounded write holds (DU-S1) -------------------------------
 
+// `ANALYZE` of a write ends in what its walk judged (FE-S1); a cell that
+// pins the arm reads the reply without that line.
+std::string WithoutExamined(std::string reply) {
+    if (const std::size_t at = reply.rfind("\\nexamined rows="); at != std::string::npos) {
+        reply.resize(at);
+    }
+    return reply;
+}
+
 class BoundedWriteHoldTest : public ::testing::Test {
 protected:
     static constexpr int kRows = 1200;
@@ -75,6 +84,10 @@ protected:
     }
 
     std::string Run(const std::string& sql) { return dispatcher_->Dispatch(sql).response; }
+
+    // `ANALYZE` of a write ends in what its walk judged (FE-S1); a cell
+    // that pins the arm reads the reply without that line.
+    std::string Arm(const std::string& sql) { return WithoutExamined(Run(sql)); }
 
     // `name`: ids 1..kRows in key order, v = 0, over several pages. Returns
     // its oid.
@@ -708,11 +721,50 @@ TEST_F(IndexWriteHoldTest, ARangeOnAnIndexedColumnHoldsOnlyItsRowsLeaves) {
               "id,v\\n7,2\\n8,1\\n307,2\\n308,1\\n607,2\\n608,1\\n907,2\\n908,1");
 }
 
+// ---- FE-S1: what a write's walk judged ----------------------------------------
+
+// `ANALYZE` of a write, `sys.statement_stats` and `sys.access_stats` read the
+// rows a write's or a locking read's walk judged and the pages they sat on
+// (KG-217, KG-230, KG-336, KG-355).
+TEST_F(IndexWriteHoldTest, AWriteCountsTheRowsItsWalkJudged) {
+    LoadIndexed("BTREE");
+    // A tuple key descent judges its one row on one leaf.
+    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE id = 7"),
+              "analyze rows=1 class=Update\\nwrite Lookup x\\nexamined rows=1 pages=1");
+    // An index's keys: a row each, on the leaves they sit on.
+    const std::string probe = Run("ANALYZE DELETE FROM x WHERE owner = 9");
+    EXPECT_NE(probe.find("\\nexamined rows=4 pages="), std::string::npos) << probe;
+    // A walk that writes nothing judged every slot, the leaves its look
+    // passed over included - the four rows deleted above among them, a
+    // delete-marked row being a slot the walk reads and refuses.
+    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE v > 100"),
+              "analyze rows=0 class=Update\\nwrite Scan x\\nexamined rows=" +
+                  std::to_string(kRows) + " pages=" + std::to_string(every_page_));
+    // A walk that writes: every row judged once, a wanted leaf's look
+    // given back to its visit.
+    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 7 AND v >= 0 AND tag != 'q'"),
+              "analyze rows=4 class=Update\\nwrite IndexProbe x index=x_owner keys=4"
+              "\\nexamined rows=4 pages=4");
+    // A WHERE holding a subquery: its collection pass judged every slot,
+    // and the write pass after it adds nothing.
+    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 7 AND "
+                  "EXISTS (SELECT id FROM x WHERE id = 1)"),
+              "analyze rows=4 class=Update\\nwrite Scan x\\nexamined rows=" +
+                  std::to_string(kRows) + " pages=" + std::to_string(every_page_));
+    EXPECT_EQ(Run("UPDATE x SET v = v + 1 WHERE v >= 0"),
+              "UPDATED " + std::to_string(kRows - 4));
+    // The shape's record carries the count, where a write's read NULL before.
+    EXPECT_EQ(Run("SELECT rows, rows_examined FROM sys.statement_stats WHERE shape_text = "
+                  "'UPDATE x SET v = v + 1 WHERE v >= 0'"),
+              "rows,rows_examined\\n" + std::to_string(kRows - 4) + "," +
+                  std::to_string(kRows));
+}
+
 // ---- DU-S3: `ANALYZE` names the arm a write took ------------------------------
 
 TEST_F(IndexWriteHoldTest, AnalyzeRunsAWriteAndNamesItsArm) {
     LoadIndexed("BTREE");
-    const auto analyzed = [&](const std::string& sql) { return Run("ANALYZE " + sql); };
+    const auto analyzed = [&](const std::string& sql) { return Arm("ANALYZE " + sql); };
     EXPECT_EQ(analyzed("UPDATE x SET v = v + 1 WHERE id = 7"),
               "analyze rows=1 class=Update\\nwrite Lookup x");
     EXPECT_EQ(analyzed("UPDATE x SET v = v + 1 WHERE id IN (7, 8, 5000)"),
@@ -759,16 +811,16 @@ TEST_F(IndexWriteHoldTest, AnalyzeRunsAWriteAndNamesItsArm) {
 TEST_F(IndexWriteHoldTest, AnalyzeNamesAHeapsArms) {
     LoadIndexed("HEAP");
     const std::string keystone = "$keystone_" + std::to_string(x_);
-    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE id BETWEEN 7 AND 8"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE id BETWEEN 7 AND 8"),
               "analyze rows=2 class=Update\\nwrite IndexRange x index=" + keystone + " keys=2");
-    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 7 AND id BETWEEN 300 AND 310"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 7 AND id BETWEEN 300 AND 310"),
               "analyze rows=1 class=Update\\nwrite IndexProbe x index=x_owner keys=1");
-    EXPECT_EQ(Run("ANALYZE DELETE FROM x WHERE id = 7"),
+    EXPECT_EQ(Arm("ANALYZE DELETE FROM x WHERE id = 7"),
               "analyze rows=1 class=Delete\\nwrite Lookup x");
-    EXPECT_EQ(Run("ANALYZE DELETE FROM x WHERE v > 100"),
+    EXPECT_EQ(Arm("ANALYZE DELETE FROM x WHERE v > 100"),
               "analyze rows=0 class=Delete\\nwrite Scan x");
     // `ANALYZE DELETE STATISTICS` is no row write and keeps its own refusal.
-    const std::string statistics = Run("ANALYZE DELETE STATISTICS ON x");
+    const std::string statistics = Arm("ANALYZE DELETE STATISTICS ON x");
     EXPECT_EQ(statistics.rfind("ERR", 0), 0u) << statistics;
     EXPECT_EQ(statistics.find("analyze"), std::string::npos) << statistics;
 
@@ -776,7 +828,7 @@ TEST_F(IndexWriteHoldTest, AnalyzeNamesAHeapsArms) {
     // read for `ANALYZE` to call past its bound.
     Open(/*indexes=*/false);
     LoadIndexed("HEAP");
-    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE id BETWEEN 7 AND 8"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE id BETWEEN 7 AND 8"),
               "analyze rows=2 class=Update\\nwrite Scan x");
 }
 
@@ -804,21 +856,21 @@ TEST_F(WritePlanTest, AScanPinWalksAndItsVariantIsChosenByTheArguments) {
        "CREATED PLAN name=w_owner");
     EXPECT_EQ(Leaves(x_, "UPDATE x SET v = v + 1 WHERE owner = 7", "UPDATED 4"), every_page_);
     EXPECT_LE(Held(x_, "UPDATE x SET v = v + 1 WHERE owner = 8", "UPDATED 4"), 4u);
-    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 7"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 7"),
               "analyze rows=4 class=Update\\nwrite Scan x arm=plan\\nplanned plan=w_owner/big");
-    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8"),
               "analyze rows=4 class=Update\\nwrite IndexProbe x index=x_owner keys=4\\n"
               "planned plan=w_owner/rest");
     EXPECT_EQ(Run("SELECT id, v FROM x WHERE v > 0"),
               "id,v\\n7,2\\n8,2\\n307,2\\n308,2\\n607,2\\n608,2\\n907,2\\n908,2");
     // Another statement's shape is not this plan's: a DELETE by the same WHERE.
-    EXPECT_EQ(Run("ANALYZE DELETE FROM x WHERE owner = 7"),
+    EXPECT_EQ(Arm("ANALYZE DELETE FROM x WHERE owner = 7"),
               "analyze rows=4 class=Delete\\nwrite IndexProbe x index=x_owner keys=4");
 
     // Disabled, the plan is asked of nothing; dropped, it is gone.
     Ok("ALTER PLAN w_owner DISABLE", "ALTERED PLAN");
     EXPECT_LE(Held(x_, "UPDATE x SET v = v + 1 WHERE owner = 307", "UPDATED 0"), 0u);
-    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8"),
               "analyze rows=4 class=Update\\nwrite IndexProbe x index=x_owner keys=4");
     Ok("DROP PLAN w_owner", "DROPPED PLAN");
 }
@@ -832,14 +884,14 @@ TEST_F(WritePlanTest, APinNamesAClassAnIndexOrWhatIsForbidden) {
     Ok("CREATE PLAN w_key FOR UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 600 "
        "VARIANT k ELSE ORDER (x) ACCESS x TUPLE_KEY",
        "CREATED PLAN name=w_key");
-    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 600"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 600"),
               "analyze rows=2 class=Update\\nwrite Range x range=[601, 281474976710655] "
               "arm=plan\\nplanned plan=w_key/k");
     // The composite index is the longer prefix; the pin names the other.
     Ok("CREATE PLAN w_named FOR UPDATE x SET v = v + 1 WHERE grp = 1 AND owner = 7 "
        "VARIANT o ELSE ORDER (x) ACCESS x INDEX x_owner",
        "CREATED PLAN name=w_named");
-    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE grp = 1 AND owner = 7"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE grp = 1 AND owner = 7"),
               "analyze rows=4 class=Update\\nwrite IndexProbe x index=x_owner keys=4 arm=plan\\n"
               "planned plan=w_named/o");
     Ok("CREATE PLAN w_not FOR DELETE FROM x WHERE owner = 9 "
@@ -850,7 +902,7 @@ TEST_F(WritePlanTest, APinNamesAClassAnIndexOrWhatIsForbidden) {
               "id,v\\n7,1\\n307,1\\n607,1\\n608,1\\n907,1\\n908,1");
 
     // An empty window is the tuple key's arm too, and reads nothing.
-    EXPECT_EQ(Run("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 281474976710656"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 281474976710656"),
               "analyze rows=0 class=Update\\nwrite Range x range=empty arm=plan\\n"
               "planned plan=w_key/k");
     // **A pin a statement's arguments leave no arm for is declined for that
@@ -862,10 +914,10 @@ TEST_F(WritePlanTest, APinNamesAClassAnIndexOrWhatIsForbidden) {
     Ok("INSERT INTO n VALUES (2, 6, 0)", "INSERTED");
     Ok("CREATE PLAN w_n FOR UPDATE n SET v = v + 1 WHERE k = 5 VARIANT a ELSE ORDER (n) ACCESS n INDEX",
        "CREATED PLAN name=w_n");
-    EXPECT_EQ(Run("ANALYZE UPDATE n SET v = v + 1 WHERE k = 5"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE n SET v = v + 1 WHERE k = 5"),
               "analyze rows=1 class=Update\\nwrite IndexProbe n index=n_k keys=1 arm=plan\\n"
               "planned plan=w_n/a");
-    EXPECT_EQ(Run("ANALYZE UPDATE n SET v = v + 1 WHERE k = 99999999999"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE n SET v = v + 1 WHERE k = 99999999999"),
               "analyze rows=0 class=Update\\nwrite Scan n\\n"
               "planned plan=w_n/a plan_declined=1");
 }
@@ -909,7 +961,7 @@ TEST_F(WritePlanTest, APlanAWriteCannotRunIsRefusedWhenItIsMade) {
     Refused("ALTER PLAN one REPLACE VARIANT a ELSE ORDER (x) ACCESS x CABIN",
             "reads through no Cabin");
     Ok("ALTER PLAN one REPLACE VARIANT a ELSE ORDER (x) ACCESS x NOT INDEX", "ALTERED PLAN");
-    EXPECT_EQ(Run("ANALYZE DELETE FROM x WHERE owner = 9"),
+    EXPECT_EQ(Arm("ANALYZE DELETE FROM x WHERE owner = 9"),
               "analyze rows=4 class=Delete\\nwrite Scan x arm=plan\\nplanned plan=one/a");
 }
 
@@ -982,7 +1034,7 @@ TEST_F(WritePlanTest, AWritesPlanFollowsItsNamespaceAndItsQualifiedColumns) {
        "VARIANT a ELSE ORDER (acct) ACCESS acct SCAN",
        "CREATED PLAN");
     EXPECT_EQ(Run("SELECT name, state FROM sys.plans"), "name,state\\nw_led,enabled");
-    EXPECT_EQ(Run("ANALYZE DELETE FROM led.acct WHERE acct.owner = 7"),
+    EXPECT_EQ(Arm("ANALYZE DELETE FROM led.acct WHERE acct.owner = 7"),
               "analyze rows=1 class=Delete\\nwrite Scan acct arm=plan\\nplanned plan=w_led/a");
     Ok("ALTER TABLE led.acct RENAME COLUMN owner TO holder", "RENAMED");
     EXPECT_EQ(Run("SELECT name, state FROM sys.plans"), "name,state\\nw_led,invalid");
@@ -1001,7 +1053,7 @@ TEST_F(WritePlanTest, AWritesPlanRestrictsItsRelationAndItsIndexUntilARename) {
 
     Ok("ALTER TABLE x RENAME TO y", "RENAMED TABLE");
     EXPECT_EQ(Run("SELECT name, state FROM sys.plans"), "name,state\\nw_named,invalid");
-    EXPECT_EQ(Run("ANALYZE UPDATE y SET v = v + 1 WHERE grp = 1 AND owner = 7"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE y SET v = v + 1 WHERE grp = 1 AND owner = 7"),
               "analyze rows=4 class=Update\\nwrite IndexProbe y index=x_grp_owner keys=4");
     // The pinned index stays the plan's until the plan is dropped; the
     // relation does not (DI).
@@ -1263,7 +1315,8 @@ TEST_F(IndexWriteLockTest, AnalyzeOfAWriteIsRefusedAndParkedAsTheWriteIs) {
     Session txn;
     ASSERT_EQ(In(txn, "BEGIN").rfind("BEGIN", 0), 0u);
     EXPECT_EQ(In(txn, "ANALYZE UPDATE b SET v = v + 1 WHERE owner = 2"),
-              "analyze rows=4 class=Update\\nwrite IndexProbe b index=b_owner keys=4");
+              "analyze rows=4 class=Update\\nwrite IndexProbe b index=b_owner keys=4"
+              "\\nexamined rows=4 pages=1");
     EXPECT_EQ(In(txn, "ANALYZE UPDATE b SET nope = 1 WHERE owner = 2").rfind("ERR", 0), 0u);
     const std::string failed = In(txn, "ANALYZE UPDATE b SET v = v + 1 WHERE owner = 2");
     EXPECT_EQ(failed.rfind("ERR", 0), 0u) << failed;
@@ -1287,7 +1340,9 @@ TEST_F(IndexWriteLockTest, AnalyzeOfAWriteIsRefusedAndParkedAsTheWriteIs) {
     ASSERT_EQ(In(holder, "ROLLBACK").rfind("ROLLBACK", 0), 0u);
     Pump();
     ASSERT_TRUE(*write.done);
-    EXPECT_EQ(write.out->response,
+    // The count is the whole run's, the held row judged again at the resume
+    // (FE-S1's stated limit), so the arm is what is pinned here.
+    EXPECT_EQ(WithoutExamined(write.out->response),
               "analyze rows=4 class=Update\\nwrite IndexProbe b index=b_owner keys=4");
     EXPECT_EQ(Local("SELECT id, v FROM b WHERE v > 0"),
               "id,v\\n1,100\\n4,100\\n7,100\\n10,100");
@@ -1358,7 +1413,7 @@ TEST_F(IndexWriteCapTest, ACollectionPastTheCapIsAnsweredByTheWalk) {
         // `ANALYZE` says which collection the walk answered for.
         EXPECT_EQ(Local("ANALYZE UPDATE " + name + " SET v = v + 1 WHERE owner = 0"),
                   "analyze rows=4 class=Update\\nwrite Scan " + name + " past_cap=" + name +
-                      "_owner")
+                      "_owner\\nexamined rows=12 pages=1")
             << name;
         EXPECT_EQ(Local(use), unused) << name << ": a collection the walk answered for was counted";
         EXPECT_EQ(Local("SELECT id, v FROM " + name + " WHERE v > 0 ORDER BY id"),

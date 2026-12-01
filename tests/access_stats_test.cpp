@@ -272,6 +272,21 @@ TEST(AccessStatsStore, TwoCoresRecordingOneShapeAnswerOneRowWithTheSum) {
     EXPECT_EQ(rows[0].last_seen, 990u);
 }
 
+TEST(AccessStatsStore, AShapeSumsTheRowsItsStepExaminedAndPassedOverEveryCore) {
+    // FE-S1 (KG-230): an execution's rows, added to the shape's, the parts
+    // merged as `uses` is.
+    AccessStats store;
+    store.Record(0, exec::AccessKind::kFilterScan, 9, 2, 1, 100, 10);
+    store.Record(0, exec::AccessKind::kFilterScan, 9, 2, 2, 50, 5);
+    store.Record(1, exec::AccessKind::kFilterScan, 9, 2, 3, 7, 1);
+    store.Record(1, exec::AccessKind::kFilterScan, 9, 2, 4);  // a sub-chain's: no rows
+    const std::vector<AccessShape> rows = store.Snapshot();
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].uses, 4u);
+    EXPECT_EQ(rows[0].rows_examined, 157u);
+    EXPECT_EQ(rows[0].rows_matched, 16u);
+}
+
 TEST(AccessStatsStore, RowsAreInKeyOrder) {
     // DA-Q2 (a): `rel_id`, then the kind's name, then `column_mask` - not
     // the order shapes were admitted in, which no part can share.
