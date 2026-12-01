@@ -269,6 +269,7 @@ TEST(WalArchiverTest, AnArchiveCommandIsHandedThePathAndTheName) {
 // operator's own tool in `archive_command`; what it wrote decompresses to
 // the segment's bytes. The server holds no codec and no key.
 TEST(WalArchiverTest, AnArchiveCommandMayPipeASegmentThroughTheOperatorsCompressor) {
+    if (std::system("command -v gzip >/dev/null 2>&1") != 0) GTEST_SKIP() << "no gzip";
     TempDir dir;
     const fs::path wal = dir.path / "wal", out = dir.path / "out";
     fs::create_directories(out);
@@ -1036,8 +1037,6 @@ TEST(BaseBackupTest, ABackupGarbledInTheOperatorsPipeIsRefusedBeforeAnythingIsLa
     };
     const std::string data = (target.path / "kds.db").string();
     const std::string wal = (target.path / "wal").string();
-    const fs::path manifest_copy = backups.path / "manifest.keep";
-    fs::copy_file(dir / kBackupManifestName, manifest_copy);
     garble(dir / kBackupDataFileName);
     const Status data_refused = LayOutRestore({dir.string(), data, wal});
     EXPECT_EQ(data_refused.code(), StatusCode::kCorruption) << data_refused.message();

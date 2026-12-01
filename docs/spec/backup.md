@@ -259,8 +259,9 @@ not commit order: the time names a point of the log, never a commit.
 Compression and encryption in the server are not built (ED-Q4 (b), ED-Q5
 (b)): a backup and an archived segment are piped through the operator's own
 tools (`manual/server/backup-restore.md` section 4a), and whatever a wrong
-key or a damaged pipe lets through is refused by the manifest's checks
-before anything is laid out; the server never holds a key (ED-R5). An
+key or a damaged pipe lets through is refused - a backup's files by the
+manifest's checks before anything is laid out, an archived segment by its
+records' CRC32C during the layout, which is then taken back; the server never holds a key (ED-R5). An
 object-storage target,
 parallel copy, concurrent backups, a logical dump and a streaming standby
 are not built. A torn page in a path D copy (a snapshot that does not

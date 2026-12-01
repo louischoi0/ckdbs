@@ -370,3 +370,81 @@ On `wf-ed`, `fad0b5fb9` and the review's fixes at `8cfa6b68d`.
   `known-gaps.md` entry at the close. **At `8cfa6b68d` 5,638 of 5,638
   passed.** Overhead: none on a server that takes no backup (the change is
   in the backup's finish and the restore).
+
+### ED-S3 - incremental backup, 2026-12-01
+
+On `wf-ed`, `03a298580`, and the review's fixes in `a10563f14`.
+
+- **Built** (B15-B17, `server/backup_chain.{hpp,cpp}`): every path B backup
+  carries `kds.crc`, the CRC32C of every page of its copy; `BACKUP COPY TO
+  '<dir>' INCREMENTAL FROM '<parent>'` writes a sparse `kds.db` of the pages
+  `MustCopyPage` names - id past the parent's table, CRC32C differs, page 0,
+  not all zeros and of an unlogged type, `page_lsn` at or past the parent's
+  start, or failing its own checksum - and lists them in `kds.pages`, STOP's
+  map images among them; manifest format 2 names the chain depth (at most
+  8) and the parent's identity. `--restore-incremental` names the chain
+  oldest first; `CheckChain` refuses a missing, reordered or foreign member
+  or a chain headed by an incremental before anything is read further;
+  `AssembleChain` lays the pages over the base's copy and checks every page
+  against the last member's table; the rest is the last member's restore.
+  `storage::IsLoggedPageType` is the one list of logged types, which
+  `DevicePageStore::ImagedClass` now asks.
+- **Hypothesis and check** (ED-S0): `page_lsn >= parent.start` alone was
+  the order's test; DB-S0's census names sites that log after release, so
+  it was refuted as complete before S3 was built, and the CRC32C diff was
+  added, with the assembled volume checked page by page against the last
+  member's read.
+- **Cells**: `IncrementalBackupTest.AChainOfThreeRestoresToTheLastStopAndARogueChainIsRefused`
+  (a full backup and two incrementals over a btree, a heap with an index
+  and spilled values changed between members and during each copy, and a
+  relation created past the parent's capacity: the chain restores every row
+  to the last stop, PITR `latest` over the chain to the archive's end, the
+  first incremental writes under a quarter of its pages; `inc1` missing,
+  the two reordered, and a chain headed by an incremental are refused,
+  nothing laid out; and, from the review, a path D backup after the chain
+  reads as depth 0).
+- **Review** (`critics-developer`): the chain restores the bytes a full
+  backup at the last window would, short of a CRC32C collision; the
+  `page_lsn` bound is right at the parent's start (every change below it was
+  on disk before the parent's read); the table matches the copy through
+  STOP's tail, its map images and a retried STOP. Two bugs, fixed: the
+  parent was never cleared, so a path D backup after an incremental wrote a
+  format-2 manifest a restore refuses; the parent's files were read and
+  verified under the backup's mutex, stalling `BACKUP STATUS` and the
+  recycler - now read unlocked and the backup re-checked after. Taken: its
+  open item 1, a page failing its own checksum is copied (the incremental's
+  finish then refuses it as a full backup's would); the format refusal's
+  wording. **Rejected**: verifying only the parent's `kds.crc` at COPY
+  (changes B16's contract for a reactor-time saving; recorded in KG-477);
+  moving `Fd`/`PreadAll` beside `PwriteAll` and exporting `HasFile` (about
+  30 lines across two files, no behaviour); folding the chain's CRC pass
+  into `WalkDataFile` (one read of the volume a chain restore, cross-module).
+- **Suite**: at `03a298580` 5,639 of 5,639 passed; at `a10563f14` (the
+  fixes, with S4) 5,641 of 5,641 passed.
+
+### ED-S4 - compression and encryption, 2026-12-01
+
+In `a10563f14` (with S3's fixes) and the review's doc fix after it.
+
+- **Built, as marked** (ED-Q4 (b), ED-Q5 (b)): nothing in the server - no
+  codec, no key. `manual/server/backup-restore.md` section 4a documents
+  the pipe (a backup through `zstd` and `age` after `last_outcome=done`;
+  the archive through `archive_command`), the three rules (an authenticated
+  cipher, the key in a file never an argument, `--verify-backup` on the
+  plain copy), and `backup.md` §5 states it. ED-R5 holds by construction:
+  `kds_server` never receives a key.
+- **Cells**: `WalArchiverTest.AnArchiveCommandMayPipeASegmentThroughTheOperatorsCompressor`
+  (gzip; skipped where the host has none) and
+  `BaseBackupTest.ABackupGarbledInTheOperatorsPipeIsRefusedBeforeAnythingIsLaidOut`
+  (a wrong key's output or a damaged pipe: a garbage data file refused
+  `Corruption` by the manifest, a garbage manifest by its own checksum,
+  nothing laid out). "A flipped byte refused" is BR's
+  `ARestoreRefusesATargetThatHoldsDataAndFilesTheManifestDoesNotName`.
+- **Review** (`critics-developer`): correct; one false claim fixed - an
+  archived segment is in no manifest, so a garbled one is caught by its
+  records' CRC32C during the layout, which is then taken back. Taken: the
+  gzip skip, a dead line. The headerless Waystone interiors fail
+  `VerifyPageChecksum` by design, so every incremental copies them
+  (advisory, rebuilt at every mount) - accepted.
+- **Suite**: at `a10563f14` 5,641 of 5,641 passed; the review's doc fix
+  and the two test cleanups after it are covered by the close's suite.

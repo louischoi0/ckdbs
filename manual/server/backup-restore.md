@@ -197,9 +197,11 @@ segments into one directory under their own names, for
 
 - **Use an authenticated cipher** (`age`, `gpg`), never a bare block mode:
   a wrong key or a damaged file must fail in the tool. Should one decrypt
-  to garbage anyway, the restore still refuses it before it writes
-  anything - every file is checked against the manifest's size and CRC32C,
-  and the manifest against its own.
+  to garbage anyway, the restore still refuses it: a backup's files before
+  it writes anything - every file is checked against the manifest's size
+  and CRC32C, and the manifest against its own - and an archived segment,
+  which no manifest lists, by its records' CRC32C as it is laid out, the
+  layout then taken back.
 - **Keep the key out of the command line and the server**: a key file or a
   recipient list, as above; `kds_server` never sees it, so no log line,
   error or manifest can carry it.
