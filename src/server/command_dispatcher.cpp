@@ -3568,6 +3568,11 @@ DispatchOutcome CommandDispatcher::HandleTemplate(std::string_view line, Session
                                                   "'" + at(name))
                                : s);
         }
+        // FQ-R4: after the row's write, the word every kept definition was
+        // read under moves, on every core; the table's own drop is for a
+        // catalog with no instance word (`template_table.hpp`).
+        catalog_.NoteDeclarationsChanged("DROP TEMPLATE");
+        templates_->Clear();
         if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
         if (logging(LogLevel::kInfo)) log_->Info("ddl", "dropped template '" + std::string(name) + "'");
         return {"DROPPED TEMPLATE name=" + std::string(name), false};
@@ -3641,6 +3646,10 @@ DispatchOutcome CommandDispatcher::HandleTemplate(std::string_view line, Session
         return Refused(
             s.WithMessage(s.message() + " (byte " + std::to_string(def.name_byte) + ")"));
     }
+    // FQ-R4, as the drop's: a definition read while this name had no row,
+    // or another's, is not served past here.
+    catalog_.NoteDeclarationsChanged("CREATE TEMPLATE");
+    templates_->Clear();
     if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
     if (logging(LogLevel::kInfo)) {
         log_->Info("ddl", "created template '" + def.name + "' of " +
@@ -3697,34 +3706,53 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         auto call = exec::ParseTemplateCall(line);
         if (!call.ok()) return Refused(call.status());
         const std::string at_name = " (byte " + std::to_string(call.value().name_byte) + ")";
-        auto row = exec::FindTemplate(catalog_, page_store_, call.value().name);
-        if (!row.ok()) return Refused(row.status());
-        if (!row.value().has_value()) {
-            return Refused(
-                Status::NotFound("no template named '" + call.value().name + "'" + at_name));
+        // **The instance's table first** (FQ-S2): a definition kept under
+        // the schema word as it stands is the row's, and the call reads no
+        // page and parses no source. The word is read before the row
+        // (FQ-R4), so a definition filled across a template DDL carries the
+        // older word and is never served.
+        const std::uint64_t word = catalog_.schema_word_now();
+        std::shared_ptr<const exec::KeptTemplate> kept =
+            templates_->Find(call.value().name, word);
+        if (kept == nullptr) {
+            auto row = exec::FindTemplate(catalog_, page_store_, call.value().name);
+            if (!row.ok()) return Refused(row.status());
+            if (!row.value().has_value()) {
+                return Refused(
+                    Status::NotFound("no template named '" + call.value().name + "'" + at_name));
+            }
+            auto parsed = exec::ParseTemplate(row.value()->source);
+            if (!parsed.ok()) {
+                return Refused(Status::Corruption("template '" + row.value()->name +
+                                                  "' does not parse: " +
+                                                  parsed.status().message()));
+            }
+            auto read = std::make_shared<exec::KeptTemplate>();
+            read->name = std::move(row.value()->name);
+            read->namespace_oid = row.value()->namespace_oid;
+            read->def = std::move(parsed.value());
+            read->schema_word = word;
+            templates_->Keep(read);
+            kept = std::move(read);
         }
-        if (row.value()->namespace_oid != session.default_namespace()) {
+        if (kept->namespace_oid != session.default_namespace()) {
             // The body's unqualified names mean the namespace it was
             // registered in, never the caller's (`template.md` §2).
-            const std::string home = catalog_.NamespaceSpelling(row.value()->namespace_oid);
+            const std::string home = catalog_.NamespaceSpelling(kept->namespace_oid);
             return Refused(Status::NotImplemented(
-                "template '" + row.value()->name + "' was created in namespace '" + home +
+                "template '" + kept->name + "' was created in namespace '" + home +
                 "' and is called from it only - USE " + home + at_name));
         }
-        auto def = exec::ParseTemplate(row.value()->source);
-        if (!def.ok()) {
-            return Refused(Status::Corruption("template '" + row.value()->name +
-                                              "' does not parse: " + def.status().message()));
-        }
-        if (call.value().arguments.size() != def.value().parameters.size()) {
+        const exec::TemplateDef& def = kept->def;
+        if (call.value().arguments.size() != def.parameters.size()) {
             return Refused(Status::InvalidArgument(
-                "template '" + def.value().name + "' takes " +
-                std::to_string(def.value().parameters.size()) + " arguments and the call gives " +
+                "template '" + def.name + "' takes " +
+                std::to_string(def.parameters.size()) + " arguments and the call gives " +
                 std::to_string(call.value().arguments.size()) + " (byte " +
                 std::to_string(call.value().arguments_byte) + ")"));
         }
-        for (std::size_t i = 0; i < def.value().parameters.size(); ++i) {
-            if (Status s = exec::CheckTemplateArgument(def.value().parameters[i],
+        for (std::size_t i = 0; i < def.parameters.size(); ++i) {
+            if (Status s = exec::CheckTemplateArgument(def.parameters[i],
                                                        call.value().arguments[i]);
                 !s.ok()) {
                 return Refused(s);
@@ -3733,20 +3761,20 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         // FQ-Q6: the rank the body's most demanding statement needs, asked
         // before the transaction begins so no call is refused half run.
         const bool row_write =
-            std::any_of(def.value().statements.begin(), def.value().statements.end(),
+            std::any_of(def.statements.begin(), def.statements.end(),
                         [](const exec::TemplateStatement& s) {
                             return s.kind != exec::TemplateStatementKind::kSelect;
                         });
         if (const Role required = row_write ? Role::kReadWrite : Role::kReadOnly;
             !RoleCovers(session.role(), required)) {
-            return {"ERR permission: CALL of template '" + def.value().name + "' needs " +
+            return {"ERR permission: CALL of template '" + def.name + "' needs " +
                         std::string(RoleName(required)) + "; this connection is " +
                         std::string(RoleName(session.role())),
                     false};
         }
         // FQ-R1: the call begins its transaction, at the session's isolation
         // and durability; a body of reads holds a view and no id (CS).
-        const bool writes = def.value().writes();
+        const bool writes = def.writes();
         const DispatchOutcome began =
             HandleBegin(writes ? "BEGIN READ WRITE" : "BEGIN READ ONLY",
                         writes ? "READ WRITE" : "READ ONLY", session);
@@ -3754,12 +3782,12 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
 
         auto fresh = std::make_unique<Session::TemplateCallRun>();
         fresh->line = std::string(line);
-        fresh->def = std::move(def.value());
+        fresh->kept = std::move(kept);
         fresh->arguments = std::move(call.value().arguments);
         // Bound once and kept for the call's life: a statement that parks
         // may keep views into its text, as it may into a client's line.
-        fresh->bound.reserve(fresh->def.statements.size());
-        for (const exec::TemplateStatement& statement : fresh->def.statements) {
+        fresh->bound.reserve(fresh->def().statements.size());
+        for (const exec::TemplateStatement& statement : fresh->def().statements) {
             fresh->bound.push_back(exec::BindTemplateStatement(statement, fresh->arguments));
         }
         session.set_template_call(std::move(fresh));
@@ -3769,8 +3797,8 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
     // ---- The body, from the statement the call has reached ------------------
     std::string rows_reply;  // the last statement's rows, where it is a SELECT
     std::uint64_t rows_returned = 0;
-    while (run->next < run->def.statements.size()) {
-        const exec::TemplateStatement& statement = run->def.statements[run->next];
+    while (run->next < run->def().statements.size()) {
+        const exec::TemplateStatement& statement = run->def().statements[run->next];
         const std::string& text = run->bound[run->next];
         const bool select = statement.kind == exec::TemplateStatementKind::kSelect;
         DispatchOutcome out;
@@ -3804,7 +3832,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
     DispatchOutcome committed = HandleCommit(session);
     if (!succeeded(committed)) {
         if (session.in_explicit_txn()) (void)HandleRollback(session);
-        AppendToRefusal(committed, "; template '" + done->def.name +
+        AppendToRefusal(committed, "; template '" + done->def().name +
                                        "' at its commit; the call is rolled back");
         return committed;
     }
@@ -3813,19 +3841,19 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
     std::uint64_t affected = 0;
     for (std::size_t i = 0; i < done->rows.size(); ++i) {
         counts += (i == 0 ? "" : ",") + std::to_string(done->rows[i]);
-        if (done->def.statements[i].kind != exec::TemplateStatementKind::kSelect) {
+        if (done->def().statements[i].kind != exec::TemplateStatementKind::kSelect) {
             affected += done->rows[i];
         }
     }
     committed.response = (rows_reply.empty() ? std::string() : rows_reply + "\\n") + "CALLED " +
-                         done->def.name + " statements=" + std::to_string(done->rows.size()) +
+                         done->def().name + " statements=" + std::to_string(done->rows.size()) +
                          " rows=" + counts;
     committed.rows_affected = affected;
     committed.rows_returned = rows_returned;
     // A body ending in a `SELECT` answers rows besides its tag, as a
     // RETURNING write does: KWP completes them under the call's own tag.
     committed.returning =
-        done->def.statements.back().kind == exec::TemplateStatementKind::kSelect;
+        done->def().statements.back().kind == exec::TemplateStatementKind::kSelect;
     return committed;
 }
 
@@ -3836,16 +3864,16 @@ void CommandDispatcher::EndUnfinishedCall(Session* session, DispatchOutcome* out
     if (active.in_explicit_txn()) {
         const DispatchOutcome rolled = DispatchAndStage("ROLLBACK", session);
         if (!rolled.status.ok() && logging(LogLevel::kWarn)) {
-            log_->Warn("txn", "the rollback of template '" + run->def.name +
+            log_->Warn("txn", "the rollback of template '" + run->def().name +
                                   "''s refused call did not end cleanly: " + rolled.response);
         }
     }
     // FQ-R8: the statement's own code and words, its byte in the stored
     // source, the template and the statement's ordinal.
-    const std::size_t index = std::min(run->next, run->def.statements.size() - 1);
-    const exec::TemplateStatement& statement = run->def.statements[index];
+    const std::size_t index = std::min(run->next, run->def().statements.size() - 1);
+    const exec::TemplateStatement& statement = run->def().statements[index];
     const std::string suffix =
-        "; template '" + run->def.name + "' statement " + std::to_string(index + 1) +
+        "; template '" + run->def().name + "' statement " + std::to_string(index + 1) +
         " (at byte " + std::to_string(statement.byte_offset) +
         " of its source); the call is rolled back";
     constexpr std::string_view kOfSource = " of the template's source";

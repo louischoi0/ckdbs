@@ -929,6 +929,9 @@ private:
     // The instance's administrator's plans (`exec/admin_plans.hpp`), loaded
     // at the mount from `sys.plans` and written by the plan DDL (CX-S1b).
     exec::AdminPlans admin_plans_;
+    // The instance's table of templated transactions
+    // (`exec/template_table.hpp`, FQ-S2): memory only, empty at a mount.
+    exec::TemplateTable templates_;
     // `ADVISE PLAN`'s rows (`exec/plan_advice.hpp`, CX-S7): memory only.
     exec::PlanAdvices plan_advices_;
     // `sys.indexes`' usage counts (`stats/index_stats.hpp`, DF-S3): one

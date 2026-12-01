@@ -4580,17 +4580,21 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 
 ## Templated transactions (FQ)
 
-Verified on `wf-fq` at FQ-S1 (`instructions/v3.2.0/workorder-fq-templated-transaction.md`,
+Verified on `wf-fq` at FQ-S2 (`instructions/v3.2.0/workorder-fq-templated-transaction.md`,
 `docs/spec/template.md`).
 
-- **KG-483. Nothing of a template is kept compiled.** A call scans
-  `sys.templates` (every row's text resolved), parses the stored source,
-  and parses and compiles each body statement, so a template's call costs
-  more server CPU per statement than the same statements as named
-  statements (`protocol.md` §5 keeps their parses); what it removes is the
-  round trips. FQ-S2 and FQ-S3 are the stages that would keep a body; a
-  body statement's plan is likewise chosen at each call (no plan fixed at
-  registration, no `ALTER TEMPLATE ... REPLAN`).
+- **KG-483. A template's statements are parsed and compiled at every call.**
+  The instance keeps a template's definition (`template.md` §6, FQ-S2), so a
+  call reads no `sys.templates` row after the first; it still binds its
+  arguments into each statement's text and parses and compiles the
+  statement, so a template's call costs more server CPU per statement than
+  the same statements as named statements (`protocol.md` §5 keeps their
+  parses); what it removes is the round trips. Neither a statement's parse
+  nor its borrows nor a compiled form is kept (FQ-S3), a body statement's
+  plan is chosen at each call (no plan fixed at registration, no `ALTER
+  TEMPLATE ... REPLAN`), and **any DDL on the instance empties the table**:
+  its key is the schema word, not a template's own row. The table holds
+  1,024 definitions at most and no setting moves that.
 - **KG-484. Registration does not bind a body.** `CREATE TEMPLATE` proves
   the body's shape and each write's syntax and target relation; an unknown
   column, a mistyped expression, a plan clause that does not fit and every

@@ -179,5 +179,61 @@ TEST(TemplateTwoCoreTest, ATemplateRegisteredOnOneCoreIsCalledAndDroppedOnTheOth
     EXPECT_TRUE(StartsWith(d0.Dispatch(kTransfer).response, "CREATED TEMPLATE"));
 }
 
+// FQ-R4 across cores, `[quiet-wrong]`: a definition one core's calls were
+// served is not served once another core has dropped the template or
+// registered the name again - the schema word the entry was read under has
+// moved for the instance.
+TEST(TemplateTwoCoreTest, ATemplateReplacedOnOneCoreIsNotServedFromTheTableOnTheOther) {
+    auto rig = OpenFileRig();
+    ASSERT_NE(rig, nullptr);
+    CommandDispatcher& d0 = rig->core(0).dispatcher();
+    CommandDispatcher& d1 = rig->core(1).dispatcher();
+    {
+        CurrentCoreGuard as(0);
+        Schema(d0);
+        Ok(d0, "CREATE TEMPLATE pay (k int64) AS "
+               "UPDATE accounts SET balance = balance + 1 WHERE id = $k; END");
+    }
+    // This rig hands its cores no instance table, so each dispatcher keeps
+    // its own and core 0's DDL clears nothing of core 1's: the word is all
+    // that tells core 1.
+    ASSERT_NE(&d0.template_table(), &d1.template_table());
+    const std::uint64_t word_before = rig->core(1).catalog().schema_word_now();
+    std::shared_ptr<const exec::KeptTemplate> old_body;
+    {
+        CurrentCoreGuard as(1);
+        Ok(d1, "CALL pay(1)");
+        Ok(d1, "CALL pay(1)");
+        EXPECT_EQ(Balance(d1, 1), 102);
+        EXPECT_GE(d1.template_table().hits(), 1u) << "the second call read the row again";
+        old_body = d1.template_table().Find("pay", word_before);
+        ASSERT_NE(old_body, nullptr);
+    }
+    {
+        CurrentCoreGuard as(0);
+        Ok(d0, "DROP TEMPLATE pay");
+    }
+    {
+        CurrentCoreGuard as(1);
+        EXPECT_EQ(d1.Dispatch("CALL pay(1)").status.code(), StatusCode::kNotFound);
+    }
+    {
+        CurrentCoreGuard as(0);
+        Ok(d0, "CREATE TEMPLATE pay (k int64) AS "
+               "UPDATE accounts SET balance = balance + 100 WHERE id = $k; END");
+    }
+    CurrentCoreGuard as(1);
+    // **A fill that lost the race**: the old definition installed after the
+    // DDL, under the word it was read under. Only the word keeps it from
+    // being served - a table that compared no word would run the dropped
+    // body here.
+    EXPECT_NE(rig->core(1).catalog().schema_word_now(), word_before);
+    d1.template_table().Keep(old_body);
+    Ok(d1, "CALL pay(1)");
+    EXPECT_EQ(Balance(d1, 1), 202);
+    Ok(d1, "CALL pay(1)");
+    EXPECT_EQ(Balance(d1, 1), 302);
+}
+
 }  // namespace
 }  // namespace kds::server
