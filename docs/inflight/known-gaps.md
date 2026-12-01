@@ -1731,7 +1731,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   `a25bdd434`, 2026-12-01
   (`bench/v3.5.3/results-fn-s4-kernel-time-16-cores-v3.5.3-155-g2646468ef.md`):
   every `epoll_wait` of an idle server asks a 1 ms or a 0 ms timeout, about
-  2,000 calls a second a reactor, though `max_idle_block_ms` is 10
+  1,850 calls a second a reactor, though `max_idle_block_ms` is 10
   (`include/kds/sched/scheduler.hpp:78`); with no tracer an idle server
   uses 18 % of one CPU at 16 cores, 5.8 % at 4 and 2 % at 1. A timer is due
   within a millisecond at every wake; every core arms a

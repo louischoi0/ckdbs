@@ -549,7 +549,7 @@ offer to `dev` was skipped on the same conflict.
   pair and the poll around each statement, plus the `futex` calls.
 - **An idle reactor never blocks longer than 1 ms**: every idle
   `epoll_wait` asks 1 ms or 0 (85,836 and 89,852 of 175,688 calls in 6 s
-  at 16 cores), about 2,000 calls a second a reactor, though the idle
+  at 16 cores), about 1,850 calls a second a reactor, though the idle
   block is 10 ms by default (`scheduler.hpp:78`). With no tracer an idle
   server uses 18 % of one CPU at 16 cores, 5.8 % at 4 and 2 % at 1. Each
   core arms a `wal_drain_interval_ns` timer (`core_runtime.cpp:434`);
@@ -592,11 +592,11 @@ and PostgreSQL's sampled at 1 ms in its profiled round.
 |---|---|---|---|
 | The wait for the commit's sync: `commit.wal_flush` is the largest wait in all eight cells, at 1.3 to 2.7 transactions a device sync; at 32 terminals a commit waits about nine sync periods at four cores and the syncs come less often at eight (1,007 to 2,344 a second against 2,225 to 3,523) | all eight | FN-S2 and FN-S3, `sys.session_waits` and core 0's `sys.meta` WAL counters | **none open**: EQ, ET and FA are closed and DY was abandoned; ES keeps scenarios 0 and 1 |
 | The row lock wait, 0.5 to 0.9 ms an operation, gone at 32 warehouses; its worth in rate at four cores (+16 % of means) is inside the spread | 8 warehouses at 32 terminals, both core counts | the same | FS (`workorder-fs-*`, written 2026-12-01 on `dev`: the hot row's hold) |
-| Eight cores slower than four at 32 warehouses and 32 terminals (-26 %), with a KDS operation's CPU up from 345-500 to 454-733 µs | 8-core cells | FN-S3 beside FN-S2 | none; the first bound's order reads it, since the sync rate is what moved |
+| Eight cores slower than four at 32 warehouses (-26 % of means at 32 terminals, -42 % in the one round at 8), with a KDS operation's CPU up from 345-500 to 454-733 µs | 8-core cells | FN-S3 beside FN-S2 | none; the first bound's order reads it, since the sync rate is what moved |
 | The kernel time of rA16: a statement's `read`, `sendto`, 1.33 `epoll_wait` and 0.45 `futex`; not divided by CPU | the 16-core diagnostic | FN-S4 | none |
-| An idle reactor's wake every millisecond, 1 % user and 1 % system of a CPU a reactor | every core count | FN-S4 | none (KG-479) |
+| An idle reactor's wake every millisecond, about 0.5 % user and 0.6 % system of a CPU a reactor | every core count | FN-S4 | none (KG-479) |
 
-**FN-Q5's question, answered as far as the cells go**: about 3.5k to 5k tps
+**FN-Q5's question, answered as far as the cells go**: about 2.7k to 5.1k tps
 on these cells is not the workload's ceiling - PostgreSQL at its defaults
 reads 6.3k to 8.7k on the same CPUs, device and client - and it is not the
 hot rows' either, which 32 warehouses remove without closing the gap.
@@ -689,3 +689,19 @@ Overhead: not measured - FN's one engine change is on the stop path and no
 statement path moved; the close states it or measures it. Offers to `dev`
 (rule 2b): FN-S0 to FN-S4 were each skipped on the conflict this merge
 resolves.
+
+**The review of FN-S3's and FN-S4's files and of this reading**
+(`critics-developer`, one pass, at `7d317d4c9`): the eight-row table, its
+claim cells and FN-S3's ratios verified; seven findings, all applied. (1)
+An idle reactor costs about 0.5 % user and 0.6 % system of a CPU, not "1 %
+and 1 %" (17.9 % over 16 reactors), and the idle reactors' share of rA16 is
+under 4 % of its CPU and about 5 % of its kernel time; (2) the 2.49 CPUs is
+the sync split's figure and is cited as such; (3) 1,850 `epoll_wait` calls a
+second a reactor, not "about 2,000", and "polls twice a wake" was a pairing
+the histogram does not show; (4) three sentences of FN-S4's file stated a
+cause its counts do not show (what a failed `futex` call is, that the
+kernel time "is" the socket pair and the poll, and one `read` a statement
+as a measurement); (5) FN-S3's "buys KDS nothing" left out the cell that
+falls 42 % and read 8-terminal moves inside the 18 % floor; (6) KDS's cells
+read 2.7k to 5.1k tps, not "3.5k to 5k"; (7) a sync at eight cores covers
+about as many commits as at four, not "as few".

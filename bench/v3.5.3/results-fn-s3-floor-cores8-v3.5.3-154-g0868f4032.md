@@ -58,12 +58,17 @@ its own.
    3,972 to 4,032, 4,649 to 2,696 and 5,068 to 3,783. At 32 warehouses and
    32 terminals KDS's two rounds fall from 5,068 and 4,958 to 3,783 and
    3,605, 26 % of means, with spreads of 2 % and 5 %: **the eight-core
-   server is slower than the four-core one there**.
+   server is slower than the four-core one there**, and at 32 warehouses
+   and 8 terminals its one round falls 42 % (4,649 to 2,696), outside the
+   18 % floor. The 8-terminal moves at 8 warehouses (PostgreSQL +10 %, KDS
+   -8 %) and PostgreSQL's +11 % at 32 warehouses and 8 terminals are
+   inside that floor and carry no claim.
 3. **The bound is the same wait as at four cores, and longer.**
    `commit.wal_flush` is the largest wait in every cell: 1.5 and 2.2 ms an
    operation at 8 terminals, 4.9 to 9.0 ms at 32. The device syncs come
    less often than at four cores (1,007 to 2,344 a second against 2,225 to
-   3,523) and cover as few commits (1.5 to 2.7 transactions a sync); a
+   3,523) and cover about as many commits (1.5 to 2.7 transactions a sync
+   against 1.3 to 2.2); a
    commit at 32 terminals waits 5.0 to 9.7 ms for its flush.
 4. **A KDS operation costs more CPU at eight cores**: 454 to 733 µs against
    345 to 500 at four, 1.3 to 2.8 of the 8 CPUs.
