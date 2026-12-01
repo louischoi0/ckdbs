@@ -135,7 +135,8 @@ bool AllZero(const PageBytes& p) {
 // with, unless it is headerless (no checksum to carry) or all zeros (never
 // written). With `forget`, every all-zero allocated user page is also given
 // back; its map pages are rewritten only once the whole file has passed.
-Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out) {
+Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out,
+                    const std::vector<PageId>* whole_in_log) {
     const std::uint32_t capacity = device.page_capacity();
     DataFileCheck check;
     std::vector<std::pair<PageId, PageBytes>> rewritten_maps;
@@ -145,7 +146,12 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
         if (Status s = device.ReadPage(id, page); !s.ok()) return s;
         if (AllZero(page)) return Status::OK();
         ++check.pages_checked;
-        if (!storage::VerifyPageChecksum(page).ok()) failed.push_back(id);
+        if (!storage::VerifyPageChecksum(page).ok()) {
+            // ED-S2 (B9b): torn, but the backup's log lays it whole again.
+            const bool healable = whole_in_log != nullptr &&
+                                  std::binary_search(whole_in_log->begin(), whole_in_log->end(), id);
+            (healable ? check.torn_healable : failed).push_back(id);
+        }
         return Status::OK();
     };
     for (std::uint32_t region = 0; storage::FreeMapRegionBase(region) < capacity; ++region) {
@@ -212,13 +218,18 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
     if (!rewritten_maps.empty()) {
         if (Status s = device.Sync(); !s.ok()) return s;
     }
-    if (out != nullptr) *out = check;
+    std::sort(check.torn_healable.begin(), check.torn_healable.end());
+    if (out != nullptr) *out = std::move(check);
     return Status::OK();
 }
 
 // restore.hpp's first half of "what a restored volume cannot trust".
-Status ForgetUnwrittenPages(storage::PageDevice& device) {
-    return WalkDataFile(device, /*forget=*/true, nullptr);
+Status ForgetUnwrittenPages(storage::PageDevice& device, const std::vector<PageId>* whole_in_log,
+                            std::vector<PageId>* torn_healable) {
+    DataFileCheck check;
+    if (Status s = WalkDataFile(device, /*forget=*/true, &check, whole_in_log); !s.ok()) return s;
+    if (torn_healable != nullptr) *torn_healable = std::move(check.torn_healable);
+    return Status::OK();
 }
 
 // A data file read and nothing else: `O_RDONLY`, so a backup on read-only
@@ -263,16 +274,35 @@ private:
 
 }  // namespace
 
-Status VerifyDataFilePages(const std::string& data_file, DataFileCheck* out) {
+Status VerifyDataFilePages(const std::string& data_file, DataFileCheck* out,
+                           const std::vector<PageId>* whole_in_log) {
     auto device = ReadOnlyPageFile::Open(data_file);
     if (!device.ok()) return device.status();
-    if (Status s = WalkDataFile(*device.value(), /*forget=*/false, out); !s.ok()) {
+    if (Status s = WalkDataFile(*device.value(), /*forget=*/false, out, whole_in_log); !s.ok()) {
         return s.WithMessage(data_file + ": " + s.message());
     }
     return Status::OK();
 }
 
-Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& manifest) {
+Status CheckTornPagesHealed(const std::string& data_file, const std::vector<PageId>& pages) {
+    if (pages.empty()) return Status::OK();
+    auto device = ReadOnlyPageFile::Open(data_file);
+    if (!device.ok()) return device.status();
+    PageBytes page{};
+    for (const PageId id : pages) {
+        if (Status s = device.value()->ReadPage(id, page); !s.ok()) return s;
+        if (!storage::VerifyPageChecksum(page).ok()) {
+            return Status::Corruption(
+                "restore: page " + std::to_string(id) +
+                " was laid out torn because the backup's log rebuilds it whole, and the "
+                "restore's recovery did not; the restored volume is not served (ED-R2)");
+        }
+    }
+    return Status::OK();
+}
+
+Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& manifest,
+                       std::vector<PageId>* whole_in_log) {
     // Every record of the window decodes - its CRC32C included - from the
     // start to the stop: a scan ends at the first record that does not.
     // Read-only: a backup on read-only media is scanned, never written.
@@ -280,7 +310,29 @@ Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& mani
         (std::filesystem::path(backup_dir) / kBackupWalDirName).string(), 0,
         manifest.segment_size, manifest.start_segment);
     if (!device.ok()) return device.status();
-    auto scanned = wal::ScanLogToEnd(*device.value(), 0, manifest.start_lsn);
+    std::vector<PageId> whole;
+    auto scanned = wal::ScanLog(
+        *device.value(), 0, manifest.start_lsn, [&](const wal::DecodedRecord& r) -> Status {
+            if (whole_in_log == nullptr || r.header.lsn >= manifest.stop_lsn) return Status::OK();
+            switch (r.type()) {
+                case wal::RecordType::kFullPageImage:
+                case wal::RecordType::kPackedPageImage:
+                case wal::RecordType::kPageInit:
+                    whole.push_back(r.header.page_id);
+                    break;
+                case wal::RecordType::kBtreeSplit: {
+                    auto images = wal::DecodeBtreeSplit(r.payload);
+                    if (!images.ok()) return images.status();
+                    for (const wal::BtreeSplitImage& image : images.value()) {
+                        whole.push_back(image.page_id);
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+            return Status::OK();
+        });
     if (!scanned.ok()) return scanned.status();
     if (scanned.value().end_lsn < manifest.stop_lsn) {
         const wal::Lsn end = scanned.value().end_lsn;
@@ -289,13 +341,19 @@ Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& mani
             std::to_string(end) + " (segment " + std::to_string(end / manifest.segment_size) +
             "), short of its stop lsn " + std::to_string(manifest.stop_lsn));
     }
+    if (whole_in_log != nullptr) {
+        std::sort(whole.begin(), whole.end());
+        whole.erase(std::unique(whole.begin(), whole.end()), whole.end());
+        *whole_in_log = std::move(whole);
+    }
     return Status::OK();
 }
 
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
-                             std::uint64_t* lineage) {
+                             std::uint64_t* lineage, const std::vector<PageId>* whole_in_log,
+                             std::vector<PageId>* torn_healable) {
     if (Status s = MarkRestoreOwedOn(device, window, lineage); !s.ok()) return s;
-    return ForgetUnwrittenPages(device);
+    return ForgetUnwrittenPages(device, whole_in_log, torn_healable);
 }
 
 namespace {
@@ -429,7 +487,11 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             std::to_string(kSuperBlockVersion) + " only");
     }
     if (Status s = VerifyBackupFiles(request.backup_dir, manifest); !s.ok()) return s;
-    if (Status s = VerifyBackupLog(request.backup_dir, manifest); !s.ok()) return s;
+    std::vector<PageId> whole_in_log;  // ED-S2: what the log rebuilds whole
+    if (Status s = VerifyBackupLog(request.backup_dir, manifest, &whole_in_log); !s.ok()) {
+        return s;
+    }
+    std::vector<PageId> torn_pages;
 
     // The data file: the backup's own (B), or the snapshot's (D).
     const bool has_data = std::any_of(manifest.files.begin(), manifest.files.end(),
@@ -546,7 +608,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         if (!device.ok()) return device.status();
         if (Status s = PrepareRestoredVolume(
                 *device.value(), {manifest.start_lsn, manifest.stop_lsn, manifest.backup_id},
-                &lineage);
+                &lineage, &whole_in_log, &torn_pages);
             !s.ok()) {
             fs::remove(preparing, ec);
             // Named for the file the operator gave, not the temporary one.
@@ -682,6 +744,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         out->stop_lsn = manifest.stop_lsn;
         out->cut_lsn = cut;
         out->mark_time_us = mark_time_us;
+        out->torn_pages = std::move(torn_pages);
         out->last_segment = last_segment;
         out->lineage_id = lineage;
     }

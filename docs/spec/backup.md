@@ -111,6 +111,28 @@ record's CRC32C must decode to at least the stop. The manifest's per-file
 CRC32C says the files are the ones written; these say what was written is
 whole.
 
+**B9b - A torn data page passes only where the backup's own log rebuilds it
+whole** (ED-S2, ED-R2 `[quiet-wrong]` guard). The three checks of B9a pass
+a page that fails its CRC32C **only if** a whole-page record of it -
+`FULL_PAGE_IMAGE`, `PACKED_PAGE_IMAGE`, a page of a `BTREE_SPLIT`, or
+`PAGE_INIT`, the records redo heals with (`wal/redo.cpp`) - lies in the
+backup's log `[start, stop)` (`VerifyBackupLog`'s `whole_in_log`); a map
+page never passes. STOP's worker copies the log first, then checks the data
+file in the backup and names every page so passed in the manifest
+(`torn_pages`, an optional line, so an older build reads the manifest and
+refuses the page by its own check). `--verify-backup` and the layout
+compute the same set from the log, so a snapshot named beside the backup is
+judged the same way, and the layout returns the pages it passed
+(`RestoreLayout::torn_pages`). The restore's mount heals each: redo lays
+the whole-page record over the torn bytes, poisons a page whose first
+record in range is not whole-page, and refuses the mount with any page
+still poisoned. After the mount, `kds_server --restore-from` reads every
+passed page from the data file (`CheckTornPagesHealed`) and, should one
+still fail its checksum, exits naming it rather than serve the volume.
+That last check runs after the completion checkpoint cleared the restore's
+owed mark, so a later plain start of that volume would open it; the page
+is still refused at its first read by its checksum, never served.
+
 **B10 - One backup at a time.** An open backup is ended by `BACKUP ABORT`,
 by an hour idle with nothing running (`[provisional]`), or by a restart;
 none writes BACKUP_END, so none is a backup.
@@ -193,10 +215,8 @@ not commit order: the time names a point of the log, never a commit.
 Incremental backup, compression, encryption, an object-storage target,
 parallel copy, concurrent backups, a logical dump and a streaming standby
 are not built. A torn page in a path D copy (a snapshot that does not
-freeze the filesystem) is refused by the backup's checks at STOP, by
-`--verify-backup` and by the restore's layout, not healed - though since DB
-the restore's mount would heal one whose image is in `[start, stop]`, the
-checks are not relaxed (`workorder-db-torn-page-healing.md` DB-Q7). A power
+freeze the filesystem) is healed where the backup's log rebuilds it (B9b)
+and refused by the three checks where it does not. A power
 cut of the running instance is mount recovery's, which heals a logged-class
 tear (`wal.md` §10). A page the original freed after its map
 region was copied stays allocated in the restore: a leak, as after a crash.

@@ -434,10 +434,11 @@ int main(int argc, char** argv) {
                   << kUsage;
         return EXIT_FAILURE;
     }
+    kds::server::RestoreLayout restore_layout;  // ED-S2 checks its torn pages after the mount
     if (restoring) {
         mode.restore.data_file = config.data_file;
         mode.restore.wal_dir = config.wal_dir.empty() ? config.data_file + ".wal" : config.wal_dir;
-        kds::server::RestoreLayout layout;
+        kds::server::RestoreLayout& layout = restore_layout;
         if (kds::Status s = kds::server::LayOutRestore(mode.restore, &layout); !s.ok()) {
             std::cerr << "restore failed: " << s.message() << "\n";
             return EXIT_FAILURE;
@@ -491,6 +492,18 @@ int main(int argc, char** argv) {
         std::cout << "restore of backup " << db.recovery().restore_backup_id
                   << " recovered past its stop lsn " << db.recovery().restore_stop_lsn
                   << std::endl;
+        // ED-R2: a page laid out torn, which the log rebuilds whole, reads
+        // whole now, or the restored volume is not served.
+        if (kds::Status s = kds::server::CheckTornPagesHealed(config.data_file,
+                                                              restore_layout.torn_pages);
+            !s.ok()) {
+            std::cerr << "restore failed: " << s.message() << "\n";
+            return EXIT_FAILURE;
+        }
+        if (!restore_layout.torn_pages.empty()) {
+            std::cout << "restore healed " << restore_layout.torn_pages.size()
+                      << " torn page(s) from the backup's log" << std::endl;
+        }
         if (mode.restore_only) return EXIT_SUCCESS;
     }
 

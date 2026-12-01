@@ -374,15 +374,6 @@ void BackupControl::RunFinish(BackupManifest manifest, std::string dir) {
     // **Every page by its own CRC32C** (`restore.hpp`): the copier's file,
     // or the data file a snapshot put here. A page that fails is named and
     // the backup fails - no manifest, so it is no backup.
-    std::error_code ec;
-    if (fs::exists(root / kBackupDataFileName, ec)) {
-        DataFileCheck check;
-        if (Status s = VerifyDataFilePages((root / kBackupDataFileName).string(), &check);
-            !s.ok()) {
-            return done(s);
-        }
-        pages_verified_.store(check.pages_checked, std::memory_order_relaxed);
-    }
     for (std::uint64_t seg = manifest.start_segment; seg <= manifest.stop_segment; ++seg) {
         BackupFile file;
         file.name = std::string(kBackupWalDirName) + "/" + SegmentFileName(seg);
@@ -394,6 +385,21 @@ void BackupControl::RunFinish(BackupManifest manifest, std::string dir) {
         }
         log_bytes_copied_.fetch_add(file.size, std::memory_order_relaxed);
         manifest.files.push_back(std::move(file));
+    }
+    // The data pages, each by its own CRC32C, once the log is in the
+    // backup: a page that fails passes only where a whole-page record of it
+    // lies in that log, and the manifest names it (ED-S2, B9b).
+    std::error_code ec;
+    if (fs::exists(root / kBackupDataFileName, ec)) {
+        std::vector<PageId> whole;
+        if (Status s = VerifyBackupLog(dir, manifest, &whole); !s.ok()) return done(s);
+        DataFileCheck check;
+        if (Status s = VerifyDataFilePages((root / kBackupDataFileName).string(), &check, &whole);
+            !s.ok()) {
+            return done(s);
+        }
+        pages_verified_.store(check.pages_checked, std::memory_order_relaxed);
+        manifest.torn_pages = std::move(check.torn_healable);
     }
     if (fs::exists(root / kBackupDataFileName, ec)) {
         BackupFile file;

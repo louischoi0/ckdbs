@@ -50,6 +50,11 @@ struct BackupManifest {
     std::uint64_t stop_segment = 0;
     std::uint64_t created_unix = 0;
     std::vector<BackupFile> files;
+    // ED-S2 (`backup.md` B9b): the data pages STOP's check passed with a
+    // failed CRC32C because a whole-page record of each lies in the
+    // backup's own log, ascending. Optional - absent, none - so a build
+    // that predates it reads the manifest and its own check refuses them.
+    std::vector<std::uint32_t> torn_pages;
 };
 
 // The segment file name a single-stream log uses (`FileLogDevice`).

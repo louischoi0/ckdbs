@@ -88,6 +88,11 @@ std::string Render(const BackupManifest& m) {
     for (const BackupFile& f : m.files) {
         os << "file " << f.name << " " << f.size << " " << Hex32(f.crc32c) << "\n";
     }
+    if (!m.torn_pages.empty()) {
+        os << "torn_pages";
+        for (const std::uint32_t id : m.torn_pages) os << " " << id;
+        os << "\n";
+    }
     return os.str();
 }
 
@@ -262,6 +267,14 @@ StatusOr<BackupManifest> ReadManifest(const std::string& dir) {
             }
             f.crc32c = static_cast<std::uint32_t>(std::strtoul(crc.c_str(), nullptr, 16));
             m.files.push_back(std::move(f));
+            continue;
+        }
+        if (key == "torn_pages") {
+            std::uint32_t id = 0;
+            while (words >> id) m.torn_pages.push_back(id);
+            if (!words.eof()) {
+                return Status::Corruption("backup: malformed torn_pages line in " + path);
+            }
             continue;
         }
         std::string value;

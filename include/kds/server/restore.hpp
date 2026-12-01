@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "kds/base/status.hpp"
 #include "kds/server/backup_manifest.hpp"
@@ -30,9 +31,21 @@ namespace kds::server {
 // the restore's mount or the first read of it.
 struct DataFileCheck {
     std::uint64_t pages_checked = 0;  // written pages whose checksum was verified
+    // ED-S2 (B9b): pages that failed their checksum and were passed because
+    // the backup's log rebuilds each whole, ascending.
+    std::vector<PageId> torn_healable;
 };
 // Read-only: a backup on read-only media is checked, never written.
-Status VerifyDataFilePages(const std::string& data_file, DataFileCheck* out = nullptr);
+// `whole_in_log` (ED-S2, B9b): the page ids a whole-page record of the
+// backup's own log rebuilds, ascending (`VerifyBackupLog`'s). A page that
+// fails its checksum passes when named there and is listed in
+// `torn_healable`; a map page never passes - the maps are unlogged.
+Status VerifyDataFilePages(const std::string& data_file, DataFileCheck* out = nullptr,
+                           const std::vector<PageId>* whole_in_log = nullptr);
+
+// ED-R2: after the restore's mount, every page the layout passed torn must
+// read whole from `data_file`; one that does not is `Corruption`, naming it.
+Status CheckTornPagesHealed(const std::string& data_file, const std::vector<PageId>& pages);
 
 // **What a restored volume cannot trust, made unreachable** (BR-S8). The
 // copy holds every page as of some instant of the window; redo brings the
@@ -118,11 +131,17 @@ Status MarkRestoreOwedOn(storage::PageDevice& device, const RestoreWindow& windo
 // one that mounts from the copied anchor (BR-R4); then
 // `ForgetUnwrittenPages`. `LayOutRestore`'s and the simulation's one path.
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
-                             std::uint64_t* lineage = nullptr);
+                             std::uint64_t* lineage = nullptr,
+                             const std::vector<PageId>* whole_in_log = nullptr,
+                             std::vector<PageId>* torn_healable = nullptr);
 
 // The backup's log, checked record by record: its segments decode - every
 // record's CRC32C - from its start LSN to at least its stop LSN (BR-R8).
-Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& manifest);
+// With `whole_in_log`, also the ids of every page a whole-page record in
+// `[start, stop)` rebuilds - FULL_PAGE_IMAGE, PACKED_PAGE_IMAGE, each page of
+// a BTREE_SPLIT, PAGE_INIT: redo's heals (`wal/redo.cpp`) - ascending.
+Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& manifest,
+                       std::vector<PageId>* whole_in_log = nullptr);
 
 // What to restore, and onto what.
 struct RestoreRequest {
@@ -155,6 +174,9 @@ struct RestoreLayout {
     std::uint64_t stop_lsn = 0;
     std::uint64_t cut_lsn = 0;       // 0 when the log was not cut
     std::uint64_t mark_time_us = 0;  // a time target's resolving mark, else 0
+    // ED-S2: pages laid out torn because the backup's log rebuilds them; the
+    // caller checks them whole after the mount (`CheckTornPagesHealed`).
+    std::vector<PageId> torn_pages;
     std::uint64_t last_segment = 0;  // the last segment laid out
     std::uint64_t lineage_id = 0;    // the restored volume's fresh lineage
 };

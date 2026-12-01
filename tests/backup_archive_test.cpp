@@ -3,6 +3,7 @@
 // `br-s0-census.md`). Real files throughout: an archive, a backup and a
 // restore are facts about directories.
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -1073,6 +1074,97 @@ TEST(PageChecksumTest, AnExternalSnapshotWithATornPageIsRefusedAtRestore) {
     ASSERT_TRUE(restored.ok()) << restored.status().message();
     CurrentCoreGuard as(0);
     EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 50));
+}
+
+// ED-S2 (B9b): a snapshot torn on a page whose whole-page record lies in the
+// backup's own log is passed by all three checks - STOP's (the snapshot in
+// the backup), `verify` and the layout - named in the manifest and the
+// layout, healed by the restore's mount, and checked whole after it. The
+// same tear on a page the log does not rebuild is still refused at each.
+TEST(PageChecksumTest, ASnapshotTornOnAPageItsLogRebuildsIsHealedByTheRestore) {
+    TempDir live, backups, target;
+    const fs::path dir = backups.path / "healed";
+    PageId leaf = 0, other = 0;
+    {
+        auto opened = Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Ok(db, "CREATE TABLE u (id int64, v int64)");
+        Insert(db, "t", 1, 50);
+        Insert(db, "u", 1, 5);
+        CleanCheckpoint(db);  // every page written back: the next write owes an image
+        leaf = static_cast<PageId>(Described(db, "t", "root_page_id"));
+        other = static_cast<PageId>(Described(db, "u", "root_page_id"));
+        ASSERT_TRUE(StartsWith(Reply(db, "BACKUP START 'healed'"), "OK "));
+        Ok(db, "UPDATE t SET v = 7000 WHERE id = 3");  // t's leaf: an image in [start, stop]
+        ASSERT_TRUE(db.store().Sync().ok());
+        fs::create_directories(dir);
+        fs::copy_file(live.path / "kds.db", dir / kBackupDataFileName);  // the snapshot
+        TearPage(dir / kBackupDataFileName, leaf);
+        ASSERT_TRUE(StartsWith(Reply(db, "BACKUP STOP TO '" + dir.string() + "'"), "OK "));
+        db.backup().WaitIdle();
+        const std::string status = Reply(db, "BACKUP STATUS");
+        ASSERT_NE(status.find("last_outcome=done"), std::string::npos) << status;
+    }
+    auto manifest = ReadManifest(dir.string());
+    ASSERT_TRUE(manifest.ok()) << manifest.status().message();
+    EXPECT_EQ(manifest.value().torn_pages, std::vector<std::uint32_t>{leaf});
+    std::vector<PageId> whole;
+    ASSERT_TRUE(VerifyBackupLog(dir.string(), manifest.value(), &whole).ok());
+    EXPECT_TRUE(std::binary_search(whole.begin(), whole.end(), leaf));
+    EXPECT_FALSE(std::binary_search(whole.begin(), whole.end(), other));
+    DataFileCheck check;
+    const std::string copied = (dir / kBackupDataFileName).string();
+    ASSERT_TRUE(VerifyDataFilePages(copied, &check, &whole).ok());  // `verify`'s check
+    EXPECT_EQ(check.torn_healable, std::vector<PageId>{leaf});
+    EXPECT_EQ(VerifyDataFilePages(copied).code(), StatusCode::kCorruption);  // no log, no pass
+
+    RestoreLayout layout;
+    ASSERT_TRUE(LayOutRestore({dir.string(), (target.path / "kds.db").string(),
+                               (target.path / "wal").string()},
+                              &layout)
+                    .ok());
+    EXPECT_EQ(layout.torn_pages, std::vector<PageId>{leaf});
+    {
+        auto restored = Mount(target.path);
+        ASSERT_TRUE(restored.ok()) << restored.status().message();
+        CurrentCoreGuard as(0);
+        EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 50));
+        EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t WHERE v = 7000"), Range(3, 3));
+    }
+    EXPECT_TRUE(CheckTornPagesHealed((target.path / "kds.db").string(), layout.torn_pages).ok());
+
+    // `u`'s root has no whole-page record in the window: the same tear there
+    // is refused by the layout, naming it, and nothing is left laid out.
+    TempDir refused_target, snapshots;
+    const fs::path torn = snapshots.path / "torn.db";
+    fs::copy_file(copied, torn);
+    TearPage(torn, other);
+    const Status refused = LayOutRestore({dir.string(), (refused_target.path / "kds.db").string(),
+                                          (refused_target.path / "wal").string(), torn.string()});
+    EXPECT_EQ(refused.code(), StatusCode::kCorruption) << refused.message();
+    EXPECT_NE(refused.message().find(std::to_string(other)), std::string::npos)
+        << refused.message();
+    EXPECT_FALSE(fs::exists(refused_target.path / "kds.db"));
+}
+
+// ED-R2's last line: a page passed torn that the mount did not heal is
+// named, and the restored volume is not served.
+TEST(PageChecksumTest, APassedTornPageStillTornAfterTheMountIsRefused) {
+    TempDir dir;
+    const fs::path file = dir.path / "kds.db";
+    {
+        std::ofstream f(file, std::ios::binary);
+        const std::string zeros(4 * kPageSize, '\0');
+        f.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
+    }
+    TearPage(file, 2);
+    EXPECT_TRUE(CheckTornPagesHealed(file.string(), {}).ok());
+    const Status s = CheckTornPagesHealed(file.string(), {2});
+    EXPECT_EQ(s.code(), StatusCode::kCorruption) << s.message();
+    EXPECT_NE(s.message().find("page 2"), std::string::npos) << s.message();
 }
 
 // The log too, record by record: a manifest whose stop lies past where the
