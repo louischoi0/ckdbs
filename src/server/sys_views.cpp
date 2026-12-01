@@ -92,6 +92,7 @@ constexpr SysViewSpec kViews[] = {
     {"functions"},
     {"views"},
     {"plan_advice"},
+    {"lever_log"},
     {"statistics"},
     {"statistics_history"},
     {"cabin_optimizer"},
@@ -336,6 +337,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "templates") return TemplatesView();
     if (n == "functions") return FunctionsView();
     if (n == "plan_advice") return PlanAdviceView();
+    if (n == "lever_log") return LeverLogView();
     if (n == "statistics") return StatisticsView();
     if (n == "statistics_history") return StatisticsHistoryView();
     if (n == "cabin_optimizer") return CabinOptimizerView(byte);
@@ -1329,6 +1331,31 @@ StatusOr<exec::CatalogView> CommandDispatcher::FunctionsView() {
                                  Str(PurityWord(fn.purity)), Int(fn.arity),
                                  TypeWord(fn.arg_type_val), TypeWord(fn.result_type_val)});
         }
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::LeverLogView() {
+    exec::CatalogView view;
+    // What the holders of the `plan` capability did (FR-S4, FR-R6;
+    // `exec/admin_plans.hpp` `LeverRecord`): one row a lever statement a
+    // session below admin ran - `CREATE PLAN`, `ALTER PLAN`, `DROP PLAN`,
+    // `ADVISE PLAN` - oldest first, the instance's last
+    // `kLeverLogCapacity`, memory only and emptied by a restart. `seq`
+    // counts every record of the run, so a gap at the head says how many the
+    // bound dropped. `outcome` is `ok`, `permission`, `resource_exhausted`
+    // or `refused`; `statement` is the text up to its `FOR`, last as the
+    // column that can hold commas. An engine-state view: it reads no
+    // session view.
+    Define(view, {{"seq", kInt},
+                  {"at", kTimestamp},
+                  {"user", kStr},
+                  {"lever", kStr},
+                  {"outcome", kStr},
+                  {"statement", kStr}});
+    for (const exec::LeverRecord& record : admin_plans_->LeverLog()) {
+        view.rows.push_back({Int(record.seq), Timestamp(record.at_us), Str(record.user),
+                             Str(record.lever), Str(record.outcome), Str(record.statement)});
     }
     return view;
 }

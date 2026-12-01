@@ -1570,8 +1570,14 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
   statements a minute (60), and is refused past either with the setting's
   name; an administrator ends all of one holder's plans with
   `DROP PLANS OF <user>` (admin, outside a transaction), answered
-  `DROPPED PLANS user=<user> plans=<n>`. Everything else below reads the
-  same for either.
+  `DROPPED PLANS user=<user> plans=<n>`. **What a holder did is in
+  `SELECT * FROM sys.lever_log`**: one row for each plan statement it ran -
+  when, which user, which statement up to its `FOR` (the plan's name, never
+  the example's values), and whether it was `ok`, refused for `permission`,
+  refused as `resource_exhausted`, or otherwise `refused`. The view holds
+  the last 1,024 rows since the server started; the server's log carries
+  the same lines at `info`. Everything else below reads the same for
+  either.
 - **An administrator can set a join's order by hand**, under every
   `join_order`, and that plan outranks everything above:
 

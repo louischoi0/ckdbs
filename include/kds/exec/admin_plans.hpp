@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -252,6 +253,24 @@ struct AdminPlan {
     }
 };
 
+// **One lever statement a holder ran** (FR-S4, FR-R6): when, who, which
+// statement and how it ended. `statement` is the words up to its `FOR`,
+// one space between, cut at `kLeverTextBytes` - the verb, the plan's name
+// and an `ALTER`'s action - so it holds no literal of the example; a
+// replaced variant's rule constants are kept, as `sys.plans`' `variants`
+// shows them. The plan's shape is in `sys.plans` under that name. `outcome` is `ok`,
+// `permission` (FR-R3's refusal), `resource_exhausted` (FR-R5's) or
+// `refused`.
+struct LeverRecord {
+    std::uint64_t seq = 0;  // assigned by the log, 1-based, never reused in a run
+    std::int64_t at_us = 0;
+    std::string user;
+    std::string lever;
+    std::string outcome;
+    std::string statement;
+};
+inline constexpr std::size_t kLeverTextBytes = 256;
+
 class AdminPlans {
     struct Entry {
         std::shared_ptr<const AdminPlan> plan;
@@ -364,6 +383,16 @@ public:
     // one charge. One window a user, so the map is bounded by the users file.
     bool ChargeHolderDdl(std::string_view user, std::int64_t now_us);
 
+    // ---- The lever log (FR-S4, FR-R6) ---------------------------------------
+    //
+    // The instance's record of what holders did: the last `kLeverLogCapacity`
+    // lever statements, memory-resident, emptied by a restart - a record for
+    // operation, not an audit trail (FR-Q4 (a); each is also a line of the
+    // server's log at Info). Its own latch, held for one append or one copy.
+    static constexpr std::size_t kLeverLogCapacity = 1024;
+    void RecordLever(LeverRecord record);
+    std::vector<LeverRecord> LeverLog();  // oldest first
+
     // ---- Counters, for `sys.meta` ------------------------------------------
     // Plans the table holds, of either origin, and how many of them are
     // enabled; `holder_plans` is how many of the first are a holder's.
@@ -406,6 +435,9 @@ private:
     };
     std::size_t holder_max_plans_ = kDefaultHolderMaxPlans;
     std::size_t holder_ddl_per_minute_ = kDefaultHolderDdlPerMinute;
+    Latch lever_latch_{LatchKind::kPlanTable};
+    std::deque<LeverRecord> lever_log_;  // under `lever_latch_`
+    std::uint64_t lever_seq_ = 0;        // under `lever_latch_`
     Latch holder_ddl_latch_{LatchKind::kPlanTable};
     std::unordered_map<std::string, DdlWindow> holder_ddl_;  // under `holder_ddl_latch_`
 };

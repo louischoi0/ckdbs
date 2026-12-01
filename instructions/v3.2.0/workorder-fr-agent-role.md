@@ -158,7 +158,7 @@ record for operation, not an audit trail that survives a crash (FR-Q4).
 | FR-Q1 | How the grant is held (§3.2). | a `plan` capability beside the rank | (b) a fourth rank, `tuner` | (a), auto gate, 2026-12-01 |
 | FR-Q2 | A holder's plan against an administrator's (FR-R4). | a third origin below the administrator's; the shape's administrator's plan wins and the holder's `CREATE PLAN` for that shape is refused, naming it | (b) one plan a shape, first come, the administrator able to replace | (a), auto gate, 2026-12-01 |
 | FR-Q3 | The levers beyond plan DDL (§3.1). | plan DDL only in FR; each other row is added by the order that owns it, once its inverse and its bound are stated | (b) all rows at once | (a), auto gate, 2026-12-01; amended by FR-Q8 |
-| FR-Q4 | The record's durability. | memory-resident (`sys.lever_log`), with every lever statement also in the server log at Info, where the operator's log retention keeps it | (b) a logged catalog relation, at a write per lever statement | - |
+| FR-Q4 | The record's durability. | memory-resident (`sys.lever_log`), with every lever statement also in the server log at Info, where the operator's log retention keeps it | (b) a logged catalog relation, at a write per lever statement | (a), auto gate, 2026-12-01 |
 | FR-Q5 | The bounds (FR-R5). | a count of owned plans and a plan-DDL rate per holder, both settings, both `[design]` and provisional | (b) none until a holder misbehaves | (a), auto gate, 2026-12-01 |
 | FR-Q6 | `auth = off`. | unchanged: every session is admin, so no lever set exists to restrict; the manual says an agent must not be run against such an instance | (b) refuse plan DDL from a second session there | (a), auto gate, 2026-12-01 |
 | FR-Q7 | The name. CN-1 says "agent role"; nothing in the engine may know an agent (B3). | the capability is named for what it holds, `plan`; "agent" appears in the manual only | (b) `agent` | (a), auto gate, 2026-12-01 |
@@ -187,6 +187,11 @@ and each is reversible by the operator saying so.
 - **FR-Q5 (a)**, 2026-12-01 (FR-S3): two settings, `plan_holder_max_plans`
   (64) and `plan_holder_ddl_per_minute` (60), both `[design]` and
   provisional - no measurement set either figure.
+- **FR-Q4 (a)**, 2026-12-01 (FR-S4): memory-resident `sys.lever_log`, each
+  lever statement also a line of the server's log at Info. One log for the
+  instance under a latch, not §3.4's per-core parts: a lever statement is
+  rare and DDL-class, and one sequence across cores is what lets `seq` say
+  what the bound dropped.
 - **FR-Q9 (c)**, 2026-12-01, raised by FR-S2's review: an administrator's
   `ALTER PLAN ... DISABLE` of a holder's plan leaves the row its owner's,
   who may enable it again. Options: (a) an administrator's `ALTER` makes
@@ -457,6 +462,52 @@ each fails loudly or not at all:
   - **Suite**: 5,716 passed, 0 failed (Debug, `ctest -LE bs-nightly -j4`)
     on the tree this entry is committed with. Four are the stage's:
     `HolderDdlWindowTest` (1) and three `PlanCapabilityTest` cells.
+  - **The `dev` step** (`rule-dev-branch.md` 2b): offered after this
+    commit; the outcome is in the next entry.
+  - **The `dev` step for FR-S3**, made after `6c6f32b30`: the merge
+    applied and `dev` was pushed at `7a0bd4244` with `--no-verify`. **The
+    pre-push hook was skipped**; the merge's tree is `6c6f32b30`'s, the
+    tree the suite ran on.
+- **FR-S4 landed 2026-12-01** on `wf-fr` (the commit carrying this entry,
+  from `6c6f32b30`). **Built** `[source-read]`: `LeverRecord` and the
+  instance's lever log - the last 1,024 records under a latch of their own
+  (`AdminPlans::RecordLever`, `LeverLog`); `CommandDispatcher::LeverRecorded`
+  around the four plan handlers where they are routed, recording a session
+  below admin's statement and writing the server's log at Info (`lever`);
+  the view `sys.lever_log`; `sys-views.md`, `parser-v2.md` I12, the manual.
+  `sys.plans.creator` landed with FR-S2.
+  - **Hypothesis and its check.** Hypothesis: a lever statement ends on the
+    stack it began on, so one wrap where it is routed records it exactly
+    once. Falsifier: a plan handler that parks and is dispatched again.
+    Verdict: **confirmed by reading** - the review traced the four handlers:
+    none sets a wait, a pause or a `select_run`, and `AwaitDdlDurability`
+    syncs on the stack. **One path left unverified**: a `TxnConflict` from
+    a plan handler re-run by `StructuralRerunDue` would record twice; no
+    path that leaves its note set under a plan handler was found.
+  - **Marks** (§4.1): FR-Q4 (a), CLA's proposal adopted under the auto
+    gate, with one log for the instance in place of §3.4's per-core parts.
+  - **Review** (`critics-developer`). **Applied**: a statement by example
+    that never reaches its `FOR` kept its whole text, literals included -
+    the record is now built word by word and cut at the plan's name for
+    `CREATE PLAN` and `ADVISE PLAN`; control characters are one space, so a
+    record is one line of the log and one row; the cut falls on a
+    character; the comment no longer says "no client's value" of an
+    `ALTER`'s rule constants. **Rejected**: `lever` and `outcome` as
+    literals' views in place of strings - a record is made a plan DDL
+    statement, and the view copies them anyway.
+  - **What is no row, stated**: a plan statement refused before it is
+    routed - a session without the capability, a `READ ONLY` transaction's
+    gate, the archive's fail-closed gate - and an administrator's plan DDL.
+    Each is a line of the server's log as every statement is.
+  - **Aspects.** Hard invariants and recovery: memory only; a restart
+    empties it (FR-Q4 (a)). Concurrency: one latch, held for one append or
+    one copy, nothing taken under it. Performance: overhead not measured;
+    measured at the milestone's close. FR-R8: an administrator's plan
+    statement pays one rank comparison, and no other statement reaches the
+    wrap.
+  - **Suite**: 5,719 passed, 0 failed (Debug, `ctest -LE bs-nightly -j4`)
+    on the tree this entry is committed with. Three are the stage's:
+    `LeverLogTest` (1) and two `PlanCapabilityTest` cells.
   - **The `dev` step** (`rule-dev-branch.md` 2b): offered after this
     commit; the outcome is in the next entry.
 

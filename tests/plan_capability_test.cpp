@@ -1,3 +1,4 @@
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -775,6 +776,112 @@ TEST_F(PlanCapabilityTest, DropPlansOfLapsesEveryPlanOfOneHolder) {
     EXPECT_EQ(Run("DROP PLANS OF agent", admin_), "DROPPED PLANS user=agent plans=0");
     EXPECT_EQ(Run("DROP PLANS OF nobody", admin_), "DROPPED PLANS user=nobody plans=0");
     OkAs(Create("a1", kModelsFirst), reader_plan_);
+}
+
+// ---- FR-S4: the record ----------------------------------------------------
+
+// FR-R6: each lever statement a holder ran is a row - who, which lever, how
+// it ended, and the statement up to its `FOR`, so no literal of the example
+// is kept. An administrator's plan DDL and a holder's other statements are
+// no rows.
+TEST_F(PlanCapabilityTest, WhatAHolderDidIsReadableBySql) {
+    // Five plan DDL statements a minute: advice is charged to no one.
+    dispatcher_->admin_plans().set_holder_bounds(8, 5);
+    OkAs(CreateFor("admins", "<"), admin_);                                 // no row
+    OkAs(Create("mine", kModelsFirst), reader_plan_);                       // 1 ok
+    EXPECT_NE(Run(std::string("ADVISE PLAN FOR ") + kJoin, reader_plan_).rfind("ERR", 0), 0u);  // 2
+    OkAs("ALTER PLAN mine DISABLE", reader_plan_);                          // 3 ok
+    EXPECT_TRUE(Denied(Run("DROP PLAN admins", reader_plan_)));             // 4 permission
+    EXPECT_EQ(CodeAs("ALTER PLAN nothing ENABLE", reader_plan_), StatusCode::kNotFound);  // 5
+    OkAs("DROP PLAN mine;", reader_plan_);                                  // 6 ok
+    EXPECT_EQ(CodeAs("DROP PLAN mine", reader_plan_), StatusCode::kResourceExhausted);    // 7
+    EXPECT_TRUE(Denied(Run("DROP TABLE models", reader_plan_)));            // no lever, no row
+    EXPECT_NE(Run("SELECT * FROM models", reader_plan_).rfind("ERR", 0), 0u);
+    OkAs(CreateFor("tuners", "="), writer_plan_);                           // 8, another user
+
+    const std::vector<exec::LeverRecord> log = dispatcher_->admin_plans().LeverLog();
+    ASSERT_EQ(log.size(), 8u);
+    const std::vector<std::array<std::string, 4>> want = {
+        {"agent", "CREATE PLAN", "ok", "CREATE PLAN mine"},
+        {"agent", "ADVISE PLAN", "ok", "ADVISE PLAN"},
+        {"agent", "ALTER PLAN", "ok", "ALTER PLAN mine DISABLE"},
+        {"agent", "DROP PLAN", "permission", "DROP PLAN admins"},
+        {"agent", "ALTER PLAN", "refused", "ALTER PLAN nothing ENABLE"},
+        {"agent", "DROP PLAN", "ok", "DROP PLAN mine;"},
+        {"agent", "DROP PLAN", "resource_exhausted", "DROP PLAN mine"},
+        {"tuner", "CREATE PLAN", "ok", "CREATE PLAN tuners"},
+    };
+    for (std::size_t i = 0; i < want.size(); ++i) {
+        EXPECT_EQ(log[i].seq, i + 1);
+        EXPECT_EQ(log[i].user, want[i][0]) << i;
+        EXPECT_EQ(log[i].lever, want[i][1]) << i;
+        EXPECT_EQ(log[i].outcome, want[i][2]) << i;
+        EXPECT_EQ(log[i].statement, want[i][3]) << i;
+        EXPECT_GT(log[i].at_us, 0) << i;
+    }
+    // The view is the log, readable at the floor.
+    const std::string view =
+        Run("SELECT seq, user, lever, outcome, statement FROM sys.lever_log", reader_);
+    EXPECT_NE(view.find("1,agent,CREATE PLAN,ok,CREATE PLAN mine"), std::string::npos) << view;
+    EXPECT_NE(view.find("4,agent,DROP PLAN,permission,DROP PLAN admins"), std::string::npos)
+        << view;
+    EXPECT_NE(view.find("7,agent,DROP PLAN,resource_exhausted,DROP PLAN mine"), std::string::npos)
+        << view;
+    EXPECT_NE(view.find("8,tuner,CREATE PLAN,ok,CREATE PLAN tuners"), std::string::npos) << view;
+    EXPECT_EQ(view.find("results.pnl"), std::string::npos) << "the example's text was kept";
+}
+
+// The recorded text is the statement's words up to its `FOR`: a statement
+// by example that never reaches one keeps its verb and name and no value,
+// a client's line breaks are one space, and a long text is cut on a
+// character.
+TEST_F(PlanCapabilityTest, TheRecordedStatementKeepsNoLiteralAndIsOneLine) {
+    Run("CREATE PLAN leaky SELECT name FROM models WHERE name = 4242", reader_plan_);
+    Run("ADVISE PLAN SELECT name FROM models WHERE name = 4242", reader_plan_);
+    OkAs(Create("mine", kModelsFirst), reader_plan_);
+    OkAs("ALTER PLAN mine\n  REPLACE VARIANT models_first\tELSE ORDER (results, models)",
+         reader_plan_);
+    ASSERT_NE(Run("BEGIN", reader_plan_).rfind("ERR", 0), 0u);
+    Run("DROP PLAN mine", reader_plan_);
+    Run("ROLLBACK", reader_plan_);
+    Run("DROP PLAN " + std::string(300, 'x') + "\xC3\xA9\xC3\xA9", reader_plan_);
+    const auto log = dispatcher_->admin_plans().LeverLog();
+    // The statement inside the transaction was refused by the read-only
+    // gate above the lever, so it is no row (a line of the server's log).
+    ASSERT_EQ(log.size(), 5u);
+    EXPECT_EQ(log[0].statement, "CREATE PLAN leaky");
+    EXPECT_EQ(log[0].outcome, "refused");
+    EXPECT_EQ(log[1].statement, "ADVISE PLAN");
+    EXPECT_EQ(log[3].statement,
+              "ALTER PLAN mine REPLACE VARIANT models_first ELSE ORDER (results, models)");
+    EXPECT_EQ(log[3].outcome, "ok");
+    EXPECT_LE(log[4].statement.size(), exec::kLeverTextBytes);
+    for (const exec::LeverRecord& record : log) {
+        EXPECT_EQ(record.statement.find("4242"), std::string::npos) << record.statement;
+        EXPECT_EQ(record.statement.find('\n'), std::string::npos) << record.statement;
+    }
+    // Cut on a character: 246 bytes of name after "DROP PLAN ", never half of one.
+    std::string wide = "DROP PLAN " + std::string(245, 'x') + "\xC3\xA9";
+    Run(wide, reader_plan_);
+    EXPECT_EQ(dispatcher_->admin_plans().LeverLog().back().statement, wide.substr(0, 255));
+    EXPECT_NE(Run("SELECT at FROM sys.lever_log", reader_).rfind("ERR", 0), 0u);
+}
+
+// The log is bounded: past its capacity the oldest record goes, and `seq`
+// says how many did.
+TEST(LeverLogTest, TheLogKeepsItsLastRecordsAndCountsEveryOne) {
+    exec::AdminPlans table;
+    const std::size_t n = exec::AdminPlans::kLeverLogCapacity + 10;
+    for (std::size_t i = 0; i < n; ++i) {
+        exec::LeverRecord record;
+        record.user = "agent";
+        record.lever = "DROP PLAN";
+        table.RecordLever(std::move(record));
+    }
+    const auto log = table.LeverLog();
+    ASSERT_EQ(log.size(), exec::AdminPlans::kLeverLogCapacity);
+    EXPECT_EQ(log.front().seq, 11u);
+    EXPECT_EQ(log.back().seq, n);
 }
 
 }  // namespace
