@@ -1,0 +1,486 @@
+# Work order GB - the templated transaction a business writes: one row read under a hold and its values carried into the writes, a body bound and planned at registration and kept compiled, and tuned statement by statement by an agent through an extension package
+
+Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §14),
+on the operator's words (§0). Written by CLA in a claude.ai session on
+`gb-template-read-modify-write`, a branch of the session's clone and no
+worktree, from `fe78d21ff` (`v3.5.3-236-gfe78d21ff`, `origin/dev`),
+documents only. **Nothing was built, run or measured.** **No item of §4 is
+marked**: each carries CLA's proposal. GB follows FQ
+(`workorder-fq-templated-transaction.md`, closed narrow 2026-12-01), takes
+up what FQ's close named and left (KG-483, KG-484, KG-485, KG-488, KG-489,
+the compiled forms, `CHECK`), takes FP-S5 (packages,
+`workorder-fp-extension-interface.md` §4, not built), and gives FR's lever
+`ALTER TEMPLATE ... REPLAN` (`workorder-fr-agent-role.md` §3.1) the thing
+it was to act on.
+
+Tags: `[operator]` the operator's word; `[source-read]` read by CLA in the
+tree at `fe78d21ff`, with `path:line`; `[measured]` with its results file;
+`[design]` CLA's, unbuilt; `[quiet-wrong]` where a wrong choice turns a
+correct answer into a wrong one with no error. Everything in §2's design
+rules, §3 and §5 is `[design]`.
+
+Related: `docs/conceptnotes/cn11-templated-transaction.md` (§4's soundness
+rule; O4, O5, O6, O10, unmarked), `docs/spec/template.md`,
+`docs/spec/extension.md`, `docs/spec/txn.md` §5 ("A locking read"),
+`docs/conceptnotes/cn1-agent-operable-optimization-surface.md`,
+`workorder-fo-plan-clause-templated-transaction.md` (the `PLAN` clause),
+`workorder-eu-prepared-chain-reuse.md` (the kept chain),
+`workorder-fn-scenario-5-above-one-core.md` (the measurement conditions),
+`workorder-fs-hot-row-hold.md` (the hot row's hold).
+
+---
+
+## 0. What GB is
+
+The operator's words of 2026-12-01, given in Korean in a claude.ai session
+and rendered here, in the order given.
+
+- **W1** `[operator]`, on what a templated transaction is for: *"The
+  meaning of the templated transaction lies in an AI agent optimizing the
+  hints operation by operation, and in its being cached and compiled so
+  that it can run natively."*
+- **W2** `[operator]`: *"There is also the purpose of optimizing a read
+  made for an update: it is to optimize the case where an update or an
+  insert is made with the values a select returned."*
+- **W3** `[operator]`, to CLA's question which form W2 means: *"(a): one
+  row is read by one key, and with that value the same row or another row
+  is updated or inserted - for example, a balance read and then debited, a
+  ledger entry written."*
+- **W4** `[operator]`: *"Taking the present requirements, intent and
+  concept into account, write the follow-up milestone and release that
+  milestone's budget. It must meet business needs: since it is
+  OLTP-specialized, I want to optimize for situations such as ledger
+  transactions, stock trading and e-commerce."*
+- **W5** `[operator]`: *"The path by which the agent and the template are
+  linked is by using the extension."*
+- **W6** `[operator]`: *"And I will lower the line and relax the gate, so
+  that it is built even if only an improvement of 1 % or more shows."*
+- **W7** `[operator]`: *"Once the milestone is written, commit and push it
+  to the remote dev at once."*
+
+`[design]` Restated: **a business transaction of the read-modify-write
+kind is written once as a template, runs as one call with nothing of it
+left to the client between its statements, runs from forms the engine
+keeps compiled, and has each statement's plan set - and re-set - by an
+agent that reaches it through an extension package.** GB has six parts.
+
+1. **Values carried under a hold** (W2, W3; GB-S2). A statement of the
+   body reads or writes one row by one key and names values of it; later
+   statements write with those values. The row is held by the call from
+   that statement to the decide, so the value written from is the value
+   committed over (GB-R1).
+2. **A guard over carried values** (GB-S2). `CHECK (<predicate>)` over
+   parameters and carried names - *the balance covers the amount*, *the
+   stock left is not negative* - aborts the call. It reads no row
+   (GB-R3), which is the part of CN-11 §4 that needs no new hold.
+3. **A body bound and planned when it is registered** (W1; GB-S1, GB-S3).
+   Registration compiles every statement without running it, records what
+   it bound, and fixes each statement's plan as a `PLAN` clause stored
+   with the template. This is "the hints, operation by operation".
+4. **Kept compiled for the instance** (W1; GB-S4, GB-S5). Every statement
+   kind whose kept form shows 1 % or more (W6, GB-R5), and the second
+   descent a read-then-write of one key pays today.
+5. **The agent's route is the extension** (W5; GB-S6). A business domain's
+   templates are a package of an extension (FP-S5, built here); the
+   agent's output is a revision of that package's plans.
+6. **Three business bodies are the consumer and the measure** (W4; GB-S0,
+   the close): a ledger transfer, a stock trade and an order entry, each
+   written as templates and measured as calls.
+
+### 0.1 Not in GB
+
+- **Form (b) of W3's question**: a set of rows read and carried into
+  writes. `INSERT ... SELECT`, `UPDATE ... FROM` and a scalar subquery
+  stay the statements they are (`parser-v2.md` I20).
+- Control flow, loops, cursors, exception handlers, savepoints, triggers
+  (CN-11 §7). A repeated part of a body - an order's lines - is GB-Q9.
+- A `CHECK` that reads a row the call does not hold, a key window or an
+  index (CN-11 §4's `S` holds and range units).
+- A new lock mode or strength (GB-Q4 (b) names one and does not build it).
+- A compiled form kept for a statement outside a template (CX-S6).
+- A server-side retry of a call (CN-11 O8, marked in FQ).
+- Loading native code into a running server; an extension function in a
+  `SET` or a query-layer position (FP-M6).
+- A static lock order from a body's footprint (CN-11 §7): two transfers in
+  opposite directions still meet the deadlock detector, and the refused
+  call is the client's to retry.
+- A push to `main`. A tag only as `CLAUDE.md`'s superblock rule takes it.
+
+## 1. The tree as read at `fe78d21ff`
+
+**What a template is today.**
+
+- `[source-read]` `docs/spec/template.md:20-24`. The instance keeps each
+  template's definition and each statement's parse, **and nothing
+  compiled**; a call compiles each statement as an unregistered statement
+  is compiled.
+- `[source-read]` `template.md:53-57`. A `SELECT` that is not the body's
+  last statement, `RETURNING` on a body's write, and `CHECK` are each
+  refused `NotImplemented` at `CREATE TEMPLATE`. **So no value read or
+  written by a body statement reaches another statement of the body**:
+  CN-11 O5 is "not in v1" (`cn11-templated-transaction.md:339`).
+- `[source-read]` `template.md:217-230`. Not built: a compiled body, a
+  plan fixed at registration, `ALTER TEMPLATE ... REPLAN`, `CHECK`, a
+  carried value.
+- `[source-read]` `docs/inflight/known-gaps.md:4570-4642`. KG-483 (every
+  statement compiled at every call; **any DDL on the instance empties the
+  table**, its key being the schema word), KG-484 (registration binds no
+  body, so a template that can never be called registers), KG-485
+  (RESTRICT by the body's text), KG-488 (no `sim/` cell, no concurrent
+  two-core run), KG-489 (a call's lock waits share one statement's fault
+  net).
+- `[source-read]` `include/kds/exec/template_table.hpp:68`,
+  `src/server/command_dispatcher.cpp:12734`. **A body's point read keeps
+  no chain**: EU's slot is one session's, a template's parse is every
+  core's, and `keepable` is false while a call runs. A body's point read
+  therefore pays a compile a named statement does not.
+- `[source-read]` `known-gaps.md:4582` and `:4643`, `:4592` and `:4650`.
+  **Two numbers are each held by two entries**: KG-490 (FQ's compiled
+  forms; FR's finding on the reference client's `BEGIN`) and KG-491 (FQ's
+  `CHECK`; FR's bounds of a holder), written on two branches the same day.
+  GB-S0 renumbers FR's pair. This order names FQ's by their subject.
+
+**What FQ measured.**
+
+- `[measured]` `bench/v3.5.3/results-fq-s3-premise-v3.5.3-194-g71f1088df.md:29-36`,
+  in the server, of a call's CPU: the compile is 21.9 % (a join on a key),
+  15.2 % (point read), 12.6 % (index read), 7.7 % (keyed update), 4.4 %
+  (index update), 4.1 % (keyed delete); an `INSERT`'s has no separable
+  entry. FQ built none: four were over its 5 % line and were left to the
+  run's budget, two were under it and declined.
+- `[measured]` `bench/v3.5.3/results-fq-close-v3.5.3-195-gf7220c228.md:76-82`.
+  A four-statement body at one core: 19.13 us of server CPU a call against
+  35.39 for the same statements named in an explicit transaction and 43.46
+  as text; one client, `relaxed`, no concurrent caller, no durable rung.
+  The A/B floor of that file is about 3 %.
+
+**What a business body does today, in the scenarios.**
+
+- `[source-read]` `tools/eqbench/src/scenarios/s5_orderentry.rs:115-116`.
+  A new order reads its district's next order number with a plain
+  `SELECT`, then bumps it with an `UPDATE` of the same key: **two
+  statements, two descents, two round trips for one row, and the number
+  read is under no hold**.
+- `[source-read]` `s5_orderentry.rs:130-134`, `:120-124`. The stock row is
+  read, then updated by the same key; a payment updates the customer, then
+  reads the same key back.
+- `[source-read]` `tools/eqbench/src/scenarios/s0_stockmarket.rs:62`,
+  `:357`. The trade keeps each account's balance **in the client's
+  memory** and writes absolute values: the scenario does not read before
+  it writes, which a ledger or a broker shared by two clients cannot do.
+- `[measured]` `workorder-fn-scenario-5-above-one-core.md` §5 (FN-S3a): at
+  an added 200 us round trip the mix runs at half its loopback rate in
+  both engines, and the row lock wait grows 3.2 times, because a row is
+  held across the client's round trips.
+
+**What a hold is, for a value.**
+
+- `[source-read]` `docs/spec/txn.md:1268-1290`. `SELECT ... FOR UPDATE`
+  returns a row only under the `U` claim an `UPDATE` would take, held to
+  the decide, the version the claim admitted, never one reached through
+  undo. It is written "inside an explicit `READ WRITE` transaction"; a
+  call's transaction is `READ WRITE` where its body holds one
+  (`template.md` §4).
+- `[source-read]` `txn.md:1118`, `:1251`, `docs/spec/foreign-keys.md:296`.
+  **`U` admits a foreign key's `S`.** So an `S` on a key does not keep an
+  updater off the row: it holds the row's existence, not its values. No
+  mode of the family is shared among readers and refuses `U`.
+- `[source-read]` `cn11-templated-transaction.md:211-213`. A key the call
+  wrote is held to the decide with no new mechanism.
+
+**What an agent can reach.**
+
+- `[source-read]` `docs/spec/extension.md:201`, `:160-161`. Packages of SQL
+  are not built; `CREATE EXTENSION` of a module carrying statements is
+  refused.
+- `[source-read]` `workorder-fp-extension-interface.md:298-311`. A package
+  is declarations - views, templates, plans, assertions, transitions -
+  installed and removed as one unit; FP-Q6 (a) is `CREATE EXTENSION <name>
+  FROM '<path>'`, admin, read from a directory the instance's operator
+  writes. Line 310 says an agent's tooling is a client, not an extension.
+- `[source-read]` `workorder-fr-agent-role.md:119`, `:649`. FR's lever set
+  names `ALTER TEMPLATE ... REPLAN`; the statement does not exist. Template
+  DDL is `admin`'s (FQ-Q6), and no `DROP` of a template is ever a holder's
+  (`:121-123`).
+
+**So**: the business case W2 names cannot be written as a template; what
+can be written is compiled at every call and planned at every call; and
+nothing an agent holds names a template.
+
+## 2. Rules
+
+- **GB-R1 - a carried value comes from a row the call holds**
+  `[quiet-wrong]`. A name is bound from `SELECT ... FOR UPDATE` (the row's
+  `U`) or from a write's `RETURNING` (the row written), and from nothing
+  else. A value read under a snapshot alone and written from is a lost
+  update with no error; an `S` does not prevent it (§1). What a reference
+  read costs under this rule is GB-Q4.
+- **GB-R2 - a carrying statement touches one row, proved at registration.**
+  Its `WHERE` pins the tuple key, or a unique key whole, by equality with a
+  parameter, a carried name or a literal; an `INSERT` carries from a
+  single row of `VALUES`. Anything else is W3's form (b) and is refused at
+  `CREATE TEMPLATE`.
+- **GB-R3 - a name is bound once, and a guard reads no row.** A carried
+  name is declared by the statement that binds it and never re-bound; the
+  body stays a straight line (CN-11 §3). A `CHECK` is a predicate over
+  parameters and carried names and reads nothing; unknown fails (CN-11
+  O4, GB-Q5).
+- **GB-R4 - a carried value is bound as a typed value, never pasted as
+  text.** It fills a kept parse's hole as a call's argument does
+  (`BindKeptStatement`). A statement that keeps no parse cannot take a
+  carried name and is refused at registration. KG-487's quote and a
+  decimal's printed form never meet a carried value.
+- **GB-R5 - the line is 1 %** `[operator]` (W6). A kept form, or a fusion
+  of §3.5, is built where a measurement shows it worth 1 % or more of the
+  server CPU of the statement or the body it serves. This replaces FQ-Q4's
+  5 % for GB and re-decides nothing of CX's cache. How a 1 % reading is
+  made over a 3 % A/B floor is GB-Q7.
+- **GB-R6 - the budget is lifted for GB** `[operator]` (W4). The words
+  name no figure; CLA's reading, which is GB-Q11: (i) `CLAUDE.md`'s
+  measurement budget - 20 minutes a stage, about an hour a milestone - does
+  not bind any GB stage or GB's close, a measurement is still planned as
+  short as its cells allow, and its file states the time; (ii) **no stage
+  of GB is cut, narrowed or re-planned to statements because a run or a
+  session ran out**: a run that ends stops at a stage boundary with where
+  the next begins, and GB does not close narrow on a budget. Every other
+  rule of a measurement stands (the watchdog, `bench/README.md`, the last
+  run's waits through ASH).
+- **GB-R7 - an agent changes a template's plans and never its body**
+  `[design]` (FR-R2). A `PLAN` clause restricts the arms a statement may
+  take and changes no row it reads or writes (FO); a body's statements are
+  what is written to the business's rows. What an agent submits is
+  accepted only where every statement is, the clause apart, the statement
+  registered.
+- **GB-R8 - the package is the unit the agent and the template meet in**
+  `[operator]` (W5); the reading is GB-Q1.
+- **GB-R9 - a stale form is never run** `[quiet-wrong]` (FQ-R4 carried). A
+  kept form is served only where everything its compile read is
+  unchanged: the template's own row version, every relation's oid it
+  bound, its core's catalog version, the plan clause it compiled under.
+  **The key is the template's own**, so a DDL elsewhere in the instance
+  drops nothing of it (KG-483's last clause).
+- **GB-R10 - a hole is patched only where the compile left it as written**
+  `[quiet-wrong]` (EU-R1 carried). Per kind, with a test per kind that
+  fails with the rule taken out, before the kind is built.
+- **GB-R11 - a statement outside any template pays nothing** (FQ-R7). The
+  close measures it.
+- **GB-R12 - nothing is built that no body of §3.1 uses.** The three
+  bodies are the confirmed consumer; a form, a carriage source or a guard
+  shape none of them needs is a named gap, not a stage.
+- **GB-R13 - the measurement's conditions are FN's** (FN-R7, FN-R8): the
+  server on the P-cores, the harness apart with its load recorded, and an
+  added round trip as an arm.
+
+## 3. Design - `[design]`
+
+### 3.1 The three bodies
+
+Each is written in GB-S0 against the scenarios' schemas and is the text
+every later stage is tested and measured on. The ledger transfer:
+
+```sql
+CREATE TEMPLATE transfer (src int64, dst int64, amt decimal(18,2)) AS
+  SELECT balance INTO $bal FROM accounts WHERE id = $src FOR UPDATE;
+  CHECK ($bal >= $amt);
+  UPDATE accounts SET balance = balance - $amt WHERE id = $src
+    RETURNING balance INTO $src_after;
+  UPDATE accounts SET balance = balance + $amt WHERE id = $dst
+    RETURNING balance INTO $dst_after;
+  INSERT INTO ledger (account, delta, balance_after) VALUES ($src, 0 - $amt, $src_after);
+  INSERT INTO ledger (account, delta, balance_after) VALUES ($dst, $amt, $dst_after);
+END;
+```
+
+The order entry's head, where the order's number is the district row's and
+the stock left decides the call:
+
+```sql
+  UPDATE districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = $d
+    RETURNING d_next_o_id INTO $next;
+  INSERT INTO orders (o_key, o_c_key, o_entry_d) VALUES ($d * 10000000 + $next - 1, $c, $now);
+  UPDATE stock SET s_quantity = s_quantity - $qty WHERE s_key = $s
+    RETURNING s_quantity INTO $left;
+  CHECK ($left >= 0);
+```
+
+The stock trade: two accounts debited and credited with a guard on the
+buyer's balance and the seller's quantity, two trade legs inserted with
+the balances the updates returned.
+
+### 3.2 Carriage
+
+| source | the hold | what it binds |
+|---|---|---|
+| `SELECT <columns> INTO $a, ... FROM t WHERE <key> FOR UPDATE` | the row's `U`, to the decide | the columns of the one row |
+| `UPDATE ... WHERE <key> RETURNING <columns> INTO $a, ...` | the row written | the row's values after the write |
+| `INSERT ... VALUES (<one row>) RETURNING <columns> INTO $a, ...` | the row placed | its values, an issued tuple key included |
+| a plain `SELECT ... INTO` | none | **refused** (GB-R1; GB-Q4) |
+
+A carried name may stand where a parameter may: a `SET` value, a `VALUES`
+value (the tuple key's included - an `INSERT` takes its key's `X` before
+it places the row), a `WHERE` key or residual of a later statement, a
+`CHECK`. Its type is its column's. A carrying statement that finds no row
+is GB-Q6. A non-last `SELECT` is admitted where, and only where, it
+carries.
+
+### 3.3 Registration
+
+1. Parse each statement with parameters and carried names as typed holes.
+2. **Bind and compile each statement, running nothing** (KG-484): every
+   refusal a call could meet for the body's shape is `CREATE TEMPLATE`'s.
+   Record each relation's oid; RESTRICT is by oid (KG-485).
+3. Prove GB-R1, GB-R2 and GB-R3 by reading the body.
+4. **Fix each statement's plan**: its own clause where it wrote one, else
+   what the sources give now, stored as a `PLAN` clause beside the
+   statement (FQ-R5). A pinned index is RESTRICTed as an enabled plan's is.
+5. Write the `sys.templates` row: the source, and per statement its plan
+   and who set it.
+
+`ALTER TEMPLATE <name> REPLAN [STATEMENT <n>] [PLAN (...)]` sets one
+statement's plan or re-derives all, moves the row's version, and changes
+no statement.
+
+### 3.4 What the engine keeps
+
+Per template, for the instance, an immutable object by shared pointer
+(FQ-S2's table, re-keyed by GB-R9): the kept parses, the declared borrows,
+and per statement the compiled form. In the order FQ-S3's figures give,
+each first re-measured on the three bodies (GB-S0):
+
+| kind | FQ-S3's compile share | under GB-R5 |
+|---|---|---|
+| a join on a key | 21.9 % | built |
+| point read (a chain kept for the instance, the `FOR UPDATE` read included) | 15.2 % | built |
+| index read | 12.6 % | built |
+| keyed update, with its `RETURNING` | 7.7 % | built |
+| index update | 4.4 % | built (FQ declined it at 5 %) |
+| keyed delete | 4.1 % | built (FQ declined it at 5 %) |
+| `INSERT ... VALUES` | not separable | measured in GB-S0, then by the line |
+
+### 3.5 One key read, then written
+
+Where registration sees a `FOR UPDATE` read and a later write pin the
+same relation and the same key hole, the write may start from what the
+read left: the claim already held, and the leaf the read stood on,
+re-validated by its page epoch before use and discarded for a fresh
+descent where it moved. **Measured first** (GB-S0: the second descent's
+and the second claim's share of the body), and built by GB-R5's line.
+
+### 3.6 The package, and the agent's route
+
+- **A package carries a domain's templates** (FP-S5): `CREATE EXTENSION
+  <name> FROM '<path>'` (FP-Q6 (a)) installs `CREATE TEMPLATE`, `CREATE
+  PLAN` and `CREATE VIEW` statements in one transaction, each row
+  recording its owner; `DROP EXTENSION` removes exactly those.
+- **The agent's product is a plan revision of a package**: for a template
+  the package owns, a `PLAN` clause per statement. It is submitted by a
+  holder of FR's `plan` capability as `ALTER TEMPLATE <extension>.<name>
+  REPLAN ...` - the lever FR-Q3 reserved - and accepted under GB-R7. It is
+  recorded in `sys.lever_log` (FR-S4), counted against FR-S3's bounds, and
+  undone by the same statement naming the plan it replaced.
+- **A body is installed by an administrator, through the package, and by
+  no one else.** The agent's loop (FO-S4, `tools/`) stays a client: it
+  reads `ANALYZE` and the statistics views, tries a clause on its own
+  statement, and submits the revision.
+
+## 4. Items for the operator (GB-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| GB-Q0 | Is GB opened, and when? | S0 at once: it writes the bodies and measures, and builds nothing. S1 on GB-Q2, GB-Q3 and GB-Q5's marks | (b) after FR closes; (c) after FS, whose hold accounting GB-S0 would read | - |
+| GB-Q1 | What W5 names. | §3.6: the package is where a domain's templates live, and the agent reaches a template only as a plan revision of a package it does not own the body of | (b) the agent installs whole packages, bodies included - a body is not result-neutral, against FR-R2; (c) the agent's logic is itself a native extension module - FP-R2 gives a module no session, statement or statistics to read | - |
+| GB-Q2 | The spelling of carriage. | `INTO $a, ...` after a select list and after a `RETURNING` list; a carried name shares the parameters' sigil and one name space, a clash refused | (b) `SET $a = (SELECT ...)`; (c) a declared `LET` block | - |
+| GB-Q3 | CN-11's O5 and O10, which carriage needs `[quiet-wrong]`. | O5 marked as §3.2. O10 ratified **for its second bullet only** - a row the call holds is held to the decide - which is all GB-R1 and GB-R3 use; its `S` points, check view and range units stay unmarked | (b) O10 whole, and a `CHECK` that reads rows built here | - |
+| GB-Q4 | A reference read: a price, a tax rate, a name read from a row the call does not write `[quiet-wrong]`. | Refused as a carriage source. A body takes it as a parameter, reads it inside one statement by a scalar subquery or `INSERT ... SELECT` (a statement's own snapshot, as today), or reads it `FOR UPDATE` and serialises on the row. GB-S0 counts what each of the three bodies loses to this | (b) a new strength, shared among readers and refusing `U` - a change to the lock family's modes, its own order; (c) admit a plain read as a source, stated as a snapshot value - a write skew the engine would hand the business with no error | - |
+| GB-Q5 | The guard, and CN-11's O4 and O6. | `CHECK (<predicate>)` over parameters and carried names only; unknown fails (O4); refused as a new category `CheckViolation`, `retryable = 0`, naming template, statement ordinal and byte (O6) | (b) no guard in GB: a body's condition goes into a write's `WHERE` and the client reads `rows=0` | - |
+| GB-Q6 | A carrying statement that finds no row. | The call is refused and rolled back, naming the statement: a name with no value is the conservative end of a `[quiet-wrong]` class | (b) the names are NULL and a `CHECK` decides | - |
+| GB-Q7 | How 1 % is read (GB-R5), the A/B floor having been about 3 %. | Before a form is built: an in-server counter around the call it removes, net of the kept form's copy and patch, on the three bodies - 1 % or more builds it. After: an interleaved A/B with rounds added until its floor is under 1 % (GB-R6 pays for them), the file stating the floor reached. **A built form the A/B reads slower is taken out; one it cannot tell from level is kept and said so** | (b) the counter alone; (c) a built form under 1 % in the A/B is taken out | - |
+| GB-Q8 | A body statement against an administrator's plan for its shape (FQ-Q5). | The template's stored clause first | (b) the administrator's plan first, the form not kept while one is enabled | - |
+| GB-Q9 | A repeated part: an order's lines, a basket's items. | Not in GB. GB-S0 counts, per body, the statements a straight line cannot hold, and the close names the design a later order would take | (b) a statement repeated over array parameters of one length, built here - control flow by another name, CN-11 §7 | - |
+| GB-Q10 | Who may call, and per-template privilege. | As FQ-Q6: the rank the body's statements need | (b) a grant per template | - |
+| GB-Q11 | What W4's "release the budget" covers. | GB-R6's (i) and (ii) | (b) (i) alone, the measurement budget `CLAUDE.md` names | - |
+| GB-Q12 | PostgreSQL beside the close's cells. | The same three bodies as PL/pgSQL functions and as explicit transactions, on the same CPUs (FN's floor method) | (b) KDS alone | - |
+| GB-Q13 | A stale leaf position in §3.5 `[quiet-wrong]`. | Used only under the claim the read took and only after the page epoch and the key's slot are re-checked under the leaf's hold; any doubt is a fresh descent | (b) §3.5 not built whatever it measures | - |
+
+## 5. Stages
+
+- **GB-S0 - the bodies and the premise (no engine code).** The three
+  bodies of §3.1 as templates and as the explicit transactions a client
+  runs today. Per body: its statements, its round trips, what carriage
+  and which guard it needs, what GB-Q4 and GB-Q9 cost it. In the server,
+  `build-release`: each statement's parse, bind, compile, descent, claim
+  and write as shares of the body's CPU; an `INSERT`'s compile made
+  separable; the second descent and claim of §3.5. The census of FQ §6.1's
+  hole table against the compiler, every `[design]` cell read in source.
+  The A/B floor the host reaches, and the rounds a 1 % reading takes.
+  FR's two known-gaps entries renumbered. Closes with GB-Q1 to GB-Q7's
+  marks.
+- **GB-S1 - bound at registration.** §3.3's steps 1 to 3 and 5 less the
+  plan: the compile that runs nothing, the oids, RESTRICT by oid, an
+  `invalid` state where a bound object is gone. KG-484, KG-485.
+- **GB-S2 - carriage and the guard.** §3.2, GB-Q5, GB-Q6. A cell per
+  source and per use site; a two-core cell per source showing a writer of
+  the held row waits for the call's decide and the value written is the
+  value committed over; a crash cut after every record a carrying call
+  logs. `[quiet-wrong]`: GB-R1.
+- **GB-S3 - the plan fixed and stored.** §3.3's step 4, `ALTER TEMPLATE
+  ... REPLAN`, `sys.templates`' per-statement plan and its setter, the
+  index RESTRICT, GB-Q8. A superblock move if the row's form needs one.
+- **GB-S4 - kept compiled, kind by kind.** §3.4 in its order, GB-R9's key,
+  GB-R10's test before each kind. One kind a commit, each with its review
+  and suite; `sys.templates` says per statement what is kept.
+- **GB-S5 - one key read, then written.** §3.5, on GB-S0's figure and
+  GB-Q13's mark.
+- **GB-S6 - the package and the agent's route.** FP-S5 for templates,
+  plans and views; ownership; the plan revision under GB-R7 as FR's lever,
+  its record and bounds; `tools/fr_agent_proof.py` extended to revise a
+  packaged template's plan and to be refused a body.
+- **GB-S7 - what FQ left untested.** A `sim/` cell that registers, calls
+  and crashes; concurrent callers on two cores over one kept form; a call
+  racing a `REPLAN` and a `DROP`; a per-statement fault net (KG-489).
+- **Close.** The full suite; `asan` and `tsan` over the template cells;
+  §6.
+
+## 6. Measurement
+
+At the close, `build-release`, `bench/README.md`'s rules, GB-R13's
+conditions, no time budget (GB-R6), the time stated. For each of the three
+bodies: a call against the same statements named in an explicit
+transaction, and against PostgreSQL (GB-Q12) - server CPU a transaction,
+p50 and p99, rate, round trips - at 1, 4 and 8 cores, at 1, 8 and 32
+callers, at `relaxed`, `group` and `strict`, on loopback and at an added
+200 us; the row lock wait and the commit wait a transaction beside each
+(the last run's waits through ASH). FQ-R7's A/B on a point read, a keyed
+update and a single-row insert with no template registered. Each kept
+form's A/B by GB-Q7. The CRUD weights (read 45, update 25, insert 20,
+delete 10) give the direction.
+
+## 7. `[quiet-wrong]` risks
+
+- **A value written from that was not held** (GB-R1): the lost update.
+- **A reference read taken for a held one** (GB-Q4).
+- **A guard true of a value the row no longer has**: excluded by GB-R3
+  only while GB-R1 holds for every name it reads.
+- **A stale compiled form** after a DDL, a `REPLAN` or a package revision
+  (GB-R9).
+- **A patched hole the compile had transformed** (GB-R10), a carried
+  value's hole included: a key folded into a bound, a foreign-key column's
+  constant.
+- **A stale leaf position** (GB-Q13).
+- **A plan revision that is not plan-only** (GB-R7): a statement changed
+  under the name of a clause.
+- **A carried value pasted as text** (GB-R4).
+
+## 8. What must be met first, and what waits for it
+
+- GB-S1 waits for GB-Q2, GB-Q3 and GB-Q5; GB-S2 for GB-Q3 and GB-Q4,
+  which are the operator's own marks where an auto gate would adopt them.
+- GB-S6 waits for GB-S3, and for FR's close or its lever set's mark
+  (FR-Q3).
+- FS's hold accounting, if it lands first, is read by GB-S0 and the close.
+- FP-S5's remainder (assertions and transitions in a package) is not
+  GB's.
+
+## 9. Stage log (CLA, appended as stages land)
+
+Nothing has landed.
