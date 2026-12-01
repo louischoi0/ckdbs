@@ -237,3 +237,44 @@ before and after the last run's window, and a settle before every timed
 block, so the preload's log flush and a previous `DROP`'s reclaim stay out of
 it (the review's candidate for `reject`'s and `updall`'s high modes).
 Rejected: none.
+
+### FM-S1 - the walk and the scan row (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `19e06ba24`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s1-v3.5.3-259-g19e06ba24.md`). Without counters
+no figure is attributed to a function or to placement; each entry is read as
+follows.
+
+| entry | at S1 |
+|---|---|
+| KG-346 | **standing, measured**: a reverse filtered walk over 705 leaves takes 18.3 ms of DB time against the forward walk's 15.0 ms (+22 % on A, +20 % on C, 30 of 30 and 29 of 30 pairs; the null 4.6 %), about 4.3-4.7 us a leaf on this host; the rejecting filter only, no deep `OFFSET`; the place is not named |
+| KG-207 | **not reproduced** in the restart form: a join over relations loaded in the run reads 0.79 to 1.23 times after a restart of the same file over 10 rounds with both phases on one CPU (median round 1.04 on A, 0.96 on C), no direction, a spread that does not exclude the entry's 12 %; the entry's restored copy not run |
+| KG-001, KG-062, KG-119, KG-123 | not reproducible on this rig: the per-row cells spread 2.1 to 2.4 times over one cell's rounds on one arm (177 to 538 ns a row across `reject`, `fwdf`, `revf`), wider than every entry figure |
+| KG-008 | standing as a path (S0); no function named |
+| KG-002, KG-009, KG-120, KG-121, KG-133, KG-134 | not run: a second build of a rig (KG-002), a code change FM may not build (KG-009), a function's share with no profiler (KG-120, KG-121, KG-133, KG-134) |
+| KG-010 | not a figure |
+
+**An idle server burns 81 to 94 ms of CPU a second on this host**, and the
+driver's server-CPU figure counts it over a block's whole wall time - about
+100 us of a point statement's 350 us - so the host's wall-time noise is CPU
+noise here. `settle()`'s threshold lay below that burn and never settled (38
+of 40 blocks at its limit in the re-run): the FM-S0 review's candidate (the
+preload's work inside the window) is untested, neither refuted nor
+confirmed; the driver now waits for less than 15 ms in 100 ms. `updall`'s
+null fell from +12.0 % to -1.7 % with no cause shown.
+
+**Review** (`critics-developer`, one pass): every figure matched the JSON;
+eight claims corrected in place (a spread stated as 3 times was 2.4, the
+walk's share of its statement's CPU, the `sys.ash` counts being the third
+server's whole life rather than the window, KG-346's deep `OFFSET` not run,
+KG-207's limits), and three driver defects fixed - `join_restart`'s phases
+on two CPUs, a missing DB time appended as `None`, a special cell's result
+not written until the next cell. Its warning that `settle()` recorded nothing
+was taken: counted in the re-run, it showed the settle had never held, and
+the refutation the first text claimed is withdrawn. Taken: the dispatch as
+a table, `settle()` counting its give-ups. Rejected: renaming KG-346's
+verdict - "standing, measured" is kept, as the entry's figure now exists and
+the cost it names stands.
+
+Suite: not executed; owed none, as at FM-S0 (no build input). Overhead not
+measured; measured at the milestone's close.
