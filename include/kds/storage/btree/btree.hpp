@@ -202,7 +202,9 @@ Status FormatRoot(std::span<std::byte, kPageSize> page, std::uint64_t owner_oid)
 // neither. A dropped relation's reclaim follows the leaf chain, so it frees
 // the first; the rest is a stated leak (`drop-table.md` DT1).
 //
-// `anchor_page` is the anchor a growth pins (`UnlatchedPin`); none pins nothing.
+// `anchor_page` is the anchor a growth pins (`UnlatchedPin`), and the one a
+// restart re-reads the clustered root from when the root it was given is
+// marked grown over (FX-S1); none pins nothing and re-reads nothing.
 StatusOr<storage::InsertPlacement> BtreeInsert(storage::PageStore& store, PageId root,
                                                 std::uint64_t id,
                                                 std::span<const std::byte> payload,

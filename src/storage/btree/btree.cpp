@@ -7,6 +7,7 @@
 
 #include "kds/base/contention.hpp"
 #include "kds/stats/leaf_stats.hpp"
+#include "kds/storage/anchor_page.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/keystone.hpp"
 #include "kds/storage/page_header.hpp"
@@ -149,6 +150,19 @@ StatusOr<PageId> HopRight(storage::PageStore& store, storage::PageRef& leaf,
 // is granted it only once the parent carries the new separator.
 using storage::kMaxDescentRestarts;
 
+// The clustered root the relation's anchor names now (FX-S1), read under the
+// anchor's shared hold and nothing else held: a growth stages the anchor
+// while it holds the pages it wrote, so a holder of a tree page asking for
+// the anchor here would invert that order.
+StatusOr<PageId> AnchoredRoot(storage::PageStore& store, PageId anchor_page) {
+    auto anchor = store.GetForRead(anchor_page);
+    if (!anchor.ok()) return anchor.status();
+    if (Status s = RequireType(anchor.value().bytes(), anchor_page, PageType::kAnchor); !s.ok()) {
+        return s;
+    }
+    return storage::AnchorClusteredRoot(anchor.value().bytes());
+}
+
 // Follows child pointers for `key` from `root`, recording the path.
 //
 // Internal nodes are never modified by a descent, so they are always
@@ -182,8 +196,20 @@ using storage::kMaxDescentRestarts;
 // (`PageRef` carries the latch, not only the pin) and every splice must
 // write this leaf, so the answer cannot go stale under the caller that
 // receives it.
+//
+// ---- A stale root is re-read from the anchor (FX-S1, `[quiet-wrong]`) -----
+//
+// A restart that finds the root it starts from marked grown over drops it
+// and asks `anchor_page` for the root, once an attempt, and descends from
+// what the anchor names, which is the root from then on. **Never a move
+// right from the named root** (DK-Q10): `path[0]` is only ever a page the
+// caller named or the anchor named, so a growth goes over a page that was
+// the tree's root when it was read - and one a growth has gone over since
+// carries the mark under the hold `SecureParents` asks it under, which
+// refuses as before. The proof is the order's §7 (FX-S1, lemmas S1-L1 to
+// S1-L4). With no anchor the restart is today's.
 StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_t key,
-                            bool leaf_for_write) {
+                            bool leaf_for_write, PageId anchor_page = kInvalidPageId) {
     // Whether the root this descent was given carried the grown-over mark
     // when the descent first started over: what the refusal below tallies
     // its cause by (EX-S4). Read from the root's hold the first restart
@@ -193,6 +219,7 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
     for (int attempt = 0; attempt <= kMaxDescentRestarts; ++attempt) {
         Descent d;
         PageId current = root;
+        bool reread = false;  // this attempt has asked the anchor
         // **DK's D1: a write descent takes its leaf exclusive at once.** The
         // parent's stored `level` says whether its child is a leaf
         // (btree_page.hpp), so at a level-1 node the child is fetched with
@@ -213,11 +240,19 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
             const bool exclusive_now = leaf_for_write && child_is_leaf;
             auto bytes = exclusive_now ? store.Get(current) : store.GetForRead(current);
             if (!bytes.ok()) return bytes.status();
-            if (attempt == 1 && d.depth == 0) {
-                restarted_from_stale_root =
-                    IsLeafPage(bytes.value().bytes())
-                        ? heap::PageView(bytes.value().bytes()).grown_over()
-                        : InternalView(bytes.value().bytes()).grown_over();
+            if (attempt > 0 && d.depth == 0 && !reread) {
+                const bool stale = IsLeafPage(bytes.value().bytes())
+                                       ? heap::PageView(bytes.value().bytes()).grown_over()
+                                       : InternalView(bytes.value().bytes()).grown_over();
+                if (attempt == 1) restarted_from_stale_root = stale;
+                if (stale && anchor_page != kInvalidPageId) {
+                    reread = true;
+                    bytes.value().Release();  // nothing held while the anchor is asked
+                    auto anchored = AnchoredRoot(store, anchor_page);
+                    if (!anchored.ok()) return anchored.status();
+                    root = current = anchored.value();
+                    continue;  // path[0] is the anchor's root, fetched afresh
+                }
             }
             if (IsLeafPage(bytes.value().bytes())) {
                 if (!leaf_for_write) {
@@ -1051,7 +1086,7 @@ StatusOr<storage::InsertPlacement> BtreeInsert(storage::PageStore& store, PageId
                                                 std::uint64_t trx_id,
                                                 std::uint64_t owner_oid, PageId anchor_page) {
     if (Status s = RequirePayloadCarries(payload, id); !s.ok()) return s;
-    auto descent = DescendTo(store, root, id, /*leaf_for_write=*/true);
+    auto descent = DescendTo(store, root, id, /*leaf_for_write=*/true, anchor_page);
     if (!descent.ok()) return descent.status();
     return PlaceUnderHold(store, descent.value(), id, payload, trx_id, owner_oid, anchor_page);
 }
