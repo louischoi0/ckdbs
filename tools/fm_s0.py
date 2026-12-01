@@ -8,7 +8,8 @@ or it does not. Two servers run the same binary from two files - A and C, C a
 byte copy of A - one core each (`cores = 1`), reactors pinned to two CPUs that
 swap every round; the arm order alternates. C - A is the rig's null (FM-R3).
 
-Per-statement cells (server CPU us a statement, `/proc/<pid>/task/*/schedstat`):
+Per-statement cells (server CPU us a statement, `/proc/<pid>/task/*/schedstat`; and the
+statement's own `sys.statement_stats` `cpu_us` and `compile_us` a call):
     point      SELECT * FROM t WHERE id = <k>                 btree, N rows
     insert1    INSERT INTO t (v, w, g) VALUES (...)            btree, issued key
     hinsert1   the same INSERT into a HEAP twin                KG-395
@@ -204,6 +205,19 @@ def analyze_walk(a, srv, cpus, beat):
     return {"unit": "ms DB time a statement", "rows": a.n_row, "res": res, "analyze_last": plan}
 
 
+def shape_cost(c, table, calls):
+    """The timed statement's own row of `sys.statement_stats` - its relation is
+    `table` and it ran `calls` times (the preload's shape ran far fewer) - as
+    mean `cpu_us` and `compile_us` a call. `cpu_us` is ON_CPU by the engine's
+    monotonic clock (a poll's wall time less its waits), not thread CPU: it
+    leaves out the idle burn between statements, not a preemption inside one."""
+    rows = read_view(c, "SELECT relations, calls, cpu_us, compile_us FROM sys.statement_stats")
+    for rel, n, cpu_us, compile_us in rows:
+        if rel == f"public.{table}" and int(n) == calls:
+            return int(cpu_us) / calls, (int(compile_us) / calls if compile_us != "NULL" else None)
+    raise SystemExit(f"no statement_stats row for {table} with {calls} calls")
+
+
 def read_view(c, q):
     """A view's rows rendered by their declared types, or the refusal."""
     try:
@@ -273,7 +287,7 @@ def main():
             sizes = ([int(x) for x in a.uniq_sizes.split(",")] if cell.startswith("uniq")
                      else [a.n_row if cell in CELLS_ROW else a.n])
             for n in sizes:
-                res = {x: {"cpu": [], "wall": []} for x in ARMS}
+                res = {x: {"cpu": [], "wall": [], "stmt_cpu": [], "stmt_compile": []} for x in ARMS}
                 lat = {x: [] for x in ARMS}
                 for r in range(a.rounds):
                     order = ARMS if r % 2 == 0 else ARMS[::-1]
@@ -289,6 +303,10 @@ def main():
                         res[x]["cpu"].append(cpu / per / (1000.0 if cell in CELLS_STMT else 1.0))
                         res[x]["wall"].append(wall * 1000.0)
                         lat[x].extend(lats)
+                        if cell in CELLS_STMT:
+                            cpu_us, compile_us = shape_cost(srv[x].c, t, len(stm))
+                            res[x]["stmt_cpu"].append(cpu_us)
+                            res[x]["stmt_compile"].append(compile_us)
                         srv[x].c.execute(f"DROP TABLE {t}")
                     beat(f"{cell} n={n} round {r}")
                 # the last run: one more block on a server sampling ASH at 10 Hz

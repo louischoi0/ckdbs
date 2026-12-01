@@ -9,7 +9,10 @@ forward, +22 %** on A, +20 % on C, the reverse dearer in 30 of 30 and 29 of 30
 interleaved pairs, while the two servers' forward walks differ by 4.6 %
 (the null): about 4.7 us a leaf on this host, no function named (no
 counters); (2) **an idle server on this host burns 81 to 94 ms of CPU a
-second**, read over five idle seconds after S1's runs, and the driver's
+second**, read by hand over five idle seconds after S1's runs (not archived:
+no file holds the reading; what is archived bounds it only loosely, `s1d`'s
+38 of 40 waits never under 2 ms in 100 ms and FM-S2's 0 of 68 ever over
+15 ms, so 20 to 150 ms a second), and the driver's
 server-CPU figure counts it for the whole wall time of a block: about 100 us
 of a point statement's 350 us (FM-S0), and a share of every per-row block that
 moves with the block's wall time, which the host's other load moves. The
@@ -92,7 +95,6 @@ then 10 rounds with both phases of a round on one CPU (`s1d.json`).
 |---|---|---|---|---|
 | A | 24,215 / 26,545 / 28,309 / 25,734 / 24,851 | 24,135 / 28,135 / 24,031 / 24,342 / 27,877 | 1.00 / 1.06 / 0.85 / 0.95 / 1.12 | 0.95 |
 | C | 25,324 / 23,872 / 23,843 / 27,951 / 27,756 | 23,985 / 27,532 / 27,264 / 28,280 / 25,661 | 0.95 / 1.15 / 1.14 / 1.01 / 0.92 | 1.08 |
-
 | A, 10 rounds | median 27,486 | median 26,612 | 1.20 / 0.89 / 1.03 / 0.80 / 1.06 / 1.05 / 0.89 / 0.86 / 1.14 / 1.08 (median 1.04) | 0.97 |
 | C, 10 rounds | median 28,492 | median 26,233 | 0.79 / 1.03 / 1.07 / 0.91 / 0.95 / 1.23 / 0.85 / 0.87 / 0.98 / 0.98 (median 0.96) | 0.92 |
 

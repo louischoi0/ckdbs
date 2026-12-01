@@ -254,7 +254,8 @@ follows.
 | KG-002, KG-009, KG-120, KG-121, KG-133, KG-134 | not run: a second build of a rig (KG-002), a code change FM may not build (KG-009), a function's share with no profiler (KG-120, KG-121, KG-133, KG-134) |
 | KG-010 | not a figure |
 
-**An idle server burns 81 to 94 ms of CPU a second on this host**, and the
+**An idle server burns 81 to 94 ms of CPU a second on this host** (read by
+hand over five idle seconds, not archived), and the
 driver's server-CPU figure counts it over a block's whole wall time - about
 100 us of a point statement's 350 us - so the host's wall-time noise is CPU
 noise here. `settle()`'s threshold lay below that burn and never settled (38
@@ -278,3 +279,44 @@ the cost it names stands.
 
 Suite: not executed; owed none, as at FM-S0 (no build input). Overhead not
 measured; measured at the milestone's close.
+
+### FM-S2 - the point statement's fixed cost (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `b6e6ab071`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s2-v3.5.3-260-gb6e6ab071.md`). The driver now also
+reads each timed statement's own `sys.statement_stats` row: a point read is
+103.9 us of `cpu_us` (ON_CPU by the engine's monotonic clock, not thread
+CPU) a call against 381.0 us of the process's CPU, and its same-bytes null
+is +0.5 % (the process figure's -1.0 % in this run, -7.6 % at FM-S0);
+`update1`'s is wider on `cpu_us`, +8.9 % against +5.0 %.
+
+**The sum the stage ends in**: KG-094, KG-218 (or KG-293, the same DF-S1
+cost), KG-227, KG-356 and KG-440, by their own figures, are +0.66 to +1.42 us
+of a point read - 3.1 % to 5.7 %, each a share of the read it was measured on
+(20-33 us at DE, DF, CX and DC; 6.5-8 us at EB) - taken at different commits
+and not shown additive. KG-234 (+0.18 us) is an index read's and
+KG-112 (+0.25 to +0.70 us) a point `UPDATE`'s; KG-187, KG-403 and KG-434
+carry no figure.
+
+| entry | at S2 |
+|---|---|
+| KG-094, KG-112, KG-218, KG-227, KG-234, KG-293, KG-356, KG-440 | not reproducible on this rig: inter-commit deltas, no older binary built; the point cell's rounds range 75.6-108.5 us a call |
+| KG-187, KG-403, KG-434 | not run: a rig of its own each (KG-434's tests need the forms dispatched apart to be priced, a change FM does not build) |
+| KG-395 (FM-S3's) | **its direction seen, larger, on another twin**: a heap's one-row INSERT 128.5 us of `cpu_us` a call against its btree twin's 95.4 us, +35 % on A, +37 % on C, every heap round above every btree round; the nulls -2.4 % and -0.6 %. Not DN's twin (no secondary index, an issued key) and not interleaved (the btree cell's rounds ran before the heap cell's), so not a reproduction of the entry's +15 %; FM-S3 owns it |
+
+**Review** (`critics-developer`, one pass, over S2 and FM-S1's addenda):
+three conclusions overstated the run and were corrected in place - the sum's
+denominator (KG-094, KG-218, KG-227, KG-293 and KG-356 were measured where a
+point read cost 20-33 us, not 6.5-7, so the sum is 3 % to 6 % of each entry's
+own read), what `cpu_us` is (ON_CPU on the engine's clock, a poll's time less
+its booked waits, not thread CPU), and KG-395 (another twin and not
+interleaved: its direction, larger, not a reproduction) - plus two small
+figures, the settle row's reach (15 ms passes at once and no longer sees
+residue below about 6 ms in 100 ms) and, for S1, a table split and the idle
+burn stated as read by hand and unarchived. Proposed and not taken:
+`shape_cost()` matching on the shape's text and dividing by `timed_calls`
+(no mismatch is possible at this run's sizes; the driver stops, rather than
+misreads, on a short count). Rejected: none.
+
+Suite: not executed; owed none (no build input). Overhead not measured;
+measured at the milestone's close.
