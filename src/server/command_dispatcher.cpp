@@ -3661,6 +3661,34 @@ DispatchOutcome CommandDispatcher::HandleTemplate(std::string_view line, Session
             false};
 }
 
+namespace {
+
+// A body statement's kept parse bound with a call's arguments (FQ-S3,
+// `exec/template_table.hpp`), or null where the statement's bound text
+// answers instead: no parse is kept for it, or an argument is no hole's
+// value - `NULL`, `TRUE` and `FALSE` are shape or names where a hole takes a
+// value (`parser/kept_parse.hpp`). Each value is the argument's literal as
+// the lexer reads it, which is what its place in `text` lexes to.
+std::shared_ptr<const parser::BoundStatement> BindKeptStatement(
+    const exec::KeptTemplate& kept, std::size_t index,
+    std::span<const exec::TemplateArgument> arguments, const std::string& text) {
+    if (index >= kept.statements.size() || kept.statements[index].parse == nullptr) {
+        return nullptr;
+    }
+    const exec::TemplateStatement& statement = kept.def.statements[index];
+    std::vector<parser::HoleValue> values;
+    values.reserve(statement.holes.size());
+    for (const exec::TemplateStatement::Hole& hole : statement.holes) {
+        auto value = parser::HoleValueOfLiteral(arguments[hole.parameter].text);
+        if (!value.ok()) return nullptr;
+        values.push_back(std::move(value.value()));
+    }
+    auto bound = parser::Bind(kept.statements[index].parse, std::move(values), text);
+    return bound.ok() ? bound.value() : nullptr;
+}
+
+}  // namespace
+
 DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& session) {
     // Whether a body statement, the `BEGIN` or the `COMMIT` ended as a
     // statement that ran: `RecordStatement`'s test, and the refusal a path
@@ -3731,6 +3759,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             read->name = std::move(row.value()->name);
             read->namespace_oid = row.value()->namespace_oid;
             read->def = std::move(parsed.value());
+            exec::KeepStatementParses(read.get());
             read->schema_word = word;
             templates_->Keep(read);
             kept = std::move(read);
@@ -3786,9 +3815,18 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         fresh->arguments = std::move(call.value().arguments);
         // Bound once and kept for the call's life: a statement that parks
         // may keep views into its text, as it may into a client's line.
-        fresh->bound.reserve(fresh->def().statements.size());
-        for (const exec::TemplateStatement& statement : fresh->def().statements) {
-            fresh->bound.push_back(exec::BindTemplateStatement(statement, fresh->arguments));
+        // A statement whose parse is kept takes its arguments as values
+        // (FQ-S3) and its text is only what the dispatch matches it by.
+        const std::size_t statements = fresh->def().statements.size();
+        fresh->bound.reserve(statements);
+        fresh->kept_bound.resize(statements);
+        for (std::size_t i = 0; i < statements; ++i) {
+            fresh->bound.push_back(
+                exec::BindTemplateStatement(fresh->def().statements[i], fresh->arguments));
+            if (template_parses_kept_) {
+                fresh->kept_bound[i] =
+                    BindKeptStatement(*fresh->kept, i, fresh->arguments, fresh->bound[i]);
+            }
         }
         session.set_template_call(std::move(fresh));
         run = session.template_call();
@@ -3801,6 +3839,21 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         const exec::TemplateStatement& statement = run->def().statements[run->next];
         const std::string& text = run->bound[run->next];
         const bool select = statement.kind == exec::TemplateStatementKind::kSelect;
+        // **The statement's kept parse, for its dispatch only** (FQ-S3): the
+        // dispatcher takes the AST from it in place of a parse of `text`
+        // (`KeptFor`), and whatever the session held is back at every return.
+        struct BoundFor {
+            Session& session;
+            std::shared_ptr<const parser::BoundStatement> before;
+            ~BoundFor() { session.set_bound_statement(std::move(before)); }
+        } const bound_for{session, session.bound_statement()};
+        session.set_bound_statement(run->kept_bound[run->next]);
+        // Each body statement is its own shape to the plan lookups: the ids
+        // are set by the first parse of a dispatch, and this dispatch's
+        // first was the statement before.
+        statement_fetch_id_ = 0;
+        statement_plan_id_ = 0;
+        statement_pattern_id_ = 0;
         DispatchOutcome out;
         if (select) {
             // **Run to its end here** (`[quiet-wrong]`): its rows are this
@@ -3821,6 +3874,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         if (out.walk_pause || out.parked_mid_walk || !succeeded(out)) return out;
         run->rows.push_back(select ? out.rows_returned : out.rows_affected);
         ++run->next;
+        run->from_kept_parse = false;
         if (select) {
             rows_returned = out.rows_returned;
             if (session.result_sink() == nullptr) rows_reply = std::move(out.response);
@@ -3877,12 +3931,22 @@ void CommandDispatcher::EndUnfinishedCall(Session* session, DispatchOutcome* out
         " (at byte " + std::to_string(statement.byte_offset) +
         " of its source); the call is rolled back";
     constexpr std::string_view kOfSource = " of the template's source";
+    // A statement run from its kept parse names a byte of the text that
+    // parse is of, each hole a `?` (FQ-S3); any other - one that keeps no
+    // parse, one the query layer read again - of its bound text.
+    const bool from_kept_parse = run->from_kept_parse;
+    const std::vector<exec::TemplateArgument> marks =
+        from_kept_parse ? exec::TemplateHoleMarks(run->def().parameters.size())
+                        : std::vector<exec::TemplateArgument>();
+    const std::span<const exec::TemplateArgument> in_text =
+        from_kept_parse ? std::span<const exec::TemplateArgument>(marks)
+                        : std::span<const exec::TemplateArgument>(run->arguments);
     if (!out->status.ok()) {
-        out->status = out->status.WithMessage(exec::TemplateRefusalMessage(
-            out->status.message(), statement, run->arguments, kOfSource));
+        out->status = out->status.WithMessage(
+            exec::TemplateRefusalMessage(out->status.message(), statement, in_text, kOfSource));
     } else {
         out->response =
-            exec::TemplateRefusalMessage(out->response, statement, run->arguments, kOfSource);
+            exec::TemplateRefusalMessage(out->response, statement, in_text, kOfSource);
     }
     AppendToRefusal(*out, suffix);
 }
@@ -8906,6 +8970,16 @@ const parser::BoundStatement* CommandDispatcher::KeptFor(const Session* session,
     return bound.get();
 }
 
+void CommandDispatcher::NoteKeptParseServed(const Session* session) noexcept {
+    // Only a call's body statement is counted: a named statement's kept
+    // parse (EA) is the KWP session's and has its own evidence.
+    if (session == nullptr) return;
+    if (const Session::TemplateCallRun* call = session->template_call(); call != nullptr) {
+        call->from_kept_parse = true;
+        ++template_parses_served_;
+    }
+}
+
 StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_view line,
                                                                 const Session* session) {
     if (const parser::BoundStatement* kept = KeptFor(session, line); kept != nullptr) {
@@ -8914,6 +8988,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
             statement_plan_id_ = kept->fingerprint.plan_id;
             statement_pattern_id_ = kept->fingerprint.pattern_id;
         }
+        NoteKeptParseServed(session);
         return kept->Materialize();
     }
     // `parser::Parse`, keeping the fingerprint the lexer took on the way:
@@ -12248,6 +12323,8 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     if (kept == nullptr) {
         run->parser.emplace(line);
         if (admin_plans_->any()) run->parser->CollectArguments();
+    } else {
+        NoteKeptParseServed(&session);
     }
     StatusOr<parser::Statement> parsed =
         kept != nullptr ? StatusOr<parser::Statement>(kept->Materialize()) : run->parser->Parse();
@@ -12541,8 +12618,12 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // P3-K, `exec/kept_chain.hpp`, which says why it answers as a
         // compile): kept and served only with no minted view, no view in the
         // instance, no administrator's plan enabled, and not for `ANALYZE`.
+        // Nor while a templated transaction's call runs (FQ-S3): its
+        // statement's kept parse is every core's (`exec/template_table.hpp`)
+        // and the chain's slot on it is one session's.
         const bool keepable = kept != nullptr && v == nullptr && !analyze &&
-                              !catalog_.AnyView() && !admin_plans_->any() && !clause.has_value();
+                              !catalog_.AnyView() && !admin_plans_->any() &&
+                              !clause.has_value() && session.template_call() == nullptr;
         exec::kept_chain::Key key;
         key.default_namespace = context->default_namespace;
         key.join_order = static_cast<std::uint8_t>(join_order);
@@ -14615,6 +14696,11 @@ StatusOr<exec::RowSet> CommandDispatcher::RunLayerQuery(const parser::Query& que
 std::optional<DispatchOutcome> CommandDispatcher::TryQueryLayer(
     std::string_view line, Session& session, const txn::Snapshot& snap,
     const exec::StatementContext* context) {
+    // A call's statement the layer answers is read from its bound text, so
+    // a byte it names from here on is that text's (`EndUnfinishedCall`).
+    if (Session::TemplateCallRun* call = session.template_call(); call != nullptr) {
+        call->from_kept_parse = false;
+    }
     parser::Parser parser(line);
     auto query = parser.ParseQuery();
     if (!query.ok()) {

@@ -481,7 +481,8 @@ re-read sixteen**; the others are as true as the commit each names.
   `BTREE_SPLIT` is 65 % of the build's log and 28 % of the insert's, about
   24,700 bytes a split. Packing the verbatim image is not built (FD-Q2 (a));
   a packed split is a record-format change left to an order of its own
-  (FD-Q4). A page that does not pack - random or compressed bytes in wide
+  (FD-Q4): FY, written 2026-12-01 and not opened
+  (`instructions/v3.2.0/workorder-fy-packed-split.md`). A page that does not pack - random or compressed bytes in wide
   columns - is logged verbatim. Owner: `docs/spec/wal.md` §10.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
@@ -4580,21 +4581,41 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 
 ## Templated transactions (FQ)
 
-Verified on `wf-fq` at FQ-S2 (`instructions/v3.2.0/workorder-fq-templated-transaction.md`,
+Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transaction.md`,
 `docs/spec/template.md`).
 
-- **KG-483. A template's statements are parsed and compiled at every call.**
-  The instance keeps a template's definition (`template.md` §6, FQ-S2), so a
-  call reads no `sys.templates` row after the first; it still binds its
-  arguments into each statement's text and parses and compiles the
-  statement, so a template's call costs more server CPU per statement than
-  the same statements as named statements (`protocol.md` §5 keeps their
-  parses); what it removes is the round trips. Neither a statement's parse
-  nor its borrows nor a compiled form is kept (FQ-S3), a body statement's
-  plan is chosen at each call (no plan fixed at registration, no `ALTER
-  TEMPLATE ... REPLAN`), and **any DDL on the instance empties the table**:
-  its key is the schema word, not a template's own row. The table holds
-  1,024 definitions at most and no setting moves that.
+- **KG-483. A template's statements are compiled at every call.** The
+  instance keeps a template's definition and each statement's parse
+  (`template.md` §6, FQ-S2, FQ-S3), so a call after the first reads no
+  `sys.templates` row and parses no statement whose parse is kept; it still
+  compiles every statement. Neither a statement's borrows nor a compiled
+  form is kept, a body statement's plan is chosen at each call (no plan
+  fixed at registration, no `ALTER TEMPLATE ... REPLAN`), and **any DDL on
+  the instance empties the table**, kept parses with it: its key is the
+  schema word, not a template's own row. The table holds 1,024 definitions
+  at most and no setting moves that. A statement the kept parse's rules
+  keep none for (a query grammar form), and a call's statement holding a
+  `NULL`, `TRUE` or `FALSE` argument, parse their text at each call.
+- **KG-490. The compiled forms FQ-S3's measurement put over its line are
+  not built.** In the server, of a call's CPU
+  (`bench/v3.5.3/results-fq-s3-premise-v3.5.3-194-g71f1088df.md`): the
+  compile is 12.6 % to 21.9 % for a point read, an index read and a join on
+  a key, and 7.7 % for a keyed update - over FQ-Q4's 5 % line - and 4.4 %
+  and 4.1 % for an index update and a keyed delete, under it; an `INSERT`'s
+  has no separable entry. None is kept. **A body's point read pays a
+  compile a named statement does not**: EU's kept chain is one session's
+  slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
+  core's, and the dispatcher keeps no chain while a call runs.
+- **KG-491. `CHECK` is not built, and FQ closed without it.** A body is
+  `INSERT`, `UPDATE`, `DELETE` and a last `SELECT`; a predicate that must
+  hold for the call to commit is the client's to test, between two calls or
+  in an explicit transaction of its own statements (FQ-Q13;
+  `docs/conceptnotes/cn11-templated-transaction.md` §4, whose O4, O6 and
+  O10 are unmarked). FQ closed narrow on 2026-12-01 with this, KG-483,
+  KG-484 and KG-490 open. **The fix FQ-S3's review made to a call's fetch
+  ids** - cleared before each body statement, so an administrator's plan is
+  looked up under the statement's own shape - **has no cell**: no test
+  applies a plan to a body's second statement.
 - **KG-484. Registration does not bind a body.** `CREATE TEMPLATE` proves
   the body's shape and each write's syntax and target relation; an unknown
   column, a mistyped expression, a plan clause that does not fit and every

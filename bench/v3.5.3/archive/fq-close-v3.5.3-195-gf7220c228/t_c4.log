@@ -1,0 +1,11 @@
+round 1/5 done
+round 2/5 done
+round 3/5 done
+round 4/5 done
+round 5/5 done
+cores = 4; latency us a transaction, 5 rounds of 3000
+| arm | round trips | p0 | p25 | p50 | p75 | p90 | p99 | p100 | server CPU us/txn min / median / max |
+|---|---|---|---|---|---|---|---|---|---|
+| call | 1 | 32 | 34 | 35 | 36 | 37 | 49 | 309 | 21.14 / 21.91 / 21.99 |
+| named | 6 | 80 | 85 | 86 | 87 | 89 | 102 | 1448 | 37.52 / 39.25 / 40.76 |
+| text | 6 | 90 | 94 | 95 | 97 | 99 | 111 | 1692 | 45.66 / 47.60 / 47.83 |

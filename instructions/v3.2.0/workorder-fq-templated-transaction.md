@@ -1,13 +1,17 @@
 # Work order FQ - templated transactions: a body registered once, called as one transaction, and kept compiled for the instance
 
-Status: **OPEN 2026-11-30; FQ-S0, FQ-S1 and FQ-S2 landed, FQ-S2 narrow**
-(§10; 2026-12-01, superblock 43). FQ-S3, FQ-S4 and the close are not run. Opened under the operator's auto gate (runner run 1796038180406) on
-`wf-fq`; FQ-Q0, FQ-Q1, FQ-Q2 and FQ-Q4 are marked in §5. Written
+Status: **CLOSED NARROW 2026-12-01** (§10's close entry; superblock 43):
+FQ-S0 to FQ-S3 landed, FQ-S2 and FQ-S3 narrow, FQ-S4 not built. **What the
+title's last clause asks is built as a kept definition and kept statement
+parses only: nothing compiled is kept** (KG-483, KG-490), no plan is fixed
+at registration (KG-483), registration binds no body (KG-484) and `CHECK`
+is not built (KG-491). Opened 2026-11-30. Opened under the operator's auto gate (runner run 1796038180406) on
+`wf-fq`; every item of §5 and §5.1 is marked, each under the auto gate. Written
 2026-11-30 (`raft-marks-2026-11-30.md` §18),
 on the operator's word (§0). Written by CLA in a Claude Code session on
 `worktree-fq-fr-templates-agent-role` from `c6cb7e8c3`
-(`v3.5.3-10-gc6cb7e8c3`), documents only. **Nothing was built, run or
-measured.** **No item of §5 is marked.** FQ takes over FO's stages S5, S6
+(`v3.5.3-10-gc6cb7e8c3`), documents only; at its writing nothing was built,
+run or measured and no item of §5 was marked. FQ takes over FO's stages S5, S6
 and S7 and FO's items FO-Q8, FO-Q9 and FO-Q10
 (`workorder-fo-plan-clause-templated-transaction.md`, amended the same
 day); FO is S0 to S4 from here on.
@@ -188,7 +192,7 @@ O10's mark** (FQ-Q2). A body without `CHECK` is complete without it.
 | FQ-Q1 | The spelling (was FO-Q8). The operator's word is "templated_transaction"; CN-11 O1 proposes `CREATE TEMPLATE ... AS ... END` and `CALL`. | CN-11's; "templated transaction" the concept's name in prose | (b) `CREATE TEMPLATED TRANSACTION <name> ...` | (a), CLA's proposal, adopted under auto gate (runner run 1796038180406), 2026-11-30 |
 | FQ-Q2 | CN-11's marks (was FO-Q9). | S1 opens on O2 (a `CALL` inside `BEGIN`), O3 (the sigil), O5 (values between statements), O7 (the reply), O8 (retry), O9 (the catalog); `CHECK` (O4, O6, O10) is S4 and may be left unbuilt | (b) every O marked before S1 | (a), CLA's proposal, adopted under auto gate (runner run 1796038180406), 2026-11-30 |
 | FQ-Q3 | A template's plan when the statistics move (was FO-Q10). | fixed at registration, moved only by `REPLAN` (FQ-R5) | (b) it follows `join_order` as an unregistered statement does | (a) as the design, CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01. **Not built by FQ-S1**, which keeps nothing: a body statement's plan is chosen at each call, which is (b)'s behaviour until a stage stores a plan with the template (§10, KG-483) |
-| FQ-Q4 | Which statement kinds are kept compiled. | S0's measurement decides, kind by kind: a kind is built only where compile is a share of its cost worth removing; the rest compile per call and say so in `sys.templates` | (b) all of §3.3's table, unmeasured | (a), applied per §6.1: FQ-S3 builds a kind only once an in-server measurement shows its compile at 5 % or more of its server CPU (the line on the server's CPU, CX-Q37 (c), for FQ only); S0 orders the kinds and rules none out; CLA's proposal, adopted under auto gate (runner run 1796038180406), 2026-11-30 |
+| FQ-Q4 | Which statement kinds are kept compiled. | S0's measurement decides, kind by kind: a kind is built only where compile is a share of its cost worth removing; the rest compile per call and say so in `sys.templates` | (b) all of §3.3's table, unmeasured | (a), applied per §6.1: FQ-S3 builds a kind only once an in-server measurement shows its compile at 5 % or more of its server CPU (the line on the server's CPU, CX-Q37 (c), for FQ only); S0 orders the kinds and rules none out; CLA's proposal, adopted under auto gate (runner run 1796038180406), 2026-11-30. **FQ-S3's measurement** (§10, 2026-12-01): the statement parse over the line in every kind and built; the compile over it for the point read, the index read, the join and the keyed update and **not built** (KG-490), under it for the index update and the keyed delete, not separable for the `INSERT` |
 | FQ-Q5 | A body statement against an administrator's plan for its shape. | the template's own fixed plan first: it is the statement's clause (FO-Q3 (a)) | (b) the administrator's plan first, and the body is not kept while one is enabled, as the kept chain is not | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01; it has nothing to decide until a plan is fixed at registration (FQ-Q3) |
 | FQ-Q6 | Who may register and who may call. | `CREATE` / `ALTER` / `DROP TEMPLATE` admin; `CALL` by the rank the body's most demanding statement needs | (b) registration by `readwrite` | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01; built by FQ-S1 |
 | FQ-Q7 | Bounds. | at most 64 statements a body and 16 parameters; the instance's template count bounded by a setting; all `[design]`, provisional until S0 | - | (a) for the body and the parameters, CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01, built by FQ-S1 (`exec::kMaxTemplateStatements`, `exec::kMaxTemplateParameters`); **no setting bounds the instance's template count**: FQ-S2's table keeps 1,024 definitions at most (`exec::TemplateTable`), a template past that is read from its row at each call, and `sys.templates` itself is unbounded |
@@ -210,6 +214,8 @@ unmarked (FQ-S4).
 | FQ-Q9 | Which namespace a body's unqualified names mean. | the namespace the template was created in; a `CALL` from a session in another namespace is refused `NotImplemented`, naming the `USE` | (b) the caller's namespace, as an ad-hoc statement's - one template then means different relations per caller, `[quiet-wrong]` for a caller who did not know; (c) switch the session's namespace for the call's length - a hidden session state a failed call must restore | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01 |
 | FQ-Q10 | How registration is made durable (FQ-R6 says "transactional DDL"). | a declaration relation's row, as `sys.transitions`, `sys.plans` and `sys.extensions` are: it commits at its statement, so `CREATE TEMPLATE` and `DROP TEMPLATE` are autocommit only, refused `NotImplemented` inside a transaction. FQ-R6 is read as "logged, atomic at its statement, replayed or absent after a crash" | (b) a typed catalog relation written under the DDL's transaction, as `sys.views` is, admitting the DDL inside `BEGIN` | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01 |
 | FQ-Q11 | A `SELECT` that is not the body's last statement. | refused `NotImplemented` at `CREATE TEMPLATE`: O7 returns the last `SELECT`'s rows only, O5 carries no value forward, and `CHECK` is FQ-S4's, so its rows would reach nobody | (b) admitted, its rows discarded and counted | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01 |
+| FQ-Q13 | Is `CHECK` (FQ-S4) built in FQ? FQ-Q2 (a) leaves it open: "may be left unbuilt". | not in FQ: O4, O6 and O10 stay unmarked - O10 is the `[quiet-wrong]` soundness rule, and ratifying it decides nothing until a stage builds on it - and `CHECK` goes to the order that builds it, which also names its first consumer (scenario 2's booking checks between statements 4 and 5, §6.1) | (b) mark O4, O6 and O10 as CN-11 proposes and build `CHECK` here | (a), CLA's proposal, adopted under auto gate (runner run 1796109416540), 2026-12-01 |
+| FQ-Q14 | Does FQ close with FQ-S3's compiled forms unbuilt? | close narrow: what is built is registered, called, kept as a definition and as parses; the compiled forms the measurement put over the line (KG-490), the plan fixed at registration with `REPLAN` (FQ-Q3, FQ-R5; KG-483), registration's bind (FQ-Q12 (b); KG-484) and `CHECK` (FQ-Q13) are named gaps, each new shared state or a new contract that takes its own stage, review and measurement | (b) hold FQ open until every kind over the line is built | (a), CLA's proposal, adopted under auto gate (runner run 1796109416540), 2026-12-01 |
 | FQ-Q12 | How a template's dependencies are known (§3.2 step 2 says "binds every name to an oid"). | by the body's text: FQ-S1 compiles nothing at registration, so a relation is held where the body writes its name as an identifier and the namespaces agree (`template.md` §3); it errs toward refusing a `DROP` | (b) bind every statement at registration and record the oids - needs a compile that runs nothing, for every statement kind and the query layer | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01; (b) returns with the stage that compiles a body at registration |
 
 ## 6. Stages
@@ -527,3 +533,139 @@ give the direction.
   the local `dev`, and the `y` + 1 tag the superblock rule asks for is the
   close's, which has not happened. **The close's measurement (§7) has not
   been run**: overhead not measured, FQ-R7's A/B not run.
+- **FQ-S3 landed narrow 2026-12-01** on `wf-fq` (the commit carrying this
+  entry, from `71f1088df`; runner run 1796109416540, which rebuilt the
+  state from this log, the branch and msync - the run before it left no
+  handoff). **Measured first**, as FQ-Q4's mark requires, in the server
+  (`bench/v3.5.3/results-fq-s3-premise-v3.5.3-194-g71f1088df.md`,
+  `tools/fq_s3_premise.py`, spike counters never committed): of a call's
+  CPU the statement parse is 12.6 % to 29.0 % in every kind; the compile is
+  12.6 %, 15.2 % and 21.9 % for the index read, the point read and the join
+  and 7.7 % for the keyed update, 4.4 % for the index update, 4.1 % for the
+  keyed delete, and has no separable entry for the `INSERT`. **Built**
+  `[source-read]`: the kept statement parse FQ-S2 cut -
+  `exec::KeptTemplate::statements` holds each body statement's
+  `parser::KeptParse` (EA's, `$name` holes as `?`), built where the
+  definition is read (`KeepStatementParses`); a call binds its arguments'
+  values into it (`BindKeptStatement`) and `HandleCall` hands it to the
+  statement's dispatch through the session's bound statement, so
+  `ParseKeepingShape` and `HandleSelect` take the AST and parse nothing;
+  `sys.templates`' `kept_parses`. **Narrow, and what is cut**: no compiled
+  form of any kind. The four kinds the measurement puts over the line are
+  not built (KG-490) - each is new compiled state shared by every core with
+  §8's second `[quiet-wrong]` risk, and this run's budget carries one such
+  change through its review and suite, not five; the index update and the
+  keyed delete are under the line and declined on the measurement; the
+  `INSERT` is not judged. **A body's point read loses EU's kept chain**: the
+  chain's slot on a parse is one session's and a template's parse is every
+  core's, so `keepable` is false while a call runs.
+  - **Hypothesis and its check.** Hypothesis: EA's kept parse, bound with
+    a call's argument literals read as the lexer reads them, answers what
+    the statement's bound text parses to, so the parse can be removed from
+    a call with no result changing. Falsifier: one reply - rows, counts, a
+    refusal's code, words or byte - that differs between the two paths.
+    Verdict: **not falsified by the series run**
+    (`TemplateTest.AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes`:
+    30 calls of 12 bodies both ways, byte for byte), **and refuted once on
+    the way**: a `SELECT` the native compile hands to the query layer is
+    read again from its bound text, so its refusal named a byte of the
+    wrong text (97 for 91; the review's finding, the cell's `aggbad` body
+    failing with the fix taken out and passing with it). What the change
+    removes, measured on the spiked binaries, not interleaved, on a shared
+    host: a call's CPU by 9 % to 25 % by kind, 22 % for a four-statement
+    body (results file §2).
+  - **Review** (`critics-developer`; no correctness bug found, no file
+    edited by it; every finding read against the code). Applied: the
+    refusal byte after a query-layer read (above; `from_kept_parse` on the
+    call, set where a kept parse is served and cleared where the layer
+    reads the text); **the served counter counted binds, not serves** - it
+    is now counted where `KeptFor`'s parse is taken (`NoteKeptParseServed`),
+    so the comparison cell cannot pass by comparing text with text; **one
+    fetch id for a whole call** (FQ-S1's, older than this stage): a body's
+    second statement kept the first's ids, so an administrator's plan was
+    looked up under another statement's shape - the ids are cleared before
+    each body statement, **with no cell of its own**. **Rejected**: deleting
+    `TemplateTable::Holds` (four test cells call it); moving
+    `KeepStatementParses` out of `template_table.hpp` (it is the struct's
+    fill, beside the struct).
+  - **Aspects.** Hard invariants and on-disk format: untouched (memory
+    only). Recovery: none. Concurrency: a kept parse is immutable and shared
+    by every core; its one mutable member, the kept chain's slot, is reached
+    only behind `keepable`, false during a call (read in source by the
+    review; **no test runs two cores over one kept parse**). Catalog
+    staleness: a kept parse holds no catalog state, and the definition's
+    schema word guards its text (FQ-R4, FQ-S2's cells). Performance:
+    overhead not measured; measured at the milestone's close. FQ-R7: a
+    statement outside a call reads one more null test in `HandleSelect`'s
+    `keepable` and nothing else.
+  - **Suite**: 5,689 passed, 0 failed (Debug, `ctest -LE bs-nightly -j4`), on
+    the tree this entry is committed with; three cells are the stage's
+    (`TemplateTest.ACallsStatementsRunFromTheirKeptParses`,
+    `...AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes`,
+    `...AStatementThatKeepsNoParseRunsItsTextAndTheViewSaysSo`).
+  - **The `dev` step**: recorded in the close's entry below, with the milestone's
+    merge.
+- **FQ-S4 not built 2026-12-01** (FQ-Q13 (a), CLA's proposal adopted under
+  the auto gate, runner run 1796109416540). No code, no test, no suite run
+  of its own. O4, O6 and O10 are unmarked. A body's checks stay the
+  client's, between two calls or inside an explicit transaction.
+- **FQ closed narrow 2026-12-01** (FQ-Q14 (a), CLA's proposal adopted under
+  the auto gate, runner run 1796109416540), on `wf-fq` at the commit
+  carrying this entry, over `f7220c228`.
+  - **What is built and enforcing**: `sys.templates` (superblock 42 -> 43),
+    `CREATE TEMPLATE` / `DROP TEMPLATE`, `CALL` as one statement that is one
+    transaction with FQ-R8's refusals and the RESTRICTs (FQ-S1); the
+    instance's table of definitions under the schema word (FQ-S2); each
+    body statement's parse kept and bound by value (FQ-S3).
+  - **What is not, by name**: every compiled form - the point read, the
+    index read, the join and the keyed update measured over FQ-Q4's line
+    and not built, and a body's point read without the chain a named
+    statement keeps (KG-490); a plan fixed at registration and `ALTER
+    TEMPLATE ... REPLAN` (FQ-R5, FQ-Q3 and FQ-Q5 as designs only; KG-483);
+    the bind at registration, so dependencies are by the body's text
+    (FQ-Q12; KG-484); `CHECK` (FQ-Q13; KG-491); a `sim/` cell, a concurrent
+    two-core run, two cores over one kept parse (KG-488); a per-statement
+    fault net (KG-489). **No row of §3.3's table is built as its `FQ`
+    column says**: what the engine keeps for a template is its definition
+    and its statements' parses, for the instance.
+  - **Reviews**: one `critics-developer` review a stage with code (FQ-S1,
+    FQ-S2, FQ-S3; each entry above says what was applied and what was
+    rejected). FQ-S1's found one `[quiet-wrong]` defect (a handed-on
+    `SELECT` answering no rows) and FQ-S3's one wrong byte in a refusal and
+    one older defect (a call's statements sharing a fetch id); all fixed in
+    their stages, the last with no cell of its own.
+  - **Suite at the close**: 5,689 passed, 0 failed (Debug,
+    `ctest -LE bs-nightly -j4`), run on `f7220c228`'s tree. Nothing after
+    it is a build input: this entry, the results file and its archive,
+    `tools/fq_close.py` (a measurement driver) and the merge of
+    `origin/dev`, which brings documents only (CH's paper close and the
+    orders FT to FZ). The `bs-nightly` cells, `asan`, `tsan` and the
+    simulation corpus were **not executed** by any stage of FQ.
+  - **The close's measurement** (§7;
+    `bench/v3.5.3/results-fq-close-v3.5.3-195-gf7220c228.md`, `relaxed`, one
+    client, a shared host). FQ-R7, base `e960a182b` against `f7220c228`,
+    interleaved, server CPU a statement: point read 7.39 -> 7.37 µs
+    (0.997), keyed update 7.50 -> 7.49 (0.998), single-row insert 5.95 ->
+    6.03 (1.013; the paired rounds' median ratio 0.999, the base's own
+    rounds spanning 2.9 %): **no difference readable at a floor of about
+    3 %, none measured over it**. A four-statement body at one core: a call
+    19.13 µs of server CPU a transaction against 35.39 for the same
+    statements named in an explicit transaction and 43.46 as text (0.54 and
+    0.44), p50 32 µs against 84 and 92, p99 45 against 109 and 109; at four
+    cores 21.80 against 39.02 and 46.67, p50 35 against 86 and 95. **Waits
+    (last run)**: the sampler's round shows CPU only (`cpu.on_cpu`, 5 and 4
+    samples, `late` 0) and `sys.wait_stats` no lock, I/O or commit wait;
+    that round's CPU reads 0.5 % to 3 % above the others' in five of six
+    cells and the ratios above leave it out. **Cut**: no concurrent
+    callers, no durable rung, **the single-write pipelined named arm §7
+    names was not run** (the reference client has none), one body.
+  - **The CRUD weights** (read 45, update 25, insert 20, delete 10) were
+    not applied to a figure; the body measured is two updates, an insert
+    and a read.
+  - **What a later order would take up** `[design]`, none written by this
+    close: the compiled forms in the measurement's order (the join, the
+    point read through a chain kept for the instance, the index read, the
+    keyed update), each with §8's per-kind test; the plan stored with the
+    template; `CHECK` on O10.
+  - **The land step** (`rule-dev-branch.md`): recorded in the entry after
+    this one, once the merge, the push and the tag have been tried.

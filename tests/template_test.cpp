@@ -676,6 +676,173 @@ TEST_F(TemplateTest, ADdlOnARelationABodyNamesLeavesTheCallRight) {
 
 // ---- The served path: a body statement that pauses, and one that waits -------
 
+// ---- FQ-S3: a body statement's parse, kept ---------------------------------
+
+TEST_F(TemplateTest, ACallsStatementsRunFromTheirKeptParses) {
+    Ok(kTransfer);
+    Session s;
+    const std::uint64_t before = dispatcher_->template_parses_served();
+    EXPECT_EQ(Do("CALL transfer(1, 2, 30)", &s).response,
+              "CALLED transfer statements=3 rows=1,1,1");
+    EXPECT_EQ(dispatcher_->template_parses_served(), before + 3);
+    EXPECT_EQ(s.bound_statement(), nullptr);  // nothing of the call is left on the session
+    const std::string listed = Local("SELECT name, kept, kept_parses FROM sys.templates");
+    EXPECT_NE(listed.find("transfer,1,3"), std::string::npos) << listed;
+
+    // An argument that is no hole's value - NULL is shape - sends the
+    // statements it lands in to their bound text, and they answer as before.
+    Ok("CREATE TEMPLATE setb (k int64, v int64) AS "
+       "UPDATE accounts SET balance = $v WHERE id = $k; "
+       "SELECT balance FROM accounts WHERE id = $k; END");
+    const std::uint64_t mid = dispatcher_->template_parses_served();
+    const DispatchOutcome refused = Do("CALL setb(1, NULL)", &s);
+    EXPECT_FALSE(refused.status.ok()) << refused.response;
+    EXPECT_EQ(dispatcher_->template_parses_served(), mid);
+    EXPECT_EQ(Balance(1), 70);
+    const DispatchOutcome set = Do("CALL setb(1, 7)", &s);
+    EXPECT_NE(set.response.find("CALLED setb statements=2 rows=1,1"), std::string::npos)
+        << set.response;
+    EXPECT_EQ(dispatcher_->template_parses_served(), mid + 2);
+    EXPECT_EQ(Balance(1), 7);
+
+    // Off, every statement parses its text.
+    dispatcher_->set_template_parses_kept(false);
+    Ok("CALL setb(1, 8)", &s);
+    EXPECT_EQ(dispatcher_->template_parses_served(), mid + 2);
+    EXPECT_EQ(Balance(1), 8);
+}
+
+TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
+    // `[quiet-wrong]` (EA-R1, carried to a template's holes): the same
+    // bodies over two relations of one content, one run from kept parses and
+    // one from bound text, every reply compared byte for byte - rows, counts
+    // and refusals with the bytes they name.
+    const auto bodies = [](const std::string& x) {
+        return std::vector<std::string>{
+            "CREATE TEMPLATE ins_" + x + " (a int64, n int64, d decimal(18,2), s varchar(32)) AS "
+            "INSERT INTO m_" + x + " (id, n, d, s) VALUES ($a, $n, $d, $s); END",
+            "CREATE TEMPLATE upd_" + x + " (a int64, n int64) AS "
+            "UPDATE m_" + x + " SET n = n -$n WHERE id = $a; END",
+            "CREATE TEMPLATE sel_" + x + " (a int64) AS "
+            "SELECT id, n, d, s FROM m_" + x + " WHERE id = $a; END",
+            "CREATE TEMPLATE rng_" + x + " (lo int64, hi int64) AS "
+            "SELECT id, n FROM m_" + x + " WHERE id >= $lo AND id <= $hi ORDER BY id; END",
+            "CREATE TEMPLATE str_" + x + " (s varchar(32)) AS "
+            "SELECT id FROM m_" + x + " WHERE s = $s; END",
+            "CREATE TEMPLATE del_" + x + " (a int64) AS DELETE FROM m_" + x + " WHERE id = $a; END",
+            "CREATE TEMPLATE bad_" + x + " (a int64) AS "
+            "UPDATE m_" + x + " SET n = $a, nope = 1 WHERE id = 1; END",
+            "CREATE TEMPLATE wr_" + x + " (s varchar(8)) AS "
+            "UPDATE m_" + x + " SET n = $s WHERE id = 1; END",
+            "CREATE TEMPLATE mix_" + x + " (a int64, b int64, n int64) AS "
+            "UPDATE m_" + x + " SET n = n + $n WHERE id = $a; "
+            "INSERT INTO m_" + x + " (id, n, d, s) VALUES ($b, $n, 1.25, 'mix'); "
+            "SELECT id, n FROM m_" + x + " WHERE id = $b; END",
+            // Forms the native compile may hand to the query layer, which
+            // reads the bound text again: its refusal's byte is that text's.
+            "CREATE TEMPLATE agg_" + x + " (a int64) AS "
+            "SELECT s, COUNT(*) FROM m_" + x + " WHERE n >= $a GROUP BY s ORDER BY s; END",
+            "CREATE TEMPLATE aggbad_" + x + " (a int64) AS "
+            "SELECT s, COUNT(*) FROM m_" + x + " WHERE n >= $a GROUP BY nope ORDER BY s; END",
+            "CREATE TEMPLATE orbad_" + x + " (a int64, b int64) AS "
+            "SELECT id FROM m_" + x + " WHERE n >= $a AND (id = $b OR nope = 1) ORDER BY n, nope; END",
+        };
+    };
+    const auto calls = [](const std::string& x) {
+        return std::vector<std::string>{
+            "CALL ins_" + x + "(1, 10, 12.50, 'abc')",
+            "CALL ins_" + x + "(2, -5, -0.75, 'it''s')",
+            "CALL ins_" + x + "(3, 0, 7, '')",
+            "CALL ins_" + x + "(1, 1, 1.00, 'again')",
+            "CALL ins_" + x + "(4, NULL, 1.00, 'null')",
+            "CALL ins_" + x + "(0, 1, 1.00, 'zero key')",
+            "CALL upd_" + x + "(1, 3)",
+            "CALL upd_" + x + "(1, -4)",
+            "CALL upd_" + x + "(99, 1)",
+            "CALL sel_" + x + "(1)",
+            "CALL sel_" + x + "(2)",
+            "CALL sel_" + x + "(-1)",
+            "CALL sel_" + x + "(99999999999999999999)",
+            "CALL sel_" + x + "(281474976710656)",
+            "CALL rng_" + x + "(1, 3)",
+            "CALL rng_" + x + "(3, 1)",
+            "CALL str_" + x + "('abc')",
+            "CALL str_" + x + "('it''s')",
+            "CALL str_" + x + "('')",
+            "CALL del_" + x + "(3)",
+            "CALL del_" + x + "(3)",
+            "CALL bad_" + x + "(123456789)",
+            "CALL wr_" + x + "('x')",
+            "CALL mix_" + x + "(1, 5, 2)",
+            "CALL mix_" + x + "(1, 5, 2)",
+            "CALL mix_" + x + "(2, 6, -1)",
+            "CALL rng_" + x + "(1, 9)",
+            "CALL agg_" + x + "(-100000)",
+            "CALL aggbad_" + x + "(-100000)",
+            "CALL orbad_" + x + "(-100000, 123456789)",
+        };
+    };
+    const auto run = [&](const std::string& x, bool kept) {
+        dispatcher_->set_template_parses_kept(kept);
+        Ok("CREATE TABLE m_" + x + " (id int64, n int64, d decimal(18,2), s varchar(32))");
+        for (const std::string& body : bodies(x)) Ok(body);
+        std::vector<std::string> replies;
+        Session s;
+        for (const std::string& call : calls(x)) {
+            const DispatchOutcome out = Do(call, &s);
+            std::string reply = std::to_string(static_cast<int>(out.status.code())) + "|" +
+                                out.response + "|" + out.status.message() + "|" +
+                                std::to_string(out.rows_affected) + "|" +
+                                std::to_string(out.rows_returned);
+            // The two runs differ in their names' last two bytes and in the
+            // page a duplicate key's refusal names (two relations).
+            for (std::size_t at = reply.find("_" + x); at != std::string::npos;
+                 at = reply.find("_" + x, at)) {
+                reply.replace(at, 3, "_**");
+            }
+            for (std::size_t at = reply.find(" at page "); at != std::string::npos;
+                 at = reply.find(" at page ", at + 1)) {
+                std::size_t end = at + 9;
+                while (end < reply.size() && reply[end] >= '0' && reply[end] <= '9') ++end;
+                reply.replace(at + 9, end - (at + 9), "#");
+            }
+            replies.push_back(std::move(reply));
+            EXPECT_FALSE(s.in_explicit_txn()) << call;
+        }
+        return replies;
+    };
+    const std::uint64_t before = dispatcher_->template_parses_served();
+    const std::vector<std::string> text = run("tx", false);
+    EXPECT_EQ(dispatcher_->template_parses_served(), before);
+    const std::vector<std::string> kept = run("kp", true);
+    EXPECT_GT(dispatcher_->template_parses_served(), before + 20);
+    ASSERT_EQ(text.size(), kept.size());
+    const std::vector<std::string> asked = calls("**");
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        EXPECT_EQ(kept[i], text[i]) << asked[i];
+    }
+    // The series is not vacuous: it answered rows, counts and refusals.
+    EXPECT_NE(text[9].find("abc"), std::string::npos) << text[9];
+    EXPECT_NE(text[3].rfind("0|", 0), 0u) << text[3];
+    EXPECT_NE(text[21].find("of the template's source"), std::string::npos) << text[21];
+}
+
+TEST_F(TemplateTest, AStatementThatKeepsNoParseRunsItsTextAndTheViewSaysSo) {
+    // The query grammar's forms keep no parse (`kept_parse.hpp`).
+    Ok("CREATE TEMPLATE top (k int64) AS "
+       "UPDATE accounts SET balance = balance + 1 WHERE id = $k; "
+       "SELECT COUNT(*) + $k FROM accounts; END");
+    Session s;
+    const std::uint64_t before = dispatcher_->template_parses_served();
+    const DispatchOutcome out = Do("CALL top(1)", &s);
+    EXPECT_NE(out.response.find("CALLED top statements=2 rows=1,1"), std::string::npos)
+        << out.response;
+    EXPECT_NE(out.response.find("3"), std::string::npos) << out.response;
+    EXPECT_EQ(dispatcher_->template_parses_served(), before + 1);
+    const std::string listed = Local("SELECT name, kept, kept_parses FROM sys.templates");
+    EXPECT_NE(listed.find("top,1,1"), std::string::npos) << listed;
+}
+
 TEST_F(TemplateTest, ACallGoesOnFromABodyStatementThatPaused) {
     // About seven rows a page, so 400 rows are some sixty leaves and an
     // `analytic` walk's slice of sixteen pauses at least twice (DT).

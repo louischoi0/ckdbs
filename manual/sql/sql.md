@@ -905,10 +905,12 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
 - A call needs `readwrite` where its body writes, else `readonly`.
 - A relation or view a template's body names cannot be dropped or renamed,
   nor its columns renamed or dropped, until the template is dropped.
-- **The server keeps a template's definition, and nothing compiled**: a
-  call reads no catalog row after the template's first, and parses and
-  compiles each of its statements; each statement's plan is chosen at the
-  call. `sys.templates`' `kept` column says whether the definition is held. A
+- **The server keeps a template's definition and its statements' parses,
+  and nothing compiled**: a call reads no catalog row after the template's
+  first and parses no statement whose parse is kept, and compiles each of
+  its statements; each statement's plan is chosen at the call.
+  `sys.templates`' `kept` column says whether the definition is held and
+  `kept_parses` how many of its statements' parses are. A
   `TxnConflict` is retried by calling again; the server retries no call.
 
 ### CREATE CABIN / DROP CABIN (built, CB01-CB11; expressions and predicates since AQ)

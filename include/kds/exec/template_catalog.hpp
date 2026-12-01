@@ -123,6 +123,13 @@ Status CheckTemplateArgument(const TemplateParameter& parameter,
 std::string BindTemplateStatement(const TemplateStatement& statement,
                                   std::span<const TemplateArgument> arguments);
 
+// One `?` per parameter (FQ-S3): the arguments under which
+// `BindTemplateStatement` gives a statement's text with every hole a `?`
+// marker between its two spaces - the text a statement's kept parse is of
+// (`template_table.hpp`) - and under which `TemplateSourceByte` maps a byte
+// of that text, which is what a statement run from its kept parse names.
+std::vector<TemplateArgument> TemplateHoleMarks(std::size_t parameters);
+
 // The byte of the stored source that byte `bound_byte` of
 // `BindTemplateStatement`'s text came from; a byte inside a substituted
 // literal maps to its parameter's sigil.
