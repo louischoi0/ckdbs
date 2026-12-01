@@ -1,0 +1,100 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 87K of event 'cpu_atom/cycles/P'
+# Event count (approx.): 333491176474
+#
+# Overhead  Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+# ........  ...........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+     2.91%  [.] pthread_mutex_trylock@@GLIBC_2.34
+     2.24%  [k] native_queued_spin_lock_slowpath
+     2.22%  [.] kds::txn::InstanceVisibility::Reclaim()
+     2.18%  [.] __GI___pthread_mutex_unlock_usercnt
+     1.62%  [.] malloc
+     1.50%  [k] entry_SYSRETQ_unsafe_stack
+     1.35%  [.] 0x0000000000000a89
+     1.31%  [k] nft_do_chain
+     1.27%  [.] kds::server::KwpSession::OnBind(std::span<std::byte const, 18446744073709551615ul>, std::vector<std::byte, std::allocator<std::byte> >&)
+     1.06%  [k] entry_SYSCALL_64
+     1.02%  [.] cfree@GLIBC_2.2.5
+     0.98%  [k] __schedule
+     0.98%  [k] find_user_dsq
+     0.97%  [k] _raw_spin_lock
+     0.87%  [.] __memmove_avx_unaligned_erms
+     0.87%  [.] kds::heap::PageView::PayloadAt(unsigned short, unsigned short) const
+     0.86%  [.] kds::storage::DevicePageStore::UnpinFrameAt(unsigned int, void*)
+     0.85%  [.] pthread_mutex_lock@@GLIBC_2.2.5
+     0.76%  [k] futex_wake
+     0.75%  [.] __GI___lll_lock_wait
+     0.73%  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     0.70%  [k] native_sched_clock
+     0.70%  [.] kds::Latch::LockReportingWait() [clone .isra.0]
+     0.65%  [k] call_function_single_prep_ipi
+     0.62%  [.] tolower
+     0.58%  [.] __sched_yield
+     0.55%  [k] futex_wait_setup
+     0.55%  [k] __pick_next_task
+     0.54%  [.] kds::storage::DevicePageStore::AcquirePageLatch(unsigned int, kds::storage::DevicePageStore::Frame&, kds::storage::PinMode, bool*, bool)
+     0.52%  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
+     0.51%  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::__location_type std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::_M_locate_tr<unsigned int>(unsigned int const&) const [clone .isra.0]
+     0.46%  [k] do_syscall_64
+     0.44%  [.] bool std::equal<char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}>(char const*, char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}) [clone .isra.0]
+     0.43%  [.] __libc_malloc2
+     0.42%  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose()
+     0.42%  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     0.41%  [.] _int_malloc
+# Samples: 14K of event 'cpu_core/cycles/P'
+# Event count (approx.): 55075064465
+#
+# Overhead  Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+# ........  ...........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+     3.88%  [.] pthread_mutex_trylock@@GLIBC_2.34
+     3.36%  [.] kds::txn::InstanceVisibility::Reclaim()
+     3.24%  [.] __GI___pthread_mutex_unlock_usercnt
+     2.81%  [k] native_queued_spin_lock_slowpath
+     1.57%  [.] pthread_mutex_lock@@GLIBC_2.2.5
+     1.53%  [.] 0x0000000000000a89
+     1.27%  [k] call_function_single_prep_ipi
+     1.25%  [.] kds::server::KwpSession::OnBind(std::span<std::byte const, 18446744073709551615ul>, std::vector<std::byte, std::allocator<std::byte> >&)
+     1.20%  [.] kds::storage::DevicePageStore::UnpinFrameAt(unsigned int, void*)
+     1.19%  [.] __memmove_avx_unaligned_erms
+     1.18%  [.] malloc
+     1.08%  [k] nft_do_chain
+     1.08%  [k] futex_wake
+     1.01%  [.] cfree@GLIBC_2.2.5
+     1.00%  [.] kds::Latch::LockReportingWait() [clone .isra.0]
+     0.97%  [.] kds::storage::(anonymous namespace)::HardwareExtend(unsigned int, std::byte const*, unsigned long)
+     0.96%  [k] copy_folio_from_iter_atomic
+     0.94%  [.] __GI___lll_lock_wait
+     0.85%  [k] futex_wait_setup
+     0.77%  [k] clear_highpages_kasan_tagged
+     0.77%  [.] kds::heap::PageView::PayloadAt(unsigned short, unsigned short) const
+     0.73%  [k] _raw_spin_lock
+     0.64%  [.] tolower
+     0.59%  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
+     0.59%  [.] kds::sched::Scheduler::RunOnce()
+     0.58%  [.] _int_malloc
+     0.56%  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::__location_type std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::_M_locate_tr<unsigned int>(unsigned int const&) const [clone .isra.0]
+     0.55%  [.] kds::storage::DevicePageStore::AcquirePageLatch(unsigned int, kds::storage::DevicePageStore::Frame&, kds::storage::PinMode, bool*, bool)
+     0.54%  [.] kds::txn::LockTable::AcquireInner(unsigned long, kds::txn::LockKey const&, kds::txn::LockMode, kds::txn::LockHoldings&, bool)
+     0.53%  [.] __syscall_cancel_arch
+     0.52%  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     0.50%  [.] bool std::equal<char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}>(char const*, char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}) [clone .isra.0]
+     0.49%  [.] kds::storage::DevicePageStore::HitLocked(kds::storage::DevicePageStore::Frame&, bool, kds::storage::FetchHeat)
+     0.48%  [.] __libc_malloc2
+     0.47%  [k] entry_SYSRETQ_unsafe_stack
+     0.46%  [k] __schedule
+     0.45%  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     0.43%  [k] tcp_sendmsg_locked
+     0.43%  [k] do_syscall_64
+     0.42%  [k] tcp_rcv_established
+     0.41%  [k] ep_poll
+     0.40%  [k] try_to_wake_up
+     0.40%  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose()
+#
+# (Tip: If call chains don't work try perf record --call-graph dwarf or --call-graph lbr)
+#

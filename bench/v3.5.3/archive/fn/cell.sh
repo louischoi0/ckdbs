@@ -54,7 +54,7 @@ perf_text() {
   local p="$d/data/perf.data" k; [ -s "$p" ] || return
   for k in "dso --no-children --sort dso" "self --no-children --sort sym" "children --children --sort sym"; do
     set -- $k
-    taskset -c $hcpu perf report -i "$p" --stdio -g none --percent-limit 0.4 "${@:2}" 2> /dev/null | grep -v '^$' | head -n 400 > "$d/perf.$1.txt"
+    taskset -c $hcpu perf report -i "$p" --stdio -g none --percent-limit 0.4 "${@:2}" 2> /dev/null | grep -v '^$' > "$d/perf.$1.txt"
   done
 }
 t0=$(date +%s)
@@ -62,7 +62,7 @@ t0=$(date +%s)
 window() { taskset -c $hcpu python3 -I "$HERE/window.py" "$engine" "$d/status.cell" "$secs" "$scpu" "$hcpu" "$port" "$d/window.json" "$REPO/tools" "$ash" "${rtt:-0}" 2> "$d/window.err" & win=$!; }
 window_end() { for _ in $(seq 1 150); do kill -0 "$win" 2>/dev/null || break; sleep 0.1; done; kill "$win" 2>/dev/null; wait "$win" 2>/dev/null; win=""; [ -s "$d/window.err" ] || rm -f "$d/window.err"; }
 # A cell killed or failed mid-way leaves no window.py polling and no delay armed.
-trap '[ -n "$win" ] && kill "$win" 2>/dev/null; [ -n "$rtt" ] && "$REPO/tools/rtt_arm.sh" off $port nomeasure > /dev/null 2>&1' EXIT
+trap '[ -n "$win" ] && kill "$win" 2>/dev/null; [ -n "$prf" ] && kill "$prf" 2>/dev/null; [ -n "$rtt" ] && "$REPO/tools/rtt_arm.sh" off $port nomeasure > /dev/null 2>&1' EXIT
 if [ -n "$rtt" ]; then
   # A container a failed cell left would hold the port: pg-up's own check comes too late here.
   [ "$engine" = pg ] && "$REPO/tools/eqbench/servers.sh" pg-down
@@ -108,6 +108,7 @@ if [ "$engine" = kds ]; then
     window
     if [ "$mode" = perf ]; then
       ( for _ in $(seq 1 3000); do grep -q "phase mix" "$d/status.cell" 2>/dev/null && break; sleep 0.1; done
+        grep -q "phase mix" "$d/status.cell" 2>/dev/null || exit 0  # no mix, no sample
         sleep 3; exec taskset -c $hcpu perf record -F 999 -g -p "$kpid" -o "$d/data/perf.data" -- sleep 25 > "$d/perf.record.txt" 2>&1 ) &
       prf=$!
     fi
@@ -115,7 +116,7 @@ if [ "$engine" = kds ]; then
       "${common[@]}" --server-cpu "pid:$kpid" "${sets[@]}" 2> "$d/stderr"
     rc=$?
     window_end
-    [ -n "$prf" ] && wait "$prf" 2>/dev/null
+    [ -n "$prf" ] && { [ "$rc" = 0 ] || kill "$prf" 2>/dev/null; wait "$prf" 2>/dev/null; prf=""; }
     kill "$snap" 2>/dev/null; wait "$snap" 2>/dev/null
     # The sampler is stopped and waited for before the next cell can reuse the port.
     touch "$d/stop"; for _ in $(seq 1 30); do kill -0 "$smp" 2>/dev/null || break; sleep 0.1; done

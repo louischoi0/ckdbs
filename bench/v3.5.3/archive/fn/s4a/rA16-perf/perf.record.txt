@@ -1,0 +1,2 @@
+[ perf record: Woken up 46 times to write data ]
+[ perf record: Captured and wrote 12.924 MB /home/ukjin/bench-runs/fn/s4a/run/rA16-perf/data/perf.data (101804 samples) ]

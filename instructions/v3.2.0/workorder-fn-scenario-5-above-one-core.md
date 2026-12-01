@@ -880,3 +880,46 @@ PostgreSQL sample counts 33 backends, one more than the terminals, and the
 header says so; "the row lock wait grows in both engines" now carries
 PostgreSQL's per-operation figure. Rejected: none. **The suite**: not run;
 no file it builds or reads changed.
+
+### FN-S4a, 2026-12-01: the kernel time by system call, read by `perf` - the reply's send first, then the engine waiting on itself
+
+`[measured]` `bench/v3.5.3/results-fn-s4a-kernel-time-by-symbol-v3.5.3-177-g78fe5c7a2.md`,
+the engine `a25bdd434`'s, 05:15 to 05:17 UTC; `archive/fn/s4a/`. Taken up
+on the operator's word that `perf` is installed (the resume note above);
+the driver's `perf` and `idleperf` modes landed at `78fe5c7a2`, before the
+two cells (FN-R2). FN-S3a's offer to `dev` was not made: the runner's gate
+refuses the push (FN-S1a's entry).
+
+- **rA16's cell, 101,804 samples in 25 s of its mix**: per-thread CPU reads
+  1.84 CPUs user and 1.59 system (46 %). Of the E-cores' cycles 40.6 % are
+  inside a system call: `sendto` 16.8 % (41 % of the system-call time),
+  `futex` 8.0 %, `epoll_wait` 6.2 %, `sched_yield` 6.1 %, reading the request
+  1.6 %; on the P-cores `sendto` 12.6 %, `futex` 9.2 %, `epoll_wait` 6.9 %,
+  `sched_yield` 2.2 %, `pwrite64` 2.1 %. **FN-S4's unanswered split is
+  answered**: the send is the first cost, and `futex` with `sched_yield` -
+  the engine waiting on itself, at `relaxed`, with 4 row lock waits in the
+  mix - is about a third of the system-call time.
+- **Seven of the eight busy reactors ran on E-cores** (CPUs 8 to 12, 14,
+  15, and 2): in this run rA16's cell is mostly a cell on E-cores. One run;
+  that the sessions land there as a rule is not shown.
+- **The idle server**: 2,050 samples in 10 s over 16 reactors, about 21 %
+  of one CPU; `epoll_wait` 45.2 % (E) and 39.3 % (P) of it, and in user code
+  the scheduler's loop, its timers and `WalManager::DrainOnce`, which runs
+  on the idle wakes. Whether the WAL drain's timer is the only millisecond
+  timer is not shown (KG-479).
+- **Not read**: which latch the `futex` and `sched_yield` calls belong to.
+  The reports carry no call chains.
+
+**The review** (`critics-developer`, the driver's diff and the results
+file): no ordering bug in the driver; two defects applied after the cells,
+neither changing what they measured - a mix that never begins no longer
+gets a sample of something else, and a 400-line cap that cut the P-core
+section of one report at 0.61 % is removed (every figure used is above
+it). Six figures or wordings fixed in the file: the idle sample count
+(2,050, about 21 % of a CPU), "about a third" for `futex` with
+`sched_yield`, "no row lock wait" (there were 4), the send at ten times
+the read on the E-cores only, the E-cores' samples being every server
+thread's and not the reactors' alone, and a sentence that named the WAL
+drain's timer as the cause of the idle wake. Rejected: none. Aspects that
+do not apply: no engine source, no statement path, no on-disk format.
+**The suite**: not run; no file it builds or reads changed.
