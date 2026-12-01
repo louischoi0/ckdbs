@@ -816,6 +816,12 @@ public:
     // Requests queued on `key`. A decide probes a trail entry's tuple key
     // only when this is nonzero (AO-R3); AO-S4a reads the queue itself.
     std::size_t WaiterCount(const LockKey& key) const;
+    // Of those, the ones a release has woken and that have not asked again
+    // (`LockWaitReady`): a waiter whose next ask may now be granted. A
+    // `PURGE DROPPED COLUMNS` run lets one go first at its resume (FX-S2);
+    // a waiter still blocked by another holder clears its flag at its next
+    // ask and is not counted.
+    std::size_t WokenWaiterCount(const LockKey& key) const;
 
     // Live entries table-wide. An entry exists only while somebody holds
     // or waits for its unit, so this returns to zero once every

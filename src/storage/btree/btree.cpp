@@ -154,7 +154,21 @@ using storage::kMaxDescentRestarts;
 // anchor's shared hold and nothing else held: a growth stages the anchor
 // while it holds the pages it wrote, so a holder of a tree page asking for
 // the anchor here would invert that order.
-StatusOr<PageId> AnchoredRoot(storage::PageStore& store, PageId anchor_page) {
+//
+// Asked only at the top of a restart, out of line and cold: the descent's
+// own loop stays what it was (FX's close measured the in-loop form at
+// +0.1-0.3 us a statement on every shape).
+[[gnu::cold, gnu::noinline]] StatusOr<PageId> RootIfGrownOver(storage::PageStore& store,
+                                                               PageId root,
+                                                               PageId anchor_page) {
+    {
+        auto named = store.GetForRead(root);
+        if (!named.ok()) return named.status();
+        const bool stale = IsLeafPage(named.value().bytes())
+                               ? heap::PageView(named.value().bytes()).grown_over()
+                               : InternalView(named.value().bytes()).grown_over();
+        if (!stale) return root;
+    }  // released: nothing held while the anchor is asked
     auto anchor = store.GetForRead(anchor_page);
     if (!anchor.ok()) return anchor.status();
     if (Status s = RequireType(anchor.value().bytes(), anchor_page, PageType::kAnchor); !s.ok()) {
@@ -199,9 +213,9 @@ StatusOr<PageId> AnchoredRoot(storage::PageStore& store, PageId anchor_page) {
 //
 // ---- A stale root is re-read from the anchor (FX-S1, `[quiet-wrong]`) -----
 //
-// A restart that finds the root it starts from marked grown over drops it
-// and asks `anchor_page` for the root, once an attempt, and descends from
-// what the anchor names, which is the root from then on. **Never a move
+// A restart whose root is marked grown over asks `anchor_page` for the
+// root (`RootIfGrownOver`, once an attempt, before the attempt's descent)
+// and descends from what the anchor names, which is the root from then on. **Never a move
 // right from the named root** (DK-Q10): `path[0]` is only ever a page the
 // caller named or the anchor named, so a growth goes over a page that was
 // the tree's root when it was read - and one a growth has gone over since
@@ -217,9 +231,16 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
     // (`rules.md` section 3a) - and never on a first attempt.
     bool restarted_from_stale_root = false;
     for (int attempt = 0; attempt <= kMaxDescentRestarts; ++attempt) {
+        if (attempt > 0 && anchor_page != kInvalidPageId) {
+            auto anchored = RootIfGrownOver(store, root, anchor_page);
+            if (!anchored.ok()) return anchored.status();
+            if (anchored.value() != root) {
+                if (attempt == 1) restarted_from_stale_root = true;
+                root = anchored.value();  // the descent's root from here on
+            }
+        }
         Descent d;
         PageId current = root;
-        bool reread = false;  // this attempt has asked the anchor
         // **DK's D1: a write descent takes its leaf exclusive at once.** The
         // parent's stored `level` says whether its child is a leaf
         // (btree_page.hpp), so at a level-1 node the child is fetched with
@@ -240,19 +261,11 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
             const bool exclusive_now = leaf_for_write && child_is_leaf;
             auto bytes = exclusive_now ? store.Get(current) : store.GetForRead(current);
             if (!bytes.ok()) return bytes.status();
-            if (attempt > 0 && d.depth == 0 && !reread) {
-                const bool stale = IsLeafPage(bytes.value().bytes())
-                                       ? heap::PageView(bytes.value().bytes()).grown_over()
-                                       : InternalView(bytes.value().bytes()).grown_over();
-                if (attempt == 1) restarted_from_stale_root = stale;
-                if (stale && anchor_page != kInvalidPageId) {
-                    reread = true;
-                    bytes.value().Release();  // nothing held while the anchor is asked
-                    auto anchored = AnchoredRoot(store, anchor_page);
-                    if (!anchored.ok()) return anchored.status();
-                    root = current = anchored.value();
-                    continue;  // path[0] is the anchor's root, fetched afresh
-                }
+            if (attempt == 1 && d.depth == 0) {
+                restarted_from_stale_root |=
+                    IsLeafPage(bytes.value().bytes())
+                        ? heap::PageView(bytes.value().bytes()).grown_over()
+                        : InternalView(bytes.value().bytes()).grown_over();
             }
             if (IsLeafPage(bytes.value().bytes())) {
                 if (!leaf_for_write) {

@@ -612,7 +612,16 @@ re-read sixteen**; the others are as true as the commit each names.
   one-core instance takes the cap and the refusal window (FA-Q3). Owner:
   `docs/spec/wal.md` §6.
 - **KG-040. A segment roll does I/O inside the instance's append latch, and at
-  `relaxed` under a bulk writer its hold is hundreds of milliseconds.**
+  `relaxed` under a bulk writer its hold is hundreds of milliseconds to
+  seconds.** **Re-measured by FX-S0** on `wf-fx` at `74aa16870`: at
+  `relaxed` a mean 1.5-3.6 s a roll (max 16.3 s), the sync gate 1.4-2.3 s of
+  it and the next segment's creation 0.03-1.6 s; `group` and `strict`
+  16-25 ms (`bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md` §3). **FX-S3
+  re-proved DY's rung 4 under ET on paper** (lemmas B to D hold, C on the
+  condition that the renames are not behind the clean-segment skip) and
+  found DY-Q6 (c) not provable on today's segment header, which names no
+  history (`workorder-fx-cures-that-are-quiet-wrong.md` §7); no build order
+  is open and DY-Q6 (b) stands.
   `WalStream::Append` rolls under the stream latch; `Roll` reaches
   `StartSegment` (`src/wal/stream.cpp`), which syncs the segment it leaves
   through `SyncDevice` and creates the next. Deliberate (`wal.md` §6 step 1,
@@ -959,25 +968,26 @@ re-read sixteen**; the others are as true as the commit each names.
   Unobserved; a flake, not an engine defect. Re-verified at `7dd9b789` by
   reading. Owner: the test fixture.
 
-- **KG-056. A write from a stale root that is a leaf is still refused after five
-  attempts** (verified at `9a551ddd`, DK-S4). DK's D2 moves a descent right
-  along the leaf chain instead of restarting, but never a write from the
-  named root (DK-Q10, `[quiet-wrong]`: a growth goes over `path[0]`), so a
-  session whose memo names a relation's first root, a leaf, is refused in
-  the window that root is grown over; the dispatcher's re-run answers it
-  (no client error in DK-S4's 96 cells). DK-S4 counted 24-25 refusals in 32
-  multi-core cells an arm, A and B alike, at least 16 of B's from a root
-  leaf (`bench/v3.5.0/results-dk-close-v3.5.0-15-g9a551ddd.md`; the order's
-  DK-S4 entry). Curing it is a descent re-reading its root from the anchor
-  when the root it was given is marked grown over, which no order owns.
-  **Counted apart since EX-S4** (`wf-ex`, over `28a0fda61`): a descent's
-  refusal whose named root carries the grown-over mark adds
-  `refused_btree_descend_stale_root` beside `refused_btree_descend`
-  (`sys.meta`'s `contention_` fields), the mark read from the root's hold
-  at the descent's first restart and never on a first attempt; `BtreeTest`'s two stale-root cells pin it
-  for a root leaf and an internal root. The cure is not built (EX-Q4 (a):
-  only once the count names the stale root as the cause).
-  Owner: `docs/spec/heap-and-tuple.md` §5.
+- **KG-056. A write lookup from a stale root that is a leaf is still refused after
+  five attempts; an insert re-reads the root from the anchor since FX-S1**
+  (verified on `wf-fx` at `9dc228ca3`). DK's D2 moves a descent right along
+  the leaf chain, never a write from the named root (DK-Q10, `[quiet-wrong]`:
+  a growth goes over `path[0]`). **Since FX-S1 an insert's restart that
+  finds its named root marked grown over asks the relation's anchor and
+  descends from the root it names** (`heap-and-tuple.md` §5; the proof is
+  `workorder-fx-cures-that-are-quiet-wrong.md` §7, S1-L1 to S1-L4). FX-S0 had
+  counted 9 of 9 `refused_btree_descend` at `cores = 8` as the stale root
+  (`bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md`); the count after
+  the cure is in FX's close results. **What is left**: a write lookup
+  (`UPDATE`, `DELETE`, `FOR UPDATE`; `BtreeLookup` for write) names no anchor
+  and is refused from a stale root leaf as before, the dispatcher's re-run
+  answering it; and a growth not yet published leaves the marked root in the
+  anchor, so a restart in that window is refused as before. **A coverage
+  loss**: `StructuralRerunRigTest` forced the dispatcher's structural re-run
+  (BA-S14) through the insert refusals FX-S1 removed, and now asserts only
+  that every refusal it meets is re-run, which a run meeting none passes; no
+  cell forces the re-run. `refused_btree_descend_stale_root` still counts
+  the refusals left (EX-S4). Owner: `docs/spec/heap-and-tuple.md` §5.
 
 - **KG-057. An eight-core append workload reaches the clustered tree's bounded
   re-descent refusal, and the cause is not established.** The scenario
@@ -2381,31 +2391,32 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   column's are never reusable, and a `SPARE 0` relation gains no `ADD`
   capacity. Resizing (a `REBUILD` into a new tree) needs the invariant-13
   ruling and is not built.
-- **KG-465. `PURGE DROPPED COLUMNS` holds its relation against column DDL for its
-  whole length.** Since FA-S3 it yields its core every 16 leaves
-  (`PurgeColumnsRun`; KG-161's stall was 171 ms to 355 ms a statement at
-  400,000 rows at `eec5268ae`, and the hold after it is in the order's §7),
-  and across those yields it
-  keeps the relation's `IX` - the fence its `[quiet-wrong]` gate needs
-  (`alter.md` AL11, FA-Q5). So an `ALTER TABLE`, a `CREATE INDEX` that takes
-  `X`, a `DROP TABLE` or an assertion build on the relation waits for the
-  whole purge, however many statements ran between its slices, and is
-  refused `TxnConflict` at the 1 s fault net; the run registers no progress,
-  so the net is not stretched. **Its core's statement epoch is held at the
-  head's word for as long** (`SuspensionHold`), as the whole walk held it,
-  so for that wall time another relation's `PURGE DROPPED COLUMNS` asked
-  after a later DDL fails its gate and waits out its 1 s loop, and a dropped
-  relation's reclaim waits. A slice counts the leaves that hold a keyed row
-  at or above its start, so a run of leaves holding retired slots alone is
-  read inside one slice. **A dispatcher that cannot park runs it whole**, as
-  before. A relation with many rows blocked by open writers is
-  walked whole again by each re-run inside PURGE's 1 s loop. To change the
-  first: `PURGE INDEX`'s shape, the `IX` a slice, with a column-set digest
-  compared at each (FA-Q5 (b)). **Measured at `8c1b97995`**: the purge's
-  longest hold is its longest segment roll in six rounds of six, 7 ms to
-  2,079 ms (DY's wait at the sync gate, which a sliced purge meets on each
-  of its two rolls). Verified on `fa-what-still-stops-a-core` at `4cb5287d3`.
-  Owner: `docs/spec/alter.md`.
+- **KG-465. `PURGE DROPPED COLUMNS` holds its core's statement epoch for its
+  whole length; its relation is held a slice at a time since FX-S2**
+  (verified on `wf-fx` at `f345189c0`). Since FX-S2 the run's `IX` is given
+  back at every yield and asked again, try only, at the next slice, the
+  memo revalidated and the column-set digest compared under each new grant;
+  a column DDL behind it is granted between two slices and the purge stops
+  `TxnConflict`, flagging nothing, to be run again (`alter.md` AL11; the
+  proof is `workorder-fx-cures-that-are-quiet-wrong.md` §7, S2-L1 to S2-L4).
+  FX-S0 had seen the DDL wait the whole purge - 0.67 s and 1.87 s, granted,
+  and once refused after 16.5 s while a segment roll stalled the purge
+  (`bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md` §2): the wait is not
+  cut at the 1 s fault net, as this entry used to say. **What is left**: the
+  run's `SuspensionHold` keeps the core's statement epoch at the head's word
+  across its yields (FX-S2 built narrow), so for the purge's wall time
+  another relation's `PURGE DROPPED COLUMNS` asked after a later DDL fails
+  its gate and waits out its 1 s loop, and a dropped relation's reclaim
+  waits; a purge stopped by a DDL is not resumed - its client runs it again,
+  and every row already cleaned stays clean. A slice's try-only re-ask can
+  win against a DDL woken on another core - measured at FX's close (the DDL
+  waited the purge out) and answered by deferring to a woken waiter, which
+  no cell holds (the close results). A DDL behind a purge still waited
+  0.13-2.92 s in the close's rounds before it was granted.
+  A dispatcher that cannot park runs it whole, holding the relation
+  throughout. A relation with many rows blocked by open writers is walked
+  whole again by each re-run inside PURGE's 1 s loop. Owner:
+  `docs/spec/alter.md`.
 - **KG-162. The CABIN AUTO controller's memory-resident entry is keyed by
   (relation, position)** and survives a drop and a reuse: a candidate
   parked in BUILDING after a refused create on a dropped position stays

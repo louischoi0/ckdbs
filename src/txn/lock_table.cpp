@@ -672,6 +672,19 @@ std::size_t LockTable::WaiterCount(const LockKey& key) const {
     return 0;
 }
 
+std::size_t LockTable::WokenWaiterCount(const LockKey& key) const {
+    const Partition& part = PartitionFor(key);
+    LatchGuard guard(part.latch);
+    for (const Entry& e : part.entries) {
+        if (!(e.key == key)) continue;
+        return static_cast<std::size_t>(
+            std::count_if(e.waiters.begin(), e.waiters.end(), [](const Tenant& w) {
+                return w.slot != nullptr && LockWaitReady(w.slot);
+            }));
+    }
+    return 0;
+}
+
 std::size_t LockTable::EntryCount() const {
     std::size_t n = 0;
     for (const Partition& part : partitions_) {

@@ -382,7 +382,10 @@ cleans every dropped column of the relation in place and flags it.
   shows every DDL committed on the relation) and asks that the relation's
   column-set digest (`catalog::ColumnSetDigest`) is the head's; a DDL
   holding the relation or a moved digest **stops the run `TxnConflict`**, cleaning
-  nothing more and flagging nothing, every row already cleaned staying clean
+  nothing more and flagging nothing, every row already cleaned staying clean;
+  a resumed run that finds a waiter on the relation woken by its own release
+  and not yet asked again takes nothing and yields once more, so that
+  waiter is granted first (`LockTable::WokenWaiterCount`)
   - so every slice and the tail read the column set the head's gate was
   asked for (`workorder-fx-cures-that-are-quiet-wrong.md` §7, S2-L1 to
   S2-L4). The run's statement epoch and memo pin are kept across its yields
