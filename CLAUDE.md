@@ -323,7 +323,26 @@ tags that this clone does not hold.
   else. No number is ever inferred from a merged milestone, a green suite,
   or the size of a diff. A tag CLA creates on its own initiative differs
   from the last operator-named version in `z` alone, and CLA says plainly
-  in the reply that it moved it. Pushing any tag waits for the word.
+  in the reply that it moved it. Pushing any tag waits for the word. The
+  one exception is the next rule.
+- **A milestone that moves the superblock version raises `y` at its close,
+  and the tag is pushed unasked** (operator, 2026-11-30: "add a ckdbs
+  working rule: only where the superblock version changes, each time a
+  milestone closes, the agent raises the middle version by one and
+  pushes"). It applies where `kSuperBlockVersion`
+  (`include/kds/server/superblock.hpp`) at the milestone's closing commit
+  differs from its value at the commit the milestone opened from, and
+  nowhere else; one milestone raises `y` once, however many times it moved
+  the superblock. The new version is the highest `v*` tag in the
+  repository (`git tag --list 'v*' --sort=-v:refname`) with `y` + 1 and
+  `z` reset to 0 (`v3.5.3` -> `v3.6.0`). It is an annotated tag on the
+  closing commit of the branch the milestone closes on - `dev`'s merge in
+  workflow mode, `main`'s in an interactive session's step 4 - taken only
+  once the close's gates pass, and pushed at once with no further word.
+  Its message names the superblock move (`<from> -> <to>`) and carries
+  what bounds it as the next rule says, and the reply names the tag, its
+  commit and that move. A milestone that does not move the superblock
+  raises nothing by this rule.
 - **A tag message is a durability claim, so it carries what bounds it**:
   what is built and enforcing, then the gaps that limit it. A tag carrying
   only the first half overstates the engine.

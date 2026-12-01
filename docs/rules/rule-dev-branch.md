@@ -98,6 +98,10 @@ That scope is CLA's reading of the sentence, recorded as a reading.
 6. **No tags from `dev`.** Version tags are annotated tags on `main`
    (`CLAUDE.md`, Version Management). A measurement on `dev` names itself by
    `git describe --tags` as usual (`v3.5.1-N-g<sha>`); that is not a version.
+   **One exception**: a milestone that moves the superblock version and
+   closes on `dev` takes its `y` + 1 tag on `dev`'s closing merge and pushes
+   it unasked (operator, 2026-11-30; `CLAUDE.md`, Version Management, "A
+   milestone that moves the superblock version raises `y` at its close").
 7. **The repository's records are kept on `dev`.** A work order's status
    line, its stage log, `instructions/milestones.md` and
    `docs/inflight/known-gaps.md` are updated on `dev` in the commit that
