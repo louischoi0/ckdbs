@@ -262,6 +262,14 @@ Numbered to match `docs/spec/heap-and-tuple.md` §8.
 - **Measure in `build-release`, never `./build` (Debug)** — Debug has
   reported the wrong sign. Per-statement fixed costs: server CPU,
   interleaved A/B. **Re-measure a premise before building the fix.**
+- **The last run of a repeated scenario cell collects its waits through
+  ASH, the results file keeps them, and every analysis or summary of a
+  result states them** (operator, 2026-12-01: "When a scenario cell is run
+  repeatedly, have the last run collect the wait statistics using ASH, and
+  have the benchmark results file keep this information too. When an
+  analysis or a summary is asked for, mention this too"). What is collected
+  and where it is written: `bench/README.md`, "The last run of a repeated
+  cell collects its waits".
 - **A running measurement is watched every minute** (operator,
   2026-10-12: "once a benchmark or measurement is started, check its
   state every minute, and if it has fallen into an orphaned state, resume
