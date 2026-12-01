@@ -3,7 +3,7 @@
 Status: **OPENED 2026-12-01** in workflow mode under the auto gate
 (runner run 1796091858489), on worktree `wf-fn` cut from `dev` at `05a3e8c84`
 (`v3.5.3-151-g05a3e8c84`); every FN-Q item is marked with CLA's proposal,
-adopted under auto gate (§2). FN-S0 landed (§5). Written 2026-11-29
+adopted under auto gate (§2). FN-S0 and FN-S1 landed (§5). Written 2026-11-29
 (`raft-marks-2026-11-29.md` §11), on the operator's word *"how should we approach improving
 performance"*, answered by CLA's five-step proposal, and then *"write the
 milestone"* (both given in Korean, rendered here). Written by CLA in a
@@ -269,3 +269,77 @@ count and stays open, and S2 to S4 run with the line in place (FN-Q3).
 Overhead: not measured; a stop is one event a process life and no
 statement path changed. Measured at the milestone's close only if S5 finds
 a reason to.
+
+### FN-S1, 2026-12-01: the harness freed of its warehouse ceiling, `relaxed` accepted by name, the cell driver landed
+
+**FN-S0's offer to `dev`** (rule 2b): skipped. `git merge-tree` of
+`59983bf34` over `origin/dev` at `c95c63916` conflicts - `wf-fn` was cut
+from the local `dev`, which holds FE's close and was never pushed, and
+`origin/dev` has moved since. Nothing was resolved or pushed; the close's
+merge carries it.
+
+**The change** (`tools/eqbench`, on `wf-fn`; FN-R2): `checks()` prepares
+check 1's two statements once outside its loop
+(`src/scenarios/s5_orderentry.rs`), a NULL read as 0 as `scalar()` reads it
+(`first_or_zero`); `--kds-durability relaxed` is wire value 3
+(`src/main.rs`; `protocol.md` §4, "3 = D3 relaxed"). No other `scalar()`
+call of scenario 5 is in a loop. **The ceiling was 11 warehouses, not 8**
+(`[source-read]`, the review's count): the checks run on a terminal's
+connection, which holds 29 named statements (28 from `prepare()`, 1 from
+the session key), so `scalar()`'s 2 a warehouse beside the 12 others fit
+under 64 up to 11 warehouses; the checks now add 14 whatever the scale.
+`eqbench`'s hash moves: sha256 `6c7714235929633d…` (S0 ran
+`d0d1921a599a9cb9…`).
+
+**The driver** (`bench/v3.5.3/archive/fn/`): `cell.sh` (one cell, either
+engine, the sync split's `cell2.sh` and `matrix.py`'s PostgreSQL handling
+in one script, with FN-S0's stop check in every KDS cell), `run.sh` (a
+stage's cells, resumable, with a deadline), `summ.py`, `sampler.py` (the
+sync split's, its library path from the environment), `threads.py`,
+`watch.sh` (the 60 s watchdog).
+
+**Shown** (`[measured]`, Release `kds_server` of `a25bdd434`, 4 cores on
+CPUs 0 to 3, 8 terminals, a 10 s mix - a check of the harness, not a rate;
+`archive/fn/s1/`):
+
+| cell | engine | warehouses | load s | checks | failed transactions | mix tps (10 s) |
+|---|---|---|---|---|---|---|
+| check-w8 | KDS, `group` | 8 | 22.9 | 5/5 | 0 | 5,851 |
+| check-w32 | KDS, `group` | 32 | 112.4 | 5/5 | 0 | 1,140 |
+| check-w32-relaxed | KDS, `relaxed` | 32 | 81.2 | 5/5 | 0 | 5,328 |
+| check-w32-pg | PostgreSQL 18.7 | 32 | 89.2 | 5/5 | 0 | 4,326 |
+
+`relaxed` is in effect where it is named: 104 transactions a device sync
+against `group`'s 2.9 and 1.05. **check-w32's 1,140 tps is a reading S2
+must take, not a harness fault**: its commit flush wait is 12.1 ms mean at
+396 syncs a second where check-w8's is 0.39 ms at 5,559, in the 10 s after
+a 112 s load of four times the data. S2's 30 s mix says whether it lasts.
+
+**The review** (`critics-developer`, the `tools/eqbench` diff and the
+driver): the harness diff is correct - it touches no statement of the
+warm-up, alone or mix phases, the NULL reading is unchanged and the wire
+value is the spec's. Ten findings on the scripts; applied: the sampler is
+stopped and waited for before the port is reused (1), a left-over
+PostgreSQL container is removed before `pg-up` and after a failed one (2),
+a failed strace start leaves nothing and a held port fails the cell (3),
+the sampler and the thread snapshots run on the harness's CPUs (4), the
+idle cell runs no sampler (5), `summ.py` survives a JSON with no mix (6),
+`run.sh` says PostgreSQL's two rounds differ by the instruments (7), the
+snapshot subshell is ended with its cell (8), `timeout --foreground` keeps
+eqbench in the driver's process group (9), and the nits (10). Rejected:
+none. **One defect the review did not see**: `watch.sh` opened the
+driver's log before its directory existed, so the first S1 launch started
+nothing and gave up after four tries (S0 lost one minute to the same);
+fixed, and S1's cells ran after it.
+
+**What sizes S2** (FN-R6): a 32-warehouse cell is about 2.5 minutes, 80 to
+110 s of it the load, so 4 cells x 2 engines x 2 rounds is about 29
+minutes and the order's own cut (the 8-warehouse cells' second round)
+still leaves 24. **S2 and S3 are cut to**: a 30 s mix, round 1 whole, and
+round 2 for the two 32-terminal cells only - about 20 minutes a stage. The
+8-terminal cells get one run each, and their floor is S0's run-to-run
+spread, not their own.
+
+**The suite**: not run for S1. No file the suite builds or reads changed
+(`tools/eqbench` is cargo's, the driver is shell and Python under
+`bench/`); the last run is S0's, 5,651 of 5,651 at `a25bdd434`.
