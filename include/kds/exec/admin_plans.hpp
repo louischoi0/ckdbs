@@ -221,9 +221,20 @@ struct PlanVariant {
     std::vector<ArmPin> access;
 };
 
+// **Whose a plan made by the plan DDL is** (FR-S2,
+// instructions/v3.2.0/workorder-fr-agent-role.md FR-R3, FR-R4): an
+// administrator's, or a **holder's** - made by a session the `plan`
+// capability admitted (`server/role.hpp`). A shape holds at most one of
+// each. The administrator's stands over the holder's: a shape with an
+// administrator's plan, enabled or not, is served nothing of a holder's,
+// and **a holder's plan RESTRICTs nothing** - no `DROP TABLE`, `DROP INDEX`
+// or Cabin drop asks it, so a holder cannot hold an administrator's DDL.
+enum class PlanOrigin : std::uint8_t { kAdmin = 0, kHolder = 1 };
+
 struct AdminPlan {
     std::string name;
     CapturedKey key;
+    PlanOrigin origin = PlanOrigin::kAdmin;
     // In rule order; the last is `ELSE`. Never empty.
     std::vector<PlanVariant> variants;
 
@@ -246,9 +257,15 @@ class AdminPlans {
         std::shared_ptr<const AdminPlan> plan;
         bool enabled = false;
     };
+    // A shape's plans, one an origin, by `PlanOrigin`.
+    using Slots = std::array<Entry, 2>;
+    template <typename S>
+    static auto& Slot(S& slots, PlanOrigin origin) noexcept {
+        return slots[static_cast<std::size_t>(origin)];
+    }
     struct Partition {
         Latch latch{LatchKind::kPlanTable};
-        std::unordered_map<CapturedKey, Entry, CapturedKeyHash> plans;
+        std::unordered_map<CapturedKey, Slots, CapturedKeyHash> plans;
     };
 
 public:
@@ -264,17 +281,21 @@ public:
         return enabled_single_.load(std::memory_order_relaxed) != 0;
     }
 
-    // The enabled plan for `key`, or null.
+    // The plan a statement of `key` is served, or null: the administrator's
+    // where the shape has one and it is enabled, **nothing where it has one
+    // disabled**, and else the holder's where enabled (FR-R4).
     std::shared_ptr<const AdminPlan> Find(const CapturedKey& key);
 
-    // The name of the plan holding `key`, enabled or not, or nullopt.
-    std::optional<std::string> Holder(const CapturedKey& key);
+    // The name of the plan of `origin` holding `key`, enabled or not, or
+    // nullopt.
+    std::optional<std::string> Holder(const CapturedKey& key, PlanOrigin origin);
 
-    // Installs `plan` for its key, replacing the key's plan, served or not.
+    // Installs `plan` for its key under its origin, replacing that origin's
+    // plan for the key, served or not.
     void Install(std::shared_ptr<const AdminPlan> plan, bool enabled);
 
-    // Forgets the key's plan. False where it held none.
-    bool Erase(const CapturedKey& key);
+    // Forgets the key's plan of `origin`. False where it held none.
+    bool Erase(const CapturedKey& key, PlanOrigin origin);
 
     // The name of an enabled plan naming `oid`, or nullopt: what RESTRICTs
     // a `DROP TABLE` (CX-Q24).
@@ -291,12 +312,14 @@ public:
     std::optional<std::string> EnabledPinningCabin(catalog::Oid oid, std::string_view column);
 
 private:
-    // The name of the first enabled plan `test` holds for, or nullopt.
+    // The name of the first enabled administrator's plan `test` holds for,
+    // or nullopt. A holder's plan is never asked: it RESTRICTs nothing.
     template <typename Test>
     std::optional<std::string> EnabledWhere(Test&& test) {
         for (Partition& partition : partitions_) {
             const LatchGuard hold(&partition.latch);
-            for (const auto& [key, entry] : partition.plans) {
+            for (const auto& [key, slots] : partition.plans) {
+                const Entry& entry = Slot(slots, PlanOrigin::kAdmin);
                 if (entry.enabled && test(key, *entry.plan)) return entry.plan->name;
             }
         }
@@ -315,8 +338,12 @@ public:
     void EndDdl() noexcept { ddl_busy_.store(false, std::memory_order_release); }
 
     // ---- Counters, for `sys.meta` ------------------------------------------
-    // Plans the table holds, and how many of them are enabled.
+    // Plans the table holds, of either origin, and how many of them are
+    // enabled; `holder_plans` is how many of the first are a holder's.
     std::uint64_t plans() const noexcept { return plans_.load(std::memory_order_relaxed); }
+    std::uint64_t holder_plans() const noexcept {
+        return holder_plans_.load(std::memory_order_relaxed);
+    }
     std::uint64_t enabled() const noexcept { return enabled_.load(std::memory_order_relaxed); }
     // Compiles that found an enabled plan, whether its variant then ran or
     // was declined.
@@ -330,6 +357,8 @@ private:
     Partition& PartitionOf(const CapturedKey& key) noexcept;
     // One enabled plan more, or one fewer, for `key`.
     void CountEnabled(const CapturedKey& key, bool enabled) noexcept;
+    // One plan of `origin` more (`+1`) or fewer.
+    void CountPlan(PlanOrigin origin, bool more) noexcept;
     // The name of an enabled plan a variant of which pins, by name, the
     // index (`arm == kIndex`) or the column's Cabin (`kCabin`) on `oid`.
     std::optional<std::string> EnabledPinning(catalog::Oid oid, ArmPin::Arm arm,
@@ -337,6 +366,7 @@ private:
 
     std::array<Partition, kPartitions> partitions_;
     std::atomic<std::uint64_t> plans_{0};
+    std::atomic<std::uint64_t> holder_plans_{0};  // of `plans_`, a holder's
     std::atomic<std::uint64_t> enabled_{0};
     std::atomic<std::uint64_t> enabled_single_{0};  // of `enabled_`, those with `key.n == 1`
     std::atomic<std::uint64_t> served_{0};

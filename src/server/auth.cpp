@@ -68,7 +68,7 @@ StatusOr<FileCredentialStore> FileCredentialStore::Parse(std::string_view text,
             return Status::InvalidArgument(origin + ":" + std::to_string(line_no) + ": user '" +
                                             username + "' is listed twice");
         }
-        auto role = ParseRole(role_text);
+        auto role = ParseGrant(role_text);
         if (!role.ok()) {
             return Status::InvalidArgument(origin + ":" + std::to_string(line_no) + ": " +
                                             role.status().message());
@@ -79,7 +79,8 @@ StatusOr<FileCredentialStore> FileCredentialStore::Parse(std::string_view text,
                                             verifier.status().message());
         }
         store.users_.emplace(std::move(username),
-                             UserRecord{std::move(verifier.value()), role.value()});
+                             UserRecord{std::move(verifier.value()), role.value().role,
+                                        role.value().capabilities});
     }
     return store;
 }
@@ -150,6 +151,7 @@ AuthGate::Result ScramAuthGate::OnLine(std::string_view line) {
                             /*close=*/false};
     result.username = server_.username();
     result.role = record.value().role;
+    result.capabilities = record.value().capabilities;
     return result;
 }
 

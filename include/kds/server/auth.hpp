@@ -46,6 +46,7 @@ public:
         // one that must hand them over.
         std::string username = {};
         Role role = Role::kReadOnly;
+        std::uint8_t capabilities = 0;  // `Grant::capabilities` (FR-S1)
     };
 
     virtual ~AuthGate() = default;
@@ -57,6 +58,7 @@ public:
 struct UserRecord {
     scram::Verifier verifier;
     Role role = Role::kReadOnly;
+    std::uint8_t capabilities = 0;  // `Grant::capabilities` (FR-S1)
 };
 
 // Where user records come from - an interface so the file-backed v1

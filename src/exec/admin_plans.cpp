@@ -49,26 +49,34 @@ std::shared_ptr<const AdminPlan> AdminPlans::Find(const CapturedKey& key) {
     Partition& partition = PartitionOf(key);
     const LatchGuard hold(&partition.latch);
     const auto it = partition.plans.find(key);
-    if (it == partition.plans.end() || !it->second.enabled) return nullptr;
-    return it->second.plan;
+    if (it == partition.plans.end()) return nullptr;
+    // The administrator's word stands over a holder's (FR-R4): its plan
+    // where the shape has one - served or, disabled, nothing.
+    const Entry& admin = Slot(it->second, PlanOrigin::kAdmin);
+    if (admin.plan != nullptr) return admin.enabled ? admin.plan : nullptr;
+    const Entry& holder = Slot(it->second, PlanOrigin::kHolder);
+    return holder.enabled ? holder.plan : nullptr;
 }
 
-std::optional<std::string> AdminPlans::Holder(const CapturedKey& key) {
+std::optional<std::string> AdminPlans::Holder(const CapturedKey& key, PlanOrigin origin) {
     Partition& partition = PartitionOf(key);
     const LatchGuard hold(&partition.latch);
     const auto it = partition.plans.find(key);
     if (it == partition.plans.end()) return std::nullopt;
-    return it->second.plan->name;
+    const Entry& entry = Slot(it->second, origin);
+    if (entry.plan == nullptr) return std::nullopt;
+    return entry.plan->name;
 }
 
 void AdminPlans::Install(std::shared_ptr<const AdminPlan> plan, bool enabled) {
     Partition& partition = PartitionOf(plan->key);
     const LatchGuard hold(&partition.latch);
     const CapturedKey key = plan->key;
-    auto [it, fresh] = partition.plans.try_emplace(key);
-    if (fresh) plans_.fetch_add(1, std::memory_order_relaxed);
-    if (it->second.enabled != enabled) CountEnabled(key, enabled);
-    it->second = Entry{std::move(plan), enabled};
+    const PlanOrigin origin = plan->origin;
+    Entry& entry = Slot(partition.plans[key], origin);
+    if (entry.plan == nullptr) CountPlan(origin, true);
+    if (entry.enabled != enabled) CountEnabled(key, enabled);
+    entry = Entry{std::move(plan), enabled};
 }
 
 void AdminPlans::CountEnabled(const CapturedKey& key, bool enabled) noexcept {
@@ -77,14 +85,26 @@ void AdminPlans::CountEnabled(const CapturedKey& key, bool enabled) noexcept {
     if (key.n == 1) enabled_single_.fetch_add(one, std::memory_order_relaxed);
 }
 
-bool AdminPlans::Erase(const CapturedKey& key) {
+void AdminPlans::CountPlan(PlanOrigin origin, bool more) noexcept {
+    const std::uint64_t one = more ? 1 : ~std::uint64_t{0};  // +1 or -1
+    plans_.fetch_add(one, std::memory_order_relaxed);
+    if (origin == PlanOrigin::kHolder) holder_plans_.fetch_add(one, std::memory_order_relaxed);
+}
+
+bool AdminPlans::Erase(const CapturedKey& key, PlanOrigin origin) {
     Partition& partition = PartitionOf(key);
     const LatchGuard hold(&partition.latch);
     const auto it = partition.plans.find(key);
     if (it == partition.plans.end()) return false;
-    if (it->second.enabled) CountEnabled(key, false);
-    plans_.fetch_sub(1, std::memory_order_relaxed);
-    partition.plans.erase(it);
+    Entry& entry = Slot(it->second, origin);
+    if (entry.plan == nullptr) return false;
+    if (entry.enabled) CountEnabled(key, false);
+    CountPlan(origin, false);
+    entry = Entry{};
+    if (Slot(it->second, PlanOrigin::kAdmin).plan == nullptr &&
+        Slot(it->second, PlanOrigin::kHolder).plan == nullptr) {
+        partition.plans.erase(it);
+    }
     return true;
 }
 
@@ -127,8 +147,12 @@ void AdminPlans::ForgetRelation(catalog::Oid oid) {
                 ++it;
                 continue;
             }
-            if (it->second.enabled) CountEnabled(it->first, false);
-            plans_.fetch_sub(1, std::memory_order_relaxed);
+            for (std::size_t o = 0; o < it->second.size(); ++o) {
+                const Entry& entry = it->second[o];
+                if (entry.plan == nullptr) continue;
+                if (entry.enabled) CountEnabled(it->first, false);
+                CountPlan(static_cast<PlanOrigin>(o), false);
+            }
             it = partition.plans.erase(it);
         }
     }

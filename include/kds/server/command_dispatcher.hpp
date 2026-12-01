@@ -1817,7 +1817,16 @@ private:
                                          std::uint64_t fetch_id, std::uint32_t arguments,
                                          Session& session, std::optional<ReadBorrow>& hold);
     // The plan DDL's claim, the one-plan-a-shape check and the row's write.
-    StatusOr<exec::PlanRow> InstallAdminPlan(exec::PlanRow row, const exec::CreatePlanStmt& create);
+    StatusOr<exec::PlanRow> InstallAdminPlan(exec::PlanRow row, const exec::CreatePlanStmt& create,
+                                             const Session& session);
+    // **FR-R3: a holder changes only the plan it made.** For a session the
+    // `plan` capability admitted - any below admin - the permission refusal
+    // of `verb` on `row` unless `row` is a holder's plan whose creator is
+    // the session's user; nullopt for an administrator and for the owner.
+    // Asked under the plan DDL's claim, of the row the write will replace.
+    static std::optional<std::string> PlanNotOwned(const Session& session,
+                                                   const exec::PlanRow& row,
+                                                   std::string_view verb);
     // What a write's plan may not pin, said the same by `CREATE PLAN` and
     // `ALTER PLAN ... REPLACE VARIANT`: a join's `BUILD`, and a Cabin, which
     // no write reads through. OK otherwise.

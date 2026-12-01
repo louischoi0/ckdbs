@@ -1929,7 +1929,13 @@ namespace {
 // admin's - including commands that do not exist, so a statement added
 // later is refused by default rather than admitted by omission, the
 // posture Session::AdmittedWhileFailed set.
-Role RequiredRole(std::string_view cmd, std::string_view rest) {
+//
+// **The `plan` capability's statements** (FR-S1, role.hpp): `CREATE PLAN`,
+// `ALTER PLAN`, `DROP PLAN` and `ADVISE PLAN` ask admin **or** the
+// capability, read off the second word exactly as the routing reads it. The
+// list is closed here: `DROP PLANS`, any other `CREATE`, `DROP` or `ALTER`
+// and every other word keep the rank alone.
+Requirement RequiredRole(std::string_view cmd, std::string_view rest) {
     // The readonly floor: reads, liveness, and transaction control -
     // BEGIN/COMMIT are admissible because a REPEATABLE READ transaction
     // is how a readonly session gets one view across statements; any
@@ -1944,15 +1950,15 @@ Role RequiredRole(std::string_view cmd, std::string_view rest) {
         // readonly session is told why rather than that it lacks a role.
         // `CALL` (FQ-S1) is judged by its body: `HandleCall` asks the rank
         // the body's most demanding statement needs, before it begins.
-        return Role::kReadOnly;
+        return {Role::kReadOnly};
     }
     // `DELETE STATISTICS` (CY-S4) is the statistics surface's, so admin's,
     // as every statistics statement is; `DELETE FROM` is the row write.
     if (IEquals(cmd, "DELETE") && IEquals(SplitFirstToken(rest).first, "STATISTICS")) {
-        return Role::kAdmin;
+        return {Role::kAdmin};
     }
     if (IEquals(cmd, "INSERT") || IEquals(cmd, "UPDATE") || IEquals(cmd, "DELETE")) {
-        return Role::kReadWrite;
+        return {Role::kReadWrite};
     }
     if (IEquals(cmd, "SET")) {
         // A session may steer its own reads and its own commits; the
@@ -1967,13 +1973,18 @@ Role RequiredRole(std::string_view cmd, std::string_view rest) {
         // and the one level that could take from others, `transactional`,
         // is checked against the admin role by its handler (BL-R8).
         const std::string_view target = SplitFirstToken(rest).first;
-        return (IEquals(target, "ISOLATION") || IEquals(target, "DURABILITY") ||
-                IEquals(target, "PRIORITY"))
-                   ? Role::kReadOnly
-                   : Role::kAdmin;
+        return {(IEquals(target, "ISOLATION") || IEquals(target, "DURABILITY") ||
+                 IEquals(target, "PRIORITY"))
+                    ? Role::kReadOnly
+                    : Role::kAdmin};
+    }
+    if ((IEquals(cmd, "CREATE") || IEquals(cmd, "ALTER") || IEquals(cmd, "DROP") ||
+         IEquals(cmd, "ADVISE")) &&
+        IEquals(SplitFirstToken(rest).first, "PLAN")) {
+        return {Role::kAdmin, Capability::kPlan};
     }
     // DDL in every spelling, STOP, SYNC - and everything unclassified.
-    return Role::kAdmin;
+    return {Role::kAdmin};
 }
 
 }  // namespace
@@ -2031,10 +2042,17 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
     // anything else interprets the line. An admin never fails it, so a
     // typo still answers "unknown command" to the one role for which a
     // permission message would be a misdiagnosis.
-    if (Role required = RequiredRole(cmd, rest); !RoleCovers(session.role(), required)) {
-        return {"ERR permission: " + std::string(cmd) + " needs " +
-                    std::string(RoleName(required)) + "; this connection is " +
-                    std::string(RoleName(session.role())),
+    if (const Requirement required = RequiredRole(cmd, rest);
+        !Admits(session.grant(), required)) {
+        // A capability's statement is named by both words and both ways in
+        // (FR-S1): the rank, or the capability.
+        // Both words as the client wrote them.
+        const bool plan = required.capability == Capability::kPlan;
+        return {"ERR permission: " + std::string(cmd) +
+                    (plan ? " " + std::string(SplitFirstToken(rest).first) : std::string()) +
+                    " needs " + std::string(RoleName(required.rank)) +
+                    (plan ? " or the plan capability" : "") + "; this connection is " +
+                    GrantName(session.grant()),
                 false};
     }
 
@@ -2679,7 +2697,10 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
        << " admin_plans=" << admin_plans_->plans()
        << " admin_plans_enabled=" << admin_plans_->enabled()
        << " plan_served=" << admin_plans_->served()
-       << " plan_declined=" << admin_plans_->declined();
+       << " plan_declined=" << admin_plans_->declined()
+       // Of `admin_plans`, those a holder of the `plan` capability made
+       // (FR-S2).
+       << " holder_plans=" << admin_plans_->holder_plans();
 
     // **The Cabin store's instance-wide half** (cabin.md §6a), which `SHOW
     // CABINS`' header printed and no `sys.cabins` row can carry: a walk
@@ -3798,7 +3819,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             !RoleCovers(session.role(), required)) {
             return {"ERR permission: CALL of template '" + def.name + "' needs " +
                         std::string(RoleName(required)) + "; this connection is " +
-                        std::string(RoleName(session.role())),
+                        GrantName(session.grant()),
                     false};
         }
         // FQ-R1: the call begins its transaction, at the session's isolation
@@ -3958,7 +3979,7 @@ DispatchOutcome CommandDispatcher::HandleDropPlan(std::string_view line, Session
     // moment - the one way a captured plan is re-armed, and an explicit act.
     // An administrator's plan's shape falls to the captured order beneath
     // it, or to the search (CX-R9).
-    // Admin (`RequiredRole`). Autocommit only: a declaration relation's
+    // Admin or the `plan` capability (`RequiredRole`). Autocommit only: a declaration relation's
     // delete is physical and outside every transaction
     // (`declaration_relation.hpp`), so a `ROLLBACK` could not bring the row
     // back. Answered once durable at the session's rung.
@@ -3984,12 +4005,23 @@ DispatchOutcome CommandDispatcher::HandleDropPlan(std::string_view line, Session
     }
     // The plan DDL's claim (`exec/admin_plans.hpp`), held for the write and
     // let go before the durability wait.
+    // FR-R3: a session the capability admitted drops only the plan it made,
+    // asked of the row under the claim the drop holds.
+    std::optional<std::string> not_owned;
     const auto drop = [&]() -> StatusOr<exec::PlanRow> {
         const exec::PlanDdlClaim claim(*admin_plans_);
         if (!claim.held()) return PlanDdlBusy();
+        if (!RoleCovers(session.role(), Role::kAdmin)) {
+            auto found = exec::FindPlan(catalog_, page_store_, name);
+            if (!found.ok()) return found.status();
+            if ((not_owned = PlanNotOwned(session, found.value(), "DROP PLAN")).has_value()) {
+                return Status::InvalidArgument("permission");
+            }
+        }
         return exec::DropPlan(catalog_, page_store_, wal_, *captured_plans_, *admin_plans_, name);
     };
     auto dropped = drop();
+    if (not_owned.has_value()) return {*not_owned, false};
     if (!dropped.ok()) {
         if (dropped.status().code() == StatusCode::kNotFound) {
             return refuse(Status::NotFound("no plan named \"" + std::string(name) + "\""), name);
@@ -12396,7 +12428,7 @@ DispatchOutcome CommandDispatcher::HandleLockingRead(const parser::SelectStmt& s
     if (!RoleCovers(session.role(), Role::kReadWrite)) {
         return {"ERR permission: SELECT ... FOR UPDATE needs " +
                     std::string(RoleName(Role::kReadWrite)) + at + "; this connection is " +
-                    std::string(RoleName(session.role())),
+                    GrantName(session.grant()),
                 false};
     }
     if (session.in_read_only_txn()) {
@@ -16708,7 +16740,8 @@ DispatchOutcome CommandDispatcher::HandleBegin(std::string_view line, std::strin
 
     if (session.role() == Role::kReadOnly) {
         if (read_only == std::optional<bool>(false)) {
-            return {"ERR permission: BEGIN READ WRITE needs readwrite; this connection is readonly",
+            return {"ERR permission: BEGIN READ WRITE needs readwrite; this connection is " +
+                        GrantName(session.grant()),
                     false};
         }
         read_only = true;
@@ -17154,7 +17187,7 @@ DispatchOutcome CommandDispatcher::HandleSetPriority(std::string_view line, std:
     }
     if (parsed.value() == Priority::kTransactional && session.role() != Role::kAdmin) {
         return {"ERR permission: SET PRIORITY transactional needs admin; this connection is " +
-                    std::string(RoleName(session.role())) + at,
+                    GrantName(session.grant()) + at,
                 false};
     }
     session.set_priority(parsed.value());
@@ -18579,7 +18612,12 @@ StatusOr<std::optional<std::string>> CommandDispatcher::EnabledPlanNaming(
     auto tables = catalog_.ListTables(nullptr);
     if (!tables.ok()) return tables.status();
     for (const exec::PlanRow& plan : plans.value()) {
-        if (plan.captured || !plan.readable || !plan.enabled || !plan.key.Names(oid)) continue;
+        // A holder's plan RESTRICTs nothing (FR-R5): only an administrator's
+        // row is asked, as only its slot was above.
+        if (plan.captured || plan.holder || !plan.readable || !plan.enabled ||
+            !plan.key.Names(oid)) {
+            continue;
+        }
         // The newest row of a name is the plan (`LoadPlans`): an `ALTER
         // PLAN` whose delete of the old row failed leaves it beside the new
         // one, and it speaks for nothing.
@@ -18698,16 +18736,56 @@ StatusOr<std::string> CommandDispatcher::PlanExampleText(std::string_view line, 
     return padded;
 }
 
+std::optional<std::string> CommandDispatcher::PlanNotOwned(const Session& session,
+                                                           const exec::PlanRow& row,
+                                                           std::string_view verb) {
+    if (RoleCovers(session.role(), Role::kAdmin)) return std::nullopt;
+    if (!row.captured && row.holder && !row.creator.empty() && row.creator == session.user()) {
+        return std::nullopt;
+    }
+    return "ERR permission: " + std::string(verb) + " of plan '" + row.name +
+           "' needs admin or the plan's creator; this connection is " +
+           GrantName(session.grant());
+}
+
 StatusOr<exec::PlanRow> CommandDispatcher::InstallAdminPlan(exec::PlanRow row,
-                                                            const exec::CreatePlanStmt& create) {
+                                                            const exec::CreatePlanStmt& create,
+                                                            const Session& session) {
     const exec::PlanDdlClaim claim(*admin_plans_);
     if (!claim.held()) return PlanDdlBusy();
-    // One administrator's plan a shape (CX-S1).
-    if (const auto other = admin_plans_->Holder(row.key); other.has_value()) {
-        return Status::AlreadyExists("plan '" + *other +
-                                     "' already holds this statement's shape; ALTER PLAN "
-                                     "or DROP PLAN it" +
-                                     ByteSuffix(create.name_at));
+    // **Whose the plan is** (FR-S2): an administrator's, or - from a session
+    // the `plan` capability admitted - a holder's, owned by its user. A
+    // holder's plan needs that name: ownership is all that bounds it.
+    row.holder = !RoleCovers(session.role(), Role::kAdmin);
+    row.creator = session.user();
+    if (row.holder && row.creator.empty()) {
+        return Status::Unsupported(
+            "CREATE PLAN under the plan capability needs an authenticated user to own the plan" +
+            ByteSuffix(create.name_at));
+    }
+    // One administrator's plan a shape (CX-S1), and beneath it one holder's
+    // (FR-Q2 (a)). A shape with an administrator's plan takes none from a
+    // holder (FR-R4); an administrator's is made over a holder's, which
+    // stays beneath it.
+    if (const auto other = admin_plans_->Holder(row.key, exec::PlanOrigin::kAdmin);
+        other.has_value()) {
+        return Status::AlreadyExists(
+            row.holder ? "an administrator's plan '" + *other +
+                             "' holds this statement's shape, and a shape with one takes no "
+                             "plan under the plan capability" +
+                             ByteSuffix(create.name_at)
+                       : "plan '" + *other +
+                             "' already holds this statement's shape; ALTER PLAN "
+                             "or DROP PLAN it" +
+                             ByteSuffix(create.name_at));
+    }
+    if (row.holder) {
+        if (const auto other = admin_plans_->Holder(row.key, exec::PlanOrigin::kHolder);
+            other.has_value()) {
+            return Status::AlreadyExists("plan '" + *other +
+                                         "' already holds this statement's shape" +
+                                         ByteSuffix(create.name_at));
+        }
     }
     auto created = exec::CreateAdminPlan(catalog_, page_store_, wal_, *admin_plans_,
                                          std::move(row), exec::StatementContextNow().now_us);
@@ -18845,8 +18923,8 @@ StatusOr<exec::PlanRow> CommandDispatcher::WritePlanRow(const exec::CreatePlanSt
 
 DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Session& session) {
     // CX-S1b (`exec/plan_ddl.hpp`, `exec/admin_plans.hpp`): `CREATE PLAN
-    // <name> FOR <select>` with its variants, or `AS SEARCHED`. Admin
-    // (`RequiredRole`), under every `join_order` (CX-R9). Autocommit only: a
+    // <name> FOR <select>` with its variants, or `AS SEARCHED`. Admin or
+    // the `plan` capability (`RequiredRole`), under every `join_order` (CX-R9). Autocommit only: a
     // declaration's row is written outside every transaction, so a
     // `ROLLBACK` could not take it back. Answered once durable.
     //
@@ -18891,7 +18969,7 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
             auto row = WritePlanRow(create, padded, parsed.value(), fingerprint->fetch_id,
                                     fingerprint->literal_count, session, hold);
             if (!row.ok()) return row.status();
-            return InstallAdminPlan(std::move(row.value()), create);
+            return InstallAdminPlan(std::move(row.value()), create, session);
         };
         return CreatedPlan(create_row(), create);
     }
@@ -19022,7 +19100,7 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
             }
         }
 
-        return InstallAdminPlan(std::move(row), create);
+        return InstallAdminPlan(std::move(row), create, session);
     };
     return CreatedPlan(create_row(), create);
 }
@@ -19045,7 +19123,7 @@ DispatchOutcome CommandDispatcher::CreatedPlan(StatusOr<exec::PlanRow> created,
 
 DispatchOutcome CommandDispatcher::HandleAlterPlan(std::string_view line, Session& session) {
     // CX-S1b: `ALTER PLAN <name> ENABLE | DISABLE | REPLACE VARIANT ...`.
-    // Admin, autocommit only, answered once durable. Each is the plan's row
+    // Admin or the `plan` capability, autocommit only, answered once durable. Each is the plan's row
     // written again under a new id and the old row removed
     // (`exec::ReplaceAdminPlan`), under the plan DDL's claim.
     //
@@ -19063,12 +19141,18 @@ DispatchOutcome CommandDispatcher::HandleAlterPlan(std::string_view line, Sessio
     if (!ddl.ok()) return Refused(ddl.status());
     const exec::AlterPlanStmt& alter = ddl.value();
 
+    // FR-R3: the refusal of a session that does not own the plan, set by
+    // the lambda under the claim and answered as the role's refusals are.
+    std::optional<std::string> not_owned;
     const auto alter_row = [&]() -> StatusOr<exec::PlanRow> {
         const exec::PlanDdlClaim claim(*admin_plans_);
         if (!claim.held()) return PlanDdlBusy();
         auto found = exec::FindPlan(catalog_, page_store_, alter.name);
         if (!found.ok()) return AtByte(found.status(), alter.name_at);
         exec::PlanRow row = std::move(found.value());
+        if ((not_owned = PlanNotOwned(session, row, "ALTER PLAN")).has_value()) {
+            return Status::InvalidArgument("permission");
+        }
         if (row.captured) {
             return Status::NotImplemented(
                 "ALTER PLAN on a captured plan is not implemented: DROP PLAN re-arms its "
@@ -19170,6 +19254,7 @@ DispatchOutcome CommandDispatcher::HandleAlterPlan(std::string_view line, Sessio
                                       std::move(row), exec::StatementContextNow().now_us);
     };
     auto altered = alter_row();
+    if (not_owned.has_value()) return {*not_owned, false};
     if (!altered.ok()) return Refused(altered.status());
     if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
     const exec::PlanRow& plan = altered.value();
@@ -19184,8 +19269,8 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
     // the statement as written with the statistics of this moment - whatever
     // `join_order` is, with no memo, captured order or administrator's plan
     // between it and its answer - proposed as a `CREATE PLAN` text and
-    // priced against the plan in force (CX-Q32). Admin (CX-Q29, by
-    // `RequiredRole`'s default). **Advice is never applied** (CX-R5): it
+    // priced against the plan in force (CX-Q32). Admin (CX-Q29) or the `plan`
+    // capability (FR-Q8; `RequiredRole`). **Advice is never applied** (CX-R5): it
     // captures nothing, memoises nothing, counts in no plan counter and
     // writes no log; its one effect is its `sys.plan_advice` row.
     auto ddl = exec::ParseAdvisePlan(line);
@@ -19282,7 +19367,8 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
         const exec::PlanVariant& variant = managed->Choose(padded);
         in_force_order = variant.order;
         if (!variant.access.empty()) in_force_pins = &variant.access;
-        in_force = "admin:" + managed->name + "/" + variant.name;
+        in_force = std::string(managed->origin == exec::PlanOrigin::kHolder ? "holder:" : "admin:") +
+                   managed->name + "/" + variant.name;
     } else if (join_order == exec::JoinOrder::kFixed) {
         if (const auto captured = captured_plans_->Find(key); captured.has_value()) {
             in_force_order = *captured;

@@ -18,7 +18,9 @@ class WalManager;
 
 // **`sys.plans`: the plans a statement shape is held to, as catalog rows**
 // (CX-S1a, instructions/v3.2.0/workorder-cx-managed-plans.md CX-R8;
-// docs/spec/parser-v2.md I12). A row is one of two origins: a **captured**
+// docs/spec/parser-v2.md I12). A row is one of three origins - the third, a
+// holder's (FR-S2), is an administrator's row with an owner, described
+// below - and first of two: a **captured**
 // plan, the join order `join_order = fixed` fixed for a shape
 // (`captured_plans.hpp`), written here so it outlives the run; or an
 // **administrator's** plan, made by `CREATE PLAN` (CX-S1b,
@@ -101,6 +103,15 @@ class WalManager;
 // **`flags` bit 1 is `DISABLED`.** A disabled plan stays a row and is
 // served to no statement; it does not RESTRICT a `DROP TABLE`.
 //
+// **A holder's row** (FR-S2, `admin_plans.hpp` `PlanOrigin`): the same row
+// with `flags` bit 2 set and the head ending ` by=<user>`, the user that
+// made it. An administrator's row carries `by=` too where its session had a
+// name. The third origin ranks below the administrator's and above the
+// captured (FR-R4), and **no superblock version moves for it**: the
+// relation's row is unchanged, and the new field makes the text unreadable
+// to a build that does not know it, which then serves nothing from the row
+// and shows it as stored - a plan withheld changes no statement's rows.
+//
 // **A change is a new row, then the old row's removal** (`ReplaceAdminPlan`):
 // a declaration relation has no update and its delete is physical, so the
 // new row is inserted first and a crash between the two leaves two rows of
@@ -121,6 +132,9 @@ namespace kds::exec {
 inline constexpr std::uint32_t kPlanFlagCaptured = 1u << 0;
 // Bit 1: an administrator's plan that is disabled.
 inline constexpr std::uint32_t kPlanFlagDisabled = 1u << 1;
+// Bit 2: the plan is a **holder's** (FR-S2, `PlanOrigin::kHolder`): made by
+// a session the `plan` capability admitted, not by an administrator.
+inline constexpr std::uint32_t kPlanFlagHolder = 1u << 2;
 
 // The prefix of every captured row's name, reserved to them.
 inline constexpr std::string_view kCapturedPlanPrefix = "captured_";
@@ -139,8 +153,15 @@ struct PlanRow {
     CapturedOrder order{};
     std::int64_t written_at_us = 0;  // UTC epoch microseconds
     std::string statement;
-    // ---- An administrator's plan's alone ----------------------------------
+    // ---- An administrator's or a holder's plan's alone --------------------
     bool enabled = true;
+    // Whose it is (FR-S2): a holder's, and the user that made it - the
+    // session's authenticated name, empty where it had none (`auth = off`,
+    // or a row written before the field existed). The head's optional last
+    // field, `by=<user>`; a build that does not know the field reads the row
+    // unreadable and serves nothing from it.
+    bool holder = false;
+    std::string creator;
     std::vector<std::string> bindings;  // written order
     std::uint32_t arguments = 0;        // the statement's value positions
     std::vector<PlanVariant> variants;  // rule order, the last `ELSE`
@@ -223,7 +244,8 @@ bool PlanRowIsValid(catalog::Catalog& catalog, const PlanRow& row);
 bool PlanRowCanMatch(catalog::Catalog& catalog, const PlanRow& row,
                      const std::vector<catalog::SysObjectRow>& tables);
 
-// `CREATE PLAN`'s write: `row` - an administrator's, its `id` unset - as a
+// `CREATE PLAN`'s write: `row` - an administrator's or a holder's (`row.holder`,
+// `row.creator`, set by the caller), its `id` unset - as a
 // new row under a checked name, installed in `admin` and served. The caller
 // holds the DDL claim and has asked `AdminPlans::Holder` of the shape.
 // `AlreadyExists` where the name is taken.
