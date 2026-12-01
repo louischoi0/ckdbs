@@ -363,6 +363,51 @@ def ukey_race(a, srv, cpus, beat):
     return {"k_race": a.k_race, "rounds": out}
 
 
+def str_key(a, srv, cpus, beat):
+    """KG-441: a btree whose primary key is one varchar column (the hashed key
+    form), its keys sharing a 40-byte prefix (`ts`) or not (`td`), N rows each;
+    a read and an insert by the key, interleaved."""
+    n, k = a.n_str, a.k
+
+    def key(t, i):
+        return ("p" * 40 + f"{i:08d}") if t == "ts" else f"{i:08d}" + "p" * 40
+
+    def setup(c, r):
+        for t in ("ts", "td"):
+            c.execute(f"CREATE TABLE {t}_{r} (k varchar(64) PRIMARY KEY, w int64) BTREE")
+            for i in range(0, n, 500):
+                c.execute(f"INSERT INTO {t}_{r} VALUES " + ",".join(
+                    "('%s',%d)" % (key(t, j), j) for j in range(i, min(n, i + 500))))
+        return [f"ts_{r}", f"td_{r}"]
+
+    blocks = []
+    for t in ("ts", "td"):
+        blocks += [(f"{t}_read", t, "SELECT", lambda r, t=t: [
+                       f"SELECT * FROM {t}_{r} WHERE k = '{key(t, (i * 7919) % n)}'" for i in range(k)]),
+                   (f"{t}_ins", t, "INSERT", lambda r, t=t: [
+                       f"INSERT INTO {t}_{r} VALUES ('{key(t, n + i)}', {i})" for i in range(k)])]
+    return paired(a, srv, cpus, beat, "str_key", setup, blocks)
+
+
+def delete_key(a, srv, cpus, beat):
+    """KG-321: a DELETE by the tuple key, and by a list of ten on it, on its own,
+    beside the UPDATE by the same key."""
+    n, k = a.n, a.k
+
+    def setup(c, r):
+        c.execute(f"CREATE TABLE tx_{r} (id int64, v int64, w int64, g int64) BTREE")
+        load(c, f"tx_{r}", n, 800 + r)
+        return [f"tx_{r}"]
+    ids = [2 * (1 + (i * 7919) % n) for i in range(k * 7)]  # update k, delete k, lists 5k
+    return paired(a, srv, cpus, beat, "delete_key", setup, [
+        ("update", "tx", "UPDATE", lambda r: [f"UPDATE tx_{r} SET w = {i} WHERE id = {x}"
+                                              for i, x in enumerate(ids[:k])]),
+        ("delete", "tx", "DELETE", lambda r: [f"DELETE FROM tx_{r} WHERE id = {x}" for x in ids[k:2 * k]]),
+        ("delete_list", "tx", "DELETE", lambda r: [
+            f"DELETE FROM tx_{r} WHERE id IN ({','.join(str(x) for x in ids[2 * k + 10 * i:2 * k + 10 * i + 10])})"
+            for i in range(k // 2)])])
+
+
 def read_view(c, q):
     """A view's rows rendered by their declared types, or the refusal."""
     try:
@@ -382,7 +427,8 @@ def ash_read(c):
 
 
 SPECIAL = {"join_restart": join_restart, "analyze_walk": analyze_walk, "heap_twin": heap_twin,
-           "walk_nomatch": walk_nomatch, "onconflict": onconflict, "ukey_race": ukey_race}
+           "walk_nomatch": walk_nomatch, "onconflict": onconflict, "ukey_race": ukey_race,
+           "str_key": str_key, "delete_key": delete_key}
 CELLS_STMT = ["point", "insert1", "hinsert1", "update1"]
 CELLS_ROW = ["reject", "count", "group", "fwd", "rev", "fwdf", "revf", "updall"]
 K, K_POINT = 400, 2000
@@ -406,6 +452,7 @@ def main():
     p.add_argument("--k-analyze", type=int, default=30)
     p.add_argument("--n-twin", type=int, default=1000)
     p.add_argument("--k-race", type=int, default=200)
+    p.add_argument("--n-str", type=int, default=1024)
     p.add_argument("--heartbeat", default=None)
     a = p.parse_args()
     K, K_POINT = a.k, a.k_point

@@ -362,3 +362,28 @@ Rejected: none.
 
 Suite: not executed; owed none (no build input). Overhead not measured;
 measured at the milestone's close.
+
+### FM-S4 - strings, joins, builds and the layer (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `2e1731e78`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s4-v3.5.3-262-g2e1731e78.md`).
+
+| entry | at S4 |
+|---|---|
+| KG-441 | **standing on an insert, reproduced**: a `varchar(64)` primary key whose keys share a 40-byte prefix takes an insert +434/+481 us over distinct keys at a run of 256 and +2,561/+2,708 us at 2,048 (6 of 6 rounds each), about linear in the run, 1.3 to 1.9 us a key here; **a read by the whole key shows no such growth** (+31/-13 us at 256, +70/+19 us at 2,048, inside the read's own null of up to 31 %), the candidate the hashed home answering an autocommit read before the index (`heap-and-tuple.md` §3.1c), not checked; not located |
+| KG-167 | standing (FM-S0: a unique build over a shared prefix grows as n^1.93) |
+| KG-321 | **its DELETE measured on its own**: by the tuple key 0.83/1.05 times the UPDATE by the same key; by a list of ten 2.03/2.16 times one point UPDATE (6 of 6), at one core; the Cabin set, a join's inner step and `cores` above 1 not run |
+| KG-048 | not reproducible: a delta between commits, no older binary |
+| KG-362 | not run: a two-core rig with an online build on one core |
+| KG-182 | not run: a list of designs with no figure to re-take |
+
+Suite: not executed; owed none (no build input). Overhead not measured;
+measured at the milestone's close.
+
+**Review** (`critics-developer`, one pass): the cells and every figure
+checked; fixed - two nulls off by 0.1 point, a column of floors labelled as
+calls, the string read's own null added (-18.5 % and -30.8 %, so the read's
+differences are inside it), the insert's growth restated as a slope between
+the sizes (1.19 and 1.24 us a key of the run, 130 to 163 us left at a run of
+none); taken after it - `delete_key` building the 7k ids it uses rather than
+12k. Rejected: none.
