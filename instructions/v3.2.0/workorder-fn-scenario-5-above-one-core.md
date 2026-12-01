@@ -705,3 +705,119 @@ as a measurement); (5) FN-S3's "buys KDS nothing" left out the cell that
 falls 42 % and read 8-terminal moves inside the 18 % floor; (6) KDS's cells
 read 2.7k to 5.1k tps, not "3.5k to 5k"; (7) a sync at eight cores covers
 about as many commits as at four, not "as few".
+
+### FN resumed, 2026-12-01 (runner run 1796098938893)
+
+A new session on `wf-fn` at `14a944cfe`, level with `origin/dev` but for
+`0865d3481`, the merge commit that carries it; no further amendment was on
+`origin/dev`. What the first run left for the operator, and how each is
+settled under the auto gate (§2a):
+
+- **Root for `tc`**: still refused, and the bench host has no `tc` binary.
+  The round trip is set without either (FN-S1a below), so FN-S3a runs and
+  FN-Q8's strike is not taken.
+- **The joint review of FN-S3's and FN-S4's files** stands: it read both
+  files whole and its seven findings are applied; no second pass is run.
+- **`perf`**: installed by the operator during this run (*"I have installed
+  perf on this system. Use it freely, and if needed use it to complete the
+  remaining work"*, given in Korean, rendered here). FN-S4's unanswered
+  split is taken up as FN-S4a.
+- **FN-Q6's first proposal** stays a proposal; this order writes no order.
+
+The stage ids FN-S1a (FN-S1's close-driver arm, which the amendment added
+to a stage already landed) and FN-S4a are minted here, in the order's own
+lettering.
+
+### FN-S1a, 2026-12-01: the close driver's placement arm, the round-trip tool, the cells' window readings - and the floor: a read cell measures the driver, a write cell's rate follows its sync
+
+**The drivers** (FN-R2: landed at `a110d5e0c`, before any cell they
+measure). `tools/db_close.py` takes `--server-cpus` and `--client-cpus`
+(absent, it pins nothing, as before) and writes `placement` into every
+line - the governor, the server CPUs' `scaling_cur_freq` at the window's
+start and end, the client process's CPU in CPUs and as a share - and
+`--ash-last` (the last round at `ash_interval_ms = 100`, `sys.ash` over the
+window; `bench/README.md`'s last-run rule). `tools/rtt_arm.sh` (with
+`tools/rtt_netem.py`) sets `netem delay` on `lo` over rtnetlink and
+measures a one-byte ping-pong. `bench/v3.5.3/archive/fn/window.py` runs
+beside every cell's client: FN-R7's readings into `window.json`, the
+waits of the last-run rule under `FN_ASH=1`, the round trip armed at the
+first timed phase under `FN_RTT_US`.
+
+**How the round trip is set with no root** (`[measured]`, a probe before
+the build). `tc` is not installed and a privileged command is refused, but
+the kernel lets a user own a network namespace: inside `podman unshare
+unshare -n` (`archive/fn/ns.sh`) the cell has a loopback of its own, the
+qdisc is set on it by a netlink message, and a rootless PostgreSQL
+container started there with `--network host` joins it. The host's
+loopback is not delayed, so FN-R8's "the host runs nothing else over it"
+has nothing to guard. Read by the ping-pong: 4.3 µs with no qdisc, 217 µs
+at an added 200 and 613 µs at an added 600. **Side effect on the host**:
+the first use loaded the kernel's `sch_netem` module, which stays loaded.
+
+**The review of the drivers** (`critics-developer`, the uncommitted diff):
+six bugs it fixed - PostgreSQL samples taken after the window's end were
+counted; a failed ping-pong left its echo process holding the cell's port;
+a failed clear before the load was not checked; a killed cell left the
+delay armed (an `EXIT` trap now clears it); the port check ran before a
+left-over container was removed; a bad CPU list left a server running -
+and four findings applied after it: the window opens 0.5 s after the mix
+is noted, since eqbench notes the phase before its first operation; a cell
+whose round trip was not armed is marked failed; a slow `psql` is cut
+instead of costing the cell its `window.json`; the unverified one (eqbench
+starts no child process, so `/proc/<pid>/stat` holds all of its CPU) was
+read in its source. Rejected: none. Aspects that do not apply: no engine
+source, no on-disk format, no statement path; the mix's timed path is
+eqbench's and is not touched.
+
+**Shown** (`[measured]`,
+`bench/v3.5.3/results-fn-s1a-close-driver-placement-v3.5.3-174-ga110d5e0c.md`,
+04:37 to 04:49 UTC, 12 minutes; one binary as A and as B, three rounds
+each way interleaved, `shared` = driver and server on CPUs 0-7 against
+`split` = server on P-cores 0-7 and driver on E-cores 8-23):
+
+| cell, `cores = 1` | shared: statements/s min / median / max | spread | split | spread | driver's CPUs used |
+|---|---|---|---|---|---|
+| `select-pk` | 95,209 / 106,725 / 108,104 | 12 % | 88,601 / 89,574 / 91,935 | 4 % | 1.46, 1.69 |
+| `update-lit` | 9,642 / 13,045 / 13,207 | 29 % | 3,784 / 13,497 / 13,883 | 96 % | 0.22, 0.28 |
+| `insert` | 11,309 / 12,951 / 13,086 | 14 % | 6,977 / 13,668 / 13,824 | 58 % | 0.23, 0.28 |
+
+- **A read cell measures the driver in either placement**: its rate is
+  89k with the driver on sixteen E-cores, 116k on four and 92k on one, the
+  server's CPU a statement unmoved (5.7 to 6.5 µs).
+- **A write cell's rate follows its commit's sync, not its clients**: 5 of
+  24 shared runs and 6 of 24 split runs fall below 0.85 of their cell's
+  median with p50 unmoved (222 to 301 µs), `commit.wal_flush` at 203 to
+  3,305 µs a statement against 134 to 152, and the driver at 0.02 to 0.33
+  CPUs. **§0 item 4's reading of FD's rounds, "the clients set the rate",
+  is not supported by these runs.** What stalls a sync is not separated.
+- B over A inside a round, one binary: within 2.6 % on the read cell in
+  both arms; -91.5 % (shared) and -63.6 % (split) at worst on a write cell.
+- Waits (round 3, ASH at 10 Hz): a write cell's samples are 50 to 96 %
+  `commit.wal_flush`, the rest CPU; a read cell's are CPU.
+
+**FN-Q7, restated from this figure**: a share of the pinned CPUs cannot
+be the bar for the close driver - its four threads are one interpreter
+and use 1.0 to 1.7 CPUs, which is 10.5 % of sixteen CPUs in a cell that is
+driver-bound. For eqbench, whose terminals are threads with no shared
+interpreter, the bar is restated on what a terminal can use: **the
+harness's CPUs used over min(terminals, pinned CPUs), at 85 %, still
+provisional** - S1a's control is of the other driver and does not place
+it. FN-S2's and FN-S3's cells read 4.2 to 21.0 % of eight CPUs and stand.
+
+**FN-Q9**: the split placement is not made a default; the figure above is
+what the operator's word would rest on.
+
+**The review of the results file** (`critics-developer`): the counts and
+tables hold and `summ-aa.py`'s formulas are right; five figures fixed (the
+driver's CPU range, the slow runs' wait range, read rates given for one
+core count only, arm means given as run figures, the statements-a-sync and
+frequency maxima) and four wordings applied (the control's runs named
+where item 3 counts them, the slow runs' higher server CPU a statement
+named as unexplained, round 3's host load named under the 12 % spread, and
+"because E-cores are slower" withdrawn as a cause not isolated).
+
+**Cut** (FN-R6): three of the driver's seven cells, a 6 s window, no
+pressure cell, no recovery; the control one round. **Not met**: rule 4's
+process list a cell (the close driver records the load average only).
+**The suite**: not run; no file it builds or reads changed (`tools/` and
+`bench/`). **Offer to `dev`** (rule 2b): made at the stage's commit, below.
