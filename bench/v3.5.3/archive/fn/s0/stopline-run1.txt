@@ -1,0 +1,1 @@
+1796093022 WARN [expeditor] stopping on signal 15 from pid 1521143 uid 1000 [s0-loop.sh]; the shutdown sync and checkpoint follow

@@ -139,6 +139,13 @@ Shutdown: send `STOP` (what `scripts/stop.sh` does), which flushes and
 persists pages before exiting — the clean path. A kill signal is a crash by
 definition; see §6 for what that loses.
 
+A server that stops says why in its log at `warn`, so the line is there at
+every `log_level` a server is run at: `stopping on signal N from pid P uid
+U [name]` for a `SIGTERM` or `SIGINT`, with the sender's process id, user id
+and process name as the kernel reported them (`(exited)` where the sender
+is already gone, `(kernel)` for a terminal's Ctrl-C), or `STOP from fd=N
+session=S peer=a.b.c.d:port` for a client's `STOP`.
+
 ## 3. Configuration
 
 Precedence, later wins: **built-in defaults → config file (`--config`) →

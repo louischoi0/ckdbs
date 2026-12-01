@@ -1,7 +1,10 @@
 # Work order ES - four or more clients: the equal-client scenarios at `cores = 8`, and what serialises KDS when it has the cores
 
 Status: **WRITTEN 2026-11-28, not opened** (`raft-marks-2026-11-28.md`
-§25), on the operator's word *"write work milestones for the three causes
+§25). **Amended 2026-12-01 at FN's opening** (FN-Q1 (a), CLA's proposal,
+adopted under auto gate, runner run 1796091858489): scenario 5 above one core is
+FN's (`workorder-fn-scenario-5-above-one-core.md`); ES keeps scenarios 0
+and 1 and its S1 to S3. Written on the operator's word *"write work milestones for the three causes
 behind the current performance gap, and push"*; the third of the three EO
 names. Written by CLA in a claude.ai session in the main checkout on
 `main` at `c43dbf46` (`v3.4.17-332-gc43dbf46`), documents only, no

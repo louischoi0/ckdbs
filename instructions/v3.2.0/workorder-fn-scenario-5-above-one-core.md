@@ -1,7 +1,10 @@
 # Work order FN - scenario 5 above one core: the stop mid-mix found, the harness freed of its eight-warehouse limit, and the plateau read beside PostgreSQL on the same CPUs
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md`
-§11), on the operator's word *"how should we approach improving
+Status: **OPENED 2026-12-01** in workflow mode under the auto gate
+(runner run 1796091858489), on worktree `wf-fn` cut from `dev` at `05a3e8c84`
+(`v3.5.3-151-g05a3e8c84`); every FN-Q item is marked with CLA's proposal,
+adopted under auto gate (§2). FN-S0 landed (§5). Written 2026-11-29
+(`raft-marks-2026-11-29.md` §11), on the operator's word *"how should we approach improving
 performance"*, answered by CLA's five-step proposal, and then *"write the
 milestone"* (both given in Korean, rendered here). Written by CLA in a
 claude.ai session on `fn-scenario-5-above-one-core`, a branch of the
@@ -92,15 +95,15 @@ that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
 
 ## 2. Items for the operator (FN-Q), CLA's proposals
 
-| item | question | proposal |
-|---|---|---|
-| FN-Q0 | Open FN, and before any remedy for the plateau | **(a)** yes |
-| FN-Q1 | ES's scenario 5 arm (terminals 1 to 8 at `cores = 8`) overlaps S2 and S3 | **(a)** FN takes scenario 5 above one core; ES keeps scenarios 0 and 1 and its S1 to S3, and its header is amended at FN's opening, not before. (b) ES is withdrawn and its scenario 0 and 1 arms added here. (c) both stand and scenario 5 is measured twice |
-| FN-Q2 | A stop of the instance is logged at `Info` only (`src/server/expeditor.cpp:2251`, `src/server/tcp_server.cpp:1180`, as read by the bug file at `4ca8ec4ea`), so a `warn` server leaves no line saying why it stopped | **(a)** every path that returns `Serve()` logs one line at `warn` naming its reason (signal and number, a client's `STOP` and its session, a scheduler stop): one line a process life, no statement path touched; a build input, so the suite runs. (b) no engine change: S0 and every later cell run at `log_level = info`, and each results file says so |
-| FN-Q3 | S0's bar, at an incidence of 1 in 15 | **(a)** S0 loops the A8 cell inside its budget with the sender of any signal recorded. Reproduced: the cause is named, and a defect in the engine is fixed here only if it is the stop path itself, else it gets its own order. Not reproduced: the bug file is updated with the count, stays open, and S2 to S4 run with FN-Q2's line in place so a recurrence names itself. FN does not wait on a reproduction |
-| FN-Q4 | S2's and S3's cells | **(a)** scenario 5's mix, `group` against PostgreSQL 18.7 at its defaults (`synchronous_commit = on`): warehouses 8 and 32, terminals 8 and 32, four cells an engine a core count, two rounds with the engine order rotated. `relaxed` is not paired (PostgreSQL's `synchronous_commit = off` is not the same contract) and is S4's |
-| FN-Q5 | The bar for "the engine's ceiling" | **(a)** none set in advance. S5 reports, per cell, KDS's rate over PostgreSQL's with both spreads and each engine's dominant wait, and a ratio inside the larger spread carries no claim |
-| FN-Q6 | What follows FN | written at S5 from what dominates, as proposals for new orders; the candidates in §4 are not adopted by this order |
+| item | question | proposal | mark |
+|---|---|---|---|
+| FN-Q0 | Open FN, and before any remedy for the plateau | **(a)** yes | (a), CLA's proposal, adopted under auto gate (runner run 1796091858489) |
+| FN-Q1 | ES's scenario 5 arm (terminals 1 to 8 at `cores = 8`) overlaps S2 and S3 | **(a)** FN takes scenario 5 above one core; ES keeps scenarios 0 and 1 and its S1 to S3, and its header is amended at FN's opening, not before. (b) ES is withdrawn and its scenario 0 and 1 arms added here. (c) both stand and scenario 5 is measured twice | (a), CLA's proposal, adopted under auto gate (runner run 1796091858489) |
+| FN-Q2 | A stop of the instance is logged at `Info` only (`src/server/expeditor.cpp:2251`, `src/server/tcp_server.cpp:1180`, as read by the bug file at `4ca8ec4ea`), so a `warn` server leaves no line saying why it stopped | **(a)** every path that returns `Serve()` logs one line at `warn` naming its reason (signal and number, a client's `STOP` and its session, a scheduler stop): one line a process life, no statement path touched; a build input, so the suite runs. (b) no engine change: S0 and every later cell run at `log_level = info`, and each results file says so | (a), CLA's proposal, adopted under auto gate (runner run 1796091858489) |
+| FN-Q3 | S0's bar, at an incidence of 1 in 15 | **(a)** S0 loops the A8 cell inside its budget with the sender of any signal recorded. Reproduced: the cause is named, and a defect in the engine is fixed here only if it is the stop path itself, else it gets its own order. Not reproduced: the bug file is updated with the count, stays open, and S2 to S4 run with FN-Q2's line in place so a recurrence names itself. FN does not wait on a reproduction | (a), CLA's proposal, adopted under auto gate (runner run 1796091858489) |
+| FN-Q4 | S2's and S3's cells | **(a)** scenario 5's mix, `group` against PostgreSQL 18.7 at its defaults (`synchronous_commit = on`): warehouses 8 and 32, terminals 8 and 32, four cells an engine a core count, two rounds with the engine order rotated. `relaxed` is not paired (PostgreSQL's `synchronous_commit = off` is not the same contract) and is S4's | (a), CLA's proposal, adopted under auto gate (runner run 1796091858489) |
+| FN-Q5 | The bar for "the engine's ceiling" | **(a)** none set in advance. S5 reports, per cell, KDS's rate over PostgreSQL's with both spreads and each engine's dominant wait, and a ratio inside the larger spread carries no claim | (a), CLA's proposal, adopted under auto gate (runner run 1796091858489) |
+| FN-Q6 | What follows FN | written at S5 from what dominates, as proposals for new orders; the candidates in §4 are not adopted by this order | as proposed, CLA's proposal, adopted under auto gate (runner run 1796091858489) |
 
 ## 3. Stages
 
@@ -183,3 +186,86 @@ First committed in the session's clone as EW at `bad81e82`, never pushed:
 still naming the main checkout and without its register, index and raft
 rows: the script that wrote them failed and the push went out regardless.
 The commit after it carries the corrected header and the rows.
+
+### FN opened, 2026-12-01
+
+In workflow mode under the auto gate (runner run 1796091858489), on worktree `wf-fn`
+at `05a3e8c84` (`v3.5.3-151-g05a3e8c84`), cut from the local `dev`, which
+held FE's close and was ahead of `origin/dev`. FN-Q0 to FN-Q6 are marked in
+§2 with CLA's proposals; none is the operator's own mark. ES's header is
+amended as FN-Q1 (a) says. The run's reports to the milestone runner are
+`msync`'s.
+
+### FN-S0, 2026-12-01: the stop paths read, the `warn` line built, the A8 cell looped 12 times - not reproduced
+
+**The source read** (`[source-read]`, on `wf-fn` at `05a3e8c84`).
+`main.cpp:539-545` prints `stopped; N pages persisted` only where `Serve()`
+returned OK, and `Serve()` (`src/server/expeditor.cpp:1780-1783`) returns OK
+only once core 0's `scheduler.Run()` has returned (`:2621`), which leaves
+its loop on `stopped_` alone (`src/sched/scheduler.cpp:572`). Under `src/`
+four sites stop a scheduler, and three can stop core 0's:
+
+| path | site | what it logged |
+|---|---|---|
+| `SIGTERM` or `SIGINT`, read from the signalfd | `expeditor.cpp:2283-2290` | `Info`, `stopping on signal N` (`:2287`) |
+| a client's `STOP` over KWP, on core 0's listener | `tcp_server.cpp:1187-1198` | **nothing, at any level** |
+| a client's `STOP` on the debug text port | `tcp_server.cpp:1219-1244` | `Info` (`:1235`); the port is off unless `debug_text_port` is set, and the cell's config does not set it |
+| a client's `STOP` on a peer's listener, routed by `instance_stop` | `expeditor.cpp:2127-2132`, through the two `tcp_server.cpp` sites | `Info`, `stop routed from a peer` (`:2128`), and the text site's line |
+
+The fourth, `BroadcastShutdown` (`expeditor.cpp:1706`), stops the peers
+after core 0 has left its loop. So A8b's server, which wrote its `stopped;`
+line, was stopped by a signal or by a KWP `STOP` statement on port 15801 -
+`STOP` is `admin`-classed and the statement-class roles are off by default,
+so any connection's. The bug file's candidate 2 as written ("a scheduler
+stop with no signal behind it") has no caller in `kds_server`.
+
+**Built** (FN-Q2 (a)), at `a25bdd434`: the signal's line is at `warn` and
+carries the number, the sender's pid and uid from the signalfd's
+`siginfo` and the sender's process name (`/proc/<pid>/comm`, printable
+ASCII only; the command line is not read - its arguments are another
+process's); a client's `STOP` logs at `warn` on both sites with its fd, KWP
+session id and peer address, before the flush that can close the client;
+`Expeditor::stop_named_` is set by each, and `RunUntilStopped` says at
+`warn` that core 0's reactor was stopped by no signal and no `STOP` where
+it is clear. No statement path is touched. `manual/server/server.md` §2
+says what the line carries. Tests: `StopSignalTest` reads the sender of its
+own `raise`, and `ExpeditorTest.AClientsStopLeavesAWarnLineNamingItsSessionAndPeer`
+stops a two-core instance at `log_level = warn` by a KWP `STOP` and reads
+the line.
+
+**The review** (`critics-developer`, the uncommitted diff over `05a3e8c84`):
+one correctness bug and five cleanups. Applied: (1) **a use-after-free** -
+the new line read `conn.kwp` and the fd after `FlushOutbox`, which closes
+and erases the client on `EPIPE`; both sites now log before the flush; (2)
+the header's "one line a process life" was false where two stops race, and
+says so now; (3) the signal handler and core 0's listeners share one stop
+closure; (5) the sender's name is written printable-ASCII only. Rejected:
+(4) a private `StopInstance()` for `tcp_server.cpp`'s two stop branches -
+the duplication is older than FN and the change stays off the header; (6)
+`?` for a channel connection's peer - `getpeername` on a descriptor that is
+no socket already answers `?`. Aspects that do not apply: no on-disk
+format, no record kind and no statement path is touched, so no recovery and
+no per-statement overhead aspect; the cross-core aspect is the atomic a
+peer's listener sets, which the review read.
+
+**The suite** (the hook's range, `ctest -LE bs-nightly -j4`): 5,651 of 5,651
+on the tree `a25bdd434` commits. The first run, before the review's fixes,
+failed `KwpLoadServerTest.ALoadSessionOutlivesTheLifetimeCeilingThatEndsATextTransaction`
+in 0.01 s and passed it alone; that is KG-473's signature (a fixed port
+held by another process), and the two runs after it passed whole (5,650 of
+5,650, then 5,651 with the new cell).
+
+**The loop** (`[measured]`, `bench/v3.5.3/results-fn-s0-stop-loop-v3.5.3-152-ga25bdd434.md`):
+the A8 cell 12 times in 14 minutes, Release `kds_server` of `a25bdd434`,
+`log_level = warn`. **Not reproduced in 12**: every server was alive when
+eqbench returned, no stop line preceded the cell's own kill, every run
+passed its five checks with no failed transaction. Every cell's own kill
+was named by the new line (`stopping on signal 15 from pid <the loop> uid
+1000 [s0-loop.sh]`). **The sender is recorded by that line, not by an audit
+rule**: `auditctl` needs root and a privileged command is refused under the
+auto gate. G0 is met as "not reproduced in 12": the bug file carries the
+count and stays open, and S2 to S4 run with the line in place (FN-Q3).
+
+Overhead: not measured; a stop is one event a process life and no
+statement path changed. Measured at the milestone's close only if S5 finds
+a reason to.
