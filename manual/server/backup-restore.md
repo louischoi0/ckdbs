@@ -198,10 +198,11 @@ kds_server --restore-from /backups/b --restore-archive /archive/kds \
            --restore-target 812345678 --config new.conf
 kds_server --restore-from /backups/b --restore-archive /archive/kds \
            --restore-target latest --config new.conf
+kds_server --restore-from /backups/b --restore-archive /archive/kds \
+           --restore-target-time 2026-12-01T09:30:00Z --config new.conf
 ```
 
-A target is an **LSN** (a commit time is not recorded in the log, so there is
-no time target). The restore reads the archived segments after the backup's
+A target is an **LSN**, `latest`, or a **time**. The restore reads the archived segments after the backup's
 stop under the backup's lineage, cuts the log at the first record at or past
 the target, and recovers: everything committed before that record is there,
 nothing after it is, and a transaction open at the cut is rolled back.
@@ -209,6 +210,17 @@ nothing after it is, and a transaction open at the cut is rolled back.
 
 To find an LSN: `SHOW META` prints `wal_durable_lsn`, the log's durable end;
 note it before an operation you may want to undo, and restore to it.
+
+**A time** (`YYYY-MM-DDTHH:MM:SS[.ffffff]Z`, UTC, or Unix seconds) is not
+recorded per commit: every checkpoint writes a wall-clock mark, and the
+restore cuts at the start of the last checkpoint whose mark is at or before
+the time. It never restores past the time asked, and it may stop short of
+it by up to one checkpoint interval (`checkpoint_interval_ms`): that is the
+resolution. The restore prints the LSN it cut at and the mark's time. A time
+whose mark is below the backup's stop, or earlier than every mark, is
+refused before anything is laid out; a backup taken by a build before this
+one has no marks in its own log, so its time targets resolve only to marks
+in the archive written since.
 
 ## 8. Refusals and what to do
 

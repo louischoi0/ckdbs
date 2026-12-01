@@ -50,6 +50,7 @@ constexpr const char* kUsage =
     "                  [--users-file <path>] [--config <path>]\n"
     "       kds_server --restore-from <backup_dir> [--restore-data <file>]\n"
     "                  [--restore-archive <dir>] [--restore-target <lsn>|latest]\n"
+    "                  [--restore-target-time <time>]\n"
     "                  [--restore-only] [<data_file>] [--config <path>] ...\n"
     "       kds_server --verify-backup <backup_dir>\n"
     "       kds_server --version\n"
@@ -70,6 +71,9 @@ constexpr const char* kUsage =
     "  --restore-target <lsn>|latest\n"
     "                    replay past the stop to the first record at or past\n"
     "                    <lsn>, or through every archived segment\n"
+    "  --restore-target-time <YYYY-MM-DDTHH:MM:SS[.ffffff]Z | unix seconds>\n"
+    "                    replay past the stop to the last checkpoint mark at or\n"
+    "                    before the time (UTC); the cadence is the resolution\n"
     "  --verify-backup <backup_dir>\n"
     "                    check a backup's manifest, every file it names, its log\n"
     "                    record by record to the stop, and every data page by its\n"
@@ -341,6 +345,15 @@ bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, Cl
                     return false;
                 }
             }
+        } else if (arg == "--restore-target-time") {
+            const char* v = next("--restore-target-time");
+            if (v == nullptr) return false;
+            auto t = kds::server::ParseTargetTime(v);
+            if (!t.ok()) {
+                std::cerr << "--restore-target-time: " << t.status().message() << "\n";
+                return false;
+            }
+            mode.restore.target_time_us = t.value();
         } else if (arg == "--restore-only") {
             mode.restore_only = true;
         } else if (arg == "--users-file") {
@@ -415,8 +428,8 @@ int main(int argc, char** argv) {
     const bool restoring = !mode.restore.backup_dir.empty();
     if (!restoring && (mode.restore_only || !mode.restore.data_file_from.empty() ||
                        !mode.restore.archive_dir.empty() || mode.restore.target_lsn != 0 ||
-                       mode.restore.target_latest)) {
-        std::cerr << "--restore-data, --restore-archive, --restore-target and --restore-only "
+                       mode.restore.target_latest || mode.restore.target_time_us != 0)) {
+        std::cerr << "--restore-data, --restore-archive, --restore-target[-time] and --restore-only "
                      "only apply to --restore-from\n"
                   << kUsage;
         return EXIT_FAILURE;
@@ -432,6 +445,10 @@ int main(int argc, char** argv) {
         std::cout << "backup " << layout.backup_id << " laid out: lsn " << layout.start_lsn
                   << " .. " << layout.stop_lsn;
         if (layout.cut_lsn != 0) std::cout << ", cut at lsn " << layout.cut_lsn;
+        if (layout.mark_time_us != 0) {
+            std::cout << " (the checkpoint mark of " << layout.mark_time_us
+                      << " us at or before the time asked; resolution: the checkpoint cadence)";
+        }
         std::cout << ", segments to " << layout.last_segment << ", new lineage "
                   << layout.lineage_id << "; recovering" << std::endl;
     }

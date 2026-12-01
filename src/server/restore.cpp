@@ -4,6 +4,7 @@
 #include <array>
 #include <cerrno>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <unordered_set>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "kds/wal/file_log_device.hpp"
 #include "kds/wal/log_device.hpp"
 #include "kds/wal/log_scanner.hpp"
+#include "kds/wal/payload.hpp"
 
 namespace kds::server {
 
@@ -369,6 +371,43 @@ Status DiscardAdvisoryState(catalog::Catalog& catalog, bool waystone_recording,
     return Status::OK();
 }
 
+namespace {
+
+// ED-S1's resolution of a time to an LSN (B14a), fed every record of the
+// laid-out log in order. A run's CHECKPOINT_END time was read after its
+// CHECKPOINT_BEGIN was appended (checkpoint runs are one at a time for the
+// instance), so every record below that begin was appended before a clock
+// read of that time. `Take` answers false at the first mark later than the
+// target: the scan stops there.
+struct TimeMarks {
+    wal::Lsn last_begin = 0;      // the latest CHECKPOINT_BEGIN seen, 0 before one
+    wal::Lsn resolved = 0;        // the begin the target resolves to, 0: none yet
+    std::uint64_t resolved_time_us = 0;
+    bool later_found = false;
+
+    bool Take(const wal::DecodedRecord& r, std::uint64_t target_us) {
+        if (r.type() == wal::RecordType::kCheckpointBegin) {
+            last_begin = r.header.lsn;
+            return true;
+        }
+        if (r.type() != wal::RecordType::kCheckpointEnd || last_begin == 0) return true;
+        auto end = wal::DecodeCheckpointEnd(r.payload);
+        // A pre-ED end (no time) or a run whose begin precedes the scan is
+        // no mark; a damaged payload was refused by the record's CRC already.
+        if (!end.ok() || end.value().wall_time_us == 0) return true;
+        if (end.value().wall_time_us > target_us) {
+            later_found = true;
+            return false;
+        }
+        resolved = last_begin;
+        resolved_time_us = end.value().wall_time_us;
+        last_begin = 0;  // one run, one mark
+        return true;
+    }
+};
+
+}  // namespace
+
 Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     auto read = ReadManifest(request.backup_dir);
     if (!read.ok()) return read.status();
@@ -410,7 +449,12 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     }
 
     // PITR (BR-S7, BR-Q5 (b)): an LSN at or past the stop, never below it.
-    const bool to_target = request.target_lsn != 0 || request.target_latest;
+    const bool to_time = request.target_time_us != 0;
+    const bool to_target = request.target_lsn != 0 || request.target_latest || to_time;
+    if (int{request.target_lsn != 0} + int{request.target_latest} + int{to_time} > 1) {
+        return Status::InvalidArgument(
+            "restore: name one target - an lsn, latest, or a time - not more");
+    }
     if (request.target_lsn != 0 && request.target_lsn < manifest.stop_lsn) {
         return Status::InvalidArgument("restore: target lsn " +
                                        std::to_string(request.target_lsn) +
@@ -521,6 +565,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
 
     std::uint64_t last_segment = manifest.stop_segment;
     wal::Lsn cut = 0;
+    std::uint64_t mark_time_us = 0;
     if (to_target) {
         // The archive's segments past the stop, in order, under the backup's
         // lineage; the first one missing ends what can be read (BR-R8).
@@ -551,6 +596,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                                                manifest.start_segment);
         if (!device.ok()) return device.status();
         wal::Lsn first_past = 0;
+        TimeMarks marks;
         auto scanned = wal::ScanLog(*device.value(), 0, manifest.start_lsn,
                                     [&](const wal::DecodedRecord& r) -> Status {
                                         if (request.target_lsn != 0 &&
@@ -558,17 +604,15 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                                             first_past = r.header.lsn;
                                             return Status::Cancelled("cut");
                                         }
+                                        if (to_time && !marks.Take(r, request.target_time_us)) {
+                                            return Status::Cancelled("past the time");
+                                        }
                                         return Status::OK();
                                     });
         device.value().reset();
-        if (!scanned.ok() && first_past == 0) return scanned.status();
-        // **A damaged archived segment is refused, never a short history.**
-        // A scan stops at a record that does not decode as at a log's end
-        // (`log_scanner.hpp`), so without this a corrupt segment in the middle
-        // would end the replay there and leave the segments after it in
-        // place, read by no mount. Every archived segment is sealed, so an
-        // archive read whole ends cleanly.
-        if (first_past == 0 && scanned.value().stopped_early) {
+        const bool stopped_by_mark = to_time && marks.later_found;
+        if (!scanned.ok() && first_past == 0 && !stopped_by_mark) return scanned.status();
+        if (!stopped_by_mark && first_past == 0 && scanned.value().stopped_early) {
             const wal::Lsn end = scanned.value().end_lsn;
             return Status::Corruption(
                 "restore: the log laid out from backup " + std::to_string(manifest.backup_id) +
@@ -576,6 +620,35 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                 " (segment " + std::to_string(end / manifest.segment_size) +
                 "); an archived segment is damaged");
         }
+        if (to_time) {
+            // ED-S1 (B14a): the begin of the last run whose end time is at or
+            // before the target, scanned in log order up to the first later
+            // mark, so a clock stepped back cannot carry the cut past it.
+            if (marks.resolved == 0) {
+                return Status::NotFound(
+                    "restore: no checkpoint mark at or before time " +
+                    std::to_string(request.target_time_us) + " us in the log of backup " +
+                    std::to_string(manifest.backup_id) +
+                    " and its archive; a time resolves only to a mark the log carries");
+            }
+            if (marks.resolved < manifest.stop_lsn) {
+                return Status::InvalidArgument(
+                    "restore: time " + std::to_string(request.target_time_us) +
+                    " us resolves to lsn " + std::to_string(marks.resolved) +
+                    " (the checkpoint mark of " + std::to_string(marks.resolved_time_us) +
+                    " us), below backup " + std::to_string(manifest.backup_id) +
+                    "'s stop lsn " + std::to_string(manifest.stop_lsn) +
+                    "; a backup restores to its stop or past it");
+            }
+            first_past = marks.resolved;
+            mark_time_us = marks.resolved_time_us;
+        }
+        // **A damaged archived segment is refused, never a short history.**
+        // A scan stops at a record that does not decode as at a log's end
+        // (`log_scanner.hpp`), so without this a corrupt segment in the middle
+        // would end the replay there and leave the segments after it in
+        // place, read by no mount. Every archived segment is sealed, so an
+        // archive read whole ends cleanly.
         if (request.target_lsn != 0 && first_past == 0) {
             const wal::Lsn end = scanned.value().end_lsn;
             if (end < request.target_lsn) {
@@ -602,10 +675,64 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         out->start_lsn = manifest.start_lsn;
         out->stop_lsn = manifest.stop_lsn;
         out->cut_lsn = cut;
+        out->mark_time_us = mark_time_us;
         out->last_segment = last_segment;
         out->lineage_id = lineage;
     }
     return Status::OK();
+}
+
+StatusOr<std::uint64_t> ParseTargetTime(std::string_view text) {
+    const auto refuse = [&] {
+        return Status::InvalidArgument("a time is YYYY-MM-DDTHH:MM:SS[.ffffff]Z (UTC) or Unix "
+                                       "seconds, got '" + std::string(text) + "'");
+    };
+    const auto digits = [](std::string_view s) {
+        return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) {
+            return c >= '0' && c <= '9';
+        });
+    };
+    constexpr std::uint64_t kUsPerSecond = 1'000'000;
+    if (digits(text)) {
+        if (text.size() > 12) return refuse();  // past year 33658: a typo, not a time
+        return std::stoull(std::string(text)) * kUsPerSecond;
+    }
+    // 2026-12-01T10:00:00Z is 20 bytes; a fraction sits between the
+    // seconds and the Z.
+    if (text.size() < 20 || text.back() != 'Z' || text[4] != '-' || text[7] != '-' ||
+        text[10] != 'T' || text[13] != ':' || text[16] != ':') {
+        return refuse();
+    }
+    const std::string_view fields[] = {text.substr(0, 4), text.substr(5, 2), text.substr(8, 2),
+                                       text.substr(11, 2), text.substr(14, 2), text.substr(17, 2)};
+    for (std::string_view f : fields) {
+        if (!digits(f)) return refuse();
+    }
+    std::string_view fraction = text.substr(19, text.size() - 20);
+    std::uint64_t micros = 0;
+    if (!fraction.empty()) {
+        if (fraction[0] != '.' || fraction.size() > 7 || !digits(fraction.substr(1))) {
+            return refuse();
+        }
+        std::string padded(fraction.substr(1));
+        padded.resize(6, '0');
+        micros = std::stoull(padded);
+    }
+    std::tm tm{};
+    tm.tm_year = std::stoi(std::string(fields[0])) - 1900;
+    tm.tm_mon = std::stoi(std::string(fields[1])) - 1;
+    tm.tm_mday = std::stoi(std::string(fields[2]));
+    tm.tm_hour = std::stoi(std::string(fields[3]));
+    tm.tm_min = std::stoi(std::string(fields[4]));
+    tm.tm_sec = std::stoi(std::string(fields[5]));
+    const std::tm asked = tm;
+    const std::time_t seconds = ::timegm(&tm);
+    // timegm normalizes 2026-02-30 to March: a field out of range is refused.
+    if (seconds < 0 || tm.tm_mday != asked.tm_mday || tm.tm_mon != asked.tm_mon ||
+        tm.tm_hour != asked.tm_hour || tm.tm_min != asked.tm_min || tm.tm_sec != asked.tm_sec) {
+        return refuse();
+    }
+    return static_cast<std::uint64_t>(seconds) * kUsPerSecond + micros;
 }
 
 }  // namespace kds::server

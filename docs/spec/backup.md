@@ -154,7 +154,7 @@ log, so reads go on.
 ## 4. Point-in-time recovery
 
 **B14 - A target is an LSN at or past the stop** (BR-Q5 (b); the commit
-record carries no time). The restore reads the archive's segments after the
+record carries no time - a time names a checkpoint mark, B14a). The restore reads the archive's segments after the
 stop under the backup's lineage, cuts the log at the first record at or past
 the target (`LayOutRestore`), and recovers; a transaction open at the cut is
 a loser. `latest` reads every archived segment. **An archive that is not
@@ -165,6 +165,26 @@ a directory `InvalidArgument`, each before anything is laid out - under
 backup's stop and answer OK. An existing archive holding no later segment
 restores to the stop. A target equal to the stop still names an archive,
 and it must exist.
+
+**B14a - A target may be a time, resolved to a checkpoint mark** (ED-S1,
+ED-Q1 (a)). Every `CHECKPOINT_END` carries the Unix time in microseconds
+read just before it is appended (`wal/payload.hpp`), a trailing field, so no
+record kind or superblock moved and a backup an older build wrote restores
+here - its marks read as none (ED-R7). Checkpoint runs are one at a time for
+the instance, so a run's end time is read after its `CHECKPOINT_BEGIN` was
+appended, and every record below that begin was appended before a clock
+read of that time. `--restore-target-time <time>` (a UTC
+`YYYY-MM-DDTHH:MM:SS[.ffffff]Z` or Unix seconds) reads every archived
+segment and cuts at the begin of the last run whose end time is at or
+before the time, scanning in log order and stopping at the first later mark,
+so a clock stepped back cannot carry the cut past an earlier later-timed
+mark (ED-R4: the restore never opens past the time asked). The layout names
+the LSN and the mark's time; **the resolution is the checkpoint cadence**
+(`checkpoint_interval_ms`): what committed between the mark and the time is
+not restored. A time that resolves below the stop is refused
+`InvalidArgument`, a time before every mark `NotFound`, and two targets at
+once `InvalidArgument`, each before anything is laid out. A wall clock is
+not commit order: the time names a point of the log, never a commit.
 
 ## 5. What this does not do
 

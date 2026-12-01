@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "kds/base/status.hpp"
 #include "kds/server/backup_manifest.hpp"
@@ -137,6 +139,14 @@ struct RestoreRequest {
     std::string archive_dir;
     std::uint64_t target_lsn = 0;
     bool target_latest = false;
+    // Recovery to a time (ED-S1, `backup.md` B14a): Unix microseconds. The
+    // restore reads every archived segment, then cuts at the
+    // `CHECKPOINT_BEGIN` of the last checkpoint run whose `CHECKPOINT_END`
+    // carries a time at or before this one, scanning in log order and
+    // stopping at the first later mark. Refused where that begin is below
+    // the stop, or where no mark resolves it. At most one of the three
+    // targets is named.
+    std::uint64_t target_time_us = 0;
 };
 
 struct RestoreLayout {
@@ -144,6 +154,7 @@ struct RestoreLayout {
     std::uint64_t start_lsn = 0;
     std::uint64_t stop_lsn = 0;
     std::uint64_t cut_lsn = 0;       // 0 when the log was not cut
+    std::uint64_t mark_time_us = 0;  // a time target's resolving mark, else 0
     std::uint64_t last_segment = 0;  // the last segment laid out
     std::uint64_t lineage_id = 0;    // the restored volume's fresh lineage
 };
@@ -159,5 +170,10 @@ struct RestoreLayout {
 // past the target. The next mount recovers, refuses to open short of the
 // stop, and takes the fresh lineage (BR-R10). Nothing here replays.
 Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out = nullptr);
+
+// `--restore-target-time`'s spelling, to Unix microseconds: a UTC
+// `YYYY-MM-DDTHH:MM:SS[.f..f]Z` (up to six fraction digits) or a whole
+// number of Unix seconds. Anything else is InvalidArgument.
+StatusOr<std::uint64_t> ParseTargetTime(std::string_view text);
 
 }  // namespace kds::server
