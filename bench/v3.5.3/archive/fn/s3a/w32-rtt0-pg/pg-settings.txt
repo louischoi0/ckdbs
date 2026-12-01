@@ -1,0 +1,6 @@
+fsync = on
+max_connections = 100
+shared_buffers = 16384
+shared_preload_libraries = 
+synchronous_commit = on
+wal_sync_method = fdatasync

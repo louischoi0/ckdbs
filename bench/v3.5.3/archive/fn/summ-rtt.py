@@ -14,7 +14,7 @@ for tag in sorted(os.listdir(d)):
     mix = [p for p in o["phases"] if p["name"] == "mix"][0]
     rtt = dict(kv.split("=") for kv in open(f"{d}/{tag}/rtt.txt").read().split() if "=" in kv)
     C[(int(m[1]), int(m[2]), m[3])] = {"o": o, "w": w, "mix": mix, "rtt": rtt, "tag": tag,
-                                      "fail": os.path.exists(f"{d}/{tag}/FAIL"), "rc": open(f"{d}/{tag}/rc").read().split()[1]}
+                                      "fail": os.path.exists(f"{d}/{tag}/FAIL"), "rc": open(f"{d}/{tag}/rc").read().split()[2]}
 keys = sorted({k[:2] for k in C})
 ghz = lambda w, k: st.mean(v for v in w[k].values() if v) / 1e6
 tps = lambda c: c["mix"]["throughput_ops"]
@@ -40,7 +40,7 @@ for (wh, us, e), c in sorted(C.items()):
           + f" | {c['mix']['server_cpu_us_per_op']:.0f} µs | {c['mix']['client_cpu_us_per_op']:.0f} µs |")
 
 print("\n## the row lock wait and the commit wait\n")
-print("| warehouses | added round trip | KDS `app.lock_wait` an operation | KDS `commit.wal_flush` an operation | KDS lock waits in the window (n, mean, max) | PG backends waiting on `Lock:transactionid` (mean of 32) | PG on `LWLock:WALWrite` | PG `idle in transaction`, `ClientRead` |")
+print("| warehouses | added round trip | KDS `app.lock_wait` an operation | KDS `commit.wal_flush` an operation | KDS lock waits in the window, of the 16,384 rows `sys.lock_waits` holds (n, mean, max) | PG backends waiting on `Lock:transactionid` (mean a sample, of the 32 terminals' and one more session the harness holds) | PG on `LWLock:WALWrite` | PG `idle in transaction`, `ClientRead` |")
 print("|---|---|---|---|---|---|---|---|")
 for wh, us in keys:
     k, p = C.get((wh, us, "kds")), C.get((wh, us, "pg"))
@@ -86,7 +86,7 @@ for (wh, us, e), c in sorted(C.items()):
           + ", ".join(f"{x[0]} `{x[1]}:{x[2]}` {x[3] / inst:.1f}" for x in A["groups"][:6]) + " |")
 
 print("\n## placement, clock and the harness (FN-R7)\n")
-print("| cell | governor | server CPUs' frequency, mean, window start / end | lowest CPU start / end | harness CPUs used | harness share of CPUs 16-23 | round trip armed | checks | failed transactions | wall |")
+print("| cell | governor | server CPUs' frequency, mean, window start / end | lowest CPU start / end | harness CPUs used | harness share of CPUs 16-23 | round trip armed | checks | failed transactions | the cell, wall |")
 print("|---|---|---|---|---|---|---|---|---|---|")
 for (wh, us, e), c in sorted(C.items()):
     w = c["w"]

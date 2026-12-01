@@ -821,3 +821,62 @@ pressure cell, no recovery; the control one round. **Not met**: rule 4's
 process list a cell (the close driver records the load average only).
 **The suite**: not run; no file it builds or reads changed (`tools/` and
 `bench/`). **Offer to `dev`** (rule 2b): made at the stage's commit, below.
+
+### FN-S3a, 2026-12-01: the round trip - 200 µs halves both engines, the ratio does not hold, and the row lock wait grows with the round trip
+
+`[measured]` `bench/v3.5.3/results-fn-s3a-round-trip-cores4-v3.5.3-174-ga110d5e0c.md`,
+the engine `a25bdd434`'s and the drivers `a110d5e0c`'s, 04:55 to 05:11 UTC,
+15 minutes; raw cells in `bench/v3.5.3/archive/fn/s3a/`. `cores = 4`, 32
+terminals, one round, the engine order rotated a setting. FN-S1a's offer to
+`dev` (rule 2b) was refused by the runner's gate, as was the backup push of
+`wf-fn`; both are recorded with `msync` and the close's merge carries the
+stage.
+
+| warehouses | added round trip | measured (p50) | KDS tps | PostgreSQL tps | KDS / PG | KDS `app.lock_wait` an operation | KDS `commit.wal_flush` an operation | PG backends idle in a transaction, waiting for the client |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 0 µs | 5.0, 6.9 µs | 4,229 | 5,812 | 0.73 | 524 µs | 4,695 µs | 1.1 |
+| 8 | 200 µs | 217.6, 215.7 µs | 2,141 | 2,868 | 0.75 | 1,652 µs | 6,673 µs | 16.2 |
+| 8 | 600 µs | 615.8, 641.8 µs | 1,197 | 1,131 | 1.06 | 4,641 µs | 4,072 µs | 19.4 |
+| 32 | 0 µs | 6.9, 6.1 µs | 3,081 | 4,900 | 0.63 | 0 µs | 7,387 µs | 1.4 |
+| 32 | 200 µs | 216.5, 217.3 µs | 2,618 | 3,426 | 0.76 | 0 µs | 5,443 µs | 18.5 |
+
+- **The reading asked.** Both engines fall steeply with the round trip (at
+  8 warehouses to 0.51 and 0.49 of their 0 µs rates at 200 µs, to 0.28 and
+  0.19 at 600 µs), and **the ratio at 0 µs does not hold**: 0.73, 0.75,
+  1.06. The move is outside the cell's 16 % floor; that KDS is ahead at
+  600 µs is not claimed. The mix's shortest transaction is four round
+  trips, each paid in full.
+- **The row lock wait grows with the round trip in both engines**: KDS's
+  3.2 times loopback's at 200 µs and 8.9 times at 600 µs, where it is level
+  with the commit's wait; PostgreSQL's 1.8, 2.4 and 5.5 ms an operation.
+  This is FS's premise at its settings (FS-R7).
+- **The 32-warehouse KDS cell at 0 µs is low** (3,081 tps against FN-S2's
+  5,068 and 4,958, its commit wait 7,387 µs an operation against 3,133 to
+  3,281), in one round begun at a load average of 9.0, so the 32-warehouse
+  ratios and "0.85 of its 0 µs cell" are reported and not read.
+- Waits (every cell its own last run, ASH at 10 Hz): `commit.wal_flush` is
+  65 %, 68 % and 36 % of KDS's sampled session time at 8 warehouses and 72 %
+  and 77 % at 32; a KDS session waiting for its client is in no sample.
+- FN-R7: governor `powersave`; the harness used 0.24 to 0.85 of its 8 CPUs
+  (3.0 to 10.6 %), far from any bar. Every cell passed its five checks; no
+  server stopped on its own.
+
+**Departures, each CLA's under the auto gate (§2a)**: the delay is set on
+a private namespace's loopback, not the host's (no root, no `tc`); it is
+armed at the first timed phase, so the load runs without it; KDS runs
+`ash_interval_ms = 100` in every cell, so the series is its own. **Cut**
+(FN-R6): the two 32-warehouse cells at 600 µs (the order's first cut); one
+round.
+
+**The review** (`critics-developer`, the results file): every table figure
+and `summ-rtt.py`'s formulas hold, and the four-round-trip reading
+reproduces (4.0 to 4.4). Seven findings, all applied: "neither engine
+waits for a row lock at 32 warehouses" was false by 1 and 3 waits; two
+sentences ranked the lock wait above the commit wait from a difference
+inside the floor; a sentence gave PostgreSQL's lead a location and a
+deployment a consequence the cells do not show; a device-sync median that
+did not reproduce is replaced by the commit wait's exact figure; the
+PostgreSQL sample counts 33 backends, one more than the terminals, and the
+header says so; "the row lock wait grows in both engines" now carries
+PostgreSQL's per-operation figure. Rejected: none. **The suite**: not run;
+no file it builds or reads changed.
