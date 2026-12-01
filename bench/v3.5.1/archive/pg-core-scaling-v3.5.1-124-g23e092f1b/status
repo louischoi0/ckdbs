@@ -1,0 +1,24 @@
+P4 start 07:47:51
+P4 end rc=0 07:48:50
+P8 start 07:48:54
+P8 end rc=0 07:49:56
+P16 start 07:50:00
+P16 end rc=0 07:51:05
+P32 start 07:51:08
+P32 end rc=0 07:52:13
+P4b start 07:52:16
+P4b end rc=0 07:53:20
+P8b start 07:53:24
+P8b end rc=0 07:54:25
+P16b start 07:54:28
+P16b end rc=0 07:55:33
+P32b start 07:55:37
+P32b end rc=0 07:56:41
+P4c start 07:56:58
+P4c start 07:56:58
+P4c end rc=101 07:56:58
+P4c end rc=101 07:56:58
+P8c start 07:57:02
+P8c end rc=0 07:58:07
+P4c start 07:58:19
+P4c end rc=0 07:59:23
