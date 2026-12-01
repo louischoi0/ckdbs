@@ -15,10 +15,24 @@ Written 2026-10-21 on `worktree-ch-tuple-key-update` from `9fdf3351`
 - **W1**: *"$!b - write it as a separate milestone and push it, documents
   only."*
 
-**Written 2026-10-21; not opened.** CH-Q0..Q7 each carry CLA's proposal
-beside them, and none is marked. **Exploratory since W1** (§3): CH-S0
-checks the concept for each class of change (§0) before anything is
-built, and a class that fails the check is recorded, not built.
+**Written 2026-10-21; opened 2026-12-01 on `wf-ch` from `2d0bf0ced`
+(`v3.5.3-181-g2d0bf0ced`) in workflow mode, under auto gate (runner run
+1796108415337).** DR-Q8 (a) left CH's standing to the operator
+(`workorder-dr-primary-key-over-keystone.md:713`); what opens it here is
+the runner's instruction for this run - auto gate "by the operator's
+standing word for it", which names "opening a written order" among what is
+adopted without asking - and no word given in this session, so the opening
+and the close are the operator's to confirm. CH-Q0..Q7 each carry CLA's proposal beside them; none is
+the operator's mark, and §4a records what was adopted in its place.
+**Exploratory since W1** (§3): CH-S0 checks the concept for each class of
+change (§0) before anything is built, and a class that fails the check is
+recorded, not built. **CH-S0's verdict (§7): no class is built** - the
+demand W0 named was met by DR for every key that is not the Keystone id,
+and K1, K2 and invariant 11 stand as written.
+
+**§0 to §6 are the order as written at `9fdf3351`** and are not rewritten:
+where the tree has moved under them (DN, DR, EB), §7's "Premise drift"
+says so.
 
 **Claim tags**: `[operator]` for W0-W1; `[source-read]` with `path:line`
 at `9fdf3351`; `[design]` for reasoning about code not yet written;
@@ -249,6 +263,29 @@ loses "never updatable". The question is who words them.
 
 ---
 
+## 4a. Marks
+
+**Every entry here is CLA's proposal, adopted under auto gate (runner run
+1796108415337)** on 2026-12-01. None is the operator's mark, and each is
+the operator's to reverse.
+
+| | adopted | what it came to |
+|---|---|---|
+| CH-Q0 | (a) | the per-class marks after S0 are the operator's; under auto gate they are CLA's proposals too, the second table below |
+| CH-Q1 | (c) | S0 read C1, C2 and C3 |
+| CH-Q2 | (a) | not reached: no class is built |
+| CH-Q3 | (c) | S0 does not find (b) buildable on this tree (§7, part 3) |
+| CH-Q4 | (a), and (c) for a Transition in C2 and C3 | the reading the census was asked under; not built |
+| CH-Q5 | (c) | the proposal was "(a) if S0 finds its MVCC reading sound": the readers' side is sound and the writers' side is not what the tree has (§7, part 2) |
+| CH-Q6 | (a) | not reached |
+| CH-Q7 | (a) | not reached: no class is built, so no text is drafted and K1, K2 and invariant 11 stand as written |
+
+**The class marks CH-Q0 (a) reserves** are §7's verdict table - C1, C2
+and C3 each **drop** - and are CLA's proposals too, adopted under the
+same auto gate.
+
+---
+
 ## 5. Stages
 
 Every stage is reviewed by `critics-developer` and gated by the full
@@ -316,4 +353,227 @@ What CH does not reach:
 
 ## 7. Stage log
 
-Not opened.
+**CH-S0 landed** 2026-12-01 on `wf-ch` (from `2d0bf0ced`,
+`v3.5.3-181-g2d0bf0ced`), documents only: the concept check, read against
+the tree at that commit. Every `path:line` below is at `2d0bf0ced`.
+
+### CH-S0 - the concept check
+
+**Premise drift: the tree CH was written against is not this one.** CH was
+written at `9fdf3351`, before DN (heap relations), DR (primary keys over
+the Keystone) and EB. Three of its statements no longer hold
+`[source-read]`:
+
+- **§1's "a heap's tuple key is hidden, and no SQL statement names it" and
+  §6's "`FindColumn` never resolves it".** `keyidentity` names a hidden
+  Keystone, and a `SET` of it reaches K2 by that name
+  (`src/exec/step_compiler.cpp:2690-2692`, `:2724-2729`;
+  `tests/column_name_case_test.cpp:419`).
+- **§1's "K2 is a compile-time refusal" at one site.** There are two: the
+  tuple key column (`step_compiler.cpp:2724-2729`) and a column of an
+  embedded primary key, whose code is the id (`:2734-2741`;
+  `docs/rules/keystoneid-invariant.md:39-45`).
+- **§1's "an entry is never removed".** `PURGE INDEX`, a heap's slot
+  release and the unasked driver remove entries (`docs/spec/index.md`
+  §2.2 at `:117`, §2.3 at `:179`).
+
+**The finding that decides: the demand W0 named is built, with no
+exception to K1 or K2** `[source-read]`. W0 asked whether "a pk update can
+be written as one transaction". Since DR (superblock 41, DR-Q1 (a) on the
+operator's mark) a declared primary key that is not the Keystone id is a
+unique key over a hidden Keystone, and an `UPDATE` of it is that key's
+move: "the row keeps its Keystone, its rowid, its undo chain and every
+reference held by Keystone, a foreign key child's among them"
+(`docs/spec/heap-and-tuple.md:56`; `keystoneid-invariant.md:43-45`;
+`manual/sql/sql.md:186`). It is pinned by
+`PrimaryKeyTest.AKeyValueMovesAndTheRowKeepsItsKeystone`,
+`AKeyMovedOntoALiveKeyIsRefusedAndNothingMoves`,
+`AMovedKeyRollsBackToItsOldValue` (`tests/primary_key_test.cpp:85-110`)
+and `KeyedParentTest.AParentsKeyMovesUnderItsChildrenAndAReusedValueIsAnotherRow`
+(`:256`), and the simulation crashes it (`move-key`,
+`sim/workload.cpp:694-699`). That move is CH-Q4 (b) - one identity - and
+it gives C2's effect for a key value ("the old value is free at once",
+`primary_key_test.cpp:96-98`). DR recorded the consequence itself: "that
+is the demand CH was written for, reached with no exception to K1 or K2"
+(`workorder-dr-primary-key-over-keystone.md:107-110`), and DR-Q8 (a): "P3
+answers CH's demand for a key that is not the Keystone and for no other"
+(`:713`).
+
+**So CH's whole remaining domain is a key that is the Keystone id**: the
+Keystone form (one `int64` first column, or no declared key), the
+embedded form (`heap-and-tuple.md:66-72`), and a hidden Keystone written
+by name, `SET keyidentity` (`tests/column_name_case_test.cpp:419`). The
+four parts below are read for that domain only. **On a hidden-Keystone
+heap C1 could only move a key upward**: such a heap refuses a named key
+below its issue mark (`heap-and-tuple.md:53`, DN-Q14 (a)) - and there the
+declared key already moves, so nothing asks for the hidden one to.
+
+**Part 1 - the census, C1 under CH-Q4 (a).** No stored consumer is
+without a sound answer; the write walk needs more than CH-R2 says, and two
+statement forms would have to be refused or built. Access and statement
+statistics, the KWP load and backup hold no key on the premise that it
+stays, and have no row.
+
+| consumer | what a C1 move does to it | reading |
+|---|---|---|
+| placement | a delete-mark and the named key's path; a slot keyed `k`, live or delete-marked, is `AlreadyExists` (`heap-and-tuple.md:201`), so "never bound" is the placement's own check and C1 needs none of its own | sound `[source-read]` |
+| the write walk | **a row the statement placed ahead of the walk is met and moved again**: `WriteWalk::Judge` asks the transaction's view (`src/server/command_dispatcher.cpp:14289`), which sees its own insert, and the tuple header has no statement id (invariant 12). `SET id = id + 10` would move one row until `OutOfRange`, or twice with no error `[quiet-wrong]` | sound only on the collected arm `[design]`: the keys read whole before a row is placed, as a write whose `WHERE` holds a subquery is (`targets`, `:14203-14207`, `:14309`), or on a skip of the keys the statement's own trail names (`statement_trail_mark_`, `:13615-13625`) - either is statement state CH-R2 does not name |
+| secondary and unique indexes | the old key's entries stay as a `DELETE`'s do, the new key's are appended; the unique check is at latest state, where "a delete-marked ... row holds nothing" and "the writer's own pending rows count" (`index.md:1041-1049`), so the row's own values are free for its new key | sound `[design]` |
+| foreign keys | as a parent: `CheckNoChildrenBeforeDelete` (`command_dispatcher.cpp:6753`) is CH-Q2 (a); as a child: the insert's forward check on every fk column, where an `UPDATE` checks only the foreign keys its `SET` list touches (`command_dispatcher.cpp:15191`) | sound `[design]`; a parent with a child cannot move |
+| assertions | a departure, unchecked, and a checked arrival - what an `UPDATE` that changes a group column already is (`docs/spec/assertion.md:165`) - at two directory entries, the old key's and the new (`:236`) | sound `[design]`, inheriting the departure's premise (`:168-176`, KG-378) |
+| Cabin | a witness at the new key; the old key's entry dangles and is skipped at the read (`docs/spec/cabin.md:16`, `:133`) | sound `[source-read]` |
+| Transitions | the old state must pass `ON DELETE FROM` and the new key meet `ON INSERT`'s initial set, so a governed row in any other state cannot move, and its old key stays bound for life (`docs/spec/transition.md:52-55`) | sound and narrow `[design]` |
+| Waystone | no write records a trail; a replay re-checks every key (invariant 9) | sound `[source-read]` |
+| undo, the log, recovery | both halves are existing record kinds under one transaction id and one commit LSN, so every commit-LSN view sees the row at exactly one key (CH-R3) | sound `[design]`, not run |
+| `ON CONFLICT ... DO UPDATE SET` | a second K2 site (`tests/dml_forms_test.cpp:276-277`), and its arbitration tracks the keys it wrote on the premise that none moves (`written_keys`, `command_dispatcher.cpp:9246`, `:9317`, `:9367`) | no answer without new work `[design]`: C1 would keep the refusal there |
+| `RETURNING` | an `UPDATE`'s rows are read back from the statement's trail by action kind (`command_dispatcher.cpp:13615-13625`); a move is a delete-mark and an insert, so `UPDATE ... RETURNING` has no defined row for it | no answer without new work `[design]` |
+| the row's identity | nothing follows the row: a writer waiting on the old key finds a delete, a child RESTRICTs, the old key is burned until a `PURGE` (K1), and the sentence "a row's identifier never changes" (`keystoneid-invariant.md` §1, item 3) is given up | sound; this is the cost |
+
+**C1 is sound to build and is not built.** What it would give is the
+client's own `INSERT` and `DELETE` in one statement - nothing a client
+cannot write today - for the two key forms whose key *is* the identity,
+at the price of amending K2 and Hard Invariant 11. And it would give
+`UPDATE ... SET <primary key>` two meanings chosen by a form fixed at
+`CREATE TABLE`: an identity-keeping move over a hidden Keystone (built),
+a death and a birth on the Keystone and embedded forms `[design]`. The
+refusal that stands says which it is, and the manual names the form whose
+key moves (`manual/sql/sql.md:185-187`, `:2877`).
+
+**Part 2 - the MVCC reading for C2 (CH-Q5).**
+
+- **Readers: sound** `[design]`. With a `kOverwrite` record over the slot
+  this transaction delete-marked, an older reader steps back through it
+  and the `kDeleteMark` record to the committed row; a later one sees the
+  new row; a rollback compensates both in reverse. Every record carries
+  the slot's own key, so the walk's check of a record's `tuple_key`
+  (`src/txn/visibility.cpp:24`) passes.
+- **And that is the first count against it**: the chain then holds two
+  logical tuples under one key, which that check cannot tell apart,
+  against "identity is per logical tuple, not per version"
+  (`docs/spec/txn.md:303-309`) `[source-read]`.
+- **The writer's side does not exist** `[source-read]`:
+  `PageView::OverwriteTuple` writes the writer, the undo pointer, the
+  length and the payload and never the slot's delete flag
+  (`src/storage/heap/heap_page.cpp:262-292`); the only clear is
+  `ClearDeleteMark` (`:318`), logged as `HEAP_DELETE_UNMARK`, "rollback's
+  compensation for a DELETE" (`include/kds/wal/payload.hpp:295-298`). A
+  forward use changes what that record means to redo, or needs a new
+  record kind - a format event.
+- **The undo is right only while there is no statement-level rollback**:
+  failure atomicity is per transaction (`txn.md:1539-1545`), and a later
+  savepoint would leave the slot live where its delete should stand, with
+  no error `[design]` `[quiet-wrong]`. CG's S0 read this arm for one row reviving its
+  own delete-mark and dropped it (CG-Q3 (b),
+  `workorder-cg-on-conflict-do-update.md:386-411`); C2 is that arm with
+  another row's image.
+- **CH-Q5 (b)** is `PURGE`'s gate inside a transaction, which `PURGE`
+  refuses (`heap-and-tuple.md:330`, PU10).
+- A crash at each record the move logs was not run: nothing was built to
+  cut.
+
+**C2: drop.**
+
+**Part 3 - the C3 reading (CH-Q3).**
+
+- **C3 rests on C2**: every target of a permutation is a key the statement
+  itself delete-marked. It falls with C2.
+- **An end-of-statement check refuses after rows have moved.** Inside an
+  explicit transaction that leaves the moves written and the session in
+  `failed-txn` (`txn.md:1539-1541`); nothing undoes a statement alone.
+- **The re-run does not hold.** A refused statement is run again only
+  where it wrote nothing; "the refusal of a statement that
+  had written a row, and the synchronous path's, which cannot re-run,
+  stand" (`txn.md:1067-1068`). A C3 statement that loses a race
+  after its first move is answered the refusal `[source-read]`.
+- **Two permuting statements** take the key units of both their sets in
+  walk order, so they can close a cycle, which the detector refuses by
+  name. Sound `[design]`, and one more refusal after rows have moved.
+- **CH-Q3 (a)** stays what the order says of it: an outcome that depends
+  on the walk's order.
+
+**C3: drop.**
+
+**Part 4 - the demand reading.**
+
+- **The clients are not in reach of this host: unverified at this
+  commit.** CG's S0 read xrock, `anti-kdbs` and autotrade at
+  `/home/cdkbs/`; on 2026-12-01 no such path exists on the host this run
+  is on `[measured]` (`ls -d /home/cdkbs/xrock /home/cdkbs/anti-kdbs
+  /home/cdkbs/autotrade`: each "No such file or directory"). The check
+  that would settle it: read the three for an `UPDATE ... SET <first
+  column>` and for a key computed, then changed.
+- **What the tree holds** `[source-read]`: CG's census found "every client
+  lets the server issue the id or computes it", and delete-then-reinsert
+  of one key "0", with xrock and autotrade saying in comments that they
+  avoid it (`workorder-cg-on-conflict-do-update.md:432-448`). That census
+  did not ask CH's question and is not an answer to it.
+- **In the tree** `[source-read]`: every statement that sets a first
+  column is a pin of the refusal (`tests/column_name_case_test.cpp:413-419`,
+  `tests/command_dispatcher_test.cpp:689`, `tests/dml_forms_test.cpp:276-277`,
+  `tests/btree_primary_key_test.cpp:621`, `tools/dr_s0_premise.py:280`). The one
+  key a workload moves is the simulation's, over a hidden Keystone
+  (`sim/workload.cpp:694-699`).
+
+**No demand is shown for a change of the Keystone id**, and the demand
+that was stated is built.
+
+**The verdict, per class** - S0's finding and CLA's proposal, adopted
+under auto gate (§4a); under CH-Q0 (a) each is the operator's to mark, and
+the operator may reverse any of them.
+
+| class | verdict | what sank it, or what it waits for |
+|---|---|---|
+| C1 | **drop**: sound to build, not built | no demand since DR; K2 and invariant 11 amended for the client's own `INSERT` and `DELETE`; one spelling with two meanings. If it is ever marked build, part 1's row for the write walk is its first rule: the collected arm, always |
+| C2 | **drop** | part 2: a missing heap primitive, rollback's record used forward or a format event, an undo that a savepoint would turn `[quiet-wrong]`, two logical tuples in one chain, and a K1 exception inside a transaction |
+| C3 | **drop** | part 3: it needs C2, and it refuses after rows have moved, which nothing undoes alone and nothing re-runs |
+
+**No spike was written** (§3 makes one optional): C1's soundness is read
+from the two paths it would compose, and its verdict does not turn on a
+run.
+
+**Hypothesis and check** (`docs/rules/rule-workflow-mode.md`): the
+hypothesis S0 opened with was the order's - that a tuple key change is
+still unbuilt demand. Its falsifier was a built path by which a declared
+primary key's value changes in one statement. The check found one (DR),
+so the hypothesis is refuted for every key that is not the Keystone id,
+and the plan re-formed on it: CH-S1, CH-S2 and CH-S3 are not run.
+
+**Review** (`critics-developer`, every citation opened; no finding
+changes a class's verdict). Fixed by the review: seven citations off by a
+few lines (`heap-and-tuple.md:201` for the placement's refusal, the
+`txn.md` ranges, `cabin.md:133`, `transition.md:52-55`, `sql.md:185-187`,
+`:14309`); the re-run quotation, which had cut a subject and changed its
+verb; two refusal pins the list had missed; and five census rows and the
+savepoint bullet tagged `[source-read]` that describe an unbuilt
+composition, now `[design]` - one of them a real overstatement: an
+`UPDATE` checks only the foreign keys its `SET` list names
+(`command_dispatcher.cpp:15191`), so the forward check on every fk column
+is something C1 would have to build. Its reads of the three claims it was
+asked to break held: a transaction's view sees its own insert
+(`include/kds/txn/read_view.hpp:108`) and nothing in `Judge` asks a
+statement epoch; `ClearDeleteMark` is called from rollback's compensation
+and redo alone (`row_compensation.cpp:51`, `redo.cpp:169`); the
+simulation's moved key is over a hidden Keystone on either kind
+(`sim/workload.cpp:651-653`). Applied from its open findings: the opening's
+authority stated in the status paragraph (DR-Q8 (a)); the domain widened
+to `SET keyidentity` with the heap's issue-mark bound; the statement
+trail named as a second guard for the write walk; the `ON CONFLICT` and
+`RETURNING` rows; CH-Q7 read "not reached"; §4a's class table cut to a
+pointer at this section's. **Rejected**: stating the auto gate once only -
+the run's instruction asks that each adopted mark carry it, so §4a keeps
+its lead-in.
+
+**Aspects** (`rule-workflow-mode.md`): correctness against the Hard
+Invariants - none is touched, which is the verdict; spec conformance - no
+spec is changed; crash, recovery, concurrency and per-statement overhead
+- no build input is changed, so none applies; the doc trail - this
+section, §4a, the version's `index.md` and `instructions/milestones.md`.
+
+**Suite**: 5651/5651 green on `wf-ch` at `2d0bf0ced` (`ctest -LE
+bs-nightly -j4`, 208 s, Debug); the stage changes no build input.
+**Overhead**: not measured; nothing to measure at the close either, since
+CH changes no code (CH-S4).
+
+**CH-S1, CH-S2, CH-S3: not run.** Each runs "only on its mark" (§5), and
+no class is marked build (§4a). No engine code, test or build input is
+changed by CH.
