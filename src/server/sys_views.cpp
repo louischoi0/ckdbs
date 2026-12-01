@@ -88,6 +88,7 @@ constexpr SysViewSpec kViews[] = {
     {"transitions"},
     {"plans"},
     {"extensions"},
+    {"templates"},
     {"functions"},
     {"views"},
     {"plan_advice"},
@@ -332,6 +333,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "transitions") return TransitionsView();
     if (n == "plans") return PlansView();
     if (n == "extensions") return ExtensionsView();
+    if (n == "templates") return TemplatesView();
     if (n == "functions") return FunctionsView();
     if (n == "plan_advice") return PlanAdviceView();
     if (n == "statistics") return StatisticsView();
@@ -1172,6 +1174,34 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
         view.rows.push_back({Int(plan.id), Str(plan.name), origin, Str(std::string(state)),
                              Int(plan.key.fetch_id), Str(relations), Str(join_order), variants,
                              Timestamp(plan.written_at_us), Str(plan.statement)});
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
+    // FQ-S1 (`docs/spec/template.md` §5): one row per registered template.
+    // `state` is `registered`, or `invalid` for a row this build cannot read
+    // (`problem` says why, NULL otherwise). Every body statement is compiled
+    // at each call: no column says what is kept, because nothing is. An
+    // engine-state view: it reads no session view.
+    exec::CatalogView view;
+    Define(view, {{"name", kStr},
+                  {"namespace", kStr},
+                  {"parameters", kInt},
+                  {"statements", kInt},
+                  {"state", kStr},
+                  {"problem", kStr},
+                  {"source", kStr}});
+    auto rows = exec::ListTemplates(catalog_, page_store_);
+    if (!rows.ok()) return rows.status();
+    for (const exec::TemplateRow& row : rows.value()) {
+        const auto def = exec::ParseTemplate(row.source);
+        view.rows.push_back(
+            {Str(row.name), Str(catalog_.NamespaceSpelling(row.namespace_oid)),
+             def.ok() ? Int(def.value().parameters.size()) : Null(),
+             def.ok() ? Int(def.value().statements.size()) : Null(),
+             Str(def.ok() ? "registered" : "invalid"),
+             def.ok() ? Null() : Str(def.status().message()), Str(row.source)});
     }
     return view;
 }

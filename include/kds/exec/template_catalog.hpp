@@ -1,0 +1,183 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "kds/base/status.hpp"
+#include "kds/catalog/catalog.hpp"
+#include "kds/parser/token.hpp"
+#include "kds/storage/page_store.hpp"
+
+namespace kds::wal {
+class WalManager;
+}
+
+// Templated transactions (FQ-S1, `docs/spec/template.md`): `sys.templates`,
+// the sixth declaration relation (`declaration_relation.hpp`; oid 176, root
+// page 21), and the reading of a template's source.
+//
+// A row's `name` is the template's, unique in the instance; its `aux` the
+// namespace the template was created in, whose unqualified names its body
+// means; its `source_text` the `CREATE TEMPLATE` statement verbatim. The
+// parsed form is recovered by `ParseTemplate`, at every call (FQ-R3: the
+// stored source is the authority, and FQ-S1 keeps nothing compiled).
+//
+// A write commits at its statement (`kBootstrapXid`), as every declaration
+// does, so `CREATE TEMPLATE` and `DROP TEMPLATE` are autocommit only.
+//
+// **A statement that is not `CALL`, `CREATE TEMPLATE`, `DROP TEMPLATE`, a
+// `DROP TABLE`, a `DROP VIEW` or an `ALTER TABLE` never reads this relation**
+// (FQ-R7).
+//
+// Concurrency: no state of its own. The row functions take what
+// `declaration_relation.hpp` takes; the parsing functions are pure.
+
+namespace kds::exec {
+
+// FQ-Q7's bounds.
+inline constexpr std::size_t kMaxTemplateStatements = 64;
+inline constexpr std::size_t kMaxTemplateParameters = 16;
+
+// What literal a parameter's declared type admits as an argument. The
+// statement the value lands in types it against its column, with no implicit
+// conversion, as it types a literal a client wrote; this is the argument's
+// lexical class only.
+enum class TemplateValueClass : std::uint8_t {
+    kInteger,  // int8, int16, int32, int64: an integer literal
+    kDecimal,  // decimal, decimal128: an integer or a numeric literal
+    kString,   // char, varchar, date, timestamp: a string literal
+    kBool,     // bool: TRUE or FALSE
+};
+
+struct TemplateParameter {
+    std::string name;  // as written, without the sigil
+    std::string type;  // as written, with its arguments: `decimal(18,2)`
+    TemplateValueClass value_class = TemplateValueClass::kInteger;
+    std::uint32_t byte_offset = 0;
+};
+
+enum class TemplateStatementKind : std::uint8_t { kInsert, kUpdate, kDelete, kSelect };
+
+struct TemplateStatement {
+    // One `$name` in `text`.
+    struct Hole {
+        std::uint32_t at = 0;      // of the sigil, in `text`
+        std::uint32_t length = 0;  // the sigil and the name
+        std::uint16_t parameter = 0;
+    };
+
+    TemplateStatementKind kind = TemplateStatementKind::kSelect;
+    // A `SELECT` carrying `FOR UPDATE`: its call's transaction is READ WRITE.
+    bool locking = false;
+    // Of the statement's first token, in the stored source.
+    std::uint32_t byte_offset = 0;
+    // As stored, from its first token to before its `;`.
+    std::string text;
+    std::vector<Hole> holes;  // ascending by `at`
+};
+
+struct TemplateDef {
+    std::string name;
+    std::uint32_t name_byte = 0;
+    std::vector<TemplateParameter> parameters;
+    std::vector<TemplateStatement> statements;
+
+    bool writes() const noexcept;
+};
+
+// Reads `CREATE TEMPLATE <name> ( [<parameter> <type>, ...] ) AS
+// <statement>; ... END [;]`. Every refusal carries its byte in `source`:
+// `Unsupported` for a body statement the concept refuses (transaction
+// control, `SET`, a DDL, a `CALL`: CN-11 §3), `NotImplemented` for a `SELECT`
+// that is not the body's last statement (its rows would reach nobody, FQ-S1)
+// and for a type no parameter takes, `InvalidArgument` for the rest.
+StatusOr<TemplateDef> ParseTemplate(std::string_view source);
+
+// One `CALL` argument: a literal, as written.
+struct TemplateArgument {
+    std::string text;  // the literal's bytes, quotes included
+    parser::TokenType type = parser::TokenType::kEof;
+    std::uint32_t byte_offset = 0;
+};
+
+struct TemplateCall {
+    std::string name;
+    std::uint32_t name_byte = 0;
+    std::vector<TemplateArgument> arguments;
+    std::uint32_t arguments_byte = 0;  // of the `(`
+};
+
+// Reads `CALL <name> ( [<literal>, ...] ) [;]`.
+StatusOr<TemplateCall> ParseTemplateCall(std::string_view line);
+
+// Whether `argument` is a literal `parameter`'s type admits. NULL is
+// admitted for every type; the column it lands in decides.
+Status CheckTemplateArgument(const TemplateParameter& parameter,
+                             const TemplateArgument& argument);
+
+// `statement`'s text with every hole replaced by its argument's literal.
+std::string BindTemplateStatement(const TemplateStatement& statement,
+                                  std::span<const TemplateArgument> arguments);
+
+// The byte of the stored source that byte `bound_byte` of
+// `BindTemplateStatement`'s text came from; a byte inside a substituted
+// literal maps to its parameter's sigil.
+std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
+                                 std::span<const TemplateArgument> arguments,
+                                 std::uint32_t bound_byte);
+
+// `message` - a refusal of `BindTemplateStatement`'s text - with the last
+// byte it names (`(byte N)` or `at byte N`) rewritten to the stored source's
+// byte (FQ-R8), `of_what` after the number: empty at `CREATE TEMPLATE`, whose
+// statement is the source, and `" of the template's source"` at a call. A
+// message naming no byte is answered as it is.
+std::string TemplateRefusalMessage(std::string_view message, const TemplateStatement& statement,
+                                   std::span<const TemplateArgument> arguments,
+                                   std::string_view of_what);
+
+// ---- sys.templates --------------------------------------------------------
+
+struct TemplateRow {
+    std::uint64_t id = 0;
+    std::string name;
+    catalog::Oid namespace_oid = 0;
+    std::string source;
+};
+
+StatusOr<std::vector<TemplateRow>> ListTemplates(catalog::Catalog& catalog,
+                                                 storage::PageStore& store);
+
+// The row named `name`, case-insensitively, or nullopt.
+StatusOr<std::optional<TemplateRow>> FindTemplate(catalog::Catalog& catalog,
+                                                  storage::PageStore& store,
+                                                  std::string_view name);
+
+// Records the template. `AlreadyExists` where the name is taken;
+// `NotImplemented` where the source is longer than one var-heap value.
+Status CreateTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
+                         wal::WalManager* wal, std::string_view name,
+                         catalog::Oid namespace_oid, std::string_view source);
+
+// Removes the row named `name`; `NotFound` if there is none.
+Status DropTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
+                       wal::WalManager* wal, std::string_view name);
+
+// The template whose body names relation or view `relation_name` of
+// namespace `namespace_oid` (named `namespace_name`), or nullopt: what
+// RESTRICTs that relation's `DROP` and `RENAME` and its columns' `RENAME` and
+// `DROP` (CN-11 O9). **By the body's text**: a body names a relation where it
+// writes the relation's name as an identifier - as a relation or as anything
+// else, a column of that name included - and the template was created in the
+// relation's namespace or writes the namespace's name too. It errs toward
+// refusing: a body is not bound at `CREATE TEMPLATE`, so no oid is recorded.
+StatusOr<std::optional<std::string>> TemplateNaming(catalog::Catalog& catalog,
+                                                    storage::PageStore& store,
+                                                    std::string_view relation_name,
+                                                    catalog::Oid namespace_oid,
+                                                    std::string_view namespace_name);
+
+}  // namespace kds::exec

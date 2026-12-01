@@ -1,7 +1,7 @@
 # Work order FQ - templated transactions: a body registered once, called as one transaction, and kept compiled for the instance
 
-Status: **OPEN 2026-11-30; FQ-S0 landed, FQ-S1 waits for FO-S1** (§9,
-§10). Opened under the operator's auto gate (runner run 1796038180406) on
+Status: **OPEN 2026-11-30; FQ-S0 and FQ-S1 landed** (§10; FQ-S1 2026-12-01,
+superblock 43). Opened under the operator's auto gate (runner run 1796038180406) on
 `wf-fq`; FQ-Q0, FQ-Q1, FQ-Q2 and FQ-Q4 are marked in §5. Written
 2026-11-30 (`raft-marks-2026-11-30.md` §18),
 on the operator's word (§0). Written by CLA in a Claude Code session on
@@ -187,12 +187,30 @@ O10's mark** (FQ-Q2). A body without `CHECK` is complete without it.
 | FQ-Q0 | Is FQ opened, and when? | S0 at once (it measures and builds nothing); S1 after FO-S1 lands, since a body statement's clause is FO's | (b) after FO closes | (a), CLA's proposal, adopted under auto gate (runner run 1796038180406), 2026-11-30 |
 | FQ-Q1 | The spelling (was FO-Q8). The operator's word is "templated_transaction"; CN-11 O1 proposes `CREATE TEMPLATE ... AS ... END` and `CALL`. | CN-11's; "templated transaction" the concept's name in prose | (b) `CREATE TEMPLATED TRANSACTION <name> ...` | (a), CLA's proposal, adopted under auto gate (runner run 1796038180406), 2026-11-30 |
 | FQ-Q2 | CN-11's marks (was FO-Q9). | S1 opens on O2 (a `CALL` inside `BEGIN`), O3 (the sigil), O5 (values between statements), O7 (the reply), O8 (retry), O9 (the catalog); `CHECK` (O4, O6, O10) is S4 and may be left unbuilt | (b) every O marked before S1 | (a), CLA's proposal, adopted under auto gate (runner run 1796038180406), 2026-11-30 |
-| FQ-Q3 | A template's plan when the statistics move (was FO-Q10). | fixed at registration, moved only by `REPLAN` (FQ-R5) | (b) it follows `join_order` as an unregistered statement does | - |
+| FQ-Q3 | A template's plan when the statistics move (was FO-Q10). | fixed at registration, moved only by `REPLAN` (FQ-R5) | (b) it follows `join_order` as an unregistered statement does | (a) as the design, CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01. **Not built by FQ-S1**, which keeps nothing: a body statement's plan is chosen at each call, which is (b)'s behaviour until a stage stores a plan with the template (§10, KG-483) |
 | FQ-Q4 | Which statement kinds are kept compiled. | S0's measurement decides, kind by kind: a kind is built only where compile is a share of its cost worth removing; the rest compile per call and say so in `sys.templates` | (b) all of §3.3's table, unmeasured | (a), applied per §6.1: FQ-S3 builds a kind only once an in-server measurement shows its compile at 5 % or more of its server CPU (the line on the server's CPU, CX-Q37 (c), for FQ only); S0 orders the kinds and rules none out; CLA's proposal, adopted under auto gate (runner run 1796038180406), 2026-11-30 |
-| FQ-Q5 | A body statement against an administrator's plan for its shape. | the template's own fixed plan first: it is the statement's clause (FO-Q3 (a)) | (b) the administrator's plan first, and the body is not kept while one is enabled, as the kept chain is not | - |
-| FQ-Q6 | Who may register and who may call. | `CREATE` / `ALTER` / `DROP TEMPLATE` admin; `CALL` by the rank the body's most demanding statement needs | (b) registration by `readwrite` | - |
-| FQ-Q7 | Bounds. | at most 64 statements a body and 16 parameters; the instance's template count bounded by a setting; all `[design]`, provisional until S0 | - | - |
-| FQ-Q8 | A view in a body. | admitted where the view absorbs (`view.md`); the kept chain's "no view in the instance" condition is re-derived per template, not carried | (b) refused in a body in FQ | - |
+| FQ-Q5 | A body statement against an administrator's plan for its shape. | the template's own fixed plan first: it is the statement's clause (FO-Q3 (a)) | (b) the administrator's plan first, and the body is not kept while one is enabled, as the kept chain is not | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01; it has nothing to decide until a plan is fixed at registration (FQ-Q3) |
+| FQ-Q6 | Who may register and who may call. | `CREATE` / `ALTER` / `DROP TEMPLATE` admin; `CALL` by the rank the body's most demanding statement needs | (b) registration by `readwrite` | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01; built by FQ-S1 |
+| FQ-Q7 | Bounds. | at most 64 statements a body and 16 parameters; the instance's template count bounded by a setting; all `[design]`, provisional until S0 | - | (a) for the body and the parameters, CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01, built by FQ-S1 (`exec::kMaxTemplateStatements`, `exec::kMaxTemplateParameters`); **no setting bounds the instance's template count** - it belongs with the instance's table (FQ-S2) and is not built |
+| FQ-Q8 | A view in a body. | admitted where the view absorbs (`view.md`); the kept chain's "no view in the instance" condition is re-derived per template, not carried | (b) refused in a body in FQ | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01: a body statement runs as the statement it is, so a view is read as a view is anywhere (`TemplateTest.ABodyReadsAViewAndHoldsIt`) |
+
+### 5.1 CN-11's items, and four FQ-S1 raised
+
+CN-11 §9's items FQ-Q2 (a) names for FQ-S1, each **CLA's proposal, adopted
+under auto gate (runner run 1796102837051), 2026-12-01**: O2 (a `CALL`
+inside `BEGIN` is refused `Unsupported`), O3 (the sigil is `$name`), O5 (no
+value is carried from one statement into the next), O7 (the reply is a row
+count per statement and the rows of the body's last `SELECT`), O8 (the
+server retries no call), O9 (`sys.templates` holds the source; a relation a
+template names is RESTRICTed). O4, O6 and O10 are `CHECK`'s and stay
+unmarked (FQ-S4).
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| FQ-Q9 | Which namespace a body's unqualified names mean. | the namespace the template was created in; a `CALL` from a session in another namespace is refused `NotImplemented`, naming the `USE` | (b) the caller's namespace, as an ad-hoc statement's - one template then means different relations per caller, `[quiet-wrong]` for a caller who did not know; (c) switch the session's namespace for the call's length - a hidden session state a failed call must restore | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01 |
+| FQ-Q10 | How registration is made durable (FQ-R6 says "transactional DDL"). | a declaration relation's row, as `sys.transitions`, `sys.plans` and `sys.extensions` are: it commits at its statement, so `CREATE TEMPLATE` and `DROP TEMPLATE` are autocommit only, refused `NotImplemented` inside a transaction. FQ-R6 is read as "logged, atomic at its statement, replayed or absent after a crash" | (b) a typed catalog relation written under the DDL's transaction, as `sys.views` is, admitting the DDL inside `BEGIN` | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01 |
+| FQ-Q11 | A `SELECT` that is not the body's last statement. | refused `NotImplemented` at `CREATE TEMPLATE`: O7 returns the last `SELECT`'s rows only, O5 carries no value forward, and `CHECK` is FQ-S4's, so its rows would reach nobody | (b) admitted, its rows discarded and counted | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01 |
+| FQ-Q12 | How a template's dependencies are known (§3.2 step 2 says "binds every name to an oid"). | by the body's text: FQ-S1 compiles nothing at registration, so a relation is held where the body writes its name as an identifier and the namespaces agree (`template.md` §3); it errs toward refusing a `DROP` | (b) bind every statement at registration and record the oids - needs a compile that runs nothing, for every statement kind and the query layer | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01; (b) returns with the stage that compiles a body at registration |
 
 ## 6. Stages
 
@@ -341,3 +359,83 @@ give the direction.
   `wf-fq`. FQ-S1 resumes once FO is merged into `dev`, by syncing `wf-fq`
   with `dev`. CN-11's O2, O3, O5, O7, O8, O9 and FQ-Q3, FQ-Q5 to FQ-Q8 stay
   unmarked until then.
+- **FQ-S1 landed 2026-12-01** on `wf-fq` (the commit carrying this entry,
+  from `e960a182b`, the merge of `dev` at `421fe75cd` that brought FO in).
+  **Built** `[source-read]`: `sys.templates`, the sixth declaration relation
+  (oid 176, root page 21, **superblock 42 -> 43**); `CREATE TEMPLATE` /
+  `DROP TEMPLATE` (`CommandDispatcher::HandleTemplate`,
+  `exec/template_catalog.hpp`); `CALL` (`HandleCall`), one dispatched
+  statement that begins a transaction, runs the body and commits, kept
+  re-entrant on the session (`Session::TemplateCallRun`) so a body statement
+  waits, pauses and is run again by the dispatcher's own machinery;
+  `EndUnfinishedCall` at `Dispatch`'s and `DispatchAsync`'s one exit (FQ-R1,
+  FQ-R8); RESTRICT on `DROP TABLE`, `DROP VIEW`, `RENAME`, `RENAME COLUMN`,
+  `DROP COLUMN` and `DROP NAMESPACE`; the view `sys.templates`;
+  `docs/spec/template.md`, the manual's section, `CLAUDE.md`'s row.
+  **Nothing is kept compiled** (the stage's premise: correct before fast).
+  - **Hypothesis and its check.** Hypothesis: a call can be one re-entrant
+    statement over the explicit transaction's existing machinery, with no
+    change to any body statement's path. Falsifier: a body statement's
+    wait, pause or re-run that a second dispatch of the `CALL` cannot go on
+    from. Verdict: **confirmed for the three it was run against** - a walked
+    write's pause (`TemplateTest.ACallGoesOnFromABodyStatementThatPaused`,
+    two pauses or more, each row written once), a row an open transaction
+    holds (`...WaitsForARowAnotherTransactionHolds...`, both endings), and a
+    refusal nothing runs again - **and refuted for one the first draft
+    assumed**: a `SELECT` run with `top_level = false` is still handed on as
+    a `select_run` where the dispatcher may park, so the call committed and
+    answered a description with no rows (`[quiet-wrong]`, found by the
+    review, `...LastSelectThatWalksAnswersItsRowsOnTheServedPath`, failing
+    before the fix and passing after). The plan change it forced: a body's
+    last `SELECT` is run to its end on the call's stack (`RunToEnd`), and
+    takes no yield (KG-489).
+  - **Marks** (§5, §5.1): FQ-Q3, FQ-Q5 to FQ-Q8, CN-11's O2, O3, O5, O7, O8,
+    O9 and the four items the stage raised, FQ-Q9 to FQ-Q12, all CLA's
+    proposals adopted under the auto gate (runner run 1796102837051).
+    **FQ-R6 is narrowed by FQ-Q10** (a declaration, autocommit only) and
+    **§3.2's steps 2 to 4 are not built**: no name is bound and no plan
+    fixed at registration (FQ-Q12, KG-483, KG-484).
+  - **Review** (`critics-developer`, every finding read against the code).
+    Applied: the handed-on `SELECT` above; **a negative argument after a
+    minus** (`v -$d` with -5 pasted as `v --5`, a comment that took the
+    `WHERE` - every literal now stands between two spaces, and registration
+    parses a write bound the same way); `RETURNING` in a body refused
+    `NotImplemented` (its rows left through the session's sink beside the
+    call's own result); the call's record kept its own at every return
+    (`DispatchAsync` keeps the first run's fetch id, which was a body
+    statement's after a wait); `WITH` refused `NotImplemented`; `DROP
+    NAMESPACE` RESTRICTed by a template created in it; the hole's length
+    read off the token; a dead page-miss test removed; one helper for the
+    refusal's suffix. Stated, not changed: a call's lock waits share one
+    fault net (`template.md` §4, KG-489). **Rejected**: one `ParseDropName`
+    for `DROP TEMPLATE`, `DROP PLAN` and `DROP EXTENSION` - it rewrites two
+    other milestones' handlers inside this stage for fifteen lines; and a
+    failed `ROLLBACK` of a refused call leaving the session in a transaction
+    - it fails only on a stopped log, where every later write is refused
+    until the restart (`wal.md` §6).
+  - **Found by the first suite run and fixed**: the RESTRICT check read the
+    catalog's unfiltered table list, which is the memo's, so a `DROP TABLE`'s
+    second ask named a child created in between by its oid
+    (`InRunReclaimTest.AForeignKeyCreatedBeforeTheDropsExclusiveStillRefusesIt`);
+    it reads under a settled view now. Re-pinned for the new relation: the
+    golden log's CRC and two `DmlFormsTest` page ids.
+  - **Aspects.** Hard invariants: no tuple, page or Keystone format touched.
+    Recovery: one new logged relation written by `InsertDeclaration` /
+    `DeleteDeclaration`, a superblock version; `tests/template_crash_test.cpp`
+    cuts a `CREATE TEMPLATE`, a `CALL` and a `DROP TEMPLATE` after every
+    record they log and mounts each cut - the template whole or absent, the
+    call's three writes all or none, whole exactly where its commit record
+    survived. Concurrency: the wait and pause cells on one core, and one
+    cell registering on core 0 and calling, holding and dropping on core 1,
+    the cores run in turn; **no concurrent two-core run** and no `sim/` cell
+    (KG-488).
+    Performance: overhead not measured; measured at the milestone's close.
+    FQ-R7 by construction: a statement that is not a `CALL`, a template DDL
+    or a `DROP`/`ALTER`/`DROP NAMESPACE` reads nothing of this stage but one
+    null test of the session's call pointer at each statement's exit.
+  - **Suite**: 5,681 passed, 0 failed (Debug, `ctest -LE bs-nightly -j4`),
+    on the tree this entry is committed with. Twenty-nine of them are the
+    stage's: `TemplateParseTest` (7), `TemplateTest` (16),
+    `TemplateCrashTest` (3), `TemplateTwoCoreTest` (1) and two
+    `KwpSessionTest` cells (a `CALL` bound through `C_BIND`, and one ending
+    in a `SELECT`).

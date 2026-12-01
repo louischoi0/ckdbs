@@ -38,7 +38,7 @@ namespace kds::catalog {
 // map hands out, and no two share one (well_known.hpp).
 static_assert(CatalogRootsAreDistinctAndFixed(server::kFirstUserPageId),
               "every fixed catalog root must be unique and sit below the first user page; "
-              "add a new root past the highest, in the unused ids 20..127");
+              "add a new root past the highest, in the unused ids 22..127");
 
 namespace {
 
@@ -855,8 +855,8 @@ Status Catalog::Bootstrap() {
         }
     }
 
-    // Phase 5: the five declaration relations, sys.assertions, sys.plans, sys.extensions,
-    // sys.transitions and sys.cabin_exprs - the catalog relations stored in ordinary user tuple
+    // Phase 5: the six declaration relations, sys.assertions, sys.plans, sys.extensions,
+    // sys.templates, sys.transitions and sys.cabin_exprs - the catalog relations stored in ordinary user tuple
     // format (well_known.hpp explains why). Built here by hand rather than
     // through CreateTable() for two reasons: CreateTable() takes its oids
     // from GenerateUserOid(), which is in-memory at bootstrap time and could
@@ -891,6 +891,10 @@ Status Catalog::Bootstrap() {
         // FP-S2: an extension an administrator created, by name.
         {kSysExtensionsTable, "extensions", kCatalogPageExtensions,
          kSysExtensionsColumnOidBase, "interface_version", kTypeValInt64, 8},
+        // FQ-S1: a templated transaction, by name; its fixed column is the
+        // namespace it was created in.
+        {kSysTemplatesTable, "templates", kCatalogPageTemplates, kSysTemplatesColumnOidBase,
+         "namespace_oid", kTypeValInt64, 8},
     };
     for (const Declarations& d : kDeclarations) {
         if (Status s = BootstrapDeclarations(

@@ -4578,6 +4578,60 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   itself is `KeySetWriteHoldTest`'s, the park after it needs a failed
   fetch and a second session together.
 
+## Templated transactions (FQ)
+
+Verified on `wf-fq` at FQ-S1 (`instructions/v3.2.0/workorder-fq-templated-transaction.md`,
+`docs/spec/template.md`).
+
+- **KG-483. Nothing of a template is kept compiled.** A call scans
+  `sys.templates` (every row's text resolved), parses the stored source,
+  and parses and compiles each body statement, so a template's call costs
+  more server CPU per statement than the same statements as named
+  statements (`protocol.md` §5 keeps their parses); what it removes is the
+  round trips. FQ-S2 and FQ-S3 are the stages that would keep a body; a
+  body statement's plan is likewise chosen at each call (no plan fixed at
+  registration, no `ALTER TEMPLATE ... REPLAN`).
+- **KG-484. Registration does not bind a body.** `CREATE TEMPLATE` proves
+  the body's shape and each write's syntax and target relation; an unknown
+  column, a mistyped expression, a plan clause that does not fit and every
+  refusal of a `SELECT` are the call's, so a template that can never be
+  called is registered without complaint. No wrong answer follows: the
+  call is refused and rolled back.
+- **KG-485. A template's RESTRICT is by text, and is taken under no claim.**
+  A relation is held where the body writes its name as any identifier
+  (`template.md` §3), so a column or an alias spelled like another relation
+  of the namespace holds that relation too - a refusal that is wider than
+  the dependency. And the scan takes nothing a concurrent `CREATE TEMPLATE`
+  takes: a template registered between a `DROP TABLE`'s scan and its
+  commit names a dropped relation, and its calls are refused `NotFound`
+  until it is dropped (KG-467's shape). A relation created later under a
+  name the body reads is read by the next call: a body is bound at each
+  call, by name.
+- **KG-486. A body statement's refusal that is later run again is not in
+  `sys.statement_stats` as that statement's.** A body statement that ends
+  is recorded by its handler's own statistics (access statistics, relation
+  statistics, Waystone, the Cabin controller's signal) as any statement
+  is; the per-shape row of `sys.statement_stats` is written for the `CALL`
+  alone, under fetch id 0 and its text, so a body statement's calls and
+  cost are not separable there.
+- **KG-487. A `CALL`'s text argument cannot hold a quote.** The lexer's
+  string literal has no escape, so none can be written in the `CALL`'s
+  text; and over KWP `C_BIND` substitutes a `CALL`'s values into its text,
+  where a text value holding a quote binds only into a kept parse
+  (`protocol.md` §5), which a `CALL` has none of. Either is a refusal.
+- **KG-489. A call's lock waits share the one statement's fault net.** The
+  1 s net (`lock_wait_fault_net_ms`) is counted from the call's first wait
+  across every body statement (`template.md` §4), so a call whose
+  statements wait in turn is refused `TxnConflict` sooner than the same
+  statements sent one by one. And a body's last `SELECT` runs to its end
+  without a yield: a long walk there holds its core as a write's read pass
+  does (`sched.md` §3).
+- **KG-488. The simulation harness registers and calls no template.** The
+  crash cells are `tests/template_crash_test.cpp`'s - a `CREATE TEMPLATE`, a
+  `CALL` and a `DROP TEMPLATE` each cut after every record and mounted -
+  and its one two-core cell runs the cores in turn from one thread; `sim/`'s
+  seeded crash loop and no concurrent two-core run exercise a template.
+
 ## Extensions (FP)
 
 Verified on `wf-fp` at FP-S3 (`instructions/v3.2.0/workorder-fp-extension-interface.md`).

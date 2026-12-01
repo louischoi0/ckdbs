@@ -865,6 +865,50 @@ t (bucket.thousand(v))`; `sys.cabins.key_origin` and `supplier` say so, and
 while its module is unavailable that Cabin is unserved and every write to its
 relation is refused until the module returns or the Cabin is dropped.
 
+### CREATE TEMPLATE / DROP TEMPLATE / CALL (built, FQ-S1)
+
+```sql
+CREATE TEMPLATE transfer (src int64, dst int64, amt decimal(18,2)) AS
+  UPDATE accounts SET balance = balance - $amt WHERE id = $src;
+  UPDATE accounts SET balance = balance + $amt WHERE id = $dst;
+  INSERT INTO transfers (src, dst, amt) VALUES ($src, $dst, $amt);
+END;
+
+CALL transfer(41, 7, 100.00);
+-- CALLED transfer statements=3 rows=1,1,1
+
+DROP TEMPLATE transfer;
+SELECT name, namespace, parameters, statements, state FROM sys.templates;
+```
+
+A templated transaction is a body of statements registered once and called
+as **one transaction**: the call begins it, the body's end commits it, and
+any refusal rolls the whole call back (`docs/spec/template.md`).
+
+- `CREATE TEMPLATE` and `DROP TEMPLATE` are `admin`'s and autocommit only.
+  The name is unique in the instance; the template belongs to the namespace
+  it was created in and is called from that namespace.
+- At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
+  `decimal128`, `char`, `varchar`, `date`, `timestamp` or `bool`, named in
+  the body as `$name`.
+- The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE` and `SELECT` statements,
+  each ended by `;`, then `END`. A `SELECT` is the body's last statement.
+  Transaction control, `SET`, DDL and `CALL` are refused `Unsupported` at
+  their byte; `RETURNING`, `WITH` and `CHECK` are not built.
+- Registration checks the body's shape, each write's syntax and each
+  write's target relation. A statement's columns and types are checked at
+  the call, where a refusal names the template, the statement's ordinal and
+  its byte in the stored source.
+- `CALL` takes literals, one per parameter (`NULL` for any). It is refused
+  `Unsupported` inside a transaction. Its reply is one row count per
+  statement, after the last statement's rows where that is a `SELECT`.
+- A call needs `readwrite` where its body writes, else `readonly`.
+- A relation or view a template's body names cannot be dropped or renamed,
+  nor its columns renamed or dropped, until the template is dropped.
+- **Nothing is kept compiled**: each call parses and compiles its
+  statements, and each statement's plan is chosen at the call. A
+  `TxnConflict` is retried by calling again; the server retries no call.
+
 ### CREATE CABIN / DROP CABIN (built, CB01-CB11; expressions and predicates since AQ)
 
 ```sql

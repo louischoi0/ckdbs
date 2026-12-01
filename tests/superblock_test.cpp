@@ -347,7 +347,14 @@ TEST(SuperBlockTest, AVersion33VolumeDoesNotMount) {
 // binary refuses the record kind or leaves the loser's departure counted.
 TEST(SuperBlockTest, AVersion34VolumeDoesNotMount) {
     ExpectRefusedNamingBoth(34);
-    EXPECT_EQ(kSuperBlockVersion, 42u);
+    EXPECT_EQ(kSuperBlockVersion, 43u);
+}
+
+// FQ-S1: a version-42 volume has no `sys.templates` root (page 21) and no
+// catalog row for the relation, so this build's mount would open a relation
+// that is not there.
+TEST(SuperBlockTest, AVersion42VolumeDoesNotMount) {
+    ExpectRefusedNamingBoth(42);
 }
 
 // DR-S3d: a version-40 binary reads the key form and the embedded key's

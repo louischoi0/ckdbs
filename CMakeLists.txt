@@ -179,6 +179,7 @@ add_library(kds
     src/exec/view_absorb.cpp
     src/exec/plan_catalog.cpp
     src/exec/extension_catalog.cpp
+    src/exec/template_catalog.cpp
     src/ext/registry.cpp
     src/exec/plan_ddl.cpp
     src/exec/plan_rule.cpp

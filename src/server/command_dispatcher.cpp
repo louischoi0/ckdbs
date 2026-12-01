@@ -73,6 +73,7 @@
 #include "kds/exec/purge_key.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/step_compiler.hpp"
+#include "kds/exec/template_catalog.hpp"
 #include "kds/exec/view_absorb.hpp"
 #include "kds/exec/step_vm.hpp"
 #include "kds/exec/tuple_verify.hpp"
@@ -1316,6 +1317,10 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
         out->purge_wait.reset();
     }
 
+    // FQ-R1: a templated transaction's call whose body statement was refused
+    // and run again by nothing above ends here, rolled back.
+    EndUnfinishedCall(session, out);
+
     // The foreign-key probe park (AT-S5f), the shipped-statement park and
     // cross-owner commit (AT-S6) and the remote step park (AT-S9) retired;
     // their history is at cf889b63. A foreign-key statement parks the way
@@ -1888,6 +1893,7 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
         if (paused) EndStrandedPark(waiting, &outcome);
     }
     if (outcome.poison_withheld) (session != nullptr ? *session : autocommit_session_).Poison();
+    EndUnfinishedCall(session, &outcome);  // FQ-R1
     if (outcome.pending_lsn == wal::kNoLsn) return outcome;
 
     // Inline, on this thread: the batch is whatever happened to be staged
@@ -1933,9 +1939,11 @@ Role RequiredRole(std::string_view cmd, std::string_view rest) {
         IEquals(cmd, "DESC") || IEquals(cmd, "BEGIN") ||
         IEquals(cmd, "START") || IEquals(cmd, "USE") || IEquals(cmd, "RESET") ||
         IEquals(cmd, "COMMIT") || IEquals(cmd, "ROLLBACK") || IEquals(cmd, "ABORT") ||
-        IEquals(cmd, "SAVEPOINT") || IEquals(cmd, "RELEASE")) {
+        IEquals(cmd, "SAVEPOINT") || IEquals(cmd, "RELEASE") || IEquals(cmd, "CALL")) {
         // SAVEPOINT and RELEASE are refused for every role; at this floor a
         // readonly session is told why rather than that it lacks a role.
+        // `CALL` (FQ-S1) is judged by its body: `HandleCall` asks the rank
+        // the body's most demanding statement needs, before it begins.
         return Role::kReadOnly;
     }
     // `DELETE STATISTICS` (CY-S4) is the statistics surface's, so admin's,
@@ -2028,6 +2036,17 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
                     std::string(RoleName(required)) + "; this connection is " +
                     std::string(RoleName(session.role())),
                 false};
+    }
+
+    // ---- A templated transaction's call run again (FQ-S1) -------------------
+    //
+    // Before the gates below: they judge a client's statement against the
+    // session's transaction, and this transaction is the call's own - a
+    // `READ ONLY` one for a body of reads, which the read-only gate would
+    // refuse the `CALL` in. A body holds no `CALL`, so this is the call
+    // itself, dispatched again after a wait, a pause or a re-run.
+    if (session.template_call() != nullptr && IEquals(cmd, "CALL")) {
+        return HandleCall(Trim(line), session);
     }
 
     // ---- The archive's fail-closed gate (BR-Q2 (a), `wal_archive.hpp`) -------
@@ -2127,6 +2146,7 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
     if (IEquals(cmd, "PING")) {
         return {"PONG", false};
     }
+    if (IEquals(cmd, "CALL")) return HandleCall(Trim(line), session);
     if (IEquals(cmd, "STOP")) {
         return {"OK bye", true};
     }
@@ -2169,6 +2189,9 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         }
         if (IEquals(sub, "EXTENSION")) {
             return HandleExtension(Trim(line), session, /*create=*/true);
+        }
+        if (IEquals(sub, "TEMPLATE")) {
+            return HandleTemplate(Trim(line), session, /*create=*/true);
         }
         // `CREATE UNIQUE INDEX` (BX); `UNIQUE` before anything else is
         // refused by the parser at that word's byte.
@@ -2251,6 +2274,9 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         if (IEquals(sub, "EXTENSION")) {
             return HandleExtension(Trim(line), session, /*create=*/false);
         }
+        if (IEquals(sub, "TEMPLATE")) {
+            return HandleTemplate(Trim(line), session, /*create=*/false);
+        }
         if (IEquals(sub, "NAMESPACE")) {
             return HandleNamespace(Trim(line), session);
         }
@@ -2261,7 +2287,8 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             return HandleDropTable(Trim(line), session);
         }
         return {"ERR only DROP TABLE, DROP VIEW, DROP NAMESPACE, DROP CABIN, DROP INDEX, DROP "
-                "ASSERTION, DROP TRANSITION, DROP PLAN and DROP EXTENSION are supported",
+                "ASSERTION, DROP TRANSITION, DROP PLAN, DROP EXTENSION and DROP TEMPLATE are "
+                "supported",
                 false};
     }
     if (IEquals(cmd, "INSERT")) {
@@ -3443,6 +3470,393 @@ DispatchOutcome CommandDispatcher::HandleExtension(std::string_view line, Sessio
     if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
     if (logging(LogLevel::kInfo)) log_->Info("ddl", "dropped extension '" + std::string(name) + "'");
     return {"DROPPED EXTENSION name=" + std::string(name), false};
+}
+
+// ---- Templated transactions (FQ-S1, `docs/spec/template.md`) -----------------
+
+namespace {
+
+DispatchOutcome RunToEnd(DispatchOutcome out);  // defined with the subquery sinks
+
+// `suffix` after a refusal's words, on the status and on the line alike.
+void AppendToRefusal(DispatchOutcome& out, const std::string& suffix) {
+    if (!out.status.ok()) {
+        out.status = out.status.WithMessage(out.status.message() + suffix);
+        out.response = ErrorReply(out.status);
+    } else {
+        out.response += suffix;
+    }
+}
+
+// A literal of `value_class`, for the parse `CREATE TEMPLATE` makes of a
+// body's write with nothing bound: the parse reads a literal's class, never
+// its value.
+exec::TemplateArgument PlaceholderFor(exec::TemplateValueClass value_class) {
+    switch (value_class) {
+        case exec::TemplateValueClass::kInteger:
+            return {"1", parser::TokenType::kIntLit, 0};
+        case exec::TemplateValueClass::kDecimal:
+            return {"1.0", parser::TokenType::kNumLit, 0};
+        case exec::TemplateValueClass::kString:
+            return {"'x'", parser::TokenType::kStrLit, 0};
+        case exec::TemplateValueClass::kBool:
+            return {"TRUE", parser::TokenType::kIdent, 0};
+    }
+    return {"NULL", parser::TokenType::kNullLit, 0};
+}
+
+}  // namespace
+
+StatusOr<std::optional<std::string>> CommandDispatcher::TemplateDependant(catalog::Oid oid) {
+    std::string name;
+    catalog::Oid namespace_oid = 0;
+    if (auto view = catalog_.GetView(oid); view.ok()) {
+        name = view.value().name;
+        namespace_oid = view.value().namespace_oid;
+    } else {
+        // Under a view, so the list is this reader's and is not published:
+        // the unfiltered list is the catalog memo's, and filling it here
+        // would hand a later reader of this statement a list taken before a
+        // relation another core has since committed (`RelationNameOf` under
+        // a drop's `X`).
+        const txn::ReadView settled = SettledView();
+        auto tables = catalog_.ListTables(&settled);
+        if (!tables.ok()) return tables.status();
+        for (const catalog::SysObjectRow& obj : tables.value()) {
+            if (obj.oid != oid) continue;
+            name = std::string(catalog::NameView(obj.name));
+            namespace_oid = obj.namespace_oid;
+        }
+    }
+    if (name.empty()) return std::optional<std::string>();
+    return exec::TemplateNaming(catalog_, page_store_, name, namespace_oid,
+                                catalog_.NamespaceSpelling(namespace_oid));
+}
+
+DispatchOutcome CommandDispatcher::HandleTemplate(std::string_view line, Session& session,
+                                                  bool create) {
+    // Admin (`RequiredRole`). Autocommit only, for `DROP PLAN`'s reason: a
+    // declaration relation's write commits at its statement, so a `ROLLBACK`
+    // could not undo it. Answered once durable at the session's rung.
+    const std::string_view verb = create ? "CREATE TEMPLATE" : "DROP TEMPLATE";
+    if (session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(std::string(verb) +
+                                              " inside a transaction is not implemented; run it "
+                                              "in autocommit (byte 0)"));
+    }
+    if (!create) {
+        std::string_view rest = SplitFirstToken(SplitFirstToken(line).second).second;
+        while (!rest.empty() && rest.back() == ';') rest = Trim(rest.substr(0, rest.size() - 1));
+        const auto [name, extra] = SplitFirstToken(Trim(rest));
+        const auto at = [&](std::string_view word) {
+            const std::size_t byte = word.data() == nullptr || word.empty()
+                                         ? line.size()
+                                         : static_cast<std::size_t>(word.data() - line.data());
+            return " (byte " + std::to_string(byte) + ")";
+        };
+        if (name.empty() || !parser::IsIdentifier(name)) {
+            return Refused(
+                Status::InvalidArgument("DROP TEMPLATE takes a template's name" + at(name)));
+        }
+        if (!Trim(extra).empty()) {
+            return Refused(Status::InvalidArgument(
+                "DROP TEMPLATE takes one name and nothing after it" + at(Trim(extra))));
+        }
+        if (Status s = exec::DropTemplateRow(catalog_, page_store_, wal_, name); !s.ok()) {
+            return Refused(s.code() == StatusCode::kNotFound
+                               ? Status::NotFound("no template named '" + std::string(name) +
+                                                  "'" + at(name))
+                               : s);
+        }
+        if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+        if (logging(LogLevel::kInfo)) log_->Info("ddl", "dropped template '" + std::string(name) + "'");
+        return {"DROPPED TEMPLATE name=" + std::string(name), false};
+    }
+
+    auto parsed = exec::ParseTemplate(line);
+    if (!parsed.ok()) return Refused(parsed.status());
+    const exec::TemplateDef& def = parsed.value();
+
+    // **What registration proves of the body** (`template.md` §3): its shape
+    // - `ParseTemplate`'s - and, for each write, that it parses with a
+    // literal of each parameter's class in its holes and that its target
+    // resolves. A `SELECT` is the native grammar's or the query layer's, and
+    // every statement's bind and compile are the call's: nothing is compiled
+    // here, and what a call refuses it refuses by FQ-R8.
+    std::vector<exec::TemplateArgument> placeholders;
+    placeholders.reserve(def.parameters.size());
+    for (const exec::TemplateParameter& parameter : def.parameters) {
+        placeholders.push_back(PlaceholderFor(parameter.value_class));
+    }
+    const txn::ReadView view = SettledView();
+    for (const exec::TemplateStatement& statement : def.statements) {
+        if (statement.kind == exec::TemplateStatementKind::kSelect) continue;
+        const auto in_source = [&](const Status& s) {
+            return Refused(s.WithMessage(
+                exec::TemplateRefusalMessage(s.message(), statement, placeholders, "")));
+        };
+        const std::string bound = exec::BindTemplateStatement(statement, placeholders);
+        parser::Parser parser(bound);
+        auto write = parser.Parse();
+        if (!write.ok()) return in_source(write.status());
+        std::string_view schema;
+        std::string_view table;
+        std::uint32_t table_byte = 0;
+        const parser::Returning* returning = nullptr;
+        if (const auto* insert = std::get_if<parser::InsertStmt>(&write.value())) {
+            schema = insert->schema, table = insert->table_name;
+            table_byte = insert->table_byte_offset;
+            returning = &insert->returning;
+        } else if (const auto* update = std::get_if<parser::UpdateStmt>(&write.value())) {
+            schema = update->schema, table = update->table_name;
+            table_byte = update->table_byte_offset;
+            returning = &update->returning;
+        } else if (const auto* del = std::get_if<parser::DeleteStmt>(&write.value())) {
+            schema = del->schema, table = del->table_name;
+            table_byte = del->table_byte_offset;
+            returning = &del->returning;
+        } else {
+            // `DELETE STATISTICS` and the like: a first word of a write that
+            // is no row write.
+            return in_source(Status::Unsupported(
+                "a template's body statement is an INSERT, an UPDATE, a DELETE or a SELECT "
+                "(byte 0)"));
+        }
+        // Its rows would leave through the session's sink, beside the rows
+        // of the body's last `SELECT` or of another RETURNING: a call's reply
+        // is one result at most (CN-11 O7).
+        if (!returning->items.empty()) {
+            return in_source(Status::NotImplemented(
+                "RETURNING in a template's body is not built: a call answers the rows of its "
+                "last SELECT only (byte " + std::to_string(returning->byte_offset) + ")"));
+        }
+        auto target = catalog_.ResolveRelation(schema, table, session.default_namespace(),
+                                               table_byte, &view);
+        if (!target.ok()) return in_source(target.status());
+    }
+
+    if (Status s = exec::CreateTemplateRow(catalog_, page_store_, wal_, def.name,
+                                           session.default_namespace(), line);
+        !s.ok()) {
+        return Refused(
+            s.WithMessage(s.message() + " (byte " + std::to_string(def.name_byte) + ")"));
+    }
+    if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+    if (logging(LogLevel::kInfo)) {
+        log_->Info("ddl", "created template '" + def.name + "' of " +
+                              std::to_string(def.statements.size()) + " statements");
+    }
+    return {"CREATED TEMPLATE name=" + def.name +
+                " statements=" + std::to_string(def.statements.size()) +
+                " parameters=" + std::to_string(def.parameters.size()),
+            false};
+}
+
+DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& session) {
+    // Whether a body statement, the `BEGIN` or the `COMMIT` ended as a
+    // statement that ran: `RecordStatement`'s test, and the refusal a path
+    // left in `last_refusal_` for the stage to install.
+    const auto succeeded = [this](const DispatchOutcome& out) {
+        return out.status.ok() && out.response.rfind("ERR", 0) != 0 && last_refusal_.ok();
+    };
+    // **The call is its own statement to the statistics, at every return**:
+    // no body statement's shape, binding or plan is the call's. A return that
+    // is not the call's end counts too - `DispatchAsync` keeps the first
+    // run's fetch id and binding for the statement's record, and a call
+    // whose first run stopped at a body statement's wait would be recorded
+    // under that statement's shape.
+    struct OwnStatement {
+        CommandDispatcher& d;
+        ~OwnStatement() {
+            d.statement_fetch_id_ = 0;
+            d.statement_plan_id_ = 0;
+            d.statement_pattern_id_ = 0;
+            d.statement_binding_ = {};
+            d.statement_plan_source_ = {};
+            d.statement_plan_label_.clear();
+            d.statement_compile_ns_.reset();
+        }
+    } const own{*this};
+
+    Session::TemplateCallRun* run = session.template_call();
+    if (run != nullptr && run->line != line) {
+        // One statement runs at a time on a session, and a call's state does
+        // not outlive its statement (`EndUnfinishedCall`).
+        return Refused(Status::Corruption(
+            "a templated transaction's call is in flight on this session: " + run->line));
+    }
+
+    if (run == nullptr) {
+        // ---- The call's head: everything that can refuse it before BEGIN ----
+        if (session.in_explicit_txn()) {
+            // CN-11 O2, FQ-R1.
+            return Refused(Status::Unsupported(
+                "CALL inside a transaction is not admitted: a call is one transaction, begun "
+                "and committed by the call - COMMIT or ROLLBACK first (byte 0)"));
+        }
+        auto call = exec::ParseTemplateCall(line);
+        if (!call.ok()) return Refused(call.status());
+        const std::string at_name = " (byte " + std::to_string(call.value().name_byte) + ")";
+        auto row = exec::FindTemplate(catalog_, page_store_, call.value().name);
+        if (!row.ok()) return Refused(row.status());
+        if (!row.value().has_value()) {
+            return Refused(
+                Status::NotFound("no template named '" + call.value().name + "'" + at_name));
+        }
+        if (row.value()->namespace_oid != session.default_namespace()) {
+            // The body's unqualified names mean the namespace it was
+            // registered in, never the caller's (`template.md` §2).
+            const std::string home = catalog_.NamespaceSpelling(row.value()->namespace_oid);
+            return Refused(Status::NotImplemented(
+                "template '" + row.value()->name + "' was created in namespace '" + home +
+                "' and is called from it only - USE " + home + at_name));
+        }
+        auto def = exec::ParseTemplate(row.value()->source);
+        if (!def.ok()) {
+            return Refused(Status::Corruption("template '" + row.value()->name +
+                                              "' does not parse: " + def.status().message()));
+        }
+        if (call.value().arguments.size() != def.value().parameters.size()) {
+            return Refused(Status::InvalidArgument(
+                "template '" + def.value().name + "' takes " +
+                std::to_string(def.value().parameters.size()) + " arguments and the call gives " +
+                std::to_string(call.value().arguments.size()) + " (byte " +
+                std::to_string(call.value().arguments_byte) + ")"));
+        }
+        for (std::size_t i = 0; i < def.value().parameters.size(); ++i) {
+            if (Status s = exec::CheckTemplateArgument(def.value().parameters[i],
+                                                       call.value().arguments[i]);
+                !s.ok()) {
+                return Refused(s);
+            }
+        }
+        // FQ-Q6: the rank the body's most demanding statement needs, asked
+        // before the transaction begins so no call is refused half run.
+        const bool row_write =
+            std::any_of(def.value().statements.begin(), def.value().statements.end(),
+                        [](const exec::TemplateStatement& s) {
+                            return s.kind != exec::TemplateStatementKind::kSelect;
+                        });
+        if (const Role required = row_write ? Role::kReadWrite : Role::kReadOnly;
+            !RoleCovers(session.role(), required)) {
+            return {"ERR permission: CALL of template '" + def.value().name + "' needs " +
+                        std::string(RoleName(required)) + "; this connection is " +
+                        std::string(RoleName(session.role())),
+                    false};
+        }
+        // FQ-R1: the call begins its transaction, at the session's isolation
+        // and durability; a body of reads holds a view and no id (CS).
+        const bool writes = def.value().writes();
+        const DispatchOutcome began =
+            HandleBegin(writes ? "BEGIN READ WRITE" : "BEGIN READ ONLY",
+                        writes ? "READ WRITE" : "READ ONLY", session);
+        if (!succeeded(began)) return began;
+
+        auto fresh = std::make_unique<Session::TemplateCallRun>();
+        fresh->line = std::string(line);
+        fresh->def = std::move(def.value());
+        fresh->arguments = std::move(call.value().arguments);
+        // Bound once and kept for the call's life: a statement that parks
+        // may keep views into its text, as it may into a client's line.
+        fresh->bound.reserve(fresh->def.statements.size());
+        for (const exec::TemplateStatement& statement : fresh->def.statements) {
+            fresh->bound.push_back(exec::BindTemplateStatement(statement, fresh->arguments));
+        }
+        session.set_template_call(std::move(fresh));
+        run = session.template_call();
+    }
+
+    // ---- The body, from the statement the call has reached ------------------
+    std::string rows_reply;  // the last statement's rows, where it is a SELECT
+    std::uint64_t rows_returned = 0;
+    while (run->next < run->def.statements.size()) {
+        const exec::TemplateStatement& statement = run->def.statements[run->next];
+        const std::string& text = run->bound[run->next];
+        const bool select = statement.kind == exec::TemplateStatementKind::kSelect;
+        DispatchOutcome out;
+        if (select) {
+            // **Run to its end here** (`[quiet-wrong]`): its rows are this
+            // call's reply, read whole before the commit. A dispatcher that
+            // may park hands a walk on as a `select_run` for its caller to
+            // drive, and the call's caller would commit without driving it -
+            // a result set with a description and no rows.
+            StampStatement(session);
+            out = RunToEnd(HandleSelect(text, session, /*analyze=*/false, /*pinned=*/nullptr,
+                                        /*context=*/nullptr, /*top_level=*/false));
+        } else {
+            out = DispatchInner(text, session);
+        }
+        // **Not finished, or refused**: answered as the statement answered
+        // it, the call still in flight. A wait, a pause or a re-run
+        // dispatches the `CALL` again and the loop goes on from this
+        // statement; a refusal nothing runs again is `EndUnfinishedCall`'s.
+        if (out.walk_pause || out.parked_mid_walk || !succeeded(out)) return out;
+        run->rows.push_back(select ? out.rows_returned : out.rows_affected);
+        ++run->next;
+        if (select) {
+            rows_returned = out.rows_returned;
+            if (session.result_sink() == nullptr) rows_reply = std::move(out.response);
+        }
+    }
+
+    // ---- The body's end commits it (FQ-R1) ----------------------------------
+    const std::unique_ptr<Session::TemplateCallRun> done = session.take_template_call();
+    DispatchOutcome committed = HandleCommit(session);
+    if (!succeeded(committed)) {
+        if (session.in_explicit_txn()) (void)HandleRollback(session);
+        AppendToRefusal(committed, "; template '" + done->def.name +
+                                       "' at its commit; the call is rolled back");
+        return committed;
+    }
+
+    std::string counts;
+    std::uint64_t affected = 0;
+    for (std::size_t i = 0; i < done->rows.size(); ++i) {
+        counts += (i == 0 ? "" : ",") + std::to_string(done->rows[i]);
+        if (done->def.statements[i].kind != exec::TemplateStatementKind::kSelect) {
+            affected += done->rows[i];
+        }
+    }
+    committed.response = (rows_reply.empty() ? std::string() : rows_reply + "\\n") + "CALLED " +
+                         done->def.name + " statements=" + std::to_string(done->rows.size()) +
+                         " rows=" + counts;
+    committed.rows_affected = affected;
+    committed.rows_returned = rows_returned;
+    // A body ending in a `SELECT` answers rows besides its tag, as a
+    // RETURNING write does: KWP completes them under the call's own tag.
+    committed.returning =
+        done->def.statements.back().kind == exec::TemplateStatementKind::kSelect;
+    return committed;
+}
+
+void CommandDispatcher::EndUnfinishedCall(Session* session, DispatchOutcome* out) {
+    Session& active = session != nullptr ? *session : autocommit_session_;
+    if (active.template_call() == nullptr) return;
+    const std::unique_ptr<Session::TemplateCallRun> run = active.take_template_call();
+    if (active.in_explicit_txn()) {
+        const DispatchOutcome rolled = DispatchAndStage("ROLLBACK", session);
+        if (!rolled.status.ok() && logging(LogLevel::kWarn)) {
+            log_->Warn("txn", "the rollback of template '" + run->def.name +
+                                  "''s refused call did not end cleanly: " + rolled.response);
+        }
+    }
+    // FQ-R8: the statement's own code and words, its byte in the stored
+    // source, the template and the statement's ordinal.
+    const std::size_t index = std::min(run->next, run->def.statements.size() - 1);
+    const exec::TemplateStatement& statement = run->def.statements[index];
+    const std::string suffix =
+        "; template '" + run->def.name + "' statement " + std::to_string(index + 1) +
+        " (at byte " + std::to_string(statement.byte_offset) +
+        " of its source); the call is rolled back";
+    constexpr std::string_view kOfSource = " of the template's source";
+    if (!out->status.ok()) {
+        out->status = out->status.WithMessage(exec::TemplateRefusalMessage(
+            out->status.message(), statement, run->arguments, kOfSource));
+    } else {
+        out->response =
+            exec::TemplateRefusalMessage(out->response, statement, run->arguments, kOfSource);
+    }
+    AppendToRefusal(*out, suffix);
 }
 
 DispatchOutcome CommandDispatcher::HandleDropPlan(std::string_view line, Session& session) {
@@ -5266,6 +5680,15 @@ DispatchOutcome CommandDispatcher::HandleAlter(std::string_view line,
                 std::string(rename_column ? "the column" : "the relation") +
                 " cannot be renamed: " + *viewed.value()));
         }
+        // A template naming the relation (FQ-S1): its body names the
+        // relation and its columns by text, bound at every call.
+        auto templated = TemplateDependant(oid.value());
+        if (!templated.ok()) return Refused(templated.status());
+        if (templated.value().has_value()) {
+            return Refused(Status::InvalidArgument(
+                std::string(rename_column ? "the column" : "the relation") +
+                " cannot be renamed: " + *templated.value()));
+        }
     }
 
     const Status renamed =
@@ -5362,6 +5785,10 @@ StatusOr<std::optional<std::string>> CommandDispatcher::DropColumnRestriction(
     // A view naming it (DP-Q16): its text would name a column that is gone.
     auto viewed = ViewDependant(oid, pos, "");
     if (!viewed.ok() || viewed.value().has_value()) return viewed;
+    // A template naming the relation (FQ-S1), whichever columns its body
+    // names: a coarser refusal is never wrong.
+    auto templated = TemplateDependant(oid);
+    if (!templated.ok() || templated.value().has_value()) return templated;
     // AL4's predicate, by relation: an assertion's canon is its source
     // text, and a coarser refusal is never wrong.
     auto assertions = exec::AssertionsOnRelation(catalog_, page_store_, oid);
@@ -5724,6 +6151,14 @@ DispatchOutcome CommandDispatcher::HandleDropTable(std::string_view line,
                                            "' cannot be dropped: " + *viewed.value(),
                                        false};
             }
+            // A template naming it (FQ-S1, CN-11 O9).
+            auto templated = TemplateDependant(oid.value());
+            if (!templated.ok()) return Refused(templated.status());
+            if (templated.value().has_value()) {
+                return DispatchOutcome{"ERR relation '" + stmt.table_name +
+                                           "' cannot be dropped: " + *templated.value(),
+                                       false};
+            }
             auto fkeys = catalog_.ListForeignKeys();
             if (!fkeys.ok()) {
                 return Refused(fkeys.status());
@@ -5922,6 +6357,20 @@ DispatchOutcome CommandDispatcher::HandleNamespace(std::string_view line, Sessio
                                               std::to_string(stmt.byte_offset) + ")")
                            : oid.status();
             return Refused(s);
+        }
+
+        // A template created in it (FQ-S1): it is called from that namespace
+        // only, so the drop would leave a template nothing can call.
+        {
+            auto templates = exec::ListTemplates(catalog_, page_store_);
+            if (!templates.ok()) return Refused(templates.status());
+            for (const exec::TemplateRow& row : templates.value()) {
+                if (row.namespace_oid != oid.value()) continue;
+                return Refused(Status::InvalidArgument(
+                    "namespace '" + stmt.name + "' cannot be dropped: template '" + row.name +
+                    "' was created in it; DROP TEMPLATE first (byte " +
+                    std::to_string(stmt.byte_offset) + ")"));
+            }
         }
 
         // RESTRICT, and the catalog names the relation that blocked it.
@@ -13873,6 +14322,13 @@ DispatchOutcome CommandDispatcher::HandleView(std::string_view line, Session& se
             if (planned.value().has_value()) {
                 return Refused(Status::InvalidArgument("cannot drop view '" + stmt.name + "'" +
                                                        at + ": " + *planned.value()));
+            }
+            // A template naming it (FQ-S1, CN-11 O9).
+            auto templated = TemplateDependant(view_oid);
+            if (!templated.ok()) return Refused(templated.status());
+            if (templated.value().has_value()) {
+                return Refused(Status::InvalidArgument("cannot drop view '" + stmt.name + "'" +
+                                                       at + ": " + *templated.value()));
             }
             auto readers = catalog_.ViewsReading(view_oid);
             if (!readers.ok()) return Refused(readers.status());
