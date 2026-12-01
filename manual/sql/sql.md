@@ -1527,7 +1527,7 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
   how a captured shape reads each relation, never the order. `SHOW PLANS` (or `SELECT ...
   FROM sys.plans`) lists them: each plan's name, the statement with its
   literals written `?`, its relations as written and in the order the plan
-  runs them. `DROP PLAN <name>` (admin, outside a transaction) removes
+  runs them. `DROP PLAN <name>` (admin or the `plan` capability, outside a transaction) removes
   one; the shape's next run then chooses again and that choice is
   captured. Dropping a table removes the plans that name it.
   `join_order = planned` chooses at every run instead: the statistics move
@@ -1543,6 +1543,16 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
   `capture=first` when that choice was captured and `capture=deferred` when
   a relation's size was not yet published. A statement carrying a subquery
   predicate runs in written order under every value.
+- **Who may write a plan.** `CREATE PLAN`, `ALTER PLAN`, `DROP PLAN` and
+  `ADVISE PLAN` need the `admin` role or the **`plan` capability**, which a
+  user holds beside its role (`readonly+plan` or `readwrite+plan` in the
+  users file; `kds_server --add-user <name> --role readonly+plan`). The
+  capability admits those four statements and nothing else: its holder
+  drops no table, changes no server setting and, at `readonly`, writes no
+  row. It is the grant for a client that tunes plans, an AI agent's session
+  included; do not run such a client against a server with `auth = off`,
+  where every connection is `admin`. A plan its holder makes is an
+  administrator's plan in everything below.
 - **An administrator can set a join's order by hand**, under every
   `join_order`, and that plan outranks everything above:
 

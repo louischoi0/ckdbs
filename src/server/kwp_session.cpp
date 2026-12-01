@@ -626,7 +626,7 @@ FrameAction KwpSession::OnAuth(std::span<const std::byte> payload, std::vector<s
         return Refuse(out, *refused);
     }
 
-    session_.set_role(result.role);
+    session_.set_grant(Grant{result.role, result.capabilities});
     auth_gate_.reset();
     phase_ = Phase::kReady;
 

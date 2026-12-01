@@ -312,6 +312,29 @@ TEST(FileCredentialStoreTest, ParsesUsersRolesAndComments) {
     EXPECT_EQ(store.value().Lookup("mallory").status().code(), StatusCode::kNotFound);
 }
 
+// The role column may carry the `plan` capability beside the rank (FR-S1,
+// role.hpp): one token, exact, and refused by line where it is not.
+TEST(FileCredentialStoreTest, TheRoleColumnCarriesThePlanCapability) {
+    Verifier v = PencilVerifier();
+    std::string text = "agent readonly+plan " + v.Serialize() + "\nbob readwrite " +
+                       v.Serialize() + "\n";
+    auto store = FileCredentialStore::Parse(text, "users.probe");
+    ASSERT_TRUE(store.ok()) << store.status().message();
+    const UserRecord agent = store.value().Lookup("agent").value();
+    EXPECT_EQ(agent.role, Role::kReadOnly);
+    EXPECT_EQ(agent.capabilities, static_cast<std::uint8_t>(Capability::kPlan));
+    EXPECT_EQ(store.value().Lookup("bob").value().capabilities, 0u);
+
+    for (const char* role : {"admin+plan", "readonly+tuner", "readonly+"}) {
+        auto refused = FileCredentialStore::Parse(
+            "alice admin " + v.Serialize() + "\nmallory " + role + " " + v.Serialize() + "\n",
+            "users.probe");
+        ASSERT_FALSE(refused.ok()) << role;
+        EXPECT_NE(refused.status().message().find("users.probe:2"), std::string::npos)
+            << refused.status().message();
+    }
+}
+
 TEST(FileCredentialStoreTest, DuplicateUserRefusedNamingTheLine) {
     Verifier v = PencilVerifier();
     std::string text = "alice admin " + v.Serialize() + "\nalice admin " + v.Serialize() + "\n";
@@ -353,7 +376,7 @@ class GateTest : public ::testing::Test {
 protected:
     void SetUp() override {
         auto store = FileCredentialStore::Parse(
-            "user readwrite " + PencilVerifier().Serialize() + "\n", "users.probe");
+            "user readwrite+plan " + PencilVerifier().Serialize() + "\n", "users.probe");
         ASSERT_TRUE(store.ok());
         store_.emplace(std::move(store.value()));
     }
@@ -380,6 +403,8 @@ TEST_F(GateTest, FullExchangeAuthenticates) {
     // the non-default rank proves it was read, not assumed.
     EXPECT_EQ(r2.username, kUser);
     EXPECT_EQ(r2.role, Role::kReadWrite);
+    // And the capability beside it (FR-S1): the gate hands over both.
+    EXPECT_EQ(r2.capabilities, static_cast<std::uint8_t>(Capability::kPlan));
 }
 
 TEST_F(GateTest, StatementBeforeAuthIsRefusedAndClosed) {

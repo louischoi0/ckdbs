@@ -1008,11 +1008,12 @@ bool TcpServer::DrainCommands(int client_fd, Connection& conn) {
                 // The one hand-over of identity: the gate is the only
                 // code that learns who got in, the session is the only
                 // place the dispatcher looks.
-                conn.session.set_role(result.role);
+                conn.session.set_grant(Grant{result.role, result.capabilities});
                 if (logging(LogLevel::kDebug)) {
                     log_->Debug("client", "fd=" + std::to_string(client_fd) +
                                               " authenticated as '" + result.username +
-                                              "' role=" + std::string(RoleName(result.role)));
+                                              "' role=" +
+                                              GrantName(Grant{result.role, result.capabilities}));
                 }
             }
             if (result.close) {

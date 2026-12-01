@@ -329,7 +329,15 @@ public:
     // exchange succeeds (tcp_server.cpp), which is the only code that
     // ever learns one.
     Role role() const noexcept { return role_; }
-    void set_role(Role role) noexcept { role_ = role; }
+    // A bare rank: the grant is that rank and no capability.
+    void set_role(Role role) noexcept { set_grant(Grant{role, 0}); }
+    // The rank with its capabilities (FR-S1): what the dispatcher's one
+    // check reads, stamped by the gate.
+    Grant grant() const noexcept { return Grant{role_, capabilities_}; }
+    void set_grant(Grant grant) noexcept {
+        role_ = grant.role;
+        capabilities_ = grant.capabilities;
+    }
 
     // The open transaction, or null in autocommit. Borrowed from the
     // manager, never owned.
@@ -643,6 +651,7 @@ private:
     std::optional<wal::DurabilityClass> txn_durability_;  // BEGIN ... DURABILITY
     wal::Lsn acknowledged_commit_lsn_ = wal::kNoLsn;      // BA-R1c
     Role role_ = Role::kAdmin;
+    std::uint8_t capabilities_ = 0;
     txn::Transaction* txn_ = nullptr;
     std::optional<ReadOnlyTxn> read_only_;  // CS; see `ReadOnlyTxn`
     // AN-R14's sweep; see `Expire`. Set, with 0, for a `READ ONLY` one.
