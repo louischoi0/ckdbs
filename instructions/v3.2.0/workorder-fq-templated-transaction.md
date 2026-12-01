@@ -509,3 +509,21 @@ give the direction.
     on the tree this entry is committed with; five cells are the stage's
     (`TemplateTableTest`, three `TemplateTest` cells, one
     `TemplateTwoCoreTest` cell).
+  - **The `dev` step**: committed as `649873dfc`. Nothing was pushed (the
+    push of `dev` to `origin` is refused to the session, as at FQ-S1); the
+    stage is merged into the local `dev` at `5ba2b110c`, whose tree is
+    `649873dfc`'s, the tree the suite ran on.
+- **FQ-S3 stopped 2026-12-01, not started; FQ-S4 and the close not run.**
+  The run that landed FQ-S1 and FQ-S2 ended on its session's budget, not on
+  a gate: no review failed, no suite was red, nothing was measured and
+  found slower. **Where the next run begins**: FQ-S3's first act is the
+  in-server measurement FQ-Q4's mark requires (EU-S0's method, a counter
+  around the dispatcher's own parse and compile calls, on a template's
+  body) - with FQ-S2 landed it should count three things a call pays per
+  statement: the bind of arguments into text, the parse, the compile - and
+  only a kind at 5 % or more of its server CPU is built. The kept statement
+  parse FQ-S2 cut belongs to that stage, since it is the same measurement's
+  second row. **The milestone stays open**: superblock 43 is on `wf-fq` and
+  the local `dev`, and the `y` + 1 tag the superblock rule asks for is the
+  close's, which has not happened. **The close's measurement (§7) has not
+  been run**: overhead not measured, FQ-R7's A/B not run.
