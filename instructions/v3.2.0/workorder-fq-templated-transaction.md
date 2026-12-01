@@ -1,13 +1,17 @@
 # Work order FQ - templated transactions: a body registered once, called as one transaction, and kept compiled for the instance
 
-Status: **OPEN 2026-11-30; FQ-S0 to FQ-S3 landed, FQ-S2 and FQ-S3 narrow**
-(§10; 2026-12-01, superblock 43). FQ-S4 and the close are not run. Opened under the operator's auto gate (runner run 1796038180406) on
-`wf-fq`; FQ-Q0, FQ-Q1, FQ-Q2 and FQ-Q4 are marked in §5. Written
+Status: **CLOSED NARROW 2026-12-01** (§10's close entry; superblock 43):
+FQ-S0 to FQ-S3 landed, FQ-S2 and FQ-S3 narrow, FQ-S4 not built. **What the
+title's last clause asks is built as a kept definition and kept statement
+parses only: nothing compiled is kept** (KG-483, KG-490), no plan is fixed
+at registration (KG-483), registration binds no body (KG-484) and `CHECK`
+is not built (KG-491). Opened 2026-11-30. Opened under the operator's auto gate (runner run 1796038180406) on
+`wf-fq`; every item of §5 and §5.1 is marked, each under the auto gate. Written
 2026-11-30 (`raft-marks-2026-11-30.md` §18),
 on the operator's word (§0). Written by CLA in a Claude Code session on
 `worktree-fq-fr-templates-agent-role` from `c6cb7e8c3`
-(`v3.5.3-10-gc6cb7e8c3`), documents only. **Nothing was built, run or
-measured.** **No item of §5 is marked.** FQ takes over FO's stages S5, S6
+(`v3.5.3-10-gc6cb7e8c3`), documents only; at its writing nothing was built,
+run or measured and no item of §5 was marked. FQ takes over FO's stages S5, S6
 and S7 and FO's items FO-Q8, FO-Q9 and FO-Q10
 (`workorder-fo-plan-clause-templated-transaction.md`, amended the same
 day); FO is S0 to S4 from here on.
@@ -210,6 +214,8 @@ unmarked (FQ-S4).
 | FQ-Q9 | Which namespace a body's unqualified names mean. | the namespace the template was created in; a `CALL` from a session in another namespace is refused `NotImplemented`, naming the `USE` | (b) the caller's namespace, as an ad-hoc statement's - one template then means different relations per caller, `[quiet-wrong]` for a caller who did not know; (c) switch the session's namespace for the call's length - a hidden session state a failed call must restore | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01 |
 | FQ-Q10 | How registration is made durable (FQ-R6 says "transactional DDL"). | a declaration relation's row, as `sys.transitions`, `sys.plans` and `sys.extensions` are: it commits at its statement, so `CREATE TEMPLATE` and `DROP TEMPLATE` are autocommit only, refused `NotImplemented` inside a transaction. FQ-R6 is read as "logged, atomic at its statement, replayed or absent after a crash" | (b) a typed catalog relation written under the DDL's transaction, as `sys.views` is, admitting the DDL inside `BEGIN` | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01 |
 | FQ-Q11 | A `SELECT` that is not the body's last statement. | refused `NotImplemented` at `CREATE TEMPLATE`: O7 returns the last `SELECT`'s rows only, O5 carries no value forward, and `CHECK` is FQ-S4's, so its rows would reach nobody | (b) admitted, its rows discarded and counted | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01 |
+| FQ-Q13 | Is `CHECK` (FQ-S4) built in FQ? FQ-Q2 (a) leaves it open: "may be left unbuilt". | not in FQ: O4, O6 and O10 stay unmarked - O10 is the `[quiet-wrong]` soundness rule, and ratifying it decides nothing until a stage builds on it - and `CHECK` goes to the order that builds it, which also names its first consumer (scenario 2's booking checks between statements 4 and 5, §6.1) | (b) mark O4, O6 and O10 as CN-11 proposes and build `CHECK` here | (a), CLA's proposal, adopted under auto gate (runner run 1796109416540), 2026-12-01 |
+| FQ-Q14 | Does FQ close with FQ-S3's compiled forms unbuilt? | close narrow: what is built is registered, called, kept as a definition and as parses; the compiled forms the measurement put over the line (KG-490), the plan fixed at registration with `REPLAN` (FQ-Q3, FQ-R5; KG-483), registration's bind (FQ-Q12 (b); KG-484) and `CHECK` (FQ-Q13) are named gaps, each new shared state or a new contract that takes its own stage, review and measurement | (b) hold FQ open until every kind over the line is built | (a), CLA's proposal, adopted under auto gate (runner run 1796109416540), 2026-12-01 |
 | FQ-Q12 | How a template's dependencies are known (§3.2 step 2 says "binds every name to an oid"). | by the body's text: FQ-S1 compiles nothing at registration, so a relation is held where the body writes its name as an identifier and the namespaces agree (`template.md` §3); it errs toward refusing a `DROP` | (b) bind every statement at registration and record the oids - needs a compile that runs nothing, for every statement kind and the query layer | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01; (b) returns with the stage that compiles a body at registration |
 
 ## 6. Stages
@@ -599,3 +605,67 @@ give the direction.
     `...AStatementThatKeepsNoParseRunsItsTextAndTheViewSaysSo`).
   - **The `dev` step**: recorded in the close's entry below, with the milestone's
     merge.
+- **FQ-S4 not built 2026-12-01** (FQ-Q13 (a), CLA's proposal adopted under
+  the auto gate, runner run 1796109416540). No code, no test, no suite run
+  of its own. O4, O6 and O10 are unmarked. A body's checks stay the
+  client's, between two calls or inside an explicit transaction.
+- **FQ closed narrow 2026-12-01** (FQ-Q14 (a), CLA's proposal adopted under
+  the auto gate, runner run 1796109416540), on `wf-fq` at the commit
+  carrying this entry, over `f7220c228`.
+  - **What is built and enforcing**: `sys.templates` (superblock 42 -> 43),
+    `CREATE TEMPLATE` / `DROP TEMPLATE`, `CALL` as one statement that is one
+    transaction with FQ-R8's refusals and the RESTRICTs (FQ-S1); the
+    instance's table of definitions under the schema word (FQ-S2); each
+    body statement's parse kept and bound by value (FQ-S3).
+  - **What is not, by name**: every compiled form - the point read, the
+    index read, the join and the keyed update measured over FQ-Q4's line
+    and not built, and a body's point read without the chain a named
+    statement keeps (KG-490); a plan fixed at registration and `ALTER
+    TEMPLATE ... REPLAN` (FQ-R5, FQ-Q3 and FQ-Q5 as designs only; KG-483);
+    the bind at registration, so dependencies are by the body's text
+    (FQ-Q12; KG-484); `CHECK` (FQ-Q13; KG-491); a `sim/` cell, a concurrent
+    two-core run, two cores over one kept parse (KG-488); a per-statement
+    fault net (KG-489). **No row of §3.3's table is built as its `FQ`
+    column says**: what the engine keeps for a template is its definition
+    and its statements' parses, for the instance.
+  - **Reviews**: one `critics-developer` review a stage with code (FQ-S1,
+    FQ-S2, FQ-S3; each entry above says what was applied and what was
+    rejected). FQ-S1's found one `[quiet-wrong]` defect (a handed-on
+    `SELECT` answering no rows) and FQ-S3's one wrong byte in a refusal and
+    one older defect (a call's statements sharing a fetch id); all fixed in
+    their stages, the last with no cell of its own.
+  - **Suite at the close**: 5,689 passed, 0 failed (Debug,
+    `ctest -LE bs-nightly -j4`), run on `f7220c228`'s tree. Nothing after
+    it is a build input: this entry, the results file and its archive,
+    `tools/fq_close.py` (a measurement driver) and the merge of
+    `origin/dev`, which brings documents only (CH's paper close and the
+    orders FT to FZ). The `bs-nightly` cells, `asan`, `tsan` and the
+    simulation corpus were **not executed** by any stage of FQ.
+  - **The close's measurement** (§7;
+    `bench/v3.5.3/results-fq-close-v3.5.3-195-gf7220c228.md`, `relaxed`, one
+    client, a shared host). FQ-R7, base `e960a182b` against `f7220c228`,
+    interleaved, server CPU a statement: point read 7.39 -> 7.37 µs
+    (0.997), keyed update 7.50 -> 7.49 (0.998), single-row insert 5.95 ->
+    6.03 (1.013; the paired rounds' median ratio 0.999, the base's own
+    rounds spanning 2.9 %): **no difference readable at a floor of about
+    3 %, none measured over it**. A four-statement body at one core: a call
+    19.13 µs of server CPU a transaction against 35.39 for the same
+    statements named in an explicit transaction and 43.46 as text (0.54 and
+    0.44), p50 32 µs against 84 and 92, p99 45 against 109 and 109; at four
+    cores 21.80 against 39.02 and 46.67, p50 35 against 86 and 95. **Waits
+    (last run)**: the sampler's round shows CPU only (`cpu.on_cpu`, 5 and 4
+    samples, `late` 0) and `sys.wait_stats` no lock, I/O or commit wait;
+    that round's CPU reads 0.5 % to 3 % above the others' in five of six
+    cells and the ratios above leave it out. **Cut**: no concurrent
+    callers, no durable rung, **the single-write pipelined named arm §7
+    names was not run** (the reference client has none), one body.
+  - **The CRUD weights** (read 45, update 25, insert 20, delete 10) were
+    not applied to a figure; the body measured is two updates, an insert
+    and a read.
+  - **What a later order would take up** `[design]`, none written by this
+    close: the compiled forms in the measurement's order (the join, the
+    point read through a chain kept for the instance, the index read, the
+    keyed update), each with §8's per-kind test; the plan stored with the
+    template; `CHECK` on O10.
+  - **The land step** (`rule-dev-branch.md`): recorded in the entry after
+    this one, once the merge, the push and the tag have been tried.

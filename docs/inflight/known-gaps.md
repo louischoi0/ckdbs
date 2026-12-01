@@ -4605,6 +4605,16 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   compile a named statement does not**: EU's kept chain is one session's
   slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
   core's, and the dispatcher keeps no chain while a call runs.
+- **KG-491. `CHECK` is not built, and FQ closed without it.** A body is
+  `INSERT`, `UPDATE`, `DELETE` and a last `SELECT`; a predicate that must
+  hold for the call to commit is the client's to test, between two calls or
+  in an explicit transaction of its own statements (FQ-Q13;
+  `docs/conceptnotes/cn11-templated-transaction.md` §4, whose O4, O6 and
+  O10 are unmarked). FQ closed narrow on 2026-12-01 with this, KG-483,
+  KG-484 and KG-490 open. **The fix FQ-S3's review made to a call's fetch
+  ids** - cleared before each body statement, so an administrator's plan is
+  looked up under the statement's own shape - **has no cell**: no test
+  applies a plan to a body's second statement.
 - **KG-484. Registration does not bind a body.** `CREATE TEMPLATE` proves
   the body's shape and each write's syntax and target relation; an unknown
   column, a mistyped expression, a plan clause that does not fit and every
