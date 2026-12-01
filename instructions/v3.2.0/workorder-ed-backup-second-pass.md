@@ -262,3 +262,60 @@ mark), and the cut there keeps only records appended before a clock read
 (`bench/v3.5.3/ed-close-...`), with the copier's constants, on the
 release build; S0 builds no rig of its own, to stay inside the stage's
 measurement budget - recorded here as cut from S0, not dropped.
+
+**ED-S0 landed** at `c3e6ff71f` (docs only). Its review was folded into
+ED-S1's `critics-developer` pass, which read the census against the code:
+two claims were corrected (not every decoder reads `>=` its size -
+`BTREE_SPLIT`'s is exact; no production code decodes `CHECKPOINT_END`, so
+"an older build ignores the field" is true trivially), the conclusions
+stand. The base suite at `4f0157ccb`: 5,632 of 5,633 passed; the one
+failure, `KwpLoadServerTest.ALoadSessionOutlivesTheLifetimeCeilingThatEndsATextTransaction`,
+ran while CLA rebuilt `kds_server` in the same tree and passed alone
+(1,007 ms) and in every later suite - a contaminated run, not a reading of
+the base.
+
+### ED-S1 - recovery to a time, 2026-12-01
+
+On `wf-ed`, `0fa951e3c` and the review's fixes at `c2ca693f0`.
+
+- **Built** (B14a): `CHECKPOINT_END` carries a trailing Unix-microsecond
+  wall time read before the append (`wal/payload.hpp`,
+  `wal/checkpointer.cpp`); `--restore-target-time` /
+  `RestoreRequest::target_time_us` reads every archived segment and cuts at
+  the `CHECKPOINT_BEGIN` of the last run whose end time is at or before the
+  time, stopping at the first later mark (`TimeMarks`,
+  `server/restore.cpp`); `ParseTargetTime` takes UTC ISO-8601 or Unix
+  seconds. The simulation's checkpoints read a fixed wall clock
+  (`SimWallTimeUs`), so seeded runs and the golden log stay
+  byte-deterministic; the golden log is re-pinned (`0xf47ec65c`), every end
+  8 bytes longer.
+- **Cells**: `PointInTimeTest.ARestoreToATimeEndsAtTheLastMarkAtOrBeforeIt`
+  (a time between two marks restores rows 1-20 of 30, the cut above the
+  stop and the mark's time named; a time whose mark is inside `[start,
+  stop]` refused `InvalidArgument`; a time before every mark `NotFound`;
+  two targets `InvalidArgument`; nothing left laid out),
+  `PointInTimeTest.ATargetTimeParsesUtcAndUnixSecondsAndRefusesTheRest`,
+  `WalPayloadTest.CheckpointEndCarriesAWallTimeAndReadsAPreEdEndAsNone`
+  (ED-R7: an 8-byte end reads as no mark).
+- **Cut**: the order's "the sim's backup cell with a time target". The
+  simulation's backup image carries no log past its stop and the harness
+  has no archive, so a time target there could only exercise the refusal;
+  building an archive into the harness is beyond the stage. Recorded as
+  not built (CLA's decision under auto gate).
+- **Review** (`critics-developer`): checkpoint runs are serialized in every
+  production path (`CheckpointGate` for the cadence, the startup thread for
+  the mount's, after the cores are joined for shutdown's); a busy END retry
+  reads the clock again. Two bugs, fixed: an END later than the time with
+  no begin paired to it did not stop the scan (a stepped-back clock could
+  carry the cut past it); `--restore-target-time 0` parsed to the "no
+  target" value and restored to the stop - a 0 result is now refused.
+  Taken: wiring a fixed clock into the sim (its proposal 1, which also
+  fixed the golden log's determinism the suite caught). **Rejected**: one
+  `SealAndArchive` for the LSN test's two inline recipes (it would change a
+  landed test's pad rows for 16 lines); a shared `WallTimeUs()` helper
+  (one test line); inlining `stopped_by_mark` (it names the condition).
+- **Suite**: at `0fa951e3c` 5,634 of 5,636 - the two `WalGoldenLog` cells,
+  fixed as above; **at `c2ca693f0` 5,636 of 5,636 passed** (`ctest -LE
+  bs-nightly -j4`). Overhead not measured; measured at the milestone's
+  close (ED-R6 names a one-row commit; the change adds 8 bytes to a
+  checkpoint record, not to a commit).
