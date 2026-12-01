@@ -3,7 +3,7 @@
 Status: **OPENED 2026-12-01** in workflow mode under the auto gate
 (runner run 1796091858489), on worktree `wf-fn` cut from `dev` at `05a3e8c84`
 (`v3.5.3-151-g05a3e8c84`); every FN-Q item is marked with CLA's proposal,
-adopted under auto gate (§2). FN-S0 and FN-S1 landed (§5). Written 2026-11-29
+adopted under auto gate (§2). FN-S0 to FN-S2 landed (§5). Written 2026-11-29
 (`raft-marks-2026-11-29.md` §11), on the operator's word *"how should we approach improving
 performance"*, answered by CLA's five-step proposal, and then *"write the
 milestone"* (both given in Korean, rendered here). Written by CLA in a
@@ -343,3 +343,52 @@ spread, not their own.
 **The suite**: not run for S1. No file the suite builds or reads changed
 (`tools/eqbench` is cargo's, the driver is shell and Python under
 `bench/`); the last run is S0's, 5,651 of 5,651 at `a25bdd434`.
+
+### FN-S2, 2026-12-01: the floor at `cores = 4` - PostgreSQL ahead in every cell, and KDS bound by the wait for its commit's sync
+
+`[measured]` `bench/v3.5.3/results-fn-s2-floor-cores4-v3.5.3-154-g0868f4032.md`,
+on `wf-fn` at `0868f4032` (the engine `a25bdd434`'s), 03:19 to 03:37 UTC,
+18 minutes; raw cells in `bench/v3.5.3/archive/fn/s2/`. FN-S1's offer to
+`dev` was skipped on the same conflict as FN-S0's.
+
+| warehouses | terminals | KDS tps (r1, r2) | PostgreSQL tps (r1 timed, r2 profiled) | KDS / PG, r1 | of means | larger spread |
+|---|---|---|---|---|---|---|
+| 8 | 8 | 3,868 | 6,554 | 0.59 | - | one round |
+| 8 | 32 | 3,972, 4,656 | 6,306, 6,603 | 0.63 | 0.67 | 16 % |
+| 32 | 8 | 4,649 | 6,707 | 0.69 | - | one round |
+| 32 | 32 | 5,068, 4,958 | 6,581, 4,559 | 0.77 | 0.90 | 36 % |
+
+- KDS is behind in every cell; at 8 warehouses and 32 terminals by about a
+  third, outside the spread. At 32 and 32 the means carry no claim (FN-Q5).
+- 32 warehouses take KDS's lock wait from 869 and 544 µs an operation to 0;
+  the rate it buys (+16 % of means) is inside the spread.
+- **`commit.wal_flush` is KDS's largest wait in all four cells** (0.93 to
+  3.9 ms an operation), at 1.3 to 2.2 transactions a device sync. At 32
+  terminals a commit waits about nine sync periods with 14 to 18 commits
+  waiting and two released a sync.
+- KDS uses 1.6 to 2.0 of its 4 CPUs and still reads 0.77 to 1.1 ms of
+  `sched.run_queue` an operation at 32 terminals.
+- S1's check-w32 reading (1,140 tps in the 10 s after the load) did not
+  last: the 30 s mix at 32 warehouses and 8 terminals reads 4,649.
+
+**Cut** (FN-R6): a 30 s mix; the 8-terminal cells have one round, and FN-S0's
+18 % is the floor read for them. **Not measured**: PostgreSQL's WAL flushes
+a second; per-thread CPU (the snapshot needs a 33 s mix, and the cut made
+it 30 - a fault of the cut, found here). Every cell passed its five checks;
+no server stopped on its own.
+
+**The review** (`critics-developer`, the results file): the tables'
+arithmetic and `compare.py`'s two formulas verified; six findings on the
+prose, all applied - "ahead by about a third" was the wrong direction of a
+0.67 ratio (PostgreSQL runs 1.5 times KDS's rate), "a quarter of KDS's
+rate" and "still behind" claimed from figures inside a spread, "about 18
+commits waiting" is 14 to 18 over the four 32-terminal runs, the run-queue
+range began at 0.77 not 0.8, and "its WAL write lock" named a PostgreSQL
+internal the order's §4 keeps out. `compare.py` and `mkresults.py`'s
+template step were written during this stage: they read the cells' JSON
+and measure nothing (FN-R2 is about the driver).
+
+**The suite**: not run; no file it builds or reads changed. **Overhead**:
+not measured; measured at the milestone's close if at all (FN builds no
+engine change but S0's line).
+
