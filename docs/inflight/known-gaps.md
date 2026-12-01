@@ -577,7 +577,7 @@ re-read sixteen**; the others are as true as the commit each names.
   `[PROPOSED]` over text that describes the code as built; and
   `bench/v3.5.1/results-eg-close-v3.5.1-33-g01bd189f4.md` carries bare
   numbers under unit-bearing headings, against `bench/README.md`'s rule.
-  Owner: `docs/spec/wait-events.md`, `docs/spec/wal.md`.
+  Owner: `docs/spec/wait-events.md`, `docs/spec/wal.md`. *(FE-S2 on `wf-fe`: closed: both syncs booked to `commit.wal_flush`, `wal.md` §2, §6 and §16 corrected (`wait-events.md`); the EG close results file is not rewritten after the fact.)*
 
 - **KG-039. On a one-core instance a `strict` commit syncs on its reactor, so
   every other session waits out each commit's sync** (EG-S0, recorded on
@@ -1350,7 +1350,7 @@ pages and the cases it does not reach.
   the tombstone owing for the rest of the run. It is driven again at the
   next mount, and each refusal is counted `reclaim_refused`.
 - **KG-080. `SHOW PAGE` of a reused id shows its new owner's bytes.** It reads any
-  page id a client names.
+  page id a client names. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-081. BF-R10's per-page owner checks inside a descent, a chain walk and a
   var-heap fetch are not built.** The check is made once per bind instead:
   a relation's anchor and first page must still carry its oid. The
@@ -1791,7 +1791,7 @@ holds the history, and the mechanisms are `docs/spec/crosscore.md` CC1 and
   session, so only `SET PRIORITY`'s reply names the level; the partition's
   instance numbers (`batch_sessions`, `batch_cores`,
   `load_c<k>_partition_moves_out`) are printed. Verified on
-  `worktree-bl-s4-partition` at `402317a2`.
+  `worktree-bl-s4-partition` at `402317a2`. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-106. BL-R7's remainder: a declared partition does not bring a
   `transactional` reader inside 2x its isolated p99** (§5.2 bar (v),
   measured at BL's close on `worktree-bl-s4-partition` at `f4bad273`,
@@ -2402,7 +2402,7 @@ Verified on `worktree-bx-unique-index` at BX-S2
   not take. Verified on `cg-on-conflict-do-update` at CG-S1's review.
 - **KG-173. `sys.relation_stats` counts `ON CONFLICT DO UPDATE`'s updated rows as
   inserts**: the statement finishes as an `INSERT` and hands the one count,
-  inserted plus updated, to the insert column. Observability only.
+  inserted plus updated, to the insert column. Observability only. *(FE-S4 on `wf-fe`: closed: updated rows are `updates` (`sys-views.md` §7a).)*
 - **KG-174. An `UPDATE` that walks its relation costs more server CPU since
   CG-S1** (`6775aec1` against `v3.4.3`). Sources:
   `bench/v3.4.3/results-cg-close-v3.4.3-8-g6775aec1.md` and the attribution
@@ -2693,7 +2693,7 @@ Verified at FO-S1 on `wf-fo`.
   another.** A step line prints the step's id, its relation's written
   position (CB-Q3), while a `ColumnRef` prints `up:slot.col` with `slot` the
   execution position (`src/exec/plan_printer.cpp`). Correct, and easy to
-  misread on a `reordered=1` plan. Owned by `docs/spec/parser-v2.md` I12.
+  misread on a `reordered=1` plan. Owned by `docs/spec/parser-v2.md` I12. *(FE-S1 on `wf-fe`: stated as built in `parser-v2.md` I12; the gap stands.)*
 
 - **KG-204. The planner prices a relation at `kAssumedRelationRows` until its prior
   is published.** Since CC-S3 a relation's prior replaces the constant
@@ -2757,7 +2757,7 @@ Verified on `bo-relation-stats-checkpoints` at `86d1fe1a` (BO-S7). Owned by
   (`PageSlotsView`, `src/server/sys_views.cpp`): an anchor, var-heap, map
   or undo page is labelled `HEAP` and its contents read as heap slots. A
   diagnostic's mislabel, not an answer; the page type byte is the
-  authority, and the view's `page_type` should spell it.
+  authority, and the view's `page_type` should spell it. *(FE-S4 on `wf-fe`: closed: the type byte is spelled, slots read only of a slotted page (`sys-views.md` §7a).)*
 - **KG-212. A view's read costs the writer of a latched part the records that meet
   its copy**, never a wait (DL-S2): a record tries its part's latch and is
   dropped and counted where a reader holds it (`sys.meta`'s `*_busy`
@@ -2769,24 +2769,24 @@ Verified on `bo-relation-stats-checkpoints` at `86d1fe1a` (BO-S7). Owned by
   `sys.statement_stats` records in 1.03 million statements (0.00025 a
   statement) and 38 `stats_ring` waits, all of them the reader's; **what it
   does to the described statements' tail is not resolved** (DL-Q9's bar,
-  M3): every p99 of that run was 4-6 ms in both arms, the host's.
+  M3): every p99 of that run was 4-6 ms in both arms, the host's. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-213. DL-Q4's two words are unpriced** (DL-S6): the buffer pool's hit count
   (`device_page_store.cpp`, `hits_.Add()`) and `CapturedPlans::CountServed`
   are one word every core writes on a statement's path. DL's close measured
   each against the same binary with it skipped and found nothing above the
   floor (+0.26 us and -1.02 us a statement, inside 4.5 us and 8.3 us of a
   contended host's spread), so they stay as they are; a quiet re-run of
-  `pool8x` and `join8ix` (the archive's `dl_close.py`) is what prices them.
+  `pool8x` and `join8ix` (the archive's `dl_close.py`) is what prices them. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-214. A shape past a part's 4,096 statement shapes loses its record, every
   time** (`sys.statement_stats`, `kShapesPerCore`): at 6,000 live shapes DL's
   close found B dropping 0.28-0.30 of `sys.statement_stats` records, counted
   in `statement_stats_dropped`. A bound, as designed, and now reached: with
   the eviction cliff gone (DL-S1) a statement reaches it at 20,902 a second
-  where it used to stall first.
+  where it used to stall first. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
 - **KG-215. An in-process restart keeps the statistics stores**: they are
   process-wide, so the sim harness's restart (`sim/`) and a test's second
   instance in one process see the rows the first wrote. A real restart
-  empties them.
+  empties them. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 
 ### What a statement shape costs (DF-S1)
 
@@ -2798,7 +2798,7 @@ Verified on `da-q8-memory-bound-key` (branch
   NULL for an `UPDATE` and a `DELETE` - their walk is the dispatcher's and
   counts nothing - and for a query-layer `SELECT`, whose walks are not
   summed; a subquery's chain is counted nowhere. `page_reads` and the time
-  split do cover them.
+  split do cover them. *(FE-S1 on `wf-fe`: closed for `UPDATE`, `DELETE` and the locking read, which count their row walk; the query layer and a subquery chain stated (`sys-views.md` §6.1).)*
 - **KG-218. The cost columns cost a point read +0.44 us of server CPU** at
   `cores = 1` (+0.27 to +0.54;
   `bench/v3.4.13/results-cx-close-bisect-v3.4.13-1-g11f72ce9.md`), kept on
@@ -2809,11 +2809,11 @@ Verified on `da-q8-memory-bound-key` (branch
   anything at `cores` above 1.
 - **KG-219. `sys.statement_stats` and `sys.statement_histogram` copy every shape
   under each part's latch**, and a shape is 624 bytes, from 184: the delay
-  the records a read's copy drops (above) grew with it, unmeasured.
+  the records a read's copy drops (above) grew with it, unmeasured. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
 - **KG-220. `sys.refusal_stats` assumes one writer a core** and checks nothing: two
   threads recording as one core lose counts. Its bound, 64 codes, is
   asserted against the wire registry's last entry as it stands, not against
-  a count, which the registry does not have.
+  a count, which the registry does not have. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-221. No cell** empties the stores across a process restart or a restore
   (an in-process restart keeps them, above), counts a deadlock's victim in
   `conflicts`, or reads `rows` under a KWP `max_rows`; the two-core cell has
@@ -2833,21 +2833,21 @@ Owned by `docs/spec/sys-views.md` §6.1c, §6.6 and §7.
   after a lock wait takes a new one. No clock is read on a statement's path
   for the stamp; a KWP load chunk, which is no staged statement, reads one a
   chunk. A statement resumed after a park mints, if it mints then, under
-  the head of whichever statement its core staged last.
+  the head of whichever statement its core staged last. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-223. The horizon's three fields are not one snapshot.** Each core publishes
   its bound and its stamp in two stores, and a reader pairs them unguarded:
   a core in the middle of a mint answers the bound it lowered with the
-  stamp its slot held before, `none` where it held no view.
+  stamp its slot held before, `none` where it held no view. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-224. A reader of the fields reads its own view** where nothing older is
   held: no `SELECT` can see `none` for the horizon's LSN or its core. The
-  age reads `none` on an instance with no clock.
+  age reads `none` on an instance with no clock. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-225. A view the engine holds outside a session has no row in
   `sys.session_state`**: a declaration build's lock-holder transaction is
   in the horizon's fields and in no session's `view_age_us`, and a session
-  the listener has not run a statement for has no row at all.
+  the listener has not run a statement for has no row at all. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-226. The counts assume one writer a core** and check nothing, as
   `sys.refusal_stats` does. `commits` is counted by the transaction
-  manager, so a fixture's manager that names no core counts into core 0.
+  manager, so a fixture's manager that names no core counts into core 0. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-227. Measured with DF-S3 and DF-S4, not apart**: the three stages cost a
   tuple key `SELECT` +0.07 us of server CPU at `cores = 1` and a write
   nothing the floor shows
@@ -2857,7 +2857,7 @@ Owned by `docs/spec/sys-views.md` §6.1c, §6.6 and §7.
 - **KG-228. `wait_aborts` takes a statement whose descent noted a stale path**
   and which then failed, having written nothing, for another reason: the
   site tests the note, not the refusal's code, and such a statement is not
-  run again. Read, not reproduced.
+  run again. Read, not reproduced. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-229. No cell** drives a failed `COMMIT`, a parked `strict` commit whose sync
   never comes, a load stream's failed chunk or a structural re-run into
   `aborts` and `wait_aborts`, or reads a load chunk's stamp; the two-core
@@ -2875,19 +2875,19 @@ Owned by `docs/spec/sys-views.md` §6.2a and §6.2b.
   part C names them. The format event that stood in the way went with DA-S1,
   which moved the store to memory, but DA changes nothing that is counted
   (its §6, DA-R1), so it did not add them either. **No owner.** (Re-read on
-  `da-access-stats-memory-resident` at DA-S1.)
+  `da-access-stats-memory-resident` at DA-S1.) *(FE-S1 on `wf-fe`: closed: `rows_examined` and `rows_matched` a shape (`sys-views.md` §6.2d).)*
 - **KG-231. An index a write's `WHERE` subquery reads through is counted nowhere**:
   that chain's counters are dropped where it runs. An index that reads 0
   is therefore not proven unused by the count alone; neither is a unique
-  index, nor a foreign key's.
+  index, nor a foreign key's. *(FE-S1 on `wf-fe`: stated as built in `sys-views.md` §6.1; the gap stands.)*
 - **KG-232. `lock_deadlocks` is not every deadlock**: the two paths that write no
   `sys.lock_waits` row (a victim whose slot had flipped, an online build's
-  drain) are in no column.
+  drain) are in no column. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-233. `last_used` is a statement's head, not the run's own instant**, and a
   statement resumed after a park stamps the head of whichever statement its
   core staged last. An index whose slot in the dispatcher's eight-slot cache
   another index took pays the part's latch and a lookup at its next read.
-  No cell puts two indexes in one slot, or swaps the store under a cache.
+  No cell puts two indexes in one slot, or swaps the store under a cache. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-234. An index-served read pays +0.18 us of server CPU** for DF-S2..S4 at
   `cores = 1`, +0.11 us over a tuple key read's share
   (`bench/v3.4.13/results-df-close-final-v3.4.13-17-gc16b4fc2.md`): what is
@@ -2908,19 +2908,19 @@ Owned by `docs/spec/sys-views.md` §6.2c and `docs/spec/plan-stats.md` §6.
   a searched join block named, or whose prior a clean shutdown carried. A
   relation read and written by single-relation statements alone reads NULL
   for good. Nothing gathers it on request; `GATHER STATISTICS` counts live
-  rows and does not fill it.
+  rows and does not fill it. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-237. It is a sample of at most four leaves** above height 1, scaled by the
   prior's leaf count: deletes clustered in leaves the sample missed read 0,
-  and ones clustered in a sampled leaf read many times their number.
+  and ones clustered in a sampled leaf read many times their number. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-238. An append is counted nowhere**, so `leaf_divisions` says nothing of how
-  fast a tree grows; `leaves` does.
+  fast a tree grows; `leaves` does. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-239. The count is taken under the divided leaf's exclusive hold**: no latch
   since DL-S2 (`f511df53`), but a core's first division of any tree
-  allocates under that hold (DF-Q22 (a)). Not measured.
+  allocates under that hold (DF-Q22 (a)). Not measured. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-240. `est_delete_marked` can be older than the relation's last seed**: a
-  seed that read no leaf keeps the estimate the one before it made.
+  seed that read no leaf keeps the estimate the one before it made. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-241. `leaf_divisions` and `leaf_compactions` are the process's**, not the
-  instance's: an in-process restart keeps them, as it keeps the BO stores.
+  instance's: an in-process restart keeps them, as it keeps the BO stores. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-242. No cell** samples a tree of height 2 or more for delete-marked rows,
   counts a division on a second core, drives a division that fails, or
   reaches the store's bound.
@@ -2937,19 +2937,19 @@ DI-S1's commit. Owned by `docs/spec/sys-views.md` §6.1, §6.1a and
   `SELECT` at `fetch_id = 0`. Since DI-S1 that is one row a binding, so no
   row sums statements over different relations; it still sums every such
   text over the same relations, and its `shape_text` is the first one
-  seen. Giving such a statement its own fetch id is not built.
+  seen. Giving such a statement its own fetch id is not built. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-244. A statement refused part way through its bind is the row of what it
   had declared by then**, not the row its text has once it binds whole: a
-  join whose second relation does not exist is counted under its first.
+  join whose second relation does not exist is counted under its first. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-245. More than 16 distinct relations are not told apart**: one `over` row a
-  shape.
+  shape. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
 - **KG-246. A dropped relation's rows stay until a restart** and count against
   the part's 4,096 (DI-Q7 (c)): a workload that drops and creates relations
   fills a part with rows no call can reach, and the shapes after them are
   dropped and counted. A reclaim was built at DI-S1 and taken out at the
   close: run where a part needs room - a statement's own record - it
   scanned the part and read the catalog on that statement's path, which
-  `rules.md` §3a forbids. A reclaim off the statement's path is not built.
+  `rules.md` §3a forbids. A reclaim off the statement's path is not built. *(FE-S3 on `wf-fe`: closed: the rows go when the relation's reclaim finishes, on core 0's tick (`sys-views.md` §6.1).)*
 - **KG-247. DI's cost on a write is not resolved.** At the close
   (`bench/v3.4.15/results-di-close-v3.4.15-12-g871845e4.md`) no cell was
   slower outside its own spread, the point reads were level, and a keyed
@@ -2958,9 +2958,9 @@ DI-S1's commit. Owned by `docs/spec/sys-views.md` §6.1, §6.1a and
   to place it. Not chased.
 - **KG-248. A shape's slot grew to 768 bytes from 624 and its key to 168 from 24**,
   so the copy a view read makes under each part's latch grew with them
-  (above), unmeasured.
+  (above), unmeasured. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
 - **KG-249. `sys.ash`'s `fingerprint` is the text's** (DI-Q9 (a)): a reader who
-  joins a sample to `sys.statement_stats` by it meets every binding's row.
+  joins a sample to `sys.statement_stats` by it meets every binding's row. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-250. No cell** drives `ResolveNames`' second resolve through a statement
   (the rewind is pinned on the binding alone), or a refused commit's and a
   refused page wait's rebuilt reply carrying the binding; the walk's
@@ -2998,34 +2998,34 @@ Verified on `cj-wait-events-ash` at the milestone's close
 
 - **KG-255. `sys.ash` never shows ON_CPU** (CJ-Q12). The sampler runs between polls, so a
   task that is using CPU reads RUNNABLE; the exact figure is `sys.wait_stats`'
-  `cpu.on_cpu`. Weaker than Oracle's ASH for CPU attribution.
+  `cpu.on_cpu`. Weaker than Oracle's ASH for CPU attribution. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-256. `ash_capture_arg_hash` does nothing outside its unit test.** The only hash
   the engine has, `fingerprint->arg_hash`, is taken after a KWP bind is
   substituted into the text, so it covers bind values, which WD11 forbids
   recording. Publishing it waits for the operator's ruling (a hash of a
-  low-entropy value can be reversed).
+  low-entropy value can be reversed). *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-257. Records not filled**: `trx_id`, `step_id`, `origin_session` and the
   cross-core flag are always 0 and `sys.ash` does not show them. `xcore.*`,
   `res.eviction_retry` and `sysio.writeback` have no booking site; several
-  events have unfilled parameters (`docs/spec/wait-events.md` marks each).
+  events have unfilled parameters (`docs/spec/wait-events.md` marks each). *(FE-S2 on `wf-fe`: stated as built in `wait-events.md`, "What the events do not cover"; the gap stands.)*
 - **KG-258. An unscoped park** on a core that is not strict is counted
   (`unscoped_parks`), booked to no event, and leaves the task WAITING on
-  `cpu.on_cpu`.
+  `cpu.on_cpu`. *(FE-S2 on `wf-fe`: stated as built in `wait-events.md`, "What the events do not cover"; the gap stands.)*
 - **KG-259. A reactor's idle block is not capped at the next sample time**, so a batch can
   read as late by up to `max_idle_block_ms` (10 ms), which at the 100 ms minimum
-  interval is exactly the late threshold.
+  interval is exactly the late threshold. *(FE-S2 on `wf-fe`: closed: the idle block ends at the next ASH batch (`wait-events.md`, "What the events do not cover").)*
 - **KG-260. `session_id`** is a private counter, not the KWP handshake id; a session's
-  rows in `sys.session_waits` do not join to a client-visible id.
+  rows in `sys.session_waits` do not join to a client-visible id. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-261. The settings are process-wide** (`SET ASH`, the `ash_*` keys): two instances
-  in one process share one kill switch.
+  in one process share one kill switch. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-262. A `sys` view answers no aggregate** (AG12), so a panel counts client-side.
-  KDS Studio is not in this tree; `tools/ash_panel.sql` is the data contract.
+  KDS Studio is not in this tree; `tools/ash_panel.sql` is the data contract. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-475. `sim/`'s one-core loop drives no core runtime.** The multi-core harness
   (`ckdbs-sim-mc`, EC) turns `CoreRuntime`s with strict wait scopes on, so in
   a Debug build I2 is asserted over its corpus too; its statements are the
   narrow set `sim/README.md` lists.
 - **KG-264. S4**, the Cabin controller's wait signal (WE13, `[EXPERIMENTAL]`), is counted
-  and shown in the snapshot and read by no decision.
+  and shown in the snapshot and read by no decision. *(FE-S2 on `wf-fe`: stated as built in `wait-events.md`, "What the events do not cover"; the gap stands.)*
 
 ## Streamed replies (CE)
 
@@ -3465,7 +3465,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   META` counts deferred, unkeyed, over-ceiling and declined blocks for the
   instance and `ANALYZE` names the reason for one statement; no view lists
   the shapes. Owned by `instructions/v3.2.0/workorder-cx-managed-plans.md`
-  CX-R11.
+  CX-R11. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 
 ## Key sets (CU)
 
@@ -3598,7 +3598,7 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   `fetch_id`s and their own rows in `sys.statement_stats`,
   `sys.access_stats` and the plan statistics. CU did not change this; a
   client that sends lists of many lengths fills those stores faster than
-  one that sends a few.
+  one that sends a few. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
 - **KG-323. The Cabin controller no longer sees a filter beside a list.**
   `id IN (...) AND sym = 'x'` was a filter scan and a Cabin candidate for
   `sym`; its step is a lookup now and feeds no candidate, as `id = 5 AND
@@ -3696,9 +3696,9 @@ Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
 - **KG-336. `ANALYZE` of a write names the arm that answered and nothing of its
   cost**: no pages, no entries scanned, no DB-time line, and for a
   statement that fell from an arm to the walk on a declined descent, the
-  walk alone. `ANALYZE` of an `INSERT` and of a locking read are refused.
+  walk alone. `ANALYZE` of an `INSERT` and of a locking read are refused. *(FE-S1 on `wf-fe`: closed in part: `ANALYZE` of a write prints `examined rows= pages=`; no DB-time line and no entries scanned (`parser-v2.md`).)*
 - **KG-337. Bytes a refusal names under `ANALYZE` are counted from the statement's
-  first word**, for a write as for a `SELECT`.
+  first word**, for a write as for a `SELECT`. *(FE-S1 on `wf-fe`: stated as built in `parser-v2.md`, DU-S3's paragraph, already the contract; the gap stands.)*
 - **KG-338. What DU's cells do not cover**: the index arm at `cores > 1` under
   load (one cell drives two dispatchers by hand); a KWP cell for `ANALYZE`
   of a write with a bound parameter (run by hand at DU-S3); a write's plan
@@ -3829,7 +3829,7 @@ the order is `instructions/v3.2.0/workorder-dc-select-for-update.md`.
   select list and every query-layer form.
 - **KG-355. `sys.statement_stats` counts a locking read's calls, time and rows and
   not what it examined**: `rows_examined` and `pages` are NULL for its
-  shape, the write walk counting neither.
+  shape, the write walk counting neither. *(FE-S1 on `wf-fe`: closed: the locking read counts its walk (`sys-views.md` §6.1).)*
 - **KG-356. A point `SELECT` without the clause reads 0.10 to 0.13 us slower at
   DC's close than at its opening**, about 0.5 % of its server CPU, inside
   the 0.3 us floor between two servers of one binary and with an interval
@@ -3911,13 +3911,13 @@ Verified on `da-access-stats-memory-resident` at DA-S1
 
 - **KG-367. A forget orders the writes, not the statements** (DA-R5): a `SELECT`
   whose borrow was refused and that records after an `ADD COLUMN`'s forget
-  can re-admit the reused position's shape, as page 11's hold allowed.
+  can re-admit the reused position's shape, as page 11's hold allowed. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
 - **KG-368. A part's bound is per core**: a schema whose shapes pass 4,096 a core
   drops on the cores that run them and keeps counting the known ones; the
   merged view may then hold more than 4,096 rows. `access_stats_dropped` says
-  how many were lost; the key raises the bound.
+  how many were lost; the key raises the bound. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
 - **KG-369. A dropped relation's shapes stay until a restart** and count against
-  their cores' bounds, as they stayed until a mount before.
+  their cores' bounds, as they stayed until a mount before. *(FE-S3 on `wf-fe`: closed: the shapes go when the relation's reclaim finishes (`sys-views.md` §6.1).)*
 
 ## Connections and sessions (DJ)
 
@@ -4311,7 +4311,7 @@ host other tenants shared, each comparison interleaved with its control.
 - **KG-424. `sys.meta`'s `index_purge` section is core 0's**: a session the
   placer moved to another core reads none, and `key_updates` is no
   column of any view, so nothing shows what a relation has counted
-  toward its next pass.
+  toward its next pass. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-425. Not explained** `[measured]`: at `cores = 2` the pass rate fell from
   one a second to one every two after the first 20 s to 40 s, in both
   closes. A candidate, not verified: a relation is not offered while its
@@ -4340,7 +4340,7 @@ Verified on worktree `sync-stale-records`, branch `worktree-dp-view`, at
   create's warning and `sys.views.absorbable`; not a defect.
 - **KG-428. `ANALYZE` does not mark which conjuncts came from a view** (DP-Q19 (a)):
   an absorbed relation's step is named by its view's path (`o AS v.o`), and
-  its conjuncts read as the block's own.
+  its conjuncts read as the block's own. *(FE-S1 on `wf-fe`: stated as built in `view.md`; the gap stands.)*
 - **KG-429. A body's refusal at `CREATE VIEW` carries the body's own byte**, counted
   from the body's start - the message says so - not the statement's.
 - **KG-430. A plan made through a view is never judged out of reach by a rename**
@@ -4462,7 +4462,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   `PURGE` drifts to the indexed cost.
 - **KG-446. A hashed relation's `SHOW BUDGET` reads half its ids as issued**: its
   issue mark starts at `2^47`, above every home, and the budget is read
-  off the mark. The ids left to issue are `2^47` less what was issued.
+  off the mark. The ids left to issue are `2^47` less what was issued. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-447. A hashed relation's walk is in hash order**, and its inserts land
   across the whole tree: a full scan's emission order is no key's (no
   contract ever said otherwise), and a relation larger than the pool pays
@@ -4501,7 +4501,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   which nothing runs unasked (DW-Q4 (a)).
 - **KG-453. An embedded relation's `next_id` is its highest key's id plus one**,
   and `SHOW BUDGET` reads it as ids issued: a named key moves the mark, as
-  on any btree, and here every row names its key.
+  on any btree, and here every row names its key. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-454. `WAYSTONE ON` over a read by an embedded key is refused
   `Unsupported`**: the opt-in asks for a tuple key equality in the
   statement, and an embedded key's lookup is derived from its columns'.

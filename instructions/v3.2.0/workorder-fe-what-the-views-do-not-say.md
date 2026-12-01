@@ -1,21 +1,21 @@
 # Work order FE - what the views do not say: the statistics stores', the wait events' and `ANALYZE`'s residue
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
-on the operator's word *"Sort out the items of the known gaps that no
+Status: **CLOSED NARROW 2026-12-01** (§7, FE-S6): 10 entries built, 46
+stated as built in their owning specs, FE-S5 built nothing; the close's
+A/B found no regression with `cores = 4` not run. **OPENED 2026-12-01** in
+workflow mode under the auto gate (runner run 1796088024227), on worktree `wf-fe` cut from `dev` at `5549c2fd7`
+(`v3.5.3-142-g5549c2fd7`); every FE-Q item is marked with CLA's proposal,
+adopted under auto gate (§3). Written 2026-11-29 (`raft-marks-2026-11-29.md`
+§10), on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
 number them, then commit and push all of it."* (given in Korean, rendered
 here). Order 9 of the seventeen written on that word;
 `known-gaps-coverage.md` holds the whole sequence and the entry-by-entry
 map. Written by CLA in a claude.ai session in the main checkout on `main` at
-`41da315bf`, documents only, no worktree; the clone is shallow and holds no
-tag, so no `git describe` is given. **Nothing was built, run or measured.**
-Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
-and carries that entry's own verification commit; **none was re-verified in
-the session that wrote this order**, and §1's "reading" column is CLA's
-first reading of the entry's text, not of the tree. **No item of §3 is
-marked**: each carries CLA's proposal, and FE-S0 waits for the operator's
-word.
+`41da315bf`, documents only. §1 is the entries as they stood at
+`41da315bf`; FE-S0 re-read each in `known-gaps.md` on `wf-fe` at
+`5549c2fd7` (§4a).
 
 Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
 with `path:line`; `[measured]` with its results file; `[design]` CLA's,
@@ -135,11 +135,11 @@ before anything is built; `state` - moved to the owning spec as a fact;
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FE-Q0 | Is FE opened, and with what scope? | S1 and S2 first - the columns FM and FF need; the rest in §4's order | (b) whole | - |
-| FE-Q1 | A write's read cost and `sys.access_stats`' `rows_examined` / `rows_matched` (KG-217, KG-230, KG-355, KG-336). | counted in the dispatcher's write walk and the locking read, into the existing per-core part | (b) `ANALYZE` only | - |
-| FE-Q2 | A part's bound and a dropped relation's rows (KG-214, KG-246, KG-369). | a reclaim on core 0's tick, never on a statement's record - the form DI-S1 took out was on the statement's path | (b) a larger part; (c) left | - |
-| FE-Q3 | `ash_capture_arg_hash` (KG-256). | the operator's ruling, as the entry says | - | - |
-| FE-Q4 | ON_CPU in `sys.ash` (KG-255). | stated as the sampler's limit; `sys.wait_stats`' `cpu.on_cpu` is the figure | (b) a sampler on its own thread | - |
+| FE-Q0 | Is FE opened, and with what scope? | S1 and S2 first - the columns FM and FF need; the rest in §4's order | (b) whole | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
+| FE-Q1 | A write's read cost and `sys.access_stats`' `rows_examined` / `rows_matched` (KG-217, KG-230, KG-355, KG-336). | counted in the dispatcher's write walk and the locking read, into the existing per-core part | (b) `ANALYZE` only | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
+| FE-Q2 | A part's bound and a dropped relation's rows (KG-214, KG-246, KG-369). | a reclaim on core 0's tick, never on a statement's record - the form DI-S1 took out was on the statement's path | (b) a larger part; (c) left | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
+| FE-Q3 | `ash_capture_arg_hash` (KG-256). | the operator's ruling, as the entry says; CLA's proposal at FE-S0: (a) nothing hashed from a bind value is published (WD11) - the key stays inert outside its unit test and `wait-events.md` says so | (b) publish the hash | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
+| FE-Q4 | ON_CPU in `sys.ash` (KG-255). | stated as the sampler's limit; `sys.wait_stats`' `cpu.on_cpu` is the figure | (b) a sampler on its own thread | (a), CLA's proposal, adopted under auto gate (runner run 1796088024227) |
 
 ## 4. Stages
 
@@ -157,6 +157,43 @@ Each stage lands carrying "overhead not measured; measured at the
 milestone's close", and the close updates `known-gaps.md`, the owning specs,
 this order's row in `index.md` and in `instructions/milestones.md`.
 
+## 4a. The entries sorted (FE-S0)
+
+Re-read in `known-gaps.md` on `wf-fe` at `5549c2fd7`: every entry stands
+as §1 gives it, at a new line (the file moved, the `KG-<n>` did not). Class:
+**col** - a column or a count missing; **wrong** - a view reads something
+other than what its name says; **bound** - a bound of a store, reached or
+not; **is** - a statement of what a view is, true as built, which belongs in
+the owning spec. Disposition is CLA's plan at S0 `[design]`, re-planned at a
+stage where the tree says otherwise (the Stage log records it).
+
+| KG | class | disposition at S0 |
+|---|---|---|
+| 217 | col | build: a walked or keyed `UPDATE`/`DELETE` counts the rows it judged and the pages they sat on (FE-Q1 (a)); the query layer's and a subquery's chain stated |
+| 355 | col | build: the locking read by the same count |
+| 230 | col | build: `rows_examined`, `rows_matched` a shape in `sys.access_stats` |
+| 336 | col | build: `ANALYZE` of a write prints the count |
+| 337 | wrong | check the offset; fix or state |
+| 231 | col | state, or count if the chain's counters reach the record |
+| 203 | is | state in `parser-v2.md` I12 |
+| 428 | is | state in `view.md` |
+| 038 | col | build: the two inline syncs booked; `wal.md` §2, §6, §16 corrected |
+| 257 | col | state the unfilled fields in `wait-events.md` |
+| 258 | col | state |
+| 259 | wrong | build where the cap is local, else state |
+| 264 | is | state |
+| 214, 368 | bound | state the bound; the key raises it |
+| 246, 369 | bound | build: a reclaim of a dropped relation's rows on core 0's tick (FE-Q2 (a)) |
+| 219, 248 | bound | state (FM prices copies) |
+| 245, 322, 367 | is | state |
+| 211 | wrong | build: `SHOW PAGE` spells the page type |
+| 173 | wrong | build or state, as the count's path allows |
+| 446, 453 | wrong | build or state, as `SHOW BUDGET`'s reading allows |
+| 080, 222, 223, 224, 225, 228, 232, 233, 236-240 | wrong / is | state each in the view's text |
+| 105, 212, 213, 215, 220, 226, 241, 243, 244, 249, 260, 261, 262, 303, 424 | is | state, building where a column is one word |
+| 255 | is | FE-Q4 (a): stated as the sampler's limit |
+| 256 | is | FE-Q3 (a): stated, nothing published |
+
 ## 5. What FE does not do
 
 - It adds no persisted statistics and no column statistics (FF's question).
@@ -173,4 +210,104 @@ unlocated cost is located with these columns).
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+- **FE-S0 landed** 2026-12-01 on `wf-fe` from `5549c2fd7`, documents only:
+  §4a, the order's status and §3's marks (auto gate). Review
+  (`critics-developer`): every §1 id once in §4a, no disposition against its
+  entry; its question on the open date rejected, the clock read 2026-12-01
+  UTC. Suite: the full suite at `5549c2fd7`, whose build inputs this stage
+  does not change (recorded at FE-S1). Overhead not measured; measured at
+  the milestone's close.
+- **FE-S1 landed** 2026-12-01 on `wf-fe` (commit below `9a708b3cc`).
+  Built: a write's and a locking read's row walk counts the rows it judged
+  and their pages (`CommandDispatcher::write_examined_`, counted in
+  `WriteWalk::Qualify` and the leaf's look), carried across a park, handed
+  to `sys.statement_stats`' `rows_examined`/`pages` (KG-217's write half,
+  KG-355) and printed by `ANALYZE` of a write as `examined rows= pages=`
+  (KG-336, a declined arm's rows and the walk's together); `sys.access_stats`
+  `rows_examined`/`rows_matched` a shape (KG-230; 56-byte slots, the key's
+  range `[112, 256 MiB]` and default 458,752 - a contract change adopted
+  under auto gate, runner run 1796088024227). Stated: KG-203 (`parser-v2.md`
+  I12), KG-428 (`view.md`), KG-337 (already `parser-v2.md`'s contract: a
+  byte is the analysed statement's), KG-217's query-layer and subquery
+  remainder and KG-231 (`sys-views.md` §6.1). Hypothesis "every write row
+  passes `Qualify`" held; refuted at the first cell: the leaf's look
+  passes unwanted leaves under `Judge` alone, so the look counts and gives
+  a wanted leaf's count back. Review (`critics-developer`): no correctness
+  bug; applied - a subquery `WHERE` counted twice (collection and write
+  pass), one saturation helper; stated as limits - a held row's resume
+  counts it again, a page known by its frame; rejected - one `Examined`
+  in `ParkedWrite` (`session.hpp` does not see `DispatchOutcome`). Suite:
+  5644/5644 green on the stage's tree (4 cells pinning the old NULL
+  contract updated first). Overhead not measured; measured at the
+  milestone's close (FE-S6's point read and point write).
+- **FE-S2 landed** 2026-12-01 on `wf-fe` (from `7ab964147`). Built: a DDL's
+  sync on its statement's stack and a `group` commit's inline drain on a
+  dispatcher that cannot park are booked to `commit.wal_flush` (KG-038;
+  cell `StrictCommitWaitTest.AGroupCommitsInlineDrainAndADdlsSyncAreBookedToo`);
+  a reactor's idle block ends at the ASH sampler's next due time (KG-259;
+  no cell - `Scheduler::IdleTimeoutMs` is private, a gap left). Corrected:
+  `wal.md` §2 and §16 name `LogDevice`, §6's heading loses `[PROPOSED]`.
+  Stated: KG-257, KG-258, KG-264 (`wait-events.md`, "What the events do not
+  cover"). Not done: the EG close's bench file's bare numbers (KG-038's last
+  clause) - a results file is not rewritten after the fact; left in
+  `known-gaps.md`. Review (`critics-developer`): one bug, fixed - a timer at
+  deadline 0 read as "no cap" and fired up to `max_idle_block_ms` late; p1
+  of a DDL's booking made the appended LSN on its recommendation; no nested
+  scope found; a `strict` DDL with a commit record books two waits, both
+  real syncs. Suite: 5645/5645 green on the stage's tree. Overhead not
+  measured; measured at the milestone's close.
+- **FE-S3 landed** 2026-12-01 on `wf-fe` (from `a39720a85`). Built (FE-Q2
+  (a)): a relation's reclaim, when it finishes on core 0's tick, forgets
+  its rows in `sys.statement_stats` and its shapes in `sys.access_stats`
+  (`PageReclaimer::SetOnRelationReclaimed`, `StatementStats::ForgetRelation`,
+  `AccessStats::ForgetRelation`; KG-246, KG-369), never on a statement's
+  path. Stated in `sys-views.md` §6.1: KG-214, KG-368 (bounds), KG-322,
+  KG-245, KG-367, KG-219 and KG-248 (the copy's growth, FM's to price).
+  Review (`critics-developer`): no correctness bug; one `rules.md` §3a
+  violation applied under auto gate (runner run 1796088024227) - the
+  forget took each part's latch blocking on the tick; it now tries, and
+  the reclaimer asks a busy forget again at its next step (cell
+  `StatisticsNoWaitContract.ARelationsForgetLeavesAHeldPartForItsNextAsk`);
+  its doc note applied - `sys.relation_stats` and `sys.indexes` keep a
+  dropped relation's counts. Suite: 5648/5648 green on the stage's tree.
+  Overhead not measured; measured at the milestone's close.
+- **FE-S4 landed** 2026-12-01 on `wf-fe` (from `20332949f`). Built:
+  `SHOW PAGE` names a page by its type byte and reads slots only of a
+  slotted page (KG-211); `sys.relation_stats` counts an upsert's updated
+  rows as updates, the reply's count unchanged (KG-173). Stated in
+  `sys-views.md` §7a: KG-080, KG-222..KG-225, KG-228, KG-232, KG-233,
+  KG-236..KG-240, KG-446, KG-453 - each read as built; none corrected in
+  code, the order's "or its view's text says what it reads". Review
+  (`critics-developer`): one bug, fixed - `kCatalog` is an unused type and
+  not a slot directory, so it is no longer read as slots. Suite: 5650/5650
+  green on the stage's tree. A shell edit was refused by the environment
+  and made with the editor instead (msync note). Overhead not measured;
+  measured at the milestone's close.
+- **FE-S5 landed** 2026-12-01 on `wf-fe` (from `9a730202e`), documents
+  only. **Re-planned at S5**: no entry built - the run's budget kept for
+  the close measurement - so every entry is stated in `sys-views.md` §7a,
+  "Identity and scope": KG-105, KG-212, KG-213, KG-215, KG-220, KG-226,
+  KG-241, KG-243, KG-244, KG-249, KG-255 (FE-Q4 (a)), KG-256 (FE-Q3 (a)),
+  KG-260, KG-261, KG-262, KG-303, KG-424. A per-session level column
+  (KG-105) and a session id joined to the handshake (KG-260) were the
+  candidates and are left to a later order. Review (`critics-developer`):
+  every bullet matches its entry, the process-wide claims checked in code
+  (`LeafStats`, `StatementStats`, `TxnStats` static; `AccessStats` the
+  Expeditor's). Suite: no build input changed since FE-S4's 5650/5650 at
+  `9a730202e`. Overhead not measured; measured at the milestone's close.
+- **FE-S6, the close**, 2026-12-01 on `wf-fe`. Measurement
+  (`ck-tester`, `bench/v3.5.3/results-fe-close-v3.5.3-147-g9a730202e.md`,
+  commit `c71852491`): interleaved A/B, `build-release`, `5549c2fd7` (A)
+  against `9a730202e` (B), `cores = 1`, server on CPUs 0-7, five rounds -
+  point `SELECT` by key 6.36 / 6.35 us server CPU (-0.1 %), point `UPDATE`
+  by key 7.82 / 7.67 us over the settled rounds (-2 %, inside A's spread;
+  A's two first rounds ran on a loaded host), walked `UPDATE` over 200 rows
+  17.50 / 17.56 us (+0.4 %): **no delta outside its spread**. Cut to the
+  budget: `cores = 4`, the row-count sweep, an insert and a delete cell.
+  Suite: 5650/5650 at `9a730202e`, the last build input; nothing since
+  changes one. `known-gaps.md`: each of the 56 entries carries the stage
+  that closed or stated it. **Closed narrow**: FE-S5 was re-planned to
+  statements, KG-336 is closed in part (no DB-time line), KG-259 has no
+  cell, and `cores` above 1 is unmeasured. Every push of the run was
+  refused by the environment (msync notes); the work is merged into the
+  local `dev`.

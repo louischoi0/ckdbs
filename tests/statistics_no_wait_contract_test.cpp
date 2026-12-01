@@ -97,6 +97,23 @@ void BesideAReader(const std::function<void()>& writer, const std::function<void
 
 // ---- The stores a record tries (W2) -----------------------------------------
 
+TEST(StatisticsNoWaitContract, ARelationsForgetLeavesAHeldPartForItsNextAsk) {
+    // FE-S3: the reclaim's forget runs on core 0's tick and tries each part.
+    StatementStats::ResetForTest();
+    StatementBinding bound;
+    bound.Declare(77, 0);
+    StatementStats::Record(3, 42, "SELECT v FROM t", false, 10, 1'000, {}, {}, {}, bound);
+    bool whole = true;
+    ASSERT_TRUE(ReturnsUnderTheHold(StatementStats::PartLatchForTest(3),
+                                    [&] { whole = StatementStats::ForgetRelation(77); }))
+        << "the forget waited for a part's latch";
+    EXPECT_FALSE(whole);
+    EXPECT_EQ(StatementStats::Snapshot().size(), 1u);
+    EXPECT_TRUE(StatementStats::ForgetRelation(77));
+    EXPECT_TRUE(StatementStats::Snapshot().empty());
+    StatementStats::ResetForTest();
+}
+
 TEST(StatisticsNoWaitContract, AStatementsRecordReturnsUnderAHeldPartAndIsCounted) {
     StatementStats::ResetForTest();
     StatementStats::Record(3, 42, "SELECT v FROM t WHERE id = 1", false, 10, 1'000);

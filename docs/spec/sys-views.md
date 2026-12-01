@@ -283,11 +283,33 @@ key (`sys.plans`' `relations`, a searched block's references with their
 repeats): for a planned block with no self-join the two are the same
 relations in the same order.
 
-**A relation that is gone keeps its rows until the instance stops.** Its
-oid is never reissued, so its rows take no further call; they stay
-readable and count against the part's bound. Nothing reclaims them: a
-record does nothing but record (`rules.md` §3a), and a new shape that
-meets its core's part full is dropped and counted.
+**A relation that is gone keeps its rows until its pages are reclaimed**
+(FE-S3, FE-Q2 (a)): its oid is never reissued, so its rows take no further
+call, and they stay readable and count against the part's bound until the
+reclaim of its pages finishes (`drop-table.md` DT1; a create that never
+stood is reclaimed the same way) - then core 0's tick, where the reclaim
+steps, forgets every row whose binding names it
+(`StatementStats::ForgetRelation`, trying each part's latch and asking a
+busy part again at the next step) and every `sys.access_stats` shape of
+it. **No statement reclaims**: a record does nothing but record
+(`rules.md` §3a). An `over` row cannot tell its relations and stays, and
+`sys.relation_stats` and `sys.indexes` keep a dropped relation's counts
+until a restart (their stores forget nothing).
+
+**The bounds, as built** (FE-S3): a part holds 4,096 shapes and a new
+shape that meets its core's part full is dropped and counted
+(`statement_stats_dropped`), every time, while the known ones go on counting
+(KG-214); the bound is a core's, so the merged view may hold more rows than
+one part does (KG-368, `sys.access_stats` too, whose key raises its bound).
+A shape is the token stream's, so `IN (1, 2)` and `IN (1, 2, 3)` are two
+shapes in every store keyed by fetch id (KG-322). More than 16 distinct
+relations are one `over` row a shape (KG-245). A view's read copies a part
+under its latch, a shape's slot being 768 bytes and its key 168: what that
+copy delays - the records it drops, counted in `*_busy` - grew with them
+and is FM's to price (KG-219, KG-248). An `sys.access_stats` forget orders
+the writes, not the statements (DA-R5): a `SELECT` whose borrow was refused
+and that records after an `ADD COLUMN`'s forget can re-admit the reused
+position's shape (KG-367).
 
 **What a shape costs**, between `variant` and `shape_text`: `conflicts`,
 `rows`, `rows_examined`, `pages`, `compile_us`, `timed_calls`, `cpu_us`,
@@ -310,10 +332,22 @@ its compile.
 - `rows_examined`, `pages`: the rows and pages the statement's own step
   chain counted (`pages` exact on a walk and one a keyed access, whatever
   the tree's height), summed over the calls whose chain ran to its end: a
-  native `SELECT`'s, a fold's, an `ANALYZE`'s. **NULL where no chain of
-  the statement's own counts**: an `INSERT`; an `UPDATE` and a `DELETE`,
-  whose walk is the dispatcher's; a query-layer `SELECT`; a view's
-  `SELECT`. A subquery's chain and a query-layer walk's are in no row.
+  native `SELECT`'s, a fold's, an `ANALYZE`'s. **An `UPDATE`, a `DELETE`
+  and a locking read count their row walk** (FE-S1, FE-Q1 (a)): every row
+  `WriteWalk::Qualify` judged - by a key, through an index, or walked, a
+  delete-marked slot included, a leaf its look passed over included - and
+  the pages those rows sat on, a page counted as the walk moves onto it,
+  so an empty leaf counts none; a parked write's resume counts on from its
+  park. A `WHERE` holding a subquery is counted by its collection pass,
+  which judges every row, and its write pass adds nothing. **Its limits**:
+  a resume after a held row judges that row and its leaf again and counts
+  them (one row and one page over); a page is known by its frame, so one
+  evicted between the look and the visit counts twice, and another loaded
+  into the same frame within the walk counts none; a statement re-run whole
+  records its last run. **NULL where nothing of the statement's own counts**: an `INSERT`;
+  a query-layer `SELECT`; a view's `SELECT`. A subquery's chain - a
+  `SELECT`'s or a write's `WHERE`'s - and a query-layer walk's are in no
+  row (KG-217's remainder, stated at FE-S1).
 - `compile_us`: from the head of the call's last run to its own chain
   compiled - a `SELECT`'s chain, an `UPDATE`'s or `DELETE`'s `WHERE` - so
   the parse and the name resolution are inside it, and for an `UPDATE` so
@@ -512,10 +546,15 @@ allocation drops the count, never the split.
 ### 6.2d `sys.access_stats` (`stats/access_stats.hpp`)
 
 `rel_oid`, `namespace`, `rel_name`, `kind`, `columns`, `column_mask`,
-`uses`, `last_seen`: one row per access shape `(kind, rel_oid,
-column_mask)` for the instance, every core's part merged - `uses` summed
-and saturating, `last_seen` the latest, on the instance's monotonic clock
-in ns. What a shape is and what counts is `heap-and-tuple.md` §7's. **Rows
+`uses`, `last_seen`, `rows_examined`, `rows_matched`: one row per access
+shape `(kind, rel_oid, column_mask)` for the instance, every core's part
+merged - `uses` summed and saturating, `last_seen` the latest, on the
+instance's monotonic clock in ns. **`rows_examined` and `rows_matched`**
+(FE-S1, KG-230) are the shape's step's `exec::StepStats` pair summed over
+its executions, saturating - the rows the step filtered and those that
+passed its residual, the selectivity `ANALYZE` prints as `sel=` - for a
+native `SELECT`'s chain, sub-chains and hoisted steps included, by the
+step's `step_id`; nothing else records a shape. What a shape is and what counts is `heap-and-tuple.md` §7's. **Rows
 in key order** (DA-Q2 (a)): `rel_oid`, then the kind's name, then
 `column_mask`. A catalog relation at page 11 until DA, whose dead
 bootstrap left at superblock 38 (oid 130 retired, page 11 reserved and
@@ -524,7 +563,7 @@ the instance's
 (`Expeditor`'s, handed to every core; DA-R6), so a restart, a restore and
 a second instance in one process each start empty.
 
-**A part is a flat table of 40-byte slots, at most half of them live**
+**A part is a flat table of 56-byte slots, at most half of them live**
 (DA-Q8 (a), DA-Q11 (a)), allocated whole at its core's first record and
 never grown, **and takes no latch** (§6; DL-S2): a slot's state is one
 atomic word, a record claims or adds, and a column change's forget marks a
@@ -532,7 +571,9 @@ slot dead where it stands and waits for nothing - the slot is free again,
 for its own shape from zero or for a new one, and no tombstone counts
 against the bound. A reader leaves out a slot that changed hands under its
 copy; its bytes are the boot key `access_stats_bytes_per_core`
-(DA-Q12 (a): `[80, 256 MiB]`, default 327,680, 4,096 shapes a core). A new
+(DA-Q12 (a): `[112, 256 MiB]`, default 458,752, 4,096 shapes a core;
+40-byte slots, `[80, ...]` and 327,680 before FE-S1 added the two counts -
+a configured value below 112 is refused at boot since). A new
 shape past a part's bound, or every record of a part whose table could not
 be allocated, is dropped and counted: `sys.meta`'s `access_stats_dropped`,
 beside `access_stats_shapes_per_core`. `access_statistics = off` records
@@ -842,6 +883,102 @@ started; and
 counted). Read relaxed from three words written where a session is seated,
 refused or closed - a count, never a decision - and absent on a dispatcher
 with no instance behind it.
+
+## 7a. What a reading is, where it is loose (FE-S4, FE-S5)
+
+Stated at FE-S4 and FE-S5 (`instructions/v3.2.0/workorder-fe-what-the-views-do-not-say.md`);
+each is the engine as built.
+
+- **`sys.page_slots` (`SHOW PAGE`)** names a page by its type byte (FE-S4,
+  KG-211): `HEAP`, `HEAP_DATA`, `BTREE_LEAF`, `BTREE_INTERNAL`, `UNDO`,
+  `VAR_HEAP`, `ANCHOR`, the maps and the rest, `UNKNOWN(<n>)` for a byte no
+  type has; slots are read only of a slotted page (heap, heap data, btree
+  leaf; `CATALOG` is assigned and unused, a catalog chain's pages being
+  `HEAP`), any other being its header row's type and LSN alone. It
+  reads any page id a client names, a freed and reused one included, so a
+  reused id shows its new owner's bytes (KG-080).
+- **`sys.relation_stats`' `inserts` and `updates`**: an `INSERT ... ON
+  CONFLICT DO UPDATE`'s updated rows are `updates` (FE-S4, KG-173), while
+  its reply's one `rows=` count stays inserted plus updated (CG-Q7 (a)).
+- **The read horizon's fields** (§7; KG-222..KG-225): a view's age is its
+  minter's statement head, not a clock read at the mint, so it overstates
+  by the parse and the catalog revalidation, and a statement resumed after
+  a park mints under the head its core staged last; the three fields are
+  published in two stores a reader pairs unguarded, so one mid-mint core
+  answers its new bound with its old stamp; a reader of them reads its own
+  view where nothing older is held; a view the engine holds outside a
+  session (a declaration build's lock holder) is in the fields and in no
+  `sys.session_state` row, and a session the listener has run no statement
+  for has no row.
+- **`wait_aborts`** (KG-228) takes a statement whose descent noted a stale
+  path and which then failed, having written nothing, for another reason:
+  the site tests the note, not the refusal's code.
+- **`lock_deadlocks`** (KG-232) counts the deadlocks that write a
+  `sys.lock_waits` row; a victim whose slot had flipped and an online
+  build's drain write none and are in no column.
+- **`sys.indexes`' `last_used`** (KG-233) is a statement's head, not the
+  run's instant; a resumed statement stamps the head its core staged last.
+- **`est_delete_marked`** (KG-236..KG-240) exists only for a relation the
+  join planner's steward seeds (a searched join block named it, or a clean
+  shutdown carried its prior), else NULL; it is a sample of at most four
+  leaves above height 1 scaled by the prior's leaf count, so clustered
+  deletes read 0 or many times their number; a seed that read no leaf
+  keeps the estimate before it. `leaf_divisions` counts no append, so says
+  nothing of growth (`leaves` does); a division is counted under the
+  divided leaf's exclusive hold, a core's first division of any tree
+  allocating there (unmeasured).
+- **`SHOW BUDGET` and the budget columns** read the issue mark (KG-446,
+  KG-453): a hashed primary key's relation issues from 2 to the 47th,
+  above every home, so half the id space reads as issued; an embedded
+  key's relation names every row's id, so `next_id` is its highest key's
+  id plus one and is read as ids issued.
+
+**Identity and scope** (FE-S5): whose a figure is - a session's, a core's,
+the process's or the instance's.
+
+- **A session's `SET PRIORITY` level is in no view** (KG-105): `sys.meta`
+  describes the instance and the asking session's core; `SET PRIORITY`'s
+  reply names the level, and the partition's numbers (`batch_sessions`,
+  `batch_cores`, `load_c<k>_partition_moves_out`) are the instance's.
+- **The statistics stores are the process's, not the instance's**
+  (KG-215, KG-241): `sys.statement_stats`, `sys.refusal_stats`, the
+  transaction counts and `leaf_divisions`/`leaf_compactions` live in
+  process-wide parts, so an in-process restart (`sim/`, a test's second
+  instance) sees the rows the first wrote; a real restart empties them.
+  `sys.access_stats` is the instance's (DA-R6).
+- **One writer a core is a premise, not a check** (KG-220, KG-226):
+  `sys.refusal_stats` and the transaction counts are a core's words, so two
+  threads recording as one core lose counts; `commits` is counted by the
+  transaction manager, and a fixture's manager naming no core counts into
+  core 0. `sys.refusal_stats`' 64 codes are asserted against the wire
+  registry's last entry as it stands.
+- **A view's read costs the latched part's writer the records that meet
+  its copy** (KG-212): never a wait (DL-S2) - a record tries and is dropped
+  and counted in `sys.meta`'s `*_busy`; what that does to the described
+  statements' tail is unmeasured. **Two words every core writes on a
+  statement's path are unpriced beyond DL's close** (KG-213): the pool's
+  hit count and `CapturedPlans::CountServed`, each found inside the floor
+  on a contended host.
+- **A row's identity** (KG-243, KG-244, KG-249): a `SELECT` the native
+  grammar does not parse is `fetch_id = 0`, one row a binding whose
+  `shape_text` is the first seen; a statement refused part way through its
+  bind is the row of what it had declared by then; `sys.ash`'s
+  `fingerprint` is the text's, so a sample joined to `sys.statement_stats`
+  by it meets every binding's row.
+- **`sys.ash`** (KG-255, KG-260, KG-261, FE-Q3, FE-Q4): the sampler runs
+  between polls, so it never shows ON_CPU - `sys.wait_stats`' `cpu.on_cpu`
+  is the CPU figure (FE-Q4 (a)); its `session_id` is a private counter,
+  not the KWP handshake id; `SET ASH` and the `ash_*` keys are the
+  process's, so two instances in one process share one switch;
+  `ash_capture_arg_hash` does nothing outside its unit test and nothing
+  hashed from a bind value is published (WD11; FE-Q3 (a)).
+- **A `sys` view answers no aggregate** (AG12, KG-262): a panel counts
+  client-side; `tools/ash_panel.sql` is the data contract.
+- **A shape running uncaptured is counted, not listed** (KG-303):
+  `sys.meta` counts deferred, unkeyed, over-ceiling and declined blocks for
+  the instance, and `ANALYZE` names one statement's reason.
+- **`sys.meta`'s `index_purge` section is core 0's** (KG-424): a session
+  on another core reads none, and `key_updates` is in no view.
 
 ## 8. What is not here
 

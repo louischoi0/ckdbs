@@ -145,6 +145,8 @@ Status PageReclaimer::Step(wal::Lsn durable_redo_start, const StatementEpochs* e
         for (Job& job : inbox_) jobs_.push_back(std::move(job));
         inbox_.clear();
     }
+    // FE-S3: a forget a busy store latch put off, asked again.
+    std::erase_if(forgets_owed_, [&](catalog::Oid oid) { return on_relation_reclaimed_(oid); });
     DropIndexJobsOfRelationJobs();
     std::size_t budget = kReclaimBatchPages;
     for (auto it = jobs_.begin(); it != jobs_.end() && budget > 0;) {
@@ -215,7 +217,11 @@ Status PageReclaimer::Step(wal::Lsn durable_redo_start, const StatementEpochs* e
             log_->Info("reclaim", JobName(job) + " reclaimed: " +
                                       std::to_string(job.plan.size()) + " page(s) freed");
         }
+        const catalog::Oid reclaimed = job.index_oid == 0 ? job.oid : 0;
         it = jobs_.erase(it);
+        if (reclaimed != 0 && on_relation_reclaimed_ && !on_relation_reclaimed_(reclaimed)) {
+            forgets_owed_.push_back(reclaimed);
+        }
         counters_.pending.fetch_sub(1, std::memory_order_relaxed);
     }
     return Status::OK();

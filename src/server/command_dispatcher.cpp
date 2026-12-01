@@ -1891,9 +1891,15 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
     if (outcome.pending_lsn == wal::kNoLsn) return outcome;
 
     // Inline, on this thread: the batch is whatever happened to be staged
-    // already, which with no scheduler is this commit alone.
-    Status s = wal_->DrainOnce();
-    if (s.ok()) s = wal_->EnsureDurable(outcome.pending_lsn);
+    // already, which with no scheduler is this commit alone. **Booked to
+    // `commit.wal_flush`** (FE-S2, KG-038), the park it stands in for.
+    Status s;
+    {
+        sched::WaitScope wait(stats::WaitEvent::kCommitWalFlush, outcome.pending_lsn,
+                              static_cast<std::uint32_t>(wal::DurabilityClass::kGroup));
+        s = wal_->DrainOnce();
+        if (s.ok()) s = wal_->EnsureDurable(outcome.pending_lsn);
+    }
     if (!s.ok()) {
         s = CommitDurabilityRefusal(s, outcome.pending_wrote_nothing);
         // The `Status` with the line, as `DispatchAsync`'s arm carries it: a
@@ -7626,6 +7632,11 @@ Status CommandDispatcher::AwaitDdlDurability() {
     if (wal_ == nullptr || effective_durability_ == wal::DurabilityClass::kRelaxed) {
         return Status::OK();
     }
+    // **The DDL's durability wait, on its statement's stack** (FE-S2,
+    // KG-038): booked as `WalManager::Commit`'s `strict` arm books its own,
+    // to `commit.wal_flush`, p1 the log's appended end, which it syncs to.
+    sched::WaitScope wait(stats::WaitEvent::kCommitWalFlush, wal_->appended_lsn(),
+                          static_cast<std::uint32_t>(effective_durability_));
     return wal_->SyncAll();
 }
 
@@ -7801,7 +7812,13 @@ DispatchOutcome CommandDispatcher::FinishWrite(Session& session, WriteScope& sco
     EndWriteWith(session, scope, out);
     // `sys.relation_stats`' count (BO-S6), once the statement has answered.
     if (out.response.rfind("ERR ", 0) != 0) {
-        stats::RelationStats::Record(core_id_, out.written_oid, kind, out.rows_affected);
+        // FE-S4 (KG-173): an upsert's updated rows are updates.
+        const std::uint64_t updated = std::min(out.rows_conflict_updated, out.rows_affected);
+        stats::RelationStats::Record(core_id_, out.written_oid, kind, out.rows_affected - updated);
+        if (updated != 0) {
+            stats::RelationStats::Record(core_id_, out.written_oid, stats::RelationWrite::kUpdate,
+                                         updated);
+        }
     }
     return out;
 }
@@ -9366,9 +9383,11 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
 
     if (update) {
         // CG-Q7 (a): one count, inserted rows and updated rows together.
-        return WroteRows("INSERTED oid=" + std::to_string(oid) +
-                             " rows=" + std::to_string(inserted + updated),
-                         inserted + updated, oid);
+        DispatchOutcome out = WroteRows("INSERTED oid=" + std::to_string(oid) +
+                                            " rows=" + std::to_string(inserted + updated),
+                                        inserted + updated, oid);
+        out.rows_conflict_updated = updated;
+        return out;
     }
     if (inserted == 0) return {"INSERTED oid=" + std::to_string(oid) + " rows=0", false, 0};
     return WroteRows("INSERTED oid=" + std::to_string(oid) + " rows=" + std::to_string(inserted) +
@@ -12381,7 +12400,7 @@ void CommandDispatcher::RecordExecution(const std::optional<StatementIdentity>& 
                                         const exec::StepChain& chain,
                                         const exec::ExecStats& stats) {
     RecordTrail(identity, trail);
-    RecordAccessShapes(chain);
+    RecordAccessShapes(chain, stats);
     RecordOptimizerSignals(identity, chain, stats);
     RecordPlanStats(chain, stats);
     RecordIndexUse(chain, stats);
@@ -12703,7 +12722,8 @@ void CommandDispatcher::RecordPlanStats(const exec::StepChain& chain,
     plan_stats_->Fold(core_id_, observation);
 }
 
-void CommandDispatcher::RecordAccessShapes(const exec::StepChain& chain) {
+void CommandDispatcher::RecordAccessShapes(const exec::StepChain& chain,
+                                           const exec::ExecStats& stats) {
     const StatisticsRecordScope recording("a statement's access shapes");
     // Unconditional on a successful SELECT, and independent of Waystone:
     // this is access statistics (docs/spec/heap-and-tuple.md §7),
@@ -12713,7 +12733,8 @@ void CommandDispatcher::RecordAccessShapes(const exec::StepChain& chain) {
     // adds to its own part of the instance's store (DA-R4), so
     // `access_statistics` means the same thing wherever the statement ran.
     if (!access_stats_enabled_) return;
-    stats::RecordChainAccess(*access_stats_, core_id_, chain, static_cast<std::uint64_t>(NowNs()));
+    stats::RecordChainAccess(*access_stats_, core_id_, chain, stats,
+                             static_cast<std::uint64_t>(NowNs()));
 }
 
 void CommandDispatcher::NoteCabinWrite(const catalog::TableAccess& access,
@@ -12949,6 +12970,13 @@ DispatchOutcome CommandDispatcher::AnalyzedWrite(DispatchOutcome out, bool is_de
                         " class=" + (is_delete ? "Delete" : "Update") + "\\nwrite " + how.arm +
                         how.declined;
     if (!how.plan.empty()) reply += "\\n" + how.plan;
+    // FE-S1 (KG-336): what its row walk judged, every arm it took - a
+    // declined descent's rows and the walk's after it - and the pages they
+    // sat on, the count `sys.statement_stats` sums for the shape.
+    if (out.examined.has_value()) {
+        reply += "\\nexamined rows=" + std::to_string(out.examined->rows) +
+                 " pages=" + std::to_string(out.examined->pages);
+    }
     out.response = std::move(reply);
     return out;
 }
@@ -13067,8 +13095,10 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // longer sees, so a `PURGE` on another core could retire a row
         // this statement's snapshot is still entitled to.
         statement_boundary_taken_ = true;
+        write_examined_ = {parked.examined_rows, parked.examined_pages};
         session.clear_parked_write();
     } else {
+        write_examined_ = {};
         auto opened = BeginWrite(session);
         if (!opened.ok()) return Refused(opened.status());
         scope = opened.value();
@@ -13112,11 +13142,15 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
                                                       out.walk_cursor, statement_trail_mark_,
                                                       is_delete, context,
                                                       std::move(subquery_answers),
-                                                      statement_binding_});
+                                                      statement_binding_, write_examined_.rows,
+                                                      write_examined_.pages});
         return out;
     }
-    return FinishWrite(session, scope, WithReturning(line, session, scope, std::move(out), context),
-                       kind);
+    DispatchOutcome done = FinishWrite(
+        session, scope, WithReturning(line, session, scope, std::move(out), context), kind);
+    // FE-S1: what its walk judged, the statement's record's (KG-217).
+    if (done.status.ok()) done.examined = WriteExaminedSoFar();
+    return done;
 }
 
 namespace {
@@ -14215,6 +14249,25 @@ public:
     // reads until the next call; the statement decodes the rest (its
     // stage 2) from `payload_copy`.
     StatusOr<std::optional<Row>> Qualify(heap::PageView& page, std::uint16_t slot) {
+        // A collected statement's rows were counted by its collection pass,
+        // which judged every one (`CollectTargets`).
+        if (targets == nullptr) CountExamined(page);
+        return Judge(page, slot);
+    }
+
+    // FE-S1 (KG-217): one row judged on `page`, and the page if the walk
+    // has just moved onto it.
+    void CountExamined(const heap::PageView& page) noexcept {
+        WriteExamined& seen = d_.write_examined_;
+        ++seen.rows;
+        if (page.data() != seen.last_page) {
+            ++seen.pages;
+            seen.last_page = page.data();
+        }
+    }
+
+    // `Qualify` less the count.
+    StatusOr<std::optional<Row>> Judge(heap::PageView& page, std::uint16_t slot) {
         auto tuple = page.ReadTuple(slot);
         if (!tuple.ok()) return std::optional<Row>{};  // dead or out-of-range slot - skip
 
@@ -14780,10 +14833,31 @@ public:
     // `slot`, by the function the write itself judges it with. A row the
     // look passes is judged again under the exclusive hold, so the look
     // decides only which leaves are written through, never which rows.
+    //
+    // **A looked-at row is judged, so it is counted** (FE-S1): a leaf the
+    // look passes over is never visited, and its rows are the walk's cost.
+    // A leaf found wanted is visited and every row judged again, so the
+    // look's count of it is given back - its page stays counted once.
     const LeafProbe wants_row = [this](heap::PageView& page,
                                        std::uint16_t slot) -> StatusOr<bool> {
-        auto qualified = Qualify(page, slot);
+        WriteExamined& seen = d_.write_examined_;
+        if (targets != nullptr) {  // counted by the collection pass, as `Qualify` says
+            auto qualified = Judge(page, slot);
+            if (!qualified.ok()) return qualified.status();
+            return qualified.value().has_value();
+        }
+        if (page.data() != seen.looked_page) {
+            seen.looked_page = page.data();
+            seen.looked_rows = 0;
+        }
+        CountExamined(page);
+        ++seen.looked_rows;
+        auto qualified = Judge(page, slot);
         if (!qualified.ok()) return qualified.status();
+        if (qualified.value().has_value()) {
+            seen.rows -= seen.looked_rows;
+            seen.looked_rows = 0;
+        }
         return qualified.value().has_value();
     };
 
@@ -15777,6 +15851,7 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     auto opened = BeginWrite(session);
     if (!opened.ok()) return Refused(opened.status());
     WriteScope scope = opened.value();
+    write_examined_ = {};  // FE-S1 (KG-355); a held row's re-run is whole
 
     // ---- Resolve and compile ---------------------------------------------
     //
@@ -15963,6 +16038,7 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     }
     DispatchOutcome out{text_sink.Take(), false};
     out.rows_returned = claimed.size();
+    out.examined = WriteExaminedSoFar();
     return ended(std::move(out));
 }
 

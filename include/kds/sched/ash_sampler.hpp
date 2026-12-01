@@ -132,6 +132,11 @@ public:
     // True when a batch is due at `now`. The first call arms the grid and
     // returns false.
     bool Due(MonoTimeNs now) noexcept;
+    // The next batch's due time, where one is armed: what caps a reactor's
+    // idle block (FE-S2, KG-259). 0 where none is.
+    MonoTimeNs NextDueNs() const noexcept {
+        return armed_ && control_->enabled.load(std::memory_order_relaxed) ? next_due_ns_ : 0;
+    }
 
     // One batch: `Begin(now)`, `Add` per task, no end call needed.
     void Begin(MonoTimeNs now) noexcept;
