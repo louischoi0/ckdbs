@@ -1,0 +1,16 @@
+1795936722 WARN [query] "DROP TABLE s5_history" -> ERR no relation named 's5_history' (byte 11) in 82us
+1795936722 WARN [query] "DROP TABLE s5_new_orders" -> ERR no relation named 's5_new_orders' (byte 11) in 16us
+1795936722 WARN [query] "DROP TABLE s5_order_lines" -> ERR no relation named 's5_order_lines' (byte 11) in 15us
+1795936722 WARN [query] "DROP TABLE s5_orders" -> ERR no relation named 's5_orders' (byte 11) in 7us
+1795936722 WARN [query] "DROP TABLE s5_stock" -> ERR no relation named 's5_stock' (byte 11) in 5us
+1795936722 WARN [query] "DROP TABLE s5_items" -> ERR no relation named 's5_items' (byte 11) in 5us
+1795936722 WARN [query] "DROP TABLE s5_customers" -> ERR no relation named 's5_customers' (byte 11) in 5us
+1795936722 WARN [query] "DROP TABLE s5_districts" -> ERR no relation named 's5_districts' (byte 11) in 5us
+1795936722 WARN [query] "DROP TABLE s5_warehouses" -> ERR no relation named 's5_warehouses' (byte 11) in 5us
+1795936750 WARN [query] "UPDATE s5_stock SET s_quantity = CASE WHEN s_quantity - 7 >= 10 THEN s_quantity - 7 ELSE s_quantity - 7 + 91 END, s_ytd = s_ytd + 7, s_order_cnt = s_order_cnt + 1, s_remote_cnt = s_remote_cnt + 1 WHERE s_key = 1002008" -> ERR TXN_CONFLICT retryable=1 row id=1002008 was written by transaction 120884 in 8us
+1795936753 WARN [query] "UPDATE s5_customers SET c_balance = c_balance - 385535, c_ytd_payment = c_ytd_payment + 385535, c_payment_cnt = c_payment_cnt + 1 WHERE c_key = 40500907" -> ERR TXN_CONFLICT retryable=1 row id=40500907 was written by transaction 258131 in 49us
+1795936759 WARN [query] "UPDATE s5_customers SET c_balance = c_balance - 221871, c_ytd_payment = c_ytd_payment + 221871, c_payment_cnt = c_payment_cnt + 1 WHERE c_key = 80900870" -> ERR TXN_CONFLICT retryable=1 row id=80900870 was written by transaction 366394 in 8us
+1795936764 WARN [query] "UPDATE s5_stock SET s_quantity = CASE WHEN s_quantity - 3 >= 10 THEN s_quantity - 3 ELSE s_quantity - 3 + 91 END, s_ytd = s_ytd + 3, s_order_cnt = s_order_cnt + 1, s_remote_cnt = s_remote_cnt + 0 WHERE s_key = 6002846" -> ERR TXN_CONFLICT retryable=1 row id=6002846 was written by transaction 359766 in 10us
+1795936765 WARN [query] "UPDATE s5_stock SET s_quantity = CASE WHEN s_quantity - 7 >= 10 THEN s_quantity - 7 ELSE s_quantity - 7 + 91 END, s_ytd = s_ytd + 7, s_order_cnt = s_order_cnt + 1, s_remote_cnt = s_remote_cnt + 1 WHERE s_key = 5000098" -> ERR TXN_CONFLICT retryable=1 row id=5000098 was written by transaction 386591 in 11us
+1795936771 WARN [query] "UPDATE s5_stock SET s_quantity = CASE WHEN s_quantity - 2 >= 10 THEN s_quantity - 2 ELSE s_quantity - 2 + 91 END, s_ytd = s_ytd + 2, s_order_cnt = s_order_cnt + 1, s_remote_cnt = s_remote_cnt + 0 WHERE s_key = 2004322" -> ERR TXN_CONFLICT retryable=1 row id=2004322 was written by transaction 586811 in 8us
+1795936776 WARN [query] "UPDATE s5_stock SET s_quantity = CASE WHEN s_quantity - 8 >= 10 THEN s_quantity - 8 ELSE s_quantity - 8 + 91 END, s_ytd = s_ytd + 8, s_order_cnt = s_order_cnt + 1, s_remote_cnt = s_remote_cnt + 1 WHERE s_key = 2005821" -> ERR TXN_CONFLICT retryable=1 row id=2005821 was written by transaction 648591 in 9us

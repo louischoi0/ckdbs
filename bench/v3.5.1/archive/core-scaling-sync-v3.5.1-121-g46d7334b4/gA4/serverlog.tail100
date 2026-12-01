@@ -1,0 +1,12 @@
+1795936041 WARN [query] "DROP TABLE s5_history" -> ERR no relation named 's5_history' (byte 11) in 39us
+1795936041 WARN [query] "DROP TABLE s5_new_orders" -> ERR no relation named 's5_new_orders' (byte 11) in 7us
+1795936041 WARN [query] "DROP TABLE s5_order_lines" -> ERR no relation named 's5_order_lines' (byte 11) in 4us
+1795936041 WARN [query] "DROP TABLE s5_orders" -> ERR no relation named 's5_orders' (byte 11) in 4us
+1795936041 WARN [query] "DROP TABLE s5_stock" -> ERR no relation named 's5_stock' (byte 11) in 3us
+1795936041 WARN [query] "DROP TABLE s5_items" -> ERR no relation named 's5_items' (byte 11) in 6us
+1795936041 WARN [query] "DROP TABLE s5_customers" -> ERR no relation named 's5_customers' (byte 11) in 4us
+1795936041 WARN [query] "DROP TABLE s5_districts" -> ERR no relation named 's5_districts' (byte 11) in 3us
+1795936041 WARN [query] "DROP TABLE s5_warehouses" -> ERR no relation named 's5_warehouses' (byte 11) in 3us
+1795936067 WARN [query] "UPDATE s5_stock SET s_quantity = CASE WHEN s_quantity - 7 >= 10 THEN s_quantity - 7 ELSE s_quantity - 7 + 91 END, s_ytd = s_ytd + 7, s_order_cnt = s_order_cnt + 1, s_remote_cnt = s_remote_cnt + 0 WHERE s_key = 2001095" -> ERR TXN_CONFLICT retryable=1 row id=2001095 was written by transaction 65759 in 9us
+1795936072 WARN [query] "UPDATE s5_stock SET s_quantity = CASE WHEN s_quantity - 1 >= 10 THEN s_quantity - 1 ELSE s_quantity - 1 + 91 END, s_ytd = s_ytd + 1, s_order_cnt = s_order_cnt + 1, s_remote_cnt = s_remote_cnt + 0 WHERE s_key = 1009737" -> ERR TXN_CONFLICT retryable=1 row id=1009737 was written by transaction 86680 in 8us
+1795936085 WARN [query] "UPDATE s5_stock SET s_quantity = CASE WHEN s_quantity - 7 >= 10 THEN s_quantity - 7 ELSE s_quantity - 7 + 91 END, s_ytd = s_ytd + 7, s_order_cnt = s_order_cnt + 1, s_remote_cnt = s_remote_cnt + 0 WHERE s_key = 2007749" -> ERR TXN_CONFLICT retryable=1 row id=2007749 was written by transaction 173385 in 6us
