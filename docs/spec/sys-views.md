@@ -283,11 +283,33 @@ key (`sys.plans`' `relations`, a searched block's references with their
 repeats): for a planned block with no self-join the two are the same
 relations in the same order.
 
-**A relation that is gone keeps its rows until the instance stops.** Its
-oid is never reissued, so its rows take no further call; they stay
-readable and count against the part's bound. Nothing reclaims them: a
-record does nothing but record (`rules.md` §3a), and a new shape that
-meets its core's part full is dropped and counted.
+**A relation that is gone keeps its rows until its pages are reclaimed**
+(FE-S3, FE-Q2 (a)): its oid is never reissued, so its rows take no further
+call, and they stay readable and count against the part's bound until the
+reclaim of its pages finishes (`drop-table.md` DT1; a create that never
+stood is reclaimed the same way) - then core 0's tick, where the reclaim
+steps, forgets every row whose binding names it
+(`StatementStats::ForgetRelation`, trying each part's latch and asking a
+busy part again at the next step) and every `sys.access_stats` shape of
+it. **No statement reclaims**: a record does nothing but record
+(`rules.md` §3a). An `over` row cannot tell its relations and stays, and
+`sys.relation_stats` and `sys.indexes` keep a dropped relation's counts
+until a restart (their stores forget nothing).
+
+**The bounds, as built** (FE-S3): a part holds 4,096 shapes and a new
+shape that meets its core's part full is dropped and counted
+(`statement_stats_dropped`), every time, while the known ones go on counting
+(KG-214); the bound is a core's, so the merged view may hold more rows than
+one part does (KG-368, `sys.access_stats` too, whose key raises its bound).
+A shape is the token stream's, so `IN (1, 2)` and `IN (1, 2, 3)` are two
+shapes in every store keyed by fetch id (KG-322). More than 16 distinct
+relations are one `over` row a shape (KG-245). A view's read copies a part
+under its latch, a shape's slot being 768 bytes and its key 168: what that
+copy delays - the records it drops, counted in `*_busy` - grew with them
+and is FM's to price (KG-219, KG-248). An `sys.access_stats` forget orders
+the writes, not the statements (DA-R5): a `SELECT` whose borrow was refused
+and that records after an `ADD COLUMN`'s forget can re-admit the reused
+position's shape (KG-367).
 
 **What a shape costs**, between `variant` and `shape_text`: `conflicts`,
 `rows`, `rows_examined`, `pages`, `compile_us`, `timed_calls`, `cpu_us`,

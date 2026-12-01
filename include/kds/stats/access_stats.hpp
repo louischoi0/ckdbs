@@ -134,6 +134,10 @@ public:
     // nothing.
     void Forget(catalog::Oid rel_id, std::uint16_t col_pos) noexcept;
 
+    // Forgets every shape of `rel_id`, as `Forget` does one column's: a
+    // dropped relation's, once its pages are reclaimed (FE-S3, FE-Q2 (a)).
+    void ForgetRelation(catalog::Oid rel_id) noexcept;
+
     // Every shape, the parts merged by key, in key order (DA-Q2 (a)):
     // `rel_id`, then the kind's name, then `column_mask`.
     std::vector<AccessShape> Snapshot() const;
@@ -191,6 +195,9 @@ private:
     static void Fill(Slot& slot, std::uint32_t claiming, exec::AccessKind kind,
                      catalog::Oid rel_id, std::uint64_t column_mask, std::uint64_t now,
                      std::uint64_t rows_examined, std::uint64_t rows_matched) noexcept;
+    // Marks dead every live slot of `rel_id` whose mask meets `bits` (every
+    // slot where `bits` is all ones).
+    void ForgetWhere(catalog::Oid rel_id, std::uint64_t bits) noexcept;
     // The part's table, made at its first record; null where it cannot be.
     Slot* TableOf(Part& part) noexcept;
     const std::size_t slots_;

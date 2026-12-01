@@ -254,3 +254,18 @@ unlocated cost is located with these columns).
   scope found; a `strict` DDL with a commit record books two waits, both
   real syncs. Suite: 5645/5645 green on the stage's tree. Overhead not
   measured; measured at the milestone's close.
+- **FE-S3 landed** 2026-12-01 on `wf-fe` (from `a39720a85`). Built (FE-Q2
+  (a)): a relation's reclaim, when it finishes on core 0's tick, forgets
+  its rows in `sys.statement_stats` and its shapes in `sys.access_stats`
+  (`PageReclaimer::SetOnRelationReclaimed`, `StatementStats::ForgetRelation`,
+  `AccessStats::ForgetRelation`; KG-246, KG-369), never on a statement's
+  path. Stated in `sys-views.md` §6.1: KG-214, KG-368 (bounds), KG-322,
+  KG-245, KG-367, KG-219 and KG-248 (the copy's growth, FM's to price).
+  Review (`critics-developer`): no correctness bug; one `rules.md` §3a
+  violation applied under auto gate (runner run 1796088024227) - the
+  forget took each part's latch blocking on the tick; it now tries, and
+  the reclaimer asks a busy forget again at its next step (cell
+  `StatisticsNoWaitContract.ARelationsForgetLeavesAHeldPartForItsNextAsk`);
+  its doc note applied - `sys.relation_stats` and `sys.indexes` keep a
+  dropped relation's counts. Suite: 5648/5648 green on the stage's tree.
+  Overhead not measured; measured at the milestone's close.

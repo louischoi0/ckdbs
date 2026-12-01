@@ -179,6 +179,16 @@ public:
     // over every core (DL-R2).
     static std::uint64_t Busy() noexcept;
 
+    // **Forgets every row whose binding names `rel`** (FE-S3, FE-Q2 (a)):
+    // a dropped relation's, once its pages are reclaimed - on core 0's tick
+    // (`PageReclaimer::SetOnRelationReclaimed`), never on a statement's
+    // path. **Tries each part's latch** (`rules.md` §3a: a reactor's
+    // statistics task leaves a busy latch to its next period) and answers
+    // false where a part was busy, for the caller to ask again; a part done
+    // is done again at no cost. A row whose binding is `over` cannot tell
+    // its relations and stays.
+    static bool ForgetRelation(catalog::Oid rel) noexcept;
+
     // Empties every part; a test's alone.
     static void ResetForTest() noexcept;
 

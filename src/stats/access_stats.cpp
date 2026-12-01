@@ -220,9 +220,18 @@ void AccessStats::Record(std::uint32_t core, exec::AccessKind kind, catalog::Oid
 }
 
 void AccessStats::Forget(catalog::Oid rel_id, std::uint16_t col_pos) noexcept {
-    const StatisticsRecordScope recording("sys.access_stats' forget");
     const std::uint64_t bit = catalog::ColumnBit(col_pos);
     if (bit == 0) return;  // a mask names positions below 64 only
+    ForgetWhere(rel_id, bit);
+}
+
+void AccessStats::ForgetRelation(catalog::Oid rel_id) noexcept {
+    ForgetWhere(rel_id, ~std::uint64_t{0});
+}
+
+void AccessStats::ForgetWhere(catalog::Oid rel_id, std::uint64_t bits) noexcept {
+    const StatisticsRecordScope recording("sys.access_stats' forget");
+    const bool every = bits == ~std::uint64_t{0};
     for (Part& part : parts_) {
         Slot* const table = part.table.load(std::memory_order_acquire);
         if (table == nullptr) continue;
@@ -230,7 +239,7 @@ void AccessStats::Forget(catalog::Oid rel_id, std::uint16_t col_pos) noexcept {
             Slot& slot = table[i];
             std::uint32_t state = slot.state.load(std::memory_order_acquire);
             if (StateOf(state) != kLive || slot.rel_id.get() != rel_id ||
-                (slot.column_mask.get() & bit) == 0) {
+                (!every && (slot.column_mask.get() & bits) == 0)) {
                 continue;
             }
             // Marked where it stands, the generation kept: the exchange

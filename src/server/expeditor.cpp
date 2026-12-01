@@ -1,4 +1,5 @@
 #include "kds/server/expeditor.hpp"
+#include "kds/stats/statement_stats.hpp"
 #include "kds/sched/ash_sampler.hpp"
 
 #include "kds/server/restore.hpp"
@@ -1423,6 +1424,12 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // system tick, never here, so a mount does not grow by what was dropped.
     expeditor->reclaimer_.emplace(expeditor->database_->catalog, *expeditor->store_,
                                   expeditor->reclaim_counters_, &*expeditor->logger_);
+    // A reclaimed relation's statistics rows go with its pages (FE-S3,
+    // FE-Q2 (a)): on core 0's tick, where the step runs, never a statement's.
+    expeditor->reclaimer_->SetOnRelationReclaimed([raw = expeditor.get()](catalog::Oid oid) {
+        if (raw->access_stats_) raw->access_stats_->ForgetRelation(oid);  // takes no latch
+        return stats::StatementStats::ForgetRelation(oid);
+    });
     // **BF-R4's gate for a tombstone this mount finds pending is where the
     // recovery scan ended**: every record that names such a tombstone's
     // pages lies below it, so once the durable redo start reaches it no

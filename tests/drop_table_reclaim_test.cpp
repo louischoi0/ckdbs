@@ -53,6 +53,7 @@
 #include "kds/base/current_core.hpp"
 #include "kds/exec/tuple_verify.hpp"
 #include "kds/server/expeditor.hpp"
+#include "kds/stats/statement_stats.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/free_map.hpp"
 #include "kds/storage/heap/heap_page.hpp"
@@ -247,6 +248,32 @@ TEST(DropTableReclaimTest, ADroppedRelationsPagesAreFreeAfterTheNextMount) {
         EXPECT_FALSE(db.store().IsAllocated(id)) << "page " << id << " of the dropped relation";
     }
     EXPECT_TRUE(PagesOf(db.store(), dropped.oid).empty());
+}
+
+// FE-S3 (FE-Q2 (a), KG-246, KG-369): a dropped relation's statistics rows go
+// when its pages are reclaimed, on core 0's tick. The statement store is the
+// process's (KG-215), so the rows the first instance wrote are still there for
+// the second's reclaim to forget.
+TEST(DropTableReclaimTest, ADroppedRelationsStatementRowsGoWithItsPages) {
+    stats::StatementStats::ResetForTest();
+    TempDir dir;
+    const Dropped dropped = CreateFillDrop(dir.path, "t", 200);
+    const auto naming = [&] {
+        std::size_t n = 0;
+        for (const stats::StatementShape& row : stats::StatementStats::Snapshot()) {
+            n += row.binding.Holds(dropped.oid) ? 1 : 0;
+        }
+        return n;
+    };
+    ASSERT_GT(naming(), 0u) << "the fill's INSERTs are rows of the relation";
+
+    auto opened = Mount(dir.path, /*cores=*/1);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    CurrentCoreGuard as(0);
+    Settle(db);
+    ASSERT_EQ(db.reclaim_counters().pending.load(), 0u);
+    EXPECT_EQ(naming(), 0u);
 }
 
 TEST(DropTableReclaimTest, FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound) {
