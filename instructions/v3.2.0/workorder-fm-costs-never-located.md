@@ -136,6 +136,31 @@ before anything is built; `state` - moved to the owning spec as a fact;
 | FM-Q3 | The scan queue BG left unbuilt (KG-002) and the per-fetch holds CW left (KG-133, KG-134). | the operator's: each was closed with nothing built on a measurement; FM re-measures their premise and proposes nothing new unless it moved | - | - |
 | FM-Q4 | What is built. | at most the three heaviest located costs, each as a stage with its own A/B; the rest listed with their location for later orders | (b) every located cost | - |
 
+### Marks (2026-12-01, run 1796140081542, worktree `wf-fm`, opening commit `5bb512ce6`)
+
+Every mark below is **CLA's proposal, adopted under auto gate (runner run
+1796140081542)**; none is the operator's word.
+
+- **FM-Q1**: no host with counters was named, and the run's host has none:
+  aarch64 under PRoot (a Fedora container on Termux), 4 of 10 CPUs in the
+  session's affinity, load average about 20, `perf` absent, no
+  `/sys/bus/event_source` device, no valgrind; installing a tool is a
+  privileged command, refused. Adopted: **S1 to S5 are a re-measurement only**,
+  as (a) says for the case with no such host, and no cost is attributed to a
+  function.
+- **FM-Q0**: opened. (a)'s first half (S0 on a PMU host) cannot be met; its
+  second (the standing entries, heaviest weighted cost first) is kept. The
+  host builds the engine only with an Android portability diff kept outside
+  the tree (`$HOME/bench-runs/fm/android-host.patch`: `#if __ANDROID__`
+  branches and the API-33 target, sha256 `1725a6aa...c5c3f`), so every
+  binary FM measured is the opening commit plus that diff, never committed.
+- **FM-Q2**: (a).
+- **FM-Q3**: (a).
+- **FM-Q4**: (a), bounded by §6: nothing is built before every other order
+  of the set closes or is declined, and FC, FF, FG, FH, FI, FJ, FK and FL are
+  written and not opened at `5bb512ce6`. **FM builds no cut**; S6 lists
+  what was located with its owner.
+
 ## 4. Stages
 
 | stage | what | entries | ends in |
@@ -169,4 +194,46 @@ built before the others close or are declined.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+### FM-S0 - the re-measurement (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at the opening commit `5bb512ce6`
+(`bench/v3.5.3/results-fm-s0-v3.5.3-258-g5bb512ce6.md`, driver
+`tools/fm_s0.py`). **The host resolves no inter-commit entry**: a point
+statement is about 350 us of server CPU here (PRoot's per-syscall cost; FX's
+host read 6.6 us), and two servers of one binary differ by -7.6 % to -1.6 % a
+statement, -2.3 % to +40 % a row and -35 % to +3.5 % a unique build. No older
+commit was built (641 s a build, and the null is wider than every delta FM's
+entries carry), so FM-R2's strike reaches no entry. Verdict per entry, read
+at `5bb512ce6`:
+
+| verdict | entries |
+|---|---|
+| **standing**, shown above the null | KG-008 as a path (a grouped fold 3.7 times the native fold a row; the factor carries the grouping's encode and probe as well as the frame, the frame's share not separated, the entry's PostgreSQL figure not re-measured), KG-167 (a unique build over keys sharing a 40-byte prefix grows as n^1.93) |
+| **not resolved by its cell** | KG-346: the reverse walk over 15,000 rows (107 leaves) reads +0.7 % and -0.8 % against the forward walk in server CPU, which the rows' delivery dominates; at review, `ANALYZE`'s DB time on one scratch server read `rev` 9.6 % above `fwd` (8 interleaved runs each, no null), so the cell does not answer it |
+| **not reproducible on this rig**: an inter-commit delta inside the null, no older binary | KG-001, KG-062, KG-094, KG-112, KG-119, KG-123, KG-140, KG-174, KG-218, KG-227, KG-234, KG-247, KG-293, KG-356, KG-435, KG-436, KG-440; and KG-395, within one commit (heap against btree INSERT +3.2 % on A, -1.9 % on C) |
+| **not run at S0**: a rig of its own, left to its stage | KG-002, KG-009 (the reallocation's cost needs an arm that keeps the table), KG-013, KG-048, KG-053, KG-090, KG-120, KG-121, KG-133, KG-134, KG-175, KG-182, KG-187, KG-207, KG-321, KG-330, KG-362, KG-403, KG-425, KG-434, KG-441 (a read's and an insert's cost a key of the run; KG-167's cell shows only the run it rests on), KG-442 |
+| **not a figure**: a kept trade in memory, no delta to take | KG-010 |
+
+Suite: not executed in this stage; owed none - the stage adds no build input
+(`bench/`, `instructions/`, `tools/*.py`, which no `ctest` cell runs), and the
+opening tree `5bb512ce6` is byte-identical to `f5dffc257` (tree
+`ac2b43976`), whose suite GB-S0 records as 5,730 of 5,730 (`ctest -LE
+bs-nightly -j4`, Debug, run at `4cefe2534` plus GB-S0's files, which add no
+build input). Overhead not
+measured; measured at the milestone's close.
+
+**Review** (`critics-developer`, one pass): every figure matched the raw
+JSON; four verdicts claimed more than the run measured and were corrected
+in place - KG-346 from "answered" to not resolved (the cell's CPU is the
+rows' delivery; `ANALYZE`'s DB time on a scratch server read the reverse walk
+9.6 % dearer, one rig with no null), KG-441 from standing to not run (only
+KG-167's build cell ran), KG-008 narrowed to a path, KG-009 from "not a
+figure" to not run (a CPU trade FM-Q2 (a) re-measures) - and the null was
+widened to the build cells' -35 %. Applied after the run, so S0's figures are
+the earlier driver's: the server class taken from `dk_close.Server` (an
+`extra_conf` argument, default empty, no change to DK's runs), the views
+rendered by their declared types (`kwp.render_value`), `sys.wait_stats` read
+before and after the last run's window, and a settle before every timed
+block, so the preload's log flush and a previous `DROP`'s reclaim stay out of
+it (the review's candidate for `reject`'s and `updall`'s high modes).
+Rejected: none.
