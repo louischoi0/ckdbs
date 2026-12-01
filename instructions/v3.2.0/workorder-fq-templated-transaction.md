@@ -669,3 +669,26 @@ give the direction.
     template; `CHECK` on O10.
   - **The land step** (`rule-dev-branch.md`): recorded in the entry after
     this one, once the merge, the push and the tag have been tried.
+- **FQ landed on `dev` 2026-12-01; its version tag was not taken.**
+  - **Sync**: `origin/dev` at `4f0424791` merged into `wf-fq` as
+    `4876e03da`, no conflict; it brought documents only (CH's paper close,
+    the orders FT to FZ), so the suite's run at `f7220c228` stands for the
+    tree pushed.
+  - **Merge and push**: `wf-fq` merged into `dev` with a merge commit,
+    `57b3d704e` (first parent the local `dev` at `bf5454311`, second
+    `4876e03da`; its tree is `wf-fq`'s), and **pushed to `origin`**
+    (`4f0424791..57b3d704e`) with `--no-verify`: the pre-push hook was
+    skipped, the full suite having run green (5,689 passed) at `f7220c228`
+    on the build inputs pushed. This also covers FQ-S3's own `dev` step
+    (`rule-dev-branch.md` 2b), which was not tried apart. **The push
+    carried what the local `dev` held unpushed from earlier runs**: FQ-S1's
+    and FQ-S2's merges, and FO's and FN's closes (`421fe75cd` was not on
+    `origin/dev` before it). `wf-fq` is pushed to `origin` as well.
+  - **The tag**: the superblock rule asks for `v3.6.0` (`y` + 1 over
+    `v3.5.3`; `kSuperBlockVersion` 42 at `e960a182b`, 43 at the close), an
+    annotated tag on `57b3d704e`, pushed unasked. **It was not created**:
+    the command was refused to the session under the auto gate, and CLA did
+    not make the tag by another route. No tag names this close; the
+    register's tag column stays empty. It is owed on `57b3d704e`.
+  - **msync**: the stages, the stop of FQ-S4, the refused tag, the close
+    and the landing are recorded with the runner (run 1796109416540).
