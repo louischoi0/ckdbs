@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include "kds/base/status.hpp"
 
@@ -48,6 +49,22 @@
 
 namespace kds::server {
 
+// One delivery of a stop signal, as the kernel reported it. `sender_pid` is 0
+// where the kernel itself raised the signal (a terminal's Ctrl-C).
+struct StopDelivery {
+    std::uint32_t signo = 0;
+    std::uint32_t sender_pid = 0;
+    std::uint32_t sender_uid = 0;
+};
+
+// The sender's process name, as the kernel holds it at the moment of the call
+// (its `comm`, 15 bytes at most): "(exited)" where the process is gone - a
+// `kill(1)` usually is by the time its signal is read - and "(kernel)" for
+// pid 0. The name and not the command line, whose arguments are another
+// process's and may hold what a log must not. Read once a process life, on
+// the stop path.
+std::string DescribeSender(std::uint32_t pid);
+
 class StopSignal {
 public:
     // Blocks SIGTERM and SIGINT and returns a descriptor that becomes readable
@@ -71,12 +88,13 @@ public:
     bool installed() const noexcept { return fd_ >= 0; }
 
     // Drains the delivery, so a level-triggered epoll does not report the same
-    // stop forever. The signal number, or 0 if nothing was pending.
+    // stop forever. The delivery, or a zero one if nothing was pending.
     //
-    // The caller does not need the number to shut down - one readable event is
-    // the whole message - and it is returned because "stopped on SIGINT" and
-    // "stopped on SIGTERM" are different sentences in a log an operator reads.
-    std::uint32_t Consume() noexcept;
+    // The caller does not need it to shut down - one readable event is the
+    // whole message - and it is returned because "stopped on SIGINT" and
+    // "stopped on SIGTERM" are different sentences in a log an operator reads,
+    // and because a stop nobody asked for is found by who sent it (FN-S0).
+    StopDelivery Consume() noexcept;
 
 private:
     explicit StopSignal(int fd) noexcept : fd_(fd) {}

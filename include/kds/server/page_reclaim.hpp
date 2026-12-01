@@ -201,6 +201,16 @@ public:
     // Set and cleared while no step runs; empty in production.
     void SetCutForTest(std::function<void(const char*)> hook) { cut_for_test_ = std::move(hook); }
 
+    // **Told each relation whose reclaim finished** (FE-S3, FE-Q2 (a)): a
+    // dropped relation's, or a create's that never stood, once its pages
+    // are free and its owing record cleared - on the step's thread, core
+    // 0's tick. The instance forgets its statistics there; a hook answering
+    // false (a store's latch was busy) is asked again at the next step. An
+    // index's reclaim tells nothing. Set before the first step.
+    void SetOnRelationReclaimed(std::function<bool(catalog::Oid)> hook) {
+        on_relation_reclaimed_ = std::move(hook);
+    }
+
 private:
     // What the parent says a page is: the class to check, and the owner.
     enum class Expect : std::uint8_t { kAnchor, kBtree, kIndex, kVarHeapChain };
@@ -298,6 +308,8 @@ private:
     std::mutex inbox_latch_;
     std::vector<Job> inbox_;
     std::function<void(const char*)> cut_for_test_;
+    std::function<bool(catalog::Oid)> on_relation_reclaimed_;
+    std::vector<catalog::Oid> forgets_owed_;  // the hook answered false
     void Cut(const char* what) {
         if (cut_for_test_) cut_for_test_(what);
     }

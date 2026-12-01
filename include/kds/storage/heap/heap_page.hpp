@@ -254,6 +254,9 @@ public:
 
     PageId next_page_id() const;
     void set_next_page_id(PageId next);
+    // The page's bytes, as an identity: two views of one frame answer the
+    // same address (FE-S1's page count).
+    const std::byte* data() const noexcept { return page_.data(); }
 
     // `kHeaderFlagGrownOver`, on a B+ tree leaf. The caller holds the page
     // exclusive to mark it; a reader that must act on the answer holds it

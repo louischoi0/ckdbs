@@ -35,6 +35,20 @@ Status SetNonBlocking(int fd) {
     return Status::OK();
 }
 
+// The peer's address as `a.b.c.d:port`, for the one line a client's `STOP`
+// leaves (FN-Q2 (a)). "?" where the socket has none to give.
+std::string PeerText(int fd) {
+    sockaddr_in peer{};
+    socklen_t len = sizeof(peer);
+    if (::getpeername(fd, reinterpret_cast<sockaddr*>(&peer), &len) != 0 ||
+        peer.sin_family != AF_INET) {
+        return "?";
+    }
+    char text[INET_ADDRSTRLEN] = {};
+    if (::inet_ntop(AF_INET, &peer.sin_addr, text, sizeof(text)) == nullptr) return "?";
+    return std::string(text) + ":" + std::to_string(ntohs(peer.sin_port));
+}
+
 }  // namespace
 
 Status ConfigureAcceptedSocket(int fd, std::uint32_t keepalive_s) {
@@ -1189,6 +1203,15 @@ void TcpServer::OnStatementComplete(int client_fd) {
         conn.pending = DispatchOutcome{};
         if (!FlushFrames(client_fd, conn)) return;
         if (stop) {
+            // At `warn` (FN-Q2 (a)): a stop of the whole instance leaves a
+            // line naming its reason at every level a server is run at.
+            // **Before the flush**: a flush that meets a closed socket closes
+            // the client, and `conn` and its fd are gone after it.
+            if (logging(LogLevel::kWarn)) {
+                log_->Warn("client", "STOP from fd=" + std::to_string(client_fd) + " session=" +
+                                         std::to_string(conn.kwp->session_id()) + " peer=" +
+                                         PeerText(client_fd) + "; shutting the server down");
+            }
             (void)FlushOutbox(client_fd, conn);
             if (stop_handler_) {
                 stop_handler_();
@@ -1222,14 +1245,15 @@ void TcpServer::OnStatementComplete(int client_fd) {
     if (!AppendReplyLine(client_fd, conn, std::move(response))) return;
 
     if (stop) {
+        // At `warn` (FN-Q2 (a)) and before the flush, as the KWP `STOP` above.
+        if (logging(LogLevel::kWarn)) {
+            log_->Warn("client", "STOP from fd=" + std::to_string(client_fd) + " peer=" +
+                                     PeerText(client_fd) + "; shutting the server down");
+        }
         // Best effort: the socket is non-blocking, so a full send buffer
         // loses the goodbye. Nothing downstream depends on the client
         // seeing it, and the alternative is blocking the reactor on shutdown.
         (void)FlushOutbox(client_fd, conn);
-        if (logging(LogLevel::kInfo)) {
-            log_->Info("client", "STOP from fd=" + std::to_string(client_fd) +
-                                     "; shutting the server down");
-        }
         // Stops the reactor, not just this connection - STOP has always
         // meant the whole server. The connection is closed first so the
         // client sees the reply land and the socket shut, rather than

@@ -141,7 +141,10 @@ product limit, said by the create's warning and by `sys.views.absorbable =
   nor a view created again under the name.
 - **A plan names a view's inner relation by the view's path** (DP-Q7):
   `<view binding>.<inner binding>`, depth first (`v.w.o`), in `ORDER (...)`,
-  `ACCESS`, `BUILD`, `sys.plans` and `ANALYZE` (`o AS v.o`).
+  `ACCESS`, `BUILD`, `sys.plans` and `ANALYZE` (`o AS v.o`). **`ANALYZE`
+  does not mark which conjuncts came from a view** (DP-Q19 (a), KG-428,
+  stated at FE-S1): an absorbed relation's step is named by the view's
+  path, and its conjuncts print as the block's own.
 - An enabled administrator's plan made through a view RESTRICTs its `DROP
   VIEW`, naming the plan (DP-Q6); a disabled one reads `invalid` once the
   view is gone.

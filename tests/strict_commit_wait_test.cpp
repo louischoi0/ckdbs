@@ -50,5 +50,27 @@ TEST(StrictCommitWaitTest, ASynchronousStrictCommitBooksItsSyncUnderCommitWalFlu
     EXPECT_EQ(BookedCommitFlushes(), before + 2);
 }
 
+// FE-S2 (KG-038): the two other syncs a statement runs on its own stack - a
+// `group` commit's drain on a dispatcher that cannot park, and a DDL's sync -
+// are booked under the same event, where they read as CPU time before.
+TEST(StrictCommitWaitTest, AGroupCommitsInlineDrainAndADdlsSyncAreBookedToo) {
+    auto created = sim::SimInstance::Create();
+    ASSERT_TRUE(created.ok()) << created.status().message();
+    sim::SimInstance& db = *created.value();
+    ASSERT_FALSE(IsErr(db.Execute("SET DURABILITY group")));
+
+    std::uint64_t before = BookedCommitFlushes();
+    ASSERT_FALSE(IsErr(db.Execute("CREATE TABLE t (id int64, n int64)")));
+    EXPECT_GT(BookedCommitFlushes(), before) << "a DDL's sync";
+
+    before = BookedCommitFlushes();
+    ASSERT_FALSE(IsErr(db.Execute("INSERT INTO t VALUES (1, 10)")));
+    EXPECT_EQ(BookedCommitFlushes(), before + 1) << "a group commit's inline drain";
+
+    before = BookedCommitFlushes();
+    ASSERT_FALSE(IsErr(db.Execute("SELECT * FROM t WHERE id = 1")));
+    EXPECT_EQ(BookedCommitFlushes(), before);
+}
+
 }  // namespace
 }  // namespace kds
