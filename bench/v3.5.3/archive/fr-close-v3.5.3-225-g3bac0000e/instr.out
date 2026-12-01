@@ -1,0 +1,8 @@
+0 base I0=55413474 IN=1886432558 per_update=91551.0
+0 head I0=54032806 IN=1890868186 per_update=91841.8
+1 base I0=53096569 IN=1888709191 per_update=91780.6
+1 head I0=460377041 IN=1888579518 per_update=71410.1
+2 base I0=460816010 IN=1889220041 per_update=71420.2
+2 head I0=460583073 IN=221864589 per_update=-11935.9
+base instructions per keyed update: [91551.0, 91780.6, 71420.2]
+head instructions per keyed update: [91841.8, 71410.1, -11935.9]

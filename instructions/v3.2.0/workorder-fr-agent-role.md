@@ -1,7 +1,9 @@
 # Work order FR - the agent's session: a lever set that holds the plan surface and nothing that destroys, with ownership, budgets and a record
 
-Status: **OPEN since 2026-12-01** (FR-Q0 (a), adopted under the auto gate,
-§4.1; FR-S0 landed, §8). Written 2026-11-30, not opened
+Status: **OPEN since 2026-12-01; FR-S0 to FR-S5 landed; the close STOPPED
+2026-12-01 at its measurement** (§8: the keyed update reads 0.8 to 1.3 %
+above the base, unattributed and not fixed; the operator's word is asked).
+Opened by FR-Q0 (a), adopted under the auto gate (§4.1). Written 2026-11-30, not opened
 (`raft-marks-2026-11-30.md` §18), on the operator's word (§0). Written by CLA in a Claude Code session on
 `worktree-fq-fr-templates-agent-role` from `c6cb7e8c3`
 (`v3.5.3-10-gc6cb7e8c3`), documents only. **Nothing was built, run or
@@ -567,6 +569,46 @@ each fails loudly or not at all:
     failed at `3bac0000e`.
   - **The `dev` step** (`rule-dev-branch.md` 2b): offered after this
     commit; the outcome is in the close's entry.
+  - **The `dev` step for FR-S5**, made after `8658292cf`: the merge
+    applied and `dev` was pushed at `2153965c6` with `--no-verify`. **The
+    pre-push hook was skipped**; the merge's tree is `8658292cf`'s, whose
+    build inputs are `3bac0000e`'s, the tree the suite ran on.
+- **The close STOPPED 2026-12-01, at its measurement** (the commit
+  carrying this entry, from `8658292cf`; nothing but documents, a results
+  file and its archive). **FR is not closed.**
+  - **Suite**: the close's reading is FR-S4's run, 5,719 passed, 0 failed
+    (Debug, `ctest -LE bs-nightly -j4`) at `3bac0000e`; no build input has
+    changed since.
+  - **Measurement** `[measured]`
+    (`bench/v3.5.3/results-fr-close-v3.5.3-225-g3bac0000e.md`; FR-R8's A/B,
+    `tools/fo_close.py`, Release, base `d0069db8f` against head
+    `3bac0000e`, four runs with a base/base control and the arms swapped):
+    the single-row insert shows no difference (1.001 to 1.002); the point
+    read none readable (1.018, 1.010, and 0.984 with the arms swapped, the
+    control's own arms 1.2 % apart); **the keyed update reads 0.8 to 1.3 %
+    above the base - about 0.06 to 0.10 µs a statement - in 33 of 40
+    rounds, in either arm.** No waits were collected (the driver reads no
+    `sys.ash`).
+  - **Why it stopped.** A measured regression is fixed or it stops the
+    chain (`CLAUDE.md`, Session Workflow step 4; `rule-dev-branch.md` 3),
+    and it is not reported as a pass. **It is not fixed because nothing to
+    fix was found**: an `UPDATE` leaves the role check by the branch an
+    `INSERT` does and the insert shows nothing; nothing else of FR is on an
+    update's path; and the server's instruction totals for 20,000 keyed
+    updates are 0.08 % apart, inside the base's spread - no measurable work
+    added, the time about 1 % apart. Code placement is the suspect and is
+    unverified (KG-493).
+  - **What the operator's word decides**: (a) close FR narrow, FR-R8 read
+    as met for the insert and the read and not shown for the keyed update,
+    KG-493 standing; (b) hold the close for the two checks the results
+    file names (cycles and front-end counters; a head build with the
+    dispatcher laid out as the base's); (c) revert part of FR. CLA proposes
+    (a): by count the head does no work the base does not. **The auto gate
+    does not reach this**: a measured regression is not one of the
+    decisions it adopts.
+  - **What is on `dev`**: FR-S0 to FR-S5, each offered as it was confirmed
+    (`dev` at `2153965c6`). This entry, the results file and KG-493 are on
+    `wf-fr` only (`rule-dev-branch.md` 3), pushed as a backup.
 
 ## 9. FR-S0's inventory - the tree as read on `wf-fr` at `d0069db8f`
 

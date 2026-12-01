@@ -1,0 +1,17 @@
+round 1/8 done
+round 2/8 done
+round 3/8 done
+round 4/8 done
+round 5/8 done
+round 6/8 done
+round 7/8 done
+round 8/8 done
+| cell | A us/stmt (median) | B us/stmt (median) | B/A |
+|---|---|---|---|
+| read | 7.62 | 7.75 | 1.018 |
+| update | 7.48 | 7.57 | 1.013 |
+| insert | 6.01 | 6.02 | 1.002 |
+| read, clause restating its plan (B) | 7.75 | 10.53 | 1.359 |
+| update, clause restating its plan (B) | 7.57 | 8.54 | 1.127 |
+rounds per cell: {('A', 'read'): [6.89, 7.5, 7.63, 7.71, 7.66, 7.74, 7.6, 7.59], ('A', 'update'): [7.48, 7.25, 7.48, 7.42, 7.5, 7.63, 7.41, 7.5], ('A', 'insert'): [5.89, 5.87, 6.02, 6.0, 6.06, 6.15, 5.97, 6.03], ('B', 'read'): [7.61, 7.78, 7.84, 7.65, 7.77, 7.94, 7.62, 7.73], ('B', 'update'): [7.55, 7.78, 7.6, 7.5, 7.66, 7.57, 7.57, 7.52], ('B', 'insert'): [5.97, 6.11, 6.05, 6.04, 6.13, 6.0, 6.0, 5.92], ('B', 'read+clause'): [10.38, 10.72, 10.53, 10.52, 10.67, 10.5, 10.53, 10.55], ('B', 'update+clause'): [8.54, 8.61, 8.57, 8.39, 8.54, 8.56, 8.44, 8.49]}
+rc=0

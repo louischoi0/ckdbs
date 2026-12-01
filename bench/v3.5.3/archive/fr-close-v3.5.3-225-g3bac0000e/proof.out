@@ -1,0 +1,75 @@
+PASS  setup: the join answers
+PASS  setup: an administrator's plan
+PASS  loop: ANALYZE reads the plan
+PASS  loop: ADVISE PLAN is admitted by the capability
+PASS  loop: ADVISE PLAN is refused without it
+PASS  loop: the statement under PLAN (ORDER (models, results))
+PASS  loop: the statement under PLAN (ORDER (results, models))
+PASS  loop: sys.statement_stats is readable
+PASS  adopt: CREATE PLAN from readonly+plan
+PASS  adopt: another caller's statement runs the plan
+PASS  adopt: the rows are the rows
+PASS  adopt: sys.plans names the origin and the creator
+PASS  adopt: the administrator's plan reads admin
+PASS  own: DROP PLAN admins is refused
+PASS  own: ALTER PLAN admins DISABLE is refused
+PASS  own: no plan beside the administrator's for its shape
+PASS  outside: CREATE TABLE u (id int64)
+PASS  outside: DROP TABLE models
+PASS  outside: ALTER TABLE models RENAME TO m2
+PASS  outside: ALTER TABLE models ADD COLUMN extra int64 NULL
+PASS  outside: PURGE FROM models WHERE id = 1
+PASS  outside: CREATE INDEX i ON results (pnl)
+PASS  outside: DROP INDEX i
+PASS  outside: REINDEX INDEX i
+PASS  outside: CREATE VIEW v AS SELECT id FROM models
+PASS  outside: DROP VIEW v
+PASS  outside: CREATE NAMESPACE n
+PASS  outside: DROP NAMESPACE n
+PASS  outside: CREATE ASSERTION a ON results SUM(pnl) >= 0
+PASS  outside: DROP ASSERTION a
+PASS  outside: CREATE TRANSITION tr ON results(pnl) ON INSERT (
+PASS  outside: DROP TRANSITION tr
+PASS  outside: CREATE TEMPLATE tp (a int64) AS SELECT id FROM m
+PASS  outside: DROP TEMPLATE tp
+PASS  outside: CREATE EXTENSION bucket
+PASS  outside: DROP EXTENSION bucket
+PASS  outside: CREATE CABIN ON results (model_id)
+PASS  outside: DROP CABIN ON results (model_id)
+PASS  outside: WAYSTONE ON SELECT results.pnl, models.name FROM
+PASS  outside: WAYSTONE OFF SELECT results.pnl, models.name FRO
+PASS  outside: GATHER STATISTICS FOR models
+PASS  outside: PUBLISH STATISTICS FOR models
+PASS  outside: DELETE STATISTICS FOR models
+PASS  outside: SET JOIN_ORDER planned
+PASS  outside: SET CABIN_OPTIMIZER ON
+PASS  outside: SET MAX_CONNECTIONS 4
+PASS  outside: SET PRIORITY transactional
+PASS  outside: BACKUP START
+PASS  outside: SYNC
+PASS  outside: STOP
+PASS  outside: DROP PLANS OF agent
+PASS  outside: INSERT INTO models VALUES (900, 1)
+PASS  outside: UPDATE models SET name = 1 WHERE id = 1
+PASS  outside: DELETE FROM models WHERE id = 8
+PASS  outside: ANALYZE UPDATE models SET name = 1 WHERE id = 1
+PASS  outside: ANALYZE DELETE FROM models WHERE id = 8
+PASS  outside: the tables are as they were
+PASS  outside: the server is up
+PASS  bound: a second plan is within plan_holder_max_plans = 2
+PASS  bound: a third is refused naming the key
+PASS  bound: plan DDL past plan_holder_ddl_per_minute = 12 is refused naming the key
+PASS  bound: an administrator's fifteen plan statements in the minute are all admitted
+PASS  record: the adoption is a row
+PASS  record: a refusal for ownership is a row
+PASS  record: the count's refusal is a row
+PASS  record: the rate's refusal is a row
+PASS  record: no row is an administrator's
+PASS  record: no example and no literal of one is kept
+PASS  lapse: DROP PLANS OF agent
+PASS  lapse: the holder's plans are gone and the administrator's stands
+PASS  lapse: the shape runs no holder's plan
+PASS  lapse: the rows are the rows
+PASS  server log: a lever line at info
+
+73 passed, 0 failed

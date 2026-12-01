@@ -4677,6 +4677,16 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   `admin`; `sys.plans.origin` says whose it is. `ADVISE PLAN` is charged to
   no one and bounded by nothing but its statement's own cost. No per-relation
   grant exists: a holder may plan any statement it can name.
+- **KG-493. FR's head reads the keyed update about 1 % above its base,
+  unattributed.** Measured at `v3.5.3-225-g3bac0000e` against
+  `v3.5.3-216-gd0069db8f`
+  (`bench/v3.5.3/results-fr-close-v3.5.3-225-g3bac0000e.md`): 0.8 to 1.3 %
+  of server CPU a statement, 0.06 to 0.10 µs, in 33 of 40 rounds and in
+  either arm; the insert shows none and the read none readable. The code
+  read finds no work on an `UPDATE`'s path that an `INSERT` does not share,
+  and the server's instruction totals are 0.08 % apart inside their own
+  spread. Code placement is suspected and unverified; FR's close stopped on
+  it (the order's §8).
 - **KG-492. What FR's record and FR's tests do not cover** (verified at
   `3bac0000e`). `sys.lever_log` is memory only - a restart empties it, and
   the durable copy is the server's log at Info under the operator's
