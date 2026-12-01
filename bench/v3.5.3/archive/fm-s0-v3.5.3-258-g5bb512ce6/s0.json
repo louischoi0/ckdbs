@@ -1,0 +1,5921 @@
+{
+ "argv": [
+  "tools/fm_s0.py",
+  "--bin",
+  "/home/ukjin/bench-runs/fm/src/build-release/kds_server",
+  "--workdir",
+  "/home/ukjin/bench-runs/fm/s0",
+  "--out",
+  "/home/ukjin/bench-runs/fm/s0.json",
+  "--rounds",
+  "5",
+  "--n",
+  "10000",
+  "--n-row",
+  "30000",
+  "--uniq-sizes",
+  "500,2000",
+  "--k",
+  "400",
+  "--k-point",
+  "2000",
+  "--heartbeat",
+  "/home/ukjin/bench-runs/fm/s0.beat"
+ ],
+ "host_start": {
+  "loadavg": "0.12 0.07 0.02",
+  "cc1plus": "0"
+ },
+ "sha256": {
+  "A": "2482280d5d4d6bb66486bf089dda4241b34978b88cb8c83c67dc59bb92cf5666",
+  "C": "2482280d5d4d6bb66486bf089dda4241b34978b88cb8c83c67dc59bb92cf5666"
+ },
+ "cells": {
+  "point/10000": {
+   "unit": "us/stmt",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      265.2859345,
+      378.3032415,
+      370.53621999999996,
+      374.8755545,
+      360.15977000000004
+     ],
+     "wall": [
+      1574.0435929910745,
+      3177.966875009588,
+      2557.009765005205,
+      2188.091367002926,
+      2188.277734996518
+     ]
+    },
+    "C": {
+     "cpu": [
+      286.972089,
+      364.0250815,
+      358.5689455,
+      313.131263,
+      342.217718
+     ],
+     "wall": [
+      1970.3321480046725,
+      2136.666445003357,
+      2255.2490230009425,
+      2240.562304999912,
+      2113.656015993911
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 10000,
+     "p0": 553.6,
+     "p25": 696.1,
+     "p50": 896.0,
+     "p95": 2394.8,
+     "p99": 6868.3
+    },
+    "C": {
+     "ops": 10000,
+     "p0": 560.6,
+     "p25": 696.9,
+     "p50": 855.8,
+     "p95": 1942.2,
+     "p99": 5349.2
+    }
+   },
+   "ash_last_run": {
+    "window_s": 2.326,
+    "ash": [
+     [
+      "RUNNABLE / cpu.on_cpu / CPU",
+      9
+     ]
+    ],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      451431,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      2023,
+      25480,
+      3738
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      451431,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      2023,
+      25480,
+      3738
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "insert1/10000": {
+   "unit": "us/stmt",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      336.30191499999995,
+      434.5961775,
+      324.46377750000005,
+      323.47127,
+      338.37794
+     ],
+     "wall": [
+      378.3108990028268,
+      366.15609300497454,
+      337.6311719912337,
+      359.2564849968767,
+      359.133710997412
+     ]
+    },
+    "C": {
+     "cpu": [
+      313.530225,
+      458.87226,
+      329.69840500000004,
+      335.0400525,
+      308.212535
+     ],
+     "wall": [
+      342.27980401192326,
+      469.634100998519,
+      360.32011700444855,
+      351.8592570035253,
+      299.77972600318026
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 2000,
+     "p0": 468.3,
+     "p25": 611.1,
+     "p50": 715.2,
+     "p95": 1538.0,
+     "p99": 4586.9
+    },
+    "C": {
+     "ops": 2000,
+     "p0": 477.0,
+     "p25": 622.9,
+     "p50": 712.1,
+     "p95": 1501.4,
+     "p99": 4109.3
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.331,
+    "ash": [
+     [
+      "RUNNABLE / cpu.on_cpu / CPU",
+      1
+     ]
+    ],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      204729,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      423,
+      10628,
+      2941
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      204729,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      423,
+      10628,
+      2941
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "hinsert1/10000": {
+   "unit": "us/stmt",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      323.4680675,
+      364.9442325,
+      383.36066999999997,
+      335.9516025,
+      346.99911249999997
+     ],
+     "wall": [
+      315.8430469920859,
+      364.21617200539913,
+      326.9509759993525,
+      306.3730080029927,
+      331.58234400616493
+     ]
+    },
+    "C": {
+     "cpu": [
+      323.49115,
+      296.4549975,
+      416.5394225,
+      304.3101175,
+      363.03032
+     ],
+     "wall": [
+      313.1727339932695,
+      294.4321089889854,
+      418.40453101031017,
+      291.43363199546,
+      401.2827739934437
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 2000,
+     "p0": 509.8,
+     "p25": 632.0,
+     "p50": 702.6,
+     "p95": 1166.4,
+     "p99": 3152.1
+    },
+    "C": {
+     "ops": 2000,
+     "p0": 499.2,
+     "p25": 597.4,
+     "p50": 667.1,
+     "p95": 1406.4,
+     "p99": 4173.2
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.355,
+    "ash": [
+     [
+      "RUNNABLE / cpu.on_cpu / CPU",
+      2
+     ]
+    ],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      407345,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      423,
+      9082,
+      3822
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      407345,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      423,
+      9082,
+      3822
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "update1/10000": {
+   "unit": "us/stmt",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      358.46117,
+      341.1687425,
+      573.6725875000001,
+      336.83484250000004,
+      369.16486
+     ],
+     "wall": [
+      370.0030079926364,
+      377.10410200816114,
+      466.1646870081313,
+      320.7809370069299,
+      390.7766799966339
+     ]
+    },
+    "C": {
+     "cpu": [
+      334.1318425,
+      361.2502025,
+      496.0364275,
+      304.823065,
+      352.8610875
+     ],
+     "wall": [
+      334.141172003001,
+      396.09542999824043,
+      370.02558600215707,
+      313.63019499985967,
+      364.466719009215
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 2000,
+     "p0": 489.7,
+     "p25": 648.6,
+     "p50": 773.7,
+     "p95": 1696.4,
+     "p99": 4457.7
+    },
+    "C": {
+     "ops": 2000,
+     "p0": 494.0,
+     "p25": 638.4,
+     "p50": 739.7,
+     "p95": 1374.5,
+     "p99": 4410.0
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.351,
+    "ash": [
+     [
+      "RUNNABLE / cpu.on_cpu / CPU",
+      2
+     ]
+    ],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      207388,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      423,
+      11824,
+      4440
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      207388,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      423,
+      11824,
+      4440
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "reject/30000": {
+   "unit": "ns/row",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      207.70305555555555,
+      177.09423333333334,
+      182.3706777777778,
+      183.30211111111112,
+      196.9054111111111
+     ],
+     "wall": [
+      41.331405998789705,
+      24.975976994028315,
+      23.76292899134569,
+      23.937343998113647,
+      29.439024001476355
+     ]
+    },
+    "C": {
+     "cpu": [
+      355.8594,
+      184.69006666666667,
+      225.63368888888888,
+      275.60282222222224,
+      256.7869333333333
+     ],
+     "wall": [
+      45.261328006745316,
+      24.20445300231222,
+      29.067420997307636,
+      36.38339899771381,
+      30.529257986927405
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 15,
+     "p0": 5618.7,
+     "p25": 6009.8,
+     "p50": 6423.3,
+     "p95": 18951.2,
+     "p99": 18951.2
+    },
+    "C": {
+     "ops": 15,
+     "p0": 5632.4,
+     "p25": 6157.6,
+     "p50": 7384.9,
+     "p95": 15056.7,
+     "p99": 15056.7
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.039,
+    "ash": [],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      465011,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      75,
+      4202,
+      404
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      465011,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      75,
+      4202,
+      404
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "count/30000": {
+   "unit": "ns/row",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      163.69878888888888,
+      176.8337,
+      155.42967777777778,
+      201.14232222222222,
+      160.08547777777778
+     ],
+     "wall": [
+      22.585077997064218,
+      23.35273500648327,
+      21.866054987185635,
+      25.55062499595806,
+      27.4073829932604
+     ]
+    },
+    "C": {
+     "cpu": [
+      168.40974444444444,
+      159.00042222222223,
+      161.10896666666667,
+      164.29121111111112,
+      175.93963333333335
+     ],
+     "wall": [
+      22.64531199762132,
+      21.658085999661125,
+      23.992578004254028,
+      23.231211001984775,
+      31.296679997467436
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 15,
+     "p0": 4632.0,
+     "p25": 5333.7,
+     "p50": 5510.3,
+     "p95": 9889.5,
+     "p99": 9889.5
+    },
+    "C": {
+     "ops": 15,
+     "p0": 5099.6,
+     "p25": 5377.5,
+     "p50": 5845.5,
+     "p95": 11789.5,
+     "p99": 11789.5
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.03,
+    "ash": [],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      551872,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      75,
+      2788,
+      437
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      551872,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      75,
+      2788,
+      437
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "group/30000": {
+   "unit": "ns/row",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      584.2265111111111,
+      601.9548666666667,
+      608.0504,
+      605.1475222222223,
+      625.8220444444445
+     ],
+     "wall": [
+      64.57074200443458,
+      63.00433599972166,
+      64.40730500617065,
+      69.40769498760346,
+      65.40562500595115
+     ]
+    },
+    "C": {
+     "cpu": [
+      592.6071888888889,
+      602.4644555555556,
+      607.7487111111111,
+      615.806,
+      579.6033555555556
+     ],
+     "wall": [
+      63.17945300543215,
+      62.51273499219678,
+      62.98953099758364,
+      66.36851499206387,
+      75.99531300365925
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 15,
+     "p0": 17795.2,
+     "p25": 17969.3,
+     "p50": 19285.1,
+     "p95": 22528.3,
+     "p99": 22528.3
+    },
+    "C": {
+     "ops": 15,
+     "p0": 17767.0,
+     "p25": 18345.7,
+     "p50": 19163.6,
+     "p95": 32551.5,
+     "p99": 32551.5
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.077,
+    "ash": [],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      524580,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      90,
+      4033,
+      371
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      524580,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      90,
+      4033,
+      371
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "fwd/30000": {
+   "unit": "ns/row",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      809.0931222222222,
+      803.6752555555555,
+      1453.2973555555557,
+      822.5963666666667,
+      774.1719555555555
+     ],
+     "wall": [
+      326.0791789944051,
+      313.08101599279325,
+      332.9954299988458,
+      319.93222700839397,
+      307.7617969975108
+     ]
+    },
+    "C": {
+     "cpu": [
+      779.6314555555556,
+      802.1134222222222,
+      810.6640222222222,
+      869.7897444444444,
+      797.8884
+     ],
+     "wall": [
+      308.32671899406705,
+      311.57234399870504,
+      307.8275779989781,
+      327.94011700025294,
+      315.24203199660406
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 15,
+     "p0": 97273.2,
+     "p25": 100913.0,
+     "p50": 102704.6,
+     "p95": 120751.0,
+     "p99": 120751.0
+    },
+    "C": {
+     "ops": 15,
+     "p0": 97825.7,
+     "p25": 99617.4,
+     "p50": 102713.6,
+     "p95": 108316.4,
+     "p99": 108316.4
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.32,
+    "ash": [],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      557464,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      84,
+      4446,
+      617
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      557464,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      84,
+      4446,
+      617
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "rev/30000": {
+   "unit": "ns/row",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      803.2348444444444,
+      814.4874111111111,
+      819.4271666666667,
+      1232.0808111111112,
+      779.5025555555555
+     ],
+     "wall": [
+      324.7751960007008,
+      320.4614840069553,
+      318.86976600799244,
+      307.2958199918503,
+      317.0968750055181
+     ]
+    },
+    "C": {
+     "cpu": [
+      795.5780777777778,
+      807.6911111111111,
+      784.7614111111111,
+      823.8289,
+      780.3972111111111
+     ],
+     "wall": [
+      311.37605498952325,
+      313.46507799753454,
+      308.19152400363237,
+      323.53605500247795,
+      308.5730080056237
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 15,
+     "p0": 98175.0,
+     "p25": 100987.7,
+     "p50": 102108.4,
+     "p95": 109840.3,
+     "p99": 109840.3
+    },
+    "C": {
+     "ops": 15,
+     "p0": 99676.7,
+     "p25": 100264.8,
+     "p50": 101896.9,
+     "p95": 108331.4,
+     "p99": 108331.4
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.319,
+    "ash": [
+     [
+      "RUNNABLE / cpu.on_cpu / CPU",
+      1
+     ]
+    ],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      537815,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      85,
+      8224,
+      2540
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      537815,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      85,
+      8224,
+      2540
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "updall/30000": {
+   "unit": "ns/row",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      7803.782988888889,
+      6143.352088888889,
+      6982.693844444444,
+      6004.166066666667,
+      6505.8205777777775
+     ],
+     "wall": [
+      755.0814449932659,
+      587.9594920115778,
+      668.6576570064062,
+      574.1756249917671,
+      625.9196489991155
+     ]
+    },
+    "C": {
+     "cpu": [
+      7324.079111111111,
+      6017.8338,
+      7286.771833333333,
+      6006.378111111111,
+      7284.546333333334
+     ],
+     "wall": [
+      700.4463279881747,
+      577.4707039963687,
+      700.3723439993337,
+      573.5689840075793,
+      693.1055080058286
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 15,
+     "p0": 185655.3,
+     "p25": 189235.5,
+     "p50": 201356.6,
+     "p95": 303006.6,
+     "p99": 303006.6
+    },
+    "C": {
+     "ops": 15,
+     "p0": 188178.4,
+     "p25": 188666.8,
+     "p50": 190440.5,
+     "p95": 310690.4,
+     "p99": 310690.4
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.632,
+    "ash": [
+     [
+      "RUNNABLE / cpu.on_cpu / CPU",
+      6
+     ]
+    ],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      1049571,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      141,
+      32373,
+      2690
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      1049571,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      141,
+      32373,
+      2690
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "uniq_shared/500": {
+   "unit": "ns/build",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      158151916.0,
+      155193978.0,
+      159860586.0,
+      169365196.0,
+      146283476.0
+     ],
+     "wall": [
+      167.50831999524962,
+      165.41195299942046,
+      170.90222700790036,
+      342.9977339983452,
+      165.45535100158304
+     ]
+    },
+    "C": {
+     "cpu": [
+      152934888.0,
+      167891062.0,
+      178620857.0,
+      161373128.0,
+      163684967.0
+     ],
+     "wall": [
+      163.75152301043272,
+      180.5066800006898,
+      195.33593799860682,
+      173.44941399642266,
+      170.74218699417543
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 5,
+     "p0": 156986.1,
+     "p25": 158550.9,
+     "p50": 159584.9,
+     "p95": 336487.0,
+     "p99": 336487.0
+    },
+    "C": {
+     "ops": 5,
+     "p0": 154998.8,
+     "p25": 162663.2,
+     "p50": 165086.5,
+     "p95": 181031.4,
+     "p99": 181031.4
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.182,
+    "ash": [],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      180380,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      5,
+      144,
+      109
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      180380,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      5,
+      144,
+      109
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "uniq_shared/2000": {
+   "unit": "ns/build",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      2299051081.0,
+      2302374106.0,
+      2297433806.0,
+      2329014840.0,
+      2310330990.0
+     ],
+     "wall": [
+      2334.899804001907,
+      2345.721952995518,
+      2335.1004680007463,
+      2363.9978129940573,
+      2347.000390989706
+     ]
+    },
+    "C": {
+     "cpu": [
+      2296392356.0,
+      2313965318.0,
+      2314693323.0,
+      2306714928.0,
+      2327982630.0
+     ],
+     "wall": [
+      2334.5412890048465,
+      2353.2549609954003,
+      2353.4363669896265,
+      2346.697461005533,
+      2368.2956639968324
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 5,
+     "p0": 2329225.7,
+     "p25": 2329421.3,
+     "p50": 2337612.9,
+     "p95": 2356955.0,
+     "p99": 2356955.0
+    },
+    "C": {
+     "ops": 5,
+     "p0": 2328649.1,
+     "p25": 2340839.9,
+     "p50": 2346421.3,
+     "p95": 2362931.8,
+     "p99": 2362931.8
+    }
+   },
+   "ash_last_run": {
+    "window_s": 2.63,
+    "ash": [],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      2664601,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      8,
+      219,
+      108
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      2664601,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      8,
+      219,
+      108
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "uniq_distinct/500": {
+   "unit": "ns/build",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      9045746.0,
+      16102814.0,
+      20219496.0,
+      15200272.0,
+      15338753.0
+     ],
+     "wall": [
+      15.143086013267748,
+      29.88878900941927,
+      31.876875000307336,
+      23.899024003185332,
+      23.104844003682956
+     ]
+    },
+    "C": {
+     "cpu": [
+      9662105.0,
+      10014649.0,
+      8855469.0,
+      9936054.0,
+      13006213.0
+     ],
+     "wall": [
+      17.355977004626766,
+      18.641914008185267,
+      17.45445300184656,
+      16.093593992991373,
+      18.57792999362573
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 5,
+     "p0": 9264.1,
+     "p25": 14787.6,
+     "p50": 15150.1,
+     "p95": 19528.8,
+     "p99": 19528.8
+    },
+    "C": {
+     "ops": 5,
+     "p0": 9565.0,
+     "p25": 9759.2,
+     "p50": 10211.3,
+     "p95": 12895.6,
+     "p99": 12895.6
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.022,
+    "ash": [],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      25355,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      5,
+      149,
+      111
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      25355,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      5,
+      149,
+      111
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  },
+  "uniq_distinct/2000": {
+   "unit": "ns/build",
+   "rounds": 5,
+   "host_after": {
+    "loadavg": "0.12 0.07 0.02",
+    "cc1plus": "0"
+   },
+   "res": {
+    "A": {
+     "cpu": [
+      31860431.0,
+      28369729.0,
+      27692812.0,
+      30243204.0,
+      28550745.0
+     ],
+     "wall": [
+      39.64582001208328,
+      35.640546993818134,
+      35.837070987327024,
+      37.46312500152271,
+      35.28203099267557
+     ]
+    },
+    "C": {
+     "cpu": [
+      26554725.0,
+      30864693.0,
+      26997347.0,
+      29370705.0,
+      26206369.0
+     ],
+     "wall": [
+      39.88351600128226,
+      40.13394599314779,
+      35.32343699771445,
+      37.60656299709808,
+      41.45781300030649
+     ]
+    }
+   },
+   "lat": {
+    "A": {
+     "ops": 5,
+     "p0": 28341.0,
+     "p25": 28505.8,
+     "p50": 29315.9,
+     "p95": 31843.8,
+     "p99": 31843.8
+    },
+    "C": {
+     "ops": 5,
+     "p0": 28696.7,
+     "p25": 28758.1,
+     "p50": 29904.6,
+     "p95": 33166.4,
+     "p99": 33166.4
+    }
+   },
+   "ash_last_run": {
+    "window_s": 0.049,
+    "ash": [],
+    "wait_stats": [
+     [
+      0,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      78202,
+      0
+     ],
+     [
+      0,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "sched.run_queue",
+      "Scheduler",
+      8,
+      209,
+      129
+     ],
+     [
+      0,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "cpu.on_cpu",
+      "CPU",
+      0,
+      78202,
+      0
+     ],
+     [
+      null,
+      "commit.wal_flush",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "commit.ceiling_wait",
+      "Commit",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.page_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.var_heap_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "io.scan_ring_read",
+      "User I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.writeback",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.checkpoint",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_write",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sysio.wal_roll",
+      "System I/O",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.step_response",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "xcore.credit",
+      "CrossCore",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "sched.run_queue",
+      "Scheduler",
+      8,
+      209,
+      129
+     ],
+     [
+      null,
+      "res.eviction_retry",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "res.txn_slot",
+      "Resource",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "net.send_backpressure",
+      "Network",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.horizon_wait",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.lock_conflict",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "app.assertion_reservation",
+      "Application",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.client",
+      "Idle",
+      0,
+      0,
+      0
+     ],
+     [
+      null,
+      "idle.background",
+      "Idle",
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  }
+ },
+ "host_end": {
+  "loadavg": "0.12 0.07 0.02",
+  "cc1plus": "0"
+ }
+}
