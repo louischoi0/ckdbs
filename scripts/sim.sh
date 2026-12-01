@@ -98,6 +98,18 @@ for seed in $COMMITTED $FRESH_SEEDS; do
     run_one "seed=$seed view-diff" --seed "$seed" --ops "$OPS" --iterations 1 --view-diff
 done
 
+# EC: the multi-core harness's smoke corpus - two cores, crashed and mounted,
+# every seed run twice and its two traces compared (EC-R1). The whole corpus
+# is scripts/bs/nightly.sh's `mc-sim` step.
+MC_BIN="$(dirname "$BIN")/ckdbs-sim-mc"
+if [ -x "$MC_BIN" ]; then
+    BIN="$MC_BIN"
+    run_one "multi-core seeds=1..${SIM_MC_SEEDS:-20} twice" \
+        --seed 1 --seeds "${SIM_MC_SEEDS:-20}" --twice --quiet
+else
+    echo "skip multi-core smoke: no $MC_BIN"
+fi
+
 echo "sim: $runs run(s), $failures failure(s)"
 if [ "$failures" -ne 0 ]; then
     echo "sim: failures appended to $ARTIFACTS"

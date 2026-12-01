@@ -1,36 +1,21 @@
 #include "kds/server/superblock_checkpoint_anchor.hpp"
 
-#include <vector>
-
 namespace kds::server {
 
 wal::CheckpointAnchorRecord SuperBlockCheckpointAnchor::MountAnchorOf(
     const SuperBlock& superblock) noexcept {
-    // The lowest **populated** slot, not slot 0 alone (the header says
-    // why) - and populated is the load-bearing word. A zero
-    // `redo_start_lsn` is not an anchor at 0, it is a core that has never
-    // completed a checkpoint (`superblock.hpp`), and under one stream
-    // slots 1..63 are never written at all. Counting those zeros as
-    // candidates would make the minimum 0 on every mount, which would
-    // hold the warm-up at "replay the whole log" *and* write that zero
-    // over the real anchor.
-    const std::vector<WalAnchorFields> slots = superblock.wal_anchors();
-    const WalAnchorFields* lowest = nullptr;
-    for (const WalAnchorFields& slot : slots) {
-        if (slot.redo_start_lsn == 0) continue;  // never published
-        if (lowest == nullptr || slot.redo_start_lsn < lowest->redo_start_lsn) {
-            lowest = &slot;
-        }
-    }
-
+    // Slot 0, the one slot ever written (the header says why). A zero
+    // `redo_start_lsn` is not an anchor at 0, it is a volume that has never
+    // completed a checkpoint (`superblock.hpp`), and it seeds nothing.
+    const WalAnchorFields slot = superblock.wal_anchor(0);
     wal::CheckpointAnchorRecord record{};
     // `core_id` is left 0 and means nothing here: the mount anchor is the
     // volume's, not a core's, and nothing reads this field off the fold.
-    if (lowest != nullptr) {
-        record.checkpoint_lsn = lowest->checkpoint_lsn;
-        record.redo_start_lsn = lowest->redo_start_lsn;
-        record.durable_lsn = lowest->durable_lsn;
-        record.segment_no = lowest->segment_no;
+    if (slot.redo_start_lsn != 0) {
+        record.checkpoint_lsn = slot.checkpoint_lsn;
+        record.redo_start_lsn = slot.redo_start_lsn;
+        record.durable_lsn = slot.durable_lsn;
+        record.segment_no = slot.segment_no;
     }
     return record;
 }

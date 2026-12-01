@@ -1,12 +1,20 @@
 # Work order CR - a `READ COMMITTED` write that lost to a decided newer version is run again, not refused
 
-Status: **WRITTEN 2026-11-12, not opened.** Written on
+Status: **CLOSED NARROW 2026-11-30** (CR-S3, below): the residue EN left is
+built - the claim-first re-run waits for the ceiling, in autocommit and in an
+explicit transaction, with `DELETE` and `ON CONFLICT DO UPDATE` cells - and
+the sim cell, the deadlock cell, CQ-S0 M1's re-measure and a bench price
+for the wait are not (`known-gaps.md` KG-472). Re-scoped at CR-S0 to what EN
+left (§4a, CR-Q0). Opened 2026-11-30 on worktree `wf-cr` from `f82cbb11d`
+(`v3.5.3-72-gf82cbb11d`) in workflow mode under auto gate (runner run
+1796061739218). Written 2026-11-12 on
 `worktree-cr-read-committed-rerun` from `ce5347e6` (`v3.4.8-2-gce5347e6`)
 on the operator's word of 2026-11-12 (`raft-marks-2026-11-12.md` §1):
 option (c) of the pending question A1 is chosen, and *"write the work
-order only"*. No stage is started; CR-S0 waits for the operator's word
-and for the marks on §4's items. Every `[source-read]` claim below was
-read at `ce5347e6`.
+order only"*. §1 and §2 are the order as written and read the tree at
+`ce5347e6`; **EN (closed 2026-11-28) built most of §2 since**, and §4a and
+§7's CR-S0 entry read the tree at `f82cbb11d` and supersede them where
+they differ.
 
 Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
 with `path:line`; `[measured]` with the results file; `[design]` CLA's,
@@ -216,6 +224,25 @@ None is assumed; each waits for a mark.
 | CR-Q7 | What is reported | (a) one tally beside `structural_reruns` in the contention counters, and the wait under an existing wait event. (b) nothing new | (a) |
 | CR-Q8 | S0's instrument | (a) S0 may carry a diagnostic counter on the work branch, never landed, that classes each decided-newer refusal as window or marker. (b) no engine code at S0; the share is inferred from the durability rungs | (a) |
 
+## 4a. Marks (2026-11-30)
+
+Every mark below is **CLA's proposal, adopted under auto gate (runner run
+1796061739218)**, and none is the operator's word; each is reversible by
+it. CR-Q0 is new: the order was written before EN, and EN's re-run is
+the tree CR now opens on (CR-S0, §7).
+
+| | item | adopted | basis |
+|---|---|---|---|
+| CR-Q0 | CR against EN's claim-first re-run (`txn.md` §5, `workorder-en-two-core-cells.md` §2.2) | **(a) CR builds the residue EN leaves**, read at CR-S0: the marker case, the tally, the tests CR-Q5 owes, the manual. (b) CR as written, EN's re-run replaced. (c) CR closed on paper as done by EN | EN built §2's note (`blocked_claim_first_`), its admission (the claim-first arm of `AwaitWriteBlock`), its explicit-transaction arm (the poison withheld, the re-run at the first loss), its bound (the fault net) and CR-R2; (b) would redo measured work, (c) would leave a refusal standing that a wait removes |
+| CR-Q1 | S0 a gate | (a), as proposed; **read at S0 from EN's close for autocommit**: a re-run at the first loss convoyed a hot row (`bench/v3.5.1/results-en-close-v3.5.1-99-g02acbe1f2.md`, EN's remedy), so CR does not move `kClaimFirstAfterLosses`; nothing in the residue crosses the bar | §7, CR-S0 |
+| CR-Q2 | stages | (a), as proposed: CR-S1 the marker wait with the autocommit cells, CR-S2 the explicit-transaction cells, the census's statements and the manual | one code path serves both arms; the stages split the cells |
+| CR-Q3 | bound | (a), the statement's fault net, as EN's re-run already takes | no second name for a setting's quantity |
+| CR-Q4 | marker case | **(b) wait for the ceiling whatever its share** - departing from the order's proposed (a) | a re-run minted below the lost commit's LSN is refused again wherever it selects the row again: the verdict is a function of the head's writer and the view alone (`CheckWriteConflict`, `src/txn/manager.cpp:197-216`), and the claim keeps the head's writer from moving - held from the first attempt in an explicit transaction, taken before the mint in autocommit, where a writer between the abort and the pre-claim commits above the lost commit and is as invisible. The one exception is a re-run that no longer selects the row (head and snapshot version both failing the `WHERE`, or a re-evaluated `NOW()` or subquery), which the wait delays by at most one marker's lift without changing its answer. So the alternative to the wait is a refusal, not a cheaper retry; the share decides how often the wait is taken, not whether it pays. (a)'s measurement is therefore not run |
+| CR-Q5 | statements | (a), as proposed; S0's census: `UPDATE`, `DELETE`, `ON CONFLICT DO UPDATE`'s arm and `SELECT ... FOR UPDATE` all reach the one arm through `WriteWalk::Claim` | §7 |
+| CR-Q6 | off-switch | (a) none, as proposed | |
+| CR-Q7 | reporting | (a), as proposed: `claim_first_reruns` becomes a contention tally beside `structural_reruns` (the dispatcher's own counter folded into it, one name), the wait under `commit_ceiling_wait` with `ceiling_waits` | |
+| CR-Q8 | S0 instrument | moot: CR-Q4 (b) needs no share | |
+
 ## 5. Stages
 
 As CR-Q2 (a) proposes; under (b) CR-S1 and CR-S2 are one stage.
@@ -265,3 +292,232 @@ figures and §1.2's line ranges and readings. Applied:
   cited the deleted entry.
 
 **Rejected**: nothing.
+
+### CR-S0 - the census, on `wf-cr` at `f82cbb11d` (2026-11-30)
+
+`[source-read]` at `f82cbb11d` (`v3.5.3-72-gf82cbb11d`) unless tagged.
+No behaviour change; no measurement run (CR-Q4 (b), CR-Q8 moot).
+
+**What EN built of §2.** EN-S2 and EN-S4 (`workorder-en-two-core-cells.md`
+§2.2, §7; `txn.md` §5's verdict paragraph) are §2's steps 1 to 3 and 5:
+
+- *The note* is `CheckWriteConflictBlocking`'s claim-first arm
+  (`src/server/command_dispatcher.cpp:16922-16939`): a refused verdict with
+  the row's claim granted (`blocker` 0), a lock table, a parking path with
+  a clock, the trail at the statement's mark, the statement's one re-run
+  not spent (`Session::claim_first_spent`), `READ COMMITTED`, and the writer
+  not in flight (`IsInFlight`, asked directly). It records the writer as
+  the blocker and the unit as `blocked_claim_first_`.
+- *The test in `EndWrite`*: a recorded blocker withholds the poison
+  (`:17067`), as for any wait; a statement that wrote is never noted, so
+  CR-R1 holds by the trail-mark condition.
+- *The admission* is `AwaitWriteBlock`'s claim-first branch (`:490-521`):
+  bounded by the statement's fault net (CR-Q3 (a)), re-running through
+  `DispatchAndStage`; `BeginWrite` takes the unit before it mints the view
+  (`:16326-16345`).
+- *Giving up*: past the net the refusal is answered `TXN_CONFLICT`
+  retryable, an explicit transaction failed (`RefuseParkedWrite`).
+- **Where EN differs from §2**: in autocommit a session's first
+  `kClaimFirstAfterLosses` (4) such losses in a row are still refused
+  (`:16930`), because a re-run at the first loss turned a hot row into a
+  lock-table convoy (EN's close, `bench/v3.5.1/results-en-close-v3.5.1-99-g02acbe1f2.md`);
+  inside an explicit transaction the re-run is at the first loss. And it
+  is one re-run that claimed first, not a loop: a second committed-after-view
+  refusal of the statement is the answer.
+
+**The residue CR builds (CR-Q0 (a)).**
+
+1. **The marker case is not handled.** The claim-first re-run calls
+   `DispatchAndStage` at once (`:519`); its mint (`MintReadView`, the
+   ceiling as it stands, `src/txn/manager.cpp:95`) takes no ceiling wait,
+   in `BeginWrite`'s pre-claim arm or at `EnsureStatementBoundary`. The one
+   ceiling wait at a statement's head covers the session's *own*
+   acknowledged commit (`:1122-1135`, BA-R1c), not the commit the
+   statement lost to. So while a third commit's marker caps the ceiling
+   below the lost commit, the re-run's view cannot see it, the walk is
+   refused on the same row again, its one re-run spent (`:16926`; and
+   `NoteBlockingWriter` records no decided writer with no wake, `:16408`),
+   and the refusal is answered - in an explicit transaction, failing it
+   (`:17067`). `txn.md` §5's "so the view sees the newest committed
+   version" is therefore false under an open marker today. The
+   foreign-key check's re-run already waits on the ceiling in the same
+   situation: it sets `ceiling_lsn` on its wake (`:6738-6752`, the one
+   setter), and `AwaitWriteBlock` waits on it (`:532-588`) - a branch the
+   claim-first branch `continue`s past. `[design]` Fix: the note carries
+   the lost commit's LSN (`visibility().LookupCommit`), and the claim-first
+   branch waits under `kCommitCeilingWait` until the ceiling covers it, or
+   the net, before re-running. Inside an explicit transaction the wait
+   holds the refused attempt's units; in autocommit it holds nothing, the
+   attempt's scope already aborted (`EndWrite`, `AbortOwnedScope`). Either
+   way it is outside the wait-for graph (CR-R4b) and waits on no lock.
+2. **CR-Q5's statements, each tested.** `UPDATE` (`UpdateParsed`,
+   `:14791`), `DELETE` (`DeleteInner`, `:19025`), `ON CONFLICT DO UPDATE`'s
+   update arm (through `UpdateParsed`, `:9196`) and `SELECT ... FOR UPDATE`
+   (`RunLockingRead`, `:15554`) all reach the arm through `WriteWalk::Claim`
+   (`:14053`), its one caller. `tests/claim_first_rerun_rig_test.cpp`
+   covers `UPDATE` and the locking read; **`DELETE` and `ON CONFLICT DO
+   UPDATE` have no cell**. The locking read's own re-check (`:15663`)
+   reads after the claim, is a `Corruption` refusal, and is not the verdict.
+3. **CR-Q7's tally**: the count is a dispatcher member (`claim_first_reruns_`)
+   read by tests only; no wire surface carries it.
+4. **CR-R7's documents**: `txn.md` §5 already states EN's re-run; the
+   marker wait is added there, and item 1's sentence made true.
+   `manual/client/client.md` §4 states EN's autocommit re-run (`:117-121`)
+   but not the explicit transaction's at the first loss, and still says
+   "always" retry the whole transaction (`:123`), which is now owed only
+   past the net, below the autocommit threshold, or once the statement's
+   one re-run is spent.
+
+**The paths that cannot re-run**, as §1.2 lists them and unchanged since:
+the synchronous `Dispatch` (`:1694`, no `may_park_`), a dispatcher with no
+lock table (no claim to take first), `REPEATABLE READ` (CR-R2; pinned by
+`RepeatableReadKeepsItsRefusal`), a statement that wrote (CR-R1; the trail
+mark), the mid-walk park's resume (refused under its first view, as §1.2
+says). **`NOW()` and a scalar subquery on a second run**: the re-run is a
+fresh `DispatchAndStage`, so it evaluates both again under its new view -
+the same as a client's retry, and what a statement sent once after the
+writer was visible would answer (CR-R4).
+
+**CR-Q1's bar**, read: the autocommit half was measured by EN and failed
+(a convoy), so CR keeps EN's threshold; the residue adds a wait only where
+the alternative is a near-sure refusal (§4a, CR-Q4). `[design]`, not
+measured: the wait is bounded by the longest commit in flight when the
+lost commit published - one `strict` sync, possibly queued behind
+another (`include/kds/txn/instance_visibility.hpp`'s BA-R1c note) - which
+the argument takes to fit inside the 1 s net. CR proceeds on that
+argument; CR-S1's marker cell is its check.
+
+**Suite**: S0 changes documents only; the full suite (`ctest -LE
+bs-nightly`, Debug, `-j4`) ran at its base `f82cbb11d`: **5592 of 5592
+passed**, 3 min 15 s.
+
+**The review** (`critics-developer`, 2026-11-30). It confirmed the central
+claim against every place a ceiling wait could sit (`BeginWrite`'s mint,
+`EnsureStatementBoundary`, the statement head's BA-R1c wait, the second
+refusal's `NoteBlockingWriter`) and the census of the four statements.
+Applied by the reviewer in this file: CR-Q4 (b)'s basis narrowed to "refused
+again wherever it selects the row again", the row that stops qualifying
+named; the wait holds units only inside an explicit transaction (autocommit
+has aborted its attempt); three citations corrected and the two ceiling
+mechanisms named as one; CR-Q1's reading tagged `[design]` with its bound;
+the manual item narrowed to what `client.md` §4 lacks. **Rejected**: a
+`known-gaps.md` entry for `txn.md` §5's "the view sees the newest committed
+version", false under an open marker - CR-S1, the next commit on this
+branch, makes it true and states the wait in §5, so an entry would be
+added and struck in two consecutive commits.
+
+### CR-S1 - the ceiling wait before the claim-first re-run, on `wf-cr` from `64c9c37b1` (2026-11-30)
+
+**Built.** `CheckWriteConflictBlocking`'s claim-first arm records the lost
+writer's commit LSN (`ClaimFirstNote`, from `visibility().LookupCommit`);
+the outcome carries it as `WriteBlock::ceiling_lsn`; `AwaitWriteBlock`'s
+claim-first branch waits under `commit_ceiling_wait` (counted in by
+`CeilingWait` before its first read) until the ceiling covers it or the
+statement's net passes, then re-runs or answers. The dispatcher's
+`claim_first_reruns_` became `Tally::kClaimFirstReruns`
+(`contention_claim_first_reruns`, one name). `txn.md` §5,
+`client-manual.md` and `manual/client/client.md` §4 state the wait.
+
+**Hypothesis and falsifier** (`[measured]`, `build/tests/kds_tests
+--gtest_filter='ClaimFirst*'`): with the wait disabled (`false &&` on its
+condition) `AMarkerOverTheLostCommitIsWaitedOutNotRefused` fails, refused
+`TXN_CONFLICT ... row id=1 was written by transaction 4098`; with it, it
+passes in 235 ms and `AMarkerThatOutlivesTheNetIsTheRefusal` is refused at
+the 1 s net. The cells hold a marker (`InstanceVisibility::PendingCommit`)
+on core 1's slot across the winner's commit; their fixture shortens the
+rig's idle block to 10 ms, since the test thread that lifts the marker is
+the one turning core 0.
+
+**Cut**: the sim cell (the marker case is forced deterministically by the
+rig cells; a sim schedule reaching it was not built) and M4's re-measure,
+taken into CR-S3's close measurement.
+
+**Suite**: full (`ctest -LE bs-nightly`, Debug, `-j4`) on this stage's
+build inputs: **5594 of 5594 passed** (5597 listed, 3 disabled), 3 min 15 s.
+
+**The review** (`critics-developer`): no correctness defect - the wait
+cannot spin (each `continue` follows "covered" or "deadline"), a
+claim-first block's `ceiling_lsn` is read by no other branch, a reclaimed
+window entry is a covered commit, and an explicit transaction's units held
+across the wait close no cycle (a marker waits on no lock). Applied here:
+`client-manual.md` says the wait is counted *among* `ceiling_waits`.
+Moved to CR-S2, as build inputs after this suite: the same correction in
+`contention.hpp`'s comment; the net's refusal naming the ceiling where the
+wait ended uncovered; the deadline cell asserting `ceiling_waits` moved.
+**Rejected**: merging the two ceiling waits in `AwaitWriteBlock` - the
+reviewer's own reading: a helper costs what it saves and would pull the
+re-run into the lock wait's edge and `sys.lock_waits` bookkeeping.
+
+### CR-S2 - inside an explicit transaction, and the census's statements, on `wf-cr` from `27ac51e48` (2026-11-30)
+
+**Built.** No new mechanism: CR-S1's wait serves both arms. Cells
+(`tests/claim_first_rerun_rig_test.cpp`): an explicit `READ COMMITTED`
+transaction with an earlier write, its statement held by a marker and
+waited out - not failed, its earlier write intact, `COMMIT` answered
+(CR-R4); the same past the net - answered and the transaction failed
+(CR-R3, CR-R4a); a `DELETE` whose predicate only the winner's version
+meets, and `INSERT ... ON CONFLICT DO UPDATE`'s update arm, each run
+again on the newest version (CR-Q5). At the net a wait that ended with the
+ceiling uncovered now leaves the claim-first branch for the ceiling arm's
+refusal, which names a slow or stuck sync (CR-S1's review item).
+`manual/client/client.md` §4 states the explicit transaction's re-run and
+what is still answered; §5's CQ-S0 figures are marked as predating it.
+
+**Cut**: "a deadlock through a re-run refused by the detector" - the
+ceiling wait asks no lock and draws no edge, so a deadlock through it is
+the detector's existing path for the walk's own claim, which CR does not
+change (`[design]`, no cell); CQ-S0 M1's re-measure, not run (the close
+measures the hot-row cells only).
+
+**Suite**: full, Debug, `-j4`, on this stage's build inputs: **5598 of
+5598 passed**, 3 min 8 s (run twice more before the review's fixes, both
+green).
+
+**The review** (`critics-developer`): no correctness defect; the new
+refusal branch replaces only the attempt's own `TxnConflict`. Applied: the
+manual's "the statement's earlier writes stand" (false by CR-R1) and
+"a second loss" (a refused pre-claim gives the re-run back) corrected by
+the reviewer; the duplicated refusal text cut by leaving for the shared
+ceiling arm; the explicit cells assert the tallies and the refusal text;
+the "durable" comment and a no-op line cut. **Rejected**: the reviewer's
+`DELETE` shape (the winner moving `v` out of the predicate) - under F4 a
+row whose newest version fails the `WHERE` at `READ COMMITTED` is skipped,
+not refused, so it would never reach the re-run; the cell uses a predicate
+only the newest version meets instead. Deleting the pre-existing duplicate
+cell `AnExplicitReadCommittedLoserIsRunAgainInItsTransaction` - EN's, out
+of this stage's change.
+
+### CR-S3 - the close, on `wf-cr` at `258b7c606` (2026-11-30)
+
+**The overhead A/B** (`ck-tester`, `build-release`,
+`bench/v3.5.3/results-cr-close-v3.5.3-75-g258b7c606.md`): NEW `258b7c606`
+(`v3.5.3-75-g258b7c606`) against OLD `f82cbb11d` (`v3.5.3-72-gf82cbb11d`),
+interleaved, server pinned to CPUs 0-7, 10 rounds a cell, 180 runs all
+verified. **Nothing is slower outside the spread.** The uncontended point
+`UPDATE` (three sizes): server CPU per statement 0.994 to 1.019 of OLD
+against a 2-6 % spread - CR-R5 met at that resolution. Hot row at 2, 4 and
+8 cores `relaxed`, 4 cores `group`, 4 and 8 cores `strict`: -5.0 % to
++12.1 % on the rate against 21-79 % spreads, so a small cost on a hot row
+would not show. **CR's wait fired in none of the 90 NEW runs**
+(`contention_ceiling_waits` 0), so its cost is unmeasured, not nil; the
+rig cells are its only evidence (KG-472). `tools/en_close.py` gained the
+two `strict` cells. About 18 minutes, builds included; cut: the select,
+insert and four-core update cells, the scenario drivers, PostgreSQL.
+
+**Narrow, and why**: the sim cell and the deadlock cell (CR-S1, CR-S2
+records), CQ-S0 M1's re-measure, and a measured price for the wait.
+
+**Marks**: every decision CR took was CLA's proposal adopted under auto
+gate (runner run 1796061739218), §4a; none is the operator's word.
+
+**The close review** (`critics-developer`): seven errors fixed by the
+reviewer - KG-472's row added to `known-gaps-coverage.md` §4; the four cuts
+named alike in the order, KG-472 and the index row; KG-472's "90 runs"
+split (60 on a hot row); `CLAUDE.md`'s sentence bounded by the fault net
+and per statement; the results file's spread floor (21 %, not 18 %), its
+run count (90) and its `strict` cut line. Applied after: `txn.md` §5 scoped
+the four-in-a-row threshold to autocommit and stated the explicit arm's
+first-loss re-run, which EN's code already did (the spec had said
+"its session's first 4" for both); the status line's double "Opened".
+Rejected: none. Documents and `tools/en_close.py` only; no build input since
+CR-S2's suite (5598/5598 at `258b7c606`'s inputs).

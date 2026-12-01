@@ -3131,8 +3131,11 @@ private:
                 return Status::InvalidArgument(
                     "a read view that cannot see a tuple's writer was given no undo log");
             }
+            auto walk_key = KeystoneIdOfPayload(version_);
+            if (!walk_key.ok()) return walk_key.status();
             auto verdict = txn::ResolveThroughUndo(snapshot_.view, *snapshot_.undo, walk_trx_id,
-                                                    walk_deleted, walk_undo_ptr, version_);
+                                                    walk_deleted, walk_undo_ptr, walk_key.value(),
+                                                    version_);
             if (!verdict.ok()) return verdict.status();
             if (verdict.value() == txn::Visibility::kNoVersion) return Status::OK();
 

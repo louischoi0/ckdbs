@@ -114,7 +114,13 @@ is the honest rendering of "it got N rows in and threw them away".
 
 The build is the **last arm of the structure ladder**, tried only when
 the tuple key arms, both index arms, and both Cabin arms declined — i.e. for
-exactly the walked-join shape. The correlated Cabin probe ranked above it carries the
+exactly the walked-join shape. **A relation the join enters by an equality on its
+Keystone column is therefore descended once per outer row and never built**,
+however few rows its own filter leaves: the tuple key arm ends the ladder for
+the step, and `BuildKeyOf` declines an equality on that column, so no plan's
+pin reaches a build for it either (`src/exec/step_compiler.cpp`). The rules
+examined for building such an inner, and what the descents cost on scenario 2,
+are `instructions/v3.2.0/workorder-ev-filtered-keyed-inner-build.md` §9. The correlated Cabin probe ranked above it carries the
 same annotation as its miss's fallback (§5a). No statistics, no cardinality estimate
 choose the annotation: the lazy form is what removes the need for one.
 Since CC-S3 the order that puts a relation on the inner side - and so

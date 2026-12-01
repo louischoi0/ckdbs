@@ -794,6 +794,11 @@ fn scalar(e: &mut dyn Engine, sql: &str, params: &[Val]) -> i64 {
     let s = e.prepare(sql).unwrap_or_else(|err| panic!("{err}"));
     let mut rows = Rows::new();
     e.query(s, params, &mut rows).unwrap_or_else(|err| panic!("{err}"));
+    first_or_zero(&rows)
+}
+
+/// The first column of the first row, a NULL read as 0.
+fn first_or_zero(rows: &Rows) -> i64 {
     match &rows[0][0] {
         Val::Null => 0,
         v => v.i(),
@@ -803,10 +808,19 @@ fn scalar(e: &mut dyn Engine, sql: &str, params: &[Val]) -> i64 {
 fn checks(ctx: &mut Ctx, e: &mut dyn Engine, sc: &Scale) {
     let mut rows = Rows::new();
     // 1: a warehouse's year to date is its districts' sum.
+    // Prepared once, outside the loop, as check 2's are: `scalar` prepares a
+    // new named statement at every call and a KWP session holds 64. This
+    // connection is a terminal's and holds its 29 already, so two more a
+    // warehouse beside the 12 below capped the scenario at 11 warehouses
+    // (FN-S1); now the checks add 14 whatever the scale.
     let mut bad = Vec::new();
+    let wytd_q = e.prepare("SELECT w_ytd FROM s5_warehouses WHERE w_id = ?").unwrap();
+    let dytd_q = e.prepare("SELECT SUM(d_ytd) FROM s5_districts WHERE d_w_id = ?").unwrap();
     for w in 1..=sc.warehouses {
-        let wy = scalar(e, "SELECT w_ytd FROM s5_warehouses WHERE w_id = ?", &[w.into()]);
-        let dy = scalar(e, "SELECT SUM(d_ytd) FROM s5_districts WHERE d_w_id = ?", &[w.into()]);
+        e.query(wytd_q, &[w.into()], &mut rows).unwrap();
+        let wy = first_or_zero(&rows);
+        e.query(dytd_q, &[w.into()], &mut rows).unwrap();
+        let dy = first_or_zero(&rows);
         if wy != dy {
             bad.push(format!("w{w}: {wy} vs {dy}"));
         }

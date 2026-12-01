@@ -203,10 +203,19 @@ int Scheduler::IdleTimeoutMs() const noexcept {
 
     int timeout = config_.max_idle_block_ms;
     if (timeout < 0) timeout = 0;
-    if (timers_.empty()) return timeout;
+    // **The next ASH batch caps the block as a timer does** (FE-S2,
+    // KG-259): an uncapped block made a batch read late by up to the cap,
+    // the late threshold at the 100 ms minimum interval.
+    // 0 is "no batch armed" for the sampler only; a timer's deadline may be
+    // 0 (a `ManualClock` starts there) and is then due, never "none".
+    const MonoTimeNs ash_due = ash_.NextDueNs();
+    if (timers_.empty() && ash_due == 0) return timeout;
+    MonoTimeNs deadline = ash_due;
+    if (!timers_.empty() && (ash_due == 0 || timers_.front().deadline < ash_due)) {
+        deadline = timers_.front().deadline;
+    }
 
     const MonoTimeNs now = clock_.Now();
-    const MonoTimeNs deadline = timers_.front().deadline;
     if (deadline <= now) return 0;  // already due
 
     // Rounded up: sleeping slightly long is a late timer, sleeping short is

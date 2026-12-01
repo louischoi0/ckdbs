@@ -890,8 +890,13 @@ pinning the shape to `SCAN` gives the walk back, measured level with it
 (`parser-v2.md` I12).
 
 **On a heap the arm writes in key order and the walk in page order**
-(DU-Q7): per-row checks against the rows as they stand - a unique key, an
-assertion - can answer one order and refuse the other (`known-gaps.md`).
+(DU-Q7 (a), accepted): per-row checks against the rows as they stand - a
+unique key the statement shifts, an assertion's bound - can answer one order
+and refuse the other, so a statement the walk answered can be refused by the
+arm, and the reverse (`tests/keyed_write_test.cpp`,
+`OnAHeapAnOrderDependentWriteIsJudgedInKeyOrder`). A btree's walk is in key
+order, so nothing differs there; a heap walk's order is the page chain's and
+cannot be had from the keys.
 
 ---
 

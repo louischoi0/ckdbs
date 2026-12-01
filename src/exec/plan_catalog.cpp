@@ -1,4 +1,5 @@
 #include "kds/exec/plan_catalog.hpp"
+#include "kds/exec/extension_catalog.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -166,6 +167,12 @@ std::string EncodeAccess(const std::vector<ArmPin>& access) {
         out.append(std::to_string(w)).push_back(':');
         if (pin.forbid) out.push_back('!');
         out.append(ArmName(pin.arm));
+        // FO-S3: a form after `~`, written only where the pin has one, so a
+        // row with none is byte for byte what it was before.
+        if (pin.form != ArmPin::Form::kAny) {
+            out.push_back('~');
+            out.append(parser::PlanFormName(static_cast<parser::PlanForm>(pin.form)));
+        }
         if (!pin.name.empty()) out.append(":").append(pin.name);
     }
     return out;
@@ -235,10 +242,36 @@ bool DecodeAccess(std::string_view text, std::size_t n, std::vector<ArmPin>& out
         }
         const std::size_t name_at = item.find(':');
         // The word as `EncodeAccess` writes it, and no other spelling.
-        const std::string_view word = item.substr(0, name_at);
+        std::string_view word = item.substr(0, name_at);
+        std::string_view form_word;
+        bool has_form = false;
+        if (const std::size_t tilde = word.find('~'); tilde != std::string_view::npos) {
+            has_form = true;  // `INDEX~` alone is no spelling `EncodeAccess` writes
+            form_word = word.substr(tilde + 1);
+            word = word.substr(0, tilde);
+        }
         const auto arm = ArmFromName(word);
         if (!arm.has_value() || ArmName(*arm) != word) return false;
         pin.arm = *arm;
+        if (has_form) {
+            // One of the arm's own forms, spelled as `EncodeAccess` spells it.
+            bool found = false;
+            for (const ArmPin::Form form :
+                 pin.arm == ArmPin::Arm::kTupleKey
+                     ? std::vector<ArmPin::Form>{ArmPin::Form::kPoint, ArmPin::Form::kSet,
+                                                 ArmPin::Form::kRange}
+                     : std::vector<ArmPin::Form>{ArmPin::Form::kProbe, ArmPin::Form::kIndexRange,
+                                                 ArmPin::Form::kOrdered}) {
+                if (parser::PlanFormName(static_cast<parser::PlanForm>(form)) == form_word) {
+                    pin.form = form;
+                    found = true;
+                }
+            }
+            if (!found || pin.forbid ||
+                (pin.arm != ArmPin::Arm::kTupleKey && pin.arm != ArmPin::Arm::kIndex)) {
+                return false;
+            }
+        }
         if (pin.forbid && pin.arm == ArmPin::Arm::kScan) return false;
         if (name_at != std::string_view::npos) {
             const std::string_view name = item.substr(name_at + 1);
@@ -595,6 +628,14 @@ Status PersistCapturedPlans(catalog::Catalog& catalog, storage::PageStore& store
 bool PlanRowCanMatch(catalog::Catalog& catalog, const PlanRow& row,
                      const std::vector<catalog::SysObjectRow>& tables) {
     if (!row.readable || row.key.n == 0) return true;
+    // **A statement naming an unavailable extension can be run by none**
+    // (FP-S3, FP-R7): the compile refuses its call by name, so the plan is
+    // `invalid` and, as every plan that can match nothing, restricts nothing.
+    // A catalog that cannot be read leaves the plan as it was.
+    {
+        auto unavailable = UnavailableExtensionNamedBy(catalog, catalog.store(), row.statement);
+        if (unavailable.ok() && unavailable.value().has_value()) return false;
+    }
     // **A plan made through a view establishes nothing here** (DP-R4): its
     // statement names views where its key holds the base relations they
     // absorbed to, so reference `i` is not position `i`. What a view reads is

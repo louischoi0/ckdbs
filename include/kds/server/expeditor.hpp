@@ -491,6 +491,10 @@ public:
         // 0 is refused. The semantics have one home, `TcpServer`'s
         // `ExpireOverdueTransactions` (tcp_server.hpp).
         sched::MonoTimeNs txn_lifetime_ceiling_ns = kDefaultTxnLifetimeCeilingNs;
+        // `statement_ceiling_ms` (FB-S1, FB-Q1 (a)): how long a statement may
+        // run before the server cancels it; 0, the default, cancels nothing.
+        // The semantics have one home, `TcpServer::CancelOverdueStatements`.
+        sched::MonoTimeNs statement_ceiling_ns = 0;
 
         // `max_connections` (DJ-S1): how many sessions the default port
         // serves on every core together; 0, the default, is no limit. The
@@ -963,6 +967,16 @@ private:
     // Not owned: the platform layer installs it before this object exists and
     // outlives Serve().
     StopSignal* stop_signal_ = nullptr;
+    // Set by every stop that logged its reason at `warn` - a signal, a client's
+    // `STOP` on any core - before it stops core 0's reactor, and read once,
+    // after that reactor's loop, by `RunUntilStopped`: a reactor that left its
+    // loop with this clear was stopped by something that named nothing, and
+    // the shutdown tail says so at `warn` (FN-Q2 (a)). So a stop leaves a
+    // `warn` line naming a reason whatever its cause - one a process life but
+    // where two stops race (a second `STOP` or a signal behind the first
+    // logs its own). Atomic because a peer's listener sets it on its own
+    // thread.
+    std::atomic<bool> stop_named_{false};
 
     // The cabin optimizer's decision core and executor (workplan PHY04).
     // After everything they hold references into - the catalog (via

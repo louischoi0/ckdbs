@@ -131,6 +131,11 @@ protected:
         rec.target_page_id = at.page_id;
         rec.target_slot = at.slot;
         rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kOverwrite);
+        // As `TransactionManager::AppendUndo` sets it: the walk refuses a
+        // record that is not about its row (EX-S1).
+        auto record_key = KeystoneIdOfPayload(before);
+        ASSERT_TRUE(record_key.ok()) << record_key.status().message();
+        rec.tuple_key = record_key.value();
         auto ptr = undo_->Append(writer, rec, before);
         ASSERT_TRUE(ptr.ok()) << ptr.status().message();
 
@@ -158,6 +163,9 @@ protected:
         rec.target_page_id = at.page_id;
         rec.target_slot = at.slot;
         rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kDeleteMark);
+        auto record_key = KeystoneIdOfPayload(tuple.value().payload);
+        ASSERT_TRUE(record_key.ok()) << record_key.status().message();
+        rec.tuple_key = record_key.value();  // as `AppendUndo` sets it (EX-S1)
         auto ptr = undo_->Append(deleter, rec, {});
         ASSERT_TRUE(ptr.ok());
 

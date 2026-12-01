@@ -262,7 +262,7 @@ TEST(CatalogNameRaceTest, TwoCoresRenamingTwoColumnsOntoOneNameLeaveOneColumn) {
 }
 
 TEST(CatalogNameRaceTest, TwoCoresCreatingOneIndexNameOnTwoRelationsLeaveOneRow) {
-    // Index names are instance-wide (`FindIndexByName` scans every row) and
+    // Index names are instance-wide (`LookupIndexByName` scans every row) and
     // `CREATE INDEX`'s relation `X` covers only its own relation, so two
     // indexes of one name on two relations were two holds apart.
     //

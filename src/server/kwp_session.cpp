@@ -1146,6 +1146,23 @@ FrameAction KwpSession::OnTxn(ClientFrameType type, std::span<const std::byte> p
             return Refuse(out, Protocol(ProtocolDetail::kMalformedPayload,
                                         "C_TXN_BEGIN: truncated payload"));
         }
+        // The access byte (FB-S4), optional: a client that sends one byte
+        // is the session default, as before. Validated before anything is
+        // dispatched, so a refused one opens nothing.
+        const char* access = "";
+        if (!r.Exhausted()) {
+            const std::uint8_t mode = *r.U8();
+            switch (static_cast<wire::AccessMode>(mode)) {
+                case wire::AccessMode::kSessionDefault: break;
+                case wire::AccessMode::kReadWrite: access = " READ WRITE"; break;
+                case wire::AccessMode::kReadOnly: access = " READ ONLY"; break;
+                default:
+                    return Refuse(out, Protocol(ProtocolDetail::kMalformedPayload,
+                                                "C_TXN_BEGIN: access " + std::to_string(mode) +
+                                                    " is not 0 (session default), 1 (read "
+                                                    "write) or 2 (read only)"));
+            }
+        }
         sql = "BEGIN";
         switch (static_cast<wire::DurabilityLevel>(*durability)) {
             case wire::DurabilityLevel::kSessionDefault: break;
@@ -1159,6 +1176,7 @@ FrameAction KwpSession::OnTxn(ClientFrameType type, std::span<const std::byte> p
                                                 " is not 0 (session default), 1 (strict), "
                                                 "2 (group) or 3 (relaxed)"));
         }
+        sql += access;
     } else {
         sql = type == ClientFrameType::kTxnCommit ? "COMMIT" : "ROLLBACK";
     }
@@ -1231,7 +1249,8 @@ std::optional<wire::WireError> KwpSession::TakeSeat(bool gated, Role role) {
     // DJ-R4: the key's name and value, and - where a reserve stands - which
     // side of it this session is on.
     std::string why = "this server holds max_connections = " +
-                      std::to_string(limits_->max_connections) + " sessions";
+                      std::to_string(limits_->max_connections.load(std::memory_order_relaxed)) +
+                      " sessions";
     if (gated && limits_->reserved_admin_connections != 0) {
         const std::string seats = std::to_string(limits_->reserved_admin_connections);
         why += reserve ? " and the reserved_admin_connections = " + seats + " past them"

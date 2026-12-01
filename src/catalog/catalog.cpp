@@ -855,7 +855,7 @@ Status Catalog::Bootstrap() {
         }
     }
 
-    // Phase 5: the four declaration relations, sys.assertions, sys.plans,
+    // Phase 5: the five declaration relations, sys.assertions, sys.plans, sys.extensions,
     // sys.transitions and sys.cabin_exprs - the catalog relations stored in ordinary user tuple
     // format (well_known.hpp explains why). Built here by hand rather than
     // through CreateTable() for two reasons: CreateTable() takes its oids
@@ -888,6 +888,9 @@ Status Catalog::Bootstrap() {
         // CX-S1a: a managed plan, by its shape's fetch id.
         {kSysPlansTable, "plans", kCatalogPagePlans, kSysPlansColumnOidBase, "fetch_id",
          kTypeValInt64, 8},
+        // FP-S2: an extension an administrator created, by name.
+        {kSysExtensionsTable, "extensions", kCatalogPageExtensions,
+         kSysExtensionsColumnOidBase, "interface_version", kTypeValInt64, 8},
     };
     for (const Declarations& d : kDeclarations) {
         if (Status s = BootstrapDeclarations(
@@ -2958,7 +2961,7 @@ StatusOr<const TableAccess*> Catalog::InitTableAccess(Oid oid) {
         // declaration loader's to fill (below), from sys.cabin_exprs.
         if (cabin.shape == kCabinShapeExpression || cabin.shape == kCabinShapePredicate) {
             access.expr_cabins.push_back(
-                TableAccess::ExprCabinRef{cabin.cabin_id, cabin.origin, cabin.shape, cabin.expr_id, {}});
+                TableAccess::ExprCabinRef{cabin.cabin_id, cabin.origin, cabin.shape, cabin.expr_id, {}, {}});
             continue;
         }
         if (cabin.shape != kCabinShapeColumn) continue;
@@ -4387,16 +4390,25 @@ StatusOr<bool> Catalog::DiscardUnloggedChain(
     // page that is not allocated (a growth whose free-map bit no crash kept:
     // the relation is unlogged, CR6, so nothing redoes the bit), a page that
     // fails its checksum, a page that is not a heap page or is another
-    // relation's, or more steps than any walk may take (a cycle) ends the
-    // chain at the page before it - never a page of another relation
-    // re-formatted, never one that does not return. A cut is the damage
-    // report, and the one place it is logged. A head that fails so has no
-    // page before it to cut at: it is refused, or with `heal_head` made
-    // again empty in place, which loses a statistic and nothing else.
+    // relation's, or a link to a page the walk has already visited (a cycle
+    // among pages that all carry the relation's oid, which the owner check
+    // cannot tell from a chain) ends the chain at the page before it - never
+    // a page of another relation re-formatted, never one that does not
+    // return. A cut is the damage report, and the one place it is logged.
+    //
+    // **The cycle is cut at its first repeat, by the ids visited** (EY-S3,
+    // KG-200): the link that closes a cycle is the first to name a page
+    // already visited, so cutting it leaves every page the walk reached on
+    // the chain, once, and re-formats none twice. A step budget re-formatted
+    // the cycle's pages 2^20 times and cut wherever it ran out, and
+    // `CycleGuard`'s check finds a cycle at the id it last remembered, not
+    // at the link that closes it: either drops the pages of the cycle past
+    // its cut. The set holds one id a page of the chain.
     PageId at = head;
     PageId previous = kInvalidPageId;
-    for (std::uint32_t step = 0; at != kInvalidPageId; ++step) {
-        if (step >= storage::kMaxPageWalkLength) break;  // a cycle
+    std::unordered_set<PageId> visited;
+    while (at != kInvalidPageId) {
+        if (!visited.insert(at).second) break;  // a cycle: `previous`'s link closes it
         auto page = store_.Get(at);
         if (!page.ok() && page.status().code() != StatusCode::kCorruption &&
             page.status().code() != StatusCode::kNotFound) {
@@ -4421,7 +4433,8 @@ StatusOr<bool> Catalog::DiscardUnloggedChain(
         at = next;
     }
     if (at == kInvalidPageId) return true;
-    // The walk stopped at a page that is not the chain's.
+    // The walk stopped at a page that is not the chain's, or at one it had
+    // already visited.
     if (previous == kInvalidPageId) {
         if (!heal_head) {
             return Status::Corruption("catalog: " + std::string(name) +
@@ -4790,7 +4803,7 @@ Status Catalog::DropIndex(Oid index_oid, std::uint64_t trx_id, CatalogRowChange*
             if (tuple.deleted) {
                 // Matched, but a transaction has already marked it. Since
                 // DT9 an unfiltered read keeps such a row alive, so
-                // `FindIndexByName` hands it to us and this is now
+                // `LookupIndexByName` hands it to us and this is now
                 // reachable from a client - it was not before. Recorded
                 // rather than skipped silently, because falling through to
                 // "no sys.indexes row for this index_oid" answers a user's
@@ -4865,14 +4878,6 @@ Status Catalog::DropIndex(Oid index_oid, std::uint64_t trx_id, CatalogRowChange*
 
 StatusOr<std::vector<SysIndexRow>> Catalog::ListIndexes(const txn::ReadView* view) {
     return ScanAll<SysIndexRow>(store_, kCatalogPageIndexes, view, txn_);
-}
-
-StatusOr<SysIndexRow> Catalog::FindIndexByName(std::string_view name,
-                                               const txn::ReadView* view) {
-    auto found = LookupIndexByName(name, view);
-    if (!found.ok()) return found.status();
-    if (found.value().has_value()) return *found.value();
-    return Status::NotFound("no index by that name");
 }
 
 StatusOr<std::optional<SysIndexRow>> Catalog::LookupIndexByName(std::string_view name,

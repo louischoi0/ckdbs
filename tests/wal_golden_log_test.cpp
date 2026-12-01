@@ -159,7 +159,22 @@ namespace {
 // them. No record kind or framing changes. Redo never verifies an image's
 // checksum, and an image reaches the device only through a writeback, which
 // stamps it.
-constexpr std::uint32_t kGoldenLogCrc = 0x47b4f573u;
+// **Re-pinned at FP-S2** (on `wf-fp`,
+// `instructions/v3.2.0/workorder-fp-extension-interface.md`): bootstrap
+// creates `sys.extensions`, the fifth declaration relation (page 20, oid
+// 169), so its `sys.objects`, `sys.tables` and six `sys.columns` rows join
+// the stream and every later record's LSN moves with them; its var-heap root
+// takes a page id, so every user page named after it is one higher. The
+// script creates no extension, so no row of the relation is logged, and no
+// record's format changes.
+// **Re-pinned at ED-S1** (on `wf-ed`,
+// `instructions/v3.2.0/workorder-ed-backup-second-pass.md` ED-Q1 (a)):
+// every CHECKPOINT_END carries a trailing 8-byte wall-clock mark, so each of
+// the script's ends is 8 bytes longer and every later LSN moves. The
+// simulation's checkpoints read a fixed clock (`SimWallTimeUs`), so the
+// bytes stay deterministic. No record kind changes and no decoder reads
+// less than before.
+constexpr std::uint32_t kGoldenLogCrc = 0xf47ec65cu;
 
 const char* const kScript[] = {
     "CREATE TABLE golden_heap (id int64, v int64, name varchar) HEAP",

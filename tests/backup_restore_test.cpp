@@ -502,6 +502,49 @@ TEST(BackupControlTest, ARestoreKeepsAWaystoneOptInAndNotItsTrail) {
         << "a trail survived the restore";
 }
 
+// FP-S3: a created extension's row is restored with the volume, and its
+// calls answer in the restored instance.
+TEST(BackupControlTest, ARestoreKeepsACreatedExtension) {
+    TempDir live, backup, target;
+    const fs::path dir = backup.path / "e1";
+    const std::string sql = "SELECT id FROM t WHERE bucket.thousand(v) = 1";
+    std::uint64_t id = 0;
+    wal::Lsn start = 0, stop = 0;
+    {
+        auto opened = Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64) BTREE");
+        Insert(db, 1, 3);
+        Insert(db, 1000, 1001);  // bucket.thousand(v) = 1 for these two
+        Ok(db, "CREATE EXTENSION bucket");
+        CleanCheckpoint(db);
+        const std::string started = Reply(db, "BACKUP START 'e1'");
+        ASSERT_TRUE(StartsWith(started, "OK ")) << started;
+        id = U64(started, "backup_id");
+        start = U64(started, "start_lsn");
+        ASSERT_TRUE(db.Sync().ok());
+        fs::create_directories(dir);
+        fs::copy_file(live.path / "kds.db", dir / kBackupDataFileName);
+        const std::string stopped = Reply(db, "BACKUP STOP TO '" + dir.string() + "'");
+        ASSERT_TRUE(StartsWith(stopped, "OK ")) << stopped;
+        stop = U64(stopped, "stop_lsn");
+        db.backup().WaitIdle();
+    }
+    fs::create_directories(target.path);
+    fs::copy_file(dir / kBackupDataFileName, target.path / "kds.db");
+    fs::copy(dir / kBackupWalDirName, target.path / "wal", fs::copy_options::recursive);
+    ASSERT_TRUE(MarkRestoreOwed((target.path / "kds.db").string(), {start, stop, id}).ok());
+    auto restored = Mount(target.path);
+    ASSERT_TRUE(restored.ok()) << restored.status().message();
+    CurrentCoreGuard as(0);
+    Expeditor& db = *restored.value();
+    EXPECT_NE(Reply(db, "SELECT name, state FROM sys.extensions").find("bucket,created"),
+              std::string::npos);
+    EXPECT_EQ(Reply(db, sql), Reply(db, "SELECT id FROM t WHERE id >= 1000"));
+}
+
 // CF-S1b's bump: a backup a version-32 build wrote is refused before
 // anything is laid out, naming both versions.
 TEST(BackupControlTest, AVersion32BackupIsRefused) {

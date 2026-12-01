@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "index_by_name.hpp"
 
 #include "unordered_reply.hpp"
 #include "kds/stats/plan_stats.hpp"
@@ -1012,7 +1013,7 @@ TEST(IndexContractTest, ACorruptedIndexPageFailsRatherThanReturningWrongRows) {
     LoadMaintained(db);
     ASSERT_NE(db.Run("SELECT id FROM b WHERE owner = 1").rfind("ERR", 0), 0u);
 
-    auto row = db.catalog().FindIndexByName("by_owner");
+    auto row = IndexByName(db.catalog(), "by_owner");
     ASSERT_TRUE(row.ok()) << row.status().message();
 
     // Claim more entries than the page can hold. A build that trusted the
@@ -1035,7 +1036,7 @@ TEST(IndexContractTest, AnIndexWhoseWidthsDisagreeWithItsCatalogRowIsCorruption)
     Instance db(/*indexes=*/true);
     LoadMaintained(db);
 
-    auto row = db.catalog().FindIndexByName("by_sym");
+    auto row = IndexByName(db.catalog(), "by_sym");
     ASSERT_TRUE(row.ok());
     auto page = db.store().Get(row.value().root_page_id);
     ASSERT_TRUE(page.ok());

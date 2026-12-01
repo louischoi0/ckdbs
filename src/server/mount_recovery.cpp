@@ -334,13 +334,15 @@ Status CheckpointAfterRecovery(std::uint32_t core_id, wal::WalManager& wal,
                                wal::CheckpointTarget& target, wal::CheckpointAnchor& anchor,
                                Logger* log, const sched::Clock* clock,
                                sched::MonoTimeNs* elapsed_ns,
-                               wal::AssertionSnapshotSource* assertions, bool at_mount) {
+                               wal::AssertionSnapshotSource* assertions, bool at_mount,
+                               std::uint64_t (*wall_time_us)()) {
     const sched::MonoTimeNs started = clock != nullptr ? clock->Now() : 0;
     // Empty by fact, not by omission - see the header. A checkpoint written
     // here with a *stale* active list would be worse than none: recovery would
     // walk the undo chain of a transaction that no longer exists.
     wal::NoActiveTransactions none;
-    wal::Checkpointer checkpointer(wal, target, none, anchor);
+    wal::Checkpointer checkpointer(wal, target, none, anchor,
+                                   wal::CheckpointerConfig{.wall_time_us = wall_time_us});
     checkpointer.SetLogger(log);
     // AS6a: this checkpoint becomes the anchor, so it has to carry the base the
     // *next* mount folds from. Without it enforcement would survive one restart

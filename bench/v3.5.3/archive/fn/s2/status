@@ -1,0 +1,24 @@
+r1-w8-t8-kds start 03:19:28
+r1-w8-t8-kds end rc 0 55s 03:20:23
+r1-w8-t8-pg start 03:20:23
+r1-w8-t8-pg end rc 0 55s 03:21:18
+r1-w8-t32-kds start 03:21:18
+r1-w8-t32-kds end rc 0 55s 03:22:13
+r1-w8-t32-pg start 03:22:13
+r1-w8-t32-pg end rc 0 54s 03:23:07
+r1-w32-t8-kds start 03:23:07
+r1-w32-t8-kds end rc 0 129s 03:25:16
+r1-w32-t8-pg start 03:25:16
+r1-w32-t8-pg end rc 0 112s 03:27:08
+r1-w32-t32-kds start 03:27:08
+r1-w32-t32-kds end rc 0 130s 03:29:18
+r1-w32-t32-pg start 03:29:18
+r1-w32-t32-pg end rc 0 114s 03:31:13
+r2-w32-t32-pg start 03:31:13
+r2-w32-t32-pg end rc 0 121s 03:33:14
+r2-w32-t32-kds start 03:33:14
+r2-w32-t32-kds end rc 0 125s 03:35:19
+r2-w8-t32-pg start 03:35:19
+r2-w8-t32-pg end rc 0 58s 03:36:17
+r2-w8-t32-kds start 03:36:17
+r2-w8-t32-kds end rc 0 55s 03:37:12

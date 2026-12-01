@@ -424,12 +424,12 @@ waystone_replay = on
 # Independent of the Waystone switches above.
 access_statistics = on
 
-# The bytes of one core's part: 40-byte slots, half of them admitted as
+# The bytes of one core's part: 56-byte slots, half of them admitted as
 # shapes, allocated at the core's first record. The default admits 4,096
-# shapes a core; [80, 268435456], 0 refused (access_statistics is the
+# shapes a core; [112, 268435456], 0 refused (access_statistics is the
 # switch). A shape past the bound is dropped and counted in SHOW META's
 # access_stats_dropped.
-# access_stats_bytes_per_core = 327680
+# access_stats_bytes_per_core = 458752
 
 # ---- Decay score and the Cabin controller ---------------------------------
 

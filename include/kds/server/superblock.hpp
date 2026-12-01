@@ -294,7 +294,15 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // version-40 volume holds no such relation, so nothing in it changes
 // meaning - and it is refused all the same, by the version, naming DR's
 // format event, with no migration, the standing order of 2026-10-07.
-inline constexpr std::uint32_t kSuperBlockVersion = 41;
+//
+// 42 (FP-S2, `instructions/v3.2.0/workorder-fp-extension-interface.md`
+// FP-R6): `sys.extensions`, a logged declaration relation (oid 169, fixed
+// root at page 20) holding each extension an administrator created. A
+// version-41 volume has no page 20 and no `sys.objects`, `sys.tables` or
+// `sys.columns` row for the relation, so this build's mount would open a
+// relation that is not there. Refused by the version, naming FP's format
+// event, with no migration, the standing order of 2026-10-07.
+inline constexpr std::uint32_t kSuperBlockVersion = 42;
 
 // ---- How many WAL streams this database's log is (AR0 M0) --------------
 //
@@ -599,14 +607,6 @@ public:
     // database has no record of, and it makes recovery replay the whole
     // stream, which is safe.
     WalAnchorFields wal_anchor(std::uint32_t core_id) const noexcept;
-
-    // Every slot, indexed by core id, for the one caller left:
-    // `SuperBlockCheckpointAnchor::MountAnchorOf` seeds the fold from the
-    // lowest *populated* slot on the page. Only slot 0 is ever written now
-    // (`SetWalAnchor` refuses the rest), so the others read zero, which is
-    // "never checkpointed" and is skipped. Sized by `core_count`, so the
-    // table also bounds which cores this database has.
-    std::vector<WalAnchorFields> wal_anchors() const;
 
     // Records a completed checkpoint's anchor. In-memory only - it is
     // durable once the superblock page has been encoded and the store

@@ -29,6 +29,7 @@
 // for an open writer and for a declaration build on another core.
 
 #include "two_core_rig.hpp"
+#include "index_by_name.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -415,7 +416,7 @@ TEST(DdlFenceRigTest, AReindexOnCoreZeroWaitsForAWriterOnAPeerAndTheNewTreeHolds
     ASSERT_EQ(rig->core(0).dispatcher().Dispatch("CREATE INDEX rx ON fenced_rx (v)").response.rfind(
                   "CREATED INDEX", 0),
               0u);
-    auto old_ix = rig->core(0).catalog().FindIndexByName("rx");
+    auto old_ix = IndexByName(rig->core(0).catalog(), "rx");
     ASSERT_TRUE(old_ix.ok());
 
     Session writer;
@@ -447,7 +448,7 @@ TEST(DdlFenceRigTest, AReindexOnCoreZeroWaitsForAWriterOnAPeerAndTheNewTreeHolds
     EXPECT_EQ(reindex.out.response.rfind("REINDEXED INDEX", 0), 0u) << reindex.out.response;
     rig->Stop();
 
-    auto new_ix = rig->core(1).catalog().FindIndexByName("rx");
+    auto new_ix = IndexByName(rig->core(1).catalog(), "rx");
     ASSERT_TRUE(new_ix.ok());
     EXPECT_NE(new_ix.value().index_oid, old_ix.value().index_oid);
     ASSERT_EQ(d1.Dispatch("INSERT INTO fenced_rx VALUES (8)").response.rfind("INSERTED", 0), 0u);
@@ -460,7 +461,12 @@ TEST(DdlFenceRigTest, AReindexOnCoreZeroWaitsForAWriterOnAPeerAndTheNewTreeHolds
     EXPECT_EQ(testing_view::ReadViewText(shown).Find("name", "rx", "entries"), "2") << shown;
 }
 
-TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOnCoreZero) {
+// `zero_rows`: every row's `v` is 0, for a build that checks each row's
+// value against a set (a Transition's states), and five times the rows,
+// that walk being the quicker per row.
+void ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(const std::string& build_sql,
+                                                       const std::string& reply,
+                                                       bool zero_rows = false) {
     // **The net measures a build's silence, not its length**
     // (`holder_progress.hpp`). An autocommit `CREATE UNIQUE INDEX` holds the
     // relation `X` for its whole backfill - a unique index is not built
@@ -485,12 +491,16 @@ TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOn
     std::unique_ptr<TwoCoreRig> rig = std::move(opened.value());
     PeerRelation(*rig, "built_ix");
     CommandDispatcher& d1 = rig->core(1).dispatcher();
-    constexpr sched::MonoTimeNs kNetNs = 50'000'000;
+    // 20 ms (FB-S1): at 50 ms the transition build over its 50,000 rows
+    // ended inside the net in 1 run of 10 on `wf-fb`, and the cell's
+    // non-vacuity check failed with nothing wrong.
+    constexpr sched::MonoTimeNs kNetNs = 20'000'000;
     d1.set_lock_wait_fault_net_ns(kNetNs);
-    for (int batch = 0; batch < 20; ++batch) {
+    for (int batch = 0; batch < (zero_rows ? 100 : 20); ++batch) {
         std::string values;
         for (int i = 0; i < 500; ++i) {
-            values += (i == 0 ? "(" : ", (") + std::to_string(batch * 500 + i) + ")";
+            values += (i == 0 ? "(" : ", (") +
+                      std::to_string(zero_rows ? 0 : batch * 500 + i) + ")";
         }
         ASSERT_EQ(d1.Dispatch("INSERT INTO built_ix VALUES " + values).response.rfind("INSERTED", 0),
                   0u);
@@ -501,7 +511,7 @@ TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOn
     stats::LockWaitLog::ResetForTest();
 
     Statement build;
-    build.sql = "CREATE UNIQUE INDEX bix ON built_ix (v)";
+    build.sql = build_sql;
     Statement insert;
     insert.sql = "INSERT INTO built_ix VALUES (-1)";
     Submit(*rig, 0, build);
@@ -518,7 +528,7 @@ TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOn
     ASSERT_TRUE(
         KickUntil(*rig, 0, [&] { return build.done.load(std::memory_order_acquire); }, 20000ms))
         << "the build never finished";
-    ASSERT_EQ(build.out.response.rfind("CREATED INDEX", 0), 0u) << build.out.response;
+    ASSERT_EQ(build.out.response.rfind(reply, 0), 0u) << build.out.response;
     ASSERT_TRUE(
         KickUntil(*rig, 1, [&] { return insert.done.load(std::memory_order_acquire); }, 5000ms))
         << "the writer never resumed after the build committed";
@@ -539,6 +549,28 @@ TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOn
     EXPECT_TRUE(past_the_net) << "the build ended inside one net, so the cell proved nothing";
     EXPECT_NE(d1.Dispatch("SELECT * FROM built_ix WHERE v = -1").response.find(",-1"),
               std::string::npos);
+}
+
+TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOnCoreZero) {
+    ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild("CREATE UNIQUE INDEX bix ON built_ix (v)",
+                                                        "CREATED INDEX");
+}
+
+// EZ-S4, KG-096: `CREATE ASSERTION` registers its progress through the
+// same `DdlBuildLock` and had no fault-net cell of its own. Its build reads
+// the 10,000 rows under the relation `X`, so the writer on core 1 meets its
+// net while the build advances and must be granted, not refused.
+TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindACreateAssertionOnCoreZero) {
+    ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(
+        "CREATE ASSERTION bcap ON built_ix GROUP BY (v) CHECK COUNT(*) <= 1", "CREATED");
+}
+
+// EZ-S4, KG-096: `CREATE TRANSITION`'s walk checks every row's state under
+// the same registration, its waiters likewise.
+TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindACreateTransitionOnCoreZero) {
+    ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(
+        "CREATE TRANSITION bflow ON built_ix(v) ON INSERT (0, -1) ON UPDATE (0 => 1)", "CREATED",
+        /*zero_rows=*/true);
 }
 
 // **AL4a.** A rename takes the relation `X`, so a writer's `IX` held in an

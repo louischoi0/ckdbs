@@ -28,7 +28,7 @@ namespace {
 
 constexpr std::uint64_t kSegmentSize = 1024 * 1024;
 
-class ScriptedTarget final : public CheckpointTarget {
+class ScriptedTarget : public CheckpointTarget {
 public:
     std::vector<CheckpointDirtyPage> DirtyTable() const override { return dirty_; }
     Status FlushPages(std::span<const PageId> page_ids) override {
@@ -44,6 +44,29 @@ public:
 private:
     std::vector<CheckpointDirtyPage> dirty_;
     std::uint64_t batches_ = 0;
+};
+
+// A target whose first data sync is held until `Release`, and then failed:
+// what parks a run's frame on a wait that ends in an error (KG-216).
+class HeldSyncTarget final : public ScriptedTarget {
+public:
+    std::uint64_t RequestSync() override { return ++tickets_; }
+    bool SyncDone(std::uint64_t ticket) override {
+        ++polls_;
+        return ticket != 1 || released_;
+    }
+    Status SyncResult(std::uint64_t ticket) override {
+        return ticket == 1 ? Status::IoError("the held sync failed") : Status::OK();
+    }
+    void Release() noexcept { released_ = true; }
+    std::uint64_t tickets() const noexcept { return tickets_; }
+    // How often a parked frame asked whether its sync was done.
+    std::uint64_t polls() const noexcept { return polls_; }
+
+private:
+    std::uint64_t tickets_ = 0;
+    std::uint64_t polls_ = 0;
+    bool released_ = false;
 };
 
 // `n` dirty pages, each with a recLSN of `rec_lsn`.
@@ -195,6 +218,67 @@ TEST_F(CheckpointTaskTest, ShutdownCheckpointsPublishWithARunParkedOnAnotherCore
     scheduler_.RunOnce();
     EXPECT_EQ(parked_target.batches(), 1u);
     EXPECT_EQ(parked_anchor.publishes(), 0u);
+}
+
+// KG-216 (EY-S5): a frame `Abandon` left parked, whose park then fails, is
+// polled again. It reads its generation before the park's status, so it
+// ends no run: not a newer task's, and not the one `Abandon` already closed,
+// whose report is null.
+TEST_F(CheckpointTaskTest, AnAbandonedFramesFailedParkEndsNoRunWhereNoneIsRunning) {
+    HeldSyncTarget target;
+    target.SetDirty(Pages(2, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = Make(target, anchor);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    for (int i = 0; i < 1000 && target.tickets() == 0; ++i) scheduler_.RunOnce();
+    ASSERT_EQ(target.tickets(), 1u) << "the run did not reach its data sync";
+    ASSERT_TRUE(c->run_in_flight());
+
+    c->Abandon();
+    ASSERT_FALSE(c->run_in_flight());
+    // The abandoned frame is still parked on its sync, and is polled.
+    const std::uint64_t parked = target.polls();
+    scheduler_.RunOnce();
+    ASSERT_GT(target.polls(), parked) << "the abandoned frame is not parked on the held sync";
+    target.Release();  // its park ends, failed
+    for (int i = 0; i < 10; ++i) scheduler_.RunOnce();
+    // It was polled past the park and is gone: nothing asks the sync again.
+    const std::uint64_t ended = target.polls();
+    scheduler_.RunOnce();
+    EXPECT_EQ(target.polls(), ended) << "the abandoned frame never left its park";
+    EXPECT_FALSE(c->run_in_flight());
+    EXPECT_EQ(anchor.publishes(), 0u);
+    EXPECT_EQ(c->stats().completed, 0u);
+}
+
+TEST_F(CheckpointTaskTest, AnAbandonedFramesFailedParkDoesNotEndANewerTasksRun) {
+    HeldSyncTarget target;
+    target.SetDirty(Pages(2, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = Make(target, anchor);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    for (int i = 0; i < 1000 && target.tickets() == 0; ++i) scheduler_.RunOnce();
+    ASSERT_EQ(target.tickets(), 1u) << "the run did not reach its data sync";
+    c->Abandon();
+
+    // A newer task, mid-run when the abandoned frame's park fails.
+    target.SetDirty(Pages(10, 1));
+    c->SubmitRun(scheduler_, &gate_, 0);
+    scheduler_.RunOnce();
+    scheduler_.RunOnce();
+    ASSERT_TRUE(c->run_in_flight());
+    ASSERT_EQ(anchor.publishes(), 0u) << "the newer run ended before the cell's window";
+    target.Release();
+    scheduler_.RunOnce();
+    EXPECT_TRUE(c->run_in_flight()) << "the abandoned frame ended the newer task's run";
+
+    Drain(*c);
+    EXPECT_FALSE(c->run_in_flight());
+    EXPECT_EQ(anchor.publishes(), 1u);
+    EXPECT_EQ(c->stats().completed, 1u);
+    EXPECT_TRUE(CheckpointCensus::Of(0).last_completed.load());
 }
 
 TEST_F(CheckpointTaskTest, AShutdownCheckpointStartsFromItsOwnBegin) {

@@ -47,7 +47,7 @@ Reading a wait: `sys.wait_stats` (cumulative, per core), `sys.wait_histogram`
 - **Meaning:** A committing statement waits for its record to reach the durable point.
 - **Usual causes:** A slow log device sync; many commits queued behind one sync; `strict` durability.
 - **Remedies:** A faster log device; `SET DURABILITY group` where the application allows; fewer, larger transactions.
-- **Sites:** The commit park in the dispatcher; and the `strict` arm of `WalManager::Commit`, around the sync a commit that is not deferred runs on its own stack - every `strict` commit of a one-core instance, a DDL's on any, a caller's with no reactor (EG-S1). The second site does not park: it books the time to its core's `sys.wait_stats` row and to the session of the task being polled - a thread bound to no core keeps it in totals no view reads - and `sys.ash`, which samples between polls, never shows it.
+- **Sites:** The commit park in the dispatcher; and the `strict` arm of `WalManager::Commit`, around the sync a commit that is not deferred runs on its own stack - every `strict` commit of a one-core instance, a DDL's on any, a caller's with no reactor (EG-S1); **since FE-S2 (KG-038) two more, neither parking**: a DDL's sync on its statement's stack (`CommandDispatcher::AwaitDdlDurability`, at `strict` and `group`, p1 the log's appended LSN), and a `group` commit's drain and wait on a dispatcher that cannot park (`DispatchAndWait`, p2 2). The second site does not park: it books the time to its core's `sys.wait_stats` row and to the session of the task being polled - a thread bound to no core keeps it in totals no view reads - and `sys.ash`, which samples between polls, never shows it.
 
 ### commit.ceiling_wait
 
@@ -311,3 +311,23 @@ Reading a wait: `sys.wait_stats` (cumulative, per core), `sys.wait_histogram`
 - **Usual causes:** Normal operation.
 - **Remedies:** None.
 - **Sites:** The server's host loop; `BuildRun::Execute`'s paced park (a gather).
+
+## What the events do not cover
+
+Stated at FE-S2 (`instructions/v3.2.0/workorder-fe-what-the-views-do-not-say.md`);
+each is how the engine behaves, not a plan.
+
+- **Fields no site fills** (KG-257): a record's `trx_id`, `step_id`,
+  `origin_session` and cross-core flag are always 0, and `sys.ash` does not
+  show them; `xcore.*`, `res.eviction_retry` and `sysio.writeback` have no
+  booking site; a parameter no site fills reads `not filled yet` above.
+- **An unscoped park** (KG-258) on a core whose wait scopes are not strict
+  is counted in `sys.meta`'s `unscoped_parks`, booked to no event, and
+  leaves its task WAITING on `cpu.on_cpu`. A strict core (a Debug build's
+  `CoreRuntime`, the multi-core harness) asserts against one.
+- **A reactor's idle block ends at the next ASH batch's due time** (FE-S2,
+  KG-259), as at a timer's (`Scheduler::IdleTimeoutMs`), so a quiet core's
+  batch is not made late by the block.
+- **S4, the Cabin controller's wait signal** (WE13, `[EXPERIMENTAL]`,
+  KG-264), is counted and shown in the controller's snapshot and read by
+  no decision.

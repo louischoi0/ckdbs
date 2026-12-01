@@ -12,6 +12,10 @@
 #include "kds/sched/wait_state.hpp"
 #include "kds/stats/per_core_ring.hpp"
 
+namespace kds::exec {
+struct ExecStats;
+}
+
 // **`sys.access_stats`' rows: what a statement's steps actually did, per
 // access *shape*** (`docs/spec/heap-and-tuple.md` §7). Memory-resident since
 // DA (`instructions/v3.2.0/workorder-da-access-stats-memory-resident.md`):
@@ -90,12 +94,18 @@ struct AccessShape {
     // The latest execution on the instance's monotonic clock, in ns; 0 with
     // no clock.
     std::uint64_t last_seen = 0;
+    // **What the shape's step examined and passed** (FE-S1, KG-230), summed
+    // over its executions (`exec::StepStats`' pair, the selectivity ANALYZE
+    // prints): a native `SELECT`'s chain, sub-chains and hoisted steps
+    // included. Saturating.
+    std::uint64_t rows_examined = 0;
+    std::uint64_t rows_matched = 0;
 };
 
 class AccessStats {
 public:
     // A slot's bytes: the unit `access_stats_bytes_per_core` is counted in.
-    static constexpr std::size_t kSlotBytes = 40;
+    static constexpr std::size_t kSlotBytes = 56;  // FE-S1: 40 + two counts
     // The key's default: what admits 4,096 shapes a core (DA-Q3 (a),
     // BO-Q7 (a)'s number) at the half-full load bound.
     static constexpr std::uint64_t kDefaultBytesPerCore = 2 * 4096 * kSlotBytes;
@@ -113,14 +123,20 @@ public:
     ~AccessStats();
 
     // One execution of a shape on `core`. Returns nothing (DA-R3).
+    // `rows_examined` and `rows_matched` are the execution's (`AccessShape`).
     void Record(std::uint32_t core, exec::AccessKind kind, catalog::Oid rel_id,
-                std::uint64_t column_mask, std::uint64_t now) noexcept;
+                std::uint64_t column_mask, std::uint64_t now, std::uint64_t rows_examined = 0,
+                std::uint64_t rows_matched = 0) noexcept;
 
     // Forgets every shape of `rel_id` whose mask names `col_pos`, in every
     // part, before it returns (CD-OI-13 (a), DA-R5): no reader shows one
     // after it, and the shape's next execution counts from one. Waits for
     // nothing.
     void Forget(catalog::Oid rel_id, std::uint16_t col_pos) noexcept;
+
+    // Forgets every shape of `rel_id`, as `Forget` does one column's: a
+    // dropped relation's, once its pages are reclaimed (FE-S3, FE-Q2 (a)).
+    void ForgetRelation(catalog::Oid rel_id) noexcept;
 
     // Every shape, the parts merged by key, in key order (DA-Q2 (a)):
     // `rel_id`, then the kind's name, then `column_mask`.
@@ -149,6 +165,8 @@ private:
         sched::RelaxedU64 column_mask;
         sched::RelaxedU64 uses;
         sched::RelaxedU64 last_seen;
+        sched::RelaxedU64 rows_examined;
+        sched::RelaxedU64 rows_matched;
         std::atomic<std::uint8_t> kind;
         std::atomic<std::uint32_t> state;
 
@@ -175,7 +193,11 @@ private:
     // Gives `slot`, which the part's core has just moved to `kClaiming`,
     // to a key with one execution, and publishes it live.
     static void Fill(Slot& slot, std::uint32_t claiming, exec::AccessKind kind,
-                     catalog::Oid rel_id, std::uint64_t column_mask, std::uint64_t now) noexcept;
+                     catalog::Oid rel_id, std::uint64_t column_mask, std::uint64_t now,
+                     std::uint64_t rows_examined, std::uint64_t rows_matched) noexcept;
+    // Marks dead every live slot of `rel_id` whose mask meets `bits` (every
+    // slot where `bits` is all ones).
+    void ForgetWhere(catalog::Oid rel_id, std::uint64_t bits) noexcept;
     // The part's table, made at its first record; null where it cannot be.
     Slot* TableOf(Part& part) noexcept;
     const std::size_t slots_;
@@ -183,11 +205,12 @@ private:
 };
 
 // Records one execution of every step in `chain`, sub-chains and hoisted
-// ones included, on `core`'s part. Called after a **successful** statement:
+// ones included, on `core`'s part, each with its rows from `stats`
+// (`AccessShape::rows_examined`). Called after a **successful** statement:
 // one that errored part way ran some steps and not others, and a count
 // including it would describe a workload nobody ran.
 void RecordChainAccess(AccessStats& store, std::uint32_t core, const exec::StepChain& chain,
-                       std::uint64_t now) noexcept;
+                       const exec::ExecStats& stats, std::uint64_t now) noexcept;
 
 // The column bitmap for one step's access shape.
 std::uint64_t ColumnMaskOf(const exec::Step& step) noexcept;

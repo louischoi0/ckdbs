@@ -230,6 +230,15 @@ public:
     // The durable ceiling. Everything in [peek(), ceiling()) is reserved
     // and unspent, and a crash burns it.
     std::uint64_t ceiling() const noexcept { return ceiling_; }
+    // **The window's history on this core** (FD-S1, KG-138), for `SHOW
+    // META`: windows installed (a carve, a block ahead or a cut from the
+    // lead) - a burn's fresh window among them, so the windows a spent one
+    // asked for are `windows_installed() - window_burns()` - the burns
+    // `BurnWindow` made, and the ids those burns dropped, a block ahead's
+    // or a pending one's included. This core's own words, like the window.
+    std::uint64_t windows_installed() const noexcept { return windows_installed_; }
+    std::uint64_t window_burns() const noexcept { return window_burns_; }
+    std::uint64_t window_burned_ids() const noexcept { return window_burned_ids_; }
 
     // ---- Burning an unspent window on purpose (AN-R13) -------------------
     //
@@ -312,6 +321,9 @@ private:
     std::uint64_t ceiling_;
     Latch* superblock_latch_ = nullptr;  // SetLatch; off the hot offsets
     std::optional<TrxIdRange> ahead_;    // CarveAheadIfLow; after the latch, off them too
+    std::uint64_t windows_installed_ = 0;  // FD-S1: InstallWindow
+    std::uint64_t window_burns_ = 0;       // FD-S1: BurnWindow
+    std::uint64_t window_burned_ids_ = 0;  // FD-S1: remaining() at each burn
     // DZ-S3: the early carve's block whose sync is asked and not yet done,
     // and the ticket that answers it.
     struct Pending {

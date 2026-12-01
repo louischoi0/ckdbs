@@ -18,6 +18,7 @@
 #include "kwp_test_client.hpp"
 #include "two_core_rig.hpp"
 
+#include <poll.h>
 #include <sys/time.h>
 
 #include <algorithm>
@@ -29,6 +30,7 @@
 #include <gtest/gtest.h>
 
 #include "kds/base/contention.hpp"
+#include "kds/server/cancel_registry.hpp"
 #include "kds/server/kwp_session.hpp"
 #include "kds/server/session.hpp"
 #include "kds/storage/insert_placement.hpp"
@@ -88,6 +90,9 @@ protected:
             ASSERT_EQ(reply.rfind("ERR", 0), std::string::npos) << reply;
         }
         ASSERT_TRUE(rig_->core(0).ListenAndAttach(port, setup).ok());
+        // Before the reactors start, as `Expeditor::Start` attaches: the
+        // registry's fields are plain, published by the threads' creation.
+        if (setup.cancels != nullptr) setup.cancels->AttachWakers(&rig_->wakers(), 2);
         rig_->Start();
     }
     void TearDown() override {
@@ -97,14 +102,15 @@ protected:
 
     CommandDispatcher& d() { return rig_->core(0).dispatcher(); }
 
-    int Client(std::uint16_t port, wire::FrameDecoder& decoder, int rcvbuf = 0) {
+    int Client(std::uint16_t port, wire::FrameDecoder& decoder, int rcvbuf = 0,
+               wire::ServerHello* hello = nullptr) {
         const int fd = Connect(port, rcvbuf);
         EXPECT_GE(fd, 0);
         // A server that stops answering fails the cell rather than hanging the
         // run: `ReadFrame` gives up when a read times out.
         const timeval bound{10, 0};
         ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &bound, sizeof(bound));
-        EXPECT_TRUE(Handshake(fd, decoder));
+        EXPECT_TRUE(Handshake(fd, decoder, hello));
         fds_.push_back(fd);
         return fd;
     }
@@ -374,6 +380,105 @@ TEST_F(StreamingReplyTest, AClientThatReadsSlowlyIsNotCancelledAtTheCeiling) {
         << (reply.error.has_value() && wire::DecodeError(reply.error->payload).ok()
                 ? wire::DecodeError(reply.error->payload).value().message
                 : std::string());
+}
+
+// ---- FB-S2: a cancel over the wire against a parked walk -------------------
+
+TEST_F(StreamingReplyTest, ACancelOverTheWireEndsAParkedWalk) {
+    // KG-267: `C_CANCEL` on another connection, through the instance's
+    // registry, against a walk parked on a client that does not read: the
+    // walk lets go of its relation and ends `CANCELLED`. The kick itself is
+    // `CancelRegistryTest`'s (connection_limits_test.cpp): the rig's other
+    // traffic moves its kick count too.
+    constexpr std::uint16_t kPort = 25622;
+    constexpr int kMany = 6400;
+    CancelRegistry cancels;
+    std::atomic<std::uint64_t> next{0x1234567800000000ull};
+    TcpServer::ClientSetup setup;
+    setup.cancels = &cancels;
+    setup.identity = [&next] { return next.fetch_add(0x9E3779B97F4A7C15ull); };
+    OpenWith(kPort, kMany, setup);
+    std::atomic<std::uint64_t> emitted{0};
+    d().SetSelectRowEmittedForTest([&](std::uint64_t n) {
+        emitted.store(n);
+        return Status::OK();
+    });
+    wire::FrameDecoder decoder;
+    wire::ServerHello hello;
+    const int fd = Client(kPort, decoder, /*rcvbuf=*/16 * 1024, &hello);
+    ASSERT_NE(hello.session_id, 0u);
+    Run(fd, "SELECT id, name FROM t");
+    ASSERT_TRUE(Within(5000ms, [&] { return emitted.load() > 0; }));
+    std::this_thread::sleep_for(300ms);
+    ASSERT_LT(emitted.load(), static_cast<std::uint64_t>(kMany)) << "the walk did not park";
+
+    const int cancel_fd = Connect(kPort, 0);
+    ASSERT_GE(cancel_fd, 0);
+    fds_.push_back(cancel_fd);
+    wire::CancelRequest request;
+    request.session_id = hello.session_id;
+    request.cancel_key = hello.cancel_key;
+    SendFrame(cancel_fd, ClientFrameType::kCancel, wire::EncodeCancelRequest(request));
+
+    // The walk let go: another session's DROP is not held by it.
+    wire::FrameDecoder other_decoder;
+    const int other = Client(kPort, other_decoder);
+    Run(other, "DROP TABLE t");
+    const Reply dropped = ReadToReady(other, other_decoder);
+    EXPECT_FALSE(dropped.error.has_value()) << "the parked walk still holds the relation";
+
+    const Reply reply = ReadToReady(fd, decoder);
+    ASSERT_TRUE(reply.error.has_value());
+    auto err = wire::DecodeError(reply.error->payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_EQ(err.value().category(), wire::ErrorCategory::kCancelled);
+    EXPECT_LT(reply.rows, static_cast<std::uint64_t>(kMany));
+    rig_.reset();  // before this cell's registry goes: the listener holds it
+}
+
+// ---- FB-S1: the statement ceiling -----------------------------------------
+
+TEST_F(StreamingReplyTest, AStatementPastTheStatementCeilingIsCancelledThoughItsClientReads) {
+    // FB-Q1 (a): `statement_ceiling_ms` bounds the statement, not the park -
+    // the reader above, which the park's bound keeps, is cancelled here, in
+    // autocommit, at the ceiling's next sweep. **The mutation**: drop
+    // `CancelOverdueStatements`' `RequestCancel`, and the walk ends whole.
+    constexpr std::uint16_t kPort = 25621;
+    constexpr int kMany = 6400;
+    TcpServer::ClientSetup setup;
+    setup.statement_ceiling_ns = 1'000'000'000ULL;
+    OpenWith(kPort, kMany, setup);
+    wire::FrameDecoder decoder;
+    const int fd = Client(kPort, decoder, /*rcvbuf=*/16 * 1024);
+    const auto began = std::chrono::steady_clock::now();
+    Run(fd, "SELECT id, name FROM t");
+    std::uint64_t taken = 0;
+    // Reads slowly until the reply ends: the cancel ends it inside the
+    // ceiling and a quarter more, and a 3 s read would drain far less than
+    // the whole reply.
+    while (std::chrono::steady_clock::now() < began + 3000ms) {
+        pollfd p{fd, POLLIN, 0};
+        if (::poll(&p, 1, 300) <= 0) continue;
+        std::byte buf[32 * 1024];
+        const ssize_t n = ::read(fd, buf, sizeof(buf));
+        ASSERT_GT(n, 0);
+        taken += static_cast<std::uint64_t>(n);
+        ASSERT_TRUE(decoder.Feed(std::span<const std::byte>(buf, static_cast<std::size_t>(n))).ok());
+        std::this_thread::sleep_for(300ms);
+    }
+    ASSERT_LT(taken, 12'000'000u) << "the reader drained the reply; it did not read slowly";
+    const Reply reply = ReadToReady(fd, decoder);
+    ASSERT_TRUE(reply.error.has_value()) << "the statement ran past its ceiling uncancelled";
+    auto err = wire::DecodeError(reply.error->payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_EQ(err.value().category(), wire::ErrorCategory::kCancelled);
+    EXPECT_LT(reply.rows, static_cast<std::uint64_t>(kMany));
+
+    // The next statement is a new one: not asked to stop.
+    Run(fd, "SELECT id FROM t WHERE id = 1");
+    const Reply next = ReadToReady(fd, decoder);
+    EXPECT_FALSE(next.error.has_value());
+    EXPECT_EQ(next.rows, 1u);
 }
 
 TEST_F(StreamingReplyTest, ACappedPortalPastItsHeldBoundIsRefusedByName) {

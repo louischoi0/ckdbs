@@ -17,6 +17,9 @@
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/assertion_catalog.hpp"
 #include "kds/exec/catalog_view.hpp"
+#include "kds/exec/extension_catalog.hpp"
+#include "kds/exec/functions.hpp"
+#include "kds/ext/registry.hpp"
 #include "kds/exec/transition_catalog.hpp"
 #include "kds/exec/step_chain.hpp"
 #include "kds/parser/fingerprint.hpp"
@@ -84,6 +87,8 @@ constexpr SysViewSpec kViews[] = {
     {"assertions"},
     {"transitions"},
     {"plans"},
+    {"extensions"},
+    {"functions"},
     {"views"},
     {"plan_advice"},
     {"statistics"},
@@ -326,6 +331,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "assertions") return AssertionsView();
     if (n == "transitions") return TransitionsView();
     if (n == "plans") return PlansView();
+    if (n == "extensions") return ExtensionsView();
+    if (n == "functions") return FunctionsView();
     if (n == "plan_advice") return PlanAdviceView();
     if (n == "statistics") return StatisticsView();
     if (n == "statistics_history") return StatisticsHistoryView();
@@ -822,7 +829,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::AccessStatsView() {
                   {"columns", kStr},
                   {"column_mask", kInt},
                   {"uses", kInt},
-                  {"last_seen", kInt}});
+                  {"last_seen", kInt},
+                  {"rows_examined", kInt},
+                  {"rows_matched", kInt}});
     // The instance's store, every core's part merged, in key order (DA-Q2 (a)).
     const std::vector<stats::AccessShape> shapes = access_stats_->Snapshot();
     auto labels = RelationLabels::Read(catalog_, nullptr);
@@ -837,7 +846,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::AccessStatsView() {
         }
         view.rows.push_back({Int(row.rel_id), labels.value().Namespace(row.rel_id), labels.value().Name(row.rel_id),
                              Str(exec::AccessKindName(row.kind)), Str(std::move(columns)),
-                             Int(row.column_mask), Int(row.uses), Int(row.last_seen)});
+                             Int(row.column_mask), Int(row.uses), Int(row.last_seen),
+                             Int(row.rows_examined), Int(row.rows_matched)});
     }
     return view;
 }
@@ -958,7 +968,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::CabinsView() {
                   {"hits", kInt},
                   {"misses", kInt},
                   {"shape", kStr},
-                  {"key", kStr}});
+                  {"key", kStr},
+                  {"key_origin", kStr},
+                  {"supplier", kStr}});
     auto rows = catalog_.ListCabins();
     if (!rows.ok()) return rows.status();
     auto labels = RelationLabels::Read(catalog_, nullptr);
@@ -972,11 +984,36 @@ StatusOr<exec::CatalogView> CommandDispatcher::CabinsView() {
         const parser::AstValue column_label =
             column ? Str(ColumnLabel(access, row.column_no)) : Null();
         parser::AstValue key = column_label;
+        // FP-S4: a key naming an extension function says so, and whose it is -
+        // read from the compiled key and the registry, or, where the instance
+        // cannot resolve it, from the extension the entry is blocked by.
+        // Derived here, never stored (no format change).
+        std::string key_extension;
         if (!column && access.ok()) {
             for (const catalog::TableAccess::ExprCabinRef& ref : access.value()->expr_cabins) {
-                if (ref.id == row.cabin_id && ref.f != nullptr) {
-                    key = Str(exec::RenderCabinExpr(*ref.f, access.value()->schema));
-                }
+                if (ref.id != row.cabin_id) continue;
+                key_extension = ref.blocked_by;
+                if (ref.f == nullptr) continue;
+                key = Str(exec::RenderCabinExpr(*ref.f, access.value()->schema));
+                const auto named = [&](const exec::CabinTerm& term) {
+                    std::string_view ext_name;
+                    std::string_view fn_name;
+                    if (term.fn != nullptr && key_extension.empty() &&
+                        ext::SplitQualified(term.fn->name, ext_name, fn_name)) {
+                        key_extension = std::string(ext_name);
+                    }
+                };
+                named(ref.f->expr);
+                for (const exec::CabinConjunct& c : ref.f->conjuncts) named(c.term);
+            }
+        }
+        parser::AstValue supplier = Null();
+        if (!key_extension.empty()) {
+            if (const ext::LinkedExtension* module = ext::FindLinkedExtension(key_extension)) {
+                supplier = Str(module->supplier);
+            } else if (auto recorded = exec::FindExtensionRow(catalog_, page_store_, key_extension);
+                       recorded.ok() && recorded.value().has_value()) {
+                supplier = Str(recorded.value()->supplier);
             }
         }
         std::vector<parser::AstValue> out{
@@ -1001,6 +1038,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::CabinsView() {
                           : row.shape == catalog::kCabinShapePredicate ? "predicate"
                                                                        : "column"));
         out.push_back(std::move(key));
+        out.push_back(Str(key_extension.empty() ? "engine" : "extension"));
+        out.push_back(std::move(supplier));
         view.rows.push_back(std::move(out));
     }
     return view;
@@ -1133,6 +1172,117 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
         view.rows.push_back({Int(plan.id), Str(plan.name), origin, Str(std::string(state)),
                              Int(plan.key.fetch_id), Str(relations), Str(join_order), variants,
                              Timestamp(plan.written_at_us), Str(plan.statement)});
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::ExtensionsView() {
+    // FP-S2, FP-S3 (`docs/spec/extension.md` §4a): one row per linked module
+    // and per created row. `state` is `created` (a row, and a valid module
+    // declaring the interface version the row recorded), `linked` (a valid
+    // module, no row), `invalid` (the registry kept the module out, no row;
+    // `problem` says why) or `unavailable` (a row whose module is not linked,
+    // is invalid or declares another interface version; `problem` says
+    // which). `problem` is NULL for `created` and `linked`. An engine-state
+    // view: it reads no session view.
+    exec::CatalogView view;
+    Define(view, {{"name", kStr},
+                  {"version", kStr},
+                  {"interface_version", kInt},
+                  {"supplier", kStr},
+                  {"state", kStr},
+                  {"problem", kStr}});
+    auto rows = exec::ListExtensions(catalog_, page_store_);
+    if (!rows.ok()) return rows.status();
+    const auto row_of = [&](std::string_view name) -> const exec::ExtensionRow* {
+        for (const exec::ExtensionRow& row : rows.value()) {
+            if (IEquals(row.name, name)) return &row;
+        }
+        return nullptr;
+    };
+    for (const ext::LinkedExtension& module : ext::LinkedExtensions()) {
+        // A module a test hid is not linked (`ScopedLinkedOverrideForTest`).
+        if (ext::FindLinkedExtension(module.name) != &module) continue;
+        const exec::ExtensionRow* row = row_of(module.name);
+        std::string_view state = !module.valid() ? "invalid" : row != nullptr ? "created" : "linked";
+        parser::AstValue problem = module.valid() ? Null() : Str(module.problem);
+        if (row != nullptr) {
+            const exec::ExtensionAvailability available = exec::AvailabilityOf(*row);
+            state = available.available ? "created" : "unavailable";
+            problem = available.available ? Null() : Str(available.reason);
+        }
+        view.rows.push_back({Str(module.name), Str(module.version),
+                             Int(ext::DeclaredInterfaceVersion(module)), Str(module.supplier),
+                             Str(state), problem});
+    }
+    for (const exec::ExtensionRow& row : rows.value()) {
+        if (ext::FindLinkedExtension(row.name) != nullptr) continue;
+        view.rows.push_back({Str(row.name), Str(row.version),
+                             Int(static_cast<std::uint64_t>(row.interface_version)),
+                             Str(row.supplier), Str("unavailable"),
+                             Str(exec::AvailabilityOf(row).reason)});
+    }
+    return view;
+}
+
+namespace {
+
+std::string_view PurityWord(exec::Purity purity) {
+    switch (purity) {
+        case exec::Purity::kImmutable: return "immutable";
+        case exec::Purity::kStable: return "stable";
+        case exec::Purity::kVolatileStatement: return "volatile_statement";
+        case exec::Purity::kVolatileRow: return "volatile_row";
+    }
+    return "volatile_row";
+}
+
+// The type a catalog type tag names; NULL for a tag no entry declares (a
+// value-form entry's polymorphic arguments, a no-argument entry's).
+parser::AstValue TypeWord(std::uint32_t type_val) {
+    switch (type_val) {
+        case catalog::kTypeValInt8: return Str("int8");
+        case catalog::kTypeValInt16: return Str("int16");
+        case catalog::kTypeValInt32: return Str("int32");
+        case catalog::kTypeValInt64: return Str("int64");
+        case catalog::kTypeValUint64: return Str("uint64");
+        case catalog::kTypeValBool: return Str("bool");
+        case catalog::kTypeValVarchar: return Str("varchar");
+        case catalog::kTypeValChar: return Str("char");
+        case catalog::kTypeValDate: return Str("date");
+        case catalog::kTypeValTimestamp: return Str("timestamp");
+        case catalog::kTypeValDecimal:
+        case catalog::kTypeValDecimalWide: return Str("decimal");
+        default: return Null();
+    }
+}
+
+}  // namespace
+
+StatusOr<exec::CatalogView> CommandDispatcher::FunctionsView() {
+    // FP-S2: every built-in entry (`extension` NULL) and every function of a
+    // valid linked module (`extension` its name, `name` unqualified).
+    // `arity` is the fewest arguments. A type is NULL where the entry
+    // declares none (a value-form entry types its arguments by position).
+    // Engine state: the catalog is compiled in, so it reads no session view.
+    exec::CatalogView view;
+    Define(view, {{"extension", kStr},
+                  {"name", kStr},
+                  {"purity", kStr},
+                  {"arity", kInt},
+                  {"arg_type", kStr},
+                  {"result_type", kStr}});
+    for (const exec::FunctionEntry& fn : exec::BuiltinFunctions()) {
+        view.rows.push_back({Null(), Str(fn.name), Str(PurityWord(fn.purity)), Int(fn.arity),
+                             TypeWord(fn.arg_type_val), TypeWord(fn.result_type_val)});
+    }
+    for (const ext::LinkedExtension& module : ext::LinkedExtensions()) {
+        if (ext::FindLinkedExtension(module.name) != &module) continue;  // hidden by a test
+        for (const exec::FunctionEntry& fn : module.functions) {
+            view.rows.push_back({Str(module.name), Str(fn.name.substr(module.name.size() + 1)),
+                                 Str(PurityWord(fn.purity)), Int(fn.arity),
+                                 TypeWord(fn.arg_type_val), TypeWord(fn.result_type_val)});
+        }
     }
     return view;
 }
@@ -1504,7 +1654,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
                   {"page_reads", kInt},
                   {"log_bytes", kInt},
                   {"log_records", kInt},
-                  {"shape_text", kStr}});
+                  {"shape_text", kStr},
+                  {"plan_id", kInt}});
     auto labels = RelationLabels::Read(catalog_, nullptr);
     if (!labels.ok()) return labels.status();
     for (const stats::StatementShape& s : stats::StatementStats::Snapshot()) {
@@ -1539,6 +1690,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
         row.push_back(when_timed(s.timed.log_bytes));
         row.push_back(when_timed(s.timed.log_records));
         row.push_back(Str(s.shape_text));
+        row.push_back(Int(s.plan_id));
         view.rows.push_back(std::move(row));
     }
     return view;
@@ -1562,7 +1714,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementHistogramView() {
                   {"relation_oids", kStr},
                   {"bucket", kInt},
                   {"lo_us", kInt},
-                  {"count", kInt}});
+                  {"count", kInt},
+                  {"plan_id", kInt}});
     auto labels = RelationLabels::Read(catalog_, nullptr);
     if (!labels.ok()) return labels.status();
     for (const stats::StatementShape& s : stats::StatementStats::Snapshot()) {
@@ -1571,7 +1724,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementHistogramView() {
             view.rows.push_back({Int(s.fetch_id), Str(s.kind), BindingState(s.binding),
                                  BindingNamespace(s.binding, labels.value()),
                                  BindingOids(s.binding), Int(k),
-                                 Int(k == 0 ? 0 : std::uint64_t{1} << k), Int(s.latency[k])});
+                                 Int(k == 0 ? 0 : std::uint64_t{1} << k), Int(s.latency[k]),
+                                 Int(s.plan_id)});
         }
     }
     return view;
@@ -1585,7 +1739,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::RefusalStatsView() {
     // reads `TXN_CONFLICT`, as its reply does; `sys.lock_waits`' `outcome`
     // tells the two apart. Engine-state: reads no session view and no latch
     // (`stats/refusal_stats.hpp`).
-    static_assert(static_cast<std::size_t>(wire::ErrorCategory::kReadOnlyTransaction) <
+    static_assert(static_cast<std::size_t>(wire::ErrorCategory::kPlanUnmet) <
                       stats::RefusalStats::kRefusalCodes,
                   "the store indexes by the wire's category number");
     Define(view, {{"core", kInt}, {"code", kStr}, {"count", kInt}, {"last_seen", kTimestamp}});
@@ -1905,6 +2059,41 @@ StatusOr<exec::CatalogView> CommandDispatcher::AshView() {
     return view;
 }
 
+namespace {
+
+// A page's type byte, spelled (FE-S4, KG-211): the byte is the authority.
+std::string PageTypeLabel(std::uint8_t type) {
+    switch (static_cast<PageType>(type)) {
+        case PageType::kHeap: return "HEAP";
+        case PageType::kBtreeInternal: return "BTREE_INTERNAL";
+        case PageType::kBtreeLeaf: return "BTREE_LEAF";
+        case PageType::kUndo: return "UNDO";
+        case PageType::kCatalog: return "CATALOG";
+        case PageType::kSuperBlock: return "SUPERBLOCK";
+        case PageType::kFreeMap: return "FREE_MAP";
+        case PageType::kHeaderlessMap: return "HEADERLESS_MAP";
+        case PageType::kWaystone: return "WAYSTONE";
+        case PageType::kVarHeap: return "VAR_HEAP";
+        case PageType::kIndexInternal: return "INDEX_INTERNAL";
+        case PageType::kIndexLeaf: return "INDEX_LEAF";
+        case PageType::kCabinBound: return "CABIN_BOUND";
+        case PageType::kAnchor: return "ANCHOR";
+        case PageType::kHeapData: return "HEAP_DATA";
+        case PageType::kInvalid: break;
+    }
+    return "UNKNOWN(" + std::to_string(type) + ")";
+}
+
+// The types whose bytes are a heap page's slot directory: the ones `SHOW
+// PAGE` reads slots of.
+bool HeapSlotted(std::uint8_t type) {
+    return type == static_cast<std::uint8_t>(PageType::kHeap) ||
+           type == static_cast<std::uint8_t>(PageType::kBtreeLeaf) ||
+           type == static_cast<std::uint8_t>(PageType::kHeapData);
+}
+
+}  // namespace
+
 StatusOr<exec::CatalogView> CommandDispatcher::PageSlotsView(const parser::AstValue& page_key) {
     exec::CatalogView view;
     // One header row (`slot` NULL), then one row per slot - a heap or leaf
@@ -1969,10 +2158,20 @@ StatusOr<exec::CatalogView> CommandDispatcher::PageSlotsView(const parser::AstVa
         return view;
     }
 
+    // **Any other page is named by its type byte and read as slots only
+    // where its bytes are a slot directory** (FE-S4, KG-211): an undo, map,
+    // var-heap or anchor page is its header's type and LSN alone.
+    const std::uint8_t type = storage::RawPageType(bytes);
+    if (!HeapSlotted(type)) {
+        std::vector<parser::AstValue> header(10, Null());
+        header[0] = Int(page_id);
+        header[1] = Str(PageTypeLabel(type));
+        header[2] = Int(lsn);
+        view.rows.push_back(row_of(std::move(header)));
+        return view;
+    }
     heap::PageView page_view(bytes);
-    const bool is_leaf =
-        storage::RawPageType(bytes) == static_cast<std::uint8_t>(PageType::kBtreeLeaf);
-    view.rows.push_back(row_of({Int(page_id), Str(is_leaf ? "BTREE_LEAF" : "HEAP"), Int(lsn),
+    view.rows.push_back(row_of({Int(page_id), Str(PageTypeLabel(type)), Int(lsn),
                                 Null(), Int(page_view.min_key()), Int(page_view.slot_count()),
                                 Int(page_view.lower()), Int(page_view.upper()),
                                 Int(page_view.free_space()), Int(page_view.next_page_id())}));

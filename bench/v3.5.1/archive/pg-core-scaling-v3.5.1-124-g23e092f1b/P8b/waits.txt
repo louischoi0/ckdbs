@@ -1,0 +1,1926 @@
+1795938804.60|client backend|idle|Client|ClientRead|1
+1795938804.60|client backend|idle in transaction|||1
+1795938804.70|client backend|idle|Client|ClientRead|2
+1795938804.70|client backend|idle in transaction|Client|ClientRead|1
+1795938804.80|client backend|idle|Client|ClientRead|2
+1795938804.80|client backend|idle in transaction|||1
+1795938804.90|client backend|active|IO|WalInitSync|1
+1795938804.90|client backend|idle|Client|ClientRead|2
+1795938805.00|client backend|idle|Client|ClientRead|2
+1795938805.00|client backend|idle in transaction|Client|ClientRead|1
+1795938805.10|client backend|idle|Client|ClientRead|2
+1795938805.10|client backend|idle in transaction|||1
+1795938805.20|client backend|idle|Client|ClientRead|2
+1795938805.20|client backend|idle in transaction|Client|ClientRead|1
+1795938805.30|client backend|active|IO|WalSync|1
+1795938805.30|client backend|idle|Client|ClientRead|2
+1795938805.40|client backend|idle|Client|ClientRead|2
+1795938805.40|client backend|idle in transaction|Client|ClientRead|1
+1795938805.50|client backend|active|Client|ClientRead|1
+1795938805.50|client backend|idle|Client|ClientRead|2
+1795938805.60|client backend|idle|Client|ClientRead|2
+1795938805.60|client backend|idle in transaction|Client|ClientRead|1
+1795938805.70|client backend|idle|Client|ClientRead|2
+1795938805.70|client backend|idle in transaction|||1
+1795938805.80|client backend|active|IO|WalSync|1
+1795938805.80|client backend|idle|Client|ClientRead|2
+1795938805.90|client backend|active|||1
+1795938805.90|client backend|idle|Client|ClientRead|2
+1795938806.00|client backend|idle|Client|ClientRead|2
+1795938806.00|client backend|idle in transaction|||1
+1795938806.10|client backend|active|||1
+1795938806.10|client backend|idle|Client|ClientRead|2
+1795938806.20|client backend|idle|Client|ClientRead|2
+1795938806.20|client backend|idle in transaction|||1
+1795938806.30|client backend|active|Client|ClientRead|1
+1795938806.30|client backend|idle|Client|ClientRead|2
+1795938806.40|client backend|idle|Client|ClientRead|2
+1795938806.40|client backend|idle in transaction|||1
+1795938806.50|client backend|active|Client|ClientRead|1
+1795938806.50|client backend|idle|Client|ClientRead|2
+1795938806.60|client backend|idle|Client|ClientRead|2
+1795938806.60|client backend|idle in transaction|||1
+1795938806.70|client backend|idle|Client|ClientRead|2
+1795938806.70|client backend|idle in transaction|Client|ClientRead|1
+1795938806.80|client backend|idle|Client|ClientRead|2
+1795938806.80|client backend|idle in transaction|Client|ClientRead|1
+1795938806.90|client backend|idle|Client|ClientRead|2
+1795938806.90|client backend|idle in transaction|Client|ClientRead|1
+1795938807.00|client backend|idle|Client|ClientRead|2
+1795938807.00|client backend|idle in transaction|||1
+1795938807.10|client backend|idle|Client|ClientRead|2
+1795938807.10|client backend|idle in transaction|Client|ClientRead|1
+1795938807.20|client backend|idle|Client|ClientRead|2
+1795938807.20|client backend|idle in transaction|Client|ClientRead|1
+1795938807.30|client backend|idle|Client|ClientRead|3
+1795938807.40|client backend|active|||1
+1795938807.40|client backend|idle|Client|ClientRead|2
+1795938807.50|client backend|idle|Client|ClientRead|2
+1795938807.50|client backend|idle in transaction|||1
+1795938807.60|client backend|active|||1
+1795938807.60|client backend|idle|Client|ClientRead|2
+1795938807.70|client backend|idle|Client|ClientRead|2
+1795938807.70|client backend|idle in transaction|Client|ClientRead|1
+1795938807.80|client backend|idle|Client|ClientRead|2
+1795938807.80|client backend|idle in transaction|||1
+1795938807.90|client backend|idle|Client|ClientRead|2
+1795938807.90|client backend|idle in transaction|Client|ClientRead|1
+1795938808.00|client backend|idle|Client|ClientRead|2
+1795938808.00|client backend|idle in transaction|||1
+1795938808.10|client backend|idle|Client|ClientRead|2
+1795938808.10|client backend|idle in transaction|||1
+1795938808.20|client backend|active|Client|ClientRead|1
+1795938808.20|client backend|idle|Client|ClientRead|2
+1795938808.30|client backend|idle|Client|ClientRead|2
+1795938808.30|client backend|idle in transaction|||1
+1795938808.40|client backend|idle|Client|ClientRead|2
+1795938808.40|client backend|idle in transaction|Client|ClientRead|1
+1795938808.50|client backend|idle|Client|ClientRead|2
+1795938808.50|client backend|idle in transaction|Client|ClientRead|1
+1795938808.60|client backend|idle|Client|ClientRead|2
+1795938808.60|client backend|idle in transaction|Client|ClientRead|1
+1795938808.70|client backend|idle|Client|ClientRead|2
+1795938808.70|client backend|idle in transaction|||1
+1795938808.80|client backend|active|Client|ClientRead|1
+1795938808.80|client backend|idle|Client|ClientRead|2
+1795938808.90|client backend|active|IO|WalInitSync|1
+1795938808.90|client backend|idle|Client|ClientRead|2
+1795938809.00|client backend|active|Client|ClientRead|1
+1795938809.00|client backend|idle|Client|ClientRead|2
+1795938809.10|client backend|idle|Client|ClientRead|2
+1795938809.10|client backend|idle in transaction|Client|ClientRead|1
+1795938809.20|client backend|idle|Client|ClientRead|2
+1795938809.20|client backend|idle in transaction|Client|ClientRead|1
+1795938809.30|client backend|active|IO|WalSync|1
+1795938809.30|client backend|idle|Client|ClientRead|2
+1795938809.40|client backend|idle|Client|ClientRead|2
+1795938809.40|client backend|idle in transaction|||1
+1795938809.50|client backend|idle|Client|ClientRead|2
+1795938809.50|client backend|idle in transaction|Client|ClientRead|1
+1795938809.60|client backend|idle|Client|ClientRead|2
+1795938809.60|client backend|idle in transaction|||1
+1795938809.70|client backend|idle|Client|ClientRead|2
+1795938809.70|client backend|idle in transaction|Client|ClientRead|1
+1795938809.80|client backend|active|Client|ClientRead|1
+1795938809.80|client backend|idle|Client|ClientRead|2
+1795938809.90|client backend|active|Client|ClientRead|1
+1795938809.90|client backend|idle|Client|ClientRead|2
+1795938810.00|client backend|idle|Client|ClientRead|2
+1795938810.00|client backend|idle in transaction|||1
+1795938810.10|client backend|idle|Client|ClientRead|2
+1795938810.10|client backend|idle in transaction|Client|ClientRead|1
+1795938810.20|client backend|active|||1
+1795938810.20|client backend|idle|Client|ClientRead|2
+1795938810.30|client backend|active|Client|ClientRead|1
+1795938810.30|client backend|idle|Client|ClientRead|2
+1795938810.40|client backend|active|||1
+1795938810.40|client backend|idle|Client|ClientRead|2
+1795938810.50|client backend|idle|Client|ClientRead|2
+1795938810.50|client backend|idle in transaction|Client|ClientRead|1
+1795938810.60|client backend|idle|Client|ClientRead|2
+1795938810.60|client backend|idle in transaction|Client|ClientRead|1
+1795938810.70|client backend|idle|Client|ClientRead|2
+1795938810.70|client backend|idle in transaction|||1
+1795938810.80|client backend|idle|Client|ClientRead|2
+1795938810.80|client backend|idle in transaction|||1
+1795938810.90|client backend|idle|Client|ClientRead|2
+1795938810.90|client backend|idle in transaction|||1
+1795938811.00|client backend|idle|Client|ClientRead|2
+1795938811.00|client backend|idle in transaction|||1
+1795938811.10|client backend|idle|Client|ClientRead|2
+1795938811.10|client backend|idle in transaction|Client|ClientRead|1
+1795938811.20|client backend|idle|Client|ClientRead|2
+1795938811.20|client backend|idle in transaction|Client|ClientRead|1
+1795938811.30|client backend|idle|Client|ClientRead|2
+1795938811.30|client backend|idle in transaction|||1
+1795938811.40|client backend|active|IO|WalInitSync|1
+1795938811.40|client backend|idle|Client|ClientRead|2
+1795938811.50|client backend|idle|Client|ClientRead|2
+1795938811.50|client backend|idle in transaction|||1
+1795938811.60|client backend|active|||1
+1795938811.60|client backend|idle|Client|ClientRead|2
+1795938811.70|client backend|idle|Client|ClientRead|2
+1795938811.70|client backend|idle in transaction|Client|ClientRead|1
+1795938811.80|client backend|idle|Client|ClientRead|2
+1795938811.80|client backend|idle in transaction|Client|ClientRead|1
+1795938811.90|client backend|idle|Client|ClientRead|2
+1795938811.90|client backend|idle in transaction|Client|ClientRead|1
+1795938812.00|client backend|idle|Client|ClientRead|2
+1795938812.00|client backend|idle in transaction|||1
+1795938812.10|client backend|active|Client|ClientRead|1
+1795938812.10|client backend|idle|Client|ClientRead|2
+1795938812.20|client backend|active|Client|ClientRead|1
+1795938812.20|client backend|idle|Client|ClientRead|2
+1795938812.30|client backend|active|Client|ClientRead|1
+1795938812.30|client backend|idle|Client|ClientRead|2
+1795938812.40|client backend|idle|Client|ClientRead|2
+1795938812.40|client backend|idle in transaction|Client|ClientRead|1
+1795938812.50|client backend|idle|Client|ClientRead|2
+1795938812.50|client backend|idle in transaction|Client|ClientRead|1
+1795938812.60|client backend|active|IO|WalInitSync|1
+1795938812.60|client backend|idle|Client|ClientRead|2
+1795938812.70|client backend|idle|Client|ClientRead|2
+1795938812.70|client backend|idle in transaction|||1
+1795938812.80|client backend|idle|Client|ClientRead|2
+1795938812.80|client backend|idle in transaction|||1
+1795938812.90|client backend|idle|Client|ClientRead|2
+1795938812.90|client backend|idle in transaction|||1
+1795938813.00|client backend|active|Client|ClientRead|1
+1795938813.00|client backend|idle|Client|ClientRead|2
+1795938813.10|client backend|active|Client|ClientRead|1
+1795938813.10|client backend|idle|Client|ClientRead|2
+1795938813.20|client backend|idle|Client|ClientRead|2
+1795938813.20|client backend|idle in transaction|||1
+1795938813.30|client backend|idle|Client|ClientRead|2
+1795938813.30|client backend|idle in transaction|||1
+1795938813.40|client backend|idle|Client|ClientRead|2
+1795938813.40|client backend|idle in transaction|Client|ClientRead|1
+1795938813.50|client backend|idle|Client|ClientRead|2
+1795938813.50|client backend|idle in transaction|Client|ClientRead|1
+1795938813.60|client backend|idle|Client|ClientRead|2
+1795938813.60|client backend|idle in transaction|||1
+1795938813.70|client backend|idle|Client|ClientRead|2
+1795938813.70|client backend|idle in transaction|Client|ClientRead|1
+1795938813.80|client backend|idle|Client|ClientRead|2
+1795938813.80|client backend|idle in transaction|||1
+1795938813.90|client backend|idle|Client|ClientRead|2
+1795938813.90|client backend|idle in transaction|Client|ClientRead|1
+1795938814.00|client backend|idle|Client|ClientRead|2
+1795938814.00|client backend|idle in transaction|Client|ClientRead|1
+1795938814.10|client backend|active|||1
+1795938814.10|client backend|idle|Client|ClientRead|2
+1795938814.20|client backend|idle|Client|ClientRead|2
+1795938814.20|client backend|idle in transaction|||1
+1795938814.30|client backend|idle|Client|ClientRead|2
+1795938814.30|client backend|idle in transaction|||1
+1795938814.40|client backend|active|IO|WalSync|1
+1795938814.40|client backend|idle|Client|ClientRead|2
+1795938814.50|client backend|idle|Client|ClientRead|2
+1795938814.50|client backend|idle in transaction|Client|ClientRead|1
+1795938814.60|client backend|idle|Client|ClientRead|2
+1795938814.60|client backend|idle in transaction|||1
+1795938814.70|client backend|idle|Client|ClientRead|2
+1795938814.70|client backend|idle in transaction|Client|ClientRead|1
+1795938814.80|client backend|active|Client|ClientRead|1
+1795938814.80|client backend|idle|Client|ClientRead|2
+1795938814.90|client backend|active|IO|WalInitSync|1
+1795938814.90|client backend|idle|Client|ClientRead|2
+1795938815.00|client backend|idle|Client|ClientRead|2
+1795938815.00|client backend|idle in transaction|||1
+1795938815.10|client backend|idle|Client|ClientRead|2
+1795938815.10|client backend|idle in transaction|Client|ClientRead|1
+1795938815.20|client backend|active|Client|ClientRead|1
+1795938815.20|client backend|idle|Client|ClientRead|2
+1795938815.30|client backend|active|Client|ClientRead|1
+1795938815.30|client backend|idle|Client|ClientRead|2
+1795938815.40|client backend|idle|Client|ClientRead|2
+1795938815.40|client backend|idle in transaction|Client|ClientRead|1
+1795938815.50|client backend|idle|Client|ClientRead|2
+1795938815.50|client backend|idle in transaction|Client|ClientRead|1
+1795938815.60|client backend|active|Client|ClientRead|1
+1795938815.60|client backend|idle|Client|ClientRead|2
+1795938815.70|client backend|active|Client|ClientRead|1
+1795938815.70|client backend|idle|Client|ClientRead|2
+1795938815.80|client backend|idle|Client|ClientRead|2
+1795938815.80|client backend|idle in transaction|Client|ClientRead|1
+1795938815.90|client backend|idle|Client|ClientRead|2
+1795938815.90|client backend|idle in transaction|||1
+1795938816.00|client backend|active|Client|ClientRead|1
+1795938816.00|client backend|idle|Client|ClientRead|2
+1795938816.10|client backend|active|Client|ClientRead|1
+1795938816.10|client backend|idle|Client|ClientRead|2
+1795938816.20|client backend|idle|Client|ClientRead|2
+1795938816.20|client backend|idle in transaction|Client|ClientRead|1
+1795938816.30|client backend|active|Client|ClientRead|1
+1795938816.30|client backend|idle|Client|ClientRead|2
+1795938816.40|client backend|idle|Client|ClientRead|2
+1795938816.40|client backend|idle in transaction|Client|ClientRead|1
+1795938816.50|client backend|idle|Client|ClientRead|2
+1795938816.50|client backend|idle in transaction|Client|ClientRead|1
+1795938816.60|client backend|idle|Client|ClientRead|2
+1795938816.60|client backend|idle in transaction|||1
+1795938816.70|client backend|idle|Client|ClientRead|2
+1795938816.70|client backend|idle in transaction|||1
+1795938816.80|client backend|idle|Client|ClientRead|2
+1795938816.80|client backend|idle in transaction|Client|ClientRead|1
+1795938816.90|client backend|idle|Client|ClientRead|2
+1795938816.90|client backend|idle in transaction|||1
+1795938817.00|client backend|idle|Client|ClientRead|2
+1795938817.00|client backend|idle in transaction|||1
+1795938817.10|client backend|active|IO|WalSync|1
+1795938817.10|client backend|idle|Client|ClientRead|2
+1795938817.20|client backend|idle|Client|ClientRead|2
+1795938817.20|client backend|idle in transaction|||1
+1795938817.30|client backend|active|IO|WalInitSync|1
+1795938817.30|client backend|idle|Client|ClientRead|2
+1795938817.40|client backend|idle|Client|ClientRead|2
+1795938817.40|client backend|idle in transaction|||1
+1795938817.50|client backend|idle|Client|ClientRead|2
+1795938817.50|client backend|idle in transaction|Client|ClientRead|1
+1795938817.60|client backend|active|Client|ClientRead|1
+1795938817.60|client backend|idle|Client|ClientRead|2
+1795938817.70|client backend|idle|Client|ClientRead|2
+1795938817.70|client backend|idle in transaction|Client|ClientRead|1
+1795938817.80|client backend|active|IO|WalSync|1
+1795938817.80|client backend|idle|Client|ClientRead|2
+1795938817.90|client backend|idle|Client|ClientRead|2
+1795938817.90|client backend|idle in transaction|||1
+1795938818.00|client backend|idle|Client|ClientRead|2
+1795938818.00|client backend|idle in transaction|||1
+1795938818.10|client backend|active|Client|ClientRead|1
+1795938818.10|client backend|idle|Client|ClientRead|2
+1795938818.20|client backend|idle|Client|ClientRead|2
+1795938818.20|client backend|idle in transaction|||1
+1795938818.30|client backend|idle|Client|ClientRead|3
+1795938818.40|client backend|idle|Client|ClientRead|2
+1795938818.40|client backend|idle in transaction|||1
+1795938818.50|client backend|idle|Client|ClientRead|2
+1795938818.50|client backend|idle in transaction|Client|ClientRead|1
+1795938818.60|client backend|idle|Client|ClientRead|2
+1795938818.60|client backend|idle in transaction|||1
+1795938818.70|client backend|active|||1
+1795938818.70|client backend|idle|Client|ClientRead|2
+1795938818.80|client backend|active|Client|ClientRead|1
+1795938818.80|client backend|idle|Client|ClientRead|2
+1795938818.90|client backend|idle|Client|ClientRead|2
+1795938818.90|client backend|idle in transaction|||1
+1795938819.00|client backend|idle|Client|ClientRead|2
+1795938819.00|client backend|idle in transaction|||1
+1795938819.10|client backend|idle|Client|ClientRead|2
+1795938819.10|client backend|idle in transaction|||1
+1795938819.20|client backend|active|IO|WalSync|1
+1795938819.20|client backend|idle|Client|ClientRead|2
+1795938819.30|client backend|idle|Client|ClientRead|2
+1795938819.30|client backend|idle in transaction|Client|ClientRead|1
+1795938819.40|client backend|idle|Client|ClientRead|2
+1795938819.40|client backend|idle in transaction|||1
+1795938819.50|client backend|idle|Client|ClientRead|2
+1795938819.50|client backend|idle in transaction|Client|ClientRead|1
+1795938819.60|client backend|idle|Client|ClientRead|2
+1795938819.60|client backend|idle in transaction|Client|ClientRead|1
+1795938819.70|client backend|idle|Client|ClientRead|2
+1795938819.70|client backend|idle in transaction|||1
+1795938819.80|client backend|idle|Client|ClientRead|2
+1795938819.80|client backend|idle in transaction|Client|ClientRead|1
+1795938819.90|client backend|active|IO|WalSync|1
+1795938819.90|client backend|idle|Client|ClientRead|2
+1795938820.00|client backend|idle|Client|ClientRead|2
+1795938820.00|client backend|idle in transaction|||1
+1795938820.10|client backend|idle|Client|ClientRead|2
+1795938820.10|client backend|idle in transaction|Client|ClientRead|1
+1795938820.20|client backend|idle|Client|ClientRead|2
+1795938820.20|client backend|idle in transaction|Client|ClientRead|1
+1795938820.30|client backend|idle|Client|ClientRead|2
+1795938820.30|client backend|idle in transaction|Client|ClientRead|1
+1795938820.40|client backend|active|Client|ClientRead|1
+1795938820.40|client backend|idle|Client|ClientRead|2
+1795938820.50|client backend|active|Client|ClientRead|1
+1795938820.50|client backend|idle|Client|ClientRead|2
+1795938820.60|client backend|idle|Client|ClientRead|2
+1795938820.60|client backend|idle in transaction|||1
+1795938820.70|client backend|idle|Client|ClientRead|2
+1795938820.70|client backend|idle in transaction|||1
+1795938820.80|client backend|idle|Client|ClientRead|2
+1795938820.80|client backend|idle in transaction|||1
+1795938820.90|client backend|idle|Client|ClientRead|2
+1795938820.90|client backend|idle in transaction|||1
+1795938821.00|client backend|idle|Client|ClientRead|2
+1795938821.00|client backend|idle in transaction|||1
+1795938821.10|client backend|idle|Client|ClientRead|2
+1795938821.10|client backend|idle in transaction|||1
+1795938821.20|client backend|idle|Client|ClientRead|2
+1795938821.20|client backend|idle in transaction|||1
+1795938821.30|client backend|idle|Client|ClientRead|2
+1795938821.30|client backend|idle in transaction|Client|ClientRead|1
+1795938821.40|client backend|idle|Client|ClientRead|2
+1795938821.40|client backend|idle in transaction|Client|ClientRead|1
+1795938821.50|client backend|active|IO|WalSync|1
+1795938821.50|client backend|idle|Client|ClientRead|2
+1795938821.60|client backend|idle|Client|ClientRead|2
+1795938821.60|client backend|idle in transaction|||1
+1795938821.70|client backend|idle|Client|ClientRead|2
+1795938821.70|client backend|idle in transaction|||1
+1795938821.80|client backend|idle|Client|ClientRead|2
+1795938821.80|client backend|idle in transaction|Client|ClientRead|1
+1795938821.90|client backend|idle|Client|ClientRead|2
+1795938821.90|client backend|idle in transaction|||1
+1795938822.00|client backend|active|Client|ClientRead|1
+1795938822.00|client backend|idle|Client|ClientRead|2
+1795938822.10|client backend|idle|Client|ClientRead|2
+1795938822.10|client backend|idle in transaction|Client|ClientRead|1
+1795938822.20|client backend|idle|Client|ClientRead|2
+1795938822.20|client backend|idle in transaction|||1
+1795938822.30|client backend|idle|Client|ClientRead|2
+1795938822.30|client backend|idle in transaction|Client|ClientRead|1
+1795938822.40|client backend|idle|Client|ClientRead|2
+1795938822.40|client backend|idle in transaction|||1
+1795938822.50|client backend|idle|Client|ClientRead|2
+1795938822.50|client backend|idle in transaction|IO|DataFileExtend|1
+1795938822.60|client backend|idle|Client|ClientRead|2
+1795938822.60|client backend|idle in transaction|||1
+1795938822.70|client backend|active|Client|ClientRead|1
+1795938822.70|client backend|idle|Client|ClientRead|2
+1795938822.80|client backend|idle|Client|ClientRead|2
+1795938822.80|client backend|idle in transaction|||1
+1795938822.90|client backend|idle|Client|ClientRead|2
+1795938822.90|client backend|idle in transaction|Client|ClientRead|1
+1795938823.00|client backend|active|Client|ClientRead|1
+1795938823.00|client backend|idle|Client|ClientRead|2
+1795938823.10|client backend|active|||1
+1795938823.10|client backend|idle|Client|ClientRead|2
+1795938823.20|client backend|active|||1
+1795938823.20|client backend|idle|Client|ClientRead|2
+1795938823.30|client backend|active|IO|WalSync|1
+1795938823.30|client backend|active|LWLock|WALWrite|7
+1795938823.30|client backend|idle|Client|ClientRead|2
+1795938823.40|client backend|idle|Client|ClientRead|9
+1795938823.40|client backend|idle in transaction|Client|ClientRead|1
+1795938823.50|client backend|idle|Client|ClientRead|9
+1795938823.50|client backend|idle in transaction|||1
+1795938823.60|client backend|active|IO|WalInitSync|1
+1795938823.60|client backend|idle|Client|ClientRead|9
+1795938823.70|client backend|active|IO|WalSync|1
+1795938823.70|client backend|active|LWLock|WALWrite|7
+1795938823.70|client backend|idle|Client|ClientRead|2
+1795938823.80|client backend|active|IO|WalSync|1
+1795938823.80|client backend|active|LWLock|WALWrite|7
+1795938823.80|client backend|idle|Client|ClientRead|2
+1795938823.90|client backend|active|IO|WalSync|1
+1795938823.90|client backend|active|LWLock|WALWrite|7
+1795938823.90|client backend|idle|Client|ClientRead|2
+1795938824.00|client backend|active|||1
+1795938824.00|client backend|active|Client|ClientRead|1
+1795938824.00|client backend|active|IO|WalSync|1
+1795938824.00|client backend|active|LWLock|WALWrite|2
+1795938824.00|client backend|idle|Client|ClientRead|2
+1795938824.00|client backend|idle in transaction|Client|ClientRead|3
+1795938824.10|client backend|active|||1
+1795938824.10|client backend|active|IO|WalSync|1
+1795938824.10|client backend|active|LWLock|WALWrite|2
+1795938824.10|client backend|idle|Client|ClientRead|2
+1795938824.10|client backend|idle in transaction|||1
+1795938824.10|client backend|idle in transaction|Client|ClientRead|3
+1795938824.20|client backend|active|IO|WalSync|1
+1795938824.20|client backend|idle|Client|ClientRead|3
+1795938824.20|client backend|idle in transaction|||2
+1795938824.20|client backend|idle in transaction|Client|ClientRead|3
+1795938824.20|client backend|idle in transaction|LWLock|WALWrite|1
+1795938824.30|client backend|active|||1
+1795938824.30|client backend|active|IO|WalSync|1
+1795938824.30|client backend|active|LWLock|WALWrite|2
+1795938824.30|client backend|idle|Client|ClientRead|2
+1795938824.30|client backend|idle in transaction|||3
+1795938824.30|client backend|idle in transaction|Client|ClientRead|1
+1795938824.40|client backend|active|IO|WalSync|1
+1795938824.40|client backend|active|LWLock|WALWrite|7
+1795938824.40|client backend|idle|Client|ClientRead|2
+1795938824.50|client backend|active|IO|WalSync|1
+1795938824.50|client backend|active|LWLock|WALWrite|7
+1795938824.50|client backend|idle|Client|ClientRead|2
+1795938824.60|client backend|active|IO|WalSync|1
+1795938824.60|client backend|active|LWLock|WALWrite|7
+1795938824.60|client backend|idle|Client|ClientRead|2
+1795938824.70|client backend|active|IO|WalInitSync|1
+1795938824.70|client backend|active|LWLock|WALWrite|7
+1795938824.70|client backend|idle|Client|ClientRead|2
+1795938824.80|client backend|active|IO|WalInitSync|1
+1795938824.80|client backend|active|LWLock|WALWrite|7
+1795938824.80|client backend|idle|Client|ClientRead|2
+1795938824.90|client backend|active|IO|WalInitSync|1
+1795938824.90|client backend|active|LWLock|WALWrite|7
+1795938824.90|client backend|idle|Client|ClientRead|2
+1795938825.00|client backend|active|IO|WalInitSync|1
+1795938825.00|client backend|active|LWLock|WALWrite|7
+1795938825.00|client backend|idle|Client|ClientRead|2
+1795938825.10|client backend|active|||1
+1795938825.10|client backend|active|LWLock|WALWrite|7
+1795938825.10|client backend|idle|Client|ClientRead|2
+1795938825.20|client backend|active|||1
+1795938825.20|client backend|active|LWLock|WALWrite|7
+1795938825.20|client backend|idle|Client|ClientRead|2
+1795938825.30|client backend|active|||1
+1795938825.30|client backend|active|LWLock|WALWrite|7
+1795938825.30|client backend|idle|Client|ClientRead|2
+1795938825.40|client backend|active|||1
+1795938825.40|client backend|active|LWLock|WALWrite|7
+1795938825.40|client backend|idle|Client|ClientRead|2
+1795938825.50|client backend|active|||1
+1795938825.50|client backend|active|LWLock|WALWrite|7
+1795938825.50|client backend|idle|Client|ClientRead|2
+1795938825.60|client backend|active|||1
+1795938825.60|client backend|active|LWLock|WALWrite|7
+1795938825.60|client backend|idle|Client|ClientRead|2
+1795938825.70|client backend|active|||1
+1795938825.70|client backend|active|LWLock|WALWrite|7
+1795938825.70|client backend|idle|Client|ClientRead|2
+1795938825.80|client backend|active|||1
+1795938825.80|client backend|active|LWLock|WALWrite|7
+1795938825.80|client backend|idle|Client|ClientRead|2
+1795938825.90|client backend|active|IO|WalSync|1
+1795938825.90|client backend|active|LWLock|WALWrite|2
+1795938825.90|client backend|idle|Client|ClientRead|2
+1795938825.90|client backend|idle in transaction|||2
+1795938825.90|client backend|idle in transaction|Client|ClientRead|2
+1795938825.90|client backend|idle in transaction|LWLock|WALWrite|1
+1795938826.00|client backend|active|Client|ClientRead|1
+1795938826.00|client backend|idle|Client|ClientRead|2
+1795938826.00|client backend|idle in transaction|||4
+1795938826.00|client backend|idle in transaction|Client|ClientRead|3
+1795938826.10|client backend|active|IO|WalSync|1
+1795938826.10|client backend|active|LWLock|WALWrite|7
+1795938826.10|client backend|idle|Client|ClientRead|2
+1795938826.20|client backend|active|IO|WalSync|1
+1795938826.20|client backend|active|LWLock|WALWrite|7
+1795938826.20|client backend|idle|Client|ClientRead|2
+1795938826.30|client backend|active|IO|WalSync|1
+1795938826.30|client backend|active|LWLock|WALWrite|7
+1795938826.30|client backend|idle|Client|ClientRead|2
+1795938826.40|client backend|active|IO|WalSync|1
+1795938826.40|client backend|active|LWLock|WALWrite|7
+1795938826.40|client backend|idle|Client|ClientRead|2
+1795938826.50|client backend|active|IO|WalSync|1
+1795938826.50|client backend|active|LWLock|WALWrite|4
+1795938826.50|client backend|idle|Client|ClientRead|2
+1795938826.50|client backend|idle in transaction|Client|ClientRead|3
+1795938826.60|client backend|active|IO|WalSync|1
+1795938826.60|client backend|active|LWLock|WALWrite|7
+1795938826.60|client backend|idle|Client|ClientRead|2
+1795938826.70|client backend|active|||2
+1795938826.70|client backend|active|Client|ClientRead|1
+1795938826.70|client backend|active|IO|WalSync|1
+1795938826.70|client backend|idle|Client|ClientRead|2
+1795938826.70|client backend|idle in transaction|||1
+1795938826.70|client backend|idle in transaction|Client|ClientRead|3
+1795938826.80|client backend|active|||1
+1795938826.80|client backend|active|IO|WalSync|1
+1795938826.80|client backend|active|LWLock|WALWrite|1
+1795938826.80|client backend|idle|Client|ClientRead|2
+1795938826.80|client backend|idle in transaction|||2
+1795938826.80|client backend|idle in transaction|Client|ClientRead|3
+1795938826.90|client backend|active|IO|WalInitSync|1
+1795938826.90|client backend|active|LWLock|WALWrite|7
+1795938826.90|client backend|idle|Client|ClientRead|2
+1795938827.00|client backend|active|IO|WalInitSync|1
+1795938827.00|client backend|active|LWLock|WALWrite|7
+1795938827.00|client backend|idle|Client|ClientRead|2
+1795938827.10|client backend|active|||1
+1795938827.10|client backend|active|Client|ClientRead|2
+1795938827.10|client backend|active|IO|WalSync|1
+1795938827.10|client backend|active|LWLock|WALWrite|2
+1795938827.10|client backend|idle|Client|ClientRead|2
+1795938827.10|client backend|idle in transaction|Client|ClientRead|2
+1795938827.20|client backend|active|IO|WalSync|1
+1795938827.20|client backend|active|LWLock|WALWrite|7
+1795938827.20|client backend|idle|Client|ClientRead|2
+1795938827.30|client backend|active|Client|ClientRead|2
+1795938827.30|client backend|active|IO|WalSync|1
+1795938827.30|client backend|active|LWLock|WALWrite|4
+1795938827.30|client backend|idle|Client|ClientRead|2
+1795938827.30|client backend|idle in transaction|Client|ClientRead|1
+1795938827.40|client backend|active|IO|WalSync|1
+1795938827.40|client backend|active|LWLock|WALWrite|7
+1795938827.40|client backend|idle|Client|ClientRead|2
+1795938827.50|client backend|active|Client|ClientRead|1
+1795938827.50|client backend|idle|Client|ClientRead|6
+1795938827.50|client backend|idle in transaction|Client|ClientRead|3
+1795938827.60|client backend|active|IO|WalSync|1
+1795938827.60|client backend|active|LWLock|WALWrite|7
+1795938827.60|client backend|idle|Client|ClientRead|2
+1795938827.70|client backend|active|IO|WalSync|1
+1795938827.70|client backend|active|LWLock|WALWrite|7
+1795938827.70|client backend|idle|Client|ClientRead|2
+1795938827.80|client backend|active|||1
+1795938827.80|client backend|active|Client|ClientRead|1
+1795938827.80|client backend|active|IO|WalSync|1
+1795938827.80|client backend|active|LWLock|WALWrite|3
+1795938827.80|client backend|idle|Client|ClientRead|2
+1795938827.80|client backend|idle in transaction|Client|ClientRead|2
+1795938827.90|client backend|active|IO|WalSync|1
+1795938827.90|client backend|active|LWLock|WALWrite|7
+1795938827.90|client backend|idle|Client|ClientRead|2
+1795938828.00|client backend|active|||1
+1795938828.00|client backend|idle|Client|ClientRead|2
+1795938828.00|client backend|idle in transaction|||3
+1795938828.00|client backend|idle in transaction|Client|ClientRead|4
+1795938828.10|client backend|active|IO|WalSync|1
+1795938828.10|client backend|active|LWLock|WALWrite|7
+1795938828.10|client backend|idle|Client|ClientRead|2
+1795938828.20|client backend|active|IO|WalInitSync|1
+1795938828.20|client backend|active|LWLock|WALWrite|7
+1795938828.20|client backend|idle|Client|ClientRead|2
+1795938828.30|client backend|active|IO|WalSync|1
+1795938828.30|client backend|active|LWLock|WALWrite|7
+1795938828.30|client backend|idle|Client|ClientRead|2
+1795938828.40|client backend|active|IO|WalSync|1
+1795938828.40|client backend|active|LWLock|WALWrite|7
+1795938828.40|client backend|idle|Client|ClientRead|2
+1795938828.50|client backend|active|IO|WalSync|1
+1795938828.50|client backend|active|LWLock|WALWrite|7
+1795938828.50|client backend|idle|Client|ClientRead|2
+1795938828.60|client backend|active|IO|WalSync|1
+1795938828.60|client backend|active|LWLock|WALWrite|7
+1795938828.60|client backend|idle|Client|ClientRead|2
+1795938828.70|client backend|active|||2
+1795938828.70|client backend|active|IO|WalSync|1
+1795938828.70|client backend|active|LWLock|WALWrite|3
+1795938828.70|client backend|idle|Client|ClientRead|2
+1795938828.70|client backend|idle in transaction|Client|ClientRead|1
+1795938828.70|client backend|idle in transaction|LWLock|WALWrite|1
+1795938828.80|client backend|active|||3
+1795938828.80|client backend|active|Client|ClientRead|1
+1795938828.80|client backend|active|IO|WalSync|1
+1795938828.80|client backend|active|LWLock|WALWrite|1
+1795938828.80|client backend|idle|Client|ClientRead|2
+1795938828.80|client backend|idle in transaction|||1
+1795938828.80|client backend|idle in transaction|Client|ClientRead|1
+1795938828.90|client backend|active|IO|WalSync|1
+1795938828.90|client backend|active|LWLock|WALWrite|4
+1795938828.90|client backend|idle|Client|ClientRead|2
+1795938828.90|client backend|idle in transaction|||2
+1795938828.90|client backend|idle in transaction|Client|ClientRead|1
+1795938829.00|client backend|active|||1
+1795938829.00|client backend|active|Client|ClientRead|1
+1795938829.00|client backend|idle|Client|ClientRead|2
+1795938829.00|client backend|idle in transaction|||1
+1795938829.00|client backend|idle in transaction|Client|ClientRead|5
+1795938829.10|client backend|active|||1
+1795938829.10|client backend|active|IO|WalSync|1
+1795938829.10|client backend|active|LWLock|WALWrite|2
+1795938829.10|client backend|idle|Client|ClientRead|2
+1795938829.10|client backend|idle in transaction|||1
+1795938829.10|client backend|idle in transaction|Client|ClientRead|3
+1795938829.20|client backend|active|IO|WalSync|1
+1795938829.20|client backend|active|LWLock|WALWrite|7
+1795938829.20|client backend|idle|Client|ClientRead|2
+1795938829.30|client backend|active|IO|WalSync|1
+1795938829.30|client backend|active|LWLock|WALWrite|7
+1795938829.30|client backend|idle|Client|ClientRead|2
+1795938829.40|client backend|active|IO|WalInitSync|1
+1795938829.40|client backend|active|LWLock|WALWrite|7
+1795938829.40|client backend|idle|Client|ClientRead|2
+1795938829.50|client backend|active|IO|WalSync|1
+1795938829.50|client backend|active|LWLock|WALWrite|7
+1795938829.50|client backend|idle|Client|ClientRead|2
+1795938829.60|client backend|active|IO|WalSync|1
+1795938829.60|client backend|active|LWLock|WALWrite|7
+1795938829.60|client backend|idle|Client|ClientRead|2
+1795938829.70|client backend|active|IO|WalSync|1
+1795938829.70|client backend|active|LWLock|WALWrite|7
+1795938829.70|client backend|idle|Client|ClientRead|2
+1795938829.80|client backend|active|IO|WalSync|1
+1795938829.80|client backend|active|LWLock|WALWrite|7
+1795938829.80|client backend|idle|Client|ClientRead|2
+1795938829.90|client backend|active|IO|WalSync|1
+1795938829.90|client backend|active|LWLock|WALWrite|7
+1795938829.90|client backend|idle|Client|ClientRead|2
+1795938830.00|client backend|active|IO|WalSync|1
+1795938830.00|client backend|active|LWLock|WALWrite|7
+1795938830.00|client backend|idle|Client|ClientRead|2
+1795938830.10|client backend|active|||4
+1795938830.10|client backend|active|Client|ClientRead|1
+1795938830.10|client backend|active|LWLock|WALWrite|1
+1795938830.10|client backend|idle|Client|ClientRead|2
+1795938830.10|client backend|idle in transaction|||1
+1795938830.10|client backend|idle in transaction|Client|ClientRead|1
+1795938830.20|client backend|active|||2
+1795938830.20|client backend|active|IO|WalSync|1
+1795938830.20|client backend|idle|Client|ClientRead|2
+1795938830.20|client backend|idle in transaction|||2
+1795938830.20|client backend|idle in transaction|Client|ClientRead|3
+1795938830.30|client backend|active|||1
+1795938830.30|client backend|active|IO|WalSync|1
+1795938830.30|client backend|idle|Client|ClientRead|2
+1795938830.30|client backend|idle in transaction|||2
+1795938830.30|client backend|idle in transaction|Client|ClientRead|4
+1795938830.40|client backend|active|IO|WalSync|1
+1795938830.40|client backend|active|LWLock|WALWrite|7
+1795938830.40|client backend|idle|Client|ClientRead|2
+1795938830.50|client backend|active|IO|WalInitSync|1
+1795938830.50|client backend|active|LWLock|WALWrite|7
+1795938830.50|client backend|idle|Client|ClientRead|2
+1795938830.60|client backend|active|||4
+1795938830.60|client backend|active|Client|ClientRead|2
+1795938830.60|client backend|active|LWLock|WALWrite|2
+1795938830.60|client backend|idle|Client|ClientRead|2
+1795938830.70|client backend|active|IO|WalSync|1
+1795938830.70|client backend|active|LWLock|WALWrite|7
+1795938830.70|client backend|idle|Client|ClientRead|2
+1795938830.80|client backend|active|IO|WalSync|1
+1795938830.80|client backend|active|LWLock|WALWrite|7
+1795938830.80|client backend|idle|Client|ClientRead|2
+1795938830.90|client backend|active|||2
+1795938830.90|client backend|active|Client|ClientRead|1
+1795938830.90|client backend|active|IO|WalSync|1
+1795938830.90|client backend|active|LWLock|WALWrite|1
+1795938830.90|client backend|idle|Client|ClientRead|2
+1795938830.90|client backend|idle in transaction|||2
+1795938830.90|client backend|idle in transaction|Client|ClientRead|1
+1795938831.00|client backend|active|||1
+1795938831.00|client backend|active|Client|ClientRead|1
+1795938831.00|client backend|active|LWLock|WALWrite|2
+1795938831.00|client backend|idle|Client|ClientRead|2
+1795938831.00|client backend|idle in transaction|Client|ClientRead|3
+1795938831.00|client backend|idle in transaction|IO|WalSync|1
+1795938831.10|client backend|active|||1
+1795938831.10|client backend|active|IO|WalSync|1
+1795938831.10|client backend|active|LWLock|WALWrite|3
+1795938831.10|client backend|idle|Client|ClientRead|2
+1795938831.10|client backend|idle in transaction|Client|ClientRead|3
+1795938831.20|client backend|active|IO|WalSync|1
+1795938831.20|client backend|active|LWLock|WALWrite|7
+1795938831.20|client backend|idle|Client|ClientRead|2
+1795938831.30|client backend|active|||2
+1795938831.30|client backend|active|IO|WalSync|1
+1795938831.30|client backend|idle|Client|ClientRead|2
+1795938831.30|client backend|idle in transaction|||2
+1795938831.30|client backend|idle in transaction|Client|ClientRead|3
+1795938831.40|client backend|active|IO|WalSync|1
+1795938831.40|client backend|active|LWLock|WALWrite|7
+1795938831.40|client backend|idle|Client|ClientRead|2
+1795938831.50|client backend|active|IO|WalSync|1
+1795938831.50|client backend|active|LWLock|WALWrite|7
+1795938831.50|client backend|idle|Client|ClientRead|2
+1795938831.60|client backend|active|Client|ClientRead|1
+1795938831.60|client backend|idle|Client|ClientRead|2
+1795938831.60|client backend|idle in transaction|Client|ClientRead|7
+1795938831.70|client backend|active|IO|WalSync|1
+1795938831.70|client backend|active|LWLock|WALWrite|7
+1795938831.70|client backend|idle|Client|ClientRead|2
+1795938831.80|client backend|active|IO|WalInitSync|1
+1795938831.80|client backend|active|LWLock|WALWrite|7
+1795938831.80|client backend|idle|Client|ClientRead|2
+1795938831.90|client backend|active|IO|WalInitSync|1
+1795938831.90|client backend|active|LWLock|WALWrite|7
+1795938831.90|client backend|idle|Client|ClientRead|2
+1795938832.00|client backend|active|IO|WalSync|1
+1795938832.00|client backend|active|LWLock|WALWrite|7
+1795938832.00|client backend|idle|Client|ClientRead|2
+1795938832.10|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938832.10|client backend|active|IO|WalSync|1
+1795938832.10|client backend|active|LWLock|WALWrite|7
+1795938832.10|client backend|idle|Client|ClientRead|2
+1795938832.20|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938832.20|client backend|idle|Client|ClientRead|2
+1795938832.20|client backend|idle in transaction|||1
+1795938832.20|client backend|idle in transaction|Client|ClientRead|7
+1795938832.30|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938832.30|client backend|active|IO|WalSync|1
+1795938832.30|client backend|active|LWLock|WALWrite|7
+1795938832.30|client backend|idle|Client|ClientRead|2
+1795938832.40|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938832.40|client backend|active|IO|WalSync|1
+1795938832.40|client backend|active|LWLock|WALWrite|7
+1795938832.40|client backend|idle|Client|ClientRead|2
+1795938832.50|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938832.50|client backend|active|||3
+1795938832.50|client backend|idle|Client|ClientRead|3
+1795938832.50|client backend|idle in transaction|||1
+1795938832.50|client backend|idle in transaction|Client|ClientRead|3
+1795938832.60|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938832.60|client backend|active|IO|WalSync|1
+1795938832.60|client backend|active|LWLock|WALWrite|1
+1795938832.60|client backend|idle|Client|ClientRead|2
+1795938832.60|client backend|idle in transaction|||1
+1795938832.60|client backend|idle in transaction|Client|ClientRead|5
+1795938832.70|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938832.70|client backend|active|||2
+1795938832.70|client backend|active|Client|ClientRead|1
+1795938832.70|client backend|active|IO|WalWrite|1
+1795938832.70|client backend|active|LWLock|WALWrite|3
+1795938832.70|client backend|idle|Client|ClientRead|2
+1795938832.70|client backend|idle in transaction|Client|ClientRead|1
+1795938832.80|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938832.80|client backend|active|||1
+1795938832.80|client backend|active|Client|ClientRead|1
+1795938832.80|client backend|active|IO|WalSync|1
+1795938832.80|client backend|active|LWLock|WALWrite|1
+1795938832.80|client backend|idle|||1
+1795938832.80|client backend|idle|Client|ClientRead|2
+1795938832.80|client backend|idle in transaction|Client|ClientRead|3
+1795938832.90|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938832.90|client backend|active|||1
+1795938832.90|client backend|active|Client|ClientRead|1
+1795938832.90|client backend|active|IO|WalSync|1
+1795938832.90|client backend|active|LWLock|WALWrite|1
+1795938832.90|client backend|idle|Client|ClientRead|2
+1795938832.90|client backend|idle in transaction|||1
+1795938832.90|client backend|idle in transaction|Client|ClientRead|3
+1795938833.00|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938833.00|client backend|active|||1
+1795938833.00|client backend|active|Client|ClientRead|1
+1795938833.00|client backend|active|IO|WalSync|1
+1795938833.00|client backend|active|LWLock|WALWrite|2
+1795938833.00|client backend|idle|Client|ClientRead|3
+1795938833.00|client backend|idle in transaction|||2
+1795938833.10|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938833.10|client backend|active|IO|WalSync|1
+1795938833.10|client backend|active|LWLock|WALWrite|6
+1795938833.10|client backend|idle|Client|ClientRead|2
+1795938833.10|client backend|idle in transaction|LWLock|WALWrite|1
+1795938833.20|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938833.20|client backend|active|||2
+1795938833.20|client backend|active|Client|ClientRead|2
+1795938833.20|client backend|idle|Client|ClientRead|2
+1795938833.20|client backend|idle in transaction|||1
+1795938833.20|client backend|idle in transaction|Client|ClientRead|3
+1795938833.30|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938833.30|client backend|active|IO|WalSync|1
+1795938833.30|client backend|active|LWLock|WALWrite|7
+1795938833.30|client backend|idle|Client|ClientRead|2
+1795938833.40|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938833.40|client backend|active|IO|WalSync|1
+1795938833.40|client backend|active|LWLock|WALWrite|7
+1795938833.40|client backend|idle|Client|ClientRead|2
+1795938833.50|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938833.50|client backend|active|Client|ClientRead|2
+1795938833.50|client backend|active|IO|WalSync|1
+1795938833.50|client backend|idle|Client|ClientRead|2
+1795938833.50|client backend|idle in transaction|||2
+1795938833.50|client backend|idle in transaction|Client|ClientRead|3
+1795938833.60|autovacuum worker|active|LWLock|WALWrite|1
+1795938833.60|client backend|active|IO|WalInitSync|1
+1795938833.60|client backend|active|LWLock|WALWrite|7
+1795938833.60|client backend|idle|Client|ClientRead|2
+1795938833.70|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938833.70|client backend|active|||2
+1795938833.70|client backend|active|Client|ClientRead|1
+1795938833.70|client backend|active|IO|WalSync|1
+1795938833.70|client backend|active|LWLock|WALWrite|1
+1795938833.70|client backend|idle|Client|ClientRead|2
+1795938833.70|client backend|idle in transaction|||3
+1795938833.80|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938833.80|client backend|active|||2
+1795938833.80|client backend|active|Client|ClientRead|3
+1795938833.80|client backend|idle|Client|ClientRead|3
+1795938833.80|client backend|idle in transaction|||2
+1795938833.90|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938833.90|client backend|active|IO|WalSync|1
+1795938833.90|client backend|active|LWLock|WALWrite|7
+1795938833.90|client backend|idle|Client|ClientRead|2
+1795938834.00|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.00|client backend|active|IO|WalSync|1
+1795938834.00|client backend|active|LWLock|WALWrite|7
+1795938834.00|client backend|idle|Client|ClientRead|2
+1795938834.10|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.10|client backend|active|IO|WalSync|1
+1795938834.10|client backend|active|LWLock|WALWrite|6
+1795938834.10|client backend|idle|Client|ClientRead|2
+1795938834.10|client backend|idle in transaction|||1
+1795938834.20|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.20|client backend|active|IO|WalSync|1
+1795938834.20|client backend|active|LWLock|WALWrite|7
+1795938834.20|client backend|idle|Client|ClientRead|2
+1795938834.30|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.30|client backend|active|IO|WalSync|1
+1795938834.30|client backend|active|LWLock|WALWrite|7
+1795938834.30|client backend|idle|Client|ClientRead|2
+1795938834.40|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.40|client backend|active|IO|WalInitSync|1
+1795938834.40|client backend|active|LWLock|WALWrite|7
+1795938834.40|client backend|idle|Client|ClientRead|2
+1795938834.50|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.50|client backend|active|||2
+1795938834.50|client backend|active|IO|WalSync|1
+1795938834.50|client backend|idle|Client|ClientRead|2
+1795938834.50|client backend|idle in transaction|||2
+1795938834.50|client backend|idle in transaction|Client|ClientRead|3
+1795938834.60|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.60|client backend|active|||4
+1795938834.60|client backend|active|LWLock|WALWrite|2
+1795938834.60|client backend|idle|Client|ClientRead|2
+1795938834.60|client backend|idle in transaction|Client|ClientRead|1
+1795938834.60|client backend|idle in transaction|LWLock|WALWrite|1
+1795938834.70|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.70|client backend|active|Client|ClientRead|4
+1795938834.70|client backend|active|IO|WalSync|1
+1795938834.70|client backend|idle|Client|ClientRead|2
+1795938834.70|client backend|idle in transaction|||1
+1795938834.70|client backend|idle in transaction|Client|ClientRead|2
+1795938834.80|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.80|client backend|active|IO|WalSync|1
+1795938834.80|client backend|active|LWLock|WALWrite|2
+1795938834.80|client backend|idle|Client|ClientRead|2
+1795938834.80|client backend|idle in transaction|||2
+1795938834.80|client backend|idle in transaction|Client|ClientRead|3
+1795938834.90|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938834.90|client backend|active|IO|WalSync|1
+1795938834.90|client backend|active|LWLock|WALWrite|7
+1795938834.90|client backend|idle|Client|ClientRead|2
+1795938835.00|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938835.00|client backend|active|||1
+1795938835.00|client backend|active|Client|ClientRead|1
+1795938835.00|client backend|active|IO|WalSync|1
+1795938835.00|client backend|active|LWLock|WALWrite|3
+1795938835.00|client backend|idle|Client|ClientRead|2
+1795938835.00|client backend|idle in transaction|Client|ClientRead|2
+1795938835.10|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938835.10|client backend|active|IO|WalSync|1
+1795938835.10|client backend|active|LWLock|WALWrite|7
+1795938835.10|client backend|idle|Client|ClientRead|2
+1795938835.20|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938835.20|client backend|active|||2
+1795938835.20|client backend|active|LWLock|WALWrite|1
+1795938835.20|client backend|idle|Client|ClientRead|4
+1795938835.20|client backend|idle in transaction|||1
+1795938835.20|client backend|idle in transaction|Client|ClientRead|2
+1795938835.30|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938835.30|client backend|active|IO|WalSync|1
+1795938835.30|client backend|active|LWLock|WALWrite|7
+1795938835.30|client backend|idle|Client|ClientRead|2
+1795938835.40|autovacuum worker|active|IO|AioIoCompletion|1
+1795938835.40|client backend|active|IO|WalSync|1
+1795938835.40|client backend|active|LWLock|WALWrite|7
+1795938835.40|client backend|idle|Client|ClientRead|2
+1795938835.50|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938835.50|client backend|active|IO|WalSync|1
+1795938835.50|client backend|active|LWLock|WALWrite|7
+1795938835.50|client backend|idle|Client|ClientRead|2
+1795938835.60|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938835.60|client backend|active|IO|WalInitSync|1
+1795938835.60|client backend|active|LWLock|WALWrite|7
+1795938835.60|client backend|idle|Client|ClientRead|2
+1795938835.70|autovacuum worker|active|LWLock|WALWrite|1
+1795938835.70|client backend|active|IO|WalInitSync|1
+1795938835.70|client backend|active|LWLock|WALWrite|7
+1795938835.70|client backend|idle|Client|ClientRead|2
+1795938835.80|autovacuum worker|active|LWLock|WALWrite|1
+1795938835.80|client backend|active|IO|WalInitSync|1
+1795938835.80|client backend|active|LWLock|WALWrite|7
+1795938835.80|client backend|idle|Client|ClientRead|2
+1795938835.90|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938835.90|client backend|active|LWLock|WALWrite|3
+1795938835.90|client backend|idle|||1
+1795938835.90|client backend|idle|Client|ClientRead|5
+1795938835.90|client backend|idle in transaction|||1
+1795938836.00|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938836.00|client backend|active|IO|WalSync|1
+1795938836.00|client backend|active|LWLock|WALWrite|7
+1795938836.00|client backend|idle|Client|ClientRead|2
+1795938836.10|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938836.10|client backend|active|IO|WalSync|1
+1795938836.10|client backend|active|LWLock|WALWrite|7
+1795938836.10|client backend|idle|Client|ClientRead|2
+1795938836.20|autovacuum worker|active|||1
+1795938836.20|client backend|active|IO|WalSync|1
+1795938836.20|client backend|active|LWLock|WALWrite|7
+1795938836.20|client backend|idle|Client|ClientRead|2
+1795938836.30|autovacuum worker|active|||1
+1795938836.30|client backend|active|IO|WalSync|1
+1795938836.30|client backend|active|LWLock|WALWrite|7
+1795938836.30|client backend|idle|Client|ClientRead|2
+1795938836.40|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938836.40|client backend|active|Client|ClientRead|1
+1795938836.40|client backend|active|IO|WalSync|1
+1795938836.40|client backend|idle|Client|ClientRead|2
+1795938836.40|client backend|idle in transaction|||1
+1795938836.40|client backend|idle in transaction|Client|ClientRead|5
+1795938836.50|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938836.50|client backend|active|IO|WalSync|1
+1795938836.50|client backend|active|LWLock|WALWrite|7
+1795938836.50|client backend|idle|Client|ClientRead|2
+1795938836.60|autovacuum worker|active|LWLock|WALWrite|1
+1795938836.60|client backend|active|IO|WalSync|1
+1795938836.60|client backend|active|LWLock|WALWrite|7
+1795938836.60|client backend|idle|Client|ClientRead|2
+1795938836.70|client backend|active|Client|ClientRead|1
+1795938836.70|client backend|active|IO|WalSync|1
+1795938836.70|client backend|active|LWLock|WALWrite|4
+1795938836.70|client backend|idle|Client|ClientRead|2
+1795938836.70|client backend|idle in transaction|||1
+1795938836.70|client backend|idle in transaction|Client|ClientRead|1
+1795938836.80|client backend|active|IO|WalSync|1
+1795938836.80|client backend|active|LWLock|WALWrite|7
+1795938836.80|client backend|idle|Client|ClientRead|2
+1795938836.90|client backend|active|IO|WalSync|1
+1795938836.90|client backend|active|LWLock|WALWrite|7
+1795938836.90|client backend|idle|Client|ClientRead|2
+1795938837.00|client backend|active|Client|ClientRead|1
+1795938837.00|client backend|active|IO|WalSync|1
+1795938837.00|client backend|active|LWLock|WALWrite|5
+1795938837.00|client backend|idle|Client|ClientRead|2
+1795938837.00|client backend|idle in transaction|||1
+1795938837.10|client backend|active|IO|WalSync|1
+1795938837.10|client backend|active|LWLock|WALWrite|7
+1795938837.10|client backend|idle|Client|ClientRead|2
+1795938837.20|client backend|active|IO|WalSync|1
+1795938837.20|client backend|idle|Client|ClientRead|2
+1795938837.20|client backend|idle in transaction|||2
+1795938837.20|client backend|idle in transaction|Client|ClientRead|5
+1795938837.30|client backend|active|IO|WalSync|1
+1795938837.30|client backend|active|LWLock|WALWrite|7
+1795938837.30|client backend|idle|Client|ClientRead|2
+1795938837.40|client backend|active|IO|WalSync|1
+1795938837.40|client backend|active|LWLock|WALWrite|7
+1795938837.40|client backend|idle|Client|ClientRead|2
+1795938837.50|client backend|active|IO|WalSync|1
+1795938837.50|client backend|active|LWLock|WALWrite|7
+1795938837.50|client backend|idle|Client|ClientRead|2
+1795938837.60|client backend|active|IO|WalSync|1
+1795938837.60|client backend|active|LWLock|WALWrite|7
+1795938837.60|client backend|idle|Client|ClientRead|2
+1795938837.70|client backend|active|IO|WalSync|1
+1795938837.70|client backend|active|LWLock|WALWrite|7
+1795938837.70|client backend|idle|Client|ClientRead|2
+1795938837.80|client backend|active|IO|WalSync|1
+1795938837.80|client backend|active|LWLock|WALWrite|7
+1795938837.80|client backend|idle|Client|ClientRead|2
+1795938837.90|client backend|active|IO|WalSync|1
+1795938837.90|client backend|active|LWLock|WALWrite|7
+1795938837.90|client backend|idle|Client|ClientRead|2
+1795938838.00|client backend|active|||1
+1795938838.00|client backend|active|Client|ClientRead|1
+1795938838.00|client backend|active|IO|WalSync|1
+1795938838.00|client backend|active|LWLock|WALWrite|3
+1795938838.00|client backend|idle|Client|ClientRead|2
+1795938838.00|client backend|idle in transaction|Client|ClientRead|2
+1795938838.10|client backend|active|IO|WalSync|1
+1795938838.10|client backend|active|LWLock|WALWrite|7
+1795938838.10|client backend|idle|Client|ClientRead|2
+1795938838.20|client backend|active|IO|WalSync|1
+1795938838.20|client backend|active|LWLock|WALWrite|7
+1795938838.20|client backend|idle|Client|ClientRead|2
+1795938838.30|client backend|active|IO|WalInitSync|1
+1795938838.30|client backend|active|LWLock|WALWrite|7
+1795938838.30|client backend|idle|Client|ClientRead|2
+1795938838.40|client backend|active|IO|WalInitSync|1
+1795938838.40|client backend|active|LWLock|WALWrite|7
+1795938838.40|client backend|idle|Client|ClientRead|2
+1795938838.50|client backend|active|IO|WalInitSync|1
+1795938838.50|client backend|active|LWLock|WALWrite|7
+1795938838.50|client backend|idle|Client|ClientRead|2
+1795938838.60|client backend|active|||2
+1795938838.60|client backend|idle|Client|ClientRead|2
+1795938838.60|client backend|idle in transaction|||1
+1795938838.60|client backend|idle in transaction|Client|ClientRead|5
+1795938838.70|client backend|active|||2
+1795938838.70|client backend|active|IO|WalSync|1
+1795938838.70|client backend|idle|||1
+1795938838.70|client backend|idle|Client|ClientRead|2
+1795938838.70|client backend|idle in transaction|||2
+1795938838.70|client backend|idle in transaction|Client|ClientRead|2
+1795938838.80|client backend|active|IO|WalSync|1
+1795938838.80|client backend|active|LWLock|WALWrite|7
+1795938838.80|client backend|idle|Client|ClientRead|2
+1795938838.90|client backend|active|IO|WalSync|1
+1795938838.90|client backend|active|LWLock|WALWrite|7
+1795938838.90|client backend|idle|Client|ClientRead|2
+1795938839.00|client backend|active|IO|WalSync|1
+1795938839.00|client backend|active|LWLock|WALWrite|7
+1795938839.00|client backend|idle|Client|ClientRead|2
+1795938839.10|client backend|active|IO|WalSync|1
+1795938839.10|client backend|active|LWLock|WALWrite|7
+1795938839.10|client backend|idle|Client|ClientRead|2
+1795938839.20|client backend|active|IO|WalSync|1
+1795938839.20|client backend|active|LWLock|WALWrite|2
+1795938839.20|client backend|idle|Client|ClientRead|2
+1795938839.20|client backend|idle in transaction|||1
+1795938839.20|client backend|idle in transaction|Client|ClientRead|4
+1795938839.30|client backend|active|IO|WalSync|1
+1795938839.30|client backend|active|LWLock|WALWrite|7
+1795938839.30|client backend|idle|Client|ClientRead|2
+1795938839.40|client backend|active|IO|WalSync|1
+1795938839.40|client backend|active|LWLock|WALWrite|7
+1795938839.40|client backend|idle|Client|ClientRead|2
+1795938839.50|client backend|active|Client|ClientRead|1
+1795938839.50|client backend|active|IO|WalSync|1
+1795938839.50|client backend|active|LWLock|WALWrite|3
+1795938839.50|client backend|idle|Client|ClientRead|2
+1795938839.50|client backend|idle in transaction|||1
+1795938839.50|client backend|idle in transaction|Client|ClientRead|2
+1795938839.60|client backend|active|IO|WalSync|1
+1795938839.60|client backend|active|LWLock|WALWrite|7
+1795938839.60|client backend|idle|Client|ClientRead|2
+1795938839.70|client backend|active|IO|WalSync|1
+1795938839.70|client backend|active|LWLock|WALWrite|7
+1795938839.70|client backend|idle|Client|ClientRead|2
+1795938839.80|client backend|active|IO|WalSync|1
+1795938839.80|client backend|active|LWLock|WALWrite|6
+1795938839.80|client backend|idle|Client|ClientRead|2
+1795938839.80|client backend|idle in transaction|Client|ClientRead|1
+1795938839.90|client backend|active|||2
+1795938839.90|client backend|active|Client|ClientRead|1
+1795938839.90|client backend|active|IO|WalSync|1
+1795938839.90|client backend|idle|Client|ClientRead|2
+1795938839.90|client backend|idle in transaction|||1
+1795938839.90|client backend|idle in transaction|Client|ClientRead|3
+1795938840.00|client backend|active|IO|WalSync|1
+1795938840.00|client backend|active|LWLock|WALWrite|7
+1795938840.00|client backend|idle|Client|ClientRead|2
+1795938840.10|client backend|active|IO|WalSync|1
+1795938840.10|client backend|active|LWLock|WALWrite|7
+1795938840.10|client backend|idle|Client|ClientRead|2
+1795938840.20|client backend|active|IO|WalSync|1
+1795938840.20|client backend|active|LWLock|WALWrite|7
+1795938840.20|client backend|idle|Client|ClientRead|2
+1795938840.30|client backend|active|IO|WalSync|1
+1795938840.30|client backend|active|LWLock|WALWrite|7
+1795938840.30|client backend|idle|Client|ClientRead|2
+1795938840.40|client backend|active|||3
+1795938840.40|client backend|active|IO|WalSync|1
+1795938840.40|client backend|idle|Client|ClientRead|2
+1795938840.40|client backend|idle in transaction|Client|ClientRead|4
+1795938840.50|client backend|active|IO|WalSync|1
+1795938840.50|client backend|active|LWLock|WALWrite|7
+1795938840.50|client backend|idle|Client|ClientRead|2
+1795938840.60|client backend|active|IO|WalSync|1
+1795938840.60|client backend|active|LWLock|WALWrite|7
+1795938840.60|client backend|idle|Client|ClientRead|2
+1795938840.70|client backend|active|IO|WalSync|1
+1795938840.70|client backend|active|LWLock|WALWrite|7
+1795938840.70|client backend|idle|Client|ClientRead|2
+1795938840.80|client backend|active|Client|ClientRead|1
+1795938840.80|client backend|active|LWLock|WALWrite|2
+1795938840.80|client backend|idle|Client|ClientRead|4
+1795938840.80|client backend|idle in transaction|Client|ClientRead|3
+1795938840.90|client backend|active|||1
+1795938840.90|client backend|active|LWLock|WALWrite|7
+1795938840.90|client backend|idle|Client|ClientRead|2
+1795938841.00|client backend|active|IO|WalSync|1
+1795938841.00|client backend|active|LWLock|WALWrite|7
+1795938841.00|client backend|idle|Client|ClientRead|2
+1795938841.10|client backend|active|IO|WalSync|1
+1795938841.10|client backend|active|LWLock|WALWrite|7
+1795938841.10|client backend|idle|Client|ClientRead|2
+1795938841.20|client backend|active|IO|WalInitSync|1
+1795938841.20|client backend|active|LWLock|WALWrite|7
+1795938841.20|client backend|idle|Client|ClientRead|2
+1795938841.30|client backend|active|IO|WalInitSync|1
+1795938841.30|client backend|active|LWLock|WALWrite|7
+1795938841.30|client backend|idle|Client|ClientRead|2
+1795938841.40|client backend|active|IO|WalInitSync|1
+1795938841.40|client backend|active|LWLock|WALWrite|7
+1795938841.40|client backend|idle|Client|ClientRead|2
+1795938841.50|client backend|active|IO|WalSync|1
+1795938841.50|client backend|active|LWLock|WALWrite|7
+1795938841.50|client backend|idle|Client|ClientRead|2
+1795938841.60|client backend|active|||1
+1795938841.60|client backend|active|IO|WalSync|1
+1795938841.60|client backend|idle|Client|ClientRead|2
+1795938841.60|client backend|idle in transaction|||3
+1795938841.60|client backend|idle in transaction|Client|ClientRead|3
+1795938841.70|client backend|active|IO|WalSync|1
+1795938841.70|client backend|active|LWLock|WALWrite|7
+1795938841.70|client backend|idle|Client|ClientRead|2
+1795938841.80|client backend|active|||2
+1795938841.80|client backend|active|IO|WalSync|1
+1795938841.80|client backend|active|LWLock|WALWrite|2
+1795938841.80|client backend|idle|Client|ClientRead|2
+1795938841.80|client backend|idle in transaction|||1
+1795938841.80|client backend|idle in transaction|Client|ClientRead|2
+1795938841.90|client backend|active|IO|WalSync|1
+1795938841.90|client backend|active|LWLock|WALWrite|7
+1795938841.90|client backend|idle|Client|ClientRead|2
+1795938842.00|client backend|active|IO|WalSync|1
+1795938842.00|client backend|active|LWLock|WALWrite|4
+1795938842.00|client backend|idle|Client|ClientRead|2
+1795938842.00|client backend|idle in transaction|||1
+1795938842.00|client backend|idle in transaction|Client|ClientRead|2
+1795938842.10|client backend|active|IO|WalSync|1
+1795938842.10|client backend|active|LWLock|WALWrite|7
+1795938842.10|client backend|idle|Client|ClientRead|2
+1795938842.20|client backend|active|IO|WalSync|1
+1795938842.20|client backend|active|LWLock|WALWrite|7
+1795938842.20|client backend|idle|Client|ClientRead|2
+1795938842.30|client backend|active|IO|WalSync|1
+1795938842.30|client backend|active|LWLock|WALWrite|7
+1795938842.30|client backend|idle|Client|ClientRead|2
+1795938842.40|client backend|active|IO|WalSync|1
+1795938842.40|client backend|active|LWLock|WALWrite|7
+1795938842.40|client backend|idle|Client|ClientRead|2
+1795938842.50|client backend|active|||4
+1795938842.50|client backend|active|Client|ClientRead|1
+1795938842.50|client backend|active|IO|WalSync|1
+1795938842.50|client backend|active|LWLock|WALWrite|1
+1795938842.50|client backend|idle|Client|ClientRead|2
+1795938842.50|client backend|idle in transaction|Client|ClientRead|1
+1795938842.60|client backend|active|IO|WalSync|1
+1795938842.60|client backend|active|LWLock|WALWrite|7
+1795938842.60|client backend|idle|Client|ClientRead|2
+1795938842.70|client backend|active|IO|WalSync|1
+1795938842.70|client backend|active|LWLock|WALWrite|7
+1795938842.70|client backend|idle|Client|ClientRead|2
+1795938842.80|client backend|active|||1
+1795938842.80|client backend|idle|Client|ClientRead|2
+1795938842.80|client backend|idle in transaction|||3
+1795938842.80|client backend|idle in transaction|Client|ClientRead|4
+1795938842.90|client backend|active|IO|WalSync|1
+1795938842.90|client backend|active|LWLock|WALWrite|7
+1795938842.90|client backend|idle|Client|ClientRead|2
+1795938843.00|client backend|active|||1
+1795938843.00|client backend|active|Client|ClientRead|2
+1795938843.00|client backend|active|IO|WalSync|1
+1795938843.00|client backend|idle|Client|ClientRead|2
+1795938843.00|client backend|idle in transaction|||2
+1795938843.00|client backend|idle in transaction|Client|ClientRead|2
+1795938843.10|client backend|active|||3
+1795938843.10|client backend|active|Client|ClientRead|1
+1795938843.10|client backend|idle|Client|ClientRead|2
+1795938843.10|client backend|idle in transaction|||2
+1795938843.10|client backend|idle in transaction|Client|ClientRead|2
+1795938843.20|client backend|active|||1
+1795938843.20|client backend|active|IO|WalSync|1
+1795938843.20|client backend|active|LWLock|WALWrite|1
+1795938843.20|client backend|idle|||1
+1795938843.20|client backend|idle|Client|ClientRead|2
+1795938843.20|client backend|idle in transaction|||3
+1795938843.20|client backend|idle in transaction|Client|ClientRead|1
+1795938843.30|client backend|active|||1
+1795938843.30|client backend|active|IO|WalSync|1
+1795938843.30|client backend|active|LWLock|WALWrite|5
+1795938843.30|client backend|idle|Client|ClientRead|2
+1795938843.30|client backend|idle in transaction|||1
+1795938843.40|client backend|active|||1
+1795938843.40|client backend|active|IO|WalSync|1
+1795938843.40|client backend|active|LWLock|WALWrite|2
+1795938843.40|client backend|idle|Client|ClientRead|2
+1795938843.40|client backend|idle in transaction|||2
+1795938843.40|client backend|idle in transaction|Client|ClientRead|2
+1795938843.50|client backend|active|||2
+1795938843.50|client backend|idle|Client|ClientRead|2
+1795938843.50|client backend|idle in transaction|||3
+1795938843.50|client backend|idle in transaction|Client|ClientRead|3
+1795938843.60|client backend|active|IO|WalSync|1
+1795938843.60|client backend|active|LWLock|WALWrite|5
+1795938843.60|client backend|idle|Client|ClientRead|2
+1795938843.60|client backend|idle in transaction|Client|ClientRead|2
+1795938843.70|client backend|active|||3
+1795938843.70|client backend|active|IO|WalSync|1
+1795938843.70|client backend|idle|||1
+1795938843.70|client backend|idle|Client|ClientRead|2
+1795938843.70|client backend|idle in transaction|||2
+1795938843.70|client backend|idle in transaction|Client|ClientRead|1
+1795938843.80|client backend|active|Client|ClientRead|3
+1795938843.80|client backend|active|IO|WalSync|1
+1795938843.80|client backend|active|LWLock|WALWrite|3
+1795938843.80|client backend|idle|Client|ClientRead|2
+1795938843.80|client backend|idle in transaction|Client|ClientRead|1
+1795938843.90|client backend|active|||1
+1795938843.90|client backend|active|IO|WalSync|1
+1795938843.90|client backend|active|LWLock|WALWrite|2
+1795938843.90|client backend|idle|Client|ClientRead|2
+1795938843.90|client backend|idle in transaction|||2
+1795938843.90|client backend|idle in transaction|Client|ClientRead|1
+1795938843.90|client backend|idle in transaction|LWLock|WALWrite|1
+1795938844.00|client backend|active|||2
+1795938844.00|client backend|active|IO|WalSync|1
+1795938844.00|client backend|idle|Client|ClientRead|2
+1795938844.00|client backend|idle in transaction|||3
+1795938844.00|client backend|idle in transaction|Client|ClientRead|1
+1795938844.00|client backend|idle in transaction|IO|DataFileExtend|1
+1795938844.10|client backend|active|IO|WalSync|1
+1795938844.10|client backend|active|LWLock|WALWrite|1
+1795938844.10|client backend|idle|Client|ClientRead|2
+1795938844.10|client backend|idle in transaction|||5
+1795938844.10|client backend|idle in transaction|Client|ClientRead|1
+1795938844.20|client backend|active|||1
+1795938844.20|client backend|active|Client|ClientRead|1
+1795938844.20|client backend|active|IO|WalSync|1
+1795938844.20|client backend|active|LWLock|WALWrite|2
+1795938844.20|client backend|idle|Client|ClientRead|2
+1795938844.20|client backend|idle in transaction|||2
+1795938844.20|client backend|idle in transaction|Client|ClientRead|1
+1795938844.30|client backend|active|IO|WalSync|1
+1795938844.30|client backend|active|LWLock|WALWrite|2
+1795938844.30|client backend|idle|Client|ClientRead|2
+1795938844.30|client backend|idle in transaction|||1
+1795938844.30|client backend|idle in transaction|Client|ClientRead|4
+1795938844.40|client backend|active|IO|WalSync|1
+1795938844.40|client backend|active|LWLock|WALWrite|7
+1795938844.40|client backend|idle|Client|ClientRead|2
+1795938844.50|client backend|active|||2
+1795938844.50|client backend|active|Client|ClientRead|3
+1795938844.50|client backend|idle|Client|ClientRead|2
+1795938844.50|client backend|idle in transaction|Client|ClientRead|3
+1795938844.60|client backend|active|||1
+1795938844.60|client backend|active|Client|ClientRead|1
+1795938844.60|client backend|active|IO|WalSync|1
+1795938844.60|client backend|active|LWLock|WALWrite|1
+1795938844.60|client backend|idle|Client|ClientRead|2
+1795938844.60|client backend|idle in transaction|||2
+1795938844.60|client backend|idle in transaction|Client|ClientRead|2
+1795938844.70|client backend|active|||2
+1795938844.70|client backend|active|IO|WalSync|1
+1795938844.70|client backend|active|LWLock|WALWrite|1
+1795938844.70|client backend|idle|Client|ClientRead|2
+1795938844.70|client backend|idle in transaction|||2
+1795938844.70|client backend|idle in transaction|Client|ClientRead|2
+1795938844.80|client backend|active|Client|ClientRead|2
+1795938844.80|client backend|active|IO|WalSync|1
+1795938844.80|client backend|active|LWLock|WALWrite|1
+1795938844.80|client backend|idle|Client|ClientRead|2
+1795938844.80|client backend|idle in transaction|||1
+1795938844.80|client backend|idle in transaction|Client|ClientRead|3
+1795938844.90|client backend|active|IO|WalSync|1
+1795938844.90|client backend|active|LWLock|WALWrite|5
+1795938844.90|client backend|idle|Client|ClientRead|2
+1795938844.90|client backend|idle in transaction|||2
+1795938845.00|client backend|active|Client|ClientRead|2
+1795938845.00|client backend|active|IO|WalSync|1
+1795938845.00|client backend|active|LWLock|WALWrite|3
+1795938845.00|client backend|idle|Client|ClientRead|2
+1795938845.00|client backend|idle in transaction|Client|ClientRead|2
+1795938845.10|client backend|active|||1
+1795938845.10|client backend|active|Client|ClientRead|2
+1795938845.10|client backend|active|IO|WalSync|1
+1795938845.10|client backend|idle|Client|ClientRead|2
+1795938845.10|client backend|idle in transaction|||3
+1795938845.10|client backend|idle in transaction|Client|ClientRead|1
+1795938845.20|client backend|active|||1
+1795938845.20|client backend|active|Client|ClientRead|2
+1795938845.20|client backend|idle|Client|ClientRead|2
+1795938845.20|client backend|idle in transaction|||1
+1795938845.20|client backend|idle in transaction|Client|ClientRead|4
+1795938845.30|client backend|active|IO|WalSync|1
+1795938845.30|client backend|active|LWLock|WALWrite|7
+1795938845.30|client backend|idle|Client|ClientRead|2
+1795938845.40|client backend|active|Client|ClientRead|1
+1795938845.40|client backend|active|IO|WalSync|1
+1795938845.40|client backend|active|LWLock|WALWrite|1
+1795938845.40|client backend|idle|Client|ClientRead|2
+1795938845.40|client backend|idle in transaction|||3
+1795938845.40|client backend|idle in transaction|Client|ClientRead|2
+1795938845.50|client backend|active|||1
+1795938845.50|client backend|active|Client|ClientRead|1
+1795938845.50|client backend|active|IO|WalSync|1
+1795938845.50|client backend|active|LWLock|WALWrite|1
+1795938845.50|client backend|idle|Client|ClientRead|2
+1795938845.50|client backend|idle in transaction|||2
+1795938845.50|client backend|idle in transaction|Client|ClientRead|2
+1795938845.60|client backend|active|IO|WalSync|1
+1795938845.60|client backend|active|LWLock|WALWrite|7
+1795938845.60|client backend|idle|Client|ClientRead|2
+1795938845.70|client backend|active|IO|WalSync|1
+1795938845.70|client backend|active|LWLock|WALWrite|7
+1795938845.70|client backend|idle|Client|ClientRead|2
+1795938845.80|client backend|active|IO|WalSync|1
+1795938845.80|client backend|active|LWLock|WALWrite|7
+1795938845.80|client backend|idle|Client|ClientRead|2
+1795938845.90|client backend|active|IO|WalSync|1
+1795938845.90|client backend|active|LWLock|WALWrite|7
+1795938845.90|client backend|idle|Client|ClientRead|2
+1795938846.00|client backend|active|IO|WalInitSync|1
+1795938846.00|client backend|active|LWLock|WALWrite|7
+1795938846.00|client backend|idle|Client|ClientRead|2
+1795938846.10|client backend|active|IO|WalInitSync|1
+1795938846.10|client backend|active|LWLock|WALWrite|7
+1795938846.10|client backend|idle|Client|ClientRead|2
+1795938846.20|client backend|active|IO|WalInitSync|1
+1795938846.20|client backend|active|LWLock|WALWrite|7
+1795938846.20|client backend|idle|Client|ClientRead|2
+1795938846.30|client backend|active|IO|WalSync|1
+1795938846.30|client backend|active|LWLock|WALWrite|7
+1795938846.30|client backend|idle|Client|ClientRead|2
+1795938846.40|client backend|active|IO|WalSync|1
+1795938846.40|client backend|active|LWLock|WALWrite|7
+1795938846.40|client backend|idle|Client|ClientRead|2
+1795938846.50|client backend|active|IO|WalSync|1
+1795938846.50|client backend|active|LWLock|WALWrite|7
+1795938846.50|client backend|idle|Client|ClientRead|2
+1795938846.60|client backend|active|IO|WalSync|1
+1795938846.60|client backend|active|LWLock|WALWrite|7
+1795938846.60|client backend|idle|Client|ClientRead|2
+1795938846.70|client backend|active|IO|WalSync|1
+1795938846.70|client backend|active|LWLock|WALWrite|7
+1795938846.70|client backend|idle|Client|ClientRead|2
+1795938846.80|client backend|active|||1
+1795938846.80|client backend|active|Client|ClientRead|1
+1795938846.80|client backend|active|IO|WalSync|1
+1795938846.80|client backend|active|LWLock|WALWrite|2
+1795938846.80|client backend|idle|Client|ClientRead|2
+1795938846.80|client backend|idle in transaction|||1
+1795938846.80|client backend|idle in transaction|Client|ClientRead|2
+1795938846.90|client backend|active|IO|WalSync|1
+1795938846.90|client backend|active|LWLock|WALWrite|7
+1795938846.90|client backend|idle|Client|ClientRead|2
+1795938847.00|client backend|active|IO|WalSync|1
+1795938847.00|client backend|active|LWLock|WALWrite|7
+1795938847.00|client backend|idle|Client|ClientRead|2
+1795938847.10|client backend|active|IO|WalSync|1
+1795938847.10|client backend|active|LWLock|WALWrite|7
+1795938847.10|client backend|idle|Client|ClientRead|2
+1795938847.20|client backend|active|IO|WalSync|1
+1795938847.20|client backend|active|LWLock|WALWrite|7
+1795938847.20|client backend|idle|Client|ClientRead|2
+1795938847.30|client backend|active|Client|ClientRead|1
+1795938847.30|client backend|active|LWLock|WALWrite|1
+1795938847.30|client backend|idle|Client|ClientRead|2
+1795938847.30|client backend|idle in transaction|||2
+1795938847.30|client backend|idle in transaction|Client|ClientRead|4
+1795938847.40|client backend|active|IO|WalSync|1
+1795938847.40|client backend|active|LWLock|WALWrite|7
+1795938847.40|client backend|idle|Client|ClientRead|2
+1795938847.50|client backend|active|IO|WalSync|1
+1795938847.50|client backend|active|LWLock|WALWrite|7
+1795938847.50|client backend|idle|Client|ClientRead|2
+1795938847.60|client backend|active|IO|WalSync|1
+1795938847.60|client backend|active|LWLock|WALWrite|7
+1795938847.60|client backend|idle|Client|ClientRead|2
+1795938847.70|client backend|active|IO|WalSync|1
+1795938847.70|client backend|active|LWLock|WALWrite|7
+1795938847.70|client backend|idle|Client|ClientRead|2
+1795938847.80|client backend|active|IO|WalSync|1
+1795938847.80|client backend|active|LWLock|WALWrite|6
+1795938847.80|client backend|idle|Client|ClientRead|2
+1795938847.80|client backend|idle in transaction|Client|ClientRead|1
+1795938847.90|client backend|active|||1
+1795938847.90|client backend|active|Client|ClientRead|1
+1795938847.90|client backend|active|IO|WalSync|1
+1795938847.90|client backend|idle|Client|ClientRead|2
+1795938847.90|client backend|idle in transaction|||1
+1795938847.90|client backend|idle in transaction|Client|ClientRead|4
+1795938848.00|client backend|idle|Client|ClientRead|2
+1795938848.00|client backend|idle in transaction|||1
+1795938848.00|client backend|idle in transaction|Client|ClientRead|7
+1795938848.10|client backend|active|IO|WalSync|1
+1795938848.10|client backend|active|LWLock|WALWrite|7
+1795938848.10|client backend|idle|Client|ClientRead|2
+1795938848.20|client backend|active|IO|WalSync|1
+1795938848.20|client backend|active|LWLock|WALWrite|7
+1795938848.20|client backend|idle|Client|ClientRead|2
+1795938848.30|client backend|active|IO|WalSync|1
+1795938848.30|client backend|active|LWLock|WALWrite|5
+1795938848.30|client backend|idle|Client|ClientRead|2
+1795938848.30|client backend|idle in transaction|||2
+1795938848.40|client backend|active|IO|WalSync|1
+1795938848.40|client backend|active|LWLock|WALWrite|7
+1795938848.40|client backend|idle|Client|ClientRead|2
+1795938848.50|client backend|active|||3
+1795938848.50|client backend|active|IO|WalSync|1
+1795938848.50|client backend|active|LWLock|WALWrite|1
+1795938848.50|client backend|idle|Client|ClientRead|2
+1795938848.50|client backend|idle in transaction|Client|ClientRead|3
+1795938848.60|client backend|active|IO|WalSync|1
+1795938848.60|client backend|active|LWLock|WALWrite|7
+1795938848.60|client backend|idle|Client|ClientRead|2
+1795938848.70|client backend|active|IO|WalSync|1
+1795938848.70|client backend|active|LWLock|WALWrite|7
+1795938848.70|client backend|idle|Client|ClientRead|2
+1795938848.80|client backend|active|IO|WalInitSync|1
+1795938848.80|client backend|active|LWLock|WALWrite|7
+1795938848.80|client backend|idle|Client|ClientRead|2
+1795938848.90|client backend|active|IO|WalInitSync|1
+1795938848.90|client backend|active|LWLock|WALWrite|7
+1795938848.90|client backend|idle|Client|ClientRead|2
+1795938849.00|client backend|active|IO|WalInitSync|1
+1795938849.00|client backend|active|LWLock|WALWrite|7
+1795938849.00|client backend|idle|Client|ClientRead|2
+1795938849.10|client backend|active|IO|WalInitSync|1
+1795938849.10|client backend|active|LWLock|WALWrite|7
+1795938849.10|client backend|idle|Client|ClientRead|2
+1795938849.20|client backend|active|IO|WalSync|1
+1795938849.20|client backend|active|LWLock|WALWrite|7
+1795938849.20|client backend|idle|Client|ClientRead|2
+1795938849.30|client backend|active|||2
+1795938849.30|client backend|active|IO|WalSync|1
+1795938849.30|client backend|idle|Client|ClientRead|2
+1795938849.30|client backend|idle in transaction|||4
+1795938849.30|client backend|idle in transaction|Client|ClientRead|1
+1795938849.40|client backend|active|IO|WalSync|1
+1795938849.40|client backend|active|LWLock|WALWrite|7
+1795938849.40|client backend|idle|Client|ClientRead|2
+1795938849.50|client backend|active|IO|WalSync|1
+1795938849.50|client backend|active|LWLock|WALWrite|7
+1795938849.50|client backend|idle|Client|ClientRead|2
+1795938849.60|client backend|active|IO|WalSync|1
+1795938849.60|client backend|active|LWLock|WALWrite|7
+1795938849.60|client backend|idle|Client|ClientRead|2
+1795938849.70|client backend|active|IO|WalInitSync|1
+1795938849.70|client backend|active|LWLock|WALWrite|7
+1795938849.70|client backend|idle|Client|ClientRead|2
+1795938849.80|client backend|active|IO|WalInitSync|1
+1795938849.80|client backend|active|LWLock|WALWrite|7
+1795938849.80|client backend|idle|Client|ClientRead|2
+1795938849.90|client backend|active|IO|WalInitSync|1
+1795938849.90|client backend|active|LWLock|WALWrite|7
+1795938849.90|client backend|idle|Client|ClientRead|2
+1795938850.00|client backend|active|IO|WalSync|1
+1795938850.00|client backend|active|LWLock|WALWrite|7
+1795938850.00|client backend|idle|Client|ClientRead|2
+1795938850.10|client backend|active|IO|WalSync|1
+1795938850.10|client backend|active|LWLock|WALWrite|7
+1795938850.10|client backend|idle|Client|ClientRead|2
+1795938850.20|client backend|active|IO|WalSync|1
+1795938850.20|client backend|active|LWLock|WALWrite|7
+1795938850.20|client backend|idle|Client|ClientRead|2
+1795938850.30|client backend|active|IO|WalSync|1
+1795938850.30|client backend|active|LWLock|WALWrite|7
+1795938850.30|client backend|idle|Client|ClientRead|2
+1795938850.40|client backend|active|LWLock|WALWrite|4
+1795938850.40|client backend|idle|||1
+1795938850.40|client backend|idle|Client|ClientRead|4
+1795938850.40|client backend|idle in transaction|Client|ClientRead|1
+1795938850.50|client backend|active|IO|WalSync|1
+1795938850.50|client backend|active|LWLock|WALWrite|7
+1795938850.50|client backend|idle|Client|ClientRead|2
+1795938850.60|client backend|idle|Client|ClientRead|3
+1795938850.60|client backend|idle in transaction|||1
+1795938850.60|client backend|idle in transaction|Client|ClientRead|6
+1795938850.70|client backend|active|||2
+1795938850.70|client backend|active|Client|ClientRead|2
+1795938850.70|client backend|idle|Client|ClientRead|2
+1795938850.70|client backend|idle in transaction|||1
+1795938850.70|client backend|idle in transaction|Client|ClientRead|3
+1795938850.80|client backend|active|IO|WalSync|1
+1795938850.80|client backend|active|LWLock|WALWrite|6
+1795938850.80|client backend|idle|Client|ClientRead|2
+1795938850.80|client backend|idle in transaction|||1
+1795938850.90|client backend|active|IO|WalInitSync|1
+1795938850.90|client backend|active|LWLock|WALWrite|7
+1795938850.90|client backend|idle|Client|ClientRead|2
+1795938851.00|client backend|active|IO|WalInitSync|1
+1795938851.00|client backend|active|LWLock|WALWrite|7
+1795938851.00|client backend|idle|Client|ClientRead|2
+1795938851.10|client backend|active|IO|WalInitSync|1
+1795938851.10|client backend|active|LWLock|WALWrite|7
+1795938851.10|client backend|idle|Client|ClientRead|2
+1795938851.20|client backend|active|IO|WalSync|1
+1795938851.20|client backend|active|LWLock|WALWrite|7
+1795938851.20|client backend|idle|Client|ClientRead|2
+1795938851.30|client backend|active|IO|WalSync|1
+1795938851.30|client backend|active|LWLock|WALWrite|4
+1795938851.30|client backend|idle|Client|ClientRead|2
+1795938851.30|client backend|idle in transaction|Client|ClientRead|3
+1795938851.40|client backend|active|IO|WalSync|1
+1795938851.40|client backend|active|LWLock|WALWrite|7
+1795938851.40|client backend|idle|Client|ClientRead|2
+1795938851.50|client backend|active|||1
+1795938851.50|client backend|active|Client|ClientRead|1
+1795938851.50|client backend|active|IO|WalSync|1
+1795938851.50|client backend|idle|Client|ClientRead|2
+1795938851.50|client backend|idle in transaction|Client|ClientRead|5
+1795938851.60|client backend|active|IO|WalSync|1
+1795938851.60|client backend|active|LWLock|WALWrite|7
+1795938851.60|client backend|idle|Client|ClientRead|2
+1795938851.70|client backend|active|IO|WalSync|1
+1795938851.70|client backend|active|LWLock|WALWrite|7
+1795938851.70|client backend|idle|Client|ClientRead|2
+1795938851.80|client backend|active|IO|WalSync|1
+1795938851.80|client backend|active|LWLock|WALWrite|7
+1795938851.80|client backend|idle|Client|ClientRead|2
+1795938851.90|client backend|active|IO|WalSync|1
+1795938851.90|client backend|active|LWLock|WALWrite|7
+1795938851.90|client backend|idle|Client|ClientRead|2
+1795938852.00|client backend|active|Client|ClientRead|1
+1795938852.00|client backend|active|IO|WalSync|1
+1795938852.00|client backend|active|LWLock|WALWrite|6
+1795938852.00|client backend|idle|Client|ClientRead|2
+1795938852.10|autovacuum worker|active|Timeout|VacuumDelay|1
+1795938852.10|client backend|active|||1
+1795938852.10|client backend|active|Client|ClientRead|3
+1795938852.10|client backend|idle|Client|ClientRead|3
+1795938852.10|client backend|idle in transaction|Client|ClientRead|3
+1795938852.20|client backend|idle|Client|ClientRead|2
+1795938852.20|client backend|idle in transaction|||2
+1795938852.20|client backend|idle in transaction|Client|ClientRead|6
+1795938852.30|client backend|active|IO|WalSync|1
+1795938852.30|client backend|active|LWLock|WALWrite|7
+1795938852.30|client backend|idle|Client|ClientRead|2
+1795938852.40|client backend|active|||1
+1795938852.40|client backend|active|IO|WalSync|1
+1795938852.40|client backend|active|LWLock|WALWrite|6
+1795938852.40|client backend|idle|Client|ClientRead|2
+1795938852.50|client backend|active|IO|WalSync|1
+1795938852.50|client backend|active|LWLock|WALWrite|7
+1795938852.50|client backend|idle|Client|ClientRead|2
+1795938852.60|client backend|active|Client|ClientRead|1
+1795938852.60|client backend|active|IO|WalSync|1
+1795938852.60|client backend|active|LWLock|WALWrite|1
+1795938852.60|client backend|idle|Client|ClientRead|2
+1795938852.60|client backend|idle in transaction|Client|ClientRead|5
+1795938852.70|client backend|active|IO|WalInitSync|1
+1795938852.70|client backend|active|LWLock|WALWrite|7
+1795938852.70|client backend|idle|Client|ClientRead|2
+1795938852.80|client backend|active|IO|WalInitSync|1
+1795938852.80|client backend|active|LWLock|WALWrite|7
+1795938852.80|client backend|idle|Client|ClientRead|2
+1795938852.90|client backend|active|IO|WalInitSync|1
+1795938852.90|client backend|active|LWLock|WALWrite|7
+1795938852.90|client backend|idle|Client|ClientRead|2
+1795938853.00|client backend|active|IO|WalSync|1
+1795938853.00|client backend|active|LWLock|WALWrite|7
+1795938853.00|client backend|idle|Client|ClientRead|2
+1795938853.10|client backend|active|IO|WalSync|1
+1795938853.10|client backend|active|LWLock|WALWrite|7
+1795938853.10|client backend|idle|Client|ClientRead|2
+1795938853.20|client backend|active|Client|ClientRead|1
+1795938853.20|client backend|active|LWLock|WALWrite|1
+1795938853.20|client backend|idle|Client|ClientRead|2
+1795938853.20|client backend|idle in transaction|||2
+1795938853.20|client backend|idle in transaction|Client|ClientRead|4
+1795938853.30|client backend|active|IO|WalSync|1
+1795938853.30|client backend|active|LWLock|WALWrite|7
+1795938853.30|client backend|idle|Client|ClientRead|2
+1795938853.40|client backend|active|IO|WalSync|1
+1795938853.40|client backend|active|LWLock|WALWrite|6
+1795938853.40|client backend|idle|Client|ClientRead|2
+1795938853.40|client backend|idle in transaction|||1
+1795938853.50|client backend|active|IO|WalSync|1
+1795938853.50|client backend|active|LWLock|WALWrite|7
+1795938853.50|client backend|idle|Client|ClientRead|2
+1795938853.60|client backend|active|IO|WalSync|1
+1795938853.60|client backend|active|LWLock|WALWrite|7
+1795938853.60|client backend|idle|Client|ClientRead|2
+1795938853.70|client backend|active|IO|WalSync|1
+1795938853.70|client backend|active|LWLock|WALWrite|7
+1795938853.70|client backend|idle|Client|ClientRead|2
+1795938853.80|client backend|active|IO|WalSync|1
+1795938853.80|client backend|active|LWLock|WALWrite|7
+1795938853.80|client backend|idle|Client|ClientRead|2
+1795938853.90|client backend|active|Client|ClientRead|1
+1795938853.90|client backend|idle|Client|ClientRead|2
+1795938853.90|client backend|idle in transaction|||1
+1795938853.90|client backend|idle in transaction|Client|ClientRead|6
+1795938854.00|client backend|active|||1
+1795938854.00|client backend|idle|Client|ClientRead|2
+1795938854.00|client backend|idle in transaction|||1
+1795938854.00|client backend|idle in transaction|Client|ClientRead|6
+1795938854.10|client backend|active|IO|WalInitSync|1
+1795938854.10|client backend|active|LWLock|WALWrite|7
+1795938854.10|client backend|idle|Client|ClientRead|2
+1795938854.20|client backend|active|IO|WalInitSync|1
+1795938854.20|client backend|active|LWLock|WALWrite|7
+1795938854.20|client backend|idle|Client|ClientRead|2
+1795938854.30|client backend|active|||3
+1795938854.30|client backend|active|IO|WalSync|1
+1795938854.30|client backend|idle|Client|ClientRead|2
+1795938854.30|client backend|idle in transaction|||1
+1795938854.30|client backend|idle in transaction|Client|ClientRead|3
+1795938854.40|client backend|active|||3
+1795938854.40|client backend|active|IO|WalSync|1
+1795938854.40|client backend|idle|Client|ClientRead|3
+1795938854.40|client backend|idle in transaction|Client|ClientRead|3
+1795938854.50|client backend|active|||1
+1795938854.50|client backend|idle|Client|ClientRead|3
+1795938854.50|client backend|idle in transaction|||1
+1795938854.50|client backend|idle in transaction|Client|ClientRead|5
+1795938854.60|client backend|active|IO|WalSync|1
+1795938854.60|client backend|active|LWLock|WALWrite|7
+1795938854.60|client backend|idle|Client|ClientRead|2
+1795938854.70|client backend|active|||1
+1795938854.70|client backend|active|IO|WalSync|1
+1795938854.70|client backend|active|LWLock|WALWrite|3
+1795938854.70|client backend|idle|Client|ClientRead|2
+1795938854.70|client backend|idle in transaction|Client|ClientRead|3
+1795938854.80|client backend|active|||3
+1795938854.80|client backend|idle|Client|ClientRead|2
+1795938854.80|client backend|idle in transaction|Client|ClientRead|5
+1795938854.90|client backend|active|IO|WalSync|1
+1795938854.90|client backend|active|LWLock|WALWrite|7
+1795938854.90|client backend|idle|Client|ClientRead|2
+1795938855.00|client backend|active|IO|WalSync|1
+1795938855.00|client backend|active|LWLock|WALWrite|7
+1795938855.00|client backend|idle|Client|ClientRead|2
+1795938855.10|client backend|active|Client|ClientRead|2
+1795938855.10|client backend|active|IO|WalSync|1
+1795938855.10|client backend|active|LWLock|WALWrite|3
+1795938855.10|client backend|idle|Client|ClientRead|2
+1795938855.10|client backend|idle in transaction|||2
+1795938855.20|client backend|active|IO|WalSync|1
+1795938855.20|client backend|active|LWLock|WALWrite|7
+1795938855.20|client backend|idle|Client|ClientRead|2
+1795938855.30|client backend|active|Client|ClientRead|1
+1795938855.30|client backend|active|IO|WalSync|1
+1795938855.30|client backend|active|LWLock|WALWrite|5
+1795938855.30|client backend|idle|Client|ClientRead|2
+1795938855.30|client backend|idle in transaction|Client|ClientRead|1
+1795938855.40|client backend|active|IO|WalInitSync|1
+1795938855.40|client backend|active|LWLock|WALWrite|7
+1795938855.40|client backend|idle|Client|ClientRead|2
+1795938855.50|client backend|active|IO|WalInitSync|1
+1795938855.50|client backend|active|LWLock|WALWrite|7
+1795938855.50|client backend|idle|Client|ClientRead|2
+1795938855.60|client backend|active|||1
+1795938855.60|client backend|active|Client|ClientRead|1
+1795938855.60|client backend|active|IO|WalSync|1
+1795938855.60|client backend|idle|||1
+1795938855.60|client backend|idle|Client|ClientRead|2
+1795938855.60|client backend|idle in transaction|||3
+1795938855.60|client backend|idle in transaction|Client|ClientRead|1
+1795938855.70|client backend|active|IO|WalSync|1
+1795938855.70|client backend|active|LWLock|WALWrite|7
+1795938855.70|client backend|idle|Client|ClientRead|2
+1795938855.80|client backend|active|IO|WalSync|1
+1795938855.80|client backend|active|LWLock|WALWrite|7
+1795938855.80|client backend|idle|Client|ClientRead|2
+1795938855.90|client backend|active|IO|WalSync|1
+1795938855.90|client backend|active|LWLock|WALWrite|7
+1795938855.90|client backend|idle|Client|ClientRead|2
+1795938856.00|client backend|active|IO|WalSync|1
+1795938856.00|client backend|active|LWLock|WALWrite|6
+1795938856.00|client backend|idle|Client|ClientRead|2
+1795938856.00|client backend|idle in transaction|||1
+1795938856.10|client backend|idle|Client|ClientRead|9
+1795938856.10|client backend|idle in transaction|Client|ClientRead|1
+1795938856.20|client backend|active|IO|WalSync|1
+1795938856.20|client backend|active|LWLock|WALWrite|7
+1795938856.20|client backend|idle|Client|ClientRead|2
+1795938856.30|client backend|active|IO|WalSync|1
+1795938856.30|client backend|active|LWLock|WALWrite|7
+1795938856.30|client backend|idle|Client|ClientRead|2
+1795938856.40|client backend|active|||1
+1795938856.40|client backend|active|IO|WalSync|1
+1795938856.40|client backend|idle|Client|ClientRead|2
+1795938856.40|client backend|idle in transaction|Client|ClientRead|6
+1795938856.50|client backend|active|IO|WalSync|1
+1795938856.50|client backend|active|LWLock|WALWrite|7
+1795938856.50|client backend|idle|Client|ClientRead|2
+1795938856.60|client backend|active|IO|WalInitSync|1
+1795938856.60|client backend|active|LWLock|WALWrite|7
+1795938856.60|client backend|idle|Client|ClientRead|2
+1795938856.70|client backend|active|IO|WalInitSync|1
+1795938856.70|client backend|active|LWLock|WALWrite|7
+1795938856.70|client backend|idle|Client|ClientRead|2
+1795938856.80|client backend|active|IO|WalSync|1
+1795938856.80|client backend|active|LWLock|WALWrite|7
+1795938856.80|client backend|idle|Client|ClientRead|2
+1795938856.90|client backend|active|LWLock|WALWrite|8
+1795938856.90|client backend|idle|Client|ClientRead|2
+1795938857.00|client backend|active|LWLock|WALWrite|8
+1795938857.00|client backend|idle|Client|ClientRead|2
+1795938857.10|client backend|active|IO|WalSync|1
+1795938857.10|client backend|active|LWLock|WALWrite|7
+1795938857.10|client backend|idle|Client|ClientRead|2
+1795938857.20|client backend|active|IO|WalSync|1
+1795938857.20|client backend|active|LWLock|WALWrite|7
+1795938857.20|client backend|idle|Client|ClientRead|2
+1795938857.30|client backend|active|IO|WalSync|1
+1795938857.30|client backend|active|LWLock|WALWrite|7
+1795938857.30|client backend|idle|Client|ClientRead|2
+1795938857.40|client backend|active|IO|WalSync|1
+1795938857.40|client backend|active|LWLock|WALWrite|7
+1795938857.40|client backend|idle|Client|ClientRead|2
+1795938857.50|client backend|active|IO|WalSync|1
+1795938857.50|client backend|active|LWLock|WALWrite|7
+1795938857.50|client backend|idle|Client|ClientRead|2
+1795938857.60|client backend|active|IO|WalSync|1
+1795938857.60|client backend|active|LWLock|WALWrite|7
+1795938857.60|client backend|idle|Client|ClientRead|2
+1795938857.70|client backend|active|IO|WalSync|1
+1795938857.70|client backend|active|LWLock|WALWrite|7
+1795938857.70|client backend|idle|Client|ClientRead|2
+1795938857.80|client backend|active|IO|WalSync|1
+1795938857.80|client backend|active|LWLock|WALWrite|7
+1795938857.80|client backend|idle|Client|ClientRead|2
+1795938857.90|client backend|active|IO|WalSync|1
+1795938857.90|client backend|active|LWLock|WALWrite|7
+1795938857.90|client backend|idle|Client|ClientRead|2
+1795938858.00|client backend|active|IO|WalSync|1
+1795938858.00|client backend|active|LWLock|WALWrite|7
+1795938858.00|client backend|idle|Client|ClientRead|2
+1795938858.10|client backend|active|IO|WalSync|1
+1795938858.10|client backend|active|LWLock|WALWrite|7
+1795938858.10|client backend|idle|Client|ClientRead|2
+1795938858.20|client backend|active|IO|WalSync|1
+1795938858.20|client backend|active|LWLock|WALWrite|7
+1795938858.20|client backend|idle|Client|ClientRead|2
+1795938858.30|client backend|active|IO|WalSync|1
+1795938858.30|client backend|active|LWLock|WALWrite|7
+1795938858.30|client backend|idle|Client|ClientRead|2
+1795938858.40|client backend|active|IO|WalSync|1
+1795938858.40|client backend|active|LWLock|WALWrite|6
+1795938858.40|client backend|idle|Client|ClientRead|2
+1795938858.40|client backend|idle in transaction|Client|ClientRead|1
+1795938858.50|client backend|active|IO|WalSync|1
+1795938858.50|client backend|active|LWLock|WALWrite|7
+1795938858.50|client backend|idle|Client|ClientRead|2
+1795938858.60|client backend|active|IO|WalSync|1
+1795938858.60|client backend|active|LWLock|WALWrite|7
+1795938858.60|client backend|idle|Client|ClientRead|2
+1795938858.70|client backend|active|||3
+1795938858.70|client backend|active|IO|WalSync|1
+1795938858.70|client backend|active|LWLock|WALWrite|1
+1795938858.70|client backend|idle|Client|ClientRead|3
+1795938858.70|client backend|idle in transaction|Client|ClientRead|2
+1795938858.80|client backend|active|LWLock|WALWrite|4
+1795938858.80|client backend|idle|Client|ClientRead|5
+1795938858.80|client backend|idle in transaction|Client|ClientRead|1
+1795938858.90|client backend|active|IO|WalSync|1
+1795938858.90|client backend|active|LWLock|WALWrite|7
+1795938858.90|client backend|idle|Client|ClientRead|2
+1795938859.00|client backend|active|IO|WalSync|1
+1795938859.00|client backend|active|LWLock|WALWrite|7
+1795938859.00|client backend|idle|Client|ClientRead|2
+1795938859.10|client backend|active|IO|WalSync|1
+1795938859.10|client backend|active|LWLock|WALWrite|7
+1795938859.10|client backend|idle|Client|ClientRead|2
+1795938859.20|client backend|active|IO|WalSync|1
+1795938859.20|client backend|active|LWLock|WALWrite|6
+1795938859.20|client backend|idle|Client|ClientRead|2
+1795938859.20|client backend|idle in transaction|||1
+1795938859.30|client backend|active|IO|WalSync|1
+1795938859.30|client backend|idle|Client|ClientRead|2
+1795938859.30|client backend|idle in transaction|||3
+1795938859.30|client backend|idle in transaction|Client|ClientRead|4
+1795938859.40|client backend|active|IO|WalSync|1
+1795938859.40|client backend|active|LWLock|WALWrite|7
+1795938859.40|client backend|idle|Client|ClientRead|2
+1795938859.50|client backend|active|IO|WalInitSync|1
+1795938859.50|client backend|active|LWLock|WALWrite|7
+1795938859.50|client backend|idle|Client|ClientRead|2
+1795938859.60|client backend|active|IO|WalInitSync|1
+1795938859.60|client backend|active|LWLock|WALWrite|7
+1795938859.60|client backend|idle|Client|ClientRead|2
+1795938859.70|client backend|active|||1
+1795938859.70|client backend|active|Client|ClientRead|1
+1795938859.70|client backend|active|IO|WalSync|1
+1795938859.70|client backend|active|LWLock|WALWrite|1
+1795938859.70|client backend|idle|Client|ClientRead|2
+1795938859.70|client backend|idle in transaction|||1
+1795938859.70|client backend|idle in transaction|Client|ClientRead|3
+1795938859.80|client backend|active|||2
+1795938859.80|client backend|active|Client|ClientRead|1
+1795938859.80|client backend|active|IO|WalWrite|1
+1795938859.80|client backend|active|LWLock|WALWrite|1
+1795938859.80|client backend|idle|Client|ClientRead|2
+1795938859.80|client backend|idle in transaction|||3
+1795938859.90|client backend|active|IO|WalSync|1
+1795938859.90|client backend|active|LWLock|WALWrite|7
+1795938859.90|client backend|idle|Client|ClientRead|2
+1795938860.00|client backend|active|IO|WalSync|1
+1795938860.00|client backend|active|LWLock|WALWrite|7
+1795938860.00|client backend|idle|Client|ClientRead|2
+1795938860.10|client backend|active|IO|WalSync|1
+1795938860.10|client backend|active|LWLock|WALWrite|7
+1795938860.10|client backend|idle|Client|ClientRead|2
+1795938860.20|client backend|active|||2
+1795938860.20|client backend|active|Client|ClientRead|1
+1795938860.20|client backend|idle|Client|ClientRead|2
+1795938860.20|client backend|idle in transaction|||2
+1795938860.20|client backend|idle in transaction|Client|ClientRead|2
+1795938860.20|client backend|idle in transaction|IO|WalWrite|1
+1795938860.30|client backend|active|||1
+1795938860.30|client backend|active|Client|ClientRead|1
+1795938860.30|client backend|active|IO|WalSync|1
+1795938860.30|client backend|active|LWLock|WALWrite|1
+1795938860.30|client backend|idle|Client|ClientRead|2
+1795938860.30|client backend|idle in transaction|||1
+1795938860.30|client backend|idle in transaction|Client|ClientRead|2
+1795938860.30|client backend|idle in transaction|LWLock|WALWrite|1
+1795938860.40|client backend|active|IO|WalSync|1
+1795938860.40|client backend|active|LWLock|WALWrite|7
+1795938860.40|client backend|idle|Client|ClientRead|2
+1795938860.50|client backend|active|IO|WalInitSync|1
+1795938860.50|client backend|active|LWLock|WALWrite|7
+1795938860.50|client backend|idle|Client|ClientRead|2
+1795938860.60|client backend|active|IO|WalInitSync|1
+1795938860.60|client backend|active|LWLock|WALWrite|7
+1795938860.60|client backend|idle|Client|ClientRead|2
+1795938860.70|client backend|active|||1
+1795938860.70|client backend|active|Client|ClientRead|2
+1795938860.70|client backend|idle|Client|ClientRead|2
+1795938860.70|client backend|idle in transaction|||2
+1795938860.70|client backend|idle in transaction|Client|ClientRead|3
+1795938860.80|client backend|active|Client|ClientRead|1
+1795938860.80|client backend|idle|Client|ClientRead|2
+1795938860.80|client backend|idle in transaction|||1
+1795938860.80|client backend|idle in transaction|Client|ClientRead|6
+1795938860.90|client backend|active|IO|WalSync|1
+1795938860.90|client backend|active|LWLock|WALWrite|7
+1795938860.90|client backend|idle|Client|ClientRead|2
+1795938861.00|client backend|active|IO|WalSync|1
+1795938861.00|client backend|active|LWLock|WALWrite|7
+1795938861.00|client backend|idle|Client|ClientRead|2
+1795938861.10|client backend|active|IO|WalSync|1
+1795938861.10|client backend|active|LWLock|WALWrite|7
+1795938861.10|client backend|idle|Client|ClientRead|2
+1795938861.20|client backend|active|IO|WalSync|1
+1795938861.20|client backend|active|LWLock|WALWrite|7
+1795938861.20|client backend|idle|Client|ClientRead|2
+1795938861.30|client backend|active|IO|WalSync|1
+1795938861.30|client backend|active|LWLock|WALWrite|2
+1795938861.30|client backend|idle|Client|ClientRead|2
+1795938861.30|client backend|idle in transaction|Client|ClientRead|5
+1795938861.40|client backend|active|Client|ClientRead|1
+1795938861.40|client backend|active|IO|WalSync|1
+1795938861.40|client backend|idle|Client|ClientRead|2
+1795938861.40|client backend|idle in transaction|||3
+1795938861.40|client backend|idle in transaction|Client|ClientRead|3
+1795938861.50|client backend|active|IO|WalInitSync|1
+1795938861.50|client backend|active|LWLock|WALWrite|7
+1795938861.50|client backend|idle|Client|ClientRead|2
+1795938861.60|client backend|active|IO|WalInitSync|1
+1795938861.60|client backend|active|LWLock|WALWrite|7
+1795938861.60|client backend|idle|Client|ClientRead|2
+1795938861.70|client backend|active|IO|WalSync|1
+1795938861.70|client backend|active|LWLock|WALWrite|7
+1795938861.70|client backend|idle|Client|ClientRead|2
+1795938861.80|client backend|active|||1
+1795938861.80|client backend|active|IO|WalSync|1
+1795938861.80|client backend|idle|Client|ClientRead|2
+1795938861.80|client backend|idle in transaction|||1
+1795938861.80|client backend|idle in transaction|Client|ClientRead|4
+1795938861.80|client backend|idle in transaction|LWLock|WALWrite|1
+1795938861.90|client backend|active|IO|WalSync|1
+1795938861.90|client backend|active|LWLock|WALWrite|7
+1795938861.90|client backend|idle|Client|ClientRead|2
+1795938862.00|client backend|active|IO|WalSync|1
+1795938862.00|client backend|active|LWLock|WALWrite|7
+1795938862.00|client backend|idle|Client|ClientRead|2
+1795938862.10|client backend|active|||1
+1795938862.10|client backend|active|IO|WalSync|1
+1795938862.10|client backend|active|LWLock|WALWrite|5
+1795938862.10|client backend|idle|Client|ClientRead|2
+1795938862.10|client backend|idle in transaction|||1
+1795938862.20|client backend|active|||2
+1795938862.20|client backend|active|Client|ClientRead|1
+1795938862.20|client backend|idle|Client|ClientRead|2
+1795938862.20|client backend|idle in transaction|||2
+1795938862.20|client backend|idle in transaction|Client|ClientRead|2
+1795938862.20|client backend|idle in transaction|IO|WalSync|1
+1795938862.30|client backend|active|IO|WalSync|1
+1795938862.30|client backend|active|LWLock|WALWrite|7
+1795938862.30|client backend|idle|Client|ClientRead|2
+1795938862.40|client backend|active|IO|WalSync|1
+1795938862.40|client backend|active|LWLock|WALWrite|7
+1795938862.40|client backend|idle|Client|ClientRead|2
+1795938862.50|client backend|active|IO|WalSync|1
+1795938862.50|client backend|active|LWLock|WALWrite|7
+1795938862.50|client backend|idle|Client|ClientRead|2
+1795938862.60|client backend|active|||1
+1795938862.60|client backend|active|Client|ClientRead|2
+1795938862.60|client backend|active|IO|WalSync|1
+1795938862.60|client backend|idle|Client|ClientRead|2
+1795938862.60|client backend|idle in transaction|||1
+1795938862.60|client backend|idle in transaction|Client|ClientRead|3
+1795938862.70|client backend|active|IO|WalInitSync|1
+1795938862.70|client backend|active|LWLock|WALWrite|7
+1795938862.70|client backend|idle|Client|ClientRead|2
+1795938862.80|client backend|active|||1
+1795938862.80|client backend|idle|||1
+1795938862.80|client backend|idle|Client|ClientRead|2
+1795938862.80|client backend|idle in transaction|||1
+1795938862.80|client backend|idle in transaction|Client|ClientRead|5
+1795938862.90|client backend|active|IO|WalSync|1
+1795938862.90|client backend|active|LWLock|WALWrite|7
+1795938862.90|client backend|idle|Client|ClientRead|2
+1795938863.00|client backend|active|IO|WalSync|1
+1795938863.00|client backend|active|LWLock|WALWrite|7
+1795938863.00|client backend|idle|Client|ClientRead|2
+1795938863.10|client backend|active|IO|WalSync|1
+1795938863.10|client backend|active|LWLock|WALWrite|7
+1795938863.10|client backend|idle|Client|ClientRead|2
+1795938863.20|client backend|active|IO|WalSync|1
+1795938863.20|client backend|active|LWLock|WALWrite|7
+1795938863.20|client backend|idle|Client|ClientRead|2
+1795938863.30|client backend|active|IO|WalSync|1
+1795938863.30|client backend|active|LWLock|WALWrite|7
+1795938863.30|client backend|idle|Client|ClientRead|2
+1795938863.40|client backend|active|IO|WalSync|1
+1795938863.40|client backend|active|LWLock|WALWrite|7
+1795938863.40|client backend|idle|Client|ClientRead|2
+1795938863.50|client backend|active|IO|WalSync|1
+1795938863.50|client backend|active|LWLock|WALWrite|7
+1795938863.50|client backend|idle|Client|ClientRead|2
+1795938863.60|client backend|active|IO|WalSync|1
+1795938863.60|client backend|active|LWLock|WALWrite|7
+1795938863.60|client backend|idle|Client|ClientRead|2
+1795938863.70|client backend|active|||1
+1795938863.70|client backend|idle|Client|ClientRead|9
+1795938863.80|client backend|active|LWLock|WALWrite|1
+1795938863.80|client backend|idle|Client|ClientRead|9
+1795938863.90|client backend|active|LWLock|WALWrite|1
+1795938863.90|client backend|idle|Client|ClientRead|9
+1795938864.00|client backend|active|IO|WalInitSync|1
+1795938864.00|client backend|idle|Client|ClientRead|9
+1795938864.10|client backend|active|||1
+1795938864.10|client backend|idle|Client|ClientRead|9

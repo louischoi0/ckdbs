@@ -1577,6 +1577,43 @@ TEST_F(KwpSessionTest, AnUnknownDurabilityByteIsRefused) {
     EXPECT_FALSE(session_->session().in_explicit_txn());
 }
 
+TEST_F(KwpSessionTest, TheAccessByteOpensReadOnlyOrReadWriteAndAnUnknownOneIsRefused) {
+    // FB-S4 (KG-272): `C_TXN_BEGIN{durability, access}`, offered under
+    // `kTxnAccess`. One byte is the session default, as before.
+    Handshake();
+    const auto begin = [&](std::uint8_t durability, std::uint8_t access) {
+        wire::PayloadWriter w;
+        w.U8(durability);
+        w.U8(access);
+        return Feed(ClientFrameType::kTxnBegin, w.Take());
+    };
+    auto ro = begin(static_cast<std::uint8_t>(wire::DurabilityLevel::kStrict),
+                    static_cast<std::uint8_t>(wire::AccessMode::kReadOnly));
+    ASSERT_EQ(ro.size(), 1u);
+    ASSERT_EQ(ro[0].type, static_cast<std::uint8_t>(ServerFrameType::kTxnOk));
+    EXPECT_TRUE(session_->session().in_read_only_txn());
+    // CS-Q10 (a): a read-only transaction's durability is accepted and
+    // binds nothing.
+    EXPECT_FALSE(session_->session().txn_durability().has_value());
+    auto refused = RunStatement("UPDATE t SET v = 1 WHERE id = 1");
+    ASSERT_FALSE(refused.empty());
+    EXPECT_EQ(refused.back().type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    Feed(ClientFrameType::kSync, {});  // an error skips to the next sync (§4)
+    Feed(ClientFrameType::kTxnAbort, {});
+
+    auto rw = begin(0, static_cast<std::uint8_t>(wire::AccessMode::kReadWrite));
+    ASSERT_EQ(rw.size(), 1u);
+    ASSERT_EQ(rw[0].type, static_cast<std::uint8_t>(ServerFrameType::kTxnOk));
+    EXPECT_TRUE(session_->session().in_explicit_txn());
+    EXPECT_FALSE(session_->session().in_read_only_txn());
+    Feed(ClientFrameType::kTxnAbort, {});
+
+    auto bad = begin(0, 7);
+    ASSERT_EQ(bad.size(), 1u);
+    EXPECT_EQ(bad[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    EXPECT_FALSE(session_->session().in_explicit_txn());
+}
+
 TEST_F(KwpSessionTest, AFailedTransactionAdmitsOnlyItsWayOutAndSaysSoInReady) {
     Handshake();
     Feed(ClientFrameType::kTxnBegin,

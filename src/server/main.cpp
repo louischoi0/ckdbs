@@ -7,6 +7,8 @@
 #include <string>
 
 #include "kds/base/fail_stop.hpp"
+#include "kds/base/version.hpp"
+#include "kds/ext/registry.hpp"
 #include "kds/server/config_file.hpp"
 #include "kds/server/backup_manifest.hpp"
 #include "kds/server/expeditor.hpp"
@@ -48,8 +50,10 @@ constexpr const char* kUsage =
     "                  [--users-file <path>] [--config <path>]\n"
     "       kds_server --restore-from <backup_dir> [--restore-data <file>]\n"
     "                  [--restore-archive <dir>] [--restore-target <lsn>|latest]\n"
+    "                  [--restore-target-time <time>] [--restore-incremental <dir>]...\n"
     "                  [--restore-only] [<data_file>] [--config <path>] ...\n"
     "       kds_server --verify-backup <backup_dir>\n"
+    "       kds_server --version\n"
     "\n"
     "  --config <path>   key = value settings file; see docs/spec/client-manual.md\n"
     "  --debug-text-port <n>\n"
@@ -67,6 +71,12 @@ constexpr const char* kUsage =
     "  --restore-target <lsn>|latest\n"
     "                    replay past the stop to the first record at or past\n"
     "                    <lsn>, or through every archived segment\n"
+    "  --restore-incremental <dir>\n"
+    "                    an incremental backup laid over --restore-from's full\n"
+    "                    one; name every member of the chain, oldest first\n"
+    "  --restore-target-time <YYYY-MM-DDTHH:MM:SS[.ffffff]Z | unix seconds>\n"
+    "                    replay past the stop to the last checkpoint mark at or\n"
+    "                    before the time (UTC); the cadence is the resolution\n"
     "  --verify-backup <backup_dir>\n"
     "                    check a backup's manifest, every file it names, its log\n"
     "                    record by record to the stop, and every data page by its\n"
@@ -249,6 +259,16 @@ bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, Cl
 
         if (arg == "--config") {
             ++i;  // already consumed above
+        } else if (arg == "--version") {
+            // The build and the extension modules it links, each with its
+            // supplier (FP-R10: trust is where the binary is built).
+            std::cout << "kds_server " << kds::kGitDescribe << "\n";
+            for (const kds::ext::LinkedExtension& module : kds::ext::LinkedExtensions()) {
+                std::cout << "extension " << module.name << " " << module.version
+                          << " supplier=\"" << module.supplier << "\""
+                          << (module.valid() ? "" : " INVALID: " + module.problem) << "\n";
+            }
+            std::exit(EXIT_SUCCESS);
         } else if (arg == "--help" || arg == "-h") {
             std::cout << kUsage;
             std::exit(EXIT_SUCCESS);
@@ -328,6 +348,19 @@ bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, Cl
                     return false;
                 }
             }
+        } else if (arg == "--restore-incremental") {
+            const char* v = next("--restore-incremental");
+            if (v == nullptr) return false;
+            mode.restore.incremental_dirs.emplace_back(v);
+        } else if (arg == "--restore-target-time") {
+            const char* v = next("--restore-target-time");
+            if (v == nullptr) return false;
+            auto t = kds::server::ParseTargetTime(v);
+            if (!t.ok()) {
+                std::cerr << "--restore-target-time: " << t.status().message() << "\n";
+                return false;
+            }
+            mode.restore.target_time_us = t.value();
         } else if (arg == "--restore-only") {
             mode.restore_only = true;
         } else if (arg == "--users-file") {
@@ -373,7 +406,12 @@ int main(int argc, char** argv) {
         kds::Status s = manifest.ok()
                             ? kds::server::VerifyBackupFiles(mode.verify_backup, manifest.value())
                             : manifest.status();
-        if (s.ok()) s = kds::server::VerifyBackupLog(mode.verify_backup, manifest.value());
+        // ED-S2 (B9b): the pages the log rebuilds whole, which the data
+        // file's check passes torn as STOP's and the layout's do.
+        std::vector<kds::PageId> whole_in_log;
+        if (s.ok()) {
+            s = kds::server::VerifyBackupLog(mode.verify_backup, manifest.value(), &whole_in_log);
+        }
         // The data file page by page: the backup's own, or a snapshot's kept
         // outside it (path D) named by --restore-data.
         kds::server::DataFileCheck pages;
@@ -382,7 +420,9 @@ int main(int argc, char** argv) {
             const std::string inside = mode.verify_backup + "/" + kds::server::kBackupDataFileName;
             if (std::ifstream(inside).good()) data_file = inside;
         }
-        if (s.ok() && !data_file.empty()) s = kds::server::VerifyDataFilePages(data_file, &pages);
+        if (s.ok() && !data_file.empty()) {
+            s = kds::server::VerifyDataFilePages(data_file, &pages, &whole_in_log);
+        }
         if (!s.ok()) {
             std::cerr << "backup not valid: " << s.message() << "\n";
             return EXIT_FAILURE;
@@ -395,23 +435,27 @@ int main(int argc, char** argv) {
                   << (data_file.empty() ? std::string("no data file here (path D: name it with "
                                                       "--restore-data)")
                                         : std::to_string(pages.pages_checked) +
-                                              " data pages pass their checksum")
+                                              " data pages checked, " +
+                                              std::to_string(pages.torn_pages.size()) +
+                                              " of them torn and rebuilt whole by the log")
                   << "\n";
         return EXIT_SUCCESS;
     }
     const bool restoring = !mode.restore.backup_dir.empty();
     if (!restoring && (mode.restore_only || !mode.restore.data_file_from.empty() ||
                        !mode.restore.archive_dir.empty() || mode.restore.target_lsn != 0 ||
-                       mode.restore.target_latest)) {
-        std::cerr << "--restore-data, --restore-archive, --restore-target and --restore-only "
+                       mode.restore.target_latest || mode.restore.target_time_us != 0 ||
+                       !mode.restore.incremental_dirs.empty())) {
+        std::cerr << "--restore-data, --restore-archive, --restore-target[-time] and --restore-only "
                      "only apply to --restore-from\n"
                   << kUsage;
         return EXIT_FAILURE;
     }
+    kds::server::RestoreLayout restore_layout;  // ED-S2 checks its torn pages after the mount
     if (restoring) {
         mode.restore.data_file = config.data_file;
         mode.restore.wal_dir = config.wal_dir.empty() ? config.data_file + ".wal" : config.wal_dir;
-        kds::server::RestoreLayout layout;
+        kds::server::RestoreLayout& layout = restore_layout;
         if (kds::Status s = kds::server::LayOutRestore(mode.restore, &layout); !s.ok()) {
             std::cerr << "restore failed: " << s.message() << "\n";
             return EXIT_FAILURE;
@@ -419,6 +463,10 @@ int main(int argc, char** argv) {
         std::cout << "backup " << layout.backup_id << " laid out: lsn " << layout.start_lsn
                   << " .. " << layout.stop_lsn;
         if (layout.cut_lsn != 0) std::cout << ", cut at lsn " << layout.cut_lsn;
+        if (layout.mark_time_us != 0) {
+            std::cout << " (the checkpoint mark of " << layout.mark_time_us
+                      << " us at or before the time asked; resolution: the checkpoint cadence)";
+        }
         std::cout << ", segments to " << layout.last_segment << ", new lineage "
                   << layout.lineage_id << "; recovering" << std::endl;
     }
@@ -461,6 +509,18 @@ int main(int argc, char** argv) {
         std::cout << "restore of backup " << db.recovery().restore_backup_id
                   << " recovered past its stop lsn " << db.recovery().restore_stop_lsn
                   << std::endl;
+        // ED-R2: a page laid out torn, which the log rebuilds whole, reads
+        // whole now, or the restored volume is not served.
+        if (kds::Status s = kds::server::CheckTornPagesHealed(config.data_file,
+                                                              restore_layout.torn_pages);
+            !s.ok()) {
+            std::cerr << "restore failed: " << s.message() << "\n";
+            return EXIT_FAILURE;
+        }
+        if (!restore_layout.torn_pages.empty()) {
+            std::cout << "restore healed " << restore_layout.torn_pages.size()
+                      << " torn page(s) from the backup's log" << std::endl;
+        }
         if (mode.restore_only) return EXIT_SUCCESS;
     }
 

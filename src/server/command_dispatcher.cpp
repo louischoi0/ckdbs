@@ -1,4 +1,6 @@
 #include "kds/server/command_dispatcher.hpp"
+
+#include "kds/base/cycle_guard.hpp"
 #include "kds/sched/ash_sampler.hpp"
 #include "kds/server/backup.hpp"
 #include "kds/server/wal_archive.hpp"
@@ -57,6 +59,8 @@
 #include "kds/exec/chain_frame.hpp"
 #include "kds/exec/fk_check.hpp"
 #include "kds/exec/assertion_catalog.hpp"
+#include "kds/exec/extension_catalog.hpp"
+#include "kds/ext/registry.hpp"
 #include "kds/exec/transition.hpp"
 #include "kds/exec/index_ddl.hpp"
 #include "kds/exec/index_purge.hpp"
@@ -284,6 +288,9 @@ inline constexpr ErrorSpelling kErrorSpellings[] = {
     // token of its own, because a client must tell it from the statement
     // being wrong - outside the transaction it would run.
     {StatusCode::kReadOnlyTransaction, "READ_ONLY_TRANSACTION retryable=0 "},
+    // A `PLAN STRICT` clause this execution's values cannot meet (FO-S1):
+    // a client tells it from the statement being wrong.
+    {StatusCode::kPlanUnmet, "PLAN_UNMET retryable=0 "},
     // A commit whose sync failed (EL-S1, `CommitDurabilityRefusal`). Its
     // own spelling because it is the one refusal here that does **not**
     // mean "nothing happened": the statement may have committed. A client must be able to
@@ -482,15 +489,23 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
         bool deadlocked = false;
         while (out->write_block.has_value()) {
             const DispatchOutcome::WriteBlock block = *out->write_block;
-            // **EN-S2: no wait, a re-run that claims first.** The holder has
-            // decided; what the re-run owes is the claim before its view,
-            // and the statement's one such re-run is spent by it.
+            // **EN-S2: no lock wait, a re-run that claims first.** The holder
+            // has decided; what the re-run owes is the claim before its view
+            // - and a ceiling that covers the decide (CR-S1) - and the
+            // statement's one such re-run is spent by it.
             if (block.claim_first.has_value()) {
                 // Bounded by the statement's fault net, as every other
                 // re-run here is: a refused pre-claim gives the re-run back
                 // (`BeginWrite`), so without the net a row committed to
                 // in every window would re-run the statement for ever.
                 if (NowNs() >= deadline_ns) {
+                    // A wait that ended with the ceiling still below the
+                    // lost commit leaves for the ceiling arm's refusal below,
+                    // which names a slow or stuck sync rather than the row.
+                    if (block.ceiling_lsn != txn::kNoCommitLsn &&
+                        !txn_->CeilingCovers(block.ceiling_lsn)) {
+                        break;
+                    }
                     RefuseParkedWrite(*out, waiting_session,
                                       out->status.ok()
                                           ? Status::TxnConflict(held_name(block.tuple_key) +
@@ -498,6 +513,26 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                                                                 std::to_string(block.trx_id))
                                           : out->status);
                     break;
+                }
+                // **CR-S1: the ceiling first.** Another core's commit marker
+                // can cap every mint below the commit the statement lost to
+                // (`instance_visibility.hpp`, BA-R1c), and a re-run minted
+                // under it cannot see that commit: it would be refused on
+                // the same row with its one re-run spent - a sure refusal,
+                // never a cheaper retry. So it waits for the marker's lift,
+                // which kicks this core, inside the same net. The wait
+                // holds what the refused attempt borrowed - an explicit
+                // transaction's units stay its own - and asks no lock, so
+                // it draws no wait-for edge (CR-R4b).
+                if (block.ceiling_lsn != txn::kNoCommitLsn &&
+                    !txn_->CeilingCovers(block.ceiling_lsn)) {
+                    const txn::TransactionManager::CeilingWait counted(*txn_);
+                    const std::function<bool()> covered = [this, &block, deadline_ns] {
+                        return txn_->CeilingCovers(block.ceiling_lsn) || NowNs() >= deadline_ns;
+                    };
+                    sched::WaitScope wait(stats::WaitEvent::kCommitCeilingWait, block.ceiling_lsn);
+                    co_await sched::WaitUntil{&covered};
+                    continue;  // the net is asked above, the ceiling again here
                 }
                 if (logging(LogLevel::kDebug)) {
                     log_->Debug("lock", "core " + std::to_string(core_id_) + ": " +
@@ -510,7 +545,7 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                 // No wake travels with it: the arm requires a granted claim,
                 // and a refused pre-claim drops its own (`BeginWrite`).
                 assert(block.slot == nullptr);
-                ++claim_first_reruns_;
+                Contention::Add(Tally::kClaimFirstReruns);
                 const MayParkScope parking(*this, /*allowed=*/true, out->statement);
                 waiting_session.set_claim_first_spent(out->statement);
                 claim_first_.emplace(*block.claim_first, block.mode);
@@ -1148,6 +1183,7 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     // Kept from the first run: every re-run is the same text, and a reply
     // rebuilt below (a refused commit, a walk's end) need not carry it.
     const std::uint64_t fetch_id = out->fetch_id;
+    const std::uint64_t plan_id = out->plan_id;  // FO-S3, beside it
     // And what it bound, for a re-run that is answered before its bind: the
     // fetch id above would otherwise be recorded beside no binding.
     const stats::StatementBinding first_binding = out->binding;
@@ -1340,6 +1376,7 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
         }
     }
     out->fetch_id = fetch_id;
+    out->plan_id = plan_id;
     if (out->binding.none()) out->binding = first_binding;
     RecordStatement(line, *out, began_ns, head, session);
     co_return Status::OK();
@@ -1497,6 +1534,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     last_refusal_detail_ = wire::kNoDetail;
     statement_trail_mark_ = 0;
     statement_fetch_id_ = 0;
+    statement_plan_id_ = 0;
     statement_pattern_id_ = 0;
     statement_binding_ = {};
     statement_plan_source_ = {};
@@ -1532,6 +1570,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     // DX-S2, on the same terms: `EndWrite` decided the statement may run again.
     outcome.pool_wait = std::exchange(pool_refused_, false) && !outcome.status.ok();
     outcome.fetch_id = std::exchange(statement_fetch_id_, 0);
+    outcome.plan_id = std::exchange(statement_plan_id_, 0);
     outcome.pattern_id = std::exchange(statement_pattern_id_, 0);
     outcome.binding = std::exchange(statement_binding_, {});
     outcome.plan_source = std::exchange(statement_plan_source_, {});
@@ -1557,8 +1596,9 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     if (blocking_writer_ != 0 && !lock_wait_.has_value()) {
         outcome.write_block = DispatchOutcome::WriteBlock{blocking_writer_, blocked_tuple_key_};
         if (blocked_claim_first_.has_value()) {
-            outcome.write_block->claim_first = blocked_claim_first_->first;
-            outcome.write_block->mode = blocked_claim_first_->second;
+            outcome.write_block->claim_first = blocked_claim_first_->unit;
+            outcome.write_block->mode = blocked_claim_first_->mode;
+            outcome.write_block->ceiling_lsn = blocked_claim_first_->commit_lsn;
         }
         // The unit's wake travels with the block (AX-S2b). Its holder is
         // the blocker recorded: every `NoteBlockingWriter` that can follow
@@ -1769,7 +1809,8 @@ void CommandDispatcher::RecordStatement(std::string_view line, const DispatchOut
     // Nothing more than the record: a full part drops and counts the shape
     // (`statement_stats.hpp`).
     stats::StatementStats::Record(core_id_, out.fetch_id, line, refused, elapsed_us, now_us,
-                                  out.plan_source, out.plan_label, cost, out.binding);
+                                  out.plan_source, out.plan_label, cost, out.binding,
+                                  out.plan_id);
 }
 
 DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Session* session) {
@@ -1850,9 +1891,15 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
     if (outcome.pending_lsn == wal::kNoLsn) return outcome;
 
     // Inline, on this thread: the batch is whatever happened to be staged
-    // already, which with no scheduler is this commit alone.
-    Status s = wal_->DrainOnce();
-    if (s.ok()) s = wal_->EnsureDurable(outcome.pending_lsn);
+    // already, which with no scheduler is this commit alone. **Booked to
+    // `commit.wal_flush`** (FE-S2, KG-038), the park it stands in for.
+    Status s;
+    {
+        sched::WaitScope wait(stats::WaitEvent::kCommitWalFlush, outcome.pending_lsn,
+                              static_cast<std::uint32_t>(wal::DurabilityClass::kGroup));
+        s = wal_->DrainOnce();
+        if (s.ok()) s = wal_->EnsureDurable(outcome.pending_lsn);
+    }
     if (!s.ok()) {
         s = CommitDurabilityRefusal(s, outcome.pending_wrote_nothing);
         // The `Status` with the line, as `DispatchAsync`'s arm carries it: a
@@ -1861,6 +1908,7 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
         DispatchOutcome refused{ErrorReply(s), outcome.should_stop, 0, s};
         refused.binding = outcome.binding;
         refused.fetch_id = outcome.fetch_id;  // still this shape's call (BO-S5)
+        refused.plan_id = outcome.plan_id;
         return refused;
     }
     outcome.pending_lsn = wal::kNoLsn;
@@ -2070,8 +2118,10 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         if (IEquals(sub, "CABIN_OPTIMIZER")) return HandleSetCabinOptimizer(sub_rest);
         if (IEquals(sub, "JOIN_ORDER")) return HandleSetJoinOrder(line, sub_rest);
         if (IEquals(sub, "ASH")) return HandleSetAsh(line, sub_rest);
+        if (IEquals(sub, "MAX_CONNECTIONS")) return HandleSetMaxConnections(line, sub_rest);
         return {"ERR unknown SET target; SET ISOLATION LEVEL, SET DURABILITY, SET PRIORITY, "
-                "SET CABIN_OPTIMIZER, SET JOIN_ORDER and SET ASH are supported",
+                "SET CABIN_OPTIMIZER, SET JOIN_ORDER, SET ASH and SET MAX_CONNECTIONS are "
+                "supported",
                 false};
     }
     if (IEquals(cmd, "PING")) {
@@ -2116,6 +2166,9 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         }
         if (IEquals(sub, "PLAN")) {
             return HandleCreatePlan(Trim(line), session);
+        }
+        if (IEquals(sub, "EXTENSION")) {
+            return HandleExtension(Trim(line), session, /*create=*/true);
         }
         // `CREATE UNIQUE INDEX` (BX); `UNIQUE` before anything else is
         // refused by the parser at that word's byte.
@@ -2195,6 +2248,9 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         if (IEquals(sub, "PLAN")) {
             return HandleDropPlan(Trim(line), session);
         }
+        if (IEquals(sub, "EXTENSION")) {
+            return HandleExtension(Trim(line), session, /*create=*/false);
+        }
         if (IEquals(sub, "NAMESPACE")) {
             return HandleNamespace(Trim(line), session);
         }
@@ -2205,7 +2261,7 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             return HandleDropTable(Trim(line), session);
         }
         return {"ERR only DROP TABLE, DROP VIEW, DROP NAMESPACE, DROP CABIN, DROP INDEX, DROP "
-                "ASSERTION, DROP TRANSITION and DROP PLAN are supported",
+                "ASSERTION, DROP TRANSITION, DROP PLAN and DROP EXTENSION are supported",
                 false};
     }
     if (IEquals(cmd, "INSERT")) {
@@ -2382,6 +2438,20 @@ DispatchOutcome CommandDispatcher::HandleBackup(std::string_view line, Session& 
         return Refused(Status::NotImplemented(
             "BACKUP inside a transaction is not implemented; run it in autocommit (byte 0)"));
     }
+    // `COPY TO '<dir>' INCREMENTAL FROM '<parent>'` (ED-S3): the parent's
+    // three words are taken off before the one-argument check below.
+    std::size_t extent = w.size();
+    std::string parent;
+    if (IEquals(verb, "COPY") && w.size() == 7 && !w[4].quoted &&
+        IEquals(w[4].text, "INCREMENTAL") && !w[5].quoted && IEquals(w[5].text, "FROM")) {
+        if (!w[6].quoted || w[6].text.empty()) {
+            return Refused(Status::InvalidArgument(
+                "BACKUP COPY ... INCREMENTAL FROM expects a quoted parent directory (byte " +
+                std::to_string(w[6].at) + ")"));
+        }
+        parent = w[6].text;
+        extent = 4;
+    }
     // `<verb> '<arg>'` or `<verb> TO '<arg>'`: the one argument, quoted.
     const auto quoted_arg = [&](bool to) -> StatusOr<std::string> {
         const std::size_t at = to ? 3 : 2;
@@ -2395,7 +2465,7 @@ DispatchOutcome CommandDispatcher::HandleBackup(std::string_view line, Session& 
                 "BACKUP " + verb + " expects a quoted " + (to ? "directory" : "label") +
                 " (byte " + std::to_string(w.size() > at ? w[at].at : line.size()) + ")");
         }
-        if (w.size() > at + 1) {
+        if (extent > at + 1) {
             return Status::InvalidArgument("BACKUP " + verb + ": unexpected `" + w[at + 1].text +
                                            "` (byte " + std::to_string(w[at + 1].at) + ")");
         }
@@ -2414,7 +2484,7 @@ DispatchOutcome CommandDispatcher::HandleBackup(std::string_view line, Session& 
     if (IEquals(verb, "COPY")) {
         auto dir = quoted_arg(/*to=*/true);
         if (!dir.ok()) return Refused(dir.status());
-        return answer(backup_->Copy(dir.value()));
+        return answer(backup_->Copy(dir.value(), parent));
     }
     if (IEquals(verb, "STOP")) {
         auto dir = quoted_arg(/*to=*/true);
@@ -2425,7 +2495,8 @@ DispatchOutcome CommandDispatcher::HandleBackup(std::string_view line, Session& 
         return answer(backup_->Abort());
     }
     return Refused(Status::InvalidArgument(
-        "BACKUP expects START '<label>', COPY TO '<directory>', STOP TO '<directory>', ABORT "
+        "BACKUP expects START '<label>', COPY TO '<directory>' [INCREMENTAL FROM '<parent>'], "
+        "STOP TO '<directory>', ABORT "
         "or STATUS (byte " + std::to_string(w.size() > 2 ? w[2].at : verb_at) + ")"));
 }
 
@@ -2692,6 +2763,18 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // and for the age of a view nobody stamped. The statement that reads
         // this holds a view of its own while it runs, so with nothing older
         // held it reads its own.
+        // **The id window and the in-flight table** (FD-S1, KG-138,
+        // KG-139): this core's windows, burns and ids left, its in-flight
+        // peak, and the instance's highest peak with the core holding it.
+        const txn::TrxIdSequence& ids = txn_->ids();
+        const txn::InstanceVisibility::InFlightPeak peak =
+            txn_->visibility().InFlightHighWaterMax();
+        os << " txn_windows=" << ids.windows_installed() << " txn_window_burns=" << ids.window_burns()
+           << " txn_window_burned_ids=" << ids.window_burned_ids()
+           << " txn_window_remaining=" << ids.remaining()
+           << " inflight_high_water=" << txn_->visibility().InFlightHighWater(core_id_)
+           << " inflight_high_water_max=" << peak.high_water
+           << " inflight_high_water_core=" << peak.core;
         const txn::InstanceVisibility::HorizonHolder held = txn_->visibility().HorizonHeldBy();
         if (held.lsn == txn::kUnboundedBound) {
             os << " read_horizon_lsn=none read_horizon_core=none read_horizon_age_us=none";
@@ -2753,6 +2836,10 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
             const wal::WalStream::SyncTotals totals = wal_->stream()->ReadSyncTotals();
             os << " wal_sync_segments=" << totals.segments
                << " wal_sync_synced=" << totals.synced;
+            // **The syncs those totals are over** (FD-S1, KG-037), so a
+            // window's mean live run a sync copied is its `wal_sync_segments`
+            // delta over this one's.
+            os << " wal_sync_calls=" << totals.syncs;
             os << " wal_first_segment=" << wal_->stream()->device()->first_segment()
                << " wal_segments_removed=" << wal_->stream()->device()->segments_removed()
                << " wal_remove_failures=" << wal_->recycle_failures();
@@ -2776,6 +2863,16 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // needs a session there (the kernel picks which core) - said out loud
         // because the same limitation is what stopped `wal_syncs` from
         // answering this question, and it has not gone away.
+        // **The whole-page kinds, apart** (FD-S1, KG-032): this core's
+        // appends of a verbatim image, a packed one and a split.
+        const auto kind = [&wal_stats](wal::RecordType t, const char* name, std::ostream& out) {
+            const auto k = static_cast<std::size_t>(t);
+            out << " wal_" << name << "_records=" << wal_stats.kind_records[k] << " wal_" << name
+                << "_bytes=" << wal_stats.kind_bytes[k];
+        };
+        kind(wal::RecordType::kFullPageImage, "image", os);
+        kind(wal::RecordType::kPackedPageImage, "packed_image", os);
+        kind(wal::RecordType::kBtreeSplit, "split", os);
         os << " wal_group_commits=" << wal_stats.group_commits
            << " wal_group_batches=" << wal_stats.group_batches
            << " wal_mean_group_batch=" << std::fixed << std::setprecision(3)
@@ -2974,7 +3071,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     section("connections");
     if (connection_limits_ != nullptr) {
         const ConnectionLimits& c = *connection_limits_;
-        os << "max_connections=" << c.max_connections
+        os << "max_connections=" << c.max_connections.load(std::memory_order_relaxed)
            << " reserved_admin_connections=" << c.reserved_admin_connections
            << " connection_sessions=" << c.seats.load(std::memory_order_relaxed)
            << " connection_refusals=" << c.refused.load(std::memory_order_relaxed)
@@ -3204,6 +3301,47 @@ DispatchOutcome CommandDispatcher::HandleSetJoinOrder(std::string_view line,
     return {"OK join_order=" + std::string(exec::JoinOrderName(*parsed)), false};
 }
 
+DispatchOutcome CommandDispatcher::HandleSetMaxConnections(std::string_view line,
+                                                           std::string_view rest) {
+    // FB-S4, FB-Q5 (a): `SET MAX_CONNECTIONS [=] <n>`, the run-time half of
+    // the `max_connections` key, so an admin seated in the reserve can raise
+    // the cap of a full server without a restart (KG-375). Admin
+    // (`RequiredRole`). It writes the instance's one value, which every
+    // core's next handshake reads; a restart reads the boot key again. A
+    // lower cap seats no new session past it and closes none it holds. The
+    // reserve and `idle_session_timeout_s` stay boot keys: the reserve is in
+    // force only beside a cap set at boot (`ReservedAdminConnections`).
+    auto [value, extra] = SplitFirstToken(Trim(rest));
+    if (IEquals(value, "=")) std::tie(value, extra) = SplitFirstToken(Trim(extra));
+    const auto byte_of = [&](std::string_view at) {
+        return at.data() == nullptr || at.empty()
+                   ? line.size()
+                   : static_cast<std::size_t>(at.data() - line.data());
+    };
+    if (connection_limits_ == nullptr) {
+        return Refused(Status::Unsupported(
+            "SET MAX_CONNECTIONS: this dispatcher serves no listener with a connection cap "
+            "(byte 0)"));
+    }
+    constexpr std::uint64_t kCeiling = kMaxConnectionsCeiling;
+    std::uint64_t n = 0;
+    const bool digits = !value.empty() && value.size() <= 7 &&
+                        std::all_of(value.begin(), value.end(),
+                                    [](char c) { return c >= '0' && c <= '9'; });
+    if (digits) {
+        for (char c : value) n = n * 10 + static_cast<std::uint64_t>(c - '0');
+    }
+    if (!digits || n > kCeiling || !Trim(extra).empty()) {
+        const std::string_view at = !digits || n > kCeiling ? value : Trim(extra);
+        return Refused(Status::InvalidArgument(
+            "SET MAX_CONNECTIONS takes one count from 0 (no limit) to " +
+            std::to_string(kCeiling) + " (byte " + std::to_string(byte_of(at)) + ")"));
+    }
+    connection_limits_->max_connections.store(static_cast<std::uint32_t>(n),
+                                              std::memory_order_relaxed);
+    return {"OK max_connections=" + std::to_string(n), false};
+}
+
 namespace {
 
 // What a plan DDL answers while another holds the claim: retryable, as
@@ -3214,6 +3352,98 @@ Status PlanDdlBusy() {
 }
 
 }  // namespace
+
+DispatchOutcome CommandDispatcher::HandleExtension(std::string_view line, Session& session,
+                                                   bool create) {
+    // FP-S2, FP-R6: `CREATE EXTENSION <name>` activates a linked module by
+    // recording it in `sys.extensions`; `DROP EXTENSION <name>` removes the
+    // row, RESTRICTed by every stored text that names one of its functions.
+    // Admin (`RequiredRole`). Autocommit only, for `DROP PLAN`'s reason: a
+    // declaration relation's write commits at its statement, so a `ROLLBACK`
+    // could not undo it. Answered once durable at the session's rung.
+    const std::string_view verb = create ? "CREATE EXTENSION" : "DROP EXTENSION";
+    const auto refuse = [&](Status s, std::string_view at) {
+        const std::size_t byte = at.data() == nullptr || at.empty()
+                                     ? line.size()
+                                     : static_cast<std::size_t>(at.data() - line.data());
+        return Refused(s.WithMessage(s.message() + " (byte " + std::to_string(byte) + ")"));
+    };
+    if (session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(std::string(verb) +
+                                              " inside a transaction is not implemented; run it "
+                                              "in autocommit (byte 0)"));
+    }
+    std::string_view rest = SplitFirstToken(SplitFirstToken(line).second).second;
+    while (!rest.empty() && rest.back() == ';') rest = Trim(rest.substr(0, rest.size() - 1));
+    const auto [name, extra] = SplitFirstToken(Trim(rest));
+    if (name.empty() || !parser::IsIdentifier(name)) {
+        return refuse(Status::InvalidArgument(std::string(verb) + " takes an extension's name"),
+                      name);
+    }
+    if (!Trim(extra).empty()) {
+        return refuse(Status::InvalidArgument(std::string(verb) +
+                                              " takes one name and nothing after it"),
+                      Trim(extra));
+    }
+
+    auto created = exec::ExtensionCreated(catalog_, page_store_, name);
+    if (!created.ok()) return Refused(created.status());
+
+    if (create) {
+        // A row stands, available or not: drop it first (FP-S3). Asked ahead
+        // of the module, so an unavailable extension is never "unknown".
+        if (created.value()) {
+            return refuse(Status::AlreadyExists("extension \"" + std::string(name) +
+                                                "\" already exists"),
+                          name);
+        }
+        const ext::LinkedExtension* module = ext::FindLinkedExtension(name);
+        if (module == nullptr) {
+            return refuse(Status::InvalidArgument("unknown extension '" + std::string(name) +
+                                                  "': no linked module has that name"),
+                          name);
+        }
+        if (!module->valid()) {
+            return refuse(Status::Unsupported("extension '" + module->name +
+                                              "' does not meet the interface contract: " +
+                                              module->problem),
+                          name);
+        }
+        if (!module->install_sql.empty()) {
+            return refuse(Status::NotImplemented("extension '" + module->name +
+                                                 "' carries a package: packages are FP-S5"),
+                          name);
+        }
+        if (Status s = exec::CreateExtensionRow(catalog_, page_store_, wal_, *module); !s.ok()) {
+            return refuse(s, name);
+        }
+        if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+        if (logging(LogLevel::kInfo)) {
+            log_->Info("ddl", "created extension '" + module->name + "' version " + module->version);
+        }
+        return {"CREATED EXTENSION name=" + module->name + " version=" + module->version, false};
+    }
+
+    if (!created.value()) {
+        return refuse(Status::InvalidArgument("extension '" + std::string(name) +
+                                              "' is not created"),
+                      name);
+    }
+    auto dependant = exec::ExtensionDependant(catalog_, page_store_, name);
+    if (!dependant.ok()) return Refused(dependant.status());
+    if (dependant.value().has_value()) {
+        return refuse(Status::InvalidArgument("extension '" + std::string(name) +
+                                              "' is named by " + *dependant.value() +
+                                              "; drop it first (RESTRICT)"),
+                      name);
+    }
+    if (Status s = exec::DropExtensionRow(catalog_, page_store_, wal_, name); !s.ok()) {
+        return refuse(s, name);
+    }
+    if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+    if (logging(LogLevel::kInfo)) log_->Info("ddl", "dropped extension '" + std::string(name) + "'");
+    return {"DROPPED EXTENSION name=" + std::string(name), false};
+}
 
 DispatchOutcome CommandDispatcher::HandleDropPlan(std::string_view line, Session& session) {
     // CX-S1a, CX-Q17: `DROP PLAN <name>` removes the plan's `sys.plans` row
@@ -6313,6 +6543,17 @@ std::optional<std::uint64_t> KeystoneIdOf(const parser::AstValue& value) {
 
 }  // namespace
 
+void CommandDispatcher::GiveBackAbsentParents(const exec::FkParentVerdicts& held,
+                                              const WriteScope& scope) {
+    // One pass over the ledger, whatever the count (`LockTable::ReleaseIf`).
+    if (locks_ == nullptr || scope.txn == nullptr) return;
+    locks_->ReleaseIf(scope.txn->id(), scope.txn->borrows(), [&](const txn::LockHoldings::Held& h) {
+        if (h.mode != txn::LockMode::kShared || h.key.unit != txn::LockUnit::kTuple) return false;
+        const exec::FkVerdict* verdict = held.Find(h.key.rel_oid, h.key.lo);
+        return verdict != nullptr && *verdict == exec::FkVerdict::kViolation;
+    });
+}
+
 Status CommandDispatcher::ResolveForeignKeyParents(const catalog::TableAccess& child,
                                                     const std::vector<parser::AstValue>& body,
                                                     exec::FkParentVerdicts& into,
@@ -6499,19 +6740,7 @@ Status CommandDispatcher::CheckForeignKeyOnWrite(const catalog::TableAccess& chi
     // **The relation's `IS` stays**: the statement's present parent rows
     // stand under it, and without it a relation `X` could be granted over
     // them.
-    // One pass over the ledger, whatever the count (`LockTable::ReleaseIf`).
-    if (locks_ != nullptr && scope.txn != nullptr) {
-        locks_->ReleaseIf(scope.txn->id(), scope.txn->borrows(),
-                          [&](const txn::LockHoldings::Held& h) {
-                              if (h.mode != txn::LockMode::kShared ||
-                                  h.key.unit != txn::LockUnit::kTuple) {
-                                  return false;
-                              }
-                              const exec::FkVerdict* verdict = held.Find(h.key.rel_oid, h.key.lo);
-                              return verdict != nullptr &&
-                                     *verdict == exec::FkVerdict::kViolation;
-                          });
-    }
+    GiveBackAbsentParents(held, scope);
     // The value as written - a literal's own digits, which a wrapped
     // `int_val` is not - and its byte (a computed value carries its
     // expression's).
@@ -7403,6 +7632,11 @@ Status CommandDispatcher::AwaitDdlDurability() {
     if (wal_ == nullptr || effective_durability_ == wal::DurabilityClass::kRelaxed) {
         return Status::OK();
     }
+    // **The DDL's durability wait, on its statement's stack** (FE-S2,
+    // KG-038): booked as `WalManager::Commit`'s `strict` arm books its own,
+    // to `commit.wal_flush`, p1 the log's appended end, which it syncs to.
+    sched::WaitScope wait(stats::WaitEvent::kCommitWalFlush, wal_->appended_lsn(),
+                          static_cast<std::uint32_t>(effective_durability_));
     return wal_->SyncAll();
 }
 
@@ -7578,7 +7812,13 @@ DispatchOutcome CommandDispatcher::FinishWrite(Session& session, WriteScope& sco
     EndWriteWith(session, scope, out);
     // `sys.relation_stats`' count (BO-S6), once the statement has answered.
     if (out.response.rfind("ERR ", 0) != 0) {
-        stats::RelationStats::Record(core_id_, out.written_oid, kind, out.rows_affected);
+        // FE-S4 (KG-173): an upsert's updated rows are updates.
+        const std::uint64_t updated = std::min(out.rows_conflict_updated, out.rows_affected);
+        stats::RelationStats::Record(core_id_, out.written_oid, kind, out.rows_affected - updated);
+        if (updated != 0) {
+            stats::RelationStats::Record(core_id_, out.written_oid, stats::RelationWrite::kUpdate,
+                                         updated);
+        }
     }
     return out;
 }
@@ -7606,6 +7846,19 @@ Status CommandDispatcher::CheckWriteAdmission(const catalog::TableAccess& access
     // checkpoint no snapshot run could carry the cabin for (AZ-S3), which
     // can land mid-statement - so the admissions ask again per row.
     if (enforcer_->CannotEnforce(access.oid)) return exec::AssertionEnforcer::CannotEnforceRefusal();
+    // **A Cabin keyed by an extension function the instance cannot resolve**
+    // (FP-Q8, FP-R7, `[quiet-wrong]`): it has no `F`, so a write could not
+    // witness the row it places, and the set - authoritative for what it
+    // observed - would then miss it. The write is refused before it writes
+    // (INSERT, `ON CONFLICT`, the KWP load, UPDATE and DELETE all pass here;
+    // `PURGE` and the column changes witness nothing) until the module
+    // returns or `DROP CABIN`. One `empty()` test for a relation with none.
+    for (const catalog::TableAccess::ExprCabinRef& ref : access.expr_cabins) {
+        if (ref.blocked_by.empty()) continue;
+        return Status::Unsupported("relation '" + RelationNameOf(access.oid) + "' has cabin " +
+                                   std::to_string(ref.id) + " keyed by unavailable extension '" +
+                                   ref.blocked_by + "'; restore the module or DROP CABIN");
+    }
     return Status::OK();
 }
 
@@ -8181,6 +8434,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
     if (const parser::BoundStatement* kept = KeptFor(session, line); kept != nullptr) {
         if (statement_fetch_id_ == 0) {
             statement_fetch_id_ = kept->fingerprint.fetch_id;
+            statement_plan_id_ = kept->fingerprint.plan_id;
             statement_pattern_id_ = kept->fingerprint.pattern_id;
         }
         return kept->Materialize();
@@ -8194,6 +8448,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
     if (const auto fingerprint = parser.fingerprint();
         fingerprint.has_value() && statement_fetch_id_ == 0) {
         statement_fetch_id_ = fingerprint->fetch_id;
+        statement_plan_id_ = fingerprint->plan_id;
         statement_pattern_id_ = fingerprint->pattern_id;
     }
     return parsed;
@@ -8426,7 +8681,7 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
             CollectSubqueries(a.expr.get(), &subqueries);
         }
         for (const parser::Expr* node : subqueries) {
-            (void)ResolveNames(scope.session, [&](const txn::ReadView* v) {
+            (void)ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
                 return exec::Compile(catalog_, *node->subquery, v, &borrow, &context).status();
             });
         }
@@ -8588,6 +8843,7 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         for (const auto& values : stmt.rows) {
             const std::vector<parser::AstValue> body = InsertBodyOf(ta, values);
             if (Status s = ResolveForeignKeyParents(ta, body, fk_held, scope); !s.ok()) {
+                GiveBackAbsentParents(fk_held, scope);  // EZ-S1, KG-049
                 return Refused(s);
             }
         }
@@ -8609,6 +8865,9 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
                 bulk ? Status::FromWire(static_cast<std::uint32_t>(err->code()),
                                         err->message() + " (row " + std::to_string(k + 1) + ")")
                      : *err;
+            // Any refusal, not only a violation, gives back what the hoist
+            // resolved as absent (EZ-S1, KG-049).
+            GiveBackAbsentParents(fk_held, scope);
             return Refused(carried);
         }
         if (k == 0) first = row;
@@ -8641,16 +8900,21 @@ namespace {
 // writer is still in flight, ends at no version at all - the key did not
 // exist before that transaction. A chain that reaches a decided writer is a
 // committed row under an undecided update or delete; an unreadable step is
-// answered the same.
+// answered the same. **Bounded by a cycle check, not a length** (EZ-S2,
+// KG-064): a link is followed only while its writer is in flight, and a
+// record misread because its writer decided mid-walk ends in a failed read,
+// a decided writer or a cycle - "not an insert" each, a refusal never a
+// wait. The walk is as long as the undecided writers' own chain, as a
+// visibility walk's is (`ResolveThroughUndo`), with no yield.
 bool UndecidedInsert(txn::TransactionManager& txn, std::uint64_t undo_ptr) {
-    std::uint64_t ptr = undo_ptr;
-    for (std::uint32_t steps = 0; steps < txn::kMaxUndoChainLength; ++steps) {
+    CycleGuard<std::uint64_t> guard(undo_ptr);
+    for (std::uint64_t ptr = undo_ptr;;) {
         if (ptr == txn::kNoUndoPtr) return true;  // no version before: an insert
         auto version = txn.undo().Read(ptr);
         if (!version.ok() || !txn.IsInFlight(version.value().prior_trx_id)) return false;
         ptr = version.value().prior_undo_ptr;
+        if (ptr != txn::kNoUndoPtr && guard.Revisits(ptr)) return false;
     }
-    return false;
 }
 
 // How many times an omitted tuple key is issued again when the id it drew was
@@ -8887,13 +9151,17 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
                                                     const exec::StatementContext& context) {
     const bool update = written.on_conflict_do_update;
     const bool bulk = shaped.rows.size() > 1;
+    // The forward check's verdicts, filled by the hoist below.
+    exec::FkParentVerdicts fk_held;
     // A row's refusal carries its ordinal in a bulk statement, as the
-    // insert loop's does.
+    // insert loop's does, and gives back what the hoist resolved as absent
+    // (EZ-S1, KG-049).
     const auto refuse = [&](const Status& s, std::size_t k) {
         const Status carried =
             bulk ? Status::FromWire(static_cast<std::uint32_t>(s.code()),
                                     s.message() + " (row " + std::to_string(k + 1) + ")")
                  : s;
+        GiveBackAbsentParents(fk_held, scope);
         return Refused(carried);
     };
     if (txn_ == nullptr || scope.txn == nullptr || scope.session == nullptr) {
@@ -8959,7 +9227,6 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
     // Hoisted as the insert loop hoists it, so its waits come before any
     // row is written. A row that ends in the update arm holds a parent's
     // `S` it may not use; the update arm checks the fk columns it assigns.
-    exec::FkParentVerdicts fk_held;
     if (!ta.fkeys_out.empty()) {
         for (std::size_t k = 0; k < plans.size(); ++k) {
             if (Status s = ResolveForeignKeyParents(ta, plans[k].body, fk_held, scope); !s.ok()) {
@@ -9116,9 +9383,11 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
 
     if (update) {
         // CG-Q7 (a): one count, inserted rows and updated rows together.
-        return WroteRows("INSERTED oid=" + std::to_string(oid) +
-                             " rows=" + std::to_string(inserted + updated),
-                         inserted + updated, oid);
+        DispatchOutcome out = WroteRows("INSERTED oid=" + std::to_string(oid) +
+                                            " rows=" + std::to_string(inserted + updated),
+                                        inserted + updated, oid);
+        out.rows_conflict_updated = updated;
+        return out;
     }
     if (inserted == 0) return {"INSERTED oid=" + std::to_string(oid) + " rows=0", false, 0};
     return WroteRows("INSERTED oid=" + std::to_string(oid) + " rows=" + std::to_string(inserted) +
@@ -9595,6 +9864,17 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         // A duplicate, BD-R5's first reason, carries the tuple key token's byte.
         if (explicit_key && code == StatusCode::kAlreadyExists) {
             return duplicate_at_tuple_key(placed.status());
+        }
+        // **An omitted key that lost every issue round** (EZ-S2, KG-061): each
+        // id it drew was placed first by a named key, so it is a lost race and
+        // retryable, never a duplicate of anything the statement wrote - and
+        // it carries the row's byte, the statement having named no key.
+        if (!explicit_key && code == StatusCode::kAlreadyExists) {
+            return Status::TxnConflict(
+                "every one of the " + std::to_string(kMaxIssueRounds) +
+                " tuple keys issued to this row was placed first by an INSERT naming it" +
+                (values.empty() ? std::string()
+                                : " (byte " + std::to_string(values.front().byte_offset) + ")"));
         }
         // Anything else - `OutOfRange` included, which is invariant 3
         // failing - is a placement failure, and is logged.
@@ -11249,12 +11529,65 @@ DispatchOutcome CommandDispatcher::RunAggregated(
 // the dispatcher's own row formatting is skipped, because the reply is the
 // plan. Anything more clever here (stopping early, skipping the sink) would
 // make ANALYZE describe a run that never happened.
+std::string CommandDispatcher::PlanClauseOf(const exec::StepChain& chain,
+                                            const parser::SelectStmt& stmt) {
+    if (chain.steps.empty()) return {};
+    std::vector<std::string> bindings{stmt.from.display()};
+    for (const parser::JoinClause& join : stmt.joins) bindings.push_back(join.relation.display());
+    if (chain.steps.size() != bindings.size()) return {};  // a shape no clause states
+    std::uint32_t base = chain.steps.front().step_id;
+    for (const exec::Step& step : chain.steps) base = std::min(base, step.step_id);
+    const auto binding = [&](const exec::Step& step) -> const std::string& {
+        return bindings[step.step_id - base];
+    };
+    std::string out = "PLAN (";
+    if (chain.steps.size() > 1) {
+        out += "ORDER (";
+        for (std::size_t k = 0; k < chain.steps.size(); ++k) {
+            out += (k == 0 ? "" : ", ") + binding(chain.steps[k]);
+        }
+        out += ") ";
+    }
+    out += "ACCESS ";
+    std::string builds;
+    for (std::size_t k = 0; k < chain.steps.size(); ++k) {
+        const exec::Step& step = chain.steps[k];
+        out += (k == 0 ? "" : ", ") + binding(step) + " ";
+        const exec::ArmPin::Arm arm = exec::ArmClassOf(step.kind);
+        out += exec::ArmName(arm);
+        auto access = catalog_.InitTableAccess(step.rel_oid);
+        if (arm == exec::ArmPin::Arm::kIndex && step.index.has_value() && access.ok()) {
+            for (const auto& ix : access.value()->indexes) {
+                if (ix.index_oid == step.index->index_oid) out += " " + ix.name;
+            }
+        }
+        // Level 2's form (FO-S2), so the line pins the arm, not the class.
+        if (const std::string_view form =
+                parser::PlanFormName(static_cast<parser::PlanForm>(exec::FormOf(step)));
+            !form.empty()) {
+            out.append(" (").append(form).append(")");
+        }
+        // A controller-made Cabin is reached only by naming it (CX-S3b).
+        if (arm == exec::ArmPin::Arm::kCabin && step.cabin.has_value() && step.cabin->managed &&
+            step.cabin->f == nullptr && access.ok() &&
+            step.cabin->col_pos < access.value()->schema.columns.size()) {
+            out.append(" (")
+                .append(catalog::NameView(access.value()->schema.columns[step.cabin->col_pos].name))
+                .append(")");
+        }
+        if (step.build.has_value()) builds += (builds.empty() ? "" : ", ") + binding(step) + " ON";
+    }
+    if (!builds.empty()) out += " BUILD " + builds;
+    return out + ")";
+}
+
 DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
                                               exec::TrailCollector* trail,
                                               const exec::TrailReplay* replay,
                                               const std::optional<StatementIdentity>& identity,
                                               const txn::Snapshot& snapshot,
-                                              exec::OutputSort& sorter) {
+                                              exec::OutputSort& sorter,
+                                              const std::string& plan_clause) {
     exec::ExecStats stats;
     std::uint64_t rows = 0;
 
@@ -11374,6 +11707,11 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
 
     os << "\\n";
     AppendEscaped(os, exec::FormatPlan(chain));
+    // FO-S1 (§4.2): the plan that ran, as the clause that asks for it.
+    if (!plan_clause.empty()) {
+        os << "\\n";
+        AppendEscaped(os, "plan_clause=" + plan_clause);
+    }
 
     const std::string per_step = exec::FormatStepStats(chain, stats);
     if (!per_step.empty()) {
@@ -11443,6 +11781,7 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     if (const auto& fingerprint = run->fingerprint;
         fingerprint.has_value() && statement_fetch_id_ == 0) {
         statement_fetch_id_ = fingerprint->fetch_id;
+        statement_plan_id_ = fingerprint->plan_id;
         statement_pattern_id_ = fingerprint->pattern_id;
     }
     if (!parsed.ok()) {
@@ -11608,6 +11947,13 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
                         "relation for a join step to walk",
                         false};
             }
+            // FO-S1: a view's rows are no walk, so a clause would pin nothing.
+            if (stmt.plan.has_value()) {
+                return Refused(Status::NotImplemented(
+                    "a PLAN clause on a sys view is not implemented: its rows are produced by "
+                    "the catalog's readers, with no plan to state (byte " +
+                    std::to_string(stmt.plan->byte_offset) + ")"));
+            }
             return HandleCatalogView(stmt, session);
         }
     }
@@ -11648,7 +11994,10 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // The written block, kept while a view exists: a second resolve absorbs
     // again from it, under its own view (DP-S2).
     std::optional<parser::SelectStmt> written;
-    auto chain = ResolveNames(session, [&](const txn::ReadView* v) -> StatusOr<exec::StepChain> {
+    // The statement's own `PLAN (...)` (FO-S1), held apart from the block a
+    // view's absorption may replace.
+    const std::optional<parser::PlanClause> clause = stmt.plan;
+    auto chain = ResolveNames(session, &borrow, [&](const txn::ReadView* v) -> StatusOr<exec::StepChain> {
         // This resolve's binds alone: one made again because a DDL moved
         // under it forgets the first (`statement_binding.hpp`).
         run->binding = {};
@@ -11683,6 +12032,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // An administrator's plan is asked under every value (CX-R9).
         plan.admin = admin_plans_;
         plan.search = join_order != exec::JoinOrder::kWritten;
+        plan.clause = clause.has_value() ? &*clause : nullptr;
         plan.statement = line;
         // A kept parse's arguments, its holes' values in place (EA-S2); else
         // the run's own parse's (EM's C3), or nullptr, and the plan lexes.
@@ -11715,7 +12065,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // compile): kept and served only with no minted view, no view in the
         // instance, no administrator's plan enabled, and not for `ANALYZE`.
         const bool keepable = kept != nullptr && v == nullptr && !analyze &&
-                              !catalog_.AnyView() && !admin_plans_->any();
+                              !catalog_.AnyView() && !admin_plans_->any() && !clause.has_value();
         exec::kept_chain::Key key;
         key.default_namespace = context->default_namespace;
         key.join_order = static_cast<std::uint8_t>(join_order);
@@ -11724,7 +12074,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // Under `written` the options are handed only while a plan is
         // enabled, so an instance with none compiles as it always did.
         const exec::PlanOptions* const options =
-            plan.search || admin_plans_->any() ? &plan : nullptr;
+            plan.search || admin_plans_->any() || clause.has_value() ? &plan : nullptr;
         return exec::kept_chain::CompileOrServe(
             catalog_, kept, keepable, key, borrow, [&] { run->binding = {}; },
             [&](exec::PositionSink* declare) {
@@ -11833,7 +12183,12 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // key literal, a plan that turned a probe into a scan), so a scan-only
     // run asks no map and never triggers the fill.
     const catalog::PatternAccess* opted = nullptr;
-    if ((recorder_ != nullptr || replay_enabled_) && trailable && fingerprint.has_value() &&
+    // A statement stating its own plan reads and records no trail (FO-S1):
+    // the plan it ran is the one it wrote.
+    const bool trail_on = clause.has_value() && clause->items.trail == parser::PlanTrail::kOn;
+    if ((recorder_ != nullptr || replay_enabled_) && trailable &&
+        (!clause.has_value() || trail_on) &&
+        fingerprint.has_value() &&
         !catalog_.NoOptedPatterns() && exec::HasReplayableStep(compiled)) {
         // **Opted under what this compile bound** (DI-S3): the shape's
         // text opted over another namespace's relations, or over a
@@ -11846,6 +12201,14 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         }
     }
     const bool waystone_usable = opted != nullptr;
+    // `TRAIL ON` (FO-S2) admits the shape's trail; it opts nothing in, so a
+    // statement no trail can serve is refused rather than run without one.
+    if (trail_on && !waystone_usable) {
+        return Refused(Status::Unsupported(
+            "PLAN's TRAIL ON: no trail serves this statement - its shape is not opted in "
+            "(WAYSTONE ON), replay and recording are off, or its plan has no lookup or probe "
+            "(byte " + std::to_string(clause->items.trail_at) + ")"));
+    }
 
     std::optional<StatementIdentity>& identity = run->identity;
     // The optimizer's S1 widens this beyond Waystone's gate, and the
@@ -11910,7 +12273,8 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // replay would report descents a real execution does not perform, which
     // is the one thing it must not do.
     if (analyze) {
-        return RunAnalyze(compiled, trail, replay_ptr, identity, snap, run->scratch().sorter);
+        return RunAnalyze(compiled, trail, replay_ptr, identity, snap, run->scratch().sorter,
+                          PlanClauseOf(compiled, stmt));
     }
 
     // ---- AG1: the fold wraps the sink, and nothing else moves -----------
@@ -12036,7 +12400,7 @@ void CommandDispatcher::RecordExecution(const std::optional<StatementIdentity>& 
                                         const exec::StepChain& chain,
                                         const exec::ExecStats& stats) {
     RecordTrail(identity, trail);
-    RecordAccessShapes(chain);
+    RecordAccessShapes(chain, stats);
     RecordOptimizerSignals(identity, chain, stats);
     RecordPlanStats(chain, stats);
     RecordIndexUse(chain, stats);
@@ -12358,7 +12722,8 @@ void CommandDispatcher::RecordPlanStats(const exec::StepChain& chain,
     plan_stats_->Fold(core_id_, observation);
 }
 
-void CommandDispatcher::RecordAccessShapes(const exec::StepChain& chain) {
+void CommandDispatcher::RecordAccessShapes(const exec::StepChain& chain,
+                                           const exec::ExecStats& stats) {
     const StatisticsRecordScope recording("a statement's access shapes");
     // Unconditional on a successful SELECT, and independent of Waystone:
     // this is access statistics (docs/spec/heap-and-tuple.md §7),
@@ -12368,7 +12733,8 @@ void CommandDispatcher::RecordAccessShapes(const exec::StepChain& chain) {
     // adds to its own part of the instance's store (DA-R4), so
     // `access_statistics` means the same thing wherever the statement ran.
     if (!access_stats_enabled_) return;
-    stats::RecordChainAccess(*access_stats_, core_id_, chain, static_cast<std::uint64_t>(NowNs()));
+    stats::RecordChainAccess(*access_stats_, core_id_, chain, stats,
+                             static_cast<std::uint64_t>(NowNs()));
 }
 
 void CommandDispatcher::NoteCabinWrite(const catalog::TableAccess& access,
@@ -12604,6 +12970,13 @@ DispatchOutcome CommandDispatcher::AnalyzedWrite(DispatchOutcome out, bool is_de
                         " class=" + (is_delete ? "Delete" : "Update") + "\\nwrite " + how.arm +
                         how.declined;
     if (!how.plan.empty()) reply += "\\n" + how.plan;
+    // FE-S1 (KG-336): what its row walk judged, every arm it took - a
+    // declined descent's rows and the walk's after it - and the pages they
+    // sat on, the count `sys.statement_stats` sums for the shape.
+    if (out.examined.has_value()) {
+        reply += "\\nexamined rows=" + std::to_string(out.examined->rows) +
+                 " pages=" + std::to_string(out.examined->pages);
+    }
     out.response = std::move(reply);
     return out;
 }
@@ -12634,8 +13007,48 @@ CommandDispatcher::WritePlan CommandDispatcher::WritePlanFor(catalog::Oid oid,
     return found;
 }
 
+StatusOr<CommandDispatcher::WritePlan> CommandDispatcher::StatementWritePlan(
+    const std::optional<parser::PlanClause>& clause, const catalog::TableAccess& ta,
+    const std::string& table, std::string_view statement, const Session* session) {
+    if (!clause.has_value()) return WritePlanFor(ta.oid, statement, session);
+    // A write reads and records no trail: TRAIL is a SELECT's item (FO-S2),
+    // and a spelling accepted and ignored would enforce nothing of what it said.
+    if (clause->items.trail != parser::PlanTrail::kDefault) {
+        return Status::NotImplemented(std::string("a write's PLAN takes no TRAIL item") +
+                                      " (byte " + std::to_string(clause->items.trail_at) + ")");
+    }
+    exec::PlanVariantSpec spec;
+    exec::SpecFromItems(clause->items, spec);
+    const std::vector<std::string> bindings{table};
+    if (!clause->items.has_order) spec.order = bindings;
+    auto variant = exec::ResolvePlanVariant(bindings, /*arguments=*/0, spec);
+    if (!variant.ok()) return variant.status();
+    if (!variant.value().access.empty()) {
+        const exec::ArmPin& pin = variant.value().access[0];
+        if (Status s = WritePinAdmitted(spec, pin); !s.ok()) return s;
+        if (Status s = exec::CheckPinNames(ta, spec.access.front()); !s.ok()) return s;
+    }
+    auto plan = std::make_shared<exec::AdminPlan>();
+    plan->variants.push_back(std::move(variant.value()));
+    WritePlan found;
+    found.variant = &plan->variants.front();
+    found.plan = std::move(plan);
+    found.clause = &*clause;
+    return found;
+}
+
 void CommandDispatcher::NoteWritePlan(const WritePlan& plan, bool declined) {
     if (plan.variant == nullptr) return;
+    if (plan.clause != nullptr) {
+        statement_plan_source_ = exec::PlanSourceName(
+            declined ? exec::PlanSource::kClauseDeclined : exec::PlanSource::kClause);
+        statement_plan_label_.clear();
+        if (write_analysis_.has_value()) {
+            write_analysis_->plan = std::string("planned order=clause") +
+                                    (declined ? " clause_declined=1" : "");
+        }
+        return;
+    }
     admin_plans_->CountServed();
     if (declined) admin_plans_->CountDeclined();
     statement_plan_source_ = exec::PlanSourceName(declined ? exec::PlanSource::kAdminDeclined
@@ -12682,8 +13095,10 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // longer sees, so a `PURGE` on another core could retire a row
         // this statement's snapshot is still entitled to.
         statement_boundary_taken_ = true;
+        write_examined_ = {parked.examined_rows, parked.examined_pages};
         session.clear_parked_write();
     } else {
+        write_examined_ = {};
         auto opened = BeginWrite(session);
         if (!opened.ok()) return Refused(opened.status());
         scope = opened.value();
@@ -12708,7 +13123,7 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // an owned transaction left behind here is never decided - it stays
         // in flight, holds the horizon and one of the core's in-flight
         // slots - and the refusal is the lease table's, which is full for
-        // as long as 256 walks stay parked (`known-gaps.md`).
+        // as long as `txn::kMaxRegisteredReaders` walks stay parked (`known-gaps.md`).
         if (!snapshot.ok()) return FinishWrite(session, scope, Refused(snapshot.status()), kind);
         snap = snapshot.value().snap;
     }
@@ -12727,11 +13142,15 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
                                                       out.walk_cursor, statement_trail_mark_,
                                                       is_delete, context,
                                                       std::move(subquery_answers),
-                                                      statement_binding_});
+                                                      statement_binding_, write_examined_.rows,
+                                                      write_examined_.pages});
         return out;
     }
-    return FinishWrite(session, scope, WithReturning(line, session, scope, std::move(out), context),
-                       kind);
+    DispatchOutcome done = FinishWrite(
+        session, scope, WithReturning(line, session, scope, std::move(out), context), kind);
+    // FE-S1: what its walk judged, the statement's record's (KG-217).
+    if (done.status.ok()) done.examined = WriteExaminedSoFar();
+    return done;
 }
 
 namespace {
@@ -13016,7 +13435,7 @@ public:
         // Resolved as the native path resolves a name, and declared into the
         // statement's one borrow, held until the statement ends (AT-S1): a
         // `DROP TABLE` waits for the layer's walks, as for a native read's.
-        auto chain = d_.ResolveNames(session_, [&](const txn::ReadView* v) {
+        auto chain = d_.ResolveNames(session_, &borrow_, [&](const txn::ReadView* v) {
             return exec::Compile(d_.catalog_, probe, v, &borrow_, &context_);
         });
         if (!chain.ok()) return chain.status();
@@ -13531,6 +13950,15 @@ DispatchOutcome CommandDispatcher::HandleView(std::string_view line, Session& se
             const parser::SelectStmt* body = nullptr;
             if (native.ok() && std::holds_alternative<parser::SelectStmt>(native.value())) {
                 body = &std::get<parser::SelectStmt>(native.value());
+                // FO-R3: a view's body never changes under its oid and no
+                // read applies a clause stored in it, so one written here
+                // would be a spelling that enforces nothing.
+                if (body->plan.has_value()) {
+                    return Status::NotImplemented(
+                        "a PLAN clause in a view's body is not implemented: state it on the "
+                        "statement that reads the view (byte " +
+                        std::to_string(body->plan->byte_offset) + " of the body)");
+                }
                 out.why_not = NotAbsorbable(*body);
                 if (out.why_not != nullptr) body = nullptr;
             }
@@ -13821,6 +14249,25 @@ public:
     // reads until the next call; the statement decodes the rest (its
     // stage 2) from `payload_copy`.
     StatusOr<std::optional<Row>> Qualify(heap::PageView& page, std::uint16_t slot) {
+        // A collected statement's rows were counted by its collection pass,
+        // which judged every one (`CollectTargets`).
+        if (targets == nullptr) CountExamined(page);
+        return Judge(page, slot);
+    }
+
+    // FE-S1 (KG-217): one row judged on `page`, and the page if the walk
+    // has just moved onto it.
+    void CountExamined(const heap::PageView& page) noexcept {
+        WriteExamined& seen = d_.write_examined_;
+        ++seen.rows;
+        if (page.data() != seen.last_page) {
+            ++seen.pages;
+            seen.last_page = page.data();
+        }
+    }
+
+    // `Qualify` less the count.
+    StatusOr<std::optional<Row>> Judge(heap::PageView& page, std::uint16_t slot) {
         auto tuple = page.ReadTuple(slot);
         if (!tuple.ok()) return std::optional<Row>{};  // dead or out-of-range slot - skip
 
@@ -13896,7 +14343,8 @@ public:
                 "a read view that cannot see a tuple's writer was given no undo log");
         }
         auto resolved = txn::ResolveThroughUndo(snapshot_.view, *snapshot_.undo, row.trx_id,
-                                                tuple.value().deleted, row.undo_ptr, payload_copy);
+                                                tuple.value().deleted, row.undo_ptr, row.id,
+                                                payload_copy);
         if (!resolved.ok()) return resolved.status();
         if (resolved.value() != txn::Visibility::kVisible) return std::optional<Row>{};
         if (Status s = DecodeWhereColumns(); !s.ok()) return s;
@@ -14385,10 +14833,31 @@ public:
     // `slot`, by the function the write itself judges it with. A row the
     // look passes is judged again under the exclusive hold, so the look
     // decides only which leaves are written through, never which rows.
+    //
+    // **A looked-at row is judged, so it is counted** (FE-S1): a leaf the
+    // look passes over is never visited, and its rows are the walk's cost.
+    // A leaf found wanted is visited and every row judged again, so the
+    // look's count of it is given back - its page stays counted once.
     const LeafProbe wants_row = [this](heap::PageView& page,
                                        std::uint16_t slot) -> StatusOr<bool> {
-        auto qualified = Qualify(page, slot);
+        WriteExamined& seen = d_.write_examined_;
+        if (targets != nullptr) {  // counted by the collection pass, as `Qualify` says
+            auto qualified = Judge(page, slot);
+            if (!qualified.ok()) return qualified.status();
+            return qualified.value().has_value();
+        }
+        if (page.data() != seen.looked_page) {
+            seen.looked_page = page.data();
+            seen.looked_rows = 0;
+        }
+        CountExamined(page);
+        ++seen.looked_rows;
+        auto qualified = Judge(page, slot);
         if (!qualified.ok()) return qualified.status();
+        if (qualified.value().has_value()) {
+            seen.rows -= seen.looked_rows;
+            seen.looked_rows = 0;
+        }
         return qualified.value().has_value();
     };
 
@@ -14661,7 +15130,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // step carries, and is evaluated by the same evaluator (V16). UPDATE
     // reads one relation, so the frame has one step. A subquery's relations
     // resolve under the session's view, as the written relation's did.
-    auto predicates = ResolveNames(scope.session, [&](const txn::ReadView* v) {
+    auto predicates = ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
         return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, v, &borrow,
                                   &context);
     });
@@ -14795,10 +15264,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // an administrator gave its shape one, pins the arm it finds its rows
     // by (DU-S3); the window declared above is the statement's whatever arm
     // that is.
-    const WritePlan plan =
-        arm_target.has_value() ? WritePlan{} : WritePlanFor(ta.oid, statement, scope.session);
+    WritePlan plan;
     if (!arm_target.has_value()) {
+        auto stated = StatementWritePlan(stmt.plan, ta, stmt.table_name, statement, scope.session);
+        if (!stated.ok()) return Refused(stated.status());
+        plan = std::move(stated.value());
         walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());
+        if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
         NoteWritePlan(plan, walk.pin_declined());
     }
     if (declared.has_value()) {
@@ -15379,6 +15851,7 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     auto opened = BeginWrite(session);
     if (!opened.ok()) return Refused(opened.status());
     WriteScope scope = opened.value();
+    write_examined_ = {};  // FE-S1 (KG-355); a held row's re-run is whole
 
     // ---- Resolve and compile ---------------------------------------------
     //
@@ -15411,7 +15884,7 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     // own resolution, so the claims are an UPDATE's with this WHERE and the
     // rows the plain statement's. The WHERE first, as a chain is compiled.
     const std::string& binding = stmt.from.binding();
-    auto predicates = ResolveNames(session, [&](const txn::ReadView* v) {
+    auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
         return exec::CompileWhere(catalog_, ta, binding, stmt.where, v, &borrow, &context,
                                   through);
     });
@@ -15565,6 +16038,7 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     }
     DispatchOutcome out{text_sink.Take(), false};
     out.rows_returned = claimed.size();
+    out.examined = WriteExaminedSoFar();
     return ended(std::move(out));
 }
 
@@ -16789,7 +17263,8 @@ Status CommandDispatcher::CheckWriteConflictBlocking(const WriteScope& scope, st
     // **A writer that committed after this `READ COMMITTED` statement's view
     // is answered by one re-run that claims the row first** (EN-S2,
     // `txn.md` §5). The claim was granted (`blocker` 0) and the row's writer
-    // has decided, so nothing is to be waited for; refused here, the
+    // has decided, so no lock is to be waited for - only, where a marker
+    // caps it, the ceiling (CR-S1, `AwaitWriteBlock`); refused here, the
     // statement could lose the same race on every retry - the other core's
     // whole statement fitting between this one's view and its claim. The
     // re-run takes the claim before it mints its view (`BeginWrite`), so no
@@ -16819,7 +17294,10 @@ Status CommandDispatcher::CheckWriteConflictBlocking(const WriteScope& scope, st
         }
         blocking_writer_ = cur;
         blocked_tuple_key_ = tuple_key;
-        blocked_claim_first_.emplace(*unit, mode);
+        // The commit's LSN, for the re-run's ceiling wait (CR-S1): read
+        // from the window, which a commit enters before it releases.
+        blocked_claim_first_.emplace(
+            ClaimFirstNote{*unit, mode, txn_->visibility().LookupCommit(cur).commit_lsn});
         blocker = cur;
         return verdict;
     }
@@ -17337,7 +17815,7 @@ DispatchOutcome CommandDispatcher::HandleWaystone(std::string_view line, Session
             auto& stmt = std::get<parser::SelectStmt>(parsed.value());
             stats::StatementBinding resolved;
             ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, &resolved);
-            auto chain = ResolveNames(session, [&](const txn::ReadView* v) {
+            auto chain = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
                 resolved = {};
                 return exec::Compile(catalog_, stmt, v, &borrow, &context, nullptr);
             });
@@ -17366,7 +17844,7 @@ DispatchOutcome CommandDispatcher::HandleWaystone(std::string_view line, Session
             ReadBorrow& borrow =
                 example_borrow.emplace(locks_, NextReadHolder(), &read_borrows_, &resolved);
             {
-                auto chain = ResolveNames(session, [&](const txn::ReadView* v) {
+                auto chain = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
                     resolved = {};
                     return exec::Compile(catalog_, stmt, v, &borrow, &context, nullptr);
                 });
@@ -17624,8 +18102,22 @@ StatusOr<std::string> CommandDispatcher::PlanExampleText(std::string_view line, 
     // The statement's two words, `CREATE PLAN` or `ADVISE PLAN`.
     const std::string_view command = head.substr(0, head.find(' ', head.find(' ') + 1));
     parser::Lexer lexer(padded);
-    for (parser::Token tok = lexer.Next(); tok.type != parser::TokenType::kEof;
-         tok = lexer.Next()) {
+    std::uint32_t depth = 0;
+    for (;;) {
+        // FO-S1: the example's own clause would be compiled past and dropped
+        // (FO-R3); a variant is where a stored plan states its items. An
+        // advice's statement may carry one: it is the plan priced (FO-S4).
+        if (depth == 0 && !IEquals(command, "ADVISE PLAN") && parser::AtPlanClause(lexer)) {
+            return Status::NotImplemented(
+                std::string(command) +
+                " over a statement carrying a PLAN clause is not implemented: state the plan "
+                "in the command's own items" +
+                ByteSuffix(lexer.Peek().byte_offset));
+        }
+        const parser::Token tok = lexer.Next();
+        if (tok.type == parser::TokenType::kEof) break;
+        if (tok.type == parser::TokenType::kLParen) ++depth;
+        if (tok.type == parser::TokenType::kRParen && depth > 0) --depth;
         if (tok.type != parser::TokenType::kParam) continue;
         return Status::NotImplemented(
             std::string(command) +
@@ -17655,16 +18147,28 @@ StatusOr<exec::PlanRow> CommandDispatcher::InstallAdminPlan(exec::PlanRow row,
 
 Status CommandDispatcher::WritePinAdmitted(const exec::PlanVariantSpec& spec,
                                            const exec::ArmPin& pin) {
+    // A variant is refused at its ORDER list; a statement's own clause,
+    // which may write none, at the item's relation (FO-S1).
+    const bool clause = spec.name.empty();
     if (pin.build != exec::ArmPin::Build::kLadder) {
-        return Status::InvalidArgument("variant '" + spec.name +
-                                       "': BUILD pins a join's method, and a write has no join" +
-                                       ByteSuffix(spec.order_at));
+        return Status::InvalidArgument(
+            exec::PlanWho(spec) + ": BUILD pins a join's method, and a write has no join" +
+            ByteSuffix(clause && !spec.builds.empty() ? spec.builds.front().binding_at
+                                                      : spec.order_at));
+    }
+    // FO-S2's forms name the read ladder's arms; a write's arms are its own.
+    if (pin.form != exec::ArmPin::Form::kAny) {
+        return Status::NotImplemented(
+            exec::PlanWho(spec) + ": a write's pin takes no form" +
+            ByteSuffix(clause && !spec.access.empty() ? spec.access.front().binding_at
+                                                      : spec.order_at));
     }
     if (pin.arm == exec::ArmPin::Arm::kCabin && !pin.forbid) {
-        return Status::InvalidArgument("variant '" + spec.name +
-                                       "': a write reads through no Cabin, so no arm of it "
-                                       "meets a CABIN pin" +
-                                       ByteSuffix(spec.order_at));
+        return Status::InvalidArgument(
+            exec::PlanWho(spec) + ": a write reads through no Cabin, so no arm of it meets a "
+                                  "CABIN pin" +
+            ByteSuffix(clause && !spec.access.empty() ? spec.access.front().binding_at
+                                                      : spec.order_at));
     }
     return Status::OK();
 }
@@ -17713,7 +18217,7 @@ StatusOr<exec::PlanRow> CommandDispatcher::WritePlanRow(const exec::CreatePlanSt
     }
     const catalog::TableAccess& ta = *access.value();
     ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr);
-    auto predicates = ResolveNames(session, [&](const txn::ReadView* v) {
+    auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
         return exec::CompileWhere(catalog_, ta, table, where, v, &borrow, &context);
     });
     if (!predicates.ok()) return AtByte(predicates.status(), create.statement_at);
@@ -17862,7 +18366,7 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
     const auto create_row = [&]() -> StatusOr<exec::PlanRow> {
         ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr);
         const auto compile = [&](const exec::PlanOptions* options) {
-            return ResolveNames(session, [&](const txn::ReadView* v) {
+            return ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
                 return exec::Compile(catalog_, stmt, v, &borrow, &context, options);
             });
         };
@@ -18154,7 +18658,7 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
     const exec::StatementContext context = StatementContextFor(session);
     ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr);
     const auto compile = [&](const exec::PlanOptions* options) {
-        return ResolveNames(session, [&](const txn::ReadView* v) {
+        return ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
             return exec::Compile(catalog_, stmt, v, &borrow, &context, options);
         });
     };
@@ -18181,7 +18685,30 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
     const std::shared_ptr<const exec::AdminPlan> managed =
         admin_plans_->any() ? admin_plans_->Find(key) : nullptr;
     const exec::JoinOrder join_order = this->join_order();
-    if (managed != nullptr) {
+    // **A statement carrying its own clause** (FO-S4, §4.4): the clause is
+    // the plan in force for it - source 0 (FO-Q3 (a)) - so the search's
+    // answer is priced against it, and the proposal names the statement
+    // without it.
+    std::optional<exec::PlanVariant> stated;
+    if (written_stmt.plan.has_value()) {
+        const parser::PlanClause& clause = *written_stmt.plan;
+        if (clause.items.order_rest) {
+            return Refused(Status::NotImplemented(
+                "ADVISE PLAN over a clause's ORDER (..., *) is not implemented: state the whole "
+                "order" + ByteSuffix(clause.items.order_at)));
+        }
+        exec::PlanVariantSpec spec;
+        exec::SpecFromItems(clause.items, spec);
+        if (!clause.items.has_order) spec.order = bindings;
+        auto resolved = exec::ResolvePlanVariant(bindings, /*arguments=*/0, spec);
+        if (!resolved.ok()) return Refused(resolved.status());
+        stated = std::move(resolved.value());
+    }
+    if (stated.has_value()) {
+        in_force_order = stated->order;
+        if (!stated->access.empty()) in_force_pins = &stated->access;
+        in_force = "clause";
+    } else if (managed != nullptr) {
         const exec::PlanVariant& variant = managed->Choose(padded);
         in_force_order = variant.order;
         if (!variant.access.empty()) in_force_pins = &variant.access;
@@ -18231,7 +18758,9 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
         advice.cost_ratio = note->in_force_ratio.value_or(1.0);
         advice.generation = note->generation;
     } else {
-        if (managed == nullptr) in_force = "written";  // the block runs as written
+        if (managed == nullptr && !stated.has_value()) {
+            in_force = "written";  // the block runs as written
+        }
         const Status refusal = exec::PlannableBlock(stmt);
         plannable = refusal.ok();
         why = plannable ? "a chain of tuple key descents is not searched"
@@ -18244,14 +18773,20 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
                std::string(statement) + " VARIANT advised ELSE ORDER " +
                OrderText(advice.order, bindings);
     };
-    if (plannable) advice.proposal = plan_text(parser::ShapeText(padded));
+    // The statement a proposal names is the one without its clause, which a
+    // `CREATE PLAN` example refuses (FO-S1): a SELECT's clause is its last.
+    const std::string_view proposed =
+        written_stmt.plan.has_value()
+            ? Trim(std::string_view(padded).substr(0, written_stmt.plan->byte_offset))
+            : Trim(padded);
+    if (plannable) advice.proposal = plan_text(parser::ShapeText(proposed));
     std::string reply = "ADVISED PLAN fetch_id=" + std::to_string(key.fetch_id) +
                         " in_force=" + in_force + " searched=" + (advice.searched ? "1" : "0") +
                         " cost_ratio=" + exec::RatioText(advice.cost_ratio) +
                         " generation=" + std::to_string(advice.generation) +
                         " order=" + OrderText(advice.order, bindings);
     if (!why.empty()) reply += " why=" + why;
-    if (plannable) reply += " plan=" + plan_text(Trim(padded));
+    if (plannable) reply += " plan=" + plan_text(proposed);
     plan_advices_->Record(std::move(advice));
     return {reply, false};
 }
@@ -18899,7 +19434,7 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
 
     // The same WHERE compilation UPDATE uses, so a DELETE's predicate means
     // exactly what the SELECT that found the rows meant.
-    auto predicates = ResolveNames(scope.session, [&](const txn::ReadView* v) {
+    auto predicates = ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
         return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, v, &borrow,
                                   &context);
     });
@@ -18924,8 +19459,11 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
     // states the argument.
     const std::optional<txn::LockKey> declared = DeclaredWriteBorrow(ta, stmt.where);
     // DU-S1 and DU-S3, as UPDATE's: the bound, and the plan's pin.
-    const WritePlan plan = WritePlanFor(ta.oid, line, scope.session);
+    auto stated = StatementWritePlan(stmt.plan, ta, stmt.table_name, line, scope.session);
+    if (!stated.ok()) return Refused(stated.status());
+    const WritePlan plan = std::move(stated.value());
     walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());
+    if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
     NoteWritePlan(plan, walk.pin_declined());
     if (declared.has_value()) {
         // `kFutile`, and `UpdateParsed`'s site states the argument.

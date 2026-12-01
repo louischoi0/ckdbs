@@ -1,6 +1,9 @@
 # Work order FB - sessions: a cancel that is taken, a placement that knows core 0, and bounds that hold
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **CLOSED NARROW 2026-11-30** on `wf-fb` (opened from `6371fb3fb`,
+workflow mode, auto gate, runner run 1796067270935; §7 is the record):
+KG-103 and KG-272 retired; KG-042, KG-098, KG-265, KG-267, KG-270 and
+KG-375 narrowed; KG-097, KG-376 stated; the rest stand. Written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -91,12 +94,12 @@ before anything is built; `state` - moved to the owning spec as a fact;
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FB-Q0 | Is FB opened, and with what scope? | the entries of §1; S0 first | (b) the cancel and the bounds only (S1, S2) | - |
-| FB-Q1 | An autocommit statement and the lifetime ceiling (KG-042). | a statement ceiling of its own, off by default, taken at a slice boundary as a cancel is | (b) the transaction ceiling extended to autocommit; (c) stated only | - |
-| FB-Q2 | A cancel of a statement that never yields (KG-097). | follows FA-S1: wherever a statement gains a yield it gains the cancel; what still does not yield is listed in `protocol.md` | (b) a write's cancel undone after the fact | - |
-| FB-Q3 | The balancer and core 0 (KG-101, KG-104, KG-106). | core 0's drain is published as a load word the placer reads; re-measured in BL's cells after DY | (b) core 0 always a batch core; (c) left until DY closes | - |
-| FB-Q4 | Lazy id assignment for an undeclared read-only `BEGIN` (KG-271). | the operator's: the census is `docs/pending/lazy-id-assignment-census.md` | - | - |
-| FB-Q5 | Per-role, per-user and per-address limits; the keys as run-time settings (KG-375, KG-376). | the keys become `SET`table by an admin; the per-role limits are named and not built | (b) both built; (c) neither | - |
+| FB-Q0 | Is FB opened, and with what scope? | the entries of §1; S0 first | (b) the cancel and the bounds only (S1, S2) | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
+| FB-Q1 | An autocommit statement and the lifetime ceiling (KG-042). | a statement ceiling of its own, off by default, taken at a slice boundary as a cancel is | (b) the transaction ceiling extended to autocommit; (c) stated only | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
+| FB-Q2 | A cancel of a statement that never yields (KG-097). | follows FA-S1: wherever a statement gains a yield it gains the cancel; what still does not yield is listed in `protocol.md` | (b) a write's cancel undone after the fact | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
+| FB-Q3 | The balancer and core 0 (KG-101, KG-104, KG-106). | core 0's drain is published as a load word the placer reads; re-measured in BL's cells after DY | (b) core 0 always a batch core; (c) left until DY closes | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935); DY is abandoned, so the re-measurement has no roll fix to wait for |
+| FB-Q4 | Lazy id assignment for an undeclared read-only `BEGIN` (KG-271). | the operator's: the census is `docs/pending/lazy-id-assignment-census.md` | - | not built in FB: lazy id assignment stays the census's (`docs/pending/lazy-id-assignment-census.md`) and KG-271 stands - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
+| FB-Q5 | Per-role, per-user and per-address limits; the keys as run-time settings (KG-375, KG-376). | the keys become `SET`table by an admin; the per-role limits are named and not built | (b) both built; (c) neither | (a) - CLA's proposal, adopted under auto gate (runner run 1796067270935) |
 
 ## 4. Stages
 
@@ -129,4 +132,187 @@ re-measurement means anything: the stall it measures is the roll's.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+**FB-S0, the census - landed narrow, 2026-11-30, on `wf-fb` over
+`6371fb3fb`, documents only.** `[source-read]` Every one of §1's 21 entries
+still stands in `docs/inflight/known-gaps.md` at `6371fb3fb`, under the
+number §1 gives it, at a line moved by EW and EZ's edits (KG-042 at 638,
+KG-097 at 1647, KG-101 at 1724, KG-265 at 2974, KG-352 at 3743, KG-370 at
+3856). Read against the tree: KG-098 and KG-270 are one bound,
+`txn::kMaxRegisteredReaders` (256, `include/kds/txn/manager.hpp:214`);
+KG-042's first two bullets and KG-265's first are one missing bound, a
+statement's own; KG-097 and KG-267 stand as written (FA-S1 gave more
+statements a yield, and each took the cancel with it, `protocol.md` §10).
+**What S0 did not do, cut to fit the run's budget**: BL's mixed cells were
+not re-run, so no figure of KG-101 or KG-106 is taken at the opening
+commit; and DY, which S3's re-measurement was to wait for, is abandoned
+(`instructions/milestones.md`), so the roll stall KG-106 attributes stands
+unmoved. FB-Q0..Q5 are marked in §3 as CLA's proposals adopted under the
+auto gate. No code changed, so no review and no suite ran for this stage.
+
+**FB-S1, the bounds - landed narrow, 2026-11-30, on `wf-fb` over
+`a58eb6bde`.** Built:
+
+- **KG-042, KG-265, narrowed: a statement ceiling** (FB-Q1 (a)).
+  `statement_ceiling_ms`, a boot key, `0` (off) by default: every
+  listener's sweep (`TcpServer::CancelOverdueStatements`, a period of
+  `max(ceiling / 8, 1 ms)`) sets the session's cancel flag of a statement
+  that has run for the ceiling, autocommit or not, so the statement ends
+  `CANCELLED` where a cancel is taken (`protocol.md` §10). No clock is read
+  on a statement's path: a per-connection count is bumped at submission
+  where the key is set, and a statement's start is the sweep's first sight
+  of it. A statement that reaches no cancel point runs to its end and the
+  ask lapses with it (`OnStatementComplete` takes the flag), so it refuses
+  no next frame; a `C_CANCEL` landing in that statement lapses too (the
+  review's spec fix). The client is told `CANCELLED`, not why (stated, as
+  KG-265's park). Cell:
+  `StreamingReplyTest.AStatementPastTheStatementCeilingIsCancelledThoughItsClientReads`,
+  mutation-checked (the `RequestCancel` removed, it fails).
+- **KG-098, KG-270, narrowed: the reader-lease bound is 4,096 a core**
+  (256 before), with two summary words over the bitmap so a register finds
+  a free word in one `countr_one` and a bound visits only held words; the
+  edge cells (`TxnManagerTest.SlotExhaustionIsOutOfSpaceAndAReleaseReopensIt`,
+  `ReadOnlyTxnTest.TheLeaseRegistryIsTheOnlyCapAndItsRefusalNamesTheHolders`,
+  `MidWalkWaitTest.AWriteRefusedAtItsSnapshotLeavesNoTransactionBehind`)
+  follow the constant to its new edge. The entries stand at the new number.
+- **KG-352 not built**: an uncapped portal's reply stays unbounded; a bound
+  there refuses a result that is answered today, a contract change no
+  setting names (FB-R1 is met by the entry's text and `protocol.md`).
+
+Review (`critics-developer`): no correctness bug; applied - the
+`protocol.md` sentence on a `C_CANCEL` lapsing with the ceiling's ask (the
+reviewer's edit), the bound stated as the ceiling plus two sweep periods,
+a test-local declaration; rejected - none. Suite: `ctest -LE bs-nightly`
+on the S1 tree, 5,603 of 5,604 passed (5 disabled or skipped); the one
+failure, `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreateTransitionOnCoreZero`
+(EZ-S4's cell), failed its non-vacuity check - the transition build ended
+inside the 50 ms net - in 1 of 10 runs alone as well; its net is now 20 ms
+and the three cells of its family passed 30 of 30. The review's and that
+fix's tree is covered by the S2 suite. Overhead not measured; measured at
+the milestone's close.
+
+
+**FB-S2, the cancel and the streamed reply - landed narrow, 2026-11-30, on
+`wf-fb` over `71b0535e6`.** Built:
+
+- **KG-267, narrowed: a cancel kicks.** A hit in the instance's
+  `CancelRegistry` stores the session's flag and then kicks every core
+  through the instance's wake registry (`CancelRegistry::AttachWakers`,
+  wired in `Expeditor::Start` beside each waker table), so a walk parked on
+  its socket reads the flag at a poll its core's idle block does not hold
+  back. Every core, not the session's: a session moves at a transaction's
+  head and the entry does not follow it, and a cancel is rare. Cells:
+  `StreamingReplyTest.ACancelOverTheWireEndsAParkedWalk`
+  (`C_CANCEL` over the wire against a parked walk: it lets go of its
+  relation and ends `CANCELLED`) and
+  `CancelRegistryTest.AHitKicksEveryCoreAfterItsFlagAndAMissKicksNone`,
+  mutation-checked (the kick removed, it fails; the wire cell alone did not
+  kill that mutant - the rig's other traffic moves its kick count - so its
+  kick assertion was dropped for the registry cell).
+- **KG-097, stated** (FB-Q2 (a)): a statement gains the cancel where it
+  gains a yield, `protocol.md` §10 lists what does not yield, and no
+  write's cancel is undone after the fact. No cell drives a write's pause
+  cancel over the wire; S2's "a write's pause" is not met.
+- **KG-266 not built**: a reply whose walk ends inside its first slice is
+  sent at completion; streaming it earlier is a send at a point the walk
+  does not stop at, and CE-S0 bounded what it could hide at 5-12 %.
+
+Review (`critics-developer`): no production bug; applied - a data race in
+the wire cell (the registry's wakers attached after the rig's threads
+started; now attached in `OpenWith` before `Start`, the reviewer's fix),
+`tcp_server.cpp`'s park comment that said a cancel kicks nothing, and the
+wire cell's name (it asserts no kick); rejected - none. Suite: `ctest -LE
+bs-nightly` on the S2 tree before the review's fixes, 5,606 of 5,606
+passed (5 disabled or skipped); after them the 29 cells of
+`StreamingReplyTest`, `CancelRegistryTest` and `ConnectionLimitsTest`
+passed, and the S3 suite covers the rest. Overhead not measured; measured
+at the milestone's close.
+
+**FB-S3, placement - landed narrow, 2026-11-30, on `wf-fb` over
+`7db110667`.** Built:
+
+- **KG-103, retired.** The staleness test's premise - an idle block under
+  three load windows - is asserted by the build of the block a server runs
+  (`SchedulerConfig`'s default, 10 ms; no key sets it), in
+  `src/server/load_placer.cpp`; `sched.md` §5 states it.
+- **KG-101, KG-104, KG-106 not built.** FB-Q3 (a) is marked, but the
+  drain word it proposes rests on a premise - that readers placed on core 0
+  are what BL's bar (v) misses by - that S0 did not re-measure (BL's mixed
+  cells cut for budget), and DY, whose roll fix the re-measurement was to
+  follow, is abandoned; CLAUDE.md's "re-measure a premise before building
+  the fix" holds the build back. The three entries stand; S3's "BL's bar
+  (v) read in every mixed cell" is not met.
+
+Review (`critics-developer`): correct; applied - the two conjuncts merged
+into one tied to `kStaleNs`, and `load_placer.hpp`'s comment no longer
+calls the block a key; rejected - none. Suite: `ctest -LE bs-nightly` on
+the S3 tree before the review's edits, 5,606 of 5,606 passed (5 disabled
+or skipped); the edits are a compile-time assertion and a comment, the
+build passed and the placer cells passed after them. Overhead not
+measured; measured at the milestone's close.
+
+**FB-S4, connections and the access byte - landed narrow, 2026-11-30, on
+`wf-fb` over `68a7e1bbb`.** Built:
+
+- **KG-272, retired: the access byte.** `C_TXN_BEGIN {durability u8,
+  [access u8]}` - `0` the session default (and absent), `1` `READ WRITE`,
+  `2` `READ ONLY`, else refused malformed with nothing opened - offered
+  under `TXN_ACCESS` (capability bit 5); the transaction is the one `BEGIN
+  ... READ WRITE | READ ONLY` opens, refusals included (`protocol.md` §9).
+  `tools/kwp.py`'s `begin(access=)`. Cell:
+  `KwpSessionTest.TheAccessByteOpensReadOnlyOrReadWriteAndAnUnknownOneIsRefused`.
+- **KG-375, narrowed: `SET MAX_CONNECTIONS [=] <n>`** (FB-Q5 (a), admin):
+  writes the instance's one cap, now an atomic, read by every core's next
+  handshake; a session already seated keeps its seat; a restart reads the
+  key again. `reserved_admin_connections` and `idle_session_timeout_s`
+  stay boot keys (CLA's narrowing of FB-Q5 (a), adopted under auto gate
+  (runner run 1796067270935): the reserve is defined beside a boot cap and
+  the idle sweep's timer is registered at attach). Cells:
+  `ConnectionLimitsTest.AnAdminRaisesTheCapOfAFullServerWithoutARestart`,
+  mutation-checked (the store removed, it fails), and
+  `ConnectionLimitsRoleTest.SetMaxConnectionsIsAnAdminStatement`.
+- **KG-376, stated**: named and not built, as FB-Q5 (a) proposes.
+- **KG-370, KG-371, KG-372, KG-373, KG-374 not built**: each stands as
+  written; none is a bound a setting names that the code does not keep
+  (FB-R1) - a pre-handshake socket cap, a cheaper refusal, a guaranteed
+  goodbye, a tighter sweep and a text-port count are each a new behaviour
+  this run did not take on.
+
+Review (`critics-developer`): no correctness bug; applied - the
+1,000,000 ceiling made one constant (`kMaxConnectionsCeiling`,
+`connection_limits.hpp`), `kwp.py`'s comment (the tool offers no
+capability bits), `OnTxn`'s comment; rejected - refusing bytes after the
+access byte (a behaviour change for clients that send them today, outside
+KG-272). Suite: `ctest -LE bs-nightly` on the S4 tree before the review's
+edits, 5,609 of 5,609 passed (5 disabled or skipped); after them the build
+passed and the 91 cells of `ConnectionLimits*`, `KwpSession*` and
+`CancelRegistry*` passed. Overhead not measured; measured at the
+milestone's close.
+
+**FB-S5, the transaction's cost where nothing is written - landed narrow,
+2026-11-30, on `wf-fb` over `37f10ee7f`, documents only.** FB-Q4 is marked
+"not built in FB" (CLA's proposal, adopted under auto gate (runner run
+1796067270935)): lazy id assignment changes when a transaction draws its
+id and logs `TXN_BEGIN`, which the census in
+`docs/pending/lazy-id-assignment-census.md` holds for the operator, and
+the cheap form already exists - `BEGIN READ ONLY`, askable over KWP since
+FB-S4's access byte. KG-271 stands, its text pointing at both. No code
+changed, so no review and no suite ran for this stage.
+
+**FB-S6, the close - 2026-11-30, on `wf-fb` at `8a471bcc9`.** The close
+A/B (`ck-tester`, `bench/v3.5.3/results-fb-close-v3.5.3-91-g8a471bcc9.md`):
+`v3.5.3-91-g8a471bcc9` against `6371fb3fb`, Release, interleaved, 10
+rounds, three cells - `select-1c-1000` +2.1 % (CPU 0.979 of OLD),
+`upd-1c-1000` -1.5 % (CPU 1.016), `insert-4c-1000` -8.1 % (CPU 1.089)
+inside rate spreads of 18-35 %, 20-31 % and 26-88 %: **no cell slower
+outside its spread.** Priced: the reader-lease registry's summary words on
+every bound publish and the ceiling's branch at submission. Not priced: a
+full registry, a non-zero statement ceiling, the cancel kick, the access
+byte, `SET MAX_CONNECTIONS`. Cut for the budget: the 200- and 10,000-row
+sizes, `upd-4c`, the hot and `strict` cells, PostgreSQL. **Closed narrow**:
+S0 re-ran no BL cell; S2 drives no write's pause cancel over the wire; S3
+built nothing for KG-101, KG-104 or KG-106; S4 left KG-370..374 and S5
+KG-271 standing. Every stage's suite ran green on its tree (S1: 5,603 of
+5,604 with one non-vacuity failure fixed in its cell and re-run 30 of 30).
+Merged into `dev` at the close; the push of `dev` was refused for approval
+during the run, so `dev` is merged locally and the push is owed.
+

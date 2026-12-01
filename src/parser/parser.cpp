@@ -1027,6 +1027,18 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseExprAfterIdent(const Token& t
         return ParseExprFunction(tok);
     }
     if (after.type == TokenType::kDot) {
+        // `ext.fn(`: an extension function (FP-S2) is a WHERE comparison's
+        // call and no value expression's.
+        {
+            Lexer probe = lexer_;
+            probe.Next();  // the '.'
+            probe.Next();  // the function's name
+            if (probe.Peek().type == TokenType::kLParen) {
+                return Status::NotImplemented(
+                    "an extension function is admitted in a WHERE comparison only (FP-S2) (byte " +
+                    std::to_string(tok.byte_offset) + ")");
+            }
+        }
         if (!query_mode_ && !conflict_set_) {
             return Status::NotImplemented(
                 "a qualified column in a SET value is not supported (byte " +
@@ -1427,13 +1439,16 @@ StatusOr<bool> Parser::ParseIsNull(CompareOp& op) {
 
 bool Parser::StartsFunctionCall(const ColumnName& head) {
     AggFunc ignored;
-    return lexer_.Peek().type == TokenType::kLParen && !head.qualified() &&
-           !AggFuncOf(head.name, ignored);
+    // A qualified head is an extension function, `ext.fn(` (FP-S2).
+    return lexer_.Peek().type == TokenType::kLParen &&
+           (head.qualified() || !AggFuncOf(head.name, ignored));
 }
 
 StatusOr<FunctionCall> Parser::ParseFunctionCall(ColumnName head) {
     FunctionCall call;
-    call.name = std::move(head.name);
+    // An extension function's name is the qualified `ext.fn` as written
+    // (FP-R5), its byte the qualifier's.
+    call.name = head.qualified() ? head.qualifier + "." + head.name : std::move(head.name);
     call.byte_offset = head.byte_offset;
     lexer_.Next();  // consume '('
 
@@ -2005,10 +2020,27 @@ StatusOr<CabinStmt> Parser::ParseCabin(bool drop) {
         stmt.column_name = std::move(column.value());
     }
 
-    if (named && lexer_.Peek().type == TokenType::kLParen) {
-        ColumnName head;
-        head.name = stmt.column_name;
-        head.byte_offset = stmt.column_byte_offset;
+    // `ext.fn(`: an extension function (FP-S2) as a Cabin's key (FP-S4): the
+    // call's name is the qualified `ext.fn` as written, its byte the
+    // qualifier's.
+    ColumnName head;
+    head.byte_offset = stmt.column_byte_offset;
+    bool call_head = false;
+    if (named && lexer_.Peek().type == TokenType::kDot) {
+        Lexer probe = lexer_;
+        probe.Next();  // the '.'
+        probe.Next();  // the function's name
+        if (probe.Peek().type == TokenType::kLParen) {
+            lexer_.Next();  // the '.'
+            auto fn = ParseIdent();
+            if (!fn.ok()) return fn.status();
+            head.qualifier = stmt.column_name;
+            head.name = std::move(fn.value());
+            call_head = true;
+        }
+    }
+    if (named && (call_head || lexer_.Peek().type == TokenType::kLParen)) {
+        if (!call_head) head.name = stmt.column_name;
         auto call = ParseFunctionCall(std::move(head));
         if (!call.ok()) return call.status();
         if (lexer_.Peek().type == TokenType::kRParen) {
@@ -3519,6 +3551,20 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
     // did not move when the non-aggregated form became parseable.
     if (Status s = ParsePaginationTail(stmt, aggregated, depth); !s.ok()) return s;
 
+    // ---- The plan clause: PLAN [STRICT] (...) (FO-S1) ---------------------
+    //
+    // The block's last clause, after the pagination tail. Read on the
+    // outermost block alone: a subquery's own clause (FO-R8) is not built,
+    // and a clause read there and then not applied would be a spelling that
+    // enforces nothing (FO-R3).
+    const bool plan_outermost = depth == 0 && !inside_value_subquery_;
+    if (AtPlanClause(lexer_) && !plan_outermost) {
+        return Status::NotImplemented(
+            "a PLAN clause inside a subquery is not implemented: state the plan on the "
+            "outermost statement" + At(lexer_.Peek().byte_offset));
+    }
+    if (Status s = ParseOptionalPlanClause(stmt.plan); !s.ok()) return s;
+
     // ---- The locking clause: FOR UPDATE (I11a, DC) -----------------------
     //
     // Read on the outermost block of a statement that is a SELECT, and
@@ -3529,6 +3575,13 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
     if (Status s = ParseLockClause(outermost ? &stmt.lock : nullptr, "inside a subquery");
         !s.ok()) {
         return s;
+    }
+    // FO-Q7: `FOR UPDATE` finds its rows by an `UPDATE`'s arms less a plan's
+    // pin (DC), so a clause beside it would be dropped.
+    if (stmt.lock.has_value() && (stmt.plan.has_value() || AtPlanClause(lexer_))) {
+        return Status::NotImplemented(
+            "a PLAN clause on SELECT ... FOR UPDATE is not implemented" +
+            At(stmt.plan.has_value() ? stmt.plan->byte_offset : lexer_.Peek().byte_offset));
     }
 
     // AG8 / J2: a fold inside a sub-chain puts an aggregation boundary
@@ -3594,6 +3647,7 @@ StatusOr<DeleteStmt> Parser::ParseDelete() {
     if (using_rel.has_value()) {
         stmt.where = ExistsOver(std::move(*using_rel), std::move(stmt.where), /*at_most_one=*/false);
     }
+    if (Status s = ParseOptionalPlanClause(stmt.plan); !s.ok()) return s;
     if (Status s = ParseReturning(stmt.returning); !s.ok()) return s;
 
     ConsumeOptionalSemicolon();
@@ -3838,6 +3892,7 @@ StatusOr<UpdateStmt> Parser::ParseUpdate() {
     if (from_rel.has_value()) {
         stmt.where = ExistsOver(std::move(*from_rel), std::move(stmt.where), /*at_most_one=*/true);
     }
+    if (Status s = ParseOptionalPlanClause(stmt.plan); !s.ok()) return s;
     if (Status s = ParseReturning(stmt.returning); !s.ok()) return s;
 
     ConsumeOptionalSemicolon();
@@ -4222,6 +4277,15 @@ StatusOr<std::shared_ptr<const Query>> Parser::ParseQueryExpr() {
         !s.ok()) {
         return s;
     }
+    // Nor a plan clause (FO-Q6, FO-Q7): no pin reaches the query layer's
+    // walks, so one read here would be dropped (FO-R3).
+    if (AtPlanClause(lexer_)) {
+        return Status::NotImplemented(
+            "a PLAN clause is not implemented on a SELECT the query layer answers (an "
+            "expression in the select list, DISTINCT, grouping over expressions, an outer, cross "
+            "or condition join, a set operation, a derived table), inside a subquery, or on an "
+            "INSERT's source" + At(lexer_.Peek().byte_offset));
+    }
     return acc;
 }
 
@@ -4343,6 +4407,14 @@ Status Parser::ParseOutputItems(std::vector<OutputItem>& items) {
 }
 
 // `RETURNING <items>` (BU-S8, BU-Q17), after a DML statement's own clauses.
+Status Parser::ParseOptionalPlanClause(std::optional<PlanClause>& out) {
+    if (!AtPlanClause(lexer_)) return Status::OK();
+    auto clause = ParsePlanClause(lexer_);
+    if (!clause.ok()) return clause.status();
+    out = std::move(clause.value());
+    return Status::OK();
+}
+
 Status Parser::ParseReturning(Returning& out) {
     if (!IsWord(lexer_.Peek(), "RETURNING")) return Status::OK();
     out.byte_offset = lexer_.Next().byte_offset;

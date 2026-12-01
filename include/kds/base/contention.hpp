@@ -142,6 +142,14 @@ enum class Tally : std::uint8_t {
     kFrameTableWalksOver100us,
     kFrameTableWalksOver1ms,
     kFrameTableWalksOver10ms,
+    // EX-S4: of `kRefusalBtreeDescend`'s refusals, those whose named root
+    // carried the grown-over mark - a stale root, not split churn.
+    kRefusalBtreeDescendStaleRoot,
+    // EN-S2 and CR-S1 (`txn.md` §5): a `READ COMMITTED` statement re-run
+    // because its row's writer committed after its view, claiming the row
+    // first. A re-run that waited for the ceiling is among `kCeilingWaits`,
+    // which no tally separates.
+    kClaimFirstReruns,
     kCount,
 };
 
@@ -163,6 +171,7 @@ inline constexpr std::array<const char*, kTallyCount> kTallyNames = {
     "descent_hops",           "frame_table_walks",      "frame_table_walk_us",
     "frame_table_walks_over_100us", "frame_table_walks_over_1ms",
     "frame_table_walks_over_10ms",
+    "refused_btree_descend_stale_root", "claim_first_reruns",
 };
 static_assert(kTallyNames.back() != nullptr, "a Tally without a name");
 

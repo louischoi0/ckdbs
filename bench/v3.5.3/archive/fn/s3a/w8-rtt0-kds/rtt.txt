@@ -1,0 +1,1 @@
+added_rtt_us=0 netem_delay_us=0 pingpong_n=2000 rtt_us_p0=4.7 rtt_us_p25=4.9 rtt_us_p50=5.0 rtt_us_p90=5.1 rtt_us_p99=6.2 rtt_us_mean=5.0

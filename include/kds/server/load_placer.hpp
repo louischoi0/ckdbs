@@ -67,8 +67,9 @@ public:
     static constexpr std::uint64_t kDwellNs = 500'000'000;
     // **A word older than this is a core inside a hold.** Four windows: an
     // idle reactor publishes once its blocks add up to a window, and each
-    // block is at most `max_idle_block_ms` (10 ms by default) - so this
-    // holds while that key stays under three windows.
+    // block is at most `max_idle_block_ms` (10 ms, the scheduler's default
+    // and the server's) - so this holds while that default stays under
+    // three windows, which `load_placer.cpp` asserts (FB-S3).
     static constexpr std::uint64_t kStaleNs = 4 * sched::CoreLoad::kWindowNs;
 
     // One core's words, as `Place` reads them.

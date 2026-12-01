@@ -1,6 +1,10 @@
 # Work order FP - extension: an interface a user builds against, one function catalog under it, and packages of SQL
 
-Status: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §13),
+Status: **CLOSED NARROW 2026-11-30** in workflow mode (§10's close entry):
+S0 to S4 and S6 landed, **S5 not built - it waits for FQ-S1**. Opened
+2026-11-30 on `wf-fp` from `92c3b296d`
+(`v3.5.3-21-g92c3b296d`, `origin/dev`), every FP-Q item marked under auto gate (§5,
+§5a). Was: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §13),
 on the operator's word (§0). Written by CLA in a Claude Code session on
 `worktree-fp-contrib-extension-interface` from `619d9f90a`
 (`v3.5.3-5-g619d9f90a`), documents only. **Nothing was built, run or
@@ -310,16 +314,86 @@ is `InvalidArgument`; each at the name's byte.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FP-Q0 | Is FP opened, with what scope, and against FO in what order? | S0 and S1 at once - one catalog is owed whether or not anything is contributed; S2 to S4 on the marks below; S5 after FQ-S1 | (b) after FO closes; (c) S1 alone | - |
-| FP-Q1 | The extension points. | §3.2's E1, E2, E3 | (b) E1 and E3 only; (c) E4 too | - |
-| FP-Q2 | How native code reaches the server. | **linked at build** (§3.1): the simulator, the sanitizers and one address space's rules all hold, and FP-R10's trust is settled by whoever builds the binary, with nothing to verify at run time | (b) `dlopen` of a shared object against a C ABI: no rebuild, but a crash in it is the server's, the simulator does not see it, and FP-R10 then needs a supplier's signature checked at load; (c) a sandbox (WebAssembly): isolation FP-R10 makes less necessary, at a per-call cost and a runtime the engine would carry | - |
-| FP-Q3 | Names. | always qualified, `<extension>.<function>` (FP-R5) | (b) unqualified, a collision with a built-in refused at `CREATE EXTENSION` | - |
-| FP-Q4 | A supplied `kImmutable` function as a Cabin's key - the one place a false claim returns wrong rows. | admitted for every module of a build: under FP-R10 each is a trusted supplier's, reviewed and under the contract suite; the Cabin's `sys.cabins` row says `key_origin = extension` and names the supplier | (b) never: supplied functions are residuals only; (c) per module, on a flag its admission sets | - |
-| FP-Q5 | Aggregates (E4). | not in FP; a consumer first | (b) built, on `aggregate.md`'s fold rules | - |
-| FP-Q6 | A package created with no rebuild. A package is declarations, not code, so FP-R10's concern is who may install one. | `CREATE EXTENSION <name> FROM '<path>'`, admin, the file read on the server from a configured directory only the instance's operator writes, declarations only | (b) only what is linked; (c) the statements sent inline by the client | - |
-| FP-Q7 | Where supplied extensions live, and how a supplier is named. **Who may supply is settled** `[operator]` (§0.3): trusted suppliers only. | in this tree under `contrib/`, each module's `README.md` naming its supplier and owner, and `contrib/SUPPLIERS.md` listing the suppliers the operator admitted - the list is the operator's to write; the licence and the terms are the operator's and are not FP's | (b) out of tree, in each supplier's own repository, built against installed headers | **partly: suppliers are trusted ones only** (operator, 2026-11-30, `raft-marks-2026-11-30.md` §16) |
-| FP-Q8 | An extension whose module is missing at a mount, for a Cabin keyed by it (FP-R7). | the relation's writes are refused until the module returns or the Cabin is dropped | (b) the Cabin is discarded at the mount and rebuilt by traffic when the module returns | - |
-| FP-Q9 | The first reference module. | the string functions a `WHERE` lacks today are **not** it - FP-S1 gives the built-ins to every position; a small pure one chosen at S0 to exercise `cover` | (b) none: the test module only | - |
+| FP-Q0 | Is FP opened, with what scope, and against FO in what order? | S0 and S1 at once - one catalog is owed whether or not anything is contributed; S2 to S4 on the marks below; S5 after FQ-S1 | (b) after FO closes; (c) S1 alone | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q1 | The extension points. | §3.2's E1, E2, E3 | (b) E1 and E3 only; (c) E4 too | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q2 | How native code reaches the server. | **linked at build** (§3.1): the simulator, the sanitizers and one address space's rules all hold, and FP-R10's trust is settled by whoever builds the binary, with nothing to verify at run time | (b) `dlopen` of a shared object against a C ABI: no rebuild, but a crash in it is the server's, the simulator does not see it, and FP-R10 then needs a supplier's signature checked at load; (c) a sandbox (WebAssembly): isolation FP-R10 makes less necessary, at a per-call cost and a runtime the engine would carry | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q3 | Names. | always qualified, `<extension>.<function>` (FP-R5) | (b) unqualified, a collision with a built-in refused at `CREATE EXTENSION` | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q4 | A supplied `kImmutable` function as a Cabin's key - the one place a false claim returns wrong rows. | admitted for every module of a build: under FP-R10 each is a trusted supplier's, reviewed and under the contract suite; the Cabin's `sys.cabins` row says `key_origin = extension` and names the supplier | (b) never: supplied functions are residuals only; (c) per module, on a flag its admission sets | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q5 | Aggregates (E4). | not in FP; a consumer first | (b) built, on `aggregate.md`'s fold rules | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q6 | A package created with no rebuild. A package is declarations, not code, so FP-R10's concern is who may install one. | `CREATE EXTENSION <name> FROM '<path>'`, admin, the file read on the server from a configured directory only the instance's operator writes, declarations only | (b) only what is linked; (c) the statements sent inline by the client | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q7 | Where supplied extensions live, and how a supplier is named. **Who may supply is settled** `[operator]` (§0.3): trusted suppliers only. | in this tree under `contrib/`, each module's `README.md` naming its supplier and owner, and `contrib/SUPPLIERS.md` listing the suppliers the operator admitted - the list is the operator's to write; the licence and the terms are the operator's and are not FP's | (b) out of tree, in each supplier's own repository, built against installed headers | **partly: suppliers are trusted ones only** (operator, 2026-11-30, `raft-marks-2026-11-30.md` §16); the rest: **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q8 | An extension whose module is missing at a mount, for a Cabin keyed by it (FP-R7). | the relation's writes are refused until the module returns or the Cabin is dropped | (b) the Cabin is discarded at the mount and rebuilt by traffic when the module returns | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+| FP-Q9 | The first reference module. | the string functions a `WHERE` lacks today are **not** it - FP-S1 gives the built-ins to every position; a small pure one chosen at S0 to exercise `cover` | (b) none: the test module only | **CLA's proposal (a), adopted under auto gate (runner run 1796039381524)** |
+
+### 5a. Marks
+
+Every FP-Q item above is **CLA's proposal, adopted under auto gate (runner
+run 1796039381524)**, on 2026-11-30: no operator word was asked, by the
+operator's standing auto-gate instruction for this run. Each is reversible
+by the operator's word. FP-Q7's first half (trusted suppliers only) stays
+the operator's own mark. What the adoption commits FP to:
+
+- FP-Q0 (a): S0 and S1 at once; S2 to S4 on these marks; **S5 after FQ-S1**
+  - a dependency, not a mark, so S5 is not built while FQ-S1 has not landed.
+- FP-Q1 (a): E1, E2, E3; FP-Q5 (a): no aggregate.
+- FP-Q2 (a): linked at build; FP-Q3 (a): always qualified.
+- FP-Q4 (a): a supplied `kImmutable` function may key a Cabin, its row
+  saying `key_origin = extension`. `[quiet-wrong]`, adopted as proposed.
+- FP-Q6 (a), FP-Q8 (a), FP-Q9 (a), FP-Q7 (a)'s remainder.
+
+**Marks CLA added while working, under the same auto gate** (the order does
+not decide them):
+
+- **FP-M1 - FP-S1 changes no position's admission** `[quiet-wrong]`. The
+  value-expression functions (§1.1's second catalog) enter the one catalog
+  as entries that declare a purity and a value form, and **declare no
+  per-row evaluator over `AstValue`**; a native `WHERE` function conjunct
+  and a Cabin's key take only an entry that has one (`DATE`, a test entry).
+  So `UPPER(x) = 'A'` in an `UPDATE`'s `WHERE` is still refused
+  `NotImplemented`, and a `SELECT` still reaches the query layer for it, as
+  before. Reason: a native evaluator for `UPPER` over a `char(N)` cell is a
+  second implementation of a value the query layer already answers, and
+  two implementations of one function are the drift a `[quiet-wrong]`
+  class names; FP-Q9 (a)'s "built-ins to every position" is therefore
+  narrowed to *one lookup for every position*, and a position's admission
+  is the entry's evaluator. Passed over: (b) a native evaluator per string
+  function, now.
+- **FP-M2 - `CURRENT_DATE` and `MOD` are not catalog entries.** `CURRENT_DATE`
+  is a keyword value, never written as a call (`parser.cpp`'s keyword
+  arm), and `MOD(a, b)` is the parser's spelling of `a % b`
+  (`parser.cpp:931-943`). Neither is looked up by name, so neither is an
+  entry; `CURRENT_DATE`'s purity (`kStable`) is the typer's, as `NOW`'s
+  constant-ness is (`IsConstantSetExpression`).
+
+- **FP-M3 - `sys.extensions` is a declaration relation, and its DDL is
+  autocommit.** The fifth of `declaration_relation.hpp`'s shape (oid 169,
+  root page 20, superblock 42), whose writes commit at their statement, so
+  `CREATE`/`DROP EXTENSION` inside `BEGIN` is refused `NotImplemented`, as
+  `DROP PLAN` is. FP-R6's "transactional" reads "atomic at its statement".
+  Passed over: a typed row under the DDL's transaction (`sys.views`' form),
+  about three times the code for a statement an administrator runs once.
+- **FP-M4 - `ext::Value` is `parser::AstValue` behind an alias**, the
+  header naming the fields a module may read (§9a); a narrower struct is
+  owed before a second interface version, not before the first.
+- **FP-M5 - one argument type for every argument**, as `FunctionEntry`
+  has; §3.1's per-argument span is not built.
+- **FP-M6 - E1 is a native WHERE comparison only at FP-S2.** A `SET` value
+  and a query-layer expression refuse an extension call `NotImplemented`;
+  admitting one needs a value-form arm over a row form in the typer, which
+  FP-M1 left out on purpose. `known-gaps.md` (Extensions).
+- **FP-M7 - FP-Q9's reference module is `bucket`**: `bucket.thousand(int64)
+  -> int64`, `floor(x / 1000)`, `kImmutable`, with a cover - small, pure,
+  and the cover's exercise FP-S4 needs.
+
+- **FP-M8 - `key_origin` and `supplier` are read, not stored.** FP-Q4 (a)
+  says the Cabin's `sys.cabins` row names its origin and supplier; both are
+  columns of the `sys.cabins` view, derived at read from the Cabin's
+  expression text and the registry, so no catalog format moves.
+- **FP-M9 - the write refusal is per relation.** While an extension keying
+  one of its Cabins is unavailable, every `INSERT`, `UPDATE` and `DELETE` on
+  the relation is refused, a `DELETE` too though it witnesses nothing - the
+  shape of an unenforceable assertion's refusal (`assertion.md` §7), and
+  the conservative end of a `[quiet-wrong]` class.
 
 ## 6. Stages
 
@@ -390,6 +464,241 @@ time budget:
 - FP-S5 waits for FQ-S1 (templates), and FQ-S1 for FO-S1 and CN-11's marks.
 - E1's use in a template's `CHECK` waits for FQ-S4.
 
+## 9a. FP-S0's inventory (at `92c3b296d`, `wf-fp`)
+
+**Sites that resolve a function name** `[source-read]`:
+
+| site | asks | for |
+|---|---|---|
+| `src/exec/step_compiler.cpp:277-297` `ResolveCall` | `FindFunction`, then `IsScalarFunctionName` to word its refusal | a native `WHERE` function conjunct (`kCompareFunction`) |
+| `src/exec/set_expr.cpp:732-751` `Typer::Function` | its own `kSpecs` table (`:299-317`) | a `SET` value and every query-layer expression (the same `Typer`, `ExprScope` constructor) |
+| `src/exec/set_expr.cpp:2013` `IsScalarFunctionName` | `kSpecs` | `ResolveCall`'s refusal only |
+| `src/exec/query_layer.cpp:305-307` `CallsNative` | `FindFunction` | whether a conjunct rides a native walk |
+| `src/exec/cabin_expr.cpp:174`, `:336` | `FindFunction` | `CREATE CABIN`'s key, and a `sys.cabin_exprs` text read back |
+| `src/server/command_dispatcher.cpp:17393` | `FindFunction` | `WAYSTONE ON`'s D2 refusal byte |
+| `src/parser/parser.cpp:931-943` | the literal `MOD` | `MOD(a, b)` rewritten to `a % b` |
+| `src/parser/parser.cpp:1020-1027` | `CAST`, `NaryOf` (`COALESCE`, `NULLIF`, `GREATEST`, `LEAST`), aggregates | operator forms, not catalog functions |
+
+**Persisted text that can name a function** `[source-read]`: an expression
+Cabin's canonical text (`sys.cabin_exprs`, `catalog/well_known.hpp:252-258`,
+read back by `cabin_expr.cpp:328`'s `ReadTerm`); a view's body (`sys.views`,
+`catalog/rows.hpp:1113-1198`, `ViewDef::text`); a stored plan's statement
+(`sys.plans`, `PlanRow::statement`, `exec/plan_catalog.hpp:141`); an
+assertion's and a Transition's declaration (`source_text`,
+`exec/declaration_relation.hpp:70`, `exec/transition_catalog.hpp:38`, each
+re-parsed at a mount; `sys.cabin_exprs` and `sys.plans` are the same shape's
+other two). `sys.patterns` holds a hash, not a text
+(`catalog/rows.hpp:624-631`). FP-R7 reaches all five.
+
+**`a.b(` today** `[source-read]`: in a native `WHERE`, `StartsFunctionCall`
+requires an unqualified head (`parser.cpp:1428-1432`), so `geo.cell(x)` is a
+qualified column followed by `(` and is refused as a malformed comparison;
+in a `SET` value it is refused `NotImplemented` "a qualified column in a SET
+value" at the qualifier's byte (`parser.cpp:1029-1033`); in a query-layer
+expression it is a qualified column and the `(` is a syntax refusal. No
+position parses it as a call. FP-S2 owns the grammar.
+
+**What `AstValue` exposes** (`include/kds/parser/ast.hpp:68-110`): the
+type tag, `byte_offset`, `int_val`, `str_val` (shared by `kParam`'s name),
+`raw_int_text` (a uint64 literal's digits) and the decimal fields. An
+outside module must not depend on `byte_offset`, `raw_int_text` or the
+`kParam` reuse of `str_val`: they are the parser's, not a value's. FP-S2
+owes a narrower value view (§3.1's open point), not the alias.
+
+**FP-R1's premise** `[source-read]`: a point read, a keyed `UPDATE` and a
+single-row `INSERT` that name no function reach none of the sites above -
+`ResolveCall` runs only for a `kCompareFunction` condition, the `Typer`'s
+`Function` only for a `kCall` node, `CallsNative` only where `lhs_fn` or
+`rhs_fn` is set, and the dispatcher's scan only for a D2 `WAYSTONE ON`. So
+the three shapes' per-statement cost is untouched by the size of the
+catalog; the lookup's own cost is measured at FP-S1 (one table of 21
+entries replacing two of 2 and 21, `date` and `now` in both) and FP-R1's A/B at the close.
+`[measured]` is owed there, not here: nothing was measured at S0.
+
 ## 10. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+- **FP-S0** (inventory, documents only) - landed on `wf-fp` (commit in
+  this entry's own commit). §9a holds the inventory; §5a the marks adopted
+  under auto gate. No engine code; the suite not run for a documents-only
+  stage (no build input changed).
+- **FP-S1** (one function catalog) - landed on `wf-fp` (this entry's
+  commit). `SetFunction` moved to `exec/functions.hpp`; `kSpecs` and
+  `IsScalarFunctionName` deleted; the 21 names (19 value-form entries,
+  `ceiling` an alias of `ceil`, and `date`/`now` with both forms) are one
+  `kBuiltins` table, each declaring its purity (`kImmutable` but `now`,
+  `kStable`); `FunctionEntry` gained `value_form` and `max_arity` after
+  `cover`, so positional initializers keep their meaning. The SET typer and
+  the query layer (one `Typer`), the native `WHERE` compile, `CallsNative`,
+  `CREATE CABIN` and `ReadTerm` ask `FindFunction`; a position admits an
+  entry by its form (FP-M1). **Behaviour changes, one by one**: (1)
+  `CREATE CABIN ON t (UPPER(x))` (any value-form-only entry) was
+  `InvalidArgument` "unknown function", is `NotImplemented` "cannot key a
+  cabin: it has no row form"; (2) a stored `sys.cabin_exprs` text naming a
+  value-form-only entry reads back as unreadable, as an unknown name did -
+  none can exist, (1) refused it before and after; nothing else - no
+  position newly admits a function, no statement's determinism class moves
+  (every new entry is `kImmutable`, D0; the `WAYSTONE ON` D2 scan finds no
+  new D2 entry). Tests: `FunctionCatalogTest.EveryBuiltinEntryIsPinned`
+  (purity, form, arity per entry - FP §8's pin), `FunctionConjunctTest.
+  APositionAdmitsAnEntryByItsForm`. Spec: `types.md` §3.2a.
+  **Measured** (lookup cost, a standalone `-O3 -DNDEBUG` build of
+  `functions.cpp` against its `744bf2f29` form, pinned to one CPU, 3 runs,
+  2 M lookups each, at `v3.5.3-22-g744bf2f29` + this diff. Suite 5531/5531 (Debug, `-LE bs-nightly`) on this commit's tree; **not**
+  `build-release`, and the old SET path's `kSpecs` loop not timed): a hit
+  on `date` 9.1 ns (was 9.2), `now` 4.2 (was 7.5), `concat`, the last entry,
+  21.5, a miss 10.7 (was 1.2 over two entries). The lookup runs once per
+  call node at compile, and none of the three shapes FP-R1 names reaches it
+  (§9a), so the per-statement figure is FP-R1's A/B at the close. Review
+  (`critics-developer`): no correctness finding; two cosmetic edits applied
+  (a blank line, a long line); one merge of the entry helpers declined -
+  the two row-form entries set fields `ValueEntry` does not, and one
+  helper would take every field as a parameter. Overhead not measured
+  here; measured at the milestone's close.
+- **FP-S2** (the interface) - landed on `wf-fp` (this entry's commit).
+  Built: `include/kds/ext/extension.hpp` (`kInterfaceVersion` 1,
+  `ext::Function`, `ext::Extension`, `KDS_EXTENSION`), the linked-module
+  registry (`include/kds/ext/registry.hpp`, `src/ext/registry.cpp`) built
+  once from a CMake-generated list (`cmake/ext_modules.cpp.in`; no
+  static-initializer registration, which a static library would drop), a
+  module breaking the contract kept out with its `problem`, never an abort;
+  `KDS_EXTENSIONS` (default `bucket`, an id checked as an identifier at
+  configure); `contrib/README.md`, `contrib/SUPPLIERS.md`, `contrib/bucket/`
+  (FP-M7); `kds_server --version` listing each module, its version and its
+  supplier; a qualified call `ext.fn(col, ...)` in a native WHERE
+  comparison, resolved only for a statement naming one (FP-R1): not linked
+  `InvalidArgument` "unknown extension", absent function `InvalidArgument`
+  "unknown function", linked and not created `Unsupported` naming
+  `CREATE EXTENSION`, each at the name's byte; `CREATE`/`DROP EXTENSION`
+  (admin, autocommit, FP-M3), `DROP` RESTRICTed by a stored view, plan,
+  Cabin expression, assertion or Transition text naming the extension;
+  `sys.extensions` (oid 169, page 20, superblock 42) and the views
+  `sys.extensions` and `sys.functions`. Specs: `docs/spec/extension.md`
+  (new, owning), `sys-views.md`; `manual/sql/sql.md`,
+  `manual/extension/README.md`. Re-pinned: the golden log CRC and two
+  `DmlFormsTest` page ids (the new var-heap root shifts every later user
+  page by one, as `sys.plans` did). **Review** (`critics-developer`): (1) no
+  claim around extension DDL - **declined with evidence**: a duplicate
+  `CREATE` is refused `AlreadyExists` by `InsertDeclaration`'s name check
+  under the root's exclusive hold; the `DROP` racing a `CREATE VIEW` that
+  leaves is a refusal at use, never a wrong answer, entered in
+  `known-gaps.md` (Extensions); (2) a duplicated `IEquals` merged - applied;
+  (3) a `KDS_EXTENSIONS` id checked at configure - applied. Implemented by a
+  delegated agent to this design; CLA reviewed the dispatcher's
+  `HandleExtension` against the finding. Marks FP-M3 to FP-M7 (§5a).
+  Not built here: SET and query-layer positions (FP-M6), FP-S3's
+  `unavailable` refusals, FP-S4, FP-S5. Suite 5543/5543 (Debug, `-LE
+  bs-nightly`) on this commit's tree, after the re-pin. Overhead not
+  measured; measured at the milestone's close.
+- **FP-S3** (persistence and the mount) - landed on `wf-fp` (this entry's
+  commit). An extension's state is computed, never persisted (no format
+  moved): a `sys.extensions` row is `created` where a valid linked module
+  has its name at the recorded interface version, else `unavailable`, with
+  its reason in the view's `problem` column. A qualified call checks the
+  row first, so a call naming an unavailable extension is refused
+  `Unsupported` "extension 'x' is unavailable: <reason>" at the name's
+  byte, before any module or function lookup - nothing is evaluated by
+  another function of the name (FP-R7). A stored plan whose statement names
+  one reads `invalid` and restricts nothing (`PlanRowCanMatch`, DI's rule);
+  `sys.views` has no validity column and none was added - reading such a
+  view is refused at its compile. `CREATE EXTENSION` over an unavailable
+  row is `AlreadyExists`; `DROP EXTENSION` removes it, RESTRICT standing.
+  FP-Q8's Cabin write refusal is vacuous until FP-S4 (no Cabin can be keyed
+  by an extension function) and is not built. Test seam
+  `ext::ScopedLinkedOverrideForTest` (`Hide`, `Declare`; tests only, one
+  thread). Cells: restart with the module present, an unclean crash image
+  after an acknowledged `CREATE EXTENSION` (`reclaim_census::CrashImage`),
+  restart with the module hidden and at another interface version, the
+  module back, an invalid plan restricting nothing, and a backup restore
+  with the extension created (`backup_restore_test.cpp`). Not covered: a
+  restore into a build missing the module. **Review**
+  (`critics-developer`): (1) `PlanRowCanMatch` scanned `sys.extensions` for
+  every plan whose text held a `.` - **fixed**: a lexical test for a
+  qualified call shape gates the scan (its callers are the `sys.plans` view
+  and a drop's RESTRICT check, neither a statement's compile, so FP-R1
+  holds); (2) the seam's global stack is unsynchronised - **declined**,
+  tests only and documented in its header; (3) the crash cell confirmed
+  unclean. Suite 5549/5549 (Debug, `-LE bs-nightly`) on this commit's
+  tree. Overhead not measured; measured at the milestone's close.
+- **FP-S4** (a contributed function as a Cabin's key, FP-Q4 (a), FP-Q8
+  (a)) - landed on `wf-fp` (this entry's commit). `CREATE CABIN ON t
+  (ext.f(col))` parses, and the call resolves through the one
+  `ResolveExtensionCall` the WHERE uses, then the Cabin rules (`kImmutable`,
+  types, arity); a module's `cover` serves a two-sided range as `DATE`'s
+  does. The stored text carries the qualified name and reads back through
+  the same resolution. A Cabin whose extension is unavailable at a mount
+  is loaded with no compiled key (`ExprCabinRef::blocked_by`): every probe
+  arm requires a key, so it is never served, and `CheckWriteAdmission`
+  refuses every write to its relation `Unsupported` naming the extension
+  until the module returns or `DROP CABIN` (FP-M9). `sys.cabins` gains
+  `key_origin` and `supplier` (FP-M8). **Review** (`critics-developer`,
+  aimed at the `[quiet-wrong]` paths): no finding. Writes traced to the gate
+  in `ExecuteInsert` (plain, `INSERT ... SELECT`, `ON CONFLICT`, the KWP
+  load), `UpdateParsed` (`DO UPDATE`, `UPDATE ... FROM`, a DT-resumed
+  write) and the `DELETE` path; `NoteCabinWrite`'s two callers sit behind
+  it; `PURGE` and undo witness nothing. Reads: every probe arm requires a
+  compiled key. Not traced end to end: an administrator's `ACCESS ...
+  CABIN` pin. CLA's reading is that a pin restricts the ladder and never
+  forces an arm (CX-S3a), so a blocked Cabin offers no arm to pin. Not
+  covered: a supplied non-`kImmutable` function as a key (the seam cannot
+  add a module; the refusal is the built-ins' code). Suite 5557/5557
+  (Debug, `-LE bs-nightly`) on this commit's tree. Overhead not measured;
+  measured at the milestone's close.
+- **FP-S5** (packages) - **not built: waits for FQ-S1** (§9, FP-Q0 (a)).
+  At `origin/dev` `92c3b296d`, FQ's order reads "WRITTEN 2026-11-30, not
+  opened", its stage log "Nothing has landed", and no `CREATE TEMPLATE`
+  exists in `src/`. A dependency, not an operator item, so the auto gate
+  does not open it; `CREATE EXTENSION` keeps refusing a module whose
+  `install_sql` is non-empty `NotImplemented` (FP-S2).
+- **FP-S6** (the contract suite and the guide) - landed on `wf-fp` (this
+  entry's commit). `tests/extension_contract_test.cpp`: a value-parameterized
+  suite instantiated over every function of every linked module, so a
+  module joins it by being linked (FP-R8); five cells a function - the
+  interface contract, no throw with the declared result type and
+  `kImmutable` determinism over extreme samples (`INT64_MIN`/`MAX`,
+  pre-epoch instants, empty and 300-byte strings: what the BS sanitizer
+  builds run), the cover's bound, NULL in gives NULL out, and purity
+  honoured by the statement class (`WAYSTONE ON`) and by `CREATE CABIN`; a
+  rejected module fails a cell naming its problem, and an empty module list
+  is a visible skip. `contrib/<id>/tests/*.cpp` compile into `kds_tests`.
+  `manual/extension/README.md` is the supplier's guide; `extension.md` §7
+  names the suite; `CLAUDE.md`'s contract-suite rule names it. Cells today:
+  `bucket.thousand`'s five; the `kVolatileRow` and `kStable` branches were
+  exercised by flipping the module's purity in a scratch build, then
+  restored. **Not covered**: a simulator crash profile with an extension
+  created - it needs a workload op and an oracle model of the function, and
+  would move the committed seeds' op streams (`tests/testdata/sim_seeds.txt`);
+  the sanitizer builds were not run in this stage (they are `bs-nightly`).
+  **Review** (`critics-developer`): three vacuous passes closed (an empty
+  parameter list, a NULL cell comparing two possibly-`ERR` replies, an
+  unchecked baseline) and one guide overstatement corrected - all applied.
+  Suite 5563/5563 (Debug, `-LE bs-nightly`) on this commit's tree.
+  Overhead not measured; measured at the milestone's close.
+- **Close** (narrow) - on `wf-fp` at `f8eeb0d84` (`v3.5.3-27-gf8eeb0d84`).
+  **Narrow because FP-S5 (packages) is not built**: it waits for FQ-S1
+  (§9). Also narrower than written: an extension function is a native
+  WHERE comparison and a Cabin's key only (FP-M6); no simulator profile
+  creates an extension (FP-S6). Suites: every stage's full suite green on
+  its own commit (S1 5531, S2 5543, S3 5549, S4 5557, S6 5563; Debug,
+  `-LE bs-nightly`); the sanitizer and `bs-nightly` cells not run.
+  **Measured** (`bench/v3.5.3/results-fp-close-v3.5.3-27-gf8eeb0d84.md`,
+  `tools/fp_close.py`; `build-release`, `cores = 1`, server CPU 2, driver
+  CPU 4, 18 interleaved rounds of A = `92c3b296d`, B, B with `bucket`
+  created and unused, and A2 a second A; host load 1.8 to 3.6): median
+  server CPU per statement B/A - point read 1.000, keyed `UPDATE` 0.995,
+  `SET w = ABS(w)` 0.991, `INSERT` 1.007, a 60,000-row walk under
+  `DATE(ts) = ...` 1.010; B+ext/A 1.010, 0.997, 0.999, 1.005, 1.009;
+  control A2/A per-round spread 0.975 to 1.053. **No shape moved beyond the
+  control's band** (FP-R1 holds as measured); the walk's +1.0 % (15 of 18
+  rounds above 1) and B+ext's point read +1.0 % (14 of 18) sit inside it,
+  unattributed. A contributed function's walk (`bucket.thousand(k) = 5`)
+  took 2,802 us against 2,624 us for the `DATE(ts)` walk, not like for
+  like (1,165 rows against 2,000 returned). Cut: the size sweep,
+  `cores > 1`, `strict`/`group` durability. Landing: §10's dev offers
+  were skipped at every stage (the harness refused the push; the local
+  `dev` conflicts with `wf-fp` in `instructions/milestones.md`). **The
+  close's land**: the publish of `dev` to `origin` was refused by the
+  harness; `wf-fp` merged `--no-ff` into the **local** `dev` at
+  `1464c8ed9`, over EK's unpublished close, the one conflict the register's
+  rows (both sides kept); suite 5583/5583 (Debug, `-LE bs-nightly`) on that
+  merged tree. `origin`'s `dev` does not hold FP; publishing it is owed and
+  retried later.

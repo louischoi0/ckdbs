@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "kds/sched/clock.hpp"
+#include "kds/server/read_borrow.hpp"
 #include "kds/sched/coro.hpp"
 #include "kds/sched/io_backend.hpp"
 #include "kds/sched/scheduler.hpp"
@@ -1637,6 +1638,38 @@ TEST(LockTableTest, AnEdgeThatClosesACycleIsRefusedAndRecordsNothing) {
     EXPECT_EQ(table->WaitEdgeCount(), 2u);
     EXPECT_FALSE(table->NoteWaitFor(4, 3)) << "the cleared edge still closed a cycle";
     EXPECT_EQ(table->WaitEdgeCount(), 3u);
+}
+
+// ---- A resolution made again forgets what the first declared (EZ-S1) -----
+//
+// KG-071: `ResolveNames` resolves twice when a DDL opened between the head
+// and the first resolve; what the first declared and the second does not
+// bind again is given back, and what both bind keeps its one ask.
+// **Mutations**: `EndRedo` releasing nothing (the stale relation's `X`
+// refused), or releasing everything (the re-bound relation's `X` granted).
+TEST(LockTableTest, AReadBorrowGivesBackWhatOnlyTheDiscardedResolveDeclared) {
+    auto table = MakeTable();
+    std::uint64_t taken = 0;
+    const std::uint64_t reader = server::ReadHolderId(0, 1);
+    server::ReadBorrow borrow(table.get(), reader, &taken, nullptr);
+    const std::size_t mark = borrow.mark();
+    borrow.Position(kRel, 0);
+    borrow.Position(kOtherRel, 0);
+    ASSERT_EQ(taken, 2u);
+
+    borrow.BeginRedo(mark);
+    borrow.Position(kRel, 0);  // bound again: kept, not asked again
+    borrow.EndRedo();
+    EXPECT_EQ(taken, 2u);
+
+    LockHoldings ddl;
+    auto stale = table->TryAcquire(7, LockKey::Relation(kOtherRel), LockMode::kExclusive, ddl);
+    ASSERT_TRUE(stale.ok());
+    EXPECT_TRUE(stale.value()) << "the discarded resolve's IS is still held";
+    auto kept = table->TryAcquire(7, LockKey::Relation(kRel), LockMode::kExclusive, ddl);
+    ASSERT_TRUE(kept.ok());
+    EXPECT_FALSE(kept.value()) << "the relation bound again lost its IS";
+    table->Release(7, ddl);
 }
 
 }  // namespace

@@ -236,6 +236,18 @@ Two scalar functions, in a WHERE comparison only (`parser-v2.md` I10;
 Both sides of a comparison must be of one type: `v = NOW()` over an
 `int64` column is refused `InvalidArgument` at the call's byte.
 
+**One catalog** (FP-S1, `instructions/v3.2.0/workorder-fp-extension-interface.md`
+FP-R9, FP-M1): every scalar function - these two and §3.2b's - is one
+`FunctionEntry`, found by one `FindFunction`, declaring its purity. An entry
+has a **row form** (an evaluator over the column's value: `DATE`, `NOW`) or a
+**value form** (§3.2b's typer and evaluator), or both, and a position admits
+an entry by its form, never its name: a native WHERE comparison and a
+Cabin's key take only a row form, so `UPPER(x) = 'A'` is refused
+`NotImplemented` in an `UPDATE`'s or `DELETE`'s WHERE and in `CREATE CABIN`,
+and a `SELECT` answers it through the query layer (`parser-v2.md` I19).
+Every entry's purity is `kImmutable` but `NOW`'s (`kStable`); each is pinned
+by `tests/function_conjunct_test.cpp`'s `FunctionCatalogTest`.
+
 ### 3.2b A SET value is typed at compile and evaluated per row (BJ-S3, BJ-S4)
 
 **Built: parsing, typing and evaluation of the core family (BJ-S2..S4)** - a
@@ -390,6 +402,29 @@ Whether a NULL result fits a `NOT NULL` target is the row's verdict. The
 whole expression must be the target column's type, or the statement is
 refused naming both types: "the expression is `int32` but column `v` is
 `int64`". The tuple key is read, never written (BJ-R5).
+
+**Where a SET value differs from the reference dialect, on purpose:**
+
+- **Exact types** (BJ-Q2 (b)): `int32 + int64` needs a `CAST`. The one
+  departure is a scaled decimal (`ROUND`/`TRUNC`/`CEIL`/`FLOOR` over a
+  decimal), which takes its context's precision.
+- `CAST('1.5' AS int64)` is 2; PostgreSQL refuses it.
+  `CAST(18446744073709551615 AS uint64)` is refused (a bare integer literal
+  resolves to int64 first); `-128::int8` is admitted through the fused minus
+  where PostgreSQL refuses both spellings.
+- Strings are bytes: `LENGTH` counts them and `UPPER`/`LOWER` change ASCII
+  letters only.
+- **A decimal quotient has more places than its operands** and is never
+  narrowed implicitly; the quotient is divided once.
+- **A scalar subquery is run once, before the walk, wherever it is
+  written**, so one in a `CASE` branch no row takes still runs and its error
+  stands; and a WHERE-position subquery in the same statement is re-run per
+  row of the read walk that collects the targets, before any row is written
+  (`parser-v2.md` R2).
+- A simple `CASE x WHEN a` is the searched form with `x` repeated, so a
+  nested one multiplies its operand's size; the parser bounds an expression
+  at 4,096 nodes (`kMaxExprSize`, `src/parser/parser.cpp`), counting a
+  shared child per reference. The operand is not held once on the node.
 
 ### 3.3 Rendering happens at the boundary
 

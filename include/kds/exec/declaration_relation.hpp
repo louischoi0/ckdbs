@@ -15,8 +15,8 @@ namespace kds::wal {
 class WalManager;
 }
 
-// The four row-codec **declaration relations**, `sys.assertions`,
-// `sys.transitions`, `sys.cabin_exprs` and `sys.plans`
+// The five row-codec **declaration relations**, `sys.assertions`,
+// `sys.transitions`, `sys.cabin_exprs`, `sys.plans` and `sys.extensions`
 // (`Catalog::DeclarationSchema`): one shape, one reader. Each row is a
 // declaration's text plus four fixed fields; the parsed form is recovered
 // by re-parsing `source_text` (`assertion.md` AS10's model), so nothing here

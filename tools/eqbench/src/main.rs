@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 //! eqbench - one client for three engines (EO, `tools/eqbench/README.md`).
 //!
-//!     eqbench --engine kds --kds 127.0.0.1:15791 [--kds-durability group|strict]
+//!     eqbench --engine kds --kds 127.0.0.1:15791 [--kds-durability group|strict|relaxed]
 //!     eqbench --engine pg  --pg "host=127.0.0.1 port=15434 user=postgres dbname=bench"
 //!     eqbench --engine oracle --ora bench/<pw>@//127.0.0.1:1521/FREEPDB1 --ora-admin system/<pw>
 //!         --scenario <name> [--seed N] [--set key=value]... [--server-cpu pid:N|cgroup:PATH]
@@ -92,6 +92,7 @@ fn main() {
             let durability = match a.get("kds-durability").map(String::as_str).unwrap_or("default") {
                 "strict" => 1,
                 "group" => 2,
+                "relaxed" => 3,
                 "default" => 0,
                 d => panic!("--kds-durability {d}"),
             };

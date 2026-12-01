@@ -493,6 +493,10 @@ struct CheckpointerConfig {
     // SLO-feedback controller would replace it; none exists, so this is a
     // fixed batch size, deliberately a parameter and not a constant.
     std::size_t pages_per_step = 64;
+    // The wall clock `CHECKPOINT_END` carries (ED-S1), in Unix
+    // microseconds; null reads `std::chrono::system_clock`. A harness on a
+    // virtual clock sets its own, so a seeded run writes the same bytes.
+    std::uint64_t (*wall_time_us)() = nullptr;
 };
 
 struct CheckpointStats {
@@ -658,7 +662,9 @@ private:
 
     // The run task's body, and what it keeps outside its frame (BI-R4).
     sched::Coro RunTask(CheckpointGate* gate, std::uint32_t core_id, std::uint64_t generation);
-    Status FinishTask(std::uint32_t core_id, const Status& ran);
+    // Ends the task's run with `ran` - or, for a frame whose `generation` is
+    // no longer the checkpointer's (abandoned), nothing.
+    Status FinishTask(std::uint32_t core_id, std::uint64_t generation, const Status& ran);
     // Parks on the log for one step, at most, before the step's own inline
     // gate takes what is left (BI-R2's bound). After the snapshot's one park
     // (BI-Q13), each is a page of the batch changed since `CHECKPOINT_BEGIN`. A bound, not a tuned number: the
@@ -689,8 +695,8 @@ private:
     // (BI-R2's second half). No kick: the data-sync thread has none, and the
     // drain timer ends an idle block (BI-Q6 (b)). `ParkOnDataSyncTicket`
     // parks on a ticket the target already issued.
-    sched::Coro ParkOnDataSync();
-    sched::Coro ParkOnDataSyncTicket(std::uint64_t ticket);
+    sched::Coro ParkOnDataSync(std::uint64_t generation);
+    sched::Coro ParkOnDataSyncTicket(std::uint64_t ticket, std::uint64_t generation);
     // Writes `pages` for the publish, deferring on the log and parking as a
     // step does (BI-Q5 (a)).
     sched::Coro WriteForPublish(std::span<const PageId> pages, std::uint32_t core_id,

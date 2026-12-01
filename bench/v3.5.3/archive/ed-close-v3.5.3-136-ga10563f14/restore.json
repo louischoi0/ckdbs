@@ -1,0 +1,26 @@
+[
+ {
+  "backup": "short",
+  "hold_s": 2.0,
+  "start_lsn": "4096",
+  "stop_lsn": "87226656",
+  "log_bytes": 87222560,
+  "restore_s": [
+   0.39,
+   0.45,
+   0.346
+  ]
+ },
+ {
+  "backup": "long",
+  "hold_s": 20.0,
+  "start_lsn": "174716048",
+  "stop_lsn": "1044051064",
+  "log_bytes": 869335016,
+  "restore_s": [
+   9.361,
+   14.806,
+   13.611
+  ]
+ }
+]

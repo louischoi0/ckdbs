@@ -15,6 +15,7 @@
 #include "kds/catalog/oid.hpp"
 #include "kds/exec/captured_plans.hpp"
 #include "kds/exec/plan_rule.hpp"
+#include "kds/parser/plan_clause.hpp"
 
 // **The administrator's plans** (CX-S1b, instructions/v3.2.0/
 // workorder-cx-managed-plans.md CX-R1, CX-R9): the plan a DBA or an agent
@@ -116,6 +117,11 @@ inline constexpr std::size_t kMaxPlanVariants = 16;
 struct ArmPin {
     enum class Arm : std::uint8_t { kLadder, kTupleKey, kIndex, kCabin, kScan };
     enum class Build : std::uint8_t { kLadder, kOn, kOff };
+    // FO-S2's forms: the arm of its class the pin is met by
+    // (`parser::PlanForm`'s values). A form is a met test, not a rank: the
+    // ladder chooses within the class by its own rules, and a step whose
+    // arm is of another form leaves the pin unmet - declined, never forced.
+    enum class Form : std::uint8_t { kAny, kPoint, kSet, kRange, kProbe, kIndexRange, kOrdered };
     Arm arm = Arm::kLadder;
     bool forbid = false;
     // What a pin names: a pinned `kIndex`'s index, or a pinned `kCabin`'s
@@ -123,6 +129,7 @@ struct ArmPin {
     // arm, nor on a forbidden one.
     std::string name;
     Build build = Build::kLadder;
+    Form form = Form::kAny;  // last, so the three-field spelling reads as before
 
     // Whether the relation's step is pinned at all - its arm, its build, or
     // both.
@@ -140,6 +147,23 @@ struct ArmPin {
     }
     bool operator==(const ArmPin&) const = default;
 };
+
+// The grammar's arm and build values are these (`parser/plan_clause.hpp`).
+static_assert(static_cast<int>(ArmPin::Arm::kLadder) == static_cast<int>(parser::PlanArm::kLadder) &&
+              static_cast<int>(ArmPin::Arm::kTupleKey) == static_cast<int>(parser::PlanArm::kTupleKey) &&
+              static_cast<int>(ArmPin::Arm::kIndex) == static_cast<int>(parser::PlanArm::kIndex) &&
+              static_cast<int>(ArmPin::Arm::kCabin) == static_cast<int>(parser::PlanArm::kCabin) &&
+              static_cast<int>(ArmPin::Arm::kScan) == static_cast<int>(parser::PlanArm::kScan));
+static_assert(static_cast<int>(ArmPin::Form::kAny) == static_cast<int>(parser::PlanForm::kAny) &&
+              static_cast<int>(ArmPin::Form::kPoint) == static_cast<int>(parser::PlanForm::kPoint) &&
+              static_cast<int>(ArmPin::Form::kSet) == static_cast<int>(parser::PlanForm::kSet) &&
+              static_cast<int>(ArmPin::Form::kRange) == static_cast<int>(parser::PlanForm::kRange) &&
+              static_cast<int>(ArmPin::Form::kProbe) == static_cast<int>(parser::PlanForm::kProbe) &&
+              static_cast<int>(ArmPin::Form::kIndexRange) == static_cast<int>(parser::PlanForm::kIndexRange) &&
+              static_cast<int>(ArmPin::Form::kOrdered) == static_cast<int>(parser::PlanForm::kOrdered));
+static_assert(static_cast<int>(ArmPin::Build::kLadder) == static_cast<int>(parser::PlanBuild::kLadder) &&
+              static_cast<int>(ArmPin::Build::kOn) == static_cast<int>(parser::PlanBuild::kOn) &&
+              static_cast<int>(ArmPin::Build::kOff) == static_cast<int>(parser::PlanBuild::kOff));
 
 // A pin's word - `TUPLE_KEY`, `INDEX`, `CABIN`, `SCAN` - the one spelling
 // the DDL reads, a `sys.plans` row stores and `ANALYZE` and the view print;
@@ -164,6 +188,28 @@ constexpr ArmPin::Arm ArmClassOf(AccessKind kind) noexcept {
         case AccessKind::kScan: return ArmPin::Arm::kScan;
     }
     return ArmPin::Arm::kScan;
+}
+
+// **The form of the arm a step took** (FO-S2): what a pinned form is met by
+// and what `ANALYZE`'s `plan_clause=` prints - one function, so the printed
+// line always reads back as a pin the same step meets. `kAny` for a Cabin
+// or a walk, which have no forms.
+inline ArmPin::Form FormOf(const Step& step) noexcept {
+    const bool ordered = step.emit_order == EmitOrder::kIndexKeyForward ||
+                         step.emit_order == EmitOrder::kIndexKeyBackward;
+    switch (step.kind) {
+        case AccessKind::kLookup:
+            return step.key_set.has_value() ? ArmPin::Form::kSet : ArmPin::Form::kPoint;
+        case AccessKind::kProbe: return ArmPin::Form::kPoint;
+        case AccessKind::kRange: return ArmPin::Form::kRange;
+        case AccessKind::kIndexProbe: return ordered ? ArmPin::Form::kOrdered : ArmPin::Form::kProbe;
+        case AccessKind::kIndexRange:
+            return ordered ? ArmPin::Form::kOrdered : ArmPin::Form::kIndexRange;
+        case AccessKind::kCabinProbe:
+        case AccessKind::kFilterScan:
+        case AccessKind::kScan: return ArmPin::Form::kAny;
+    }
+    return ArmPin::Form::kAny;
 }
 
 struct PlanVariant {

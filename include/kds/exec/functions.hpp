@@ -19,9 +19,25 @@
 //
 // ---- What is built, and what is not -------------------------------------
 //
-// Two entries ship (AP-Q1): `DATE(timestamp) -> date`, `kImmutable`, and
-// `NOW() -> timestamp`, `kStable`. Both are evaluated where a WHERE conjunct
-// is: as a **function conjunct** of their own residual kind
+// **One catalog** (FP-S1, `instructions/v3.2.0/workorder-fp-extension-
+// interface.md` FP-R9): every scalar function a WHERE comparison, a SET
+// value, a query-layer expression or a Cabin's key names is one entry here,
+// found by one `FindFunction`. An entry has up to two forms:
+//
+// - its **row form**, `evaluate` over `AstValue`s of the declared types:
+//   what a native WHERE function conjunct and a Cabin's key run. Two entries
+//   ship one (AP-Q1): `DATE(timestamp) -> date`, `kImmutable`, and
+//   `NOW() -> timestamp`, `kStable`.
+// - its **value form**, `value_form`: the `SetFunction` the value-expression
+//   typer and evaluator (`set_expr.cpp`, types.md §3.2b) dispatch on, with
+//   the polymorphic typing a SET value and the query layer need.
+//
+// **A position admits an entry by its form, never by its name** (FP-M1):
+// `UPPER` has a value form and no row form, so a native WHERE refuses it
+// `NotImplemented` and a SELECT's query layer answers it, as before FP-S1.
+//
+// The row form is evaluated where a WHERE conjunct is: as a **function
+// conjunct** of its own residual kind
 // (step_chain.hpp's `FunctionPredicate`), which no key, bound, index, join,
 // build reader walks. A function's predicate is filtered on a row the step
 // already located, and the one structure that locates rows by one is a
@@ -95,8 +111,20 @@ public:
 // fails its own static_assert in functions.cpp.
 inline constexpr std::size_t kMaxFunctionArgs = 4;
 
+// The value form of a catalog entry (FP-S1): which arm of the value-
+// expression typer and evaluator (`set_expr.cpp`) the entry is. `kNone` is an
+// entry with no value form - a SET value or a query-layer expression refuses
+// it as an unknown function. `kCurrentDate` is the `CURRENT_DATE` keyword's,
+// which is never written as a call and so is no entry (FP-M2).
+enum class SetFunction : std::uint8_t {
+    kNone, kAbs, kSign, kCeil, kFloor, kRound, kTrunc, kUpper, kLower, kLength, kSubstring,
+    kTrim, kLtrim, kRtrim, kPosition, kReplace, kLpad, kRpad, kConcat, kNow, kCurrentDate, kDate,
+};
+
 struct FunctionEntry {
     std::string_view name;  // compared case-insensitively
+    // The fewest arguments; for an entry with a row form, exactly its
+    // arguments (`evaluate` takes `arity` values).
     std::uint8_t arity = 0;
 
     // **The default is the ratified one (D2).** Do not reorder this field's
@@ -121,16 +149,30 @@ struct FunctionEntry {
     // are integer-valued (a timestamp's microseconds, a date's days).
     void (*cover)(std::int64_t low, std::int64_t high, std::int64_t& first,
                   std::int64_t& last) = nullptr;
+
+    // The value form (above), and the most arguments it takes where that is
+    // more than `arity` (`ROUND(x [, places])`, `CONCAT`'s list); 0 means
+    // `arity`. A row form ignores both.
+    SetFunction value_form = SetFunction::kNone;
+    std::uint8_t max_arity = 0;
+
+    constexpr std::uint8_t most_args() const noexcept {
+        return max_arity > arity ? max_arity : arity;
+    }
 };
 
 // The entry `name` names, or nullptr. Looked up case-insensitively, the way
 // every other name in the grammar is.
 const FunctionEntry* FindFunction(std::string_view name) noexcept;
 
+// Every built-in entry, in the catalog's order (`sys.functions`).
+std::span<const FunctionEntry> BuiltinFunctions() noexcept;
+
 // Adds `entry` to the catalog for this object's lifetime - **tests only**.
 //
 // The catalog is compiled into the binary and no `kVolatileRow` function ships
-// (AP-Q1), so this is how the D2 path is reached at all. Registrations nest
+// (AP-Q1), so this is how the D2 path is reached at all. A test entry is
+// searched after every built-in, so it cannot shadow one. Registrations nest
 // and unregister in reverse; nothing else may hold one across a statement
 // another thread runs.
 class ScopedTestFunction {

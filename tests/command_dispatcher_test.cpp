@@ -395,7 +395,7 @@ TEST_F(CommandDispatcherTest, DropIsAKnownVerbWithANamedTargetList) {
     // the same terms (`Parser::ParseView`).
     EXPECT_EQ(d.Dispatch("DROP EVERYTHING").response,
               "ERR only DROP TABLE, DROP VIEW, DROP NAMESPACE, DROP CABIN, DROP INDEX, DROP "
-              "ASSERTION, DROP TRANSITION and DROP PLAN are supported");
+              "ASSERTION, DROP TRANSITION, DROP PLAN and DROP EXTENSION are supported");
     EXPECT_EQ(d.Dispatch("DROP TABLE t").response, "ERR no relation named 't' (byte 11)");
 
     const auto parsed = parser::Parse("DROP EVERYTHING");
@@ -441,6 +441,23 @@ TEST_F(CommandDispatcherTest, ShowPageReportsHeaderAndSlots) {
     EXPECT_EQ(shown.Find("slot", "0", "dead"), "0");
     EXPECT_EQ(shown.Find("slot", "1", "dead"), "1");
     EXPECT_EQ(out.response.find('\n'), std::string::npos);  // one wire line, only escaped "\n"
+}
+
+TEST_F(CommandDispatcherTest, ShowPageNamesAPageByItsTypeByteAndReadsNoSlotsOfAnUndoPage) {
+    // FE-S4 (KG-211): an undo page was labelled HEAP and read as slots.
+    constexpr PageId kPageId = 501;
+    auto page = store_.CreateAt(kPageId);
+    ASSERT_TRUE(page.ok());
+    auto view = heap::PageView::CreateEmpty(page.value().bytes(), 42);
+    ASSERT_TRUE(view.ok());
+    page.value().bytes()[storage::kPageTypeOffset] = static_cast<std::byte>(PageType::kUndo);
+
+    CommandDispatcher d(boot_->superblock, boot_->catalog, store_);
+    const auto shown =
+        testing_view::ReadViewText(d.Dispatch("SHOW PAGE " + std::to_string(kPageId)).response);
+    ASSERT_EQ(shown.rows.size(), 1u);
+    EXPECT_EQ(shown.Find("slot", "NULL", "page_type"), "UNDO");
+    EXPECT_EQ(shown.Find("slot", "NULL", "nr_slots"), "NULL");
 }
 
 TEST_F(CommandDispatcherTest, ShowPageMissingIdIsError) {

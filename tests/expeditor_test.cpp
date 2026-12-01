@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <thread>
@@ -2280,6 +2282,42 @@ TEST_F(ExpeditorTest, TheConnectionCapIsOneCountForEveryCore) {
     sessions.clear();
     EXPECT_TRUE(SessionsBecome(text, "1"));
     EXPECT_TRUE(running.Stop().ok());
+}
+
+TEST_F(ExpeditorTest, AClientsStopLeavesAWarnLineNamingItsSessionAndPeer) {
+    // FN-Q2 (a). A server run at `log_level = warn` that stops says why: a
+    // KWP `STOP` logged nothing on core 0 and at `Info` alone on a peer, so
+    // the log of a stopped instance named no cause
+    // (`docs/inflight/bugs/server-drops-every-connection-mid-mix.md`). Two
+    // cores, so the connection's core is the kernel's choice and either
+    // listener must leave the line. **The mutation**: log either `STOP` site
+    // of `tcp_server.cpp` at `Info`.
+    Expeditor::Config config = ConfigAt(/*cores=*/2);
+    config.log_level = LogLevel::kWarn;
+    config.log_file = "stop.log";  // beside the data file
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    ASSERT_TRUE(Started(opened.value()->Start()));
+    RunningInstance running(*opened.value(), config.debug_text_port);
+    ASSERT_TRUE(running.Run());
+    {
+        KwpClient stopper(config.port);
+        ASSERT_TRUE(stopper.Hello());
+        (void)stopper.Run("STOP");
+    }
+    ASSERT_TRUE(running.Stop().ok());
+    opened.value().reset();
+
+    std::ifstream in(config.LogPath());
+    ASSERT_TRUE(in.is_open()) << config.LogPath();
+    const std::string log((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::size_t at = log.find("STOP from fd=");
+    ASSERT_NE(at, std::string::npos) << log;
+    const std::string line = log.substr(at, log.find('\n', at) - at);
+    EXPECT_NE(line.find(" session="), std::string::npos) << line;
+    EXPECT_NE(line.find(" peer=127.0.0.1:"), std::string::npos) << line;
+    // The stop was named, so the shutdown tail adds no line of its own.
+    EXPECT_EQ(log.find("stopped by no signal"), std::string::npos) << log;
 }
 
 TEST_F(ExpeditorTest, TheIdleTimeoutLeavesAnOpenTransactionAndARunningStatementAlone) {

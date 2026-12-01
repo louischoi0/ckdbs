@@ -24,6 +24,9 @@
 namespace kds::server {
 
 inline constexpr std::uint32_t kBackupManifestVersion = 1;
+// An incremental's manifest (ED-S3): format 2, so a build before ED refuses
+// it by its format rather than restore its sparse copy as a whole volume.
+inline constexpr std::uint32_t kIncrementalManifestVersion = 2;
 inline constexpr const char* kBackupManifestName = "backup_manifest";
 inline constexpr const char* kBackupDataFileName = "kds.db";
 inline constexpr const char* kBackupWalDirName = "wal";
@@ -50,6 +53,19 @@ struct BackupManifest {
     std::uint64_t stop_segment = 0;
     std::uint64_t created_unix = 0;
     std::vector<BackupFile> files;
+    // ED-S2 (`backup.md` B9b): the data pages STOP's check passed with a
+    // failed CRC32C because a whole-page record of each lies in the
+    // backup's own log, ascending. Optional - absent, none - so a build
+    // that predates it reads the manifest and its own check refuses them.
+    std::vector<std::uint32_t> torn_pages;
+    // ED-S3 (`backup_chain.hpp`): the pages the data copy holds, and for an
+    // incremental (format 2, `chain_depth` >= 1) its parent's identity. A
+    // full backup is depth 0 and names no parent.
+    std::uint64_t data_pages = 0;
+    std::uint32_t chain_depth = 0;
+    std::uint64_t parent_backup_id = 0;
+    std::uint64_t parent_start_lsn = 0;
+    std::uint64_t parent_stop_lsn = 0;
 };
 
 // The segment file name a single-stream log uses (`FileLogDevice`).

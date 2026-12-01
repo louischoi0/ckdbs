@@ -321,4 +321,7 @@ Bulk sequential readers declare ring mode on their scan handle:
   The capacity is the promise, not a shrink.
 - Routing executor scans through the scan ring (§5). BE-R5's cold fault is
   the executor's scan resistance; `workorder-be-bounded-pool.md` §1.6 says
-  why the ring would cost more there.
+  why the ring would cost more there. The ring's one reader is the Cabin
+  optimizer's build walk (`src/exec/cabin_optimizer_exec.cpp`). What the
+  ring would still add to an executor scan - its residency bounded to the
+  ring's slots rather than to the pool - is not measured.

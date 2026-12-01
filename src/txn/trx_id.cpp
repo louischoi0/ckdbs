@@ -208,6 +208,7 @@ StatusOr<TrxIdRange> TrxIdSequence::Raise(std::uint64_t count) {
 void TrxIdSequence::InstallWindow(TrxIdRange window) noexcept {
     next_ = window.first;
     ceiling_ = window.first + window.count;
+    ++windows_installed_;
 }
 
 Status TrxIdSequence::ReserveBlock() {
@@ -258,9 +259,18 @@ Status TrxIdSequence::BurnWindow() {
     // returned. Burning is calling it while the current window still has
     // room, which is the whole of the mechanism - with any block carved
     // ahead dropped first, so the burn carves above every id this core has.
+    // Every id the burn drops: the window's, and a block ahead's or a
+    // pending one's.
+    const std::uint64_t dropped = remaining() + (ahead_.has_value() ? ahead_->count : 0) +
+                                  (pending_.has_value() ? pending_->block.count : 0);
     ahead_.reset();
     pending_.reset();  // its ids burned with the block ahead's
-    return ReserveBlock();
+    Status s = ReserveBlock();
+    if (s.ok()) {
+        ++window_burns_;
+        window_burned_ids_ += dropped;
+    }
+    return s;
 }
 
 Status TrxIdSequence::CarveAheadIfLow() {

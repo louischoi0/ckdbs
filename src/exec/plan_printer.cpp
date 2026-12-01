@@ -361,6 +361,13 @@ std::string FormatPlan(const StepChain& chain) {
                 os << "written plan=" << note.plan_name << '/' << note.variant
                    << " plan_declined=1";
                 break;
+            case PlanSource::kClause: os << "clause"; break;
+            case PlanSource::kClauseDeclined: os << "written"; break;
+        }
+        // FO-S1: a statement's own clause declined for this execution, and
+        // why; the line's order is what ran instead (FO-Q2 (a)).
+        if (note.clause == PlanNote::Clause::kDeclined) {
+            os << " clause_declined=1 because=\"" << note.clause_declined_because << '"';
         }
         os << '\n';
     }

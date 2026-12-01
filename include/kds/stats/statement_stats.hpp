@@ -82,6 +82,10 @@ namespace kds::stats {
 
 struct StatementShape {
     std::uint64_t fetch_id = 0;
+    // The statement's own `PLAN (...)` clause, hashed (FO-S3,
+    // `Fingerprint::plan_id`); 0 where it wrote none. Part of the key, so one
+    // shape under two clauses is two rows.
+    std::uint64_t plan_id = 0;
     std::string kind;
     StatementBinding binding;
     std::uint64_t calls = 0;
@@ -160,7 +164,8 @@ public:
                        std::string_view plan_source = {},
                        std::string_view plan_label = {},
                        const StatementCost& cost = {},
-                       const StatementBinding& binding = {}) noexcept;
+                       const StatementBinding& binding = {},
+                       std::uint64_t plan_id = 0) noexcept;
 
     // Every shape, the cores' parts merged by key: every count and sum
     // added, the longest call the longest, the first statement the
@@ -174,6 +179,16 @@ public:
     // over every core (DL-R2).
     static std::uint64_t Busy() noexcept;
 
+    // **Forgets every row whose binding names `rel`** (FE-S3, FE-Q2 (a)):
+    // a dropped relation's, once its pages are reclaimed - on core 0's tick
+    // (`PageReclaimer::SetOnRelationReclaimed`), never on a statement's
+    // path. **Tries each part's latch** (`rules.md` §3a: a reactor's
+    // statistics task leaves a busy latch to its next period) and answers
+    // false where a part was busy, for the caller to ask again; a part done
+    // is done again at no cost. A row whose binding is `over` cannot tell
+    // its relations and stays.
+    static bool ForgetRelation(catalog::Oid rel) noexcept;
+
     // Empties every part; a test's alone.
     static void ResetForTest() noexcept;
 
@@ -185,6 +200,7 @@ public:
 private:
     struct Key {
         std::uint64_t fetch_id;
+        std::uint64_t plan_id;
         std::string_view kind;  // static storage, `StatementKindOf`'s
         StatementBinding binding;
         bool operator==(const Key&) const = default;

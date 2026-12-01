@@ -414,6 +414,11 @@ public:
         // resumed statement would be recorded as another statement than
         // the one that never parked.
         stats::StatementBinding binding{};
+        // What its walk had judged when it parked (FE-S1,
+        // `CommandDispatcher::write_examined_`): the resume counts on from
+        // it, so the statement's record is its whole run's.
+        std::uint64_t examined_rows = 0;
+        std::uint64_t examined_pages = 0;
     };
 
     // DE (`storage/miss_refusal.hpp`): how many runs of the statement now

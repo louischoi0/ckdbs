@@ -5,23 +5,30 @@ differently from what a spec claims. Opened fresh for v3.0.0 on 2026-09-03;
 the v2 list is at `git show 1769487:docs/inflight/known-gaps.md` and none of
 it carried across.
 
-Every entry names the commit it was verified at and the doc that owns the
-fix. An entry whose verification predates its subsystem's last change is a
-statement about an engine that no longer exists; re-verify or strike it.
+An entry names the commit it was verified at and the doc that owns the
+fix, or its section's opening lines do; where neither does, the coverage
+file's `verified at` and `owner` columns say so. An entry whose
+verification predates its subsystem's last change is a statement about an
+engine that no longer exists; re-verify or strike it.
 A bug entry `d83bd502` closed unreproduced is cited here as
 `git show eeb88f47:<path>`.
 
-**Which order covers which entry** is
-`instructions/v3.2.0/known-gaps-coverage.md`, written 2026-11-29 against
-this file at `41da315bf`: every top-level entry numbered `KG-<n>` in file
-order and mapped to one work order, with the sequence the orders are
-proposed in. The numbers are not written into the entries here until EW-S1
-(`instructions/v3.2.0/workorder-ew-known-gaps-census.md`); an entry added
-after `41da315bf` has no number and no order.
+**Every entry carries a number, `KG-<n>`, at the head of its lead**, given
+at the census commit `a3e965e85` by EW
+(`instructions/v3.2.0/workorder-ew-known-gaps-census.md`). **The numbering
+rule**: a number is never reused. An entry struck, replaced or moved to a
+spec takes its number with it; a new entry takes the next number above the
+highest row of `instructions/v3.2.0/known-gaps-coverage.md` section 4,
+wherever in this file it is placed, and adds its row there in the same
+commit. That table is the register of numbers: which order covers each
+entry, where its verification stood at the census, and every retired
+number with the commit that retired it. An entry is cited by its number,
+never by its line. **The census numbered and classed every entry and
+re-read sixteen**; the others are as true as the commit each names.
 
 ## Eviction
 
-- **A resident scan is 2.5-3.7 % slower than before BE, and the rest of
+- **KG-001. A resident scan is 2.5-3.7 % slower than before BE, and the rest of
   the cause is not found.** Measured at `eef442cf`
   (`bench/v3.0.0/results-be-close-v2.7.0-665-geef442cf.md`):
   - a full scan of 100,000 resident rows takes +274 µs at p50;
@@ -33,7 +40,7 @@ after `41da315bf` has no number and no order.
   path, within 1 ns of `e4b107af` on a microbenchmark, does not account for
   it. Owned by `docs/spec/eviction.md` (§3.1).
 
-- **The cold scan protects only a hot set touched more often than the scan
+- **KG-002. The cold scan protects only a hot set touched more often than the scan
   laps the pool.** Measured at `2f08b71c` (the same results file, §3): a
   hot set of half a 16,384-frame pool, read once or three times, is 92 %
   re-faulted after a scan four times the pool. The scan drives about eight
@@ -44,7 +51,7 @@ after `41da315bf` has no number and no order.
   stands as measured. Owned by
   `docs/spec/eviction.md` (EV6, §3.1).
 
-- **A full pool still refuses what DX-S2's re-run does not reach.**
+- **KG-003. A full pool still refuses what DX-S2's re-run does not reach.**
   Verified at DX-S2 (`dx-pool-under-pressure`). A write refused before it
   wrote a row drains the dirty queue and runs again (`eviction.md` §3.3);
   these are still refused `ResourceExhausted`:
@@ -67,16 +74,7 @@ after `41da315bf` has no number and no order.
 
   Owned by `docs/spec/eviction.md` (§3.3, EV8).
 
-- **The executor does not scan through EV6's ring, by decision.** Re-read
-  at `0205444b`: `OpenScanRing`'s only caller is `cabin_optimizer_exec.cpp`
-  (the relayout planner, its other caller, is deleted since BZ). A `SELECT`'s outermost walk faults cold
-  instead (BE-R5, `eviction.md` §3.1), which keeps a scan larger than the
-  pool from displacing the working set without the ring's costs
-  (`workorder-be-bounded-pool.md` §1.6). What the ring would still add - a
-  scan's residency bounded to its slots rather than to the pool - is not
-  measured. Owned by `docs/spec/eviction.md` (EV6, §5, §7).
-
-- **Two of BE's rules are argued, not tested.** Verified at `2f08b71c`:
+- **KG-005. Two of BE's rules are argued, not tested.** Verified at `2f08b71c`:
   - **The reclaim walk's total bound** of `kClockUsageCap + 1` laps, which
     ends a reservation that other cores' hits keep warm. A two-core cell
     could not form the spin, and forcing it needs a seam between batches.
@@ -87,7 +85,7 @@ after `41da315bf` has no number and no order.
   windows also have no cell of their own. Owned by `docs/spec/eviction.md`
   (§3.2, §3.3).
 
-- **A rollback compensation is refused a frame where drain mode cleans
+- **KG-006. A rollback compensation is refused a frame where drain mode cleans
   nothing, and that leaves the write un-undone.** Verified at DX-S1
   (`dx-pool-under-pressure`).
   - A thread holding a pin now drains too (`HeldFrames::kSkipPinned`).
@@ -107,7 +105,7 @@ after `41da315bf` has no number and no order.
 
   Owned by `docs/spec/eviction.md` (§3.3) and `docs/spec/txn.md`.
 
-- **Writers outside a statement meet the ordinary refusal.** Verified at
+- **KG-007. Writers outside a statement meet the ordinary refusal.** Verified at
   `2f08b71c` (access statistics, then a page writer, write no page since
   DA): Waystone trails, the delete-mark purge,
   Cabin and assertion builds, and DDL page creation open no window. Census
@@ -121,7 +119,7 @@ after `41da315bf` has no number and no order.
 
 ## The native fold (EH)
 
-- **A grouped fold still takes every row through the frame**: at 7,560
+- **KG-008. A grouped fold still takes every row through the frame**: at 7,560
   groups it is 64.4 ns of server CPU a row against PostgreSQL 18.7's
   59.7 ns (1.08x), the key encoded from decoded values and probed
   (`bench/v3.5.1/results-eh-close-v3.5.1-51-g5af42e1c0.md`, verified on
@@ -129,16 +127,16 @@ after `41da315bf` has no number and no order.
   a `varchar`, with `DISTINCT`, over a join or over a step that decodes
   every column takes the frame too (`aggregate.md` §1), and `ANALYZE` of a
   bytes-eligible fold runs the frame's path.
-- **The group table is reallocated every grouped statement** (`table_`
+- **KG-009. The group table is reallocated every grouped statement** (`table_`
   grows from empty after `Reset`); keeping it needs a fill at `Reset`, a
   measured trade not taken.
-- **A core keeps up to eight pooled aggregators' capacity**, each the size
+- **KG-010. A core keeps up to eight pooled aggregators' capacity**, each the size
   of the largest fold it ran; before EH it kept one. Owner:
   `docs/spec/aggregate.md`.
 
 ## Testing
 
-- **A scenario driver's latency is the engine's plus a Python client's,
+- **KG-011. A scenario driver's latency is the engine's plus a Python client's,
   and three parts of the client's are still not equal to the PostgreSQL
   twin's** (EF, verified on `ef-equal-client-scenario-drivers` at
   `ed8564eb4`; `bench/README.md`, "A ratio against another engine names
@@ -169,7 +167,7 @@ after `41da315bf` has no number and no order.
 
   Owner: `bench/README.md`, `tools/ckdbs_cli.py`.
 
-- **An indexed `books-by-genre` is slower than the unindexed one at
+- **KG-012. An indexed `books-by-genre` is slower than the unindexed one at
   10,000 loans** (found by EF-S2's review at `6e356bdfa`, not
   attributed): 164.6 µs indexed against 148.5 µs unindexed on KDS, and
   0.88x of PostgreSQL's indexed rate, in
@@ -180,7 +178,7 @@ after `41da315bf` has no number and no order.
   arms. Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
 
 
-- **DH's close measured five cells and one recovery round; the controls
+- **KG-013. DH's close measured five cells and one recovery round; the controls
   were not measured.** On `dh-page-image-volume`, 2026-11-20
   (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`): the operator
   stopped the measurement part-way, after a host shared with other
@@ -195,29 +193,47 @@ after `41da315bf` has no number and no order.
   dead-code removals) was not suite-run before it was pushed**; DH's own
   tree ran 0 failed of 4,883 before that merge. A later tree holding that
   merge, `ca49f418`, ran 0 failed of 4,965 (landed at `d436b7b1`). **Owner: none.**
-- **No cell crashes a multi-core instance under the rotated checkpoint
-  gate and mounts it.** On `dh-page-image-volume` over `76fe6777`
-  (DH-S2), 2026-11-20. Since DH-S1a a core's own checkpoint comes every
-  `cores` periods, and recovery finds a transaction that core left open
-  through that core's `CHECKPOINT_BEGIN`, which the anchor's fold keeps
-  in the replay range (`wal.md` §11). That chain is pinned in pieces -
-  the gate's turns (`CheckpointGateCadenceTest`), the fold
-  (`SuperBlockFoldTest`), analysis seeding from every begin and keeping
-  what a later begin does not list
-  (`AnalysisTest.ALaterBeginThatDoesNotListATransactionDoesNotClearIt`) -
-  and by no cell end to end: the simulator is one core, the two-core rig's
-  gate is not rotated, and `SetRotation` is reached only by a running
-  server. The order's "a crash between every pair of runs with a live
-  transaction on each core" was not built; it needs a multi-core crash
-  harness that does not exist. **Owner: none.**
-- **Restore and PITR over a log of packed images are covered only
+- **KG-474. The multi-core crash harness (EC) covers a mounted multi-core
+  instance at the boundaries a schedule can choose, and nothing finer.** On
+  `wf-ec` at `183c85129` (EC-S2), 2026-11-30. `ckdbs-sim-mc` (`sim/README.md`)
+  turns N cores of one instance on one thread, cuts the devices at a
+  seed-chosen step and mounts them at any core count;
+  `SimMcTest.ACrashBetweenEveryPairOfCheckpointRunsWithATransactionOpenOnEveryCore`
+  is the cell DH could not build. What it does not reach, each by
+  construction (`workorder-ec-multi-core-crash-harness.md` §7):
+  - **No lost wake**: its reactors never block, so a kick ends nothing; a
+    lock release that kicks no core and a WAL writer that kicks no
+    committer each survived 150 of 150 seeds. The wall-clock wake cells
+    below (a release kick, a `strict` park, a group-commit kick) are
+    therefore not re-expressed on it and stay timed by a wall clock. A core
+    given no turn until its kick lands would make them expressible; not
+    built.
+  - **No interleaving inside one turn** (two threads at one latch), so
+    `scripts/bs/mutants.sh`'s `holds-ignored` survives it too (300 of 300):
+    an `INSERT`'s admission and reservation have no suspension between
+    them.
+  - **Core 0's tick is not driven**: reclaim and its mount-time collection,
+    slot release, the unasked purge, plan capture, the transaction-id lead.
+  - **Its cuts are three**: both devices at their last sync; the log's
+    unsynced run cut at a byte; that with a subset of unsynced page writes
+    kept. No torn page, no scattered log cut, no second pending image a
+    page (EC-Q5, not built).
+  - **Its workload is narrow**: list appends, reads and locked
+    read-modify-writes over one relation and inserts under one `SUM`
+    assertion over another; no DDL beside a writer, no foreign key, no
+    index, no heap.
+  - **Run in Debug only so far**: `scripts/bs/mutants.sh` and
+    `scripts/bs/nightly.sh` carry its corpora and were not run with them;
+    the mutants it kills were applied by hand to the Debug tree.
+  **Owner: none.**
+- **KG-015. Restore and PITR over a log of packed images are covered only
   implicitly.** Same commit. The simulator's backup cell
   (`SimLoop.ABackupTakenAcrossTheRunRestoresToItsStopOnEveryCommittedSeed`)
   and `PointInTimeTest.ARestoreToAnLsnPastTheStopEndsJustBeforeIt` run
   with the write fetch's image on, so their logs can hold
   `PACKED_PAGE_IMAGE` records; neither asserts that one lies in the
   window it restores over. **Owner: none.**
-- **The sim's constraint stream cannot kill a mutant that ignores held
+- **KG-016. The sim's constraint stream cannot kill a mutant that ignores held
   assertion contributions.** On `bs-test-hardening` at `76a2c08c`,
   `scripts/bs/mutants.sh`'s `holds-ignored` (every held contribution
   skipped in `assertion_check.cpp`'s admission) survived 9 of 9
@@ -231,7 +247,7 @@ after `41da315bf` has no number and no order.
   the bound by one, and never refuse a parent `DELETE`, die in both the
   sim and the cells. **Owner: none.**
 
-- **A split page created after the split's first write is guarded by one
+- **KG-017. A split page created after the split's first write is guarded by one
   unit cell, not the sim.** Found 2026-10-16 on
   `worktree-fix-h9-chain-ascent` off `8cacbb3d`, closing H9. Two shapes
   create a page after writing one: a full parent's divide or right-split,
@@ -247,7 +263,7 @@ after `41da315bf` has no number and no order.
   Whether the sim ever grows a root over a divided leaf has not been
   counted. **Owner: none.**
 
-- **`DropTableReclaimServingTest.ATwoCoreMountReclaimsOnceEveryCoreHasCheckpointedWhileServing`
+- **KG-018. `DropTableReclaimServingTest.ATwoCoreMountReclaimsOnceEveryCoreHasCheckpointedWhileServing`
   failed once under host load.** On `worktree-bm-scan-kernel-open` at
   `6b771ec1`'s tree, one full Debug `-j8` suite failed its
   `IsAllocated(id)` expectation (`tests/drop_table_reclaim_test.cpp:684`)
@@ -257,12 +273,12 @@ after `41da315bf` has no number and no order.
   It failed once more on `worktree-bx-unique-index` at BX-S1 (`a994ecc3`'s
   parent tree), 10 of 10 alone.
 
-- **`ContentionCountersTest.APageLatchWaitCountsItsSpinTurns` failed once
+- **KG-019. `ContentionCountersTest.APageLatchWaitCountsItsSpinTurns` failed once
   under `-j8` load** on `worktree-bx-unique-index` at BX-S3 (on top of
   `e542bb7d`), a stage that changed tests only; 10 of 10 alone. **Owner:
   none**, no cause observed.
 
-- **`SetExprTwoCoreRigTest.TwoCoresIncrementingOneRowLoseNoIncrement`
+- **KG-020. `SetExprTwoCoreRigTest.TwoCoresIncrementingOneRowLoseNoIncrement`
   timed out once under `-j8`** (its `KickUntil(..., 60000ms)`,
   `tests/set_expr_two_core_rig_test.cpp:90`) in a full Debug suite on
   `worktree-fix-ddl-build-fault-net` at `c8a1e45c`, with another session's
@@ -275,7 +291,7 @@ after `41da315bf` has no number and no order.
   none**. (The form that ran out of retries in under a second was EN-S2's,
   closed.)
 
-- **`IdAllocationAcrossCores.TwoCoresWritingOneRelationIssueOneSequence`
+- **KG-021. `IdAllocationAcrossCores.TwoCoresWritingOneRelationIssueOneSequence`
   times out under `-j8`.** It failed its `KickUntil(..., 20000ms)`
   (`tests/id_allocation_across_cores_test.cpp`) in full Debug suites on
   `worktree-ap-s2-trail-on-fetch-id` at `7fc2c57` and
@@ -293,7 +309,7 @@ after `41da315bf` has no number and no order.
   with fewer rows and a longer bound. **Owner: none**; the bound is not
   widened.
 
-- **A streamed walk emitted no row inside 5 s, once, under `-j4`, and did
+- **KG-456. A streamed walk emitted no row inside 5 s, once, under `-j4`, and did
   not reproduce.** Seen once, on `fa-what-still-stops-a-core` with FA-S4's
   step B uncommitted over `0379c7d81`, in
   `StreamingReplyTest.AWalkParkedOnAClientThatDoesNotReadIsCancelledAtTheCeiling`
@@ -307,7 +323,7 @@ after `41da315bf` has no number and no order.
   run, and a reactor's 20 ms idle block cannot account for 5 s. Bound not
   widened; keep the next failure's output. Owner: none.
 
-- **The simulator and the two-core rig carve a block at a time: neither
+- **KG-457. The simulator and the two-core rig carve a block at a time: neither
   reaches the durable lead** (FA-S4, `[source-read]` on
   `fa-what-still-stops-a-core`). `sim/instance.hpp`'s instance and
   `tests/two_core_rig.hpp` build their `TrxIdSequence`s with no lead, so the
@@ -318,7 +334,7 @@ after `41da315bf` has no number and no order.
   with a raise in flight. Making the lead the sequence's only mode would put
   both on it and cut the block carve and its early carve. Owner: none.
 
-- **An expeditor's `Start()` failed once under `-j8` and did not reproduce.**
+- **KG-022. An expeditor's `Start()` failed once under `-j8` and did not reproduce.**
   Seen once, on `ay-s2-containment-wake` at `33b9433`, in
   `ExpeditorTest.AtOneCoreTheDispatcherHoldsTheInstancesLockTable`; green
   since. The suspected cause is unconfirmed: `TwoFreeLoopbackPorts()` probes
@@ -329,7 +345,7 @@ after `41da315bf` has no number and no order.
   `TheTickRetiresADropsMarksWithNoFurtherDdl` (`:403`), is a bare `.ok()`. Re-verified at
   `7dd9b789` by reading. Owner: none.
 
-- **AX-S2b's release-kick cell failed once under `-j8` and did not
+- **KG-023. AX-S2b's release-kick cell failed once under `-j8` and did not
   reproduce.** Seen once, on `worktree-ay-s0-order` at `14cfdfa`, in
   `RowWaitWakeRigTest.AWriterParkedOnAnotherCoresRowProceedsAtTheReleaseKick`
   (`tests/row_wait_wake_rig_test.cpp`), message not captured. Its bounds are
@@ -339,7 +355,7 @@ after `41da315bf` has no number and no order.
   parked. Bounds not widened; keep the next failure with
   `--output-on-failure`. Re-verified at `7dd9b789` by reading. Owner: none.
 
-- **A `strict` park cell failed once under `-j8` and did not reproduce.**
+- **KG-024. A `strict` park cell failed once under `-j8` and did not reproduce.**
   Seen once, on `worktree-fk-walk-ceiling-wait` at `448c35c1`, in
   `StrictParkRigTest.AnExplicitStrictCommitParksAndPublishesAtItsSync`
   (`tests/strict_park_rig_test.cpp:200`): after the gate's release the
@@ -355,7 +371,7 @@ after `41da315bf` has no number and no order.
   run passed whole when repeated. That tree changes no commit or park path
   either.
 
-- **A rollback's schema-word move has no cell that kills its removal since
+- **KG-025. A rollback's schema-word move has no cell that kills its removal since
   AX-S2.** Removing `MoveSchemaWordIfCatalogWriter` from
   `TransactionManager::Abort` leaves
   `DdlFenceRigTest.ADropIndexRolledBackOnCoreZeroKeepsTheRowAPeerWroteWhileItWasOpen`
@@ -367,7 +383,7 @@ after `41da315bf` has no number and no order.
   `7dd9b789`: the call is still in `Abort`. Owner: `txn.md` §4.1 and
   `ddl-transactional.md` §5e.
 
-- **The assertion scan's floor is a fixed defect with no regression test
+- **KG-026. The assertion scan's floor is a fixed defect with no regression test
   under it.** The defect (AL-7c) started the assertion resume at the anchor
   fold's `checkpoint_lsn`, which can sit past a core's own `ASSERT_SNAPSHOT`
   (`assertion.md` §6.1). Both callers now pass the fold's `redo_start_lsn`
@@ -380,7 +396,7 @@ after `41da315bf` has no number and no order.
   (the fold never decreases, so record order matters). Re-verified at
   `7dd9b789` by reading. Owner: `docs/spec/wal.md` §16.
 
-- **`wal_ring_full_refusals` is proved zero where it must be and unproved
+- **KG-027. `wal_ring_full_refusals` is proved zero where it must be and unproved
   where it fires.** A nonzero value needs an append to lose the drained ring
   space to another core `kRingDrainAttempts` (4) times running
   (`src/wal/manager.cpp`), which one thread cannot stage. The only statement
@@ -388,7 +404,7 @@ after `41da315bf` has no number and no order.
   `client-manual.md` repeats it, which `7dd9b789` does not (no ring-counter
   row there). Owner: `docs/spec/wal.md` §16.
 
-- **A stale headerless bit an older build left is not repaired.** Verified
+- **KG-028. A stale headerless bit an older build left is not repaired.** Verified
   at `f9014108` by reading: a region whose first flush lost its free-map
   write, re-created at the next mount by a build before the audit's G18,
   wrote its new free map beside the old headerless map, so both landed and
@@ -398,7 +414,7 @@ after `41da315bf` has no number and no order.
   already made: that would take reading each such page. Owner:
   `docs/spec/page.md` §5.
 
-- **A split-sized record can still lose its drains, and fail-stop the log.**
+- **KG-029. A split-sized record can still lose its drains, and fail-stop the log.**
   Verified at `f9014108` by reading: the largest `BTREE_SPLIT`, a
   `CHECKPOINT_BEGIN` and, since the audit's G17, every assertion snapshot
   chunk are cut to `kLargestSplitRecord` (about 272 KiB), which leaves the
@@ -410,7 +426,7 @@ after `41da315bf` has no number and no order.
   `ASnapshotRunBesideAnotherCoresAppendsDoesNotStopTheLog` shows the common
   case only. Owner: `docs/spec/wal.md` §6.
 
-- **Two drivers' text still describes the old heap.** Verified at
+- **KG-030. Two drivers' text still describes the old heap.** Verified at
   `18e7b511` by grep: the drivers that declared `(id int64, ...) HEAP` and meant `id`
   as the tuple key (`aggregate_benchmark.py`, `kwp_load_benchmark.py`,
   `bulk_insert_benchmark.py`, `scenario1_backtest.py`) declare `BTREE` since
@@ -420,9 +436,24 @@ after `41da315bf` has no number and no order.
   summary line still calls a relation a heap with no index; no measurement
   reads that text. Owner: `instructions/v3.2.0/workorder-bz-heap-hidden-key.md`.
 
+- **KG-476. `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed
+  once under `ctest -j4`** (on `wf-ed` at `fad0b5fb9`, ED-S2's suite; no
+  output kept): it passed 200 of 200 alone and on `--rerun-failed`, and
+  ED's change touches no checkpoint code. A timing-sensitive cell under
+  load; not diagnosed.
+- **KG-473. `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one
+  failed when its port was taken.** On `wf-fd` at `b4a5e983c`, 2026-11-30,
+  the hook's suite at `-j4` on the shared host failed
+  `KwpLoadServerTest.ALoadSessionOutlivesTheLifetimeCeilingThatEndsATextTransaction`
+  at `TcpServer::Listen(25725)` (`text.ok()` false in 0 ms,
+  `tests/kwp_load_server_test.cpp:887`), and the cell passed 3 runs of 3
+  alone. The file binds 22 `constexpr` ports; a port another process holds
+  refuses the listen. Which process held it is unverified (a socket census
+  at the failure would show it). Owner: `tests/kwp_load_server_test.cpp`.
+
 ## WAL
 
-- **A log this build wrote is not one a pre-DH build of the same
+- **KG-031. A log this build wrote is not one a pre-DH build of the same
   superblock can always replay.** Since DH-S1b (on `dh-page-image-volume`
   over `8fc41252`) the write fetch's image is record kind 35,
   `PACKED_PAGE_IMAGE`, wherever the page packs to under a page (`wal.md`
@@ -440,14 +471,19 @@ after `41da315bf` has no number and no order.
   `RedoTest.APageRecordWithNoApplierEndsRecoveryByName`, which drives that
   branch with a reserved kind, not with kind 35 on an older build. Owner:
   `docs/spec/wal.md` §10.
-- **Only the write fetch's image is packed.** The whole pages an index
-  build, a catalog chain's link edit, an assertion build and a
-  `BTREE_SPLIT` log stay 8,192 bytes each (DH-Q13 (a)); their volume was
-  not measured by DH. A page that does not pack to under a page - random
-  or compressed bytes in wide columns - is logged verbatim and costs what
-  it did before DH; DH measured only tables of integers and scenario 2's
-  schema. Owner: `docs/spec/wal.md` §10.
-- **Where pages are faulted in often, a write still pays most of the
+- **KG-032. Only the write fetch's image is packed, and a split's pages are logged
+  whole.** Re-read and measured at FD-S1 on `wf-fd` at `edbfd3066` (`instructions/v3.2.0/workorder-fd-log-volume-and-replay-range.md`, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`).
+  `storage::LogFullPageImage` logs verbatim - the index build's root, a
+  catalog chain's link edit, the assertion build, `PURGE INDEX`'s rewritten
+  leaf and a var-heap link edit - and `BTREE_SPLIT` carries every page a split
+  wrote whole (DH-Q13 (a)). Measured: an online index build over 100,000 rows
+  images one page (8,224 of 15.9 MB) and an ascending insert load none, while
+  `BTREE_SPLIT` is 65 % of the build's log and 28 % of the insert's, about
+  24,700 bytes a split. Packing the verbatim image is not built (FD-Q2 (a));
+  a packed split is a record-format change left to an order of its own
+  (FD-Q4). A page that does not pack - random or compressed bytes in wide
+  columns - is logged verbatim. Owner: `docs/spec/wal.md` §10.
+- **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
   With a table three times the pool (1M rows, 2,048 frames, one core) a
@@ -461,7 +497,7 @@ after `41da315bf` has no number and no order.
   in the replay range was noted and not proposed (the order, §2.1).
   Accepted by the operator at DH's close (`raft-marks-2026-11-20.md`
   §18). Owner: `docs/spec/wal.md` §10.
-- **Above one core the replay range is up to `cores` checkpoint
+- **KG-034. Above one core the replay range is up to `cores` checkpoint
   intervals, and one more for each turn a core loses.** Since DH-S1a
   (on `dh-page-image-volume` over `df0dcd70`, read and unit-tested there)
   the cadence is the instance's: one run starts each
@@ -482,15 +518,18 @@ after `41da315bf` has no number and no order.
   spacing rule, waits a whole period for its next ask, and its turn stays
   owed; nothing retries sooner. A cadence checkpoint that outlasts the
   period costs the turns its run spans: 1.2 periods halves the rate
-  (`CheckpointGateCadenceTest`). Not measured: the
-  mount time over a `cores`-interval replay range, and the log directory's
-  size at eight cores. **Not covered by the suite**: that the cores' ticks
+  (`CheckpointGateCadenceTest`). **Measured at FD-S1**
+  (`wf-fd`, `edbfd3066`, five rounds of the same shape) (`instructions/v3.2.0/workorder-fd-log-volume-and-replay-range.md`, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`): the mount
+  0.81 to 1.43 s (p50 0.98), 3.7 to 4.9 million records replayed, about 41
+  to 47 s of load against `cores + 1` = 45 s (estimate, medium confidence),
+  and the WAL directory 335 to 470 MB at the kill; the range was not shown
+  to pass `cores + 1` intervals, so no sooner retry is proposed (FD-Q1 (a)). **Not covered by the suite**: that the cores' ticks
   are armed in phase (`src/server/core_runtime.cpp`) - the gate's cases
   drive the gate with in-phase asks, and a stagger put back would pass
   them, giving one run every interval x (1 + 1/`cores`); a test of two
   reactors' timers at a 20 ms period was judged a flake on a shared host
   and not written. Owner: `docs/spec/wal.md` §11.
-- **A refused catalog report on a new page, or a catalog row no empty page
+- **KG-035. A refused catalog report on a new page, or a catalog row no empty page
   holds, spends one page.** Re-read on `worktree-fix-catalog-page-ceiling`
   at `0e539d46`, 2026-10-18. `InsertRow` leaves the page allocated, empty
   and unlinked: a free needs BF-R4's replay gate, and no reclaim walk
@@ -500,18 +539,8 @@ after `41da315bf` has no number and no order.
   leak costs file space and no catalog capacity. This predates AZ-S1: the
   page used to hold the row. **No owner.**
 
-- **`MountAnchorOf` still loops over 64 anchor slots where only slot 0 can
-  be non-zero.** Named by AM-S4(d)'s review; re-read at `f3da0413`,
-  2026-10-13. `SuperBlock::SetWalAnchor` refuses every slot but 0 and
-  `Decode` refuses volumes that could carry another, so
-  `SuperBlockCheckpointAnchor::MountAnchorOf` could be `wal_anchor(0)` and
-  `SuperBlock::wal_anchors()` would lose its last caller. Kept as a canary,
-  as `superblock_checkpoint_anchor.hpp` says. Owner: whichever stage next
-  opens the anchor. (AM-S4(d)'s other cut, `CoreRuntime`'s unshared-store
-  arm, is no longer dead: it is the documented fixture shape
-  `core_runtime_test.cpp` opens.)
 
-- **A sync's cost still grows with the live run by one test a segment,
+- **KG-037. A sync's cost still grows with the live run by one test a segment,
   and nothing bounds how fast the run is recycled.** Verified at ET's
   close, `6378a20c6`, on `et-sync-only-what-was-written`. Since ET a
   device sync `fdatasync`s only the segments written since their last
@@ -520,19 +549,21 @@ after `41da315bf` has no number and no order.
   (`bench/v3.5.1/results-et-close-v3.5.1-102-g6378a20c6.md`). What is
   left:
   - a sync still copies every live segment's record under the device's
-    table lock and loads each one's `written` and `synced` after it;
-    nothing measured it;
+    table lock and loads each one's `written` and `synced` after it -
+    measured at FD-S1 (`bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`): 12.0 ns at 5 live segments, 19.6 ns at 16,
+    84.5 ns at 64, by a micro-benchmark of the copy alone, 0.005 % of a
+    `strict` payment at 5; accepted as it stands (FD-R1);
   - the live count is a state of the log - how far the fold moves at the
-    checkpoint cadence (`wal.md` §11), 5 after a load and 3 to 4 in the
-    60 s mix - and no field reports it alone: it is read as
-    `wal_sync_segments`' delta over `wal_syncs`, or at a roll as
-    `wal_roll_sync_segments` (ET-Q5 (a): not ET's);
+    checkpoint cadence (`wal.md` §11), 3.5 to 4.1 on the mean at eight
+    cores in FD-S1's update load - read as `wal_sync_segments`' delta over
+    `wal_sync_calls` (FD-S1), or at a roll as `wal_roll_sync_segments`; no
+    field reports it at a moment;
   - the first sync after a mount covers every adopted segment, as
     before (ET-S0, P7).
   Owner: `docs/spec/wal.md` §6, `wal/file_log_device.cpp`.
 
 
-- **Two inline syncs are still booked to no wait event** (found by the
+- **KG-038. Two inline syncs are still booked to no wait event** (found by the
   review of EG's close at `01c6c741c`, read in code, not measured): a
   DDL with no transaction of its own syncs on the statement's stack
   through `AwaitDdlDurability` and `SyncAll`
@@ -546,9 +577,9 @@ after `41da315bf` has no number and no order.
   `[PROPOSED]` over text that describes the code as built; and
   `bench/v3.5.1/results-eg-close-v3.5.1-33-g01bd189f4.md` carries bare
   numbers under unit-bearing headings, against `bench/README.md`'s rule.
-  Owner: `docs/spec/wait-events.md`, `docs/spec/wal.md`.
+  Owner: `docs/spec/wait-events.md`, `docs/spec/wal.md`. *(FE-S2 on `wf-fe`: closed: both syncs booked to `commit.wal_flush`, `wal.md` §2, §6 and §16 corrected (`wait-events.md`); the EG close results file is not rewritten after the fact.)*
 
-- **On a one-core instance a `strict` commit syncs on its reactor, so
+- **KG-039. On a one-core instance a `strict` commit syncs on its reactor, so
   every other session waits out each commit's sync** (EG-S0, recorded on
   `eg-one-client-durable-write` at `d50d304f8`; re-measured and narrowed
   by FA-S4 on `fa-what-still-stops-a-core`,
@@ -579,7 +610,7 @@ after `41da315bf` has no number and no order.
   the operator's mark on whether a
   one-core instance takes the cap and the refusal window (FA-Q3). Owner:
   `docs/spec/wal.md` §6.
-- **A segment roll does I/O inside the instance's append latch, and at
+- **KG-040. A segment roll does I/O inside the instance's append latch, and at
   `relaxed` under a bulk writer its hold is hundreds of milliseconds.**
   `WalStream::Append` rolls under the stream latch; `Roll` reaches
   `StartSegment` (`src/wal/stream.cpp`), which syncs the segment it leaves
@@ -635,21 +666,50 @@ after `41da315bf` has no number and no order.
   read against the whole-run sync ET has since narrowed (`a351dfa2c`), so
   a later order re-proves lemmas B to D against ET's per-segment sync first.
 
+- **KG-478. Scenario 5's mix above one core runs at 0.36 to 0.77 of
+  PostgreSQL's rate on the same CPUs, and eight cores are slower than
+  four.** On `wf-fn` at `a25bdd434` (`v3.5.3-152-ga25bdd434`), 2026-12-01
+  (`bench/v3.5.3/results-fn-s2-floor-cores4-v3.5.3-154-g0868f4032.md`,
+  `results-fn-s3-floor-cores8-v3.5.3-154-g0868f4032.md`): KDS at `group`
+  beside PostgreSQL 18.7 at its defaults, 8 and 32 warehouses, 8 and 32
+  terminals, reads 3,868 to 5,068 tps against 6,306 to 6,707 at four cores
+  and 2,696 to 4,032 against 7,227 to 8,748 at eight; at 32 warehouses and
+  32 terminals KDS falls 26 % from four cores to eight. `commit.wal_flush`
+  is the largest wait in all eight cells, at 1.3 to 2.7 transactions a
+  device sync. No order owns the commit's wait above one core; FN's order,
+  §5 (FN-Q6), proposes one. Not a wrong answer: every cell passed its
+  checks. On `wf-fn` at `a110d5e0c` (the same engine): **under an added round trip the ratio does not hold** (FN-S3a,
+  `results-fn-s3a-round-trip-cores4-v3.5.3-174-ga110d5e0c.md`, one round,
+  4 cores, 32 terminals, 8 warehouses): 0.73 of PostgreSQL's rate at 0 µs,
+  0.75 at 200 µs and 1.06 at 600 µs, both engines at half their loopback
+  rate at 200 µs; KDS's row lock wait is 3.2 and 8.9 times loopback's.
+- **KG-481. A write cell of the close driver stalls one run in four to
+  five.** On `wf-fn` at `a110d5e0c` (the engine `a25bdd434`'s), 2026-12-01
+  (`bench/v3.5.3/results-fn-s1a-close-driver-placement-v3.5.3-174-ga110d5e0c.md`):
+  one binary as A and as B, `update-lit` and `insert` at `cores = 1` and 4,
+  6 s windows - 5 of 24 runs with driver and server on CPUs 0-7 and 6 of 24
+  with the driver on E-cores fall below 0.85 of their cell's median (down to
+  1,194 statements a second against 11,975), with p50 unmoved (222 to
+  301 µs), `commit.wal_flush` at 203 to 3,305 µs a statement against 134 to
+  152, and the device syncs of the window down with the rate. B over A
+  reaches -91.5 % on one binary. What stalls a sync - the device under the
+  host's other load, or the engine's writer - is not separated (a
+  histogram of the sync's own duration would say). Cost and a measurement
+  hazard: a two-round A/B of a write cell's rate is not a reading.
+
 ## Multi-core state
 
-- **A peer's superblock is the volume's whole image** (closed 2026-09-03,
-  AL-S9's review): `CoreRuntime::Open` refuses a config without it, so no
-  field is carried across one at a time. Owner:
-  `include/kds/server/core_runtime.hpp`.
-
-- **The transaction lifetime ceiling bounds explicit transactions only, and
+- **KG-042. The transaction lifetime ceiling bounds explicit transactions only, and
   defers to a statement that is running.** Verified on
   `worktree-txn-lifetime-ceiling` from `1aebdfe8`, 2026-10-12. The sweep
   (`txn_lifetime_ceiling_ms`, `docs/spec/txn.md` §1) rolls back an explicit
   transaction, idle or busy, DDL inside it included, between 1x and 1.25x
   its lifetime. What it leaves:
-  - **An autocommit statement is not bounded.** It is its own transaction
-    and the sweep reaches only a session's explicit one; a long autocommit
+  - **An autocommit statement is not bounded by it.** It is its own
+    transaction and the sweep reaches only a session's explicit one. Since
+    FB-S1 `statement_ceiling_ms` (off by default) cancels a statement that
+    has run for it, where a cancel is taken (`protocol.md` §10); unset, or
+    for a statement that reaches no cancel point, a long autocommit
     `SELECT` holds its view for as long as it walks.
   - **A statement in flight defers the sweep for as long as it runs.** It
     is never interrupted - a walked write gives its core back (Statement
@@ -665,7 +725,7 @@ after `41da315bf` has no number and no order.
 
   Owner: `docs/spec/txn.md` §1.
 
-- **A core that stops is not an idle core, and it pins the instance's
+- **KG-043. A core that stops is not an idle core, and it pins the instance's
   commit-order floor for good.** The floor
   (`include/kds/txn/instance_visibility.hpp`) is bounded by the minimum
   issue cursor over attached cores; an idle core is unpinned by burning its
@@ -675,7 +735,7 @@ after `41da315bf` has no number and no order.
   expeditor stops every core together. Re-verified at `7dd9b789` by reading.
   Owner: `instructions/v3.0.0/workorder-an-read-view.md` AN-R14.
 
-- **Two cores recording one pattern can strand a trail in a directory
+- **KG-044. Two cores recording one pattern can strand a trail in a directory
   slot.** `LookupOrCreateWaystonePage` (`src/stats/waystone_dir.cpp`) reads
   a child slot under one page hold, releases it, allocates, then re-acquires
   to link, so two cores colliding on one `DirIndexAt` can both read
@@ -689,7 +749,7 @@ after `41da315bf` has no number and no order.
   by reading and on `cf-waystone-premise` at `46c632aa`. Owner:
   `docs/spec/waystone-concpets.md`.
 
-- **Nothing deepens a Waystone directory, and a deepening would be a third
+- **KG-045. Nothing deepens a Waystone directory, and a deepening would be a third
   root writer.** `ClaimPatternWaystoneRoot` is deleted (CF-S1b). The root and
   its depth have two writers: `Catalog::SetPatternWaystone` (`WAYSTONE ON`,
   which roots only a row with no directory, under page 9's hold) and
@@ -703,7 +763,7 @@ after `41da315bf` has no number and no order.
   `cf-waystone-premise` at `46c632aa`. Owner:
   `docs/spec/waystone-concpets.md` §5.
 
-- **A Cabin builds rarely on a busy instance, and that is the price of one
+- **KG-046. A Cabin builds rarely on a busy instance, and that is the price of one
   store.** §6a's banking gate refuses while anything is unresolved anywhere
   (`TransactionManager` sets `in_flight_at_mint` from
   `InstanceVisibility::AnyUnresolved`), so one autocommit write in flight on
@@ -727,7 +787,7 @@ after `41da315bf` has no number and no order.
   `910d8d63`). A join past the cap still walks once per outer row. The Cabin itself still never fills while the gate
   refuses.
 
-- **A cabined join whose misses are all recording touches walks once per
+- **KG-047. A cabined join whose misses are all recording touches walks once per
   outer row, and can be refused for its budget where the uncabined join
   answers** (DQ-Q11). A correlated Cabin probe's recording touch (a key's
   second, `n = 2`) is a whole walk of the inner relation. A statement whose
@@ -748,7 +808,7 @@ after `41da315bf` has no number and no order.
   - (c) a bounded number of recording walks a statement.
   Owner: `docs/spec/cabin.md` §4a.
 
-- **A converged cabined join reads dearer after DQ, and the cause is not
+- **KG-048. A converged cabined join reads dearer after DQ, and the cause is not
   isolated** (DQ-Q13). DQ's close at `7e31d272`
   (`bench/v3.5.0/results-dq-close-v3.5.0-101-g7e31d272b.md`) measured these,
   each against the engine DQ opened from:
@@ -786,18 +846,14 @@ after `41da315bf` has no number and no order.
 
 ## Foreign keys
 
-- **A statement that fails for any reason but a foreign-key violation keeps
-  every absent parent's `S` it resolved.** Found by the review of AZ-R5's
-  second amendment on `worktree-az-q3b-release-every-absent-parent` at
-  `e2340c4`; read, not run. The hoist takes the parents' `S` before any row
-  is written, and only a failed foreign-key check gives the absent ones back
-  (`foreign-keys.md` §2c). In `BEGIN; INSERT INTO c VALUES (5, 10), (6, 98)`
-  where `c` row 5 exists, row 1 fails on its key and `S(98)` stays to the
-  rollback; an assertion refusal or the cap mid-hoist does the same. **Cost:
-  a refusal, bounded by the client's rollback**, never a wrong answer.
-  Giving them back at the statement's failure exit is the same argument,
-  and **the operator's** to mark. **Owner: none.**
-- **The borrow ledger's `Holds` is a linear scan, and D9(a) asks it more.**
+- **KG-049. An `UPDATE` that fails for any reason but a foreign-key violation
+  keeps the absent parent's `S` it resolved**, and so does an `ON CONFLICT
+  DO UPDATE` arm, whose `SET` is an `UPDATE`'s hoist. Narrowed by EZ-S1 on
+  `wf-ez` (`foreign-keys.md` §2c): an `INSERT`'s refusals give the insert
+  hoist's absent parents back. What is left is at most one absent parent a
+  foreign key column, the `SET` value being constant. **Cost: a refusal,
+  bounded by the client's rollback**, never a wrong answer. **Owner: none.**
+- **KG-050. The borrow ledger's `Holds` is a linear scan, and D9(a) asks it more.**
   Every parent `S` and the `IS` above it go through `BorrowChain`, whose
   intention test scans the transaction's holdings, so a transaction's asks
   are quadratic in its borrows. Measured at AY's close (`v2.7.0-530-g0552d55`,
@@ -809,24 +865,38 @@ after `41da315bf` has no number and no order.
   not. Neither is built; the numbers are not re-measured and their results
   file is not in the working tree. Source structure re-read at `7dd9b789`.
 
-- **A moved row's undo head is read after the leaf visit, under a view
-  that holds back no floor** `[quiet-wrong]`, unverified. Found by EP-S1's
-  review on `ep-undo-chain-revisit` at `012820e3e`. This is a source read and
-  was not run. The reverse check collects a row an undecided writer moved
-  (`src/exec/fk_check.cpp:323`), then walks its undo only after
-  `BtreeVisit` returns (`:360`), under `MintCheckView`, which registers no
-  lease. Above one core, that writer could commit in the window, the floor
-  pass it, and its core's undo growth recycle the page that holds the head
-  record. The head read would then land on a foreign record.
-  `ResolveThroughUndo` does not compare the record's `tuple_key`, so the
-  result would be a wrong version, not a refusal: a child missed and a
-  parent `DELETE` admitted. Not reachable at `cores = 1`, where nothing runs
-  between the visit and the walk. **Method to check**: a two-core rig that
-  commits the writer and forces two undo growths between the visit's end
-  and the walk. **Proposal (CLA's)**: `ResolveThroughUndo` compares each
-  record's `tuple_key` with the row's, as the index backfill does
-  (`src/exec/index_ddl.cpp:382`), which turns a stale read into
-  `Corruption`. **Owner: none**; the operator's to open.
+- **KG-051. A moved row's undo head is read after the leaf visit, under a view
+  that holds back no floor** `[quiet-wrong]` in what is left. **Shown and
+  narrowed by EX-S1** (`wf-ex`, over `4aabb0d39`). The reverse check
+  collects a row an undecided writer moved (`src/exec/fk_check.cpp:323`),
+  then walks its undo only after `BtreeVisit` returns (`:360`), under
+  `MintCheckView`. The writer can end in that span, the floor pass it, and
+  a growth of its log recycle the page that holds the head record. **Run,
+  on one thread**: with the writer rolled back and another row's record at
+  the head's address, the parent `DELETE` answered `DELETED 1` and left the
+  child referencing no parent
+  (`FkParentHoldTest.AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEarlierVersion`,
+  red at `4aabb0d39`). `ResolveThroughUndo` now compares each record's
+  `tuple_key` with the row's (`txn.md` §3.7), so that read is refused and
+  the parent stays. **What is left**:
+  - **A record of another relation's row with the same Keystone id passes
+    the comparison** `[quiet-wrong]`: an undo record names no relation
+    (`txn.md` §3.3), and adding one moves a persisted format. Its
+    `target_page_id` and `target_slot` would tell a heap's rows apart and
+    not a btree's. No cell reaches it.
+  - **The refusal names corruption on a sound volume**: the `DELETE` is
+    answered `ERR undo chain of the row with tuple key ... reached a record
+    of tuple key ...` where its retry would answer correctly. Answering busy
+    and re-checking at the writer's decide, which it has already reached,
+    would be the correct answer with no refusal; not built.
+  - **Two cores have not driven it**: the rig puts the interleaving in
+    place through the walk's own fetch of the undo page
+    (`testing_race::ActOnFetchStore`), on one manager and one log.
+  - A lease on the check view would not close it: the undo purge is bounded
+    by the floor alone (`include/kds/txn/undo_log.hpp`). What would is the
+    walk done under the leaf's hold, or the checker's id held below the
+    mover's.
+  **Owner**: `docs/spec/foreign-keys.md` §4; EX's order, §7.
 
 **The check-to-write window closed at AY-S5** (D9(a), `foreign-keys.md`
 §2a, §3a), pinned on one thread by
@@ -838,7 +908,7 @@ after `41da315bf` has no number and no order.
 (closed at BD-S2, `62470f56`): superblock 20 and later refuse version 19
 (BD-R8, `heap-and-tuple.md` §4.1).
 
-- **Two concurrent `CREATE ASSERTION`s can place `sys.assertions` rows out
+- **KG-052. Two concurrent `CREATE ASSERTION`s can place `sys.assertions` rows out
   of issue order.** By reading, on `bb-s0-order` at `bddd450c` (BB §1.8),
   re-read on `worktree-bb-issue-under-the-leaf` at `6dc792c9`; no cell
   reproduces it. `sys.assertions` is the one system relation whose rows carry
@@ -855,7 +925,7 @@ after `41da315bf` has no number and no order.
   across `ChainInsert` (CT7, since AT-S17), so two cores never grow this
   chain at once. Owner: `assertion.md` §7.
 
-- **An unexplained ~0.4 s stall inside foreground time, on the post-AT
+- **KG-053. An unexplained ~0.4 s stall inside foreground time, on the post-AT
   engine only.** AT-S13 (`v2.7.0-391-gf6f2073`, 2026-09-26): in three of
   seven runs of the measured commit one `update-disjoint` arm took
   ~0.37-0.41 s longer than its siblings, inside `sched_foreground_polled_us`
@@ -864,7 +934,7 @@ after `41da315bf` has no number and no order.
   latch would produce it. Not investigated, not re-measured. Owner: whoever
   measures next, from `wal.md` §3 and `page.md` §6.
 
-- **The Cabin controller's seeded build stops core 0 for a whole-relation
+- **KG-054. The Cabin controller's seeded build stops core 0 for a whole-relation
   walk.** A created or extended Cabin's build
   (`CabinOptimizerExecutor::BuildSeededSets`) runs inside the tick's one
   timer callback with no yield, a shared latch on the leaf it stands on, and
@@ -880,7 +950,7 @@ after `41da315bf` has no number and no order.
   statement, and has no session a `BuildRun` is built on. Owner:
   `docs/spec/cabin-controller.md`.
 
-- **A multi-core test instance binds its probed port with SO_REUSEPORT.**
+- **KG-055. A multi-core test instance binds its probed port with SO_REUSEPORT.**
   `ExpeditorTest`'s fixtures probe a free loopback port and then bind it;
   above one core every listener sets `SO_REUSEPORT`, so two concurrent ctest
   processes that probe the same port both bind it and exchange connections
@@ -888,7 +958,7 @@ after `41da315bf` has no number and no order.
   Unobserved; a flake, not an engine defect. Re-verified at `7dd9b789` by
   reading. Owner: the test fixture.
 
-- **A write from a stale root that is a leaf is still refused after five
+- **KG-056. A write from a stale root that is a leaf is still refused after five
   attempts** (verified at `9a551ddd`, DK-S4). DK's D2 moves a descent right
   along the leaf chain instead of restarting, but never a write from the
   named root (DK-Q10, `[quiet-wrong]`: a growth goes over `path[0]`), so a
@@ -899,9 +969,16 @@ after `41da315bf` has no number and no order.
   leaf (`bench/v3.5.0/results-dk-close-v3.5.0-15-g9a551ddd.md`; the order's
   DK-S4 entry). Curing it is a descent re-reading its root from the anchor
   when the root it was given is marked grown over, which no order owns.
+  **Counted apart since EX-S4** (`wf-ex`, over `28a0fda61`): a descent's
+  refusal whose named root carries the grown-over mark adds
+  `refused_btree_descend_stale_root` beside `refused_btree_descend`
+  (`sys.meta`'s `contention_` fields), the mark read from the root's hold
+  at the descent's first restart and never on a first attempt; `BtreeTest`'s two stale-root cells pin it
+  for a root leaf and an internal root. The cure is not built (EX-Q4 (a):
+  only once the count names the stale root as the cause).
   Owner: `docs/spec/heap-and-tuple.md` §5.
 
-- **An eight-core append workload reaches the clustered tree's bounded
+- **KG-057. An eight-core append workload reaches the clustered tree's bounded
   re-descent refusal, and the cause is not established.** The scenario
   rebaseline (`bench-rerun-scenarios`, `v2.7.0-531-g9a0525d`, 2026-09-30)
   saw a write descent restart `storage::kMaxDescentRestarts` (4) times and
@@ -919,10 +996,18 @@ after `41da315bf` has no number and no order.
   tree. Constant and message re-verified at `bf289a82`: since DK (`46ee8a6e`)
   a descent moves right up to `storage::kMaxLeafHops` leaves before a
   restart, `DescendTo` still reads no grown-over mark, and the message
-  names both causes (the stale-root-leaf entry above). Owner:
-  `docs/spec/heap-and-tuple.md` §5.
+  names both causes (the stale-root-leaf entry above). **The causes are
+  told apart since EX-S4** (`wf-ex`, over `28a0fda61`):
+  `refused_btree_descend_stale_root` counts the refusals whose named root
+  carried the grown-over mark at the descent's first restart, and the rest
+  of `refused_btree_descend` is a descent that restarted from what was
+  then the tree's root, the chain moving under it. **No eight-core run has
+  read the two**: the tree's rigs are two-core, and the scenario run that
+  saw the refusal was not repeated. The cause is still not established;
+  what is new is that the next eight-core run reads it off `sys.meta`.
+  Owner: `docs/spec/heap-and-tuple.md` §5.
 
-- **No cell drives a stale writeback against a re-faulted frame.** AT-S8
+- **KG-058. No cell drives a stale writeback against a re-faulted frame.** AT-S8
   step 1b draws every frame's dirty generation from the store's own counter
   (`++dirty_gens_`, `src/storage/device_page_store.cpp`), so a frame evicted
   and faulted back never repeats the value a concurrent writeback recorded at
@@ -932,7 +1017,7 @@ after `41da315bf` has no number and no order.
 
 ## Keystone ids
 
-- **An engine-internal purge of a user relation still owes a keyed
+- **KG-059. An engine-internal purge of a user relation still owes a keyed
   tombstone, and none is built; `PURGE` frees a key by design.** Verified at
   `26766699` (BH-S3). A committed key stays bound because its delete-marked
   row stays in its leaf - the tombstone BD-R4 rests on - until the operator's
@@ -947,7 +1032,7 @@ after `41da315bf` has no number and no order.
   `VerifyTupleAt` treat as absent - or it reclaims nothing. Owner:
   `docs/rules/keystoneid-invariant.md` K1, `heap-and-tuple.md` §4.1.
 
-- **What bounds `PURGE`** (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`
+- **KG-060. What bounds `PURGE`** (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`
   §0), verified at `469e0b92` (BH-S4):
   - **One open older snapshot blocks every `PURGE` of a key deleted after
     it.** An idle REPEATABLE READ session refuses each such `PURGE` at
@@ -983,19 +1068,7 @@ after `41da315bf` has no number and no order.
     (`heap-and-tuple.md` §4.1c; BH-S1's Census A).
   Owner: `heap-and-tuple.md` §4.1c.
 
-- **An omitted tuple key on a btree can be refused `AlreadyExists`.** Verified at
-  `91c998a3` (BD-S5), by reading `CommandDispatcher::InsertOneRow`. The id
-  is issued before the descent, under no leaf's hold (BD-R6), so a named key
-  equal to it can be borrowed, placed and committed first; the placement's
-  duplicate check then burns the id and the issue draws again, at most
-  `kMaxIssueRounds` (8) times. A statement losing every round is refused
-  with the leaf's bare duplicate text and no byte - an `INSERT` that named
-  no key. Pinned for one round by
-  `IssueUnderTheLeafRig.AnIssuedIdANamedKeyPlacedFirstIsDrawnAgain`; eight
-  in a row needs a client naming each next id as it is issued. Owner:
-  `heap-and-tuple.md` §4.1.
-
-- **The whole-relation walk is 1.2-1.8 % slower at 48 bits between fair
+- **KG-062. The whole-relation walk is 1.2-1.8 % slower at 48 bits between fair
   placements of the two binaries, and no call accounts for it.** Verified
   at `efa6adba` (BK-S2) against `5979b5e7`,
   `bench/v3.0.0/results-bk-close-v2.7.0-767-gefa6adba.md` §3:
@@ -1020,7 +1093,22 @@ after `41da315bf` has no number and no order.
 
 ## Transactions
 
-- **An autocommit `SELECT` can answer a commit a crash would lose**
+- **KG-472. The claim-first re-run's ceiling wait is unpriced on the bench,
+  and two of its cells are cut** (read at `258b7c606`, on `wf-cr`, CR's
+  close). CR-S1 made the re-run wait for the snapshot ceiling to cover the
+  commit it lost to (`txn.md` §5). Its rig cells force the marker case
+  (`ClaimFirstMarkerRigTest`), but in CR's close measurement
+  (`bench/v3.5.3/results-cr-close-v3.5.3-75-g258b7c606.md`) the wait fired
+  in none of its 90 NEW runs - 60 of them on a hot row at 2, 4 and 8 cores,
+  `relaxed`, `group` and `strict` - so what it costs where it fires is not
+  measured. Not built: a sim schedule reaching the marker case, and a cell
+  for a deadlock closed through a re-run (CR-S2's record says why); not
+  run: CQ-S0 M1's re-measure, debit first and last. Also observed there
+  and not examined: `hot-4c-group` answered 46,503 refusals with no
+  claim-first re-run, a shape where EN's four-in-a-row threshold may never
+  be reached.
+
+- **KG-063. An autocommit `SELECT` can answer a commit a crash would lose**
   (`[quiet-wrong]` for a client that acts on it; read at `188bd9fbf`, on
   `eq-commit-that-wrote-nothing`). A `group` or `relaxed` commit is
   published at its append (`TransactionManager::FinishCommitBody`), before
@@ -1032,8 +1120,13 @@ after `41da315bf` has no number and no order.
   and EQ-R2 names those two alone, so the autocommit read is outside it.
   Closing it would
   hold an autocommit read's reply on the same wait, which an autocommit
-  read pays nowhere today.
-- **A unique key's refusal can answer a commit a crash would lose**, the
+  read pays nowhere today. **EX-S5** (`wf-ex`, over `393a29018`): stated
+  in `txn.md` §1 as the level's contract, with the read a client that must
+  not act on a lost commit uses (`BEGIN READ ONLY ... COMMIT`) - EX-Q2 (b),
+  CLA's proposal adopted under auto gate, **not the operator's mark**. The
+  wait (EX-Q2 (a)) is not built and not priced; no cell drives the read
+  across a crash (`tests/no_write_commit_test.cpp`'s fixture would).
+- **KG-458. A unique key's refusal can answer a commit a crash would lose**, the
   same gap reached by a write (`[quiet-wrong]` for a client that acts on
   it; measured by EL-S0's cells on `el-commit-outcome-and-at-most-once`
   from `41da315bf`, `tests/el_token_recipe_rig_test.cpp`). At `group`,
@@ -1048,7 +1141,7 @@ after `41da315bf` has no number and no order.
   `client-manual.md` §3). E2 - a refusal that waits for the holder's
   durability - is not built: EL-Q7 (a) puts it to the operator with
   EL-S0's numbers.
-- **A relay that reads a table in tuple key order from the highest key it
+- **KG-459. A relay that reads a table in tuple key order from the highest key it
   has seen can skip a committed row** (`[quiet-wrong]` for an outbox built
   that way; reasoned by EI-S0 on `ei-atomic-commit-across-services` from
   `41da315bf`, not cell-tested; EJ §1.3 and F0 state it). Issued keys
@@ -1062,22 +1155,31 @@ after `41da315bf` has no number and no order.
   then a relay claims rows by a state column, or deletes what it
   published, and never resumes from a key mark.
 
+- **KG-460. Write skew outside the named units is admitted at both levels, with
+  no refusal** (`[quiet-wrong]` for an application that takes `REPEATABLE
+  READ` for serializable; verified on `wf-ek` at `ecc238ad9`, where
+  `tests/write_skew_census_test.cpp` pins it). Two transactions that each
+  check a condition by reading and then write different rows both commit
+  where the condition is (1) a lower bound on a group, (2) over two
+  relations or a filtered group, (3) the absence of a row over a predicate
+  that bounds no tuple key and that no unique index names, or (4) a row
+  the writer read without `FOR UPDATE`. This is the standing ruling, not a
+  defect of it (`txn.md` §1: no `SERIALIZABLE`; write skew closed by named
+  units), and the recipes that close each shape today are in
+  `manual/sql/sql.md` §5. **What no declaration covers**: shape 1 where the
+  groups differ in size (the complement's one literal bound fits one size;
+  only shape 2's locking read remains), and shapes 2 and 4 and shape 3
+  outside a unique index, each held by `FOR UPDATE` only while every writer
+  follows the recipe. **What is not
+  built**: a lower bound on an assertion's group, a share-strength
+  locking read (it needs a sixth lock mode, since `S` admits an
+  `UPDATE`'s `U`), and a level. The census and what each of the three
+  would need are in
+  `instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md` §7.
+
 ## Locks
 
-- **A named key meeting another transaction's undecided insert past 2^16
-  versions is refused rather than waited on** (a review finding next to the
-  audit's G21, verified by reading at `0304a822`). `UndecidedInsert`
-  (`command_dispatcher.cpp`) asks down a chain of in-flight versions at most
-  `kMaxUndoChainLength` steps before answering "not an insert", so a
-  transaction that inserts key `k` and then updates its own row 2^16 times
-  leaves a chain that a second session's `INSERT` naming `k` reads as a
-  committed row: refused `AlreadyExists` at once, where BD-Q9 (a) says it
-  waits for the decide - and wrongly if the first transaction rolls back.
-  Never a wrong row. The operator's G21 ruling kept the cap ("as
-  proposed"); a cycle check would close it, every record of such a chain
-  being an in-flight writer's and so never recycled.
-
-- **A write refused by a lock unit waits on that unit's slot, and a wake is
+- **KG-065. A write refused by a lock unit waits on that unit's slot, and a wake is
   not a grant.** A refusal on the ask's own unit waits on its slot since
   AX-S2b, one in another unit since AY-S2, and a first encounter with a
   holder between its decide and its release since AY-S3
@@ -1126,31 +1228,7 @@ after `41da315bf` has no number and no order.
   `RowWaitWakeRigTest.ABusyUniqueKey*` cells, red before it. Spec:
   `docs/spec/txn.md` §5.
 
-- **The decide slot is designed and not built** (CP's C4,
-  `instructions/v3.2.0/workorder-cp-lock-model-exploration.md` §3, §8.4).
-  One slot per in-flight transaction, flipped where `Release` runs today
-  (`FinishCommitBody` after `RetireInFlight` and the schema word; `Abort`),
-  would put a wake behind every entry of "what still polls" but the
-  no-table case. No number asked for it: at CP-S0 the family's whole share
-  of a point `UPDATE` was about 0.4 µs of 39 µs, every parked ask in
-  scenario 2, scenario 0 and the hot-row cell was granted, and no wait
-  ended at the fault net. Its second half - the row's table entry
-  published only while a fence stands - carries a `[loud]` risk: a fenced
-  bulk statement that today waits before its walk would meet an undecided
-  row mid-walk and be refused retryably. CP-Q4 (a) marks the form that
-  avoids it, (α): the fence-taker waits out the statements that began
-  before its publish, so no wait becomes a refusal. It is a design for its
-  own order. Read at `f5d310ec`; nothing of it is in the tree. **Its order,
-  EE (`instructions/v3.2.0/workorder-ee-decide-slot.md`), was abandoned at
-  EE-S0 on 2026-11-27 with nothing built**: the poll it would replace
-  costs at most one drain tick, under a millisecond at the default, on
-  waits an operator reaches only at an assertion group's last unit of room
-  or by an administrator's `PURGE`, and no wait ended at the net (EE-Q1
-  (a)'s bar,
-  CLA's reading on the operator's standing go-ahead; "What a poll costs"
-  above).
-
-- **The per-relation lock header is not built, and its eight-core number
+- **KG-067. The per-relation lock header is not built, and its eight-core number
   reproduces BP-H10's** (CP's C3, the order's §3, §8.4). A standing range
   fence costs every point write of the relation one walk of the 64
   partitions: about 1 µs a statement at four cores at CP-S0
@@ -1167,89 +1245,49 @@ after `41da315bf` has no number and no order.
   **under EE-Q5 (a) it is re-proposed as its own item**, and no order for
   it is written. Read at `f5d310ec`; the measurement at `046b09053`.
 
-- **A parent `UPDATE` no longer waits for child writers, and one class of
-  deadlock replaced the one that removed** (CP-S2b, `766f6a6d`; `txn.md`
-  §5, `foreign-keys.md` §2c). **Closed**: the parent `UPDATE`'s wait on
-  every open child writer's `S`, and the deadlock of two transactions that
-  each wrote a child of P and then updated P - they serialise on P's `U`
-  (`FkCrossCoreRigTest.TwoChildWritersThatThenUpdateTheirParentSerialise`).
-  **Open by the operator's acceptance** (CP-Q10 (a), `[loud]`): a
-  transaction granted `U` on a parent row over a child writer's share,
-  that then waits on that child writer for any reason, deadlocks with it
-  if the child writer then writes the parent row; one of the two is
-  refused retryably naming deadlock, where before CP-S2b the updater
-  waited at the parent row first. Pinned by
-  `FkCrossCoreRigTest.AnUpdateThenADeleteOfAParentUnderAChildsShareWaitsAtTheDeleteAndDeadlocks`
-  (the same row) and
-  `FkCrossCoreRigTest.AParentUpdaterThatThenWaitsOnTheChildWriterElsewhereDeadlocks`
-  (another row). Two child writers that then `DELETE` their parent still
-  deadlock (`...TwoChildWritersThatThenDeleteTheirParentDeadlock`): `X`
-  keeps that shape. Cells ran green in the suite at `766f6a6d`.
-
-- **A hot row's client-visible refusal is not a lock's.** At CP-S0, eight
+- **KG-069. A hot row's client-visible refusal is not a lock's.** At CP-S0, eight
   sessions on one row had 7.9 % of their `UPDATE`s refused `TXN_CONFLICT`
   by `txn.md` §5's first-updater-wins - a version committed after the
   statement's snapshot, READ COMMITTED's no-re-read window - while the
   family parked 17 asks and granted every one. No lock cell reaches it and
-  the decide slot would not either; removing it is a re-read loop, an
+  the decide slot (CP's C4 design; its order, EE, was abandoned) would not
+  either; removing it is a re-read loop, an
   isolation-level change no order has taken (the CP order's §8.5).
 
-- **The relation `IS` is declared at the bind for every relation a
-  statement names** (closed at AT-S1, 2026-09-09; `step_compiler.cpp`). What
-  stays is one-directional by design: the ask is a non-queueing
-  `TryAcquire`, so a reader arriving while a DDL holds `X` reads on, sound by
-  catalog MVCC and the statement epoch rather than by the lock
-  (`include/kds/server/read_borrow.hpp`, `txn.md` §5, `drop-table.md` DT1).
-
-- **A resolution `ResolveNames` discards keeps its `IS`.** Read 2026-10-14
-  at `7ad21023` by the reviews of the instance-wide open-DDL gate; still so
-  on `worktree-fix-names-resolved-with-no-view` off `01d04fa8`. When the
-  generation moved and the name is resolved again under a view, whatever
-  `IS` the first compile declared on the relation it bound is held until
-  the statement ends. That relation was never bound for use, so no answer
-  is wrong; a DDL wanting its `X` waits for the statement. Owner:
-  `docs/spec/ddl-transactional.md` §4.
-
-- **A DDL that opens and closes inside one statement leaves that
-  statement's cache window open.** Read 2026-10-16 on
-  `worktree-fix-names-resolved-with-no-view` off `01d04fa8` by the
-  `critics-developer` review. The head records the open-DDL count before it
-  revalidates (`ViewFor`), which covers a DDL that closes across the head.
-  A DDL that opens after the head and closes before a later resolution in
-  the same statement leaves both readings zero. A cache entry filled while
-  it was open - the duplicate check, the name renderer, or a resolution
-  `ResolveNames` discarded - is then served. Not reproduced; the cross-head
-  form of the same window, run by
-  `CatalogNameRigTest.AStatementHeadThatRevalidatedBeforeARollbackDoesNotBindItsRelation`
-  with the head's reading removed, answered
-  `ERR no sys.tables row for this oid`: a refusal with a wrong
-  reason, not a wrong row, because oids are never reissued and a reclaim is
-  gated on the statement epoch. The full close is `ViewFor` taking the fast
-  path only while `Catalog::MemoIsCurrent()` holds. It went red on
+- **KG-072. A DDL that opens and closes inside one statement leaves that
+  statement's cache window open** `[quiet-wrong]` over two relations. Read 2026-10-16 on
+  `worktree-fix-names-resolved-with-no-view` off `01d04fa8`; **driven by
+  EX-S2** on `wf-ex` over `5817847f0`. The head records the open-DDL count
+  before it revalidates (`ViewFor`), which covers a DDL that closes across
+  the head. A DDL that opens after the head and closes before a later
+  resolution in the same statement leaves both readings zero, and a cache
+  entry is then served. **What a server statement answers** (two cores,
+  the name cached, then dropped and created again after the head): a
+  `SELECT` answers the dropped relation's row as of the drop, read under a
+  view minted after it (`SnapshotFor` runs after the head) - over one
+  relation, the answer of a statement that ran before the drop - and an
+  `INSERT` is refused `TXN_CONFLICT retryable=1 ... the catalog changed
+  between this statement's resolution and its first write`
+  (`ddl-transactional.md` §4; `CatalogNameRigTest`). **A join of the
+  dropped name with a relation written after the drop answers a row no
+  serial order gives** - `10,200`, old `t` beside new `u` - run red and
+  filed
+  (`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
+  The write's check is `BorrowChain`'s, on the path every write's first
+  intention takes; only the `INSERT` was driven. **Not driven**: an
+  `UPDATE` or a `DELETE`, a `SELECT ... FOR UPDATE`, a statement inside an explicit
+  transaction whose earlier statements bound the new relation, a view or a
+  plan resolved in the window, and the rolled-back form with the head's
+  reading in place (it answered `ERR no sys.tables row for this oid` with
+  the reading removed: a refusal with a wrong reason). The full close is
+  `ViewFor` taking the fast path only while `Catalog::MemoIsCurrent()`
+  holds; it went red on
   `InRunReclaimTest.ABindPastAGateDefectIsRefusedByTheRootCheck`, which
   binds through a stale memo to reach BF-R10's root check, so taking it
-  needs that cell to reach the check another way. Owner:
-  `docs/spec/ddl-transactional.md` §4.
-  **The same window holds an entry filled before the head** (EM-S1, on
-  `em-front-end-reuse` off `b46ac5140`, at catalog level). Core 1 caches
-  `t`, passes a statement head, and core 0 then drops `t` and creates `t`
-  again. Core 1's next resolution in that statement answers the dropped
-  relation's oid: 4000, where a scan answers 4003. Whether a server
-  statement then reads rows through that oid, or is refused as the
-  rolled-back form above is, is not verified. EM's namespace map (C4) is read
-  and filled only while `Catalog::MemoIsCurrent()` holds, so it adds no
-  qualified name to this window (`CatalogNamespaceCacheTest`, EM-Q12).
-
-- **A KWP load chunk refused by a relation `X` rolls back the whole
-  load.** Accepted by the operator on 2026-10-21. A chunk runs
-  `ExecuteInsert` outside `DispatchAsync`, so it cannot park: a relation
-  `IX` refused by an index, assertion or transition build's `X` - on an
-  index build's own core too, between its slices, since A1 stage 2 - or by
-  a rename's (`alter.md` AL4a) is refused `TxnConflict`, and
-  `HandleLoadChunk`'s `fail_load` rolls back the load's one transaction,
-  chunks already acknowledged included (`kwp_load_server.cpp`). Once a
-  chunk has written, the load holds the `IX` until it decides, so a DDL
-  arriving later waits for the load instead. Owner: `docs/spec/txn.md` §5.
+  needs that cell to reach the check another way. EM's namespace map (C4)
+  is read and filled only while `Catalog::MemoIsCurrent()` holds, so it
+  adds no qualified name to this window (`CatalogNamespaceCacheTest`,
+  EM-Q12). Owner: `docs/spec/ddl-transactional.md` §4.
 
 ## Page reclamation
 
@@ -1258,7 +1296,7 @@ leaves, each verified on `worktree-drop-table-page-reclaim` at `f2de416c`. A
 dropped relation's pages are reclaimed (`drop-table.md` DT1); these are the
 pages and the cases it does not reach.
 
-- **Pages no root reaches stay leaked.** A reclaim frees what a tombstone's
+- **KG-074. Pages no root reaches stay leaked.** A reclaim frees what a tombstone's
   roots reach, so these stay allocated for the life of the volume:
   - a page left unlinked by a failed heap growth, btree split or var-heap
     growth;
@@ -1304,7 +1342,7 @@ pages and the cases it does not reach.
   refused catalog report's page, a dropped assertion's chain and an online
   build's root between H2 and H3 were produced by no run**, so their rates
   are unmeasured.
-- **Every `WAYSTONE OFF`, and every committed `DROP TABLE` that ends an
+- **KG-075. Every `WAYSTONE OFF`, and every committed `DROP TABLE` that ends an
   opt-in, leaves that row's Waystone pages allocated; a mount no longer
   does.** Since DV-S2 a mount takes its stale directories back before it
   renews them - trail pages freed, interior pages reused as the fresh
@@ -1324,32 +1362,32 @@ pages and the cases it does not reach.
   the renewal's second pass did not use `leaked by the mount's renewal`;
   neither is freed. Verified on `dv-unreachable-page-reclaim` at
   `82235ad2c`, the commit that lands DV-S2.
-- **At `cores > 1`, a reclaim waits for every core's first checkpoint.**
+- **KG-076. At `cores > 1`, a reclaim waits for every core's first checkpoint.**
   The durable redo start does not move until every core has published, so
   with `checkpoint_interval_ms = 0` nothing a mount found is freed until a
   clean shutdown's checkpoints. This is BF-R4's stated cost, and BF-S1's
   premise cell is what showed the arm is needed.
-- **A crash forgets the free list.** After a crash the allocation floor
+- **KG-077. A crash forgets the free list.** After a crash the allocation floor
   hides the run's freed ids below it for the next run; a clean restart
   finds them again. The undo log's recycle list states the same loss.
-- **A drop committed during a run is freed at the next checkpoints, not at
+- **KG-078. A drop committed during a run is freed at the next checkpoints, not at
   once.** Its gate is the durable redo start past its commit, which takes
   a checkpoint that finds the dropped relation's dirty frames written back
   - about two cadence intervals at `cores = 1`, and up to about `cores + 1`
     above one (DH: a core's own run comes every `cores` intervals, `wal.md`
     §11).
-- **A refused reclaim stays pending.** A reclaim refused - a page reached
+- **KG-079. A refused reclaim stays pending.** A reclaim refused - a page reached
   twice by the walk, an unreadable page, a failed free or map sync - leaves
   the tombstone owing for the rest of the run. It is driven again at the
   next mount, and each refusal is counted `reclaim_refused`.
-- **`SHOW PAGE` of a reused id shows its new owner's bytes.** It reads any
-  page id a client names.
-- **BF-R10's per-page owner checks inside a descent, a chain walk and a
+- **KG-080. `SHOW PAGE` of a reused id shows its new owner's bytes.** It reads any
+  page id a client names. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-081. BF-R10's per-page owner checks inside a descent, a chain walk and a
   var-heap fetch are not built.** The check is made once per bind instead:
   a relation's anchor and first page must still carry its oid. The
   verifier also checks every remembered location. Neither is the
   authority, which is the replay gate and the statement epoch.
-- **An orphan Cabin set lives until a restart.** A probe compiled before a
+- **KG-082. An orphan Cabin set lives until a restart.** A probe compiled before a
   drop may bank a set of the dropped relation's locations after it; only a
   stale memo naming that `cabin_id` can reach it, and the statement epoch
   covers that. A rolled-back `CREATE TABLE` whose `CABIN` column observed
@@ -1357,18 +1395,18 @@ pages and the cases it does not reach.
   `sys.cabins` row and nothing forgets the set, but no row names the
   `cabin_id` afterwards and the id is never reissued. Read on
   `fix-rolled-back-cabin` off `f2ef45c1`.
-- **A tree freed in one pass would pass every cell.** On a volume of one
+- **KG-083. A tree freed in one pass would pass every cell.** On a volume of one
   map region, a map flush writes the region's one page whole, so the
   per-level syncs matter only to a tree spanning regions - past 65,280
   pages - and no cell builds one.
-- **A `REINDEX` on a relation whose anchor is full is refused.** The new
+- **KG-084. A `REINDEX` on a relation whose anchor is full is refused.** The new
   tree needs a slot while the old one's is held until the reclaimer frees
   the old tree (BY-R5), so at `kAnchorMaxIndexEntries` slots the rebuild
   is refused `ResourceExhausted` before any page is built, until the
   reclaimer's jobs remove dropped indexes' slots (`index.md` §12). Verified
   on `reindex-drop-index-reclaim` at `9da66f0e`
   (`AtTheSlotCapARebuildIsRefusedAndTheOldIndexStands`).
-- **A `REINDEX` whose backfill fails is not tested on its own.** It goes
+- **KG-085. A `REINDEX` whose backfill fails is not tested on its own.** It goes
   through `CREATE INDEX`'s build (BY-R7), whose BX-S6 free is tested
   through a unique build over duplicates; a `REINDEX` cannot meet that
   failure - the old unique index already refused the duplicates - and no
@@ -1376,20 +1414,24 @@ pages and the cases it does not reach.
   pool or the device. Verified on
   `reindex-drop-index-reclaim` at `9da66f0e`.
 
-- **A backfill can be refused, or index a stranger, through a recycled undo
+- **KG-086. A backfill can be refused, or index a stranger, through a recycled undo
   record.** Between `ResolvedForEveryReader`'s check and the read, another
   core's purge can recycle the record, and a new record holding another
   relation's row with the same tuple key passes the backfill's identity
   check: its append is refused `Corruption` or leaves a surplus entry
   readers re-check (IX2). Never a wrong answer; no cell forces the window.
-  Re-verified at `7dd9b789` (`index.md` §10.1 states the same).
+  Re-verified at `7dd9b789` (`index.md` §10.1 states the same). Re-read by
+  EX-S0 on `wf-ex` at `acbb5b13b`: the backfill's comparison is the tuple
+  key's (`src/exec/index_ddl.cpp:383`), an undo record names no relation
+  (`txn.md` §3.3), and EX-S1 changed nothing here - telling relations apart
+  moves a persisted format (EX-R4).
 
 ## Statement scheduling
 
 Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
 `docs/spec/protocol.md` §10.
 
-- **Only a `SELECT`'s outermost walk, a write's walk and key loop, a relation-`X` build (or an online `CREATE INDEX`), a `GATHER STATISTICS` and a `PURGE INDEX` yield.**
+- **KG-087. Only a `SELECT`'s outermost walk, a write's walk and key loop, a relation-`X` build (or an online `CREATE INDEX`), a `GATHER STATISTICS` and a `PURGE INDEX` yield.**
   The walk yields every `exec::SlicePolicy::pages_per_slice` (64) pages, a
   `CREATE INDEX`, `REINDEX INDEX`, `CREATE ASSERTION` or `CREATE
   TRANSITION` build every 64 relation leaves (`CREATE ASSERTION` and
@@ -1438,7 +1480,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   BA-Q11's value, not re-measured in BA-S15, and not re-measured for a
   write: a write walk's slice is a `SELECT`'s by DT-Q2 (a), and a slice of
   leaves whose every row is written costs more than one that is read.
-- **A walked write's CPU moved 12 % with 20 bytes of its frame, and nobody
+- **KG-461. A walked write's CPU moved 12 % with 20 bytes of its frame, and nobody
   knows why** (FA's close, `bench/v3.5.2/results-fa-close-v3.5.2-14-g8c1b97995.md`
   §11 to §13). With FA-S2's slice clock carried in `WalkSlice`, a walked
   `UPDATE` matching nothing cost +12 % to +14 % CPU at `cores = 4` on every
@@ -1454,7 +1496,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   members or to the dispatcher's member order is a change to measure on a
   peer core**, and a same-binary control is owed beside any reading under
   about 4 %. Verified on `fa-what-still-stops-a-core` at `b9ccf671a`.
-- **What a write's pause costs and what it can refuse** (DT, verified at
+- **KG-088. What a write's pause costs and what it can refuse** (DT, verified at
   `6e43ec8c0`; `instructions/v3.2.0/workorder-dt-write-path-yield.md`
   §7):
   - **each resume parses and compiles the statement again**, resolves its
@@ -1516,7 +1558,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     there;
   - **a cancelled write is not logged as a statement**: the log gets
     `RefuseParkedWrite`'s warning, with no statement text.
-- **A write's page miss still stops its core: DT measured it and built
+- **KG-089. A write's page miss still stops its core: DT measured it and built
   nothing for it** (DT-S0, `bench/v3.5.0/results-dt-s0-premise-v3.4.17-150-g60dc593af.md`,
   measured at `60dc593af`). On that host - a device whose probe p50 is
   47 µs - a cold point `UPDATE` holds the reactor 87 µs to 91 µs a read
@@ -1540,7 +1582,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   reads. Re-read on `fa-what-still-stops-a-core` at `8c1b97995`.
   The census an order for the park would start from is DT's §7 (Census B
   and C).
-- **Three things DT-S0's measurement met and nobody owns** (measured at
+- **KG-090. Three things DT-S0's measurement met and nobody owns** (measured at
   `60dc593af`, the same file):
   - the co-located sessions' p99 is near 5 ms beside 2,000 point
     `UPDATE`s a second with the page cache answering - no device wait,
@@ -1555,7 +1597,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     ... 32768 resident (0 pinned, 32753 dirty), nothing reclaimable`
     before the cell's memory limit killed the server. One attempt, not
     repeated (DX's subject).
-- **A `DELETE` on a relation with an assertion opens no no-refuse window
+- **KG-091. A `DELETE` on a relation with an assertion opens no no-refuse window
   between its reservation and its undo record** (read at `60dc593af`,
   `DeleteInner`'s `mark`; DT-S0's review). Read: a refusal at the undo
   append fails the statement and the transaction's abort gives the
@@ -1565,7 +1607,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   departure a second time and its `COMMIT` keep both. **Unverified**: no cell
   refuses that append; a pool at its floor under a `DELETE` on an asserted
   relation, with the append's fetch failed, would check it.
-- **A page read still stops its core for every reader but three** (DE,
+- **KG-462. A page read still stops its core for every reader but three** (DE,
   verified at `1942cb9a`; the third FA-S2's; `page.md` §12). A read that
   would have to wait for the device leaves the reactor only for a statement
   that is itself a plain `SELECT` whose head is a descent run inline, for a
@@ -1585,7 +1627,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     chain, a spilled value, an index walk's base fetch, a join's inner step;
   - a build's walk, `GATHER STATISTICS`, recovery and every background
     task.
-- **What the read that leaves costs, and where it stops** (DE, verified at
+- **KG-093. What the read that leaves costs, and where it stops** (DE, verified at
   `1942cb9a`):
   - a descent's statement is **run again from its head** for each page it
     is refused, at most eight times (`CommandDispatcher::kMaxMissReruns`)
@@ -1617,7 +1659,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     has a wake descriptor in its readiness set, the two departures from
     "build nothing at one core" DE-Q14 names.
 
-- **What DE costs work that never misses** (measured at the close and its
+- **KG-094. What DE costs work that never misses** (measured at the close and its
   spike, `bench/v3.4.14/results-de-close-v3.4.14-6-g1942cb9a.md`; A is
   `35086008`, the commit DE opened from):
   - a resident point `SELECT` at `cores = 1` costs about 0.2 to 0.4 us more
@@ -1644,7 +1686,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   park's own `io.page_read` count on a reactor (the synchronous loop's is
   pinned); a re-run over a real KWP sink (a counting session sink pins the
   rewind); a session closed while its read is in flight.
-- **A yielding build still stalls its core at a WAL segment roll.** A
+- **KG-095. A yielding build still stalls its core at a WAL segment roll.** A
   roll holds the append latch across its sync (the WAL entry above), and a
   build that logs per row - `CREATE ASSERTION`'s `ASSERT_BUILD`, about 129 B
   a row - crosses segments inside a slice: at 1,000,000 rows on `cores = 1`
@@ -1652,7 +1694,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   other probe was answered within a slice (`CREATE INDEX` logs its tree
   only at the end; `bench/v3.4.0/results-a1-close-v3.4.0-11-gf53e62db.md`
   §7). The slice bounds everything but the roll.
-- **A live build's waiters can still meet the fault net.** A relation-`X`
+- **KG-096. A live build's waiters can still meet the fault net.** A relation-`X`
   build's waiters on other cores are not refused at the fault net while
   it advances (`txn.md` §5, `holder_progress.hpp`).
   A build advances only while its core runs it, so a co-located statement
@@ -1660,16 +1702,16 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   leave it silent past the net, and its waiters on other cores are then
   refused `TXN_CONFLICT` though the build is live. A rename registers and
   never advances, so its waiters always have the plain net.
-  Not covered: `CREATE ASSERTION`'s and `CREATE TRANSITION`'s waiters
-  have no fault-net cell of their own - they share `DdlBuildLock`'s
-  registration, `IndexBuildSliceRigTest`'s stage 2b cells drive a peer
-  writer that waits for the publish but not past the net, and
-  `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOnCoreZero`
-  drives `CREATE INDEX` only. Nor is an assertion adopted after a real
+  `CREATE ASSERTION`'s and `CREATE TRANSITION`'s waiters each have a
+  fault-net cell since EZ-S4 on `wf-ez`
+  (`DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreate{Assertion,Transition}OnCoreZero`);
+  the window above - a build its own core leaves silent past the net -
+  is what stands.
+  Not covered: an assertion adopted after a real
   yield with a checkpoint between its slices: `AssertionPublishRigTest`'s
   relations fit one slice, so its publish seam runs in a tail that never
   yielded.
-- **A cancel is observed only where a walk - a `SELECT`'s or a write's -
+- **KG-097. A cancel is observed only where a walk - a `SELECT`'s or a write's -
   or a build run (a relation-`X` build, `GATHER STATISTICS`, `PURGE
   INDEX`) yields, or at the next frame** (a write's since DT, verified at
   `6e43ec8c0`). An `INSERT`, a write by one key, and a write walk or key
@@ -1677,12 +1719,16 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   to stop run to their end, and the cancel then refuses the session's next
   frame. So a dropped connection can still find such a write applied. No
   cell drives a write's cancel over the wire: the cells set the session's
-  flag, which is what both set.
-- **A core holds at most 256 suspended walks.** Each holds one of its
-  manager's `txn::kMaxRegisteredReaders` reader-lease slots across its
-  suspensions. The 257th walk suspended at once on one core is refused
-  `OutOfSpace` at its head.
-- **What the suite does not cover:**
+  flag, which is what both set. FB-Q2 (a) keeps this rule: a statement
+  gains the cancel where it gains a yield, and `protocol.md` §10 lists
+  what does not yield; no write's cancel is undone after the fact.
+- **KG-098. A core holds at most 4,096 suspended walks** (256 before FB-S1).
+  Each holds one of its manager's `txn::kMaxRegisteredReaders` reader-lease
+  slots across its suspensions. The 4,097th walk suspended at once on one
+  core is refused `OutOfSpace` at its head (cell at the edge:
+  `TxnManagerTest.SlotExhaustionIsOutOfSpaceAndAReleaseReopensIt`, on
+  `wf-fb`).
+- **KG-099. What the suite does not cover:**
   - **A `strict` commit beside a suspended walk.** A deferred commit now
     names its `DispatchAsync` call, and that fix is covered by reading
     only.
@@ -1698,6 +1744,40 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     the mutant dies of a heap-use-after-free 5 runs in 5 (verified on
     `bs-test-hardening` at `0e9ea02e`).
 
+- **KG-479. An idle reactor wakes every millisecond.** On `wf-fn` at
+  `a25bdd434`, 2026-12-01
+  (`bench/v3.5.3/results-fn-s4-kernel-time-16-cores-v3.5.3-155-g2646468ef.md`):
+  every `epoll_wait` of an idle server asks a 1 ms or a 0 ms timeout, about
+  1,850 calls a second a reactor, though `max_idle_block_ms` is 10
+  (`include/kds/sched/scheduler.hpp:78`); with no tracer an idle server
+  uses 18 % of one CPU at 16 cores, 5.8 % at 4 and 2 % at 1. A timer is due
+  within a millisecond at every wake; every core arms a
+  `wal_drain_interval_ns` timer (`src/server/core_runtime.cpp:434`), and
+  on `wf-fn` at `78fe5c7a2` (the same engine) `perf` reads
+  `wal::WalManager::DrainOnce` on the idle wakes (FN-S4a,
+  `results-fn-s4a-kernel-time-by-symbol-v3.5.3-177-g78fe5c7a2.md`: 2,050
+  samples in 10 s, about 21 % of a CPU at 16 cores, `epoll_wait` 39 to 45 %
+  of it); that it is the only millisecond timer is unverified (a count of
+  firings by owner would say). Cost only.
+- **KG-480. The build names no thread.** Every thread of `kds_server` reads
+  `kds_server` in `/proc/<pid>/task/*/comm` (the same file, 24 threads at
+  16 cores), so per-thread CPU is told apart by its amount alone and a
+  profile cannot be read by role. Verified at `a25bdd434`. `perf` is on
+  the bench host since 2026-12-01 (the operator's); FN-S4a's profile is
+  read by CPU type and by symbol, not by thread.
+- **KG-482. A third of the 16-core server's system-call time is `futex`
+  and `sched_yield`, and the latch behind them is not named.** On `wf-fn`
+  at `78fe5c7a2` (the engine `a25bdd434`'s), 2026-12-01
+  (`bench/v3.5.3/results-fn-s4a-kernel-time-by-symbol-v3.5.3-177-g78fe5c7a2.md`,
+  one run): scenario 5's mix at 16 cores, 8 terminals, `relaxed`, with 4
+  row lock waits in the mix - 46 % of the server's CPU is system time; of
+  the E-cores' cycles `sendto` is 16.8 %, `futex` 8.0 %, `epoll_wait` 6.2 %
+  and `sched_yield` 6.1 % (P-cores: 12.6, 9.2, 6.9 and 2.2 %). Seven of
+  the eight busy reactors ran on E-cores. The reports carry no call
+  chains (the build has no frame pointers), so which of the engine's
+  yield and latch sites is hot is unverified; a frame-pointer build or
+  `perf record --call-graph lbr` would say. Cost only.
+
 ## Placement per transaction (BL)
 
 Verified on `worktree-bl-session-balancer` at BL-S3's commit, measured in
@@ -1712,7 +1792,7 @@ Owned here since the close; the order (`instructions/v3.0.0/workorder-bl-session
 holds the history, and the mechanisms are `docs/spec/crosscore.md` CC1 and
 `docs/spec/sched.md` §5.
 
-- **A bulk writer stalls point readers through the segment roll; at
+- **KG-100. A bulk writer stalls point readers through the segment roll; at
   `418670a3` a held placement that keeps readers off core 0 spares them
   most of it, and the shipped balancer does not hold one.** Two couplings through the one WAL were found at BL-S3's commit,
   where readers stalled 0.25-0.8 s. **The first is gone**: BL-S4's ruling 1
@@ -1746,7 +1826,7 @@ holds the history, and the mechanisms are `docs/spec/crosscore.md` CC1 and
   **At `418670a3` the stall lands mostly on core 0**: readers held off
   core 0 escape most of it, and readers on core 0 do not (the results file
   above).
-- **BL-S3's balancer places readers on core 0 under a bulk writer.**
+- **KG-101. BL-S3's balancer places readers on core 0 under a bulk writer.**
   `LoadPlacer::Decide` reads each core's load words (`busy_ppm`,
   `active_sessions`, the window end) and nothing else, so it does not know
   that core 0's reactor runs the group-commit drain. It separates two
@@ -1758,7 +1838,7 @@ holds the history, and the mechanisms are `docs/spec/crosscore.md` CC1 and
   interactive session off it from its next head, but a writer that declares
   nothing leaves the partition inactive and the placement BL-S3's. Not
   re-measured since BL-S4.
-- **Tools that pin a session by reconnecting until `SHOW META` names a
+- **KG-102. Tools that pin a session by reconnecting until `SHOW META` names a
   core** (`tools/multicore_benchmark.py`, `lock_contention_benchmark.py`,
   `bi_checkpoint_stall.py`, `bb_concurrent_benchmark.py`, `bl_mixed.py`'s
   placements, `ba_census.py`'s arms) measure the balancer's placement on a
@@ -1766,22 +1846,18 @@ holds the history, and the mechanisms are `docs/spec/crosscore.md` CC1 and
   `LoadPlacer::Decide`'s conditions hold (`load_placer.hpp`). No setting
   turns the balancer off; against a pre-BL-S3 binary (`3552a03c`) they
   measure what their docstrings say.
-- **The staleness test assumes an idle reactor publishes often**:
-  `LoadPlacer::kStaleNs` (four windows) holds while `max_idle_block_ms`
-  stays under three windows (150 ms); the default is 10. A larger idle
-  block makes an idle core read as held, and it draws no session.
-- **BL-R5 is built only in part**: under D19's fallback core 0 still hands
+- **KG-104. BL-R5 is built only in part**: under D19's fallback core 0 still hands
   accepted sockets round-robin, not to the least busy core; since BL-S4 the
   round-robin passes over the batch cores while the partition is active.
   The balancer corrects the placement at a session's first head, so the
   accept-time choice was not separately measured.
-- **A session's level is not observable per session** (BL-R8, BL-S4):
+- **KG-105. A session's level is not observable per session** (BL-R8, BL-S4):
   `sys.meta` describes the instance and the asking session's core, not the
   session, so only `SET PRIORITY`'s reply names the level; the partition's
   instance numbers (`batch_sessions`, `batch_cores`,
   `load_c<k>_partition_moves_out`) are printed. Verified on
-  `worktree-bl-s4-partition` at `402317a2`.
-- **BL-R7's remainder: a declared partition does not bring a
+  `worktree-bl-s4-partition` at `402317a2`. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-106. BL-R7's remainder: a declared partition does not bring a
   `transactional` reader inside 2x its isolated p99** (§5.2 bar (v),
   measured at BL's close on `worktree-bl-s4-partition` at `f4bad273`,
   `bench/v3.4.0/results-bl-close-v3.4.1-10-gf4bad273.md`): 6.5 ms median
@@ -1822,7 +1898,7 @@ holds the history, and the mechanisms are `docs/spec/crosscore.md` CC1 and
   - **the batch sessions share the batch cores**: an `analytic` walker
     beside a `background` inserter on one batch core completes about a
     twentieth of the walks it does with a core of its own.
-- **What the suite does not cover:** a TLS or SCRAM session moving (the
+- **KG-107. What the suite does not cover:** a TLS or SCRAM session moving (the
   channel and gate travel inside the `Connection`, covered by reading only),
   a cancel sent to a session after it moved (the registry entry is keyed by
   session id and holds the session's flag; reading only), and bytes that
@@ -1834,39 +1910,14 @@ holds the history, and the mechanisms are `docs/spec/crosscore.md` CC1 and
 Written at BJ's close on `worktree-bj-expression-update`. Owned by
 `docs/spec/types.md` §3.2b and `instructions/v3.0.0/workorder-bj-expression-update.md`.
 
-- **Refused by name at their byte, never parsed and dropped:** `IN`, `BETWEEN`,
+- **KG-108. Refused by name at their byte, never parsed and dropped:** `IN`, `BETWEEN`,
   `LIKE`, `EXISTS`, `IS TRUE` and `IS DISTINCT FROM`; a boolean literal
   (`TRUE`/`FALSE`); `<>` (inequality is `!=`); a correlated subquery; a
   subquery over a catalog view; the row form `SET (a, b) = (SELECT ...)`;
   `DEFAULT`; timestamp arithmetic (there is no
   `INTERVAL`); a negative count of places in `ROUND`/`TRUNC`; an expression
   that reads a column or the clock assigned to a foreign-key column.
-- **An expression in `INSERT ... VALUES`, a select list or a WHERE** was
-  not built by BJ (BJ-Q8); since BU an `INSERT` value is a SET value
-  (`parser-v2.md` I20) and a `SELECT`'s select list and WHERE operands are
-  the query layer's (I19).
-- **Where it differs from the reference dialect, on purpose:**
-  - **Exact types** (BJ-Q2 (b)): `int32 + int64` needs a `CAST`. The one
-    departure is a scaled decimal (`ROUND`/`TRUNC`/`CEIL`/`FLOOR` over a
-    decimal), which takes its context's precision.
-  - `CAST('1.5' AS int64)` is 2; PostgreSQL refuses it. `CAST(18446744073709551615
-    AS uint64)` is refused (a bare integer literal resolves to int64 first); `-128::int8`
-    is admitted through the fused minus where PostgreSQL refuses both spellings.
-  - Strings are bytes: `LENGTH` counts them and `UPPER`/`LOWER` change ASCII
-    letters only.
-  - **A decimal quotient has more places than its operands** and is never
-    narrowed implicitly; whether PostgreSQL's own division rounds twice was
-    not checked, and this engine's does not.
-  - **A scalar subquery is run once, before the walk, wherever it is
-    written**, so one in a `CASE` branch no row takes still runs and its
-    error stands; and a WHERE-position subquery in the same statement is
-    re-run per row of the read walk that collects the targets, before any
-    row is written (`parser-v2.md` R2).
-  - A simple `CASE x WHEN a` is the searched form with `x` repeated, so a
-    nested one multiplies its operand's size; the parser bounds an
-    expression at 4,096 nodes counting a shared child per reference. Holding
-    the operand once on the node is open.
-- **What the suite does not cover:**
+- **KG-111. What the suite does not cover:**
   - `NOW()` carried across a parked SET (the WHERE-position cell exists; the
     SET one is covered by reading, the same `ParkedWrite::context`).
   - **An autocommit UPDATE's two subqueries reading one snapshot.** The fix
@@ -1874,7 +1925,7 @@ Written at BJ's close on `worktree-bj-expression-update`. Owned by
     subqueries of one statement and has no cell.
   - A function's purity is declared nowhere: nothing reads it until AQ
     evaluates a function on the write path.
-- **What it costs, measured at `e458e272`** (`bench/v3.0.0/results-bj-close-v2.7.0-757-ge458e272.md`):
+- **KG-112. What it costs, measured at `e458e272`** (`bench/v3.0.0/results-bj-close-v2.7.0-757-ge458e272.md`):
   a literal point `UPDATE` is **+0.25 to +0.70 µs (0.5-1.3 %)** and a literal
   every-row `UPDATE` about +6 to +19 ns a row slower than before BJ; the share
   between the parser and `UpdateInner` is not attributed (`perf` is locked out).
@@ -1886,7 +1937,7 @@ Written at BN's close on `worktree-bk-read-update-paths`, verified at `8679367e`
 `instructions/v3.0.0/workorder-bn-opt-read-update-path.md` and the specs each
 stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
 
-- **A prepared statement's parse is kept only where it is a named
+- **KG-113. A prepared statement's parse is kept only where it is a named
   statement's and its bind carries no NULL** (EA-S1, verified on
   `ea-prepared-statement-reuse`; `protocol.md` §5). The unnamed statement, a
   bind with a NULL, a `?` the bind's walk does not reach (a `RETURNING`
@@ -1900,7 +1951,7 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   declines). **The compiled chain is not kept** (EA-Q3 (a), CX-Q37 (a)):
   with the parse gone, `exec::Compile` is 8.1 % of a prepared point
   `SELECT`'s server CPU and 18.9 - 22.1 % of a three-relation join's.
-- **A text statement over KWP lexes its text twice**: `C_PARSE`'s
+- **KG-114. A text statement over KWP lexes its text twice**: `C_PARSE`'s
   `FingerprintOf` for the informational `pattern_id`, then the statement's
   own parse - 0.23 µs on a point statement and 0.86 µs on a three-relation
   join, 3.4 - 8.1 % of its server CPU (EA-S0, same file). Left by EA-R4.
@@ -1910,7 +1961,7 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   text point statement 0.36 to 0.45 µs dearer, and the query-layer `SELECT`
   0.41 µs, because the kept parse's allocations and copies cost more than
   the lex removed. C1 was not built.
-- **Waystone records a trail for a point `SELECT` by tuple key only if an
+- **KG-115. Waystone records a trail for a point `SELECT` by tuple key only if an
   operator opted the shape in.** Closed for every shape not opted by CF-S1b
   and CF-S1c (verified on `cf-waystone-premise` at `46c632aa`): a `SELECT`
   nobody opted pays one atomic load while nothing is opted, or one hash miss
@@ -1920,16 +1971,12 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   (`bench/v3.3.0/results-cf-s0-premise-v3.3.0-97-g3d628df4.md`); an opted
   point read still pays it. The gate's own saving is unmeasured until
   CF-S2's close.
-- **The request path's floor is the kernel's**: a `C_PING` round trip costs
-  12 µs of server CPU and 26 µs at p50 on a quiet host at BN's close, 64 % of
-  the CPU in its one `send()` and 33 % in the read and the reactor's wake
-  (BN-Q8: no engine change in BN reaches it).
-- **A spilled value an UPDATE re-assigns is still never released**: BN-R3
+- **KG-117. A spilled value an UPDATE re-assigns is still never released**: BN-R3
   stopped the copy of a value the SET list does not name, not the
   superseded one it does. The deferred-release drain stays unbuilt, and
   `heap-and-tuple.md` §3.4 states the rule it must take: a value goes only
   once the newest version naming it is reclaimed.
-- **What the suite does not cover:**
+- **KG-118. What the suite does not cover:**
   - the race BN-S3's review found and the order fixed - an assertion adopted
     on another core between a statement's refused `IS` and its row's `IX` -
     has no cell; the ask sits after the conflict check, where it always did;
@@ -1944,7 +1991,7 @@ last entries restated at BT's close, verified at `4274ed81`. Owned by
 `instructions/v3.0.0/workorder-bm-scan-row-kernel.md`,
 `instructions/v3.0.0/workorder-bt-accept-tuple-row.md` and `parser-v2.md` §7.
 
-- **A rejected scan row costs 27.4 ns after BT, and what is left of its
+- **KG-119. A rejected scan row costs 27.4 ns after BT, and what is left of its
   fixed cost is what BT-R3 keeps**: `bn`'s net row at `4274ed81` is 27.4 ns
   of server CPU against 31.0 at `eeb88f47` in the same run
   (`bench/v3.0.0/results-bt-close-v2.7.0-997-g4274ed81.md`), 0.94 times
@@ -1957,7 +2004,7 @@ last entries restated at BT's close, verified at `4274ed81`. Owned by
   the call itself (kept: BT-R1 keeps visibility in that one call). No profile was taken after BT;
   BM's (29.3 ns on the frame-pointer build) put 7.4 ns in the kernel's
   compare and 6.2 in the slot loop, which BT did not touch.
-- **A recent row's visibility is not memoized** (BM-R7, BM-S5 struck at
+- **KG-120. A recent row's visibility is not memoized** (BM-R7, BM-S5 struck at
   BM-S1, `bench/v3.0.0/results-bm-s1-scan-row-v2.7.0-942-gf5a7efb2.md`).
   Beside a point writer, as BM-Q8's cell specifies, `LookupCommit` and the
   window latch were 3.8 % of the scan core's CPU against the 10 % gate. The
@@ -1965,13 +2012,13 @@ last entries restated at BT's close, verified at `4274ed81`. Owned by
   writer, 15.6 % with every row on it and no writer, a lookup costing
   12-15 ns. Neither of those two shapes is the gate's cell, and a
   statement scanning rows written since the floor pays them.
-- **A step's first visible row of a statement takes the full path**: the
+- **KG-121. A step's first visible row of a statement takes the full path**: the
   kernel is armed only once that step's checks have run (BM-R6), so a
   statement whose step sees one row gains nothing from it.
-- **The kernel holds a conjunct against a literal only**: a column on the
+- **KG-122. The kernel holds a conjunct against a literal only**: a column on the
   right, a function conjunct, a spilled `varchar`, a `uint64` tuple key and
   `UPDATE` / `DELETE`'s own row loops are filtered as before.
-- **The every-row `UPDATE` may still pay a few µs for BM-S2** (verified
+- **KG-123. The every-row `UPDATE` may still pay a few µs for BM-S2** (verified
   at `952c67e5`, `bench/v3.0.0/results-bm-s6-remedy-v2.7.0-948-g952c67e5.md`).
   S2 put a `Status`-building check on every row of `UPDATE`'s path, +4.2 to
   +4.7 % at the close; the remedy asks each as a predicate first, and the
@@ -1997,7 +2044,7 @@ closed 2026-10-11 at `ec827a19`) and DZ
 `27e85e848`). The entries below DZ rewrote were verified at `27e85e848`,
 each saying so.
 
-- **A `BEGIN` still persists the transaction-id ceiling on its own path
+- **KG-463. A `BEGIN` still persists the transaction-id ceiling on its own path
   where the durable lead has no room** (FA-S4, on
   `fa-what-still-stops-a-core`; `txn.md` §4.2). Until FA-S4 that was every
   window whose early carve's sync had not landed: 327 ms to 1,025 ms, 77 to
@@ -2019,7 +2066,7 @@ each saying so.
   in one** - the burst from idle, whose first raise's sync lost to its
   windows. A larger `kTrxIdLeadFloor` is the knob for that case and is not
   tried.
-- **The ceiling raise's page-0 write can wait out a staged checkpoint batch**
+- **KG-464. The ceiling raise's page-0 write can wait out a staged checkpoint batch**
   (DZ-S3's review, `[source-read]`; re-read at FA-S4 on
   `fa-what-still-stops-a-core`): when page 0 is in a step's staged batch, the
   raise's `WriteBack(kWait)` (`Expeditor::StageTrxIdCeiling`) waits for that
@@ -2031,7 +2078,7 @@ each saying so.
   counts twice in `contention_carves` (the tick's and the core's own), and
   no cell drives the expeditor's staged persist through a crash; the
   sequence's is driven (`TrxIdLeadTest.ACrashWithARaiseWrittenAndNotSyncedReissuesNothing`).
-- **What a cadence checkpoint still does on its reactor, since DZ** (verified
+- **KG-126. What a cadence checkpoint still does on its reactor, since DZ** (verified
   at `27e85e848` on `dz-checkpoint-reactor-residue`,
   `bench/v3.5.0/results-dz-close-v3.4.17-209-g27e85e848.md`): no poll over
   10 ms at 64 Ki, 256 Ki or 1 Mi dirty frames, `cores` 1 and 4 - the walks
@@ -2048,13 +2095,13 @@ each saying so.
   and the begin and end appends and the assertion visit, which it does not
   time apart. A synchronous run (mount, shutdown) still writes, walks and
   waits on the map barrier on its thread.
-- **The collector's slice is sized and not measured apart** (DZ's close
+- **KG-127. The collector's slice is sized and not measured apart** (DZ's close
   review, verified at `27e85e848`): `dirty_table_collector.hpp` sizes a
   slice at 0.3-0.7 ms from DZ-S0's per-chunk cost, and the close measured
   the start's longest slice at 3.2-3.5 ms at 1 Mi; the slice that ends the
   walk also sizes the sort's buffer and spends a sort slice, and no field
   times it apart. Under the bar, by a margin the comment overstates.
-- **A claim staged across a park is longer than a write's** (DZ-S2's review,
+- **KG-128. A claim staged across a park is longer than a write's** (DZ-S2's review,
   `[source-read]`, verified at `27e85e848`): a step's pages
   stay claimed from the copy until the writer thread has written the batch,
   so a `kWait` writeback of one of them - `SYNC`, the carve's page 0, a
@@ -2063,7 +2110,7 @@ each saying so.
   long; a batch can take the kernel's writeback throttle's full time (DZ-S0:
   up to 1.26 s a step). Not measured beside a run. `FreeUnbuiltTree`'s
   documented leak on a deferred frame is likelier for it.
-- **A paced publish's map write can carry the bit of a page another core
+- **KG-129. A paced publish's map write can carry the bit of a page another core
   created unlogged after the collection** (BI-S4, `[source-read]`). The
   publish collects the dirty pages, writes them, then writes the maps; a
   Waystone page another core creates between the collection and the map
@@ -2078,17 +2125,17 @@ Verified at DO-S3's commit on the worktree `dg-wal-segment-body` (the
 order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
 `instructions/v3.2.0/workorder-do-frame-table-long-holds.md`.
 
-- **A synchronous dirty-table walk stalls its caller for the whole walk**
+- **KG-130. A synchronous dirty-table walk stalls its caller for the whole walk**
   (`Flush`, `SYNC`, a mount's or shutdown's checkpoint): about 49 ms for H1
   at 1 Mi dirty frames under three readers on DO's host. **A cadence run's
   walks are sliced since DZ-S1** (`storage/dirty_table_collector.hpp`): its
   longest walk slice at 1 Mi was 3.2-3.5 ms at DZ's close (`27e85e848`).
-- **A fetch can still wait milliseconds with no long hold**: up to 4.4 ms
+- **KG-131. A fetch can still wait milliseconds with no long hold**: up to 4.4 ms
   at 1 Mi frames and 2.3 ms at 64 Ki under three readers - the one mutex's
   unfairness between fetches (and against the walker's re-take, which the
   handover bounds but does not remove). CW's C1, not built: CW closed at
   V0.
-- **The fuzzy table's premise is checked in debug builds only, and
+- **KG-132. The fuzzy table's premise is checked in debug builds only, and
   recorded, not fatal** (DZ-S1, DZ-Q8 (a); verified at `27e85e848`): the
   suspend audit records a
   suspension between a record's append and its page's stamp
@@ -2098,7 +2145,7 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
   the walking thread of the one-core simulator, so the fold - the cover
   across runs - is not exercised by any cell, and DZ-R1's two-core cell
   waits for a simulator with cores (EC; DZ-Q7 (a)).
-- **The per-fetch holds are still the instance's one latch**: two a read
+- **KG-133. The per-fetch holds are still the instance's one latch**: two a read
   hit, three a write hit, each a cache line moving between cores above one
   core. CW-S0 priced them against DO's tree at `6ddcae43`
   (`bench/v3.5.0/results-cw-s0-premise-v3.5.0-91-g6ddcae43.md`):
@@ -2110,12 +2157,19 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
     write, and the core's own undo tail.
 
   CW closed at V0 with nothing built, so C1 is not built either.
-- **The scan ring's and the writeback's unpins, and `PageRef::MarkDirty`,
+- **KG-134. The scan ring's and the writeback's unpins, and `PageRef::MarkDirty`,
   still look the frame up by page id**, two holds an unpin (outside E4d).
-- **A stale fetch of a claimed id given back unpublished** would now be
+- **KG-135. A stale fetch of a claimed id given back unpublished** would now be
   served in a release build where the armed hit used to answer `NotFound`
   (E4b's comment in `FetchAndPin`): a defect class `InsertFrame`'s create
-  refusal guards, with no known path into it.
+  refusal guards, with no known path into it. Re-read by EX-S0 on `wf-ex`
+  at `acbb5b13b` (the file is unchanged at `ce82d7090`): the armed hit's guard is a debug `assert`
+  (`src/storage/device_page_store.cpp:3046`), `InsertFrame` refuses the
+  create `Corruption` (`:838-843`), and no cell names either. **Not driven
+  and not shown unreachable**: a statement cannot hold an id it does not
+  own, no seam puts a fetch between a claim and `ReleaseClaim`, and a
+  release-build check on the hit is the free-map bit the hit was built not
+  to ask (`page.md` §8, DO).
 
 ## Per-core structures kept (BP)
 
@@ -2124,7 +2178,7 @@ Verified at `ccf9cfc1` (`v2.7.0-909-gccf9cfc1`; the census,
 measured under BP-R2's bar and kept; the cost stays and is stated here.
 Owned by `instructions/v3.0.0/workorder-bp-per-core-residue.md` §7.
 
-- **Every core checkpoints in its turn** (AT-S8, BP-H7): runs per 5 s period
+- **KG-136. Every core checkpoints in its turn** (AT-S8, BP-H7): runs per 5 s period
   are 1 / 2 / 3.9 at cores 1 / 2 / 4, and pages written per 1,000 rows rise
   11-18 % from one core to four. Under BP-R2's throughput and p99 terms;
   one instance-wide run would need every live transaction's undo head
@@ -2132,16 +2186,10 @@ Owned by `instructions/v3.0.0/workorder-bp-per-core-residue.md` §7.
   DH-S1a (`8fc41252`, merged at `799a767d`) the cadence is one run a
   period for the instance, the cores in turn (`wal.md` §11), so these
   figures are of the per-core cadence DH replaced; not re-measured.
-- **A whole catalog memo drops when the schema word moves for a root a
+- **KG-137. A whole catalog memo drops when the schema word moves for a root a
   level grew over** (BP-H6): at most 2.7e-4 drops per statement, 0.08 % of
   statement CPU at worst.
-- **The per-core id window** (AT-R4, BP-H8) is unmeasured: `SHOW META`
-  carries no window-size or burn counter, and no skew cell has run. A
-  `LookupCommit` count exists since BM-S1 (`visibility_window_lookups`).
-- **The per-core in-flight table** (AX, BP-H9): a miss reads one id; its
-  1,024-slot cap per core was not approached, and the skew case that would
-  settle whether one core can reach it while others have room has not run.
-- **A `cores = 1` every-row `UPDATE` runs 3-6 % slower since BQ joined BP's
+- **KG-140. A `cores = 1` every-row `UPDATE` runs 3-6 % slower since BQ joined BP's
   branch, cause not found** (carried open at BP's and BQ's close,
   2026-10-13). `ccf9cfc1` is the one fast build; every build from the merge
   `6139c2de` on is slower, about 1 point of it the harness's position
@@ -2150,7 +2198,7 @@ Owned by `instructions/v3.0.0/workorder-bp-per-core-residue.md` §7.
   Three bounded attempts (a bisect, aligned builds, a lazy `RollRecord`)
   did not find it. Point statements and `cores = 4` are within noise
   (`bench/v3.0.0/results-bp-bq-close-v2.7.0-924-g3e77e7d1.md`).
-- **BP-H10's fence premium is +5.1 %** after BP-S6 at `cores = 8`; its next
+- **KG-141. BP-H10's fence premium is +5.1 %** after BP-S6 at `cores = 8`; its next
   cut, BP-Q15 (b), is a protocol change for its own order.
 
 ## Backup and restore (BR)
@@ -2158,35 +2206,40 @@ Owned by `instructions/v3.0.0/workorder-bp-per-core-residue.md` §7.
 Verified on `br-backup-restore` (BR's close). Owned by `docs/spec/backup.md`;
 the procedures are `manual/server/backup-restore.md`.
 
-- **Not built** (BR §0.2): incremental backup, compression and encryption of
-  a backup or the archive, a native object-storage target, a parallel copy,
-  concurrent backups, a logical dump, a streaming standby.
-- **A torn page in a path D copy is refused, not healed** (verified on
-  `db-torn-page-healing` at `c802fac9`; DB-Q7 (a)). A snapshot that does not
-  freeze the filesystem (a cloud disk snapshot) is a crash image. Every data
-  page's CRC32C is checked when the backup stops, at `verify` and at the
-  restore's layout, so the torn page is named there rather than at the
-  mount; it is not repaired, though since DB the restore's mount would heal
-  one whose image lies in `[start, stop]` - no cell shows it, and relaxing
-  the three checks is a successor's. Path B's copy cannot tear (the fence);
-  path D needs a freezing snapshot.
-- **A restore leaks**: a page the source freed after the copier read its
+- **KG-142. Not built** (BR §0.2, as ED left it; verified on `wf-ed` at
+  `a10563f14`): compression and encryption in the server - a backup and the
+  archive are piped through the operator's own tools (ED-Q4 (b), ED-Q5 (b),
+  `manual/server/backup-restore.md` section 4a) - a native object-storage
+  target, a parallel copy, concurrent backups, a logical dump, a streaming
+  standby. Incremental backup is built (ED-S3, `backup.md` B15-B17).
+- **KG-144. A restore leaks**: a page the source freed after the copier read its
   map region stays allocated in the restore, as after a crash; Waystone
   pages the restored rows' directories no longer reach stay allocated where
   they were written (the restore's mount takes back what those directories
   do reach, as any mount, DV-S2), and so do the growth pages a pre-DA build
   gave `sys.access_stats`' chain, which nothing reaches since DA. Neither
   was produced by DV-S0's restores, so neither is measured.
-- **PITR targets an LSN, not a time**: the commit record carries no time
-  (BR-Q5 (b)). An operator notes `SHOW META`'s `wal_durable_lsn`.
-- **The reference client's SCRAM and TLS have no cell in the suite** (DS-S1,
+- **KG-477. What ED built and left unproven** (verified on `wf-ed` at
+  `a10563f14`; `workorder-ed-backup-second-pass.md` §7): no simulation cell
+  restores to a time (the harness's backup has no log past its stop and no
+  archive); `io_sweep.py` tears no path D copy (the harness has no
+  snapshot); the copier's rate and chunk, the fail-closed reserve and the
+  idle hour stay `[provisional]`, unmeasured by ED's close; an incremental's
+  `BACKUP COPY` verifies the parent's files whole on the session's reactor
+  before it returns; the restore's check that every page it laid out torn
+  reads whole runs after the completion checkpoint cleared the owed mark,
+  so a later plain start of a volume that failed it opens it - the page is
+  still refused at its first read by its checksum; ED-Q6 (b) - the backup's
+  thread started with the instance and parked - is marked and not built,
+  so KG-150 stands.
+- **KG-146. The reference client's SCRAM and TLS have no cell in the suite** (DS-S1,
   DS-Q8): `tools/ds_auth_drill.py` starts an `auth = scram`, `tls = on`
   server and drives `kwp.py`, `ckdbs_cli.py` and `kds_backup.py` at it, and
   is run by hand - it needs the `openssl` command. The client has no
   channel binding, as the server offers none, so SCRAM over an unverified
   TLS channel (`--tls-insecure`) does not notice a relay. Verified on
   `ds-known-gaps-contained` over `8274c951` (DS-S1).
-- **No cell sends a `BACKUP` label or target that holds a single quote.**
+- **KG-147. No cell sends a `BACKUP` label or target that holds a single quote.**
   `tools/kds_backup.py`'s `quote()` (`tools/kds_backup.py:72`) doubles it,
   and a `BACKUP` statement never reaches the SQL lexer: its words are read
   by `SplitBackupWords` (`src/server/command_dispatcher.cpp:2212`), which
@@ -2194,16 +2247,16 @@ the procedures are `manual/server/backup-restore.md`.
   the doubling is the matching escape. Read on `ds-known-gaps-contained`
   at `4055d666a`; not run, so the round trip is unverified. **Owner:
   none.**
-- **The LVM reference script is not run here**: the development VM grants no
+- **KG-148. The LVM reference script is not run here**: the development VM grants no
   root (`br-s0-census.md` H9); path D's drills use the freeze script.
-- **A hung `archive_command` is bounded only where an operator set the
+- **KG-149. A hung `archive_command` is bounded only where an operator set the
   bound** (DS-S2, verified on `ds-known-gaps-contained` over `5ae44e5f`):
   `archive_command_timeout_s` is `0` by default, and unset a command that
   never exits still holds the archive until a restart. A bounded command's
   exit is read by a 20 ms poll on the archiver's thread. A process the
   command moved to another process group or session outlives the bound.
   The value is cast to 32 bits unchecked, as every numeric key's is.
-- **A backup starts a thread after startup, which `sched.md` §9's invariant
+- **KG-150. A backup starts a thread after startup, which `sched.md` §9's invariant
   1 forbids and no document declares.** Read at `a4d2fb3b` while DE was
   reviewed: `BACKUP COPY` starts the copier's thread and `BACKUP STOP` the
   finisher's (`src/server/backup.cpp:166`, `:340`), each joined by the next
@@ -2213,14 +2266,14 @@ the procedures are `manual/server/backup-restore.md`.
   thread (`:116`) and not these two. Nothing is known to go wrong; the
   spec and the code disagree, and neither `sched.md` nor `backup.md` says
   which is meant.
-- **What BR costs when on** (BR-S10, `bench/v3.0.0/results-br-close-backup-restore-v2.7.0-913-ga8110b05.md`):
+- **KG-151. What BR costs when on** (BR-S10, `bench/v3.0.0/results-br-close-backup-restore-v2.7.0-913-ga8110b05.md`):
   the archive shares the WAL device's bandwidth - wide `INSERT`s lose 27-29 %
   with the archive on the data device, 3 % with it elsewhere; the archiver
   keeps 1.5x the mean log rate and 0.78x a 5 s peak, so it falls behind at a
   peak and drains after it (39 segments held once). A base copy runs at its
   256 MiB/s throttle and, at `cores = 1`, quadruples the workload's p99 for
   the seconds it runs (`cores = 4`: at the floor).
-- **The copier's rate (256 MiB/s) and chunk (128 pages), the fail-closed
+- **KG-152. The copier's rate (256 MiB/s) and chunk (128 pages), the fail-closed
   reserve (4 segments) and the hour that ends an idle backup stay
   `[provisional]`**: BR-S10 measured each at one value only (its results
   file says why each stays).
@@ -2230,23 +2283,28 @@ the procedures are `manual/server/backup-restore.md`.
 Verified on `cn4-transition-refresh` (BV's close). Owned by
 `docs/spec/transition.md`.
 
-- **Not built** (BV §0.2, CN-4 §7):
+- **KG-153. Not built** (BV §0.2, CN-4 §7):
   - a trigger or any action on a transition;
   - a stored history or audit log;
   - a state machine spanning columns or relations;
   - guarded edges;
   - freezing a row in a terminal state.
-- **A crash between a `DROP TABLE`'s commit and the retirement of its
+- **KG-154. A crash between a `DROP TABLE`'s commit and the retirement of its
   Transitions leaves an inert row.** The row names a relation that is gone
   and can never return, because an oid is never reissued. It keeps its name
   taken until `DROP TRANSITION`, and `SHOW TRANSITIONS` prints it with
-  `rel=oid=<n>`. Nothing at mount sweeps it.
-- **The sim harness has no Transition op.** BV-S3 replaced it with
+  `rel=oid=<n>`. Nothing at mount sweeps it. Re-read on `wf-ey` at `33a4ae2b1` (EY-S4): the
+  retirement is the drop's own step after its commit
+  (`src/server/command_dispatcher.cpp:5716-5744`), so a retirement that
+  fails with no crash leaves the same row, logged at `Warn`. A mount sweep
+  is proposed and held behind KG-386's third tear
+  (`instructions/v3.2.0/workorder-ey-half-done-residue.md` §7, EY-S4).
+- **KG-155. The sim harness has no Transition op.** BV-S3 replaced it with
   exhaustive cut-everywhere crash cells (`tests/transition_crash_test.cpp`)
   for `CREATE`, an `UPDATE` along an edge, and `DROP`. A seeded workload
   interleaving state moves with transactions, rollbacks and faults is not
   generated.
-- **The sim harness generates one hidden-Keystone relation, with the
+- **KG-156. The sim harness generates one hidden-Keystone relation, with the
   shapes only, in autocommit.** Since DR-S2 (worktree `dq-cabin-miss-build`,
   branch `worktree-dr-primary-key`) the shapes' stream creates `k0`, a heap
   or - one seed in two - a btree, with the primary key `(g, id)` as a
@@ -2262,7 +2320,7 @@ Verified on `cn4-transition-refresh` (BV's close). Owned by
   hidden-Keystone heap's surface - the hidden column skipped by `*`,
   `RETURNING *`, `DESCRIBE`, positional `INSERT` - stays covered at unit
   level (`tests/heap_hidden_key_test.cpp`).
-- **`CREATE`/`DROP TRANSITION` inside an explicit transaction commit at the
+- **KG-157. `CREATE`/`DROP TRANSITION` inside an explicit transaction commit at the
   statement**, as `CREATE`/`DROP ASSERTION` do. A `ROLLBACK` does not undo
   them.
 
@@ -2271,7 +2329,7 @@ Verified on `cn4-transition-refresh` (BV's close). Owned by
 Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
 (`instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`).
 
-- **A positional `INSERT` written before a column change is caught by its
+- **KG-158. A positional `INSERT` written before a column change is caught by its
   count only in part** `[quiet-wrong]` (`alter.md` AL11, BW-Q9); a
   column-listed one is not exposed (BW-S6). After an
   `ADD` every stale row is refused. After a `DROP`, a row written for the
@@ -2282,8 +2340,20 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   (BW-Q10). The column list closes it for a writer who uses it: built in
   BW-S6 (BW-Q11 (a), BW-R13), a column-listed `INSERT` names its columns,
   so no column change can shift it. Verified for BW-S6 on
-  `worktree-bw-instant-add-drop-column` over `e3450498`.
-- **An `UPDATE`'s bare literal is refused by the encoder with no byte**
+  `worktree-bw-instant-add-drop-column` over `e3450498`. **Re-read by
+  EX-S0** on `wf-ex` at `acbb5b13b`
+  (`NormalizeInsertRows`, `src/server/command_dispatcher.cpp:6339-6340`):
+  on a changed btree only a row of `live` values passes, so the admitted
+  stale rows are exactly the two above; on a changed hidden-Keystone heap
+  only a row of `live - 1` values passes, so an old row of equal width
+  after a `DROP` and an `ADD` is admitted there too (read, not run). No
+  cell pins an admission. **EX-S5**: the entry is kept and `alter.md` AL11
+  states it - EX-Q5, CLA's proposal adopted under auto gate, **not the
+  operator's mark**. A count cannot tell these rows from current ones;
+  the cures left are a refusal of every positional row on a relation a
+  `DROP` has changed, or a described shape for prepared positional text,
+  each a change to the SQL surface.
+- **KG-159. An `UPDATE`'s bare literal is refused by the encoder with no byte**
   (BJ-Q3 (c); verified by running on `ds-known-gaps-contained` over
   `e8597253`, DS-S3's review): `UPDATE t SET v = 'seven'` on an integer
   column answers "column 'v' expects an integer" and names no position,
@@ -2294,14 +2364,14 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   rows name none by rule** - a selected literal would carry its offset in
   whichever text it was parsed from, a view's included - and a refusal the
   var-heap raises for anything but the value's size names none either.
-- **Rows are never resized after a `DROP COLUMN`** (CD-OI-1 (a), verified on
+- **KG-160. Rows are never resized after a `DROP COLUMN`** (CD-OI-1 (a), verified on
   `cd-column-slot-cleaning` at `0badb7d6`). `PURGE DROPPED COLUMNS` zeroes a
   dropped column's cells, releases their spills and frees a slot an `ADD`
   had placed, but the bytes stay inside the row size: a dropped declared
   column's are never reusable, and a `SPARE 0` relation gains no `ADD`
   capacity. Resizing (a `REBUILD` into a new tree) needs the invariant-13
   ruling and is not built.
-- **`PURGE DROPPED COLUMNS` holds its relation against column DDL for its
+- **KG-465. `PURGE DROPPED COLUMNS` holds its relation against column DDL for its
   whole length.** Since FA-S3 it yields its core every 16 leaves
   (`PurgeColumnsRun`; KG-161's stall was 171 ms to 355 ms a statement at
   400,000 rows at `eec5268ae`, and the hold after it is in the order's §7),
@@ -2326,18 +2396,13 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   2,079 ms (DY's wait at the sync gate, which a sliced purge meets on each
   of its two rolls). Verified on `fa-what-still-stops-a-core` at `4cb5287d3`.
   Owner: `docs/spec/alter.md`.
-- **The CABIN AUTO controller's memory-resident entry is keyed by
+- **KG-162. The CABIN AUTO controller's memory-resident entry is keyed by
   (relation, position)** and survives a drop and a reuse: a candidate
   parked in BUILDING after a refused create on a dropped position stays
   parked for the column that reuses the position until a restart (CD-S3's
   departure). Performance only; an operator's `DROP CABIN` of an auto Cabin
   leaves the same stale entry.
-- **Readers see an open `ADD`/`DROP COLUMN`** (BW-Q8 (a)): the catalog row
-  is rewritten in place under the DDL's transaction, so another session's
-  read can see the undecided column set - a column missing from `SELECT *`,
-  a name refused, an added column reading NULL - before the decide. Writers
-  are fenced by the relation `X`; no value a reader shows is wrong.
-- **A column `CREATE CABIN` takes no relation lock**, the controller's or
+- **KG-164. A column `CREATE CABIN` takes no relation lock**, the controller's or
   an operator's, so a Cabin can land on a column between `DROP COLUMN`'s
   restrict check and its write, or on an open `ADD`'s column and outlive
   its rollback. It is never served - no statement can name the column -
@@ -2350,7 +2415,7 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
 Verified on `worktree-aq-expression-cabins` at AQ-S1
 (`instructions/v3.0.0/workorder-aq-expression-cabins.md`).
 
-- **A `DROP TABLE` inside an explicit transaction leaves its expression
+- **KG-165. A `DROP TABLE` inside an explicit transaction leaves its expression
   Cabins' texts in `sys.cabin_exprs`** (AQ-Q11). The drop can still roll
   back its Cabins' rows, so the texts are removed only by an autocommit
   drop, after its commit; once the transactional drop commits they are inert
@@ -2358,7 +2423,7 @@ Verified on `worktree-aq-expression-cabins` at AQ-S1
   catalog space for good. The same holds for a crash between an autocommit
   drop's commit and the removal, and for a `DROP CABIN` whose text delete
   failed after its row was gone.
-- **A column Cabin's `CREATE` and `DROP` take no relation lock**, as before
+- **KG-166. A column Cabin's `CREATE` and `DROP` take no relation lock**, as before
   AQ; only the expression and predicate shapes take the relation `X`
   (AQ-Q13), because their text names columns by position and a create
   racing `DROP COLUMN` would leave one naming a dropped column.
@@ -2368,19 +2433,19 @@ Verified on `worktree-aq-expression-cabins` at AQ-S1
 Verified on `worktree-bx-unique-index` at BX-S2
 (`instructions/v3.2.0/workorder-bx-unique-index.md`).
 
-- **A unique build over string keys sharing their 32-byte prefix costs
+- **KG-167. A unique build over string keys sharing their 32-byte prefix costs
   O(n²) entry visits**: each row's check walks the whole run (BX-R7 as
   built).
-- **A busy verdict counts any undecided writer of a row the run names**,
+- **KG-168. A busy verdict counts any undecided writer of a row the run names**,
   whether or not its pending version carries the key (`CheckUniqueKey`'s
   conservative busy): a write can wait on a transaction that only touched a
   row whose stale entry names the key. A wait it did not need, never a
   duplicate admitted.
-- **Row 2 onward of a multi-row `INSERT`, and a KWP load row past its
+- **KG-169. Row 2 onward of a multi-row `INSERT`, and a KWP load row past its
   chunk's first, meeting an undecided writer of its key is refused
   `TxnConflict`** rather than waited for (BX-Q3 (a)): `ExecuteInsert`
   cannot park mid-statement.
-- **`ON CONFLICT` reacts to one arbiter** (BU-Q18, CG-Q1 (b)): the tuple
+- **KG-170. `ON CONFLICT` reacts to one arbiter** (BU-Q18, CG-Q1 (b)): the tuple
   key, or the column named in `(<col>)` when it is the one column of a
   unique index. A conflict on any other unique index is refused
   `AlreadyExists`, where PostgreSQL's target-less form skips or updates on
@@ -2388,22 +2453,22 @@ Verified on `worktree-bx-unique-index` at BX-S2
   `NotImplemented`. A refusal, never a wrong row. Re-verified on
   `cg-on-conflict-do-update` at CG-S1 (`tests/dml_forms_test.cpp`).
   Owner: CG (`instructions/v3.2.0/workorder-cg-on-conflict-do-update.md`).
-- **`ON CONFLICT DO UPDATE`'s unique-index re-read has no forced-interleaving
+- **KG-171. `ON CONFLICT DO UPDATE`'s unique-index re-read has no forced-interleaving
   cell** (CG-S0 reading 1b): the arm reads its holder again under the
   holder's `X`, and a holder moved off the key between the check and the
   `X` takes the insert arm. No cell puts a writer in that gap - it lies
   inside one statement - so the re-read is covered by reading only.
-- **Under READ COMMITTED inside an explicit transaction, `ON CONFLICT DO
+- **KG-172. Under READ COMMITTED inside an explicit transaction, `ON CONFLICT DO
   UPDATE`'s arm reads at the statement's view**, not one minted after the
   holder's `X`: a holder committed by another session after the statement
   began is refused `TxnConflict` (retryable) where PostgreSQL would update
   it. A refusal, never a wrong row; in autocommit each arm row takes a new
   view. Re-minting a view inside a statement is a decision the order did
   not take. Verified on `cg-on-conflict-do-update` at CG-S1's review.
-- **`sys.relation_stats` counts `ON CONFLICT DO UPDATE`'s updated rows as
+- **KG-173. `sys.relation_stats` counts `ON CONFLICT DO UPDATE`'s updated rows as
   inserts**: the statement finishes as an `INSERT` and hands the one count,
-  inserted plus updated, to the insert column. Observability only.
-- **An `UPDATE` that walks its relation costs more server CPU since
+  inserted plus updated, to the insert column. Observability only. *(FE-S4 on `wf-fe`: closed: updated rows are `updates` (`sys-views.md` §7a).)*
+- **KG-174. An `UPDATE` that walks its relation costs more server CPU since
   CG-S1** (`6775aec1` against `v3.4.3`). Sources:
   `bench/v3.4.3/results-cg-close-v3.4.3-8-g6775aec1.md` and the attribution
   run `bench/v3.4.6/results-cg-slow-mode-v3.4.6-3-g1011c2f3.md`.
@@ -2434,13 +2499,13 @@ Verified on `worktree-bx-unique-index` at BX-S2
     walk. Measured on the binaries of `f44846ef` and `6775aec1`, with the
     harness at `1011c2f3`; the engine at `1011c2f3`, which has changed the
     dispatcher and index maintenance since `6775aec1`, is not measured.
-- **Each `ON CONFLICT DO UPDATE` arm row re-runs `UpdateParsed`'s statement
+- **KG-175. Each `ON CONFLICT DO UPDATE` arm row re-runs `UpdateParsed`'s statement
   setup** (resolution, `InitTableAccess`, `CompileAssignments`): with the
   arbiter's lock and lookup, about 5 us a row over a point `UPDATE` at
   `6775aec1`'s close; the setup's own share is not measured. Compiling the
   assignments once per statement, `EXCLUDED` as a per-row slot, is the cut
   if it matters.
-- **An `ON CONFLICT DO UPDATE` wait after its first write is a refusal**
+- **KG-176. An `ON CONFLICT DO UPDATE` wait after its first write is a refusal**
   (CG-S0 reading 1): a later row meeting an open writer of its key, its
   unique value or its parent is refused `TxnConflict` once an earlier row
   of the statement is written, as any `INSERT` is - only a statement that
@@ -2452,32 +2517,30 @@ Verified on `worktree-bu-basic-query-surface-s4` at `a13ceb49`
 (`instructions/v3.0.0/workorder-bu-basic-query-surface.md` §6, the review
 rows of BU-S4 to S8). Each is a refusal or a cost, never a wrong answer.
 
-- **The query grammar's refusals by name reach no client** (BU-Q9): when it
+- **KG-177. The query grammar's refusals by name reach no client** (BU-Q9): when it
   refuses a statement too, the native refusal is the reply, so `OVER`,
   `NATURAL JOIN`, `DISTINCT ON` and `NULLS FIRST` answer the native parse's
   "expected ..." (`InvalidArgument`) rather than `NotImplemented` by name;
   `WITH` and `LIKE ... ESCAPE` happen to be refused by name natively.
-- **A statement opening with `(`** - `(SELECT ...) UNION ...` - is routed by
+- **KG-178. A statement opening with `(`** - `(SELECT ...) UNION ...` - is routed by
   the dispatcher as an unknown command and reaches neither grammar.
-- **An aggregate reading an enclosing query's column inside a subquery** is
+- **KG-179. An aggregate reading an enclosing query's column inside a subquery** is
   refused "an aggregate is not allowed here" where PostgreSQL answers the
   mixed form; the pure-outer form is refused rightly, by the wrong message.
-- **A lone `NULL` is `varchar`** (BU-Q11): `HAVING NULL`, `WHERE NULL`,
+- **KG-180. A lone `NULL` is `varchar`** (BU-Q11): `HAVING NULL`, `WHERE NULL`,
   `SELECT NULL UNION SELECT 1` and `INSERT ... SELECT NULL` into a non-text
   column are refused; `CAST` is the spelling. Likewise a bare `5` from an
   `INSERT ... SELECT` source into an `int32` column.
-- **`UPDATE ... FROM` reads its `FROM` row only in its WHERE**: a SET value
+- **KG-181. `UPDATE ... FROM` reads its `FROM` row only in its WHERE**: a SET value
   or a RETURNING item naming it is refused `NotImplemented`. One relation
   after `FROM` or `USING`; a comma then a `LEFT` or inner join whose `ON`
   reads a relation before the comma is answered where PostgreSQL refuses it.
-- **Costs measured at BU's close, not cut:** a layer statement holds every
+- **KG-182. Costs measured at BU's close, not cut:** a layer statement holds every
   relation's rows it walks (bounded by `sort_max_rows`), copies each row per
   evaluation stage, returns a cached subquery result by value per outer row,
   and probes `IN (subquery)` linearly; `UPDATE ... FROM`'s EXISTS carries the
   target's own conjuncts, so even a point update walks the target.
-- **Without a transaction manager** (a test configuration; production always
-  builds one) a RETURNING is refused after its rows are written.
-- **`ON CONFLICT`'s pre-check** keeps the units it took across a wait and
+- **KG-184. `ON CONFLICT`'s pre-check** keeps the units it took across a wait and
   re-run inside an explicit transaction, and takes a key's unit before the
   foreign-key parent's - the reverse of the row path, a cycle the deadlock
   detector breaks; `DmlFormsTest` has no lock table, so its wait has no cell.
@@ -2487,7 +2550,7 @@ rows of BU-S4 to S8). Each is a refusal or a cost, never a wrong answer.
 Verified on `worktree-bz-background-advisory-optimizer` at `954abc20`
 (`instructions/v3.2.0/workorder-ca-background-advisory-optimizer.md` §7).
 
-- **The advisory work still runs on the statement.** Trail recording, replay's
+- **KG-185. The advisory work still runs on the statement.** Trail recording, replay's
   directory walk and the access statistics are written by the statement that
   executed, as §1.1 of the order reads them; the access statistics are a
   memory add to the core's own part since DA, where they were page 11's
@@ -2499,37 +2562,11 @@ Verified on `worktree-bz-background-advisory-optimizer` at `954abc20`
   (`bench/v3.2.0/results-ca-s0-premise-*.md`). The order's note, drain, steward and
   published route table (CA-R2..R4) are not built. Neither is the base-fetch hint
   (CA-S3).
-- **Scenario 2's booking rate is not a hot row's lock held across the group
-  fsync (lock waits are 0.03 % of its DB time); a booker's time is CPU and
-  its own commit acknowledgement.** Corrected 2026-11-08
-  on `worktree-cp-lock-model-exploration` at `cc54a296` (CP-S0, cell M6,
-  `bench/v3.4.7/results-cp-s0-premise-v3.4.7-1-gcc54a296.md`); the earlier
-  text here, verified at `954abc20`, said the row's `X` is kept "until its
-  commit is durable", and the tree says otherwise: under `group`
-  `WalManager::Commit` returns after the append (`src/wal/manager.cpp:441-445`),
-  `FinishCommitBody` publishes, retires and releases every borrow
-  (`src/txn/manager.cpp:306-336`), and only the acknowledgement waits for the
-  batch (`txn.md` §4: "a reader sees a commit as soon as the record is
-  appended, which under `group` is before the platter has it"). Measured: a
-  second session's `UPDATE` of the row a first session had just committed
-  answered before the first's `COMMIT` in 300 of 300 iterations, by a margin
-  of 78 % of the acknowledgement's latency (p50 423 us of 539 us), and parked
-  on no lock; under `strict` above one core, where the deferred commit does
-  hold its borrows across the sync by design (BA-S7), the second waited the
-  whole sync (305 `sys.lock_waits` rows, p50 440 us) and answered first in
-  1.3 % of iterations. `tests/lock_release_before_sync_rig_test.cpp` pins
-  the `group` order on the two-core rig. So eight bookers each wait for their
-  own `commit.wal_flush` (44 % of the run's DB time in CP-S0's scenario 2
-  run, beside 53 % on CPU; lock waits 0.03 %), which is consistent with a
-  read path made 6 % cheaper moving the committed TPS by nothing
-  (`bench/v3.2.0/results-ca-r1-visibility-*.md`).
-  Releasing a lock before durability is not a decision left to take: the
-  engine does it, and CP withdrew the candidate (its order §3).
-- **A pinned floor still costs a latched lookup per writer, per statement.** A
+- **KG-187. A pinned floor still costs a latched lookup per writer, per statement.** A
   memo removes the per-row cost (`txn.md` §4.4). Lowering the idle burn's
   threshold so the floor would follow was measured and reverted: it added
   nothing on scenarios 1-4 (candidate C2, `results-ca-r1-*`).
-- **Scenario 2's `--verify` reports 8-12 % failed I1 checks in every arm,
+- **KG-188. Scenario 2's `--verify` reports 8-12 % failed I1 checks in every arm,
   the base included**, and 13-28 of 400 at `v3.1.0-30`. Nobody has determined
   whether this is the driver's read skew or an invariant slip in the engine.
 
@@ -2541,24 +2578,24 @@ Verified on `cf-waystone-premise` at `46c632aa`
 in the entries above (the point-read recording cost, the registration scan,
 the claim's deepening trap, the leak per mount); these are what it leaves.
 
-- **Warm-up after every mount.** Trails are unlogged and discarded at every
+- **KG-189. Warm-up after every mount.** Trails are unlogged and discarded at every
   mount (CF-O-Q2 (a)), so after any restart, clean or not, an opted instance
   records again on its second execution on one core and replays only from
   its third. The opt-in survives; its trails do not.
-- **An opt-in lapses at a `kFingerprintVersion` bump.** An opted row of the
+- **KG-190. An opt-in lapses at a `kFingerprintVersion` bump.** An opted row of the
   old version records nothing, keeps no root and reads `waystone = 0`; the
   mount logs `INFO [waystone] <n> opt-ins lapsed at fingerprint version <v>` while
   no current row of its `fetch_id` is opted. Nothing carries the bit
   forward, since that would need stored text (CF-O-Q12 (a)): the operator
   re-issues `WAYSTONE ON`.
-- **The refill: a whole-chain scan of `sys.patterns` per core per schema
+- **KG-191. The refill: a whole-chain scan of `sys.patterns` per core per schema
   word move, while anything is opted.** Every core drops its opted map at a
   word move and refills it at its next opted-candidate `SELECT`. The word
   moves on DDL, on a clustered or index root growth (which DML causes, on
   every core but the growing one), on a `CABIN AUTO` create or drop, on a
   catalog-writing resolve and on an opt-in, so it is not "per DDL". Bounded
   by the rows ever opted; not measured.
-- **An opt-in is a shape under what it bound** (DI-S3, superblock 38;
+- **KG-192. An opt-in is a shape under what it bound** (DI-S3, superblock 38;
   verified on `di-shape-identity` at DI-S3's commit): the row carries the
   binding, a committed `DROP TABLE` ends the opt-ins naming the relation,
   and two bindings of one text keep two directories. What is left:
@@ -2574,7 +2611,7 @@ the claim's deepening trap, the leak per mount); these are what it leaves.
     row has and answers `unchanged`.
   - **A `SELECT` over more than 16 distinct relations cannot be opted in**
     (`NotImplemented`).
-- **The opted path's own costs are left as built** (CF-O-Q13 (a)): every
+- **KG-193. The opted path's own costs are left as built** (CF-O-Q13 (a)): every
   re-record takes the directory page exclusive, which dirties it
   (`src/stats/waystone_dir.cpp`, `LookupOrCreateWaystonePage`'s `Get`), and
   every replayed statement builds `TrailReplay::Build`'s per-statement step
@@ -2582,13 +2619,13 @@ the claim's deepening trap, the leak per mount); these are what it leaves.
   remove. CF-S2's close prices the opted path whole: `scanprobe` opted is
   level with the engine before O, which recorded it anyway (-0.3 % server
   CPU, inside the spread; `bench/v3.4.0/results-cf-s2-close-v3.4.0-9-g46c632aa.md`).
-- **The mount's per-opted-row directory create is unmeasured.** Each opted
+- **KG-194. The mount's per-opted-row directory create is unmeasured.** Each opted
   row costs the mount, before the listener binds, one device read of the new
   page's id and, on an id the device still holds, a zero write and a sync on
   the data-sync thread, plus one logged overwrite. The cursor restarts at
   128 at a clean mount, so the zero-write arm is the common one after a run
   that reclaimed pages.
-- **Measured at CF-S2's close, at `cores = 1`** (`v3.4.0-9-g46c632aa`,
+- **KG-195. Measured at CF-S2's close, at `cores = 1`** (`v3.4.0-9-g46c632aa`,
   `bench/v3.4.0/results-cf-s2-close-v3.4.0-9-g46c632aa.md`): the steady
   state. With nothing opted, the lookup cells land on CF-S0's arm C (both
   keys off). An opted `scanprobe` keeps its gain, and another shape's opt-in
@@ -2611,7 +2648,7 @@ taking CLA's recommendation on each of the change's nine decisions; D4 and
 D9 were to record these costs and fix nothing, and the rest are costs the
 change's stages found and left.
 
-- **A cold `sys.tables` walk can spend an `INSERT`'s no-refuse window.**
+- **KG-196. A cold `sys.tables` walk can spend an `INSERT`'s no-refuse window.**
   (D4.) A grown catalog page is an ordinary evictable frame (`eviction.md`
   EV3). An `INSERT` opens its `NoRefuseWindow` (`command_dispatcher.cpp`
   :8830) before `AdmitExplicitRowId` (:8895) or `AllocateRowId` (:8922)
@@ -2627,7 +2664,7 @@ change's stages found and left.
   or memoising each relation's `sys.tables` row address (which also removes
   the O(chain) walk per `INSERT`), would close it; the second was CLA's
   proposed follow-up. **No owner.**
-- **`WAYSTONE ON` scans the whole of `sys.patterns` under page 9's
+- **KG-197. `WAYSTONE ON` scans the whole of `sys.patterns` under page 9's
   exclusive hold.** Restated on `cf-waystone-premise` at `46c632aa`, re-read
   at `bf289a82` (a committed `DROP TABLE`'s `Catalog::EndPatternsNaming`,
   DI-S3 `6bedc13f`, walks it whole under the same hold too); the
@@ -2646,7 +2683,7 @@ change's stages found and left.
   `CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound`
   (17,000 past 128 pages, 212 s at CF-S1b), build their chains through it.
   **No owner.**
-- **Every mount dirties every `sys.patterns` page.** Narrowed by CF-S1b
+- **KG-198. Every mount dirties every `sys.patterns` page.** Narrowed by CF-S1b
   (on `cf-waystone-premise` at `46c632aa`): on a superblock-33 volume the
   chain holds only the rows ever opted. The advisory discard
   (`server::DiscardAdvisoryState`, run at every mount) renews every opted
@@ -2657,7 +2694,7 @@ change's stages found and left.
   chain back whether a row changed or not. A shared walk plus an upgrade
   would cost a second fetch per page that holds a directory; nobody has
   measured either. **No owner.**
-- **The delete-mark purge walks the whole catalog with no yield.**
+- **KG-199. The delete-mark purge walks the whole catalog with no yield.**
   `Catalog::RetireDeleteMarks` visits every page of every catalog chain
   exclusive (`kWrite`) in one call on core 0's 50 ms tick
   (`CommandDispatcher::SweepSettledDeleteMarks`, gated on the mark count
@@ -2666,19 +2703,7 @@ change's stages found and left.
   retires is correct. DT read it and built nothing (DT-Q6 (b)): it is a
   tick's call, no statement, and has no session a `BuildRun` is built on.
   **No owner.**
-- **A cycle among `sys.statistics` growth pages that all carry its oid is
-  re-formatted for the whole walk budget before it is cut.**
-  `Catalog::DiscardUnloggedChain` cuts at once a link back to page 17 (its
-  owner, bootstrap's 0, is not the relation's) and at any foreign,
-  non-heap, unallocated or unreadable page, but a cycle such as 200 -> 201
-  -> 200 between pages it owns is walked, re-formatting a page per step, until
-  `kMaxPageWalkLength` (2^20 steps) is spent: bounded, but seconds of a
-  mount. Reachable only through damage that passes the checksum, since
-  nothing frees or relinks such a page. A visited set would cut it at the
-  first repeat. `sys.access_stats`' chain, where this was first found, is
-  walked by nothing since DA. **No owner.** (Re-read on
-  `da-access-stats-memory-resident` at DA-S1.)
-- **The sim's restore with `skip_recovery` runs no advisory discard.**
+- **KG-201. The sim's restore with `skip_recovery` runs no advisory discard.**
   `SimInstance::CreateFromBackup` leaves the discard to `Boot`, which runs
   it only when it runs recovery, so a restored image booted with
   `skip_recovery` keeps its Waystone roots (its access statistics start
@@ -2690,9 +2715,36 @@ change's stages found and left.
   option said. A restore that skips recovery ships in no configuration;
   only the harness can build one. **No owner.**
 
+## The plan clause (FO)
+
+Verified at FO-S1 on `wf-fo`.
+
+- **A declined clause is said in `ANALYZE` alone.** FO-Q2 (a) asks for an
+  `S_NOTICE` in the reply; `wire::FrameKind::kNotice` is declared and no
+  path emits one, so a plain execution whose clause was declined answers
+  its rows with no word of it. `plan_source` reads `clause_declined` only
+  where no other source ran; otherwise the source that ran.
+- **No clause in a subquery, beside a subquery predicate, on `FOR UPDATE`,
+  or on a query-layer statement** (FO-R8's second sentence, FO-Q6, FO-Q7
+  (b)): each refused `NotImplemented`. A query-layer statement that fails
+  the native parse before the clause is refused by that parse's own error,
+  not by the clause's.
+- **Level 2's forms do not steer the ladder** (FO-S2): a form is met by
+  the arm the class's ladder chose, so `TUPLE_KEY (RANGE)` beside a key
+  equality is declined, not taken as a range. `ORDER (a, *)`'s rest is the
+  other sources' order with the prefix moved ahead, not a search entered
+  with the prefix fixed. `TUPLE_KEY (HOME)` is not built. With an
+  `ORDER BY ... LIMIT` the ordered walk is the index arm the ladder takes,
+  so `INDEX (PROBE)` there is declined. An index named `order`, `access`,
+  `build`, `trail` or `variant` cannot be named by an `INDEX` pin.
+- **The four byte-for-byte contract suites** (waystone, index, cabin,
+  inner-build) carry no clause cell; `tests/plan_clause_test.cpp` compares
+  eight clauses' rows with the unclaused statement's under every
+  `join_order`.
+
 ## The join planner (CB)
 
-- **An aggregated join's `SUM` can overflow in one join order and not in
+- **KG-202. An aggregated join's `SUM` can overflow in one join order and not in
   another.** Read at CB-S2's review on `worktree-cb-join-planner`: the int64
   accumulator checks every partial sum (`src/exec/aggregate.cpp`, the
   `SUM` fold), so for one set of rows `MAX, 1, -1` refuses `OutOfRange`
@@ -2702,13 +2754,13 @@ change's stages found and left.
   an answer and a refusal. Never a wrong answer. Owned by
   `docs/spec/aggregate.md`.
 
-- **A reordered plan's `ANALYZE` numbers steps one way and columns
+- **KG-203. A reordered plan's `ANALYZE` numbers steps one way and columns
   another.** A step line prints the step's id, its relation's written
   position (CB-Q3), while a `ColumnRef` prints `up:slot.col` with `slot` the
   execution position (`src/exec/plan_printer.cpp`). Correct, and easy to
-  misread on a `reordered=1` plan. Owned by `docs/spec/parser-v2.md` I12.
+  misread on a `reordered=1` plan. Owned by `docs/spec/parser-v2.md` I12. *(FE-S1 on `wf-fe`: stated as built in `parser-v2.md` I12; the gap stands.)*
 
-- **The planner prices a relation at `kAssumedRelationRows` until its prior
+- **KG-204. The planner prices a relation at `kAssumedRelationRows` until its prior
   is published.** Since CC-S3 a relation's prior replaces the constant
   (`docs/spec/plan-stats.md`), but a mount after a crash, or a restore,
   starts empty (a clean shutdown's priors are kept, CY-S1a `59dcf2af`,
@@ -2716,7 +2768,7 @@ change's stages found and left.
   the steward's first publish - a second after a planned statement first
   meets the relation - the plan is data-free. Owned by `plan-stats.md`.
 
-- **A join subset no run measured is estimated from priors and constant
+- **KG-205. A join subset no run measured is estimated from priors and constant
   selectivities.** `card(T)` exists only for the prefixes of orders that
   ran; another order's prefix is priced from the relations' priors, the
   literal constants and `1 / rows` per join key, which can be wrong by
@@ -2724,7 +2776,7 @@ change's stages found and left.
   build's quarter-cap guard bound how far a wrong estimate moves a plan,
   not whether it does. Owned by `plan-stats.md`.
 
-- **The prior samples at most four root children and their leaves**, so a
+- **KG-206. The prior samples at most four root children and their leaves**, so a
   wide root's subtrees and a tree whose leaf fill varies a great deal
   (mid-splits beside full appended leaves) are estimated from a small
   sample; above height 2 the stratified estimate has no unit test of its
@@ -2732,7 +2784,7 @@ change's stages found and left.
   commit on `worktree-cc-stats-planner`; CC's close re-measures it against
   true counts. Owned by `plan-stats.md` PS1.
 
-- **A relation created and loaded after mount runs some join plans 12-30 %
+- **KG-207. A relation created and loaded after mount runs some join plans 12-30 %
   slower than one restored from a copy of the same data**, on the opening
   binary as well: found at CC's close on scenario 2's customer-statement
   (`bench/v3.2.0/results-cc-close-v3.2.0-184-gc547ef14.md`), cause not
@@ -2746,11 +2798,11 @@ change's stages found and left.
   on their bytes is cheaper per row than the model's walk. Owned by
   `docs/spec/eviction.md` until diagnosed.
 
-- **A block of more than four relations is ordered greedily from priors
+- **KG-208. A block of more than four relations is ordered greedily from priors
   alone**: it keys no posterior, so no observed cardinality reaches it.
   Owned by `parser-v2.md` I12.
 
-- **Which kind serves a step is still chosen by rank, not by statistics.**
+- **KG-209. Which kind serves a step is still chosen by rank, not by statistics.**
   An index is taken ahead of a walk however unselective its key
   (`index.md` IX9's crossover); CC-Q1 (a) put statistics into the order
   only. Owned by `index.md` §9.
@@ -2760,18 +2812,18 @@ change's stages found and left.
 Verified on `bo-relation-stats-checkpoints` at `86d1fe1a` (BO-S7). Owned by
 `docs/spec/sys-views.md`.
 
-- **Six refusals over a view name no byte**: aggregation (AG12), a
+- **KG-210. Six refusals over a view name no byte**: aggregation (AG12), a
   subquery predicate and a column-to-column comparison (`HandleCatalogView`),
   a join and `ANALYZE` over a view, and an unknown `sys.<name>`
   (`SelectBody`, both `command_dispatcher.cpp`) answer a bare `ERR`, against
   the rule that every refusal carries the offending token's byte. The
   boolean-conjunct and function-call refusals beside them do carry it.
-- **`SHOW PAGE` names every page that is not a btree page `HEAP`**
+- **KG-211. `SHOW PAGE` names every page that is not a btree page `HEAP`**
   (`PageSlotsView`, `src/server/sys_views.cpp`): an anchor, var-heap, map
   or undo page is labelled `HEAP` and its contents read as heap slots. A
   diagnostic's mislabel, not an answer; the page type byte is the
-  authority, and the view's `page_type` should spell it.
-- **A view's read costs the writer of a latched part the records that meet
+  authority, and the view's `page_type` should spell it. *(FE-S4 on `wf-fe`: closed: the type byte is spelled, slots read only of a slotted page (`sys-views.md` §7a).)*
+- **KG-212. A view's read costs the writer of a latched part the records that meet
   its copy**, never a wait (DL-S2): a record tries its part's latch and is
   dropped and counted where a reader holds it (`sys.meta`'s `*_busy`
   fields). Bounded by the part (4096 shapes, 4096 waits, 1024 runs, an ASH
@@ -2782,32 +2834,24 @@ Verified on `bo-relation-stats-checkpoints` at `86d1fe1a` (BO-S7). Owned by
   `sys.statement_stats` records in 1.03 million statements (0.00025 a
   statement) and 38 `stats_ring` waits, all of them the reader's; **what it
   does to the described statements' tail is not resolved** (DL-Q9's bar,
-  M3): every p99 of that run was 4-6 ms in both arms, the host's.
-- **DL-Q4's two words are unpriced** (DL-S6): the buffer pool's hit count
+  M3): every p99 of that run was 4-6 ms in both arms, the host's. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-213. DL-Q4's two words are unpriced** (DL-S6): the buffer pool's hit count
   (`device_page_store.cpp`, `hits_.Add()`) and `CapturedPlans::CountServed`
   are one word every core writes on a statement's path. DL's close measured
   each against the same binary with it skipped and found nothing above the
   floor (+0.26 us and -1.02 us a statement, inside 4.5 us and 8.3 us of a
   contended host's spread), so they stay as they are; a quiet re-run of
-  `pool8x` and `join8ix` (the archive's `dl_close.py`) is what prices them.
-- **A shape past a part's 4,096 statement shapes loses its record, every
+  `pool8x` and `join8ix` (the archive's `dl_close.py`) is what prices them. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-214. A shape past a part's 4,096 statement shapes loses its record, every
   time** (`sys.statement_stats`, `kShapesPerCore`): at 6,000 live shapes DL's
   close found B dropping 0.28-0.30 of `sys.statement_stats` records, counted
   in `statement_stats_dropped`. A bound, as designed, and now reached: with
   the eviction cliff gone (DL-S1) a statement reaches it at 20,902 a second
-  where it used to stall first.
-- **An in-process restart keeps the statistics stores**: they are
+  where it used to stall first. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
+- **KG-215. An in-process restart keeps the statistics stores**: they are
   process-wide, so the sim harness's restart (`sim/`) and a test's second
   instance in one process see the rows the first wrote. A real restart
-  empties them.
-- **A checkpoint task's park reads its status before its generation**
-  (`Checkpointer::RunTask`, `src/wal/checkpointer.cpp`; found by BO-S7's
-  review, pre-existing): an abandoned frame polled again with a failed park
-  would end a newer task's run, or, with none running, dereference the null
-  report `Abandon` left. Unreachable today - `Abandon` runs only at
-  shutdown, after the reactors stop - and so not a defect entry; owned by
-  `docs/spec/wal.md` §11. Checking the generation first at each park closes
-  it.
+  empties them. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 
 ### What a statement shape costs (DF-S1)
 
@@ -2815,12 +2859,12 @@ Verified on `da-q8-memory-bound-key` (branch
 `worktree-df-statistics-coverage`) at `ee89842e`. Owned by
 `docs/spec/sys-views.md` §6.1-§6.1b.
 
-- **A write's read cost is in no column.** `rows_examined` and `pages` are
+- **KG-217. A write's read cost is in no column.** `rows_examined` and `pages` are
   NULL for an `UPDATE` and a `DELETE` - their walk is the dispatcher's and
   counts nothing - and for a query-layer `SELECT`, whose walks are not
   summed; a subquery's chain is counted nowhere. `page_reads` and the time
-  split do cover them.
-- **The cost columns cost a point read +0.44 us of server CPU** at
+  split do cover them. *(FE-S1 on `wf-fe`: closed for `UPDATE`, `DELETE` and the locking read, which count their row walk; the query layer and a subquery chain stated (`sys-views.md` §6.1).)*
+- **KG-218. The cost columns cost a point read +0.44 us of server CPU** at
   `cores = 1` (+0.27 to +0.54;
   `bench/v3.4.13/results-cx-close-bisect-v3.4.13-1-g11f72ce9.md`), kept on
   the operator's word of 2026-11-19 and **not attributed**: folding the
@@ -2828,14 +2872,14 @@ Verified on `da-q8-memory-bound-key` (branch
   (`bench/v3.4.13/results-df-close-remedy-v3.4.13-15-g9f588fa2.md`). Their
   share of an index-served read and of a write is not measured, nor
   anything at `cores` above 1.
-- **`sys.statement_stats` and `sys.statement_histogram` copy every shape
+- **KG-219. `sys.statement_stats` and `sys.statement_histogram` copy every shape
   under each part's latch**, and a shape is 624 bytes, from 184: the delay
-  the records a read's copy drops (above) grew with it, unmeasured.
-- **`sys.refusal_stats` assumes one writer a core** and checks nothing: two
+  the records a read's copy drops (above) grew with it, unmeasured. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
+- **KG-220. `sys.refusal_stats` assumes one writer a core** and checks nothing: two
   threads recording as one core lose counts. Its bound, 64 codes, is
   asserted against the wire registry's last entry as it stands, not against
-  a count, which the registry does not have.
-- **No cell** empties the stores across a process restart or a restore
+  a count, which the registry does not have. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-221. No cell** empties the stores across a process restart or a restore
   (an in-process restart keeps them, above), counts a deadlock's victim in
   `conflicts`, or reads `rows` under a KWP `max_rows`; the two-core cell has
   not run under `tsan`.
@@ -2846,7 +2890,7 @@ Verified on `da-q8-memory-bound-key` (branch
 `worktree-df-statistics-coverage`) at the commit that adds this section.
 Owned by `docs/spec/sys-views.md` §6.1c, §6.6 and §7.
 
-- **A view's age is its minter's statement head, not a clock read at the
+- **KG-222. A view's age is its minter's statement head, not a clock read at the
   mint.** `read_horizon_age_us` and `view_age_us` overstate a view's age by
   the time from the statement's head to the mint: its parse and its
   catalog revalidation. The waits a statement takes before it runs - the
@@ -2854,32 +2898,32 @@ Owned by `docs/spec/sys-views.md` §6.1c, §6.6 and §7.
   after a lock wait takes a new one. No clock is read on a statement's path
   for the stamp; a KWP load chunk, which is no staged statement, reads one a
   chunk. A statement resumed after a park mints, if it mints then, under
-  the head of whichever statement its core staged last.
-- **The horizon's three fields are not one snapshot.** Each core publishes
+  the head of whichever statement its core staged last. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-223. The horizon's three fields are not one snapshot.** Each core publishes
   its bound and its stamp in two stores, and a reader pairs them unguarded:
   a core in the middle of a mint answers the bound it lowered with the
-  stamp its slot held before, `none` where it held no view.
-- **A reader of the fields reads its own view** where nothing older is
+  stamp its slot held before, `none` where it held no view. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-224. A reader of the fields reads its own view** where nothing older is
   held: no `SELECT` can see `none` for the horizon's LSN or its core. The
-  age reads `none` on an instance with no clock.
-- **A view the engine holds outside a session has no row in
+  age reads `none` on an instance with no clock. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-225. A view the engine holds outside a session has no row in
   `sys.session_state`**: a declaration build's lock-holder transaction is
   in the horizon's fields and in no session's `view_age_us`, and a session
-  the listener has not run a statement for has no row at all.
-- **The counts assume one writer a core** and check nothing, as
+  the listener has not run a statement for has no row at all. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-226. The counts assume one writer a core** and check nothing, as
   `sys.refusal_stats` does. `commits` is counted by the transaction
-  manager, so a fixture's manager that names no core counts into core 0.
-- **Measured with DF-S3 and DF-S4, not apart**: the three stages cost a
+  manager, so a fixture's manager that names no core counts into core 0. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-227. Measured with DF-S3 and DF-S4, not apart**: the three stages cost a
   tuple key `SELECT` +0.07 us of server CPU at `cores = 1` and a write
   nothing the floor shows
   (`bench/v3.4.13/results-df-close-final-v3.4.13-17-gc16b4fc2.md`); a knob
   run could attribute none of it to the stamps or to the session's words
   alone. `cores` above 1 did not resolve.
-- **`wait_aborts` takes a statement whose descent noted a stale path**
+- **KG-228. `wait_aborts` takes a statement whose descent noted a stale path**
   and which then failed, having written nothing, for another reason: the
   site tests the note, not the refusal's code, and such a statement is not
-  run again. Read, not reproduced.
-- **No cell** drives a failed `COMMIT`, a parked `strict` commit whose sync
+  run again. Read, not reproduced. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-229. No cell** drives a failed `COMMIT`, a parked `strict` commit whose sync
   never comes, a load stream's failed chunk or a structural re-run into
   `aborts` and `wait_aborts`, or reads a load chunk's stamp; the two-core
   cells have not run under `tsan`;
@@ -2892,29 +2936,29 @@ Verified on `da-q8-memory-bound-key` (branch
 `worktree-df-statistics-coverage`) at the commit that adds this section.
 Owned by `docs/spec/sys-views.md` §6.2a and §6.2b.
 
-- **`sys.access_stats` has no `rows_examined` and `rows_matched`.** DF's
+- **KG-230. `sys.access_stats` has no `rows_examined` and `rows_matched`.** DF's
   part C names them. The format event that stood in the way went with DA-S1,
   which moved the store to memory, but DA changes nothing that is counted
   (its §6, DA-R1), so it did not add them either. **No owner.** (Re-read on
-  `da-access-stats-memory-resident` at DA-S1.)
-- **An index a write's `WHERE` subquery reads through is counted nowhere**:
+  `da-access-stats-memory-resident` at DA-S1.) *(FE-S1 on `wf-fe`: closed: `rows_examined` and `rows_matched` a shape (`sys-views.md` §6.2d).)*
+- **KG-231. An index a write's `WHERE` subquery reads through is counted nowhere**:
   that chain's counters are dropped where it runs. An index that reads 0
   is therefore not proven unused by the count alone; neither is a unique
-  index, nor a foreign key's.
-- **`lock_deadlocks` is not every deadlock**: the two paths that write no
+  index, nor a foreign key's. *(FE-S1 on `wf-fe`: stated as built in `sys-views.md` §6.1; the gap stands.)*
+- **KG-232. `lock_deadlocks` is not every deadlock**: the two paths that write no
   `sys.lock_waits` row (a victim whose slot had flipped, an online build's
-  drain) are in no column.
-- **`last_used` is a statement's head, not the run's own instant**, and a
+  drain) are in no column. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-233. `last_used` is a statement's head, not the run's own instant**, and a
   statement resumed after a park stamps the head of whichever statement its
   core staged last. An index whose slot in the dispatcher's eight-slot cache
   another index took pays the part's latch and a lookup at its next read.
-  No cell puts two indexes in one slot, or swaps the store under a cache.
-- **An index-served read pays +0.18 us of server CPU** for DF-S2..S4 at
+  No cell puts two indexes in one slot, or swaps the store under a cache. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-234. An index-served read pays +0.18 us of server CPU** for DF-S2..S4 at
   `cores = 1`, +0.11 us over a tuple key read's share
   (`bench/v3.4.13/results-df-close-final-v3.4.13-17-gc16b4fc2.md`): what is
   left of the fold after its latch, lookup and clock read went (-0.18 us),
   the per-seek counter and the wider per-step counters, not told apart.
-- **No cell** counts an index step under an outer step (one walk a row of
+- **KG-235. No cell** counts an index step under an outer step (one walk a row of
   the outer), a sub-chain's or a hoisted step's, or a step that named an
   index and walked its relation instead (`indexes = off`, an index dropped
   under a compiled chain); the two-core cell has not run under `tsan`.
@@ -2925,24 +2969,24 @@ Verified on `da-q8-memory-bound-key` (branch
 `worktree-df-statistics-coverage`) at the commit that adds this section.
 Owned by `docs/spec/sys-views.md` §6.2c and `docs/spec/plan-stats.md` §6.
 
-- **`est_delete_marked` exists only for a relation the steward seeds**: one
+- **KG-236. `est_delete_marked` exists only for a relation the steward seeds**: one
   a searched join block named, or whose prior a clean shutdown carried. A
   relation read and written by single-relation statements alone reads NULL
   for good. Nothing gathers it on request; `GATHER STATISTICS` counts live
-  rows and does not fill it.
-- **It is a sample of at most four leaves** above height 1, scaled by the
+  rows and does not fill it. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-237. It is a sample of at most four leaves** above height 1, scaled by the
   prior's leaf count: deletes clustered in leaves the sample missed read 0,
-  and ones clustered in a sampled leaf read many times their number.
-- **An append is counted nowhere**, so `leaf_divisions` says nothing of how
-  fast a tree grows; `leaves` does.
-- **The count is taken under the divided leaf's exclusive hold**: no latch
+  and ones clustered in a sampled leaf read many times their number. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-238. An append is counted nowhere**, so `leaf_divisions` says nothing of how
+  fast a tree grows; `leaves` does. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-239. The count is taken under the divided leaf's exclusive hold**: no latch
   since DL-S2 (`f511df53`), but a core's first division of any tree
-  allocates under that hold (DF-Q22 (a)). Not measured.
-- **`est_delete_marked` can be older than the relation's last seed**: a
-  seed that read no leaf keeps the estimate the one before it made.
-- **`leaf_divisions` and `leaf_compactions` are the process's**, not the
-  instance's: an in-process restart keeps them, as it keeps the BO stores.
-- **No cell** samples a tree of height 2 or more for delete-marked rows,
+  allocates under that hold (DF-Q22 (a)). Not measured. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-240. `est_delete_marked` can be older than the relation's last seed**: a
+  seed that read no leaf keeps the estimate the one before it made. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-241. `leaf_divisions` and `leaf_compactions` are the process's**, not the
+  instance's: an in-process restart keeps them, as it keeps the BO stores. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-242. No cell** samples a tree of height 2 or more for delete-marked rows,
   counts a division on a second core, drives a division that fails, or
   reaches the store's bound.
 
@@ -2952,37 +2996,37 @@ Verified on `di-shape-identity` (branch `worktree-di-shape-identity`) at
 DI-S1's commit. Owned by `docs/spec/sys-views.md` §6.1, §6.1a and
 `include/kds/stats/statement_binding.hpp`.
 
-- **A `SELECT` the native grammar does not parse has no fetch id.** A parse
+- **KG-243. A `SELECT` the native grammar does not parse has no fetch id.** A parse
   that stops in the middle answers no fingerprint (`parser.hpp`), so a set
   operation and every other form only the query layer reads is kind
   `SELECT` at `fetch_id = 0`. Since DI-S1 that is one row a binding, so no
   row sums statements over different relations; it still sums every such
   text over the same relations, and its `shape_text` is the first one
-  seen. Giving such a statement its own fetch id is not built.
-- **A statement refused part way through its bind is the row of what it
+  seen. Giving such a statement its own fetch id is not built. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-244. A statement refused part way through its bind is the row of what it
   had declared by then**, not the row its text has once it binds whole: a
-  join whose second relation does not exist is counted under its first.
-- **More than 16 distinct relations are not told apart**: one `over` row a
-  shape.
-- **A dropped relation's rows stay until a restart** and count against
+  join whose second relation does not exist is counted under its first. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-245. More than 16 distinct relations are not told apart**: one `over` row a
+  shape. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
+- **KG-246. A dropped relation's rows stay until a restart** and count against
   the part's 4,096 (DI-Q7 (c)): a workload that drops and creates relations
   fills a part with rows no call can reach, and the shapes after them are
   dropped and counted. A reclaim was built at DI-S1 and taken out at the
   close: run where a part needs room - a statement's own record - it
   scanned the part and read the catalog on that statement's path, which
-  `rules.md` §3a forbids. A reclaim off the statement's path is not built.
-- **DI's cost on a write is not resolved.** At the close
+  `rules.md` §3a forbids. A reclaim off the statement's path is not built. *(FE-S3 on `wf-fe`: closed: the rows go when the relation's reclaim finishes, on core 0's tick (`sys-views.md` §6.1).)*
+- **KG-247. DI's cost on a write is not resolved.** At the close
   (`bench/v3.4.15/results-di-close-v3.4.15-12-g871845e4.md`) no cell was
   slower outside its own spread, the point reads were level, and a keyed
   `INSERT` and the FK insert read about 0.4 us dearer at `cores = 1` in
   10 and 9 of 12 lifetimes - inside the spread, on a host with no counter
   to place it. Not chased.
-- **A shape's slot grew to 768 bytes from 624 and its key to 168 from 24**,
+- **KG-248. A shape's slot grew to 768 bytes from 624 and its key to 168 from 24**,
   so the copy a view read makes under each part's latch grew with them
-  (above), unmeasured.
-- **`sys.ash`'s `fingerprint` is the text's** (DI-Q9 (a)): a reader who
-  joins a sample to `sys.statement_stats` by it meets every binding's row.
-- **No cell** drives `ResolveNames`' second resolve through a statement
+  (above), unmeasured. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
+- **KG-249. `sys.ash`'s `fingerprint` is the text's** (DI-Q9 (a)): a reader who
+  joins a sample to `sys.statement_stats` by it meets every binding's row. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-250. No cell** drives `ResolveNames`' second resolve through a statement
   (the rewind is pinned on the binding alone), or a refused commit's and a
   refused page wait's rebuilt reply carrying the binding; the walk's
   rebuilt reply is pinned on the two-core rig.
@@ -2992,23 +3036,23 @@ DI-S1's commit. Owned by `docs/spec/sys-views.md` §6.1, §6.1a and
 Verified on `di-shape-identity` (branch `worktree-di-shape-identity`) at
 DI-S2's commit. Owned by `docs/spec/cabin-controller.md` PO7c.
 
-- **A candidate is a relation and a column position, not a column.**
+- **KG-251. A candidate is a relation and a column position, not a column.**
   Nothing tells the signals of a `DROP COLUMN`, so a position `ADD COLUMN`
   reuses after `PURGE DROPPED COLUMNS` inherits the dropped column's
   decayed heat until it decays. Found at DI-S0; not a text identity and
   not fixed by DI.
-- **A fingerprint whose candidacy moves between two columns of one
+- **KG-252. A fingerprint whose candidacy moves between two columns of one
   relation is two signals**: the old one decays where it was overwritten
   whole before DI-S2. No decision is priced with more heat than before the
   move.
-- **One fingerprint is now as many signals as the relations it targets,
+- **KG-253. One fingerprint is now as many signals as the relations it targets,
   plus one for its executions with no candidacy, under the same 4,096
   cap** (`kMaxTrackedFingerprints`, `[PROPOSED]`, unmeasured): 41 texts
   under 100 namespaces pass it where 41 entries stood before. Past the cap
   the fold evicts the coldest to admit a hotter newcomer, in one pass a
   part on the controller's tick (DL-S1, `18664808`), not on a statement's
   path. The eviction rule is unchanged; its reach is what moved.
-- **A dropped relation's signals are not forgotten at the drop**: they
+- **KG-254. A dropped relation's signals are not forgotten at the drop**: they
   name an oid no statement can bind again, decay, and are evicted when the
   table is full.
 
@@ -3017,34 +3061,36 @@ DI-S2's commit. Owned by `docs/spec/cabin-controller.md` PO7c.
 Verified on `cj-wait-events-ash` at the milestone's close
 (`instructions/v3.2.0/workorder-cj-wait-events-ash.md` §8).
 
-- **`sys.ash` never shows ON_CPU** (CJ-Q12). The sampler runs between polls, so a
+- **KG-255. `sys.ash` never shows ON_CPU** (CJ-Q12). The sampler runs between polls, so a
   task that is using CPU reads RUNNABLE; the exact figure is `sys.wait_stats`'
-  `cpu.on_cpu`. Weaker than Oracle's ASH for CPU attribution.
-- **`ash_capture_arg_hash` does nothing outside its unit test.** The only hash
+  `cpu.on_cpu`. Weaker than Oracle's ASH for CPU attribution. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-256. `ash_capture_arg_hash` does nothing outside its unit test.** The only hash
   the engine has, `fingerprint->arg_hash`, is taken after a KWP bind is
   substituted into the text, so it covers bind values, which WD11 forbids
   recording. Publishing it waits for the operator's ruling (a hash of a
-  low-entropy value can be reversed).
-- **Records not filled**: `trx_id`, `step_id`, `origin_session` and the
+  low-entropy value can be reversed). *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-257. Records not filled**: `trx_id`, `step_id`, `origin_session` and the
   cross-core flag are always 0 and `sys.ash` does not show them. `xcore.*`,
   `res.eviction_retry` and `sysio.writeback` have no booking site; several
-  events have unfilled parameters (`docs/spec/wait-events.md` marks each).
-- **An unscoped park** on a core that is not strict is counted
+  events have unfilled parameters (`docs/spec/wait-events.md` marks each). *(FE-S2 on `wf-fe`: stated as built in `wait-events.md`, "What the events do not cover"; the gap stands.)*
+- **KG-258. An unscoped park** on a core that is not strict is counted
   (`unscoped_parks`), booked to no event, and leaves the task WAITING on
-  `cpu.on_cpu`.
-- **A reactor's idle block is not capped at the next sample time**, so a batch can
+  `cpu.on_cpu`. *(FE-S2 on `wf-fe`: stated as built in `wait-events.md`, "What the events do not cover"; the gap stands.)*
+- **KG-259. A reactor's idle block is not capped at the next sample time**, so a batch can
   read as late by up to `max_idle_block_ms` (10 ms), which at the 100 ms minimum
-  interval is exactly the late threshold.
-- **`session_id`** is a private counter, not the KWP handshake id; a session's
-  rows in `sys.session_waits` do not join to a client-visible id.
-- **The settings are process-wide** (`SET ASH`, the `ash_*` keys): two instances
-  in one process share one kill switch.
-- **A `sys` view answers no aggregate** (AG12), so a panel counts client-side.
-  KDS Studio is not in this tree; `tools/ash_panel.sql` is the data contract.
-- **`sim/` drives no core runtime**, so the I2 assertion is checked over the unit
-  and integration suite, not the simulation.
-- **S4**, the Cabin controller's wait signal (WE13, `[EXPERIMENTAL]`), is counted
-  and shown in the snapshot and read by no decision.
+  interval is exactly the late threshold. *(FE-S2 on `wf-fe`: closed: the idle block ends at the next ASH batch (`wait-events.md`, "What the events do not cover").)*
+- **KG-260. `session_id`** is a private counter, not the KWP handshake id; a session's
+  rows in `sys.session_waits` do not join to a client-visible id. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-261. The settings are process-wide** (`SET ASH`, the `ash_*` keys): two instances
+  in one process share one kill switch. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-262. A `sys` view answers no aggregate** (AG12), so a panel counts client-side.
+  KDS Studio is not in this tree; `tools/ash_panel.sql` is the data contract. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-475. `sim/`'s one-core loop drives no core runtime.** The multi-core harness
+  (`ckdbs-sim-mc`, EC) turns `CoreRuntime`s with strict wait scopes on, so in
+  a Debug build I2 is asserted over its corpus too; its statements are the
+  narrow set `sim/README.md` lists.
+- **KG-264. S4**, the Cabin controller's wait signal (WE13, `[EXPERIMENTAL]`), is counted
+  and shown in the snapshot and read by no decision. *(FE-S2 on `wf-fe`: stated as built in `wait-events.md`, "What the events do not cover"; the gap stands.)*
 
 ## Streamed replies (CE)
 
@@ -3054,7 +3100,7 @@ bullet re-verified on `dj-connections-sessions-cursors` over `56855c48`
 `docs/spec/protocol.md` §7; the order is
 `instructions/v3.2.0/workorder-ce-streaming-reply.md`.
 
-- **A parked walk is bounded by the lifetime ceiling's value, 60 s by
+- **KG-265. A parked walk is bounded by the lifetime ceiling's value, 60 s by
   default** (DJ-S4; it was bounded only by its socket). Until then a client
   that stops reading holds the walk's read view (the purge horizon), its
   borrow (every DDL taking the relation `X` waits, refused `TxnConflict` at
@@ -3065,13 +3111,15 @@ bullet re-verified on `dj-connections-sessions-cursors` over `56855c48`
     connection with a statement running, and the park's own bound counts
     from the park's start or the client's last taken byte, not the
     transaction's - so a client that reads slowly holds the walk without
-    bound;
+    bound unless `statement_ceiling_ms` is set (FB-S1), which cancels the
+    statement at that ceiling however the client reads;
   - **the cancel says "cancelled by request"**: the client is not told the
     ceiling ended it; the server log says so;
-  - **256 parked walks fill their core's reader-lease slots**
+  - **4,096 parked walks fill their core's reader-lease slots** (256
+    before FB-S1)
     (`txn::kMaxRegisteredReaders`, `sched.md` §3), and a further walk's
     head on that core is refused `OutOfSpace` until one ends.
-- **Only a walk longer than one slice streams.** Rows leave at the walk's
+- **KG-266. Only a walk longer than one slice streams.** Rows leave at the walk's
   slice boundaries (64 pages) and only once a 64 KiB batch has sealed, so a
   reply whose walk ends inside its first slice - the scenarios' shapes of
   1,000 rows or fewer (`bar-range`, `model-join`, `books-by-genre`; of the
@@ -3080,14 +3128,20 @@ bullet re-verified on `dj-connections-sessions-cursors` over `56855c48`
   streaming can hide at 5-12 % of the wall time of a statement of 10,000
   rows or more on the scenario client
   (`bench/v3.3.0/results-ce-s0-premise-v3.3.0-50-g1f57f37b.md`).
-- **A cancel of a parked walk is read on its core's next poll**, bounded by
-  the idle block (`max_idle_block_ms`); nothing kicks the core. No cell
-  covers `C_CANCEL` against a parked walk; the hangup cell covers the
-  closing path, which the same predicate reads.
-- **The two park cells assume the host's send buffer** (`tcp_wmem`'s
+- **KG-267. A cancel of a parked walk is read on its core's next poll.** Since
+  FB-S2 a hit in the instance's cancel registry kicks every core after
+  setting the flag (`CancelRegistry::Cancel`), so that poll is not held
+  back by an idle block (`max_idle_block_ms`); what is left is the poll
+  itself, which runs only on the kick's wake. Cells:
+  `StreamingReplyTest.ACancelOverTheWireEndsAParkedWalk`
+  (`C_CANCEL` over the wire against a parked walk) and
+  `CancelRegistryTest.AHitKicksEveryCoreAfterItsFlagAndAMissKicksNone`, on
+  `wf-fb`. A statement ceiling's ask (`statement_ceiling_ms`) is set on
+  the walk's own core and is read at its next poll as before.
+- **KG-268. The two park cells assume the host's send buffer** (`tcp_wmem`'s
   maximum, 4 MiB here) is well under their 12.8 MB reply; on a host tuned
   above it the walk ends without parking and the cells fail.
-- **What `ce_streaming_reply_test.cpp` does not cover**: the keepalive user
+- **KG-269. What `ce_streaming_reply_test.cpp` does not cover**: the keepalive user
   timeout ending a park and the horizon held while parked (both CE-S4
   asked for; the hangup cell covers the closing path and the borrow's
   release); a join, an index or Cabin fallback walk, or `LIMIT` streaming;
@@ -3100,25 +3154,25 @@ Verified on `cs-read-only-transaction` at `adbea55b` (CS-S1, CS-S2). Owned
 by `docs/spec/txn.md` §1 ("The access mode"); the order is
 `instructions/v3.2.0/workorder-cs-read-only-transaction.md`.
 
-- **A `READ ONLY` transaction holds a reader-lease slot for its whole
-  life**, idle time included, and shares the core's 256 with every
-  suspended `SELECT` walk (CS-R6, CS-Q5 (a)). 256 idle read-only
+- **KG-270. A `READ ONLY` transaction holds a reader-lease slot for its whole
+  life**, idle time included, and shares the core's 4,096 (256 before
+  FB-S1) with every suspended `SELECT` walk (CS-R6, CS-Q5 (a)). 4,096 idle read-only
   transactions on one core refuse that core's next walk head and next
   `BEGIN READ ONLY` `OutOfSpace` until one ends - at the latest at the 60 s
   lifetime ceiling. No measurement has shown starvation; none was taken.
-- **Only the declared form is cheap.** An undeclared `BEGIN` that only reads
+- **KG-271. Only the declared form is cheap.** An undeclared `BEGIN` that only reads
   still draws an id, logs `TXN_BEGIN`/`TXN_COMMIT` and, under `strict`,
   syncs at `COMMIT` (CS-S0: `bench/v3.4.11/results-cs-s0-premise-v3.4.11-3-gbbaff33a.md`).
   Lazy id assignment is not built; its census is
-  `docs/pending/lazy-id-assignment-census.md` (CS-Q9).
-- **KWP has no access byte.** `C_TXN_BEGIN{durability}` opens a `READ WRITE`
-  transaction (`READ ONLY` on a `readonly` connection), and a KWP client
-  asks for `READ ONLY` by sending the statement text (CS-Q4 (a)).
-- **The refusal is on the routing token, not the parse.** An admitted verb
+  `docs/pending/lazy-id-assignment-census.md` (CS-Q9). FB-Q4 left it there
+  (CLA's proposal, adopted under auto gate): a `READ ONLY` transaction is
+  the cheap form, now askable over KWP by `C_TXN_BEGIN`'s access byte
+  (FB-S4).
+- **KG-273. The refusal is on the routing token, not the parse.** An admitted verb
   that a later grammar let carry a write (a data-modifying `WITH`, say)
   would pass the head gate. `BeginWrite`'s second line refuses it there,
   but only on a route that opens a write scope.
-- **What the cells do not cover**: a read-only transaction across a
+- **KG-274. What the cells do not cover**: a read-only transaction across a
   session move. None can happen: the placer moves only a session with no
   transaction. Also uncovered: `C_CANCEL` of a walk inside one, and a
   `READ COMMITTED` read-only transaction whose lease is re-pointed while
@@ -3127,7 +3181,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
 
 ## Plan statistics (CY)
 
-- **Relation priors and managed objects are kept across a clean shutdown
+- **KG-275. Relation priors and managed objects are kept across a clean shutdown
   only.** Verified at CY-S1b on `cy-managed-statistics`. After a crash or a
   restore `sys.statistics` is empty: the planner prices every relation at
   `kAssumedRelationRows` until the steward's first publish, as before CY-S1
@@ -3136,7 +3190,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   is carried across either. Posteriors and decline facts are never kept.
   Owned by `plan-stats.md` §8, §9.
 
-- **A `GATHER` is behind OLTP by its slicing only.** Verified at CY-S1b on
+- **KG-276. A `GATHER` is behind OLTP by its slicing only.** Verified at CY-S1b on
   `cy-managed-statistics`. Its walk yields every 16 leaves and holds the
   relation's `IS` a slice at a time (PS20), but it stays on the session's
   core - a session moves only at a transaction head (BL-S3), so it is not
@@ -3151,13 +3205,13 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   the paced branch - every gather fixture has no clock - so it is covered by
   CY-S5's measurement alone. Owned by `plan-stats.md` §9.
 
-- **No column or column-group statistics** (the operator's W13, CY-S2 and
+- **KG-277. No column or column-group statistics** (the operator's W13, CY-S2 and
   CY-S3 not built), so selectivity is still the three constants of
   `exec/join_order.hpp`; and **no `ADVISE PLAN ... USING PENDING`**
   (CY-Q30 (a)): a pending version's effect on a plan is not shown before it
   is published. Owned by `plan-stats.md` §9.
 
-- **The shutdown's write is covered by hand-driven cells only.** Every
+- **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the
   clean stop's checkpoint; none runs `RunUntilStopped` to its tail, so
   removing the call there would pass the suite. No cell crashes a device
@@ -3166,7 +3220,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   a file. The simulation harness's shutdown does not call the write, so
   the corpus does not exercise the relation. Owned by `plan-stats.md` §8.
 
-- **The closing mark is a count, not a checksum.** A chain that mixes
+- **KG-279. The closing mark is a count, not a checksum.** A chain that mixes
   pages of two shutdowns and still reads whole needs a cut-off page handed
   back to the chain and a power loss between two of its page writes; it
   would seed stale priors, which price an order and never change a row.
@@ -3174,7 +3228,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
 
 ## Captured plans (CX)
 
-- **A compile of a captured shape can wait for the captured-plan table's
+- **KG-280. A compile of a captured shape can wait for the captured-plan table's
   latch** (`plan_table`), which another core's compile or core 0's
   `system` task holds: 0.0147 waits a statement, 0.09 us, on DL's close's
   `join8i` at `cores` 8 on `30e169df`, the same with `CountServed` skipped
@@ -3184,7 +3238,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   isolate it). A plan table is not a statistic (DL-Q0 (a)), so `rules.md`
   §3a does not reach it; whether a compile may wait for it is CX's.
 
-- **A capture is lost if the instance crashes within about a second of
+- **KG-281. A capture is lost if the instance crashes within about a second of
   it.** Verified at CX-S1a on `cx-plan-change-option`. A capture is in
   memory at the compile and written to `sys.plans` by core 0's `system`
   task, once a second (CX-Q14 (a): a statement writes no log). A crash in
@@ -3196,7 +3250,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   checkpoint interval. `captured_pending` counts what is waiting. Owned
   by `parser-v2.md` I12.
 
-- **A captured plan has no state of its own.** `DISABLED` is not built
+- **KG-282. A captured plan has no state of its own.** `DISABLED` is not built
   for one, and `INVALID` (CX-Q16) only as DI-S4 derives it - a rename of a
   relation, or of a column written by its binding, read off the row. A
   captured order that stops compiling for another reason
@@ -3206,7 +3260,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   at CX-S1b on `cx-plan-change-option`. Owned by
   `instructions/v3.2.0/workorder-cx-managed-plans.md`.
 
-- **An administrator's plan is checked against one statement, once.**
+- **KG-283. An administrator's plan is checked against one statement, once.**
   Verified at CX-S1b on `cx-plan-change-option`. `CREATE PLAN` compiles
   each variant's order for the statement as written, with the example's
   literals; another binding of the shape can still meet a variant that
@@ -3218,7 +3272,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   argument count. A replaced order that fits no statement is declined at
   every compile and visible only there. Owned by `parser-v2.md` I12.
 
-- **A declined variant marks nothing.** CX-Q4 (b) reads "mark it
+- **KG-284. A declined variant marks nothing.** CX-Q4 (b) reads "mark it
   `INVALID` and run the default plan". Built: the statement runs its
   **written** order - not the shape's captured order or the search - the
   decline is counted and named by `ANALYZE` and `sys.statement_stats`
@@ -3228,7 +3282,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   version's. A plan every statement declines therefore reads `enabled`.
   Owned by `parser-v2.md` I12.
 
-- **Plan DDL does not wait for plan DDL.** `CREATE PLAN`, `ALTER PLAN` and
+- **KG-285. Plan DDL does not wait for plan DDL.** `CREATE PLAN`, `ALTER PLAN` and
   `DROP PLAN` take one claim for the instance and a second one meanwhile
   is refused `TxnConflict` at once, where every other DDL waits up to the
   lock family's fault net. And they hold their relations' `IS` by a
@@ -3236,13 +3290,13 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   refused `TxnConflict` rather than waiting for its decide. No cell runs
   plan DDL from two cores. Owned by `exec/admin_plans.hpp`.
 
-- **Every `ALTER PLAN` leaves its old row's text in `sys.plans`' var-heap
+- **KG-286. Every `ALTER PLAN` leaves its old row's text in `sys.plans`' var-heap
   until the next mount's sweep**, as a dropped declaration's does: an
   `ALTER` is a new row and the old one's removal, so an agent that tunes a
   plan's thresholds in a loop grows the var-heap through the run. Not
   measured. Owned by `exec/plan_catalog.hpp`.
 
-- **A multi-variant plan lexes a write's text a second time at every
+- **KG-287. A multi-variant plan lexes a write's text a second time at every
   compile**, to read its arguments (`parser::ArgumentsOf`, `FindWritePlan`).
   A `SELECT` reads them off its own parse (EM's C3, verified on
   `em-front-end-reuse` at `aa8eaebbc`), a statement from a kept parse reads
@@ -3256,7 +3310,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   `bench/v3.4.12/results-cx-close-v3.4.12-115-ga32528a4.md`, P1). Owned by
   `exec/admin_plans.hpp`.
 
-- **A block run in an order other than its written one compiles twice,
+- **KG-288. A block run in an order other than its written one compiles twice,
   and only a key-descent chain is kept across executions.** Verified at CX-S6 (`29401d0f`) on
   `cx-plan-change-option` (`bench/v3.4.12/results-cx-s6-compile-share-v3.4.12-112-g9712f5f0.md`
   §7). `CompileBlock` compiles the written order first - its refusal is
@@ -3289,23 +3343,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   or boolean residual, an embedded or hashed key, a non-`int64` slot -
   still compiles at every execution.
 
-- **A keyed inner that its own filter leaves small is descended per outer
-  row, never built.** Verified at EV-S0 (`0bf5003c4`,
-  `instructions/v3.2.0/workorder-ev-filtered-keyed-inner-build.md` §9).
-  The tuple key arm ends the ladder for a step (`step_compiler.cpp:3775-3797`)
-  and `BuildKeyOf` declines a tuple-key equality, so scenario 2's customer
-  statement runs its captured order (the filtered `s2_cargos` outer, all
-  3,000 freights bucketed: 177.6 µs server CPU a call at S0's probe, where
-  ER's close read 180 µs against PostgreSQL's 138 µs for its hash join on
-  the filtered side); building the 9 filtered
-  cargos instead is estimated at about 29 % less (confidence low). EV
-  dropped it at G0 (EV-Q7 (d)): of the rules examined none is sound - a
-  shape rule loses scenario 5's `stock-level`, a price rule needs a capture
-  that records each step's arm; a run-time rule (a build walked a slice
-  each outer row beside the descents, EV-Q7 (e)) was named and not
-  examined. Owned by that order.
-
-- **A kept parse is materialized at every execution.** Verified at EU-S0
+- **KG-290. A kept parse is materialized at every execution.** Verified at EU-S0
   (`fe3cc190f`, `bench/v3.5.1/results-eu-s0-premise-v3.5.1-128-gfe3cc190f.md`).
   `BoundStatement::Materialize` copies the kept AST and fills its holes
   for every execution of a named statement: 0.10 to 0.68 µs a call, 4.4 %
@@ -3315,7 +3353,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   a cut is EA's structure and its obligation EA-R1's (`[quiet-wrong]`).
   Owned by `instructions/v3.2.0/workorder-ea-prepared-statement-reuse.md`.
 
-- **With the cabin controller on and no plan naming its Cabins, the
+- **KG-291. With the cabin controller on and no plan naming its Cabins, the
   controller accelerates nothing.** Verified at CX-S3b on
   `cx-plan-change-option`. Since CX-Q6 (a) a controller-made Cabin is read
   through only by a statement whose administrator's plan names it
@@ -3337,7 +3375,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   did not land; noise, not a wrong state. Owned by
   `docs/spec/cabin-controller.md`.
 
-- **A one-relation plan puts every one-relation `SELECT` through the plan
+- **KG-292. A one-relation plan puts every one-relation `SELECT` through the plan
   table, a point read included.** Verified at CX-S3b on
   `cx-plan-change-option`. While at least one enabled plan is for a
   statement over one relation, every top-level one-relation `SELECT` with
@@ -3351,7 +3389,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   +0.11 µs, 0.5 % to 1 % of its throughput; an enabled join plan costs it
   nothing resolvable. Owned by `exec/admin_plans.hpp`.
 
-- **Point statements are 1.2 % to 2.0 % slower at CX's close than where
+- **KG-293. Point statements are 1.2 % to 2.0 % slower at CX's close than where
   CX opened, and the cost is DF-S1's.** Measured at `a32528a4` on
   `cx-plan-change-option` against `8b584cf6`, `cores = 1`
   (`bench/v3.4.12/results-cx-close-v3.4.12-115-ga32528a4.md`): a point
@@ -3364,7 +3402,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   kept with its cost (`raft-marks-2026-11-19.md` §4). Owned by
   `instructions/v3.2.0/workorder-cx-managed-plans.md`.
 
-- **A named Cabin pin is by the column's name, and its drop RESTRICT has
+- **KG-294. A named Cabin pin is by the column's name, and its drop RESTRICT has
   a window.** Verified at CX-S3b on `cx-plan-change-option`. `ACCESS t
   CABIN (c)` stores `c` as written: after `ALTER TABLE ... RENAME COLUMN`
   the pin names no column and the RESTRICT no longer finds the Cabin, so
@@ -3385,7 +3423,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   `SELECT` or across a restart. Owned by
   `instructions/v3.2.0/workorder-cx-managed-plans.md`.
 
-- **A plan a rename put out of reach reads `invalid`, where the rename is
+- **KG-295. A plan a rename put out of reach reads `invalid`, where the rename is
   established from its row** (DI-S4, `exec::PlanRowCanMatch`; verified on
   `di-shape-identity` at DI-S4's commit): a renamed relation, and a renamed
   column the statement writes by its binding (`b.col`). It then restricts
@@ -3412,7 +3450,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
     restricted** by a plan that can match nothing.
   Owned by `parser-v2.md` I12.
 
-- **What CX-S1b's cells do not reach.** A variant whose order does not
+- **KG-296. What CX-S1b's cells do not reach.** A variant whose order does not
   compile for a statement (the decline has one cell, by the sort rule); a
   `CREATE PLAN` or `ALTER PLAN` refused because a `DROP TABLE` holds a
   relation's `X`, and a `CREATE PLAN` that meets a drop committed between
@@ -3427,7 +3465,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   instance neither loads nor makes plans. Owned by
   `tests/admin_plans_test.cpp`.
 
-- **A row naming a dropped relation can outlive the drop until the next
+- **KG-297. A row naming a dropped relation can outlive the drop until the next
   mount.** The persisting task removes such rows in the step after the
   drop commits; if that step's scan or its delete fails, the oids it took
   are not asked again in the run and the rows stay, inert - an oid is
@@ -3440,12 +3478,12 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   naming no LSN - in the captured table or the administrator's. Owned by
   `exec/plan_catalog.hpp`.
 
-- **A mount refuses on a `sys.plans` it cannot scan or cannot delete
+- **KG-298. A mount refuses on a `sys.plans` it cannot scan or cannot delete
   from**, as it does for any logged catalog relation, although the state
   lost would cost only a recapture. A row it can scan and cannot read is
   skipped. Not ruled on by the operator. Owned by `exec/plan_catalog.hpp`.
 
-- **The persisting task's failure path has no cell.** A step whose insert
+- **KG-299. The persisting task's failure path has no cell.** A step whose insert
   fails puts the rest back on the queue; the table's own cell pins the
   requeue, and no cell makes `InsertDeclaration` fail under the step. No
   cell runs the step on its `system` tick or at the shutdown tail - every
@@ -3454,7 +3492,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   of its own: four simulation cells abort without it. The simulation harness's instance neither
   loads nor persists plans. Owned by `exec/plan_catalog.hpp`.
 
-- **A shape whose relation never gets a prior is searched at every
+- **KG-300. A shape whose relation never gets a prior is searched at every
   compile, with no memo.** A capture waits for every relation of the block
   to have a published prior; until then the block is searched as under
   `planned` and, by CX-Q3, without the order memo, so each compile pays up
@@ -3466,7 +3504,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   `capture_deferred`. Not measured.
   Owned by `parser-v2.md` I12.
 
-- **Four of the capture's paths have no cell that reaches them through a
+- **KG-301. Four of the capture's paths have no cell that reaches them through a
   compile.** A captured order that does not compile for a statement (no
   statement that produces it was found; the other cause of
   `capture_declined`, a sort a larger `LIMIT` no longer bounds, has its
@@ -3479,7 +3517,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   harness's instance runs `planned`, a bare dispatcher's value. Owned by
   `parser-v2.md` I12.
 
-- **A capture can be made by a compile the statement then discards.**
+- **KG-302. A capture can be made by a compile the statement then discards.**
   `ResolveNames` compiles once unfiltered and, if a DDL opened meanwhile,
   again under a minted view; the first pass may capture before its answer
   is thrown away, so the order was priced against a catalog that may hold
@@ -3488,11 +3526,11 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   the shape keeps an order chosen in that window until a restart. Owned by
   `parser-v2.md` I12.
 
-- **A shape running uncaptured is visible only in aggregate.** `SHOW
+- **KG-303. A shape running uncaptured is visible only in aggregate.** `SHOW
   META` counts deferred, unkeyed, over-ceiling and declined blocks for the
   instance and `ANALYZE` names the reason for one statement; no view lists
   the shapes. Owned by `instructions/v3.2.0/workorder-cx-managed-plans.md`
-  CX-R11.
+  CX-R11. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 
 ## Key sets (CU)
 
@@ -3500,22 +3538,22 @@ Verified on `cu-key-set-access` at `04d9afe9` (CU-S3b); the measured
 numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10; the order is
 `instructions/v3.2.0/workorder-cu-key-set-access.md`.
 
-- **A Cabin set is served only when every value is already observed, and
+- **KG-304. A Cabin set is served only when every value is already observed, and
   a list observes nothing** (`cabin.md` §4e). `sym IN ('a', 'b')` walks
   until single-value statements have banked both sets, and walks again
   whenever one is dropped. An expression or predicate Cabin, and a
   correlated list, take no set.
-- **A list on a join's inner relation is a filter wherever the join key
+- **KG-305. A list on a join's inner relation is a filter wherever the join key
   enters that relation by an index or a Cabin** (CU-Q13, `index.md` §9).
   `o.user_id = u.id AND o.status IN ('open', 'held')` enters `(user_id)`
   per outer row as before and filters by the list; an index on
   `(user_id, status)` is entered by its leading column only. A correlated
   probe carrying a list on a later prefix column is not built.
-- **An index set displaces a literal Cabin probe and a strict tuple key
+- **KG-306. An index set displaces a literal Cabin probe and a strict tuple key
   range**, as a single index probe does (`index.md` §9: an index ahead of
   the Cabin). `sym = 'a' AND v IN (1, 2)` with a Cabin on `sym` and an
   index on `v` took the Cabin before CU and takes `(v)` by set now.
-- **A list that misses is counted against its Cabin and can never be the
+- **KG-307. A list that misses is counted against its Cabin and can never be the
   statement that ends the miss.** Each run adds a `cabin_misses` and, on a
   managed Cabin, a coverage miss the controller reads toward EXTEND
   (`cabin-controller.md`); the walk's pages count toward that Cabin's
@@ -3523,24 +3561,24 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   (`sym IN (...) AND region = 'x'`) now names `sym`'s Cabin as its
   candidate, so the controller no longer prices a Cabin on `region` from
   it.
-- **Two declines have no cell**: a set step whose bounds do not match its
+- **KG-308. Two declines have no cell**: a set step whose bounds do not match its
   index's entry width (`RunIndexStep` walks; no compile produces one), and
   a Cabin set asked while a recording of one of its values is in flight
   (the value reads as unobserved and the step walks).
-- **One list an index probe.** `a IN (...) AND b IN (...)` on an index
+- **KG-309. One list an index probe.** `a IN (...) AND b IN (...)` on an index
   over `(a, b)` enters it by one list and filters by the other; no cross
   product of the two is formed.
-- **A list that reaches a longer prefix displaces a single probe** (IX9).
+- **KG-310. A list that reaches a longer prefix displaces a single probe** (IX9).
   With indexes on `(v)` and `(g, v)`, `v = 50 AND g IN (0, 2)` enters
   `(g, v)` once per value of `g`, where before CU it entered `(v)` once.
   The longest-prefix rule is unchanged; a long list makes it cost more
   descents than the probe it replaced. At one equality prefix length a
   list never displaces a single equality (CU-Q10).
-- **No item an index's key encoder refuses was found to construct**, so
+- **KG-311. No item an index's key encoder refuses was found to construct**, so
   the rule that such an item declines the list for that index
   (`IndexChoiceOver`) has no cell. Coercion refuses a literal its column
   cannot hold before the encoder is asked.
-- **A write whose `WHERE` holds a subquery walks its relation twice,
+- **KG-312. A write whose `WHERE` holds a subquery walks its relation twice,
   whatever key the clause names** (CU-S3b). `UPDATE` and `DELETE ...
   WHERE id = 1 AND v = 3` and `... WHERE id IN (1, 2) AND v = 3` descend;
   `... WHERE id = 1 AND v IN (SELECT ...)` reads every row in a
@@ -3549,25 +3587,25 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   subquery under the leaf it holds exclusive. Keying either pass is
   deferred on the operator's word of 2026-11-17
   (`docs/pending/keyed-write-beside-a-subquery.md`).
-- **A write over a bound on the tuple key reads its window since DU-S1**
+- **KG-313. A write over a bound on the tuple key reads its window since DU-S1**
   ("A write found by a key (DU)", below): a btree's walk has an end, and
   a heap's window is a range of its Keystone index.
-- **A list on a relation the write only reads** (`UPDATE ... FROM`,
+- **KG-314. A list on a relation the write only reads** (`UPDATE ... FROM`,
   `DELETE ... USING`, a subquery, `INSERT ... SELECT`) is keyed.
   `PURGE` by list is refused `NotImplemented` and is in no stage.
-- **A write finds its rows through an index since DU-S2, and through no
+- **KG-315. A write finds its rows through an index since DU-S2, and through no
   Cabin**: `UPDATE ... WHERE owner IN (1, 9)` reads `owner`'s index for
   its rows ("A write found by a key (DU)", below). A Cabin set is
   authoritative only for values observed and a write observes nothing
   (DU-Q0), so a write's `WHERE` on a cabined column with no index walks.
-- **A write by list gives its core back every slice of descents** (DT,
+- **KG-316. A write by list gives its core back every slice of descents** (DT,
   verified at the merge of DT and DU; `sched.md` §3), and reads a descent
   whose page would wait where it stands. It takes a
   row unit per row written and no window, so a list naming more rows than
   `max_locks_per_txn` admits is refused at the cap, as the walk of it was;
   a bound on the tuple key beside the list declares a window, and the
   list is then written under it.
-- **What CU-S3's cells do not cover**: a write by list while another
+- **KG-317. What CU-S3's cells do not cover**: a write by list while another
   core's writer divides the leaf a descent lands in (the descent and the
   row function are the point write's, whose cells cover it); a descent
   that declines on a `DELETE` (the cell fails a fetch under an `UPDATE`,
@@ -3575,11 +3613,11 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   its walk took over from a declined descent. **CU-S3b adds none of its
   own for** UPDATE's unique-key round (BX-R4) under a list beside a
   conjunct, which is the bare list's loop and has that cell.
-- **The shape is exact.** `id IN (1, 2) OR id = 3`,
+- **KG-318. The shape is exact.** `id IN (1, 2) OR id = 3`,
   `(id = 1 OR id = 2) OR id = 3` and a list under `NOT` or mixed with
   another column are not keyed and walk. A client that wants the set
   writes one flat list.
-- **A set is taken at every relation size** (CU-Q3 (a)), and on a small
+- **KG-319. A set is taken at every relation size** (CU-Q3 (a)), and on a small
   relation the walk it replaces is cheaper. Measured at the close
   (`bench/v3.4.11/results-cu-close-v3.4.11-40-g70a307ea.md`):
   on the tuple key a set is slower at 1 and 10 rows from 64 values up (the
@@ -3590,7 +3628,7 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   at 100 rows from 64 values up, by up to about 3.6 ms (100 rows, 4,096
   values; CU-S0 estimated 3.7 ms). At 1,000 rows a set is faster in every
   cell measured.
-- **A statement driven by a set never yields, takes no cancel and
+- **KG-320. A statement driven by a set never yields, takes no cancel and
   streams no row before its end** (CU-Q8 (a)). It is run inline, like one
   driven by a single descent, and a set on an inner step runs whole per
   outer row. For a one-step statement CU-S0's estimate for the largest set
@@ -3610,7 +3648,7 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   over 100,000 rows and 20.0 ms on an index, the list's own 4.5 to 5.3 ms
   included (`bench/v3.4.11/results-cu-close-v3.4.11-40-g70a307ea.md`).
   The join bound is not measured.
-- **What the close did not measure** (CU-S4): a Cabin set; a set on a
+- **KG-321. What the close did not measure** (CU-S4): a Cabin set; a set on a
   join's inner step; `cores` above 1 or a second session, so the leaf
   holds a keyed write no longer takes have no number beside them; a
   `DELETE` by key or by list on its own (it is measured with the `INSERT`
@@ -3620,17 +3658,17 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   4.8 % on a tuple key lookup, and 3.0 % on the statements that reach
   CU-R5's per-row tests (a boolean conjunct on a walked step, a recorded
   and replayed trail).
-- **Each list length is its own statement shape.** The fingerprint hashes
+- **KG-322. Each list length is its own statement shape.** The fingerprint hashes
   the token stream, so `IN (1, 2)` and `IN (1, 2, 3)` have different
   `fetch_id`s and their own rows in `sys.statement_stats`,
   `sys.access_stats` and the plan statistics. CU did not change this; a
   client that sends lists of many lengths fills those stores faster than
-  one that sends a few.
-- **The Cabin controller no longer sees a filter beside a list.**
+  one that sends a few. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
+- **KG-323. The Cabin controller no longer sees a filter beside a list.**
   `id IN (...) AND sym = 'x'` was a filter scan and a Cabin candidate for
   `sym`; its step is a lookup now and feeds no candidate, as `id = 5 AND
   sym = 'x'` never did.
-- **What the cells do not cover**: a set read while a writer on another
+- **KG-324. What the cells do not cover**: a set read while a writer on another
   core divides the leaf it descends to (the descent and `AcceptTupleAt`
   are the single lookup's, whose cells cover it); a KWP portal read with
   `max_rows` over a set-driven statement; and whether a recorded trail
@@ -3644,7 +3682,7 @@ Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
 §9a and `docs/spec/parser-v2.md` I10; the order is
 `instructions/v3.2.0/workorder-du-keyed-write.md`.
 
-- **The arm is taken by rank and never by a count, and past a share of the
+- **KG-325. The arm is taken by rank and never by a count, and past a share of the
   relation the index arm costs more than the walk it replaced.**
   Measured at the close (`bench/v3.5.0/results-du-close-v3.4.17-155-g0babe36e6.md`,
   `cores = 1`, server CPU a statement): the walk costs 33 ns a row of the
@@ -3663,17 +3701,7 @@ Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
   (65,536) is not written from, and an administrator's plan pins a shape
   to `SCAN`. Nothing prices the arm - the read ladder prices none of its
   index arms either (`index.md` IX9).
-- **On a heap a keyed write is in key order and its walk was in page
-  order** (DU-Q7 (a), accepted; `tests/keyed_write_test.cpp`,
-  `OnAHeapAnOrderDependentWriteIsJudgedInKeyOrder`). A check made per row
-  against the rows as they stand - a unique key the statement shifts, an
-  assertion's bound - can answer one order and refuse the other, so a
-  statement that was answered before DU can be refused after it, and the
-  reverse. A btree's walk is in key order, so there nothing moved. CU-S3's
-  list and DR-S3a's unique key have written a heap in key order since they
-  landed; DU extends it to every bound and every indexed column. The walk's
-  order is the page chain's and cannot be had from the keys.
-- **A wait is forgone for a version put on the page after the collection
+- **KG-327. A wait is forgone for a version put on the page after the collection
   passed its entry** (`index.md` §9a, `txn.md` §5): a walk that reached
   that row would wait on its writer, and under `READ COMMITTED` a
   statement that had written nothing would then run again and write it.
@@ -3681,18 +3709,18 @@ Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
   the level allows; no cell drives the race - it needs a writer stopped
   between its page write and its index append, which nothing in the suite
   can place.
-- **A collection is held in memory whole**: 8 bytes a tuple key, up to
+- **KG-328. A collection is held in memory whole**: 8 bytes a tuple key, up to
   `max_locks_per_txn` keys and one more for a first collection - a vector
   grown by doubling, so about 1 MiB at the default - and unbounded for a
   resume's, which reads its range to the end.
-- **A held row's resume collects again.** A statement parked on a held row
+- **KG-329. A held row's resume collects again.** A statement parked on a held row
   reads its index range again when it is taken up, and its use of the
   index is counted once; a statement run again whole - one refused having
   written nothing - counts its use again. `ANALYZE` of a write resumed so
   names the arm the resume took and that collection's `keys=`. **A pause's
   resume collects nothing** (DT): the loop goes on from the collection it
   paused with, and `ANALYZE` names that one.
-- **DU and DT were joined at a merge, and the joined tree was not
+- **KG-330. DU and DT were joined at a merge, and the joined tree was not
   measured** (the merge of `worktree-dt-write-path-yield` onto `5f9b6546`;
   reviewed, the suite run). DU's close measured the arms with no pause and
   DT's close the pause with no arm. Unmeasured: what a pause every 64
@@ -3711,18 +3739,18 @@ Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
   a statement that pauses seven times is served eight (the review of the
   merge; whether the statement statistics count a resume too was not
   checked).
-- **A collection's read error is the statement's**: an index page that
+- **KG-331. A collection's read error is the statement's**: an index page that
   cannot be read refuses the write, where its walk, which reads no index,
   would have answered. DR-S3a's unique-key run has refused the same way
   since it landed.
-- **A write whose `WHERE` holds a subquery takes no arm and no bound**
+- **KG-332. A write whose `WHERE` holds a subquery takes no arm and no bound**
   (DU-Q5 (a)), as before: its collection pass and its write walk visit the
   whole relation (`docs/pending/keyed-write-beside-a-subquery.md`).
-- **`PURGE` takes no list and no index** (DU-Q6 (a)), and still requires a
+- **KG-333. `PURGE` takes no list and no index** (DU-Q6 (a)), and still requires a
   window on the tuple key.
-- **A one-sided or strict range on an indexed column is no index range**,
+- **KG-334. A one-sided or strict range on an indexed column is no index range**,
   read or write (`BoundsOnColumn` reads `>=` and `<=`): `owner > 5` walks.
-- **A write's plan is narrower than a read's**: no `AS SEARCHED`, no
+- **KG-335. A write's plan is narrower than a read's**: no `AS SEARCHED`, no
   `ADVISE PLAN`, no plan for a statement whose `WHERE` holds a subquery or
   whose `SET` value is a subquery, none for a locking read, and no `CABIN`
   pin. A plan altered or dropped between a write's park and its resume
@@ -3730,13 +3758,13 @@ Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
   statement goes on by key, where it is the walk a btree's statement is
   taken up at its key and a heap's is refused `TxnConflict` and run
   again.
-- **`ANALYZE` of a write names the arm that answered and nothing of its
+- **KG-336. `ANALYZE` of a write names the arm that answered and nothing of its
   cost**: no pages, no entries scanned, no DB-time line, and for a
   statement that fell from an arm to the walk on a declined descent, the
-  walk alone. `ANALYZE` of an `INSERT` and of a locking read are refused.
-- **Bytes a refusal names under `ANALYZE` are counted from the statement's
-  first word**, for a write as for a `SELECT`.
-- **What DU's cells do not cover**: the index arm at `cores > 1` under
+  walk alone. `ANALYZE` of an `INSERT` and of a locking read are refused. *(FE-S1 on `wf-fe`: closed in part: `ANALYZE` of a write prints `examined rows= pages=`; no DB-time line and no entries scanned (`parser-v2.md`).)*
+- **KG-337. Bytes a refusal names under `ANALYZE` are counted from the statement's
+  first word**, for a write as for a `SELECT`. *(FE-S1 on `wf-fe`: stated as built in `parser-v2.md`, DU-S3's paragraph, already the contract; the gap stands.)*
+- **KG-338. What DU's cells do not cover**: the index arm at `cores > 1` under
   load (one cell drives two dispatchers by hand); a KWP cell for `ANALYZE`
   of a write with a bound parameter (run by hand at DU-S3); a write's plan
   across a restart (the row's reload is the `SELECT` plans' path, with no
@@ -3749,14 +3777,14 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
 `docs/spec/parser-v2.md` I11; the order is
 `instructions/v3.2.0/workorder-cv-ordered-index-walk.md`.
 
-- **A root growth on another core makes the rest of a reverse walk pay
+- **KG-339. A root growth on another core makes the rest of a reverse walk pay
   hops**: the statement's memo names the root it bound, so each later step
   descends from that root into what is now the left subtree and moves
   right, under the leaf's hold, to the leaf it wants - one hop per leaf of
   the subtree's right part, per step. Correct (the rig cell grows a level
   under the walk), not measured; a LIMIT keeps it short, and a filter that
   matches nothing walks it whole.
-- **A reverse walk parks at a read that would wait, once a step.**
+- **KG-466. A reverse walk parks at a read that would wait, once a step.**
   Since FA-S2 its descent to each leaf is made under the miss-refusal arm
   and a page the device cannot hand over at once goes to the page reader
   while the walk is parked (`RunReverseWalkStep`, `page.md` §12) - KG-340's
@@ -3771,18 +3799,18 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
   is not the statement's outermost, or run where it cannot park, reads as
   before; and the ordered index walks' leaf and row fetches are blocking
   reads still.
-- **A reverse walk makes one descent per leaf** (CV-Q1 (a)): no left
+- **KG-341. A reverse walk makes one descent per leaf** (CV-Q1 (a)): no left
   sibling link exists, so each step left is a seek from the last leaf's
   `min_key`. The join planner prices an elided chain at the rows its LIMIT
   lets out and does not add those descents.
-- **The reverse walks are priced without their descents**: CV §2 asked
+- **KG-342. The reverse walks are priced without their descents**: CV §2 asked
   `EstimateChain` to add one descent per leaf for a reverse walk (O2, O3);
   it adds none, pricing an elided chain at the rows its LIMIT lets out, as
   a forward one. And a reverse run's `pages_fetched` counts the leaf it
   reads, not those its move right passes over.
-- **`ORDER BY <tuple key> DESC` without a `LIMIT` is still a sort**
+- **KG-343. `ORDER BY <tuple key> DESC` without a `LIMIT` is still a sort**
   (CV-Q2 (a)), and so is one over a key set, a build or a Cabin arm.
-- **An ordered index step's decline holds every match** (CV-S2, `index.md`
+- **KG-344. An ordered index step's decline holds every match** (CV-S2, `index.md`
   IX8c): under `indexes = off`, or an index gone under the chain, the walk
   collects each matching row's key and tuple key, sorts them and resolves
   each one - memory in the matches, as IX8a's collection, and a descent per
@@ -3790,13 +3818,13 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
   `exec::Budget`, which it charges twice for each row (the walk's decode
   and the resolve's), so under `indexes = off` a budget is met at about
   half the rows `plain` reaches - a refusal that depends on the switch.
-- **An ordered index walk resolves entry by entry**: a row its prefix
+- **KG-345. An ordered index walk resolves entry by entry**: a row its prefix
   admits and a residual rejects still costs its descent, so `WHERE user_id
   = ? AND kind = ? ORDER BY created_at LIMIT 20` over `(user_id,
   created_at)` can resolve every one of the user's entries to find 20 of a
   rare kind - no more than IX8a's step resolves, and the order no sort. Its
   index leaf reads are blocking reads, as every index step's are.
-- **A reverse walk across many leaves is not measured**: CV's close
+- **KG-346. A reverse walk across many leaves is not measured**: CV's close
   (`bench/v3.4.15/results-cv-close-v3.4.15-5-g7d11ba44.md`) measured
   `LIMIT 20` windows, served from one to a few leaves, where the descent
   per leaf does not show; what it costs over hundreds of leaves - a
@@ -3808,7 +3836,7 @@ Verified on `dc-select-for-update` at `7e18598d` (DC's close). Owned by
 `docs/spec/txn.md` §5 ("A locking read") and `docs/spec/parser-v2.md` I11a;
 the order is `instructions/v3.2.0/workorder-dc-select-for-update.md`.
 
-- **`FOR UPDATE` takes `U`, which is PostgreSQL's `FOR NO KEY UPDATE`**
+- **KG-347. `FOR UPDATE` takes `U`, which is PostgreSQL's `FOR NO KEY UPDATE`**
   (DC-Q1 (a), `[quiet-wrong]` for a client that assumes the other). A
   foreign key child's `INSERT` naming a locked parent proceeds and commits
   while the claim stands, so a count of the parent's children taken under
@@ -3816,7 +3844,11 @@ the order is `instructions/v3.2.0/workorder-dc-select-for-update.md`.
   parent can be refused RESTRICT. No strength that keeps a key share out
   is built: `X` under this spelling is DC-Q1 (b), and `FOR SHARE`, `FOR KEY
   SHARE` and the spelling `FOR NO KEY UPDATE` are refused by name.
-- **A locking read finds its rows by the write's arms and no others**
+  **EX-S5**: restated, no change (EX-Q3 (a), adopted under auto gate, not
+  the operator's mark); `txn.md` §5, "A locking read", states it and
+  `LockingReadTest.AForeignKeyChildPassesTheClaimAndTheHoldersDeleteIsThenRefused`
+  pins it.
+- **KG-348. A locking read finds its rows by the write's arms and no others**
   (DC-Q0 (a); DU): the tuple key, a list on it, a unique key named whole,
   a bound on the tuple key, an index its `WHERE` enters. Any other
   predicate - a Cabin's column, a `WHERE` holding a subquery - walks the
@@ -3826,7 +3858,7 @@ the order is `instructions/v3.2.0/workorder-dc-select-for-update.md`.
   cancel or a closed connection is seen at the session's next frame.
   DC-Q0 (b), the step chain with a claim at its driving step, is not
   built.
-- **A `READ COMMITTED` locking read can be refused in the window between
+- **KG-349. A `READ COMMITTED` locking read can be refused in the window between
   its view and its claim** (DC-Q3 (a), DC-Q4 (a)): a row whose newest
   version committed inside it is `TxnConflict`, the transaction is failed
   and the row's unit stays held until the `ROLLBACK`, so the client
@@ -3835,41 +3867,41 @@ the order is `instructions/v3.2.0/workorder-dc-select-for-update.md`.
   order that would re-run it. Measured once, not a bound: eight sessions
   on one row at `cores = 4` had 2.70 % of their locking reads refused so
   (`bench/v3.4.13/results-dc-close-v3.4.13-14-gcd80d31d.md`).
-- **A wake is not a grant** for a locking read either ("Locks", above):
+- **KG-350. A wake is not a grant** for a locking read either ("Locks", above):
   under sustained contention on one row a waiter can be re-run into a
   third session's claim until the 1 s fault net refuses it, which fails
   its transaction.
-- **A range on the tuple key, and a read with no `WHERE`, declare a
+- **KG-351. A range on the tuple key, and a read with no `WHERE`, declare a
   window held to the decide** (DC-Q8 (a)): the relation's fence counter
   stays raised for the transaction's length, not a statement's, so every
   writer of the relation pays the all-partition probe for that long, and a
   `WHERE`-less locking read holds every writer of the relation out until
   it decides.
-- **Nothing bounds the reply of an uncapped portal** (DC-Q12 (a)): every
+- **KG-352. Nothing bounds the reply of an uncapped portal** (DC-Q12 (a)): every
   row is encoded before the statement ends - none leaves while it runs
   (DC-R4) - and a KWP session holds the sealed batches in memory, as it
   does for a write's `RETURNING`. A capped portal is bounded at
   `kMaxPortalHeldBytes` (DJ-S4); an uncapped one is not. A row-unit read stops at the
   lock cap's 65,536 rows; a window's is unbounded.
-- **Rows are claimed that are not returned, and nothing gives one back
+- **KG-353. Rows are claimed that are not returned, and nothing gives one back
   before the decide**: every key of a declared window; a row an earlier
   run claimed that the re-run no longer matches; a row refused after its
   unit was granted. There is no unlock statement and no lock timeout
   setting.
-- **Not built, refused by name**: autocommit (DC-Q7 (a)); `NOWAIT`, `SKIP
+- **KG-354. Not built, refused by name**: autocommit (DC-Q7 (a)); `NOWAIT`, `SKIP
   LOCKED`, `OF <relation>` (DC-Q6 (a)); `ORDER BY`, `LIMIT`, `OFFSET` -
   the job-queue shape, DC-Q5 (b) - a join, an aggregate, expressions in the
   select list and every query-layer form.
-- **`sys.statement_stats` counts a locking read's calls, time and rows and
+- **KG-355. `sys.statement_stats` counts a locking read's calls, time and rows and
   not what it examined**: `rows_examined` and `pages` are NULL for its
-  shape, the write walk counting neither.
-- **A point `SELECT` without the clause reads 0.10 to 0.13 us slower at
+  shape, the write walk counting neither. *(FE-S1 on `wf-fe`: closed: the locking read counts its walk (`sys-views.md` §6.1).)*
+- **KG-356. A point `SELECT` without the clause reads 0.10 to 0.13 us slower at
   DC's close than at its opening**, about 0.5 % of its server CPU, inside
   the 0.3 us floor between two servers of one binary and with an interval
   that barely clears zero: a cost of that size is neither shown nor
   excluded, and the host has no PMU to separate it from a binary's layout
   (`bench/v3.4.13/results-dc-close-v3.4.13-16-g7e18598d.md`).
-- **What the cells do not cover**: a locking read under `tsan` (the
+- **KG-357. What the cells do not cover**: a locking read under `tsan` (the
   `bs-nightly` build runs the same cells; no `tsan` run was made for DC); a
   capped KWP portal (`max_rows`) over a locking read's rows, which is the
   session's code for any described reply; a locking read whose leaf
@@ -3883,7 +3915,7 @@ Verified on `worktree-online-index-build` at `614864c4` (CI-S1, CI-S2).
 Owned by `docs/spec/index.md` §10.3. The order is
 `instructions/v3.2.0/workorder-ci-online-index-build.md`.
 
-- **The backfill's skip of a row `PURGE` retired under it has no test**
+- **KG-358. The backfill's skip of a row `PURGE` retired under it has no test**
   (CI-S4's review): a delete-marked row whose deleter every reader sees,
   copied before a `PURGE` released its spilled values, fails its decode, and
   is skipped as one no reader reaches - or read again, if its deleter was in
@@ -3894,34 +3926,45 @@ Owned by `docs/spec/index.md` §10.3. The order is
   at `030b5bd9`): the same seam, and a writer on another core rolling back
   between the copy and the decode. Without it the build was refused
   `NotFound`, never wrong.
-- **CI-R7 has no test that fails without it** `[quiet-wrong]`. A row whose
+- **KG-359. CI-R7 has no test that fails without it** `[quiet-wrong]`. A row whose
   head writer was in flight at the backfill's copy, and rolled back with
   its id below the floor before the walk, is read again instead of being
   trusted resolved. Showing it needs a seam between the backfill's copy and
   its append (one synchronous slice), and a writer whose id sorts below the
   build's. Neither exists, so the rule is held by review alone.
-- **A writer transaction open past the fault net refuses the build.** The
+  **Measured by EX-S3** on `wf-ex` at `ce82d7090`: with the rule's line
+  removed (`src/exec/index_ddl.cpp:333`, `trusted` no longer answering
+  false for a head in flight at the copy) all 455 cells matching
+  `Index|Backfill|Reindex` pass in the Debug tree - the mutant survives. **Where a cell
+  could stand** (read, not built): `IndexStagedRow` appends the current
+  version before it asks `trusted`, so the append's first fetch of the
+  index tree's root is between the copy and the decision, and
+  `testing_race::ActOnFetchStore` can roll the writer back there; the
+  writer must have begun before the `CREATE INDEX`, so the floor can pass
+  its id while the build runs. Without the rule the index then holds the
+  rolled-back value's entry and none for the row's restored version.
+- **KG-360. A writer transaction open past the fault net refuses the build.** The
   drain's wait is the lock family's 1 s net, restarted each time a writer it
   waits on decides. A transaction granted the relation's `IX` before the
   announce and open longer than that refuses the build `TxnConflict`, after
   H3 - which spends an index oid, owes a root page until the reclaimer
   frees it, and moves the schema word twice. Today's `X` build is refused by
   the same writer.
-- **A build holds every core's undo for its length.** Its in-flight id holds
+- **KG-361. A build holds every core's undo for its length.** Its in-flight id holds
   the floor, so no undo page with a later writer is recycled and the commit
   window keeps every entry above it until the build decides. The view is
   re-minted per slice, which frees the horizon's consumers only. The
   lifetime ceiling never ends an online build: autocommit is not bounded.
-- **Every core pays the open-DDL resolution for a build's length.** The
+- **KG-362. Every core pays the open-DDL resolution for a build's length.** The
   build counts as an open DDL instance-wide, so every statement head on
   every core resolves names under a minted view and bypasses the shared
   name cache until it decides (`ddl_open_at_head_`). Under the `X` build the
   relation's own writers were parked instead.
-- **A refusal between H2 and H3 leaks the root page**: the image is logged
+- **KG-363. A refusal between H2 and H3 leaks the root page**: the image is logged
   and no slot names it yet. A crash there leaks it too.
-- **The drain draws one wait-for edge**, to the front of its set. A cycle
+- **KG-364. The drain draws one wait-for edge**, to the front of its set. A cycle
   through another member is found once the front decides, or by the net.
-- **A stream of online builds can keep an `X`-taker waiting**, since a
+- **KG-365. A stream of online builds can keep an `X`-taker waiting**, since a
   waiting `X` has no queue position (`lock_table.cpp`), as writers already
   can.
 
@@ -3931,19 +3974,15 @@ Verified on `da-access-stats-memory-resident` at DA-S1
 (`instructions/v3.2.0/workorder-da-access-stats-memory-resident.md`; owner
 `docs/spec/sys-views.md` §6.2d, `docs/spec/heap-and-tuple.md` §7).
 
-- **DA-S3 is done at superblock 38** (on `di-shape-identity`, carried by
-  DI's format event): bootstrap makes no page 11 and no `sys.objects` or
-  `sys.tables` row for oid 130, which is retired; page 11 is reserved and
-  unused, as page 10. A version-37 volume does not mount.
-- **A forget orders the writes, not the statements** (DA-R5): a `SELECT`
+- **KG-367. A forget orders the writes, not the statements** (DA-R5): a `SELECT`
   whose borrow was refused and that records after an `ADD COLUMN`'s forget
-  can re-admit the reused position's shape, as page 11's hold allowed.
-- **A part's bound is per core**: a schema whose shapes pass 4,096 a core
+  can re-admit the reused position's shape, as page 11's hold allowed. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
+- **KG-368. A part's bound is per core**: a schema whose shapes pass 4,096 a core
   drops on the cores that run them and keeps counting the known ones; the
   merged view may then hold more than 4,096 rows. `access_stats_dropped` says
-  how many were lost; the key raises the bound.
-- **A dropped relation's shapes stay until a restart** and count against
-  their cores' bounds, as they stayed until a mount before.
+  how many were lost; the key raises the bound. *(FE-S3 on `wf-fe`: stated as built in `sys-views.md` §6.1, "The bounds, as built"; the gap stands.)*
+- **KG-369. A dropped relation's shapes stay until a restart** and count against
+  their cores' bounds, as they stayed until a mount before. *(FE-S3 on `wf-fe`: closed: the shapes go when the relation's reclaim finishes (`sys-views.md` §6.1).)*
 
 ## Connections and sessions (DJ)
 
@@ -3951,7 +3990,7 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
 `docs/spec/protocol.md` §10; the order is
 `instructions/v3.2.0/workorder-dj-connections-sessions-cursors.md`.
 
-- **`max_connections` bounds sessions, not sockets.** A connection that has
+- **KG-370. `max_connections` bounds sessions, not sockets.** A connection that has
   not finished its handshake holds no seat - so that a `C_CANCEL` is never
   refused (DJ-R2) and a peer with no credentials cannot fill the cap - and
   nothing counts or caps such connections. Each holds a descriptor, its
@@ -3959,24 +3998,29 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   keepalive once its peer is gone or by `idle_session_timeout_s` where that
   is set; with the key at `0` a live peer that never says hello stays. A
   descriptor limit is the host's, not the engine's.
-- **A refused session has paid for its handshake**, TLS and SCRAM included:
+- **KG-371. A refused session has paid for its handshake**, TLS and SCRAM included:
   the refusal is a KWP frame, given where the handshake ends. DJ-S0 priced a
   plain connect, statement and close at about 68 us of its core.
-- **The idle close tells best effort.** The refusal is written and the
+- **KG-372. The idle close tells best effort.** The refusal is written and the
   socket closed in one pass: a client that writes before it next reads may
   be answered by a reset, and a connection inside its TLS handshake, or one
   whose send buffer is full, is closed with no frame. A client is owed the
   close, not the reason.
-- **The idle timeout is loose by a quarter**: the sweep ticks every eighth
+- **KG-373. The idle timeout is loose by a quarter**: the sweep ticks every eighth
   of it, so a connection is closed between the timeout and one and a quarter
   times it after its last statement ended.
-- **A debug text session is closed by the timeout and counted nowhere**:
+- **KG-374. A debug text session is closed by the timeout and counted nowhere**:
   `idle_session_closes` is the default port's.
-- **The three keys are boot keys** (DJ-Q7 (a)): raising the cap on a full
-  server is a restart, which the reserve exists to make an `admin` able to
-  ask for.
-- **No per-role, per-user or per-address limit** stands beside the reserve.
-- **What `connection_limits_test.cpp` and the two `expeditor_test.cpp`
+- **KG-375. Two of the three keys are boot keys** (DJ-Q7 (a)): since FB-S4
+  an `admin` raises or lowers the cap for the run with `SET MAX_CONNECTIONS`
+  (FB-Q5 (a); cell `ConnectionLimitsTest.AnAdminRaisesTheCapOfAFullServerWithoutARestart`,
+  on `wf-fb`), but `reserved_admin_connections` and `idle_session_timeout_s`
+  are read at boot only, and the reserve is in force only beside a cap set
+  at boot - a cap first set by `SET` on a server booted without one has no
+  reserve.
+- **KG-376. No per-role, per-user or per-address limit** stands beside the reserve.
+  Named and not built (FB-Q5 (a), CLA's proposal adopted under auto gate).
+- **KG-377. What `connection_limits_test.cpp` and the two `expeditor_test.cpp`
   cells do not cover**: a seat given back by keepalive's reap (the read
   error path a hangup takes, which is covered); D19's fallback listener; a
   session under TLS or real SCRAM (a gate that admits on one line stands in);
@@ -3988,7 +4032,7 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
 
 ## Assertion admission
 
-- **A departure that raises a SUM is never admitted** `[quiet-wrong]` (a
+- **KG-378. A departure that raises a SUM is never admitted** `[quiet-wrong]` (a
   review finding next to the audit's G26, verified by reading at
   `0304a822`; the pending entry's G26-R). A `DELETE`'s departure, and a
   group-moving `UPDATE`'s, is reserved with no admission check, on AS11's
@@ -3999,7 +4043,12 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   row 1 is accepted with the group then summing to 140. The declared
   invariant is broken with no refusal. Admitting such a departure narrows
   AS11, a contract change that waits for the operator. `COUNT` and `SUM`
-  over non-negative values are unaffected.
+  over non-negative values are unaffected. **EX-S5**: restated, no change
+  (EX-Q3 (a), adopted under auto gate, not the operator's mark);
+  `assertion.md` §5's table now says where the departure's premise fails.
+  No cell holds the example; it is the entry's reading at `0304a822`,
+  re-read at `acbb5b13b` (`ReserveDelete`, `BoundCabin::Departed`) and not
+  run.
 
 ## Assertion reservations (CK, CL)
 
@@ -4008,20 +4057,20 @@ reservations are given back at the mount, and a failed commit - always behind
 a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
 §7); what that leaves:
 
-- **An abort's unwind refused part-way stops the instance's log** (CL-Q7 (b)):
+- **KG-379. An abort's unwind refused part-way stops the instance's log** (CL-Q7 (b)):
   a page read error on a Bound Cabin page, or a directory refusal, during a
   `ROLLBACK` or a statement's abort is a fail-stop until a restart, where it
   used to leave the total wrong. Availability for correctness, as a refused
   log write already was.
-- **The sim checks a loser only after a restart**: its `a0` writes inside
+- **KG-380. The sim checks a loser only after a restart**: its `a0` writes inside
   explicit transactions are judged `kUnknown` at the statement (the oracle's
   committed rows are not what the assertion reads there) and checked by the
   after-restart re-summation alone.
-- **A reservation under `kBootstrapXid`** - a dispatcher with no transaction
+- **KG-381. A reservation under `kBootstrapXid`** - a dispatcher with no transaction
   manager - is never given back at a mount: that id writes no `TXN_COMMIT`, so
   the mount cannot tell its statements apart and treats it as committed. No
   production configuration reaches it.
-- **A checkpoint's `ASSERT_PENDING` list is as long as the open reservations,
+- **KG-382. A checkpoint's `ASSERT_PENDING` list is as long as the open reservations,
   and is written under the registry's one directory latch.** Undecided
   transactions holding R reservations in all (`pending_` and `aborting_`)
   cost every checkpoint they span R records, appended under that latch -
@@ -4034,14 +4083,9 @@ a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
   at `8751ec2f` (800 open reservations against a back-to-back snapshot loop,
   killed past 80 minutes); the cell now commits each row, as the dispatcher
   does. Not measured on a server.
-- **`kEntryReserved` no longer means "in flight"** (CK-R1): no reader may
-  trust it as such (CK-R4, `[quiet-wrong]`); the cell
-  `AssertionRecoverTest.ACommittedReservationsEntryKeepsItsBitAndEveryConsumerAnswersAsBefore`
-  pins it.
-
 ## Decisions the revision has not taken
 
-- **AR0's D1-D16: what is taken.** `workorder-al-m0-single-wal.md` took D3,
+- **KG-384. AR0's D1-D16: what is taken.** `workorder-al-m0-single-wal.md` took D3,
   D4, D14 and D15 for M0's scope; only D15 was stamped (AL-R8, 2026-09-03).
   D3 was built against AR0's proposal - every core appends under one latch
   with one writer thread, not (a) a dedicated log core - and was ratified
@@ -4049,21 +4093,27 @@ a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
   the later marks take D1(b), D2(a), D7, D8, D9(a) and D11; the rest await
   the operator's word. The three AR0 marks `[quiet-wrong]` - D7, D8, D9 -
   are all marked by the operator (AR0-M8, AR0-M3, AR0-M4;
-  `raft-marks-2026-09-29.md` §3). Owner: `ar0-architecture-revision.md` §5.
+  `raft-marks-2026-09-29.md` §3). **Eight are unmarked: D4, D5, D6, D10,
+  D12, D13, D14 and D16**, listed with what the tree does for each in
+  `instructions/v3.2.0/raft-marks-2026-11-30.md` §21 (EW-S4, re-read over
+  `c74582497`; nothing marked there). Owner: `ar0-architecture-revision.md` §5.
 
-- **AR0 §6's prerequisite is answered only for the engine AR0 replaces.**
+- **KG-385. AR0 §6's prerequisite is answered only for the engine AR0 replaces.**
   AR0-V1 answers RW-C1 attribution from three v2.x results files at
   `1769487` (94-98 % of unattributed reactor wall time in the WAL drain's
   `fdatasync`); the v3 number - AL-S8's `fdatasync`-share cell - was not
-  run. Owner: `instructions/v3.0.0/ar0-architecture-revision.md` §6 and
-  AR0-V1.
+  run. Of the prerequisite's three parts, D6's is moot (its setting is
+  deleted), D10's holds (weight 0 by D18) and the M0 baseline part is open
+  (`instructions/v3.2.0/raft-marks-2026-11-30.md` §21, EW-S4; re-read, not
+  re-measured). Owner: `instructions/v3.0.0/ar0-architecture-revision.md` §6
+  and AR0-V1.
 
 ## Power cuts (BS-S4)
 
 Verified on `bs-test-hardening` from `5d58f3ca`
 (`instructions/v3.0.0/workorder-bs-test-hardening.md` BS-S4, BS-A8, BS-A9).
 
-- **A torn page of a logged class is healed; four tears are still refused**
+- **KG-386. A torn page of a logged class is healed; four tears are still refused**
   (DB, verified on `db-torn-page-healing` at `c802fac9`,
   `instructions/v3.2.0/workorder-db-torn-page-healing.md`). Since DB a page
   a power cut tore at a sector boundary is healed at the mount from the
@@ -4075,7 +4125,10 @@ Verified on `bs-test-hardening` from `5d58f3ca`
     imaged, so a tear refuses the mount; no second copy exists;
   - **a page of an unlogged class** (`sys.statistics`, and a fenced index
     build's tree before its `LogBuiltTree`), whose content no record
-    describes;
+    describes (read on `wf-ey` at `757ea674a`, EY-S0: at the mount a torn
+    `sys.statistics` page is cut from its chain, or its head made again
+    empty, not refused - `Catalog::DiscardUnloggedChain`; the reclaim's
+    and the integrity sweep's reads of it were not re-read);
   - **a tear of the mount's own write**: images are off through the mount
     (DB-R2), so a page redo or the mount wrote back and a crash tore before
     the completion checkpoint is refused when its last image is below the
@@ -4088,13 +4141,13 @@ Verified on `bs-test-hardening` from `5d58f3ca`
   at `c802fac9`, seeds 1-5 and 20260826003, page writes 1-14 in both modes
   and both phases: 28 tears, 23 healed, 1 refused (a mount-phase tear), 4
   left nothing a read reached; no run failed.
-- **Unverified: an index job's `ANCHOR_SLOT_REMOVE` beside a `DROP TABLE`
+- **KG-387. Unverified: an index job's `ANCHOR_SLOT_REMOVE` beside a `DROP TABLE`
   reclaim** (`[source-read]`, found at DB-S0 on `db-torn-page-healing` at
   `734484ca`). The index job removes a slot from a relation's anchor page
   (`src/catalog/catalog.cpp:990`) while a concurrent `DROP TABLE` of that
   relation may free the anchor's page (`src/server/page_reclaim.cpp:122-127`);
   read, not reproduced, and independent of DB.
-- **The simulated cuts are narrower than a disk's.** The log is cut as a
+- **KG-388. The simulated cuts are narrower than a disk's.** The log is cut as a
   suffix of its unsynced run, never scattered; the page device keeps one
   pending image a page, so a page written twice since its sync persists as
   its latest image or not at all; and a page past the durable capacity is
@@ -4110,7 +4163,7 @@ Verified on `worktree-audit-g27-g42-fixes` at `ef0e3664`
 (`docs/pending/whole-engine-audit-second-run-twelve-slices.md` §12). What
 the thirteen fixes leave, each `[source-read]` unless marked.
 
-- **A `CREATE TABLE` of tens of thousands of columns is refused late.**
+- **KG-389. A `CREATE TABLE` of tens of thousands of columns is refused late.**
   `RowLayout::Build` now refuses a row past a page before its width sum can
   wrap (G29), which bounds a relation near 8,100 columns - but the
   dispatcher's and the catalog's two column-name checks run first, each
@@ -4118,42 +4171,39 @@ the thirteen fixes leave, each `[source-read]` unless marked.
   statement can spell that is about 2 x 10^9 comparisons apiece before the
   refusal. No column-count cap is stated or checked ahead of them. Traced by
   the audit's verifier, not run.
-- **The Cabin controller parks a candidate on a failed catalog read it
+- **KG-390. The Cabin controller parks a candidate on a failed catalog read it
   cannot tell from a permanent refusal.** `CreateCabin` now returns its
   duplicate scan's failure (G40). `cabin_optimizer_exec.cpp` retries on
   `ResourceExhausted` and treats `NotFound` as permanent, and the store can
   answer `NotFound` for a page of a damaged chain; that candidate is parked
   until the controller is reset. Read by the step's reviewer.
-- **A volume that already holds a truncated name is not repaired.** Two
+- **KG-391. A volume that already holds a truncated name is not repaired.** Two
   relations, or two indexes, created under one 64-byte-or-longer spelling
   before G27/G28 keep their two rows under one stored name; the 63-byte
-  prefix reaches one (`FindIndexByName`: the larger oid; a relation: the
+  prefix reaches one (`LookupIndexByName`: the larger oid; a relation: the
   first in scan order), and dropping by it twice removes both.
-- **No cell covers a restore's unreadable archive or unreadable archived
+- **KG-392. No cell covers a restore's unreadable archive or unreadable archived
   segment** (`IoError`, G41's two other answers): the cells have a missing
   archive and an existing empty one. A cell would need a directory the test
   cannot search, which a test run as root can.
-- **`IsPinnedClassFrame` takes the map latch for every Bound Cabin frame it
+- **KG-393. `IsPinnedClassFrame` takes the map latch for every Bound Cabin frame it
   is asked about, on a volume with a Waystone directory** (G34): once per
   frame per sweep visit, under the frame table's latch, for frames the sweep
   never evicts. Free where no pattern is opted in. Not measured. Re-read
   at `bf289a82`, after DO.
-- **`FindIndexByName` has no caller in the engine**: the statements ask
-  `LookupIndexByName`, and the `NotFound`-shaped form is kept for the cells
-  that open an index by its name (about 25 call sites in 9 test files).
 
 ## The heap as data pages (DN)
 
 Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
 
-- **A heap's one-row INSERT costs about 15 % more than a btree twin's**
+- **KG-395. A heap's one-row INSERT costs about 15 % more than a btree twin's**
   (about 3.7 us of server CPU at 1K rows, `cores = 1`; DN's close,
   `bench/v3.5.0/results-dn-close-v3.5.0-48-g9c061907.md`): the Keystone
   index every heap maintains. A key read through it is 5-10 % dearer, an
   UPDATE by key 4 %. The 20-50 us btree cells' control spread (-20 % to
   +45 %) leaves a few percent there unresolved.
 
-- **A heap's Keystone bounded at one end, with no order to stop it, is a
+- **KG-396. A heap's Keystone bounded at one end, with no order to stop it, is a
   walk** (EB-S1, verified on `eb-key-forms-in-the-executor` over
   `e2dec50f7`): `WHERE keyidentity > 2`
   alone resolves no entry through the Keystone index, because a range open
@@ -4161,7 +4211,7 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   order. A window bounded at both ends, strict or inclusive, is the index's
   range, and `ORDER BY keyidentity [DESC] LIMIT n` walks the index from the
   bound (`index.md` IX9).
-- **A heap's planner prior counts its deleted rows until they are
+- **KG-397. A heap's planner prior counts its deleted rows until they are
   released** (ER-S1, verified on `er-grouped-join-over-a-walked-heap` over
   `96b22d48f`): the prior is its Keystone index's entries
   (`plan-stats.md` PS1), and a deleted row keeps its entry until its slot
@@ -4169,38 +4219,47 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   deletes most of what it inserts is priced high until the release catches
   up; `GATHER STATISTICS` counts a heap exactly and its published object is
   used.
-- **A new join shape is priced blind for about 10 ms** (ER-S1, the same
+- **KG-398. A new join shape is priced blind for about 10 ms** (ER-S1, the same
   tree): until the early steward step (PS4a) seeds its relations' priors,
   each is priced at `kAssumedRelationRows`, and a compile in that window
   may run the written order; under `join_order = fixed` the shape is not
   captured until every prior is published, so the blind order is never
   kept.
-- **The query layer refuses `keyidentity`.** A statement the native path
+- **KG-399. The query layer refuses `keyidentity`.** A statement the native path
   declines (a set operation, a derived table, an outer join) answers
   `unknown column 'keyidentity'`: the layer's walk emits no hidden column.
   A refusal, never a wrong answer.
-- **Partly filled pages are abandoned at each restart.** The placement hints
+- **KG-400. Partly filled pages are abandoned at each restart.** The placement hints
   are memory only (DN-Q23): after a restart a core fills from the head and
   up to `cores` partly filled pages wait for a release to find their free
   slots, never their free space.
-- **The release is slow and walks whole.** 16 pages or leaves a 50 ms tick:
+- **KG-401. The release is slow and walks whole.** 16 pages or leaves a 50 ms tick:
   each job walks the relation and every index, so a large heap frees its
   slots long after a delete; its candidate set is uncapped; a slot pinned by
   a leaf's first entry (DD-Q3 (a)) is collected, purged and verified again by
   every job, forever (DM's U2b would lift it).
-- **`PURGE` on a heap walks the whole heap**, even for one key: the Keystone
+- **KG-402. `PURGE` on a heap walks the whole heap**, even for one key: the Keystone
   index holds the window in key order, which a judge over it would cost the
   window alone.
-- **A placement hint declined for its `min_key` is fetched again per
+- **KG-403. A placement hint declined for its `min_key` is fetched again per
   insert.** On a declared-Keystone heap with low named keys, `HeapInsert`
   fetches every free-slot hint exclusive and puts it back, O(hints) an
   insert.
-- **`PURGE`'s `[quiet-wrong]` horizon premise is load-bearing on every heap
+- **KG-404. `PURGE`'s `[quiet-wrong]` horizon premise is load-bearing on every heap
   `DELETE`**: the release retires a hidden-Keystone heap's tombstone once
   `ResolvedForEveryReader` passes its deleter, unasked and on any core's
   rows - every view that can see a superseded row must stay registered with
-  the horizon (`heap-and-tuple.md` §4.1c).
-- **A take-back's unlogged index entry can name a freed slot after a
+  the horizon (`heap-and-tuple.md` §4.1c). **Measured by EX-S3** on `wf-ex`
+  at `ce82d7090`: the gate without its horizon half
+  (`src/exec/heap_release.cpp:114`, `!ResolvedForEveryReader(deleter)`
+  removed) fails one of 84 release, purge and heap cells,
+  `HeapRowidTest.ATombstoneTheReleaseHadToDeferIsReleasedLater`, whose
+  reader is a `REPEATABLE READ` transaction. **The other half of the
+  premise is held by no cell**: that a leased autocommit view
+  (`RegisterReader`, through `AutocommitSnapshot`) parked mid-walk keeps a
+  tombstone from the release - a view left unregistered would retire a row
+  that view can still see, with no error.
+- **KG-405. A take-back's unlogged index entry can name a freed slot after a
   crash** (predates DN, E5): DN-R3's Keystone check at the slot makes it a
   miss.
 
@@ -4209,33 +4268,33 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
 Verified on worktree `dd-index-entry-purge` at `b8880f9b` (DD-S2,
 2026-11-20); re-read at `bf289a82`, after DN-S2's slot release.
 
-- **Nothing drives it on a btree unless `index_purge_driver` is on, and
+- **KG-406. Nothing drives it on a btree unless `index_purge_driver` is on, and
   the key is off by default** (DW, below): with it off `PURGE INDEX` runs
   when an administrator runs it (DD-Q4 (a)). A heap's indexes are purged
   unasked by its slot release for the rows it deleted (DD-S4 option (b),
   `raft-marks-2026-11-21.md` §6; built in DN-S2, verified at `bc8c9d97`,
   `heap-and-tuple.md` §3.1b).
-- **A purge of a row `PURGE`'s window is about eight times dearer an
+- **KG-407. A purge of a row `PURGE`'s window is about eight times dearer an
   entry** (DD's close, `bench/v3.4.17/dd-close-v3.4.17-3-gb8880f9b.md`:
   about 20 us against 2.4 us): the judge's lookup of a purged key lands
   on a leaf whose retired slots keep their directory entries until the
   leaf is compacted or divided (above, PURGE). Not isolated; a slice is
   16 leaves, so the most a writer on its core waits is one slice.
-- **A leaf's first entry is never removed** (`index.md` IX2c), so a dead
+- **KG-408. A leaf's first entry is never removed** (`index.md` IX2c), so a dead
   first entry survives every purge; on a DN heap that would be one slot a
   leaf of each index never freed. DM's U2b (a bound kept on the page) is
   what would lift it.
-- **Spilled covered churn under one key is never purged**
+- **KG-409. Spilled covered churn under one key is never purged**
   (`SameOwedEntry`'s spilled-cell rule, DD-S0's finding).
-- **A DDL on another core is not queued for by the purge**: its relation
+- **KG-410. A DDL on another core is not queued for by the purge**: its relation
   `X` is granted only in the gap between one slice's release and the next
   slice's `IX`, so a long `PURGE INDEX` can hold it to the lock family's
   fault net and a retryable refusal. Neither a pace between slices nor a
   `HolderProgress` registration is built.
-- **Not tested**: a divide forced between a leaf's copy and its removal,
+- **KG-411. Not tested**: a divide forced between a leaf's copy and its removal,
   and two `PURGE INDEX` runs of one index on two cores at once; the
   descent's coverage check and the tuple unit are what make both safe.
-- **The simulator draws it on one seed in four with a lock table**; the
+- **KG-412. The simulator draws it on one seed in four with a lock table**; the
   other three answer it with the refusal by name.
 
 
@@ -4246,11 +4305,11 @@ Verified on worktree `dw-btree-purge-driver` at `f85aa3042` (DW-S4,
 `bench/v3.5.0/results-dw-close-v3.4.17-185-gf85aa3042.md`, measured on a
 host other tenants shared, each comparison interleaved with its control.
 
-- **It is off by default** (`index_purge_driver`, DW-Q3 (a)), and whether
+- **KG-413. It is off by default** (`index_purge_driver`, DW-Q3 (a)), and whether
   it should be on is the operator's: with it off every entry above this
   section about a btree's dead entries and a moved key's stands as it
   did.
-- **What it costs where it works** `[measured]`: 10 % to 12 % of server
+- **KG-414. What it costs where it works** `[measured]`: 10 % to 12 % of server
   CPU a statement on a delete-heavy and a key-moving mix at about 45,000
   statements a second over 50,000 rows (3.2 % to 3.9 % of one core by the
   CPU difference, which the first close,
@@ -4264,7 +4323,7 @@ host other tenants shared, each comparison interleaved with its control.
   **Throughput is not resolved**: on over off read 0.965 to 1.034 with no
   repeated cell, and the first close's two stall-free pairs read a 5 % to
   6 % loss at a client-bound 40,000 to 47,000 statements a second.
-- **A row that goes back and forth between a few values pays for
+- **KG-415. A row that goes back and forth between a few values pays for
   nothing** `[measured]`: off, such an index stands at one entry a value
   a row (100,000 for 50,000 rows flipping between two) and a probe of a
   live key costs the same; on, the driver removes the entry the next
@@ -4273,14 +4332,14 @@ host other tenants shared, each comparison interleaved with its control.
   cannot know an entry will be wanted back. Where the values recur
   across rows - a status - the purge does shorten the value's run, by at
   most the rows not holding it; that case was not measured.
-- **A slice is 16 leaves on core 0's reactor, and a statement of that
+- **KG-416. A slice is 16 leaves on core 0's reactor, and a statement of that
   core waits it out** (DW-R2's bound, not less): statements over 1 ms
   rose by 15 to 21 a pass at `cores = 1` (1,973 against 129 in 120 s on
   the delete-heavy mix), p99 not at all. The p99.9 rose too, by 12 us to
   50 us, and neither close attributes it: the slices' statements are
   under 0.1 % of the total. The remedy named and not built: fewer leaves
   a slice on a faster tick. The heap's slot release has the same slice.
-- **One pass at a time, first queued first walked, 320 leaves a second
+- **KG-417. One pass at a time, first queued first walked, 320 leaves a second
   at most**: a relation's pass waits for every pass queued before it, and
   a churn that kills more entries than that walks is outrun. A relation
   is offered again only at the first 1 s offer after its pass ends, so a
@@ -4288,37 +4347,37 @@ host other tenants shared, each comparison interleaved with its control.
   next (`index.md` §2.3, `[source-read]`). None of it was
   measured; the mixes above killed 23,000 to 42,000 entries a second on
   one index and were held.
-- **An older view makes a pass fruitless, and nothing backs off**: a
+- **KG-418. An older view makes a pass fruitless, and nothing backs off**: a
   reader held for an hour over a churning relation is a pass every
   threshold of writes that removes nothing, each threshold a fifth of
   what the last such pass kept - the entries the view holds included - so
   each comes once the tree has grown by about a fifth, and walks all of
   it.
-- **Its state is memory's, and so is its signal's**: after a restart the
+- **KG-419. Its state is memory's, and so is its signal's**: after a restart the
   dead entries a relation already holds buy nothing, and wait for new
   writes to reach the threshold - **which a restart resets to the floor**:
   a relation's first pass of a boot is bought by 4,096 writes whatever its
   size, and walks every entry of every index.
-- **A rolled-back `INSERT`'s dead entries are in no count** (they go with
+- **KG-420. A rolled-back `INSERT`'s dead entries are in no count** (they go with
   the next pass something else buys), **and one dead entry is counted and
   never purged** (`index.md` IX2a): a spilled covered value changed to
   another of the same length.
-- **A heap's first pass may be bought by its deletes**, which its slot
+- **KG-421. A heap's first pass may be bought by its deletes**, which its slot
   release purges for anyway: the driver reads a relation's kind at that
   pass and counts no heap delete after it.
-- **The row is not purged** (DW-Q4 (a)): a btree's delete-marked row
+- **KG-422. The row is not purged** (DW-Q4 (a)): a btree's delete-marked row
   stays in its leaf, its Keystone id bound, until an operator's `PURGE`
   ("Keystone ids", above). The next proposal, not built: a delete-marked
   row's spilled values released once every reader is past its deleter,
   the tombstone kept.
-- **A leaf's first entry stays** (`index.md` IX2c, DW-Q5 (a)): one dead
+- **KG-423. A leaf's first entry stays** (`index.md` IX2c, DW-Q5 (a)): one dead
   entry a leaf survives every pass, so a tree a churn widened keeps more
   of them than its rebuild would have leaves.
-- **`sys.meta`'s `index_purge` section is core 0's**: a session the
+- **KG-424. `sys.meta`'s `index_purge` section is core 0's**: a session the
   placer moved to another core reads none, and `key_updates` is no
   column of any view, so nothing shows what a relation has counted
-  toward its next pass.
-- **Not explained** `[measured]`: at `cores = 2` the pass rate fell from
+  toward its next pass. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+- **KG-425. Not explained** `[measured]`: at `cores = 2` the pass rate fell from
   one a second to one every two after the first 20 s to 40 s, in both
   closes. A candidate, not verified: a relation is not offered while its
   own pass runs, so a pass that takes more than the 1 s between offers
@@ -4326,7 +4385,7 @@ host other tenants shared, each comparison interleaved with its control.
   entries (107,814 to 123,304 against 73,005 to 92,292). And stalls of
   0.29 s to 1.03 s met six of ten cells, the driver's arm and the other
   alike, on a host this session did not have to itself.
-- **Not tested**: a pass ended by a refusal part-way (it would take a
+- **KG-426. Not tested**: a pass ended by a refusal part-way (it would take a
   fault harness); the driver under TSan; a pass against a writer at
   saturation (the close's client bound every cell, the server 29 % to
   38 % busy); a heap in the close's mixes, a reader holding an old view
@@ -4340,30 +4399,30 @@ host other tenants shared, each comparison interleaved with its control.
 Verified on worktree `sync-stale-records`, branch `worktree-dp-view`, at
 `78a32c4f` (DP-S3, 2026-11-22). The contract is `docs/spec/view.md`.
 
-- **A non-absorbable view folds its whole body on every read** (DP-Q2,
+- **KG-427. A non-absorbable view folds its whole body on every read** (DP-Q2,
   DP-R6): nothing of the reader is pushed into it, so a filter on one group
   of a `GROUP BY` view still folds every group. A product limit, said by the
   create's warning and `sys.views.absorbable`; not a defect.
-- **`ANALYZE` does not mark which conjuncts came from a view** (DP-Q19 (a)):
+- **KG-428. `ANALYZE` does not mark which conjuncts came from a view** (DP-Q19 (a)):
   an absorbed relation's step is named by its view's path (`o AS v.o`), and
-  its conjuncts read as the block's own.
-- **A body's refusal at `CREATE VIEW` carries the body's own byte**, counted
+  its conjuncts read as the block's own. *(FE-S1 on `wf-fe`: stated as built in `view.md`; the gap stands.)*
+- **KG-429. A body's refusal at `CREATE VIEW` carries the body's own byte**, counted
   from the body's start - the message says so - not the statement's.
-- **A plan made through a view is never judged out of reach by a rename**
+- **KG-430. A plan made through a view is never judged out of reach by a rename**
   (`exec::PlanRowCanMatch` establishes nothing for a key with views): such a
   plan does not read `invalid` after a rename its statement names, and it
   keeps RESTRICTing - the conservative answer, never a wrong one.
-- **A view's column dependencies are by name, a superset** (DP-Q16): every
+- **KG-431. A view's column dependencies are by name, a superset** (DP-Q16): every
   column of a relation the body reads whose name the body's text writes, as
   an identifier anywhere - so a column that shares its name with an alias or
   another relation's column is RESTRICTed too. Refuses more, never less.
-- **The posterior statistics key and the `planned` memo key carry the base
+- **KG-432. The posterior statistics key and the `planned` memo key carry the base
   relations only**: a statement through a view and its hand-written
   expansion have distinct fetch ids, so they never share, but a view dropped
   and created again over the same relations shares the old body's
   posteriors under its text. Advisory; no plan moves (the captured and
   administrator's keys carry the view, DP-R4).
-- **Not tested on two cores**: a `CREATE VIEW` racing another core's `DROP
+- **KG-433. Not tested on two cores**: a `CREATE VIEW` racing another core's `DROP
   TABLE` or `DROP VIEW` of what it reads (the `IS` against the `X`, DP-Q22
   (b)), and an unfiltered RESTRICT scan meeting another core's half-written
   view (skipped, DP-S1's C4).
@@ -4378,7 +4437,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 `bench/v3.5.0/results-dr-close-v3.5.0-123-g824acfbed.md`). The contract is `docs/spec/heap-and-tuple.md` §3.1b; the order is
 `instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md`.
 
-- **A relation whose key is one `int64` first column executes tests for
+- **KG-434. A relation whose key is one `int64` first column executes tests for
   the other key forms** (DR-R9, the operator's rule, says none; DR-Q25):
   one compare of the key form a row inserted and one of its home where
   its key is omitted; one test a walked step compiled; one compare where
@@ -4390,16 +4449,16 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   Removing the tests needs the forms dispatched apart (a separate access
   kind, a separate issue path), which nothing built. No cell compares
   such a relation's chains with the commit DR opened from.
-- **The cost the close found on a multi-row load was offset, not found.**
+- **KG-435. The cost the close found on a multi-row load was offset, not found.**
   Seven builds read a load dearer by 0.08 us to 0.34 us a row on
   relations with no key of their own; an insert's catalog scan now
   passes other relations' rows over undecoded and the load reads level
   or cheaper. What the milestone added to that decode does not account
   for the cost, and no instruction was counted (`perf` is absent on the
   host).
-- **The btree's walked `UPDATE` reads 5.9 % cheaper than at the commit DR
+- **KG-436. The btree's walked `UPDATE` reads 5.9 % cheaper than at the commit DR
   opened from**, in 15 of 15 rounds, and nothing in DR accounts for it.
-- **A page by key keeps its cost beside a conjunct on another column**
+- **KG-437. A page by key keeps its cost beside a conjunct on another column**
   (EB-S1, verified on `eb-key-forms-in-the-executor` over `e2dec50f7`):
   `WHERE k >= x ORDER BY k LIMIT n` is a range of the tuple key's leaves
   from `x` on a btree, and the Keystone index or any index walked from `x`
@@ -4411,7 +4470,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   unindexed column is a filter scan from the head, which the open range,
   at the last rank, does not displace (the operator's ruling (a) of
   2026-10-15). An index bounded at one end with no `ORDER BY` is no range.
-- **A moved key's old entry is purged only beside a retired slot, unless
+- **KG-438. A moved key's old entry is purged only beside a retired slot, unless
   `index_purge_driver` is on** (DR-Q18): an `UPDATE` of a key column appends an entry and leaves the old
   one, which a reader's residual drops and the unique check passes over.
   The heap's slot release purges its indexes only when it collected a
@@ -4423,7 +4482,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   `0c2092df8`; at `f85aa3042` the driver counts the updates that appended
   an entry, `key_updates`, and walks a heap, `index.md` §2.3); the key is
   off by default, and with it off nothing runs it.
-- **`ON CONFLICT DO NOTHING` on the tuple key skips a row whose key is held
+- **KG-439. `ON CONFLICT DO NOTHING` on the tuple key skips a row whose key is held
   before the row's own refusals are asked** (found by EB-S4's review,
   verified on `eb-key-forms-in-the-executor` over `88164d7fb`; not EB's
   change): `INSERT INTO t VALUES (1, NULL) ON CONFLICT DO NOTHING` into a
@@ -4433,20 +4492,20 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   front (BU-Q18), before the row is encoded; a row that names a
   `keyidentity` an embedded key does not encode to is refused either way
   (EB-S4). A refusal turned into a skip, never a wrong row written.
-- **A point read costs about 1 % more server CPU since EB** (EB-Q11 (a),
+- **KG-440. A point read costs about 1 % more server CPU since EB** (EB-Q11 (a),
   `bench/v3.5.0/results-eb-close-v3.4.17-234-g4ab5d55d5.md`, measured at
   `4ab5d55d5`): +1.1 % on a heap's and an embedded key's, +1.2 % on a hashed
   key's, +0.3 % on a btree's tuple key - 0.02 to 0.10 us of 6.5 to 8 us -
   and writes inside noise. Not located (no profiler on the host). What was
   located is gone: `Step`'s size (48 bytes cost about 2 %) and the whole-key
   arms' work on a literal read.
-- **A string key's cost grows with the keys sharing its first 32 bytes**
+- **KG-441. A string key's cost grows with the keys sharing its first 32 bytes**
   (DR-Q3 (a)): 0.25 us a key of the run on a read and 0.66 us on an insert,
   1.0 ms and 2.7 ms at a run of 4,096. A limit, stated in the spec.
-- **A write by a unique key is not measured above one core**, nor with two
+- **KG-442. A write by a unique key is not measured above one core**, nor with two
   sessions racing one key: its units are the walk's, and the cells are the
   equivalence and the sim's.
-- **A hashed key's home serves one shape** (DR-S3f): a `SELECT` whose
+- **KG-443. A hashed key's home serves one shape** (DR-S3f): a `SELECT` whose
   `WHERE` pins every key column by an equality with a literal, where the
   ladder takes an index probe for it with no range and no value list,
   and `indexes` is on (off, the step walks before a home is tried). A write by
@@ -4458,26 +4517,26 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   of the key waits on this transaction's own, so a view minted at the
   statement shows one - and is not admitted, because a view does not
   carry its level; the remedy named and not built is that field.
-- **Not tested on the hashed form**: the index contract suite's
+- **KG-444. Not tested on the hashed form**: the index contract suite's
   byte-for-byte comparison with `indexes = off`.
-- **A row off its home stays off it.** A row whose key moved, a row whose
+- **KG-445. A row off its home stays off it.** A row whose key moved, a row whose
   key was inserted again while its deleted row was unpurged, and a row
   whose home another key took are read by two descents for their lives:
   nothing moves a row to a home that has since come free (K1: an id is
   not rebound). A workload that deletes and re-inserts its keys without
   `PURGE` drifts to the indexed cost.
-- **A hashed relation's `SHOW BUDGET` reads half its ids as issued**: its
+- **KG-446. A hashed relation's `SHOW BUDGET` reads half its ids as issued**: its
   issue mark starts at `2^47`, above every home, and the budget is read
-  off the mark. The ids left to issue are `2^47` less what was issued.
-- **A hashed relation's walk is in hash order**, and its inserts land
+  off the mark. The ids left to issue are `2^47` less what was issued. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-447. A hashed relation's walk is in hash order**, and its inserts land
   across the whole tree: a full scan's emission order is no key's (no
   contract ever said otherwise), and a relation larger than the pool pays
   a leaf read an insert where the indexed form appended. Not measured
   above the pool, above one core, or with two sessions racing one home.
-- **A row may name another key's home**: `INSERT ... (keyidentity, ...)`
+- **KG-448. A row may name another key's home**: `INSERT ... (keyidentity, ...)`
   on a hashed relation places the row at the id it wrote. It costs the
   home's own key its place and no answer.
-- **A descending prefix of an embedded key is sorted** (EB-Q8 (a); EB-S3,
+- **KG-449. A descending prefix of an embedded key is sorted** (EB-Q8 (a); EB-S3,
   verified on `eb-key-forms-in-the-executor` over `78f98354b`): the key's
   columns in key order all ascending, whole or a prefix, are elided, and the
   whole key all descending is the reverse walk under a `LIMIT` over a walk,
@@ -4486,7 +4545,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   because the reverse walk would return its ties by descending `b` where
   the sort returns them ascending. So do mixed directions, the key's
   columns out of key order, and a column past the key.
-- **An embedded key's literal prefix with a join on a column past the key
+- **KG-450. An embedded key's literal prefix with a join on a column past the key
   is a range per outer row** (EB-S2 narrowed it; verified on
   `eb-key-forms-in-the-executor` over `cf3f5bb87`). Where every key column
   is pinned - by literals and the outer row together, `... JOIN e ON e.b =
@@ -4495,26 +4554,58 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   range of the literal prefix still ranks ahead of a correlated index probe
   and the statement-local build, and is walked once per outer row; answers
   are right, the cost is not measured.
-- **`PURGE` on an embedded key names a live key by its id**: the refusal
+- **KG-451. `PURGE` on an embedded key names a live key by its id**: the refusal
   of a one-key window over a live row says `tuple key N is live`, not the
   key the statement wrote.
-- **A btree's indexed key keeps its dead entries until a purge, and its
+- **KG-452. A btree's indexed key keeps its dead entries until a purge, and its
   delete-marked rows until a statement.** A heap's slot release purges its
   indexes; nothing releases a btree's slots, so `$pkey_<oid>`'s entries of
   deleted and moved rows wait for `PURGE INDEX $pkey_<oid>` - or for the
   unasked driver where `index_purge_driver` is on (DW, off by default) -
   and its delete-marked rows for `PURGE FROM t WHERE keyidentity ...`,
   which nothing runs unasked (DW-Q4 (a)).
-- **An embedded relation's `next_id` is its highest key's id plus one**,
+- **KG-453. An embedded relation's `next_id` is its highest key's id plus one**,
   and `SHOW BUDGET` reads it as ids issued: a named key moves the mark, as
-  on any btree, and here every row names its key.
-- **`WAYSTONE ON` over a read by an embedded key is refused
+  on any btree, and here every row names its key. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+- **KG-454. `WAYSTONE ON` over a read by an embedded key is refused
   `Unsupported`**: the opt-in asks for a tuple key equality in the
   statement, and an embedded key's lookup is derived from its columns'.
   No trail is recorded for such a shape.
-- **Not tested**: a KWP load into either btree form; the embedded form in
+- **KG-455. Not tested**: a KWP load into either btree form; the embedded form in
   the sim (`k0` is an indexed key on a heap or a hashed one on a btree);
   a park and a resume through a key loop after its first descent declined
   on a heap, the case `WriteWalk::WriteByKeys`' guard is for - the decline
   itself is `KeySetWriteHoldTest`'s, the park after it needs a failed
   fetch and a second session together.
+
+## Extensions (FP)
+
+Verified on `wf-fp` at FP-S3 (`instructions/v3.2.0/workorder-fp-extension-interface.md`).
+
+- **KG-467. A `DROP EXTENSION` racing a `CREATE VIEW` (or `CREATE PLAN`) that names
+  the extension can both succeed.** The drop's RESTRICT scan of stored texts
+  takes no claim the view's create also takes, so a view committed between
+  the scan and the delete names a dropped extension. The result is a
+  refusal, not a wrong answer: every statement reading the view is refused
+  `Unsupported` "extension '<x>' is not created" until the extension is
+  created again. Two concurrent `CREATE EXTENSION`s are not this gap:
+  `InsertDeclaration` checks the name under the root page's exclusive hold.
+- **KG-468. An extension function is admitted in a native WHERE comparison only.**
+  A `SET` value and a query-layer expression refuse it `NotImplemented`, so
+  a `SELECT` only the query layer answers (`DISTINCT`, an outer join, ...)
+  with an extension call in its WHERE is refused whole.
+- **KG-469. A module swapped under a stored object** - the same name and version,
+  another behaviour, after a rebuild - is not detected (the order's §8): a
+  module's version is its supplier's word.
+- **KG-470. A Cabin keyed by an unavailable extension refuses its relation's every
+  write** (FP-Q8, `extension.md` §4b), including writes the Cabin would not
+  have witnessed (a `DELETE`): the refusal is per relation, not per row. It is
+  decided where the memo is loaded, so a module that returns inside one
+  process (a test's seam) is seen at the next memo load. A false
+  `kImmutable` on a supplied key function returns wrong rows with no check
+  (FP-R3, FP-Q4); only the module's contract suite (FP-S6) guards it.
+- **KG-471. An unavailable extension is not shown by `sys.views`.** A view naming one
+  has no validity column; reading it is refused `Unsupported` "unavailable"
+  at compile (`extension.md` §4a). A test that hides a module
+  (`ext::ScopedLinkedOverrideForTest`) leaves `LinkedExtensions()` itself
+  unfiltered; the views and `FindLinkedExtension` honour it.

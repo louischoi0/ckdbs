@@ -1,0 +1,48 @@
+# Raft marks - 2026-12-01
+
+The operator's words of 2026-12-01 (UTC), recorded in English.
+
+## 1. FS written: the hot row's hold, an exploratory order
+
+| | |
+|---|---|
+| **Word** | *"Create an exploratory milestone on the basis of this analysis"* (given in Korean, rendered here), after CLA's answers in a claude.ai session to four questions of the same day: why the row lock wait grows at 32 terminals; whether snapshots do not already make it lock-free; what follows if a lock holder never parks; why one transaction makes network round trips |
+| **Mark** | **`workorder-fs-hot-row-hold.md` written, not opened**, by CLA in a claude.ai session on `worktree-fs-hot-row-hold` from `d85f7e71e` (`v3.5.3-123-gd85f7e71e`), documents only; nothing built, run or measured. **That the order is exploratory and builds no remedy (FS-R1), and its scope against FN (FS-Q0, FS-Q1), are CLA's reading** of the word; every rule, stage and FS-Q0 to FS-Q6's proposals are CLA's, unmarked |
+| **Does not settle** | FS's opening or its order against FN (FS-Q0); where the hold accounting lives (FS-Q2); any lever of §4; a commit to `main`, a push, a tag or a version |
+| **Recorded at** | this file; `workorder-fs-hot-row-hold.md`; `index.md`; `instructions/milestones.md` |
+
+## 2. FS pushed to `main` on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Remote main push"* |
+| **Mark** | **§1's commit `8d93b8361` pushed to `main`** (`d85f7e71e..8d93b8361`), a fast-forward from a claude.ai session's clone, documents only (`instructions/`). The pre-push hook is not enabled in that clone, so **no hook ran and the suite was not executed**; no build input changed |
+| **Does not settle** | FS's opening or any FS-Q; `dev`, which that push left behind `main` |
+| **Recorded at** | this file |
+
+## 3. FS amended: the scheduling part of the hold, and the 19 fault-net waits' wait statistics
+
+| | |
+|---|---|
+| **Word** | *"Do that. To analyse what decides the current parallel performance ceiling, I think the work of collecting and analysing wait statistics for the 19 waits that ended at the 1 s fault net is needed too"* (given in Korean, rendered here), to CLA's offer to add the run queue and a lock holder first on it to FS, after CLA's comparison of KDS's scheduling with PostgreSQL's |
+| **Mark** | **`workorder-fs-hot-row-hold.md` amended, not opened**, by CLA in a claude.ai session on `worktree-fs-hot-row-hold` from `33c060d23` (`v3.5.3-153-g33c060d23`), documents only: §0 carries the PostgreSQL floor file (`bench/v3.5.1/results-pg-core-scaling-v3.5.1-124-g23e092f1b.md`, on `main` since `0829691a6`, after §1's writing: 7,814 tps at 32 terminals on the same 8 warehouses, 2.14 to 2.47 times KDS) and the run queue as a part of the hold; **S1 is now the ceiling's wait statistics with the 19 fault-net waits read first** (FS-Q4's line naming the holder's state), the accounting S2, the anatomy S3, S4 reserved, the levers S5 with a lock holder first on its run queue added, the close S6. **The stage order and every FS-Q's proposal are CLA's**, unmarked |
+| **Does not settle** | FS's opening (FS-Q0) or any FS-Q; a push, a tag or a version |
+| **Recorded at** | this file; `workorder-fs-hot-row-hold.md` (header, §0 to §5); `index.md`; `instructions/milestones.md` |
+
+## 4. A benchmark rule: the last run of a repeated cell collects its waits
+
+| | |
+|---|---|
+| **Word** | *"Then I am going to add a development rule for benchmarks. When a scenario cell is run repeatedly, have the last run collect the wait statistics using ASH. And have the benchmark results file keep this information too. When an analysis or a summary is asked for, mention this too"* (given in Korean, rendered here) |
+| **Mark** | **`bench/README.md`, "The last run of a repeated cell collects its waits"**, and one bullet in `CLAUDE.md`'s Working Rules pointing to it, by CLA in the same session, documents only. **What is collected is CLA's reading** of "using ASH": on KDS `sys.ash` at `ash_interval_ms = 100` beside the `sys.wait_stats` and `sys.wait_histogram` deltas that carry what the sampler cannot (ON_CPU, `idle.client`); on PostgreSQL the `pg_stat_activity` sampler at 10 Hz; and that a changed sampling rate makes the last run a configuration reported apart. The operator may say otherwise |
+| **Does not settle** | a driver or harness change that collects the waits itself (none is made; each run collects them as the rule says); results files written before the rule, which are not back-filled |
+| **Recorded at** | this file; `bench/README.md`; `CLAUDE.md` (Working Rules) |
+
+## 5. FN and FS amended: the measurement conditions - cores apart, the harness's load, and a network round trip
+
+| | |
+|---|---|
+| **Word** | *"Add it, reflect it in the work order; this has to be on remote dev"* (given in Korean, rendered here), after CLA's answers in a claude.ai session to *"what about putting the clients on E-cores and pinning the server to P-cores?"* and *"would this model the real situation well?"*: CLA answered that the split removes the CPU sharing behind the closes' +/-10 % one-core floor, but that loopback has no network round trip (so the hold FS studies is understated), that an E-core harness can itself be the bound, and that the bench host's governor is `powersave` |
+| **Mark** | **`workorder-fn-scenario-5-above-one-core.md` and `workorder-fs-hot-row-hold.md` amended, neither opened**, by CLA in a claude.ai session on `fn-fs-measure-conditions` from `d1b719ee0` (`v3.5.3-154-gd1b719ee0`), documents only. FN: §0 item 4, FN-R7 (server on P-cores, harness on E-cores, governor, frequency and harness load recorded, a saturated harness voids its cell), FN-R8 (an added round trip by `netem` on `lo`, an arm and never a default), FN-Q7 to FN-Q9, the close driver's arm and `tools/rtt_arm.sh` with a same-binary floor in FN-S1, FN-S3a the round trip. FS: FS-R7 and FS-Q7, S3, S5 and S6 read by round trip. **Which orders carry it, the settings 0 / 200 / 600 us and the 85 % harness bar (both provisional), and every FN-Q and FS-Q proposal are CLA's**, unmarked. Pushed to `dev` on the word ("on remote dev") |
+| **Does not settle** | FN's or FS's opening; any FN-Q or FS-Q; the close driver's default placement (FN-Q9); the bench host's governor; a push to `main`, a tag or a version |
+| **Recorded at** | this file; the two orders (header, rules, items, stages, stage log); `index.md`; `instructions/milestones.md` |

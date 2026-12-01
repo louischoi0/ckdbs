@@ -357,8 +357,12 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
         if (!tuple_key.ok()) return tuple_key.status();
         bool references = true;  // with no log to read, the row may reference it
         if (options.undo != nullptr) {
+            // The head was read under the visit and is read back here, after
+            // it, under a view that holds back no purge: a page recycled in
+            // between answers `Corruption` by the walk's identity check, not
+            // another row's image (EX-S1; `known-gaps.md`, Foreign keys).
             auto seen = txn::ResolveThroughUndo(check_view, *options.undo, row.trx_id, row.deleted,
-                                                row.undo_ptr, row.payload);
+                                                row.undo_ptr, tuple_key.value(), row.payload);
             if (!seen.ok()) return seen.status();
             references = false;
             if (seen.value() == txn::Visibility::kVisible) {
