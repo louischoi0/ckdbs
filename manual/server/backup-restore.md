@@ -60,6 +60,37 @@ The copier runs at up to 256 MiB/s (`[provisional]`). While it copies, a
 write to the data file that meets the page range being read waits for that
 read (`SHOW META`: `backup_fence_writes_waited`).
 
+### 2a. An incremental backup
+
+```sql
+BACKUP START 'mon';
+BACKUP COPY TO '/backups/mon' INCREMENTAL FROM '/backups/sun';
+BACKUP STOP TO '/backups/mon';
+```
+
+An incremental copies only the pages that changed since its parent, a
+path B backup this build wrote (it carries a page table, `kds.crc`).
+The parent may itself be an incremental; a chain is a full backup and at
+most 8 incrementals. The copier still reads the whole data file - the
+saving is in what is written and kept, not in what is read. Its directory
+holds a sparse `kds.db`, the list of the pages it holds (`kds.pages`), its
+own page table and its own log. **It is not restorable alone**: a restore
+names the whole chain, oldest first.
+
+```sh
+kds_server --restore-from /backups/sun \
+           --restore-incremental /backups/mon \
+           --restore-incremental /backups/tue --config new.conf
+```
+
+The chain is checked before anything is written: each member must name the
+one before it, so a missing, reordered or foreign member is refused, naming
+it. The data file is laid down from the chain and every page is checked
+against what the last member read; then the restore is the last member's -
+its stop, and its archive for a target past it. Keep every member of a
+chain until its last one is expired; a build before this one refuses an
+incremental's manifest by its format.
+
 ## 3. Path D: a snapshot backup
 
 ```sh
@@ -141,6 +172,39 @@ refused at startup without one.
 `wal_lineage`). Every restore that opens takes a new one, so a restored
 instance archiving into the same place never writes over the original's
 segments.
+
+## 4a. Compressed and encrypted backups
+
+The server writes plain files and holds no codec and no key. Compress and
+encrypt with tools of your own, after `BACKUP STATUS` says
+`last_outcome=done`:
+
+```sh
+tar -C /backups -cf - sun | zstd -q | \
+    age -R /etc/kds/backup-recipients.txt > /vault/sun.tar.zst.age
+```
+
+and for the archive, in the command the archiver runs (section 4):
+
+```
+archive_command = zstd -q -c %p | age -R /etc/kds/backup-recipients.txt > /vault/wal/%f.zst.age
+```
+
+To restore, decrypt and decompress into a directory and restore from it as
+usual (`age -d -i <key file> ... | zstd -d | tar -xf -`; the archive's
+segments into one directory under their own names, for
+`--restore-archive`). Three rules keep it safe:
+
+- **Use an authenticated cipher** (`age`, `gpg`), never a bare block mode:
+  a wrong key or a damaged file must fail in the tool. Should one decrypt
+  to garbage anyway, the restore still refuses it before it writes
+  anything - every file is checked against the manifest's size and CRC32C,
+  and the manifest against its own.
+- **Keep the key out of the command line and the server**: a key file or a
+  recipient list, as above; `kds_server` never sees it, so no log line,
+  error or manifest can carry it.
+- **Verify the plain copy**: `kds_server --verify-backup <dir>` after
+  decrypting, before you rely on it.
 
 ## 5. Verify, list, expire
 
@@ -253,11 +317,13 @@ An open backup idle for an hour with nothing running is aborted
 
 ## 9. What a backup does not do
 
-No incremental backup, compression, encryption, object-storage target,
-parallel copy, concurrent backups, logical dump or standby. A torn page in a
-crash-consistent snapshot is refused, not healed: the backup's checks do not
-lean on the log's page images, which heal a power cut at mount
-(`docs/inflight/known-gaps.md`).
+No compression or encryption in the server (section 4a pipes a backup
+through tools of your own), no object-storage target, parallel copy,
+concurrent backups, logical dump or standby. A torn page in a
+crash-consistent snapshot is passed only where the backup's own log
+rebuilds it whole - a page written after `BACKUP START` - and the restore
+then heals it and checks it; any other torn page is refused by name at
+`BACKUP STOP`, `--verify-backup` and the restore.
 
 ## 10. A server that authenticates
 

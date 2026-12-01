@@ -139,13 +139,24 @@ StatusOr<std::string> BackupControl::Start(const std::string& label, wal::WalMan
 }
 
 StatusOr<std::string> BackupControl::Copy(const std::string& dir, const std::string& parent_dir) {
-    std::lock_guard<std::mutex> lock(mu_);
+    std::unique_lock<std::mutex> lock(mu_);
     if (state_ != State::kOpen) return Status::InvalidArgument("BACKUP COPY: no backup is open");
+    // The parent is read and verified without `mu_`: its files may be the
+    // size of the volume, and `Recycle`, `ReclaimBound` and `AppendMeta`
+    // take `mu_`. The backup is asked for again after the read.
     std::optional<IncrementalParent> parent;
     if (!parent_dir.empty()) {
-        auto read = ReadIncrementalParent(parent_dir, wiring_.lineage_id, start_lsn_);
+        const std::uint64_t id = backup_id_;
+        const wal::Lsn start = start_lsn_;
+        lock.unlock();
+        auto read = ReadIncrementalParent(parent_dir, wiring_.lineage_id, start);
         if (!read.ok()) return read.status();
         parent = std::move(read.value());
+        lock.lock();
+        if (state_ != State::kOpen || backup_id_ != id) {
+            return Status::InvalidArgument("BACKUP COPY: backup " + std::to_string(id) +
+                                           " ended while its parent was read");
+        }
     }
     if (!copy_dir_.empty()) {
         return Status::InvalidArgument("BACKUP COPY: backup " + std::to_string(backup_id_) +
@@ -498,6 +509,12 @@ void BackupControl::EndLocked(const char* outcome, const std::string& error) {
     stop_lsn_ = 0;
     stop_capacity_ = 0;
     copy_dir_.clear();
+    // ED-S3's per-backup state ends with the backup: a later STOP with no
+    // COPY must not read a stale parent (a path D manifest naming a chain),
+    // and the table is 4 bytes a page of the volume.
+    parent_.reset();
+    std::vector<std::uint32_t>().swap(page_crc_);
+    std::vector<std::uint32_t>().swap(copied_pages_);
     if (wiring_.log != nullptr) {
         const std::string what = "backup " + std::to_string(backup_id_) + " " + outcome +
                                  (error.empty() ? std::string() : ": " + error);

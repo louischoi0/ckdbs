@@ -134,6 +134,9 @@ bool MustCopyPage(const IncrementalParent& parent, PageId id,
     if (std::all_of(page.begin(), page.end(), [](std::byte b) { return b == std::byte{0}; })) {
         return false;  // zeros then and zeros now
     }
+    // A page that fails its own checksum is written, so the incremental's
+    // finish checks it as a full backup's would (B9a, B9b).
+    if (!storage::VerifyPageChecksum(page).ok()) return true;
     return !storage::IsLoggedPageType(storage::RawPageType(page)) ||
            storage::GetPageLsn(page) >= parent.start_lsn;
 }

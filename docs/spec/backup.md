@@ -152,7 +152,10 @@ every page as a full copy does and writes a page when **any** of: its id is
 past the parent's table; its CRC32C differs from the parent's entry; it is
 page 0; it is not all zeros and its type is not a logged one
 (`storage::IsLoggedPageType`) or its `page_lsn` is at or past the parent's
-start (`MustCopyPage`). A page is skipped only when its bytes hash as the
+start, or it fails its own checksum, so the incremental's finish checks it
+as a full backup's would (`MustCopyPage`). The parent is read with the
+backup's mutex released, so `BACKUP STATUS` and the recycler do not wait on
+it; its files are verified whole at COPY, on the session's reactor. A page is skipped only when its bytes hash as the
 parent's did and no record stamped it since the parent's start, so a miss
 needs a change that moved no stamp **and** a CRC32C collision on that page
 (ED-S0: `page_lsn` alone is not complete - sites that log after release
@@ -253,7 +256,12 @@ not commit order: the time names a point of the log, never a commit.
 
 ## 5. What this does not do
 
-Compression, encryption in the server, an object-storage target,
+Compression and encryption in the server are not built (ED-Q4 (b), ED-Q5
+(b)): a backup and an archived segment are piped through the operator's own
+tools (`manual/server/backup-restore.md` section 4a), and whatever a wrong
+key or a damaged pipe lets through is refused by the manifest's checks
+before anything is laid out; the server never holds a key (ED-R5). An
+object-storage target,
 parallel copy, concurrent backups, a logical dump and a streaming standby
 are not built. A torn page in a path D copy (a snapshot that does not
 freeze the filesystem) is healed where the backup's log rebuilds it (B9b)

@@ -8,6 +8,7 @@
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -262,6 +263,30 @@ TEST(WalArchiverTest, AnArchiveCommandIsHandedThePathAndTheName) {
     ASSERT_TRUE(WaitFor([&] { return !failing.last_error().empty(); }));
     EXPECT_EQ(failing.next_segment(), 0u);
     EXPECT_EQ(failing.floor(), 0u);
+}
+
+// ED-S4 (ED-Q4 (b), manual section 4a): compression is a pipe through the
+// operator's own tool in `archive_command`; what it wrote decompresses to
+// the segment's bytes. The server holds no codec and no key.
+TEST(WalArchiverTest, AnArchiveCommandMayPipeASegmentThroughTheOperatorsCompressor) {
+    TempDir dir;
+    const fs::path wal = dir.path / "wal", out = dir.path / "out";
+    fs::create_directories(out);
+    constexpr std::uint64_t kSize = 4096;
+    FakeSegments(wal, 2, kSize);
+    WalArchiver archiver(WalArchiver::Wiring{{{}, "gzip -c %p > " + out.string() + "/%f.gz"},
+                                             wal.string(), 7, kSize, 0,
+                                             [] { return wal::Lsn{kSize + 1}; }, {}, nullptr});
+    archiver.Start();
+    ASSERT_TRUE(WaitFor([&] { return archiver.next_segment() == 1; }));
+    const fs::path packed = out / (ArchiveName(7, 0) + ".gz");
+    ASSERT_TRUE(fs::exists(packed));
+    const fs::path unpacked = dir.path / ArchiveName(7, 0);
+    ASSERT_EQ(std::system(("gzip -dc " + packed.string() + " > " + unpacked.string()).c_str()), 0);
+    std::ifstream a(wal / SegmentFileName(0), std::ios::binary), b(unpacked, std::ios::binary);
+    const std::string original((std::istreambuf_iterator<char>(a)), {}),
+        restored((std::istreambuf_iterator<char>(b)), {});
+    EXPECT_EQ(original, restored);
 }
 
 // The audit's G42. With SIGCHLD ignored the kernel reaps the command itself
@@ -884,7 +909,7 @@ BaseBackup TakeChainMember(Expeditor& db, const fs::path& dir, const fs::path& p
 TEST(IncrementalBackupTest, AChainOfThreeRestoresToTheLastStopAndARogueChainIsRefused) {
     TempDir live, archive, backups, target, pitr, bad;
     const fs::path full = backups.path / "full", inc1 = backups.path / "inc1",
-                   inc2 = backups.path / "inc2";
+                   inc2 = backups.path / "inc2", snap = backups.path / "snap";
     const std::string wide(600, 'w');  // a value that spills to the var-heap
     BaseBackup last;
     {
@@ -911,6 +936,16 @@ TEST(IncrementalBackupTest, AChainOfThreeRestoresToTheLastStopAndARogueChainIsRe
         Ok(db, "CREATE TABLE late (id int64, v int64)");  // pages past the parent's capacity
         Insert(db, "late", 1, 300);
         last = TakeChainMember(db, inc2, inc1, [&] { Insert(db, "t", 2201, 2300); });
+        // A path D backup after an incremental names no chain: the parent
+        // ends with the backup that read it.
+        EXPECT_TRUE(StartsWith(Reply(db, "BACKUP START 'snap'"), "OK "));
+        const std::string snap_stop = Reply(db, "BACKUP STOP TO '" + snap.string() + "'");
+        EXPECT_TRUE(StartsWith(snap_stop, "OK ")) << snap_stop;
+        db.backup().WaitIdle();
+        auto snap_manifest = ReadManifest(snap.string());
+        ASSERT_TRUE(snap_manifest.ok()) << snap_manifest.status().message();
+        EXPECT_EQ(snap_manifest.value().path, 'D');
+        EXPECT_EQ(snap_manifest.value().chain_depth, 0u);
         Insert(db, "t", 2301, 2310);  // past the last stop, for PITR
         SealAndArchive(db, backups.path / "seal");
     }
@@ -975,6 +1010,42 @@ TEST(IncrementalBackupTest, AChainOfThreeRestoresToTheLastStopAndARogueChainIsRe
     rogue.incremental_dirs = {inc2.string()};
     EXPECT_EQ(LayOutRestore(rogue).code(), StatusCode::kInvalidArgument);
     EXPECT_FALSE(fs::exists(bad.path / "kds.db"));
+}
+
+// ED-S4 (ED-R5, ED-Q5 (b)): a backup decrypted with a wrong key, or
+// damaged in the operator's pipe, is refused before anything is laid out -
+// a garbage manifest by its own checksum, a garbage data file by the
+// manifest's - whatever the tool let through.
+TEST(BaseBackupTest, ABackupGarbledInTheOperatorsPipeIsRefusedBeforeAnythingIsLaidOut) {
+    TempDir live, backups, target;
+    const fs::path dir = backups.path / "b";
+    {
+        auto opened = Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Insert(db, "t", 1, 20);
+        CleanCheckpoint(db);
+        TakeBaseBackup(db, dir, [] {});
+    }
+    const auto garble = [](const fs::path& file) {
+        const auto size = fs::file_size(file);
+        std::ofstream f(file, std::ios::binary | std::ios::trunc);
+        for (std::uintmax_t i = 0; i < size; ++i) f.put(static_cast<char>((i * 131 + 7) & 0xff));
+    };
+    const std::string data = (target.path / "kds.db").string();
+    const std::string wal = (target.path / "wal").string();
+    const fs::path manifest_copy = backups.path / "manifest.keep";
+    fs::copy_file(dir / kBackupManifestName, manifest_copy);
+    garble(dir / kBackupDataFileName);
+    const Status data_refused = LayOutRestore({dir.string(), data, wal});
+    EXPECT_EQ(data_refused.code(), StatusCode::kCorruption) << data_refused.message();
+    garble(dir / kBackupManifestName);
+    const Status manifest_refused = LayOutRestore({dir.string(), data, wal});
+    EXPECT_NE(manifest_refused.code(), StatusCode::kOk);
+    EXPECT_FALSE(fs::exists(data));
+    EXPECT_TRUE(!fs::exists(target.path / "wal") || fs::is_empty(target.path / "wal"));
 }
 
 // ---- Recovery to a time (ED-S1, backup.md B14a) -------------------------------

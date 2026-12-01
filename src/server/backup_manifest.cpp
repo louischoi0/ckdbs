@@ -261,7 +261,9 @@ StatusOr<BackupManifest> ReadManifest(const std::string& dir) {
             if (version != kBackupManifestVersion && version != kIncrementalManifestVersion) {
                 return Status::Unsupported("backup: manifest format " + std::to_string(version) +
                                            " is not this build's (" +
-                                           std::to_string(kBackupManifestVersion) + ")");
+                                           std::to_string(kBackupManifestVersion) + ", or " +
+                                           std::to_string(kIncrementalManifestVersion) +
+                                           " for an incremental)");
             }
             m.format_version = static_cast<std::uint32_t>(version);
             continue;
