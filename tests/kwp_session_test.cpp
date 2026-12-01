@@ -2033,7 +2033,7 @@ TEST_F(KwpSessionTest, ACallEndingInASelectAnswersItsRowsThenItsCompletion) {
 
     ASSERT_EQ(Run("CREATE TEMPLATE broken (k int64) AS "
                   "UPDATE t SET v = v + 1 WHERE id = $k; "
-                  "UPDATE t SET nope = 1 WHERE id = $k; END")
+                  "INSERT INTO t (id, v, name) VALUES ($k, 0, 'dup'); END")
                   .rfind("CREATED TEMPLATE", 0),
               0u);
     Feed(ClientFrameType::kSync, {});

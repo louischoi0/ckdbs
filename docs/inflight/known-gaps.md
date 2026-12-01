@@ -4628,22 +4628,36 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   ids** - cleared before each body statement, so an administrator's plan is
   looked up under the statement's own shape - **has no cell**: no test
   applies a plan to a body's second statement.
-- **KG-484. Registration does not bind a body.** `CREATE TEMPLATE` proves
-  the body's shape and each write's syntax and target relation; an unknown
-  column, a mistyped expression, a plan clause that does not fit and every
-  refusal of a `SELECT` are the call's, so a template that can never be
-  called is registered without complaint. No wrong answer follows: the
-  call is refused and rolled back.
-- **KG-485. A template's RESTRICT is by text, and is taken under no claim.**
-  A relation is held where the body writes its name as any identifier
-  (`template.md` §3), so a column or an alias spelled like another relation
-  of the namespace holds that relation too - a refusal that is wider than
-  the dependency. And the scan takes nothing a concurrent `CREATE TEMPLATE`
-  takes: a template registered between a `DROP TABLE`'s scan and its
-  commit names a dropped relation, and its calls are refused `NotFound`
-  until it is dropped (KG-467's shape). A relation created later under a
-  name the body reads is read by the next call: a body is bound at each
-  call, by name.
+- **KG-484. What registration's compile leaves to the call.** Since GB-S1
+  (`wf-gb`, verified at the stage's commit) `CREATE TEMPLATE` binds and
+  compiles every statement with a placeholder of each parameter's declared
+  type, and an unknown relation or column and a mistyped expression are
+  refused there (`template.md` §2). Still the call's, so a template that
+  can never be called can still register: a bare literal's type against its
+  column (`SET n = $s` with a string parameter and an integer column, a
+  `VALUES` value - the row's encode); a `SELECT` the query layer answers
+  (grouping, an outer join, a set operation); an `INSERT ... SELECT`'s
+  read; the `SET` list of an `UPDATE` holding a subquery; an `ON CONFLICT`
+  clause; a write naming a view; a plan clause that does not fit. No wrong
+  answer follows: the call is refused and rolled back. **A placeholder's
+  value could refuse a body a call would run** wherever a compile reads a
+  literal's value: the stage's review found one (a decimal placeholder with
+  a fraction against a column of scale 0; the placeholder is now the
+  integer `0`), and no cell searches for another. `HoldsInnerSelect` reads
+  tokens, not the parse, so an `UPDATE` whose `WHERE` alone holds a
+  subquery has its `SET` list left to the call too.
+- **KG-485. What a template's RESTRICT still takes by text, and what its
+  hold does not cover.** Since GB-S1 a bound body holds its relations by
+  oid and registration holds each in `IS` to its row's install
+  (`template.md` §2, §3). A row from before GB-S1, and a body with a
+  statement left to the call (KG-484's list), is held by its text as well:
+  a column or an alias spelled like another relation of the namespace
+  holds that relation too. **A body's names are still resolved at each
+  call**: RESTRICT and the refusal of an `invalid` template keep a bound
+  name on its oid, but no call compares what it binds with the row's head -
+  that is the kept form's key (GB-R9, GB-S4). **The hold has no concurrent
+  cell**: no test runs a `DROP TABLE` against a registration on two cores;
+  the cells are the by-oid refusal and the `invalid` row.
 - **KG-486. A body statement's refusal that is later run again is not in
   `sys.statement_stats` as that statement's.** A body statement that ends
   is recorded by its handler's own statistics (access statistics, relation

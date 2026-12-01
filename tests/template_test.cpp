@@ -294,7 +294,7 @@ TEST_F(TemplateTest, RegisteredOnceAndCalledAsOneTransaction) {
     EXPECT_EQ(Do(kTransfer).response, "CREATED TEMPLATE name=transfer statements=3 parameters=3");
     const std::string listed =
         Local("SELECT name, namespace, parameters, statements, state FROM sys.templates");
-    EXPECT_NE(listed.find("transfer,public,3,3,registered"), std::string::npos) << listed;
+    EXPECT_NE(listed.find("transfer,public,3,3,bound"), std::string::npos) << listed;
 
     Session s;
     const DispatchOutcome called = Do("CALL transfer(1, 2, 30)", &s);
@@ -342,19 +342,146 @@ TEST_F(TemplateTest, ARefusedStatementRollsTheWholeCallBackAndNamesItsPlace) {
     EXPECT_EQ(Balance(2), 75);
 }
 
+// GB-S1 (KG-484): registration binds and compiles every statement with a
+// literal of each parameter's declared type in its holes, and runs nothing.
+TEST_F(TemplateTest, RegistrationRefusesWhatABodysCompileRefuses) {
+    for (const auto& [source, token] : std::vector<std::pair<std::string, std::string>>{
+             {"CREATE TEMPLATE b (a int64) AS "
+              "UPDATE accounts SET balance = $a, nope = 1 WHERE id = 1; END", "nope"},
+             {"CREATE TEMPLATE b (a int64) AS "
+              "UPDATE accounts SET balance = 1 WHERE nope = $a; END", "nope"},
+             {"CREATE TEMPLATE b (a int64) AS DELETE FROM accounts WHERE nope = $a; END", "nope"},
+             {"CREATE TEMPLATE b (a int64) AS SELECT id FROM accounts WHERE nope = $a; END",
+              "nope"},
+             {"CREATE TEMPLATE b (a int64) AS "
+              "SELECT id FROM accounts WHERE nope = $a FOR UPDATE; END", "nope"},
+             {"CREATE TEMPLATE b (a int64) AS "
+              "INSERT INTO accounts (id, nope) VALUES ($a, 1); END", "nope"},
+             {"CREATE TEMPLATE b (a int64) AS "
+              "INSERT INTO accounts (id, balance) VALUES ($a, $a + nope); END", "nope"},
+             {"CREATE TEMPLATE b (a int64) AS UPDATE nowhere SET v = $a; END", "nowhere"},
+         }) {
+        const DispatchOutcome refused = Do(source);
+        EXPECT_FALSE(refused.status.ok()) << source;
+        EXPECT_NE(refused.response.find("byte " + std::to_string(source.find(token))),
+                  std::string::npos)
+            << source << " -> " << refused.response;
+    }
+    // A mistyped expression is the compile's too: a string where an integer
+    // is added.
+    const DispatchOutcome mistyped =
+        Do("CREATE TEMPLATE b (a int64, s varchar(8)) AS "
+           "UPDATE accounts SET balance = balance + $s WHERE id = $a; END");
+    EXPECT_FALSE(mistyped.status.ok()) << mistyped.response;
+    EXPECT_NE(mistyped.response.find("byte "), std::string::npos) << mistyped.response;
+    // Nothing was registered and nothing ran.
+    EXPECT_EQ(Local("SELECT name FROM sys.templates").find("b"), std::string::npos);
+    EXPECT_EQ(Balance(1), 100);
+
+    // A placeholder is of its parameter's declared type: a `date` and a
+    // `timestamp` parameter compile where a date and a timestamp are typed.
+    Ok("CREATE TABLE ev (id int64, d date, ts timestamp)");
+    Ok("INSERT INTO ev VALUES (1, '2024-05-01', '2024-05-01 10:00:00')");
+    Ok("CREATE TEMPLATE on_day (w date, t timestamp) AS "
+       "SELECT id FROM ev WHERE d = $w AND ts = $t; END");
+    const std::string called =
+        Do("CALL on_day('2024-05-01', '2024-05-01 10:00:00')").response;
+    EXPECT_NE(called.find("CALLED on_day statements=1 rows=1"), std::string::npos) << called;
+
+    // A decimal parameter's placeholder is taken by a column of any scale,
+    // as the integer a call may give it is.
+    Ok("CREATE TABLE whole (id int64, amt decimal(12,0), part decimal(12,2))");
+    Ok("INSERT INTO whole VALUES (1, '5', 1.25)");
+    Ok("CREATE TEMPLATE by_amt (a decimal, b decimal(18,2)) AS "
+       "UPDATE whole SET part = part + $b WHERE amt = $a; END");
+    EXPECT_EQ(Do("CALL by_amt(5, 0.50)").response, "CALLED by_amt statements=1 rows=1");
+
+    // A catalog view is no relation: its read is the call's, as it was.
+    Ok("CREATE TEMPLATE cat () AS SELECT name FROM sys.templates; END");
+    EXPECT_NE(Do("CALL cat()").response.find("CALLED cat statements=1"), std::string::npos);
+}
+
+// GB-S1 (KG-485): what a template holds in place is the relations its
+// compile bound, by oid - not every relation its text spells.
+TEST_F(TemplateTest, ARestrictIsByTheOidABodyBound) {
+    // `src` is a column of `transfers` and a relation of its own.
+    Ok("CREATE TABLE src (id int64, v int64)");
+    Ok("CREATE TEMPLATE named (a int64) AS UPDATE transfers SET src = $a WHERE id = 1; END");
+    EXPECT_NE(Local("SELECT name, state FROM sys.templates").find("named,bound"),
+              std::string::npos);
+    Ok("DROP TABLE src");
+    const std::string reply = Do("DROP TABLE transfers").response;
+    EXPECT_NE(reply.find("template 'named' is bound to it; DROP TEMPLATE first"),
+              std::string::npos)
+        << reply;
+    // A statement registration leaves to the call keeps the text rule beside
+    // the oids: its relations are held either way.
+    Ok("CREATE TEMPLATE agg (a int64) AS "
+       "SELECT balance, COUNT(*) FROM accounts WHERE balance >= $a GROUP BY balance; END");
+    const std::string held = Do("DROP TABLE accounts").response;
+    EXPECT_NE(held.find("template 'agg'"), std::string::npos) << held;
+    EXPECT_NE(held.find("DROP TEMPLATE first"), std::string::npos) << held;
+}
+
+// GB-S1: a row with no head line is one registered before it - nothing of
+// it was bound, it reads `registered` and keeps the text rule - and a bound
+// row whose relation is gone, or whose head does not read, is `invalid` and
+// is not called.
+TEST_F(TemplateTest, ARowsHeadSaysWhatWasBoundAndAGoneOidIsInvalid) {
+    Session s;
+    const catalog::Oid ns = s.default_namespace();
+    const auto body = [](const std::string& name) {
+        return "CREATE TEMPLATE " + name +
+               " (a int64) AS UPDATE accounts SET balance = $a WHERE id = 1; END";
+    };
+    ASSERT_TRUE(exec::CreateTemplateRow(boot_->catalog, store_, wal_.get(), "old", ns,
+                                        body("old"), nullptr)
+                    .ok());
+    const exec::TemplateBinding gone{{999999}, 0};
+    ASSERT_TRUE(exec::CreateTemplateRow(boot_->catalog, store_, wal_.get(), "ghost", ns,
+                                        body("ghost"), &gone)
+                    .ok());
+    ASSERT_TRUE(exec::CreateTemplateRow(boot_->catalog, store_, wal_.get(), "torn", ns,
+                                        "v1 oids=zz unbound=0\n" + body("torn"), nullptr)
+                    .ok());
+    const std::string listed = Local("SELECT name, state, problem FROM sys.templates");
+    EXPECT_NE(listed.find("old,registered,NULL"), std::string::npos) << listed;
+    EXPECT_NE(listed.find("ghost,invalid,a relation or view it was bound to is gone (oid 999999)"),
+              std::string::npos)
+        << listed;
+    EXPECT_NE(listed.find("torn,invalid,the row's head line does not read"), std::string::npos)
+        << listed;
+
+    // The row with no head is called, and holds what its text names.
+    EXPECT_EQ(Do("CALL old(7)").response, "CALLED old statements=1 rows=1");
+    EXPECT_EQ(Balance(1), 7);
+    const std::string held = Do("DROP TABLE accounts").response;
+    EXPECT_NE(held.find("template 'old' names it; DROP TEMPLATE first"), std::string::npos)
+        << held;
+
+    const DispatchOutcome ghost = Do("CALL ghost(9)");
+    EXPECT_EQ(ghost.status.code(), StatusCode::kUnsupported) << ghost.response;
+    EXPECT_NE(ghost.response.find("template 'ghost' is invalid"), std::string::npos)
+        << ghost.response;
+    EXPECT_NE(ghost.response.find("(byte 5)"), std::string::npos) << ghost.response;
+    EXPECT_EQ(Do("CALL torn(9)").status.code(), StatusCode::kCorruption);
+    EXPECT_EQ(Balance(1), 7);
+    for (const char* name : {"old", "ghost", "torn"}) Ok(std::string("DROP TEMPLATE ") + name);
+}
+
 TEST_F(TemplateTest, AStatementsOwnRefusalNamesItsByteInTheStoredSource) {
-    // The bind is the call's: a column the relation does not have is refused
-    // there, at its byte in the source, whatever the literal before it did
-    // to the statement's length.
+    // What is still the call's - here a bare literal typed against its
+    // column when the row is encoded - is refused there, at its byte in the
+    // source, whatever the literal before it did to the statement's length.
     const std::string source =
-        "CREATE TEMPLATE bad (amt int64) AS "
-        "UPDATE accounts SET balance = $amt, nope = 1 WHERE id = 1; END";
+        "CREATE TEMPLATE bad (amt int64, s varchar(8)) AS "
+        "INSERT INTO accounts (id, balance) VALUES ($amt, $s); END";
     Ok(source);
     Session s;
-    const DispatchOutcome refused = Do("CALL bad(123456789)", &s);
+    const DispatchOutcome refused = Do("CALL bad(123456789, 'x')", &s);
     EXPECT_FALSE(refused.status.ok()) << refused.response;
-    EXPECT_NE(refused.response.find("at byte " + std::to_string(source.find("nope")) +
-                                    " of the template's source;"),
+    EXPECT_NE(refused.response.find("(byte " + std::to_string(source.find("$s")) +
+                                    " of the template's source);"),
               std::string::npos)
         << refused.response;
     EXPECT_NE(refused.response.find("template 'bad' statement 1"), std::string::npos)
@@ -507,7 +634,7 @@ TEST_F(TemplateTest, ARelationATemplateNamesIsNotDroppedOrRenamedUnderIt) {
           "ALTER TABLE accounts DROP COLUMN balance", "DROP TABLE transfers"}) {
         const std::string reply = Do(ddl).response;
         EXPECT_EQ(reply.rfind("ERR", 0), 0u) << ddl << ": " << reply;
-        EXPECT_NE(reply.find("template 'transfer' names it; DROP TEMPLATE first"),
+        EXPECT_NE(reply.find("template 'transfer' is bound to it; DROP TEMPLATE first"),
                   std::string::npos)
             << ddl << ": " << reply;
     }
@@ -530,7 +657,7 @@ TEST_F(TemplateTest, ABodyReadsAViewAndHoldsIt) {
                   "\\nCALLED richer statements=1 rows=1");
     const std::string reply = Do("DROP VIEW rich").response;
     EXPECT_EQ(reply.rfind("ERR", 0), 0u) << reply;
-    EXPECT_NE(reply.find("template 'richer' names it; DROP TEMPLATE first"), std::string::npos)
+    EXPECT_NE(reply.find("template 'richer' is bound to it; DROP TEMPLATE first"), std::string::npos)
         << reply;
     Ok("DROP TEMPLATE richer");
     Ok("DROP VIEW rich");
@@ -730,8 +857,10 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
             "CREATE TEMPLATE str_" + x + " (s varchar(32)) AS "
             "SELECT id FROM m_" + x + " WHERE s = $s; END",
             "CREATE TEMPLATE del_" + x + " (a int64) AS DELETE FROM m_" + x + " WHERE id = $a; END",
+            // A refusal that is the call's and names a byte after a hole: a
+            // bare literal against its column, at the row's encode.
             "CREATE TEMPLATE bad_" + x + " (a int64) AS "
-            "UPDATE m_" + x + " SET n = $a, nope = 1 WHERE id = 1; END",
+            "INSERT INTO m_" + x + " (id, n, d, s) VALUES (9, $a, 1.5, $a); END",
             "CREATE TEMPLATE wr_" + x + " (s varchar(8)) AS "
             "UPDATE m_" + x + " SET n = $s WHERE id = 1; END",
             "CREATE TEMPLATE mix_" + x + " (a int64, b int64, n int64) AS "
@@ -744,8 +873,6 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
             "SELECT s, COUNT(*) FROM m_" + x + " WHERE n >= $a GROUP BY s ORDER BY s; END",
             "CREATE TEMPLATE aggbad_" + x + " (a int64) AS "
             "SELECT s, COUNT(*) FROM m_" + x + " WHERE n >= $a GROUP BY nope ORDER BY s; END",
-            "CREATE TEMPLATE orbad_" + x + " (a int64, b int64) AS "
-            "SELECT id FROM m_" + x + " WHERE n >= $a AND (id = $b OR nope = 1) ORDER BY n, nope; END",
         };
     };
     const auto calls = [](const std::string& x) {
@@ -779,7 +906,6 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
             "CALL rng_" + x + "(1, 9)",
             "CALL agg_" + x + "(-100000)",
             "CALL aggbad_" + x + "(-100000)",
-            "CALL orbad_" + x + "(-100000, 123456789)",
         };
     };
     const auto run = [&](const std::string& x, bool kept) {
