@@ -1,7 +1,7 @@
 # Work order FQ - templated transactions: a body registered once, called as one transaction, and kept compiled for the instance
 
-Status: **OPEN 2026-11-30; FQ-S0 and FQ-S1 landed** (§10; FQ-S1 2026-12-01,
-superblock 43). Opened under the operator's auto gate (runner run 1796038180406) on
+Status: **OPEN 2026-11-30; FQ-S0, FQ-S1 and FQ-S2 landed, FQ-S2 narrow**
+(§10; 2026-12-01, superblock 43). FQ-S3, FQ-S4 and the close are not run. Opened under the operator's auto gate (runner run 1796038180406) on
 `wf-fq`; FQ-Q0, FQ-Q1, FQ-Q2 and FQ-Q4 are marked in §5. Written
 2026-11-30 (`raft-marks-2026-11-30.md` §18),
 on the operator's word (§0). Written by CLA in a Claude Code session on
@@ -191,7 +191,7 @@ O10's mark** (FQ-Q2). A body without `CHECK` is complete without it.
 | FQ-Q4 | Which statement kinds are kept compiled. | S0's measurement decides, kind by kind: a kind is built only where compile is a share of its cost worth removing; the rest compile per call and say so in `sys.templates` | (b) all of §3.3's table, unmeasured | (a), applied per §6.1: FQ-S3 builds a kind only once an in-server measurement shows its compile at 5 % or more of its server CPU (the line on the server's CPU, CX-Q37 (c), for FQ only); S0 orders the kinds and rules none out; CLA's proposal, adopted under auto gate (runner run 1796038180406), 2026-11-30 |
 | FQ-Q5 | A body statement against an administrator's plan for its shape. | the template's own fixed plan first: it is the statement's clause (FO-Q3 (a)) | (b) the administrator's plan first, and the body is not kept while one is enabled, as the kept chain is not | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01; it has nothing to decide until a plan is fixed at registration (FQ-Q3) |
 | FQ-Q6 | Who may register and who may call. | `CREATE` / `ALTER` / `DROP TEMPLATE` admin; `CALL` by the rank the body's most demanding statement needs | (b) registration by `readwrite` | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01; built by FQ-S1 |
-| FQ-Q7 | Bounds. | at most 64 statements a body and 16 parameters; the instance's template count bounded by a setting; all `[design]`, provisional until S0 | - | (a) for the body and the parameters, CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01, built by FQ-S1 (`exec::kMaxTemplateStatements`, `exec::kMaxTemplateParameters`); **no setting bounds the instance's template count** - it belongs with the instance's table (FQ-S2) and is not built |
+| FQ-Q7 | Bounds. | at most 64 statements a body and 16 parameters; the instance's template count bounded by a setting; all `[design]`, provisional until S0 | - | (a) for the body and the parameters, CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01, built by FQ-S1 (`exec::kMaxTemplateStatements`, `exec::kMaxTemplateParameters`); **no setting bounds the instance's template count**: FQ-S2's table keeps 1,024 definitions at most (`exec::TemplateTable`), a template past that is read from its row at each call, and `sys.templates` itself is unbounded |
 | FQ-Q8 | A view in a body. | admitted where the view absorbs (`view.md`); the kept chain's "no view in the instance" condition is re-derived per template, not carried | (b) refused in a body in FQ | (a), CLA's proposal, adopted under auto gate (runner run 1796102837051), 2026-12-01: a body statement runs as the statement it is, so a view is read as a view is anywhere (`TemplateTest.ABodyReadsAViewAndHoldsIt`) |
 
 ### 5.1 CN-11's items, and four FQ-S1 raised
@@ -445,3 +445,67 @@ give the direction.
     merged into the local `dev` instead (`daba44388`, over `421fe75cd`, an
     ancestor of `wf-fq`, so the merge's tree is `f15887cb4`'s, the tree the
     suite ran on). The pre-push hook did not run: nothing was pushed.
+- **FQ-S2 landed narrow 2026-12-01** on `wf-fq` (the commit carrying this
+  entry, from `868b5f7eb`). **Built** `[source-read]`: the instance's table
+  (`exec/template_table.hpp`, `exec::TemplateTable`: 16 partitions, a latch
+  held for one lookup, an immutable `KeptTemplate` handed out by shared
+  pointer), handed to every core through `OptimizerSurface::templates`
+  (`Expeditor::Optimizer`); `HandleCall` asks it before `sys.templates`;
+  FQ-R4's key and its drop - an entry carries the schema word read before
+  its row and is served only under the same word, and `CREATE TEMPLATE` and
+  `DROP TEMPLATE` move the word after their row's write
+  (`Catalog::NoteDeclarationsChanged`) and clear the table they hold;
+  `sys.templates`' `kept` column. **Narrow, and what is cut**: the table
+  keeps a template's **definition** - the parsed source - and neither a
+  statement's parse nor its declared borrows (§3.3, §6's "kept parses and
+  borrows"): a kept statement parse needs EA's bound-statement path to take
+  a template's named holes, which nothing here builds. So a call still
+  parses and compiles every statement (KG-483), and the key is the schema
+  word alone: with no relation read by what is kept, "every named relation's
+  oid" and "the catalog version" of FQ-R4 have nothing to guard yet.
+  - **Hypothesis and its check.** Hypothesis: what a call pays for the
+    template itself, beside its statements, is avoidable by keeping the
+    definition - `FindDeclarationByName` reads every row of `sys.templates`
+    and resolves every row's text before it can match one
+    (`declaration_relation.hpp:36-41`), so a call's lookup grows with the
+    number of templates registered. Falsifier: a second call that still
+    reads the relation. Verdict: **confirmed by count, not by time** -
+    `TemplateTest.ASecondCallReadsItsDefinitionFromTheInstancesTable` (one
+    fill, then hits; a refused call served too). **No time was measured**:
+    what share of a call's server CPU the lookup was is unknown, and the
+    close's measurement is where it would show.
+  - **One test per DDL kind that must invalidate**, each shown to fail with
+    the invalidation taken out: `DROP TEMPLATE` and `CREATE TEMPLATE` of a
+    dropped name with another body, on one dispatcher
+    (`...ADroppedTemplatesDefinitionIsNeverServedAgain`: fails without the
+    table's clear, this fixture's catalog having no instance word) and
+    across two cores (`TemplateTwoCoreTest.ATemplateReplacedOnOneCore...`:
+    the rig's cores keep a table each, so it passes on the word alone and
+    fails without the word's move; it also installs the old definition after
+    the DDL under its old word, the fill that lost the race, and the call
+    runs the new body). No other DDL kind must invalidate what is kept
+    (`...ADdlOnARelationABodyNamesLeavesTheCallRight`).
+  - **Review** (`critics-developer`): no interleaving found in which a call
+    is served a definition that is not the row's after the DDL was answered
+    (the row is written in place before the word moves; a fill stamped with
+    the older word is never served; a call in flight owns its definition).
+    Applied: a full partition now drops what it holds under another word
+    before it declines to keep - any DDL or index root growth moves the
+    word, and 64 dead entries would otherwise have held a partition until a
+    template DDL; the relation-DDL cell asserts the hit it claims.
+    **Rejected, with the evidence**: the finding that the two-core cell
+    cannot fail on the word because core 0's clear empties a shared table -
+    the rig hands its cores no instance table, the cell asserts the two
+    tables are different objects, and it fails with the word's move removed.
+  - **Not verified by a test**: `Expeditor::Optimizer`'s hand-off of the one
+    table to two served cores (read in source); no cell runs two cores over
+    one shared table, and none runs a call concurrently with a template DDL.
+  - **Aspects.** Hard invariants and on-disk format: untouched (memory
+    only; the table is empty at a mount). Recovery: none to recover.
+    Concurrency: above. Performance: overhead not measured; measured at the
+    milestone's close. FQ-R7: a statement that is not a `CALL` or a template
+    DDL never reaches the table.
+  - **Suite**: 5,686 passed, 0 failed (Debug, `ctest -LE bs-nightly -j4`),
+    on the tree this entry is committed with; five cells are the stage's
+    (`TemplateTableTest`, three `TemplateTest` cells, one
+    `TemplateTwoCoreTest` cell).

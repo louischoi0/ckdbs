@@ -550,6 +550,130 @@ TEST_F(TemplateTest, ATemplateIsCalledFromTheNamespaceItWasCreatedIn) {
               "CALLED transfer statements=3 rows=1,1,1");
 }
 
+// ---- FQ-S2: the instance's table ----------------------------------------------
+
+TEST(TemplateTableTest, ADefinitionKeptUnderAnotherWordIsDroppedNotServed) {
+    exec::TemplateTable table;
+    auto kept = std::make_shared<exec::KeptTemplate>();
+    kept->name = "Transfer";
+    kept->schema_word = 7;
+    table.Keep(kept);
+    EXPECT_EQ(table.fills(), 1u);
+    EXPECT_TRUE(table.Holds("transfer", 7));
+    EXPECT_FALSE(table.Holds("transfer", 8));
+    EXPECT_EQ(table.Find("TRANSFER", 7), kept);
+    EXPECT_EQ(table.hits(), 1u);
+    // A call under a moved word is not served, and the entry goes with it.
+    EXPECT_EQ(table.Find("transfer", 8), nullptr);
+    EXPECT_EQ(table.Find("transfer", 7), nullptr);
+    EXPECT_EQ(table.hits(), 1u);
+
+    // Bounded: a name past its partition's share is not kept, and every
+    // name asked answers its own definition or nothing.
+    std::size_t held = 0;
+    const std::size_t names =
+        2 * exec::TemplateTable::kPartitions * exec::TemplateTable::kMaxKeptPerPartition;
+    for (std::size_t i = 0; i < names; ++i) {
+        auto one = std::make_shared<exec::KeptTemplate>();
+        one->name = "t" + std::to_string(i);
+        table.Keep(one);
+    }
+    for (std::size_t i = 0; i < names; ++i) {
+        const auto found = table.Find("t" + std::to_string(i), 0);
+        if (found == nullptr) continue;
+        EXPECT_EQ(found->name, "t" + std::to_string(i));
+        ++held;
+    }
+    EXPECT_GT(held, 0u);
+    EXPECT_LE(held, exec::TemplateTable::kPartitions * exec::TemplateTable::kMaxKeptPerPartition);
+    // A full partition gives up what it holds under another word: after the
+    // word moves, new names are kept again without a template DDL.
+    std::size_t kept_under_new_word = 0;
+    for (std::size_t i = 0; i < names; ++i) {
+        auto one = std::make_shared<exec::KeptTemplate>();
+        one->name = "n" + std::to_string(i);
+        one->schema_word = 1;
+        table.Keep(one);
+        if (table.Holds(one->name, 1)) ++kept_under_new_word;
+    }
+    EXPECT_EQ(kept_under_new_word, held);
+    table.Clear();
+    EXPECT_FALSE(table.Holds("n0", 1));
+}
+
+TEST_F(TemplateTest, ASecondCallReadsItsDefinitionFromTheInstancesTable) {
+    Ok(kTransfer);
+    exec::TemplateTable& table = dispatcher_->template_table();
+    EXPECT_EQ(Local("SELECT kept FROM sys.templates"), "kept\\n0");
+    Ok("CALL transfer(1, 2, 30)");
+    EXPECT_EQ(table.fills(), 1u);
+    EXPECT_EQ(table.hits(), 0u);
+    EXPECT_EQ(Local("SELECT kept FROM sys.templates"), "kept\\n1");
+    Ok("CALL transfer(2, 1, 5)");
+    EXPECT_EQ(table.fills(), 1u);
+    EXPECT_EQ(table.hits(), 1u);
+    EXPECT_EQ(Balance(1), 75);
+    EXPECT_EQ(Balance(2), 75);
+    // A call refused before it begins, and one refused in its body, are
+    // served their definition from the table too, and leave it as it was.
+    EXPECT_FALSE(Do("CALL transfer(1, 2)").status.ok());
+    EXPECT_EQ(Do("CALL transfer(1, 2, 1)").status.code(), StatusCode::kAlreadyExists);
+    EXPECT_EQ(table.fills(), 1u);
+    EXPECT_EQ(table.hits(), 3u);
+    EXPECT_EQ(Balance(1), 75);
+}
+
+// FQ-R4, `[quiet-wrong]`: a name dropped and registered again with another
+// body runs the new body, never the definition the table held.
+TEST_F(TemplateTest, ADroppedTemplatesDefinitionIsNeverServedAgain) {
+    Ok("CREATE TEMPLATE pay (k int64) AS "
+       "UPDATE accounts SET balance = balance + 1 WHERE id = $k; END");
+    Ok("CALL pay(1)");
+    Ok("CALL pay(1)");
+    EXPECT_EQ(Balance(1), 102);
+    EXPECT_EQ(dispatcher_->template_table().hits(), 1u);
+    Ok("DROP TEMPLATE pay");
+    EXPECT_EQ(Do("CALL pay(1)").status.code(), StatusCode::kNotFound);
+    Ok("CREATE TEMPLATE pay (k int64) AS "
+       "UPDATE accounts SET balance = balance + 100 WHERE id = $k; END");
+    Ok("CALL pay(1)");
+    EXPECT_EQ(Balance(1), 202);
+    Ok("CALL pay(1)");
+    EXPECT_EQ(Balance(1), 302);
+    // Another template registered beside it empties the table as well: the
+    // next call reads its row again and answers the same.
+    const std::uint64_t fills = dispatcher_->template_table().fills();
+    Ok("CREATE TEMPLATE other () AS DELETE FROM transfers; END");
+    Ok("CALL pay(1)");
+    EXPECT_EQ(Balance(1), 402);
+    EXPECT_EQ(dispatcher_->template_table().fills(), fills + 1);
+}
+
+// A DDL on a relation a body names changes nothing a definition holds: the
+// statement is bound at each call, against the relation as it then stands.
+TEST_F(TemplateTest, ADdlOnARelationABodyNamesLeavesTheCallRight) {
+    Ok("CREATE TEMPLATE richest () AS "
+       "SELECT id FROM accounts WHERE balance >= 100; END");
+    const std::string walked = Do("CALL richest()").response;
+    EXPECT_EQ(walked, "id\\n1\\nCALLED richest statements=1 rows=1");
+    exec::TemplateTable& table = dispatcher_->template_table();
+    const std::uint64_t hits = table.hits();
+    Ok("CREATE INDEX accounts_balance ON accounts (balance)");
+    EXPECT_EQ(Do("CALL richest()").response, walked);
+    // This fixture's catalog has no instance word to move, so the call
+    // after the index was served the definition the table held: the kept
+    // definition, bound against the relation as it now stands.
+    EXPECT_EQ(table.hits(), hits + 1);
+    Ok("UPDATE accounts SET balance = 500 WHERE id = 2");
+    EXPECT_EQ(Do("CALL richest()").response,
+              Local("SELECT id FROM accounts WHERE balance >= 100") +
+                  "\\nCALLED richest statements=1 rows=2");
+    Ok("DROP INDEX accounts_balance");
+    EXPECT_EQ(Do("CALL richest()").response,
+              Local("SELECT id FROM accounts WHERE balance >= 100") +
+                  "\\nCALLED richest statements=1 rows=2");
+}
+
 // ---- The served path: a body statement that pauses, and one that waits -------
 
 TEST_F(TemplateTest, ACallGoesOnFromABodyStatementThatPaused) {

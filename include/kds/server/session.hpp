@@ -14,6 +14,7 @@
 #include "kds/exec/functions.hpp"
 #include "kds/exec/set_expr.hpp"
 #include "kds/exec/template_catalog.hpp"
+#include "kds/exec/template_table.hpp"
 #include "kds/sched/wait_state.hpp"
 #include "kds/server/priority.hpp"
 #include "kds/server/result_sink.hpp"
@@ -447,7 +448,11 @@ public:
     // statement's end (`CommandDispatcher::EndUnfinishedCall`).
     struct TemplateCallRun {
         std::string line;  // the `CALL` as dispatched
-        exec::TemplateDef def;
+        // The template as the instance's table handed it out (FQ-S2):
+        // immutable, and the call's for its whole length whatever a DDL
+        // does to the table meanwhile.
+        std::shared_ptr<const exec::KeptTemplate> kept;
+        const exec::TemplateDef& def() const noexcept { return kept->def; }
         std::vector<exec::TemplateArgument> arguments;
         std::vector<std::string> bound;   // each statement's text, its holes filled
         std::size_t next = 0;             // the body statement to run

@@ -1191,7 +1191,11 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
                   {"statements", kInt},
                   {"state", kStr},
                   {"problem", kStr},
+                  {"kept", kInt},
                   {"source", kStr}});
+    // `kept` (FQ-S2): 1 while the instance's table holds the definition
+    // under the schema word as it stands, so the next call reads no row.
+    const std::uint64_t word = catalog_.schema_word_now();
     auto rows = exec::ListTemplates(catalog_, page_store_);
     if (!rows.ok()) return rows.status();
     for (const exec::TemplateRow& row : rows.value()) {
@@ -1201,7 +1205,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
              def.ok() ? Int(def.value().parameters.size()) : Null(),
              def.ok() ? Int(def.value().statements.size()) : Null(),
              Str(def.ok() ? "registered" : "invalid"),
-             def.ok() ? Null() : Str(def.status().message()), Str(row.source)});
+             def.ok() ? Null() : Str(def.status().message()),
+             Int(templates_->Holds(row.name, word) ? 1 : 0), Str(row.source)});
     }
     return view;
 }

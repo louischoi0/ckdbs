@@ -541,6 +541,9 @@ struct OptimizerSurface {
     // The instance's administrator's plans (`exec/admin_plans.hpp`), read
     // under every `join_order`. A null leaves the dispatcher's own.
     exec::AdminPlans* admin_plans = nullptr;
+    // The instance's table of templated transactions
+    // (`exec/template_table.hpp`, FQ-S2). A null leaves the dispatcher's own.
+    exec::TemplateTable* templates = nullptr;
     // The instance's `ADVISE PLAN` rows (`exec/plan_advice.hpp`, CX-S7). A
     // null leaves the dispatcher's own.
     exec::PlanAdvices* plan_advices = nullptr;
@@ -2331,6 +2334,9 @@ public:
     // The administrator's plans every compile asks first: the instance's,
     // or this dispatcher's own.
     exec::AdminPlans& admin_plans() noexcept { return *admin_plans_; }
+    // The table a `CALL` asks before `sys.templates` (FQ-S2): the
+    // instance's, or this dispatcher's own.
+    exec::TemplateTable& template_table() noexcept { return *templates_; }
     // The join planner's statistics store, or null - every hand-built
     // dispatcher, which then plans data-free and folds nothing.
     void set_plan_stats(stats::PlanStats* plan_stats) noexcept {
@@ -2624,6 +2630,7 @@ public:
         if (surface.join_order != nullptr) join_order_ = surface.join_order;
         if (surface.captured_plans != nullptr) captured_plans_ = surface.captured_plans;
         if (surface.admin_plans != nullptr) admin_plans_ = surface.admin_plans;
+        if (surface.templates != nullptr) templates_ = surface.templates;
         if (surface.plan_advices != nullptr) plan_advices_ = surface.plan_advices;
         if (surface.index_stats != nullptr) {
             index_stats_ = surface.index_stats;
@@ -3431,6 +3438,8 @@ private:
     // The administrator's plans (CX-S1b), on the same terms.
     exec::AdminPlans own_admin_plans_;
     exec::AdminPlans* admin_plans_ = &own_admin_plans_;
+    exec::TemplateTable own_templates_;  // FQ-S2; see `template_table`
+    exec::TemplateTable* templates_ = &own_templates_;
     // `ADVISE PLAN`'s rows (CX-S7), on the same terms.
     exec::PlanAdvices own_plan_advices_;
     exec::PlanAdvices* plan_advices_ = &own_plan_advices_;

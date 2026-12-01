@@ -17,9 +17,10 @@ statement runs as the statement it is - its own fingerprint, its own plan
 sources, its own access statistics, its own Waystone and Cabin use. A
 template adds a name and nothing else.
 
-**Nothing is kept compiled.** Every call reads the template's row, binds its
-arguments into the stored body and parses and compiles each statement, as an
-unregistered statement is. The stored source is the authority (FQ-R3).
+**The instance keeps each template's definition and nothing compiled** (§6).
+A call binds its arguments into the body's statements and parses and
+compiles each one, as an unregistered statement is. The stored source is the
+authority (FQ-R3).
 
 ## 2. Registration
 
@@ -158,12 +159,40 @@ The sixth declaration relation (oid 176, root page 21, superblock 43),
 logged; a version-42 volume does not mount. The view `sys.templates`
 (`sys-views.md` §4) answers one row per template: `name`, `namespace`,
 `parameters`, `statements`, `state` (`registered`, or `invalid` for a row
-this build cannot read, with `problem`), `source`.
+this build cannot read, with `problem`), `kept` (§6), `source`.
 
-## 6. What is not built
+## 6. The instance's table
 
-- No compiled body, no instance table of templates, no kept parse: a call
-  costs its statements' parses and compiles and one scan of `sys.templates`.
+One table for the instance (`exec/template_table.hpp`) keeps each template's
+**definition** - its name, namespace, parameters and each statement with its
+holes, as its row's source parses - so a call after a template's first reads
+no `sys.templates` page and parses no source. `sys.templates`' `kept` says
+whether the table holds a template's definition as the instance stands.
+
+- **A cache, never the authority** (FQ-R3). The row is. The table is memory:
+  empty at a mount, filled by a template's first call, at most 1,024
+  definitions (64 in each of 16 partitions; a template past its partition's
+  share is read from its row at each call). Emptying it changes no result.
+- **A stale definition is never served** (FQ-R4, `[quiet-wrong]`). An entry
+  carries the instance's schema word as it stood before its row was read
+  and is served only to a call that reads the same word; `CREATE TEMPLATE`
+  and `DROP TEMPLATE` move the word after their row's write. So a name
+  dropped, or dropped and registered again with another body, is answered
+  from its row on every core once the DDL is answered. Any DDL moves the
+  word, so any DDL empties the table, an entry at a time: coarser than a
+  template's own row, never wrong.
+- **A call holds its definition for its length**: a template dropped while
+  a call of it runs does not disturb that call, which began before the drop
+  was answered.
+- **Not kept**: a statement's parse, the relations it borrows, its compiled
+  form. Nothing a definition holds depends on a relation, so a DDL on a
+  relation a body names changes what the next call binds, never what the
+  table serves.
+
+## 7. What is not built
+
+- No compiled body and no kept statement parse: a call costs its
+  statements' parses and compiles.
 - No plan fixed at registration and no `ALTER TEMPLATE ... REPLAN`: a body
   statement's plan is chosen at each call as an unregistered statement's is
   (`join_order`, an administrator's plan, its own clause).
