@@ -242,3 +242,32 @@ proposed by the review; FU's §1 does not name it, and the entry now says so.
 **Suite** `[measured]`: full suite (`ctest -LE bs-nightly -j4`, Debug),
 5721 of 5721 passed, 217.4 s. No file under `src/` or `include/` changed
 (FU-R3).
+
+### FU-S3 - the pins (2026-12-01, `wf-fu` from `bc2884ea3`)
+
+**Every run matches its entry's text** (FU-R4): no entry needed rewriting,
+only the clauses that said "read, not run", "not cell-tested" or "no cell"
+were replaced by the pin's name. `[measured]`, Debug, each cell green on the
+answer its entry calls wrong (FU-R2):
+
+| KG | cell | the answer pinned |
+|---|---|---|
+| KG-158 | `FuAdmittedAnswerTest.Kg158PinsAKeyOmittedOldRowAfterADropAdmittedWithItsFirstValueAsTheKey` | after `DROP COLUMN c`, `INSERT ... VALUES (7, 8, 9)` (before it: `a, b, c` with an issued key) is admitted as `id = 7, a = 8, b = 9` |
+| KG-158 | `...Kg158PinsAnOldFullRowAfterADropAndAnAddAdmittedWithTheDroppedValueInTheNewColumn` | after `DROP c`, `ADD d`, the old full row `(5, 1, 2, 3)` is admitted, `d = 3` |
+| KG-158 | `...Kg158PinsTheEqualWidthOldRowOnAHiddenKeystoneHeapAdmittedAfterADropAndAnAdd` | on a hidden-Keystone heap, after `DROP b`, `ADD d`, the old row `('x', 1, 2)` is admitted, `d = 2` - EX-S0's reading, now run |
+| KG-378 | `...Kg378PinsADeleteOfANegativeContributionAdmittedAboveTheBound` | under `CHECK SUM(x) <= 100 GROUP BY grp`, the `DELETE` of `(1, 1, -50)` is accepted and the group sums to 140; an arrival is still refused `ASSERTION_VIOLATION` |
+| KG-063 | `NoWriteCommitTest.Kg063PinsAnAutocommitReadAtGroupAnsweringACommitTheNextCrashLoses` | an autocommit read at `group` answers a `relaxed` commit's row before its sync; the mount after a cut with no flush has no row |
+| KG-459 | `FuAdmittedAnswerTest.Kg459PinsARelayResumingAboveItsMarkSkippingAKeyThatCommittedLater` | a relay that read up to the later key and resumes above it never reads the earlier key, which committed after (one thread, two sessions) |
+
+The `FuAdmittedAnswerTest` cells are `tests/fu_admitted_answers_test.cpp`, on
+`sim::SimInstance`; KG-063's is on `no_write_commit_test.cpp`'s file rig.
+
+**Review** (`critics-developer`): each cell asserts its entry's answer and
+turns red on the named cure (FW's refusals, FV's wait, a commit-ordered
+feed). Applied: KG-378's trailing check named its refusal
+(`ERR ASSERTION_VIOLATION`) instead of any `ERR`; a missing `<vector>`
+include; one known-gaps line reflowed. None rejected.
+
+**Suite** `[measured]`: full suite (`ctest -LE bs-nightly -j4`, Debug),
+5727 of 5727 passed, 220.7 s. No file under `src/` or `include/` changed
+(FU-R3).

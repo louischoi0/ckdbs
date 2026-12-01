@@ -1125,8 +1125,12 @@ re-read sixteen**; the others are as true as the commit each names.
   in `txn.md` §1 as the level's contract, with the read a client that must
   not act on a lost commit uses (`BEGIN READ ONLY ... COMMIT`) - EX-Q2 (b),
   CLA's proposal adopted under auto gate, **not the operator's mark**. The
-  wait (EX-Q2 (a)) is not built and not priced; no cell drives the read
-  across a crash (`tests/no_write_commit_test.cpp`'s fixture would).
+  wait (EX-Q2 (a)) is not built and not priced. **Pinned by FU-S3** (`wf-fu`,
+  over `bc2884ea3`):
+  `NoWriteCommitTest.Kg063PinsAnAutocommitReadAtGroupAnsweringACommitTheNextCrashLoses`
+  drives the read across a crash - at `group` it answers a `relaxed`
+  commit's row before the sync, and the mount after a cut with no flush has
+  no row.
 - **KG-458. A unique key's refusal can answer a commit a crash would lose**, the
   same gap reached by a write (`[quiet-wrong]` for a client that acts on
   it; measured by EL-S0's cells on `el-commit-outcome-and-at-most-once`
@@ -1145,7 +1149,7 @@ re-read sixteen**; the others are as true as the commit each names.
 - **KG-459. A relay that reads a table in tuple key order from the highest key it
   has seen can skip a committed row** (`[quiet-wrong]` for an outbox built
   that way; reasoned by EI-S0 on `ei-atomic-commit-across-services` from
-  `41da315bf`, not cell-tested; EJ §1.3 and F0 state it). Issued keys
+  `41da315bf`, cell-tested since FU-S3; EJ §1.3 and F0 state it). Issued keys
   follow the issue cursor, not commit order (`heap-and-tuple.md` §4.1,
   §4.1a), so a transaction holding key 10 can commit after one holding key
   11: a relay that saw 11 and resumes above it never reads 10. A hashed or
@@ -1154,7 +1158,10 @@ re-read sixteen**; the others are as true as the commit each names.
   order; EJ's feed is the order that would
   (`instructions/v3.2.0/workorder-ej-change-feed-and-standby.md`). Until
   then a relay claims rows by a state column, or deletes what it
-  published, and never resumes from a key mark.
+  published, and never resumes from a key mark. **Pinned by FU-S3** (`wf-fu`,
+  over `bc2884ea3`, one thread):
+  `FuAdmittedAnswerTest.Kg459PinsARelayResumingAboveItsMarkSkippingAKeyThatCommittedLater`
+  (`tests/fu_admitted_answers_test.cpp`) runs EI-S0's reasoning.
 
 - **KG-460. Write skew outside the named units is admitted at both levels, with
   no refusal** (`[quiet-wrong]` for an application that takes `REPEATABLE
@@ -2347,8 +2354,10 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   on a changed btree only a row of `live` values passes, so the admitted
   stale rows are exactly the two above; on a changed hidden-Keystone heap
   only a row of `live - 1` values passes, so an old row of equal width
-  after a `DROP` and an `ADD` is admitted there too (read, not run). No
-  cell pins an admission. **EX-S5**: the entry is kept and `alter.md` AL11
+  after a `DROP` and an `ADD` is admitted there too. **Pinned by FU-S3**
+  (`wf-fu`, over `bc2884ea3`): the three admissions run, the heap's
+  included, in `tests/fu_admitted_answers_test.cpp`'s `Kg158Pins*` cells.
+  **EX-S5**: the entry is kept and `alter.md` AL11
   states it - EX-Q5, CLA's proposal adopted under auto gate, **not the
   operator's mark**. A count cannot tell these rows from current ones;
   the cures left are a refusal of every positional row on a relation a
@@ -4030,9 +4039,10 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   over non-negative values are unaffected. **EX-S5**: restated, no change
   (EX-Q3 (a), adopted under auto gate, not the operator's mark);
   `assertion.md` §5's table now says where the departure's premise fails.
-  No cell holds the example; it is the entry's reading at `0304a822`,
-  re-read at `acbb5b13b` (`ReserveDelete`, `BoundCabin::Departed`) and not
-  run.
+  **Pinned by FU-S3** (`wf-fu`, over `bc2884ea3`): the example runs as
+  read, in
+  `FuAdmittedAnswerTest.Kg378PinsADeleteOfANegativeContributionAdmittedAboveTheBound`
+  (`tests/fu_admitted_answers_test.cpp`).
 
 ## Assertion reservations (CK, CL)
 
