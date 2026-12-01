@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| GA | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | the fixed-length row in the log: what a row write appends beyond the bytes it changed - the padded cell, the carried cells, the old row a second time, the spilled value's two records - measured by part, then cut in the record and nowhere else (judged by the whole log's size and the commit wait) | v3.2.0/workorder-ga-fixed-length-row-in-the-log.md |
 | FZ | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | the run queue's wait: what a statement waits behind on its core while other cores idle, counted by cause, and each lever priced (exploratory) | v3.2.0/workorder-fz-run-queue-wait.md |
 | FY | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | a split's pages packed in its record: `BTREE_SPLIT`'s whole-page volume measured page by page, then cut with the zero-byte pack the write fetch's image already uses (KG-032, FD-Q4; scope the split's record only, judged by the whole log's size and the commit wait) | v3.2.0/workorder-fy-packed-split.md |
 | CH | closed-paper | 2026-12-01 | 2026-10-21 | 2026-12-01 | 2026-12-01 | - | - | a tuple key change in one transaction: an exploratory concept check | v3.2.0/workorder-ch-tuple-key-update.md |

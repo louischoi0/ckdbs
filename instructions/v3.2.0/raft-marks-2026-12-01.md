@@ -100,3 +100,12 @@ The operator's words of 2026-12-01 (UTC), recorded in English.
 | **Mark** | **§10's commit `bf8d0da6e` and this record merged into `dev` and pushed**, from worktree `fz-run-queue-wait`: a merge commit made over `origin/dev` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`). Pushed with `--no-verify` on the hook's own terms, documentation only: **no hook ran and the suite was not executed**; no build input changed. No `critics-developer` review was made of the order |
 | **Does not settle** | FZ's opening or any FZ-Q; `main`, which the push leaves behind `dev` and which the operator merges; a tag or a version |
 | **Recorded at** | this file; `index.md` |
+
+## 12. GA written: the fixed-length row in the log
+
+| | |
+|---|---|
+| **Word** | *"Write the milestone for shrinking the WAL of the var-heap's fixed length too"* (given in Korean, rendered here), after §8's *"The var-heap's fixed length probably had an effect as well"* and *"the weight has to be on shrinking the WAL as a whole and on cutting the commit wait"* |
+| **Mark** | **`workorder-ga-fixed-length-row-in-the-log.md` written, not opened**, by CLA in a Claude Code session on worktree `ga-var-heap-log-volume` from `4f0424791` (`v3.5.3-191-g4f0424791`, `origin/dev`), documents only; nothing built, run or measured, and no figure exists for its subject. **What the word names is CLA's reading and is GA-Q1**: the var-heap's own record carries a value's bytes and is not fixed-length, so the order takes the fixed-length row as the log sees it - the tagged cell's padding, the cells an update carries, the old row logged again through `UNDO_WRITE`, and a spilled value's two records. **The aim is the operator's** (§8) and is GA-R2. Every candidate, rule, stage and item's proposal - GA-Q2's 10 %, GA-Q3's order of candidates - is CLA's, unmarked. FY's order gains one line naming GA where it left this to the operator |
+| **Does not settle** | GA-Q1, the scope itself; GA's opening (GA-Q0); the record's form (GA-Q3, `[quiet-wrong]`, the operator's own mark by GA-R9); the fixed-length rule, which GA does not re-open; a merge, a push, a tag or a version |
+| **Recorded at** | this file; `workorder-ga-fixed-length-row-in-the-log.md`; `workorder-fy-packed-split.md` (§6, one line); `index.md`; `instructions/milestones.md` |

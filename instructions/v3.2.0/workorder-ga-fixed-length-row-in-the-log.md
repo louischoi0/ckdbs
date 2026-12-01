@@ -1,0 +1,230 @@
+# Work order GA - the fixed-length row in the log: what a row write appends beyond the bytes it changed - the padded cell, the carried cells, the old row a second time, the spilled value's two records - measured by part, then cut in the record and nowhere else
+
+Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §12),
+on the operator's words *"The var-heap's fixed length probably had an effect
+as well"* (said of a TPC scenario run whose log was larger than PostgreSQL's
+for the same data, while FY was being scoped), *"the weight has to be on
+shrinking the WAL as a whole and on cutting the commit wait"*, and then
+*"Write the milestone for shrinking the WAL of the var-heap's fixed length
+too"* (all given in Korean, rendered here). Written by CLA in a Claude Code
+session on worktree `ga-var-heap-log-volume` from `4f0424791`
+(`v3.5.3-191-g4f0424791`, `origin/dev`), documents only. **Nothing was
+built, run or measured, and no figure exists for this order's subject**: §1
+is read in the tree at `4f0424791`, and the sizes in §0 are arithmetic over
+the layouts read there. **What "the var-heap's fixed length" names is CLA's
+reading** (GA-Q1), put to the operator before anything else. **No item of §4
+is marked.**
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
+with `path:line` at `4f0424791`; `[measured]` quoted, with its results file;
+`[design]` CLA's, unbuilt; `[quiet-wrong]` where a wrong choice turns a
+correct answer into a wrong one with no error.
+
+Related: `docs/spec/heap-and-tuple.md` §3.3, §3.4;
+`docs/rules/rule-fixed-length-tuple.md`; `docs/spec/txn.md` §3.3, §3.5;
+`docs/spec/wal.md` §5.2, §10; FY (`workorder-fy-packed-split.md`, written,
+not opened), whose S0 reads scenario 5's log by record kind;
+`workorder-dh-page-image-volume.md` (closed; the zero-byte pack, DH-R1 to
+DH-R3); `instructions/v3.0.0/workorder-bn-opt-read-update-path.md` (BN-R3,
+an `UPDATE` carries the cells it does not assign);
+`workorder-ej-change-feed-and-standby.md` (written, not opened).
+
+## 0. What GA is
+
+Kind: log volume; record-format changes, each its own item (FD-R2's rule,
+kept here as GA-R4).
+
+`[source-read]` A relation's row is a constant number of bytes. Every
+variable-width column is one tagged cell of a fixed width - the instance's
+`kds.inline_cell_width`, 64 bytes by default, or the column's own when it is
+declared `varchar(N)` - holding the value and zero padding, or a length
+and an 8-byte pointer into the var-heap and zero padding when the value
+does not fit
+(`docs/spec/heap-and-tuple.md` §3.3). That is the engine's rule and GA does
+not touch it (GA-R1). **What GA reads is what the rule puts in the log**,
+because every row record carries the row whole:
+
+- **An insert** logs the tuple's every byte, padding included
+  (`HEAP_INSERT`, or `BTREE_INSERT` on a btree - one shape,
+  `src/server/command_dispatcher.cpp:7705`;
+  `include/kds/wal/payload.hpp:139-151`: 20 fixed bytes, then `tuple_len`
+  bytes of tuple).
+- **An update** logs the whole new row, whatever it assigned
+  (`HEAP_OVERWRITE`, the same shape), **and the whole old row a second
+  time**: the before-image is "the bytes as they stand", the version the
+  walk read (`src/server/command_dispatcher.cpp:15525-15541`), appended to
+  an undo page by an `UNDO_WRITE` whose payload is 20 fixed bytes, a 28-byte
+  tail header and the image (`payload.hpp:366-384`, `docs/spec/txn.md` §3.3
+  and §3.5).
+- **A spilled value** adds two records of its own before the row's: an
+  `UNDO_WRITE{kVarHeapAppend}` and a `VARHEAP_APPEND` of 8 fixed bytes and
+  the value (`heap-and-tuple.md` §3.4; `payload.hpp:186-196`).
+- Every record has a 32-byte header (`include/kds/wal/record.hpp:306`).
+
+`[design]` So an `UPDATE` that changes one 8-byte counter of a row whose
+tuple is `T` bytes appends `(32 + 20 + T) + (32 + 20 + 28 + T) = 132 + 2T`
+bytes before alignment: 332 bytes for a 100-byte row, of which 8 changed.
+Scenario 5's tables are counters and keys in 8-byte integers with one to
+three string cells of 16 to 64 bytes
+(`tools/eqbench/src/scenarios/s5_orderentry.rs:167-285`), and DH's own
+reading is that "a page of fixed-length rows is mostly the zero high bytes
+of small integers" (`wal.md` §10). **No file says what share of a
+scenario's log these parts are.** The engine counts bytes and records a
+kind for every record kind and prints three of them
+(`command_dispatcher.cpp:2866-2875`: the verbatim image, the packed image,
+the split).
+
+`[operator]` The aim is the one FY carries: the log as a whole smaller for
+the same data, and the commit wait cut. GA is judged by those two
+(GA-R2), and S0 puts PostgreSQL's log for the same cells beside KDS's,
+because the operator's observation is a comparison (GA-Q6).
+
+## 1. The parts of a row write's log `[design]`, each to be measured by S0
+
+| part | what it is | where it is logged |
+|---|---|---|
+| A. envelope | the 32-byte header and the fixed fields of each record | every record |
+| B. padding | the zero bytes of a tagged cell past its value, and of a spilled cell past its pointer | every tuple image, redo and undo |
+| C. zero high bytes | the high bytes of small integers and 48-bit ids | every tuple image |
+| D. carried cells | the cells an `UPDATE` did not assign | `HEAP_OVERWRITE`'s image; the before-image |
+| E. the old row | the before-image, logged as an undo page's append | `UNDO_WRITE` |
+| F. the spill's pair | a spilled value's append and the undo record that releases it | `VARHEAP_APPEND`, `UNDO_WRITE{kVarHeapAppend}` |
+| G. the changed bytes | what the statement wrote | - |
+
+## 2. The candidates `[design]`
+
+Each changes what a record carries and nothing on a page.
+
+- **V0 - nothing built.** S0's table by part, and what a schema can do
+  today: a declared `varchar(N)` no wider than its values, stated in the
+  manual with S0's figures (GA-Q5).
+- **V1 - the tuple image packed in the record.** The image a row record
+  carries leaves out its zero bytes, as DH's pack does for a page, and redo
+  rebuilds the tuple byte for byte before it applies it. It takes B and C
+  out of every image, redo and undo alike. The pages, the undo pages and
+  every reader of them are untouched; only the log's payload and its decoder
+  change.
+- **V2 - an update logged as the cells it assigned.** `HEAP_OVERWRITE`
+  carries the assigned cells' offsets and bytes and redo lays them over the
+  tuple the page holds. It takes D out of the redo half. Redo then depends
+  on the page's prior bytes, as `HEAP_DELETE_MARK` and every other
+  non-image record does, behind the page-LSN gate and the image a torn page
+  heals from.
+- **V3 - the before-image as the cells that changed.** It takes D out of the
+  undo half, and it changes what an undo record *is*: a version walk would
+  rebuild an old version by laying deltas over a newer one, on every reader's
+  path, and the undo record is a persisted format (`txn.md` §3.3). Laid out
+  on paper; not proposed.
+- **V4 - the undo append not logged, rebuilt by redo from the row record.**
+  It takes E out whole. Redo would have to write the undo page from the
+  page's prior tuple, in order, with the allocator's offsets reproduced.
+  Laid out on paper; not proposed.
+- **V5 - the spill's pair as one record.** One envelope in place of two for
+  F, the undo link kept. Priced by S0; proposed only if F is a share worth
+  it.
+
+## 3. Rules
+
+- **GA-R1. The fixed-length rule stands.** No tuple, cell, page, var-heap or
+  undo-page layout moves; a row is the bytes it is today, on disk and in
+  memory. GA changes what a log record carries.
+- **GA-R2. Judged by the whole log and the commit wait** (the operator's
+  aim, FY-R9's form): every cell reports the whole log's bytes a row
+  written, then the commit wait - `commit.wal_flush`'s count and time a
+  commit, its p50, p95 and p99, and the roll-blocked tallies - then the part
+  measured, at `group` and at `strict`. A saving in a part that does not
+  show in the whole log is reported as that and opens no build.
+- **GA-R3. Byte for byte** `[quiet-wrong]`: after redo, every page and every
+  undo page is the page today's records would have rebuilt, for every row
+  shape - a null, an empty value, an inline value at the cell's limit, a
+  spilled value, a row of `SPARE` slots, a dropped column's bytes, a heap's
+  row and a btree's. A tuple rebuilt wrongly is a wrong row under a valid
+  CRC, with no error.
+- **GA-R4. No record kind and no persisted format moves without its own
+  item**, and the format event is said as DH-R3 says it: what this build
+  reads of an older log, what an older build does with a log that holds the
+  new form, what a backup or a point-in-time recovery over it needs. A stage
+  that moves the superblock says so, and the close then raises `y`.
+- **GA-R5. A record that is not exactly one encoding ends recovery by name
+  and changes no page** (DH-R2).
+- **GA-R6. Every reader in the stage that adds the writer.** S0 lists every
+  site that decodes a row record or an undo append: redo, analysis, restore,
+  the undo phase, the tests' decoders, and EJ's feed to come, which reads
+  rows out of these records.
+- **GA-R7. The pack is paid on the statement's path.** S0 measures its time
+  a record; the close measures the mix's throughput and p99 with and
+  without it. A regression outside the cell's run-to-run spread stops the
+  close.
+- **GA-R8. One by-kind run with FY.** FY-S0 and GA-S0 read the same cells'
+  log by record kind; whichever stage opens first runs them and the other
+  cites the file.
+- **GA-R9.** No `[quiet-wrong]` item is adopted on a standing go-ahead:
+  GA-Q3 is the operator's own mark, and a run that sets this aside says so
+  in §4a in those words.
+- The standing rules: `CLAUDE.md`'s Session Workflow and hard invariants,
+  `docs/rules/rules.md`, `bench/README.md`, and the measurement budget.
+
+## 4. Items for the operator (GA-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| GA-Q0 | Is GA opened, and how far? | S0 only: the parts measured, then the stop | (b) whole, if S0 meets GA-Q2 | - |
+| GA-Q1 | **What "the var-heap's fixed length" names.** The var-heap's own record is not fixed-length: `VARHEAP_APPEND` carries the value's bytes. | the fixed-length row as the log sees it, whole: parts A to F of §1 - the tagged cell's padding, the cells an update carries, the old row logged again, and the spill's two records | (b) the var-heap's records only (part F); (c) the tagged cell's padding only (part B) | - |
+| GA-Q2 | What saving opens a build? | a candidate is built if S0's spike of it shows the whole log at least 10 % smaller a row written in scenario 5 at `group`; below that for every candidate, GA closes with V0. **The number is CLA's, with no figure behind it** | (b) a threshold on the commit wait; (c) another number, the operator's | - |
+| GA-Q3 | Which candidate, and its form. `[quiet-wrong]` (GA-R3) | V1 first, as new record kinds beside the row kinds that stand, so an older log reads as before and a tuple that does not pack is logged as today; then V2 if S0 shows part D above a tenth of the log after V1. V3 and V4 on paper only | (b) V2 first; (c) the row kinds' payloads re-versioned with a superblock bump | - |
+| GA-Q4 | The tuple's pack. DH's pack is a page's (a 128-byte bitmap of 1,024 words). | a tuple-sized form of the same scheme - a bitmap of the image's 8-byte words, a mask byte and the nonzero bytes of each - under DH-R1 and DH-R2's rules, with its own cells; nothing but a zero is left out | (b) a run-length form, if S0's spike shows it smaller on scenario 5's rows | - |
+| GA-Q5 | The schema's part (V0). | S0 measures the log a row against a declared width - `varchar(N)` at the value's length, at 64 and at 256 - and the manual states it; no default moves | (b) not measured | - |
+| GA-Q6 | PostgreSQL beside it. | the same cells on PostgreSQL with its log's bytes a row and its split by record class (`pg_stat_wal`, `pg_waldump --stats`), so the difference is read part by part and not as one number | (b) KDS only | - |
+
+## 4a. Marks
+
+None. No item carries the operator's word. The aim - the whole log and the
+commit wait - is the operator's (`raft-marks-2026-12-01.md` §8) and is taken
+into GA-R2 as it stands.
+
+## 5. Stages
+
+| stage | what | ends in |
+|---|---|---|
+| **GA-S0** | the premise. §0 re-read at the opening commit and the readers' census (GA-R6). The log by record kind, every kind, for each cell (GA-R8). **The row records by part** (§1's A to G), from a measurement spike that is not landed: bytes a part, a record kind, a statement kind of the mix. The same spike packs each tuple image (V1) and writes each update as its assigned cells (V2) and reports the bytes each would have appended and the time each took. Cells, in `build-release`: scenario 5 at one core and at four; an insert load and an update load on one table at three declared widths (GA-Q5); a table with a spilled column. PostgreSQL on the same cells (GA-Q6). V3, V4 and V5 on paper | a results file under `bench/`; GA-Q1 confirmed or re-scoped; GA-Q2 read against it; the stop for GA-Q3 |
+| **GA-S1** | the codec for what is marked: the layout, its encoder and decoder, a round trip for every row shape of GA-R3, and one cell for each refusal of GA-R5 | `wal.md` §5.2 and `payload.hpp` state the layout; no path writes it yet |
+| **GA-S2** | the readers, then the writers: redo, analysis, restore, the undo phase; then the insert, the update and the undo append. Cells: a crash at every op of an insert, an update and a rollback; a torn page healed and the records after it replayed; a second recovery lays nothing; a restore and a point-in-time recovery; the sim corpus; a mutant for each of GA-R3 and GA-R5 killed in a single-mutant run | every reader and writer on the new form; `wal.md` §11a |
+| **GA-S3** | the close: the suite; the interleaved A/B over GA's change on S0's cells (GA-R7); the aim's figures before and after (GA-R2); the format event (GA-R4); a `known-gaps.md` entry for each part left | the operator's word on landing |
+
+Each stage lands carrying "overhead not measured; measured at the
+milestone's close". If no candidate meets GA-Q2, S1 and S2 are not opened
+and S3 is the close of a measurement.
+
+## 6. What GA does not do
+
+- It does not make a tuple variable-length, change `kds.inline_cell_width`
+  or its default, or move a cell, a page or the var-heap (GA-R1).
+- It does not change what an undo record is or how a version is read (V3),
+  or stop logging the undo append (V4): both are laid out and built by no
+  stage.
+- It does not take `BTREE_SPLIT`'s pages (FY) or the page image a fault-in
+  owes (KG-033). A row a split carries is inside the split's pages and is
+  FY's.
+- It changes nothing in the commit path: the commit wait is its measure,
+  moved only through the bytes a row write appends.
+- It does not take the index's records (`INDEX_INSERT`); S0's by-kind table
+  reports their share and GA acts on the row's and the undo's.
+
+## 7. What must be met first, and what waits for it
+
+**Before GA**: nothing for S0 but a release build. GA-S1 onward waits for
+GA-Q1 and GA-Q3.
+
+**GA and FY**: independent in what they change - FY the split's pages, GA
+the row records - and joined at S0's by-kind table (GA-R8). If both are
+built, the second to close measures over the first.
+
+**GA before**: EJ, if opened, whose feed reads rows out of the records GA
+re-forms.
+
+## 8. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-01
+
+Written on worktree `ga-var-heap-log-volume` from `4f0424791`, documents
+only. Nothing built, run or measured; no item marked.
