@@ -3,6 +3,9 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <unistd.h>
+
+#include <string>
 
 #include <gtest/gtest.h>
 
@@ -48,7 +51,16 @@ TEST(StopSignalTest, ADeliveredSigtermBecomesAReadableFd) {
     ASSERT_EQ(::raise(SIGTERM), 0) << "blocked, so this must not terminate the test";
     EXPECT_TRUE(ReadableWithin(stop.value().fd(), 1000))
         << "the signal was delivered and the fd never became readable";
-    EXPECT_EQ(stop.value().Consume(), static_cast<std::uint32_t>(SIGTERM));
+    // The delivery names its sender: a stop nobody asked for is found by who
+    // sent it (FN-S0). `raise` is this process signalling itself.
+    const StopDelivery got = stop.value().Consume();
+    EXPECT_EQ(got.signo, static_cast<std::uint32_t>(SIGTERM));
+    EXPECT_EQ(got.sender_pid, static_cast<std::uint32_t>(::getpid()));
+    EXPECT_EQ(got.sender_uid, static_cast<std::uint32_t>(::getuid()));
+    const std::string self = DescribeSender(got.sender_pid);
+    EXPECT_FALSE(self.empty());
+    EXPECT_NE(self, "(exited)") << "this process is running";
+    EXPECT_NE(self, "(kernel)");
 
     // Drained: without this a level-triggered epoll reports the same delivery
     // forever and the reactor spins instead of shutting down.
@@ -66,7 +78,7 @@ TEST(StopSignalTest, SigintIsTheSameDoorAndSaysWhichItWas) {
     // The number is not needed to shut down - one readable event is the whole
     // message - but "stopped on SIGINT" and "stopped on SIGTERM" are different
     // sentences in an operator's log.
-    EXPECT_EQ(stop.value().Consume(), static_cast<std::uint32_t>(SIGINT));
+    EXPECT_EQ(stop.value().Consume().signo, static_cast<std::uint32_t>(SIGINT));
 
     RestoreMask();
 }
@@ -77,7 +89,10 @@ TEST(StopSignalTest, ADefaultConstructedOneInstallsNothingAndIsSafeToIgnore) {
     StopSignal none;
     EXPECT_FALSE(none.installed());
     EXPECT_EQ(none.fd(), -1);
-    EXPECT_EQ(none.Consume(), 0u);  // no fd to read, and not a crash
+    EXPECT_EQ(none.Consume().signo, 0u);  // no fd to read, and not a crash
+    EXPECT_EQ(DescribeSender(0), "(kernel)");
+    // No process has this id: it is above the kernel's ceiling for `pid_max` (2^22).
+    EXPECT_EQ(DescribeSender(0x7fffffffu), "(exited)");
 }
 
 TEST(StopSignalTest, TheDescriptorIsClosedWithTheObject) {

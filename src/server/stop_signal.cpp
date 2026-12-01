@@ -6,6 +6,7 @@
 
 #include <cerrno>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <utility>
 
@@ -60,15 +61,28 @@ StopSignal::~StopSignal() {
     if (fd_ >= 0) ::close(fd_);
 }
 
-std::uint32_t StopSignal::Consume() noexcept {
-    if (fd_ < 0) return 0;
+StopDelivery StopSignal::Consume() noexcept {
+    if (fd_ < 0) return {};
 
     struct signalfd_siginfo info{};
     const ssize_t n = ::read(fd_, &info, sizeof(info));
     // A short or failed read is not worth a Status: the caller is shutting down
     // either way, and the only thing lost is which signal to name in the log.
-    if (n != static_cast<ssize_t>(sizeof(info))) return 0;
-    return info.ssi_signo;
+    if (n != static_cast<ssize_t>(sizeof(info))) return {};
+    return StopDelivery{info.ssi_signo, info.ssi_pid, info.ssi_uid};
+}
+
+std::string DescribeSender(std::uint32_t pid) {
+    if (pid == 0) return "(kernel)";
+    std::ifstream in("/proc/" + std::to_string(pid) + "/comm");
+    std::string name;
+    if (!std::getline(in, name) || name.empty()) return "(exited)";
+    // The name is the sender's to set (`prctl(PR_SET_NAME)`), and it goes into
+    // a log line: anything but printable ASCII is written `?`.
+    for (char& c : name) {
+        if (c < 0x20 || c > 0x7e) c = '?';
+    }
+    return name;
 }
 
 }  // namespace kds::server
