@@ -205,17 +205,162 @@ def analyze_walk(a, srv, cpus, beat):
     return {"unit": "ms DB time a statement", "rows": a.n_row, "res": res, "analyze_last": plan}
 
 
-def shape_cost(c, table, calls):
-    """The timed statement's own row of `sys.statement_stats` - its relation is
-    `table` and it ran `calls` times (the preload's shape ran far fewer) - as
-    mean `cpu_us` and `compile_us` a call. `cpu_us` is ON_CPU by the engine's
-    monotonic clock (a poll's wall time less its waits), not thread CPU: it
-    leaves out the idle burn between statements, not a preemption inside one."""
-    rows = read_view(c, "SELECT relations, calls, cpu_us, compile_us FROM sys.statement_stats")
-    for rel, n, cpu_us, compile_us in rows:
-        if rel == f"public.{table}" and int(n) == calls:
-            return int(cpu_us) / calls, (int(compile_us) / calls if compile_us != "NULL" else None)
-    raise SystemExit(f"no statement_stats row for {table} with {calls} calls")
+def shapes(c):
+    """`sys.statement_stats` keyed by shape: (calls, cpu_us, compile_us, log_bytes)."""
+    rows = read_view(c, "SELECT fetch_id, relations, kind, calls, cpu_us, compile_us, log_bytes "
+                        "FROM sys.statement_stats")
+    num = lambda v: None if v == "NULL" else int(v)  # noqa: E731
+    return {(f, rel, k): tuple(num(v) for v in rest) for f, rel, k, *rest in rows}
+
+
+def shape_cost(c, before, table, calls, kind=None):
+    """The timed block's own shape - on `table`, of `kind` if given, its calls
+    grown by exactly `calls` since `before` (a `shapes()` read) - as `cpu_us`,
+    `compile_us` and `log_bytes` a call of the block. `cpu_us` is ON_CPU by the
+    engine's monotonic clock (a poll's wall time less its waits), not thread
+    CPU: it leaves out the idle burn between statements, not a preemption inside
+    one. A shape the preload shares (a named INSERT's VALUES) is read by delta."""
+    for key, now in shapes(c).items():
+        if key[1] != f"public.{table}" or kind not in (None, key[2]):
+            continue
+        was = before.get(key, (0, 0, 0, 0))
+        if now[0] - was[0] == calls:
+            return tuple(None if v is None else (v - (w or 0)) / calls for v, w in zip(now[1:], was[1:]))
+    raise SystemExit(f"no statement_stats shape on {table} grew by {calls} calls ({kind})")
+
+
+def paired(a, srv, cpus, beat, name, setup, blocks):
+    """Two or more statement shapes on one server, interleaved in every round
+    (the shape order reversed every other round), each its own block of
+    statements, read by its own `sys.statement_stats` row: `setup(c, r)` makes
+    the round's relations, `blocks` is [(label, table, kind, make(r) -> stmts)]."""
+    res = {x: {lab: {"cpu_us": [], "log_bytes": []} for lab, *_ in blocks} for x in ARMS}
+    for r in range(a.rounds):
+        # both arms before either runs, as main() does: pinning one at a time
+        # leaves the idle arm on the timed arm's CPU, its idle burn inside the block
+        for i, x in enumerate(ARMS):
+            pin(srv[x].proc.pid, cpus[(i + r) % 2])
+        for x in (ARMS if r % 2 == 0 else ARMS[::-1]):
+            c = srv[x].c
+            tables = setup(c, r)
+            for lab, table, kind, make in (blocks if r % 2 == 0 else blocks[::-1]):
+                stm = make(r)
+                settle(srv[x].proc.pid)
+                before = shapes(c)
+                run_block(srv[x], stm)
+                cpu_us, _, log_bytes = shape_cost(c, before, f"{table}_{r}", len(stm), kind)
+                res[x][lab]["cpu_us"].append(cpu_us)
+                res[x][lab]["log_bytes"].append(log_bytes)
+            for t in tables:
+                c.execute(f"DROP TABLE {t}")
+        beat(f"{name} round {r}")
+    return {"unit": "cpu_us a call (sys.statement_stats)", "rounds": a.rounds, "res": res}
+
+
+def heap_twin(a, srv, cpus, beat):
+    """KG-395 on DN's own twin: `tb` BTREE and `th` HEAP with `id` its PRIMARY
+    KEY, each with an index on `v`, the same rows; named-key INSERTs, a key read
+    and an UPDATE by key, the two relations interleaved on one server."""
+    n, k = a.n_twin, a.k
+
+    def setup(c, r):
+        rng = random.Random(500 + r)
+        vs = rng.sample(range(1, 10 * n), n)
+        for t, kind in ((f"tb_{r}", "BTREE"), (f"th_{r}", "HEAP")):
+            pk = " PRIMARY KEY" if kind == "HEAP" else ""
+            c.execute(f"CREATE TABLE {t} (id int64{pk}, v int64, w int64) {kind}")
+            for i in range(0, n, 500):
+                c.execute(f"INSERT INTO {t} VALUES " + ",".join(
+                    "(%d,%d,%d)" % (j + 1, vs[j], (j + 1) % 97) for j in range(i, min(n, i + 500))))
+            c.execute(f"CREATE INDEX ix_{t} ON {t} (v)")
+        return [f"tb_{r}", f"th_{r}"]
+
+    def ins(t):
+        return lambda r: [f"INSERT INTO {t}_{r} VALUES ({n + 1 + i}, {10 * n + i}, {i % 97})" for i in range(k)]
+
+    def key(t, q):
+        return lambda r: [q.format(t=f"{t}_{r}", i=i, id=1 + (i * 7919) % n) for i in range(k)]
+
+    blocks = []
+    for t in ("tb", "th"):
+        blocks += [(f"{t}_ins", t, "INSERT", ins(t)),
+                   (f"{t}_read", t, "SELECT", key(t, "SELECT * FROM {t} WHERE id = {id}")),
+                   (f"{t}_upd", t, "UPDATE", key(t, "UPDATE {t} SET w = {i} WHERE id = {id}"))]
+    return paired(a, srv, cpus, beat, "heap_twin", setup, blocks)
+
+
+def walk_nomatch(a, srv, cpus, beat):
+    """KG-090's second item: a walked UPDATE that matches no row, against the
+    SELECT walk of the same WHERE; its cpu_us and log_bytes a call."""
+    def setup(c, r):
+        c.execute(f"CREATE TABLE tn_{r} (id int64, v int64, w int64, g int64) BTREE")
+        load(c, f"tn_{r}", a.n_row, 600 + r)
+        return [f"tn_{r}"]
+    return paired(a, srv, cpus, beat, "walk_nomatch", setup, [
+        ("select", "tn", "SELECT", lambda r: [f"SELECT * FROM tn_{r} WHERE w < 0"] * 3),
+        ("update", "tn", "UPDATE", lambda r: [f"UPDATE tn_{r} SET g = 1 WHERE w < 0"] * 3)])
+
+
+def onconflict(a, srv, cpus, beat):
+    """KG-175: an INSERT ... ON CONFLICT (id) DO UPDATE on existing keys, against
+    the point UPDATE writing the same rows."""
+    n, k = a.n, a.k
+
+    def setup(c, r):
+        c.execute(f"CREATE TABLE tc_{r} (id int64, v int64, w int64, g int64) BTREE")
+        load(c, f"tc_{r}", n, 700 + r)
+        return [f"tc_{r}"]
+    ids = [2 * (1 + (i * 7919) % n) for i in range(k)]
+    return paired(a, srv, cpus, beat, "onconflict", setup, [
+        ("upsert", "tc", "INSERT", lambda r: [
+            f"INSERT INTO tc_{r} VALUES ({x}, 0, {i}, 0) ON CONFLICT (id) DO UPDATE SET w = {i}"
+            for i, x in enumerate(ids)]),
+        ("update", "tc", "UPDATE", lambda r: [
+            f"UPDATE tc_{r} SET w = {i} WHERE id = {x}" for i, x in enumerate(ids)])])
+
+
+def ukey_race(a, srv, cpus, beat):
+    """KG-442: at `cores = 2`, two sessions race one unique key - each adds 1 to
+    the same row by its unique column, and each inserts the same new unique value
+    - and the answers are checked: every committed increment is in the row, and
+    exactly one insert of each value stands."""
+    import threading
+    if a.k_race >= 1000:  # a round's values of `u` are 1000 * (rnd + 1) + i
+        raise SystemExit("--k-race must be below 1000")
+    s = dk_close.Server(a.bin, a.workdir, "race", 15781, 2, cpus)
+    out = {}
+    try:
+        c = s.conn()
+        c.execute("CREATE TABLE ur (id int64, u int64, w int64) BTREE")
+        c.execute("INSERT INTO ur VALUES (1, 1, 0)")
+        c.execute("CREATE UNIQUE INDEX ur_u ON ur (u)")
+        for rnd in range(a.rounds):
+            tally = [collections.Counter(), collections.Counter()]
+
+            def worker(j):
+                cc = s.conn()
+                for i in range(a.k_race):
+                    for q in ("UPDATE ur SET w = w + 1 WHERE u = 1",
+                              f"INSERT INTO ur VALUES ({10 ** 6 * (rnd + 1) + i * 2 + j}, {1000 * (rnd + 1) + i}, 0)"):
+                        try:
+                            _, _, _, n = cc.execute(q)
+                            tally[j]["ok_" + q.split()[0] + ("" if n else "_0rows")] += 1
+                        except kwp.KwpError as e:
+                            tally[j][q.split()[0] + " " + str(e.code)] += 1
+                cc.close()
+            th = [threading.Thread(target=worker, args=(j,)) for j in (0, 1)]
+            [t.start() for t in th]
+            [t.join() for t in th]
+            total = tally[0] + tally[1]
+            f, rows, _, _ = c.execute("SELECT w FROM ur WHERE u = 1")
+            w = int(kwp.render_value(f[0], rows[0][0]))
+            f, rows, _, _ = c.execute(f"SELECT COUNT(*) FROM ur WHERE u >= {1000 * (rnd + 1)} AND u < {1000 * (rnd + 2)}")
+            inserted = int(kwp.render_value(f[0], rows[0][0]))
+            out[rnd] = {"tally": dict(total), "w_after": w, "inserted_rows": inserted}
+            beat(f"ukey_race round {rnd}")
+    finally:
+        s.stop()
+    return {"k_race": a.k_race, "rounds": out}
 
 
 def read_view(c, q):
@@ -236,7 +381,8 @@ def ash_read(c):
     return {"ash": ash, "wait_stats": read_view(c, "SELECT * FROM sys.wait_stats")}
 
 
-SPECIAL = {"join_restart": join_restart, "analyze_walk": analyze_walk}
+SPECIAL = {"join_restart": join_restart, "analyze_walk": analyze_walk, "heap_twin": heap_twin,
+           "walk_nomatch": walk_nomatch, "onconflict": onconflict, "ukey_race": ukey_race}
 CELLS_STMT = ["point", "insert1", "hinsert1", "update1"]
 CELLS_ROW = ["reject", "count", "group", "fwd", "rev", "fwdf", "revf", "updall"]
 K, K_POINT = 400, 2000
@@ -258,6 +404,8 @@ def main():
     p.add_argument("--cpus", default="2,3")
     p.add_argument("--k-join", type=int, default=20)
     p.add_argument("--k-analyze", type=int, default=30)
+    p.add_argument("--n-twin", type=int, default=1000)
+    p.add_argument("--k-race", type=int, default=200)
     p.add_argument("--heartbeat", default=None)
     a = p.parse_args()
     K, K_POINT = a.k, a.k_point
@@ -298,13 +446,14 @@ def main():
                         prep = prepare_uniq if cell.startswith("uniq") else prepare
                         stm = prep(srv[x].c, cell, t, n, 7000 + r)
                         settle(srv[x].proc.pid)
+                        before = shapes(srv[x].c) if cell in CELLS_STMT else None
                         cpu, wall, lats = run_block(srv[x], stm)
                         per = len(stm) if cell in CELLS_STMT else len(stm) * (n if cell in CELLS_ROW else 1)
                         res[x]["cpu"].append(cpu / per / (1000.0 if cell in CELLS_STMT else 1.0))
                         res[x]["wall"].append(wall * 1000.0)
                         lat[x].extend(lats)
                         if cell in CELLS_STMT:
-                            cpu_us, compile_us = shape_cost(srv[x].c, t, len(stm))
+                            cpu_us, compile_us, _ = shape_cost(srv[x].c, before, t, len(stm))
                             res[x]["stmt_cpu"].append(cpu_us)
                             res[x]["stmt_compile"].append(compile_us)
                         srv[x].c.execute(f"DROP TABLE {t}")

@@ -320,3 +320,45 @@ misreads, on a short count). Rejected: none.
 
 Suite: not executed; owed none (no build input). Overhead not measured;
 measured at the milestone's close.
+
+### FM-S3 - writes (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `f7d1a2687`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s3-v3.5.3-261-gf7d1a2687.md`), every figure a
+statement's own `sys.statement_stats` row, the two shapes of a cell
+interleaved on one server.
+
+| entry | at S3 |
+|---|---|
+| KG-395 | **standing, its sign reproduced on DN's twin** (interleaved, both with an index on `v`, named keys): a heap INSERT +25 % on A and +39 % on C, 8 of 8 rounds each (the run with the pinning fixed; the first run +29 %, +34 %), about twice DN's +15 % in proportion; **located no further than DN's close**: it logs 839.8 bytes a row against the btree's 563.1 at each shape's floor, consistent with the Keystone index's entry DN named; its CPU beyond that record not separated. The key read +4 %/+9 %, the UPDATE by key +10 %/+12 % (inside their rounds) |
+| KG-090 | **each item given an owner**: (1) the co-located sessions' 5 ms p99 beside point `UPDATE`s - cause not attributed; a candidate owner, FZ's written order (not opened), whose subject is the run queue's wait (`docs/spec/sched.md`), to confirm or rule out (not run here); (2) the walked `UPDATE` that matches no row - **its log half gone, as the entry already said** (64 bytes a statement: a `TXN_BEGIN` and an end record, 32 bytes each; no leaf image; by the code as read a `TXN_COMMIT`, not EQ's end, since the walk holds its relation's `IX` across its pauses), **its time half standing and not located** (1.98 and 2.57 times the `SELECT` walk, 8 of 8 rounds each - DT-S0's 2.7 stands; the first run 1.44 and 1.65; not write fetches, which `sched.md` §3's look takes only for a qualifying row), owner `docs/spec/sched.md` §3's walked write; (3) the refusals under a pool a quarter of its relation - `docs/spec/eviction.md` §3.3, DX's drain and re-run (not run here) |
+| KG-442 | **standing; its answers checked at `cores = 2`, its cost not measured**: two sessions racing one unique key, 8 rounds of 300 pairs - 4,720 committed increments, the row's `w` 4,720 (the first run 4,704 and 4,704); 2,400 inserts standing and 2,400 refused `AlreadyExists`, one per value. The sessions' cores were not recorded, so a race across two cores is not shown, and an insert pair shares a step, not a moment |
+| KG-175 | not reproducible on this rig: upsert against point UPDATE 0.93 on A, 1.12 on C (the first run 1.05, 0.91) |
+| KG-140, KG-174, KG-247, KG-435, KG-436 | not reproducible: deltas between commits, no older binary |
+| KG-330 | not run: a paused keyed-write rig of its own |
+
+The driver now reads a shape's figures as a delta of `sys.statement_stats`
+over the block (a single-row named `INSERT` shares its shape with the
+multi-row preload), and gives a paired or raced cell no sampled last run:
+S3's file says so in place of a `Waits (last run)` section. The review found
+`paired()` pinning each arm only at its turn, so from round 1 the round's
+first arm shared its CPU with the idle other arm; fixed in the driver after
+the run (both arms pinned at the round's head, as `main()` does) and the four
+cells run again (`s3b.json`); the verdicts above are that run's, and the first
+agrees in every direction.
+
+**Review** (`critics-developer`, one pass): every figure matched; fixed - the
+pinning above, the null range (-7.9 %, not -4.4 %), a `log_bytes` paragraph
+the data contradicted, the 64 bytes' record (a begin and a `TXN_COMMIT` by
+the code as read, not EQ's end: the walk holds `IX`), the walk's time
+wrongly put on write fetches (`sched.md` §3 takes a leaf for writing only for
+a qualifying row), the refusal rule (`txn.md` §5 refuses a session's first
+four losses in a row), a `--k-race` bound; toned down - KG-395 "partly
+located" to located no further than DN's close, KG-442 to its answers
+checked and its cost not measured, KG-090 (1)'s owner to a candidate.
+Proposed and not taken: recording each race session's core (a further cell),
+one helper for the round's pinning (three call sites, two of them alike).
+Rejected: none.
+
+Suite: not executed; owed none (no build input). Overhead not measured;
+measured at the milestone's close.
