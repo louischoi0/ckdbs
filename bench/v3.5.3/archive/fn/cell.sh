@@ -12,6 +12,20 @@
 #           what turns eqbench's 1 ms wait sampler on (EO's profile pass)
 # PostgreSQL ignores <durability>: it runs at its defaults
 # (synchronous_commit = on).
+# Every cell with a client writes window.json (window.py): the governor, the
+# server CPUs' frequency at the mix's start and end and the harness's CPU share
+# (FN-R7). Two settings from the environment:
+#   FN_ASH=1     the cell collects its waits (bench/README.md, "The last run
+#                of a repeated cell collects its waits"): KDS runs
+#                ash_interval_ms = 100 and window.json carries sys.ash and
+#                the wait views' deltas; PostgreSQL's carries pg_stat_activity
+#                at 10 Hz
+#   FN_RTT_US=n  the round-trip arm (FN-R8): the round trip at the setting is
+#                measured over the cell's port before the cell (rtt.txt), the
+#                load runs unarmed, window.py arms it at the first timed
+#                phase and it is cleared after the cell. The cell must then
+#                run inside a private network namespace (tools/rtt_arm.sh),
+#                or as root with nothing else on the host's loopback
 # Binaries are copies under $FN_BIN (bench/README.md rule 3); the data file is
 # under <run-root>, a disk path (rule 2).
 set -u
@@ -21,6 +35,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../../.." && pwd)
 d=$root/$tag; scpu=0-$((cores - 1)); hcpu=16-23
 kport=15811; pgport=15812
+ash=${FN_ASH:-0}; rtt=${FN_RTT_US:-}
+port=$kport; [ "$engine" = pg ] && port=$pgport
 rm -rf "$d"; mkdir -p "$d/data"
 host() { date -u +%FT%TZ; cat /proc/loadavg; pgrep -a -f "cc1plus|cmake --build|ctest|kds_tests" | cut -c1-120 || echo "no build or test process"; }
 held() { ss -ltn | awk '{print $4}' | grep -qE "[:.]$1\$"; }
@@ -28,13 +44,26 @@ fail() { echo "$1" > "$d/FAIL"; echo "rc fail 0s" > "$d/rc"; touch "$d/done"; ex
 host > "$d/host.txt"
 sets=(--set terminals=$term --set warehouses=$wh --set seconds=$secs --set alone=50 --set warmup=10)
 common=(--scenario s5 --seed 1 --status "$d/status.cell" --json "$d/out.json.part")
-kpid=""; spid=""; smp=""; snap=""
+kpid=""; spid=""; smp=""; snap=""; win=""
 t0=$(date +%s)
+# window.py beside the client; ended with the cell where the mix never began.
+window() { taskset -c $hcpu python3 -I "$HERE/window.py" "$engine" "$d/status.cell" "$secs" "$scpu" "$hcpu" "$port" "$d/window.json" "$REPO/tools" "$ash" "${rtt:-0}" 2> "$d/window.err" & win=$!; }
+window_end() { for _ in $(seq 1 150); do kill -0 "$win" 2>/dev/null || break; sleep 0.1; done; kill "$win" 2>/dev/null; wait "$win" 2>/dev/null; win=""; [ -s "$d/window.err" ] || rm -f "$d/window.err"; }
+# A cell killed or failed mid-way leaves no window.py polling and no delay armed.
+trap '[ -n "$win" ] && kill "$win" 2>/dev/null; [ -n "$rtt" ] && "$REPO/tools/rtt_arm.sh" off $port nomeasure > /dev/null 2>&1' EXIT
+if [ -n "$rtt" ]; then
+  # A container a failed cell left would hold the port: pg-up's own check comes too late here.
+  [ "$engine" = pg ] && "$REPO/tools/eqbench/servers.sh" pg-down
+  held $port && fail "port $port is held before the round trip is measured"
+  taskset -c $hcpu "$REPO/tools/rtt_arm.sh" "$rtt" $port > "$d/rtt.txt" 2>&1 || fail "the round trip could not be set"
+  "$REPO/tools/rtt_arm.sh" off $port nomeasure > /dev/null || fail "the round trip could not be cleared for the load"
+fi
 if [ "$engine" = kds ]; then
   # A server an earlier cell left behind would answer the readiness probe.
   held $kport && fail "port $kport is held before the cell"
   { echo "data_file = $d/data/kds.db"; echo "cores = $cores"; echo "port = $kport"; echo "durability = $dur"
-    echo "log_dir = $d/data"; echo "log_file = kds.log"; echo "log_level = warn"; echo "buffer_pool_frames = 262144"; } > "$d/kds.conf"
+    echo "log_dir = $d/data"; echo "log_file = kds.log"; echo "log_level = warn"; echo "buffer_pool_frames = 262144"
+    [ "$ash" = 1 ] && echo "ash_interval_ms = 100"; } > "$d/kds.conf"
   if [ "$mode" = strace ] || [ "$mode" = idle ]; then
     taskset -c "$scpu" nohup strace -c -f -o "$d/strace.txt" "$BIN/kds_server" --config "$d/kds.conf" > "$d/data/stdout.log" 2>&1 &
     spid=$!
@@ -60,9 +89,11 @@ if [ "$engine" = kds ]; then
       sleep 3; taskset -c $hcpu python3 -I "$HERE/threads.py" "$kpid" > "$d/threads.a.json.part" && mv "$d/threads.a.json.part" "$d/threads.a.json"
       sleep 30; taskset -c $hcpu python3 -I "$HERE/threads.py" "$kpid" > "$d/threads.b.json.part" && mv "$d/threads.b.json.part" "$d/threads.b.json" ) &
     snap=$!
+    window
     timeout --foreground 900 taskset -c $hcpu "$BIN/eqbench" --engine kds --kds 127.0.0.1:$kport --kds-durability "$dur" \
       "${common[@]}" --server-cpu "pid:$kpid" "${sets[@]}" 2> "$d/stderr"
     rc=$?
+    window_end
     kill "$snap" 2>/dev/null; wait "$snap" 2>/dev/null
     # The sampler is stopped and waited for before the next cell can reuse the port.
     touch "$d/stop"; for _ in $(seq 1 30); do kill -0 "$smp" 2>/dev/null || break; sleep 0.1; done
@@ -86,10 +117,17 @@ else
   podman exec eq-pg psql -h 127.0.0.1 -p $pgport -U postgres -d bench -Atc \
     "select name || ' = ' || setting from pg_settings where name in ('synchronous_commit','shared_buffers','fsync','wal_sync_method','max_connections','shared_preload_libraries')" > "$d/pg-settings.txt" 2>&1
   taskset -cp "$(podman inspect -f '{{.State.Pid}}' eq-pg)" > "$d/pg-affinity.txt" 2>&1
+  window
   timeout --foreground 900 taskset -c $hcpu "$BIN/eqbench" --engine pg --pg "host=127.0.0.1 port=$pgport user=postgres dbname=bench" \
     "${common[@]}" --server-cpu "cgroup:$cg" "${sets[@]}" 2> "$d/stderr"
   rc=$?
+  window_end
   "$REPO/tools/eqbench/servers.sh" pg-down
+fi
+[ -n "$rtt" ] && { "$REPO/tools/rtt_arm.sh" off $port nomeasure > /dev/null || echo "rtt_cleared_after_cell=no" >> "$d/rtt.txt"; }
+# A cell whose round trip was asked for and not armed is no cell at that setting.
+if [ "${rtt:-0}" -gt 0 ] && ! grep -q '"rtt_armed": {[^}]*"rc": 0' "$d/window.json" 2>/dev/null; then
+  echo "the round trip was not armed" > "$d/FAIL"
 fi
 echo "rc $rc $(( $(date +%s) - t0 ))s" > "$d/rc"
 [ -f "$d/out.json.part" ] && mv "$d/out.json.part" "$d/out.json"
