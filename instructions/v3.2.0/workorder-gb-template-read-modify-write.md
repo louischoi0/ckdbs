@@ -664,6 +664,54 @@ Each is CLA's proposal, adopted under auto gate (runner run
    by oid and registration's `IS` keep a bound name on its oid, and the
    comparison is the kept form's key (GB-R9, GB-S4). KG-485 as re-stated.
 
+### 5.3 Where GB-S2 begins (`[source-read]` on `wf-gb` at `4fbebb5d3`)
+
+Not a design: the sites the stage's first edits meet, read once so the
+stage does not pay for finding them.
+
+- **The body's grammar** is `src/exec/template_catalog.cpp`: a statement's
+  kind is its first word (`:51`); `CHECK` and `WITH` are refused
+  `NotImplemented` (`:65`, `:69`); a `SELECT` that is not the body's last
+  statement is refused where the statements are collected (`:267`); a
+  `FOR UPDATE` read sets `locking` (`:153`). `INTO $a, ...` after a select
+  list and after a `RETURNING` list (GB-Q2) is read here, and the names it
+  declares join the parameters' name space (a clash refused).
+- **`RETURNING` on a body's write** is refused in
+  `CommandDispatcher::CompileTemplateStatement`
+  (`src/server/command_dispatcher.cpp`); GB-S2 admits it there only with
+  `INTO`. At a call, `WithReturning` (`command_dispatcher.cpp:14234`)
+  parses the statement again, reads the written rows back by key and sends
+  them through the session's sink - §5.1's item 2 has `RETURNING ... INTO`
+  take its values from the row the write holds instead.
+- **Every hole of every statement is filled at the call's head**, before
+  any statement runs: `Session::TemplateCallRun`
+  (`include/kds/server/session.hpp:463-484`) holds `arguments`, the filled
+  texts `bound` and the filled parses `kept_bound`. A carried value does
+  not exist then, so a statement that reads a carried name is filled when
+  it is dispatched, from a value the run keeps beside `arguments`.
+- **A hole's value** is `parser::HoleValueOfLiteral(<the argument's
+  text>)` in `BindKeptStatement` (`command_dispatcher.cpp`, above
+  `HandleCall`): an integer or a string, a numeric a string flagged bare
+  (`gb-s0-hole-census.md`). GB-R4's typed carried value is a `HoleValue`
+  made from a cell, never from text, and a statement that keeps no parse
+  cannot take one (refused at registration, where GB-S1's compile already
+  knows which statements those are - `CompileTemplateStatement` answers
+  false for them).
+- **A new refusal category** follows `kTransitionViolation`'s three
+  sites: `include/kds/base/status.hpp:158`, `include/kds/wire/kwp.hpp:272`
+  (appended, the registry is pinned) and `src/wire/error_registry.cpp:43`
+  and `:82`; `docs/spec/protocol.md` §11 states it (`CHECK_VIOLATION`,
+  `retryable = 0`, GB-Q5).
+- **Registration's placeholders** (`PlaceholderFor`) are per parameter; a
+  carried name's placeholder is of its source column's type, which the
+  source statement's compile at registration knows.
+- **Owed by the stage's text**: a cell per source and per use site; a
+  two-core cell per source (a writer of the held row waits for the call's
+  decide, and the value written is the value committed over); a crash cut
+  after every record a carrying call logs (`tests/template_crash_test.cpp`
+  has the rig). §5.1's item 3 (a `NULL` or `bool` carried value) is to be
+  marked at the stage's start; GB-Q3 to GB-Q6 are marked.
+
 ## 6. Measurement
 
 At the close, `build-release`, `bench/README.md`'s rules, GB-R13's
