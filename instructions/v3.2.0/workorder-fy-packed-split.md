@@ -263,6 +263,9 @@ S3 is the close of a measurement.
   volume, or any other record kind's size (§4a). S0's by-kind table of
   scenario 5 reports every kind's share, so the next order for the log's
   size is written from figures; FY shrinks the split's and no other.
+  **GA is the order for the row's part** (`workorder-ga-fixed-length-row-in-the-log.md`,
+  written 2026-12-01, not opened; `raft-marks-2026-12-01.md` §12), and the
+  by-kind run is one run for both (GA-R8).
 - **It changes nothing in the commit path itself**: not the group commit,
   not a durability class, not when a sync is issued, not the segment roll
   (KG-040; FX-S3 on paper). The commit wait is FY's measure and it is moved
