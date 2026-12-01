@@ -137,6 +137,47 @@ is still refused at its first read by its checksum, never served.
 by an hour idle with nothing running (`[provisional]`), or by a restart;
 none writes BACKUP_END, so none is a backup.
 
+**B15 - Every base backup carries its page table** (ED-S3,
+`server/backup_chain.hpp`): `kds.crc`, the CRC32C of every page of the data
+copy as the copier read it and as STOP's map images left it, one
+little-endian `uint32` a page, named in the manifest with `data_pages`.
+Path D carries none, so a path D backup is never a parent.
+
+**B16 - An incremental copies what its parent cannot vouch for**
+`[quiet-wrong]` guard (ED-R3). `BACKUP COPY TO '<dir>' INCREMENTAL FROM
+'<parent>'` reads the parent's manifest and table at COPY: a path B backup
+of this lineage, files matching, started at or before this start, at most
+`kMaxIncrementalDepth` (8) incrementals deep (ED-Q3 (a)). The copier reads
+every page as a full copy does and writes a page when **any** of: its id is
+past the parent's table; its CRC32C differs from the parent's entry; it is
+page 0; it is not all zeros and its type is not a logged one
+(`storage::IsLoggedPageType`) or its `page_lsn` is at or past the parent's
+start (`MustCopyPage`). A page is skipped only when its bytes hash as the
+parent's did and no record stamped it since the parent's start, so a miss
+needs a change that moved no stamp **and** a CRC32C collision on that page
+(ED-S0: `page_lsn` alone is not complete - sites that log after release
+can leave a newer page with an older stamp). Its `kds.db` is sparse - the
+written pages at their offsets - and `kds.pages` lists them; STOP's map
+images are always among them. Its manifest is format 2 (a build before ED
+refuses it by format, never restores a sparse copy as a volume) and names
+`chain_depth` and its parent's backup id, start and stop. The free map is
+not trusted across members: the last member's maps are the ones laid
+down, and recovery repairs them as at any mount.
+
+**B17 - A chain restores as one backup** (ED-R1). `--restore-from <full>
+--restore-incremental <inc1> --restore-incremental <inc2> ...` names every
+member, oldest first. Before anything is laid out, each member must name its
+predecessor's backup id, start, stop and lineage at the next depth, and its
+files must match its manifest (`CheckChain`): a missing, reordered or
+foreign member, or a chain headed by an incremental, is refused
+`InvalidArgument`, naming it. The base's data file is copied, every
+member's listed pages laid over it oldest first, the file sized to the last
+member's `data_pages`, and **every page checked against the last member's
+table** (`AssembleChain`) - a chain that does not reproduce what its last
+member read is refused naming the page. From there it is B9a's restore of
+the last member: its window, its log, its identity; PITR reads the archive
+past its stop as for one backup.
+
 ## 3. The WAL archive
 
 **B11 - Every sealed segment is archived before it can be removed**
@@ -212,7 +253,7 @@ not commit order: the time names a point of the log, never a commit.
 
 ## 5. What this does not do
 
-Incremental backup, compression, encryption, an object-storage target,
+Compression, encryption in the server, an object-storage target,
 parallel copy, concurrent backups, a logical dump and a streaming standby
 are not built. A torn page in a path D copy (a snapshot that does not
 freeze the filesystem) is healed where the backup's log rebuilds it (B9b)

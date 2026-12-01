@@ -14,6 +14,7 @@
 #include "kds/base/version.hpp"
 #include "kds/server/restore.hpp"
 #include "kds/server/superblock.hpp"
+#include "kds/storage/crc32c.hpp"
 #include "kds/storage/page_device.hpp"
 #include "kds/wal/payload.hpp"
 
@@ -137,9 +138,15 @@ StatusOr<std::string> BackupControl::Start(const std::string& label, wal::WalMan
            " data_pages=" + std::to_string(start_capacity_);
 }
 
-StatusOr<std::string> BackupControl::Copy(const std::string& dir) {
+StatusOr<std::string> BackupControl::Copy(const std::string& dir, const std::string& parent_dir) {
     std::lock_guard<std::mutex> lock(mu_);
     if (state_ != State::kOpen) return Status::InvalidArgument("BACKUP COPY: no backup is open");
+    std::optional<IncrementalParent> parent;
+    if (!parent_dir.empty()) {
+        auto read = ReadIncrementalParent(parent_dir, wiring_.lineage_id, start_lsn_);
+        if (!read.ok()) return read.status();
+        parent = std::move(read.value());
+    }
     if (!copy_dir_.empty()) {
         return Status::InvalidArgument("BACKUP COPY: backup " + std::to_string(backup_id_) +
                                        " already copies its data file into " + copy_dir_);
@@ -160,12 +167,16 @@ StatusOr<std::string> BackupControl::Copy(const std::string& dir) {
     if (worker_.joinable()) worker_.join();
     copy_dir_ = dir;
     copy_fd_ = fd;
+    parent_ = std::move(parent);
+    page_crc_.assign(start_capacity_, 0);
+    copied_pages_.clear();
     copier_running_ = true;
     copy_cancel_.store(false, std::memory_order_relaxed);
     Touch();
     worker_ = std::thread([this] { RunCopy(); });
     return "OK backup_id=" + std::to_string(backup_id_) +
-           " copying_pages=" + std::to_string(start_capacity_);
+           " copying_pages=" + std::to_string(start_capacity_) +
+           (parent_ ? " incremental_over=" + std::to_string(parent_->backup_id) : std::string());
 }
 
 Status BackupControl::CopyPages(std::uint32_t first, std::uint32_t end, bool throttled) {
@@ -181,10 +192,28 @@ Status BackupControl::CopyPages(std::uint32_t first, std::uint32_t end, bool thr
         const std::uint32_t n = std::min(kCopyChunkPages, end - at);
         const std::span<std::byte> chunk(buffer.data(), static_cast<std::size_t>(n) * kPageSize);
         if (Status s = wiring_.data_device->ReadPageRunFenced(at, n, chunk); !s.ok()) return s;
-        if (Status s = PwriteAll(copy_fd_, chunk.data(), chunk.size(),
-                                 static_cast<std::uint64_t>(at) * kPageSize, "the data copy");
-            !s.ok()) {
-            return s;
+        if (page_crc_.size() < at + n) page_crc_.resize(at + n, 0);
+        for (std::uint32_t i = 0; i < n; ++i) {
+            const std::span<const std::byte, kPageSize> page(chunk.data() + i * kPageSize,
+                                                             kPageSize);
+            page_crc_[at + i] = storage::Crc32cExtend(storage::kCrc32cInit, page);
+            // An incremental writes the pages ED-R3's rule names, one by one,
+            // and leaves the rest a hole; a full backup writes the chunk.
+            if (!parent_ || !MustCopyPage(*parent_, at + i, page, page_crc_[at + i])) continue;
+            if (Status s = PwriteAll(copy_fd_, page.data(), kPageSize,
+                                     static_cast<std::uint64_t>(at + i) * kPageSize,
+                                     "the data copy");
+                !s.ok()) {
+                return s;
+            }
+            copied_pages_.push_back(at + i);
+        }
+        if (!parent_) {
+            if (Status s = PwriteAll(copy_fd_, chunk.data(), chunk.size(),
+                                     static_cast<std::uint64_t>(at) * kPageSize, "the data copy");
+                !s.ok()) {
+                return s;
+            }
         }
         at += n;
         bytes += chunk.size();
@@ -311,6 +340,10 @@ StatusOr<std::string> BackupControl::Stop(const std::string& dir, wal::WalManage
                 !s.ok()) {
                 return fail(s);
             }
+            // The table says what the copy holds: the image, not the read.
+            page_crc_[image.page_id] = storage::Crc32cExtend(
+                storage::kCrc32cInit, std::span<const std::byte>(image.bytes.data(), kPageSize));
+            if (parent_) copied_pages_.push_back(image.page_id);
         }
     }
     std::error_code ec;
@@ -331,6 +364,20 @@ StatusOr<std::string> BackupControl::Stop(const std::string& dir, wal::WalManage
     manifest.start_segment = manifest.start_lsn / wiring_.segment_size;
     manifest.stop_segment = stop_segment;
     manifest.created_unix = now_unix;
+    if (copied) {
+        manifest.data_pages = capacity;
+        page_crc_.resize(capacity, 0);
+    }
+    if (parent_) {
+        manifest.format_version = kIncrementalManifestVersion;
+        manifest.chain_depth = parent_->depth + 1;
+        manifest.parent_backup_id = parent_->backup_id;
+        manifest.parent_start_lsn = parent_->start_lsn;
+        manifest.parent_stop_lsn = parent_->stop_lsn;
+        std::sort(copied_pages_.begin(), copied_pages_.end());
+        copied_pages_.erase(std::unique(copied_pages_.begin(), copied_pages_.end()),
+                            copied_pages_.end());
+    }
 
     std::lock_guard<std::mutex> lock(mu_);
     state_ = State::kFinishing;
@@ -360,6 +407,12 @@ void BackupControl::RunFinish(BackupManifest manifest, std::string dir) {
         fd = copy_fd_;
     }
     if (fd >= 0) {
+        // An incremental's copy is sparse and may end in a hole: sized to
+        // the pages it describes, so the file says its own capacity.
+        if (::ftruncate(fd, static_cast<::off_t>(manifest.data_pages * kPageSize)) != 0) {
+            return done(Status::IoError(std::string("backup: size the data copy: ") +
+                                        std::strerror(errno)));
+        }
         // The copy is whole once it is durable and has its name.
         if (::fsync(fd) != 0) {
             return done(Status::IoError(std::string("backup: fsync the data copy: ") +
@@ -399,6 +452,22 @@ void BackupControl::RunFinish(BackupManifest manifest, std::string dir) {
         }
         pages_verified_.store(check.pages_checked, std::memory_order_relaxed);
         manifest.torn_pages = std::move(check.torn_pages);
+        if (fd >= 0) {  // the copier's: its page table, and an incremental's page list
+            BackupFile table;
+            if (Status s = WriteU32File(dir, kBackupPageCrcName, page_crc_, &table); !s.ok()) {
+                return done(s);
+            }
+            manifest.files.push_back(std::move(table));
+            if (manifest.chain_depth != 0) {
+                BackupFile list;
+                if (Status s = WriteU32File(dir, kBackupPageListName, copied_pages_, &list);
+                    !s.ok()) {
+                    return done(s);
+                }
+                manifest.files.push_back(std::move(list));
+            }
+            if (Status s = SyncDirectory(dir); !s.ok()) return done(s);
+        }
         BackupFile file;
         file.name = kBackupDataFileName;
         if (Status s = ChecksumFile((root / file.name).string(), &file.size, &file.crc32c);

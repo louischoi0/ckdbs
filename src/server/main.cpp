@@ -50,7 +50,7 @@ constexpr const char* kUsage =
     "                  [--users-file <path>] [--config <path>]\n"
     "       kds_server --restore-from <backup_dir> [--restore-data <file>]\n"
     "                  [--restore-archive <dir>] [--restore-target <lsn>|latest]\n"
-    "                  [--restore-target-time <time>]\n"
+    "                  [--restore-target-time <time>] [--restore-incremental <dir>]...\n"
     "                  [--restore-only] [<data_file>] [--config <path>] ...\n"
     "       kds_server --verify-backup <backup_dir>\n"
     "       kds_server --version\n"
@@ -71,6 +71,9 @@ constexpr const char* kUsage =
     "  --restore-target <lsn>|latest\n"
     "                    replay past the stop to the first record at or past\n"
     "                    <lsn>, or through every archived segment\n"
+    "  --restore-incremental <dir>\n"
+    "                    an incremental backup laid over --restore-from's full\n"
+    "                    one; name every member of the chain, oldest first\n"
     "  --restore-target-time <YYYY-MM-DDTHH:MM:SS[.ffffff]Z | unix seconds>\n"
     "                    replay past the stop to the last checkpoint mark at or\n"
     "                    before the time (UTC); the cadence is the resolution\n"
@@ -345,6 +348,10 @@ bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, Cl
                     return false;
                 }
             }
+        } else if (arg == "--restore-incremental") {
+            const char* v = next("--restore-incremental");
+            if (v == nullptr) return false;
+            mode.restore.incremental_dirs.emplace_back(v);
         } else if (arg == "--restore-target-time") {
             const char* v = next("--restore-target-time");
             if (v == nullptr) return false;
@@ -437,7 +444,8 @@ int main(int argc, char** argv) {
     const bool restoring = !mode.restore.backup_dir.empty();
     if (!restoring && (mode.restore_only || !mode.restore.data_file_from.empty() ||
                        !mode.restore.archive_dir.empty() || mode.restore.target_lsn != 0 ||
-                       mode.restore.target_latest || mode.restore.target_time_us != 0)) {
+                       mode.restore.target_latest || mode.restore.target_time_us != 0 ||
+                       !mode.restore.incremental_dirs.empty())) {
         std::cerr << "--restore-data, --restore-archive, --restore-target[-time] and --restore-only "
                      "only apply to --restore-from\n"
                   << kUsage;

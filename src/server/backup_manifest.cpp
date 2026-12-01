@@ -88,6 +88,13 @@ std::string Render(const BackupManifest& m) {
     for (const BackupFile& f : m.files) {
         os << "file " << f.name << " " << f.size << " " << Hex32(f.crc32c) << "\n";
     }
+    if (m.data_pages != 0) os << "data_pages " << m.data_pages << "\n";
+    if (m.chain_depth != 0) {
+        os << "chain_depth " << m.chain_depth << "\n"
+           << "parent_backup_id " << m.parent_backup_id << "\n"
+           << "parent_start_lsn " << m.parent_start_lsn << "\n"
+           << "parent_stop_lsn " << m.parent_stop_lsn << "\n";
+    }
     if (!m.torn_pages.empty()) {
         os << "torn_pages";
         for (const std::uint32_t id : m.torn_pages) os << " " << id;
@@ -251,7 +258,7 @@ StatusOr<BackupManifest> ReadManifest(const std::string& dir) {
             if (key != "kds-backup-manifest" || !(words >> version)) {
                 return Status::Corruption("backup: " + path + " is not a kds backup manifest");
             }
-            if (version != kBackupManifestVersion) {
+            if (version != kBackupManifestVersion && version != kIncrementalManifestVersion) {
                 return Status::Unsupported("backup: manifest format " + std::to_string(version) +
                                            " is not this build's (" +
                                            std::to_string(kBackupManifestVersion) + ")");
@@ -306,6 +313,15 @@ StatusOr<BackupManifest> ReadManifest(const std::string& dir) {
     m.start_segment = u64("start_segment");
     m.stop_segment = u64("stop_segment");
     m.created_unix = u64("created_unix");
+    m.data_pages = u64("data_pages");
+    m.chain_depth = static_cast<std::uint32_t>(u64("chain_depth"));
+    m.parent_backup_id = u64("parent_backup_id");
+    m.parent_start_lsn = u64("parent_start_lsn");
+    m.parent_stop_lsn = u64("parent_stop_lsn");
+    if ((m.chain_depth != 0) != (m.format_version == kIncrementalManifestVersion) ||
+        (m.chain_depth != 0 && (m.path != 'B' || m.parent_backup_id == 0))) {
+        return Status::Corruption("backup: " + path + "'s chain fields do not agree");
+    }
     if ((m.path != 'B' && m.path != 'D') || m.start_lsn == 0 || m.start_lsn >= m.stop_lsn ||
         m.start_segment > m.stop_segment || m.segment_size == 0) {
         return Status::Corruption("backup: " + path + " describes no backup window");

@@ -24,6 +24,7 @@
 
 #include "kds/base/current_core.hpp"
 #include "kds/parser/parser.hpp"
+#include "kds/server/backup_chain.hpp"
 #include "kds/server/backup_manifest.hpp"
 #include "kds/server/expeditor.hpp"
 #include "kds/server/restore.hpp"
@@ -842,6 +843,138 @@ TEST(PointInTimeTest, ARestoreToAnLsnPastTheStopEndsJustBeforeIt) {
                                  true};
     const Status stop = LayOutRestore(nothing_newer);
     EXPECT_TRUE(stop.ok()) << stop.message();
+}
+
+// ---- Incremental backups (ED-S3, backup.md B15-B17) -----------------------------
+
+void SealAndArchive(Expeditor& db, const fs::path& scratch);  // below, with the time cells
+
+// START, COPY [INCREMENTAL FROM], STOP, wait for the finish; `between` runs
+// while the copier reads.
+template <typename F>
+BaseBackup TakeChainMember(Expeditor& db, const fs::path& dir, const fs::path& parent,
+                           F between) {
+    BaseBackup b;
+    const std::string started = Reply(db, "BACKUP START 'chain'");
+    EXPECT_TRUE(StartsWith(started, "OK ")) << started;
+    b.id = U64(started, "backup_id");
+    b.start = U64(started, "start_lsn");
+    std::string copy = "BACKUP COPY TO '" + dir.string() + "'";
+    if (!parent.empty()) copy += " INCREMENTAL FROM '" + parent.string() + "'";
+    const std::string copying = Reply(db, copy);
+    EXPECT_TRUE(StartsWith(copying, "OK ")) << copying;
+    between();
+    EXPECT_TRUE(WaitFor([&] { return Field(Reply(db, "BACKUP STATUS"), "copying") == "0"; }));
+    const std::string stopped = Reply(db, "BACKUP STOP TO '" + dir.string() + "'");
+    EXPECT_TRUE(StartsWith(stopped, "OK ")) << stopped;
+    b.stop = U64(stopped, "stop_lsn");
+    db.backup().WaitIdle();
+    const std::string status = Reply(db, "BACKUP STATUS");
+    EXPECT_NE(status.find("last_outcome=done"), std::string::npos) << status;
+    return b;
+}
+
+// ED-S3's cells: a full backup and two incrementals, each taken while rows
+// land in a btree, a heap with an index, and spilled values change; the
+// chain restores to exactly the rows committed before the last stop (and
+// the last member's page table checks every assembled page); an
+// incremental copies far fewer pages than its full backup; a chain short a
+// member, reordered, or headed by an incremental is refused before
+// anything is laid out; PITR runs over a chain as over one backup.
+TEST(IncrementalBackupTest, AChainOfThreeRestoresToTheLastStopAndARogueChainIsRefused) {
+    TempDir live, archive, backups, target, pitr, bad;
+    const fs::path full = backups.path / "full", inc1 = backups.path / "inc1",
+                   inc2 = backups.path / "inc2";
+    const std::string wide(600, 'w');  // a value that spills to the var-heap
+    BaseBackup last;
+    {
+        auto opened = Mount(live.path, archive.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Ok(db, "CREATE TABLE h (id int64, k int64, s varchar) HEAP");
+        Ok(db, "CREATE INDEX h_k ON h (k)");
+        Insert(db, "t", 1, 2000);
+        for (int i = 1; i <= 40; ++i) {
+            Ok(db, "INSERT INTO h VALUES (" + std::to_string(i) + ", " + std::to_string(i) +
+                       ", '" + wide + "')");
+        }
+        CleanCheckpoint(db);
+        TakeChainMember(db, full, {}, [&] { Insert(db, "t", 2001, 2100); });
+        Ok(db, "UPDATE t SET v = 5555 WHERE id = 7");
+        Ok(db, "UPDATE h SET k = 1000, s = 'short' WHERE id = 3");  // index, heap, var-heap
+        CleanCheckpoint(db);
+        TakeChainMember(db, inc1, full, [&] { Insert(db, "t", 2101, 2200); });
+        Ok(db, "DELETE FROM t WHERE id = 9");
+        Ok(db, "DELETE FROM h WHERE id = 4");
+        Ok(db, "CREATE TABLE late (id int64, v int64)");  // pages past the parent's capacity
+        Insert(db, "late", 1, 300);
+        last = TakeChainMember(db, inc2, inc1, [&] { Insert(db, "t", 2201, 2300); });
+        Insert(db, "t", 2301, 2310);  // past the last stop, for PITR
+        SealAndArchive(db, backups.path / "seal");
+    }
+    auto m1 = ReadManifest(inc1.string());
+    ASSERT_TRUE(m1.ok()) << m1.status().message();
+    auto copied = ReadU32File((inc1 / kBackupPageListName).string());
+    ASSERT_TRUE(copied.ok());
+    EXPECT_LT(copied.value().size() * 4, m1.value().data_pages)
+        << "an incremental copies what changed: " << copied.value().size() << " of "
+        << m1.value().data_pages;
+    auto m2 = ReadManifest(inc2.string());
+    ASSERT_TRUE(m2.ok()) << m2.status().message();
+    EXPECT_EQ(m2.value().chain_depth, 2u);
+    EXPECT_EQ(m2.value().format_version, kIncrementalManifestVersion);
+
+    const auto expect_rows = [&](const fs::path& at, std::uint64_t last_t) {
+        auto restored = Mount(at);
+        ASSERT_TRUE(restored.ok()) << restored.status().message();
+        Expeditor& db = *restored.value();
+        CurrentCoreGuard as(0);
+        std::vector<std::uint64_t> t = Range(1, last_t);
+        t.erase(std::find(t.begin(), t.end(), 9));
+        EXPECT_EQ(Ids(db, "SELECT id FROM t"), t);
+        EXPECT_EQ(Ids(db, "SELECT id FROM t WHERE v = 5555"), Range(7, 7));
+        std::vector<std::uint64_t> h = Range(1, 40);
+        h.erase(std::find(h.begin(), h.end(), 4));
+        EXPECT_EQ(Ids(db, "SELECT id FROM h"), h);
+        EXPECT_EQ(Ids(db, "SELECT id FROM h WHERE k = 1000"), Range(3, 3));
+        EXPECT_EQ(Ids(db, "SELECT id FROM h WHERE s = 'short'"), Range(3, 3));
+        EXPECT_EQ(Ids(db, "SELECT id FROM h WHERE k = 40"), Range(40, 40));
+        EXPECT_EQ(Ids(db, "SELECT id FROM late").size(), 300u);
+    };
+
+    RestoreRequest chain{full.string(), (target.path / "kds.db").string(),
+                         (target.path / "wal").string()};
+    chain.incremental_dirs = {inc1.string(), inc2.string()};
+    RestoreLayout layout;
+    ASSERT_TRUE(LayOutRestore(chain, &layout).ok());
+    EXPECT_EQ(layout.backup_id, last.id);
+    EXPECT_EQ(layout.stop_lsn, last.stop);
+    expect_rows(target.path, 2300);
+
+    RestoreRequest to_latest = chain;
+    to_latest.data_file = (pitr.path / "kds.db").string();
+    to_latest.wal_dir = (pitr.path / "wal").string();
+    to_latest.archive_dir = archive.path.string();
+    to_latest.target_latest = true;
+    ASSERT_TRUE(LayOutRestore(to_latest).ok());
+    expect_rows(pitr.path, 2310);
+
+    RestoreRequest rogue{full.string(), (bad.path / "kds.db").string(),
+                         (bad.path / "wal").string()};
+    for (const std::vector<std::string>& members :
+         {std::vector<std::string>{inc2.string()},                  // inc1 missing
+          std::vector<std::string>{inc2.string(), inc1.string()}}) {  // reordered
+        rogue.incremental_dirs = members;
+        const Status s = LayOutRestore(rogue);
+        EXPECT_EQ(s.code(), StatusCode::kInvalidArgument) << s.message();
+        EXPECT_NE(s.message().find("names parent"), std::string::npos) << s.message();
+    }
+    rogue.backup_dir = inc1.string();  // headed by an incremental
+    rogue.incremental_dirs = {inc2.string()};
+    EXPECT_EQ(LayOutRestore(rogue).code(), StatusCode::kInvalidArgument);
+    EXPECT_FALSE(fs::exists(bad.path / "kds.db"));
 }
 
 // ---- Recovery to a time (ED-S1, backup.md B14a) -------------------------------

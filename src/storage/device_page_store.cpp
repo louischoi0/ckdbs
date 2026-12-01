@@ -2925,26 +2925,7 @@ bool DevicePageStore::ImagedClass(PageId page_id,
     // laid at redo would put an old anchor over the one the mount read.
     if (page_id == 0 || IsHeaderless(page_id)) return false;
     const PageHeaderFields header = ReadPageHeader(bytes);
-    // **The logged types, listed** (`base/common.hpp`), so a class added
-    // later is unimaged - refused when torn, as before DB - until it is
-    // named here. Not listed: kInvalid (a created frame not yet formatted,
-    // a Waystone target), kCatalog (assigned, unused), kSuperBlock, the two
-    // map types, and kWaystone (trails are unlogged, `stats/trail_store.hpp`).
-    switch (static_cast<PageType>(header.page_type)) {
-        case PageType::kHeap:
-        case PageType::kBtreeInternal:
-        case PageType::kBtreeLeaf:
-        case PageType::kUndo:
-        case PageType::kVarHeap:
-        case PageType::kIndexInternal:
-        case PageType::kIndexLeaf:
-        case PageType::kCabinBound:
-        case PageType::kAnchor:
-        case PageType::kHeapData:
-            break;
-        default:
-            return false;
-    }
+    if (!IsLoggedPageType(header.page_type)) return false;
     return !IsUnlogged(header.owner_oid) && !IsUnlogged(kUnloggedPageTag | page_id);
 }
 

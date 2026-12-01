@@ -166,6 +166,9 @@ struct RestoreRequest {
     // the stop, or where no mark resolves it. At most one of the three
     // targets is named.
     std::uint64_t target_time_us = 0;
+    // ED-S3 (B16): the incrementals laid over `backup_dir`'s full backup,
+    // oldest first, every member of the chain named; empty for one backup.
+    std::vector<std::string> incremental_dirs;
 };
 
 struct RestoreLayout {

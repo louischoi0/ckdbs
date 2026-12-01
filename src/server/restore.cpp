@@ -15,6 +15,7 @@
 #include "kds/catalog/catalog.hpp"
 #include "kds/stats/waystone_dir.hpp"
 #include "kds/storage/device_page_store.hpp"
+#include "kds/server/backup_chain.hpp"
 #include "kds/server/backup_manifest.hpp"
 #include "kds/server/wal_archive.hpp"
 #include "kds/storage/file_page_device.hpp"
@@ -475,7 +476,23 @@ struct TimeMarks {
 Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     auto read = ReadManifest(request.backup_dir);
     if (!read.ok()) return read.status();
-    const BackupManifest& manifest = read.value();
+    // ED-S3 (B16): a chain is its full backup and the incrementals after it,
+    // checked whole (ED-R1) before a byte is read; the window, the log and
+    // the identity are the last member's, the data the base's with every
+    // member's pages laid over it.
+    const ChainMember base{request.backup_dir, read.value()};
+    std::vector<ChainMember> members;
+    for (const std::string& dir : request.incremental_dirs) {
+        auto member = ReadManifest(dir);
+        if (!member.ok()) return member.status();
+        members.push_back({dir, std::move(member.value())});
+    }
+    if (Status s = CheckChain(base, members); !s.ok()) return s;
+    for (const ChainMember& m : members) {
+        if (Status s = VerifyBackupFiles(m.dir, m.manifest); !s.ok()) return s;
+    }
+    const std::string& log_dir = members.empty() ? request.backup_dir : members.back().dir;
+    const BackupManifest& manifest = members.empty() ? base.manifest : members.back().manifest;
     // A backup another build wrote is refused, not read (BR-R7).
     if (manifest.superblock_version != kSuperBlockVersion || manifest.page_size != kPageSize ||
         manifest.segment_size != wal::kDefaultSegmentSize) {
@@ -486,15 +503,15 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             std::to_string(manifest.segment_size) + "); this build reads superblock " +
             std::to_string(kSuperBlockVersion) + " only");
     }
-    if (Status s = VerifyBackupFiles(request.backup_dir, manifest); !s.ok()) return s;
+    if (Status s = VerifyBackupFiles(request.backup_dir, base.manifest); !s.ok()) return s;
     std::vector<PageId> whole_in_log;  // ED-S2: what the log rebuilds whole
-    if (Status s = VerifyBackupLog(request.backup_dir, manifest, &whole_in_log); !s.ok()) {
+    if (Status s = VerifyBackupLog(log_dir, manifest, &whole_in_log); !s.ok()) {
         return s;
     }
     std::vector<PageId> torn_pages;
 
     // The data file: the backup's own (B), or the snapshot's (D).
-    const bool has_data = std::any_of(manifest.files.begin(), manifest.files.end(),
+    const bool has_data = std::any_of(base.manifest.files.begin(), base.manifest.files.end(),
                                       [](const BackupFile& f) {
                                           return f.name == kBackupDataFileName;
                                       });
@@ -580,11 +597,12 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     // Each copy is checked against the manifest as it is made: a file that
     // changed after `VerifyBackupFiles` read it is refused, not laid out.
     const auto copy_checked = [&](const std::string& from, const std::string& to,
-                                  const std::string& name) -> Status {
+                                  const std::string& name,
+                                  const BackupManifest& described) -> Status {
         std::uint64_t size = 0;
         std::uint32_t crc = 0;
         if (Status s = CopyFileDurably(from, to, &size, &crc); !s.ok()) return s;
-        for (const BackupFile& f : manifest.files) {
+        for (const BackupFile& f : described.files) {
             if (f.name == name && (f.size != size || f.crc32c != crc)) {
                 return Status::Corruption("restore: " + name + " changed while it was copied");
             }
@@ -597,8 +615,13 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     const std::string preparing = request.data_file + ".restoring";
     fs::remove(preparing, ec);
     if (Status s = copy_checked(data_from, preparing,
-                                request.data_file_from.empty() ? kBackupDataFileName : "");
+                                request.data_file_from.empty() ? kBackupDataFileName : "",
+                                base.manifest);
         !s.ok()) {
+        fs::remove(preparing, ec);
+        return s;
+    }
+    if (Status s = AssembleChain(members, preparing); !s.ok()) {
         fs::remove(preparing, ec);
         return s;
     }
@@ -623,9 +646,9 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     }
     for (std::uint64_t seg = manifest.start_segment; seg <= manifest.stop_segment; ++seg) {
         const std::string name = std::string(kBackupWalDirName) + "/" + SegmentFileName(seg);
-        if (Status s = copy_checked((fs::path(request.backup_dir) / name).string(),
+        if (Status s = copy_checked((fs::path(log_dir) / name).string(),
                                     (fs::path(request.wal_dir) / SegmentFileName(seg)).string(),
-                                    name);
+                                    name, manifest);
             !s.ok()) {
             return s;
         }

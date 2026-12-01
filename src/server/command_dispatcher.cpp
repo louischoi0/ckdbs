@@ -2432,6 +2432,20 @@ DispatchOutcome CommandDispatcher::HandleBackup(std::string_view line, Session& 
         return Refused(Status::NotImplemented(
             "BACKUP inside a transaction is not implemented; run it in autocommit (byte 0)"));
     }
+    // `COPY TO '<dir>' INCREMENTAL FROM '<parent>'` (ED-S3): the parent's
+    // three words are taken off before the one-argument check below.
+    std::size_t extent = w.size();
+    std::string parent;
+    if (IEquals(verb, "COPY") && w.size() == 7 && !w[4].quoted &&
+        IEquals(w[4].text, "INCREMENTAL") && !w[5].quoted && IEquals(w[5].text, "FROM")) {
+        if (!w[6].quoted || w[6].text.empty()) {
+            return Refused(Status::InvalidArgument(
+                "BACKUP COPY ... INCREMENTAL FROM expects a quoted parent directory (byte " +
+                std::to_string(w[6].at) + ")"));
+        }
+        parent = w[6].text;
+        extent = 4;
+    }
     // `<verb> '<arg>'` or `<verb> TO '<arg>'`: the one argument, quoted.
     const auto quoted_arg = [&](bool to) -> StatusOr<std::string> {
         const std::size_t at = to ? 3 : 2;
@@ -2445,7 +2459,7 @@ DispatchOutcome CommandDispatcher::HandleBackup(std::string_view line, Session& 
                 "BACKUP " + verb + " expects a quoted " + (to ? "directory" : "label") +
                 " (byte " + std::to_string(w.size() > at ? w[at].at : line.size()) + ")");
         }
-        if (w.size() > at + 1) {
+        if (extent > at + 1) {
             return Status::InvalidArgument("BACKUP " + verb + ": unexpected `" + w[at + 1].text +
                                            "` (byte " + std::to_string(w[at + 1].at) + ")");
         }
@@ -2464,7 +2478,7 @@ DispatchOutcome CommandDispatcher::HandleBackup(std::string_view line, Session& 
     if (IEquals(verb, "COPY")) {
         auto dir = quoted_arg(/*to=*/true);
         if (!dir.ok()) return Refused(dir.status());
-        return answer(backup_->Copy(dir.value()));
+        return answer(backup_->Copy(dir.value(), parent));
     }
     if (IEquals(verb, "STOP")) {
         auto dir = quoted_arg(/*to=*/true);
@@ -2475,7 +2489,8 @@ DispatchOutcome CommandDispatcher::HandleBackup(std::string_view line, Session& 
         return answer(backup_->Abort());
     }
     return Refused(Status::InvalidArgument(
-        "BACKUP expects START '<label>', COPY TO '<directory>', STOP TO '<directory>', ABORT "
+        "BACKUP expects START '<label>', COPY TO '<directory>' [INCREMENTAL FROM '<parent>'], "
+        "STOP TO '<directory>', ABORT "
         "or STATUS (byte " + std::to_string(w.size() > 2 ? w[2].at : verb_at) + ")"));
 }
 
