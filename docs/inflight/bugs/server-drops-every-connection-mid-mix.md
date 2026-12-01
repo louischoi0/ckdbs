@@ -111,3 +111,9 @@ the 16-core cell - each checked for a stop of its own before its cell's
 kill (`bench/v3.5.3/archive/fn/cell.sh`, `stopcheck`). **None stopped.**
 With FN-S0's 12 that is 28 clean lives since the line was built; the cause
 of A8b's stop is still not found.
+
+**FN-S3a and FN-S4a, 2026-12-01** (the engine of `a25bdd434`): 7 more lives
+under the same check - five 4-core cells of the mix under an added round
+trip of 0, 200 and 600 µs, the 16-core cell under `perf` and the idle
+16-core server. **None stopped.** That is 35 clean lives; FN closed narrow
+with this file open.

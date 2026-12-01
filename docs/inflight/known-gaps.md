@@ -678,7 +678,24 @@ re-read sixteen**; the others are as true as the commit each names.
   is the largest wait in all eight cells, at 1.3 to 2.7 transactions a
   device sync. No order owns the commit's wait above one core; FN's order,
   §5 (FN-Q6), proposes one. Not a wrong answer: every cell passed its
-  checks.
+  checks. On `wf-fn` at `a110d5e0c` (the same engine): **under an added round trip the ratio does not hold** (FN-S3a,
+  `results-fn-s3a-round-trip-cores4-v3.5.3-174-ga110d5e0c.md`, one round,
+  4 cores, 32 terminals, 8 warehouses): 0.73 of PostgreSQL's rate at 0 µs,
+  0.75 at 200 µs and 1.06 at 600 µs, both engines at half their loopback
+  rate at 200 µs; KDS's row lock wait is 3.2 and 8.9 times loopback's.
+- **KG-481. A write cell of the close driver stalls one run in four to
+  five.** On `wf-fn` at `a110d5e0c` (the engine `a25bdd434`'s), 2026-12-01
+  (`bench/v3.5.3/results-fn-s1a-close-driver-placement-v3.5.3-174-ga110d5e0c.md`):
+  one binary as A and as B, `update-lit` and `insert` at `cores = 1` and 4,
+  6 s windows - 5 of 24 runs with driver and server on CPUs 0-7 and 6 of 24
+  with the driver on E-cores fall below 0.85 of their cell's median (down to
+  1,194 statements a second against 11,975), with p50 unmoved (222 to
+  301 µs), `commit.wal_flush` at 203 to 3,305 µs a statement against 134 to
+  152, and the device syncs of the window down with the rate. B over A
+  reaches -91.5 % on one binary. What stalls a sync - the device under the
+  host's other load, or the engine's writer - is not separated (a
+  histogram of the sync's own duration would say). Cost and a measurement
+  hazard: a two-round A/B of a write cell's rate is not a reading.
 
 ## Multi-core state
 
@@ -1736,12 +1753,30 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   uses 18 % of one CPU at 16 cores, 5.8 % at 4 and 2 % at 1. A timer is due
   within a millisecond at every wake; every core arms a
   `wal_drain_interval_ns` timer (`src/server/core_runtime.cpp:434`), and
-  that it is the one is unverified (its default, and a count of firings by
-  owner, would say). Cost only.
+  on `wf-fn` at `78fe5c7a2` (the same engine) `perf` reads
+  `wal::WalManager::DrainOnce` on the idle wakes (FN-S4a,
+  `results-fn-s4a-kernel-time-by-symbol-v3.5.3-177-g78fe5c7a2.md`: 2,050
+  samples in 10 s, about 21 % of a CPU at 16 cores, `epoll_wait` 39 to 45 %
+  of it); that it is the only millisecond timer is unverified (a count of
+  firings by owner would say). Cost only.
 - **KG-480. The build names no thread.** Every thread of `kds_server` reads
   `kds_server` in `/proc/<pid>/task/*/comm` (the same file, 24 threads at
   16 cores), so per-thread CPU is told apart by its amount alone and a
-  profile cannot be read by role. Verified at `a25bdd434`.
+  profile cannot be read by role. Verified at `a25bdd434`. `perf` is on
+  the bench host since 2026-12-01 (the operator's); FN-S4a's profile is
+  read by CPU type and by symbol, not by thread.
+- **KG-482. A third of the 16-core server's system-call time is `futex`
+  and `sched_yield`, and the latch behind them is not named.** On `wf-fn`
+  at `78fe5c7a2` (the engine `a25bdd434`'s), 2026-12-01
+  (`bench/v3.5.3/results-fn-s4a-kernel-time-by-symbol-v3.5.3-177-g78fe5c7a2.md`,
+  one run): scenario 5's mix at 16 cores, 8 terminals, `relaxed`, with 4
+  row lock waits in the mix - 46 % of the server's CPU is system time; of
+  the E-cores' cycles `sendto` is 16.8 %, `futex` 8.0 %, `epoll_wait` 6.2 %
+  and `sched_yield` 6.1 % (P-cores: 12.6, 9.2, 6.9 and 2.2 %). Seven of
+  the eight busy reactors ran on E-cores. The reports carry no call
+  chains (the build has no frame pointers), so which of the engine's
+  yield and latch sites is hot is unverified; a frame-pointer build or
+  `perf record --call-graph lbr` would say. Cost only.
 
 ## Placement per transaction (BL)
 

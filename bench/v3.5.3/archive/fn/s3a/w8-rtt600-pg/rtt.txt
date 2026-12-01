@@ -1,0 +1,1 @@
+added_rtt_us=600 netem_delay_us=300 pingpong_n=2000 rtt_us_p0=607.2 rtt_us_p25=634.5 rtt_us_p50=641.8 rtt_us_p90=643.2 rtt_us_p99=654.2 rtt_us_mean=637.1

@@ -1,0 +1,400 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 87K of event 'cpu_atom/cycles/P'
+# Event count (approx.): 333491176474
+#
+# Children      Self  Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+# ........  ........  ...........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+    40.58%     0.13%  [.] entry_SYSCALL_64_after_hwframe
+    40.46%     0.46%  [.] do_syscall_64
+    26.74%     0.30%  [.] __syscall_cancel_arch
+    17.78%     0.00%  [.] 0000000000000000
+    17.27%     0.03%  [.] kds::server::TcpServer::FlushOutbox(int, kds::server::TcpServer::Connection&)
+    16.80%     0.02%  [.] __x64_sys_sendto
+    16.78%     0.07%  [.] __sys_sendto
+    16.29%     0.01%  [.] tcp_sendmsg
+    16.22%     0.34%  [.] tcp_sendmsg_locked
+    14.36%     0.02%  [.] __tcp_push_pending_frames
+    14.34%     0.10%  [.] tcp_write_xmit
+    13.69%     0.39%  [.] __tcp_transmit_skb
+    13.02%     0.10%  [.] __ip_queue_xmit
+    10.91%     0.15%  [.] schedule
+    10.75%     0.98%  [.] __schedule
+    10.54%     0.08%  [.] ip_output
+     9.92%     0.18%  [.] ip_finish_output2
+     9.73%     0.16%  [.] __dev_queue_xmit
+     8.93%     0.03%  [.] __local_bh_enable_ip
+     8.90%     0.05%  [.] do_softirq.part.0
+     8.86%     0.11%  [.] handle_softirqs
+     8.59%     0.06%  [.] net_rx_action
+     8.45%     0.58%  [.] __sched_yield
+     8.01%     0.01%  [.] __napi_poll
+     8.00%     0.03%  [.] process_backlog
+     7.96%     0.03%  [.] __x64_sys_futex
+     7.93%     0.06%  [.] do_futex
+     7.88%     0.00%  [.] __netif_receive_skb_one_core
+     6.92%     0.06%  [.] kds::sched::EpollIoBackend::PollReady(int, std::vector<kds::sched::IoEvent, std::allocator<kds::sched::IoEvent> >&)
+     6.21%     0.05%  [.] __x64_sys_epoll_wait
+     6.10%     0.02%  [.] __x64_sys_sched_yield
+     6.09%     0.03%  [.] do_epoll_wait
+     5.91%     0.55%  [.] __pick_next_task
+     5.60%     0.30%  [.] ep_poll
+     5.57%     0.75%  [.] __GI___lll_lock_wait
+     5.06%     0.04%  [.] ip_local_deliver_finish
+     5.00%     0.07%  [.] ip_protocol_deliver_rcu
+     4.96%     0.25%  [.] __GI___lll_lock_wake
+     4.93%     0.00%  [.] futex_wait (inlined)
+     4.85%     0.19%  [.] tcp_v4_rcv
+     4.74%     0.16%  [k] nf_hook_slow
+     4.63%     0.70%  [.] kds::Latch::LockReportingWait() [clone .isra.0]
+     4.51%     0.17%  [.] kds::server::CommandDispatcher::DispatchInner(std::basic_string_view<char, std::char_traits<char> >, kds::server::Session&)
+     4.13%     0.06%  [.] futex_wait
+     4.09%     0.14%  [.] schedule_hrtimeout_range_clock
+     4.07%     0.00%  [.] tcp_v4_do_rcv
+     4.07%     0.29%  [.] tcp_rcv_established
+     4.06%     0.08%  [.] __futex_wait
+     3.74%     0.76%  [.] futex_wake
+     3.70%     0.26%  [.] do_pick_task_scx
+     3.47%     0.86%  [.] kds::storage::DevicePageStore::UnpinFrameAt(unsigned int, void*)
+     3.42%     0.32%  [.] dispatch_one
+     3.31%     0.21%  [.] try_to_wake_up
+     3.26%     0.10%  [.] kds::storage::DevicePageStore::PinFrameAndRelease(unsigned int, kds::storage::DevicePageStore::Frame&, kds::storage::PinMode, std::unique_lock<kds::Latch>&, bool*, kds::storage::DevicePageStore::Frame**)
+     2.94%     2.91%  [.] pthread_mutex_trylock@@GLIBC_2.34
+     2.87%     0.12%  [.] kds::server::CommandDispatcher::RunWalkWrite(std::basic_string_view<char, std::char_traits<char> >, kds::server::Session&, bool)
+     2.75%     0.16%  [.] nft_do_chain_inet
+     2.66%     0.00%  [.] __rhashtable_insert_fast (inlined)
+     2.66%     0.00%  [.] rhltable_insert_key (inlined)
+     2.66%     0.00%  [k] 0x7bfb1a1800000000
+     2.61%     0.11%  [.] kds::server::TcpServer::OnClientReadable(int)
+     2.61%     0.00%  [.] rht_assign_unlock (inlined)
+     2.59%     0.04%  [.] kds::server::CommandDispatcher::UpdateInner(std::basic_string_view<char, std::char_traits<char> >, kds::server::CommandDispatcher::WriteScope&, kds::txn::Snapshot const&, kds::server::WalkCursor, kds::exec::StatementContext const&, std::vector<kds::exec::SubqueryResult, std::allocator<kds::exec::SubqueryResult> >&)
+     2.59%     0.00%  [.] __preempt_count_dec_and_test (inlined)
+     2.59%     1.31%  [k] nft_do_chain
+     2.48%     0.12%  [.] sock_def_readable
+     2.34%     0.00%  [.] __wake_up_sync_key
+     2.33%     0.00%  [.] 0xffffffffc0226a76
+     2.31%     0.13%  [.] __wake_up_common
+     2.28%     2.18%  [.] __GI___pthread_mutex_unlock_usercnt
+     2.26%     2.22%  [.] kds::txn::InstanceVisibility::Reclaim()
+     2.25%     0.02%  [.] ip_local_out
+     2.24%     2.24%  [k] native_queued_spin_lock_slowpath
+     2.23%     0.07%  [.] __ip_local_out
+     2.21%     0.02%  [.] ksys_read
+     2.19%     0.15%  [.] clock_gettime@@GLIBC_2.17
+     2.12%     0.55%  [.] futex_wait_setup
+     2.12%     0.11%  [.] std::chrono::_V2::steady_clock::now()
+     2.09%     0.03%  [.] kds::sched::CoroTask::~CoroTask()
+     2.08%     0.00%  [.] 0x206b636f74735f35
+     2.06%     0.04%  [.] ip_rcv
+     2.04%     0.07%  [.] vfs_read
+     1.97%     0.00%  [.] lll_mutex_unlock_optimized (inlined)
+     1.96%     0.00%  [.] 0x0000000000000001
+     1.96%     1.06%  [k] entry_SYSCALL_64
+     1.96%     0.00%  [.] std::common_type<std::chrono::duration<long, std::ratio<1l, 1l> >, std::chrono::duration<long, std::ratio<1l, 1000000000l> > >::type std::chrono::operator+<long, std::ratio<1l, 1l>, long, std::ratio<1l, 1000000000l> >(std::chrono::duration<long, std::ratio<1l, 1l> > const&, std::chrono::duration<long, std::ratio<1l, 1000000000l> > const&) (inlined)
+     1.94%     0.00%  [.] std::chrono::duration<long, std::ratio<1l, 1000000000l> > std::chrono::__duration_cast_impl<std::chrono::duration<long, std::ratio<1l, 1000000000l> >, std::ratio<1000000000l, 1l>, long, false, true>::__cast<long, std::ratio<1l, 1l> >(std::chrono::duration<long, std::ratio<1l, 1l> > const&) (inlined)
+     1.94%     0.00%  [.] std::chrono::duration<long, std::ratio<1l, 1000000000l> >::duration<long, std::ratio<1l, 1l>, void>(std::chrono::duration<long, std::ratio<1l, 1l> > const&) (inlined)
+     1.94%     0.00%  [.] std::enable_if<std::chrono::__is_duration<std::chrono::duration<long, std::ratio<1l, 1000000000l> > >::value, std::chrono::duration<long, std::ratio<1l, 1000000000l> > >::type std::chrono::duration_cast<std::chrono::duration<long, std::ratio<1l, 1000000000l> >, long, std::ratio<1l, 1l> >(std::chrono::duration<long, std::ratio<1l, 1l> > const&) (inlined)
+     1.92%     0.29%  [.] kds::server::CommandDispatcher::UpdateParsed(kds::parser::UpdateStmt&, kds::server::CommandDispatcher::WriteScope&, kds::txn::Snapshot const&, kds::server::WalkCursor, kds::exec::StatementContext const&, std::vector<kds::exec::SubqueryResult, std::allocator<kds::exec::SubqueryResult> >&, std::optional<unsigned long>, std::basic_string_view<char, std::char_traits<char> >)
+     1.92%     0.00%  [.] 0x4800436b1007c748
+     1.82%     0.04%  [.] futex_do_wait
+     1.78%     0.02%  [.] kds::server::SelectRun::Execute(kds::server::SelectRun::_ZN3kds6server9SelectRun7ExecuteEPNS0_15DispatchOutcomeE.Frame*) [clone .destroy]
+     1.69%     0.00%  [.] 0x486047b70f000003
+     1.68%     0.14%  [.] kds::server::SelectRun::RunInline()
+     1.66%     1.62%  [.] malloc
+     1.64%     0.02%  [.] sock_read_iter
+     1.61%     0.03%  [.] sock_recvmsg
+     1.51%     1.50%  [k] entry_SYSRETQ_unsafe_stack
+     1.51%     0.00%  [k] 0x9bf6ab4000000000
+     1.49%     0.19%  [.] kds::sched::CoroTask::Poll()
+     1.47%     0.02%  [.] kds::server::CommandDispatcher::InsertInner(std::basic_string_view<char, std::char_traits<char> >, kds::server::CommandDispatcher::WriteScope&, kds::exec::StatementContext const&)
+     1.41%     0.05%  [.] kds::server::CommandDispatcher::UpdateParsed(kds::parser::UpdateStmt&, kds::server::CommandDispatcher::WriteScope&, kds::txn::Snapshot const&, kds::server::WalkCursor, kds::exec::StatementContext const&, std::vector<kds::exec::SubqueryResult, std::allocator<kds::exec::SubqueryResult> >&, std::optional<unsigned long>, std::basic_string_view<char, std::char_traits<char> >)::{lambda(unsigned long)#1}::operator()(unsigned long) const
+     1.41%     0.00%  [.] tcp_recvmsg
+     1.35%     1.27%  [.] kds::server::KwpSession::OnBind(std::span<std::byte const, 18446744073709551615ul>, std::vector<std::byte, std::allocator<std::byte> >&)
+     1.31%     0.98%  [.] find_user_dsq
+     1.30%     0.00%  [.] 0x00007fe0aed09a8c
+     1.30%     0.14%  [.] tcp_recvmsg_locked
+     1.30%     1.30%  [.] 0x0000000000000a89
+     1.20%     0.05%  [.] raw_spin_rq_lock_nested
+     1.20%     0.12%  [.] kds::server::CommandDispatcher::InsertParsed(kds::parser::InsertStmt const&, kds::server::CommandDispatcher::WriteScope&, kds::exec::StatementContext const&)
+     1.19%     0.04%  [.] wake_up_q
+     1.13%     0.03%  [.] select_task_rq
+     1.12%     0.21%  [k] ttwu_queue_wakelist
+     1.10%     0.05%  [.] select_task_rq_scx
+     1.07%     1.02%  [.] cfree@GLIBC_2.2.5
+     1.02%     0.24%  [.] tcp_ack
+     1.02%     0.00%  [.] 0xffffffffc0226914
+     1.01%     0.87%  [.] __memmove_avx_unaligned_erms
+     1.01%     0.11%  [.] ep_send_events
+     1.01%     0.11%  [.] kds::storage::PageRef::Release()
+     1.01%     0.02%  [.] kds::txn::LockTable::TryAcquire(unsigned long, kds::txn::LockKey const&, kds::txn::LockMode, kds::txn::LockHoldings&, unsigned long*, kds::txn::LockWake*)
+     1.00%     0.15%  [.] nf_conntrack_in
+     0.98%     0.00%  [.] tcache_get (inlined)
+     0.98%     0.00%  [.] tcache_get_n (inlined)
+     0.97%     0.97%  [k] _raw_spin_lock
+     0.95%     0.05%  [.] try_to_block_task.constprop.0.isra.0
+     0.95%     0.43%  [.] __libc_malloc2
+     0.92%     0.85%  [.] pthread_mutex_lock@@GLIBC_2.2.5
+     0.92%     0.14%  [.] scx_bpf_dsq_peek
+     0.88%     0.87%  [.] kds::heap::PageView::PayloadAt(unsigned short, unsigned short) const
+     0.86%     0.12%  [.] dequeue_task_scx
+     0.85%     0.05%  [.] tcp_stream_alloc_skb
+     0.84%     0.13%  [.] operator new(unsigned long)
+     0.81%     0.05%  [.] sched_clock_cpu
+     0.79%     0.00%  [.] 0x0000000007d4b4c0
+     0.77%     0.12%  [.] __smp_call_single_queue
+     0.76%     0.07%  [.] kds::exec::(anonymous namespace)::ChainRunner::RunPointStep(kds::exec::(anonymous namespace)::ChainRunner::_ZN3kds4exec12_GLOBAL__N_111ChainRunner12RunPointStepERKSt6vectorINS0_4StepESaIS4_EEmRKS4_RKNS_7catalog11TableAccessE.Frame*) [clone .actor]
+     0.75%     0.04%  [.] sched_clock
+     0.75%     0.73%  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     0.74%     0.00%  [.] 0x0000000000010033
+     0.71%     0.02%  [.] ___task_rq_lock
+     0.71%     0.15%  [.] kds::server::CommandDispatcher::HandleSelect(std::basic_string_view<char, std::char_traits<char> >, kds::server::Session&, bool, kds::txn::Snapshot const*, kds::exec::StatementContext const*, bool)
+     0.70%     0.70%  [k] native_sched_clock
+     0.70%     0.11%  [.] update_curr_scx
+     0.69%     0.12%  [.] scx_bpf_dsq_nr_queued
+     0.69%     0.21%  [.] kds::server::CommandDispatcher::InsertOneRow(unsigned long, kds::catalog::TableAccess const&, std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> > const&, kds::server::CommandDispatcher::WriteScope&, kds::exec::FkParentVerdicts const&, kds::server::CommandDispatcher::InsertRowResult&)
+     0.66%     0.09%  [.] kds::exec::(anonymous namespace)::ChainRunner::RunWalkStep(kds::exec::(anonymous namespace)::ChainRunner::_ZN3kds4exec12_GLOBAL__N_111ChainRunner11RunWalkStepERKSt6vectorINS0_4StepESaIS4_EEmRKS4_RKNS_7catalog11TableAccessEPNS1_10WalkPrefixE.Frame*) [clone .actor]
+     0.66%     0.62%  [.] tolower
+     0.65%     0.65%  [k] call_function_single_prep_ipi
+     0.65%     0.00%  [.] kds::storage::DevicePageStore::~DevicePageStore()
+     0.65%     0.00%  [.] 0x5554415541564100
+     0.64%     0.00%  [.] skb_copy_datagram_iter
+     0.64%     0.42%  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose()
+     0.64%     0.09%  [.] kds::server::KwpSession::OnExecute(std::span<std::byte const, 18446744073709551615ul>, std::vector<std::byte, std::allocator<std::byte> >&)
+     0.64%     0.21%  [.] __skb_datagram_iter
+     0.64%     0.00%  [.] 0x6e20736920270047
+     0.63%     0.07%  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptByKey(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned long)
+     0.63%     0.33%  [.] kds::txn::LockTable::AcquireInner(unsigned long, kds::txn::LockKey const&, kds::txn::LockMode, kds::txn::LockHoldings&, bool)
+     0.62%     0.04%  [.] update_rq_clock
+     0.62%     0.29%  [.] kds::server::CommandDispatcher::UpdateParsed(kds::parser::UpdateStmt&, kds::server::CommandDispatcher::WriteScope&, kds::txn::Snapshot const&, kds::server::WalkCursor, kds::exec::StatementContext const&, std::vector<kds::exec::SubqueryResult, std::allocator<kds::exec::SubqueryResult> >&, std::optional<unsigned long>, std::basic_string_view<char, std::char_traits<char> >)::{lambda(unsigned int, kds::heap::PageView&, unsigned short)#1}::operator()(unsigned int, kds::heap::PageView&, unsigned short) const
+     0.60%     0.06%  [.] resolve_normal_ct
+     0.59%     0.13%  [k] __alloc_skb
+     0.58%     0.23%  [.] tcp_clean_rtx_queue
+     0.58%     0.54%  [.] kds::storage::DevicePageStore::AcquirePageLatch(unsigned int, kds::storage::DevicePageStore::Frame&, kds::storage::PinMode, bool*, bool)
+     0.58%     0.00%  [.] 0x202c65636972705f
+     0.58%     0.09%  [.] kds::storage::DevicePageStore::BeginNoRefuseWindow(unsigned long)
+     0.58%     0.15%  [k] update_se
+     0.57%     0.09%  [.] psi_task_switch
+     0.56%     0.31%  [.] _int_free_chunk
+     0.56%     0.52%  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
+     0.55%     0.03%  [.] dev_hard_start_xmit
+     0.55%     0.05%  [.] kds::storage::DevicePageStore::StampPageLsn(unsigned int, unsigned long)
+     0.55%     0.03%  [.] ip_local_deliver
+     0.54%     0.20%  [.] kds::txn::LockTable::FenceCoversKey(unsigned long, unsigned long, unsigned long, kds::txn::LockMode, unsigned long*, kds::txn::LockWake*)
+     0.53%     0.00%  [.] 0x0000000000000003
+     0.52%     0.00%  [.] lll_mutex_lock_optimized (inlined)
+     0.52%     0.00%  [.] 0xffffffffc02257a9
+     0.52%     0.05%  [.] xmit_one.constprop.0
+     0.52%     0.25%  [.] skb_defer_free_flush
+     0.51%     0.51%  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::__location_type std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::_M_locate_tr<unsigned int>(unsigned int const&) const [clone .isra.0]
+     0.51%     0.41%  [.] _int_malloc
+     0.49%     0.44%  [.] bool std::equal<char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}>(char const*, char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}) [clone .isra.0]
+     0.49%     0.13%  [.] kds::wire::DecodeBindParams(std::span<std::byte const, 18446744073709551615ul>, unsigned long*)
+     0.49%     0.07%  [.] futex_hash
+     0.47%     0.00%  [.] 0x0000000000000fbc
+     0.47%     0.15%  [.] loopback_xmit
+     0.45%     0.23%  [.] kds::txn::LockTable::ReleaseHeld(unsigned long, kds::txn::LockHoldings::Held const&)
+     0.45%     0.00%  [.] 0x7469746e6175715f
+     0.44%     0.40%  [k] psi_group_change
+     0.44%     0.36%  [k] finish_task_switch.isra.0
+     0.44%     0.11%  [.] kds::exec::(anonymous namespace)::ChainRunner::Run(kds::exec::(anonymous namespace)::ChainRunner::_ZN3kds4exec12_GLOBAL__N_111ChainRunner3RunERKSt6vectorINS0_4StepESaIS4_EE.Frame*) [clone .actor]
+     0.44%     0.00%  [.] kds::txn::TransactionManager::~TransactionManager()
+     0.44%     0.00%  [k] 0x000000a09f8b4848
+     0.43%     0.00%  [.] 0x00000f1d00000f8d
+     0.43%     0.24%  [.] kmem_cache_alloc_node_noprof
+     0.43%     0.00%  [.] 0x0000441f0f000000
+     0.43%     0.06%  [.] operator new(unsigned long)
+     0.43%     0.00%  [.] 0xffffffffc0226c79
+     0.43%     0.00%  [.] 0x6f5f3573204f544e
+     0.43%     0.42%  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     0.42%     0.10%  [.] nft_lookup_eval
+     0.41%     0.18%  [.] kds::exec::(anonymous namespace)::Typer::Type(kds::parser::Expr const&)
+     0.41%     0.00%  [.] nft_map_catchall_deactivate (inlined)
+     0.41%     0.26%  [.] __memset_avx2_unaligned_erms
+     0.40%     0.00%  [.] 0x0000000000000002
+# Samples: 14K of event 'cpu_core/cycles/P'
+# Event count (approx.): 55075064465
+#
+# Children      Self  Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+# ........  ........  ...........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+    36.67%     0.18%  [.] entry_SYSCALL_64_after_hwframe
+    36.51%     0.43%  [.] do_syscall_64
+    25.49%     0.53%  [.] __syscall_cancel_arch
+    17.34%     0.00%  [.] 0000000000000000
+    12.84%     0.02%  [.] kds::server::TcpServer::FlushOutbox(int, kds::server::TcpServer::Connection&)
+    12.55%     0.03%  [.] __sys_sendto
+    12.55%     0.00%  [.] __x64_sys_sendto
+    12.22%     0.01%  [.] tcp_sendmsg
+    12.14%     0.43%  [.] tcp_sendmsg_locked
+    10.89%     0.02%  [.] __tcp_push_pending_frames
+    10.86%     0.09%  [.] tcp_write_xmit
+    10.51%     0.19%  [k] __tcp_transmit_skb
+    10.11%     0.07%  [.] __ip_queue_xmit
+     9.22%     0.03%  [.] __x64_sys_futex
+     9.19%     0.11%  [.] do_futex
+     8.95%     0.02%  [.] ip_output
+     8.80%     0.10%  [.] ip_finish_output2
+     8.69%     0.14%  [.] __dev_queue_xmit
+     8.19%     0.18%  [.] kds::sched::EpollIoBackend::PollReady(int, std::vector<kds::sched::IoEvent, std::allocator<kds::sched::IoEvent> >&)
+     8.07%     0.04%  [.] __local_bh_enable_ip
+     8.01%     0.02%  [.] do_softirq.part.0
+     8.00%     0.07%  [.] handle_softirqs
+     7.77%     0.02%  [.] net_rx_action
+     7.03%     0.12%  [.] schedule
+     7.01%     0.01%  [.] __napi_poll
+     7.00%     0.03%  [.] process_backlog
+     6.91%     0.01%  [.] __netif_receive_skb_one_core
+     6.91%     0.46%  [.] __schedule
+     6.86%     0.09%  [.] __x64_sys_epoll_wait
+     6.65%     0.02%  [.] do_epoll_wait
+     6.24%     0.39%  [.] __GI___lll_lock_wake
+     6.18%     0.41%  [.] ep_poll
+     5.82%     0.94%  [.] __GI___lll_lock_wait
+     5.68%     1.00%  [.] kds::Latch::LockReportingWait() [clone .isra.0]
+     4.96%     0.01%  [.] ip_local_deliver_finish
+     4.95%     0.01%  [.] ip_protocol_deliver_rcu
+     4.93%     0.08%  [.] tcp_v4_rcv
+     4.92%     0.00%  [.] futex_wait (inlined)
+     4.85%     1.08%  [.] futex_wake
+     4.43%     0.40%  [.] try_to_wake_up
+     4.39%     1.20%  [.] kds::storage::DevicePageStore::UnpinFrameAt(unsigned int, void*)
+     4.38%     0.01%  [.] tcp_v4_do_rcv
+     4.38%     0.42%  [.] tcp_rcv_established
+     4.34%     0.16%  [.] schedule_hrtimeout_range_clock
+     4.24%     0.03%  [.] futex_wait
+     4.18%     0.18%  [.] kds::storage::DevicePageStore::PinFrameAndRelease(unsigned int, kds::storage::DevicePageStore::Frame&, kds::storage::PinMode, std::unique_lock<kds::Latch>&, bool*, kds::storage::DevicePageStore::Frame**)
+     4.16%     0.14%  [.] __futex_wait
+     3.94%     3.88%  [.] pthread_mutex_trylock@@GLIBC_2.34
+     3.80%     0.16%  [.] kds::server::CommandDispatcher::DispatchInner(std::basic_string_view<char, std::char_traits<char> >, kds::server::Session&)
+     3.42%     3.36%  [.] kds::txn::InstanceVisibility::Reclaim()
+     3.35%     3.24%  [.] __GI___pthread_mutex_unlock_usercnt
+     3.07%     0.05%  [.] sock_def_readable
+     3.00%     0.00%  [.] __wake_up_sync_key
+     2.97%     0.20%  [.] __wake_up_common
+     2.92%     0.26%  [.] __sched_yield
+     2.87%     0.00%  [.] lll_mutex_unlock_optimized (inlined)
+     2.82%     2.81%  [k] native_queued_spin_lock_slowpath
+     2.80%     0.27%  [.] std::chrono::_V2::steady_clock::now()
+     2.74%     0.15%  [.] nf_hook_slow
+     2.72%     0.23%  [.] __pick_next_task
+     2.58%     0.25%  [.] clock_gettime@@GLIBC_2.17
+     2.54%     0.85%  [.] futex_wait_setup
+     2.52%     0.09%  [.] kds::server::CommandDispatcher::RunWalkWrite(std::basic_string_view<char, std::char_traits<char> >, kds::server::Session&, bool)
+     2.37%     0.00%  [.] std::common_type<std::chrono::duration<long, std::ratio<1l, 1l> >, std::chrono::duration<long, std::ratio<1l, 1000000000l> > >::type std::chrono::operator+<long, std::ratio<1l, 1l>, long, std::ratio<1l, 1000000000l> >(std::chrono::duration<long, std::ratio<1l, 1l> > const&, std::chrono::duration<long, std::ratio<1l, 1000000000l> > const&) (inlined)
+     2.36%     0.00%  [.] std::chrono::duration<long, std::ratio<1l, 1000000000l> > std::chrono::__duration_cast_impl<std::chrono::duration<long, std::ratio<1l, 1000000000l> >, std::ratio<1000000000l, 1l>, long, false, true>::__cast<long, std::ratio<1l, 1l> >(std::chrono::duration<long, std::ratio<1l, 1l> > const&) (inlined)
+     2.36%     0.00%  [.] std::chrono::duration<long, std::ratio<1l, 1000000000l> >::duration<long, std::ratio<1l, 1l>, void>(std::chrono::duration<long, std::ratio<1l, 1l> > const&) (inlined)
+     2.36%     0.00%  [.] std::enable_if<std::chrono::__is_duration<std::chrono::duration<long, std::ratio<1l, 1000000000l> > >::value, std::chrono::duration<long, std::ratio<1l, 1000000000l> > >::type std::chrono::duration_cast<std::chrono::duration<long, std::ratio<1l, 1000000000l> >, long, std::ratio<1l, 1l> >(std::chrono::duration<long, std::ratio<1l, 1l> > const&) (inlined)
+     2.27%     0.07%  [.] kds::server::TcpServer::OnClientReadable(int)
+     2.25%     0.00%  [.] 0x0000000000000001
+     2.23%     0.01%  [.] __x64_sys_sched_yield
+     2.11%     0.00%  [.] kds::server::CommandDispatcher::UpdateInner(std::basic_string_view<char, std::char_traits<char> >, kds::server::CommandDispatcher::WriteScope&, kds::txn::Snapshot const&, kds::server::WalkCursor, kds::exec::StatementContext const&, std::vector<kds::exec::SubqueryResult, std::allocator<kds::exec::SubqueryResult> >&)
+     2.08%     0.00%  [.] __x64_sys_pwrite64
+     2.07%     0.01%  [.] vfs_write
+     2.05%     0.02%  [.] ksys_read
+     2.04%     0.00%  [.] __xfs_refcount_add (inlined)
+     2.04%     0.00%  [.] xfs_refcount_free_cow_extent (inlined)
+     2.03%     0.00%  [.] iomap_file_buffered_write
+     2.02%     0.00%  [.] iomap_write_iter
+     1.96%     0.04%  [k] vfs_read
+     1.95%     0.00%  [.] 0x206b636f74735f35
+     1.94%     0.00%  [.] kds::sched::CoroTask::~CoroTask()
+     1.93%     0.11%  [.] do_pick_task_scx
+     1.89%     0.11%  [k] ttwu_queue_wakelist
+     1.85%     0.00%  [.] 0x4800436b1007c748
+     1.82%     0.20%  [.] dispatch_one
+     1.76%     0.07%  [.] wake_up_q
+     1.75%     0.03%  [.] nft_do_chain_inet
+     1.71%     0.00%  [.] rht_assign_unlock (inlined)
+     1.71%     0.05%  [.] ip_rcv
+     1.71%     0.00%  [.] __rhashtable_insert_fast (inlined)
+     1.71%     0.00%  [.] rhltable_insert_key (inlined)
+     1.69%     1.08%  [.] nft_do_chain
+     1.69%     0.00%  [.] __preempt_count_dec_and_test (inlined)
+     1.67%     0.01%  [.] sock_read_iter
+     1.67%     0.00%  [.] sock_recvmsg
+     1.65%     0.00%  [.] kds::server::SelectRun::Execute(kds::server::SelectRun::_ZN3kds6server9SelectRun7ExecuteEPNS0_15DispatchOutcomeE.Frame*) [clone .destroy]
+     1.63%     0.13%  [.] kds::server::SelectRun::RunInline()
+     1.62%     0.38%  [.] entry_SYSCALL_64
+     1.60%     0.01%  [.] tcp_recvmsg
+     1.59%     0.00%  [.] 0x486047b70f000003
+     1.59%     1.57%  [.] pthread_mutex_lock@@GLIBC_2.2.5
+     1.55%     0.18%  [.] kds::server::CommandDispatcher::UpdateParsed(kds::parser::UpdateStmt&, kds::server::CommandDispatcher::WriteScope&, kds::txn::Snapshot const&, kds::server::WalkCursor, kds::exec::StatementContext const&, std::vector<kds::exec::SubqueryResult, std::allocator<kds::exec::SubqueryResult> >&, std::optional<unsigned long>, std::basic_string_view<char, std::char_traits<char> >)
+     1.53%     1.53%  [.] 0x0000000000000a89
+     1.51%     0.01%  [.] xfs_file_buffered_write
+     1.48%     0.20%  [.] tcp_recvmsg_locked
+     1.46%     0.16%  [.] kds::storage::PageRef::Release()
+     1.44%     0.04%  [.] futex_do_wait
+     1.43%     0.00%  [.] 0x0000441f0f000000
+     1.42%     0.00%  [.] kds::server::CommandDispatcher::InsertInner(std::basic_string_view<char, std::char_traits<char> >, kds::server::CommandDispatcher::WriteScope&, kds::exec::StatementContext const&)
+     1.42%     0.15%  [.] __smp_call_single_queue
+     1.41%     0.20%  [.] kds::sched::CoroTask::Poll()
+     1.38%     0.08%  [k] raw_spin_rq_lock_nested
+     1.35%     1.25%  [.] kds::server::KwpSession::OnBind(std::span<std::byte const, 18446744073709551615ul>, std::vector<std::byte, std::allocator<std::byte> >&)
+     1.33%     1.19%  [.] __memmove_avx_unaligned_erms
+     1.32%     0.30%  [.] operator new(unsigned long)
+     1.30%     1.18%  [.] malloc
+     1.28%     0.05%  [.] kds::txn::LockTable::TryAcquire(unsigned long, kds::txn::LockKey const&, kds::txn::LockMode, kds::txn::LockHoldings&, unsigned long*, kds::txn::LockWake*)
+     1.27%     1.27%  [k] call_function_single_prep_ipi
+     1.26%     0.16%  [.] kds::server::CommandDispatcher::InsertParsed(kds::parser::InsertStmt const&, kds::server::CommandDispatcher::WriteScope&, kds::exec::StatementContext const&)
+     1.25%     0.00%  [.] 0x636e65622f6e696a
+     1.25%     0.00%  [.] 0x000000000000004c
+     1.23%     0.00%  [.] 0x00007fe0aed09a8c
+     1.22%     0.00%  [.] 0xffffffffc0226a76
+     1.21%     0.00%  [.] 0x0000000003ac5fb0
+     1.19%     0.00%  [.] kds::wal::FileLogDevice::BuildBody(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+     1.18%     0.48%  [.] __libc_malloc2
+     1.14%     0.02%  [.] kds::server::CommandDispatcher::UpdateParsed(kds::parser::UpdateStmt&, kds::server::CommandDispatcher::WriteScope&, kds::txn::Snapshot const&, kds::server::WalkCursor, kds::exec::StatementContext const&, std::vector<kds::exec::SubqueryResult, std::allocator<kds::exec::SubqueryResult> >&, std::optional<unsigned long>, std::basic_string_view<char, std::char_traits<char> >)::{lambda(unsigned long)#1}::operator()(unsigned long) const
+     1.14%     0.04%  [.] try_to_block_task.constprop.0.isra.0
+     1.10%     0.13%  [k] ep_send_events
+     1.08%     1.01%  [.] cfree@GLIBC_2.2.5
+     1.08%     0.06%  [.] dequeue_task_scx
+     1.06%     0.04%  [.] ___task_rq_lock
+     1.05%     0.02%  [.] ip_local_out
+     1.05%     0.01%  [.] __ip_local_out
+     1.00%     0.00%  [.] lll_mutex_lock_optimized (inlined)
+     0.98%     0.04%  [.] select_task_rq
+     0.97%     0.97%  [.] kds::storage::(anonymous namespace)::HardwareExtend(unsigned int, std::byte const*, unsigned long)
+     0.96%     0.96%  [k] copy_folio_from_iter_atomic
+     0.95%     0.00%  [.] iomap_write_begin
+     0.95%     0.00%  [.] kds::storage::DevicePageStore::StageWriteBack(std::span<unsigned int const, 18446744073709551615ul>, unsigned long*)
+     0.95%     0.00%  [.] kds::storage::PageStoreCheckpointTarget::StageWrite(std::span<unsigned int const, 18446744073709551615ul>, unsigned long*)
+     0.95%     0.00%  [.] kds::storage::PageStoreCheckpointTarget::~PageStoreCheckpointTarget()
+     0.95%     0.01%  [.] __filemap_get_folio_mpol
+     0.94%     0.04%  [.] select_task_rq_scx
+     0.86%     0.05%  [.] folio_alloc_noprof
+     0.85%     0.01%  [.] skb_copy_datagram_iter
+     0.84%     0.00%  [.] __alloc_frozen_pages_noprof
+     0.84%     0.00%  [.] alloc_pages_mpol
+     0.84%     0.00%  [.] get_page_from_freelist
+     0.84%     0.29%  [.] __skb_datagram_iter
+     0.84%     0.54%  [.] kds::txn::LockTable::AcquireInner(unsigned long, kds::txn::LockKey const&, kds::txn::LockMode, kds::txn::LockHoldings&, bool)
+     0.84%     0.00%  [.] 0xffffffffc0226914
+     0.82%     0.00%  [.] kds::storage::DevicePageStore::~DevicePageStore()
+     0.82%     0.00%  [.] 0x5554415541564100
+     0.82%     0.50%  [.] bool std::equal<char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}>(char const*, char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}) [clone .isra.0]
+     0.79%     0.77%  [.] kds::heap::PageView::PayloadAt(unsigned short, unsigned short) const
+     0.77%     0.77%  [k] clear_highpages_kasan_tagged
+     0.77%     0.00%  [.] post_alloc_hook
+     0.77%     0.09%  [.] kds::exec::(anonymous namespace)::ChainRunner::RunPointStep(kds::exec::(anonymous namespace)::ChainRunner::_ZN3kds4exec12_GLOBAL__N_111ChainRunner12RunPointStepERKSt6vectorINS0_4StepESaIS4_EEmRKS4_RKNS_7catalog11TableAccessE.Frame*) [clone .actor]
+     0.75%     0.73%  [.] _raw_spin_lock
+     0.74%     0.37%  [k] skb_defer_free_flush
+     0.73%     0.64%  [.] tolower
+     0.72%     0.13%  [.] kds::storage::DevicePageStore::StampPageLsn(unsigned int, unsigned long)
+     0.71%     0.21%  [.] kds::server::CommandDispatcher::InsertOneRow(unsigned long, kds::catalog::TableAccess const&, std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> > const&, kds::server::CommandDispatcher::WriteScope&, kds::exec::FkParentVerdicts const&, kds::server::CommandDispatcher::InsertRowResult&)
+     0.71%     0.00%  [.] 0x0000000007d4b4c0
+     0.71%     0.04%  [.] nf_conntrack_in
+     0.71%     0.00%  [.] 0x6e20736920270047
+     0.69%     0.27%  [.] finish_task_switch.isra.0
+     0.67%     0.14%  [.] kds::exec::(anonymous namespace)::ChainRunner::Run(kds::exec::(anonymous namespace)::ChainRunner::_ZN3kds4exec12_GLOBAL__N_111ChainRunner3RunERKSt6vectorINS0_4StepESaIS4_EE.Frame*) [clone .actor]
+     0.67%     0.58%  [.] _int_malloc
+     0.67%     0.00%  [.] kds::wal::FileLogDevice::~FileLogDevice()
+     0.67%     0.00%  [.] 0x0000000003ac4250
+     0.67%     0.00%  [.] 0x78c78348fd894855
+     0.63%     0.17%  [.] kds::exec::(anonymous namespace)::ChainRunner::RunWalkStep(kds::exec::(anonymous namespace)::ChainRunner::_ZN3kds4exec12_GLOBAL__N_111ChainRunner11RunWalkStepERKSt6vectorINS0_4StepESaIS4_EEmRKS4_RKNS_7catalog11TableAccessEPNS1_10WalkPrefixE.Frame*) [clone .actor]
+     0.62%     0.59%  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
+     0.62%     0.07%  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptByKey(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned long)
+     0.61%     0.18%  [.] kds::storage::DevicePageStore::BeginNoRefuseWindow(unsigned long)
