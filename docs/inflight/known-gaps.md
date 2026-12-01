@@ -4238,11 +4238,19 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   (`src/exec/heap_release.cpp:114`, `!ResolvedForEveryReader(deleter)`
   removed) fails one of 84 release, purge and heap cells,
   `HeapRowidTest.ATombstoneTheReleaseHadToDeferIsReleasedLater`, whose
-  reader is a `REPEATABLE READ` transaction. **The other half of the
-  premise is held by no cell**: that a leased autocommit view
-  (`RegisterReader`, through `AutocommitSnapshot`) parked mid-walk keeps a
-  tombstone from the release - a view left unregistered would retire a row
-  that view can still see, with no error.
+  reader is a `REPEATABLE READ` transaction. **The autocommit half is held
+  since FU-S2** (`wf-fu`, over `b81e6bc41`):
+  `FuPremiseTest.AnAutocommitWalkParkedBetweenPagesKeepsTheTombstonesAheadOfItFromTheRelease`
+  (`tests/fu_premise_cells_test.cpp`, one thread) fails with the lease
+  dropped in `AutocommitSnapshot` - the release retires 100 tombstones under
+  the walk, which counts 500 rows of the 600 its view sees, with no error.
+  **What stays**: the premise is a rule on every reader. The cells hold an
+  autocommit view's lease (`AutocommitSnapshot`) and a `REPEATABLE READ`
+  transaction's view; no cell holds a `READ ONLY` transaction's session-held
+  lease (`BeginReadOnly`, `RefreshReader`) or a `READ COMMITTED` statement's
+  re-minted view, and a reader added later that does not register its view
+  is caught by none until it has its own. FU-S2's fixture would hold the
+  `READ ONLY` lease the same way; FU's scope did not name it.
 - **KG-405. A take-back's unlogged index entry can name a freed slot after a
   crash** (predates DN, E5): DN-R3's Keystone check at the slot makes it a
   miss.
