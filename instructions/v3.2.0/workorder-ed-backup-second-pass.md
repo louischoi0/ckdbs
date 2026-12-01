@@ -1,7 +1,8 @@
 # Work order ED - backup, a second pass: recovery to a time, an incremental backup, a backup that is compressed and encrypted, a snapshot's torn page healed
 
-Status: **OPEN 2026-12-01** (workflow mode, runner run 1796083912834,
-auto gate on; §4a's marks are CLA's proposals adopted under it). Written
+Status: **CLOSED NARROW 2026-12-01** (workflow mode, runner run
+1796083912834, auto gate on; §4a's marks are CLA's proposals adopted under
+it; §7's ED-S5 says what is narrow). Written
 2026-11-26 on worktree `known-gaps-milestone-orders` from `8274c951`
 (`v3.4.17-148-g8274c951e`) on the operator's word of 2026-11-26
 (`raft-marks-2026-11-26.md` §3). §1's `[source-read]` claims were read at
@@ -448,3 +449,39 @@ In `a10563f14` (with S3's fixes) and the review's doc fix after it.
   (advisory, rebuilt at every mount) - accepted.
 - **Suite**: at `a10563f14` 5,641 of 5,641 passed; the review's doc fix
   and the two test cleanups after it are covered by the close's suite.
+
+### ED-S5 - the close, 2026-12-01: closed narrow
+
+On `wf-ed`; `origin/dev` merged at `c449e6d57` (it brought
+`scripts/bs/sim-forever.{sh,md}`); the measurement committed at
+`b55079668`.
+
+- **Suite**: at `c449e6d57`, the merged tree with every stage's fixes,
+  5,641 of 5,641 passed (`ctest -LE bs-nightly -j4`).
+- **Measurement** (`bench/v3.5.3/results-ed-close-v3.5.3-136-ga10563f14.md`,
+  `ck-tester`; A `v3.5.3-127-g4f0157ccb`, B `v3.5.3-136-ga10563f14`,
+  release, interleaved, three rounds, one core, pinned to CPUs 0-7).
+  ED-R6: select-pk 10K -0.2 % throughput, -0.3 % server CPU a statement - a
+  null; update-lit +8 % and insert (the one-row commit) -11 %
+  throughput / +11 % CPU, each **unresolved**: their rounds carry both signs
+  (insert A 9.8K / 12.4K / 13.2K, B 11.0K / 8.0K / 12.3K) and update-lit
+  spread 2.4x within one binary, the clients sharing the server's CPUs.
+  ED adds no instruction to a commit's path (8 bytes to each
+  `CHECKPOINT_END`, one a checkpoint); CLA reads no regression, and states
+  the insert figure as not resolved by this run rather than as a pass. A
+  restore's time against its log, B only: 87 MB of log in 0.39 s, 869 MB in
+  13.6 s (median of three; the long runs spread 58 %) - a tenfold log took
+  35x. The driver's pressure cell met the engine's documented
+  `ResourceExhausted` refusal on A at 2,048 frames in round 2 and was
+  dropped; no figure of it is reported.
+- **Cut**: the copier's rate and chunk at three values (ED-Q7 (a) as
+  marked, cut to fit), the fail-closed reserve and the idle hour; four
+  cores, delete, the recovery cell, the row-set sweep; the stages' cuts
+  above (the sim's time cell, `io_sweep.py` over a path D copy); ED-Q6 (b)
+  is marked and not built. All of it is KG-477 (and KG-150 stands).
+- **Why narrow**: the four stages landed whole with their reviews applied
+  and every suite green, but the order's cells above are not all built, the
+  constants are not measured, and the write cells of the A/B are not
+  resolved.
+- **Known gaps**: KG-143 and KG-145 retired; KG-142 restated; KG-476 (a
+  checkpoint cell that failed once under load) and KG-477 added.
