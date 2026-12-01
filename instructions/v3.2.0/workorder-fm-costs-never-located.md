@@ -1,6 +1,6 @@
 # Work order FM - costs measured and never located: the per-statement and per-row figures a close reported and nobody attributed
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **CLOSED NARROW 2026-12-01** (opened 2026-12-01 under auto gate, runner runs 1796139298410 and 1796140081542, worktree `wf-fm`; §7). Written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -13,9 +13,9 @@ tag, so no `git describe` is given. **Nothing was built, run or measured.**
 Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
 and carries that entry's own verification commit; **none was re-verified in
 the session that wrote this order**, and §1's "reading" column is CLA's
-first reading of the entry's text, not of the tree. **No item of §3 is
-marked**: each carries CLA's proposal, and FM-S0 waits for the operator's
-word.
+first reading of the entry's text, not of the tree. **No item of §3 was
+marked at writing**: each carried CLA's proposal; all five were marked at
+opening under auto gate (§3, "Marks").
 
 Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
 with `path:line`; `[measured]` with its results file; `[design]` CLA's,
@@ -414,3 +414,55 @@ caveat, KG-441's garbled candidate, KG-442's missing results path); taken
 after it - the results file now says why the candidate's regime is never
 entered here (the writes set the pass rate at a fifth of the live entries).
 Rejected: none.
+
+### FM-S6 - the cuts and the close (closed narrow 2026-12-01, worktree `wf-fm`)
+
+**No cut is built.** FM-Q4 (a) allowed at most three, and §6 bars any before
+every other order of the set closes or is declined; FC, FF, FG, FH, FI, FJ,
+FK and FL are written and not opened. The costs FM located - as far as a host
+with no counters locates anything: a shape and a size, never a function -
+with the document that owns each:
+
+| entry | what FM read, at `5bb512ce6` | owner |
+|---|---|---|
+| KG-395 | a heap's one-row INSERT +25 % to +39 % of its btree twin's `cpu_us`, and 276 bytes more log a row (the Keystone index's entry) | `docs/spec/heap-and-tuple.md` §3.1b (DN) |
+| KG-090 (2) | a walked `UPDATE` matching no row 2.0 to 2.6 times the `SELECT` walk | `docs/spec/sched.md` §3 |
+| KG-346 | a reverse walk +20 % to +22 % of DB time over 705 leaves | `docs/spec/index.md` IX8c, `parser-v2.md` I11 (CV) |
+| KG-441 | an insert by a string primary key about 1.2 us a key of its shared-prefix run (this host) | `docs/spec/heap-and-tuple.md` §3.1b (DR's key over the Keystone), a limit it states |
+| KG-167 | a unique build over a shared prefix as n^1.93 | `docs/spec/index.md` §10.2 (BX-R7) |
+| KG-008 | a grouped fold 3.7 times the native fold a row, the grouping's own work included | `docs/spec/aggregate.md` §1 (EH's bytes fold) |
+
+**FM-Q2 (a)**: none of KG-002, KG-009, KG-048 and KG-218 was re-measured
+unchanged (not run, or not reproducible here), so none is moved to its spec;
+they stay in `known-gaps.md`. Ten entries carry FM's reading there (KG-008,
+090, 167, 207, 321, 346, 395, 425, 441, 442); the rest are read in this log
+and unchanged in the file.
+
+**The close measurement: not run, and owed none of the usual kind.** FM
+changed no build input - its commits are `bench/`, `docs/`, `instructions/`
+and `tools/*.py` - so the engine at its close is the opening commit's engine
+byte for byte, and an A/B of the milestone's code change would set a binary
+against itself. Measurement and build time over the milestone: about 47
+minutes of the 80 (one 641 s build, the stages' runs and smoke runs).
+
+**Suite**: not executed by FM. The tree at the close, `origin/dev` merged in
+at `ecf2850e1`, has the build inputs of `7acb8e0ea` byte for byte (GB-S1),
+whose suite reads 5,733 of 5,733 (`ctest -LE bs-nightly -j4`, Debug).
+
+**Why narrow**: FM-Q0 (a)'s host with counters was not had, so S1's, S3's
+and S4's "attributed" is met by no entry (S2's sum is given; S3's owners are
+given, KG-090 (1)'s a candidate), and S5's "reproduced or struck" by none of
+its three; no older commit was built, so no inter-commit entry is reproduced
+or struck (18 read inside the null - 17 at S0, KG-048 at S4 - and KG-013 and
+KG-053, two older binaries each, not run); KG-009 and KG-182 and several
+cells (KG-002, 120, 121, 133, 134, 187, 330, 362, 403, 434) were not run.
+What closed: two entries measured where they said unmeasured (KG-346,
+KG-321's DELETE), KG-442's answers checked at `cores = 2` (its cost not
+measured, a race across two cores not shown), KG-090's items owned, KG-395,
+KG-441 and KG-167 reproduced, KG-207 and KG-425 not reproduced on this host.
+Superblock unchanged (43): no version raised.
+
+**Review** (`critics-developer`, one pass over the close): fixed - two
+owners' sections (KG-441's limit is `heap-and-tuple.md` §3.1b, KG-008's fold
+`aggregate.md` §1), KG-442 overstated as measured in three files, and "Why
+narrow" made to name each stage's own end against §4. Rejected: none.
