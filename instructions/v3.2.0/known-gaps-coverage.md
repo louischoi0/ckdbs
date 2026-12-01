@@ -150,6 +150,11 @@ Why this order, in five lines:
   them outside EC, so FL takes them (FL-Q1).
 - **KG-144** (a restore leaks): ED's order reads it as DV's; DV closed
   narrow with no sweep, so FC takes it.
+- **KG-032** (a split's pages logged whole): FD measured it (FD-S1) and
+  left the packed split to an order of its own (FD-Q4); FY is that order
+  (written 2026-12-01, not opened), scoped by the operator to the split's
+  record. The entry's other half, the verbatim image, stays as FD-Q2 (a)
+  left it.
 - **KG-161** (`PURGE DROPPED COLUMNS` does not yield): retired. FA-S3 made
   the purge a run that yields (`4cb5287d3`); KG-465 is what that left.
 
