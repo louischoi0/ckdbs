@@ -1,7 +1,8 @@
 # Work order FR - the agent's session: a lever set that holds the plan surface and nothing that destroys, with ownership, budgets and a record
 
-Status: **WRITTEN 2026-11-30, not opened** (`raft-marks-2026-11-30.md` §18),
-on the operator's word (§0). Written by CLA in a Claude Code session on
+Status: **OPEN since 2026-12-01** (FR-Q0 (a), adopted under the auto gate,
+§4.1; FR-S0 landed, §8). Written 2026-11-30, not opened
+(`raft-marks-2026-11-30.md` §18), on the operator's word (§0). Written by CLA in a Claude Code session on
 `worktree-fq-fr-templates-agent-role` from `c6cb7e8c3`
 (`v3.5.3-10-gc6cb7e8c3`), documents only. **Nothing was built, run or
 measured.** **No item of §4 is marked.** FR follows FO-S4
@@ -153,14 +154,30 @@ record for operation, not an audit trail that survives a crash (FR-Q4).
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| FR-Q0 | Is FR opened, and when? | S0 at once; S1 after FO-S3, since the plan a holder adopts is written in FO's items | (b) after FO closes | - |
-| FR-Q1 | How the grant is held (§3.2). | a `plan` capability beside the rank | (b) a fourth rank, `tuner` | - |
-| FR-Q2 | A holder's plan against an administrator's (FR-R4). | a third origin below the administrator's; the shape's administrator's plan wins and the holder's `CREATE PLAN` for that shape is refused, naming it | (b) one plan a shape, first come, the administrator able to replace | - |
-| FR-Q3 | The levers beyond plan DDL (§3.1). | plan DDL only in FR; each other row is added by the order that owns it, once its inverse and its bound are stated | (b) all rows at once | - |
+| FR-Q0 | Is FR opened, and when? | S0 at once; S1 after FO-S3, since the plan a holder adopts is written in FO's items | (b) after FO closes | (a), auto gate, 2026-12-01 |
+| FR-Q1 | How the grant is held (§3.2). | a `plan` capability beside the rank | (b) a fourth rank, `tuner` | (a), auto gate, 2026-12-01 |
+| FR-Q2 | A holder's plan against an administrator's (FR-R4). | a third origin below the administrator's; the shape's administrator's plan wins and the holder's `CREATE PLAN` for that shape is refused, naming it | (b) one plan a shape, first come, the administrator able to replace | (a), auto gate, 2026-12-01 |
+| FR-Q3 | The levers beyond plan DDL (§3.1). | plan DDL only in FR; each other row is added by the order that owns it, once its inverse and its bound are stated | (b) all rows at once | (a), auto gate, 2026-12-01; amended by FR-Q8 |
 | FR-Q4 | The record's durability. | memory-resident (`sys.lever_log`), with every lever statement also in the server log at Info, where the operator's log retention keeps it | (b) a logged catalog relation, at a write per lever statement | - |
 | FR-Q5 | The bounds (FR-R5). | a count of owned plans and a plan-DDL rate per holder, both settings, both `[design]` and provisional | (b) none until a holder misbehaves | - |
 | FR-Q6 | `auth = off`. | unchanged: every session is admin, so no lever set exists to restrict; the manual says an agent must not be run against such an instance | (b) refuse plan DDL from a second session there | - |
 | FR-Q7 | The name. CN-1 says "agent role"; nothing in the engine may know an agent (B3). | the capability is named for what it holds, `plan`; "agent" appears in the manual only | (b) `agent` | - |
+| FR-Q8 | `ADVISE PLAN` is admin's in the tree (CX-Q29, `RequiredRole`'s default), not `readonly`'s as §3.1 read it (§9.5). FO-S4's loop needs it. | the `plan` capability covers `ADVISE PLAN` beside the plan DDL: it writes one memory-only `sys.plan_advice` row, applies nothing (CX-R5), and its rank for a session without the capability stays admin, so CX-Q29 is not amended | (b) lower `ADVISE PLAN` to `readonly`; (c) leave it admin's, and the loop without advice | (a), auto gate, 2026-12-01 |
+
+### 4.1 Marks
+
+Every mark in §4's column is **CLA's proposal, adopted under auto gate
+(runner run 1796111951967)** - no operator's word was given for the item,
+and each is reversible by the operator saying so.
+
+- **FR-Q0 (a)**, 2026-12-01: FR is opened. FO-S3 and FO-S4 landed
+  2026-11-30 (`workorder-fo-plan-clause-templated-transaction.md`, stage
+  log), so §7's two waits are met and no stage of FR waits on another order.
+- **FR-Q1 (a)**, 2026-12-01: a `plan` capability beside the rank.
+- **FR-Q2 (a)**, 2026-12-01: a third origin below the administrator's.
+- **FR-Q3 (a)**, 2026-12-01: plan DDL only, **with FR-Q8's amendment**.
+- **FR-Q8 (a)**, 2026-12-01, raised by FR-S0: the capability covers
+  `ADVISE PLAN`.
 
 ## 5. Stages
 
@@ -204,4 +221,130 @@ each fails loudly or not at all:
 
 ## 8. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+- **FR-S0 landed 2026-12-01** on `wf-fr` (the commit carrying this entry,
+  from `d0069db8f`). Documents only, no engine code: §9 is the inventory -
+  `RequiredRole`'s whole table and the five statements judged below it, the
+  users file and what a session knows of its user (the role, never the
+  name), what records who ran what (nothing by SQL, nothing by user in the
+  log), and each lever with its inverse and its bound today (no bound on a
+  plan count or a plan DDL rate).
+  - **Hypothesis and its check.** Hypothesis (§0, §3.1): an agent's session
+    lacks only the plan DDL, everything else of FO-S4's loop being any
+    role's. Falsifier: a statement of the loop that `RequiredRole` asks
+    admin for. Verdict: **refuted for one statement** - `ADVISE PLAN` is
+    admin's (§9.5). The plan change it forced: FR-Q8, marked (a), so the
+    capability FR-S1 builds covers `ADVISE PLAN` too.
+  - **Marks**: FR-Q0, FR-Q1, FR-Q2, FR-Q3 and FR-Q8, each CLA's proposal
+    adopted under the auto gate (§4.1). FR-Q4 to FR-Q7 are marked at the
+    stage that builds each.
+  - **Review**: no `critics-developer` pass - the stage changes no build
+    input, and its claims are `path:line` citations a reader checks against
+    the tree. **Aspects**: none of invariants, recovery, concurrency or
+    performance applies; nothing but documents changed.
+  - **Suite**: 5,689 passed, 0 failed (Debug, `ctest -LE bs-nightly -j4`,
+    216 s) at `d0069db8f`, whose build inputs this commit does not change.
+  - **The `dev` step** (`rule-dev-branch.md` 2b): recorded in the next
+    stage's entry, since it follows this commit.
+
+## 9. FR-S0's inventory - the tree as read on `wf-fr` at `d0069db8f`
+
+`[source-read]` throughout, by CLA on `wf-fr` at `d0069db8f`
+(`v3.5.3-216-gd0069db8f`); `path:line` is that commit's. Nothing here was
+run or measured.
+
+### 9.1 `RequiredRole`'s whole table
+
+`src/server/command_dispatcher.cpp:1932-1977`, asked once a statement at
+`:2034`, on the routing tokens, before anything else reads the line. The
+table is total: a first word on no line below is admin's.
+
+| first word (and second, where read) | rank asked |
+|---|---|
+| `PING`, `SELECT`, `WITH`, `ANALYZE`, `SHOW`, `DESCRIBE`, `DESC`, `BEGIN`, `START`, `USE`, `RESET`, `COMMIT`, `ROLLBACK`, `ABORT`, `SAVEPOINT`, `RELEASE`, `CALL` | `readonly` |
+| `DELETE STATISTICS` | `admin` |
+| `INSERT`, `UPDATE`, `DELETE` | `readwrite` |
+| `SET ISOLATION`, `SET DURABILITY`, `SET PRIORITY` | `readonly` |
+| `SET <anything else>` (`JOIN_ORDER`, `CABIN_OPTIMIZER`, `ASH`, `MAX_CONNECTIONS`, ...) | `admin` |
+| everything else: `CREATE`, `DROP`, `ALTER`, `ADVISE`, `WAYSTONE`, `GATHER`/`LOCK`/`UNLOCK`/`PUBLISH`/`DISCARD`/`RESTORE`/`EXPORT`/`IMPORT` (statistics), `PURGE`, `REINDEX`, `BACKUP`, `SYNC`, `STOP`, and a word that is no command | `admin` |
+
+Four statements are judged again below the table, by their handlers:
+
+| statement | where | what is asked |
+|---|---|---|
+| `ANALYZE UPDATE`, `ANALYZE DELETE` | `:2013-2022` | the prefix comes off above the check, so the write's own rank, `readwrite` |
+| `CALL` | `:3798` | the rank of the body's most demanding statement |
+| `SELECT ... FOR UPDATE` | `:12396` | `readwrite`, at the byte of `FOR` |
+| `BEGIN READ WRITE` | `:16709` | refused a `readonly` session; its plain `BEGIN` is `READ ONLY` |
+| `SET PRIORITY transactional` | `:17155` | `admin` |
+
+A refusal is `ERR permission: <word> needs <rank>; this connection is
+<rank>` (`:2035`).
+
+### 9.2 The users file, and what a session knows of its user
+
+- A line is `<username> <role> <verifier>`, split at its first two spaces
+  (`src/server/auth.cpp:51-78`); `#` starts a comment; a user listed twice
+  and a two-column line are refused with the file and line. The role is
+  `ParseRole`'s exact lowercase word (`include/kds/server/role.hpp:56-62`).
+- `kds_server --add-user <name> [--role readonly|readwrite|admin]` appends
+  a line (`src/server/main.cpp:131-206`); the default role is `readonly`,
+  and a username is `[A-Za-z0-9_.-]+`.
+- The gate's result carries the username and the role
+  (`include/kds/server/auth.hpp:47`), and **only the role reaches the
+  session** (`Session::set_role`, `tcp_server.cpp:1011`,
+  `kwp_session.cpp:629`). The username is written once to the server's log
+  at the connection's authentication (`tcp_server.cpp:1014`) and kept
+  nowhere. **So nothing below the gate can say who ran a statement**:
+  FR-R3's creator needs the name on the session, which FR-S2 adds.
+- With `auth = off` a session's role is `admin` and it has no user.
+
+### 9.3 What records who ran what
+
+- `LogStatement` (`command_dispatcher.cpp:1648-1671`): the statement's
+  text, its reply's size or its refusal, its duration; Debug, or Warn for a
+  refusal. **No user, no session id.**
+- **No `sys` view names a user.** `sys.session_state`, `sys.session_waits`
+  and `sys.ash` key on a session id (`sys-views.md` §6.6);
+  `sys.statement_stats` keys on a shape and its binding. `sys.plans` has no
+  creator column (`sys-views.md` §6, the `plans` row).
+- So today "what did this user run" has no answer by SQL and none in the
+  log beyond the order of lines after an authentication line. FR-S4 is not
+  a view over something kept; it is the first record.
+
+### 9.4 Each lever, its inverse, and what bounds it today
+
+| lever | rank today | inverse | bound today |
+|---|---|---|---|
+| `PLAN` clause on a statement (FO) | the statement's own | none needed | the statement's own |
+| `ANALYZE <select>` | `readonly` | none needed | the statement's own |
+| `ADVISE PLAN FOR` | **`admin`** (§9.5) | none needed; one memory-only `sys.plan_advice` row | the advice table's own size |
+| `CREATE PLAN` | `admin` | `DROP PLAN` | 16 variants a plan (`admin_plans.hpp:84`); one plan DDL at a time for the instance, a second refused `TxnConflict` (`:75-78`); one administrator's plan a shape. **No bound on the number of plans, and none on the rate** |
+| `ALTER PLAN` (`ENABLE`, `DISABLE`, `REPLACE VARIANT`, ...) | `admin` | `ALTER PLAN` | as above |
+| `DROP PLAN` | `admin` | `CREATE PLAN` of the same text | as above |
+| `WAYSTONE ON` / `OFF` | `admin` | each other | not read by FR (FR-Q3 (a)) |
+| statistics statements | `admin` | per CY | not read by FR |
+| `CREATE CABIN`, `DROP CABIN` | `admin` | each other | not read by FR |
+| `ALTER TEMPLATE ... REPLAN` | does not exist (FQ-S4 was not built) | - | - |
+
+### 9.5 Where the order's text and the tree differ
+
+- **`ADVISE PLAN` is not `readonly`'s.** §3.1 says "already `readonly`'s";
+  the tree says admin (`command_dispatcher.cpp:19187-19188`, CX-Q29:
+  unclassified, so `RequiredRole`'s default). A `readonly + plan` session
+  could not run FO-S4's loop as written. Raised as FR-Q8 and marked (a):
+  the capability covers it.
+- **§1's line numbers have moved** (`RequiredRole` is at `:1932`, the check
+  at `:2034`, `LogStatement` at `:1648`); the facts they cite stand.
+
+### 9.6 What S0 fixes for the stages after it (`[design]`)
+
+- **The grant's spelling** (FR-S1): the role column holds
+  `<rank>[+plan]`, one token, exact lowercase - `readonly+plan`,
+  `readwrite+plan`. `admin+plan` is refused by name: admin holds every
+  statement, and a capability that changes nothing would be a spelling that
+  enforces nothing. `--add-user --role` takes the same token.
+- **The check** stays one function a statement: `RequiredRole` answers a
+  rank and, for the capability's statements, the capability; the session is
+  admitted where its rank covers the rank **or** it holds the capability.
+- **The capability's statements** (FR-Q3 (a), FR-Q8 (a)): `CREATE PLAN`,
+  `ALTER PLAN`, `DROP PLAN`, `ADVISE PLAN`. Nothing else.
