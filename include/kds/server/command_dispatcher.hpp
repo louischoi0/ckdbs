@@ -418,7 +418,8 @@ struct DispatchOutcome {
 
     // **The reply carries rows besides its tag** (RETURNING, BU-Q17): the
     // rows went out through the session's sink, and `response` is still the
-    // DML's tag, which a KWP `S_COMPLETE` carries in place of `SELECT`.
+    // DML's tag, which a KWP `S_COMPLETE` carries in place of `SELECT`. A
+    // `CALL` whose body ends in a `SELECT` (FQ-S1) answers the same way.
     bool returning = false;
 
     // **What the statement's last run counted, for `sys.statement_stats`**
@@ -1762,6 +1763,29 @@ private:
     // `CREATE EXTENSION <name>` and `DROP EXTENSION <name>` (FP-S2,
     // `docs/spec/extension.md`): admin, autocommit only.
     DispatchOutcome HandleExtension(std::string_view line, Session& session, bool create);
+    // **Templated transactions** (FQ-S1, `docs/spec/template.md`).
+    // `CREATE TEMPLATE <name> (<parameters>) AS <statement>; ... END` and
+    // `DROP TEMPLATE <name>`: admin, autocommit only, a `sys.templates` row.
+    DispatchOutcome HandleTemplate(std::string_view line, Session& session, bool create);
+    // `CALL <name>(<literals>)`: one statement that begins a transaction,
+    // runs the body's statements with the arguments in their holes, and
+    // commits; nothing is kept compiled (FQ-S1). **Re-entrant on the
+    // session**: a body statement that parks, pauses or is to be run again
+    // answers as it would inside a client's explicit transaction, the
+    // dispatcher dispatches the `CALL` again, and the call goes on from that
+    // statement (`Session::TemplateCallRun`).
+    DispatchOutcome HandleCall(std::string_view line, Session& session);
+    // **No transaction outlives a call** (FQ-R1): where a statement ends
+    // with a call still in flight on its session - a body statement's
+    // refusal that nothing ran again - the call's transaction is rolled back
+    // and the refusal names the template, the statement's ordinal and its
+    // byte in the stored source (FQ-R8). Called at `Dispatch`'s and
+    // `DispatchAsync`'s one exit, after every wait and re-run.
+    void EndUnfinishedCall(Session* session, DispatchOutcome* out);
+    // The template whose body names relation or view `oid`, for the RESTRICT
+    // of its `DROP` and `RENAME` and of its columns' (CN-11 O9), named for
+    // the refusal, or nullopt; `exec::TemplateNaming`'s rule.
+    StatusOr<std::optional<std::string>> TemplateDependant(catalog::Oid oid);
     // **The statistics statements** (CY-S1b, CY-S4; `plan-stats.md` §9):
     // `GATHER`, `LOCK`, `UNLOCK`, `PUBLISH`, `DISCARD PENDING`, `RESTORE`,
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.
@@ -3034,6 +3058,7 @@ private:
     StatusOr<exec::CatalogView> TransitionsView();
     StatusOr<exec::CatalogView> PlansView();
     StatusOr<exec::CatalogView> ExtensionsView();  // FP-S2
+    StatusOr<exec::CatalogView> TemplatesView();   // FQ-S1
     StatusOr<exec::CatalogView> FunctionsView();   // FP-S2
     StatusOr<exec::CatalogView> PlanAdviceView();
     StatusOr<exec::CatalogView> StatisticsView();

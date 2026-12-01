@@ -299,6 +299,16 @@ inline constexpr Oid kSysExtensionsTable = 169;
 // Fixed oids for sys.extensions' six sys.columns rows, 170..175.
 inline constexpr Oid kSysExtensionsColumnOidBase = 170;
 
+// sys.templates (FQ-S1, superblock 43, `docs/spec/template.md`): one row per
+// templated transaction an administrator registered - its name, the
+// namespace it was created in and its `CREATE TEMPLATE` text. The sixth
+// declaration relation, for sys.plans' reason (text of no fixed width).
+// **Logged**: a registered template is a decision a crash or a restore keeps.
+inline constexpr Oid kSysTemplatesTable = 176;
+
+// Fixed oids for sys.templates' six sys.columns rows, 177..182.
+inline constexpr Oid kSysTemplatesColumnOidBase = 177;
+
 // The catalog relations CR6 writes unlogged (`crosscore.md` CC13). Their
 // rows are inserted at the bootstrap id and never delete-marked, and
 // **nothing walks their chains but their own guarded walk**
@@ -365,7 +375,8 @@ inline constexpr Oid kAllWellKnownOids[] = {
     kSysTransitionsTable, kSysTransitionsColumnOidBase, kSysCabinExprsTable,
     kSysCabinExprsColumnOidBase, kSysStatisticsTable, kSysPlansTable,
     kSysPlansColumnOidBase, kSysViewsTable, kSysExtensionsTable,
-    kSysExtensionsColumnOidBase, kUserOidStart,
+    kSysExtensionsColumnOidBase, kSysTemplatesTable, kSysTemplatesColumnOidBase,
+    kUserOidStart,
 };
 
 // O(n^2) over ~39 values is ~750 compile-time comparisons - a sort would be
@@ -452,10 +463,14 @@ inline constexpr PageId kCatalogPagePlans = 18;
 // row, so it has no var-heap.
 inline constexpr PageId kCatalogPageViews = 19;
 
-// Root heap page of sys.extensions (superblock 42, FP-S2), the highest fixed
-// root. Its var-heap root is allocated, as sys.plans'. Ids 21..127 are
-// unused, left for a future bootstrap root.
+// Root heap page of sys.extensions (superblock 42, FP-S2). Its var-heap root
+// is allocated, as sys.plans'.
 inline constexpr PageId kCatalogPageExtensions = 20;
+
+// Root heap page of sys.templates (superblock 43, FQ-S1), the highest fixed
+// root. Its var-heap root is allocated, as sys.plans'. Ids 22..127 are
+// unused, left for a future bootstrap root.
+inline constexpr PageId kCatalogPageTemplates = 21;
 
 // Every catalog relation's **root** page, in id order, with the relation
 // it heads.
@@ -504,6 +519,7 @@ inline constexpr CatalogRoot kCatalogRoots[] = {
     {kCatalogPagePlans, kSysPlansTable},
     {kCatalogPageViews, kSysViewsTable},
     {kCatalogPageExtensions, kSysExtensionsTable},
+    {kCatalogPageTemplates, kSysTemplatesTable},
 };
 
 // The relation whose chain starts at `root`; 0, unattributed, for a page

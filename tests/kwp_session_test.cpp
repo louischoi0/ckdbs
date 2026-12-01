@@ -1959,5 +1959,90 @@ TEST_F(KwpSessionTest, ResetTakesSessionAndNothingElse) {
     EXPECT_EQ(Run("RESET SESSION"), "RESET SESSION");
 }
 
+// ---- FQ-S1: a templated transaction's call ---------------------------------
+//
+// A `CALL` is one statement over KWP: parsed once, its `?` bound per call,
+// answered by one completion whose count is the body's writes.
+TEST_F(KwpSessionTest, ACallBindsItsArgumentsAndAnswersOneCompletion) {
+    Handshake();
+    ASSERT_EQ(Run("CREATE TEMPLATE bump (k int64, step int32) AS "
+                  "UPDATE t SET v = v + $step WHERE id = $k; "
+                  "UPDATE t SET name = 'bumped' WHERE id = $k; END")
+                  .rfind("CREATED TEMPLATE", 0),
+              0u);
+    auto LittleEndian = [](std::uint64_t v, std::size_t width) {
+        std::vector<std::byte> bytes(width);
+        for (std::size_t i = 0; i < width; ++i) {
+            bytes[i] = static_cast<std::byte>((v >> (8 * i)) & 0xFF);
+        }
+        return bytes;
+    };
+    ASSERT_EQ(Feed(ClientFrameType::kParse, Parse("c", "CALL bump(?, ?)")).size(), 1u);
+    for (const auto& [key, step, v] :
+         std::vector<std::tuple<std::uint64_t, std::uint32_t, int>>{{2, 5, 25}, {3, 7, 37}}) {
+        const std::vector<std::byte> key_bytes = LittleEndian(key, 8);
+        const std::vector<std::byte> step_bytes = LittleEndian(step, 4);
+        wire::BoundParam k;
+        k.type_oid = catalog::kTypeValInt64;
+        k.bytes = std::span<const std::byte>(key_bytes);
+        wire::BoundParam by;
+        by.type_oid = catalog::kTypeValInt32;
+        by.bytes = std::span<const std::byte>(step_bytes);
+        ASSERT_EQ(Feed(ClientFrameType::kBind, Bind("p", "c", {k, by})).size(), 1u);
+        auto frames = Feed(ClientFrameType::kExecute, Execute("p", 0));
+        ASSERT_EQ(frames.size(), 1u);
+        ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
+        wire::PayloadReader r(frames[0].payload);
+        auto tag = r.Text();
+        auto affected = r.U64();
+        ASSERT_TRUE(tag.has_value() && tag->has_value());
+        EXPECT_EQ(**tag, "CALLED bump statements=2 rows=1,1");
+        EXPECT_EQ(*affected, 2u);
+        EXPECT_NE(Run("SELECT v, name FROM t WHERE id = " + std::to_string(key))
+                      .find(std::to_string(v) + ",bumped"),
+                  std::string::npos);
+    }
+    EXPECT_FALSE(session_->session().in_explicit_txn());
+}
+
+// A body ending in a `SELECT` answers its rows as a `SELECT`'s, then the
+// call's own completion; a refused body statement answers the error alone,
+// with nothing left open.
+TEST_F(KwpSessionTest, ACallEndingInASelectAnswersItsRowsThenItsCompletion) {
+    Handshake();
+    ASSERT_EQ(Run("CREATE TEMPLATE peek (k int64) AS "
+                  "UPDATE t SET v = v + 1 WHERE id = $k; "
+                  "SELECT id, v FROM t WHERE id = $k; END")
+                  .rfind("CREATED TEMPLATE", 0),
+              0u);
+    auto frames = RunStatement("CALL peek(2)");
+    ASSERT_EQ(frames.size(), 3u);
+    ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kRowDesc));
+    ASSERT_EQ(frames[1].type, static_cast<std::uint8_t>(ServerFrameType::kRowBatch));
+    auto rows = wire::DecodeRowBatch(frames[1].payload, 2);
+    ASSERT_TRUE(rows.ok());
+    EXPECT_EQ(rows.value().size(), 1u);
+    ASSERT_EQ(frames[2].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
+    wire::PayloadReader r(frames[2].payload);
+    auto tag = r.Text();
+    auto affected = r.U64();
+    ASSERT_TRUE(tag.has_value() && tag->has_value());
+    EXPECT_EQ(**tag, "CALLED peek statements=2 rows=1,1");
+    EXPECT_EQ(*affected, 1u);
+    EXPECT_NE(Run("SELECT v FROM t WHERE id = 2").find("21"), std::string::npos);
+
+    ASSERT_EQ(Run("CREATE TEMPLATE broken (k int64) AS "
+                  "UPDATE t SET v = v + 1 WHERE id = $k; "
+                  "UPDATE t SET nope = 1 WHERE id = $k; END")
+                  .rfind("CREATED TEMPLATE", 0),
+              0u);
+    Feed(ClientFrameType::kSync, {});
+    auto refused = RunStatement("CALL broken(2)");
+    ASSERT_EQ(refused.size(), 1u);
+    EXPECT_EQ(refused[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    EXPECT_FALSE(session_->session().in_explicit_txn());
+    EXPECT_NE(Run("SELECT v FROM t WHERE id = 2").find("21"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace kds::server

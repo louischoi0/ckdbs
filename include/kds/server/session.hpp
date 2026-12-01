@@ -13,6 +13,7 @@
 #include "kds/base/common.hpp"
 #include "kds/exec/functions.hpp"
 #include "kds/exec/set_expr.hpp"
+#include "kds/exec/template_catalog.hpp"
 #include "kds/sched/wait_state.hpp"
 #include "kds/server/priority.hpp"
 #include "kds/server/result_sink.hpp"
@@ -433,6 +434,33 @@ public:
     void set_parked_write(ParkedWrite parked) noexcept { parked_write_ = std::move(parked); }
     void clear_parked_write() noexcept { parked_write_.reset(); }
 
+    // ---- A templated transaction's call in flight (FQ-S1) ----------------
+    //
+    // A `CALL` is one dispatched statement that begins a transaction, runs
+    // its body's statements and commits (`docs/spec/template.md` §4). A body
+    // statement parks, pauses and is run again as any statement of an
+    // explicit transaction is - by the dispatcher dispatching the same line
+    // once more - so what the call has done is kept here across those
+    // dispatches: the line it is, the body with its arguments, the statement
+    // to run next. Set once the call's transaction is open and cleared where
+    // the call commits or is rolled back, and never left set at a
+    // statement's end (`CommandDispatcher::EndUnfinishedCall`).
+    struct TemplateCallRun {
+        std::string line;  // the `CALL` as dispatched
+        exec::TemplateDef def;
+        std::vector<exec::TemplateArgument> arguments;
+        std::vector<std::string> bound;   // each statement's text, its holes filled
+        std::size_t next = 0;             // the body statement to run
+        std::vector<std::uint64_t> rows;  // per statement run, its row count
+    };
+    TemplateCallRun* template_call() noexcept { return template_call_.get(); }
+    void set_template_call(std::unique_ptr<TemplateCallRun> run) noexcept {
+        template_call_ = std::move(run);
+    }
+    std::unique_ptr<TemplateCallRun> take_template_call() noexcept {
+        return std::move(template_call_);
+    }
+
     // **The `DispatchAsync` statement whose one claim-first re-run is spent**
     // (EN-S2, `txn.md` §5): a committed-after-view refusal of that statement
     // is its answer, whichever wait re-dispatched it. A session runs one
@@ -607,6 +635,7 @@ private:
     // AO-S3b. Absent on every session that is not parked mid-walk, which
     // is every session almost all of the time.
     std::optional<ParkedWrite> parked_write_ = std::nullopt;
+    std::unique_ptr<TemplateCallRun> template_call_;  // FQ-S1; see `template_call`
     std::uint64_t claim_first_spent_ = 0;  // `claim_first_spent()`
     std::uint32_t committed_after_view_losses_ = 0;
     std::uint32_t miss_refusals_ = 0;  // DE; see `miss_refusals`

@@ -302,7 +302,15 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // `sys.columns` row for the relation, so this build's mount would open a
 // relation that is not there. Refused by the version, naming FP's format
 // event, with no migration, the standing order of 2026-10-07.
-inline constexpr std::uint32_t kSuperBlockVersion = 42;
+//
+// 43 (FQ-S1, `instructions/v3.2.0/workorder-fq-templated-transaction.md`
+// FQ-R6): `sys.templates`, a logged declaration relation (oid 176, fixed
+// root at page 21) holding each templated transaction an administrator
+// registered. A version-42 volume has no page 21 and no `sys.objects`,
+// `sys.tables` or `sys.columns` row for the relation, so this build's mount
+// would open a relation that is not there. Refused by the version, naming
+// FQ's format event, with no migration, the standing order of 2026-10-07.
+inline constexpr std::uint32_t kSuperBlockVersion = 43;
 
 // ---- How many WAL streams this database's log is (AR0 M0) --------------
 //

@@ -15,8 +15,9 @@ namespace kds::wal {
 class WalManager;
 }
 
-// The five row-codec **declaration relations**, `sys.assertions`,
-// `sys.transitions`, `sys.cabin_exprs`, `sys.plans` and `sys.extensions`
+// The six row-codec **declaration relations**, `sys.assertions`,
+// `sys.transitions`, `sys.cabin_exprs`, `sys.plans`, `sys.extensions` and
+// `sys.templates`
 // (`Catalog::DeclarationSchema`): one shape, one reader. Each row is a
 // declaration's text plus four fixed fields; the parsed form is recovered
 // by re-parsing `source_text` (`assertion.md` AS10's model), so nothing here
@@ -61,7 +62,7 @@ struct DeclarationRow {
     // The relation the declaration constrains.
     catalog::Oid target_oid = 0;
     // The relation's own fixed column: sys.assertions' `cabin_root`,
-    // sys.transitions' `column_no`.
+    // sys.transitions' `column_no`, sys.templates' namespace.
     std::int64_t aux = 0;
     // The relation's own bits: `sys.plans`' origin (`plan_catalog.hpp`); 0
     // from every other writer.
