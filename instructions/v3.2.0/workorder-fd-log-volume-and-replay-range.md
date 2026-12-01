@@ -1,7 +1,10 @@
 # Work order FD - the log's volume, the replay range above one core, and what the per-core engine left
 
-Status: **OPEN 2026-11-30** on `wf-fd` (opened from `b4a5e983c`, workflow
-mode, auto gate, runner run 1796080570634; §7 is the record). Written
+Status: **CLOSED NARROW 2026-11-30** on `wf-fd` (opened from `b4a5e983c`,
+workflow mode, auto gate, runner run 1796080570634; §7 is the record):
+KG-036, KG-138, KG-139 and KG-394 retired; KG-032, KG-034 and KG-037
+restated with FD-S1's figures; KG-033, KG-136 and KG-137 stand as accepted;
+a packed `BTREE_SPLIT` is FD-Q4's order of its own, unwritten. Written
 2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
@@ -227,3 +230,24 @@ suite on the tree before those two comment and prose edits: 5,612 of 5,612;
 after them the touched families (`SuperBlock|Catalog|Index`, 703 cells)
 passed, and the close's suite runs the whole on the final tree. Overhead
 not measured; measured at the milestone's close.
+
+**FD-S3, the close - closed narrow, 2026-11-30, on `wf-fd` at the merge
+`561439eb6`.** `origin/dev` was merged into `wf-fd` (20 commits, no
+conflict; the KG numbers it added, KG-474 and KG-475, sit beside FD's
+KG-473). `known-gaps.md` and the register updated: KG-036 and KG-394
+retired by FD-S2, KG-138 and KG-139 retired by FD-S1 into `txn.md` §4.2
+and §4.1, KG-032, KG-034 and KG-037 restated with FD-S1's figures, KG-391's
+prose names `LookupIndexByName`. **The close measurement**
+(`bench/v3.5.3/results-fd-close-v3.5.3-103-g8620282c9.md`): an interleaved
+A/B of `b4a5e983c` against `8620282c9` - FD's change alone, the merge's 20
+commits outside it - three rounds, select-pk, update-lit and insert at one
+and four cores: reads and every four-core cell within 1 % on throughput,
+server CPU and p50; the one-core write cells swing about +/-10 % round to
+round with either sign, so FD's added cost (estimated below 1 %) is below
+that floor and no regression is shown. Cut: no delete cell (no workload),
+no recovery cell. The hook's suite on the merged tree: 5,633 of 5,633 passed.
+**Closed narrow** because a split's page volume (65 % of an online index
+build's log) is left to an order not yet written (FD-Q4), and FD-S1 did not
+meet `bench/README.md`'s rule 4. Pushing `dev` was refused at FD-S0 ("this
+push is not allowed"); each stage was merged into the local `dev` by a ref
+update instead, and the close's merge into `dev` follows the same rule.

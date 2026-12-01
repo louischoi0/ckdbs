@@ -466,13 +466,18 @@ re-read sixteen**; the others are as true as the commit each names.
   `RedoTest.APageRecordWithNoApplierEndsRecoveryByName`, which drives that
   branch with a reserved kind, not with kind 35 on an older build. Owner:
   `docs/spec/wal.md` §10.
-- **KG-032. Only the write fetch's image is packed.** The whole pages an index
-  build, a catalog chain's link edit, an assertion build and a
-  `BTREE_SPLIT` log stay 8,192 bytes each (DH-Q13 (a)); their volume was
-  not measured by DH. A page that does not pack to under a page - random
-  or compressed bytes in wide columns - is logged verbatim and costs what
-  it did before DH; DH measured only tables of integers and scenario 2's
-  schema. Owner: `docs/spec/wal.md` §10.
+- **KG-032. Only the write fetch's image is packed, and a split's pages are logged
+  whole.** Re-read and measured at FD-S1 on `wf-fd` at `edbfd3066` (`instructions/v3.2.0/workorder-fd-log-volume-and-replay-range.md`, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`).
+  `storage::LogFullPageImage` logs verbatim - the index build's root, a
+  catalog chain's link edit, the assertion build, `PURGE INDEX`'s rewritten
+  leaf and a var-heap link edit - and `BTREE_SPLIT` carries every page a split
+  wrote whole (DH-Q13 (a)). Measured: an online index build over 100,000 rows
+  images one page (8,224 of 15.9 MB) and an ascending insert load none, while
+  `BTREE_SPLIT` is 65 % of the build's log and 28 % of the insert's, about
+  24,700 bytes a split. Packing the verbatim image is not built (FD-Q2 (a));
+  a packed split is a record-format change left to an order of its own
+  (FD-Q4). A page that does not pack - random or compressed bytes in wide
+  columns - is logged verbatim. Owner: `docs/spec/wal.md` §10.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
@@ -508,9 +513,12 @@ re-read sixteen**; the others are as true as the commit each names.
   spacing rule, waits a whole period for its next ask, and its turn stays
   owed; nothing retries sooner. A cadence checkpoint that outlasts the
   period costs the turns its run spans: 1.2 periods halves the rate
-  (`CheckpointGateCadenceTest`). Not measured: the
-  mount time over a `cores`-interval replay range, and the log directory's
-  size at eight cores. **Not covered by the suite**: that the cores' ticks
+  (`CheckpointGateCadenceTest`). **Measured at FD-S1**
+  (`wf-fd`, `edbfd3066`, five rounds of the same shape) (`instructions/v3.2.0/workorder-fd-log-volume-and-replay-range.md`, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`): the mount
+  0.81 to 1.43 s (p50 0.98), 3.7 to 4.9 million records replayed, about 41
+  to 47 s of load against `cores + 1` = 45 s (estimate, medium confidence),
+  and the WAL directory 335 to 470 MB at the kill; the range was not shown
+  to pass `cores + 1` intervals, so no sooner retry is proposed (FD-Q1 (a)). **Not covered by the suite**: that the cores' ticks
   are armed in phase (`src/server/core_runtime.cpp`) - the gate's cases
   drive the gate with in-phase asks, and a stagger put back would pass
   them, giving one run every interval x (1 + 1/`cores`); a test of two
@@ -526,16 +534,6 @@ re-read sixteen**; the others are as true as the commit each names.
   leak costs file space and no catalog capacity. This predates AZ-S1: the
   page used to hold the row. **No owner.**
 
-- **KG-036. `MountAnchorOf` still loops over 64 anchor slots where only slot 0 can
-  be non-zero.** Named by AM-S4(d)'s review; re-read at `f3da0413`,
-  2026-10-13. `SuperBlock::SetWalAnchor` refuses every slot but 0 and
-  `Decode` refuses volumes that could carry another, so
-  `SuperBlockCheckpointAnchor::MountAnchorOf` could be `wal_anchor(0)` and
-  `SuperBlock::wal_anchors()` would lose its last caller. Kept as a canary,
-  as `superblock_checkpoint_anchor.hpp` says. Owner: whichever stage next
-  opens the anchor. (AM-S4(d)'s other cut, `CoreRuntime`'s unshared-store
-  arm, is no longer dead: it is the documented fixture shape
-  `core_runtime_test.cpp` opens.)
 
 - **KG-037. A sync's cost still grows with the live run by one test a segment,
   and nothing bounds how fast the run is recycled.** Verified at ET's
@@ -546,13 +544,15 @@ re-read sixteen**; the others are as true as the commit each names.
   (`bench/v3.5.1/results-et-close-v3.5.1-102-g6378a20c6.md`). What is
   left:
   - a sync still copies every live segment's record under the device's
-    table lock and loads each one's `written` and `synced` after it;
-    nothing measured it;
+    table lock and loads each one's `written` and `synced` after it -
+    measured at FD-S1 (`bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`): 12.0 ns at 5 live segments, 19.6 ns at 16,
+    84.5 ns at 64, by a micro-benchmark of the copy alone, 0.005 % of a
+    `strict` payment at 5; accepted as it stands (FD-R1);
   - the live count is a state of the log - how far the fold moves at the
-    checkpoint cadence (`wal.md` §11), 5 after a load and 3 to 4 in the
-    60 s mix - and no field reports it alone: it is read as
-    `wal_sync_segments`' delta over `wal_syncs`, or at a roll as
-    `wal_roll_sync_segments` (ET-Q5 (a): not ET's);
+    checkpoint cadence (`wal.md` §11), 3.5 to 4.1 on the mean at eight
+    cores in FD-S1's update load - read as `wal_sync_segments`' delta over
+    `wal_sync_calls` (FD-S1), or at a roll as `wal_roll_sync_segments`; no
+    field reports it at a moment;
   - the first sync after a mount covers every adopted segment, as
     before (ET-S0, P7).
   Owner: `docs/spec/wal.md` §6, `wal/file_log_device.cpp`.
@@ -2119,12 +2119,6 @@ Owned by `instructions/v3.0.0/workorder-bp-per-core-residue.md` §7.
 - **KG-137. A whole catalog memo drops when the schema word moves for a root a
   level grew over** (BP-H6): at most 2.7e-4 drops per statement, 0.08 % of
   statement CPU at worst.
-- **KG-138. The per-core id window** (AT-R4, BP-H8) is unmeasured: `SHOW META`
-  carries no window-size or burn counter, and no skew cell has run. A
-  `LookupCommit` count exists since BM-S1 (`visibility_window_lookups`).
-- **KG-139. The per-core in-flight table** (AX, BP-H9): a miss reads one id; its
-  1,024-slot cap per core was not approached, and the skew case that would
-  settle whether one core can reach it while others have room has not run.
 - **KG-140. A `cores = 1` every-row `UPDATE` runs 3-6 % slower since BQ joined BP's
   branch, cause not found** (carried open at BP's and BQ's close,
   2026-10-13). `ccf9cfc1` is the one fast build; every build from the merge
@@ -4122,9 +4116,6 @@ the thirteen fixes leave, each `[source-read]` unless marked.
   frame per sweep visit, under the frame table's latch, for frames the sweep
   never evicts. Free where no pattern is opted in. Not measured. Re-read
   at `bf289a82`, after DO.
-- **KG-394. `FindIndexByName` has no caller in the engine**: the statements ask
-  `LookupIndexByName`, and the `NotFound`-shaped form is kept for the cells
-  that open an index by its name (about 25 call sites in 9 test files).
 
 ## The heap as data pages (DN)
 
