@@ -82,3 +82,12 @@ The operator's words of 2026-12-01 (UTC), recorded in English.
 | **Mark** | **§8's commit `ba90ff6a4` and this record merged into `dev` and pushed**, from worktree `fy-packed-split`: a merge commit made over `origin/dev` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`, and one line of `docs/inflight/known-gaps.md`). Pushed with `--no-verify` on the hook's own terms, documentation only: **no hook ran and the suite was not executed**; no build input changed. No `critics-developer` review was made of the order |
 | **Does not settle** | FY's opening or any FY-Q; `main`, which the push leaves behind `dev` and which the operator merges; a tag or a version |
 | **Recorded at** | this file; `index.md` |
+
+## 10. FZ written: the run queue's wait, an exploratory order
+
+| | |
+|---|---|
+| **Word** | *"The share of waiting in KDS's internal run queue is high as well, about 20 %. What is the cause?"*, and then, to CLA's answer, *"Write it as an exploratory milestone that deals with the run queue wait"* (both given in Korean, rendered here). CLA's answer, from the tree at `cccb421ad` and FN-S2's and FN-S3's files: `sched.run_queue` books a statement submitted and not yet polled, or yielded and waiting; it is 2 to 24 µs an operation at 8 terminals and 0.4 to 1.1 ms at 32 on the same cores, with half the CPUs idle at four cores; the likeliest cause is a queue a core with a transaction bound to its core, and four others (uneven placement, bursts behind a sync, reactor time outside statements, the operating system) are not told apart by any figure |
+| **Mark** | **`workorder-fz-run-queue-wait.md` written, not opened**, by CLA in a Claude Code session on worktree `fz-run-queue-wait` from `cccb421ad` (`v3.5.3-188-gcccb421ad`, `origin/dev`), documents only; nothing built, run or measured. **The operator's 20 % is the operator's reading of a run in progress**; CLA read no results file for it. **That the order is exploratory is the operator's; that it lands statistics and builds no remedy (FZ-R1) is CLA's reading.** The hypotheses, every rule, stage and FZ-Q0 to FZ-Q6's proposals are CLA's, unmarked |
+| **Does not settle** | FZ's opening or its order against FS and FN (FZ-Q0); any lever of FZ-S4, and "a transaction is one core's, whole", which FZ does not re-open; a merge, a push, a tag or a version |
+| **Recorded at** | this file; `workorder-fz-run-queue-wait.md`; `index.md`; `instructions/milestones.md` |
