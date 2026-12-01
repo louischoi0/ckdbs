@@ -1,6 +1,7 @@
 # Work order FU - the quiet-wrong premises no cell holds: a cell that fails without each rule, and a cell that pins each admitted wrong answer before anything decides it
 
-Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §6),
+Status: **OPENED 2026-12-01** under auto gate (runner run 1796116755543),
+on `wf-fu` from `2153965c6`; written 2026-12-01 (`raft-marks-2026-12-01.md` §6),
 on the operator's word *"Look at the current known gaps, and write
 milestones that correct, improve and fix the quiet-wrong entries, sorted
 entry by entry and grouped"* (given in Korean, rendered here). Order 2 of
@@ -92,7 +93,16 @@ names them and writes nothing for them.
 
 ## 3a. Marks
 
-None. No item carries the operator's word.
+No item carries the operator's word. Under the runner's auto gate (runner
+run 1796116755543, 2026-12-01), on `wf-fu` at `2153965c6`:
+
+- **FU-Q0 (a)**: opened, the seven rows of §1, S0 first - CLA's proposal,
+  adopted under auto gate (runner run 1796116755543).
+- **FU-Q1 (a)**: no seam in a production path; a cell that would need one is
+  described in its entry - CLA's proposal, adopted under auto gate (runner
+  run 1796116755543).
+- **FU-Q2 (a)**: FU's cells do not wait for FL - CLA's proposal, adopted
+  under auto gate (runner run 1796116755543).
 
 ## 4. Stages
 
@@ -130,3 +140,29 @@ FW-S3 (KG-378's and KG-158's pins).
 
 Written on worktree `quiet-wrong-residue` from `fc4311c25`, documents only.
 Nothing built, run or measured; no item marked.
+
+### FU-S0 - the census (2026-12-01, `wf-fu` from `2153965c6`, `v3.5.3-231-g2153965c6`)
+
+Each entry's path re-read at `2153965c6`; nothing in §1 has moved since
+`fc4311c25`. `[source-read]` unless marked.
+
+| KG | path at `2153965c6` | the cell's fixture | seam |
+|---|---|---|---|
+| KG-359 | `IndexStagedRow`, `src/exec/index_ddl.cpp:325`; CI-R7's line is `:333` (`if (row.head_in_flight && superseder == row.trx_id) return false;`), the `AppendVersion` whose index-root fetch lies between the copy and the decision at `:351` (`trusted` is defined at `:332`, tested after the append) | `fk_parent_hold_test.cpp`'s fixture: two single-thread dispatchers over `testing_race::ActOnFetchStore`, one catalog, transaction manager and lock table; the writer begun before the build, so its id sorts below the build's and the floor passes it once it rolls back; the build driven through `exec::IndexBuild::ForCreate(..., online=true)`, `Announce`, `Step`, `Finish` in the cell, since a dispatcher that cannot park keeps the `X` build (`command_dispatcher.cpp:5455-5464`, `may_park_`; `index.md` §10.3) | the test store's fetch action on the index root, after the writer's own write; none in `src/` |
+| KG-404 | `HeapSlotRelease::Collect`, `src/exec/heap_release.cpp:114`; the lease taken in `txn::AutocommitSnapshot`, `include/kds/txn/manager.hpp:938` | the same dispatcher, a heap over two data pages: an autocommit `SELECT`'s walk, the second page's fetch running a `DELETE` and `StepHeapRelease` on another session (one thread); the mutant skips `RegisterReader` in `AutocommitSnapshot` | the test store's fetch action; none in `src/` |
+| KG-158 | `NormalizeInsertRows`, `src/server/command_dispatcher.cpp:7095` | `sim::SimInstance`, SQL only | none |
+| KG-378 | `AssertionEnforcer::ReserveDelete`, `src/exec/assertion_check.cpp:835`; `Departed`, `src/exec/bound_cabin.cpp:353` | `sim::SimInstance`, SQL only | none |
+| KG-063 | `TransactionManager::FinishCommitBody`, `src/txn/manager.cpp:296` | `no_write_commit_test.cpp`'s file rig: a `relaxed` insert, an autocommit read at `group`, a snapshot with no flush, a mount | none |
+| KG-459 | the issue cursor `sys.tables.next_id`, `heap-and-tuple.md` §4.1, §4.1a (a contract of the cursor, no one code line) | a single-thread dispatcher, two sessions: an issued key held open, a later one committed, a relay reading above its mark | none |
+| KG-347 | - | `LockingReadTest.AForeignKeyChildPassesTheClaimAndTheHoldersDeleteIsThenRefused`, `tests/locking_read_test.cpp:582`: **run green at `2153965c6`** `[measured]` (`build/tests/kds_tests --gtest_filter=LockingReadTest.AForeignKeyChildPassesTheClaimAndTheHoldersDeleteIsThenRefused` in the worktree's Debug tree, 1 passed); FU writes none | - |
+
+No row needs a seam in a production path, so FU-Q1 is not reached. The two
+`prove` cells put their interleaving in place on one thread (FU-R5).
+
+**Suite** `[measured]`: the full suite (`ctest -LE bs-nightly -j4`, Debug)
+at `2153965c6`, 5719 of 5719 passed, 219.7 s; S0 changes no build input.
+**Review** (`critics-developer`): one citation corrected (`:349` to `:351`,
+the append), the KG-359 fixture re-cited to `fk_parent_hold_test.cpp`
+(`purge_key_test.cpp` holds no lock table) with the writer's begin before the
+build and the dispatcher's park condition beside `index.md` §10.3, the KG-347
+run named with its tree; none rejected.
