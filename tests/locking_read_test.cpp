@@ -191,6 +191,22 @@ TEST_F(LockingReadTest, EveryUnbuiltShapeIsRefusedAtTheByteOfForAndFailsNothing)
     EXPECT_EQ(In(s, "COMMIT").response.rfind("COMMIT", 0), 0u);
 }
 
+TEST_F(LockingReadTest, ALockingReadHandsItsRecordTheRowsItsWalkJudged) {
+    // FE-S1 (KG-355): the write walk's count, where `sys.statement_stats`
+    // read NULL for the shape before.
+    Session s;
+    Begin(s);
+    const DispatchOutcome walked = In(s, "SELECT * FROM t WHERE v > 15 FOR UPDATE");
+    ASSERT_EQ(walked.rows_returned, 2u) << walked.response;
+    ASSERT_TRUE(walked.examined.has_value());
+    EXPECT_EQ(walked.examined->rows, 3u);
+    EXPECT_EQ(walked.examined->pages, 1u);
+    const DispatchOutcome keyed = In(s, "SELECT * FROM t WHERE id = 2 FOR UPDATE");
+    ASSERT_TRUE(keyed.examined.has_value());
+    EXPECT_EQ(keyed.examined->rows, 1u);
+    EXPECT_EQ(In(s, "COMMIT").response.rfind("COMMIT", 0), 0u);
+}
+
 TEST_F(LockingReadTest, AQueryLayerFormIsNotAnsweredWithTheClauseDropped) {
     // DC-R2. `SELECT v + 1 FROM t` is the query layer's and answers rows;
     // with the clause it must not.

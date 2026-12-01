@@ -443,6 +443,23 @@ TEST_F(CommandDispatcherTest, ShowPageReportsHeaderAndSlots) {
     EXPECT_EQ(out.response.find('\n'), std::string::npos);  // one wire line, only escaped "\n"
 }
 
+TEST_F(CommandDispatcherTest, ShowPageNamesAPageByItsTypeByteAndReadsNoSlotsOfAnUndoPage) {
+    // FE-S4 (KG-211): an undo page was labelled HEAP and read as slots.
+    constexpr PageId kPageId = 501;
+    auto page = store_.CreateAt(kPageId);
+    ASSERT_TRUE(page.ok());
+    auto view = heap::PageView::CreateEmpty(page.value().bytes(), 42);
+    ASSERT_TRUE(view.ok());
+    page.value().bytes()[storage::kPageTypeOffset] = static_cast<std::byte>(PageType::kUndo);
+
+    CommandDispatcher d(boot_->superblock, boot_->catalog, store_);
+    const auto shown =
+        testing_view::ReadViewText(d.Dispatch("SHOW PAGE " + std::to_string(kPageId)).response);
+    ASSERT_EQ(shown.rows.size(), 1u);
+    EXPECT_EQ(shown.Find("slot", "NULL", "page_type"), "UNDO");
+    EXPECT_EQ(shown.Find("slot", "NULL", "nr_slots"), "NULL");
+}
+
 TEST_F(CommandDispatcherTest, ShowPageMissingIdIsError) {
     CommandDispatcher d(boot_->superblock, boot_->catalog, store_);
     auto out = d.Dispatch("SHOW PAGE");

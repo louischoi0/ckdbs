@@ -255,6 +255,21 @@ std::uint64_t StatementStats::Busy() noexcept {
     return total;
 }
 
+bool StatementStats::ForgetRelation(catalog::Oid rel) noexcept {
+    bool whole = true;
+    for (Part& part : parts()) {
+        if (part.held.load(std::memory_order_relaxed) == 0) continue;  // no latch taken
+        const LatchGuard held(&part.latch, std::try_to_lock);
+        if (!held.owns()) {
+            whole = false;
+            continue;
+        }
+        std::erase_if(part.shapes, [&](const auto& row) { return row.first.binding.Holds(rel); });
+        part.held.store(part.shapes.size(), std::memory_order_relaxed);
+    }
+    return whole;
+}
+
 void StatementStats::ResetForTest() noexcept {
     for (Part& part : parts()) {
         const LatchGuard held(&part.latch);

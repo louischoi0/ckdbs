@@ -545,11 +545,11 @@ TEST_F(ShowSugarTest, WhatAChainExaminedIsItsOwnShapesAndNullWhereNoChainRan) {
     EXPECT_EQ(shown.Find("kind", "ANALYZE", "rows_examined"), std::to_string(examined));
     // A fold's chain counts as a walk's does.
     EXPECT_NE(find("SELECT count(*) FROM t WHERE v > 0", "rows_examined"), "NULL");
-    // No step chain ran for an INSERT, an UPDATE's own walk or a view's rows:
-    // NULL, never 0 (DF-R7).
+    // Nothing of its own counted for an INSERT or a view's rows: NULL, never
+    // 0 (DF-R7). An UPDATE's row walk counts since FE-S1 (KG-217).
     EXPECT_EQ(shown.Find("kind", "INSERT", "rows_examined"), "NULL");
     EXPECT_EQ(shown.Find("kind", "INSERT", "pages"), "NULL");
-    EXPECT_EQ(shown.Find("kind", "UPDATE", "rows_examined"), "NULL");
+    EXPECT_NE(shown.Find("kind", "UPDATE", "rows_examined"), "NULL");
     EXPECT_EQ(find("SELECT name FROM sys.tables", "rows_examined"), "NULL");
     EXPECT_EQ(find("SELECT name FROM nope WHERE v >= 1", "rows_examined"), "NULL");
     // `compile_us` is set by the statements that compile a chain of their
@@ -563,14 +563,14 @@ TEST_F(ShowSugarTest, WhatAChainExaminedIsItsOwnShapesAndNullWhereNoChainRan) {
 TEST_F(ShowSugarTest, AnUpdatesSubqueryAddsNothingToTheUpdatesExaminedCount) {
     // The SET subquery runs a chain through the SELECT path; its counters
     // are no row's (DF-S0's census, §7 item 2), and its compile is not the
-    // UPDATE's.
+    // UPDATE's: the UPDATE's count is its own walk's one row (FE-S1).
     stats::StatementStats::ResetForTest();
     ASSERT_EQ(Text("UPDATE t SET v = (SELECT v FROM t WHERE id = 1) WHERE id = 1"), "UPDATED 1");
     const auto shown = testing_view::ReadViewText(
         Text("SELECT kind, rows, rows_examined, compile_us FROM sys.statement_stats"));
     EXPECT_EQ(shown.Column("kind"), std::vector<std::string>{"UPDATE"});
     EXPECT_EQ(shown.Find("kind", "UPDATE", "rows"), "1");
-    EXPECT_EQ(shown.Find("kind", "UPDATE", "rows_examined"), "NULL");
+    EXPECT_EQ(shown.Find("kind", "UPDATE", "rows_examined"), "1");
     EXPECT_EQ(shown.Find("kind", "UPDATE", "compile_us"), "0");
 }
 
@@ -815,6 +815,19 @@ TEST_F(ShowSugarTest, AWriteIsCountedWhenItAnswersWhateverItsTransactionDecides)
     ASSERT_EQ(Text("INSERT INTO t (id, v, name) VALUES (201, 1, 'b')").rfind("INSERTED", 0), 0u);
     ASSERT_EQ(Text("ROLLBACK").rfind("ERR", 0), std::string::npos);
     EXPECT_EQ(testing_view::RelationField(*dispatcher_, "relation_stats", "t", "inserts"), "2");
+    EXPECT_EQ(testing_view::RelationField(*dispatcher_, "relation_stats", "t", "updates"), "1");
+}
+
+TEST_F(ShowSugarTest, AnUpsertsUpdatedRowsAreUpdatesInRelationStats) {
+    // FE-S4 (KG-173): the reply's one count stays CG-Q7 (a)'s; the view
+    // tells the rows it inserted from the rows it updated.
+    ASSERT_EQ(Text("INSERT INTO t (id, v, name) VALUES (300, 1, 'a')").rfind("INSERTED", 0), 0u);
+    stats::RelationStats::ResetForTest();
+    const std::string reply = Text(
+        "INSERT INTO t (id, v, name) VALUES (300, 2, 'a'), (301, 1, 'b') "
+        "ON CONFLICT (id) DO UPDATE SET v = 9");
+    ASSERT_NE(reply.find("rows=2"), std::string::npos) << reply;
+    EXPECT_EQ(testing_view::RelationField(*dispatcher_, "relation_stats", "t", "inserts"), "1");
     EXPECT_EQ(testing_view::RelationField(*dispatcher_, "relation_stats", "t", "updates"), "1");
 }
 

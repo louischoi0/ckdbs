@@ -860,15 +860,15 @@ TEST(ExpeditorConfigTest, TheAccessStatsBytesKeyTakesItsRangeAndRefusesZero) {
     // switch, so 0 is refused rather than read as off.
     Expeditor::Config config;
     EXPECT_EQ(config.access_stats_bytes_per_core, stats::AccessStats::kDefaultBytesPerCore);
-    ASSERT_TRUE(config.ApplyFile(WithPool("access_stats_bytes_per_core = 80\n")).ok());
-    EXPECT_EQ(config.access_stats_bytes_per_core, 80u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("access_stats_bytes_per_core = 112\n")).ok());
+    EXPECT_EQ(config.access_stats_bytes_per_core, 112u);
     for (const char* bad : {"access_stats_bytes_per_core = 0\n",
-                            "access_stats_bytes_per_core = 79\n",
+                            "access_stats_bytes_per_core = 111\n",
                             "access_stats_bytes_per_core = 268435457\n"}) {
         const Status s = config.ApplyFile(WithPool(bad));
         EXPECT_EQ(s.code(), StatusCode::kInvalidArgument) << bad;
     }
-    EXPECT_EQ(config.access_stats_bytes_per_core, 80u) << "a refused value changes nothing";
+    EXPECT_EQ(config.access_stats_bytes_per_core, 112u) << "a refused value changes nothing";
 }
 
 }  // namespace

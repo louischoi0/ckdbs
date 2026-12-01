@@ -2146,12 +2146,16 @@ happened (per-step access kinds, rows touched, pages fetched,
 it found its rows** (DU). The statement is the write it is - it needs the
 role a write needs, is refused in a `READ ONLY` transaction, waits for a row
 another transaction holds, and **its rows are written**; inside `BEGIN` a
-`ROLLBACK` takes them back. The reply is two or three lines:
+`ROLLBACK` takes them back. The reply is three or four lines:
 
 ```
 analyze rows=12 class=Update
 write IndexProbe orders index=orders_owner keys=12
+examined rows=12 pages=9
 ```
+
+The last line is what the write's row walk judged - every row it read and
+tested, by every arm it took - and the pages those rows were on.
 
 - `write Lookup <table>`: by the key; `key_set=<n>` for a list of keys.
 - `write Range <table> range=[lo, hi]`: the part of the table a range of
@@ -2592,13 +2596,13 @@ newline protocol.
   `total_us`, `max_us`, `first_seen`, `last_seen`, where its join order
   came from, and the first statement seen; and what the shape cost:
   `conflicts` (the calls refused `TXN_CONFLICT`), `rows` (answered or
-  affected), `rows_examined` and `pages` (what a `SELECT`'s own step chain
-  read), `compile_us`, and - over `timed_calls`, the calls a connection
+  affected), `rows_examined` and `pages` (what a `SELECT`'s own step chain,
+  or a write's or a locking read's row walk, read), `compile_us`, and - over `timed_calls`, the calls a connection
   ran - `cpu_us`, the wait time by class (`sched_us`, `commit_us`, `io_us`,
   `net_us`, `app_us`, `other_us`), `page_reads` (the statement's own
   blocking reads), `log_bytes` and `log_records`. **A column that could not
-  be counted for a shape is NULL, not 0**: an `INSERT`, an `UPDATE` and a
-  `DELETE` have no `rows_examined` or `pages`.
+  be counted for a shape is NULL, not 0**: an `INSERT` has no
+  `rows_examined` or `pages`.
 - `sys.statement_histogram`: a shape's latency distribution, one row per
   `sys.statement_stats` row (`fetch_id`, `kind`, `binding`, `namespace`,
   `relation_oids`) and non-empty bucket - bucket k counts the calls that

@@ -967,6 +967,16 @@ private:
     // Not owned: the platform layer installs it before this object exists and
     // outlives Serve().
     StopSignal* stop_signal_ = nullptr;
+    // Set by every stop that logged its reason at `warn` - a signal, a client's
+    // `STOP` on any core - before it stops core 0's reactor, and read once,
+    // after that reactor's loop, by `RunUntilStopped`: a reactor that left its
+    // loop with this clear was stopped by something that named nothing, and
+    // the shutdown tail says so at `warn` (FN-Q2 (a)). So a stop leaves a
+    // `warn` line naming a reason whatever its cause - one a process life but
+    // where two stops race (a second `STOP` or a signal behind the first
+    // logs its own). Atomic because a peer's listener sets it on its own
+    // thread.
+    std::atomic<bool> stop_named_{false};
 
     // The cabin optimizer's decision core and executor (workplan PHY04).
     // After everything they hold references into - the catalog (via

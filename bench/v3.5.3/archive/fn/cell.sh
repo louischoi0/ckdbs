@@ -1,0 +1,100 @@
+#!/bin/bash
+# cell.sh <run-root> <tag> <engine> <cores> <terminals> <warehouses> <durability> <seconds> [mode]
+#
+# One cell of FN (instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md):
+# eqbench scenario 5 against a fresh server on CPUs 0..cores-1, the harness and
+# every helper of this script on CPUs 16-23 (FN-R1).
+#   engine  kds | pg
+#   mode    (kds) "strace": the server under `strace -c -f`; "idle": no client
+#           and no sampler, the server left alone for <seconds> under
+#           `strace -c -f`
+#           (pg)  "profile": pg_stat_statements and track_io_timing, which is
+#           what turns eqbench's 1 ms wait sampler on (EO's profile pass)
+# PostgreSQL ignores <durability>: it runs at its defaults
+# (synchronous_commit = on).
+# Binaries are copies under $FN_BIN (bench/README.md rule 3); the data file is
+# under <run-root>, a disk path (rule 2).
+set -u
+root=$1 tag=$2 engine=$3 cores=$4 term=$5 wh=$6 dur=$7 secs=$8 mode=${9:-}
+BIN=${FN_BIN:-$HOME/bench-runs/fn/bin}
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HERE/../../../.." && pwd)
+d=$root/$tag; scpu=0-$((cores - 1)); hcpu=16-23
+kport=15811; pgport=15812
+rm -rf "$d"; mkdir -p "$d/data"
+host() { date -u +%FT%TZ; cat /proc/loadavg; pgrep -a -f "cc1plus|cmake --build|ctest|kds_tests" | cut -c1-120 || echo "no build or test process"; }
+held() { ss -ltn | awk '{print $4}' | grep -qE "[:.]$1\$"; }
+fail() { echo "$1" > "$d/FAIL"; echo "rc fail 0s" > "$d/rc"; touch "$d/done"; exit 1; }
+host > "$d/host.txt"
+sets=(--set terminals=$term --set warehouses=$wh --set seconds=$secs --set alone=50 --set warmup=10)
+common=(--scenario s5 --seed 1 --status "$d/status.cell" --json "$d/out.json.part")
+kpid=""; spid=""; smp=""; snap=""
+t0=$(date +%s)
+if [ "$engine" = kds ]; then
+  # A server an earlier cell left behind would answer the readiness probe.
+  held $kport && fail "port $kport is held before the cell"
+  { echo "data_file = $d/data/kds.db"; echo "cores = $cores"; echo "port = $kport"; echo "durability = $dur"
+    echo "log_dir = $d/data"; echo "log_file = kds.log"; echo "log_level = warn"; echo "buffer_pool_frames = 262144"; } > "$d/kds.conf"
+  if [ "$mode" = strace ] || [ "$mode" = idle ]; then
+    taskset -c "$scpu" nohup strace -c -f -o "$d/strace.txt" "$BIN/kds_server" --config "$d/kds.conf" > "$d/data/stdout.log" 2>&1 &
+    spid=$!
+    for _ in $(seq 1 50); do kpid=$(pgrep -P "$spid" | head -n 1); [ -n "$kpid" ] && break; sleep 0.1; done
+    [ -n "$kpid" ] || { kill "$spid" 2>/dev/null; fail "no server under strace"; }
+  else
+    taskset -c "$scpu" nohup "$BIN/kds_server" --config "$d/kds.conf" > "$d/data/stdout.log" 2>&1 &
+    kpid=$!
+  fi
+  for _ in $(seq 1 150); do (exec 3<>/dev/tcp/127.0.0.1/$kport) 2>/dev/null && break; sleep 0.2; done
+  kill -0 "$kpid" 2>/dev/null || { [ -n "$spid" ] && kill "$spid" 2>/dev/null; fail "server failed"; }
+  if [ "$mode" = idle ]; then
+    taskset -c $hcpu python3 -I "$HERE/threads.py" "$kpid" > "$d/threads.a.json"
+    sleep "$secs"
+    taskset -c $hcpu python3 -I "$HERE/threads.py" "$kpid" > "$d/threads.b.json"
+    rc=0
+  else
+    FN_TOOLS="$REPO/tools" taskset -c $hcpu python3 -I "$HERE/sampler.py" $kport "$d/samples.jsonl" "$d/stop" 2> "$d/sampler.err" &
+    smp=$!
+    # Per-thread CPU over 30 s of the mix: a snapshot 3 s after the phase
+    # begins and one 30 s later (a mix shorter than 33 s gets none).
+    ( for _ in $(seq 1 3000); do grep -q "phase mix" "$d/status.cell" 2>/dev/null && break; sleep 0.1; done
+      sleep 3; taskset -c $hcpu python3 -I "$HERE/threads.py" "$kpid" > "$d/threads.a.json.part" && mv "$d/threads.a.json.part" "$d/threads.a.json"
+      sleep 30; taskset -c $hcpu python3 -I "$HERE/threads.py" "$kpid" > "$d/threads.b.json.part" && mv "$d/threads.b.json.part" "$d/threads.b.json" ) &
+    snap=$!
+    timeout --foreground 900 taskset -c $hcpu "$BIN/eqbench" --engine kds --kds 127.0.0.1:$kport --kds-durability "$dur" \
+      "${common[@]}" --server-cpu "pid:$kpid" "${sets[@]}" 2> "$d/stderr"
+    rc=$?
+    kill "$snap" 2>/dev/null; wait "$snap" 2>/dev/null
+    # The sampler is stopped and waited for before the next cell can reuse the port.
+    touch "$d/stop"; for _ in $(seq 1 30); do kill -0 "$smp" 2>/dev/null || break; sleep 0.1; done
+    kill "$smp" 2>/dev/null; wait "$smp" 2>/dev/null
+  fi
+  # Did the server outlive the client, and did it log a stop of its own (FN-S0)?
+  alive=yes; kill -0 "$kpid" 2>/dev/null || alive=no
+  echo "server_alive_at_return=$alive stop_lines_before_kill=$(grep -c -E 'stopping|STOP from' "$d/data/kds.log" 2>/dev/null)" > "$d/stopcheck"
+  kill "$kpid" 2>/dev/null; for _ in $(seq 1 100); do kill -0 "$kpid" 2>/dev/null || break; sleep 0.1; done; kill -9 "$kpid" 2>/dev/null
+  [ -n "$spid" ] && wait "$spid" 2>/dev/null
+  grep -v "TXN_CONFLICT" "$d/data/kds.log" > "$d/serverlog.other" 2>/dev/null
+  grep -c "TXN_CONFLICT" "$d/data/kds.log" > "$d/serverlog.conflicts" 2>/dev/null
+else
+  pgmode=(); [ "$mode" = profile ] && pgmode=(profile)
+  # A container a failed or killed cell left would hold the port: pg-up checks
+  # the port before it removes the old container.
+  "$REPO/tools/eqbench/servers.sh" pg-down
+  "$REPO/tools/eqbench/servers.sh" pg-up $pgport "${pgmode[@]}" > "$d/pg-version.txt" 2> "$d/pg-up.err" || { "$REPO/tools/eqbench/servers.sh" pg-down; fail "pg-up failed"; }
+  "$REPO/tools/eqbench/servers.sh" pin eq-pg "$scpu"
+  cg=$("$REPO/tools/eqbench/servers.sh" cgroup eq-pg)
+  podman exec eq-pg psql -h 127.0.0.1 -p $pgport -U postgres -d bench -Atc \
+    "select name || ' = ' || setting from pg_settings where name in ('synchronous_commit','shared_buffers','fsync','wal_sync_method','max_connections','shared_preload_libraries')" > "$d/pg-settings.txt" 2>&1
+  taskset -cp "$(podman inspect -f '{{.State.Pid}}' eq-pg)" > "$d/pg-affinity.txt" 2>&1
+  timeout --foreground 900 taskset -c $hcpu "$BIN/eqbench" --engine pg --pg "host=127.0.0.1 port=$pgport user=postgres dbname=bench" \
+    "${common[@]}" --server-cpu "cgroup:$cg" "${sets[@]}" 2> "$d/stderr"
+  rc=$?
+  "$REPO/tools/eqbench/servers.sh" pg-down
+fi
+echo "rc $rc $(( $(date +%s) - t0 ))s" > "$d/rc"
+[ -f "$d/out.json.part" ] && mv "$d/out.json.part" "$d/out.json"
+host >> "$d/host.txt"
+# Kept: the JSON, the samples and the logs. Not kept: the data file, the WAL
+# and a failed client's stderr past its head.
+head -c 65536 "$d/stderr" > "$d/stderr.head" 2>/dev/null; rm -rf "$d/data" "$d/stderr" "$d/stop" "$d"/threads.*.part
+touch "$d/done"

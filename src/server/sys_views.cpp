@@ -829,7 +829,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::AccessStatsView() {
                   {"columns", kStr},
                   {"column_mask", kInt},
                   {"uses", kInt},
-                  {"last_seen", kInt}});
+                  {"last_seen", kInt},
+                  {"rows_examined", kInt},
+                  {"rows_matched", kInt}});
     // The instance's store, every core's part merged, in key order (DA-Q2 (a)).
     const std::vector<stats::AccessShape> shapes = access_stats_->Snapshot();
     auto labels = RelationLabels::Read(catalog_, nullptr);
@@ -844,7 +846,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::AccessStatsView() {
         }
         view.rows.push_back({Int(row.rel_id), labels.value().Namespace(row.rel_id), labels.value().Name(row.rel_id),
                              Str(exec::AccessKindName(row.kind)), Str(std::move(columns)),
-                             Int(row.column_mask), Int(row.uses), Int(row.last_seen)});
+                             Int(row.column_mask), Int(row.uses), Int(row.last_seen),
+                             Int(row.rows_examined), Int(row.rows_matched)});
     }
     return view;
 }
@@ -2056,6 +2059,41 @@ StatusOr<exec::CatalogView> CommandDispatcher::AshView() {
     return view;
 }
 
+namespace {
+
+// A page's type byte, spelled (FE-S4, KG-211): the byte is the authority.
+std::string PageTypeLabel(std::uint8_t type) {
+    switch (static_cast<PageType>(type)) {
+        case PageType::kHeap: return "HEAP";
+        case PageType::kBtreeInternal: return "BTREE_INTERNAL";
+        case PageType::kBtreeLeaf: return "BTREE_LEAF";
+        case PageType::kUndo: return "UNDO";
+        case PageType::kCatalog: return "CATALOG";
+        case PageType::kSuperBlock: return "SUPERBLOCK";
+        case PageType::kFreeMap: return "FREE_MAP";
+        case PageType::kHeaderlessMap: return "HEADERLESS_MAP";
+        case PageType::kWaystone: return "WAYSTONE";
+        case PageType::kVarHeap: return "VAR_HEAP";
+        case PageType::kIndexInternal: return "INDEX_INTERNAL";
+        case PageType::kIndexLeaf: return "INDEX_LEAF";
+        case PageType::kCabinBound: return "CABIN_BOUND";
+        case PageType::kAnchor: return "ANCHOR";
+        case PageType::kHeapData: return "HEAP_DATA";
+        case PageType::kInvalid: break;
+    }
+    return "UNKNOWN(" + std::to_string(type) + ")";
+}
+
+// The types whose bytes are a heap page's slot directory: the ones `SHOW
+// PAGE` reads slots of.
+bool HeapSlotted(std::uint8_t type) {
+    return type == static_cast<std::uint8_t>(PageType::kHeap) ||
+           type == static_cast<std::uint8_t>(PageType::kBtreeLeaf) ||
+           type == static_cast<std::uint8_t>(PageType::kHeapData);
+}
+
+}  // namespace
+
 StatusOr<exec::CatalogView> CommandDispatcher::PageSlotsView(const parser::AstValue& page_key) {
     exec::CatalogView view;
     // One header row (`slot` NULL), then one row per slot - a heap or leaf
@@ -2120,10 +2158,20 @@ StatusOr<exec::CatalogView> CommandDispatcher::PageSlotsView(const parser::AstVa
         return view;
     }
 
+    // **Any other page is named by its type byte and read as slots only
+    // where its bytes are a slot directory** (FE-S4, KG-211): an undo, map,
+    // var-heap or anchor page is its header's type and LSN alone.
+    const std::uint8_t type = storage::RawPageType(bytes);
+    if (!HeapSlotted(type)) {
+        std::vector<parser::AstValue> header(10, Null());
+        header[0] = Int(page_id);
+        header[1] = Str(PageTypeLabel(type));
+        header[2] = Int(lsn);
+        view.rows.push_back(row_of(std::move(header)));
+        return view;
+    }
     heap::PageView page_view(bytes);
-    const bool is_leaf =
-        storage::RawPageType(bytes) == static_cast<std::uint8_t>(PageType::kBtreeLeaf);
-    view.rows.push_back(row_of({Int(page_id), Str(is_leaf ? "BTREE_LEAF" : "HEAP"), Int(lsn),
+    view.rows.push_back(row_of({Int(page_id), Str(PageTypeLabel(type)), Int(lsn),
                                 Null(), Int(page_view.min_key()), Int(page_view.slot_count()),
                                 Int(page_view.lower()), Int(page_view.upper()),
                                 Int(page_view.free_space()), Int(page_view.next_page_id())}));

@@ -34,8 +34,8 @@ Class is a per-transaction property (`C_TXN_BEGIN.durability`) with a session de
 - **Redo log + undo pages.** WAL is a **physiological redo log** (page-oriented records: page_id + slot + bytes). MVCC history lives in undo chains reached via each tuple's `undo_ptr`; undo-page writes are themselves WAL-logged, so both roll-forward and roll-back state survive a crash. (InnoDB-shaped, deliberately not Postgres-shaped and not Oracle block/ITL-shaped — settled with the MVCC header decision, §5.1.)
 - **WAL-before-data:** no modified page reaches disk before the log records describing the modification are durable. Enforced in code, not by caller discipline: the `BufferPool` holds a `WalDurability` seam and **refuses to flush a frame until `durable_lsn() ≥ page_lsn`** (`docs/spec/page.md` §8). This spec defines the rule; the pool implements it.
 - **Who runs it:** foreground tasks *append* records as part of their page mutations; flushing, group-commit completion and checkpointing run in the **`system` scheduling group**. WAL housekeeping never runs inside foreground tasks. **Segment recycling** (§11-4) detaches segments on the thread whose checkpoint published the anchor, under the stream latch and with no I/O, and removes their files on core 0's WAL writer thread, after that pass's sync.
-- **I/O:** all WAL I/O goes through the injected `IoBackend` seam — never direct syscalls, never mmap (rejected engine-wide, `docs/spec/page.md` §15) — so every guarantee here is testable under deterministic simulation with fault injection (rules.md §4). The concrete backend remains `[OPEN]` and must not leak into WAL logic.
-- **Not via `PageStore`.** WAL segments are append-only streams; `PageStore`'s random-access `PageRef` semantics are the wrong shape. WAL owns its segment files directly through `IoBackend`. `PageStore` remains the seam for data/undo/catalog/Waystone pages only.
+- **I/O:** all WAL I/O goes through the injected `LogDevice` seam (`wal/log_device.hpp`; §6), not the reactor's `IoBackend` — never direct syscalls from WAL logic, never mmap (rejected engine-wide, `docs/spec/page.md` §15) — so every guarantee here is testable under deterministic simulation with fault injection (rules.md §4): the in-memory device is the simulation's.
+- **Not via `PageStore`.** WAL segments are append-only streams; `PageStore`'s random-access `PageRef` semantics are the wrong shape. WAL owns its segment files directly through `LogDevice`. `PageStore` remains the seam for data/undo/catalog/Waystone pages only.
 - **Waystone: unlogged** — no Waystone page is logged or replayed. **Only the directory's interior pages are headerless** (`docs/spec/page.md` §1): no `page_lsn`, no checksum. A trail page is headered (`kWaystone`, checksummed, `waystone-concpets.md` §6) and written with no record. Every mount discards Waystone - every directory root cleared, each opted pattern given a fresh empty directory, after recovery (`server::DiscardAdvisoryState`, `waystone-concpets.md` §4c); its advisory contract makes an empty structure correct. The opt-in itself, bit 0 of a `sys.patterns` row, is a catalog write and is logged (below).
 - **Backpressure is legitimate here.** Unlike Waystone (advisory, drop-on-overflow), WAL is correctness: a full WAL ring suspends the appending foreground task until space frees — the one sanctioned way durability slows the foreground, visible in metrics (§13).
 
@@ -108,7 +108,7 @@ Physiological redo: each record targets one page and is idempotently replayable 
 
 Adding a type is a format event, stated where the type is specified; unknown types on replay are a hard recovery error, never skipped. **A version moves with the type when an older build could otherwise answer wrongly, and that hard error is the whole of the event when it could not**: kind 34 came with superblock 35, because an older build mounting a log that held no `ASSERT_PENDING` would have left a loser counted; kind 35 moved none (§10, DH-Q11 (a)), because an older build that meets one refuses the mount and one that meets none has lost nothing. `record.hpp`'s enum is frozen and append-only.
 
-## 6. Write Path `[PROPOSED]`
+## 6. Write Path
 
 Shaped for the reactor:
 
@@ -244,7 +244,7 @@ The open decisions of this subsystem are unrecorded here.
 
 ## 16. Testing Requirements
 
-All deterministic (injected clock + `IoBackend` fault injection; rules.md §4). Crash-consistency tests are the shipping condition for every WAL-touching change:
+All deterministic (injected clock + `LogDevice` fault injection; rules.md §4). Crash-consistency tests are the shipping condition for every WAL-touching change:
 
 1. **Format:** record/segment codec round-trips; alignment; torn-tail detection (truncate at every byte boundary of the last record); 48-bit txn_id upper-bits-zero assertion.
 2. **Ordering:** instrumented backend proves §8-1..3 under randomized scheduling — no data write ever precedes its log durability; `MarkClean` unreachable outside flush completion (shared test with `docs/spec/page.md` §18-4).
