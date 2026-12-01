@@ -207,3 +207,38 @@ does not own.
 **Suite** `[measured]`: full suite (`ctest -LE bs-nightly -j4`, Debug) on the
 stage's build inputs, 5720 of 5720 passed, 208.7 s. No file under `src/` or
 `include/` changed (FU-R3). Overhead: no production change.
+
+### FU-S2 - the leased autocommit view across a heap release (2026-12-01, `wf-fu` from `b81e6bc41`)
+
+The cell: `FuPremiseTest.AnAutocommitWalkParkedBetweenPagesKeepsTheTombstonesAheadOfItFromTheRelease`
+(`tests/fu_premise_cells_test.cpp`, one thread, FU-R5). A hidden-Keystone
+heap of 600 rows over at least two data pages; an autocommit `SELECT
+COUNT(*)` walks it; at the walk's fetch of the second page, another session
+deletes the 100 rows `a >= 500` (none on the first page, asserted), commits,
+and runs `StepHeapRelease(16)` 50 times. The walk counts 600; a fresh read
+counts 500. The walk is held at a synchronous fetch, not a `SelectRun`
+park; the lease's lifetime is the statement's either way.
+
+**FU-R1, the single-mutant run** `[measured]` (`/tmp/fu-mutant.sh`, Debug):
+`include/kds/txn/manager.hpp:943` (`out.lease = std::move(lease.value());`
+in `AutocommitSnapshot`) removed, so the lease dies at return and the view
+leaves no mark on the horizon - rebuilt, **red**: the walk counts 500 of
+the 600 its view sees, with no error; restored, rebuilt - **green**;
+`git status` of the file clean.
+
+**KG-404 rewritten** (FU-R4), not struck: the autocommit half is held, and
+the entry now names what no cell holds - a `READ ONLY` transaction's lease
+(`BeginReadOnly`, `RefreshReader`) and a `READ COMMITTED` statement's
+re-minted view. The register row is annotated.
+
+**Review** (`critics-developer`): the seam is the walk's, the lease is the
+release's only fence (`heap_release.cpp:114`; no lock, borrow or epoch
+hold), so the kill is causal; the cell proves the one-core horizon path, not
+the cross-core publication. Applied: KG-404's claim that the cells held "the
+two view kinds that exist" was false - three registration paths exist -
+and is corrected. **Not taken**: a `READ ONLY` cell on the same fixture,
+proposed by the review; FU's §1 does not name it, and the entry now says so.
+
+**Suite** `[measured]`: full suite (`ctest -LE bs-nightly -j4`, Debug),
+5721 of 5721 passed, 217.4 s. No file under `src/` or `include/` changed
+(FU-R3).

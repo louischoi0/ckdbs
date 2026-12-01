@@ -569,7 +569,7 @@ order, whose own text says what it does with it.
 | KG-401 | The heap as data pages (DN) | The release is slow and walks whole | FC | FC-S5 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
 | KG-402 | The heap as data pages (DN) | `PURGE` on a heap walks the whole heap | FC | FC-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
 | KG-403 | The heap as data pages (DN) | A placement hint declined for its `min_key` is fetched again per insert | FM | FM-S2 | measure | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
-| KG-404 | The heap as data pages (DN) | `PURGE`'s `[quiet-wrong]` horizon premise is load-bearing on every heap `DELETE` | EX | EX-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
+| KG-404 | The heap as data pages (DN) | `PURGE`'s `[quiet-wrong]` horizon premise is load-bearing on every heap `DELETE` | EX | EX-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | rewritten by FU-S2: the autocommit half held by a cell; `READ ONLY` and `READ COMMITTED` views, and a reader added later, held by none |
 | KG-405 | The heap as data pages (DN) | A take-back's unlogged index entry can name a freed slot after a crash | EY | EY-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
 | KG-406 | Index entry purge (DD) | Nothing drives it on a btree unless `index_purge_driver` is on, and the key is off by default | FC | FC-S4 | mark | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` | no code cited |
 | KG-407 | Index entry purge (DD) | A purge of a row `PURGE`'s window is about eight times dearer an entry | FC | FC-S3 | fix | *`docs/spec/index.md`* | `b8880f9b0` (n) | no code cited |

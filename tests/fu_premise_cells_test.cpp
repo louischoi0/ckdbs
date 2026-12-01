@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -23,12 +24,14 @@
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/session.hpp"
 #include "kds/stats/cabin_store.hpp"
+#include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/lock_table.hpp"
 #include "kds/txn/manager.hpp"
 #include "kds/txn/trx_id.hpp"
 #include "kds/txn/undo_log.hpp"
 #include "act_on_fetch_store.hpp"
+#include "view_text.hpp"
 
 namespace kds::server {
 namespace {
@@ -87,6 +90,7 @@ protected:
     stats::CabinStore cabins_;
     std::optional<CommandDispatcher> dispatcher_;
     std::optional<CommandDispatcher> other_;
+    using Table = std::vector<std::vector<std::string>>;
 };
 
 // **KG-359, CI-R7** (`index_ddl.cpp`, `IndexStagedRow`; `index.md` §10.3):
@@ -166,6 +170,56 @@ TEST_F(FuPremiseTest, ARowWhoseHeadWriterRolledBackUnderTheBackfillIsIndexedAtIt
         << "the row's restored version has no entry (CI-R7)";
     EXPECT_EQ(Run("SELECT id FROM t WHERE v = 20"), "id") << "the rolled-back value answered";
     EXPECT_EQ(Run("SELECT id FROM t WHERE v = 30"), "id\\n2");
+}
+
+// **KG-404, the autocommit half of `PURGE`'s horizon premise**
+// (`heap-and-tuple.md` §4.1c; `heap_release.cpp`, `HeapSlotRelease::Collect`):
+// the release retires a hidden-Keystone heap's tombstone once its deleter is
+// resolved for every reader, so a view that can still see the row must be
+// registered with the horizon. An autocommit `SELECT`'s view is, through its
+// lease (`txn::AutocommitSnapshot`, `RegisterReader`). Here the walk is
+// between two data pages when another session deletes rows on the pages
+// still ahead of it, commits, and runs the release: the walk still counts
+// them. **Mutation**: `AutocommitSnapshot` with no `RegisterReader` - the view
+// leaves no mark on the horizon, the release retires the tombstones under
+// the walk, and the count drops, with no error.
+TEST_F(FuPremiseTest, AnAutocommitWalkParkedBetweenPagesKeepsTheTombstonesAheadOfItFromTheRelease) {
+    Ok("CREATE TABLE h (a int64, b int64) HEAP", "CREATED");
+    constexpr int kRows = 600;
+    constexpr int kDeletedFrom = 500;
+    for (int i = 0; i < kRows; ++i) {
+        Ok("INSERT INTO h VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")",
+           "INSERTED");
+    }
+    const auto access = Access("h");
+    ASSERT_TRUE(access->heap());
+    // The walk's first page holds no row the `DELETE` names, so the seam on
+    // the second page's fetch is ahead of every tombstone.
+    PageId second = kInvalidPageId;
+    {
+        auto first = store_.GetForRead(access->desc_page_id);
+        ASSERT_TRUE(first.ok()) << first.status().message();
+        heap::PageView page(first.value().bytes());
+        ASSERT_LT(page.slot_count(), kDeletedFrom);
+        second = page.next_page_id();
+    }
+    ASSERT_NE(second, kInvalidPageId) << "the heap fits one page; the cell needs two";
+
+    std::string deleted;
+    store_.OnFetch(second, 1, [&] {
+        deleted = Other("DELETE FROM h WHERE a >= " + std::to_string(kDeletedFrom));
+        for (int i = 0; i < 50; ++i) {
+            auto owed = other_->StepHeapRelease(16);
+            ASSERT_TRUE(owed.ok()) << owed.status().message();
+        }
+    });
+    const std::string counted = Run("SELECT COUNT(*) FROM h");
+    ASSERT_TRUE(store_.fired()) << "the seam never ran; the cell tested nothing";
+    ASSERT_EQ(deleted, "DELETED " + std::to_string(kRows - kDeletedFrom));
+    EXPECT_EQ(testing_view::ReadViewText(counted).rows, (Table{{std::to_string(kRows)}}))
+        << "the release retired rows the walk's view still sees (KG-404)";
+    EXPECT_EQ(testing_view::ReadViewText(Run("SELECT COUNT(*) FROM h")).rows,
+              (Table{{std::to_string(kDeletedFrom)}}));
 }
 
 }  // namespace
