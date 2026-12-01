@@ -75,12 +75,74 @@ StatusOr<TemplateStatementKind> KindOf(const Token& first) {
         At(first.byte_offset));
 }
 
+// The head line's first word (`template_catalog.hpp`). A `CREATE TEMPLATE`
+// statement begins with `CREATE`, so no stored source begins with it.
+constexpr std::string_view kHeadMark = "v1 oids=";
+constexpr std::string_view kHeadUnbound = " unbound=";
+
+std::string HeadLine(const TemplateBinding& binding) {
+    std::string head(kHeadMark);
+    for (std::size_t i = 0; i < binding.oids.size(); ++i) {
+        if (i != 0) head += ',';
+        head += std::to_string(binding.oids[i]);
+    }
+    head += kHeadUnbound;
+    head += std::to_string(binding.unbound);
+    head += '\n';
+    return head;
+}
+
+// `digits` as a number below 2^32, or nullopt.
+std::optional<std::uint32_t> HeadNumber(std::string_view digits) {
+    if (digits.empty() || digits.size() > 10) return std::nullopt;
+    std::uint64_t value = 0;
+    for (const char c : digits) {
+        if (c < '0' || c > '9') return std::nullopt;
+        value = value * 10 + static_cast<std::uint64_t>(c - '0');
+    }
+    if (value > 0xFFFFFFFFull) return std::nullopt;
+    return static_cast<std::uint32_t>(value);
+}
+
+// The head line of `text`, read into `out`; false where it does not read.
+bool ReadHead(std::string_view line, TemplateBinding* out) {
+    line.remove_prefix(kHeadMark.size());
+    const std::size_t split = line.find(kHeadUnbound);
+    if (split == std::string_view::npos) return false;
+    std::string_view oids = line.substr(0, split);
+    const auto unbound = HeadNumber(line.substr(split + kHeadUnbound.size()));
+    if (!unbound.has_value()) return false;
+    out->unbound = *unbound;
+    while (!oids.empty()) {
+        const std::size_t comma = oids.find(',');
+        const auto oid = HeadNumber(oids.substr(0, comma));
+        if (!oid.has_value()) return false;
+        out->oids.push_back(static_cast<catalog::Oid>(*oid));
+        if (comma == std::string_view::npos) break;
+        oids.remove_prefix(comma + 1);
+        if (oids.empty()) return false;  // a trailing comma
+    }
+    return true;
+}
+
 TemplateRow ToRow(DeclarationRow&& row) {
     TemplateRow out;
     out.id = row.id;
     out.name = std::move(row.name);
     out.namespace_oid = static_cast<catalog::Oid>(row.aux);
     out.source = std::move(row.source_text);
+    if (std::string_view(out.source).substr(0, kHeadMark.size()) != kHeadMark) return out;
+    const std::size_t end = out.source.find('\n');
+    TemplateBinding binding;
+    if (end == std::string::npos ||
+        !ReadHead(std::string_view(out.source).substr(0, end), &binding)) {
+        // Kept whole, so the source does not parse either and every reader
+        // refuses the row; the head is never guessed at.
+        out.head_problem = "the row's head line does not read";
+        return out;
+    }
+    out.binding = std::move(binding);
+    out.source.erase(0, end + 1);
     return out;
 }
 
@@ -440,14 +502,16 @@ StatusOr<std::optional<TemplateRow>> FindTemplate(catalog::Catalog& catalog,
 
 Status CreateTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
                          wal::WalManager* wal, std::string_view name,
-                         catalog::Oid namespace_oid, std::string_view source) {
+                         catalog::Oid namespace_oid, std::string_view source,
+                         const TemplateBinding* binding) {
     auto id = catalog.AllocateRowId(catalog::kSysTemplatesTable);
     if (!id.ok()) return id.status();
     DeclarationRow row;
     row.id = id.value();
     row.aux = static_cast<std::int64_t>(namespace_oid);
     row.name = std::string(name);
-    row.source_text = std::string(source);
+    row.source_text = binding != nullptr ? HeadLine(*binding) : std::string();
+    row.source_text += source;
     return InsertDeclaration(catalog, store, wal, catalog::kSysTemplatesTable, kKind, row);
 }
 
@@ -460,12 +524,22 @@ Status DropTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
 
 StatusOr<std::optional<std::string>> TemplateNaming(catalog::Catalog& catalog,
                                                     storage::PageStore& store,
+                                                    catalog::Oid oid,
                                                     std::string_view relation_name,
                                                     catalog::Oid namespace_oid,
                                                     std::string_view namespace_name) {
     auto rows = ListTemplates(catalog, store);
     if (!rows.ok()) return rows.status();
     for (const TemplateRow& row : rows.value()) {
+        if (row.binding.has_value()) {
+            const std::vector<catalog::Oid>& oids = row.binding->oids;
+            if (std::find(oids.begin(), oids.end(), oid) != oids.end()) {
+                return std::optional<std::string>("template '" + row.name +
+                                                  "' is bound to it; DROP TEMPLATE first");
+            }
+            // Every statement bound: the oids are the whole dependency.
+            if (row.binding->unbound == 0) continue;
+        }
         auto def = ParseTemplate(row.source);
         // A row this build cannot read names what it names: refuse the DDL
         // rather than let it pass under a body nobody could check.

@@ -1186,10 +1186,12 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
 }
 
 StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
-    // FQ-S1 (`docs/spec/template.md` §5): one row per registered template.
-    // `state` is `registered`, or `invalid` for a row this build cannot read
-    // (`problem` says why, NULL otherwise). Every body statement is compiled
-    // at each call; `kept` and `kept_parses` say what is not read or parsed
+    // FQ-S1, GB-S1 (`docs/spec/template.md` §5): one row per registered
+    // template. `state` is `bound` (registration compiled its body and the
+    // relations it bound are all there), `registered` (a row from before
+    // GB-S1: nothing of it was bound), or `invalid` - a row this build
+    // cannot read, or one a bound relation of is gone (`problem` says which,
+    // NULL otherwise). Every body statement is compiled at each call; `kept` and `kept_parses` say what is not read or parsed
     // again. An engine-state view: it reads no session view.
     exec::CatalogView view;
     Define(view, {{"name", kStr},
@@ -1212,12 +1214,21 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
     for (const exec::TemplateRow& row : rows.value()) {
         const auto def = exec::ParseTemplate(row.source);
         const std::shared_ptr<const exec::KeptTemplate> held = templates_->Held(row.name, word);
+        std::string problem = !row.head_problem.empty() ? row.head_problem
+                              : !def.ok()               ? def.status().message()
+                                                        : std::string();
+        if (problem.empty() && row.binding.has_value()) {
+            if (const auto gone = FirstGoneRelation(row.binding->oids)) {
+                problem = "a relation or view it was bound to is gone (oid " +
+                          std::to_string(*gone) + ")";
+            }
+        }
         view.rows.push_back(
             {Str(row.name), Str(catalog_.NamespaceSpelling(row.namespace_oid)),
              def.ok() ? Int(def.value().parameters.size()) : Null(),
              def.ok() ? Int(def.value().statements.size()) : Null(),
-             Str(def.ok() ? "registered" : "invalid"),
-             def.ok() ? Null() : Str(def.status().message()),
+             Str(!problem.empty() ? "invalid" : row.binding.has_value() ? "bound" : "registered"),
+             problem.empty() ? Null() : Str(problem),
              Int(held != nullptr ? 1 : 0),
              held != nullptr ? Int(held->kept_parses()) : Null(), Str(row.source)});
     }

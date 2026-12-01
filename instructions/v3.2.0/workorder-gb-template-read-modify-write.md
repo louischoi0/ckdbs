@@ -631,6 +631,39 @@ by the operator's word):
    the build, a form the A/B reads slower is taken out, one it cannot tell
    from level is kept and said so.
 
+### 5.2 GB-S1's readings (2026-12-02, `wf-gb`)
+
+Each is CLA's proposal, adopted under auto gate (runner run
+1796138320633), reversible by the operator's word; the contract is
+`docs/spec/template.md` §2, §3 and §5.
+
+1. **The binding is a head line of the row's text** (`v1 oids=<o>,<o>
+   unbound=<n>`), on `plan_catalog.hpp`'s `by=` precedent: no column is
+   added and **no superblock version moves**. A build without GB-S1 cannot
+   parse a headed row and refuses that template's calls; a row with no
+   head is read as registered before GB-S1. Other option: a new column of
+   `sys.templates` and a superblock move, which GB-S3 may still take for
+   the per-statement plan.
+2. **A parameter is typed by its declaration** at registration: the
+   placeholder compiled into its holes is of the declared type, so a body
+   that reads a `varchar` parameter where a date is typed, which a call
+   could run with a date-shaped string, is now refused at `CREATE
+   TEMPLATE`. This narrows what registers; GB-R4's typed carried value
+   needs the same rule.
+3. **§3.3's step 3 lands with GB-S2**: GB-R1, GB-R2 and GB-R3 are proofs
+   about carriage, and no body can carry before GB-S2's grammar.
+4. **Registration compiles and keeps nothing** (the kept forms are GB-S4):
+   the compile proves the body and names its oids. What it leaves to the
+   call is `template.md` §2's list and KG-484 as re-stated - a bare
+   literal's type against its column, the query layer's `SELECT`s, an
+   `INSERT ... SELECT`'s read, a write holding a subquery, `ON CONFLICT`, a
+   write naming a view, a plan clause's fit (GB-S3).
+5. **`invalid` is derived at each read, never stored** (CX-Q4 (b)'s
+   precedent), and an invalid template's call is refused `Unsupported`.
+6. **A call does not yet compare what it binds with the head**: RESTRICT
+   by oid and registration's `IS` keep a bound name on its oid, and the
+   comparison is the kept form's key (GB-R9, GB-S4). KG-485 as re-stated.
+
 ## 6. Measurement
 
 At the close, `build-release`, `bench/README.md`'s rules, GB-R13's
@@ -701,3 +734,42 @@ delete 10) give the direction.
   **Overhead not measured; measured at the milestone's close.** **The
   next stage is GB-S1** (bound at registration: KG-484, KG-485), which
   begins from §3.3's steps 1 to 3 and 5 and from §5.1's item 4.
+- **GB-S1 landed 2026-12-02** on `wf-gb` (the commit that carries this
+  entry). `CREATE TEMPLATE` binds and compiles every body statement,
+  nothing run, with a placeholder of each parameter's declared type
+  (`CommandDispatcher::CompileTemplateStatement`); the relations and views
+  bound are the row's head line (no superblock move); RESTRICT is by oid,
+  and by text as well where a statement is left to the call or the row has
+  no head; registration holds each bound relation's `IS` to its row's
+  install; a bound row whose relation is gone reads `invalid` and is not
+  called. KG-484 and KG-485 are narrowed and re-stated, not closed: what
+  the compile leaves to the call and what the hold has no cell for are
+  named there. §5.2 holds the stage's six readings, CLA's proposals
+  adopted under auto gate (runner run 1796138320633). GB-S0's offer to
+  `dev` applied (`5bb512ce6`, hook skipped). **GB-S1's push of `wf-gb` and
+  its offer to `dev` were refused to the session** ("this push is not
+  allowed"): the stage is on the local `wf-gb` only, recorded by `msync`,
+  and the push is retried later.
+  **Suite**: 5,733 of 5,733 passed in 215.27 s (`ctest -LE bs-nightly
+  -j4`, Debug, on the tree this commit carries). Two earlier runs of the
+  stage were red and are not the reading: the first on a KWP cell that
+  registered a body with an unknown column, the second on two fixtures of
+  this stage's own cells. **Review** (`critics-developer`, twice): the
+  first read fail on two bodies registration refused and a call would run
+  - a decimal placeholder `1.0` against a column of scale 0, and a
+  `SELECT` from a `sys` view sent to the compiler - both fixed (the
+  placeholder is the integer `0`; a `sys` view's read is left to the
+  call), with a cell each; the second read pass. Applied of its minors:
+  one helper for a gone oid, asked relation first; the hold's refusal
+  wording; `ON CONFLICT`'s `DO UPDATE SET` in the spec's list. Rejected:
+  folding the hold into `HoldPlanRelations` (the plan code's key type, not
+  this stage's) and an AST walk in place of `HoldsInnerSelect`'s token scan
+  (conservative as it is, and named in KG-484).
+  **Overhead not measured; measured at the milestone's close** - a
+  statement outside a template runs no line of this stage, and a `CALL`
+  gains one catalog lookup an oid when its definition is first read under
+  a schema word. **The next stage is GB-S2** (carriage and the guard:
+  §3.2, GB-Q5, GB-Q6, §5.1's items 2 and 3, §5.2's item 3), which begins
+  at `ParseTemplate`'s refusal of a non-last `SELECT` and of `RETURNING`
+  (`src/exec/template_catalog.cpp`, `CompileTemplateStatement`'s
+  `RETURNING` refusal) and at `BindKeptStatement`'s holes.

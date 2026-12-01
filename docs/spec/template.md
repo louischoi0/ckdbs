@@ -1,7 +1,8 @@
 # Templated transactions
 
-Current contract only (`CLAUDE.md`). The work order is
-`instructions/v3.2.0/workorder-fq-templated-transaction.md`; the concept is
+Current contract only (`CLAUDE.md`). The work orders are
+`instructions/v3.2.0/workorder-fq-templated-transaction.md` and
+`instructions/v3.2.0/workorder-gb-template-read-modify-write.md`; the concept is
 `docs/conceptnotes/cn11-templated-transaction.md`; the SQL is
 `manual/sql/sql.md`.
 
@@ -55,32 +56,73 @@ END
   - `RETURNING` on a body's write: `NotImplemented` (a call answers one
     result at most, its last `SELECT`'s);
   - `CHECK` and `WITH`: `NotImplemented`.
-- **What registration proves of the body**: its shape, as above; that every
-  `$name` is a declared parameter; and, for each write, that it parses with
-  a literal of each parameter's class in its holes and that its target
-  relation resolves. **A statement's bind and compile are the call's**: a
-  column that does not exist, a mistyped expression and everything a
-  `SELECT` can be refused for are refused at the call (§4), not here. A
-  statement's plan clause (`PLAN (...)`, FO) is the statement's and is read
-  at the call.
-- The row holds the `CREATE TEMPLATE` statement verbatim; a source longer
-  than one var-heap value is refused `NotImplemented`.
+- **What registration proves of the body** (GB-S1): its shape, as above;
+  that every `$name` is a declared parameter; and that **every statement
+  binds and compiles, nothing run**, with a literal of each parameter's
+  declared type in its holes (`CommandDispatcher::CompileTemplateStatement`).
+  A relation or a column that does not exist, a mistyped expression, a
+  column list that does not fit and a view that cannot be read are refused
+  at `CREATE TEMPLATE`, each with its own code and words and its byte in the
+  statement:
+  - an `UPDATE` and a `DELETE`: the target, the `SET` list, the `WHERE`;
+  - an `INSERT ... VALUES`: the target, the column list and the rows'
+    shape, and each value expression typed against its column - typed, not
+    evaluated, so a division by zero or an overflow of the placeholder's
+    value refuses nothing;
+  - a `SELECT` the native grammar reads: its chain in the written order,
+    through the views it reads; a `SELECT ... FOR UPDATE`: its `WHERE` as an
+    `UPDATE`'s and its select list.
+- **A parameter is what it was declared**: the placeholder of a `date` or a
+  `timestamp` parameter is a date or a timestamp, of every other string
+  type a one-character string, of an integer type `1`, of a decimal the
+  integer literal `0` (which a decimal of every scale takes, as it takes
+  the integer a call may give), of a `bool` `TRUE`. A body that reads a `varchar` parameter where a date
+  is typed is refused here; declare it `date`.
+- **What is still the call's** (§4, `known-gaps.md` KG-484): a bare
+  literal's type against its column, which is the row's encode (`SET n =
+  $s`, a `VALUES` value); a `SELECT` the native grammar or compile hands to
+  the query layer; an `INSERT ... SELECT`'s read; the `SET` list of an
+  `UPDATE` that holds a subquery; an `ON CONFLICT` clause, its arbiter and
+  its `DO UPDATE SET` list; a `SELECT` from a `sys` view; a write that
+  names a view; a statement's plan clause (`PLAN (...)`, FO),
+  which is the statement's and is read at the call; and every refusal that
+  is a value's or a row's.
+- **The row holds a head line and the `CREATE TEMPLATE` statement
+  verbatim.** The head is what registration bound: `v1 oids=<o>,<o>
+  unbound=<n>` - each relation and view a compile bound, once, and the
+  count of statements with a part left to the call. Every byte a refusal
+  names is the statement's, never the head's. At most 16 relations and
+  views a body (`NotImplemented` past it); a head and source longer than
+  one var-heap value are refused `NotImplemented`. **No superblock version
+  moved for the head**: the relation's row is unchanged, and a build that
+  does not know the head cannot parse the text and refuses the template's
+  calls. A row with no head is one registered before GB-S1.
+- **Registration holds every relation it bound in `IS` until its row is
+  installed**: a `DROP TABLE` or `DROP VIEW` that asked its dependants
+  before the row existed waits for the hold and asks again under its `X`.
+  A registration that cannot take a hold, or finds a bound relation gone
+  under it, is refused `TxnConflict`.
 
 `DROP TEMPLATE <name>` removes the row: admin, autocommit only, `NotFound`
 where there is none.
 
 ## 3. What a template holds in place
 
-A relation or a view a template's body **names** is refused its `DROP
+A relation or a view a template **is bound to** is refused its `DROP
 TABLE` / `DROP VIEW`, its `ALTER TABLE ... RENAME TO`, and its columns'
 `RENAME COLUMN` and `DROP COLUMN`, naming the template (RESTRICT, CN-11 O9).
 `ADD COLUMN` is admitted.
 
-**"Names" is decided by the body's text**, since a body is not bound at
-registration: a body names a relation where it writes the relation's name as
-an identifier - as a relation or as anything else, a column of that name
-included - and the template was created in the relation's namespace or
-writes that namespace's name too. The rule errs toward refusing.
+**Bound is by oid** (GB-S1): the relations and views in the row's head (§2),
+a view's base relations among them. A column or an alias spelled like
+another relation holds nothing.
+
+**A body registration did not bind whole is also held by its text**: a row
+with no head, and a row whose head counts an unbound statement, name a
+relation where the body writes the relation's name as an identifier - as a
+relation or as anything else, a column of that name included - and the
+template was created in the relation's namespace or writes that namespace's
+name too. The text rule errs toward refusing.
 
 A namespace a template was created in is refused its `DROP NAMESPACE`,
 naming the template.
@@ -98,7 +140,9 @@ Before anything begins, in this order, a call is refused:
 
 1. inside an explicit transaction - `Unsupported` (CN-11 O2); the
    transaction stands, unpoisoned;
-2. for a template that does not exist - `NotFound`;
+2. for a template that does not exist - `NotFound`; for one that is
+   `invalid` (§5) - `Unsupported`, naming it, or `Corruption` where its row
+   does not read;
 3. from a session whose namespace is not the template's -
    `NotImplemented`, naming the `USE`;
 4. for an argument count that is not the parameter count, or an argument
@@ -159,9 +203,15 @@ transaction.
 The sixth declaration relation (oid 176, root page 21, superblock 43),
 logged; a version-42 volume does not mount. The view `sys.templates`
 (`sys-views.md` §4) answers one row per template: `name`, `namespace`,
-`parameters`, `statements`, `state` (`registered`, or `invalid` for a row
-this build cannot read, with `problem`), `kept` and `kept_parses` (§6),
-`source`.
+`parameters`, `statements`, `state`, `problem`, `kept` and `kept_parses`
+(§6), `source` (the statement, without the head). `state` is **`bound`** (a
+row with a head, every relation and view in it there), **`registered`** (a
+row with no head: nothing of it was bound) or **`invalid`**, with `problem`
+saying why: a row this build cannot read, or a bound relation or view that
+is gone. **`invalid` is derived at each read, never stored.** RESTRICT lets
+no bound relation go, so a gone one is a row a crash or an older rule left;
+its call is refused before any statement of the body is bound to another
+relation of that name, and `DROP TEMPLATE` removes it.
 
 ## 6. The instance's table
 
@@ -218,6 +268,9 @@ whether the table holds a template's definition as the instance stands.
 
 - No compiled body: a call costs its statements' compiles, a point read's
   included (§6).
+- Registration compiles and keeps nothing: the compile proves the body
+  and names what it bound, and each call compiles again. What registration
+  leaves to the call is §2's list.
 - No plan fixed at registration and no `ALTER TEMPLATE ... REPLAN`: a body
   statement's plan is chosen at each call as an unregistered statement's is
   (`join_order`, an administrator's plan, its own clause).
