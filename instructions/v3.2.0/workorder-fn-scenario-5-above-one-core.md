@@ -422,3 +422,35 @@ review**: read at FN-S5 with FN-S4's file, in one pass - the run's budget
 did not hold a pass a stage, and that is a departure from the Session
 Workflow's step 2, named here. **The suite**: not run; no file it builds
 or reads changed.
+
+### FN-S4, 2026-12-01: the kernel time by syscall - a statement's own calls, and an idle reactor that wakes every millisecond
+
+`[measured]` `bench/v3.5.3/results-fn-s4-kernel-time-16-cores-v3.5.3-155-g2646468ef.md`,
+the engine `a25bdd434`'s, 03:56 to 04:01 UTC; `archive/fn/s4/`. FN-S3's
+offer to `dev` was skipped on the same conflict.
+
+- **rA16 under `strace -c -f`**: a statement is one `read`, one `sendto`,
+  1.33 `epoll_wait` and 0.45 `futex` (31 % of the `futex` calls return an
+  error). The 8 reactors holding the 8 sessions carry the CPU, 13 to 17 %
+  system and 10 to 14 % user each under the tracer; the other 8 carry 1 %.
+  So the kernel time is not the idle cores' - by count it is the socket
+  pair and the poll around each statement, plus the `futex` calls.
+- **An idle reactor never blocks longer than 1 ms**: every idle
+  `epoll_wait` asks 1 ms or 0 (85,836 and 89,852 of 175,688 calls in 6 s
+  at 16 cores), about 2,000 calls a second a reactor, though the idle
+  block is 10 ms by default (`scheduler.hpp:78`). With no tracer an idle
+  server uses 18 % of one CPU at 16 cores, 5.8 % at 4 and 2 % at 1. Each
+  core arms a `wal_drain_interval_ns` timer (`core_runtime.cpp:434`);
+  that it is the 1 ms timer is unverified.
+- **The build names no thread**: all 24 read `kds_server`.
+- **Not answered**: how the kernel CPU divides between the socket calls,
+  the poll and the `futex` calls. `perf` is not on the host and `strace`
+  counts calls, not CPU. The one reading the order asks is answered by
+  count only.
+
+`idle-poll.sh` and `idle-cpu.sh` were written in this stage to follow the
+idle cell's count up; they start a server and run no client. The first
+count of the trace dropped every call that blocked (strace splits those
+over two lines), read as "a 0 ms timeout only", and was recounted before
+it was written down. **The review**: at FN-S5, with FN-S3's (as there).
+**The suite**: not run; no file it builds or reads changed.
