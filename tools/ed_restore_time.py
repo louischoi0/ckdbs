@@ -21,18 +21,10 @@ import br_drill as B  # noqa: E402
 def manifest(path):
     out = {}
     with open(os.path.join(path, "backup_manifest")) as f:
-        txt = f.read()
-    try:
-        m = json.loads(txt)
-        for k in ("start_lsn", "stop_lsn", "path", "backup_id"):
-            out[k] = m.get(k)
-    except ValueError:
-        for line in txt.splitlines():
-            for sep in ("=", ":"):
-                if sep in line:
-                    k, v = line.split(sep, 1)
-                    out.setdefault(k.strip().strip('"'), v.strip().strip('",'))
-                    break
+        for line in f:
+            parts = line.split()
+            if len(parts) == 2:
+                out[parts[0]] = parts[1]
     return out
 
 
