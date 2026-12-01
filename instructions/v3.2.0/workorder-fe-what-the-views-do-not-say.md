@@ -281,3 +281,15 @@ unlocated cost is located with these columns).
   green on the stage's tree. A shell edit was refused by the environment
   and made with the editor instead (msync note). Overhead not measured;
   measured at the milestone's close.
+- **FE-S5 landed** 2026-12-01 on `wf-fe` (from `9a730202e`), documents
+  only. **Re-planned at S5**: no entry built - the run's budget kept for
+  the close measurement - so every entry is stated in `sys-views.md` §7a,
+  "Identity and scope": KG-105, KG-212, KG-213, KG-215, KG-220, KG-226,
+  KG-241, KG-243, KG-244, KG-249, KG-255 (FE-Q4 (a)), KG-256 (FE-Q3 (a)),
+  KG-260, KG-261, KG-262, KG-303, KG-424. A per-session level column
+  (KG-105) and a session id joined to the handshake (KG-260) were the
+  candidates and are left to a later order. Review (`critics-developer`):
+  every bullet matches its entry, the process-wide claims checked in code
+  (`LeafStats`, `StatementStats`, `TxnStats` static; `AccessStats` the
+  Expeditor's). Suite: no build input changed since FE-S4's 5650/5650 at
+  `9a730202e`. Overhead not measured; measured at the milestone's close.

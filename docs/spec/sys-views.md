@@ -933,6 +933,53 @@ each is the engine as built.
   key's relation names every row's id, so `next_id` is its highest key's
   id plus one and is read as ids issued.
 
+**Identity and scope** (FE-S5): whose a figure is - a session's, a core's,
+the process's or the instance's.
+
+- **A session's `SET PRIORITY` level is in no view** (KG-105): `sys.meta`
+  describes the instance and the asking session's core; `SET PRIORITY`'s
+  reply names the level, and the partition's numbers (`batch_sessions`,
+  `batch_cores`, `load_c<k>_partition_moves_out`) are the instance's.
+- **The statistics stores are the process's, not the instance's**
+  (KG-215, KG-241): `sys.statement_stats`, `sys.refusal_stats`, the
+  transaction counts and `leaf_divisions`/`leaf_compactions` live in
+  process-wide parts, so an in-process restart (`sim/`, a test's second
+  instance) sees the rows the first wrote; a real restart empties them.
+  `sys.access_stats` is the instance's (DA-R6).
+- **One writer a core is a premise, not a check** (KG-220, KG-226):
+  `sys.refusal_stats` and the transaction counts are a core's words, so two
+  threads recording as one core lose counts; `commits` is counted by the
+  transaction manager, and a fixture's manager naming no core counts into
+  core 0. `sys.refusal_stats`' 64 codes are asserted against the wire
+  registry's last entry as it stands.
+- **A view's read costs the latched part's writer the records that meet
+  its copy** (KG-212): never a wait (DL-S2) - a record tries and is dropped
+  and counted in `sys.meta`'s `*_busy`; what that does to the described
+  statements' tail is unmeasured. **Two words every core writes on a
+  statement's path are unpriced beyond DL's close** (KG-213): the pool's
+  hit count and `CapturedPlans::CountServed`, each found inside the floor
+  on a contended host.
+- **A row's identity** (KG-243, KG-244, KG-249): a `SELECT` the native
+  grammar does not parse is `fetch_id = 0`, one row a binding whose
+  `shape_text` is the first seen; a statement refused part way through its
+  bind is the row of what it had declared by then; `sys.ash`'s
+  `fingerprint` is the text's, so a sample joined to `sys.statement_stats`
+  by it meets every binding's row.
+- **`sys.ash`** (KG-255, KG-260, KG-261, FE-Q3, FE-Q4): the sampler runs
+  between polls, so it never shows ON_CPU - `sys.wait_stats`' `cpu.on_cpu`
+  is the CPU figure (FE-Q4 (a)); its `session_id` is a private counter,
+  not the KWP handshake id; `SET ASH` and the `ash_*` keys are the
+  process's, so two instances in one process share one switch;
+  `ash_capture_arg_hash` does nothing outside its unit test and nothing
+  hashed from a bind value is published (WD11; FE-Q3 (a)).
+- **A `sys` view answers no aggregate** (AG12, KG-262): a panel counts
+  client-side; `tools/ash_panel.sql` is the data contract.
+- **A shape running uncaptured is counted, not listed** (KG-303):
+  `sys.meta` counts deferred, unkeyed, over-ceiling and declined blocks for
+  the instance, and `ANALYZE` names one statement's reason.
+- **`sys.meta`'s `index_purge` section is core 0's** (KG-424): a session
+  on another core reads none, and `key_updates` is in no view.
+
 ## 8. What is not here
 
 - `sys.sessions` (W2: excluded by the operator).
