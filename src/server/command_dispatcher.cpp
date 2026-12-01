@@ -19946,6 +19946,17 @@ private:
         // A whole run is the same slices with no yield between them, so what
         // is remembered between a read walk and its cleans has one bound.
         while (!walked_ && leaves > 0) {
+            // **A woken waiter on the relation goes first** (FX-S2, measured
+            // at the close): a try-only re-ask on this core wins against a DDL
+            // the run's own release woke on another core, which then waits
+            // the whole purge out. So a resumed run that finds a waiter woken
+            // and not yet asked again takes nothing and yields once more; the
+            // next slice meets its outcome. A waiter still blocked by another
+            // holder is not woken, so it is not deferred to.
+            if (!fenced_ && d_.locks_ != nullptr &&
+                d_.locks_->WokenWaiterCount(txn::LockKey::Relation(oid_)) > 0) {
+                return Status::OK();
+            }
             if (Status held = Refence(); !held.ok()) return held;
             const std::uint32_t slice = std::min(leaves, kLeavesPerSlice);
             if (Status cleaned = CleanLeaves(slice); !cleaned.ok()) return cleaned;

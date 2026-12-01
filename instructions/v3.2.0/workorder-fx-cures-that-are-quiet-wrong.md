@@ -1,7 +1,9 @@
 # Work order FX - stalls and refusals whose cure is itself quiet-wrong: the stale root, the column purge's fence, and the segment roll under the append latch, each proved before it is built
 
-Status: **OPENED 2026-12-01 in workflow mode** on worktree `wf-fx` from
-`74aa16870` (the stage log, §7); written 2026-12-01 (`raft-marks-2026-12-01.md` §6),
+Status: **CLOSED NARROW 2026-12-01 in workflow mode** on worktree `wf-fx`,
+opened from `74aa16870` (the stage log, §7: FX-R1's order not kept, the
+purge's statement epoch not released, the structural re-run's forcing cell
+lost); written 2026-12-01 (`raft-marks-2026-12-01.md` §6),
 on the operator's word *"Look at the current known gaps, and write
 milestones that correct, improve and fix the quiet-wrong entries, sorted
 entry by entry and grouped"* (given in Korean, rendered here). Order 5 of
@@ -461,3 +463,57 @@ larger; here and in the S0 entry and results file), the restore example
 line citations. Applied by CLA: the (c) paragraph retitled from "refuted"
 to "not provable", the directory sync named as a second remedy, DY's P0.4
 marked void. Documents only: no build input changed, no suite.
+
+### FX-S4 (2026-12-01): the close
+
+**Measured** on `wf-fx`, A `74aa16870` against B `16e1e5f31` and the close's
+builds, `bench/v3.5.3/results-fx-close-v3.5.3-250-g16e1e5f31.md` `[measured]`:
+`refused_btree_descend` 0 in 6 eight-core cells (S0: 9 in 6) and 0 in B's 8
+multi-core cells (A and A2: 11 in 16), throughput level; a DDL behind a
+purge granted between two slices and the purge stopped in every round that
+overlapped; per-statement CPU 0.13-0.33 us above A on every shape, **inside
+the band a byte-identical copy of A reads in the same rig** (0.02-0.32 us),
+so no regression is attributed to FX and none below about 0.3 us is ruled
+out.
+
+**Code changed at the close**, each from a reading of the measurement:
+
+- The FX-S1 re-read was moved out of the descent's loop into a cold helper
+  (`RootIfGrownOver`) asked at the top of a restart, which reads the named
+  root's mark under its own shared hold, releases it, then asks the anchor;
+  the loop is A's again, the tally read `|=`. Done while the CPU gap was
+  taken for the change's; it was not (the control), and the form is kept as
+  the simpler loop. S1-L1 to S1-L4 hold as written, the mark now read at the
+  restart's top. Mutants `s1-ma` and `s1-mc` re-run: killed.
+- **The purge defers to a woken waiter** (`PurgeColumnsRun::Step`,
+  `LockTable::WokenWaiterCount`, new): B's first purge cells showed the
+  review's L2 - the run's try-only re-ask beat a DDL its own release woke on
+  another core, which then waited the purge out (0.94 s, 3.60 s). A resumed
+  run that finds a waiter woken and not yet asked again takes nothing and
+  yields once more. A first form deferred to any waiter; the close's review
+  found that it starved the purge behind a DDL blocked by an open writer (up
+  to `txn_lifetime_ceiling_ms`, the core spinning), and the woken-only form
+  replaced it. It takes, reads and cleans nothing, so S2-L1 to S2-L4 stand.
+  **No cell holds it**: the race is between two cores' reactors and a woken
+  slot, which the two-core rig run by hand does not reproduce; the
+  measurement is its evidence.
+
+**The close's review** (`critics-developer`, over the uncommitted tree on
+`16e1e5f31`): the btree form correct (tally, lock order, `path[0]`); the
+deferral safe for the lemmas, its starvation and spin as above - applied.
+Not applied: one helper for the three leaf-or-internal mark reads in
+`btree.cpp` (style).
+
+**Suite**: 5730 of 5730 on the final tree (`scripts/test.sh`'s range, `-j4`).
+**Registers**: `known-gaps.md` KG-056, KG-465, KG-040; `heap-and-tuple.md`
+§5; `alter.md` AL11; `CLAUDE.md`'s clustered-tree and ALTER TABLE rows;
+`instructions/milestones.md`; `instructions/v3.2.0/index.md`. No superblock
+move, so no version is raised.
+
+**What closes narrow**: FX-R1's order (lemmas reviewed before code) was not
+kept in S1 or S2; KG-465's epoch half stands (S2 built narrow); no cell
+forces the dispatcher's structural re-run any more (KG-056); the purge's
+deferral has no cell; a write lookup from a stale root is still refused;
+DY-Q6 (c) needs a format item or a directory-sync rule before it can be
+proved.
+
