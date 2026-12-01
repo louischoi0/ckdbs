@@ -895,10 +895,17 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   each ended by `;`, then `END`. A `SELECT` is the body's last statement.
   Transaction control, `SET`, DDL and `CALL` are refused `Unsupported` at
   their byte; `RETURNING`, `WITH` and `CHECK` are not built.
-- Registration checks the body's shape, each write's syntax and each
-  write's target relation. A statement's columns and types are checked at
-  the call, where a refusal names the template, the statement's ordinal and
-  its byte in the stored source.
+- Registration checks the body's shape and binds and compiles every
+  statement, running none: an unknown relation or column and a mistyped
+  expression are refused at `CREATE TEMPLATE`, at their byte. A parameter
+  is typed as declared - declare a value read as a date `date`. What is
+  left to the call (a bare literal's type against its column, a `SELECT`
+  with grouping or an outer join, `INSERT ... SELECT`) is refused there,
+  naming the template, the statement's ordinal and its byte in the stored
+  source (`docs/spec/template.md` §2).
+- A template holds the relations and views it was bound to: their `DROP`,
+  `RENAME` and their columns' `RENAME` and `DROP` are refused until `DROP
+  TEMPLATE`. `sys.templates`' `state` reads `bound`.
 - `CALL` takes literals, one per parameter (`NULL` for any). It is refused
   `Unsupported` inside a transaction. Its reply is one row count per
   statement, after the last statement's rows where that is a `SELECT`.

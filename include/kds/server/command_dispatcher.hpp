@@ -128,6 +128,10 @@ namespace kds::sched {
 class Scheduler;
 }  // namespace kds::sched
 
+namespace kds::exec {
+struct TemplateStatement;  // `template_catalog.hpp`
+}  // namespace kds::exec
+
 namespace kds::server {
 
 struct ReclaimCounters;  // page_reclaim.hpp
@@ -1802,10 +1806,25 @@ private:
     // byte in the stored source (FQ-R8). Called at `Dispatch`'s and
     // `DispatchAsync`'s one exit, after every wait and re-run.
     void EndUnfinishedCall(Session* session, DispatchOutcome* out);
-    // The template whose body names relation or view `oid`, for the RESTRICT
-    // of its `DROP` and `RENAME` and of its columns' (CN-11 O9), named for
-    // the refusal, or nullopt; `exec::TemplateNaming`'s rule.
+    // The template that holds relation or view `oid`, for the RESTRICT of
+    // its `DROP` and `RENAME` and of its columns' (CN-11 O9), named for the
+    // refusal, or nullopt; `exec::TemplateNaming`'s rule.
     StatusOr<std::optional<std::string>> TemplateDependant(catalog::Oid oid);
+    // **A body statement bound and compiled, nothing run** (GB-S1,
+    // `template.md` §2): `bound` is the statement with a literal of each
+    // parameter's declared type in its holes. Every relation and view it
+    // binds is declared to `borrow`. True where the statement was compiled
+    // whole; false where part of it is left to the call (a `SELECT` the
+    // native grammar or compile hands the query layer, an `INSERT ...
+    // SELECT`'s read, a write holding a subquery, a write naming a view), so
+    // the oids declared may not be all it reads. A refusal is the
+    // statement's own, its byte in `bound`.
+    StatusOr<bool> CompileTemplateStatement(const std::string& bound,
+                                            const exec::TemplateStatement& statement,
+                                            Session& session, ReadBorrow& borrow);
+    // The first of `oids` that is neither a relation nor a view of the
+    // catalog as it stands, or nullopt.
+    std::optional<catalog::Oid> FirstGoneRelation(std::span<const catalog::Oid> oids);
     // **The statistics statements** (CY-S1b, CY-S4; `plan-stats.md` §9):
     // `GATHER`, `LOCK`, `UNLOCK`, `PUBLISH`, `DISCARD PENDING`, `RESTORE`,
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.

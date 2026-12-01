@@ -160,7 +160,7 @@ TEST(TemplateTwoCoreTest, ATemplateRegisteredOnOneCoreIsCalledAndDroppedOnTheOth
         EXPECT_EQ(d1.Dispatch("CALL transfer(1, 2, 30)").response,
                   "CALLED transfer statements=3 rows=1,1,1");
         const std::string held = d1.Dispatch("DROP TABLE accounts").response;
-        EXPECT_NE(held.find("template 'transfer' names it"), std::string::npos) << held;
+        EXPECT_NE(held.find("template 'transfer' is bound to it"), std::string::npos) << held;
     }
     {
         CurrentCoreGuard as(0);

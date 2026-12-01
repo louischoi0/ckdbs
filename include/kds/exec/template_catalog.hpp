@@ -22,9 +22,25 @@ class WalManager;
 //
 // A row's `name` is the template's, unique in the instance; its `aux` the
 // namespace the template was created in, whose unqualified names its body
-// means; its `source_text` the `CREATE TEMPLATE` statement verbatim. The
-// parsed form is recovered by `ParseTemplate`, at every call (FQ-R3: the
-// stored source is the authority, and FQ-S1 keeps nothing compiled).
+// means; its `source_text` a head line and the `CREATE TEMPLATE` statement
+// verbatim. The parsed form is recovered by `ParseTemplate`, at every call
+// (FQ-R3: the stored source is the authority, and FQ-S1 keeps nothing
+// compiled).
+//
+// **The head line is what registration bound** (GB-S1):
+//
+//   v1 oids=<o>,<o> unbound=<n>\n
+//
+// `oids` are the relations and views the body's statements were bound to
+// when each was compiled at `CREATE TEMPLATE`, each once, in the order met;
+// `unbound` counts the statements registration could not bind (a `SELECT`
+// the query layer answers, an `INSERT ... SELECT`, an `UPDATE` whose `SET`
+// holds a subquery), whose relations no oid stands for. A row with no head
+// is one registered before GB-S1: nothing of it was bound. **No superblock
+// version moves for the head** (`plan_catalog.hpp`'s `by=` precedent): the
+// relation's row is unchanged, and a build that does not know the head
+// cannot parse the text and refuses the template's calls - a refusal, never
+// another body.
 //
 // A write commits at its statement (`kBootstrapXid`), as every declaration
 // does, so `CREATE TEMPLATE` and `DROP TEMPLATE` are autocommit only.
@@ -148,11 +164,22 @@ std::string TemplateRefusalMessage(std::string_view message, const TemplateState
 
 // ---- sys.templates --------------------------------------------------------
 
+// What `CREATE TEMPLATE` bound a body to (the row's head line).
+struct TemplateBinding {
+    std::vector<catalog::Oid> oids;  // each relation or view once
+    std::uint32_t unbound = 0;       // statements registration did not bind
+};
+
 struct TemplateRow {
     std::uint64_t id = 0;
     std::string name;
     catalog::Oid namespace_oid = 0;
+    // The `CREATE TEMPLATE` statement, without the head line.
     std::string source;
+    // Nullopt for a row registered before GB-S1.
+    std::optional<TemplateBinding> binding;
+    // Why the head line does not read, or empty.
+    std::string head_problem;
 };
 
 StatusOr<std::vector<TemplateRow>> ListTemplates(catalog::Catalog& catalog,
@@ -163,26 +190,32 @@ StatusOr<std::optional<TemplateRow>> FindTemplate(catalog::Catalog& catalog,
                                                   storage::PageStore& store,
                                                   std::string_view name);
 
-// Records the template. `AlreadyExists` where the name is taken;
-// `NotImplemented` where the source is longer than one var-heap value.
+// Records the template under `binding`'s head line, or with none where
+// `binding` is null (a row as FQ wrote it, for the tests of such a row).
+// `AlreadyExists` where the name is taken; `NotImplemented` where the head
+// and the source are longer than one var-heap value.
 Status CreateTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
                          wal::WalManager* wal, std::string_view name,
-                         catalog::Oid namespace_oid, std::string_view source);
+                         catalog::Oid namespace_oid, std::string_view source,
+                         const TemplateBinding* binding);
 
 // Removes the row named `name`; `NotFound` if there is none.
 Status DropTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
                        wal::WalManager* wal, std::string_view name);
 
-// The template whose body names relation or view `relation_name` of
-// namespace `namespace_oid` (named `namespace_name`), or nullopt: what
+// The template that holds relation or view `oid` - `relation_name` of
+// namespace `namespace_oid` (named `namespace_name`) - or nullopt: what
 // RESTRICTs that relation's `DROP` and `RENAME` and its columns' `RENAME` and
-// `DROP` (CN-11 O9). **By the body's text**: a body names a relation where it
-// writes the relation's name as an identifier - as a relation or as anything
-// else, a column of that name included - and the template was created in the
-// relation's namespace or writes the namespace's name too. It errs toward
-// refusing: a body is not bound at `CREATE TEMPLATE`, so no oid is recorded.
+// `DROP` (CN-11 O9). **By oid where the body was bound** (GB-S1, KG-485):
+// a row whose head names `oid`. **By the body's text where it was not** - a
+// row with no head, or one with unbound statements: such a body names a
+// relation where it writes the relation's name as an identifier - as a
+// relation or as anything else, a column of that name included - and the
+// template was created in the relation's namespace or writes the
+// namespace's name too. The text rule errs toward refusing.
 StatusOr<std::optional<std::string>> TemplateNaming(catalog::Catalog& catalog,
                                                     storage::PageStore& store,
+                                                    catalog::Oid oid,
                                                     std::string_view relation_name,
                                                     catalog::Oid namespace_oid,
                                                     std::string_view namespace_name);

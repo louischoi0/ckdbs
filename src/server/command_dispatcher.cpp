@@ -3515,18 +3515,48 @@ void AppendToRefusal(DispatchOutcome& out, const std::string& suffix) {
 // A literal of `value_class`, for the parse `CREATE TEMPLATE` makes of a
 // body's write with nothing bound: the parse reads a literal's class, never
 // its value.
-exec::TemplateArgument PlaceholderFor(exec::TemplateValueClass value_class) {
-    switch (value_class) {
+//
+// **And of the parameter's declared type** (GB-S1): registration compiles
+// each statement with these in its holes, and a compile types a literal
+// against its column - a `date` parameter's placeholder must read as a date.
+// So a parameter is what it was declared: a body that reads a `varchar`
+// parameter where a date is typed is refused at `CREATE TEMPLATE`.
+exec::TemplateArgument PlaceholderFor(const exec::TemplateParameter& parameter) {
+    const auto typed = [&](std::string_view word) {
+        return parameter.type.size() >= word.size() &&
+               IEquals(std::string_view(parameter.type).substr(0, word.size()), word);
+    };
+    switch (parameter.value_class) {
         case exec::TemplateValueClass::kInteger:
             return {"1", parser::TokenType::kIntLit, 0};
         case exec::TemplateValueClass::kDecimal:
-            return {"1.0", parser::TokenType::kNumLit, 0};
+            // An integer literal, which a decimal of every scale takes: a
+            // fraction would be refused by a column of a smaller scale, and
+            // a call may give the parameter a value with none. 0, since 1
+            // does not fit a `decimal(p,p)`.
+            return {"0", parser::TokenType::kIntLit, 0};
         case exec::TemplateValueClass::kString:
+            if (typed("timestamp")) {
+                return {"'2000-01-01 00:00:00'", parser::TokenType::kStrLit, 0};
+            }
+            if (typed("date")) return {"'2000-01-01'", parser::TokenType::kStrLit, 0};
             return {"'x'", parser::TokenType::kStrLit, 0};
         case exec::TemplateValueClass::kBool:
             return {"TRUE", parser::TokenType::kIdent, 0};
     }
     return {"NULL", parser::TokenType::kNullLit, 0};
+}
+
+// Whether `statement` writes `SELECT` after its first word: a subquery, or
+// an `INSERT ... SELECT`'s read.
+bool HoldsInnerSelect(std::string_view statement) {
+    parser::Lexer lexer(statement);
+    lexer.Next();
+    for (parser::Token tok = lexer.Next(); tok.type != parser::TokenType::kEof;
+         tok = lexer.Next()) {
+        if (tok.type == parser::TokenType::kIdent && IEquals(tok.text, "SELECT")) return true;
+    }
+    return false;
 }
 
 }  // namespace
@@ -3553,7 +3583,7 @@ StatusOr<std::optional<std::string>> CommandDispatcher::TemplateDependant(catalo
         }
     }
     if (name.empty()) return std::optional<std::string>();
-    return exec::TemplateNaming(catalog_, page_store_, name, namespace_oid,
+    return exec::TemplateNaming(catalog_, page_store_, oid, name, namespace_oid,
                                 catalog_.NamespaceSpelling(namespace_oid));
 }
 
@@ -3606,70 +3636,73 @@ DispatchOutcome CommandDispatcher::HandleTemplate(std::string_view line, Session
     if (!parsed.ok()) return Refused(parsed.status());
     const exec::TemplateDef& def = parsed.value();
 
-    // **What registration proves of the body** (`template.md` §3): its shape
-    // - `ParseTemplate`'s - and, for each write, that it parses with a
-    // literal of each parameter's class in its holes and that its target
-    // resolves. A `SELECT` is the native grammar's or the query layer's, and
-    // every statement's bind and compile are the call's: nothing is compiled
-    // here, and what a call refuses it refuses by FQ-R8.
+    // **What registration proves of the body** (`template.md` §2, GB-S1):
+    // its shape - `ParseTemplate`'s - and that every statement binds and
+    // compiles with a literal of each parameter's declared type in its
+    // holes, nothing run (`CompileTemplateStatement`, which says what is
+    // still the call's). The relations and views the compiles bound are the
+    // row's head; a statement's plan is chosen at the call.
     std::vector<exec::TemplateArgument> placeholders;
     placeholders.reserve(def.parameters.size());
     for (const exec::TemplateParameter& parameter : def.parameters) {
-        placeholders.push_back(PlaceholderFor(parameter.value_class));
+        placeholders.push_back(PlaceholderFor(parameter));
     }
-    const txn::ReadView view = SettledView();
-    for (const exec::TemplateStatement& statement : def.statements) {
-        if (statement.kind == exec::TemplateStatementKind::kSelect) continue;
-        const auto in_source = [&](const Status& s) {
-            return Refused(s.WithMessage(
-                exec::TemplateRefusalMessage(s.message(), statement, placeholders, "")));
-        };
-        const std::string bound = exec::BindTemplateStatement(statement, placeholders);
-        parser::Parser parser(bound);
-        auto write = parser.Parse();
-        if (!write.ok()) return in_source(write.status());
-        std::string_view schema;
-        std::string_view table;
-        std::uint32_t table_byte = 0;
-        const parser::Returning* returning = nullptr;
-        if (const auto* insert = std::get_if<parser::InsertStmt>(&write.value())) {
-            schema = insert->schema, table = insert->table_name;
-            table_byte = insert->table_byte_offset;
-            returning = &insert->returning;
-        } else if (const auto* update = std::get_if<parser::UpdateStmt>(&write.value())) {
-            schema = update->schema, table = update->table_name;
-            table_byte = update->table_byte_offset;
-            returning = &update->returning;
-        } else if (const auto* del = std::get_if<parser::DeleteStmt>(&write.value())) {
-            schema = del->schema, table = del->table_name;
-            table_byte = del->table_byte_offset;
-            returning = &del->returning;
-        } else {
-            // `DELETE STATISTICS` and the like: a first word of a write that
-            // is no row write.
-            return in_source(Status::Unsupported(
-                "a template's body statement is an INSERT, an UPDATE, a DELETE or a SELECT "
-                "(byte 0)"));
+    exec::TemplateBinding binding;
+    // **Every bound relation's `IS`, from its bind to the row's install**
+    // (KG-485): a `DROP TABLE` or a `DROP VIEW` asks its dependants before
+    // its `X` and again under it, so one that scanned before this row exists
+    // waits here and then finds the row. `hold` is asked after the compiles,
+    // of the oids they declared, so a grant counted is one of these
+    // (`HoldPlanRelations`' reason).
+    std::optional<ReadBorrow> hold;
+    {
+        // The statement's binding is the compiles' declarations while they
+        // run, and nothing of this DDL's own after them.
+        statement_binding_ = {};
+        ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, &statement_binding_);
+        for (const exec::TemplateStatement& statement : def.statements) {
+            const std::string bound = exec::BindTemplateStatement(statement, placeholders);
+            auto compiled = CompileTemplateStatement(bound, statement, session, borrow);
+            if (!compiled.ok()) {
+                statement_binding_ = {};
+                return Refused(compiled.status().WithMessage(exec::TemplateRefusalMessage(
+                    compiled.status().message(), statement, placeholders, "")));
+            }
+            if (!compiled.value()) ++binding.unbound;
         }
-        // Its rows would leave through the session's sink, beside the rows
-        // of the body's last `SELECT` or of another RETURNING: a call's reply
-        // is one result at most (CN-11 O7).
-        if (!returning->items.empty()) {
-            return in_source(Status::NotImplemented(
-                "RETURNING in a template's body is not built: a call answers the rows of its "
-                "last SELECT only (byte " + std::to_string(returning->byte_offset) + ")"));
+        const stats::StatementBinding declared = statement_binding_;
+        statement_binding_ = {};
+        if (declared.over) {
+            return Refused(Status::NotImplemented(
+                "a template's body binds at most " +
+                std::to_string(stats::StatementBinding::kMaxRelations) +
+                " relations and views (byte " + std::to_string(def.name_byte) + ")"));
         }
-        auto target = catalog_.ResolveRelation(schema, table, session.default_namespace(),
-                                               table_byte, &view);
-        if (!target.ok()) return in_source(target.status());
+        binding.oids.assign(declared.oids.begin(), declared.oids.begin() + declared.n);
+        const std::uint64_t holder = NextReadHolder();
+        const std::uint64_t before = read_borrows_;
+        hold.emplace(locks_, holder, &read_borrows_, nullptr);
+        for (const catalog::Oid oid : binding.oids) hold->Position(oid, 0);
+        if (holder != 0 && read_borrows_ - before < binding.oids.size()) {
+            return Refused(Status::TxnConflict(
+                "a DDL holds or waits for one of the template's relations; retry (byte 0)"));
+        }
+    }
+    // Asked under the hold: a relation dropped between its compile and the
+    // hold is one no drop will find this row for.
+    if (FirstGoneRelation(binding.oids).has_value()) {
+        return Refused(Status::TxnConflict(
+            "a relation the template's body names was dropped while the template was "
+            "made; retry (byte 0)"));
     }
 
     if (Status s = exec::CreateTemplateRow(catalog_, page_store_, wal_, def.name,
-                                           session.default_namespace(), line);
+                                           session.default_namespace(), line, &binding);
         !s.ok()) {
         return Refused(
             s.WithMessage(s.message() + " (byte " + std::to_string(def.name_byte) + ")"));
     }
+    hold.reset();  // to the row's install, not across the durability wait
     // FQ-R4, as the drop's: a definition read while this name had no row,
     // or another's, is not served past here.
     catalog_.NoteDeclarationsChanged("CREATE TEMPLATE");
@@ -3772,6 +3805,25 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             if (!row.value().has_value()) {
                 return Refused(
                     Status::NotFound("no template named '" + call.value().name + "'" + at_name));
+            }
+            if (!row.value()->head_problem.empty()) {
+                return Refused(Status::Corruption("template '" + row.value()->name +
+                                                  "' does not read: " +
+                                                  row.value()->head_problem));
+            }
+            // **`invalid` is derived, never stored** (GB-S1, `template.md`
+            // §5): a bound object that is gone - RESTRICT lets none go, so
+            // this is a row a crash or an older rule left - is refused by
+            // name before anything of the body is bound to another relation
+            // of that name. Asked once a schema word, with the row.
+            if (row.value()->binding.has_value()) {
+                if (const auto gone = FirstGoneRelation(row.value()->binding->oids)) {
+                    return Refused(Status::Unsupported(
+                        "template '" + row.value()->name +
+                        "' is invalid: a relation or view it was bound to is gone (oid " +
+                        std::to_string(*gone) + ") - DROP TEMPLATE and create it again" +
+                        at_name));
+                }
             }
             auto parsed = exec::ParseTemplate(row.value()->source);
             if (!parsed.ok()) {
@@ -6960,9 +7012,15 @@ std::optional<Status> ReturningWithoutTransaction(const parser::Returning& retur
 // once, before any row is placed. A VALUES row has no row to read, so an
 // expression naming a column is refused; a row whose length reaches no
 // column is left to the arity refusal below.
+//
+// `fold = false` types every expression and evaluates none (GB-S1: a
+// registration's compile, whose placeholder values are not the call's - a
+// division by zero or an overflow is a value's refusal); the rows are then
+// as written.
 StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAccess& ta,
                                                        const parser::InsertStmt& written,
-                                                       const exec::StatementContext& context) {
+                                                       const exec::StatementContext& context,
+                                                       bool fold = true) {
     parser::InsertStmt out = written;
     out.value_exprs.clear();
     for (const parser::InsertStmt::ValueExpr& v : written.value_exprs) {
@@ -6980,6 +7038,7 @@ StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAcces
                                            std::to_string(v.expr->byte_offset) +
                                            "); a VALUES row has no row to read");
         }
+        if (!fold) continue;
         auto value = exec::EvaluateSetExpression(*typed.value(), {}, context);
         if (!value.ok()) return value.status();
         value.value().byte_offset = v.expr->byte_offset;
@@ -18765,6 +18824,154 @@ Status CommandDispatcher::HoldPlanRelations(const exec::CapturedKey& key,
         return Status::TxnConflict("a DDL holds one of the plan's relations; retry (byte 0)");
     }
     return Status::OK();
+}
+
+std::optional<catalog::Oid> CommandDispatcher::FirstGoneRelation(
+    std::span<const catalog::Oid> oids) {
+    // The relation first: its access is the catalog's memo, and a view's
+    // read is a scan.
+    for (const catalog::Oid oid : oids) {
+        if (!catalog_.InitTableAccess(oid).ok() && !catalog_.GetView(oid).ok()) return oid;
+    }
+    return std::nullopt;
+}
+
+StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
+    const std::string& bound, const exec::TemplateStatement& statement, Session& session,
+    ReadBorrow& borrow) {
+    const exec::StatementContext context = StatementContextFor(session);
+    parser::Parser parser(bound);
+    auto parsed = parser.Parse();
+
+    if (statement.kind == exec::TemplateStatementKind::kSelect) {
+        // BU-Q9's fork is the call's: what the native grammar does not read,
+        // or its compile declines `NotImplemented`, the query layer may
+        // answer, and nothing here says which refusal would stand.
+        if (!parsed.ok() || !std::holds_alternative<parser::SelectStmt>(parsed.value())) {
+            return false;
+        }
+        const auto& written = std::get<parser::SelectStmt>(parsed.value());
+        // A catalog view is answered before any compile (`SelectBody`): it
+        // is no relation, and the compiler refuses its name.
+        const auto catalog_view = [&](const auto& relation) {
+            return IEquals(relation.schema, exec::kCatalogSchema) &&
+                   FindSysView(relation.table_name) != nullptr;
+        };
+        if (catalog_view(written.from) ||
+            std::any_of(written.joins.begin(), written.joins.end(),
+                        [&](const parser::JoinClause& join) {
+                            return catalog_view(join.relation);
+                        })) {
+            return false;
+        }
+        auto absorbed = AbsorbFor(session, written, context.default_namespace);
+        if (!absorbed.ok()) return absorbed.status();
+        const parser::SelectStmt& stmt =
+            absorbed.value().has_value() ? *absorbed.value() : written;
+        if (!statement.locking) {
+            // The written order, no plan source: an order a plan gives never
+            // refuses a statement its written order answers.
+            auto chain = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
+                return exec::Compile(catalog_, stmt, v, &borrow, &context, nullptr);
+            });
+            if (chain.ok()) return true;
+            if (chain.status().code() == StatusCode::kNotImplemented) return false;
+            return chain.status();
+        }
+        // A locking read compiles no chain: an `UPDATE`'s `WHERE` and the
+        // statement's select list (`HandleSelectForUpdate`'s compile).
+        const parser::SelectStmt* through = stmt.views.empty() ? nullptr : &stmt;
+        auto oid = ResolveNames(session, [&](const txn::ReadView* v) {
+            return catalog_.ResolveRelation(
+                stmt.from.schema, stmt.from.table_name,
+                stmt.from.namespace_oid != 0 ? stmt.from.namespace_oid
+                                             : context.default_namespace,
+                stmt.from.byte_offset, v);
+        });
+        if (!oid.ok()) return oid.status();
+        if (Status s = exec::CheckViewReads(stmt.from, oid.value()); !s.ok()) return s;
+        for (const parser::OpenedView& opened : stmt.from.opens) {
+            borrow.Position(opened.oid, opened.unqualified_in);
+        }
+        borrow.Position(oid.value(), stmt.from.lens == 0 && stmt.from.schema.empty()
+                                         ? context.default_namespace
+                                         : 0);
+        auto access = catalog_.InitTableAccess(oid.value());
+        if (!access.ok()) return access.status();
+        const catalog::TableAccess& ta = *access.value();
+        const std::string& binding = stmt.from.binding();
+        auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
+            return exec::CompileWhere(catalog_, ta, binding, stmt.where, v, &borrow, &context,
+                                      through);
+        });
+        if (!predicates.ok()) return predicates.status();
+        auto list = exec::CompileSelectList(ta, binding, stmt.projection, stmt.star(), through);
+        if (!list.ok()) return list.status();
+        return true;
+    }
+
+    // ---- A write ----
+    if (!parsed.ok()) return parsed.status();
+    const auto* const insert = std::get_if<parser::InsertStmt>(&parsed.value());
+    const auto* const update = std::get_if<parser::UpdateStmt>(&parsed.value());
+    const auto* const remove = std::get_if<parser::DeleteStmt>(&parsed.value());
+    if (insert == nullptr && update == nullptr && remove == nullptr) {
+        // `DELETE STATISTICS` and the like: a first word of a write that is
+        // no row write.
+        return Status::Unsupported(
+            "a template's body statement is an INSERT, an UPDATE, a DELETE or a SELECT "
+            "(byte 0)");
+    }
+    const auto& [schema, table, table_at, returning] =
+        insert != nullptr   ? std::tie(insert->schema, insert->table_name,
+                                       insert->table_byte_offset, insert->returning)
+        : update != nullptr ? std::tie(update->schema, update->table_name,
+                                       update->table_byte_offset, update->returning)
+                            : std::tie(remove->schema, remove->table_name,
+                                       remove->table_byte_offset, remove->returning);
+    // Its rows would leave through the session's sink, beside the rows of
+    // the body's last `SELECT` or of another RETURNING: a call's reply is one
+    // result at most (CN-11 O7).
+    if (!returning.items.empty()) {
+        return Status::NotImplemented(
+            "RETURNING in a template's body is not built: a call answers the rows of its "
+            "last SELECT only (byte " + std::to_string(returning.byte_offset) + ")");
+    }
+    auto oid = ResolveNames(session, [&](const txn::ReadView* v) {
+        return catalog_.ResolveRelation(schema, table, context.default_namespace, table_at, v);
+    });
+    if (!oid.ok()) return oid.status();
+    borrow.Position(oid.value(), schema.empty() ? context.default_namespace : 0);
+    // No write names a view: the refusal, by name, is the call's.
+    if (catalog_.GetView(oid.value()).ok()) return false;
+    auto access = catalog_.InitTableAccess(oid.value());
+    if (!access.ok()) return access.status();
+    const catalog::TableAccess& ta = *access.value();
+    // A subquery is run by its statement, which is the call's: what the
+    // statement compiles without one is compiled, and the rest left.
+    const bool inner_select = HoldsInnerSelect(bound);
+
+    if (insert != nullptr) {
+        // An `INSERT ... SELECT`'s read is the query layer's.
+        if (insert->select != nullptr) return false;
+        if (!insert->value_exprs.empty()) {
+            auto typed = EvaluateInsertExpressions(ta, *insert, context, /*fold=*/false);
+            if (!typed.ok()) return typed.status();
+        }
+        auto shaped = NormalizeInsertRows(ta, *insert);
+        if (!shaped.ok()) return shaped.status();
+        return !inner_select;
+    }
+    if (update != nullptr && !inner_select) {
+        if (Status s = exec::CompileAssignments(ta, update->assignments); !s.ok()) return s;
+    }
+    const std::vector<parser::Condition>& where =
+        update != nullptr ? update->where : remove->where;
+    auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
+        return exec::CompileWhere(catalog_, ta, table, where, v, &borrow, &context);
+    });
+    if (!predicates.ok()) return predicates.status();
+    return !inner_select;
 }
 
 StatusOr<std::string> CommandDispatcher::PlanExampleText(std::string_view line, std::size_t at,
