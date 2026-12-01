@@ -1009,6 +1009,7 @@ bool TcpServer::DrainCommands(int client_fd, Connection& conn) {
                 // code that learns who got in, the session is the only
                 // place the dispatcher looks.
                 conn.session.set_grant(Grant{result.role, result.capabilities});
+                conn.session.set_user(result.username);
                 if (logging(LogLevel::kDebug)) {
                     log_->Debug("client", "fd=" + std::to_string(client_fd) +
                                               " authenticated as '" + result.username +

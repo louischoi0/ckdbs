@@ -555,7 +555,7 @@ TEST(AdminPlansTableTest, OnlyAnEnabledPlanIsServedAndAnyIsTheGate) {
     table.Install(plan, /*enabled=*/false);
     EXPECT_FALSE(table.any());
     EXPECT_EQ(table.Find(plan->key), nullptr);
-    EXPECT_EQ(table.Holder(plan->key), std::optional<std::string>("p"));
+    EXPECT_EQ(table.Holder(plan->key, exec::PlanOrigin::kAdmin), std::optional<std::string>("p"));
     EXPECT_FALSE(table.EnabledNaming(200).has_value());
     table.Install(plan, /*enabled=*/true);
     EXPECT_TRUE(table.any());
@@ -1924,7 +1924,7 @@ TEST_F(AdminPlanTest, AMountServesAnEnabledPlanHoldsADisabledOneAndKeepsTheNewes
         EXPECT_NE(row.id, p.id);
         if (row.name != "q") continue;
         EXPECT_EQ(next_run.Find(row.key), nullptr);
-        EXPECT_EQ(next_run.Holder(row.key), std::optional<std::string>("q"));
+        EXPECT_EQ(next_run.Holder(row.key, exec::PlanOrigin::kAdmin), std::optional<std::string>("q"));
     }
     // And `DROP PLAN` and `ALTER PLAN` go by the newest row of a name too.
     auto found = exec::FindPlan(boot_->catalog, store_, "P");

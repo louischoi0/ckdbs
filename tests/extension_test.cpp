@@ -353,6 +353,30 @@ TEST_F(ExtensionDispatchTest, APlanNamingAnUnavailableExtensionReadsInvalid) {
     }
 }
 
+// FR-R5 (instructions/v3.2.0/workorder-fr-agent-role.md): a plan made under
+// the `plan` capability RESTRICTs nothing, an extension's drop included; an
+// administrator's plan naming the extension still does.
+TEST_F(ExtensionDispatchTest, AHoldersPlanDoesNotRestrictDropExtension) {
+    Ok("CREATE EXTENSION bucket");
+    Session holder;
+    holder.set_grant(Grant{Role::kReadOnly, static_cast<std::uint8_t>(Capability::kPlan)});
+    holder.set_user("agent");
+    const std::string plan =
+        " FOR SELECT id FROM t WHERE bucket.thousand(v) = 1 VARIANT x ELSE ORDER (t)";
+    ASSERT_EQ(Do("CREATE PLAN h" + plan, &holder).response.rfind("ERR", 0), std::string::npos);
+    Ok("DROP EXTENSION bucket");
+    // The row stays its owner's; no statement naming a dropped extension
+    // compiles, so it serves nothing until the extension is created again.
+    EXPECT_NE(Run("SELECT name, origin FROM sys.plans").find("h,holder"), std::string::npos);
+    EXPECT_EQ(Run("SELECT id FROM t WHERE bucket.thousand(v) = 1").rfind("ERR", 0), 0u);
+    Ok("DROP PLAN h");
+    Ok("CREATE EXTENSION bucket");
+    Ok("CREATE PLAN a" + plan);
+    const std::string restricted = Run("DROP EXTENSION bucket");
+    EXPECT_EQ(restricted.rfind("ERR", 0), 0u) << restricted;
+    EXPECT_NE(restricted.find("plan 'a'"), std::string::npos) << restricted;
+}
+
 TEST_F(ExtensionDispatchTest, AnInvalidPlanRestrictsNothingItWouldNotOtherwise) {
     Ok("CREATE EXTENSION bucket");
     Ok("CREATE PLAN p FOR SELECT id FROM t WHERE bucket.thousand(v) = 1 VARIANT x ELSE ORDER (t)");

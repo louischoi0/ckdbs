@@ -163,6 +163,8 @@ record for operation, not an audit trail that survives a crash (FR-Q4).
 | FR-Q6 | `auth = off`. | unchanged: every session is admin, so no lever set exists to restrict; the manual says an agent must not be run against such an instance | (b) refuse plan DDL from a second session there | (a), auto gate, 2026-12-01 |
 | FR-Q7 | The name. CN-1 says "agent role"; nothing in the engine may know an agent (B3). | the capability is named for what it holds, `plan`; "agent" appears in the manual only | (b) `agent` | (a), auto gate, 2026-12-01 |
 | FR-Q8 | `ADVISE PLAN` is admin's in the tree (CX-Q29, `RequiredRole`'s default), not `readonly`'s as §3.1 read it (§9.5). FO-S4's loop needs it. | the `plan` capability covers `ADVISE PLAN` beside the plan DDL: it writes one memory-only `sys.plan_advice` row, applies nothing (CX-R5), and its rank for a session without the capability stays admin, so CX-Q29 is not amended | (b) lower `ADVISE PLAN` to `readonly`; (c) leave it admin's, and the loop without advice | (a), auto gate, 2026-12-01 |
+| FR-Q9 | An administrator's `DISABLE` of a holder's plan can be undone by the holder (FR-S2's review). | (c) as built and stated: the administrator's own plan for the shape and the grant are what bind | (a) an administrator's `ALTER` takes the plan over; (b) a flag the holder cannot clear | (c), auto gate, 2026-12-01 |
+| FR-Q10 | Does the row's new `by=` field move the superblock (§5, FR-S2)? | no: an optional text field an older build refuses to read, serving nothing from the row | (b) superblock 43 -> 44 | (a), auto gate, 2026-12-01 |
 
 ### 4.1 Marks
 
@@ -182,6 +184,24 @@ and each is reversible by the operator saying so.
   manuals say a plan-tuning client is not run against such a server.
 - **FR-Q7 (a)**, 2026-12-01 (FR-S1): the capability is `plan`; "agent" is
   a word of the manuals only.
+- **FR-Q9 (c)**, 2026-12-01, raised by FR-S2's review: an administrator's
+  `ALTER PLAN ... DISABLE` of a holder's plan leaves the row its owner's,
+  who may enable it again. Options: (a) an administrator's `ALTER` makes
+  the plan an administrator's; (b) a flag the holder cannot clear; (c) as
+  built, stated. (c): under (a) and (b) the holder drops the plan and makes
+  it again, so neither binds; what binds is FR-Q2 (a)'s own rule - a shape
+  with an administrator's plan, disabled included, runs nothing of a
+  holder's - and the grant. FR-R4's "may disable ... any holder's plan"
+  holds as an act; it is not a lock.
+- **FR-Q10 (a)**, 2026-12-01, raised by FR-S2 (§5's "a superblock bump if
+  the row changes"): **no superblock version moves**. The relation's row
+  is unchanged; the text gains one optional field, `by=<user>`, on a
+  holder's row and on an administrator's whose session had a name (FR-R6:
+  each plan names its creator). A build that does not know the field reads
+  such a row unreadable, serves nothing from it and shows it as stored, so
+  a volume taken back to an older build loses those plans' effect and no
+  statement's rows. Other option: (b) superblock 43 -> 44, which would
+  refuse the older build the mount for a field that changes no result.
 
 ## 5. Stages
 
@@ -315,6 +335,68 @@ each fails loudly or not at all:
     the grant without FR-S2's ownership lets a `readonly+plan` user drop an
     administrator's plan and hold a `DROP TABLE`. It is offered with FR-S2,
     a branch merging whole.
+- **FR-S2 landed 2026-12-01** on `wf-fr` (the commit carrying this entry,
+  from `ff21bf734`). **Built** `[source-read]`: the session's user
+  (`Session::user`, stamped by both gates); `PlanOrigin` and a plan table
+  of two slots a shape (`exec/admin_plans.hpp`): `Find` serves the
+  administrator's plan where the shape has one - nothing where it is
+  disabled - and else the holder's; the row's `flags` bit 2
+  (`kPlanFlagHolder`) and its head's optional last field ` by=<user>`
+  (`exec/plan_catalog.hpp`); `CREATE PLAN` making a holder's plan from a
+  session below admin, refused `AlreadyExists` over an administrator's plan
+  for the shape and over another holder's (`InstallAdminPlan`);
+  `PlanNotOwned`, asked under the plan DDL's claim by `ALTER PLAN` and
+  `DROP PLAN`; a holder's plan asked by no RESTRICT (`DROP TABLE`, `DROP
+  VIEW`, `DROP INDEX`, a Cabin's drop, `DROP EXTENSION`); `sys.plans`'
+  `origin = holder` and `creator`; `sys.meta`'s `holder_plans`; `ADVISE
+  PLAN`'s `in_force=holder:...`; `parser-v2.md` I12, `protocol.md` §10,
+  `sys-views.md`, the manual.
+  - **Hypothesis and its check.** Hypothesis: a third origin fits the
+    instance's table as a second slot a shape, with no change to a compile
+    - the compile asks `Find` as it did. Falsifier: a consumer of the table
+    or of `sys.plans`' rows that assumed one plan a shape and now reads a
+    holder's as an administrator's. Verdict: **refuted for two consumers
+    the first draft missed**, both found by the review - `EnabledPlanNaming`
+    walks the rows after the table's check, so a holder's enabled row held
+    an administrator's `DROP TABLE` or was the plan the refusal named
+    (`ADropIsHeldByTheAdministratorsPlanAloneAndNamesIt`, failing before
+    the fix); and `ExtensionDependant` scans every plan row's text, so a
+    holder's plan held a `DROP EXTENSION`. Confirmed for the rest: the
+    compile's two `Find`s, `WritePlanFor`, `LoadPlans`, `DropPlan`, the
+    index and Cabin RESTRICTs and the cabin optimizer read one origin or
+    both correctly.
+  - **Marks** (§4.1): FR-Q9 (c) and FR-Q10 (a), raised by this stage, CLA's
+    proposals adopted under the auto gate.
+  - **Review** (`critics-developer`). **Applied**: the two RESTRICT walks
+    above; `creator` moved before `statement`, which stays the view's last
+    column; `Slot()` in place of five casts; no default origin on `Holder`
+    and `Erase`; three comments that still said one plan a shape; cells
+    for `AS SEARCHED` from a holder, the advice's label and the count.
+    **Decided, not changed** (FR-Q9): an administrator's `DISABLE` of a
+    holder's plan can be undone by its owner. **Not covered by a cell,
+    stated**: an unreadable holder's row and the two rows a crashed `ALTER`
+    leaves (the review traced both clean: an unreadable row has no creator,
+    so no holder owns it; both rows of a crashed `ALTER` carry one owner),
+    the gates' stamp of the user on a live connection (FR-S5's client run
+    exercises it), and a holder's one-relation write plan under a disabled
+    administrator's (`WritePlanFor` asks the same `Find`).
+  - **Aspects.** Hard invariants: no page, tuple or Keystone format
+    touched. Recovery: the row is a declaration's, logged as before; a
+    crashed `ALTER`'s two rows share origin and creator; a mount installs
+    each row under its origin (`AMountInstallsEachPlanUnderItsOrigin`); no
+    superblock version moves (FR-Q10). Concurrency: the table's slots are
+    read and written under the partition's latch as its one entry was, and
+    ownership is asked under the instance's plan DDL claim, the row found
+    and the row written in one hold. Performance: overhead not measured;
+    measured at the milestone's close. A compile's cost is unchanged where
+    no plan is enabled (`any()`); a holder's enabled plan beneath a
+    disabled administrator's costs that shape one `Find` a compile.
+  - **Suite**: 5,712 passed, 0 failed (Debug, `ctest -LE bs-nightly -j4`)
+    on the tree this entry is committed with. Twelve are the stage's:
+    eleven `PlanCapabilityTest` cells and
+    `ExtensionDispatchTest.AHoldersPlanDoesNotRestrictDropExtension`.
+  - **The `dev` step** (`rule-dev-branch.md` 2b): offered after this commit, with
+    FR-S1; the outcome is in the next entry.
 
 ## 9. FR-S0's inventory - the tree as read on `wf-fr` at `d0069db8f`
 

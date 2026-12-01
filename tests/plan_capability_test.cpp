@@ -5,7 +5,9 @@
 #include <gtest/gtest.h>
 
 #include "kds/bootstrap/bootstrap.hpp"
+#include "kds/catalog/well_known.hpp"
 #include "kds/exec/admin_plans.hpp"
+#include "kds/exec/captured_plans.hpp"
 #include "kds/exec/plan_catalog.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/role.hpp"
@@ -89,7 +91,9 @@ protected:
         reader_.set_grant(Grant{Role::kReadOnly, 0});
         writer_.set_grant(Grant{Role::kReadWrite, 0});
         reader_plan_.set_grant(PlanGrant(Role::kReadOnly));
+        reader_plan_.set_user("agent");
         writer_plan_.set_grant(PlanGrant(Role::kReadWrite));
+        writer_plan_.set_user("tuner");
     }
     void TearDown() override { dispatcher_->set_plan_stats(nullptr); }
 
@@ -101,6 +105,30 @@ protected:
         ASSERT_NE(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
     }
     static bool Denied(const std::string& reply) { return reply.rfind("ERR permission: ", 0) == 0; }
+    void OkAs(const std::string& sql, Session& session) {
+        const std::string out = Run(sql, session);
+        ASSERT_NE(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
+    }
+    StatusCode CodeAs(const std::string& sql, Session& session) {
+        const DispatchOutcome out = dispatcher_->Dispatch(sql, &session);
+        EXPECT_EQ(out.response.rfind("ERR", 0), 0u) << sql << " -> " << out.response;
+        return out.status.code();
+    }
+    // The plan `ANALYZE` says the join runs under, or "" for none.
+    std::string Serving() {
+        const std::string out = Run(std::string("ANALYZE ") + kJoin, reader_);
+        const std::size_t at = out.find(" plan=");
+        if (at == std::string::npos) return "";
+        return out.substr(at + 6, out.find('/', at) - at - 6);
+    }
+    std::string Create(const std::string& name, const char* variant) {
+        return "CREATE PLAN " + name + " FOR " + kJoin + variant;
+    }
+    catalog::Oid OidOf(const std::string& name) {
+        auto oid = boot_->catalog.ResolveRelation("", name, catalog::kNamespacePublic, 0, nullptr);
+        EXPECT_TRUE(oid.ok()) << name;
+        return oid.ok() ? oid.value() : 0;
+    }
     std::vector<exec::PlanRow> PlanRows() {
         auto rows = exec::ListPlans(boot_->catalog, store_);
         EXPECT_TRUE(rows.ok()) << rows.status().message();
@@ -111,6 +139,7 @@ protected:
         "SELECT results.pnl, models.name FROM results JOIN models ON results.model_id = "
         "models.id WHERE results.pnl > 5";
     static constexpr const char* kModelsFirst = " VARIANT models_first ELSE ORDER (models, results)";
+    static constexpr const char* kAsWritten = " VARIANT as_written ELSE ORDER (results, models)";
 
     storage::InMemoryPageStore store_{kFirstUserPageId};
     std::optional<bootstrap::BootstrapResult> boot_;
@@ -324,6 +353,290 @@ TEST_F(PlanCapabilityTest, AReadonlyHolderAdoptsAPlanForEveryCallerAndTakesItBac
     const std::string dropped = Run("DROP PLAN adopted", reader_plan_);
     ASSERT_NE(dropped.rfind("ERR", 0), 0u) << dropped;
     EXPECT_TRUE(PlanRows().empty());
+}
+
+// ---- FR-S2: ownership and the third origin --------------------------------
+
+// A plan carries who made it and whose it is, in its row and in `sys.plans`.
+TEST_F(PlanCapabilityTest, APlanCarriesItsOriginAndItsCreator) {
+    OkAs(Create("mine", kModelsFirst), reader_plan_);
+    auto rows = PlanRows();
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_TRUE(rows[0].holder);
+    EXPECT_EQ(rows[0].creator, "agent");
+    EXPECT_NE(Run("SELECT name, origin, creator FROM sys.plans", admin_).find("mine,holder,agent"),
+              std::string::npos);
+    // An ALTER writes the row again: the owner goes with it.
+    OkAs("ALTER PLAN mine DISABLE", reader_plan_);
+    rows = PlanRows();
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_TRUE(rows[0].holder);
+    EXPECT_EQ(rows[0].creator, "agent");
+    OkAs("DROP PLAN mine", reader_plan_);
+
+    // An administrator's: `admin`, its creator the session's name or NULL.
+    Session named_admin;
+    named_admin.set_user("root");
+    OkAs(Create("theirs", kModelsFirst), named_admin);
+    rows = PlanRows();
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_FALSE(rows[0].holder);
+    EXPECT_EQ(rows[0].creator, "root");
+    EXPECT_NE(Run("SELECT name, origin, creator FROM sys.plans", admin_).find("theirs,admin,root"),
+              std::string::npos);
+    OkAs("DROP PLAN theirs", admin_);
+    OkAs(Create("anon", kModelsFirst), admin_);
+    EXPECT_TRUE(PlanRows()[0].creator.empty());
+    EXPECT_NE(Run("SELECT name, origin, creator FROM sys.plans", admin_).find("anon,admin,NULL"),
+              std::string::npos);
+}
+
+// The row's text keeps the owner across a decode, and a row written before
+// the field reads as an administrator's with no creator.
+TEST_F(PlanCapabilityTest, TheRowsTextKeepsTheCreatorAndAnOlderRowReadsWithoutOne) {
+    OkAs(Create("mine", kModelsFirst), reader_plan_);
+    exec::PlanRow row = PlanRows()[0];
+    const std::string text = exec::EncodeAdminPlanText(row, 7);
+    EXPECT_NE(text.find(" by=agent\n"), std::string::npos) << text;
+    exec::PlanRow back;
+    ASSERT_TRUE(exec::DecodeAdminPlanText(text, back).ok());
+    EXPECT_EQ(back.creator, "agent");
+
+    row.creator.clear();
+    const std::string older = exec::EncodeAdminPlanText(row, 7);
+    EXPECT_EQ(older.find(" by="), std::string::npos) << older;
+    exec::PlanRow old_row;
+    ASSERT_TRUE(exec::DecodeAdminPlanText(older, old_row).ok());
+    EXPECT_TRUE(old_row.creator.empty());
+    // A field after `by` is not this format.
+    std::string bad = text;
+    bad.insert(bad.find('\n'), " extra=1");
+    EXPECT_EQ(exec::DecodeAdminPlanText(bad, back).code(), StatusCode::kCorruption);
+}
+
+// FR-R3, one cell a plan DDL verb: a holder changes only the plan it made -
+// not another holder's, not an administrator's, not a captured one - and an
+// administrator changes any.
+TEST_F(PlanCapabilityTest, AHolderAltersAndDropsOnlyThePlanItMade) {
+    OkAs(Create("agents", kModelsFirst), reader_plan_);
+    const std::vector<std::string> verbs = {
+        "ALTER PLAN agents DISABLE",
+        "ALTER PLAN agents ENABLE",
+        "ALTER PLAN agents REPLACE VARIANT models_first ELSE ORDER (results, models)",
+        "DROP PLAN agents",
+    };
+    const exec::PlanRow before = PlanRows()[0];
+    for (const std::string& sql : verbs) {
+        const std::string reply = Run(sql, writer_plan_);
+        EXPECT_TRUE(Denied(reply)) << sql << " -> " << reply;
+        EXPECT_NE(reply.find("needs admin or the plan's creator"), std::string::npos) << reply;
+    }
+    ASSERT_EQ(PlanRows().size(), 1u);
+    EXPECT_EQ(PlanRows()[0].id, before.id) << "a refused verb wrote the row again";
+    EXPECT_TRUE(PlanRows()[0].enabled);
+    EXPECT_EQ(Serving(), "agents");
+
+    // The same name under another session is not the same user.
+    Session impostor;
+    impostor.set_grant(PlanGrant(Role::kReadOnly));
+    impostor.set_user("Agent");
+    EXPECT_TRUE(Denied(Run("DROP PLAN agents", impostor)));
+
+    // The owner, each verb; then an administrator, each verb.
+    for (const std::string& sql : verbs) OkAs(sql, reader_plan_);
+    EXPECT_TRUE(PlanRows().empty());
+    OkAs(Create("agents", kModelsFirst), reader_plan_);
+    for (const std::string& sql : verbs) OkAs(sql, admin_);
+    EXPECT_TRUE(PlanRows().empty());
+
+    // An administrator's plan is no holder's to change.
+    OkAs(Create("admins", kModelsFirst), admin_);
+    for (const char* sql : {"ALTER PLAN admins DISABLE", "ALTER PLAN admins ENABLE",
+                            "ALTER PLAN admins REPLACE VARIANT models_first ELSE ORDER (results, "
+                            "models)",
+                            "DROP PLAN admins"}) {
+        for (Session* s : {&reader_plan_, &writer_plan_}) {
+            const std::string reply = Run(sql, *s);
+            EXPECT_TRUE(Denied(reply)) << sql << " -> " << reply;
+        }
+    }
+    EXPECT_EQ(Serving(), "admins");
+    // A name that is no plan's is NotFound to a holder as to anyone.
+    EXPECT_EQ(CodeAs("DROP PLAN nothing", reader_plan_), StatusCode::kNotFound);
+    EXPECT_EQ(CodeAs("ALTER PLAN nothing DISABLE", reader_plan_), StatusCode::kNotFound);
+}
+
+// A captured plan is the engine's: re-arming its capture is an
+// administrator's act.
+TEST_F(PlanCapabilityTest, AHolderDropsNoCapturedPlan) {
+    stats_.PublishForTest(
+        {{OidOf("models"), stats::BandOf(8)}, {OidOf("results"), stats::BandOf(2872)}}, {});
+    ASSERT_NE(Run(kJoin, admin_).rfind("ERR", 0), 0u);
+    ASSERT_TRUE(exec::PersistCapturedPlans(boot_->catalog, store_, nullptr,
+                                           dispatcher_->captured_plans(), 1)
+                    .ok());
+    const auto rows = PlanRows();
+    ASSERT_EQ(rows.size(), 1u);
+    ASSERT_TRUE(rows[0].captured);
+    const std::string reply = Run("DROP PLAN " + rows[0].name, reader_plan_);
+    EXPECT_TRUE(Denied(reply)) << reply;
+    EXPECT_EQ(PlanRows().size(), 1u);
+    OkAs("DROP PLAN " + rows[0].name, admin_);
+    EXPECT_TRUE(PlanRows().empty());
+}
+
+// FR-Q2 (a), FR-R4: one plan of each origin a shape; the administrator's
+// stands over the holder's, enabled or not, and the holder's serves again
+// once the administrator's is gone.
+TEST_F(PlanCapabilityTest, AnAdministratorsPlanStandsOverAHoldersForTheShape) {
+    const std::string rows_before = Run(kJoin, admin_);
+    OkAs(Create("agents", kModelsFirst), reader_plan_);
+    EXPECT_EQ(Serving(), "agents");
+    // A second holder's plan for the shape, the owner's own included.
+    EXPECT_EQ(CodeAs(Create("tuners", kAsWritten), writer_plan_), StatusCode::kAlreadyExists);
+    EXPECT_EQ(CodeAs(Create("again", kAsWritten), reader_plan_), StatusCode::kAlreadyExists);
+
+    // The administrator's is made over it and is what runs.
+    OkAs(Create("admins", kAsWritten), admin_);
+    ASSERT_EQ(PlanRows().size(), 2u);
+    EXPECT_EQ(Serving(), "admins");
+    EXPECT_EQ(dispatcher_->admin_plans().plans(), 2u);
+    EXPECT_EQ(dispatcher_->admin_plans().holder_plans(), 1u);
+    // Disabled, it still stands over the holder's: the shape runs no plan.
+    OkAs("ALTER PLAN admins DISABLE", admin_);
+    EXPECT_EQ(Serving(), "");
+    // The holder's own plan is still its to change, and changing it serves
+    // nothing while the administrator's stands.
+    OkAs("ALTER PLAN agents DISABLE", reader_plan_);
+    OkAs("ALTER PLAN agents ENABLE", reader_plan_);
+    EXPECT_EQ(Serving(), "");
+    OkAs("DROP PLAN admins", admin_);
+    EXPECT_EQ(Serving(), "agents");
+    EXPECT_EQ(Run(kJoin, admin_).size(), rows_before.size());
+
+    // With an administrator's plan on the shape, a holder's CREATE is
+    // refused naming it.
+    OkAs("DROP PLAN agents", reader_plan_);
+    OkAs(Create("admins", kAsWritten), admin_);
+    const DispatchOutcome refused =
+        dispatcher_->Dispatch(Create("agents", kModelsFirst), &reader_plan_);
+    EXPECT_EQ(refused.status.code(), StatusCode::kAlreadyExists) << refused.response;
+    EXPECT_NE(refused.response.find("an administrator's plan 'admins'"), std::string::npos)
+        << refused.response;
+    EXPECT_EQ(PlanRows().size(), 1u);
+}
+
+// FR-R5's first half: a holder's plan holds no administrator's DDL. An
+// enabled administrator's plan RESTRICTs its relation's drop and a pinned
+// index's; a holder's RESTRICTs neither, and its pin over a dropped index
+// is declined, never forced.
+TEST_F(PlanCapabilityTest, AHoldersPlanRestrictsNoDrop) {
+    Ok("CREATE INDEX results_model ON results (model_id)");
+    const std::string rows_before = Run(kJoin, admin_);
+    OkAs(Create("agents", kModelsFirst) + " ACCESS results INDEX results_model", reader_plan_);
+    EXPECT_EQ(Serving(), "agents");
+    OkAs("DROP INDEX results_model", admin_);
+    const std::string plan = Run(std::string("ANALYZE ") + kJoin, reader_);
+    EXPECT_NE(plan.find("plan=agents/models_first plan_declined=1"), std::string::npos) << plan;
+    EXPECT_EQ(Run(kJoin, admin_).size(), rows_before.size());
+    const std::string dropped = Run("DROP TABLE results", admin_);
+    EXPECT_EQ(dropped.rfind("DROPPED", 0), 0u) << dropped;
+    // The holder's row stays, invalid, the holder's or an administrator's to drop.
+    EXPECT_NE(Run("SELECT name, origin, state FROM sys.plans", admin_).find("agents,holder,invalid"),
+              std::string::npos);
+    OkAs("DROP PLAN agents", reader_plan_);
+}
+
+// A mount installs each row under its origin: the holder's beneath the
+// administrator's, as the DDL left them.
+TEST_F(PlanCapabilityTest, AMountInstallsEachPlanUnderItsOrigin) {
+    OkAs(Create("agents", kModelsFirst), reader_plan_);
+    OkAs(Create("admins", kAsWritten), admin_);
+    exec::CapturedPlans captured;
+    exec::AdminPlans loaded;
+    auto unreadable = exec::LoadPlans(boot_->catalog, store_, nullptr, captured, loaded);
+    ASSERT_TRUE(unreadable.ok()) << unreadable.status().message();
+    EXPECT_EQ(unreadable.value(), 0u);
+    const exec::CapturedKey key = PlanRows()[0].key;
+    EXPECT_EQ(loaded.Holder(key, exec::PlanOrigin::kHolder), std::optional<std::string>("agents"));
+    EXPECT_EQ(loaded.Holder(key, exec::PlanOrigin::kAdmin), std::optional<std::string>("admins"));
+    ASSERT_NE(loaded.Find(key), nullptr);
+    EXPECT_EQ(loaded.Find(key)->name, "admins");
+    EXPECT_EQ(loaded.plans(), 2u);
+    EXPECT_EQ(loaded.holder_plans(), 1u);
+    EXPECT_TRUE(loaded.Erase(key, exec::PlanOrigin::kAdmin));
+    ASSERT_NE(loaded.Find(key), nullptr);
+    EXPECT_EQ(loaded.Find(key)->name, "agents");
+    EXPECT_EQ(loaded.Find(key)->origin, exec::PlanOrigin::kHolder);
+}
+
+// Ownership is all that bounds a holder's plan, so one with no user to own
+// it is not made. (No gate produces such a session; this is the dispatcher's
+// own line.)
+TEST_F(PlanCapabilityTest, AHolderWithNoUserMakesNoPlan) {
+    Session nameless;
+    nameless.set_grant(PlanGrant(Role::kReadOnly));
+    EXPECT_EQ(CodeAs(Create("orphan", kModelsFirst), nameless), StatusCode::kUnsupported);
+    EXPECT_TRUE(PlanRows().empty());
+    // And a plan with no creator - an administrator's - is no nameless
+    // holder's either.
+    OkAs(Create("anon", kModelsFirst), admin_);
+    EXPECT_TRUE(Denied(Run("DROP PLAN anon", nameless)));
+}
+
+// The review's finding: the drop's second walk reads the rows, where a
+// holder's row sat beside the administrator's. An enabled holder's plan on
+// the relation neither holds the drop nor is the plan the refusal names.
+TEST_F(PlanCapabilityTest, ADropIsHeldByTheAdministratorsPlanAloneAndNamesIt) {
+    const std::string other =
+        "SELECT results.pnl FROM results JOIN models ON results.model_id = models.id WHERE "
+        "results.pnl < 5";
+    // The holder's first, so its row is the older and is met first.
+    OkAs("CREATE PLAN agents FOR " + other + kModelsFirst, reader_plan_);
+    OkAs(Create("admins", kModelsFirst), admin_);
+    const std::string refused = Run("DROP TABLE results", admin_);
+    EXPECT_EQ(refused.rfind("ERR plan 'admins' names this relation", 0), 0u) << refused;
+    OkAs("ALTER PLAN admins DISABLE", admin_);
+    ASSERT_TRUE(PlanRows()[0].enabled) << "the holder's plan is not the enabled one";
+    const std::string dropped = Run("DROP TABLE results", admin_);
+    EXPECT_EQ(dropped.rfind("DROPPED", 0), 0u) << dropped;
+}
+
+// What binds a holder is the administrator's own plan for the shape and the
+// grant, not an ALTER of the holder's row: that row stays the holder's, and
+// its owner may enable it again (`parser-v2.md` I12, FR-Q9 (c)).
+TEST_F(PlanCapabilityTest, AnAdministratorsAlterLeavesAHoldersPlanItsOwners) {
+    OkAs(Create("agents", kModelsFirst), reader_plan_);
+    OkAs("ALTER PLAN agents DISABLE", admin_);
+    ASSERT_EQ(PlanRows().size(), 1u);
+    EXPECT_TRUE(PlanRows()[0].holder);
+    EXPECT_EQ(PlanRows()[0].creator, "agent");
+    EXPECT_EQ(Serving(), "");
+    OkAs("ALTER PLAN agents ENABLE", reader_plan_);
+    EXPECT_EQ(Serving(), "agents");
+    // The administrator's plan for the shape is the word that stands.
+    OkAs(Create("admins", kAsWritten) , admin_);
+    OkAs("ALTER PLAN admins DISABLE", admin_);
+    EXPECT_EQ(Serving(), "");
+}
+
+// Every path that makes a plan makes a holder's from a holder: `AS
+// SEARCHED` is the second.
+TEST_F(PlanCapabilityTest, ASearchedPlanFromAHolderIsAHolders) {
+    stats_.PublishForTest(
+        {{OidOf("models"), stats::BandOf(8)}, {OidOf("results"), stats::BandOf(2872)}}, {});
+    OkAs(std::string("CREATE PLAN searched FOR ") + kJoin + " AS SEARCHED", reader_plan_);
+    ASSERT_EQ(PlanRows().size(), 1u);
+    EXPECT_TRUE(PlanRows()[0].holder);
+    EXPECT_EQ(PlanRows()[0].creator, "agent");
+    // The reports say whose: the advice's plan in force, and the count.
+    const std::string advice = Run(std::string("ADVISE PLAN FOR ") + kJoin, reader_plan_);
+    EXPECT_NE(advice.find("in_force=holder:searched/"), std::string::npos) << advice;
+    EXPECT_NE(Run("SHOW META", admin_).find("holder_plans"), std::string::npos);
+    EXPECT_EQ(dispatcher_->admin_plans().holder_plans(), 1u);
+    EXPECT_TRUE(Denied(Run("DROP PLAN searched", writer_plan_)));
+    OkAs("DROP PLAN searched", reader_plan_);
+    EXPECT_EQ(dispatcher_->admin_plans().holder_plans(), 0u);
 }
 
 }  // namespace

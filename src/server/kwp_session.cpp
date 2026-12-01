@@ -627,6 +627,7 @@ FrameAction KwpSession::OnAuth(std::span<const std::byte> payload, std::vector<s
     }
 
     session_.set_grant(Grant{result.role, result.capabilities});
+    session_.set_user(result.username);
     auth_gate_.reset();
     phase_ = Phase::kReady;
 

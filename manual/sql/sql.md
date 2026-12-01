@@ -1551,8 +1551,21 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
   drops no table, changes no server setting and, at `readonly`, writes no
   row. It is the grant for a client that tunes plans, an AI agent's session
   included; do not run such a client against a server with `auth = off`,
-  where every connection is `admin`. A plan its holder makes is an
-  administrator's plan in everything below.
+  where every connection is `admin`. **A plan made under the capability
+  belongs to the user that made it**: `sys.plans` shows it with `origin`
+  `holder` and that user as `creator`, and its holder may `ALTER PLAN` and
+  `DROP PLAN` that plan and no other - not another user's, not an
+  administrator's, not a captured one (`ERR permission: DROP PLAN of plan
+  '<name>' needs admin or the plan's creator; ...`). An administrator may
+  alter, disable or drop any plan. **An administrator's plan stands over a
+  holder's**: a statement shape that has an administrator's plan, enabled
+  or disabled, runs nothing of a holder's, and `CREATE PLAN` under the
+  capability for such a shape is refused naming the administrator's plan;
+  an administrator may still make a plan for a shape a holder's plan
+  covers, and the holder's plan runs again once the administrator's is
+  dropped. A holder's plan never blocks a `DROP TABLE` or a `DROP INDEX`:
+  the drop goes through, and the plan then reads `invalid` or its pin is
+  skipped. Everything else below reads the same for either.
 - **An administrator can set a join's order by hand**, under every
   `join_order`, and that plan outranks everything above:
 

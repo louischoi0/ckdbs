@@ -338,6 +338,12 @@ public:
         role_ = grant.role;
         capabilities_ = grant.capabilities;
     }
+    // Who the session is (FR-S2): the name the gate authenticated, stamped
+    // with the grant, and empty where no gate ran (`auth = off`, an
+    // in-process session). What a plan's `creator` is and what FR-R3's
+    // ownership compares; it reaches no other decision.
+    const std::string& user() const noexcept { return user_; }
+    void set_user(std::string user) { user_ = std::move(user); }
 
     // The open transaction, or null in autocommit. Borrowed from the
     // manager, never owned.
@@ -652,6 +658,7 @@ private:
     wal::Lsn acknowledged_commit_lsn_ = wal::kNoLsn;      // BA-R1c
     Role role_ = Role::kAdmin;
     std::uint8_t capabilities_ = 0;
+    std::string user_;
     txn::Transaction* txn_ = nullptr;
     std::optional<ReadOnlyTxn> read_only_;  // CS; see `ReadOnlyTxn`
     // AN-R14's sweep; see `Expire`. Set, with 0, for a `READ ONLY` one.

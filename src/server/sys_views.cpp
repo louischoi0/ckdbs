@@ -1115,6 +1115,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
                   {"join_order", kStr},
                   {"variants", kStr},
                   {"written_at", kTimestamp},
+                  {"creator", kStr},
                   {"statement", kStr}});
     auto rows = exec::ListPlans(catalog_, page_store_);
     if (!rows.ok()) return rows.status();
@@ -1124,10 +1125,14 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
     auto tables = catalog_.ListTables(nullptr);
     if (!tables.ok()) return tables.status();
     for (const exec::PlanRow& plan : rows.value()) {
-        const parser::AstValue origin = Str(plan.captured ? "captured" : "admin");
+        // `holder` is read off the row's flag, so an unreadable row says it
+        // too; the creator is in the text, and NULL where there is none.
+        const parser::AstValue origin =
+            Str(plan.captured ? "captured" : plan.holder ? "holder" : "admin");
+        const parser::AstValue creator = plan.creator.empty() ? Null() : Str(plan.creator);
         if (!plan.readable) {
             view.rows.push_back({Int(plan.id), Str(plan.name), origin, Str("unreadable"), Null(),
-                                 Null(), Null(), Null(), Null(), Str(plan.statement)});
+                                 Null(), Null(), Null(), Null(), creator, Str(plan.statement)});
             continue;
         }
         parser::AstValue variants = Null();
@@ -1173,7 +1178,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
         }
         view.rows.push_back({Int(plan.id), Str(plan.name), origin, Str(std::string(state)),
                              Int(plan.key.fetch_id), Str(relations), Str(join_order), variants,
-                             Timestamp(plan.written_at_us), Str(plan.statement)});
+                             Timestamp(plan.written_at_us), creator, Str(plan.statement)});
     }
     return view;
 }

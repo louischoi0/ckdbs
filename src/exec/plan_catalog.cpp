@@ -102,6 +102,7 @@ PlanRow ToPlanRow(DeclarationRow row) {
     plan.name = std::move(row.name);
     plan.captured = (row.flags & kPlanFlagCaptured) != 0;
     plan.enabled = (row.flags & kPlanFlagDisabled) == 0;
+    plan.holder = !plan.captured && (row.flags & kPlanFlagHolder) != 0;
     plan.readable = (plan.captured ? DecodePlanText(row.source_text, plan)
                                    : DecodeAdminPlanText(row.source_text, plan))
                         .ok();
@@ -293,6 +294,7 @@ std::shared_ptr<const AdminPlan> ToAdminPlan(const PlanRow& row) {
     auto plan = std::make_shared<AdminPlan>();
     plan->name = row.name;
     plan->key = row.key;
+    plan->origin = row.holder ? PlanOrigin::kHolder : PlanOrigin::kAdmin;
     plan->variants = row.variants;
     return plan;
 }
@@ -302,7 +304,7 @@ DeclarationRow ToDeclaration(const PlanRow& row, std::int64_t now_us) {
     out.id = row.id;
     out.target_oid = row.key.oids[0];
     out.aux = static_cast<std::int64_t>(row.key.fetch_id);
-    out.flags = row.enabled ? 0 : kPlanFlagDisabled;
+    out.flags = (row.enabled ? 0 : kPlanFlagDisabled) | (row.holder ? kPlanFlagHolder : 0);
     out.name = row.name;
     out.source_text = EncodeAdminPlanText(row, now_us);
     return out;
@@ -323,6 +325,7 @@ std::string EncodeAdminPlanText(const PlanRow& row, std::int64_t written_at_us) 
     text.append(" args=").append(std::to_string(row.arguments));
     text.append(" at=").append(std::to_string(written_at_us));
     text.append(" variants=").append(std::to_string(row.variants.size()));
+    if (!row.creator.empty()) text.append(" by=").append(row.creator);
     text.push_back('\n');
     for (const PlanVariant& variant : row.variants) {
         text.append(variant.name);
@@ -370,15 +373,17 @@ Status DecodeAdminPlanText(std::string_view text, PlanRow& out) {
     std::string_view at_text;
     std::string_view variants_text;
     std::string_view views_text;
+    std::string_view by_text;
     if (head.ends_with(' ') || !TakeField(head, "fp", fp_text) ||
         !TakeField(head, "oids", oids_text) ||
         !TakeOptionalField(head, "views", views_text) ||
         !TakeField(head, "bindings", bindings_text) ||
         !TakeField(head, "args", args_text) || !TakeField(head, "at", at_text) ||
-        !TakeField(head, "variants", variants_text) || !head.empty()) {
+        !TakeField(head, "variants", variants_text) ||
+        !TakeOptionalField(head, "by", by_text) || !head.empty()) {
         return corrupt(
-            "a plan's text does not read fp, oids, views (when it has any), bindings, args, at "
-            "and variants, in that order");
+            "a plan's text does not read fp, oids, views (when it has any), bindings, args, at, "
+            "variants and by (when it has one), in that order");
     }
     std::vector<std::uint64_t> oids;
     std::uint64_t fp = 0;
@@ -481,6 +486,7 @@ Status DecodeAdminPlanText(std::string_view text, PlanRow& out) {
     out.order = CapturedOrder{};
     out.bindings = std::move(bindings);
     out.arguments = static_cast<std::uint32_t>(arguments);
+    out.creator = std::string(by_text);
     out.variants = std::move(variants);
     out.written_at_us = static_cast<std::int64_t>(at);
     out.statement = std::string(text);
@@ -787,8 +793,9 @@ StatusOr<std::size_t> LoadPlans(catalog::Catalog& catalog, storage::PageStore& s
         if (plan.id > at->second->id) at->second = &plan;
     }
     // In id order, so which plan a shape runs never depends on a hash's
-    // order: the DDL admits one plan a shape, and were two rows ever to
-    // share one, the newer is the one installed last.
+    // order: the DDL admits one plan of an origin a shape, and were two
+    // rows of one origin ever to share one, the newer is the one installed
+    // last.
     std::vector<const PlanRow*> kept;
     for (const auto& [name, plan] : newest) kept.push_back(plan);
     std::sort(kept.begin(), kept.end(),
@@ -931,10 +938,12 @@ StatusOr<PlanRow> DropPlan(catalog::Catalog& catalog, storage::PageStore& store,
     if (plan.readable) {
         if (plan.captured) {
             table.Erase(plan.key);
-        } else if (admin.Holder(plan.key) == plan.name) {
+        } else if (const PlanOrigin origin =
+                       plan.holder ? PlanOrigin::kHolder : PlanOrigin::kAdmin;
+                   admin.Holder(plan.key, origin) == plan.name) {
             // The shape's plan is this one - not another's made for the
             // shape while this row stood invalid.
-            admin.Erase(plan.key);
+            admin.Erase(plan.key, origin);
         }
     }
     return plan;
