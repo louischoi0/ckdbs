@@ -17,10 +17,11 @@ statement runs as the statement it is - its own fingerprint, its own plan
 sources, its own access statistics, its own Waystone and Cabin use. A
 template adds a name and nothing else.
 
-**The instance keeps each template's definition and nothing compiled** (§6).
-A call binds its arguments into the body's statements and parses and
-compiles each one, as an unregistered statement is. The stored source is the
-authority (FQ-R3).
+**The instance keeps each template's definition and each statement's parse,
+and nothing compiled** (§6). A call binds its arguments' values into each
+statement's kept parse - or, where a statement keeps none, into its text,
+which it then parses - and compiles each statement, as an unregistered
+statement is compiled. The stored source is the authority (FQ-R3).
 
 ## 2. Registration
 
@@ -159,7 +160,8 @@ The sixth declaration relation (oid 176, root page 21, superblock 43),
 logged; a version-42 volume does not mount. The view `sys.templates`
 (`sys-views.md` §4) answers one row per template: `name`, `namespace`,
 `parameters`, `statements`, `state` (`registered`, or `invalid` for a row
-this build cannot read, with `problem`), `kept` (§6), `source`.
+this build cannot read, with `problem`), `kept` and `kept_parses` (§6),
+`source`.
 
 ## 6. The instance's table
 
@@ -184,15 +186,38 @@ whether the table holds a template's definition as the instance stands.
 - **A call holds its definition for its length**: a template dropped while
   a call of it runs does not disturb that call, which began before the drop
   was answered.
-- **Not kept**: a statement's parse, the relations it borrows, its compiled
-  form. Nothing a definition holds depends on a relation, so a DDL on a
-  relation a body names changes what the next call binds, never what the
-  table serves.
+- **A statement's parse is kept with the definition** (FQ-S3). Where the
+  definition is read, each body statement is parsed once with every `$name`
+  a hole (`parser/kept_parse.hpp`, the kept parse a named statement has,
+  `protocol.md` §5), and a call fills the holes with its arguments' values:
+  the statement's AST is a copy of the kept one and the statement lexes and
+  parses nothing. **What a kept parse answers is what the statement's bound
+  text parses to, value for value** (`[quiet-wrong]`, EA-R1; pinned by
+  `TemplateTest.AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes`,
+  which runs one series of calls both ways and compares every reply, the
+  refusals' bytes included). A statement keeps none, and runs its bound
+  text as before, where the kept parse's own rules keep none - a form the
+  query grammar reads, a hole its bind does not reach - and a call sends a
+  statement to its text where an argument is no value a hole takes (`NULL`,
+  `TRUE`, `FALSE`). `sys.templates`' `kept_parses` counts the statements a
+  kept definition holds a parse for.
+- **A kept parse holds no catalog state**: a statement's names are resolved
+  at every compile, so a DDL on a relation a body names changes what the
+  next call binds, never what the table serves.
+- **A refusal's byte is the stored source's either way** (FQ-R8): a
+  statement run from its kept parse names a byte of the text that parse is
+  of, and one the query layer answers - which reads the bound text again -
+  a byte of that text; each is mapped back from the text it is of.
+- **Not kept**: the relations a statement borrows and its compiled form.
+  **No chain is kept for a body's `SELECT` either**: the kept parse is every
+  core's, and the kept chain's slot on a parse is one session's
+  (`exec/kept_chain.hpp`), so a call's point read compiles where the same
+  statement prepared by name on one session would not (`protocol.md` §5).
 
 ## 7. What is not built
 
-- No compiled body and no kept statement parse: a call costs its
-  statements' parses and compiles.
+- No compiled body: a call costs its statements' compiles, a point read's
+  included (§6).
 - No plan fixed at registration and no `ALTER TEMPLATE ... REPLAN`: a body
   statement's plan is chosen at each call as an unregistered statement's is
   (`join_order`, an administrator's plan, its own clause).

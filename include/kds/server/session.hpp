@@ -455,10 +455,21 @@ public:
         const exec::TemplateDef& def() const noexcept { return kept->def; }
         std::vector<exec::TemplateArgument> arguments;
         std::vector<std::string> bound;   // each statement's text, its holes filled
+        // Each statement's kept parse bound with this call's arguments
+        // (FQ-S3), or null: the statement then parses `bound`'s text.
+        std::vector<std::shared_ptr<const parser::BoundStatement>> kept_bound;
+        // Whether the statement at `next` took its AST from its kept parse
+        // and nothing has read its bound text since: what a refusal's byte
+        // is a byte of (`CommandDispatcher::EndUnfinishedCall`). Set where
+        // the kept parse is served, cleared where the query layer reads the
+        // text and where the call moves to its next statement - never at a
+        // dispatch's head, so a statement that paused keeps it.
+        mutable bool from_kept_parse = false;
         std::size_t next = 0;             // the body statement to run
         std::vector<std::uint64_t> rows;  // per statement run, its row count
     };
     TemplateCallRun* template_call() noexcept { return template_call_.get(); }
+    const TemplateCallRun* template_call() const noexcept { return template_call_.get(); }
     void set_template_call(std::unique_ptr<TemplateCallRun> run) noexcept {
         template_call_ = std::move(run);
     }

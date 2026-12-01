@@ -12,6 +12,7 @@
 
 #include "kds/base/latch.hpp"
 #include "kds/exec/template_catalog.hpp"
+#include "kds/parser/kept_parse.hpp"
 
 // The instance's table of templated transactions (FQ-S2,
 // `docs/spec/template.md` §6): each template's **definition** as its row's
@@ -50,12 +51,58 @@
 namespace kds::exec {
 
 struct KeptTemplate {
+    // **A body statement's parse, kept** (FQ-S3; `parser/kept_parse.hpp`,
+    // EA's): the statement's text with each `$name` a `?` hole
+    // (`TemplateHoleMarks`), parsed once where the definition is read. A call
+    // binds its arguments' values into the holes and its statement parses
+    // nothing; `parse` is null where the statement keeps none - the query
+    // grammar's forms, a hole the bind's walk does not reach - and it then
+    // runs its bound text, as every statement did before. **It holds no
+    // catalog state**: names are resolved at every compile, so no DDL on a
+    // relation makes it stale (`kept_parse.hpp`), and the definition's own
+    // word guards the text it is a parse of.
+    //
+    // Shared by every core, so immutable: **the parse's `kept_chain` slot is
+    // never touched for a template's statement** - it is one session's by
+    // its contract (`exec/kept_chain.hpp`) and the dispatcher keeps no chain
+    // while a call runs (`HandleSelect`'s `keepable`).
+    struct Statement {
+        std::string hole_text;  // what `parse` is a parse of; outlives it
+        std::shared_ptr<const parser::KeptParse> parse;
+    };
+
     std::string name;
     catalog::Oid namespace_oid = 0;
     TemplateDef def;
+    // One per statement of `def`, or empty where none was asked for.
+    std::vector<Statement> statements;
     // The instance's schema word, read before the row was.
     std::uint64_t schema_word = 0;
+
+    std::size_t kept_parses() const noexcept {
+        std::size_t n = 0;
+        for (const Statement& statement : statements) n += statement.parse != nullptr ? 1 : 0;
+        return n;
+    }
 };
+
+// Fills `kept->statements` from `kept->def`: each statement's kept parse
+// where it keeps one **and its holes are the template's, one for one and in
+// order** - a body that writes a `?` of its own has more, keeps none and is
+// refused by its text as before.
+inline void KeepStatementParses(KeptTemplate* kept) {
+    const std::vector<TemplateArgument> marks = TemplateHoleMarks(kept->def.parameters.size());
+    kept->statements.clear();
+    kept->statements.resize(kept->def.statements.size());
+    for (std::size_t i = 0; i < kept->def.statements.size(); ++i) {
+        const TemplateStatement& statement = kept->def.statements[i];
+        KeptTemplate::Statement& out = kept->statements[i];
+        out.hole_text = BindTemplateStatement(statement, marks);
+        auto parse = parser::KeptParse::Of(out.hole_text);
+        if (!parse.has_value() || parse->holes() != statement.holes.size()) continue;
+        out.parse = std::make_shared<const parser::KeptParse>(std::move(*parse));
+    }
+}
 
 class TemplateTable {
 public:
@@ -80,14 +127,18 @@ public:
         return it->second;
     }
 
-    // Whether `Find` would serve `name` under `schema_word`: the view's
-    // question, which counts no hit and drops nothing.
-    bool Holds(std::string_view name, std::uint64_t schema_word) {
+    // What `Find` would serve for `name` under `schema_word`, or null: the
+    // view's question, which counts no hit and drops nothing.
+    std::shared_ptr<const KeptTemplate> Held(std::string_view name, std::uint64_t schema_word) {
         const std::string key = Folded(name);
         Partition& partition = PartitionOf(key);
         const LatchGuard hold(&partition.latch);
         const auto it = partition.by_name.find(key);
-        return it != partition.by_name.end() && it->second->schema_word == schema_word;
+        if (it == partition.by_name.end() || it->second->schema_word != schema_word) return nullptr;
+        return it->second;
+    }
+    bool Holds(std::string_view name, std::uint64_t schema_word) {
+        return Held(name, schema_word) != nullptr;
     }
 
     // Keeps `kept`, over any entry of its name. A full partition first

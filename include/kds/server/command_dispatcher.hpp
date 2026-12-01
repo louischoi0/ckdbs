@@ -1065,6 +1065,10 @@ private:
     // value's subquery, an `ANALYZE`'s stripped write), which parse as before.
     static const parser::BoundStatement* KeptFor(const Session* session,
                                                  std::string_view line) noexcept;
+    // A statement took its AST from `KeptFor`'s parse: counted, and noted on
+    // the session's call, where it is a templated transaction's body
+    // statement (FQ-S3; `template_parses_served`).
+    void NoteKeptParseServed(const Session* session) noexcept;
     // **A statement's head, for what its end subtracts** (DF-Q6 (a),
     // DF-Q12 (a)): the session's cost sample, and whether the statement runs
     // inside a task of its own session - the only case in which the
@@ -2569,6 +2573,13 @@ public:
     // statement's kept chain, no compile run (`exec/kept_chain.hpp`). A
     // test reads it.
     std::uint64_t kept_chains_served() const noexcept { return kept_chains_served_; }
+    // **A call's body statements run from their kept parses** (FQ-S3,
+    // `exec/template_table.hpp`): how many times a body statement took its
+    // AST from one (`NoteKeptParseServed`), and the switch the cells that compare the two
+    // paths turn - off, every statement parses its bound text, as before
+    // FQ-S3. On in every server.
+    std::uint64_t template_parses_served() const noexcept { return template_parses_served_; }
+    void set_template_parses_kept(bool kept) noexcept { template_parses_kept_ = kept; }
     // Which table this dispatcher records its edges in, so an assembly cell
     // can name it (AO-S4b).
     const txn::LockTable* locks() const noexcept { return locks_; }
@@ -3741,6 +3752,8 @@ private:
     std::uint64_t read_borrows_ = 0;
     std::uint64_t write_walk_pauses_ = 0;  // DT; see `write_walk_pauses`
     std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
+    std::uint64_t template_parses_served_ = 0;  // FQ-S3; see `template_parses_served`
+    bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
 
     // **The refusal the borrow cap raised on this statement, and the wire
     // detail that goes with it.** Carried as a member for

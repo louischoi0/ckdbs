@@ -1182,8 +1182,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
     // FQ-S1 (`docs/spec/template.md` §5): one row per registered template.
     // `state` is `registered`, or `invalid` for a row this build cannot read
     // (`problem` says why, NULL otherwise). Every body statement is compiled
-    // at each call: no column says what is kept, because nothing is. An
-    // engine-state view: it reads no session view.
+    // at each call; `kept` and `kept_parses` say what is not read or parsed
+    // again. An engine-state view: it reads no session view.
     exec::CatalogView view;
     Define(view, {{"name", kStr},
                   {"namespace", kStr},
@@ -1192,21 +1192,27 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
                   {"state", kStr},
                   {"problem", kStr},
                   {"kept", kInt},
+                  {"kept_parses", kInt},
                   {"source", kStr}});
     // `kept` (FQ-S2): 1 while the instance's table holds the definition
     // under the schema word as it stands, so the next call reads no row.
+    // `kept_parses` (FQ-S3): of its statements, how many that definition
+    // holds a parse for - the rest parse their text at each call - and NULL
+    // while no definition is kept.
     const std::uint64_t word = catalog_.schema_word_now();
     auto rows = exec::ListTemplates(catalog_, page_store_);
     if (!rows.ok()) return rows.status();
     for (const exec::TemplateRow& row : rows.value()) {
         const auto def = exec::ParseTemplate(row.source);
+        const std::shared_ptr<const exec::KeptTemplate> held = templates_->Held(row.name, word);
         view.rows.push_back(
             {Str(row.name), Str(catalog_.NamespaceSpelling(row.namespace_oid)),
              def.ok() ? Int(def.value().parameters.size()) : Null(),
              def.ok() ? Int(def.value().statements.size()) : Null(),
              Str(def.ok() ? "registered" : "invalid"),
              def.ok() ? Null() : Str(def.status().message()),
-             Int(templates_->Holds(row.name, word) ? 1 : 0), Str(row.source)});
+             Int(held != nullptr ? 1 : 0),
+             held != nullptr ? Int(held->kept_parses()) : Null(), Str(row.source)});
     }
     return view;
 }

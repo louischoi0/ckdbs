@@ -367,6 +367,12 @@ std::string BindTemplateStatement(const TemplateStatement& statement,
     return out;
 }
 
+std::vector<TemplateArgument> TemplateHoleMarks(std::size_t parameters) {
+    TemplateArgument mark;
+    mark.text = "?";
+    return std::vector<TemplateArgument>(parameters, mark);
+}
+
 std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
                                  std::span<const TemplateArgument> arguments,
                                  std::uint32_t bound_byte) {
