@@ -930,7 +930,6 @@ TEST(PointInTimeTest, ARestoreToATimeEndsAtTheLastMarkAtOrBeforeIt) {
 }
 
 TEST(PointInTimeTest, ATargetTimeParsesUtcAndUnixSecondsAndRefusesTheRest) {
-    EXPECT_EQ(ParseTargetTime("0").status().code(), StatusCode::kOk);
     EXPECT_EQ(ParseTargetTime("1796083912").value(), 1796083912ull * 1'000'000);
     EXPECT_EQ(ParseTargetTime("1970-01-01T00:00:01Z").value(), 1'000'000ull);
     EXPECT_EQ(ParseTargetTime("2026-12-01T00:00:00.5Z").value(),
@@ -940,7 +939,7 @@ TEST(PointInTimeTest, ATargetTimeParsesUtcAndUnixSecondsAndRefusesTheRest) {
     for (const char* bad : {"", "yesterday", "2026-12-01 00:00:00Z", "2026-12-01T00:00:00",
                             "2026-02-30T00:00:00Z", "2026-12-01T24:00:00Z",
                             "2026-12-01T00:00:00.1234567Z", "2026-12-01T00:00:00+09:00",
-                            "12345678901234"}) {
+                            "12345678901234", "0", "1970-01-01T00:00:00Z"}) {
         EXPECT_EQ(ParseTargetTime(bad).status().code(), StatusCode::kInvalidArgument) << bad;
     }
 }

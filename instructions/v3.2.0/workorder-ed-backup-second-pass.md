@@ -236,11 +236,13 @@ pass set is therefore those four record kinds, and S2 adds a check after
 the restore's mount that every passed page now reads whole.
 
 **What a checkpoint record can carry without a version move**
-`[source-read]`: every payload decoder checks `in.size() >= needed`
-(`CheckInputSize`, `src/wal/payload.cpp:38`), not equality, so a trailing
-field on `CHECKPOINT_END` (fixed 8 bytes, `payload.hpp:589`) is read by
-every build and ignored by one that predates it - no record kind, no
-superblock move, and a BR-era log (an 8-byte END) restores under ED's build
+`[source-read]`: `CHECKPOINT_END`'s decoder checks `in.size() >= needed`
+(`CheckInputSize`, `src/wal/payload.cpp:38`), not equality (not every
+decoder does: `BTREE_SPLIT`'s checks an exact size, `payload.cpp:619`), so a
+trailing field on it (fixed 8 bytes, `payload.hpp:589`) costs no record
+kind and no superblock move; at `4f0157ccb` no production code decodes the
+end record at all (redo skips it), so an older build is untouched by the
+longer record, and a BR-era log (an 8-byte END) restores under ED's build
 (ED-R7). `CHECKPOINT_BEGIN` is variable (two counted tables) and would take
 a trailing field the same way, but **the end record is the right carrier**:
 a wall time read just before a record is appended can be older than a

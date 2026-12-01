@@ -182,8 +182,10 @@ mark (ED-R4: the restore never opens past the time asked). The layout names
 the LSN and the mark's time; **the resolution is the checkpoint cadence**
 (`checkpoint_interval_ms`): what committed between the mark and the time is
 not restored. A time that resolves below the stop is refused
-`InvalidArgument`, a time before every mark `NotFound`, and two targets at
-once `InvalidArgument`, each before anything is laid out. A wall clock is
+`InvalidArgument` - a time after the stop but before the first mark past it
+included, since the stop carries no time - a time before every mark
+`NotFound`, a time of 0 and two targets at once `InvalidArgument`, and
+nothing is left laid out by any of them. A wall clock is
 not commit order: the time names a point of the log, never a commit.
 
 ## 5. What this does not do

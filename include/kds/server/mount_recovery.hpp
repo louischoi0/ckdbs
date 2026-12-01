@@ -304,11 +304,15 @@ MountRecovery ResumeAssertionsAfterRecovery(catalog::Catalog& catalog,
 // log's ring (BR-S10). Nothing else writes at a mount. The simulation's
 // mid-run and shutdown checkpoints pass false, so its crash corpus still
 // recovers from anchors whose redo start lies below their checkpoint.
+// `wall_time_us` is the clock its CHECKPOINT_END carries
+// (`CheckpointerConfig::wall_time_us`); the simulation passes a fixed one,
+// so a seeded run writes the same bytes.
 Status CheckpointAfterRecovery(std::uint32_t core_id, wal::WalManager& wal,
                                wal::CheckpointTarget& target, wal::CheckpointAnchor& anchor,
                                Logger* log, const sched::Clock* clock = nullptr,
                                sched::MonoTimeNs* elapsed_ns = nullptr,
                                wal::AssertionSnapshotSource* assertions = nullptr,
-                               bool at_mount = true);
+                               bool at_mount = true,
+                               std::uint64_t (*wall_time_us)() = nullptr);
 
 }  // namespace kds::server

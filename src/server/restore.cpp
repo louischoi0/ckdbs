@@ -390,15 +390,21 @@ struct TimeMarks {
             last_begin = r.header.lsn;
             return true;
         }
-        if (r.type() != wal::RecordType::kCheckpointEnd || last_begin == 0) return true;
+        if (r.type() != wal::RecordType::kCheckpointEnd) return true;
         auto end = wal::DecodeCheckpointEnd(r.payload);
-        // A pre-ED end (no time) or a run whose begin precedes the scan is
-        // no mark; a damaged payload was refused by the record's CRC already.
+        // A pre-ED end (no time) is no mark; a damaged payload was refused by
+        // the record's CRC already.
         if (!end.ok() || end.value().wall_time_us == 0) return true;
+        // Any later time stops the scan, paired or not: a clock stepped back
+        // must not carry the cut past it.
         if (end.value().wall_time_us > target_us) {
             later_found = true;
             return false;
         }
+        // An end with no begin of its own since the last mark - its run's
+        // begin precedes the scan, or a resumed run's second end - resolves
+        // nothing.
+        if (last_begin == 0) return true;
         resolved = last_begin;
         resolved_time_us = end.value().wall_time_us;
         last_begin = 0;  // one run, one mark
@@ -610,8 +616,14 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                                         return Status::OK();
                                     });
         device.value().reset();
-        const bool stopped_by_mark = to_time && marks.later_found;
+        const bool stopped_by_mark = marks.later_found;
         if (!scanned.ok() && first_past == 0 && !stopped_by_mark) return scanned.status();
+        // **A damaged archived segment is refused, never a short history.**
+        // A scan stops at a record that does not decode as at a log's end
+        // (`log_scanner.hpp`), so without this a corrupt segment in the middle
+        // would end the replay there and leave the segments after it in
+        // place, read by no mount. Every archived segment is sealed, so an
+        // archive read whole ends cleanly.
         if (!stopped_by_mark && first_past == 0 && scanned.value().stopped_early) {
             const wal::Lsn end = scanned.value().end_lsn;
             return Status::Corruption(
@@ -643,12 +655,6 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             first_past = marks.resolved;
             mark_time_us = marks.resolved_time_us;
         }
-        // **A damaged archived segment is refused, never a short history.**
-        // A scan stops at a record that does not decode as at a log's end
-        // (`log_scanner.hpp`), so without this a corrupt segment in the middle
-        // would end the replay there and leave the segments after it in
-        // place, read by no mount. Every archived segment is sealed, so an
-        // archive read whole ends cleanly.
         if (request.target_lsn != 0 && first_past == 0) {
             const wal::Lsn end = scanned.value().end_lsn;
             if (end < request.target_lsn) {
@@ -693,9 +699,13 @@ StatusOr<std::uint64_t> ParseTargetTime(std::string_view text) {
         });
     };
     constexpr std::uint64_t kUsPerSecond = 1'000'000;
+    // 0 is `RestoreRequest`'s "no time target": the epoch itself is refused,
+    // never read as a restore to the stop.
     if (digits(text)) {
         if (text.size() > 12) return refuse();  // past year 33658: a typo, not a time
-        return std::stoull(std::string(text)) * kUsPerSecond;
+        const std::uint64_t seconds = std::stoull(std::string(text));
+        if (seconds == 0) return refuse();
+        return seconds * kUsPerSecond;
     }
     // 2026-12-01T10:00:00Z is 20 bytes; a fraction sits between the
     // seconds and the Z.
@@ -732,7 +742,9 @@ StatusOr<std::uint64_t> ParseTargetTime(std::string_view text) {
         tm.tm_hour != asked.tm_hour || tm.tm_min != asked.tm_min || tm.tm_sec != asked.tm_sec) {
         return refuse();
     }
-    return static_cast<std::uint64_t>(seconds) * kUsPerSecond + micros;
+    const std::uint64_t us = static_cast<std::uint64_t>(seconds) * kUsPerSecond + micros;
+    if (us == 0) return refuse();
+    return us;
 }
 
 }  // namespace kds::server
