@@ -1565,7 +1565,13 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
   covers, and the holder's plan runs again once the administrator's is
   dropped. A holder's plan never blocks a `DROP TABLE` or a `DROP INDEX`:
   the drop goes through, and the plan then reads `invalid` or its pin is
-  skipped. Everything else below reads the same for either.
+  skipped. **A holder is bounded**: it may own `plan_holder_max_plans`
+  plans (64 by default) and issue `plan_holder_ddl_per_minute` plan
+  statements a minute (60), and is refused past either with the setting's
+  name; an administrator ends all of one holder's plans with
+  `DROP PLANS OF <user>` (admin, outside a transaction), answered
+  `DROPPED PLANS user=<user> plans=<n>`. Everything else below reads the
+  same for either.
 - **An administrator can set a join's order by hand**, under every
   `join_order`, and that plan outranks everything above:
 

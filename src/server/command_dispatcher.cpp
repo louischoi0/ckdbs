@@ -2289,6 +2289,9 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         if (IEquals(sub, "PLAN")) {
             return HandleDropPlan(Trim(line), session);
         }
+        if (IEquals(sub, "PLANS")) {
+            return HandleDropPlansOf(Trim(line), session);
+        }
         if (IEquals(sub, "EXTENSION")) {
             return HandleExtension(Trim(line), session, /*create=*/false);
         }
@@ -3972,7 +3975,82 @@ void CommandDispatcher::EndUnfinishedCall(Session* session, DispatchOutcome* out
     AppendToRefusal(*out, suffix);
 }
 
+DispatchOutcome CommandDispatcher::HandleDropPlansOf(std::string_view line, Session& session) {
+    // FR-S3, FR-R5: `DROP PLANS OF <user>` removes every plan the user owns
+    // as a holder - each as `DROP PLAN` removes one, under one hold of the
+    // plan DDL's claim - so an administrator ends a holder's plans in one
+    // statement. Admin only (`RequiredRole`: `DROP PLANS` is no capability's
+    // statement). An administrator's plans the user made are not a holder's
+    // and stay. Autocommit only and answered once durable, as `DROP PLAN`
+    // is; a user owning nothing is answered `plans=0`. A crash part way
+    // leaves the rows not yet removed, and the statement is run again.
+    const auto refuse = [&](Status s, std::string_view at) {
+        const std::size_t byte = at.data() == nullptr || at.empty()
+                                     ? line.size()
+                                     : static_cast<std::size_t>(at.data() - line.data());
+        return Refused(s.WithMessage(s.message() + " (byte " + std::to_string(byte) + ")"));
+    };
+    if (session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(
+            "DROP PLANS inside a transaction is not implemented; run it in autocommit (byte 0)"));
+    }
+    std::string_view rest = SplitFirstToken(SplitFirstToken(line).second).second;  // past DROP PLANS
+    while (!rest.empty() && rest.back() == ';') rest = Trim(rest.substr(0, rest.size() - 1));
+    const auto [of, after_of] = SplitFirstToken(Trim(rest));
+    if (!IEquals(of, "OF")) {
+        return refuse(Status::InvalidArgument("expected DROP PLANS OF <user>"), of);
+    }
+    const auto [user, extra] = SplitFirstToken(Trim(after_of));
+    if (user.empty()) {
+        return refuse(Status::InvalidArgument("DROP PLANS OF takes a user's name"), user);
+    }
+    // Compared exactly with a plan's creator, as the users file's names
+    // are: a quoted name would match no one and read as "owns nothing".
+    if (user.front() == '\'' || user.front() == '"') {
+        return refuse(Status::InvalidArgument("a user's name is written bare, without quotes"),
+                      user);
+    }
+    if (!Trim(extra).empty()) {
+        return refuse(
+            Status::InvalidArgument("DROP PLANS OF takes one user's name and nothing after it"),
+            Trim(extra));
+    }
+    const auto drop = [&]() -> StatusOr<std::size_t> {
+        const exec::PlanDdlClaim claim(*admin_plans_);
+        if (!claim.held()) return PlanDdlBusy();
+        auto plans = exec::ListPlans(catalog_, page_store_);
+        if (!plans.ok()) return plans.status();
+        std::size_t dropped = 0;
+        for (const exec::PlanRow& plan : plans.value()) {
+            if (!plan.holder || plan.creator != user) continue;
+            // By name, so the two rows a crashed `ALTER` left go together;
+            // the second of them finds nothing left.
+            auto gone = exec::DropPlan(catalog_, page_store_, wal_, *captured_plans_,
+                                       *admin_plans_, plan.name);
+            if (gone.ok()) {
+                ++dropped;
+            } else if (gone.status().code() != StatusCode::kNotFound) {
+                return gone.status();
+            }
+        }
+        return dropped;
+    };
+    auto dropped = drop();
+    if (!dropped.ok()) return Refused(dropped.status());
+    if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+    if (logging(LogLevel::kInfo)) {
+        log_->Info("ddl", "dropped " + std::to_string(dropped.value()) + " plans of user '" +
+                              std::string(user) + "'");
+    }
+    return {"DROPPED PLANS user=" + std::string(user) +
+                " plans=" + std::to_string(dropped.value()),
+            false};
+}
+
 DispatchOutcome CommandDispatcher::HandleDropPlan(std::string_view line, Session& session) {
+    // FR-R5: a holder's plan DDL is charged where it begins, whatever
+    // becomes of it.
+    if (Status s = ChargeHolderPlanDdl(session); !s.ok()) return Refused(s);
     // CX-S1a, CX-Q17: `DROP PLAN <name>` removes the plan's `sys.plans` row
     // and forgets its shape in the instance's table, so the shape's next
     // compile under `fixed` captures again from the statistics of that
@@ -18736,6 +18814,17 @@ StatusOr<std::string> CommandDispatcher::PlanExampleText(std::string_view line, 
     return padded;
 }
 
+Status CommandDispatcher::ChargeHolderPlanDdl(const Session& session) {
+    if (RoleCovers(session.role(), Role::kAdmin)) return Status::OK();
+    if (admin_plans_->ChargeHolderDdl(session.user(), exec::StatementContextNow().now_us)) {
+        return Status::OK();
+    }
+    return Status::ResourceExhausted(
+        "user '" + session.user() + "' has issued its plan DDL for this minute; "
+        "plan_holder_ddl_per_minute is " +
+        std::to_string(admin_plans_->holder_ddl_per_minute()) + " (byte 0)");
+}
+
 std::optional<std::string> CommandDispatcher::PlanNotOwned(const Session& session,
                                                            const exec::PlanRow& row,
                                                            std::string_view verb) {
@@ -18785,6 +18874,23 @@ StatusOr<exec::PlanRow> CommandDispatcher::InstallAdminPlan(exec::PlanRow row,
             return Status::AlreadyExists("plan '" + *other +
                                          "' already holds this statement's shape" +
                                          ByteSuffix(create.name_at));
+        }
+        // **FR-R5's count**: the rows this user owns, read under the claim -
+        // every one, served or not, since each is a row an administrator
+        // would have to read.
+        auto plans = exec::ListPlans(catalog_, page_store_);
+        if (!plans.ok()) return plans.status();
+        const std::size_t owned = static_cast<std::size_t>(
+            std::count_if(plans.value().begin(), plans.value().end(),
+                          [&](const exec::PlanRow& plan) {
+                              return plan.holder && plan.creator == row.creator;
+                          }));
+        if (owned >= admin_plans_->holder_max_plans()) {
+            return Status::ResourceExhausted(
+                "user '" + row.creator + "' owns " + std::to_string(owned) +
+                " plans; plan_holder_max_plans is " +
+                std::to_string(admin_plans_->holder_max_plans()) + ": DROP PLAN one" +
+                ByteSuffix(create.name_at));
         }
     }
     auto created = exec::CreateAdminPlan(catalog_, page_store_, wal_, *admin_plans_,
@@ -18922,6 +19028,9 @@ StatusOr<exec::PlanRow> CommandDispatcher::WritePlanRow(const exec::CreatePlanSt
 }
 
 DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Session& session) {
+    // FR-R5: a holder's plan DDL is charged where it begins, whatever
+    // becomes of it.
+    if (Status s = ChargeHolderPlanDdl(session); !s.ok()) return Refused(s);
     // CX-S1b (`exec/plan_ddl.hpp`, `exec/admin_plans.hpp`): `CREATE PLAN
     // <name> FOR <select>` with its variants, or `AS SEARCHED`. Admin or
     // the `plan` capability (`RequiredRole`), under every `join_order` (CX-R9). Autocommit only: a
@@ -19122,6 +19231,9 @@ DispatchOutcome CommandDispatcher::CreatedPlan(StatusOr<exec::PlanRow> created,
 }
 
 DispatchOutcome CommandDispatcher::HandleAlterPlan(std::string_view line, Session& session) {
+    // FR-R5: a holder's plan DDL is charged where it begins, whatever
+    // becomes of it.
+    if (Status s = ChargeHolderPlanDdl(session); !s.ok()) return Refused(s);
     // CX-S1b: `ALTER PLAN <name> ENABLE | DISABLE | REPLACE VARIANT ...`.
     // Admin or the `plan` capability, autocommit only, answered once durable. Each is the plan's row
     // written again under a new id and the old row removed

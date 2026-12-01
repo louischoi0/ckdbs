@@ -124,6 +124,16 @@ protected:
     std::string Create(const std::string& name, const char* variant) {
         return "CREATE PLAN " + name + " FOR " + kJoin + variant;
     }
+    // A join of another shape per comparison: a shape is its text less its
+    // literals.
+    static std::string Shape(const char* op) {
+        return std::string("SELECT results.pnl, models.name FROM results JOIN models ON "
+                           "results.model_id = models.id WHERE results.pnl ") +
+               op + " 5";
+    }
+    std::string CreateFor(const std::string& name, const char* op) {
+        return "CREATE PLAN " + name + " FOR " + Shape(op) + kModelsFirst;
+    }
     catalog::Oid OidOf(const std::string& name) {
         auto oid = boot_->catalog.ResolveRelation("", name, catalog::kNamespacePublic, 0, nullptr);
         EXPECT_TRUE(oid.ok()) << name;
@@ -637,6 +647,134 @@ TEST_F(PlanCapabilityTest, ASearchedPlanFromAHolderIsAHolders) {
     EXPECT_TRUE(Denied(Run("DROP PLAN searched", writer_plan_)));
     OkAs("DROP PLAN searched", reader_plan_);
     EXPECT_EQ(dispatcher_->admin_plans().holder_plans(), 0u);
+}
+
+// ---- FR-S3: bounds and the lapse ------------------------------------------
+
+// The window itself: a user's charges in the minute that began at its
+// first, a new window a minute later, and one user's no other's.
+TEST(HolderDdlWindowTest, AUserIsChargedItsRateAMinuteAndNoOtherUsers) {
+    exec::AdminPlans table;
+    table.set_holder_bounds(8, 3);
+    const std::int64_t t0 = 1'000'000'000;
+    EXPECT_TRUE(table.ChargeHolderDdl("agent", t0));
+    EXPECT_TRUE(table.ChargeHolderDdl("agent", t0 + 1));
+    EXPECT_TRUE(table.ChargeHolderDdl("agent", t0 + 59'999'999));
+    EXPECT_FALSE(table.ChargeHolderDdl("agent", t0 + 59'999'999));
+    EXPECT_TRUE(table.ChargeHolderDdl("tuner", t0 + 59'999'999));
+    // A minute after the window's first charge a new one opens.
+    EXPECT_TRUE(table.ChargeHolderDdl("agent", t0 + 60'000'000));
+    EXPECT_TRUE(table.ChargeHolderDdl("agent", t0 + 60'000'001));
+    EXPECT_TRUE(table.ChargeHolderDdl("agent", t0 + 60'000'002));
+    EXPECT_FALSE(table.ChargeHolderDdl("agent", t0 + 119'000'000));
+    // A clock that went back opens one too; it never locks a user out.
+    EXPECT_TRUE(table.ChargeHolderDdl("agent", t0 - 5));
+    // 0 admits nothing.
+    table.set_holder_bounds(8, 0);
+    EXPECT_FALSE(table.ChargeHolderDdl("fresh", t0));
+}
+
+// FR-R5: a holder's plan DDL past its rate is refused `ResourceExhausted`
+// naming the setting - a refused attempt on another's plan is charged too,
+// advice is not - and neither another holder nor an administrator is bound
+// by it.
+TEST_F(PlanCapabilityTest, AHoldersPlanDdlIsBoundedAMinute) {
+    dispatcher_->admin_plans().set_holder_bounds(8, 4);
+    ASSERT_TRUE(PlanRows().empty());
+    OkAs(Create("admins_other", kModelsFirst), admin_);
+    OkAs(CreateFor("agents", "<"), reader_plan_);                      // 1
+    OkAs("ALTER PLAN agents DISABLE", reader_plan_);                   // 2
+    EXPECT_TRUE(Denied(Run("DROP PLAN admins_other", reader_plan_)));  // 3: refused, charged
+    for (int i = 0; i < 6; ++i) {
+        EXPECT_NE(Run(std::string("ADVISE PLAN FOR ") + kJoin, reader_plan_).rfind("ERR", 0), 0u);
+    }
+    // A statement refused for what it says is issued all the same.
+    EXPECT_EQ(CodeAs("DROP PLAN", reader_plan_), StatusCode::kInvalidArgument);  // 4
+    const DispatchOutcome over = dispatcher_->Dispatch("DROP PLAN agents", &reader_plan_);
+    EXPECT_EQ(over.status.code(), StatusCode::kResourceExhausted) << over.response;
+    EXPECT_NE(over.response.find("plan_holder_ddl_per_minute is 4"), std::string::npos)
+        << over.response;
+    EXPECT_NE(over.response.find("'agent'"), std::string::npos) << over.response;
+    EXPECT_EQ(CodeAs(CreateFor("more", "="), reader_plan_), StatusCode::kResourceExhausted);
+    EXPECT_EQ(CodeAs("ALTER PLAN agents DISABLE", reader_plan_), StatusCode::kResourceExhausted);
+    ASSERT_EQ(PlanRows().size(), 2u) << "a refused statement wrote";
+
+    // Another holder has its own minute; an administrator has no bound.
+    OkAs(CreateFor("tuners", ">="), writer_plan_);
+    for (int i = 0; i < 6; ++i) {
+        OkAs(i % 2 == 0 ? "ALTER PLAN admins_other DISABLE" : "ALTER PLAN admins_other ENABLE",
+             admin_);
+    }
+    OkAs("DROP PLAN agents", admin_);
+}
+
+// FR-R5: the plans one holder owns are bounded - disabled ones counted,
+// another user's and an administrator's not - and dropping one makes room.
+TEST_F(PlanCapabilityTest, TheNumberOfPlansAHolderOwnsIsBounded) {
+    dispatcher_->admin_plans().set_holder_bounds(2, 60);
+    OkAs(CreateFor("a1", "<"), reader_plan_);
+    OkAs(CreateFor("a2", "="), reader_plan_);
+    OkAs("ALTER PLAN a2 DISABLE", reader_plan_);
+    const DispatchOutcome over = dispatcher_->Dispatch(CreateFor("a3", ">="), &reader_plan_);
+    EXPECT_EQ(over.status.code(), StatusCode::kResourceExhausted) << over.response;
+    EXPECT_NE(over.response.find("plan_holder_max_plans is 2"), std::string::npos)
+        << over.response;
+    EXPECT_NE(over.response.find("owns 2 plans"), std::string::npos) << over.response;
+    EXPECT_EQ(PlanRows().size(), 2u);
+    OkAs(CreateFor("t1", ">="), writer_plan_);
+    OkAs(CreateFor("r1", "<="), admin_);
+    OkAs(CreateFor("r2", "!="), admin_);
+    OkAs("DROP PLAN a2", reader_plan_);
+    OkAs(CreateFor("a3", "="), reader_plan_);
+    EXPECT_EQ(CodeAs(CreateFor("a4", "<="), reader_plan_), StatusCode::kAlreadyExists)
+        << "an administrator's plan on the shape is asked before the count";
+
+    // 0 admits no holder's plan.
+    dispatcher_->admin_plans().set_holder_bounds(0, 60);
+    Session fresh;
+    fresh.set_grant(PlanGrant(Role::kReadOnly));
+    fresh.set_user("fresh");
+    EXPECT_EQ(CodeAs(CreateFor("f1", ">"), fresh), StatusCode::kResourceExhausted);
+}
+
+// FR-R5's lapse: an administrator ends every plan a holder owns in one
+// statement - that holder's alone - and the shapes run as they did before
+// the holder touched them.
+TEST_F(PlanCapabilityTest, DropPlansOfLapsesEveryPlanOfOneHolder) {
+    OkAs(Create("a1", kModelsFirst), reader_plan_);
+    OkAs(CreateFor("a2", "<"), reader_plan_);
+    OkAs("ALTER PLAN a2 DISABLE", reader_plan_);
+    OkAs(CreateFor("t1", "="), writer_plan_);
+    Session root;
+    root.set_user("agent");  // an administrator who shares the name: its plan is no holder's
+    OkAs(CreateFor("r1", ">="), root);
+    EXPECT_EQ(Serving(), "a1");
+
+    // Not a holder's statement, and not a transaction's.
+    EXPECT_TRUE(Denied(Run("DROP PLANS OF tuner", reader_plan_)));
+    EXPECT_TRUE(Denied(Run("DROP PLANS OF agent", reader_plan_)));
+    ASSERT_NE(Run("BEGIN", admin_).rfind("ERR", 0), 0u);
+    EXPECT_EQ(CodeAs("DROP PLANS OF agent", admin_), StatusCode::kNotImplemented);
+    Run("ROLLBACK", admin_);
+    // Its grammar, each refusal at its byte.
+    for (const char* sql : {"DROP PLANS", "DROP PLANS agent", "DROP PLANS OF", "DROP PLANS OF a b",
+                            "DROP PLANS OF 'agent'", "DROP PLANS OF \"agent\""}) {
+        const DispatchOutcome out = dispatcher_->Dispatch(sql, &admin_);
+        EXPECT_EQ(out.status.code(), StatusCode::kInvalidArgument) << sql << out.response;
+        EXPECT_NE(out.response.find("(byte "), std::string::npos) << out.response;
+    }
+    ASSERT_EQ(PlanRows().size(), 4u);
+
+    EXPECT_EQ(Run("DROP PLANS OF agent;", admin_), "DROPPED PLANS user=agent plans=2");
+    const auto left = PlanRows();
+    ASSERT_EQ(left.size(), 2u);
+    for (const exec::PlanRow& row : left) EXPECT_TRUE(row.name == "t1" || row.name == "r1");
+    EXPECT_EQ(Serving(), "");
+    EXPECT_EQ(dispatcher_->admin_plans().holder_plans(), 1u);
+    // Nothing owned is nothing dropped, and the holder may make plans again.
+    EXPECT_EQ(Run("DROP PLANS OF agent", admin_), "DROPPED PLANS user=agent plans=0");
+    EXPECT_EQ(Run("DROP PLANS OF nobody", admin_), "DROPPED PLANS user=nobody plans=0");
+    OkAs(Create("a1", kModelsFirst), reader_plan_);
 }
 
 }  // namespace

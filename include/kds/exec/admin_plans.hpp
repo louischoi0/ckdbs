@@ -337,6 +337,33 @@ public:
     bool TryBeginDdl() noexcept { return !ddl_busy_.exchange(true, std::memory_order_acquire); }
     void EndDdl() noexcept { ddl_busy_.store(false, std::memory_order_release); }
 
+    // ---- A holder's bounds (FR-S3, FR-R5) -----------------------------------
+    //
+    // What one holder of the `plan` capability may own and how fast it may
+    // issue plan DDL: `plan_holder_max_plans` and
+    // `plan_holder_ddl_per_minute`, the instance's, set once at boot. Both
+    // are provisional figures (FR-Q5 (a)); 0 admits nothing. An
+    // administrator is bound by neither.
+    static constexpr std::size_t kDefaultHolderMaxPlans = 64;
+    static constexpr std::size_t kDefaultHolderDdlPerMinute = 60;
+    void set_holder_bounds(std::size_t max_plans, std::size_t ddl_per_minute) noexcept {
+        holder_max_plans_ = max_plans;
+        holder_ddl_per_minute_ = ddl_per_minute;
+    }
+    std::size_t holder_max_plans() const noexcept { return holder_max_plans_; }
+    std::size_t holder_ddl_per_minute() const noexcept { return holder_ddl_per_minute_; }
+
+    // Charges one plan DDL statement to `user` at `now_us`; false, charging
+    // nothing, where the user has been charged `holder_ddl_per_minute`
+    // statements in the minute that began at its first. A fixed window: it
+    // opens at a user's first statement and is replaced by a new one at the
+    // first statement a minute or more later (or at a clock that went
+    // back). Called where a holder's plan DDL statement begins, before its
+    // parse and outside the DDL claim, so a statement refused for what it
+    // says is charged too; the windows have their own latch, held for the
+    // one charge. One window a user, so the map is bounded by the users file.
+    bool ChargeHolderDdl(std::string_view user, std::int64_t now_us);
+
     // ---- Counters, for `sys.meta` ------------------------------------------
     // Plans the table holds, of either origin, and how many of them are
     // enabled; `holder_plans` is how many of the first are a holder's.
@@ -372,6 +399,15 @@ private:
     std::atomic<std::uint64_t> served_{0};
     std::atomic<std::uint64_t> declined_{0};
     std::atomic<bool> ddl_busy_{false};
+
+    struct DdlWindow {
+        std::int64_t began_us = 0;
+        std::size_t charged = 0;
+    };
+    std::size_t holder_max_plans_ = kDefaultHolderMaxPlans;
+    std::size_t holder_ddl_per_minute_ = kDefaultHolderDdlPerMinute;
+    Latch holder_ddl_latch_{LatchKind::kPlanTable};
+    std::unordered_map<std::string, DdlWindow> holder_ddl_;  // under `holder_ddl_latch_`
 };
 
 // Holds the DDL claim for a scope; `held()` is false where another plan DDL

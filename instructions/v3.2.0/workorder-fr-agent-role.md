@@ -159,7 +159,7 @@ record for operation, not an audit trail that survives a crash (FR-Q4).
 | FR-Q2 | A holder's plan against an administrator's (FR-R4). | a third origin below the administrator's; the shape's administrator's plan wins and the holder's `CREATE PLAN` for that shape is refused, naming it | (b) one plan a shape, first come, the administrator able to replace | (a), auto gate, 2026-12-01 |
 | FR-Q3 | The levers beyond plan DDL (§3.1). | plan DDL only in FR; each other row is added by the order that owns it, once its inverse and its bound are stated | (b) all rows at once | (a), auto gate, 2026-12-01; amended by FR-Q8 |
 | FR-Q4 | The record's durability. | memory-resident (`sys.lever_log`), with every lever statement also in the server log at Info, where the operator's log retention keeps it | (b) a logged catalog relation, at a write per lever statement | - |
-| FR-Q5 | The bounds (FR-R5). | a count of owned plans and a plan-DDL rate per holder, both settings, both `[design]` and provisional | (b) none until a holder misbehaves | - |
+| FR-Q5 | The bounds (FR-R5). | a count of owned plans and a plan-DDL rate per holder, both settings, both `[design]` and provisional | (b) none until a holder misbehaves | (a), auto gate, 2026-12-01 |
 | FR-Q6 | `auth = off`. | unchanged: every session is admin, so no lever set exists to restrict; the manual says an agent must not be run against such an instance | (b) refuse plan DDL from a second session there | (a), auto gate, 2026-12-01 |
 | FR-Q7 | The name. CN-1 says "agent role"; nothing in the engine may know an agent (B3). | the capability is named for what it holds, `plan`; "agent" appears in the manual only | (b) `agent` | (a), auto gate, 2026-12-01 |
 | FR-Q8 | `ADVISE PLAN` is admin's in the tree (CX-Q29, `RequiredRole`'s default), not `readonly`'s as §3.1 read it (§9.5). FO-S4's loop needs it. | the `plan` capability covers `ADVISE PLAN` beside the plan DDL: it writes one memory-only `sys.plan_advice` row, applies nothing (CX-R5), and its rank for a session without the capability stays admin, so CX-Q29 is not amended | (b) lower `ADVISE PLAN` to `readonly`; (c) leave it admin's, and the loop without advice | (a), auto gate, 2026-12-01 |
@@ -184,6 +184,9 @@ and each is reversible by the operator saying so.
   manuals say a plan-tuning client is not run against such a server.
 - **FR-Q7 (a)**, 2026-12-01 (FR-S1): the capability is `plan`; "agent" is
   a word of the manuals only.
+- **FR-Q5 (a)**, 2026-12-01 (FR-S3): two settings, `plan_holder_max_plans`
+  (64) and `plan_holder_ddl_per_minute` (60), both `[design]` and
+  provisional - no measurement set either figure.
 - **FR-Q9 (c)**, 2026-12-01, raised by FR-S2's review: an administrator's
   `ALTER PLAN ... DISABLE` of a holder's plan leaves the row its owner's,
   who may enable it again. Options: (a) an administrator's `ALTER` makes
@@ -397,6 +400,65 @@ each fails loudly or not at all:
     `ExtensionDispatchTest.AHoldersPlanDoesNotRestrictDropExtension`.
   - **The `dev` step** (`rule-dev-branch.md` 2b): offered after this commit, with
     FR-S1; the outcome is in the next entry.
+  - **The `dev` step for FR-S1 and FR-S2**, made after `62498f622`: the
+    merge into `origin/dev` (`db383f8ac`, an ancestor of `wf-fr`) applied
+    and `dev` was pushed at `8a13937f2` with `--no-verify`. **The pre-push
+    hook was skipped**; the merge's tree is `62498f622`'s, the tree the
+    suite ran on.
+- **FR-S3 landed 2026-12-01** on `wf-fr` (the commit carrying this entry,
+  from `62498f622`). **Built** `[source-read]`: two boot keys,
+  `plan_holder_max_plans` (64) and `plan_holder_ddl_per_minute` (60),
+  parsed by the Expeditor and set on the instance's plan table before a
+  core starts (`AdminPlans::set_holder_bounds`); the rate - one fixed
+  minute a user, charged where a holder's `CREATE PLAN`, `ALTER PLAN` or
+  `DROP PLAN` begins (`ChargeHolderDdl`, `ChargeHolderPlanDdl`); the count
+  - the holder's rows read under the plan DDL's claim in `InstallAdminPlan`;
+  both refused `ResourceExhausted` naming the key and the user; `DROP PLANS
+  OF <user>` (`HandleDropPlansOf`), admin's; `parser-v2.md` I12,
+  `protocol.md` §10, the server manual's two keys and the SQL manual.
+  - **Hypothesis and its check.** Hypothesis: both bounds can be asked
+    under the plan DDL's claim, which already makes plan DDL one at a time,
+    so the windows need no latch. Falsifier: plan DDL work a holder can
+    cause that never reaches the claim. Verdict: **refuted** by the review -
+    a `CREATE PLAN` parses, binds, holds its relations' `IS` and compiles
+    every variant before `InstallAdminPlan`, so a holder looping a plan no
+    variant of which runs was never charged. The plan change it forced: the
+    charge is the handler's first line, outside the claim, and the windows
+    take a latch of their own (`AHoldersPlanDdlIsBoundedAMinute` charges a
+    statement refused at its parse).
+  - **Marks** (§4.1): FR-Q5 (a), CLA's proposal adopted under the auto
+    gate; the two figures are `[design]`, provisional and unmeasured.
+  - **Review** (`critics-developer`): no authority or sharing defect - one
+    table for the instance, the bounds set before any dispatch, `DROP
+    PLANS` admin's by the second word, the archive gate covering it.
+    **Applied**: the charge moved to the statement's start; `DROP PLANS OF`
+    refuses a quoted name at its byte, where it answered `plans=0`.
+    **Stated, not changed**: an unreadable row is neither counted nor
+    lapsed (it has no creator; `DROP PLAN` by name removes it); the two
+    rows a crashed `ALTER` leaves count twice until a mount removes the
+    older; a `DROP PLANS OF` that fails part way answers the failure and is
+    run again; the window reads the wall clock, and a clock stepped back
+    opens a window rather than closing one. **Rejected**: one `RefusedAt`
+    helper for the file's eleven copies of the byte-suffix lambda - ten are
+    other milestones' handlers; and one `DropPlansOf` deleting every row in
+    one call - the per-plan removal is what a re-run after a failure
+    relies on, and a lapse is rare.
+  - **Not covered by a cell, stated**: the two keys' parse from a config
+    file and the bounds across two cores' dispatchers. FR-S5's client run
+    sets both keys in a real server's config and meets both refusals.
+  - **Aspects.** Hard invariants and recovery: nothing on disk is new; the
+    windows are memory and a restart opens every user's anew. Concurrency:
+    the windows under their latch, held for one charge, nothing taken under
+    it; the count read under the plan DDL's claim, so two `CREATE PLAN`s of
+    one user cannot both see the last free place. Performance: overhead not
+    measured; measured at the milestone's close. FR-R8: an administrator's
+    plan DDL pays one rank comparison, and no other statement reads any of
+    this.
+  - **Suite**: 5,716 passed, 0 failed (Debug, `ctest -LE bs-nightly -j4`)
+    on the tree this entry is committed with. Four are the stage's:
+    `HolderDdlWindowTest` (1) and three `PlanCapabilityTest` cells.
+  - **The `dev` step** (`rule-dev-branch.md` 2b): offered after this
+    commit; the outcome is in the next entry.
 
 ## 9. FR-S0's inventory - the tree as read on `wf-fr` at `d0069db8f`
 

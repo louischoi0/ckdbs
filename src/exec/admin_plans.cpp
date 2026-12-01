@@ -138,6 +138,18 @@ std::optional<std::string> AdminPlans::EnabledPinningCabin(catalog::Oid oid,
     return EnabledPinning(oid, ArmPin::Arm::kCabin, column);
 }
 
+bool AdminPlans::ChargeHolderDdl(std::string_view user, std::int64_t now_us) {
+    constexpr std::int64_t kWindowUs = 60'000'000;
+    const LatchGuard hold(&holder_ddl_latch_);
+    DdlWindow& window = holder_ddl_[std::string(user)];
+    if (window.charged == 0 || now_us < window.began_us || now_us - window.began_us >= kWindowUs) {
+        window = DdlWindow{now_us, 0};
+    }
+    if (window.charged >= holder_ddl_per_minute_) return false;
+    ++window.charged;
+    return true;
+}
+
 void AdminPlans::ForgetRelation(catalog::Oid oid) {
     if (plans() == 0) return;
     for (Partition& partition : partitions_) {

@@ -88,6 +88,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "cabin_max_entries_per_value", "cores",  "reactor_cpus",
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
             "join_build_max_rows",   "scan_kernel",  "join_order",  "lock_wait_fault_net_ms",
+            "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
             "txn_lifetime_ceiling_ms", "statement_ceiling_ms",
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
@@ -477,6 +478,12 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     // this knob at any value. The semantics have one home, at
     // `kDefaultJoinBuildMaxRows` (exec/budget.hpp).
     if (Status s = number("join_build_max_rows", join_build_max_rows); !s.ok()) return s;
+    // No zero check: 0 admits no holder's plan, or no holder's plan DDL -
+    // the capability left in the users file and switched off for the run.
+    if (Status s = number("plan_holder_max_plans", plan_holder_max_plans); !s.ok()) return s;
+    if (Status s = number("plan_holder_ddl_per_minute", plan_holder_ddl_per_minute); !s.ok()) {
+        return s;
+    }
     if (file.Has("lock_wait_fault_net_ms")) {
         auto v = file.GetUint("lock_wait_fault_net_ms");
         if (!v.ok()) return v.status();
@@ -1198,6 +1205,8 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // After the sweep above, so a row this removes - a captured one naming a
     // relation that is gone - leaves its text to the next mount's sweep, as
     // any dropped declaration does.
+    expeditor->admin_plans_.set_holder_bounds(expeditor->config_.plan_holder_max_plans,
+                                              expeditor->config_.plan_holder_ddl_per_minute);
     {
         auto unreadable = exec::LoadPlans(expeditor->database_->catalog, *expeditor->store_,
                                           expeditor->wal_.get(), expeditor->captured_plans_,

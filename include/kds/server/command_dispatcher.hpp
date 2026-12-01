@@ -1767,6 +1767,13 @@ private:
     DispatchOutcome HandleSetJoinOrder(std::string_view line, std::string_view rest);
     DispatchOutcome HandleSetMaxConnections(std::string_view line, std::string_view rest);
     DispatchOutcome HandleDropPlan(std::string_view line, Session& session);
+    // `DROP PLANS OF <user>` (FR-S3): an administrator's lapse of every plan
+    // a holder owns, in one statement.
+    DispatchOutcome HandleDropPlansOf(std::string_view line, Session& session);
+    // **FR-R5's rate**: one plan DDL statement charged to a session below
+    // admin's user where the statement begins, `ResourceExhausted` past
+    // `plan_holder_ddl_per_minute`. An administrator is charged nothing.
+    Status ChargeHolderPlanDdl(const Session& session);
     // `CREATE EXTENSION <name>` and `DROP EXTENSION <name>` (FP-S2,
     // `docs/spec/extension.md`): admin, autocommit only.
     DispatchOutcome HandleExtension(std::string_view line, Session& session, bool create);
