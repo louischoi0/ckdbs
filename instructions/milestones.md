@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| CH | open | 2026-12-01 | 2026-10-21 | 2026-12-01 | - | - | - | a tuple key change in one transaction: an exploratory concept check | v3.2.0/workorder-ch-tuple-key-update.md |
 | FX | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | stalls and refusals whose cure is itself quiet-wrong: the stale root, the column purge's fence, and the segment roll under the append latch, each proved before it is built (KG-056, KG-465, KG-040) | v3.2.0/workorder-fx-cures-that-are-quiet-wrong.md |
 | FW | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | admitted by decision, and the decision is owed: a departure past a bound, a locking read's strength, write skew outside the named units, and a positional row after a column change (KG-378, KG-460, KG-347, KG-158) | v3.2.0/workorder-fw-admitted-by-decision.md |
 | FV | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | answers a client acts on: a read and a refusal that name a commit a crash would take back, and a key order that is not commit order (KG-063, KG-458, KG-459) | v3.2.0/workorder-fv-answers-a-client-acts-on.md |
@@ -164,7 +165,6 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 | CI | closed | 2026-10-24 | 2026-10-23 | 2026-10-23 | 2026-10-24 | fb36e416 | v3.4.6 | an online index build: CREATE INDEX without the relation X | v3.2.0/workorder-ci-online-index-build.md |
 | CG | closed | 2026-10-24 | 2026-10-21 | 2026-10-23 | 2026-10-24 | 0de51f22 | v3.4.6 | INSERT ... ON CONFLICT DO UPDATE: an exploratory concept check | v3.2.0/workorder-cg-on-conflict-do-update.md |
 | BL | closed | 2026-10-22 | 2026-10-11 | 2026-10-12 | 2026-10-22 | 27e9d03a | v3.4.3 | no session is pinned: a session balancer and priority | v3.0.0/workorder-bl-session-balancer-priority-affinity.md |
-| CH | written | 2026-10-21 | 2026-10-21 | - | - | n/a | - | a tuple key change in one transaction: an exploratory concept check | v3.2.0/workorder-ch-tuple-key-update.md |
 | CF | closed | 2026-10-21 | 2026-10-21 | 2026-10-21 | 2026-10-21 | 2a1da9ac | v3.4.1 | Waystone's premise: measure, then remove, default off, or opt in | v3.2.0/workorder-cf-waystone-premise.md |
 | CE | closed | 2026-10-20 | 2026-10-20 | 2026-10-20 | 2026-10-20 | 244b031c | v3.4.0 | streaming the KWP reply: a result leaves while its statement runs | v3.2.0/workorder-ce-streaming-reply.md |
 | CB | closed | 2026-10-20 | 2026-10-18 | 2026-10-18 | 2026-10-20 | 65dc45c5 | v3.3.0 | a join planner: join order, build side, range bounds via a join key | v3.2.0/workorder-cb-join-planner.md |
