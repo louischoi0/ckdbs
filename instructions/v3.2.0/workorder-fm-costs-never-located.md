@@ -387,3 +387,30 @@ differences are inside it), the insert's growth restated as a slope between
 the sizes (1.19 and 1.24 us a key of the run, 130 to 163 us left at a run of
 none); taken after it - `delete_key` building the 7k ids it uses rather than
 12k. Rejected: none.
+
+### FM-S5 - what no measurement explained (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `096a5c12e`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s5-v3.5.3-263-g096a5c12e.md`). The stage ends in
+"reproduced or struck"; none of the three is either.
+
+| entry | at S5 |
+|---|---|
+| KG-425 | **not reproduced**: DW's own two-core mix with the driver on ran 13 passes in 120 s, one or two between samples 7 to 12 s apart from the first on, each reading about 60,000 entries - no fall, the rate one in about nine seconds from the start, so a fall from one a second cannot show; not struck, the entry's host being the one it was seen on |
+| KG-013 | not run: DH's A against B, two older binaries |
+| KG-053 | not run: AT's `f6f2073` against `df8cc5f`, two older binaries, an eight-core cell |
+
+`tools/dw_close.py` takes `--server-cpus` and `--writer-cpu-base` (its
+defaults unchanged), so its mixes run on a host with fewer CPUs.
+
+Suite: not executed; owed none (no build input). Overhead not measured;
+measured at the milestone's close.
+
+**Review** (`critics-developer`, one pass, over S5 and the ten notes FM
+appended to `known-gaps.md`): every figure matched; fixed - the samples'
+spacing (7 to 12 s, not 10-11), a help text that hid that `--server-cpus`
+reaches `part1` too, three notes (KG-167's 80 times without its key-length
+caveat, KG-441's garbled candidate, KG-442's missing results path); taken
+after it - the results file now says why the candidate's regime is never
+entered here (the writes set the pass rate at a fifth of the live entries).
+Rejected: none.

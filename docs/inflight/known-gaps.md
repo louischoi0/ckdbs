@@ -127,6 +127,7 @@ re-read sixteen**; the others are as true as the commit each names.
   a `varchar`, with `DISTINCT`, over a join or over a step that decodes
   every column takes the frame too (`aggregate.md` §1), and `ANALYZE` of a
   bytes-eligible fold runs the frame's path.
+  FM-S0 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s0-v3.5.3-258-g5bb512ce6.md`): on a host with no counters a grouped fold of 10 groups reads 3.7 times the native global fold a row; the factor carries the grouping's own encode and probe, the frame's share not separated. Standing.
 - **KG-009. The group table is reallocated every grouped statement** (`table_`
   grows from empty after `Reset`); keeping it needs a fill at `Reset`, a
   measured trade not taken.
@@ -1615,6 +1616,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     ... 32768 resident (0 pinned, 32753 dirty), nothing reclaimable`
     before the cell's memory limit killed the server. One attempt, not
     repeated (DX's subject).
+  FM-S3 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s3-v3.5.3-261-gf7d1a2687.md`): each item given an owner - (1) a candidate, the run queue's wait (`sched.md`, FZ's written order); (2) `sched.md` §3's walked write: at 30,000 rows a walked `UPDATE` matching no row costs 1.98 and 2.57 times the `SELECT` walk (8 of 8 rounds each) and logs 64 bytes, a begin and an end record, no leaf image - its time half stands, not located; (3) `eviction.md` §3.3, DX's drain (not re-run).
 - **KG-091. A `DELETE` on a relation with an assertion opens no no-refuse window
   between its reservation and its undo record** (read at `60dc593af`,
   `DeleteInner`'s `mark`; DT-S0's review). Read: a refusal at the undo
@@ -2457,6 +2459,7 @@ Verified on `worktree-bx-unique-index` at BX-S2
 - **KG-167. A unique build over string keys sharing their 32-byte prefix costs
   O(n²) entry visits**: each row's check walks the whole run (BX-R7 as
   built).
+  FM-S0 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s0-v3.5.3-258-g5bb512ce6.md`): reproduced - a unique build over keys sharing a 40-byte prefix takes 158 ms of server CPU at 500 keys and 2,302 ms at 2,000 (n^1.93), 80 times the distinct keys' at 2,000 (those 20 bytes against 60, so the factor is not the prefix's alone; the growth with n is). Standing.
 - **KG-168. A busy verdict counts any undecided writer of a row the run names**,
   whether or not its pending version carries the key (`CheckUniqueKey`'s
   conservative busy): a write can wait on a transaction that only touched a
@@ -2818,6 +2821,7 @@ Verified at FO-S1 on `wf-fo`.
   (`switch=0.68`) is not realised at that size, since a walk rejecting rows
   on their bytes is cheaper per row than the model's walk. Owned by
   `docs/spec/eviction.md` until diagnosed.
+  FM-S1 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s1-v3.5.3-259-g19e06ba24.md`): not reproduced in the form run - a join over relations loaded in the run, timed again after a restart of the same file, reads 0.79 to 1.23 times round by round over 10 rounds, no direction, a spread that does not exclude 12 %; a restored copy, the entry's arm, not run.
 
 - **KG-208. A block of more than four relations is ordered greedily from priors
   alone**: it keys no posterior, so no observed cardinality reaches it.
@@ -3679,6 +3683,7 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   4.8 % on a tuple key lookup, and 3.0 % on the statements that reach
   CU-R5's per-row tests (a boolean conjunct on a walked step, a recorded
   and replayed trail).
+  FM-S4 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s4-v3.5.3-262-g2e1731e78.md`): a `DELETE` by the tuple key measured on its own at one core - 0.83 and 1.05 times the `UPDATE` by the same key; by a list of ten keys 2.03 and 2.16 times one point `UPDATE`. The Cabin set, a join's inner step and `cores` above 1 still unmeasured.
 - **KG-322. Each list length is its own statement shape.** The fingerprint hashes
   the token stream, so `IN (1, 2)` and `IN (1, 2, 3)` have different
   `fetch_id`s and their own rows in `sys.statement_stats`,
@@ -3850,6 +3855,7 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
   `LIMIT 20` windows, served from one to a few leaves, where the descent
   per leaf does not show; what it costs over hundreds of leaves - a
   filter that rejects most rows, a deep `OFFSET` - is not known.
+  FM-S1 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s1-v3.5.3-259-g19e06ba24.md`): measured - a filtered walk keeping no row over 100,000 rows (705 leaves) takes 18.3 ms of `ANALYZE` DB time in reverse against 15.0 ms forward (+20 % to +22 %, 59 of 60 interleaved pairs; the null 4.6 %), about 4.3 to 4.7 us a leaf on that host; not located. A deep `OFFSET` not run.
 
 ## Locking reads (DC)
 
@@ -4207,6 +4213,7 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   index every heap maintains. A key read through it is 5-10 % dearer, an
   UPDATE by key 4 %. The 20-50 us btree cells' control spread (-20 % to
   +45 %) leaves a few percent there unresolved.
+  FM-S3 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s3-v3.5.3-261-gf7d1a2687.md`): the sign reproduced on DN's twin, interleaved on one server - a heap INSERT +25 % and +39 % of `cpu_us` (8 of 8 rounds each), about twice DN's figure in proportion, logging 839.8 bytes a row against the btree's 563.1 (the Keystone index's entry); the key read and the UPDATE by key inside their rounds. Its CPU beyond the record not located.
 
 - **KG-396. A heap's Keystone bounded at one end, with no order to stop it, is a
   walk** (EB-S1, verified on `eb-key-forms-in-the-executor` over
@@ -4398,6 +4405,7 @@ host other tenants shared, each comparison interleaved with its control.
   entries (107,814 to 123,304 against 73,005 to 92,292). And stalls of
   0.29 s to 1.03 s met six of ten cells, the driver's arm and the other
   alike, on a host this session did not have to itself.
+  FM-S5 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s5-v3.5.3-263-g096a5c12e.md`): not reproduced on a 4-CPU PRoot host - DW's `D-rec-2c` mix with the driver on ran 13 passes in 120 s, one or two between samples 7 to 12 s apart from the first on (each reading about 60,000 entries), no fall; the rate starts at one in about nine seconds there, so the entry's fall from one a second cannot show. Standing.
 - **KG-426. Not tested**: a pass ended by a refusal part-way (it would take a
   fault harness); the driver under TSan; a pass against a writer at
   saturation (the close's client bound every cell, the server 29 % to
@@ -4515,9 +4523,11 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 - **KG-441. A string key's cost grows with the keys sharing its first 32 bytes**
   (DR-Q3 (a)): 0.25 us a key of the run on a read and 0.66 us on an insert,
   1.0 ms and 2.7 ms at a run of 4,096. A limit, stated in the spec.
+  FM-S4 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s4-v3.5.3-262-g2e1731e78.md`): the insert reproduced - +0.43/+0.48 ms over distinct keys at a run of 256 and +2.56/+2.71 ms at 2,048 (6 of 6 rounds), a slope of about 1.2 us a key of the run on that host; a read by the whole key showed no growth outside its null (the candidate, not checked: the hashed home answering first). The insert not located.
 - **KG-442. A write by a unique key is not measured above one core**, nor with two
   sessions racing one key: its units are the walk's, and the cells are the
   equivalence and the sim's.
+  FM-S3 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s3-v3.5.3-261-gf7d1a2687.md`): its answers checked at `cores = 2` - two sessions racing one unique key, 8 rounds of 300 pairs: every committed increment in the row (4,720) and exactly one insert of each value standing; the sessions' cores not recorded, so a race across two cores is not shown; no cost taken.
 - **KG-443. A hashed key's home serves one shape** (DR-S3f): a `SELECT` whose
   `WHERE` pins every key column by an equality with a literal, where the
   ladder takes an index probe for it with no range and no value list,
