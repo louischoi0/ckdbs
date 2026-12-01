@@ -1,7 +1,7 @@
 # Work order FU - the quiet-wrong premises no cell holds: a cell that fails without each rule, and a cell that pins each admitted wrong answer before anything decides it
 
-Status: **OPENED 2026-12-01** under auto gate (runner run 1796116755543),
-on `wf-fu` from `2153965c6`; written 2026-12-01 (`raft-marks-2026-12-01.md` §6),
+Status: **CLOSED 2026-12-01** (FU-S4), opened the same day under auto gate
+(runner run 1796116755543) on `wf-fu` from `2153965c6`; written 2026-12-01 (`raft-marks-2026-12-01.md` §6),
 on the operator's word *"Look at the current known gaps, and write
 milestones that correct, improve and fix the quiet-wrong entries, sorted
 entry by entry and grouped"* (given in Korean, rendered here). Order 2 of
@@ -271,3 +271,33 @@ include; one known-gaps line reflowed. None rejected.
 **Suite** `[measured]`: full suite (`ctest -LE bs-nightly -j4`, Debug),
 5727 of 5727 passed, 220.7 s. No file under `src/` or `include/` changed
 (FU-R3).
+
+### FU-S4 - the close (2026-12-01 09:52 UTC, `wf-fu` at `713e26d63`)
+
+- **What FU delivered**: the two `prove` cells, each killing its mutant in a
+  single-mutant run (FU-R1) - CI-R7 (KG-359, struck) and the autocommit
+  lease across a heap release (KG-404, rewritten: the `READ ONLY` lease and a
+  `READ COMMITTED` statement's re-minted view stay held by no cell) - and six
+  pins for KG-158 (three), KG-378, KG-063 and KG-459, each green on the
+  answer its entry calls wrong and named for it (FU-R2). KG-347's existing
+  cell re-run green in S0. Every interleaving is on one thread (FU-R5); none
+  is claimed of two cores.
+- **What bounds it**: the cells hold one core's horizon path, not the
+  cross-core publication; KG-359's cell stands in for the commits that
+  raise the floor with a direct `Reclaim`; no mutant but the two named was
+  run (FL's); every run, the suite's and the mutants', is the Debug tree's.
+- **Suite** `[measured]`: the full suite (`ctest -LE bs-nightly -j4`, Debug)
+  at the close's build inputs (`713e26d63`): 5727 of 5727 passed, 220.7 s.
+  The close commit and the `origin/dev` merge that follows it bring no
+  build input (documents only).
+- **The overhead measurement**: no production change, overhead not
+  applicable. `git diff --stat 2153965c6..713e26d63 -- src include` is
+  empty; the milestone's whole diff is three test files, `tests/CMakeLists.txt`
+  and documents (8 files, +563 -36).
+- **Superblock**: `kSuperBlockVersion` unmoved, so no version is raised.
+- **Marks**: FU-Q0 (a), FU-Q1 (a), FU-Q2 (a), all CLA's proposals adopted
+  under auto gate (runner run 1796116755543), none the operator's.
+- **Review** (`critics-developer`): the close's claims match the stage log
+  and the tree. Applied: `milestones.md`'s `landed` cell set to `-` (it names
+  a commit on `main`, and FU lands on `dev`); the Debug tree named in the
+  bounds. None rejected.
