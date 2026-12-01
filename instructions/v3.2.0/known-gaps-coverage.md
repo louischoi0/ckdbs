@@ -196,7 +196,7 @@ order, whose own text says what it does with it.
 | KG-033 | WAL | Where pages are faulted in often, a write still pays most of the image's price | FD | FD-S1 | fix | `docs/spec/wal.md` | `22818e447` (n) | no code cited |
 | KG-034 | WAL | Above one core the replay range is up to `cores` checkpoint intervals, and one more for each turn a core loses | FD | FD-S1 | fix | `docs/spec/wal.md` | `df0dcd70b` (n) | moved (1 of 1) |
 | KG-035 | WAL | A refused catalog report on a new page, or a catalog row no empty page holds, spends one page | FC | FC-S1 | fix | *`docs/spec/drop-table.md`* | `0e539d462` (n) | no code cited |
-| KG-036 | WAL | `MountAnchorOf` still loops over 64 anchor slots where only slot 0 can be non-zero | FD | FD-S2 | fix | *`docs/spec/wal.md`* | `f3da04130` | moved (2 of 2) |
+| KG-036 | WAL | `MountAnchorOf` still loops over 64 anchor slots where only slot 0 can be non-zero | FD | FD-S2 | fix | *`docs/spec/wal.md`* | `f3da04130` | moved (2 of 2); **retired** by FD-S2 at `351c32d64`: `MountAnchorOf` reads slot 0 and `SuperBlock::wal_anchors()` is deleted |
 | KG-037 | WAL | A sync's cost still grows with the live run by one test a segment, and nothing bounds how fast the run is recycled | FD | FD-S1 | fix | `docs/spec/wal.md` | `b991582ab` (r) | unchanged |
 | KG-038 | WAL | Two inline syncs are still booked to no wait event | FE | FE-S2 | measure | `docs/spec/wait-events.md` | `01c6c741c` (n) | moved (1 of 1) |
 | KG-039 | WAL | On a one-core instance a `strict` commit syncs on its reactor, so every other session waits out each commit's sync | FA | FA-S4 | fix | `docs/spec/wal.md` | `eec5268ae` (n) | moved (1 of 1) |
@@ -298,14 +298,14 @@ order, whose own text says what it does with it.
 | KG-135 | The frame table's structure latch (DO) | A stale fetch of a claimed id given back unpublished | EX | EX-S2 | prove | *`docs/spec/page.md`* | `e33484755` (a) | no code cited |
 | KG-136 | Per-core structures kept (BP) | Every core checkpoints in its turn | FD | FD-S1 | fix | *`docs/spec/wal.md`* | `799a767d8` (n) | no code cited |
 | KG-137 | Per-core structures kept (BP) | A whole catalog memo drops when the schema word moves for a root a level grew over | FD | FD-S1 | fix | *`docs/spec/crosscore.md`* | `ccf9cfc10` (s) | no code cited |
-| KG-138 | Per-core structures kept (BP) | The per-core id window | FD | FD-S1 | measure | *`docs/spec/crosscore.md`* | `ccf9cfc10` (s) | no code cited |
-| KG-139 | Per-core structures kept (BP) | The per-core in-flight table | FD | FD-S1 | fix | *`docs/spec/crosscore.md`* | `ccf9cfc10` (s) | no code cited |
+| KG-138 | Per-core structures kept (BP) | The per-core id window | FD | FD-S1 | measure | *`docs/spec/crosscore.md`* | `ccf9cfc10` (s) | no code cited; **retired** by FD-S1 at `edbfd3066`: measured, stated in `docs/spec/txn.md` §4.2; `SHOW META` carries the window figures |
+| KG-139 | Per-core structures kept (BP) | The per-core in-flight table | FD | FD-S1 | fix | *`docs/spec/crosscore.md`* | `ccf9cfc10` (s) | no code cited; **retired** by FD-S1 at `edbfd3066`: the skew case run, stated in `docs/spec/txn.md` §4.1; `SHOW META` carries the peaks |
 | KG-140 | Per-core structures kept (BP) | A `cores = 1` every-row `UPDATE` runs 3-6 % slower since BQ joined BP's branch, cause not found | FM | FM-S3 | measure | *`docs/spec/crosscore.md`* | `3e77e7d11` (n) | no code cited |
 | KG-141 | Per-core structures kept (BP) | BP-H10's fence premium is +5.1 % | EZ | EZ-S3 | fix | *`docs/spec/crosscore.md`* | `ccf9cfc10` (s) | no code cited |
-| KG-142 | Backup and restore (BR) | Not built | ED | - | - | *`docs/spec/backup.md`* | `d861b46ad` (a) | no code cited |
-| KG-143 | Backup and restore (BR) | A torn page in a path D copy is refused, not healed | ED | - | - | *`docs/spec/backup.md`* | `c802fac91` (n) | no code cited |
+| KG-142 | Backup and restore (BR) | Not built | ED | ED-S3, ED-S4 | restate | *`docs/spec/backup.md`* | `a10563f14` | restated by ED: incremental built (B15-B17); compression and encryption a pipe (ED-Q4 (b), ED-Q5 (b)) |
+| KG-143 | Backup and restore (BR) | A torn page in a path D copy is refused, not healed | ED | ED-S2 | fix | *`docs/spec/backup.md`* | `c802fac91` (n) | **retired** by ED-S2 at `8cfa6b68d`: `docs/spec/backup.md` B9b |
 | KG-144 | Backup and restore (BR) | A restore leaks | FC | FC-S1 | fix | *`docs/spec/backup.md`* | `d861b46ad` (a) | no code cited |
-| KG-145 | Backup and restore (BR) | PITR targets an LSN, not a time | ED | - | - | *`docs/spec/backup.md`* | `d861b46ad` (a) | no code cited |
+| KG-145 | Backup and restore (BR) | PITR targets an LSN, not a time | ED | ED-S1 | fix | *`docs/spec/backup.md`* | `d861b46ad` (a) | **retired** by ED-S1 at `c2ca693f0`: `docs/spec/backup.md` B14a |
 | KG-146 | Backup and restore (BR) | The reference client's SCRAM and TLS have no cell in the suite | FL | FL-S4 | cell | *`docs/spec/backup.md`* | `8274c951e` (n) | moved (4 of 4) |
 | KG-147 | Backup and restore (BR) | No cell sends a `BACKUP` label or target that holds a single quote | FL | FL-S1 | cell | *`docs/spec/backup.md`* | `4055d666a` (n) | moved (1 of 2) |
 | KG-148 | Backup and restore (BR) | The LVM reference script is not run here | FK | FK-S2 | fix | *`docs/spec/backup.md`* | `d861b46ad` (a) | no code cited |
@@ -554,7 +554,7 @@ order, whose own text says what it does with it.
 | KG-391 | The audit's logic defects (G27-G42) | A volume that already holds a truncated name is not repaired | EY | EY-S3 | fix | - | `ef0e3664d` (s) | no code cited |
 | KG-392 | The audit's logic defects (G27-G42) | No cell covers a restore's unreadable archive or unreadable archived segment | FL | FL-S2 | cell | - | `ef0e3664d` (s) | no code cited |
 | KG-393 | The audit's logic defects (G27-G42) | `IsPinnedClassFrame` takes the map latch for every Bound Cabin frame it is asked about, on a volume with a Waystone directory | FJ | FJ-S3 | fix | - | `bf289a825` | no code cited |
-| KG-394 | The audit's logic defects (G27-G42) | `FindIndexByName` has no caller in the engine | FD | FD-S2 | fix | - | `ef0e3664d` (s) | no code cited |
+| KG-394 | The audit's logic defects (G27-G42) | `FindIndexByName` has no caller in the engine | FD | FD-S2 | fix | - | `ef0e3664d` (s) | no code cited; **retired** by FD-S2 at `351c32d64`: `Catalog::FindIndexByName` deleted, its cells ask `tests/index_by_name.hpp` |
 | KG-395 | The heap as data pages (DN) | A heap's one-row INSERT costs about 15 % more than a btree twin's | FM | FM-S3 | measure | *`docs/spec/heap-and-tuple.md`* | `9c061907e` (n) | no code cited |
 | KG-396 | The heap as data pages (DN) | A heap's Keystone bounded at one end, with no order to stop it, is a walk | FH | FH-S2 | fix | *`docs/spec/index.md`* | `e2dec50f7` (n) | no code cited |
 | KG-397 | The heap as data pages (DN) | A heap's planner prior counts its deleted rows until they are released | FF | FF-S1 | fix | *`docs/spec/plan-stats.md`* | `96b22d48f` (n) | no code cited |
@@ -636,3 +636,5 @@ order, whose own text says what it does with it.
 | KG-473 | Testing | `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one failed when its port was taken | - | - | - | `tests/kwp_load_server_test.cpp` | `b4a5e983c` | added at FD-S1, after the census |
 | KG-474 | Testing | The multi-core crash harness (EC) covers a mounted multi-core instance at the boundaries a schedule can choose, and nothing finer | - | - | - | `sim/README.md` | `183c85129` | added at EC's land on `dev`, replacing KG-014 |
 | KG-475 | Wait events and ASH (CJ) | `sim/`'s one-core loop drives no core runtime | - | - | - | *`docs/spec/wait-events.md`* | `183c85129` | added at EC's land on `dev`, replacing KG-263 |
+| KG-476 | Testing | `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once under `ctest -j4` | - | - | - | `tests/` | `fad0b5fb9` | added at ED-S2 |
+| KG-477 | Backup and restore (BR) | What ED built and left unproven | - | - | - | *`docs/spec/backup.md`* | `a10563f14` | added at ED's close |

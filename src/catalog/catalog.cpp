@@ -4803,7 +4803,7 @@ Status Catalog::DropIndex(Oid index_oid, std::uint64_t trx_id, CatalogRowChange*
             if (tuple.deleted) {
                 // Matched, but a transaction has already marked it. Since
                 // DT9 an unfiltered read keeps such a row alive, so
-                // `FindIndexByName` hands it to us and this is now
+                // `LookupIndexByName` hands it to us and this is now
                 // reachable from a client - it was not before. Recorded
                 // rather than skipped silently, because falling through to
                 // "no sys.indexes row for this index_oid" answers a user's
@@ -4878,14 +4878,6 @@ Status Catalog::DropIndex(Oid index_oid, std::uint64_t trx_id, CatalogRowChange*
 
 StatusOr<std::vector<SysIndexRow>> Catalog::ListIndexes(const txn::ReadView* view) {
     return ScanAll<SysIndexRow>(store_, kCatalogPageIndexes, view, txn_);
-}
-
-StatusOr<SysIndexRow> Catalog::FindIndexByName(std::string_view name,
-                                               const txn::ReadView* view) {
-    auto found = LookupIndexByName(name, view);
-    if (!found.ok()) return found.status();
-    if (found.value().has_value()) return *found.value();
-    return Status::NotFound("no index by that name");
 }
 
 StatusOr<std::optional<SysIndexRow>> Catalog::LookupIndexByName(std::string_view name,

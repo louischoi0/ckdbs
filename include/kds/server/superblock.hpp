@@ -608,14 +608,6 @@ public:
     // stream, which is safe.
     WalAnchorFields wal_anchor(std::uint32_t core_id) const noexcept;
 
-    // Every slot, indexed by core id, for the one caller left:
-    // `SuperBlockCheckpointAnchor::MountAnchorOf` seeds the fold from the
-    // lowest *populated* slot on the page. Only slot 0 is ever written now
-    // (`SetWalAnchor` refuses the rest), so the others read zero, which is
-    // "never checkpointed" and is skipped. Sized by `core_count`, so the
-    // table also bounds which cores this database has.
-    std::vector<WalAnchorFields> wal_anchors() const;
-
     // Records a completed checkpoint's anchor. In-memory only - it is
     // durable once the superblock page has been encoded and the store
     // synced, which is the caller's job and the whole of wal.md section

@@ -282,13 +282,19 @@ Status SimInstance::RunLiveCheckpoint() {
     return checkpointer.RunToCompletion();
 }
 
+namespace {
+// The wall clock every simulated CHECKPOINT_END carries (ED-S1): fixed, so
+// a seeded run - and the golden log - writes the same bytes every time.
+std::uint64_t SimWallTimeUs() { return 1'800'000'000'000'000ull; }
+}  // namespace
+
 Status SimInstance::RunCheckpoint(bool at_mount) {
     storage::PageStoreCheckpointTarget target(*store_);
     EnsureAnchor();
     return server::CheckpointAfterRecovery(/*core_id=*/0, *wal_, target, *anchor_,
                                            /*log=*/nullptr, /*clock=*/nullptr,
                                            /*elapsed_ns=*/nullptr, &dispatcher_->assertions(),
-                                           at_mount);
+                                           at_mount, &SimWallTimeUs);
 }
 
 Status SimInstance::AbandonCheckpointMidSteps() {

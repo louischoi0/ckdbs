@@ -111,9 +111,75 @@ record's CRC32C must decode to at least the stop. The manifest's per-file
 CRC32C says the files are the ones written; these say what was written is
 whole.
 
+**B9b - A torn data page passes only where the backup's own log rebuilds it
+whole** (ED-S2, ED-R2 `[quiet-wrong]` guard). The three checks of B9a pass
+a page that fails its CRC32C **only if** a whole-page record of it -
+`FULL_PAGE_IMAGE`, `PACKED_PAGE_IMAGE`, a page of a `BTREE_SPLIT`, or
+`PAGE_INIT`, the records redo heals with (`wal/redo.cpp`) - lies in the
+backup's log `[start, stop)` (`VerifyBackupLog`'s `whole_in_log`); a map
+page never passes. STOP's worker copies the log first, then checks the data
+file in the backup and names every page so passed in the manifest
+(`torn_pages`, an optional line, so an older build reads the manifest and
+refuses the page by its own check). `--verify-backup` and the layout
+compute the same set from the log, so a snapshot named beside the backup is
+judged the same way, and the layout returns the pages it passed
+(`RestoreLayout::torn_pages`). The restore's mount heals each: redo lays
+the whole-page record over the torn bytes, poisons a page whose first
+record in range is not whole-page, and refuses the mount with any page
+still poisoned. After the mount, `kds_server --restore-from` reads every
+passed page from the data file (`CheckTornPagesHealed`) and, should one
+still fail its checksum, exits naming it rather than serve the volume.
+That last check runs after the completion checkpoint cleared the restore's
+owed mark, so a later plain start of that volume would open it; the page
+is still refused at its first read by its checksum, never served.
+
 **B10 - One backup at a time.** An open backup is ended by `BACKUP ABORT`,
 by an hour idle with nothing running (`[provisional]`), or by a restart;
 none writes BACKUP_END, so none is a backup.
+
+**B15 - Every base backup carries its page table** (ED-S3,
+`server/backup_chain.hpp`): `kds.crc`, the CRC32C of every page of the data
+copy as the copier read it and as STOP's map images left it, one
+little-endian `uint32` a page, named in the manifest with `data_pages`.
+Path D carries none, so a path D backup is never a parent.
+
+**B16 - An incremental copies what its parent cannot vouch for**
+`[quiet-wrong]` guard (ED-R3). `BACKUP COPY TO '<dir>' INCREMENTAL FROM
+'<parent>'` reads the parent's manifest and table at COPY: a path B backup
+of this lineage, files matching, started at or before this start, at most
+`kMaxIncrementalDepth` (8) incrementals deep (ED-Q3 (a)). The copier reads
+every page as a full copy does and writes a page when **any** of: its id is
+past the parent's table; its CRC32C differs from the parent's entry; it is
+page 0; it is not all zeros and its type is not a logged one
+(`storage::IsLoggedPageType`) or its `page_lsn` is at or past the parent's
+start, or it fails its own checksum, so the incremental's finish checks it
+as a full backup's would (`MustCopyPage`). The parent is read with the
+backup's mutex released, so `BACKUP STATUS` and the recycler do not wait on
+it; its files are verified whole at COPY, on the session's reactor. A page is skipped only when its bytes hash as the
+parent's did and no record stamped it since the parent's start, so a miss
+needs a change that moved no stamp **and** a CRC32C collision on that page
+(ED-S0: `page_lsn` alone is not complete - sites that log after release
+can leave a newer page with an older stamp). Its `kds.db` is sparse - the
+written pages at their offsets - and `kds.pages` lists them; STOP's map
+images are always among them. Its manifest is format 2 (a build before ED
+refuses it by format, never restores a sparse copy as a volume) and names
+`chain_depth` and its parent's backup id, start and stop. The free map is
+not trusted across members: the last member's maps are the ones laid
+down, and recovery repairs them as at any mount.
+
+**B17 - A chain restores as one backup** (ED-R1). `--restore-from <full>
+--restore-incremental <inc1> --restore-incremental <inc2> ...` names every
+member, oldest first. Before anything is laid out, each member must name its
+predecessor's backup id, start, stop and lineage at the next depth, and its
+files must match its manifest (`CheckChain`): a missing, reordered or
+foreign member, or a chain headed by an incremental, is refused
+`InvalidArgument`, naming it. The base's data file is copied, every
+member's listed pages laid over it oldest first, the file sized to the last
+member's `data_pages`, and **every page checked against the last member's
+table** (`AssembleChain`) - a chain that does not reproduce what its last
+member read is refused naming the page. From there it is B9a's restore of
+the last member: its window, its log, its identity; PITR reads the archive
+past its stop as for one backup.
 
 ## 3. The WAL archive
 
@@ -154,7 +220,7 @@ log, so reads go on.
 ## 4. Point-in-time recovery
 
 **B14 - A target is an LSN at or past the stop** (BR-Q5 (b); the commit
-record carries no time). The restore reads the archive's segments after the
+record carries no time - a time names a checkpoint mark, B14a). The restore reads the archive's segments after the
 stop under the backup's lineage, cuts the log at the first record at or past
 the target (`LayOutRestore`), and recovers; a transaction open at the cut is
 a loser. `latest` reads every archived segment. **An archive that is not
@@ -166,15 +232,41 @@ backup's stop and answer OK. An existing archive holding no later segment
 restores to the stop. A target equal to the stop still names an archive,
 and it must exist.
 
+**B14a - A target may be a time, resolved to a checkpoint mark** (ED-S1,
+ED-Q1 (a)). Every `CHECKPOINT_END` carries the Unix time in microseconds
+read just before it is appended (`wal/payload.hpp`), a trailing field, so no
+record kind or superblock moved and a backup an older build wrote restores
+here - its marks read as none (ED-R7). Checkpoint runs are one at a time for
+the instance, so a run's end time is read after its `CHECKPOINT_BEGIN` was
+appended, and every record below that begin was appended before a clock
+read of that time. `--restore-target-time <time>` (a UTC
+`YYYY-MM-DDTHH:MM:SS[.ffffff]Z` or Unix seconds) reads every archived
+segment and cuts at the begin of the last run whose end time is at or
+before the time, scanning in log order and stopping at the first later mark,
+so a clock stepped back cannot carry the cut past an earlier later-timed
+mark (ED-R4: the restore never opens past the time asked). The layout names
+the LSN and the mark's time; **the resolution is the checkpoint cadence**
+(`checkpoint_interval_ms`): what committed between the mark and the time is
+not restored. A time that resolves below the stop is refused
+`InvalidArgument` - a time after the stop but before the first mark past it
+included, since the stop carries no time - a time before every mark
+`NotFound`, a time of 0 and two targets at once `InvalidArgument`, and
+nothing is left laid out by any of them. A wall clock is
+not commit order: the time names a point of the log, never a commit.
+
 ## 5. What this does not do
 
-Incremental backup, compression, encryption, an object-storage target,
+Compression and encryption in the server are not built (ED-Q4 (b), ED-Q5
+(b)): a backup and an archived segment are piped through the operator's own
+tools (`manual/server/backup-restore.md` section 4a), and whatever a wrong
+key or a damaged pipe lets through is refused - a backup's files by the
+manifest's checks before anything is laid out, an archived segment by its
+records' CRC32C during the layout, which is then taken back; the server never holds a key (ED-R5). An
+object-storage target,
 parallel copy, concurrent backups, a logical dump and a streaming standby
 are not built. A torn page in a path D copy (a snapshot that does not
-freeze the filesystem) is refused by the backup's checks at STOP, by
-`--verify-backup` and by the restore's layout, not healed - though since DB
-the restore's mount would heal one whose image is in `[start, stop]`, the
-checks are not relaxed (`workorder-db-torn-page-healing.md` DB-Q7). A power
+freeze the filesystem) is healed where the backup's log rebuilds it (B9b)
+and refused by the three checks where it does not. A power
 cut of the running instance is mount recovery's, which heals a logged-class
 tear (`wal.md` §10). A page the original freed after its map
 region was copied stays allocated in the restore: a leak, as after a crash.

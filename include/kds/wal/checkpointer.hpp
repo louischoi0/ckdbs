@@ -493,6 +493,10 @@ struct CheckpointerConfig {
     // SLO-feedback controller would replace it; none exists, so this is a
     // fixed batch size, deliberately a parameter and not a constant.
     std::size_t pages_per_step = 64;
+    // The wall clock `CHECKPOINT_END` carries (ED-S1), in Unix
+    // microseconds; null reads `std::chrono::system_clock`. A harness on a
+    // virtual clock sets its own, so a seeded run writes the same bytes.
+    std::uint64_t (*wall_time_us)() = nullptr;
 };
 
 struct CheckpointStats {

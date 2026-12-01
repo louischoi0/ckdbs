@@ -20,6 +20,7 @@
 // without it.
 
 #include "file_rig_crash.hpp"
+#include "index_by_name.hpp"
 #include "two_core_rig.hpp"
 
 #include <atomic>
@@ -248,7 +249,7 @@ TEST_F(IndexBuildSliceRigTest, ACancelEndsTheBuildAtItsNextBoundaryWithNothingPu
     EXPECT_EQ(build.outs[0].status.code(), StatusCode::kCancelled) << build.outs[0].response;
     EXPECT_EQ(build.outs[0].response.rfind("ERR", 0), 0u);
     EXPECT_FALSE(build_.TakeCancel()) << "the build took the cancel: one cancel, one statement";
-    EXPECT_FALSE(d().catalog().FindIndexByName("tix").ok()) << "a cancelled build published";
+    EXPECT_FALSE(IndexByName(d().catalog(), "tix").ok()) << "a cancelled build published";
     EXPECT_EQ(rig_->locks().progress().Registered(), 0u);
     // The `X` went with the abort: a writer is admitted at once, and the
     // name is free for the next build.
@@ -272,12 +273,12 @@ TEST_F(IndexBuildSliceRigTest, ACancelFailsTheExplicitTransactionTheBuildRanIn) 
     EXPECT_EQ(build.outs[1].status.code(), StatusCode::kCancelled) << build.outs[1].response;
     EXPECT_TRUE(build_.failed()) << "a cancelled statement leaves its transaction failed";
     EXPECT_EQ(d().Dispatch("ROLLBACK", &build_).response.rfind("ROLLBACK", 0), 0u);
-    EXPECT_FALSE(d().catalog().FindIndexByName("tix").ok());
+    EXPECT_FALSE(IndexByName(d().catalog(), "tix").ok());
 }
 
 TEST_F(IndexBuildSliceRigTest, AReindexYieldsAndReplacesTheIndex) {
     ASSERT_EQ(d().Dispatch("CREATE INDEX tix ON t (v)").response.rfind("CREATED INDEX", 0), 0u);
-    auto old_ix = d().catalog().FindIndexByName("tix");
+    auto old_ix = IndexByName(d().catalog(), "tix");
     ASSERT_TRUE(old_ix.ok());
     Script build{&build_, {"REINDEX INDEX tix"}};
     Script point{&other_, {"SELECT id FROM u WHERE id = 5"}};
@@ -287,7 +288,7 @@ TEST_F(IndexBuildSliceRigTest, AReindexYieldsAndReplacesTheIndex) {
 
     EXPECT_FALSE(build_done_at_point.load()) << "the rebuild never yielded";
     ASSERT_EQ(build.outs[0].response.rfind("REINDEXED INDEX", 0), 0u) << build.outs[0].response;
-    auto new_ix = d().catalog().FindIndexByName("tix");
+    auto new_ix = IndexByName(d().catalog(), "tix");
     ASSERT_TRUE(new_ix.ok());
     EXPECT_NE(new_ix.value().index_oid, old_ix.value().index_oid);
     EXPECT_EQ(Entries("tix"), std::to_string(kRows));
@@ -298,7 +299,7 @@ TEST_F(IndexBuildSliceRigTest, ACancelledReindexLeavesTheOldIndexAsItWas) {
     // yield; the cancel's abort compensates the mark, so the old index is
     // the relation's again, under its old oid, and a probe still uses it.
     ASSERT_EQ(d().Dispatch("CREATE INDEX tix ON t (v)").response.rfind("CREATED INDEX", 0), 0u);
-    auto old_ix = d().catalog().FindIndexByName("tix");
+    auto old_ix = IndexByName(d().catalog(), "tix");
     ASSERT_TRUE(old_ix.ok());
     Script build{&build_, {"REINDEX INDEX tix"}};
     Script canceller{&other_, {}};
@@ -311,7 +312,7 @@ TEST_F(IndexBuildSliceRigTest, ACancelledReindexLeavesTheOldIndexAsItWas) {
 
     ASSERT_TRUE(build_running.load()) << "the rebuild ended before the cancel: nothing yielded";
     EXPECT_EQ(build.outs[0].status.code(), StatusCode::kCancelled) << build.outs[0].response;
-    auto kept = d().catalog().FindIndexByName("tix");
+    auto kept = IndexByName(d().catalog(), "tix");
     ASSERT_TRUE(kept.ok()) << "the cancelled rebuild left the relation without its index";
     EXPECT_EQ(kept.value().index_oid, old_ix.value().index_oid);
     EXPECT_EQ(Entries("tix"), std::to_string(kRows));
@@ -347,7 +348,7 @@ TEST_F(IndexBuildSliceRigTest, ACoreTornDownWithABuildBetweenSlicesAbortsIt) {
 
     EXPECT_EQ(build.done.load(), 0u);
     EXPECT_EQ(rig_->locks().progress().Registered(), 0u);
-    EXPECT_FALSE(d().catalog().FindIndexByName("tix").ok());
+    EXPECT_FALSE(IndexByName(d().catalog(), "tix").ok());
     EXPECT_EQ(
         d().Dispatch("INSERT INTO t VALUES (99999, 99999, 'y')").response.rfind("INSERTED", 0),
         0u)
@@ -382,7 +383,7 @@ TEST_F(IndexBuildSliceRigTest, ACoreTornDownWithAnOnlineBuildInItsDrainLeavesNoW
         rig_->core(1).scheduler().DiscardTasks();
     }
     EXPECT_EQ(rig_->locks().WaiterCount(rel), 0u) << "the drain's wake outlived its frame";
-    EXPECT_FALSE(d().catalog().FindIndexByName("tix").ok());
+    EXPECT_FALSE(IndexByName(d().catalog(), "tix").ok());
     ASSERT_EQ(d().Dispatch("COMMIT", &writer).response.rfind("COMMIT", 0), 0u);
 }
 

@@ -717,6 +717,13 @@ slot - one of its transactions decides - and run again whole; at the lock
 family's fault net (`lock_wait_fault_net_ms`, 1 s) the refusal is answered
 as before, `RESOURCE_EXHAUSTED` with `retryable = 0`. The session is not
 moved to a core with room: the statement is past its transaction's head.
+**One core reaches the cap while others have room** wherever placement
+confines sessions to it (FD-S1, measured): `analytic` sessions run on the
+batch cores (`sched.md`), so at four cores 1,100 of them each holding a
+write filled core 0's table to 1,024 while cores 1 to 3 held none, and the
+76 past it waited the fault net and were refused. Under spread load each
+core's peak is a session's one transaction; `inflight_high_water` and
+`inflight_high_water_max` with its core are in `SHOW META`.
 A declaration's lock-holder transaction and a KWP load chunk are refused
 at once, as before, and so is a structural or `PURGE` re-run that meets
 the cap. A dispatcher with no clock (a socket-free test) answers the
@@ -870,7 +877,13 @@ drain tick), takes a fresh window when the core has issued nothing
 since its last tick, the instance's floor is waiting on its issue cursor,
 and the window has grown past `kBurnWindowThreshold`, so an idle core stops
 holding the floor. With a lead the fresh window is a cut from durable room
-and costs no write.
+and costs no write. **What it costs, measured** (FD-S1, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`): under
+eight cores of update load a busy core installs 38 to 97 windows of 4,096
+ids in 50 s, and a core the placer leaves idle burns its window each tick
+it pins the floor - 39 to 56 burns, about 4,500 ids a second, some 2,000
+years of the 48-bit id space at that rate. `SHOW META`'s `txn_windows`,
+`txn_window_burns`, `txn_window_burned_ids` and `txn_window_remaining` are
+each core's (`sys-views.md`).
 
 ### 4.3 The predicate
 

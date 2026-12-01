@@ -415,7 +415,16 @@ StatusOr<Lsn> Checkpointer::AppendEnd(bool* busy) {
     }
     const CheckpointPhaseScope scope(&wal_.clock(), run_report_);
     payload_scratch_.assign(kCheckpointEndPayloadSize, std::byte{0});
-    const CheckpointEndPayload fields{pending_redo_start_};
+    // Read here, after this run's CHECKPOINT_BEGIN was appended and before
+    // its end is: every record below the begin was appended before this
+    // read, which is what lets a time resolve to the begin (ED-S0, B14a).
+    const std::uint64_t now_us =
+        config_.wall_time_us != nullptr
+            ? config_.wall_time_us()
+            : static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                             std::chrono::system_clock::now().time_since_epoch())
+                                             .count());
+    const CheckpointEndPayload fields{pending_redo_start_, now_us};
     auto encoded = EncodeCheckpointEnd(payload_scratch_, fields);
     if (!encoded.ok()) {
         return encoded.status();
