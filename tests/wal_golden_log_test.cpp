@@ -174,7 +174,15 @@ namespace {
 // simulation's checkpoints read a fixed clock (`SimWallTimeUs`), so the
 // bytes stay deterministic. No record kind changes and no decoder reads
 // less than before.
-constexpr std::uint32_t kGoldenLogCrc = 0xf47ec65cu;
+// **Re-pinned at FQ-S1** (on `wf-fq`,
+// `instructions/v3.2.0/workorder-fq-templated-transaction.md`): bootstrap
+// creates `sys.templates`, the sixth declaration relation (page 21, oid 176),
+// so its `sys.objects`, `sys.tables` and six `sys.columns` rows join the
+// stream and every later record's LSN moves with them; its var-heap root
+// takes a page id, so every user page named after it is one higher. The
+// script registers no template, so no row of the relation is logged, and no
+// record's format changes.
+constexpr std::uint32_t kGoldenLogCrc = 0xfba0981cu;
 
 const char* const kScript[] = {
     "CREATE TABLE golden_heap (id int64, v int64, name varchar) HEAP",

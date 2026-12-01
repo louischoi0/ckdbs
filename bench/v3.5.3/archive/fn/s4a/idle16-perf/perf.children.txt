@@ -1,0 +1,298 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 937  of event 'cpu_atom/cycles/P'
+# Event count (approx.): 562887609
+#
+# Children      Self  Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+# ........  ........  ...............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+    95.47%     5.03%  [.] kds::sched::Scheduler::RunOnce()
+    95.19%     0.20%  [.] kds::sched::Scheduler::Run()
+    88.25%     0.00%  [.] __GI___clone3
+    88.25%     0.00%  [.] execute_native_thread_routine
+    88.25%     0.00%  [.] kds::server::CoreRuntime::Run()
+    88.25%     0.00%  [.] start_thread
+    60.15%     0.94%  [.] kds::sched::EpollIoBackend::PollReady(int, std::vector<kds::sched::IoEvent, std::allocator<kds::sched::IoEvent> >&)
+    59.78%     3.36%  [.] __syscall_cancel_arch
+    59.22%     0.82%  [.] epoll_wait
+    59.22%     0.00%  [.] internal_syscall_cancel (inlined)
+    59.22%     0.00%  [.] syscall_cancel (inlined)
+    51.43%     0.11%  [.] entry_SYSCALL_64_after_hwframe
+    51.32%     0.97%  [.] do_syscall_64
+    45.19%     0.00%  [.] __x64_sys_epoll_wait
+    44.44%     0.36%  [.] do_epoll_wait
+    40.26%     2.35%  [.] ep_poll
+    35.70%     0.67%  [.] schedule_hrtimeout_range_clock
+    31.90%     0.34%  [.] schedule
+    31.56%     2.02%  [.] __schedule
+    12.11%     0.24%  [.] kds::sched::SystemClock::Now() const
+    12.06%     0.41%  [.] std::chrono::_V2::steady_clock::now()
+    11.65%     0.43%  [.] clock_gettime@@GLIBC_2.17
+    10.87%     2.69%  [.] kds::sched::Scheduler::ExpireTimers()
+    10.51%     0.72%  [.] __pick_next_task
+     7.13%     7.13%  [.] 0x0000000000000a89
+     7.13%     0.00%  [.] 0x00007f6ba260da89
+     7.00%     1.56%  [.] kds::sched::Scheduler::RunReadyTasks(bool&)
+     6.83%     0.00%  [.] __libc_start_call_main
+     6.83%     0.00%  [.] __libc_start_main@@GLIBC_2.34
+     6.83%     0.00%  [.] _start
+     6.83%     0.00%  [.] kds::server::Expeditor::RunUntilStopped()
+     6.83%     0.00%  [.] kds::server::Expeditor::Serve()
+     6.83%     0.00%  [.] main
+     4.98%     1.66%  [.] kds::stats::AshRing::Record(kds::stats::AshRecord const&)
+     4.50%     3.58%  [k] finish_task_switch.isra.0
+     4.22%     0.76%  [.] switch_fpu_return
+     4.22%     0.00%  [.] arch_exit_to_user_mode_prepare.isra.0
+     4.22%     0.09%  [.] asm_exc_page_fault
+     4.07%     0.00%  [.] try_to_block_task.constprop.0.isra.0
+     4.04%     0.80%  [.] do_pick_task_scx
+     3.97%     2.18%  [k] entry_SYSCALL_64
+     3.83%     0.00%  [.] dequeue_task_scx
+     3.83%     0.51%  [.] psi_task_switch
+     3.63%     0.00%  [.] kds::sched::AshSampler::Add(kds::sched::TaskWaitState*, unsigned char)
+     3.46%     3.46%  [k] restore_fpregs_from_fpstate
+     3.25%     1.01%  [k] dispatch_one
+     3.02%     2.59%  [k] psi_group_change
+     2.98%     0.00%  [.] kds::txn::TransactionManager::MaybeBurnIdleBlock()
+     2.98%     0.00%  [.] std::_Function_handler<void (), kds::server::CoreRuntime::BeginTurns()::{lambda()#2}>::_M_invoke(std::_Any_data const&)
+     2.89%     0.27%  [.] hrtimer_start_range_ns_user
+     2.89%     0.00%  [.] hrtimer_sleeper_start_expires
+     2.87%     2.87%  [k] entry_SYSRETQ_unsafe_stack
+     2.71%     0.38%  [.] kds::sched::Scheduler::RecordIterationHold(unsigned long, unsigned long, unsigned long)
+     2.62%     0.16%  [.] do_user_addr_fault
+     2.62%     0.00%  [.] exc_page_fault
+     2.35%     0.10%  [.] __handle_mm_fault
+     2.35%     0.00%  [.] handle_mm_fault
+     2.30%     2.20%  [k] fdget
+     2.25%     0.00%  [.] do_anonymous_page
+     2.17%     2.17%  [.] void std::__pop_heap<__gnu_cxx::__normal_iterator<kds::sched::Scheduler::Timer*, std::vector<kds::sched::Scheduler::Timer, std::allocator<kds::sched::Scheduler::Timer> > >, kds::sched::Scheduler::LaterDeadlineFirst>(__gnu_cxx::__normal_iterator<kds::sched::Scheduler::Timer*, std::vector<kds::sched::Scheduler::Timer, std::allocator<kds::sched::Scheduler::Timer> > >, __gnu_cxx::__normal_iterator<kds::sched::Scheduler::Timer*, std::vector<kds::sched::Scheduler::Timer, std::allocator<kds::sched::Scheduler::Timer> > >, __gnu_cxx::__normal_iterator<kds::sched::Scheduler::Timer*, std::vector<kds::sched::Scheduler::Timer, std::allocator<kds::sched::Scheduler::Timer> > >, kds::sched::Scheduler::LaterDeadlineFirst&) [clone .isra.0]
+     2.03%     0.40%  [.] __hrtimer_start_range_ns
+     1.91%     1.75%  [.] kds::txn::InstanceVisibility::PinsFloor(unsigned int) const
+     1.87%     0.20%  [.] sched_clock_cpu
+     1.85%     0.60%  [k] update_se
+     1.85%     0.00%  [.] update_curr_scx
+     1.84%     0.65%  [.] kds::sched::Scheduler::IdleTimeoutMs() const
+     1.81%     0.92%  [.] psi_account_irqtime
+     1.73%     0.00%  [.] 0xffffffffc0226c79
+     1.67%     0.07%  [.] sched_clock
+     1.67%     0.00%  [.] 0xffffffffc0226a76
+     1.60%     1.60%  [k] native_sched_clock
+     1.56%     0.00%  [.] alloc_anon_folio
+     1.56%     1.56%  [k] timerqueue_linked_add
+     1.55%     0.25%  [.] set_next_task_idle
+     1.54%     0.31%  [k] prepare_task_switch
+     1.51%     1.45%  [k] fput
+     1.43%     0.11%  [.] alloc_pages_mpol
+     1.43%     0.00%  [.] vma_alloc_folio_noprof
+     1.40%     0.36%  [.] kds::sched::CoroTask::Poll()
+     1.32%     0.13%  [.] __alloc_frozen_pages_noprof
+     1.31%     1.31%  [k] update_builtin_idle
+     1.31%     0.00%  [.] __scx_update_idle
+     1.23%     0.10%  [.] __perf_event_task_sched_out
+     1.21%     1.21%  [k] pick_task_rt
+     1.21%     0.09%  [.] update_rq_clock
+     1.19%     0.00%  [.] get_page_from_freelist
+     1.17%     1.17%  [k] ktime_get_ts64
+     1.15%     0.49%  [k] __raw_spin_lock_irqsave
+     1.13%     0.00%  [.] perf_event_context_sched_out
+     1.12%     0.36%  [.] kds::wal::WalManager::DrainForIdlePolicy(kds::Status*)
+     1.11%     0.00%  [.] scx_bpf_dsq_peek
+     1.07%     0.27%  [.] kds::txn::InstanceVisibility::window_size() const
+     1.04%     0.13%  [.] update_rq_clock_task
+     1.03%     1.03%  [k] cpuacct_charge
+     1.00%     0.85%  [k] find_user_dsq
+     0.98%     0.89%  [k] _raw_spin_lock
+     0.98%     0.98%  [k] put_prev_task_scx
+     0.90%     0.37%  [k] raw_spin_rq_lock_nested
+     0.90%     0.36%  [.] std::_Function_handler<void (), kds::server::CoreRuntime::BeginTurns()::{lambda()#1}>::_M_invoke(std::_Any_data const&)
+     0.87%     0.87%  [k] record_times
+     0.85%     0.00%  [.] asm_sysvec_apic_timer_interrupt
+     0.82%     0.82%  [k] 0xffffffffc0225da2
+     0.82%     0.00%  [.] 0xffffffffc0225da8
+     0.81%     0.81%  [.] kds::sched::AshSampler::Due(unsigned long)
+     0.79%     0.79%  [k] pick_task_dl
+     0.79%     0.79%  [k] perf_ctx_disable
+     0.76%     0.76%  [.] kds::wal::WalManager::DrainOnce()
+     0.75%     0.11%  [.] select_estimate_accuracy
+     0.74%     0.74%  [.] kds::server::ConnectionHandoff::Pending(unsigned int) const
+     0.73%     0.73%  [k] update_irq_load_avg
+     0.71%     0.71%  [k] ktime_get_mono_fast_ns
+     0.71%     0.00%  [.] 0xffffffffc0225d83
+     0.70%     0.62%  [k] _raw_spin_lock_irq
+     0.69%     0.00%  [.] 0xffffffffc02257a9
+     0.66%     0.66%  [k] native_queued_spin_lock_slowpath
+     0.66%     0.00%  [.] __rmqueue_pcplist
+     0.66%     0.00%  [.] rmqueue.isra.0
+     0.66%     0.00%  [.] rmqueue_pcplist
+     0.65%     0.00%  [.] operator new(unsigned long)
+     0.59%     0.59%  [k] pick_task_stop
+     0.58%     0.00%  [.] sysvec_apic_timer_interrupt
+     0.57%     0.00%  [.] __perf_event_task_sched_in
+     0.54%     0.00%  [.] map_anon_folio_pte_nopf
+     0.54%     0.54%  [k] ktime_get
+     0.53%     0.53%  [k] clear_highpages_kasan_tagged
+     0.53%     0.00%  [.] post_alloc_hook
+     0.53%     0.53%  [.] 0x0000000000000ad7
+     0.53%     0.00%  [.] 0x00007f6ba260dad7
+     0.52%     0.00%  [.] std::unique_ptr<kds::sched::Task, std::default_delete<kds::sched::Task> >& std::deque<std::unique_ptr<kds::sched::Task, std::default_delete<kds::sched::Task> >, std::allocator<std::unique_ptr<kds::sched::Task, std::default_delete<kds::sched::Task> > > >::emplace_back<std::unique_ptr<kds::sched::Task, std::default_delete<kds::sched::Task> > >(std::unique_ptr<kds::sched::Task, std::default_delete<kds::sched::Task> >&&) [clone .isra.0]
+     0.49%     0.00%  [.] rmqueue_bulk
+     0.49%     0.49%  [k] scx_consume_dispatch_q
+     0.44%     0.08%  [k] hrtimer_interrupt
+     0.44%     0.00%  [.] __sysvec_apic_timer_interrupt
+     0.44%     0.44%  [k] prandom_u32_state
+     0.44%     0.44%  [k] native_write_msr
+     0.44%     0.00%  [.] __intel_pmu_enable_all.isra.0
+     0.44%     0.00%  [.] perf_ctx_enable
+     0.42%     0.00%  [.] 0xffffffffc0225808
+# Samples: 1K of event 'cpu_core/cycles/P'
+# Event count (approx.): 1582891736
+#
+# Children      Self  Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+# ........  ........  ...............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+    91.64%     6.31%  [.] kds::sched::Scheduler::RunOnce()
+    91.05%     0.44%  [.] kds::sched::Scheduler::Run()
+    88.09%     0.00%  [.] __GI___clone3
+    88.09%     0.00%  [.] execute_native_thread_routine
+    88.09%     0.00%  [.] start_thread
+    88.06%     0.00%  [.] kds::server::CoreRuntime::Run()
+    49.81%     1.97%  [.] kds::sched::EpollIoBackend::PollReady(int, std::vector<kds::sched::IoEvent, std::allocator<kds::sched::IoEvent> >&)
+    48.05%     2.64%  [.] __syscall_cancel_arch
+    47.84%     1.37%  [.] epoll_wait
+    47.48%     0.00%  [.] internal_syscall_cancel (inlined)
+    47.48%     0.00%  [.] syscall_cancel (inlined)
+    44.11%     0.58%  [.] entry_SYSCALL_64_after_hwframe
+    43.59%     0.87%  [.] do_syscall_64
+    39.33%     0.45%  [.] __x64_sys_epoll_wait
+    37.75%     0.15%  [.] do_epoll_wait
+    34.58%     2.38%  [.] ep_poll
+    30.69%     1.19%  [.] schedule_hrtimeout_range_clock
+    25.22%     0.70%  [.] schedule
+    24.52%     0.80%  [.] __schedule
+    16.44%     3.15%  [.] kds::sched::Scheduler::ExpireTimers()
+    10.86%     1.15%  [.] kds::sched::SystemClock::Now() const
+     7.97%     0.92%  [.] std::chrono::_V2::steady_clock::now()
+     7.60%     0.27%  [.] std::_Function_handler<void (), kds::server::CoreRuntime::BeginTurns()::{lambda()#2}>::_M_invoke(std::_Any_data const&)
+     7.50%     1.29%  [.] kds::txn::TransactionManager::MaybeBurnIdleBlock()
+     7.32%     3.07%  [.] kds::sched::Scheduler::RunReadyTasks(bool&)
+     7.12%     0.53%  [.] try_to_block_task.constprop.0.isra.0
+     6.88%     1.04%  [.] __pick_next_task
+     6.05%     2.42%  [.] clock_gettime@@GLIBC_2.17
+     5.98%     0.99%  [k] dequeue_task_scx
+     3.71%     0.23%  [.] do_pick_task_scx
+     3.70%     0.00%  [.] kds::txn::InstanceVisibility::window_size() const
+     3.48%     1.15%  [.] dispatch_one
+     3.45%     1.40%  [.] kds::stats::AshRing::Record(kds::stats::AshRecord const&)
+     3.28%     1.27%  [.] kds::sched::CoroTask::Poll()
+     3.15%     0.42%  [.] update_curr_scx
+     3.07%     0.00%  [.] asm_exc_page_fault
+     2.95%     0.53%  [k] psi_task_switch
+     2.93%     0.36%  [.] finish_task_switch.isra.0
+     2.89%     1.56%  [.] kds::wal::WalManager::DrainForIdlePolicy(kds::Status*)
+     2.89%     0.00%  [.] __libc_start_call_main
+     2.89%     0.00%  [.] __libc_start_main@@GLIBC_2.34
+     2.89%     0.00%  [.] _start
+     2.89%     0.00%  [.] kds::server::Expeditor::RunUntilStopped()
+     2.89%     0.00%  [.] kds::server::Expeditor::Serve()
+     2.89%     0.00%  [.] main
+     2.61%     1.38%  [k] update_se
+     2.56%     0.27%  [k] hrtimer_sleeper_start_expires
+     2.51%     2.51%  [.] kds::txn::InstanceVisibility::PinsFloor(unsigned int) const
+     2.36%     2.22%  [.] fdget
+     2.35%     0.68%  [k] arch_exit_to_user_mode_prepare.isra.0
+     2.28%     0.45%  [.] hrtimer_start_range_ns_user
+     2.27%     2.27%  [.] void std::__pop_heap<__gnu_cxx::__normal_iterator<kds::sched::Scheduler::Timer*, std::vector<kds::sched::Scheduler::Timer, std::allocator<kds::sched::Scheduler::Timer> > >, kds::sched::Scheduler::LaterDeadlineFirst>(__gnu_cxx::__normal_iterator<kds::sched::Scheduler::Timer*, std::vector<kds::sched::Scheduler::Timer, std::allocator<kds::sched::Scheduler::Timer> > >, __gnu_cxx::__normal_iterator<kds::sched::Scheduler::Timer*, std::vector<kds::sched::Scheduler::Timer, std::allocator<kds::sched::Scheduler::Timer> > >, __gnu_cxx::__normal_iterator<kds::sched::Scheduler::Timer*, std::vector<kds::sched::Scheduler::Timer, std::allocator<kds::sched::Scheduler::Timer> > >, kds::sched::Scheduler::LaterDeadlineFirst&) [clone .isra.0]
+     2.25%     1.84%  [k] psi_group_change
+     2.20%     0.17%  [.] std::_Function_handler<void (), kds::server::CoreRuntime::BeginTurns()::{lambda()#1}>::_M_invoke(std::_Any_data const&)
+     2.17%     0.11%  [.] __perf_event_task_sched_in
+     2.04%     0.00%  [.] kds::sched::AshSampler::Add(kds::sched::TaskWaitState*, unsigned char)
+     1.90%     1.81%  [.] std::chrono::_V2::steady_clock::now()@plt
+     1.76%     0.34%  [.] __hrtimer_start_range_ns
+     1.70%     1.70%  [.] pthread_mutex_trylock@@GLIBC_2.34
+     1.67%     0.48%  [k] switch_fpu_return
+     1.67%     1.67%  [.] 0x0000000000000a89
+     1.67%     0.00%  [.] 0x00007f6ba260da89
+     1.61%     0.00%  [.] __handle_mm_fault
+     1.61%     0.00%  [.] do_user_addr_fault
+     1.61%     0.00%  [.] exc_page_fault
+     1.61%     0.00%  [.] handle_mm_fault
+     1.57%     1.00%  [k] psi_account_irqtime
+     1.57%     0.87%  [.] perf_ctx_enable
+     1.54%     1.54%  [.] kds::wal::WalManager::DrainOnce()
+     1.53%     0.06%  [.] prepare_task_switch
+     1.48%     1.41%  [.] __GI___pthread_mutex_unlock_usercnt
+     1.47%     0.51%  [.] perf_event_context_sched_out
+     1.47%     0.10%  [.] __perf_event_task_sched_out
+     1.46%     0.00%  [.] 0xffffffffc0226a76
+     1.42%     0.00%  [.] do_anonymous_page
+     1.31%     0.44%  [.] hrtimer_setup_sleeper_on_stack
+     1.28%     0.00%  [.] 0xffffffffc0226c79
+     1.23%     1.10%  [k] timerqueue_linked_add
+     1.20%     1.20%  [k] restore_fpregs_from_fpstate
+     1.18%     0.65%  [.] kds::sched::Scheduler::RecordIterationHold(unsigned long, unsigned long, unsigned long)
+     1.13%     0.24%  [.] entry_SYSCALL_64
+     1.10%     0.61%  [.] __rcu_read_unlock
+     1.08%     1.08%  [.] clock_gettime@plt
+     1.04%     0.87%  [k] __hrtimer_setup
+     1.02%     1.02%  [k] x64_sys_call
+     1.00%     0.90%  [k] record_times
+     0.97%     0.00%  [.] alloc_anon_folio
+     0.90%     0.90%  [.] kds::server::ConnectionHandoff::Pending(unsigned int) const
+     0.90%     0.47%  [.] syscall_return_via_sysret
+     0.87%     0.11%  [.] set_next_task_idle
+     0.80%     0.54%  [.] std::_Function_handler<bool (), kds::server::CoreRuntime::BeginTurns()::{lambda()#1}>::_M_invoke(std::_Any_data const&)
+     0.76%     0.76%  [k] update_builtin_idle
+     0.76%     0.00%  [.] __scx_update_idle
+     0.75%     0.75%  [k] cpuacct_charge
+     0.75%     0.75%  [k] ktime_get_ts64
+     0.75%     0.75%  [.] std::_Function_handler<bool (), kds::server::TcpServer::RunHost(std::shared_ptr<kds::server::TcpServer::HostState>, kds::server::ConnectionHandoff&, unsigned int)::{lambda()#1}>::_M_invoke(std::_Any_data const&)
+     0.71%     0.58%  [.] kds::sched::Scheduler::IdleTimeoutMs() const
+     0.70%     0.24%  [k] __intel_pmu_enable_all.isra.0
+     0.68%     0.68%  [k] _raw_spin_lock_irq
+     0.67%     0.09%  [.] get_page_from_freelist
+     0.67%     0.00%  [.] __alloc_frozen_pages_noprof
+     0.67%     0.00%  [.] alloc_pages_mpol
+     0.67%     0.00%  [.] vma_alloc_folio_noprof
+     0.62%     0.62%  [k] fput
+     0.62%     0.12%  [.] scx_bpf_dsq_peek
+     0.61%     0.61%  [k] dequeue_task
+     0.59%     0.59%  [.] kds::sched::CoroTask::advanced_in_last_poll() const
+     0.58%     0.19%  [k] select_estimate_accuracy
+     0.58%     0.58%  [.] 0x0000000000000a40
+     0.58%     0.00%  [.] 0x00007f6ba260da40
+     0.58%     0.30%  [k] update_rq_clock_task
+     0.57%     0.00%  [.] __rmqueue_pcplist
+     0.57%     0.00%  [.] rmqueue.isra.0
+     0.57%     0.00%  [.] rmqueue_pcplist
+     0.57%     0.38%  [k] perf_ctx_disable
+     0.56%     0.00%  [.] lll_mutex_unlock_optimized (inlined)
+     0.56%     0.56%  [k] native_irq_return_iret
+     0.52%     0.00%  [.] asm_sysvec_apic_timer_interrupt
+     0.51%     0.51%  [k] ktime_get_mono_fast_ns
+     0.51%     0.00%  [.] 0xffffffffc0225d83
+     0.51%     0.51%  [k] entry_SYSRETQ_unsafe_stack
+     0.51%     0.37%  [k] scx_bpf_cpu_node
+     0.50%     0.50%  [k] find_user_dsq
+     0.50%     0.50%  [k] pick_task_idle
+     0.47%     0.19%  [.] __cgroup_account_cputime
+     0.47%     0.00%  [.] 0xffffffffc0225910
+     0.46%     0.46%  [k] __list_del_entry_valid_or_report
+     0.46%     0.46%  [.] pthread_mutex_unlock@@GLIBC_2.2.5
+     0.46%     0.46%  [k] native_write_msr
+     0.45%     0.00%  [.] scx_bpf_task_set_dsq_vtime
+     0.45%     0.00%  [.] 0xffffffffc0225e39
+     0.45%     0.45%  [k] _raw_spin_unlock
+     0.44%     0.00%  [.] rmqueue_bulk
+     0.43%     0.00%  [.] sysvec_apic_timer_interrupt
+     0.43%     0.38%  [.] bpf_prog_get_assoc_struct_ops
+     0.42%     0.42%  [.] kds::sched::AshSampler::Due(unsigned long)
+     0.42%     0.42%  [k] native_sched_clock
+     0.42%     0.00%  [.] sched_clock
+     0.42%     0.00%  [.] sched_clock_cpu
+     0.40%     0.40%  [.] __vdso_clock_gettime
+#
+# (Tip: To set sample time separation other than 100ms with --sort time use --time-quantum)
+#

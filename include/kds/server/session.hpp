@@ -13,6 +13,8 @@
 #include "kds/base/common.hpp"
 #include "kds/exec/functions.hpp"
 #include "kds/exec/set_expr.hpp"
+#include "kds/exec/template_catalog.hpp"
+#include "kds/exec/template_table.hpp"
 #include "kds/sched/wait_state.hpp"
 #include "kds/server/priority.hpp"
 #include "kds/server/result_sink.hpp"
@@ -327,7 +329,21 @@ public:
     // exchange succeeds (tcp_server.cpp), which is the only code that
     // ever learns one.
     Role role() const noexcept { return role_; }
-    void set_role(Role role) noexcept { role_ = role; }
+    // A bare rank: the grant is that rank and no capability.
+    void set_role(Role role) noexcept { set_grant(Grant{role, 0}); }
+    // The rank with its capabilities (FR-S1): what the dispatcher's one
+    // check reads, stamped by the gate.
+    Grant grant() const noexcept { return Grant{role_, capabilities_}; }
+    void set_grant(Grant grant) noexcept {
+        role_ = grant.role;
+        capabilities_ = grant.capabilities;
+    }
+    // Who the session is (FR-S2): the name the gate authenticated, stamped
+    // with the grant, and empty where no gate ran (`auth = off`, an
+    // in-process session). What a plan's `creator` is and what FR-R3's
+    // ownership compares; it reaches no other decision.
+    const std::string& user() const noexcept { return user_; }
+    void set_user(std::string user) { user_ = std::move(user); }
 
     // The open transaction, or null in autocommit. Borrowed from the
     // manager, never owned.
@@ -432,6 +448,48 @@ public:
     const std::optional<ParkedWrite>& parked_write() const noexcept { return parked_write_; }
     void set_parked_write(ParkedWrite parked) noexcept { parked_write_ = std::move(parked); }
     void clear_parked_write() noexcept { parked_write_.reset(); }
+
+    // ---- A templated transaction's call in flight (FQ-S1) ----------------
+    //
+    // A `CALL` is one dispatched statement that begins a transaction, runs
+    // its body's statements and commits (`docs/spec/template.md` §4). A body
+    // statement parks, pauses and is run again as any statement of an
+    // explicit transaction is - by the dispatcher dispatching the same line
+    // once more - so what the call has done is kept here across those
+    // dispatches: the line it is, the body with its arguments, the statement
+    // to run next. Set once the call's transaction is open and cleared where
+    // the call commits or is rolled back, and never left set at a
+    // statement's end (`CommandDispatcher::EndUnfinishedCall`).
+    struct TemplateCallRun {
+        std::string line;  // the `CALL` as dispatched
+        // The template as the instance's table handed it out (FQ-S2):
+        // immutable, and the call's for its whole length whatever a DDL
+        // does to the table meanwhile.
+        std::shared_ptr<const exec::KeptTemplate> kept;
+        const exec::TemplateDef& def() const noexcept { return kept->def; }
+        std::vector<exec::TemplateArgument> arguments;
+        std::vector<std::string> bound;   // each statement's text, its holes filled
+        // Each statement's kept parse bound with this call's arguments
+        // (FQ-S3), or null: the statement then parses `bound`'s text.
+        std::vector<std::shared_ptr<const parser::BoundStatement>> kept_bound;
+        // Whether the statement at `next` took its AST from its kept parse
+        // and nothing has read its bound text since: what a refusal's byte
+        // is a byte of (`CommandDispatcher::EndUnfinishedCall`). Set where
+        // the kept parse is served, cleared where the query layer reads the
+        // text and where the call moves to its next statement - never at a
+        // dispatch's head, so a statement that paused keeps it.
+        mutable bool from_kept_parse = false;
+        std::size_t next = 0;             // the body statement to run
+        std::vector<std::uint64_t> rows;  // per statement run, its row count
+    };
+    TemplateCallRun* template_call() noexcept { return template_call_.get(); }
+    const TemplateCallRun* template_call() const noexcept { return template_call_.get(); }
+    void set_template_call(std::unique_ptr<TemplateCallRun> run) noexcept {
+        template_call_ = std::move(run);
+    }
+    std::unique_ptr<TemplateCallRun> take_template_call() noexcept {
+        return std::move(template_call_);
+    }
 
     // **The `DispatchAsync` statement whose one claim-first re-run is spent**
     // (EN-S2, `txn.md` §5): a committed-after-view refusal of that statement
@@ -599,6 +657,8 @@ private:
     std::optional<wal::DurabilityClass> txn_durability_;  // BEGIN ... DURABILITY
     wal::Lsn acknowledged_commit_lsn_ = wal::kNoLsn;      // BA-R1c
     Role role_ = Role::kAdmin;
+    std::uint8_t capabilities_ = 0;
+    std::string user_;
     txn::Transaction* txn_ = nullptr;
     std::optional<ReadOnlyTxn> read_only_;  // CS; see `ReadOnlyTxn`
     // AN-R14's sweep; see `Expire`. Set, with 0, for a `READ ONLY` one.
@@ -607,6 +667,7 @@ private:
     // AO-S3b. Absent on every session that is not parked mid-walk, which
     // is every session almost all of the time.
     std::optional<ParkedWrite> parked_write_ = std::nullopt;
+    std::unique_ptr<TemplateCallRun> template_call_;  // FQ-S1; see `template_call`
     std::uint64_t claim_first_spent_ = 0;  // `claim_first_spent()`
     std::uint32_t committed_after_view_losses_ = 0;
     std::uint32_t miss_refusals_ = 0;  // DE; see `miss_refusals`

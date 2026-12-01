@@ -456,6 +456,15 @@ public:
         // relation.
         std::size_t sort_max_rows = exec::kDefaultSortMaxRows;
 
+        // **A holder's bounds** (FR-S3, FR-R5; `exec/admin_plans.hpp`): the
+        // plans one user holding the `plan` capability may own, and the
+        // plan DDL statements it may issue a minute. Past either its plan
+        // DDL is refused `ResourceExhausted` naming the key. Provisional
+        // figures, unmeasured; 0 admits nothing; an administrator is bound
+        // by neither.
+        std::size_t plan_holder_max_plans = exec::AdminPlans::kDefaultHolderMaxPlans;
+        std::size_t plan_holder_ddl_per_minute = exec::AdminPlans::kDefaultHolderDdlPerMinute;
+
         // How many rows one statement-local inner build may hold (workplan
         // JB5; the semantics - the Cabin's fall-back refusal, 0 as the
         // outright off-switch - live at the constant's declaration,
@@ -929,6 +938,9 @@ private:
     // The instance's administrator's plans (`exec/admin_plans.hpp`), loaded
     // at the mount from `sys.plans` and written by the plan DDL (CX-S1b).
     exec::AdminPlans admin_plans_;
+    // The instance's table of templated transactions
+    // (`exec/template_table.hpp`, FQ-S2): memory only, empty at a mount.
+    exec::TemplateTable templates_;
     // `ADVISE PLAN`'s rows (`exec/plan_advice.hpp`, CX-S7): memory only.
     exec::PlanAdvices plan_advices_;
     // `sys.indexes`' usage counts (`stats/index_stats.hpp`, DF-S3): one

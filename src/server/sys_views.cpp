@@ -88,9 +88,11 @@ constexpr SysViewSpec kViews[] = {
     {"transitions"},
     {"plans"},
     {"extensions"},
+    {"templates"},
     {"functions"},
     {"views"},
     {"plan_advice"},
+    {"lever_log"},
     {"statistics"},
     {"statistics_history"},
     {"cabin_optimizer"},
@@ -332,8 +334,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "transitions") return TransitionsView();
     if (n == "plans") return PlansView();
     if (n == "extensions") return ExtensionsView();
+    if (n == "templates") return TemplatesView();
     if (n == "functions") return FunctionsView();
     if (n == "plan_advice") return PlanAdviceView();
+    if (n == "lever_log") return LeverLogView();
     if (n == "statistics") return StatisticsView();
     if (n == "statistics_history") return StatisticsHistoryView();
     if (n == "cabin_optimizer") return CabinOptimizerView(byte);
@@ -1113,6 +1117,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
                   {"join_order", kStr},
                   {"variants", kStr},
                   {"written_at", kTimestamp},
+                  {"creator", kStr},
                   {"statement", kStr}});
     auto rows = exec::ListPlans(catalog_, page_store_);
     if (!rows.ok()) return rows.status();
@@ -1122,10 +1127,14 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
     auto tables = catalog_.ListTables(nullptr);
     if (!tables.ok()) return tables.status();
     for (const exec::PlanRow& plan : rows.value()) {
-        const parser::AstValue origin = Str(plan.captured ? "captured" : "admin");
+        // `holder` is read off the row's flag, so an unreadable row says it
+        // too; the creator is in the text, and NULL where there is none.
+        const parser::AstValue origin =
+            Str(plan.captured ? "captured" : plan.holder ? "holder" : "admin");
+        const parser::AstValue creator = plan.creator.empty() ? Null() : Str(plan.creator);
         if (!plan.readable) {
             view.rows.push_back({Int(plan.id), Str(plan.name), origin, Str("unreadable"), Null(),
-                                 Null(), Null(), Null(), Null(), Str(plan.statement)});
+                                 Null(), Null(), Null(), Null(), creator, Str(plan.statement)});
             continue;
         }
         parser::AstValue variants = Null();
@@ -1171,7 +1180,46 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
         }
         view.rows.push_back({Int(plan.id), Str(plan.name), origin, Str(std::string(state)),
                              Int(plan.key.fetch_id), Str(relations), Str(join_order), variants,
-                             Timestamp(plan.written_at_us), Str(plan.statement)});
+                             Timestamp(plan.written_at_us), creator, Str(plan.statement)});
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
+    // FQ-S1 (`docs/spec/template.md` §5): one row per registered template.
+    // `state` is `registered`, or `invalid` for a row this build cannot read
+    // (`problem` says why, NULL otherwise). Every body statement is compiled
+    // at each call; `kept` and `kept_parses` say what is not read or parsed
+    // again. An engine-state view: it reads no session view.
+    exec::CatalogView view;
+    Define(view, {{"name", kStr},
+                  {"namespace", kStr},
+                  {"parameters", kInt},
+                  {"statements", kInt},
+                  {"state", kStr},
+                  {"problem", kStr},
+                  {"kept", kInt},
+                  {"kept_parses", kInt},
+                  {"source", kStr}});
+    // `kept` (FQ-S2): 1 while the instance's table holds the definition
+    // under the schema word as it stands, so the next call reads no row.
+    // `kept_parses` (FQ-S3): of its statements, how many that definition
+    // holds a parse for - the rest parse their text at each call - and NULL
+    // while no definition is kept.
+    const std::uint64_t word = catalog_.schema_word_now();
+    auto rows = exec::ListTemplates(catalog_, page_store_);
+    if (!rows.ok()) return rows.status();
+    for (const exec::TemplateRow& row : rows.value()) {
+        const auto def = exec::ParseTemplate(row.source);
+        const std::shared_ptr<const exec::KeptTemplate> held = templates_->Held(row.name, word);
+        view.rows.push_back(
+            {Str(row.name), Str(catalog_.NamespaceSpelling(row.namespace_oid)),
+             def.ok() ? Int(def.value().parameters.size()) : Null(),
+             def.ok() ? Int(def.value().statements.size()) : Null(),
+             Str(def.ok() ? "registered" : "invalid"),
+             def.ok() ? Null() : Str(def.status().message()),
+             Int(held != nullptr ? 1 : 0),
+             held != nullptr ? Int(held->kept_parses()) : Null(), Str(row.source)});
     }
     return view;
 }
@@ -1283,6 +1331,31 @@ StatusOr<exec::CatalogView> CommandDispatcher::FunctionsView() {
                                  Str(PurityWord(fn.purity)), Int(fn.arity),
                                  TypeWord(fn.arg_type_val), TypeWord(fn.result_type_val)});
         }
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::LeverLogView() {
+    exec::CatalogView view;
+    // What the holders of the `plan` capability did (FR-S4, FR-R6;
+    // `exec/admin_plans.hpp` `LeverRecord`): one row a lever statement a
+    // session below admin ran - `CREATE PLAN`, `ALTER PLAN`, `DROP PLAN`,
+    // `ADVISE PLAN` - oldest first, the instance's last
+    // `kLeverLogCapacity`, memory only and emptied by a restart. `seq`
+    // counts every record of the run, so a gap at the head says how many the
+    // bound dropped. `outcome` is `ok`, `permission`, `resource_exhausted`
+    // or `refused`; `statement` is the text up to its `FOR`, last as the
+    // column that can hold commas. An engine-state view: it reads no
+    // session view.
+    Define(view, {{"seq", kInt},
+                  {"at", kTimestamp},
+                  {"user", kStr},
+                  {"lever", kStr},
+                  {"outcome", kStr},
+                  {"statement", kStr}});
+    for (const exec::LeverRecord& record : admin_plans_->LeverLog()) {
+        view.rows.push_back({Int(record.seq), Timestamp(record.at_us), Str(record.user),
+                             Str(record.lever), Str(record.outcome), Str(record.statement)});
     }
     return view;
 }

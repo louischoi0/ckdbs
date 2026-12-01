@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -221,9 +222,20 @@ struct PlanVariant {
     std::vector<ArmPin> access;
 };
 
+// **Whose a plan made by the plan DDL is** (FR-S2,
+// instructions/v3.2.0/workorder-fr-agent-role.md FR-R3, FR-R4): an
+// administrator's, or a **holder's** - made by a session the `plan`
+// capability admitted (`server/role.hpp`). A shape holds at most one of
+// each. The administrator's stands over the holder's: a shape with an
+// administrator's plan, enabled or not, is served nothing of a holder's,
+// and **a holder's plan RESTRICTs nothing** - no `DROP TABLE`, `DROP INDEX`
+// or Cabin drop asks it, so a holder cannot hold an administrator's DDL.
+enum class PlanOrigin : std::uint8_t { kAdmin = 0, kHolder = 1 };
+
 struct AdminPlan {
     std::string name;
     CapturedKey key;
+    PlanOrigin origin = PlanOrigin::kAdmin;
     // In rule order; the last is `ELSE`. Never empty.
     std::vector<PlanVariant> variants;
 
@@ -241,14 +253,38 @@ struct AdminPlan {
     }
 };
 
+// **One lever statement a holder ran** (FR-S4, FR-R6): when, who, which
+// statement and how it ended. `statement` is the words up to its `FOR`,
+// one space between, cut at `kLeverTextBytes` - the verb, the plan's name
+// and an `ALTER`'s action - so it holds no literal of the example; a
+// replaced variant's rule constants are kept, as `sys.plans`' `variants`
+// shows them. The plan's shape is in `sys.plans` under that name. `outcome` is `ok`,
+// `permission` (FR-R3's refusal), `resource_exhausted` (FR-R5's) or
+// `refused`.
+struct LeverRecord {
+    std::uint64_t seq = 0;  // assigned by the log, 1-based, never reused in a run
+    std::int64_t at_us = 0;
+    std::string user;
+    std::string lever;
+    std::string outcome;
+    std::string statement;
+};
+inline constexpr std::size_t kLeverTextBytes = 256;
+
 class AdminPlans {
     struct Entry {
         std::shared_ptr<const AdminPlan> plan;
         bool enabled = false;
     };
+    // A shape's plans, one an origin, by `PlanOrigin`.
+    using Slots = std::array<Entry, 2>;
+    template <typename S>
+    static auto& Slot(S& slots, PlanOrigin origin) noexcept {
+        return slots[static_cast<std::size_t>(origin)];
+    }
     struct Partition {
         Latch latch{LatchKind::kPlanTable};
-        std::unordered_map<CapturedKey, Entry, CapturedKeyHash> plans;
+        std::unordered_map<CapturedKey, Slots, CapturedKeyHash> plans;
     };
 
 public:
@@ -264,17 +300,21 @@ public:
         return enabled_single_.load(std::memory_order_relaxed) != 0;
     }
 
-    // The enabled plan for `key`, or null.
+    // The plan a statement of `key` is served, or null: the administrator's
+    // where the shape has one and it is enabled, **nothing where it has one
+    // disabled**, and else the holder's where enabled (FR-R4).
     std::shared_ptr<const AdminPlan> Find(const CapturedKey& key);
 
-    // The name of the plan holding `key`, enabled or not, or nullopt.
-    std::optional<std::string> Holder(const CapturedKey& key);
+    // The name of the plan of `origin` holding `key`, enabled or not, or
+    // nullopt.
+    std::optional<std::string> Holder(const CapturedKey& key, PlanOrigin origin);
 
-    // Installs `plan` for its key, replacing the key's plan, served or not.
+    // Installs `plan` for its key under its origin, replacing that origin's
+    // plan for the key, served or not.
     void Install(std::shared_ptr<const AdminPlan> plan, bool enabled);
 
-    // Forgets the key's plan. False where it held none.
-    bool Erase(const CapturedKey& key);
+    // Forgets the key's plan of `origin`. False where it held none.
+    bool Erase(const CapturedKey& key, PlanOrigin origin);
 
     // The name of an enabled plan naming `oid`, or nullopt: what RESTRICTs
     // a `DROP TABLE` (CX-Q24).
@@ -291,12 +331,14 @@ public:
     std::optional<std::string> EnabledPinningCabin(catalog::Oid oid, std::string_view column);
 
 private:
-    // The name of the first enabled plan `test` holds for, or nullopt.
+    // The name of the first enabled administrator's plan `test` holds for,
+    // or nullopt. A holder's plan is never asked: it RESTRICTs nothing.
     template <typename Test>
     std::optional<std::string> EnabledWhere(Test&& test) {
         for (Partition& partition : partitions_) {
             const LatchGuard hold(&partition.latch);
-            for (const auto& [key, entry] : partition.plans) {
+            for (const auto& [key, slots] : partition.plans) {
+                const Entry& entry = Slot(slots, PlanOrigin::kAdmin);
                 if (entry.enabled && test(key, *entry.plan)) return entry.plan->name;
             }
         }
@@ -314,9 +356,50 @@ public:
     bool TryBeginDdl() noexcept { return !ddl_busy_.exchange(true, std::memory_order_acquire); }
     void EndDdl() noexcept { ddl_busy_.store(false, std::memory_order_release); }
 
+    // ---- A holder's bounds (FR-S3, FR-R5) -----------------------------------
+    //
+    // What one holder of the `plan` capability may own and how fast it may
+    // issue plan DDL: `plan_holder_max_plans` and
+    // `plan_holder_ddl_per_minute`, the instance's, set once at boot. Both
+    // are provisional figures (FR-Q5 (a)); 0 admits nothing. An
+    // administrator is bound by neither.
+    static constexpr std::size_t kDefaultHolderMaxPlans = 64;
+    static constexpr std::size_t kDefaultHolderDdlPerMinute = 60;
+    void set_holder_bounds(std::size_t max_plans, std::size_t ddl_per_minute) noexcept {
+        holder_max_plans_ = max_plans;
+        holder_ddl_per_minute_ = ddl_per_minute;
+    }
+    std::size_t holder_max_plans() const noexcept { return holder_max_plans_; }
+    std::size_t holder_ddl_per_minute() const noexcept { return holder_ddl_per_minute_; }
+
+    // Charges one plan DDL statement to `user` at `now_us`; false, charging
+    // nothing, where the user has been charged `holder_ddl_per_minute`
+    // statements in the minute that began at its first. A fixed window: it
+    // opens at a user's first statement and is replaced by a new one at the
+    // first statement a minute or more later (or at a clock that went
+    // back). Called where a holder's plan DDL statement begins, before its
+    // parse and outside the DDL claim, so a statement refused for what it
+    // says is charged too; the windows have their own latch, held for the
+    // one charge. One window a user, so the map is bounded by the users file.
+    bool ChargeHolderDdl(std::string_view user, std::int64_t now_us);
+
+    // ---- The lever log (FR-S4, FR-R6) ---------------------------------------
+    //
+    // The instance's record of what holders did: the last `kLeverLogCapacity`
+    // lever statements, memory-resident, emptied by a restart - a record for
+    // operation, not an audit trail (FR-Q4 (a); each is also a line of the
+    // server's log at Info). Its own latch, held for one append or one copy.
+    static constexpr std::size_t kLeverLogCapacity = 1024;
+    void RecordLever(LeverRecord record);
+    std::vector<LeverRecord> LeverLog();  // oldest first
+
     // ---- Counters, for `sys.meta` ------------------------------------------
-    // Plans the table holds, and how many of them are enabled.
+    // Plans the table holds, of either origin, and how many of them are
+    // enabled; `holder_plans` is how many of the first are a holder's.
     std::uint64_t plans() const noexcept { return plans_.load(std::memory_order_relaxed); }
+    std::uint64_t holder_plans() const noexcept {
+        return holder_plans_.load(std::memory_order_relaxed);
+    }
     std::uint64_t enabled() const noexcept { return enabled_.load(std::memory_order_relaxed); }
     // Compiles that found an enabled plan, whether its variant then ran or
     // was declined.
@@ -330,6 +413,8 @@ private:
     Partition& PartitionOf(const CapturedKey& key) noexcept;
     // One enabled plan more, or one fewer, for `key`.
     void CountEnabled(const CapturedKey& key, bool enabled) noexcept;
+    // One plan of `origin` more (`+1`) or fewer.
+    void CountPlan(PlanOrigin origin, bool more) noexcept;
     // The name of an enabled plan a variant of which pins, by name, the
     // index (`arm == kIndex`) or the column's Cabin (`kCabin`) on `oid`.
     std::optional<std::string> EnabledPinning(catalog::Oid oid, ArmPin::Arm arm,
@@ -337,11 +422,24 @@ private:
 
     std::array<Partition, kPartitions> partitions_;
     std::atomic<std::uint64_t> plans_{0};
+    std::atomic<std::uint64_t> holder_plans_{0};  // of `plans_`, a holder's
     std::atomic<std::uint64_t> enabled_{0};
     std::atomic<std::uint64_t> enabled_single_{0};  // of `enabled_`, those with `key.n == 1`
     std::atomic<std::uint64_t> served_{0};
     std::atomic<std::uint64_t> declined_{0};
     std::atomic<bool> ddl_busy_{false};
+
+    struct DdlWindow {
+        std::int64_t began_us = 0;
+        std::size_t charged = 0;
+    };
+    std::size_t holder_max_plans_ = kDefaultHolderMaxPlans;
+    std::size_t holder_ddl_per_minute_ = kDefaultHolderDdlPerMinute;
+    Latch lever_latch_{LatchKind::kPlanTable};
+    std::deque<LeverRecord> lever_log_;  // under `lever_latch_`
+    std::uint64_t lever_seq_ = 0;        // under `lever_latch_`
+    Latch holder_ddl_latch_{LatchKind::kPlanTable};
+    std::unordered_map<std::string, DdlWindow> holder_ddl_;  // under `holder_ddl_latch_`
 };
 
 // Holds the DDL claim for a scope; `held()` is false where another plan DDL

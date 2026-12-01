@@ -1,0 +1,13 @@
+23:40:46 A-select-pk-10000-c1: 537738 stmts 89617/s cpu/stmt 6.3us bad=0 ck=1 load1=2.57
+23:40:55 B-select-pk-10000-c1: 551684 stmts 91935/s cpu/stmt 6.3us bad=0 ck=1 load1=3.03
+23:41:04 A-update-lit-1000-c1: 80263 stmts 13375/s cpu/stmt 7.7us bad=0 ck=1 load1=2.80
+23:41:12 B-update-lit-1000-c1: 82659 stmts 13775/s cpu/stmt 7.6us bad=0 ck=1 load1=2.81
+23:41:20 A-insert-0-c1: 82727 stmts 13785/s cpu/stmt 7.0us bad=0 ck=1 load1=2.53
+23:41:28 B-insert-0-c1: 82197 stmts 13698/s cpu/stmt 6.9us bad=0 ck=1 load1=2.41
+23:41:36 A-select-pk-10000-c4: 543070 stmts 90503/s cpu/stmt 7.4us bad=0 ck=1 load1=2.42
+23:41:45 B-select-pk-10000-c4: 531101 stmts 88507/s cpu/stmt 7.3us bad=0 ck=1 load1=2.28
+23:41:53 A-update-lit-1000-c4: 95916 stmts 15983/s cpu/stmt 15.1us bad=1 ck=1 load1=2.50
+23:42:01 B-update-lit-1000-c4: 94397 stmts 15730/s cpu/stmt 15.0us bad=1 ck=1 load1=2.27
+23:42:09 A-insert-0-c4: 92867 stmts 15475/s cpu/stmt 19.3us bad=0 ck=1 load1=2.07
+23:42:18 B-insert-0-c4: 93140 stmts 15521/s cpu/stmt 15.1us bad=0 ck=1 load1=2.23
+23:42:18 ALL DONE

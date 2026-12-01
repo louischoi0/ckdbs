@@ -1,6 +1,7 @@
 #include "kds/exec/extension_catalog.hpp"
 
 #include "kds/exec/declaration_relation.hpp"
+#include "kds/exec/plan_catalog.hpp"
 #include "kds/parser/lexer.hpp"
 
 namespace kds::exec {
@@ -203,6 +204,13 @@ StatusOr<std::optional<std::string>> ExtensionDependant(catalog::Catalog& catalo
         auto rows = ScanDeclarations(catalog, store, source.rel);
         if (!rows.ok()) return rows.status();
         for (const DeclarationRow& row : rows.value()) {
+            // A holder's plan RESTRICTs nothing (FR-R5,
+            // `admin_plans.hpp` `PlanOrigin`): the drop goes through, and
+            // the plan's row serves nothing while no statement naming the
+            // extension compiles.
+            if (source.rel == catalog::kSysPlansTable && (row.flags & kPlanFlagHolder) != 0) {
+                continue;
+            }
             if (TextNamesExtension(row.source_text, ext_name)) {
                 return std::optional<std::string>(std::string(source.what) + " '" + row.name + "'");
             }

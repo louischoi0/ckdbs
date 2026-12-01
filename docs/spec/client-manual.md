@@ -62,7 +62,7 @@ S: AUTH+ <server-final-message>        ← connection is now open
 
 The password never crosses the wire (proofs do), and the server's final
 message proves *it* holds the verifier — check it. Provision users with
-`kds_server --add-user <name> [--role readonly|readwrite|admin]
+`kds_server --add-user <name> [--role readonly|readwrite|admin][+plan]
 --users-file <path>` (prompts for the password; the server does not
 start; the role defaults to `readonly`).
 
@@ -75,8 +75,19 @@ statement (`docs/spec/protocol.md` §10):
 | `readwrite` | everything above, plus `INSERT`, `UPDATE`, `DELETE` |
 | `admin` | everything, including `CREATE`/`DROP`/`ALTER`, `STOP`, `SYNC`, `SET CABIN_OPTIMIZER`, `SET JOIN_ORDER`, `SET ASH`, `CREATE PLAN`, `ALTER PLAN`, `DROP PLAN` |
 
+**A user may also hold the `plan` capability**, written beside the role as
+`readonly+plan` or `readwrite+plan` (`admin+plan` is refused: `admin`
+already runs everything). It adds exactly `CREATE PLAN`, `ALTER PLAN`,
+`DROP PLAN` and `ADVISE PLAN` to what the role may run, and nothing else:
+a `readonly+plan` user can set a statement's plan for every caller and can
+write no row, drop no table and change no server setting. It is the grant
+for a client that tunes plans - a person's script or an AI agent's
+session - and such a client should not be pointed at a server running
+`auth = off`, where every connection is `admin`.
+
 A refused statement answers `ERR permission: <cmd> needs <role>; this
-connection is <role>`. Commands the server does not recognize also
+connection is <role>` - for a plan statement, `ERR permission: CREATE PLAN
+needs admin or the plan capability; ...`. Commands the server does not recognize also
 require `admin` — refused by default, never admitted by omission. A role
 change is re-provisioning (delete the line, `--add-user` again); with
 `auth = off` every connection is `admin`.

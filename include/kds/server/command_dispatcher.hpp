@@ -418,7 +418,8 @@ struct DispatchOutcome {
 
     // **The reply carries rows besides its tag** (RETURNING, BU-Q17): the
     // rows went out through the session's sink, and `response` is still the
-    // DML's tag, which a KWP `S_COMPLETE` carries in place of `SELECT`.
+    // DML's tag, which a KWP `S_COMPLETE` carries in place of `SELECT`. A
+    // `CALL` whose body ends in a `SELECT` (FQ-S1) answers the same way.
     bool returning = false;
 
     // **What the statement's last run counted, for `sys.statement_stats`**
@@ -540,6 +541,9 @@ struct OptimizerSurface {
     // The instance's administrator's plans (`exec/admin_plans.hpp`), read
     // under every `join_order`. A null leaves the dispatcher's own.
     exec::AdminPlans* admin_plans = nullptr;
+    // The instance's table of templated transactions
+    // (`exec/template_table.hpp`, FQ-S2). A null leaves the dispatcher's own.
+    exec::TemplateTable* templates = nullptr;
     // The instance's `ADVISE PLAN` rows (`exec/plan_advice.hpp`, CX-S7). A
     // null leaves the dispatcher's own.
     exec::PlanAdvices* plan_advices = nullptr;
@@ -1061,6 +1065,10 @@ private:
     // value's subquery, an `ANALYZE`'s stripped write), which parse as before.
     static const parser::BoundStatement* KeptFor(const Session* session,
                                                  std::string_view line) noexcept;
+    // A statement took its AST from `KeptFor`'s parse: counted, and noted on
+    // the session's call, where it is a templated transaction's body
+    // statement (FQ-S3; `template_parses_served`).
+    void NoteKeptParseServed(const Session* session) noexcept;
     // **A statement's head, for what its end subtracts** (DF-Q6 (a),
     // DF-Q12 (a)): the session's cost sample, and whether the statement runs
     // inside a task of its own session - the only case in which the
@@ -1759,9 +1767,45 @@ private:
     DispatchOutcome HandleSetJoinOrder(std::string_view line, std::string_view rest);
     DispatchOutcome HandleSetMaxConnections(std::string_view line, std::string_view rest);
     DispatchOutcome HandleDropPlan(std::string_view line, Session& session);
+    // `DROP PLANS OF <user>` (FR-S3): an administrator's lapse of every plan
+    // a holder owns, in one statement.
+    DispatchOutcome HandleDropPlansOf(std::string_view line, Session& session);
+    // **FR-R6: what a holder did is readable.** `out`, after recording the
+    // lever statement `line` of a session below admin in the instance's
+    // lever log and the server's log at Info. An administrator's statement
+    // is returned as it came: one rank comparison, on plan statements only.
+    DispatchOutcome LeverRecorded(DispatchOutcome out, std::string_view lever,
+                                  std::string_view line, const Session& session);
+    // **FR-R5's rate**: one plan DDL statement charged to a session below
+    // admin's user where the statement begins, `ResourceExhausted` past
+    // `plan_holder_ddl_per_minute`. An administrator is charged nothing.
+    Status ChargeHolderPlanDdl(const Session& session);
     // `CREATE EXTENSION <name>` and `DROP EXTENSION <name>` (FP-S2,
     // `docs/spec/extension.md`): admin, autocommit only.
     DispatchOutcome HandleExtension(std::string_view line, Session& session, bool create);
+    // **Templated transactions** (FQ-S1, `docs/spec/template.md`).
+    // `CREATE TEMPLATE <name> (<parameters>) AS <statement>; ... END` and
+    // `DROP TEMPLATE <name>`: admin, autocommit only, a `sys.templates` row.
+    DispatchOutcome HandleTemplate(std::string_view line, Session& session, bool create);
+    // `CALL <name>(<literals>)`: one statement that begins a transaction,
+    // runs the body's statements with the arguments in their holes, and
+    // commits; nothing is kept compiled (FQ-S1). **Re-entrant on the
+    // session**: a body statement that parks, pauses or is to be run again
+    // answers as it would inside a client's explicit transaction, the
+    // dispatcher dispatches the `CALL` again, and the call goes on from that
+    // statement (`Session::TemplateCallRun`).
+    DispatchOutcome HandleCall(std::string_view line, Session& session);
+    // **No transaction outlives a call** (FQ-R1): where a statement ends
+    // with a call still in flight on its session - a body statement's
+    // refusal that nothing ran again - the call's transaction is rolled back
+    // and the refusal names the template, the statement's ordinal and its
+    // byte in the stored source (FQ-R8). Called at `Dispatch`'s and
+    // `DispatchAsync`'s one exit, after every wait and re-run.
+    void EndUnfinishedCall(Session* session, DispatchOutcome* out);
+    // The template whose body names relation or view `oid`, for the RESTRICT
+    // of its `DROP` and `RENAME` and of its columns' (CN-11 O9), named for
+    // the refusal, or nullopt; `exec::TemplateNaming`'s rule.
+    StatusOr<std::optional<std::string>> TemplateDependant(catalog::Oid oid);
     // **The statistics statements** (CY-S1b, CY-S4; `plan-stats.md` §9):
     // `GATHER`, `LOCK`, `UNLOCK`, `PUBLISH`, `DISCARD PENDING`, `RESTORE`,
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.
@@ -1786,7 +1830,16 @@ private:
                                          std::uint64_t fetch_id, std::uint32_t arguments,
                                          Session& session, std::optional<ReadBorrow>& hold);
     // The plan DDL's claim, the one-plan-a-shape check and the row's write.
-    StatusOr<exec::PlanRow> InstallAdminPlan(exec::PlanRow row, const exec::CreatePlanStmt& create);
+    StatusOr<exec::PlanRow> InstallAdminPlan(exec::PlanRow row, const exec::CreatePlanStmt& create,
+                                             const Session& session);
+    // **FR-R3: a holder changes only the plan it made.** For a session the
+    // `plan` capability admitted - any below admin - the permission refusal
+    // of `verb` on `row` unless `row` is a holder's plan whose creator is
+    // the session's user; nullopt for an administrator and for the owner.
+    // Asked under the plan DDL's claim, of the row the write will replace.
+    static std::optional<std::string> PlanNotOwned(const Session& session,
+                                                   const exec::PlanRow& row,
+                                                   std::string_view verb);
     // What a write's plan may not pin, said the same by `CREATE PLAN` and
     // `ALTER PLAN ... REPLACE VARIANT`: a join's `BUILD`, and a Cabin, which
     // no write reads through. OK otherwise.
@@ -2307,6 +2360,9 @@ public:
     // The administrator's plans every compile asks first: the instance's,
     // or this dispatcher's own.
     exec::AdminPlans& admin_plans() noexcept { return *admin_plans_; }
+    // The table a `CALL` asks before `sys.templates` (FQ-S2): the
+    // instance's, or this dispatcher's own.
+    exec::TemplateTable& template_table() noexcept { return *templates_; }
     // The join planner's statistics store, or null - every hand-built
     // dispatcher, which then plans data-free and folds nothing.
     void set_plan_stats(stats::PlanStats* plan_stats) noexcept {
@@ -2539,6 +2595,13 @@ public:
     // statement's kept chain, no compile run (`exec/kept_chain.hpp`). A
     // test reads it.
     std::uint64_t kept_chains_served() const noexcept { return kept_chains_served_; }
+    // **A call's body statements run from their kept parses** (FQ-S3,
+    // `exec/template_table.hpp`): how many times a body statement took its
+    // AST from one (`NoteKeptParseServed`), and the switch the cells that compare the two
+    // paths turn - off, every statement parses its bound text, as before
+    // FQ-S3. On in every server.
+    std::uint64_t template_parses_served() const noexcept { return template_parses_served_; }
+    void set_template_parses_kept(bool kept) noexcept { template_parses_kept_ = kept; }
     // Which table this dispatcher records its edges in, so an assembly cell
     // can name it (AO-S4b).
     const txn::LockTable* locks() const noexcept { return locks_; }
@@ -2600,6 +2663,7 @@ public:
         if (surface.join_order != nullptr) join_order_ = surface.join_order;
         if (surface.captured_plans != nullptr) captured_plans_ = surface.captured_plans;
         if (surface.admin_plans != nullptr) admin_plans_ = surface.admin_plans;
+        if (surface.templates != nullptr) templates_ = surface.templates;
         if (surface.plan_advices != nullptr) plan_advices_ = surface.plan_advices;
         if (surface.index_stats != nullptr) {
             index_stats_ = surface.index_stats;
@@ -3034,8 +3098,10 @@ private:
     StatusOr<exec::CatalogView> TransitionsView();
     StatusOr<exec::CatalogView> PlansView();
     StatusOr<exec::CatalogView> ExtensionsView();  // FP-S2
+    StatusOr<exec::CatalogView> TemplatesView();   // FQ-S1
     StatusOr<exec::CatalogView> FunctionsView();   // FP-S2
     StatusOr<exec::CatalogView> PlanAdviceView();
+    StatusOr<exec::CatalogView> LeverLogView();
     StatusOr<exec::CatalogView> StatisticsView();
     StatusOr<exec::CatalogView> StatisticsHistoryView();
     StatusOr<exec::CatalogView> CabinOptimizerView(std::uint32_t byte);
@@ -3406,6 +3472,8 @@ private:
     // The administrator's plans (CX-S1b), on the same terms.
     exec::AdminPlans own_admin_plans_;
     exec::AdminPlans* admin_plans_ = &own_admin_plans_;
+    exec::TemplateTable own_templates_;  // FQ-S2; see `template_table`
+    exec::TemplateTable* templates_ = &own_templates_;
     // `ADVISE PLAN`'s rows (CX-S7), on the same terms.
     exec::PlanAdvices own_plan_advices_;
     exec::PlanAdvices* plan_advices_ = &own_plan_advices_;
@@ -3707,6 +3775,8 @@ private:
     std::uint64_t read_borrows_ = 0;
     std::uint64_t write_walk_pauses_ = 0;  // DT; see `write_walk_pauses`
     std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
+    std::uint64_t template_parses_served_ = 0;  // FQ-S3; see `template_parses_served`
+    bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
 
     // **The refusal the borrow cap raised on this statement, and the wire
     // detail that goes with it.** Carried as a member for

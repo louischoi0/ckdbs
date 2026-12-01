@@ -124,6 +124,7 @@ add_executable(kds_tests
     captured_plans_test.cpp
     plan_catalog_test.cpp
     admin_plans_test.cpp
+    plan_capability_test.cpp
     plan_clause_test.cpp
     plan_stats_test.cpp
     managed_statistics_test.cpp
@@ -174,6 +175,8 @@ add_executable(kds_tests
     waystone_replay_test.cpp
     waystone_opt_in_test.cpp
     extension_test.cpp
+    template_test.cpp
+    template_crash_test.cpp
     function_conjunct_test.cpp
     where_bool_test.cpp
     where_value_list_test.cpp

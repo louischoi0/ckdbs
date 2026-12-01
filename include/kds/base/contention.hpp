@@ -57,9 +57,10 @@ enum class LatchKind : std::uint8_t {
     kStatsRing,           // a statistics store's part (`docs/rules/rules.md` §3a):
                           // a record tries it and never waits, so a wait
                           // counted here is a reader's or a collection task's
-    kPlanTable,           // the captured plans', the administrator's plans' and
-                          // the plan advice's latches: plan tables, not
-                          // statistics (DL-Q18)
+    kPlanTable,           // the captured plans', the administrator's plans',
+                          // the plan advice's and the template table's
+                          // (FQ-S2) latches: plan tables, not statistics
+                          // (DL-Q18)
     kCount,
 };
 

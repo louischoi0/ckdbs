@@ -179,6 +179,7 @@ add_library(kds
     src/exec/view_absorb.cpp
     src/exec/plan_catalog.cpp
     src/exec/extension_catalog.cpp
+    src/exec/template_catalog.cpp
     src/ext/registry.cpp
     src/exec/plan_ddl.cpp
     src/exec/plan_rule.cpp
@@ -304,6 +305,8 @@ if(KDS_BUILD_BENCH)
     target_link_libraries(kds_pool_sweep_bench PRIVATE kds)
     add_executable(kds_compile_split_bench bench/compile_split_bench.cpp)
     target_link_libraries(kds_compile_split_bench PRIVATE kds)
+    add_executable(kds_template_premise_bench bench/template_premise_bench.cpp)
+    target_link_libraries(kds_template_premise_bench PRIVATE kds)
     add_executable(kds_frame_table_hold_bench bench/frame_table_hold_bench.cpp)
     target_link_libraries(kds_frame_table_hold_bench PRIVATE kds)
     add_executable(kds_checkpoint_reactor_hold_bench bench/checkpoint_reactor_hold_bench.cpp)

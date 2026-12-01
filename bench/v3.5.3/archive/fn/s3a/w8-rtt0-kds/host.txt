@@ -1,0 +1,5 @@
+2026-12-01T04:55:52Z
+3.58 2.71 2.54 2/1665 1752727
+1752603 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796098974047-a556fe.sh 2>/dev/null || tru
+2026-12-01T04:56:52Z
+3.25 2.78 2.58 1/1627 1754887

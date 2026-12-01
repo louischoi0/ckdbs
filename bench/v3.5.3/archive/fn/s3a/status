@@ -1,0 +1,20 @@
+w8-rtt0-kds start 04:55:52
+w8-rtt0-kds end rc 0 60s 04:56:52
+w8-rtt0-pg start 04:56:52
+w8-rtt0-pg end rc 0 57s 04:57:50
+w8-rtt200-pg start 04:57:50
+w8-rtt200-pg end rc 0 54s 04:58:44
+w8-rtt200-kds start 04:58:44
+w8-rtt200-kds end rc 0 59s 04:59:43
+w8-rtt600-kds start 04:59:43
+w8-rtt600-kds end rc 0 62s 05:00:45
+w8-rtt600-pg start 05:00:45
+w8-rtt600-pg end rc 0 58s 05:01:43
+w32-rtt0-pg start 05:01:43
+w32-rtt0-pg end rc 0 156s 05:04:19
+w32-rtt0-kds start 05:04:19
+w32-rtt0-kds end rc 0 164s 05:07:03
+w32-rtt200-kds start 05:07:03
+w32-rtt200-kds end rc 0 140s 05:09:23
+w32-rtt200-pg start 05:09:23
+w32-rtt200-pg end rc 0 110s 05:11:13

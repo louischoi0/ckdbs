@@ -865,6 +865,54 @@ t (bucket.thousand(v))`; `sys.cabins.key_origin` and `supplier` say so, and
 while its module is unavailable that Cabin is unserved and every write to its
 relation is refused until the module returns or the Cabin is dropped.
 
+### CREATE TEMPLATE / DROP TEMPLATE / CALL (built, FQ-S1)
+
+```sql
+CREATE TEMPLATE transfer (src int64, dst int64, amt decimal(18,2)) AS
+  UPDATE accounts SET balance = balance - $amt WHERE id = $src;
+  UPDATE accounts SET balance = balance + $amt WHERE id = $dst;
+  INSERT INTO transfers (src, dst, amt) VALUES ($src, $dst, $amt);
+END;
+
+CALL transfer(41, 7, 100.00);
+-- CALLED transfer statements=3 rows=1,1,1
+
+DROP TEMPLATE transfer;
+SELECT name, namespace, parameters, statements, state FROM sys.templates;
+```
+
+A templated transaction is a body of statements registered once and called
+as **one transaction**: the call begins it, the body's end commits it, and
+any refusal rolls the whole call back (`docs/spec/template.md`).
+
+- `CREATE TEMPLATE` and `DROP TEMPLATE` are `admin`'s and autocommit only.
+  The name is unique in the instance; the template belongs to the namespace
+  it was created in and is called from that namespace.
+- At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
+  `decimal128`, `char`, `varchar`, `date`, `timestamp` or `bool`, named in
+  the body as `$name`.
+- The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE` and `SELECT` statements,
+  each ended by `;`, then `END`. A `SELECT` is the body's last statement.
+  Transaction control, `SET`, DDL and `CALL` are refused `Unsupported` at
+  their byte; `RETURNING`, `WITH` and `CHECK` are not built.
+- Registration checks the body's shape, each write's syntax and each
+  write's target relation. A statement's columns and types are checked at
+  the call, where a refusal names the template, the statement's ordinal and
+  its byte in the stored source.
+- `CALL` takes literals, one per parameter (`NULL` for any). It is refused
+  `Unsupported` inside a transaction. Its reply is one row count per
+  statement, after the last statement's rows where that is a `SELECT`.
+- A call needs `readwrite` where its body writes, else `readonly`.
+- A relation or view a template's body names cannot be dropped or renamed,
+  nor its columns renamed or dropped, until the template is dropped.
+- **The server keeps a template's definition and its statements' parses,
+  and nothing compiled**: a call reads no catalog row after the template's
+  first and parses no statement whose parse is kept, and compiles each of
+  its statements; each statement's plan is chosen at the call.
+  `sys.templates`' `kept` column says whether the definition is held and
+  `kept_parses` how many of its statements' parses are. A
+  `TxnConflict` is retried by calling again; the server retries no call.
+
 ### CREATE CABIN / DROP CABIN (built, CB01-CB11; expressions and predicates since AQ)
 
 ```sql
@@ -1479,7 +1527,7 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
   how a captured shape reads each relation, never the order. `SHOW PLANS` (or `SELECT ...
   FROM sys.plans`) lists them: each plan's name, the statement with its
   literals written `?`, its relations as written and in the order the plan
-  runs them. `DROP PLAN <name>` (admin, outside a transaction) removes
+  runs them. `DROP PLAN <name>` (admin or the `plan` capability, outside a transaction) removes
   one; the shape's next run then chooses again and that choice is
   captured. Dropping a table removes the plans that name it.
   `join_order = planned` chooses at every run instead: the statistics move
@@ -1495,6 +1543,41 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
   `capture=first` when that choice was captured and `capture=deferred` when
   a relation's size was not yet published. A statement carrying a subquery
   predicate runs in written order under every value.
+- **Who may write a plan.** `CREATE PLAN`, `ALTER PLAN`, `DROP PLAN` and
+  `ADVISE PLAN` need the `admin` role or the **`plan` capability**, which a
+  user holds beside its role (`readonly+plan` or `readwrite+plan` in the
+  users file; `kds_server --add-user <name> --role readonly+plan`). The
+  capability admits those four statements and nothing else: its holder
+  drops no table, changes no server setting and, at `readonly`, writes no
+  row. It is the grant for a client that tunes plans, an AI agent's session
+  included; do not run such a client against a server with `auth = off`,
+  where every connection is `admin`. **A plan made under the capability
+  belongs to the user that made it**: `sys.plans` shows it with `origin`
+  `holder` and that user as `creator`, and its holder may `ALTER PLAN` and
+  `DROP PLAN` that plan and no other - not another user's, not an
+  administrator's, not a captured one (`ERR permission: DROP PLAN of plan
+  '<name>' needs admin or the plan's creator; ...`). An administrator may
+  alter, disable or drop any plan. **An administrator's plan stands over a
+  holder's**: a statement shape that has an administrator's plan, enabled
+  or disabled, runs nothing of a holder's, and `CREATE PLAN` under the
+  capability for such a shape is refused naming the administrator's plan;
+  an administrator may still make a plan for a shape a holder's plan
+  covers, and the holder's plan runs again once the administrator's is
+  dropped. A holder's plan never blocks a `DROP TABLE` or a `DROP INDEX`:
+  the drop goes through, and the plan then reads `invalid` or its pin is
+  skipped. **A holder is bounded**: it may own `plan_holder_max_plans`
+  plans (64 by default) and issue `plan_holder_ddl_per_minute` plan
+  statements a minute (60), and is refused past either with the setting's
+  name; an administrator ends all of one holder's plans with
+  `DROP PLANS OF <user>` (admin, outside a transaction), answered
+  `DROPPED PLANS user=<user> plans=<n>`. **What a holder did is in
+  `SELECT * FROM sys.lever_log`**: one row for each plan statement it ran -
+  when, which user, which statement up to its `FOR` (the plan's name, never
+  the example's values), and whether it was `ok`, refused for `permission`,
+  refused as `resource_exhausted`, or otherwise `refused`. The view holds
+  the last 1,024 rows since the server started; the server's log carries
+  the same lines at `info`. Everything else below reads the same for
+  either.
 - **An administrator can set a join's order by hand**, under every
   `join_order`, and that plan outranks everything above:
 

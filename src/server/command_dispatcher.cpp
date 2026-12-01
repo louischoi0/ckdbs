@@ -73,6 +73,7 @@
 #include "kds/exec/purge_key.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/step_compiler.hpp"
+#include "kds/exec/template_catalog.hpp"
 #include "kds/exec/view_absorb.hpp"
 #include "kds/exec/step_vm.hpp"
 #include "kds/exec/tuple_verify.hpp"
@@ -1316,6 +1317,10 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
         out->purge_wait.reset();
     }
 
+    // FQ-R1: a templated transaction's call whose body statement was refused
+    // and run again by nothing above ends here, rolled back.
+    EndUnfinishedCall(session, out);
+
     // The foreign-key probe park (AT-S5f), the shipped-statement park and
     // cross-owner commit (AT-S6) and the remote step park (AT-S9) retired;
     // their history is at cf889b63. A foreign-key statement parks the way
@@ -1888,6 +1893,7 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
         if (paused) EndStrandedPark(waiting, &outcome);
     }
     if (outcome.poison_withheld) (session != nullptr ? *session : autocommit_session_).Poison();
+    EndUnfinishedCall(session, &outcome);  // FQ-R1
     if (outcome.pending_lsn == wal::kNoLsn) return outcome;
 
     // Inline, on this thread: the batch is whatever happened to be staged
@@ -1923,7 +1929,13 @@ namespace {
 // admin's - including commands that do not exist, so a statement added
 // later is refused by default rather than admitted by omission, the
 // posture Session::AdmittedWhileFailed set.
-Role RequiredRole(std::string_view cmd, std::string_view rest) {
+//
+// **The `plan` capability's statements** (FR-S1, role.hpp): `CREATE PLAN`,
+// `ALTER PLAN`, `DROP PLAN` and `ADVISE PLAN` ask admin **or** the
+// capability, read off the second word exactly as the routing reads it. The
+// list is closed here: `DROP PLANS`, any other `CREATE`, `DROP` or `ALTER`
+// and every other word keep the rank alone.
+Requirement RequiredRole(std::string_view cmd, std::string_view rest) {
     // The readonly floor: reads, liveness, and transaction control -
     // BEGIN/COMMIT are admissible because a REPEATABLE READ transaction
     // is how a readonly session gets one view across statements; any
@@ -1933,18 +1945,20 @@ Role RequiredRole(std::string_view cmd, std::string_view rest) {
         IEquals(cmd, "DESC") || IEquals(cmd, "BEGIN") ||
         IEquals(cmd, "START") || IEquals(cmd, "USE") || IEquals(cmd, "RESET") ||
         IEquals(cmd, "COMMIT") || IEquals(cmd, "ROLLBACK") || IEquals(cmd, "ABORT") ||
-        IEquals(cmd, "SAVEPOINT") || IEquals(cmd, "RELEASE")) {
+        IEquals(cmd, "SAVEPOINT") || IEquals(cmd, "RELEASE") || IEquals(cmd, "CALL")) {
         // SAVEPOINT and RELEASE are refused for every role; at this floor a
         // readonly session is told why rather than that it lacks a role.
-        return Role::kReadOnly;
+        // `CALL` (FQ-S1) is judged by its body: `HandleCall` asks the rank
+        // the body's most demanding statement needs, before it begins.
+        return {Role::kReadOnly};
     }
     // `DELETE STATISTICS` (CY-S4) is the statistics surface's, so admin's,
     // as every statistics statement is; `DELETE FROM` is the row write.
     if (IEquals(cmd, "DELETE") && IEquals(SplitFirstToken(rest).first, "STATISTICS")) {
-        return Role::kAdmin;
+        return {Role::kAdmin};
     }
     if (IEquals(cmd, "INSERT") || IEquals(cmd, "UPDATE") || IEquals(cmd, "DELETE")) {
-        return Role::kReadWrite;
+        return {Role::kReadWrite};
     }
     if (IEquals(cmd, "SET")) {
         // A session may steer its own reads and its own commits; the
@@ -1959,13 +1973,18 @@ Role RequiredRole(std::string_view cmd, std::string_view rest) {
         // and the one level that could take from others, `transactional`,
         // is checked against the admin role by its handler (BL-R8).
         const std::string_view target = SplitFirstToken(rest).first;
-        return (IEquals(target, "ISOLATION") || IEquals(target, "DURABILITY") ||
-                IEquals(target, "PRIORITY"))
-                   ? Role::kReadOnly
-                   : Role::kAdmin;
+        return {(IEquals(target, "ISOLATION") || IEquals(target, "DURABILITY") ||
+                 IEquals(target, "PRIORITY"))
+                    ? Role::kReadOnly
+                    : Role::kAdmin};
+    }
+    if ((IEquals(cmd, "CREATE") || IEquals(cmd, "ALTER") || IEquals(cmd, "DROP") ||
+         IEquals(cmd, "ADVISE")) &&
+        IEquals(SplitFirstToken(rest).first, "PLAN")) {
+        return {Role::kAdmin, Capability::kPlan};
     }
     // DDL in every spelling, STOP, SYNC - and everything unclassified.
-    return Role::kAdmin;
+    return {Role::kAdmin};
 }
 
 }  // namespace
@@ -2023,11 +2042,29 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
     // anything else interprets the line. An admin never fails it, so a
     // typo still answers "unknown command" to the one role for which a
     // permission message would be a misdiagnosis.
-    if (Role required = RequiredRole(cmd, rest); !RoleCovers(session.role(), required)) {
-        return {"ERR permission: " + std::string(cmd) + " needs " +
-                    std::string(RoleName(required)) + "; this connection is " +
-                    std::string(RoleName(session.role())),
+    if (const Requirement required = RequiredRole(cmd, rest);
+        !Admits(session.grant(), required)) {
+        // A capability's statement is named by both words and both ways in
+        // (FR-S1): the rank, or the capability.
+        // Both words as the client wrote them.
+        const bool plan = required.capability == Capability::kPlan;
+        return {"ERR permission: " + std::string(cmd) +
+                    (plan ? " " + std::string(SplitFirstToken(rest).first) : std::string()) +
+                    " needs " + std::string(RoleName(required.rank)) +
+                    (plan ? " or the plan capability" : "") + "; this connection is " +
+                    GrantName(session.grant()),
                 false};
+    }
+
+    // ---- A templated transaction's call run again (FQ-S1) -------------------
+    //
+    // Before the gates below: they judge a client's statement against the
+    // session's transaction, and this transaction is the call's own - a
+    // `READ ONLY` one for a body of reads, which the read-only gate would
+    // refuse the `CALL` in. A body holds no `CALL`, so this is the call
+    // itself, dispatched again after a wait, a pause or a re-run.
+    if (session.template_call() != nullptr && IEquals(cmd, "CALL")) {
+        return HandleCall(Trim(line), session);
     }
 
     // ---- The archive's fail-closed gate (BR-Q2 (a), `wal_archive.hpp`) -------
@@ -2127,6 +2164,7 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
     if (IEquals(cmd, "PING")) {
         return {"PONG", false};
     }
+    if (IEquals(cmd, "CALL")) return HandleCall(Trim(line), session);
     if (IEquals(cmd, "STOP")) {
         return {"OK bye", true};
     }
@@ -2165,10 +2203,13 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             return HandleTransition(Trim(line), session);
         }
         if (IEquals(sub, "PLAN")) {
-            return HandleCreatePlan(Trim(line), session);
+            return LeverRecorded(HandleCreatePlan(Trim(line), session), "CREATE PLAN", line, session);
         }
         if (IEquals(sub, "EXTENSION")) {
             return HandleExtension(Trim(line), session, /*create=*/true);
+        }
+        if (IEquals(sub, "TEMPLATE")) {
+            return HandleTemplate(Trim(line), session, /*create=*/true);
         }
         // `CREATE UNIQUE INDEX` (BX); `UNIQUE` before anything else is
         // refused by the parser at that word's byte.
@@ -2212,13 +2253,13 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         // `ALTER PLAN` is the plan DDL's (`exec/plan_ddl.hpp`); every other
         // ALTER is the parser's `ALTER TABLE`.
         if (IEquals(SplitFirstToken(rest).first, "PLAN")) {
-            return HandleAlterPlan(Trim(line), session);
+            return LeverRecorded(HandleAlterPlan(Trim(line), session), "ALTER PLAN", line, session);
         }
         return HandleAlter(Trim(line), session);
     }
     if (IEquals(cmd, "ADVISE")) {
         if (IEquals(SplitFirstToken(rest).first, "PLAN")) {
-            return HandleAdvisePlan(Trim(line), session);
+            return LeverRecorded(HandleAdvisePlan(Trim(line), session), "ADVISE PLAN", line, session);
         }
         const std::string_view head = Trim(line);
         const std::string_view target = Trim(SplitFirstToken(head).second);
@@ -2246,10 +2287,16 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             return HandleTransition(Trim(line), session);
         }
         if (IEquals(sub, "PLAN")) {
-            return HandleDropPlan(Trim(line), session);
+            return LeverRecorded(HandleDropPlan(Trim(line), session), "DROP PLAN", line, session);
+        }
+        if (IEquals(sub, "PLANS")) {
+            return HandleDropPlansOf(Trim(line), session);
         }
         if (IEquals(sub, "EXTENSION")) {
             return HandleExtension(Trim(line), session, /*create=*/false);
+        }
+        if (IEquals(sub, "TEMPLATE")) {
+            return HandleTemplate(Trim(line), session, /*create=*/false);
         }
         if (IEquals(sub, "NAMESPACE")) {
             return HandleNamespace(Trim(line), session);
@@ -2261,7 +2308,8 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             return HandleDropTable(Trim(line), session);
         }
         return {"ERR only DROP TABLE, DROP VIEW, DROP NAMESPACE, DROP CABIN, DROP INDEX, DROP "
-                "ASSERTION, DROP TRANSITION, DROP PLAN and DROP EXTENSION are supported",
+                "ASSERTION, DROP TRANSITION, DROP PLAN, DROP EXTENSION and DROP TEMPLATE are "
+                "supported",
                 false};
     }
     if (IEquals(cmd, "INSERT")) {
@@ -2652,7 +2700,10 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
        << " admin_plans=" << admin_plans_->plans()
        << " admin_plans_enabled=" << admin_plans_->enabled()
        << " plan_served=" << admin_plans_->served()
-       << " plan_declined=" << admin_plans_->declined();
+       << " plan_declined=" << admin_plans_->declined()
+       // Of `admin_plans`, those a holder of the `plan` capability made
+       // (FR-S2).
+       << " holder_plans=" << admin_plans_->holder_plans();
 
     // **The Cabin store's instance-wide half** (cabin.md §6a), which `SHOW
     // CABINS`' header printed and no `sys.cabins` row can carry: a walk
@@ -3445,14 +3496,568 @@ DispatchOutcome CommandDispatcher::HandleExtension(std::string_view line, Sessio
     return {"DROPPED EXTENSION name=" + std::string(name), false};
 }
 
+// ---- Templated transactions (FQ-S1, `docs/spec/template.md`) -----------------
+
+namespace {
+
+DispatchOutcome RunToEnd(DispatchOutcome out);  // defined with the subquery sinks
+
+// `suffix` after a refusal's words, on the status and on the line alike.
+void AppendToRefusal(DispatchOutcome& out, const std::string& suffix) {
+    if (!out.status.ok()) {
+        out.status = out.status.WithMessage(out.status.message() + suffix);
+        out.response = ErrorReply(out.status);
+    } else {
+        out.response += suffix;
+    }
+}
+
+// A literal of `value_class`, for the parse `CREATE TEMPLATE` makes of a
+// body's write with nothing bound: the parse reads a literal's class, never
+// its value.
+exec::TemplateArgument PlaceholderFor(exec::TemplateValueClass value_class) {
+    switch (value_class) {
+        case exec::TemplateValueClass::kInteger:
+            return {"1", parser::TokenType::kIntLit, 0};
+        case exec::TemplateValueClass::kDecimal:
+            return {"1.0", parser::TokenType::kNumLit, 0};
+        case exec::TemplateValueClass::kString:
+            return {"'x'", parser::TokenType::kStrLit, 0};
+        case exec::TemplateValueClass::kBool:
+            return {"TRUE", parser::TokenType::kIdent, 0};
+    }
+    return {"NULL", parser::TokenType::kNullLit, 0};
+}
+
+}  // namespace
+
+StatusOr<std::optional<std::string>> CommandDispatcher::TemplateDependant(catalog::Oid oid) {
+    std::string name;
+    catalog::Oid namespace_oid = 0;
+    if (auto view = catalog_.GetView(oid); view.ok()) {
+        name = view.value().name;
+        namespace_oid = view.value().namespace_oid;
+    } else {
+        // Under a view, so the list is this reader's and is not published:
+        // the unfiltered list is the catalog memo's, and filling it here
+        // would hand a later reader of this statement a list taken before a
+        // relation another core has since committed (`RelationNameOf` under
+        // a drop's `X`).
+        const txn::ReadView settled = SettledView();
+        auto tables = catalog_.ListTables(&settled);
+        if (!tables.ok()) return tables.status();
+        for (const catalog::SysObjectRow& obj : tables.value()) {
+            if (obj.oid != oid) continue;
+            name = std::string(catalog::NameView(obj.name));
+            namespace_oid = obj.namespace_oid;
+        }
+    }
+    if (name.empty()) return std::optional<std::string>();
+    return exec::TemplateNaming(catalog_, page_store_, name, namespace_oid,
+                                catalog_.NamespaceSpelling(namespace_oid));
+}
+
+DispatchOutcome CommandDispatcher::HandleTemplate(std::string_view line, Session& session,
+                                                  bool create) {
+    // Admin (`RequiredRole`). Autocommit only, for `DROP PLAN`'s reason: a
+    // declaration relation's write commits at its statement, so a `ROLLBACK`
+    // could not undo it. Answered once durable at the session's rung.
+    const std::string_view verb = create ? "CREATE TEMPLATE" : "DROP TEMPLATE";
+    if (session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(std::string(verb) +
+                                              " inside a transaction is not implemented; run it "
+                                              "in autocommit (byte 0)"));
+    }
+    if (!create) {
+        std::string_view rest = SplitFirstToken(SplitFirstToken(line).second).second;
+        while (!rest.empty() && rest.back() == ';') rest = Trim(rest.substr(0, rest.size() - 1));
+        const auto [name, extra] = SplitFirstToken(Trim(rest));
+        const auto at = [&](std::string_view word) {
+            const std::size_t byte = word.data() == nullptr || word.empty()
+                                         ? line.size()
+                                         : static_cast<std::size_t>(word.data() - line.data());
+            return " (byte " + std::to_string(byte) + ")";
+        };
+        if (name.empty() || !parser::IsIdentifier(name)) {
+            return Refused(
+                Status::InvalidArgument("DROP TEMPLATE takes a template's name" + at(name)));
+        }
+        if (!Trim(extra).empty()) {
+            return Refused(Status::InvalidArgument(
+                "DROP TEMPLATE takes one name and nothing after it" + at(Trim(extra))));
+        }
+        if (Status s = exec::DropTemplateRow(catalog_, page_store_, wal_, name); !s.ok()) {
+            return Refused(s.code() == StatusCode::kNotFound
+                               ? Status::NotFound("no template named '" + std::string(name) +
+                                                  "'" + at(name))
+                               : s);
+        }
+        // FQ-R4: after the row's write, the word every kept definition was
+        // read under moves, on every core; the table's own drop is for a
+        // catalog with no instance word (`template_table.hpp`).
+        catalog_.NoteDeclarationsChanged("DROP TEMPLATE");
+        templates_->Clear();
+        if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+        if (logging(LogLevel::kInfo)) log_->Info("ddl", "dropped template '" + std::string(name) + "'");
+        return {"DROPPED TEMPLATE name=" + std::string(name), false};
+    }
+
+    auto parsed = exec::ParseTemplate(line);
+    if (!parsed.ok()) return Refused(parsed.status());
+    const exec::TemplateDef& def = parsed.value();
+
+    // **What registration proves of the body** (`template.md` §3): its shape
+    // - `ParseTemplate`'s - and, for each write, that it parses with a
+    // literal of each parameter's class in its holes and that its target
+    // resolves. A `SELECT` is the native grammar's or the query layer's, and
+    // every statement's bind and compile are the call's: nothing is compiled
+    // here, and what a call refuses it refuses by FQ-R8.
+    std::vector<exec::TemplateArgument> placeholders;
+    placeholders.reserve(def.parameters.size());
+    for (const exec::TemplateParameter& parameter : def.parameters) {
+        placeholders.push_back(PlaceholderFor(parameter.value_class));
+    }
+    const txn::ReadView view = SettledView();
+    for (const exec::TemplateStatement& statement : def.statements) {
+        if (statement.kind == exec::TemplateStatementKind::kSelect) continue;
+        const auto in_source = [&](const Status& s) {
+            return Refused(s.WithMessage(
+                exec::TemplateRefusalMessage(s.message(), statement, placeholders, "")));
+        };
+        const std::string bound = exec::BindTemplateStatement(statement, placeholders);
+        parser::Parser parser(bound);
+        auto write = parser.Parse();
+        if (!write.ok()) return in_source(write.status());
+        std::string_view schema;
+        std::string_view table;
+        std::uint32_t table_byte = 0;
+        const parser::Returning* returning = nullptr;
+        if (const auto* insert = std::get_if<parser::InsertStmt>(&write.value())) {
+            schema = insert->schema, table = insert->table_name;
+            table_byte = insert->table_byte_offset;
+            returning = &insert->returning;
+        } else if (const auto* update = std::get_if<parser::UpdateStmt>(&write.value())) {
+            schema = update->schema, table = update->table_name;
+            table_byte = update->table_byte_offset;
+            returning = &update->returning;
+        } else if (const auto* del = std::get_if<parser::DeleteStmt>(&write.value())) {
+            schema = del->schema, table = del->table_name;
+            table_byte = del->table_byte_offset;
+            returning = &del->returning;
+        } else {
+            // `DELETE STATISTICS` and the like: a first word of a write that
+            // is no row write.
+            return in_source(Status::Unsupported(
+                "a template's body statement is an INSERT, an UPDATE, a DELETE or a SELECT "
+                "(byte 0)"));
+        }
+        // Its rows would leave through the session's sink, beside the rows
+        // of the body's last `SELECT` or of another RETURNING: a call's reply
+        // is one result at most (CN-11 O7).
+        if (!returning->items.empty()) {
+            return in_source(Status::NotImplemented(
+                "RETURNING in a template's body is not built: a call answers the rows of its "
+                "last SELECT only (byte " + std::to_string(returning->byte_offset) + ")"));
+        }
+        auto target = catalog_.ResolveRelation(schema, table, session.default_namespace(),
+                                               table_byte, &view);
+        if (!target.ok()) return in_source(target.status());
+    }
+
+    if (Status s = exec::CreateTemplateRow(catalog_, page_store_, wal_, def.name,
+                                           session.default_namespace(), line);
+        !s.ok()) {
+        return Refused(
+            s.WithMessage(s.message() + " (byte " + std::to_string(def.name_byte) + ")"));
+    }
+    // FQ-R4, as the drop's: a definition read while this name had no row,
+    // or another's, is not served past here.
+    catalog_.NoteDeclarationsChanged("CREATE TEMPLATE");
+    templates_->Clear();
+    if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+    if (logging(LogLevel::kInfo)) {
+        log_->Info("ddl", "created template '" + def.name + "' of " +
+                              std::to_string(def.statements.size()) + " statements");
+    }
+    return {"CREATED TEMPLATE name=" + def.name +
+                " statements=" + std::to_string(def.statements.size()) +
+                " parameters=" + std::to_string(def.parameters.size()),
+            false};
+}
+
+namespace {
+
+// A body statement's kept parse bound with a call's arguments (FQ-S3,
+// `exec/template_table.hpp`), or null where the statement's bound text
+// answers instead: no parse is kept for it, or an argument is no hole's
+// value - `NULL`, `TRUE` and `FALSE` are shape or names where a hole takes a
+// value (`parser/kept_parse.hpp`). Each value is the argument's literal as
+// the lexer reads it, which is what its place in `text` lexes to.
+std::shared_ptr<const parser::BoundStatement> BindKeptStatement(
+    const exec::KeptTemplate& kept, std::size_t index,
+    std::span<const exec::TemplateArgument> arguments, const std::string& text) {
+    if (index >= kept.statements.size() || kept.statements[index].parse == nullptr) {
+        return nullptr;
+    }
+    const exec::TemplateStatement& statement = kept.def.statements[index];
+    std::vector<parser::HoleValue> values;
+    values.reserve(statement.holes.size());
+    for (const exec::TemplateStatement::Hole& hole : statement.holes) {
+        auto value = parser::HoleValueOfLiteral(arguments[hole.parameter].text);
+        if (!value.ok()) return nullptr;
+        values.push_back(std::move(value.value()));
+    }
+    auto bound = parser::Bind(kept.statements[index].parse, std::move(values), text);
+    return bound.ok() ? bound.value() : nullptr;
+}
+
+}  // namespace
+
+DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& session) {
+    // Whether a body statement, the `BEGIN` or the `COMMIT` ended as a
+    // statement that ran: `RecordStatement`'s test, and the refusal a path
+    // left in `last_refusal_` for the stage to install.
+    const auto succeeded = [this](const DispatchOutcome& out) {
+        return out.status.ok() && out.response.rfind("ERR", 0) != 0 && last_refusal_.ok();
+    };
+    // **The call is its own statement to the statistics, at every return**:
+    // no body statement's shape, binding or plan is the call's. A return that
+    // is not the call's end counts too - `DispatchAsync` keeps the first
+    // run's fetch id and binding for the statement's record, and a call
+    // whose first run stopped at a body statement's wait would be recorded
+    // under that statement's shape.
+    struct OwnStatement {
+        CommandDispatcher& d;
+        ~OwnStatement() {
+            d.statement_fetch_id_ = 0;
+            d.statement_plan_id_ = 0;
+            d.statement_pattern_id_ = 0;
+            d.statement_binding_ = {};
+            d.statement_plan_source_ = {};
+            d.statement_plan_label_.clear();
+            d.statement_compile_ns_.reset();
+        }
+    } const own{*this};
+
+    Session::TemplateCallRun* run = session.template_call();
+    if (run != nullptr && run->line != line) {
+        // One statement runs at a time on a session, and a call's state does
+        // not outlive its statement (`EndUnfinishedCall`).
+        return Refused(Status::Corruption(
+            "a templated transaction's call is in flight on this session: " + run->line));
+    }
+
+    if (run == nullptr) {
+        // ---- The call's head: everything that can refuse it before BEGIN ----
+        if (session.in_explicit_txn()) {
+            // CN-11 O2, FQ-R1.
+            return Refused(Status::Unsupported(
+                "CALL inside a transaction is not admitted: a call is one transaction, begun "
+                "and committed by the call - COMMIT or ROLLBACK first (byte 0)"));
+        }
+        auto call = exec::ParseTemplateCall(line);
+        if (!call.ok()) return Refused(call.status());
+        const std::string at_name = " (byte " + std::to_string(call.value().name_byte) + ")";
+        // **The instance's table first** (FQ-S2): a definition kept under
+        // the schema word as it stands is the row's, and the call reads no
+        // page and parses no source. The word is read before the row
+        // (FQ-R4), so a definition filled across a template DDL carries the
+        // older word and is never served.
+        const std::uint64_t word = catalog_.schema_word_now();
+        std::shared_ptr<const exec::KeptTemplate> kept =
+            templates_->Find(call.value().name, word);
+        if (kept == nullptr) {
+            auto row = exec::FindTemplate(catalog_, page_store_, call.value().name);
+            if (!row.ok()) return Refused(row.status());
+            if (!row.value().has_value()) {
+                return Refused(
+                    Status::NotFound("no template named '" + call.value().name + "'" + at_name));
+            }
+            auto parsed = exec::ParseTemplate(row.value()->source);
+            if (!parsed.ok()) {
+                return Refused(Status::Corruption("template '" + row.value()->name +
+                                                  "' does not parse: " +
+                                                  parsed.status().message()));
+            }
+            auto read = std::make_shared<exec::KeptTemplate>();
+            read->name = std::move(row.value()->name);
+            read->namespace_oid = row.value()->namespace_oid;
+            read->def = std::move(parsed.value());
+            exec::KeepStatementParses(read.get());
+            read->schema_word = word;
+            templates_->Keep(read);
+            kept = std::move(read);
+        }
+        if (kept->namespace_oid != session.default_namespace()) {
+            // The body's unqualified names mean the namespace it was
+            // registered in, never the caller's (`template.md` §2).
+            const std::string home = catalog_.NamespaceSpelling(kept->namespace_oid);
+            return Refused(Status::NotImplemented(
+                "template '" + kept->name + "' was created in namespace '" + home +
+                "' and is called from it only - USE " + home + at_name));
+        }
+        const exec::TemplateDef& def = kept->def;
+        if (call.value().arguments.size() != def.parameters.size()) {
+            return Refused(Status::InvalidArgument(
+                "template '" + def.name + "' takes " +
+                std::to_string(def.parameters.size()) + " arguments and the call gives " +
+                std::to_string(call.value().arguments.size()) + " (byte " +
+                std::to_string(call.value().arguments_byte) + ")"));
+        }
+        for (std::size_t i = 0; i < def.parameters.size(); ++i) {
+            if (Status s = exec::CheckTemplateArgument(def.parameters[i],
+                                                       call.value().arguments[i]);
+                !s.ok()) {
+                return Refused(s);
+            }
+        }
+        // FQ-Q6: the rank the body's most demanding statement needs, asked
+        // before the transaction begins so no call is refused half run.
+        const bool row_write =
+            std::any_of(def.statements.begin(), def.statements.end(),
+                        [](const exec::TemplateStatement& s) {
+                            return s.kind != exec::TemplateStatementKind::kSelect;
+                        });
+        if (const Role required = row_write ? Role::kReadWrite : Role::kReadOnly;
+            !RoleCovers(session.role(), required)) {
+            return {"ERR permission: CALL of template '" + def.name + "' needs " +
+                        std::string(RoleName(required)) + "; this connection is " +
+                        GrantName(session.grant()),
+                    false};
+        }
+        // FQ-R1: the call begins its transaction, at the session's isolation
+        // and durability; a body of reads holds a view and no id (CS).
+        const bool writes = def.writes();
+        const DispatchOutcome began =
+            HandleBegin(writes ? "BEGIN READ WRITE" : "BEGIN READ ONLY",
+                        writes ? "READ WRITE" : "READ ONLY", session);
+        if (!succeeded(began)) return began;
+
+        auto fresh = std::make_unique<Session::TemplateCallRun>();
+        fresh->line = std::string(line);
+        fresh->kept = std::move(kept);
+        fresh->arguments = std::move(call.value().arguments);
+        // Bound once and kept for the call's life: a statement that parks
+        // may keep views into its text, as it may into a client's line.
+        // A statement whose parse is kept takes its arguments as values
+        // (FQ-S3) and its text is only what the dispatch matches it by.
+        const std::size_t statements = fresh->def().statements.size();
+        fresh->bound.reserve(statements);
+        fresh->kept_bound.resize(statements);
+        for (std::size_t i = 0; i < statements; ++i) {
+            fresh->bound.push_back(
+                exec::BindTemplateStatement(fresh->def().statements[i], fresh->arguments));
+            if (template_parses_kept_) {
+                fresh->kept_bound[i] =
+                    BindKeptStatement(*fresh->kept, i, fresh->arguments, fresh->bound[i]);
+            }
+        }
+        session.set_template_call(std::move(fresh));
+        run = session.template_call();
+    }
+
+    // ---- The body, from the statement the call has reached ------------------
+    std::string rows_reply;  // the last statement's rows, where it is a SELECT
+    std::uint64_t rows_returned = 0;
+    while (run->next < run->def().statements.size()) {
+        const exec::TemplateStatement& statement = run->def().statements[run->next];
+        const std::string& text = run->bound[run->next];
+        const bool select = statement.kind == exec::TemplateStatementKind::kSelect;
+        // **The statement's kept parse, for its dispatch only** (FQ-S3): the
+        // dispatcher takes the AST from it in place of a parse of `text`
+        // (`KeptFor`), and whatever the session held is back at every return.
+        struct BoundFor {
+            Session& session;
+            std::shared_ptr<const parser::BoundStatement> before;
+            ~BoundFor() { session.set_bound_statement(std::move(before)); }
+        } const bound_for{session, session.bound_statement()};
+        session.set_bound_statement(run->kept_bound[run->next]);
+        // Each body statement is its own shape to the plan lookups: the ids
+        // are set by the first parse of a dispatch, and this dispatch's
+        // first was the statement before.
+        statement_fetch_id_ = 0;
+        statement_plan_id_ = 0;
+        statement_pattern_id_ = 0;
+        DispatchOutcome out;
+        if (select) {
+            // **Run to its end here** (`[quiet-wrong]`): its rows are this
+            // call's reply, read whole before the commit. A dispatcher that
+            // may park hands a walk on as a `select_run` for its caller to
+            // drive, and the call's caller would commit without driving it -
+            // a result set with a description and no rows.
+            StampStatement(session);
+            out = RunToEnd(HandleSelect(text, session, /*analyze=*/false, /*pinned=*/nullptr,
+                                        /*context=*/nullptr, /*top_level=*/false));
+        } else {
+            out = DispatchInner(text, session);
+        }
+        // **Not finished, or refused**: answered as the statement answered
+        // it, the call still in flight. A wait, a pause or a re-run
+        // dispatches the `CALL` again and the loop goes on from this
+        // statement; a refusal nothing runs again is `EndUnfinishedCall`'s.
+        if (out.walk_pause || out.parked_mid_walk || !succeeded(out)) return out;
+        run->rows.push_back(select ? out.rows_returned : out.rows_affected);
+        ++run->next;
+        run->from_kept_parse = false;
+        if (select) {
+            rows_returned = out.rows_returned;
+            if (session.result_sink() == nullptr) rows_reply = std::move(out.response);
+        }
+    }
+
+    // ---- The body's end commits it (FQ-R1) ----------------------------------
+    const std::unique_ptr<Session::TemplateCallRun> done = session.take_template_call();
+    DispatchOutcome committed = HandleCommit(session);
+    if (!succeeded(committed)) {
+        if (session.in_explicit_txn()) (void)HandleRollback(session);
+        AppendToRefusal(committed, "; template '" + done->def().name +
+                                       "' at its commit; the call is rolled back");
+        return committed;
+    }
+
+    std::string counts;
+    std::uint64_t affected = 0;
+    for (std::size_t i = 0; i < done->rows.size(); ++i) {
+        counts += (i == 0 ? "" : ",") + std::to_string(done->rows[i]);
+        if (done->def().statements[i].kind != exec::TemplateStatementKind::kSelect) {
+            affected += done->rows[i];
+        }
+    }
+    committed.response = (rows_reply.empty() ? std::string() : rows_reply + "\\n") + "CALLED " +
+                         done->def().name + " statements=" + std::to_string(done->rows.size()) +
+                         " rows=" + counts;
+    committed.rows_affected = affected;
+    committed.rows_returned = rows_returned;
+    // A body ending in a `SELECT` answers rows besides its tag, as a
+    // RETURNING write does: KWP completes them under the call's own tag.
+    committed.returning =
+        done->def().statements.back().kind == exec::TemplateStatementKind::kSelect;
+    return committed;
+}
+
+void CommandDispatcher::EndUnfinishedCall(Session* session, DispatchOutcome* out) {
+    Session& active = session != nullptr ? *session : autocommit_session_;
+    if (active.template_call() == nullptr) return;
+    const std::unique_ptr<Session::TemplateCallRun> run = active.take_template_call();
+    if (active.in_explicit_txn()) {
+        const DispatchOutcome rolled = DispatchAndStage("ROLLBACK", session);
+        if (!rolled.status.ok() && logging(LogLevel::kWarn)) {
+            log_->Warn("txn", "the rollback of template '" + run->def().name +
+                                  "''s refused call did not end cleanly: " + rolled.response);
+        }
+    }
+    // FQ-R8: the statement's own code and words, its byte in the stored
+    // source, the template and the statement's ordinal.
+    const std::size_t index = std::min(run->next, run->def().statements.size() - 1);
+    const exec::TemplateStatement& statement = run->def().statements[index];
+    const std::string suffix =
+        "; template '" + run->def().name + "' statement " + std::to_string(index + 1) +
+        " (at byte " + std::to_string(statement.byte_offset) +
+        " of its source); the call is rolled back";
+    constexpr std::string_view kOfSource = " of the template's source";
+    // A statement run from its kept parse names a byte of the text that
+    // parse is of, each hole a `?` (FQ-S3); any other - one that keeps no
+    // parse, one the query layer read again - of its bound text.
+    const bool from_kept_parse = run->from_kept_parse;
+    const std::vector<exec::TemplateArgument> marks =
+        from_kept_parse ? exec::TemplateHoleMarks(run->def().parameters.size())
+                        : std::vector<exec::TemplateArgument>();
+    const std::span<const exec::TemplateArgument> in_text =
+        from_kept_parse ? std::span<const exec::TemplateArgument>(marks)
+                        : std::span<const exec::TemplateArgument>(run->arguments);
+    if (!out->status.ok()) {
+        out->status = out->status.WithMessage(
+            exec::TemplateRefusalMessage(out->status.message(), statement, in_text, kOfSource));
+    } else {
+        out->response =
+            exec::TemplateRefusalMessage(out->response, statement, in_text, kOfSource);
+    }
+    AppendToRefusal(*out, suffix);
+}
+
+DispatchOutcome CommandDispatcher::HandleDropPlansOf(std::string_view line, Session& session) {
+    // FR-S3, FR-R5: `DROP PLANS OF <user>` removes every plan the user owns
+    // as a holder - each as `DROP PLAN` removes one, under one hold of the
+    // plan DDL's claim - so an administrator ends a holder's plans in one
+    // statement. Admin only (`RequiredRole`: `DROP PLANS` is no capability's
+    // statement). An administrator's plans the user made are not a holder's
+    // and stay. Autocommit only and answered once durable, as `DROP PLAN`
+    // is; a user owning nothing is answered `plans=0`. A crash part way
+    // leaves the rows not yet removed, and the statement is run again.
+    const auto refuse = [&](Status s, std::string_view at) {
+        const std::size_t byte = at.data() == nullptr || at.empty()
+                                     ? line.size()
+                                     : static_cast<std::size_t>(at.data() - line.data());
+        return Refused(s.WithMessage(s.message() + " (byte " + std::to_string(byte) + ")"));
+    };
+    if (session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(
+            "DROP PLANS inside a transaction is not implemented; run it in autocommit (byte 0)"));
+    }
+    std::string_view rest = SplitFirstToken(SplitFirstToken(line).second).second;  // past DROP PLANS
+    while (!rest.empty() && rest.back() == ';') rest = Trim(rest.substr(0, rest.size() - 1));
+    const auto [of, after_of] = SplitFirstToken(Trim(rest));
+    if (!IEquals(of, "OF")) {
+        return refuse(Status::InvalidArgument("expected DROP PLANS OF <user>"), of);
+    }
+    const auto [user, extra] = SplitFirstToken(Trim(after_of));
+    if (user.empty()) {
+        return refuse(Status::InvalidArgument("DROP PLANS OF takes a user's name"), user);
+    }
+    // Compared exactly with a plan's creator, as the users file's names
+    // are: a quoted name would match no one and read as "owns nothing".
+    if (user.front() == '\'' || user.front() == '"') {
+        return refuse(Status::InvalidArgument("a user's name is written bare, without quotes"),
+                      user);
+    }
+    if (!Trim(extra).empty()) {
+        return refuse(
+            Status::InvalidArgument("DROP PLANS OF takes one user's name and nothing after it"),
+            Trim(extra));
+    }
+    const auto drop = [&]() -> StatusOr<std::size_t> {
+        const exec::PlanDdlClaim claim(*admin_plans_);
+        if (!claim.held()) return PlanDdlBusy();
+        auto plans = exec::ListPlans(catalog_, page_store_);
+        if (!plans.ok()) return plans.status();
+        std::size_t dropped = 0;
+        for (const exec::PlanRow& plan : plans.value()) {
+            if (!plan.holder || plan.creator != user) continue;
+            // By name, so the two rows a crashed `ALTER` left go together;
+            // the second of them finds nothing left.
+            auto gone = exec::DropPlan(catalog_, page_store_, wal_, *captured_plans_,
+                                       *admin_plans_, plan.name);
+            if (gone.ok()) {
+                ++dropped;
+            } else if (gone.status().code() != StatusCode::kNotFound) {
+                return gone.status();
+            }
+        }
+        return dropped;
+    };
+    auto dropped = drop();
+    if (!dropped.ok()) return Refused(dropped.status());
+    if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
+    if (logging(LogLevel::kInfo)) {
+        log_->Info("ddl", "dropped " + std::to_string(dropped.value()) + " plans of user '" +
+                              std::string(user) + "'");
+    }
+    return {"DROPPED PLANS user=" + std::string(user) +
+                " plans=" + std::to_string(dropped.value()),
+            false};
+}
+
 DispatchOutcome CommandDispatcher::HandleDropPlan(std::string_view line, Session& session) {
+    // FR-R5: a holder's plan DDL is charged where it begins, whatever
+    // becomes of it.
+    if (Status s = ChargeHolderPlanDdl(session); !s.ok()) return Refused(s);
     // CX-S1a, CX-Q17: `DROP PLAN <name>` removes the plan's `sys.plans` row
     // and forgets its shape in the instance's table, so the shape's next
     // compile under `fixed` captures again from the statistics of that
     // moment - the one way a captured plan is re-armed, and an explicit act.
     // An administrator's plan's shape falls to the captured order beneath
     // it, or to the search (CX-R9).
-    // Admin (`RequiredRole`). Autocommit only: a declaration relation's
+    // Admin or the `plan` capability (`RequiredRole`). Autocommit only: a declaration relation's
     // delete is physical and outside every transaction
     // (`declaration_relation.hpp`), so a `ROLLBACK` could not bring the row
     // back. Answered once durable at the session's rung.
@@ -3478,12 +4083,23 @@ DispatchOutcome CommandDispatcher::HandleDropPlan(std::string_view line, Session
     }
     // The plan DDL's claim (`exec/admin_plans.hpp`), held for the write and
     // let go before the durability wait.
+    // FR-R3: a session the capability admitted drops only the plan it made,
+    // asked of the row under the claim the drop holds.
+    std::optional<std::string> not_owned;
     const auto drop = [&]() -> StatusOr<exec::PlanRow> {
         const exec::PlanDdlClaim claim(*admin_plans_);
         if (!claim.held()) return PlanDdlBusy();
+        if (!RoleCovers(session.role(), Role::kAdmin)) {
+            auto found = exec::FindPlan(catalog_, page_store_, name);
+            if (!found.ok()) return found.status();
+            if ((not_owned = PlanNotOwned(session, found.value(), "DROP PLAN")).has_value()) {
+                return Status::InvalidArgument("permission");
+            }
+        }
         return exec::DropPlan(catalog_, page_store_, wal_, *captured_plans_, *admin_plans_, name);
     };
     auto dropped = drop();
+    if (not_owned.has_value()) return {*not_owned, false};
     if (!dropped.ok()) {
         if (dropped.status().code() == StatusCode::kNotFound) {
             return refuse(Status::NotFound("no plan named \"" + std::string(name) + "\""), name);
@@ -5266,6 +5882,15 @@ DispatchOutcome CommandDispatcher::HandleAlter(std::string_view line,
                 std::string(rename_column ? "the column" : "the relation") +
                 " cannot be renamed: " + *viewed.value()));
         }
+        // A template naming the relation (FQ-S1): its body names the
+        // relation and its columns by text, bound at every call.
+        auto templated = TemplateDependant(oid.value());
+        if (!templated.ok()) return Refused(templated.status());
+        if (templated.value().has_value()) {
+            return Refused(Status::InvalidArgument(
+                std::string(rename_column ? "the column" : "the relation") +
+                " cannot be renamed: " + *templated.value()));
+        }
     }
 
     const Status renamed =
@@ -5362,6 +5987,10 @@ StatusOr<std::optional<std::string>> CommandDispatcher::DropColumnRestriction(
     // A view naming it (DP-Q16): its text would name a column that is gone.
     auto viewed = ViewDependant(oid, pos, "");
     if (!viewed.ok() || viewed.value().has_value()) return viewed;
+    // A template naming the relation (FQ-S1), whichever columns its body
+    // names: a coarser refusal is never wrong.
+    auto templated = TemplateDependant(oid);
+    if (!templated.ok() || templated.value().has_value()) return templated;
     // AL4's predicate, by relation: an assertion's canon is its source
     // text, and a coarser refusal is never wrong.
     auto assertions = exec::AssertionsOnRelation(catalog_, page_store_, oid);
@@ -5724,6 +6353,14 @@ DispatchOutcome CommandDispatcher::HandleDropTable(std::string_view line,
                                            "' cannot be dropped: " + *viewed.value(),
                                        false};
             }
+            // A template naming it (FQ-S1, CN-11 O9).
+            auto templated = TemplateDependant(oid.value());
+            if (!templated.ok()) return Refused(templated.status());
+            if (templated.value().has_value()) {
+                return DispatchOutcome{"ERR relation '" + stmt.table_name +
+                                           "' cannot be dropped: " + *templated.value(),
+                                       false};
+            }
             auto fkeys = catalog_.ListForeignKeys();
             if (!fkeys.ok()) {
                 return Refused(fkeys.status());
@@ -5922,6 +6559,20 @@ DispatchOutcome CommandDispatcher::HandleNamespace(std::string_view line, Sessio
                                               std::to_string(stmt.byte_offset) + ")")
                            : oid.status();
             return Refused(s);
+        }
+
+        // A template created in it (FQ-S1): it is called from that namespace
+        // only, so the drop would leave a template nothing can call.
+        {
+            auto templates = exec::ListTemplates(catalog_, page_store_);
+            if (!templates.ok()) return Refused(templates.status());
+            for (const exec::TemplateRow& row : templates.value()) {
+                if (row.namespace_oid != oid.value()) continue;
+                return Refused(Status::InvalidArgument(
+                    "namespace '" + stmt.name + "' cannot be dropped: template '" + row.name +
+                    "' was created in it; DROP TEMPLATE first (byte " +
+                    std::to_string(stmt.byte_offset) + ")"));
+            }
         }
 
         // RESTRICT, and the catalog names the relation that blocked it.
@@ -8429,6 +9080,16 @@ const parser::BoundStatement* CommandDispatcher::KeptFor(const Session* session,
     return bound.get();
 }
 
+void CommandDispatcher::NoteKeptParseServed(const Session* session) noexcept {
+    // Only a call's body statement is counted: a named statement's kept
+    // parse (EA) is the KWP session's and has its own evidence.
+    if (session == nullptr) return;
+    if (const Session::TemplateCallRun* call = session->template_call(); call != nullptr) {
+        call->from_kept_parse = true;
+        ++template_parses_served_;
+    }
+}
+
 StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_view line,
                                                                 const Session* session) {
     if (const parser::BoundStatement* kept = KeptFor(session, line); kept != nullptr) {
@@ -8437,6 +9098,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
             statement_plan_id_ = kept->fingerprint.plan_id;
             statement_pattern_id_ = kept->fingerprint.pattern_id;
         }
+        NoteKeptParseServed(session);
         return kept->Materialize();
     }
     // `parser::Parse`, keeping the fingerprint the lexer took on the way:
@@ -11771,6 +12433,8 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     if (kept == nullptr) {
         run->parser.emplace(line);
         if (admin_plans_->any()) run->parser->CollectArguments();
+    } else {
+        NoteKeptParseServed(&session);
     }
     StatusOr<parser::Statement> parsed =
         kept != nullptr ? StatusOr<parser::Statement>(kept->Materialize()) : run->parser->Parse();
@@ -11842,7 +12506,7 @@ DispatchOutcome CommandDispatcher::HandleLockingRead(const parser::SelectStmt& s
     if (!RoleCovers(session.role(), Role::kReadWrite)) {
         return {"ERR permission: SELECT ... FOR UPDATE needs " +
                     std::string(RoleName(Role::kReadWrite)) + at + "; this connection is " +
-                    std::string(RoleName(session.role())),
+                    GrantName(session.grant()),
                 false};
     }
     if (session.in_read_only_txn()) {
@@ -12064,8 +12728,12 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // P3-K, `exec/kept_chain.hpp`, which says why it answers as a
         // compile): kept and served only with no minted view, no view in the
         // instance, no administrator's plan enabled, and not for `ANALYZE`.
+        // Nor while a templated transaction's call runs (FQ-S3): its
+        // statement's kept parse is every core's (`exec/template_table.hpp`)
+        // and the chain's slot on it is one session's.
         const bool keepable = kept != nullptr && v == nullptr && !analyze &&
-                              !catalog_.AnyView() && !admin_plans_->any() && !clause.has_value();
+                              !catalog_.AnyView() && !admin_plans_->any() &&
+                              !clause.has_value() && session.template_call() == nullptr;
         exec::kept_chain::Key key;
         key.default_namespace = context->default_namespace;
         key.join_order = static_cast<std::uint8_t>(join_order);
@@ -13874,6 +14542,13 @@ DispatchOutcome CommandDispatcher::HandleView(std::string_view line, Session& se
                 return Refused(Status::InvalidArgument("cannot drop view '" + stmt.name + "'" +
                                                        at + ": " + *planned.value()));
             }
+            // A template naming it (FQ-S1, CN-11 O9).
+            auto templated = TemplateDependant(view_oid);
+            if (!templated.ok()) return Refused(templated.status());
+            if (templated.value().has_value()) {
+                return Refused(Status::InvalidArgument("cannot drop view '" + stmt.name + "'" +
+                                                       at + ": " + *templated.value()));
+            }
             auto readers = catalog_.ViewsReading(view_oid);
             if (!readers.ok()) return Refused(readers.status());
             for (const catalog::ViewDef& reader : readers.value()) {
@@ -14131,6 +14806,11 @@ StatusOr<exec::RowSet> CommandDispatcher::RunLayerQuery(const parser::Query& que
 std::optional<DispatchOutcome> CommandDispatcher::TryQueryLayer(
     std::string_view line, Session& session, const txn::Snapshot& snap,
     const exec::StatementContext* context) {
+    // A call's statement the layer answers is read from its bound text, so
+    // a byte it names from here on is that text's (`EndUnfinishedCall`).
+    if (Session::TemplateCallRun* call = session.template_call(); call != nullptr) {
+        call->from_kept_parse = false;
+    }
     parser::Parser parser(line);
     auto query = parser.ParseQuery();
     if (!query.ok()) {
@@ -16138,7 +16818,8 @@ DispatchOutcome CommandDispatcher::HandleBegin(std::string_view line, std::strin
 
     if (session.role() == Role::kReadOnly) {
         if (read_only == std::optional<bool>(false)) {
-            return {"ERR permission: BEGIN READ WRITE needs readwrite; this connection is readonly",
+            return {"ERR permission: BEGIN READ WRITE needs readwrite; this connection is " +
+                        GrantName(session.grant()),
                     false};
         }
         read_only = true;
@@ -16584,7 +17265,7 @@ DispatchOutcome CommandDispatcher::HandleSetPriority(std::string_view line, std:
     }
     if (parsed.value() == Priority::kTransactional && session.role() != Role::kAdmin) {
         return {"ERR permission: SET PRIORITY transactional needs admin; this connection is " +
-                    std::string(RoleName(session.role())) + at,
+                    GrantName(session.grant()) + at,
                 false};
     }
     session.set_priority(parsed.value());
@@ -18009,7 +18690,12 @@ StatusOr<std::optional<std::string>> CommandDispatcher::EnabledPlanNaming(
     auto tables = catalog_.ListTables(nullptr);
     if (!tables.ok()) return tables.status();
     for (const exec::PlanRow& plan : plans.value()) {
-        if (plan.captured || !plan.readable || !plan.enabled || !plan.key.Names(oid)) continue;
+        // A holder's plan RESTRICTs nothing (FR-R5): only an administrator's
+        // row is asked, as only its slot was above.
+        if (plan.captured || plan.holder || !plan.readable || !plan.enabled ||
+            !plan.key.Names(oid)) {
+            continue;
+        }
         // The newest row of a name is the plan (`LoadPlans`): an `ALTER
         // PLAN` whose delete of the old row failed leaves it beside the new
         // one, and it speaks for nothing.
@@ -18128,16 +18814,127 @@ StatusOr<std::string> CommandDispatcher::PlanExampleText(std::string_view line, 
     return padded;
 }
 
+DispatchOutcome CommandDispatcher::LeverRecorded(DispatchOutcome out, std::string_view lever,
+                                                 std::string_view line, const Session& session) {
+    if (RoleCovers(session.role(), Role::kAdmin)) return out;
+    exec::LeverRecord record;
+    record.at_us = exec::StatementContextNow().now_us;
+    record.user = session.user();
+    record.lever = std::string(lever);
+    const bool failed = out.response.rfind("ERR ", 0) == 0;
+    record.outcome = !failed                                              ? "ok"
+                     : out.response.rfind("ERR permission", 0) == 0       ? "permission"
+                     : out.status.code() == StatusCode::kResourceExhausted ? "resource_exhausted"
+                                                                           : "refused";
+    // The words up to `FOR`, one space between (`LeverRecord`): the verb,
+    // the plan's name, an `ALTER`'s action - and none of the example's
+    // literals. A statement by example is cut at its name whether or not it
+    // reaches a `FOR`, so a malformed one keeps no value either.
+    const std::size_t by_example =
+        lever == "CREATE PLAN" ? 3 : lever == "ADVISE PLAN" ? 2 : std::string::npos;
+    std::size_t words = 0;
+    for (std::string_view rest = Trim(line); !rest.empty() && words < by_example; ++words) {
+        const auto [word, after] = SplitFirstToken(rest);
+        if (word.empty() || IEquals(word, "FOR")) break;
+        if (!record.statement.empty()) record.statement.push_back(' ');
+        record.statement.append(word);
+        rest = after;
+    }
+    // One line whatever the client's whitespace, cut on a character.
+    for (char& c : record.statement) {
+        if (static_cast<unsigned char>(c) < 0x20) c = ' ';
+    }
+    if (record.statement.size() > exec::kLeverTextBytes) {
+        std::size_t cut = exec::kLeverTextBytes;
+        while (cut > 0 && (static_cast<unsigned char>(record.statement[cut]) & 0xC0) == 0x80) --cut;
+        record.statement.resize(cut);
+    }
+    if (logging(LogLevel::kInfo)) {
+        log_->Info("lever", "user='" + record.user + "' " + record.statement + " -> " +
+                                record.outcome);
+    }
+    admin_plans_->RecordLever(std::move(record));
+    return out;
+}
+
+Status CommandDispatcher::ChargeHolderPlanDdl(const Session& session) {
+    if (RoleCovers(session.role(), Role::kAdmin)) return Status::OK();
+    if (admin_plans_->ChargeHolderDdl(session.user(), exec::StatementContextNow().now_us)) {
+        return Status::OK();
+    }
+    return Status::ResourceExhausted(
+        "user '" + session.user() + "' has issued its plan DDL for this minute; "
+        "plan_holder_ddl_per_minute is " +
+        std::to_string(admin_plans_->holder_ddl_per_minute()) + " (byte 0)");
+}
+
+std::optional<std::string> CommandDispatcher::PlanNotOwned(const Session& session,
+                                                           const exec::PlanRow& row,
+                                                           std::string_view verb) {
+    if (RoleCovers(session.role(), Role::kAdmin)) return std::nullopt;
+    if (!row.captured && row.holder && !row.creator.empty() && row.creator == session.user()) {
+        return std::nullopt;
+    }
+    return "ERR permission: " + std::string(verb) + " of plan '" + row.name +
+           "' needs admin or the plan's creator; this connection is " +
+           GrantName(session.grant());
+}
+
 StatusOr<exec::PlanRow> CommandDispatcher::InstallAdminPlan(exec::PlanRow row,
-                                                            const exec::CreatePlanStmt& create) {
+                                                            const exec::CreatePlanStmt& create,
+                                                            const Session& session) {
     const exec::PlanDdlClaim claim(*admin_plans_);
     if (!claim.held()) return PlanDdlBusy();
-    // One administrator's plan a shape (CX-S1).
-    if (const auto other = admin_plans_->Holder(row.key); other.has_value()) {
-        return Status::AlreadyExists("plan '" + *other +
-                                     "' already holds this statement's shape; ALTER PLAN "
-                                     "or DROP PLAN it" +
-                                     ByteSuffix(create.name_at));
+    // **Whose the plan is** (FR-S2): an administrator's, or - from a session
+    // the `plan` capability admitted - a holder's, owned by its user. A
+    // holder's plan needs that name: ownership is all that bounds it.
+    row.holder = !RoleCovers(session.role(), Role::kAdmin);
+    row.creator = session.user();
+    if (row.holder && row.creator.empty()) {
+        return Status::Unsupported(
+            "CREATE PLAN under the plan capability needs an authenticated user to own the plan" +
+            ByteSuffix(create.name_at));
+    }
+    // One administrator's plan a shape (CX-S1), and beneath it one holder's
+    // (FR-Q2 (a)). A shape with an administrator's plan takes none from a
+    // holder (FR-R4); an administrator's is made over a holder's, which
+    // stays beneath it.
+    if (const auto other = admin_plans_->Holder(row.key, exec::PlanOrigin::kAdmin);
+        other.has_value()) {
+        return Status::AlreadyExists(
+            row.holder ? "an administrator's plan '" + *other +
+                             "' holds this statement's shape, and a shape with one takes no "
+                             "plan under the plan capability" +
+                             ByteSuffix(create.name_at)
+                       : "plan '" + *other +
+                             "' already holds this statement's shape; ALTER PLAN "
+                             "or DROP PLAN it" +
+                             ByteSuffix(create.name_at));
+    }
+    if (row.holder) {
+        if (const auto other = admin_plans_->Holder(row.key, exec::PlanOrigin::kHolder);
+            other.has_value()) {
+            return Status::AlreadyExists("plan '" + *other +
+                                         "' already holds this statement's shape" +
+                                         ByteSuffix(create.name_at));
+        }
+        // **FR-R5's count**: the rows this user owns, read under the claim -
+        // every one, served or not, since each is a row an administrator
+        // would have to read.
+        auto plans = exec::ListPlans(catalog_, page_store_);
+        if (!plans.ok()) return plans.status();
+        const std::size_t owned = static_cast<std::size_t>(
+            std::count_if(plans.value().begin(), plans.value().end(),
+                          [&](const exec::PlanRow& plan) {
+                              return plan.holder && plan.creator == row.creator;
+                          }));
+        if (owned >= admin_plans_->holder_max_plans()) {
+            return Status::ResourceExhausted(
+                "user '" + row.creator + "' owns " + std::to_string(owned) +
+                " plans; plan_holder_max_plans is " +
+                std::to_string(admin_plans_->holder_max_plans()) + ": DROP PLAN one" +
+                ByteSuffix(create.name_at));
+        }
     }
     auto created = exec::CreateAdminPlan(catalog_, page_store_, wal_, *admin_plans_,
                                          std::move(row), exec::StatementContextNow().now_us);
@@ -18274,9 +19071,12 @@ StatusOr<exec::PlanRow> CommandDispatcher::WritePlanRow(const exec::CreatePlanSt
 }
 
 DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Session& session) {
+    // FR-R5: a holder's plan DDL is charged where it begins, whatever
+    // becomes of it.
+    if (Status s = ChargeHolderPlanDdl(session); !s.ok()) return Refused(s);
     // CX-S1b (`exec/plan_ddl.hpp`, `exec/admin_plans.hpp`): `CREATE PLAN
-    // <name> FOR <select>` with its variants, or `AS SEARCHED`. Admin
-    // (`RequiredRole`), under every `join_order` (CX-R9). Autocommit only: a
+    // <name> FOR <select>` with its variants, or `AS SEARCHED`. Admin or
+    // the `plan` capability (`RequiredRole`), under every `join_order` (CX-R9). Autocommit only: a
     // declaration's row is written outside every transaction, so a
     // `ROLLBACK` could not take it back. Answered once durable.
     //
@@ -18321,7 +19121,7 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
             auto row = WritePlanRow(create, padded, parsed.value(), fingerprint->fetch_id,
                                     fingerprint->literal_count, session, hold);
             if (!row.ok()) return row.status();
-            return InstallAdminPlan(std::move(row.value()), create);
+            return InstallAdminPlan(std::move(row.value()), create, session);
         };
         return CreatedPlan(create_row(), create);
     }
@@ -18452,7 +19252,7 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
             }
         }
 
-        return InstallAdminPlan(std::move(row), create);
+        return InstallAdminPlan(std::move(row), create, session);
     };
     return CreatedPlan(create_row(), create);
 }
@@ -18474,8 +19274,11 @@ DispatchOutcome CommandDispatcher::CreatedPlan(StatusOr<exec::PlanRow> created,
 }
 
 DispatchOutcome CommandDispatcher::HandleAlterPlan(std::string_view line, Session& session) {
+    // FR-R5: a holder's plan DDL is charged where it begins, whatever
+    // becomes of it.
+    if (Status s = ChargeHolderPlanDdl(session); !s.ok()) return Refused(s);
     // CX-S1b: `ALTER PLAN <name> ENABLE | DISABLE | REPLACE VARIANT ...`.
-    // Admin, autocommit only, answered once durable. Each is the plan's row
+    // Admin or the `plan` capability, autocommit only, answered once durable. Each is the plan's row
     // written again under a new id and the old row removed
     // (`exec::ReplaceAdminPlan`), under the plan DDL's claim.
     //
@@ -18493,12 +19296,18 @@ DispatchOutcome CommandDispatcher::HandleAlterPlan(std::string_view line, Sessio
     if (!ddl.ok()) return Refused(ddl.status());
     const exec::AlterPlanStmt& alter = ddl.value();
 
+    // FR-R3: the refusal of a session that does not own the plan, set by
+    // the lambda under the claim and answered as the role's refusals are.
+    std::optional<std::string> not_owned;
     const auto alter_row = [&]() -> StatusOr<exec::PlanRow> {
         const exec::PlanDdlClaim claim(*admin_plans_);
         if (!claim.held()) return PlanDdlBusy();
         auto found = exec::FindPlan(catalog_, page_store_, alter.name);
         if (!found.ok()) return AtByte(found.status(), alter.name_at);
         exec::PlanRow row = std::move(found.value());
+        if ((not_owned = PlanNotOwned(session, row, "ALTER PLAN")).has_value()) {
+            return Status::InvalidArgument("permission");
+        }
         if (row.captured) {
             return Status::NotImplemented(
                 "ALTER PLAN on a captured plan is not implemented: DROP PLAN re-arms its "
@@ -18600,6 +19409,7 @@ DispatchOutcome CommandDispatcher::HandleAlterPlan(std::string_view line, Sessio
                                       std::move(row), exec::StatementContextNow().now_us);
     };
     auto altered = alter_row();
+    if (not_owned.has_value()) return {*not_owned, false};
     if (!altered.ok()) return Refused(altered.status());
     if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
     const exec::PlanRow& plan = altered.value();
@@ -18614,8 +19424,8 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
     // the statement as written with the statistics of this moment - whatever
     // `join_order` is, with no memo, captured order or administrator's plan
     // between it and its answer - proposed as a `CREATE PLAN` text and
-    // priced against the plan in force (CX-Q32). Admin (CX-Q29, by
-    // `RequiredRole`'s default). **Advice is never applied** (CX-R5): it
+    // priced against the plan in force (CX-Q32). Admin (CX-Q29) or the `plan`
+    // capability (FR-Q8; `RequiredRole`). **Advice is never applied** (CX-R5): it
     // captures nothing, memoises nothing, counts in no plan counter and
     // writes no log; its one effect is its `sys.plan_advice` row.
     auto ddl = exec::ParseAdvisePlan(line);
@@ -18712,7 +19522,8 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
         const exec::PlanVariant& variant = managed->Choose(padded);
         in_force_order = variant.order;
         if (!variant.access.empty()) in_force_pins = &variant.access;
-        in_force = "admin:" + managed->name + "/" + variant.name;
+        in_force = std::string(managed->origin == exec::PlanOrigin::kHolder ? "holder:" : "admin:") +
+                   managed->name + "/" + variant.name;
     } else if (join_order == exec::JoinOrder::kFixed) {
         if (const auto captured = captured_plans_->Find(key); captured.has_value()) {
             in_force_order = *captured;

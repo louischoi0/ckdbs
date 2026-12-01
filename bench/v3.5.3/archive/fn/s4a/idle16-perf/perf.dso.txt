@@ -1,0 +1,32 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 937  of event 'cpu_atom/cycles/P'
+# Event count (approx.): 562887609
+#
+# Overhead  Shared Object      
+# ........  ...................
+#
+    59.02%  [kernel.kallsyms]  
+    22.32%  kds_server         
+    11.08%  [vdso]             
+     5.67%  libc.so.6          
+     1.22%  [unknown]          
+     0.69%  libstdc++.so.6.0.36
+# Samples: 1K of event 'cpu_core/cycles/P'
+# Event count (approx.): 1582891736
+#
+# Overhead  Shared Object      
+# ........  ...................
+#
+    47.04%  [kernel.kallsyms]  
+    35.92%  kds_server         
+    10.00%  libc.so.6          
+     4.19%  [vdso]             
+     2.00%  libstdc++.so.6.0.36
+     0.76%  [unknown]          
+#
+# (Tip: To set sample time separation other than 100ms with --sort time use --time-quantum)
+#

@@ -1,12 +1,11 @@
 # Work order FN - scenario 5 above one core: the stop mid-mix found, the harness freed of its eight-warehouse limit, and the plateau read beside PostgreSQL on the same CPUs
 
-Status: **OPENED 2026-12-01, not closed** - in workflow mode under the auto gate
-(runner run 1796091858489), on worktree `wf-fn` cut from `dev` at `05a3e8c84`
-(`v3.5.3-151-g05a3e8c84`); every FN-Q item is marked with CLA's proposal,
-adopted under auto gate (§2). FN-S0 to FN-S4 landed and FN-S5's reading is
-written; the amendment of 2026-12-01 below reached the run at its S5, and
-its close-driver arm, its frequency readings and FN-S3a are not run, so
-the close is not made (§5). Written 2026-11-29
+Status: **CLOSED NARROW 2026-12-01** - in workflow mode under the auto gate
+(runner runs 1796091858489 and 1796098938893), on worktree `wf-fn` cut from
+`dev` at `05a3e8c84` (`v3.5.3-151-g05a3e8c84`); every FN-Q item is marked with
+CLA's proposal, adopted under auto gate (§2, §2a). FN-S0 to FN-S4, FN-S1a,
+FN-S3a, FN-S4a and FN-S5 landed; what makes the close narrow is named in §5's
+last entry. Written 2026-11-29
 (`raft-marks-2026-11-29.md` §11), on the operator's word *"how should we approach improving
 performance"*, answered by CLA's five-step proposal, and then *"write the
 milestone"* (both given in Korean, rendered here). Written by CLA in a
@@ -175,6 +174,23 @@ that (FN-Q6). The one engine change it may carry is a log line (FN-Q2).
 | FN-Q8 | The round trip's settings (FN-R8) | **(a)** added round trips **0, 200 and 600 us** (`netem delay` 0, 100 and 300 us on `lo`), provisional: 200 us stands for a client in the same zone, 600 us for one across zones, and both are restated if S3a's ping-pong shows the host's own round trip or the qdisc's granularity moves them. `tc` needs root: if the bench host refuses it, S3a is struck, the file says so, and FS-R7 falls back to its (b) | (a), CLA's proposal, adopted under auto gate (runner run 1796091858489), at the merge of the amendment (§5) |
 | FN-Q9 | The close driver's placement after S1 (`tools/db_close.py`) | **(a)** FN-S1 adds it as an opt-in arm and measures the same-binary floor with and without it; making it the default for every later close is a `bench/README.md` rule written only on the operator's word after S1's figure. (b) the default changes at S1 | (a), CLA's proposal, adopted under auto gate (runner run 1796091858489), at the merge of the amendment (§5) |
 | FN-Q6 | What follows FN | written at S5 from what dominates, as proposals for new orders; the candidates in §4 are not adopted by this order | as proposed, CLA's proposal, adopted under auto gate (runner run 1796091858489) |
+
+### 2a. Marks made by the second run
+
+Each is CLA's proposal, adopted under auto gate (runner run 1796098938893), but the one
+row that is the operator's own word.
+
+| matter | what the order or a rule said | adopted |
+|---|---|---|
+| FN-R8, where the delay is set | `tc qdisc ... netem delay` on the loopback device, which needs root | the loopback of a private network namespace (`archive/fn/ns.sh`), set over rtnetlink: no root, no `tc`, the host's loopback never delayed |
+| FN-R8, when the delay applies | for the cell's duration | from the first timed phase; the load runs without it |
+| FN-Q8's strike | S3a struck if the bench host refuses `tc` | not taken: S3a ran |
+| FN-Q7's bar | restated at S5 from S1's figure | for eqbench, the harness's CPUs used over min(terminals, pinned CPUs) at 85 %, still provisional; a share of the pinned CPUs is void for the close driver, whose threads are one interpreter |
+| FN-Q9 | the close driver's default placement | unchanged: (a) stands, and no `bench/README.md` rule is written |
+| FN-S1a, FN-S4a | - | stage ids minted in the order's lettering |
+| the joint review of FN-S3's and FN-S4's files | a review a step | stands; no second pass |
+| FN-S4a | FN-S4's split was left unanswered for want of `perf` | **the operator's word**, 2026-12-01: `perf` installed and free to use |
+| the close | - | closed narrow, on what §5's last entry names |
 
 ## 3. Stages
 
@@ -705,3 +721,324 @@ as a measurement); (5) FN-S3's "buys KDS nothing" left out the cell that
 falls 42 % and read 8-terminal moves inside the 18 % floor; (6) KDS's cells
 read 2.7k to 5.1k tps, not "3.5k to 5k"; (7) a sync at eight cores covers
 about as many commits as at four, not "as few".
+
+### FN resumed, 2026-12-01 (runner run 1796098938893)
+
+A new session on `wf-fn` at `14a944cfe`, level with `origin/dev` but for
+`0865d3481`, the merge commit that carries it; no further amendment was on
+`origin/dev`. What the first run left for the operator, and how each is
+settled under the auto gate (§2a):
+
+- **Root for `tc`**: still refused, and the bench host has no `tc` binary.
+  The round trip is set without either (FN-S1a below), so FN-S3a runs and
+  FN-Q8's strike is not taken.
+- **The joint review of FN-S3's and FN-S4's files** stands: it read both
+  files whole and its seven findings are applied; no second pass is run.
+- **`perf`**: installed by the operator during this run (*"I have installed
+  perf on this system. Use it freely, and if needed use it to complete the
+  remaining work"*, given in Korean, rendered here). FN-S4's unanswered
+  split is taken up as FN-S4a.
+- **FN-Q6's first proposal** stays a proposal; this order writes no order.
+
+The stage ids FN-S1a (FN-S1's close-driver arm, which the amendment added
+to a stage already landed) and FN-S4a are minted here, in the order's own
+lettering.
+
+### FN-S1a, 2026-12-01: the close driver's placement arm, the round-trip tool, the cells' window readings - and the floor: a read cell measures the driver, a write cell's rate follows its sync
+
+**The drivers** (FN-R2: landed at `a110d5e0c`, before any cell they
+measure). `tools/db_close.py` takes `--server-cpus` and `--client-cpus`
+(absent, it pins nothing, as before) and writes `placement` into every
+line - the governor, the server CPUs' `scaling_cur_freq` at the window's
+start and end, the client process's CPU in CPUs and as a share - and
+`--ash-last` (the last round at `ash_interval_ms = 100`, `sys.ash` over the
+window; `bench/README.md`'s last-run rule). `tools/rtt_arm.sh` (with
+`tools/rtt_netem.py`) sets `netem delay` on `lo` over rtnetlink and
+measures a one-byte ping-pong. `bench/v3.5.3/archive/fn/window.py` runs
+beside every cell's client: FN-R7's readings into `window.json`, the
+waits of the last-run rule under `FN_ASH=1`, the round trip armed at the
+first timed phase under `FN_RTT_US`.
+
+**How the round trip is set with no root** (`[measured]`, a probe before
+the build). `tc` is not installed and a privileged command is refused, but
+the kernel lets a user own a network namespace: inside `podman unshare
+unshare -n` (`archive/fn/ns.sh`) the cell has a loopback of its own, the
+qdisc is set on it by a netlink message, and a rootless PostgreSQL
+container started there with `--network host` joins it. The host's
+loopback is not delayed, so FN-R8's "the host runs nothing else over it"
+has nothing to guard. Read by the ping-pong: 4.3 µs with no qdisc, 217 µs
+at an added 200 and 613 µs at an added 600. **Side effect on the host**:
+the first use loaded the kernel's `sch_netem` module, which stays loaded.
+
+**The review of the drivers** (`critics-developer`, the uncommitted diff):
+six bugs it fixed - PostgreSQL samples taken after the window's end were
+counted; a failed ping-pong left its echo process holding the cell's port;
+a failed clear before the load was not checked; a killed cell left the
+delay armed (an `EXIT` trap now clears it); the port check ran before a
+left-over container was removed; a bad CPU list left a server running -
+and four findings applied after it: the window opens 0.5 s after the mix
+is noted, since eqbench notes the phase before its first operation; a cell
+whose round trip was not armed is marked failed; a slow `psql` is cut
+instead of costing the cell its `window.json`; the unverified one (eqbench
+starts no child process, so `/proc/<pid>/stat` holds all of its CPU) was
+read in its source. Rejected: none. Aspects that do not apply: no engine
+source, no on-disk format, no statement path; the mix's timed path is
+eqbench's and is not touched.
+
+**Shown** (`[measured]`,
+`bench/v3.5.3/results-fn-s1a-close-driver-placement-v3.5.3-174-ga110d5e0c.md`,
+04:37 to 04:49 UTC, 12 minutes; one binary as A and as B, three rounds
+each way interleaved, `shared` = driver and server on CPUs 0-7 against
+`split` = server on P-cores 0-7 and driver on E-cores 8-23):
+
+| cell, `cores = 1` | shared: statements/s min / median / max | spread | split | spread | driver's CPUs used |
+|---|---|---|---|---|---|
+| `select-pk` | 95,209 / 106,725 / 108,104 | 12 % | 88,601 / 89,574 / 91,935 | 4 % | 1.46, 1.69 |
+| `update-lit` | 9,642 / 13,045 / 13,207 | 29 % | 3,784 / 13,497 / 13,883 | 96 % | 0.22, 0.28 |
+| `insert` | 11,309 / 12,951 / 13,086 | 14 % | 6,977 / 13,668 / 13,824 | 58 % | 0.23, 0.28 |
+
+- **A read cell measures the driver in either placement**: its rate is
+  89k with the driver on sixteen E-cores, 116k on four and 92k on one, the
+  server's CPU a statement unmoved (5.7 to 6.5 µs).
+- **A write cell's rate follows its commit's sync, not its clients**: 5 of
+  24 shared runs and 6 of 24 split runs fall below 0.85 of their cell's
+  median with p50 unmoved (222 to 301 µs), `commit.wal_flush` at 203 to
+  3,305 µs a statement against 134 to 152, and the driver at 0.02 to 0.33
+  CPUs. **§0 item 4's reading of FD's rounds, "the clients set the rate",
+  is not supported by these runs.** What stalls a sync is not separated.
+- B over A inside a round, one binary: within 2.6 % on the read cell in
+  both arms; -91.5 % (shared) and -63.6 % (split) at worst on a write cell.
+- Waits (round 3, ASH at 10 Hz): a write cell's samples are 50 to 96 %
+  `commit.wal_flush`, the rest CPU; a read cell's are CPU.
+
+**FN-Q7, restated from this figure**: a share of the pinned CPUs cannot
+be the bar for the close driver - its four threads are one interpreter
+and use 1.0 to 1.7 CPUs, which is 10.5 % of sixteen CPUs in a cell that is
+driver-bound. For eqbench, whose terminals are threads with no shared
+interpreter, the bar is restated on what a terminal can use: **the
+harness's CPUs used over min(terminals, pinned CPUs), at 85 %, still
+provisional** - S1a's control is of the other driver and does not place
+it. FN-S2's and FN-S3's cells read 4.2 to 21.0 % of eight CPUs and stand.
+
+**FN-Q9**: the split placement is not made a default; the figure above is
+what the operator's word would rest on.
+
+**The review of the results file** (`critics-developer`): the counts and
+tables hold and `summ-aa.py`'s formulas are right; five figures fixed (the
+driver's CPU range, the slow runs' wait range, read rates given for one
+core count only, arm means given as run figures, the statements-a-sync and
+frequency maxima) and four wordings applied (the control's runs named
+where item 3 counts them, the slow runs' higher server CPU a statement
+named as unexplained, round 3's host load named under the 12 % spread, and
+"because E-cores are slower" withdrawn as a cause not isolated).
+
+**Cut** (FN-R6): three of the driver's seven cells, a 6 s window, no
+pressure cell, no recovery; the control one round. **Not met**: rule 4's
+process list a cell (the close driver records the load average only).
+**The suite**: not run; no file it builds or reads changed (`tools/` and
+`bench/`). **Offer to `dev`** (rule 2b): made at the stage's commit, below.
+
+### FN-S3a, 2026-12-01: the round trip - 200 µs halves both engines, the ratio does not hold, and the row lock wait grows with the round trip
+
+`[measured]` `bench/v3.5.3/results-fn-s3a-round-trip-cores4-v3.5.3-174-ga110d5e0c.md`,
+the engine `a25bdd434`'s and the drivers `a110d5e0c`'s, 04:55 to 05:11 UTC,
+15 minutes; raw cells in `bench/v3.5.3/archive/fn/s3a/`. `cores = 4`, 32
+terminals, one round, the engine order rotated a setting. FN-S1a's offer to
+`dev` (rule 2b) was refused by the runner's gate, as was the backup push of
+`wf-fn`; both are recorded with `msync` and the close's merge carries the
+stage.
+
+| warehouses | added round trip | measured (p50) | KDS tps | PostgreSQL tps | KDS / PG | KDS `app.lock_wait` an operation | KDS `commit.wal_flush` an operation | PG backends idle in a transaction, waiting for the client |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 0 µs | 5.0, 6.9 µs | 4,229 | 5,812 | 0.73 | 524 µs | 4,695 µs | 1.1 |
+| 8 | 200 µs | 217.6, 215.7 µs | 2,141 | 2,868 | 0.75 | 1,652 µs | 6,673 µs | 16.2 |
+| 8 | 600 µs | 615.8, 641.8 µs | 1,197 | 1,131 | 1.06 | 4,641 µs | 4,072 µs | 19.4 |
+| 32 | 0 µs | 6.9, 6.1 µs | 3,081 | 4,900 | 0.63 | 0 µs | 7,387 µs | 1.4 |
+| 32 | 200 µs | 216.5, 217.3 µs | 2,618 | 3,426 | 0.76 | 0 µs | 5,443 µs | 18.5 |
+
+- **The reading asked.** Both engines fall steeply with the round trip (at
+  8 warehouses to 0.51 and 0.49 of their 0 µs rates at 200 µs, to 0.28 and
+  0.19 at 600 µs), and **the ratio at 0 µs does not hold**: 0.73, 0.75,
+  1.06. The move is outside the cell's 16 % floor; that KDS is ahead at
+  600 µs is not claimed. The mix's shortest transaction is four round
+  trips, each paid in full.
+- **The row lock wait grows with the round trip in both engines**: KDS's
+  3.2 times loopback's at 200 µs and 8.9 times at 600 µs, where it is level
+  with the commit's wait; PostgreSQL's 1.8, 2.4 and 5.5 ms an operation.
+  This is FS's premise at its settings (FS-R7).
+- **The 32-warehouse KDS cell at 0 µs is low** (3,081 tps against FN-S2's
+  5,068 and 4,958, its commit wait 7,387 µs an operation against 3,133 to
+  3,281), in one round begun at a load average of 9.0, so the 32-warehouse
+  ratios and "0.85 of its 0 µs cell" are reported and not read.
+- Waits (every cell its own last run, ASH at 10 Hz): `commit.wal_flush` is
+  65 %, 68 % and 36 % of KDS's sampled session time at 8 warehouses and 72 %
+  and 77 % at 32; a KDS session waiting for its client is in no sample.
+- FN-R7: governor `powersave`; the harness used 0.24 to 0.85 of its 8 CPUs
+  (3.0 to 10.6 %), far from any bar. Every cell passed its five checks; no
+  server stopped on its own.
+
+**Departures, each CLA's under the auto gate (§2a)**: the delay is set on
+a private namespace's loopback, not the host's (no root, no `tc`); it is
+armed at the first timed phase, so the load runs without it; KDS runs
+`ash_interval_ms = 100` in every cell, so the series is its own. **Cut**
+(FN-R6): the two 32-warehouse cells at 600 µs (the order's first cut); one
+round.
+
+**The review** (`critics-developer`, the results file): every table figure
+and `summ-rtt.py`'s formulas hold, and the four-round-trip reading
+reproduces (4.0 to 4.4). Seven findings, all applied: "neither engine
+waits for a row lock at 32 warehouses" was false by 1 and 3 waits; two
+sentences ranked the lock wait above the commit wait from a difference
+inside the floor; a sentence gave PostgreSQL's lead a location and a
+deployment a consequence the cells do not show; a device-sync median that
+did not reproduce is replaced by the commit wait's exact figure; the
+PostgreSQL sample counts 33 backends, one more than the terminals, and the
+header says so; "the row lock wait grows in both engines" now carries
+PostgreSQL's per-operation figure. Rejected: none. **The suite**: not run;
+no file it builds or reads changed.
+
+### FN-S4a, 2026-12-01: the kernel time by system call, read by `perf` - the reply's send first, then the engine waiting on itself
+
+`[measured]` `bench/v3.5.3/results-fn-s4a-kernel-time-by-symbol-v3.5.3-177-g78fe5c7a2.md`,
+the engine `a25bdd434`'s, 05:15 to 05:17 UTC; `archive/fn/s4a/`. Taken up
+on the operator's word that `perf` is installed (the resume note above);
+the driver's `perf` and `idleperf` modes landed at `78fe5c7a2`, before the
+two cells (FN-R2). FN-S3a's offer to `dev` was not made: the runner's gate
+refuses the push (FN-S1a's entry).
+
+- **rA16's cell, 101,804 samples in 25 s of its mix**: per-thread CPU reads
+  1.84 CPUs user and 1.59 system (46 %). Of the E-cores' cycles 40.6 % are
+  inside a system call: `sendto` 16.8 % (41 % of the system-call time),
+  `futex` 8.0 %, `epoll_wait` 6.2 %, `sched_yield` 6.1 %, reading the request
+  1.6 %; on the P-cores `sendto` 12.6 %, `futex` 9.2 %, `epoll_wait` 6.9 %,
+  `sched_yield` 2.2 %, `pwrite64` 2.1 %. **FN-S4's unanswered split is
+  answered**: the send is the first cost, and `futex` with `sched_yield` -
+  the engine waiting on itself, at `relaxed`, with 4 row lock waits in the
+  mix - is about a third of the system-call time.
+- **Seven of the eight busy reactors ran on E-cores** (CPUs 8 to 12, 14,
+  15, and 2): in this run rA16's cell is mostly a cell on E-cores. One run;
+  that the sessions land there as a rule is not shown.
+- **The idle server**: 2,050 samples in 10 s over 16 reactors, about 21 %
+  of one CPU; `epoll_wait` 45.2 % (E) and 39.3 % (P) of it, and in user code
+  the scheduler's loop, its timers and `WalManager::DrainOnce`, which runs
+  on the idle wakes. Whether the WAL drain's timer is the only millisecond
+  timer is not shown (KG-479).
+- **Not read**: which latch the `futex` and `sched_yield` calls belong to.
+  The reports carry no call chains.
+
+**The review** (`critics-developer`, the driver's diff and the results
+file): no ordering bug in the driver; two defects applied after the cells,
+neither changing what they measured - a mix that never begins no longer
+gets a sample of something else, and a 400-line cap that cut the P-core
+section of one report at 0.61 % is removed (every figure used is above
+it). Six figures or wordings fixed in the file: the idle sample count
+(2,050, about 21 % of a CPU), "about a third" for `futex` with
+`sched_yield`, "no row lock wait" (there were 4), the send at ten times
+the read on the E-cores only, the E-cores' samples being every server
+thread's and not the reactors' alone, and a sentence that named the WAL
+drain's timer as the cause of the idle wake. Rejected: none. Aspects that
+do not apply: no engine source, no statement path, no on-disk format.
+**The suite**: not run; no file it builds or reads changed.
+
+### FN-S5, the close, 2026-12-01: closed narrow
+
+**The table, completed with FN-S3a's rows** (`cores = 4`, 32 terminals,
+one round; KDS's waits µs an operation, PostgreSQL's client backends a
+sample of 33; the eight loopback rows are in "FN-S5, part 1" above):
+
+| warehouses | added round trip | KDS tps | PostgreSQL tps | KDS / PG | floor | claim | KDS's largest waits | PostgreSQL's largest waits |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 0 µs | 4,229 | 5,812 | 0.73 | 16 % | behind | `commit.wal_flush` 4,695, `sched.run_queue` 741, `app.lock_wait` 524 | `LWLock:WALWrite` 15.9, `Lock:transactionid` 10.7 |
+| 8 | 200 µs | 2,141 | 2,868 | 0.75 | 16 % | behind | `commit.wal_flush` 6,673, `app.lock_wait` 1,652 | idle in a transaction, `ClientRead` 16.2; `Lock:transactionid` 6.8; `LWLock:WALWrite` 5.4 |
+| 8 | 600 µs | 1,197 | 1,131 | 1.06 | 16 % | none | `app.lock_wait` 4,641, `commit.wal_flush` 4,072 | idle in a transaction, `ClientRead` 19.4; `Lock:transactionid` 6.2; `LWLock:WALWrite` 3.8 |
+| 32 | 0 µs | 3,081 | 4,900 | 0.63 | 36 % | none (the KDS cell is low: FN-S3a) | `commit.wal_flush` 7,387, `sched.run_queue` 1,015 | `LWLock:WALWrite` 28.0 |
+| 32 | 200 µs | 2,618 | 3,426 | 0.76 | 36 % | none | `commit.wal_flush` 5,443 | idle in a transaction, `ClientRead` 18.5; `LWLock:WALWrite` 9.8 |
+
+**What binds a KDS cell, as the close reads it.**
+
+| bound | where | source | owner |
+|---|---|---|---|
+| The wait for the commit's sync | every loopback cell at 4 and 8 cores; every round-trip cell but 8 warehouses at 600 µs, where the row lock wait is level with it; and the close driver's write cells at one and four cores, where one run in four to five stalls with its sync count down and its p50 unmoved | FN-S2, FN-S3, FN-S3a, FN-S1a | none open (FN-Q6, 1) |
+| The client's round trips | every cell under an added round trip: 200 µs halves both engines; the shortest transaction is four round trips | FN-S3a | FQ (written: fewer round trips a transaction) |
+| The row lock wait, which grows with the round trip (3.2 times loopback's at 200 µs, 8.9 times at 600 µs) | 8 warehouses at 32 terminals | FN-S2, FN-S3a | FS |
+| Eight cores slower than four | 32 warehouses, 8 cores | FN-S3 | none; read with the first bound |
+| The reply's send, then `futex` with `sched_yield` (a third of the system-call time), on a server whose busy reactors sat on E-cores | the 16-core diagnostic | FN-S4a | none (KG-482) |
+| An idle reactor's millisecond wake, on which the WAL drain runs | every core count | FN-S4, FN-S4a | none (KG-479) |
+
+**FN-Q7's bar** is restated in FN-S1a's entry and §2a; no cell of FN
+reaches it (eqbench used 0.24 to 0.85 CPUs of its 8, 3.0 to 10.6 %, in FN-S3a, and 4.2 to
+21.0 % by its own accounting in FN-S2 and FN-S3).
+
+**FN-Q6, as the close leaves it. Each is CLA's proposal; none is adopted
+here and this order writes no order.**
+
+1. **The commit's wait, measured before anything is built** - as in part
+   1, widened by one reading: it binds at one core too (FN-S1a: the close
+   driver's write cells). Its first stage has `perf` now: the WAL writer's
+   timeline a sync, the commits waiting when a sync begins, a histogram of
+   the sync's own duration (which FN-S1a's stalls ask for), and
+   PostgreSQL's WAL flushes a second in the same cells. Trade-off: a stage
+   that builds nothing.
+2. **FS takes the row lock's hold**, with FN-S3a's cells as its settings
+   (FS-R7, FS-Q7 (a)): the round trip is set by `tools/rtt_arm.sh` inside
+   `archive/fn/ns.sh`, with no root. The `[quiet-wrong]` candidate of §4
+   stays unproposed.
+3. **FQ's premise is measured**: at an added 200 µs the mix runs at half
+   its loopback rate in both engines and its shortest transaction pays
+   four round trips. Nothing is asked of FQ's order but to read the cells.
+4. **The idle reactor's millisecond wake** (KG-479), as in part 1.
+5. **Thread names** (KG-480): `perf` is installed; a `pthread_setname_np`
+   a thread is what is left.
+6. **The engine waiting on itself at 16 cores** (KG-482): a third of the
+   system-call time of rA16's cell is `futex` and `sched_yield`, at
+   `relaxed`, where no commit waits for a sync - so it is not the first
+   proposal's wait. The latch behind it is named by call chain (a
+   frame-pointer build or `perf record --call-graph lbr`) before anything
+   is weighed. Basis: one run, on a server whose busy reactors sat on
+   E-cores. Trade-off: a diagnostic of a shape FN-R1 keeps out of every
+   comparison.
+7. **A close's write cell** (FN-Q9, KG-481): one run in four to five of
+   the close driver's write cells stalls in either placement, so a
+   two-round A/B of a write cell's rate is not a reading. A rule for it -
+   more rounds, the sync count beside the rate, p50 and server CPU a
+   statement as the figures compared - is `bench/README.md`'s to carry on
+   the operator's word.
+
+**The gates.**
+
+- **Reviews**: FN-S0, FN-S1, FN-S2 a pass each; FN-S3, FN-S4 and part 1's
+  reading one joint pass (a departure, named there); FN-S1a two passes
+  (the drivers, the results file); FN-S3a, FN-S4a and this close a pass
+  each. Every finding applied or rejected by name in its entry.
+- **The suite**: 5,651 of 5,651 (`ctest -LE bs-nightly -j4`) on the tree
+  `a25bdd434` commits, the one commit of FN that changed a build input.
+  **It was not run again at the close**: `git diff a25bdd434` over `src`,
+  `include`, `tests`, `CMakeLists.txt`, `scripts`, `sim` and `contrib` is
+  empty at the closing commit, so the closing tree builds the binaries
+  that run tested. What changed since is `tools/` (the close driver, the
+  round-trip tool, eqbench's harness), `bench/`, `docs/` and
+  `instructions/`, which no cell of the suite builds or reads.
+- **Overhead**: not measured. FN's one engine change is the stop path's
+  `warn` line (FN-S0); no statement path, no record and no page moved, and
+  the review read that. The close states it and does not measure it.
+- **`dev`**: FN-S0 to FN-S4 and part 1 reached `origin/dev` at `0865d3481`
+  in the first run. In the second run the runner's gate refused every push
+  (`dev` and the backup of `wf-fn`), so FN-S1a, FN-S3a, FN-S4a and this
+  close are to be merged into the local `dev` with the close's commit and recorded with `msync`; the
+  push is retried later. `main` is not touched.
+
+**What makes the close narrow.**
+
+1. **A8b's stop is not found**: not reproduced in 35 server lives; the bug
+   file stays open, and the `warn` line would name a recurrence.
+2. **FN-R7's frequency readings are missing for FN-S2's and FN-S3's 24
+   runs** (the governor was read once, after them). FN-S1a, FN-S3a and
+   FN-S4a carry them.
+3. **The floors are thin**: FN-S2's and FN-S3's 8-terminal cells and all of
+   FN-S3a have one round; PostgreSQL's wait sample exists for its profiled
+   or sampled runs only; FN-S3a's two 32-warehouse cells at 600 µs were
+   cut, and its 32-warehouse KDS cell at 0 µs is low and unread.
+4. **FN-S1a is a cut of the close driver** (three cells of seven, 6 s
+   windows), and rule 4's process list a cell is not met there.
+5. **FN-S3's and FN-S4's files had one joint review.**
+6. **Overhead not measured; the suite not re-run at the close** (above).

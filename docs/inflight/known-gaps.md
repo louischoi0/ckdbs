@@ -481,7 +481,8 @@ re-read sixteen**; the others are as true as the commit each names.
   `BTREE_SPLIT` is 65 % of the build's log and 28 % of the insert's, about
   24,700 bytes a split. Packing the verbatim image is not built (FD-Q2 (a));
   a packed split is a record-format change left to an order of its own
-  (FD-Q4). A page that does not pack - random or compressed bytes in wide
+  (FD-Q4): FY, written 2026-12-01 and not opened
+  (`instructions/v3.2.0/workorder-fy-packed-split.md`). A page that does not pack - random or compressed bytes in wide
   columns - is logged verbatim. Owner: `docs/spec/wal.md` §10.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
@@ -678,7 +679,24 @@ re-read sixteen**; the others are as true as the commit each names.
   is the largest wait in all eight cells, at 1.3 to 2.7 transactions a
   device sync. No order owns the commit's wait above one core; FN's order,
   §5 (FN-Q6), proposes one. Not a wrong answer: every cell passed its
-  checks.
+  checks. On `wf-fn` at `a110d5e0c` (the same engine): **under an added round trip the ratio does not hold** (FN-S3a,
+  `results-fn-s3a-round-trip-cores4-v3.5.3-174-ga110d5e0c.md`, one round,
+  4 cores, 32 terminals, 8 warehouses): 0.73 of PostgreSQL's rate at 0 µs,
+  0.75 at 200 µs and 1.06 at 600 µs, both engines at half their loopback
+  rate at 200 µs; KDS's row lock wait is 3.2 and 8.9 times loopback's.
+- **KG-481. A write cell of the close driver stalls one run in four to
+  five.** On `wf-fn` at `a110d5e0c` (the engine `a25bdd434`'s), 2026-12-01
+  (`bench/v3.5.3/results-fn-s1a-close-driver-placement-v3.5.3-174-ga110d5e0c.md`):
+  one binary as A and as B, `update-lit` and `insert` at `cores = 1` and 4,
+  6 s windows - 5 of 24 runs with driver and server on CPUs 0-7 and 6 of 24
+  with the driver on E-cores fall below 0.85 of their cell's median (down to
+  1,194 statements a second against 11,975), with p50 unmoved (222 to
+  301 µs), `commit.wal_flush` at 203 to 3,305 µs a statement against 134 to
+  152, and the device syncs of the window down with the rate. B over A
+  reaches -91.5 % on one binary. What stalls a sync - the device under the
+  host's other load, or the engine's writer - is not separated (a
+  histogram of the sync's own duration would say). Cost and a measurement
+  hazard: a two-round A/B of a write cell's rate is not a reading.
 
 ## Multi-core state
 
@@ -1736,12 +1754,30 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   uses 18 % of one CPU at 16 cores, 5.8 % at 4 and 2 % at 1. A timer is due
   within a millisecond at every wake; every core arms a
   `wal_drain_interval_ns` timer (`src/server/core_runtime.cpp:434`), and
-  that it is the one is unverified (its default, and a count of firings by
-  owner, would say). Cost only.
+  on `wf-fn` at `78fe5c7a2` (the same engine) `perf` reads
+  `wal::WalManager::DrainOnce` on the idle wakes (FN-S4a,
+  `results-fn-s4a-kernel-time-by-symbol-v3.5.3-177-g78fe5c7a2.md`: 2,050
+  samples in 10 s, about 21 % of a CPU at 16 cores, `epoll_wait` 39 to 45 %
+  of it); that it is the only millisecond timer is unverified (a count of
+  firings by owner would say). Cost only.
 - **KG-480. The build names no thread.** Every thread of `kds_server` reads
   `kds_server` in `/proc/<pid>/task/*/comm` (the same file, 24 threads at
   16 cores), so per-thread CPU is told apart by its amount alone and a
-  profile cannot be read by role. Verified at `a25bdd434`.
+  profile cannot be read by role. Verified at `a25bdd434`. `perf` is on
+  the bench host since 2026-12-01 (the operator's); FN-S4a's profile is
+  read by CPU type and by symbol, not by thread.
+- **KG-482. A third of the 16-core server's system-call time is `futex`
+  and `sched_yield`, and the latch behind them is not named.** On `wf-fn`
+  at `78fe5c7a2` (the engine `a25bdd434`'s), 2026-12-01
+  (`bench/v3.5.3/results-fn-s4a-kernel-time-by-symbol-v3.5.3-177-g78fe5c7a2.md`,
+  one run): scenario 5's mix at 16 cores, 8 terminals, `relaxed`, with 4
+  row lock waits in the mix - 46 % of the server's CPU is system time; of
+  the E-cores' cycles `sendto` is 16.8 %, `futex` 8.0 %, `epoll_wait` 6.2 %
+  and `sched_yield` 6.1 % (P-cores: 12.6, 9.2, 6.9 and 2.2 %). Seven of
+  the eight busy reactors ran on E-cores. The reports carry no call
+  chains (the build has no frame pointers), so which of the engine's
+  yield and latch sites is hot is unverified; a frame-pointer build or
+  `perf record --call-graph lbr` would say. Cost only.
 
 ## Placement per transaction (BL)
 
@@ -4542,6 +4578,117 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   on a heap, the case `WriteWalk::WriteByKeys`' guard is for - the decline
   itself is `KeySetWriteHoldTest`'s, the park after it needs a failed
   fetch and a second session together.
+
+## Templated transactions (FQ)
+
+Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transaction.md`,
+`docs/spec/template.md`).
+
+- **KG-483. A template's statements are compiled at every call.** The
+  instance keeps a template's definition and each statement's parse
+  (`template.md` §6, FQ-S2, FQ-S3), so a call after the first reads no
+  `sys.templates` row and parses no statement whose parse is kept; it still
+  compiles every statement. Neither a statement's borrows nor a compiled
+  form is kept, a body statement's plan is chosen at each call (no plan
+  fixed at registration, no `ALTER TEMPLATE ... REPLAN`), and **any DDL on
+  the instance empties the table**, kept parses with it: its key is the
+  schema word, not a template's own row. The table holds 1,024 definitions
+  at most and no setting moves that. A statement the kept parse's rules
+  keep none for (a query grammar form), and a call's statement holding a
+  `NULL`, `TRUE` or `FALSE` argument, parse their text at each call.
+- **KG-490. The compiled forms FQ-S3's measurement put over its line are
+  not built.** In the server, of a call's CPU
+  (`bench/v3.5.3/results-fq-s3-premise-v3.5.3-194-g71f1088df.md`): the
+  compile is 12.6 % to 21.9 % for a point read, an index read and a join on
+  a key, and 7.7 % for a keyed update - over FQ-Q4's 5 % line - and 4.4 %
+  and 4.1 % for an index update and a keyed delete, under it; an `INSERT`'s
+  has no separable entry. None is kept. **A body's point read pays a
+  compile a named statement does not**: EU's kept chain is one session's
+  slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
+  core's, and the dispatcher keeps no chain while a call runs.
+- **KG-491. `CHECK` is not built, and FQ closed without it.** A body is
+  `INSERT`, `UPDATE`, `DELETE` and a last `SELECT`; a predicate that must
+  hold for the call to commit is the client's to test, between two calls or
+  in an explicit transaction of its own statements (FQ-Q13;
+  `docs/conceptnotes/cn11-templated-transaction.md` §4, whose O4, O6 and
+  O10 are unmarked). FQ closed narrow on 2026-12-01 with this, KG-483,
+  KG-484 and KG-490 open. **The fix FQ-S3's review made to a call's fetch
+  ids** - cleared before each body statement, so an administrator's plan is
+  looked up under the statement's own shape - **has no cell**: no test
+  applies a plan to a body's second statement.
+- **KG-484. Registration does not bind a body.** `CREATE TEMPLATE` proves
+  the body's shape and each write's syntax and target relation; an unknown
+  column, a mistyped expression, a plan clause that does not fit and every
+  refusal of a `SELECT` are the call's, so a template that can never be
+  called is registered without complaint. No wrong answer follows: the
+  call is refused and rolled back.
+- **KG-485. A template's RESTRICT is by text, and is taken under no claim.**
+  A relation is held where the body writes its name as any identifier
+  (`template.md` §3), so a column or an alias spelled like another relation
+  of the namespace holds that relation too - a refusal that is wider than
+  the dependency. And the scan takes nothing a concurrent `CREATE TEMPLATE`
+  takes: a template registered between a `DROP TABLE`'s scan and its
+  commit names a dropped relation, and its calls are refused `NotFound`
+  until it is dropped (KG-467's shape). A relation created later under a
+  name the body reads is read by the next call: a body is bound at each
+  call, by name.
+- **KG-486. A body statement's refusal that is later run again is not in
+  `sys.statement_stats` as that statement's.** A body statement that ends
+  is recorded by its handler's own statistics (access statistics, relation
+  statistics, Waystone, the Cabin controller's signal) as any statement
+  is; the per-shape row of `sys.statement_stats` is written for the `CALL`
+  alone, under fetch id 0 and its text, so a body statement's calls and
+  cost are not separable there.
+- **KG-487. A `CALL`'s text argument cannot hold a quote.** The lexer's
+  string literal has no escape, so none can be written in the `CALL`'s
+  text; and over KWP `C_BIND` substitutes a `CALL`'s values into its text,
+  where a text value holding a quote binds only into a kept parse
+  (`protocol.md` §5), which a `CALL` has none of. Either is a refusal.
+- **KG-489. A call's lock waits share the one statement's fault net.** The
+  1 s net (`lock_wait_fault_net_ms`) is counted from the call's first wait
+  across every body statement (`template.md` §4), so a call whose
+  statements wait in turn is refused `TxnConflict` sooner than the same
+  statements sent one by one. And a body's last `SELECT` runs to its end
+  without a yield: a long walk there holds its core as a write's read pass
+  does (`sched.md` §3).
+- **KG-488. The simulation harness registers and calls no template.** The
+  crash cells are `tests/template_crash_test.cpp`'s - a `CREATE TEMPLATE`, a
+  `CALL` and a `DROP TEMPLATE` each cut after every record and mounted -
+  and its one two-core cell runs the cores in turn from one thread; `sim/`'s
+  seeded crash loop and no concurrent two-core run exercise a template.
+
+- **KG-490. The reference client drops a `BEGIN`'s access mode.** Verified
+  on `wf-fr` at `3bac0000e` (FR-S5's run). `tools/ckdbs_cli.py:196-203`
+  turns a statement that begins `BEGIN ` into a `C_TXN_BEGIN` frame and
+  answers `BEGIN` itself, so `BEGIN READ WRITE` from a `readonly` user is
+  not refused there: the session is in a `READ ONLY` transaction and its
+  next write says so. The server's own refusal of the text statement is
+  pinned (`PlanCapabilityTest`, `ReadOnlyTxnTest`); the gap is the tool's.
+- **KG-491. What bounds a holder of the `plan` capability, and what does
+  not** (FR, `parser-v2.md` I12; verified at `3bac0000e`). The two bounds'
+  figures (`plan_holder_max_plans` 64, `plan_holder_ddl_per_minute` 60)
+  are provisional: no measurement set either. The rate's window reads the
+  wall clock. An administrator's `DISABLE` of a holder's plan can be undone
+  by its owner, and a dropped plan made again (FR-Q9 (c)): what binds is
+  the administrator's own plan for the shape, `DROP PLANS OF`, and the
+  users file. An unreadable holder's row is neither counted nor lapsed, and
+  the two rows a crashed `ALTER` leaves count twice until a mount.
+  `sys.statement_stats` names a served holder's plan under the plan source
+  `admin`; `sys.plans.origin` says whose it is. `ADVISE PLAN` is charged to
+  no one and bounded by nothing but its statement's own cost. No per-relation
+  grant exists: a holder may plan any statement it can name.
+- **KG-492. What FR's record and FR's tests do not cover** (verified at
+  `3bac0000e`). `sys.lever_log` is memory only - a restart empties it, and
+  the durable copy is the server's log at Info under the operator's
+  retention. A plan statement refused before it is routed (no capability, a
+  `READ ONLY` transaction, the archive's gate) is no row. Whether a plan
+  handler's `TxnConflict` can be re-run by `StructuralRerunDue`, recording
+  twice, is unverified; the check is whether `StageStatement` clears the
+  structural note before a plan DDL. No cell parses the two config keys or
+  runs two cores' dispatchers against one holder's window; no cell cuts a
+  holder's `ALTER PLAN` at a crash or reads an unreadable holder's row; and
+  `tools/fr_agent_proof.py`, which carries the gate, SCRAM and the config
+  to a live server, is run by hand and is in no suite.
 
 ## Extensions (FP)
 
