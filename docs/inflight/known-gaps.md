@@ -481,7 +481,8 @@ re-read sixteen**; the others are as true as the commit each names.
   `BTREE_SPLIT` is 65 % of the build's log and 28 % of the insert's, about
   24,700 bytes a split. Packing the verbatim image is not built (FD-Q2 (a));
   a packed split is a record-format change left to an order of its own
-  (FD-Q4). A page that does not pack - random or compressed bytes in wide
+  (FD-Q4): FY, written 2026-12-01 and not opened
+  (`instructions/v3.2.0/workorder-fy-packed-split.md`). A page that does not pack - random or compressed bytes in wide
   columns - is logged verbatim. Owner: `docs/spec/wal.md` §10.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,

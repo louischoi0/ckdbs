@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| FY | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | a split's pages packed in its record: `BTREE_SPLIT`'s whole-page volume measured page by page, then cut with the zero-byte pack the write fetch's image already uses (KG-032, FD-Q4; scope the split's record only, judged by the whole log's size and the commit wait) | v3.2.0/workorder-fy-packed-split.md |
 | CH | closed-paper | 2026-12-01 | 2026-10-21 | 2026-12-01 | 2026-12-01 | - | - | a tuple key change in one transaction: an exploratory concept check | v3.2.0/workorder-ch-tuple-key-update.md |
 | FX | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | stalls and refusals whose cure is itself quiet-wrong: the stale root, the column purge's fence, and the segment roll under the append latch, each proved before it is built (KG-056, KG-465, KG-040) | v3.2.0/workorder-fx-cures-that-are-quiet-wrong.md |
 | FW | written | 2026-12-01 | 2026-12-01 | - | - | n/a | - | admitted by decision, and the decision is owed: a departure past a bound, a locking read's strength, write skew outside the named units, and a positional row after a column change (KG-378, KG-460, KG-347, KG-158) | v3.2.0/workorder-fw-admitted-by-decision.md |
