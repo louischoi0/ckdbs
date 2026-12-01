@@ -1,14 +1,11 @@
 # Work order ED - backup, a second pass: recovery to a time, an incremental backup, a backup that is compressed and encrypted, a snapshot's torn page healed
 
-Status: **WRITTEN 2026-11-26, not opened.** Written on worktree
-`known-gaps-milestone-orders` (branch
-`worktree-known-gaps-milestone-orders`) from `8274c951`
+Status: **OPEN 2026-12-01** (workflow mode, runner run 1796083912834,
+auto gate on; §4a's marks are CLA's proposals adopted under it). Written
+2026-11-26 on worktree `known-gaps-milestone-orders` from `8274c951`
 (`v3.4.17-148-g8274c951e`) on the operator's word of 2026-11-26
-(`raft-marks-2026-11-26.md` §3). No stage is started; ED-S0 waits for the
-operator's word and for the marks on §4's items. A `[source-read]` claim
-with a `path:line` was read at `8274c951`; a claim taken from
-`known-gaps.md` carries that entry's own verification commit and is not
-re-verified here.
+(`raft-marks-2026-11-26.md` §3). §1's `[source-read]` claims were read at
+`8274c951`; the Stage log's at the commit each entry names.
 
 Tags: `[operator]`, `[source-read]`, `[measured]`, `[design]`,
 `[quiet-wrong]`, as in DT's order.
@@ -141,6 +138,30 @@ thread (`include/kds/server/backup.hpp:87`, `:124`).
 - No change to path B's fence or to what a backup pins.
 - Nothing of DS's two entries.
 
+## 4a. Marks
+
+Every mark below is **CLA's proposal, adopted under auto gate (runner run
+1796083912834)**, on the operator's standing word for auto gate in that
+run; none is the operator's own ruling, and each is reversible by one.
+
+- **ED-Q0 (a)**: S1-S4, in the order's written stage order (S0 .. S5).
+- **ED-Q1 (a)** as refined by ED-S0: the time rides in the checkpoint's
+  `CHECKPOINT_END` record (not its begin record), and a time resolves to
+  the `CHECKPOINT_BEGIN` its run appended; §7's ED-S0 says why.
+- **ED-Q2 (a)**: ED-S0's census gates S3; read below, S3 is not cut.
+- **ED-Q3 (a)**: a chain is at most 8 incrementals over one full backup
+  (`kMaxIncrementalDepth`), each member naming its parent's identity.
+- **ED-Q4 (b)** and **ED-Q5 (b)**: no codec and no key in the server;
+  compression and encryption are a pipe through the operator's own tool,
+  documented in the manual and exercised by S4's cells.
+- **ED-Q6 (b)**: the backup's worker thread is started with the instance
+  and parked.
+- **ED-Q7 (a)**, cut by the measurement budget (`CLAUDE.md`, "A
+  measurement has a time budget"): the copier's rate and chunk at three
+  values each in the close; the fail-closed reserve and the idle hour are
+  not measured (an hour's constant cannot be swept inside a 1-hour close),
+  and stay `[provisional]`.
+
 ## 7. Stage log (CLA, appended as stages land)
 
 ### Written 2026-11-26
@@ -150,3 +171,92 @@ No stage is opened and no code is written. **Not reviewed**: the
 `critics-developer` review was started and stopped before it reported,
 so no line reference or reading in this order has a second reader behind
 it.
+
+### ED-S0 - census and premise, 2026-12-01
+
+On worktree `wf-ed` from `4f0157ccb` (`v3.5.3-127-g4f0157ccb`), no engine
+code; workflow mode, runner run 1796083912834, auto gate on. Every
+`[source-read]` below was read at `4f0157ccb`.
+
+**ED-R3's census: is `page_lsn >= parent.start` a complete test?**
+`[source-read]` The page classes are `base/common.hpp:48-143`. The logged
+ones are the whitelist DB built, `DevicePageStore`'s image predicate
+(`src/storage/device_page_store.cpp:2926-2948`): `kHeap`, `kBtreeInternal`,
+`kBtreeLeaf`, `kUndo`, `kVarHeap`, `kIndexInternal`, `kIndexLeaf`,
+`kCabinBound`, `kAnchor`, `kHeapData`, less page 0, headerless pages and
+every page of an unlogged owner or id (`sys.statistics`,
+`catalog.cpp:4967`; a fenced index build's tree while it builds). Not
+logged: page 0, `kFreeMap`, `kHeaderlessMap`, the Waystone directory's
+headerless interiors, `kWaystone`, `kCatalog` (assigned, unused),
+`kInvalid` (a created frame not yet formatted, or never written), and the
+unlogged owners' pages.
+
+For a logged class the argument is DB-S0's census
+(`workorder-db-torn-page-healing.md` §7, "What held"): every page-changing
+record is appended under the hold that changed the page and stamps its
+`page_lsn`, and no page byte is written through a read fetch. Then a page
+whose bytes changed after the parent's `D` carries `page_lsn >= D`
+(`>=`, not `>`: a record may sit at `D` itself). **But DB-S0 names the
+exceptions that log after release**: the fenced index build's tree and the
+online build's root are written and then imaged, and DB-S0 also notes that
+"an unstamped PAGE_INIT is logged at 0". A page written by such a site and
+not written again can carry a `page_lsn` below the parent's start while its
+bytes are newer than the parent's copy; `page_lsn` alone is not a complete
+test, so **ED-R3 is not argued for every logged-class page from
+`page_lsn`**.
+
+`[design]` So S3's test is not `page_lsn` alone. Every member of a chain
+stores the CRC32C of every page it read (`kds.crc`, 4 bytes a page, 0.05% of
+the volume); an incremental copies a page when **any** of: its id is at or
+past the parent's capacity; its CRC32C differs from the parent's entry; its
+`page_lsn >= parent.start`; its type is not in the logged whitelist or it
+is page 0. A page is skipped only when its bytes hash as the parent's did
+**and** its stamp says no record touched it since the parent's start, so a
+miss needs both an unlogged change and a CRC32C collision on that page. The
+restore then checks the assembled volume page by page against the last
+member's `kds.crc` before it marks anything, so a chain that does not
+reproduce what the last member read is refused (ED-R1).
+
+**ED-Q2 read**: the classes copied whole by type are page 0, the maps (one
+map page per 65,536 pages), Waystone trails and directories (opted
+patterns only) and the `sys.statistics` chain - well under half a typical
+volume, so S3 is not cut.
+
+**The three CRC checks** `[source-read]`: one walk, `WalkDataFile`
+(`src/server/restore.cpp`), reached from STOP's finish (`RunFinish`,
+`VerifyDataFilePages`, `src/server/backup.cpp`), from `--verify-backup`
+(`src/server/main.cpp`, `VerifyDataFilePages`) and from the layout
+(`PrepareRestoredVolume` -> `ForgetUnwrittenPages`). Redo heals a torn page
+with a whole-page record (`FULL_PAGE_IMAGE`, `PACKED_PAGE_IMAGE`, each page
+of a `BTREE_SPLIT`, `PAGE_INIT`; `src/wal/redo.cpp:415-505`), poisons one
+whose first record in range is not whole-page, and refuses the mount with
+any page still poisoned (`redo.cpp:614`). A torn page no record in range
+names is left as it is and refused at its first read by its checksum. S2's
+pass set is therefore those four record kinds, and S2 adds a check after
+the restore's mount that every passed page now reads whole.
+
+**What a checkpoint record can carry without a version move**
+`[source-read]`: every payload decoder checks `in.size() >= needed`
+(`CheckInputSize`, `src/wal/payload.cpp:38`), not equality, so a trailing
+field on `CHECKPOINT_END` (fixed 8 bytes, `payload.hpp:589`) is read by
+every build and ignored by one that predates it - no record kind, no
+superblock move, and a BR-era log (an 8-byte END) restores under ED's build
+(ED-R7). `CHECKPOINT_BEGIN` is variable (two counted tables) and would take
+a trailing field the same way, but **the end record is the right carrier**:
+a wall time read just before a record is appended can be older than a
+commit another core appends ahead of that record, so a mark's time does not
+bound the records before **its own** LSN. Checkpoint runs are one at a time
+for the instance (`wal::CheckpointGate`, `CLAUDE.md` WAL row), so a run's
+`CHECKPOINT_END` time is read after its `CHECKPOINT_BEGIN` was appended, and
+every record below that begin was appended before the time was read. A time
+`T` therefore resolves to the begin LSN of the last run whose end time is
+`<= T` (scanning in log order and stopping at the first end time `> T`, so a
+wall clock stepped back cannot carry the cut past an earlier later-timed
+mark), and the cut there keeps only records appended before a clock read
+`<= T` (ED-R4). The resolution is the checkpoint cadence
+(`checkpoint_interval_ms`).
+
+**A restore's time against the log it replays**: measured in the close
+(`bench/v3.5.3/ed-close-...`), with the copier's constants, on the
+release build; S0 builds no rig of its own, to stay inside the stage's
+measurement budget - recorded here as cut from S0, not dropped.
