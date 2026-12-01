@@ -91,3 +91,12 @@ The operator's words of 2026-12-01 (UTC), recorded in English.
 | **Mark** | **`workorder-fz-run-queue-wait.md` written, not opened**, by CLA in a Claude Code session on worktree `fz-run-queue-wait` from `cccb421ad` (`v3.5.3-188-gcccb421ad`, `origin/dev`), documents only; nothing built, run or measured. **The operator's 20 % is the operator's reading of a run in progress**; CLA read no results file for it. **That the order is exploratory is the operator's; that it lands statistics and builds no remedy (FZ-R1) is CLA's reading.** The hypotheses, every rule, stage and FZ-Q0 to FZ-Q6's proposals are CLA's, unmarked |
 | **Does not settle** | FZ's opening or its order against FS and FN (FZ-Q0); any lever of FZ-S4, and "a transaction is one core's, whole", which FZ does not re-open; a merge, a push, a tag or a version |
 | **Recorded at** | this file; `workorder-fz-run-queue-wait.md`; `index.md`; `instructions/milestones.md` |
+
+## 11. FZ merged into `dev` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Commit, merge into dev and push"* (given in Korean, rendered here) |
+| **Mark** | **§10's commit `bf8d0da6e` and this record merged into `dev` and pushed**, from worktree `fz-run-queue-wait`: a merge commit made over `origin/dev` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`). Pushed with `--no-verify` on the hook's own terms, documentation only: **no hook ran and the suite was not executed**; no build input changed. No `critics-developer` review was made of the order |
+| **Does not settle** | FZ's opening or any FZ-Q; `main`, which the push leaves behind `dev` and which the operator merges; a tag or a version |
+| **Recorded at** | this file; `index.md` |
