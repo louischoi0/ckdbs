@@ -89,9 +89,11 @@ One bulk writer (1,000-row `VALUES`, rows of 200 bytes) and one probe session
 | strict | 2 | 655,000 | 12 | 23 | 50 | 0 | 69 total | 8.92 / 22.9 / 33.0 / 71.5 / 1,412 / 1,741 |
 
 (`-`: the max not kept in the short summary; the JSON has it.) **At
-`relaxed` the hold is the sync gate** - a roll waits at the sync gate for the
-whole-device sync the WAL writer is running (DY's wait) - and the creation of
-the next segment (the body built inline when none is ahead) is the rest. At
+`relaxed` the hold is the sync gate and the next segment's creation**: a
+roll waits at the sync gate for the sync the WAL writer is running (DY's
+wait), 1,508, 1,438 and 2,332 ms a roll in the three rounds, and creates the
+next segment (the body built inline when none is ahead), 35, 1,570 and
+1,277 ms a roll - in round 1 the creation is the larger part. At
 `group` and `strict` a roll holds 16-25 ms on the mean. The probe's p99 at
 every rung is a second or more: the roll is not the only stall a commit meets
 on this host (the last runs' waits: `relaxed` `sysio.wal_write` 28 waits,
