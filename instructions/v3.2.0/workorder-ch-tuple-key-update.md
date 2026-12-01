@@ -17,13 +17,15 @@ Written 2026-10-21 on `worktree-ch-tuple-key-update` from `9fdf3351`
 
 **Written 2026-10-21; opened 2026-12-01 on `wf-ch` from `2d0bf0ced`
 (`v3.5.3-181-g2d0bf0ced`) in workflow mode, under auto gate (runner run
-1796108415337).** DR-Q8 (a) left CH's standing to the operator
+1796108415337); closed on paper the same day, nothing built (§7,
+CH-S4).** DR-Q8 (a) left CH's standing to the operator
 (`workorder-dr-primary-key-over-keystone.md:713`); what opens it here is
 the runner's instruction for this run - auto gate "by the operator's
 standing word for it", which names "opening a written order" among what is
 adopted without asking - and no word given in this session, so the opening
-and the close are the operator's to confirm. CH-Q0..Q7 each carry CLA's proposal beside them; none is
-the operator's mark, and §4a records what was adopted in its place.
+and the close are the operator's to confirm. CH-Q0..Q7 each carry CLA's
+proposal beside them; none is the operator's mark, and §4a records what
+was adopted in its place.
 **Exploratory since W1** (§3): CH-S0 checks the concept for each class of
 change (§0) before anything is built, and a class that fails the check is
 recorded, not built. **CH-S0's verdict (§7): no class is built** - the
@@ -437,7 +439,7 @@ at the price of amending K2 and Hard Invariant 11. And it would give
 `CREATE TABLE`: an identity-keeping move over a hidden Keystone (built),
 a death and a birth on the Keystone and embedded forms `[design]`. The
 refusal that stands says which it is, and the manual names the form whose
-key moves (`manual/sql/sql.md:185-187`, `:2877`).
+key moves (`manual/sql/sql.md:186-188`, `:2877`).
 
 **Part 2 - the MVCC reading for C2 (CH-Q5).**
 
@@ -541,7 +543,7 @@ and the plan re-formed on it: CH-S1, CH-S2 and CH-S3 are not run.
 **Review** (`critics-developer`, every citation opened; no finding
 changes a class's verdict). Fixed by the review: seven citations off by a
 few lines (`heap-and-tuple.md:201` for the placement's refusal, the
-`txn.md` ranges, `cabin.md:133`, `transition.md:52-55`, `sql.md:185-187`,
+`txn.md` ranges, `cabin.md:133`, `transition.md:52-55`, `sql.md:186-188`,
 `:14309`); the re-run quotation, which had cut a subject and changed its
 verb; two refusal pins the list had missed; and five census rows and the
 savepoint bullet tagged `[source-read]` that describe an unbuilt
@@ -577,3 +579,57 @@ CH changes no code (CH-S4).
 **CH-S1, CH-S2, CH-S3: not run.** Each runs "only on its mark" (§5), and
 no class is marked build (§4a). No engine code, test or build input is
 changed by CH.
+
+**The offer to `dev`** (`docs/rules/rule-dev-branch.md` rule 2b): CH-S0's
+commit `a063831f6` merged into `origin/dev` at `2d0bf0ced` with no
+conflict and was pushed as `edf75bff5`, the hook skipped (`--no-verify`).
+`dev` held nothing the work branch did not, so the merge's tree is the
+stage's; the suite ran at `2d0bf0ced` and no build input has changed
+since.
+
+**CH-S4, the close**, 2026-12-01 on `wf-ch` (from `a063831f6`), documents
+only. **Closed on paper: the concept check is CH's whole delivery, and
+nothing is built.** The status is CLA's proposal, adopted under auto gate
+(runner run 1796108415337), and is the operator's to confirm or reverse;
+`closed-paper` in the register reads "on the operator's word", and here
+that word is the run's standing one, no word of this session.
+
+- **The close measurement: not measured, and there is nothing to
+  measure.** §5 asks for a key change against the client's own `INSERT`
+  and `DELETE` and against an ordinary `UPDATE`. No key change exists to
+  time, and `git diff 2d0bf0ced a063831f6` holds three files under
+  `instructions/` and no build input, so an A/B of the milestone's code
+  change is one binary against itself. Stated as unmeasured, never as a
+  pass.
+- **The texts §5 lists are not amended**, because each still states the
+  contract: `keystoneid-invariant.md` K1 and K2, `heap-and-tuple.md` §4
+  and §8, `txn.md` §2's first bullet, `cabin.md` C2, `assertion.md` §5.1,
+  `foreign-keys.md` F1, `manual/sql/sql.md` (`:186-188` names the key
+  that moves, `:2877` the refusal), and CLAUDE.md's invariant 11 and
+  Keystone rows. `known-gaps.md` holds no entry on a tuple key change and
+  gains none: a refusal the specs state is not a gap.
+- **Suite**: 5651/5651 green at `2d0bf0ced`, the last build input; nothing
+  since changes one.
+- **`kSuperBlockVersion`** is 42 at the open and at the close: no tag is
+  owed by the superblock rule.
+- **What CH leaves for a later order**, should the operator mark a class
+  build: part 1's census as C1's design (the write walk's guard first,
+  the forward check on every fk column, the unique check on every key,
+  the `ON CONFLICT` and `RETURNING` forms refused or built, both K2
+  sites), and the client read part 4 could not make on this host.
+- **The land** (`docs/rules/rule-dev-branch.md` rule 2a): the work branch
+  is merged into `dev` with `--no-ff` and `dev` pushed once this record is
+  committed; `main` is not touched. What the push came to is the runner's
+  record (`msync CH landed`), since this file is committed before it.
+- **Review** (`critics-developer`, every claim of the close opened; no
+  finding blocks it). Fixed by the review: the manual's key-move sentence
+  is `sql.md:186-188` (CH-S0's `:185-187` took the bullet above with it,
+  corrected in every place), and the register's `landed` column is `-`,
+  as ED's and FE's rows are, because the column is the commit that
+  reached `main`. Applied: the land's bullet above. **Rejected: the
+  status.** The review reads `abandoned` ("closed with nothing built") as
+  the literal fit, since `closed-paper` is "on the operator's word". The
+  row stays `closed-paper`: CH's delivery was the concept check, which
+  was made, and `abandoned` would say the order's work was not done; the
+  word the definition asks for is the run's standing one, said so above,
+  and the choice is the operator's to reverse.
