@@ -1,6 +1,6 @@
 # Work order FM - costs measured and never located: the per-statement and per-row figures a close reported and nobody attributed
 
-Status: **WRITTEN 2026-11-29, not opened** (`raft-marks-2026-11-29.md` §10),
+Status: **CLOSED NARROW 2026-12-01** (opened 2026-12-01 under auto gate, runner runs 1796139298410 and 1796140081542, worktree `wf-fm`; §7). Written 2026-11-29 (`raft-marks-2026-11-29.md` §10),
 on the operator's word *"Sort out the items of the known gaps that no
 milestone has dealt with, and write milestones so that all of them are
 covered. It need not be one to one: work out what must come before what,
@@ -13,9 +13,9 @@ tag, so no `git describe` is given. **Nothing was built, run or measured.**
 Every entry of §1 is taken from `docs/inflight/known-gaps.md` at `41da315bf`
 and carries that entry's own verification commit; **none was re-verified in
 the session that wrote this order**, and §1's "reading" column is CLA's
-first reading of the entry's text, not of the tree. **No item of §3 is
-marked**: each carries CLA's proposal, and FM-S0 waits for the operator's
-word.
+first reading of the entry's text, not of the tree. **No item of §3 was
+marked at writing**: each carried CLA's proposal; all five were marked at
+opening under auto gate (§3, "Marks").
 
 Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
 with `path:line`; `[measured]` with its results file; `[design]` CLA's,
@@ -237,3 +237,232 @@ before and after the last run's window, and a settle before every timed
 block, so the preload's log flush and a previous `DROP`'s reclaim stay out of
 it (the review's candidate for `reject`'s and `updall`'s high modes).
 Rejected: none.
+
+### FM-S1 - the walk and the scan row (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `19e06ba24`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s1-v3.5.3-259-g19e06ba24.md`). Without counters
+no figure is attributed to a function or to placement; each entry is read as
+follows.
+
+| entry | at S1 |
+|---|---|
+| KG-346 | **standing, measured**: a reverse filtered walk over 705 leaves takes 18.3 ms of DB time against the forward walk's 15.0 ms (+22 % on A, +20 % on C, 30 of 30 and 29 of 30 pairs; the null 4.6 %), about 4.3-4.7 us a leaf on this host; the rejecting filter only, no deep `OFFSET`; the place is not named |
+| KG-207 | **not reproduced** in the restart form: a join over relations loaded in the run reads 0.79 to 1.23 times after a restart of the same file over 10 rounds with both phases on one CPU (median round 1.04 on A, 0.96 on C), no direction, a spread that does not exclude the entry's 12 %; the entry's restored copy not run |
+| KG-001, KG-062, KG-119, KG-123 | not reproducible on this rig: the per-row cells spread 2.1 to 2.4 times over one cell's rounds on one arm (177 to 538 ns a row across `reject`, `fwdf`, `revf`), wider than every entry figure |
+| KG-008 | standing as a path (S0); no function named |
+| KG-002, KG-009, KG-120, KG-121, KG-133, KG-134 | not run: a second build of a rig (KG-002), a code change FM may not build (KG-009), a function's share with no profiler (KG-120, KG-121, KG-133, KG-134) |
+| KG-010 | not a figure |
+
+**An idle server burns 81 to 94 ms of CPU a second on this host** (read by
+hand over five idle seconds, not archived), and the
+driver's server-CPU figure counts it over a block's whole wall time - about
+100 us of a point statement's 350 us - so the host's wall-time noise is CPU
+noise here. `settle()`'s threshold lay below that burn and never settled (38
+of 40 blocks at its limit in the re-run): the FM-S0 review's candidate (the
+preload's work inside the window) is untested, neither refuted nor
+confirmed; the driver now waits for less than 15 ms in 100 ms. `updall`'s
+null fell from +12.0 % to -1.7 % with no cause shown.
+
+**Review** (`critics-developer`, one pass): every figure matched the JSON;
+eight claims corrected in place (a spread stated as 3 times was 2.4, the
+walk's share of its statement's CPU, the `sys.ash` counts being the third
+server's whole life rather than the window, KG-346's deep `OFFSET` not run,
+KG-207's limits), and three driver defects fixed - `join_restart`'s phases
+on two CPUs, a missing DB time appended as `None`, a special cell's result
+not written until the next cell. Its warning that `settle()` recorded nothing
+was taken: counted in the re-run, it showed the settle had never held, and
+the refutation the first text claimed is withdrawn. Taken: the dispatch as
+a table, `settle()` counting its give-ups. Rejected: renaming KG-346's
+verdict - "standing, measured" is kept, as the entry's figure now exists and
+the cost it names stands.
+
+Suite: not executed; owed none, as at FM-S0 (no build input). Overhead not
+measured; measured at the milestone's close.
+
+### FM-S2 - the point statement's fixed cost (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `b6e6ab071`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s2-v3.5.3-260-gb6e6ab071.md`). The driver now also
+reads each timed statement's own `sys.statement_stats` row: a point read is
+103.9 us of `cpu_us` (ON_CPU by the engine's monotonic clock, not thread
+CPU) a call against 381.0 us of the process's CPU, and its same-bytes null
+is +0.5 % (the process figure's -1.0 % in this run, -7.6 % at FM-S0);
+`update1`'s is wider on `cpu_us`, +8.9 % against +5.0 %.
+
+**The sum the stage ends in**: KG-094, KG-218 (or KG-293, the same DF-S1
+cost), KG-227, KG-356 and KG-440, by their own figures, are +0.66 to +1.42 us
+of a point read - 3.1 % to 5.7 %, each a share of the read it was measured on
+(20-33 us at DE, DF, CX and DC; 6.5-8 us at EB) - taken at different commits
+and not shown additive. KG-234 (+0.18 us) is an index read's and
+KG-112 (+0.25 to +0.70 us) a point `UPDATE`'s; KG-187, KG-403 and KG-434
+carry no figure.
+
+| entry | at S2 |
+|---|---|
+| KG-094, KG-112, KG-218, KG-227, KG-234, KG-293, KG-356, KG-440 | not reproducible on this rig: inter-commit deltas, no older binary built; the point cell's rounds range 75.6-108.5 us a call |
+| KG-187, KG-403, KG-434 | not run: a rig of its own each (KG-434's tests need the forms dispatched apart to be priced, a change FM does not build) |
+| KG-395 (FM-S3's) | **its direction seen, larger, on another twin**: a heap's one-row INSERT 128.5 us of `cpu_us` a call against its btree twin's 95.4 us, +35 % on A, +37 % on C, every heap round above every btree round; the nulls -2.4 % and -0.6 %. Not DN's twin (no secondary index, an issued key) and not interleaved (the btree cell's rounds ran before the heap cell's), so not a reproduction of the entry's +15 %; FM-S3 owns it |
+
+**Review** (`critics-developer`, one pass, over S2 and FM-S1's addenda):
+three conclusions overstated the run and were corrected in place - the sum's
+denominator (KG-094, KG-218, KG-227, KG-293 and KG-356 were measured where a
+point read cost 20-33 us, not 6.5-7, so the sum is 3 % to 6 % of each entry's
+own read), what `cpu_us` is (ON_CPU on the engine's clock, a poll's time less
+its booked waits, not thread CPU), and KG-395 (another twin and not
+interleaved: its direction, larger, not a reproduction) - plus two small
+figures, the settle row's reach (15 ms passes at once and no longer sees
+residue below about 6 ms in 100 ms) and, for S1, a table split and the idle
+burn stated as read by hand and unarchived. Proposed and not taken:
+`shape_cost()` matching on the shape's text and dividing by `timed_calls`
+(no mismatch is possible at this run's sizes; the driver stops, rather than
+misreads, on a short count). Rejected: none.
+
+Suite: not executed; owed none (no build input). Overhead not measured;
+measured at the milestone's close.
+
+### FM-S3 - writes (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `f7d1a2687`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s3-v3.5.3-261-gf7d1a2687.md`), every figure a
+statement's own `sys.statement_stats` row, the two shapes of a cell
+interleaved on one server.
+
+| entry | at S3 |
+|---|---|
+| KG-395 | **standing, its sign reproduced on DN's twin** (interleaved, both with an index on `v`, named keys): a heap INSERT +25 % on A and +39 % on C, 8 of 8 rounds each (the run with the pinning fixed; the first run +29 %, +34 %), about twice DN's +15 % in proportion; **located no further than DN's close**: it logs 839.8 bytes a row against the btree's 563.1 at each shape's floor, consistent with the Keystone index's entry DN named; its CPU beyond that record not separated. The key read +4 %/+9 %, the UPDATE by key +10 %/+12 % (inside their rounds) |
+| KG-090 | **each item given an owner**: (1) the co-located sessions' 5 ms p99 beside point `UPDATE`s - cause not attributed; a candidate owner, FZ's written order (not opened), whose subject is the run queue's wait (`docs/spec/sched.md`), to confirm or rule out (not run here); (2) the walked `UPDATE` that matches no row - **its log half gone, as the entry already said** (64 bytes a statement: a `TXN_BEGIN` and an end record, 32 bytes each; no leaf image; by the code as read a `TXN_COMMIT`, not EQ's end, since the walk holds its relation's `IX` across its pauses), **its time half standing and not located** (1.98 and 2.57 times the `SELECT` walk, 8 of 8 rounds each - DT-S0's 2.7 stands; the first run 1.44 and 1.65; not write fetches, which `sched.md` §3's look takes only for a qualifying row), owner `docs/spec/sched.md` §3's walked write; (3) the refusals under a pool a quarter of its relation - `docs/spec/eviction.md` §3.3, DX's drain and re-run (not run here) |
+| KG-442 | **standing; its answers checked at `cores = 2`, its cost not measured**: two sessions racing one unique key, 8 rounds of 300 pairs - 4,720 committed increments, the row's `w` 4,720 (the first run 4,704 and 4,704); 2,400 inserts standing and 2,400 refused `AlreadyExists`, one per value. The sessions' cores were not recorded, so a race across two cores is not shown, and an insert pair shares a step, not a moment |
+| KG-175 | not reproducible on this rig: upsert against point UPDATE 0.93 on A, 1.12 on C (the first run 1.05, 0.91) |
+| KG-140, KG-174, KG-247, KG-435, KG-436 | not reproducible: deltas between commits, no older binary |
+| KG-330 | not run: a paused keyed-write rig of its own |
+
+The driver now reads a shape's figures as a delta of `sys.statement_stats`
+over the block (a single-row named `INSERT` shares its shape with the
+multi-row preload), and gives a paired or raced cell no sampled last run:
+S3's file says so in place of a `Waits (last run)` section. The review found
+`paired()` pinning each arm only at its turn, so from round 1 the round's
+first arm shared its CPU with the idle other arm; fixed in the driver after
+the run (both arms pinned at the round's head, as `main()` does) and the four
+cells run again (`s3b.json`); the verdicts above are that run's, and the first
+agrees in every direction.
+
+**Review** (`critics-developer`, one pass): every figure matched; fixed - the
+pinning above, the null range (-7.9 %, not -4.4 %), a `log_bytes` paragraph
+the data contradicted, the 64 bytes' record (a begin and a `TXN_COMMIT` by
+the code as read, not EQ's end: the walk holds `IX`), the walk's time
+wrongly put on write fetches (`sched.md` §3 takes a leaf for writing only for
+a qualifying row), the refusal rule (`txn.md` §5 refuses a session's first
+four losses in a row), a `--k-race` bound; toned down - KG-395 "partly
+located" to located no further than DN's close, KG-442 to its answers
+checked and its cost not measured, KG-090 (1)'s owner to a candidate.
+Proposed and not taken: recording each race session's core (a further cell),
+one helper for the round's pinning (three call sites, two of them alike).
+Rejected: none.
+
+Suite: not executed; owed none (no build input). Overhead not measured;
+measured at the milestone's close.
+
+### FM-S4 - strings, joins, builds and the layer (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `2e1731e78`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s4-v3.5.3-262-g2e1731e78.md`).
+
+| entry | at S4 |
+|---|---|
+| KG-441 | **standing on an insert, reproduced**: a `varchar(64)` primary key whose keys share a 40-byte prefix takes an insert +434/+481 us over distinct keys at a run of 256 and +2,561/+2,708 us at 2,048 (6 of 6 rounds each), about linear in the run, 1.3 to 1.9 us a key here; **a read by the whole key shows no such growth** (+31/-13 us at 256, +70/+19 us at 2,048, inside the read's own null of up to 31 %), the candidate the hashed home answering an autocommit read before the index (`heap-and-tuple.md` §3.1c), not checked; not located |
+| KG-167 | standing (FM-S0: a unique build over a shared prefix grows as n^1.93) |
+| KG-321 | **its DELETE measured on its own**: by the tuple key 0.83/1.05 times the UPDATE by the same key; by a list of ten 2.03/2.16 times one point UPDATE (6 of 6), at one core; the Cabin set, a join's inner step and `cores` above 1 not run |
+| KG-048 | not reproducible: a delta between commits, no older binary |
+| KG-362 | not run: a two-core rig with an online build on one core |
+| KG-182 | not run: a list of designs with no figure to re-take |
+
+Suite: not executed; owed none (no build input). Overhead not measured;
+measured at the milestone's close.
+
+**Review** (`critics-developer`, one pass): the cells and every figure
+checked; fixed - two nulls off by 0.1 point, a column of floors labelled as
+calls, the string read's own null added (-18.5 % and -30.8 %, so the read's
+differences are inside it), the insert's growth restated as a slope between
+the sizes (1.19 and 1.24 us a key of the run, 130 to 163 us left at a run of
+none); taken after it - `delete_key` building the 7k ids it uses rather than
+12k. Rejected: none.
+
+### FM-S5 - what no measurement explained (landed 2026-12-01, worktree `wf-fm`)
+
+On `wf-fm` at `096a5c12e`, the opening commit's binary
+(`bench/v3.5.3/results-fm-s5-v3.5.3-263-g096a5c12e.md`). The stage ends in
+"reproduced or struck"; none of the three is either.
+
+| entry | at S5 |
+|---|---|
+| KG-425 | **not reproduced**: DW's own two-core mix with the driver on ran 13 passes in 120 s, one or two between samples 7 to 12 s apart from the first on, each reading about 60,000 entries - no fall, the rate one in about nine seconds from the start, so a fall from one a second cannot show; not struck, the entry's host being the one it was seen on |
+| KG-013 | not run: DH's A against B, two older binaries |
+| KG-053 | not run: AT's `f6f2073` against `df8cc5f`, two older binaries, an eight-core cell |
+
+`tools/dw_close.py` takes `--server-cpus` and `--writer-cpu-base` (its
+defaults unchanged), so its mixes run on a host with fewer CPUs.
+
+Suite: not executed; owed none (no build input). Overhead not measured;
+measured at the milestone's close.
+
+**Review** (`critics-developer`, one pass, over S5 and the ten notes FM
+appended to `known-gaps.md`): every figure matched; fixed - the samples'
+spacing (7 to 12 s, not 10-11), a help text that hid that `--server-cpus`
+reaches `part1` too, three notes (KG-167's 80 times without its key-length
+caveat, KG-441's garbled candidate, KG-442's missing results path); taken
+after it - the results file now says why the candidate's regime is never
+entered here (the writes set the pass rate at a fifth of the live entries).
+Rejected: none.
+
+### FM-S6 - the cuts and the close (closed narrow 2026-12-01, worktree `wf-fm`)
+
+**No cut is built.** FM-Q4 (a) allowed at most three, and §6 bars any before
+every other order of the set closes or is declined; FC, FF, FG, FH, FI, FJ,
+FK and FL are written and not opened. The costs FM located - as far as a host
+with no counters locates anything: a shape and a size, never a function -
+with the document that owns each:
+
+| entry | what FM read, at `5bb512ce6` | owner |
+|---|---|---|
+| KG-395 | a heap's one-row INSERT +25 % to +39 % of its btree twin's `cpu_us`, and 276 bytes more log a row (the Keystone index's entry) | `docs/spec/heap-and-tuple.md` §3.1b (DN) |
+| KG-090 (2) | a walked `UPDATE` matching no row 2.0 to 2.6 times the `SELECT` walk | `docs/spec/sched.md` §3 |
+| KG-346 | a reverse walk +20 % to +22 % of DB time over 705 leaves | `docs/spec/index.md` IX8c, `parser-v2.md` I11 (CV) |
+| KG-441 | an insert by a string primary key about 1.2 us a key of its shared-prefix run (this host) | `docs/spec/heap-and-tuple.md` §3.1b (DR's key over the Keystone), a limit it states |
+| KG-167 | a unique build over a shared prefix as n^1.93 | `docs/spec/index.md` §10.2 (BX-R7) |
+| KG-008 | a grouped fold 3.7 times the native fold a row, the grouping's own work included | `docs/spec/aggregate.md` §1 (EH's bytes fold) |
+
+**FM-Q2 (a)**: none of KG-002, KG-009, KG-048 and KG-218 was re-measured
+unchanged (not run, or not reproducible here), so none is moved to its spec;
+they stay in `known-gaps.md`. Ten entries carry FM's reading there (KG-008,
+090, 167, 207, 321, 346, 395, 425, 441, 442); the rest are read in this log
+and unchanged in the file.
+
+**The close measurement: not run, and owed none of the usual kind.** FM
+changed no build input - its commits are `bench/`, `docs/`, `instructions/`
+and `tools/*.py` - so the engine at its close is the opening commit's engine
+byte for byte, and an A/B of the milestone's code change would set a binary
+against itself. Measurement and build time over the milestone: about 47
+minutes of the 80 (one 641 s build, the stages' runs and smoke runs).
+
+**Suite**: not executed by FM. The tree at the close, `origin/dev` merged in
+at `ecf2850e1`, has the build inputs of `7acb8e0ea` byte for byte (GB-S1),
+whose suite reads 5,733 of 5,733 (`ctest -LE bs-nightly -j4`, Debug).
+
+**Why narrow**: FM-Q0 (a)'s host with counters was not had, so S1's, S3's
+and S4's "attributed" is met by no entry (S2's sum is given; S3's owners are
+given, KG-090 (1)'s a candidate), and S5's "reproduced or struck" by none of
+its three; no older commit was built, so no inter-commit entry is reproduced
+or struck (18 read inside the null - 17 at S0, KG-048 at S4 - and KG-013 and
+KG-053, two older binaries each, not run); KG-009 and KG-182 and several
+cells (KG-002, 120, 121, 133, 134, 187, 330, 362, 403, 434) were not run.
+What closed: two entries measured where they said unmeasured (KG-346,
+KG-321's DELETE), KG-442's answers checked at `cores = 2` (its cost not
+measured, a race across two cores not shown), KG-090's items owned, KG-395,
+KG-441 and KG-167 reproduced, KG-207 and KG-425 not reproduced on this host.
+Superblock unchanged (43): no version raised.
+
+**Review** (`critics-developer`, one pass over the close): fixed - two
+owners' sections (KG-441's limit is `heap-and-tuple.md` §3.1b, KG-008's fold
+`aggregate.md` §1), KG-442 overstated as measured in three files, and "Why
+narrow" made to name each stage's own end against §4. Rejected: none.

@@ -502,7 +502,7 @@ def run_cell(args, mix, arm, seq):
     nw = 2 if mix == "D-rec-2c" else 1
     wp = []
     for w in range(nw):
-        cmd = ["taskset", "-c", str(9 + w), sys.executable, os.path.abspath(__file__), "writer",
+        cmd = ["taskset", "-c", str(args.writer_cpu_base + w), sys.executable, os.path.abspath(__file__), "writer",
                "--run-dir", rd, "--port", str(port), "--mix", mix, "--wid", str(w), "--nw", str(nw),
                "--n", str(args.n), "--seconds", str(args.mix_seconds), "--seed", str(args.seed)]
         if cores > 1:
@@ -636,8 +636,14 @@ def main():
     p.add_argument("--seconds", type=int, default=120)
     p.add_argument("--want-core", action="store_true")
     p.add_argument("--flip", action="store_true", help="part2: the first mix runs on-arm first (a repeat in the opposite order)")
+    p.add_argument("--writer-cpu-base", type=int, default=9,
+                   help="part2: writer w runs on CPU base + w (a host with fewer CPUs moves it)")
+    p.add_argument("--server-cpus", default=None,
+                   help="the server's CPU list at every core count, both parts (default SERVER_CPUS)")
     p.add_argument("--seq-base", type=int, default=0, help="part2: cell numbering starts here (a repeat run beside the first)")
     a = p.parse_args()
+    if a.server_cpus:
+        SERVER_CPUS.update({k: a.server_cpus for k in SERVER_CPUS})
     {"part1": part1, "part2": part2, "writer": writer}[a.mode](a)
 
 
