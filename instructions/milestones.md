@@ -68,6 +68,7 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| ED | closed-narrow | 2026-12-01 | 2026-11-26 | 2026-12-01 | 2026-12-01 | - | - | backup, a second pass: recovery to a time, incremental, compressed and encrypted, a snapshot's torn page healed | v3.2.0/workorder-ed-backup-second-pass.md |
 | EZ | closed-narrow | 2026-11-30 | 2026-11-29 | 2026-11-30 | 2026-11-30 | - | - | waits that end as refusals (closed narrow: 6 entries retired or narrowed - KG-049, 061, 064, 071, 096, 163 - and 15 stand; no census count, so no hand-off built) | v3.2.0/workorder-ez-waits-that-end-as-refusals.md |
 | CR | closed-narrow | 2026-11-30 | 2026-11-12 | 2026-11-30 | 2026-11-30 | - | - | a READ COMMITTED write that lost to a newer version is run again (re-scoped at CR-S0 to what EN left: the marker wait, the census's cells, the tally, the manual) | v3.2.0/workorder-cr-read-committed-rerun.md |
 | EW | closed-narrow | 2026-11-30 | 2026-11-29 | 2026-11-30 | 2026-11-30 | - | - | the known gaps counted: every entry re-verified at one commit, given a number and an owner, and what is a decision moved to the spec that owns it (closed narrow: all 466 numbered and classed, 450 not re-read) | v3.2.0/workorder-ew-known-gaps-census.md |
@@ -115,7 +116,6 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 | DV | closed-narrow | 2026-11-27 | 2026-11-26 | 2026-11-27 | 2026-11-27 | 8dd5ce8e | - | pages no root reaches: counted, then reclaimed | v3.2.0/workorder-dv-unreachable-page-reclaim.md |
 | DW | closed | 2026-11-27 | 2026-11-26 | 2026-11-27 | 2026-11-27 | 9a229dbb | - | what a btree relation's deletes leave, purged unasked: index entries first | v3.2.0/workorder-dw-btree-purge-driver.md |
 | EA | closed | 2026-11-27 | 2026-11-26 | 2026-11-27 | 2026-11-27 | b1708f96 | - | a prepared statement parsed once, and the compile's reuse put before the operator again | v3.2.0/workorder-ea-prepared-statement-reuse.md |
-| ED | written | 2026-11-26 | 2026-11-26 | - | - | n/a | - | backup, a second pass: recovery to a time, incremental, compressed and encrypted, a snapshot's torn page healed | v3.2.0/workorder-ed-backup-second-pass.md |
 | EC | closed-narrow | 2026-11-30 | 2026-11-26 | 2026-11-30 | - | 2ab3052f | - | a multi-core instance crashed and mounted under a seed: the simulator given cores | v3.2.0/workorder-ec-multi-core-crash-harness.md |
 | DX | closed | 2026-11-27 | 2026-11-26 | 2026-11-27 | 2026-11-27 | 7700ef25 | - | the buffer pool under pressure: a full pool that waits for its writeback, an abort never refused a frame | v3.2.0/workorder-dx-pool-under-pressure.md |
 | DT | closed-narrow | 2026-11-26 | 2026-11-26 | 2026-11-26 | 2026-11-26 | 6e43ec8c | - | a write that gives its core back: the write path's page miss off the reactor, a write walk that yields | v3.2.0/workorder-dt-write-path-yield.md |

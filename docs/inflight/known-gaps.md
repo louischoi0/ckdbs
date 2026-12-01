@@ -436,6 +436,11 @@ re-read sixteen**; the others are as true as the commit each names.
   summary line still calls a relation a heap with no index; no measurement
   reads that text. Owner: `instructions/v3.2.0/workorder-bz-heap-hidden-key.md`.
 
+- **KG-476. `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed
+  once under `ctest -j4`** (on `wf-ed` at `fad0b5fb9`, ED-S2's suite; no
+  output kept): it passed 200 of 200 alone and on `--rerun-failed`, and
+  ED's change touches no checkpoint code. A timing-sensitive cell under
+  load; not diagnosed.
 - **KG-473. `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one
   failed when its port was taken.** On `wf-fd` at `b4a5e983c`, 2026-11-30,
   the hook's suite at `-j4` on the shared host failed
@@ -2136,18 +2141,12 @@ Owned by `instructions/v3.0.0/workorder-bp-per-core-residue.md` §7.
 Verified on `br-backup-restore` (BR's close). Owned by `docs/spec/backup.md`;
 the procedures are `manual/server/backup-restore.md`.
 
-- **KG-142. Not built** (BR §0.2): incremental backup, compression and encryption of
-  a backup or the archive, a native object-storage target, a parallel copy,
-  concurrent backups, a logical dump, a streaming standby.
-- **KG-143. A torn page in a path D copy is refused, not healed** (verified on
-  `db-torn-page-healing` at `c802fac9`; DB-Q7 (a)). A snapshot that does not
-  freeze the filesystem (a cloud disk snapshot) is a crash image. Every data
-  page's CRC32C is checked when the backup stops, at `verify` and at the
-  restore's layout, so the torn page is named there rather than at the
-  mount; it is not repaired, though since DB the restore's mount would heal
-  one whose image lies in `[start, stop]` - no cell shows it, and relaxing
-  the three checks is a successor's. Path B's copy cannot tear (the fence);
-  path D needs a freezing snapshot.
+- **KG-142. Not built** (BR §0.2, as ED left it; verified on `wf-ed` at
+  `a10563f14`): compression and encryption in the server - a backup and the
+  archive are piped through the operator's own tools (ED-Q4 (b), ED-Q5 (b),
+  `manual/server/backup-restore.md` section 4a) - a native object-storage
+  target, a parallel copy, concurrent backups, a logical dump, a streaming
+  standby. Incremental backup is built (ED-S3, `backup.md` B15-B17).
 - **KG-144. A restore leaks**: a page the source freed after the copier read its
   map region stays allocated in the restore, as after a crash; Waystone
   pages the restored rows' directories no longer reach stay allocated where
@@ -2155,8 +2154,19 @@ the procedures are `manual/server/backup-restore.md`.
   do reach, as any mount, DV-S2), and so do the growth pages a pre-DA build
   gave `sys.access_stats`' chain, which nothing reaches since DA. Neither
   was produced by DV-S0's restores, so neither is measured.
-- **KG-145. PITR targets an LSN, not a time**: the commit record carries no time
-  (BR-Q5 (b)). An operator notes `SHOW META`'s `wal_durable_lsn`.
+- **KG-477. What ED built and left unproven** (verified on `wf-ed` at
+  `a10563f14`; `workorder-ed-backup-second-pass.md` §7): no simulation cell
+  restores to a time (the harness's backup has no log past its stop and no
+  archive); `io_sweep.py` tears no path D copy (the harness has no
+  snapshot); the copier's rate and chunk, the fail-closed reserve and the
+  idle hour stay `[provisional]`, unmeasured by ED's close; an incremental's
+  `BACKUP COPY` verifies the parent's files whole on the session's reactor
+  before it returns; the restore's check that every page it laid out torn
+  reads whole runs after the completion checkpoint cleared the owed mark,
+  so a later plain start of a volume that failed it opens it - the page is
+  still refused at its first read by its checksum; ED-Q6 (b) - the backup's
+  thread started with the instance and parked - is marked and not built,
+  so KG-150 stands.
 - **KG-146. The reference client's SCRAM and TLS have no cell in the suite** (DS-S1,
   DS-Q8): `tools/ds_auth_drill.py` starts an `auth = scram`, `tls = on`
   server and drives `kwp.py`, `ckdbs_cli.py` and `kds_backup.py` at it, and

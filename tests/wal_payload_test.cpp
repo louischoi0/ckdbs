@@ -681,6 +681,24 @@ TEST(WalPayloadTest, CheckpointEndRoundTrips) {
     auto decoded = DecodeCheckpointEnd(PayloadOf(record));
     ASSERT_TRUE(decoded.ok()) << decoded.status().message();
     EXPECT_EQ(decoded.value().redo_start_lsn, fields.redo_start_lsn);
+    EXPECT_EQ(decoded.value().wall_time_us, 0u);
+}
+
+// ED-S1: the wall-clock mark rides after the redo start, and an 8-byte end
+// - every build's before ED (ED-R7) - decodes with no mark.
+TEST(WalPayloadTest, CheckpointEndCarriesAWallTimeAndReadsAPreEdEndAsNone) {
+    const CheckpointEndPayload fields{0x11, 1796083912000001ull};
+    std::array<std::byte, kCheckpointEndPayloadSize> out{};
+    ASSERT_EQ(EncodeCheckpointEnd(out, fields).value(), kCheckpointEndPayloadSize);
+    auto decoded = DecodeCheckpointEnd(out);
+    ASSERT_TRUE(decoded.ok());
+    EXPECT_EQ(decoded.value().redo_start_lsn, 0x11u);
+    EXPECT_EQ(decoded.value().wall_time_us, fields.wall_time_us);
+    auto old = DecodeCheckpointEnd(std::span<const std::byte>(out).first(kCheckpointEndBaseSize));
+    ASSERT_TRUE(old.ok());
+    EXPECT_EQ(old.value().redo_start_lsn, 0x11u);
+    EXPECT_EQ(old.value().wall_time_us, 0u);
+    EXPECT_FALSE(DecodeCheckpointEnd(std::span<const std::byte>(out).first(7)).ok());
 }
 
 // ---- Record type registry ------------------------------------------------

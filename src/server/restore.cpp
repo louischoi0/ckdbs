@@ -4,6 +4,7 @@
 #include <array>
 #include <cerrno>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <unordered_set>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "kds/catalog/catalog.hpp"
 #include "kds/stats/waystone_dir.hpp"
 #include "kds/storage/device_page_store.hpp"
+#include "kds/server/backup_chain.hpp"
 #include "kds/server/backup_manifest.hpp"
 #include "kds/server/wal_archive.hpp"
 #include "kds/storage/file_page_device.hpp"
@@ -22,6 +24,7 @@
 #include "kds/wal/file_log_device.hpp"
 #include "kds/wal/log_device.hpp"
 #include "kds/wal/log_scanner.hpp"
+#include "kds/wal/payload.hpp"
 
 namespace kds::server {
 
@@ -133,7 +136,8 @@ bool AllZero(const PageBytes& p) {
 // with, unless it is headerless (no checksum to carry) or all zeros (never
 // written). With `forget`, every all-zero allocated user page is also given
 // back; its map pages are rewritten only once the whole file has passed.
-Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out) {
+Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out,
+                    const std::vector<PageId>* whole_in_log) {
     const std::uint32_t capacity = device.page_capacity();
     DataFileCheck check;
     std::vector<std::pair<PageId, PageBytes>> rewritten_maps;
@@ -143,7 +147,12 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
         if (Status s = device.ReadPage(id, page); !s.ok()) return s;
         if (AllZero(page)) return Status::OK();
         ++check.pages_checked;
-        if (!storage::VerifyPageChecksum(page).ok()) failed.push_back(id);
+        if (!storage::VerifyPageChecksum(page).ok()) {
+            // ED-S2 (B9b): torn, but the backup's log lays it whole again.
+            const bool healable = whole_in_log != nullptr &&
+                                  std::binary_search(whole_in_log->begin(), whole_in_log->end(), id);
+            (healable ? check.torn_pages : failed).push_back(id);
+        }
         return Status::OK();
     };
     for (std::uint32_t region = 0; storage::FreeMapRegionBase(region) < capacity; ++region) {
@@ -210,13 +219,18 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
     if (!rewritten_maps.empty()) {
         if (Status s = device.Sync(); !s.ok()) return s;
     }
-    if (out != nullptr) *out = check;
+    std::sort(check.torn_pages.begin(), check.torn_pages.end());
+    if (out != nullptr) *out = std::move(check);
     return Status::OK();
 }
 
 // restore.hpp's first half of "what a restored volume cannot trust".
-Status ForgetUnwrittenPages(storage::PageDevice& device) {
-    return WalkDataFile(device, /*forget=*/true, nullptr);
+Status ForgetUnwrittenPages(storage::PageDevice& device, const std::vector<PageId>* whole_in_log,
+                            std::vector<PageId>* torn_pages) {
+    DataFileCheck check;
+    if (Status s = WalkDataFile(device, /*forget=*/true, &check, whole_in_log); !s.ok()) return s;
+    if (torn_pages != nullptr) *torn_pages = std::move(check.torn_pages);
+    return Status::OK();
 }
 
 // A data file read and nothing else: `O_RDONLY`, so a backup on read-only
@@ -261,16 +275,35 @@ private:
 
 }  // namespace
 
-Status VerifyDataFilePages(const std::string& data_file, DataFileCheck* out) {
+Status VerifyDataFilePages(const std::string& data_file, DataFileCheck* out,
+                           const std::vector<PageId>* whole_in_log) {
     auto device = ReadOnlyPageFile::Open(data_file);
     if (!device.ok()) return device.status();
-    if (Status s = WalkDataFile(*device.value(), /*forget=*/false, out); !s.ok()) {
+    if (Status s = WalkDataFile(*device.value(), /*forget=*/false, out, whole_in_log); !s.ok()) {
         return s.WithMessage(data_file + ": " + s.message());
     }
     return Status::OK();
 }
 
-Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& manifest) {
+Status CheckTornPagesHealed(const std::string& data_file, const std::vector<PageId>& pages) {
+    if (pages.empty()) return Status::OK();
+    auto device = ReadOnlyPageFile::Open(data_file);
+    if (!device.ok()) return device.status();
+    PageBytes page{};
+    for (const PageId id : pages) {
+        if (Status s = device.value()->ReadPage(id, page); !s.ok()) return s;
+        if (!storage::VerifyPageChecksum(page).ok()) {
+            return Status::Corruption(
+                "restore: page " + std::to_string(id) +
+                " was laid out torn because the backup's log rebuilds it whole, and the "
+                "restore's recovery did not; the restored volume is not served (ED-R2)");
+        }
+    }
+    return Status::OK();
+}
+
+Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& manifest,
+                       std::vector<PageId>* whole_in_log) {
     // Every record of the window decodes - its CRC32C included - from the
     // start to the stop: a scan ends at the first record that does not.
     // Read-only: a backup on read-only media is scanned, never written.
@@ -278,7 +311,29 @@ Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& mani
         (std::filesystem::path(backup_dir) / kBackupWalDirName).string(), 0,
         manifest.segment_size, manifest.start_segment);
     if (!device.ok()) return device.status();
-    auto scanned = wal::ScanLogToEnd(*device.value(), 0, manifest.start_lsn);
+    std::vector<PageId> whole;
+    auto scanned = wal::ScanLog(
+        *device.value(), 0, manifest.start_lsn, [&](const wal::DecodedRecord& r) -> Status {
+            if (whole_in_log == nullptr || r.header.lsn >= manifest.stop_lsn) return Status::OK();
+            switch (r.type()) {
+                case wal::RecordType::kFullPageImage:
+                case wal::RecordType::kPackedPageImage:
+                case wal::RecordType::kPageInit:
+                    whole.push_back(r.header.page_id);
+                    break;
+                case wal::RecordType::kBtreeSplit: {
+                    auto images = wal::DecodeBtreeSplit(r.payload);
+                    if (!images.ok()) return images.status();
+                    for (const wal::BtreeSplitImage& image : images.value()) {
+                        whole.push_back(image.page_id);
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+            return Status::OK();
+        });
     if (!scanned.ok()) return scanned.status();
     if (scanned.value().end_lsn < manifest.stop_lsn) {
         const wal::Lsn end = scanned.value().end_lsn;
@@ -287,13 +342,19 @@ Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& mani
             std::to_string(end) + " (segment " + std::to_string(end / manifest.segment_size) +
             "), short of its stop lsn " + std::to_string(manifest.stop_lsn));
     }
+    if (whole_in_log != nullptr) {
+        std::sort(whole.begin(), whole.end());
+        whole.erase(std::unique(whole.begin(), whole.end()), whole.end());
+        *whole_in_log = std::move(whole);
+    }
     return Status::OK();
 }
 
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
-                             std::uint64_t* lineage) {
+                             std::uint64_t* lineage, const std::vector<PageId>* whole_in_log,
+                             std::vector<PageId>* torn_pages) {
     if (Status s = MarkRestoreOwedOn(device, window, lineage); !s.ok()) return s;
-    return ForgetUnwrittenPages(device);
+    return ForgetUnwrittenPages(device, whole_in_log, torn_pages);
 }
 
 namespace {
@@ -369,10 +430,69 @@ Status DiscardAdvisoryState(catalog::Catalog& catalog, bool waystone_recording,
     return Status::OK();
 }
 
+namespace {
+
+// ED-S1's resolution of a time to an LSN (B14a), fed every record of the
+// laid-out log in order. A run's CHECKPOINT_END time was read after its
+// CHECKPOINT_BEGIN was appended (checkpoint runs are one at a time for the
+// instance), so every record below that begin was appended before a clock
+// read of that time. `Take` answers false at the first mark later than the
+// target: the scan stops there.
+struct TimeMarks {
+    wal::Lsn last_begin = 0;      // the latest CHECKPOINT_BEGIN seen, 0 before one
+    wal::Lsn resolved = 0;        // the begin the target resolves to, 0: none yet
+    std::uint64_t resolved_time_us = 0;
+    bool later_found = false;
+
+    bool Take(const wal::DecodedRecord& r, std::uint64_t target_us) {
+        if (r.type() == wal::RecordType::kCheckpointBegin) {
+            last_begin = r.header.lsn;
+            return true;
+        }
+        if (r.type() != wal::RecordType::kCheckpointEnd) return true;
+        auto end = wal::DecodeCheckpointEnd(r.payload);
+        // A pre-ED end (no time) is no mark; a damaged payload was refused by
+        // the record's CRC already.
+        if (!end.ok() || end.value().wall_time_us == 0) return true;
+        // Any later time stops the scan, paired or not: a clock stepped back
+        // must not carry the cut past it.
+        if (end.value().wall_time_us > target_us) {
+            later_found = true;
+            return false;
+        }
+        // An end with no begin of its own since the last mark - its run's
+        // begin precedes the scan, or a resumed run's second end - resolves
+        // nothing.
+        if (last_begin == 0) return true;
+        resolved = last_begin;
+        resolved_time_us = end.value().wall_time_us;
+        last_begin = 0;  // one run, one mark
+        return true;
+    }
+};
+
+}  // namespace
+
 Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     auto read = ReadManifest(request.backup_dir);
     if (!read.ok()) return read.status();
-    const BackupManifest& manifest = read.value();
+    // ED-S3 (B16): a chain is its full backup and the incrementals after it,
+    // checked whole (ED-R1) before a byte is read; the window, the log and
+    // the identity are the last member's, the data the base's with every
+    // member's pages laid over it.
+    const ChainMember base{request.backup_dir, read.value()};
+    std::vector<ChainMember> members;
+    for (const std::string& dir : request.incremental_dirs) {
+        auto member = ReadManifest(dir);
+        if (!member.ok()) return member.status();
+        members.push_back({dir, std::move(member.value())});
+    }
+    if (Status s = CheckChain(base, members); !s.ok()) return s;
+    for (const ChainMember& m : members) {
+        if (Status s = VerifyBackupFiles(m.dir, m.manifest); !s.ok()) return s;
+    }
+    const std::string& log_dir = members.empty() ? request.backup_dir : members.back().dir;
+    const BackupManifest& manifest = members.empty() ? base.manifest : members.back().manifest;
     // A backup another build wrote is refused, not read (BR-R7).
     if (manifest.superblock_version != kSuperBlockVersion || manifest.page_size != kPageSize ||
         manifest.segment_size != wal::kDefaultSegmentSize) {
@@ -383,11 +503,15 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             std::to_string(manifest.segment_size) + "); this build reads superblock " +
             std::to_string(kSuperBlockVersion) + " only");
     }
-    if (Status s = VerifyBackupFiles(request.backup_dir, manifest); !s.ok()) return s;
-    if (Status s = VerifyBackupLog(request.backup_dir, manifest); !s.ok()) return s;
+    if (Status s = VerifyBackupFiles(request.backup_dir, base.manifest); !s.ok()) return s;
+    std::vector<PageId> whole_in_log;  // ED-S2: what the log rebuilds whole
+    if (Status s = VerifyBackupLog(log_dir, manifest, &whole_in_log); !s.ok()) {
+        return s;
+    }
+    std::vector<PageId> torn_pages;
 
     // The data file: the backup's own (B), or the snapshot's (D).
-    const bool has_data = std::any_of(manifest.files.begin(), manifest.files.end(),
+    const bool has_data = std::any_of(base.manifest.files.begin(), base.manifest.files.end(),
                                       [](const BackupFile& f) {
                                           return f.name == kBackupDataFileName;
                                       });
@@ -410,7 +534,12 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     }
 
     // PITR (BR-S7, BR-Q5 (b)): an LSN at or past the stop, never below it.
-    const bool to_target = request.target_lsn != 0 || request.target_latest;
+    const bool to_time = request.target_time_us != 0;
+    const bool to_target = request.target_lsn != 0 || request.target_latest || to_time;
+    if (int{request.target_lsn != 0} + int{request.target_latest} + int{to_time} > 1) {
+        return Status::InvalidArgument(
+            "restore: name one target - an lsn, latest, or a time - not more");
+    }
     if (request.target_lsn != 0 && request.target_lsn < manifest.stop_lsn) {
         return Status::InvalidArgument("restore: target lsn " +
                                        std::to_string(request.target_lsn) +
@@ -468,11 +597,12 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     // Each copy is checked against the manifest as it is made: a file that
     // changed after `VerifyBackupFiles` read it is refused, not laid out.
     const auto copy_checked = [&](const std::string& from, const std::string& to,
-                                  const std::string& name) -> Status {
+                                  const std::string& name,
+                                  const BackupManifest& described) -> Status {
         std::uint64_t size = 0;
         std::uint32_t crc = 0;
         if (Status s = CopyFileDurably(from, to, &size, &crc); !s.ok()) return s;
-        for (const BackupFile& f : manifest.files) {
+        for (const BackupFile& f : described.files) {
             if (f.name == name && (f.size != size || f.crc32c != crc)) {
                 return Status::Corruption("restore: " + name + " changed while it was copied");
             }
@@ -485,8 +615,13 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     const std::string preparing = request.data_file + ".restoring";
     fs::remove(preparing, ec);
     if (Status s = copy_checked(data_from, preparing,
-                                request.data_file_from.empty() ? kBackupDataFileName : "");
+                                request.data_file_from.empty() ? kBackupDataFileName : "",
+                                base.manifest);
         !s.ok()) {
+        fs::remove(preparing, ec);
+        return s;
+    }
+    if (Status s = AssembleChain(members, preparing); !s.ok()) {
         fs::remove(preparing, ec);
         return s;
     }
@@ -496,7 +631,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         if (!device.ok()) return device.status();
         if (Status s = PrepareRestoredVolume(
                 *device.value(), {manifest.start_lsn, manifest.stop_lsn, manifest.backup_id},
-                &lineage);
+                &lineage, &whole_in_log, &torn_pages);
             !s.ok()) {
             fs::remove(preparing, ec);
             // Named for the file the operator gave, not the temporary one.
@@ -511,9 +646,9 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     }
     for (std::uint64_t seg = manifest.start_segment; seg <= manifest.stop_segment; ++seg) {
         const std::string name = std::string(kBackupWalDirName) + "/" + SegmentFileName(seg);
-        if (Status s = copy_checked((fs::path(request.backup_dir) / name).string(),
+        if (Status s = copy_checked((fs::path(log_dir) / name).string(),
                                     (fs::path(request.wal_dir) / SegmentFileName(seg)).string(),
-                                    name);
+                                    name, manifest);
             !s.ok()) {
             return s;
         }
@@ -521,6 +656,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
 
     std::uint64_t last_segment = manifest.stop_segment;
     wal::Lsn cut = 0;
+    std::uint64_t mark_time_us = 0;
     if (to_target) {
         // The archive's segments past the stop, in order, under the backup's
         // lineage; the first one missing ends what can be read (BR-R8).
@@ -551,6 +687,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                                                manifest.start_segment);
         if (!device.ok()) return device.status();
         wal::Lsn first_past = 0;
+        TimeMarks marks;
         auto scanned = wal::ScanLog(*device.value(), 0, manifest.start_lsn,
                                     [&](const wal::DecodedRecord& r) -> Status {
                                         if (request.target_lsn != 0 &&
@@ -558,23 +695,50 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                                             first_past = r.header.lsn;
                                             return Status::Cancelled("cut");
                                         }
+                                        if (to_time && !marks.Take(r, request.target_time_us)) {
+                                            return Status::Cancelled("past the time");
+                                        }
                                         return Status::OK();
                                     });
         device.value().reset();
-        if (!scanned.ok() && first_past == 0) return scanned.status();
+        const bool stopped_by_mark = marks.later_found;
+        if (!scanned.ok() && first_past == 0 && !stopped_by_mark) return scanned.status();
         // **A damaged archived segment is refused, never a short history.**
         // A scan stops at a record that does not decode as at a log's end
         // (`log_scanner.hpp`), so without this a corrupt segment in the middle
         // would end the replay there and leave the segments after it in
         // place, read by no mount. Every archived segment is sealed, so an
         // archive read whole ends cleanly.
-        if (first_past == 0 && scanned.value().stopped_early) {
+        if (!stopped_by_mark && first_past == 0 && scanned.value().stopped_early) {
             const wal::Lsn end = scanned.value().end_lsn;
             return Status::Corruption(
                 "restore: the log laid out from backup " + std::to_string(manifest.backup_id) +
                 " and the archive does not decode past lsn " + std::to_string(end) +
                 " (segment " + std::to_string(end / manifest.segment_size) +
                 "); an archived segment is damaged");
+        }
+        if (to_time) {
+            // ED-S1 (B14a): the begin of the last run whose end time is at or
+            // before the target, scanned in log order up to the first later
+            // mark, so a clock stepped back cannot carry the cut past it.
+            if (marks.resolved == 0) {
+                return Status::NotFound(
+                    "restore: no checkpoint mark at or before time " +
+                    std::to_string(request.target_time_us) + " us in the log of backup " +
+                    std::to_string(manifest.backup_id) +
+                    " and its archive; a time resolves only to a mark the log carries");
+            }
+            if (marks.resolved < manifest.stop_lsn) {
+                return Status::InvalidArgument(
+                    "restore: time " + std::to_string(request.target_time_us) +
+                    " us resolves to lsn " + std::to_string(marks.resolved) +
+                    " (the checkpoint mark of " + std::to_string(marks.resolved_time_us) +
+                    " us), below backup " + std::to_string(manifest.backup_id) +
+                    "'s stop lsn " + std::to_string(manifest.stop_lsn) +
+                    "; a backup restores to its stop or past it");
+            }
+            first_past = marks.resolved;
+            mark_time_us = marks.resolved_time_us;
         }
         if (request.target_lsn != 0 && first_past == 0) {
             const wal::Lsn end = scanned.value().end_lsn;
@@ -602,10 +766,71 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         out->start_lsn = manifest.start_lsn;
         out->stop_lsn = manifest.stop_lsn;
         out->cut_lsn = cut;
+        out->mark_time_us = mark_time_us;
+        out->torn_pages = std::move(torn_pages);
         out->last_segment = last_segment;
         out->lineage_id = lineage;
     }
     return Status::OK();
+}
+
+StatusOr<std::uint64_t> ParseTargetTime(std::string_view text) {
+    const auto refuse = [&] {
+        return Status::InvalidArgument("a time is YYYY-MM-DDTHH:MM:SS[.ffffff]Z (UTC) or Unix "
+                                       "seconds, got '" + std::string(text) + "'");
+    };
+    const auto digits = [](std::string_view s) {
+        return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) {
+            return c >= '0' && c <= '9';
+        });
+    };
+    constexpr std::uint64_t kUsPerSecond = 1'000'000;
+    // 0 is `RestoreRequest`'s "no time target": the epoch itself is refused,
+    // never read as a restore to the stop.
+    if (digits(text)) {
+        if (text.size() > 12) return refuse();  // past year 33658: a typo, not a time
+        const std::uint64_t seconds = std::stoull(std::string(text));
+        if (seconds == 0) return refuse();
+        return seconds * kUsPerSecond;
+    }
+    // 2026-12-01T10:00:00Z is 20 bytes; a fraction sits between the
+    // seconds and the Z.
+    if (text.size() < 20 || text.back() != 'Z' || text[4] != '-' || text[7] != '-' ||
+        text[10] != 'T' || text[13] != ':' || text[16] != ':') {
+        return refuse();
+    }
+    const std::string_view fields[] = {text.substr(0, 4), text.substr(5, 2), text.substr(8, 2),
+                                       text.substr(11, 2), text.substr(14, 2), text.substr(17, 2)};
+    for (std::string_view f : fields) {
+        if (!digits(f)) return refuse();
+    }
+    std::string_view fraction = text.substr(19, text.size() - 20);
+    std::uint64_t micros = 0;
+    if (!fraction.empty()) {
+        if (fraction[0] != '.' || fraction.size() > 7 || !digits(fraction.substr(1))) {
+            return refuse();
+        }
+        std::string padded(fraction.substr(1));
+        padded.resize(6, '0');
+        micros = std::stoull(padded);
+    }
+    std::tm tm{};
+    tm.tm_year = std::stoi(std::string(fields[0])) - 1900;
+    tm.tm_mon = std::stoi(std::string(fields[1])) - 1;
+    tm.tm_mday = std::stoi(std::string(fields[2]));
+    tm.tm_hour = std::stoi(std::string(fields[3]));
+    tm.tm_min = std::stoi(std::string(fields[4]));
+    tm.tm_sec = std::stoi(std::string(fields[5]));
+    const std::tm asked = tm;
+    const std::time_t seconds = ::timegm(&tm);
+    // timegm normalizes 2026-02-30 to March: a field out of range is refused.
+    if (seconds < 0 || tm.tm_mday != asked.tm_mday || tm.tm_mon != asked.tm_mon ||
+        tm.tm_hour != asked.tm_hour || tm.tm_min != asked.tm_min || tm.tm_sec != asked.tm_sec) {
+        return refuse();
+    }
+    const std::uint64_t us = static_cast<std::uint64_t>(seconds) * kUsPerSecond + micros;
+    if (us == 0) return refuse();
+    return us;
 }
 
 }  // namespace kds::server

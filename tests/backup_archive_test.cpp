@@ -3,10 +3,12 @@
 // `br-s0-census.md`). Real files throughout: an archive, a backup and a
 // restore are facts about directories.
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -23,6 +25,7 @@
 
 #include "kds/base/current_core.hpp"
 #include "kds/parser/parser.hpp"
+#include "kds/server/backup_chain.hpp"
 #include "kds/server/backup_manifest.hpp"
 #include "kds/server/expeditor.hpp"
 #include "kds/server/restore.hpp"
@@ -260,6 +263,31 @@ TEST(WalArchiverTest, AnArchiveCommandIsHandedThePathAndTheName) {
     ASSERT_TRUE(WaitFor([&] { return !failing.last_error().empty(); }));
     EXPECT_EQ(failing.next_segment(), 0u);
     EXPECT_EQ(failing.floor(), 0u);
+}
+
+// ED-S4 (ED-Q4 (b), manual section 4a): compression is a pipe through the
+// operator's own tool in `archive_command`; what it wrote decompresses to
+// the segment's bytes. The server holds no codec and no key.
+TEST(WalArchiverTest, AnArchiveCommandMayPipeASegmentThroughTheOperatorsCompressor) {
+    if (std::system("command -v gzip >/dev/null 2>&1") != 0) GTEST_SKIP() << "no gzip";
+    TempDir dir;
+    const fs::path wal = dir.path / "wal", out = dir.path / "out";
+    fs::create_directories(out);
+    constexpr std::uint64_t kSize = 4096;
+    FakeSegments(wal, 2, kSize);
+    WalArchiver archiver(WalArchiver::Wiring{{{}, "gzip -c %p > " + out.string() + "/%f.gz"},
+                                             wal.string(), 7, kSize, 0,
+                                             [] { return wal::Lsn{kSize + 1}; }, {}, nullptr});
+    archiver.Start();
+    ASSERT_TRUE(WaitFor([&] { return archiver.next_segment() == 1; }));
+    const fs::path packed = out / (ArchiveName(7, 0) + ".gz");
+    ASSERT_TRUE(fs::exists(packed));
+    const fs::path unpacked = dir.path / ArchiveName(7, 0);
+    ASSERT_EQ(std::system(("gzip -dc " + packed.string() + " > " + unpacked.string()).c_str()), 0);
+    std::ifstream a(wal / SegmentFileName(0), std::ios::binary), b(unpacked, std::ios::binary);
+    const std::string original((std::istreambuf_iterator<char>(a)), {}),
+        restored((std::istreambuf_iterator<char>(b)), {});
+    EXPECT_EQ(original, restored);
 }
 
 // The audit's G42. With SIGCHLD ignored the kernel reaps the command itself
@@ -843,6 +871,283 @@ TEST(PointInTimeTest, ARestoreToAnLsnPastTheStopEndsJustBeforeIt) {
     EXPECT_TRUE(stop.ok()) << stop.message();
 }
 
+// ---- Incremental backups (ED-S3, backup.md B15-B17) -----------------------------
+
+void SealAndArchive(Expeditor& db, const fs::path& scratch);  // below, with the time cells
+
+// START, COPY [INCREMENTAL FROM], STOP, wait for the finish; `between` runs
+// while the copier reads.
+template <typename F>
+BaseBackup TakeChainMember(Expeditor& db, const fs::path& dir, const fs::path& parent,
+                           F between) {
+    BaseBackup b;
+    const std::string started = Reply(db, "BACKUP START 'chain'");
+    EXPECT_TRUE(StartsWith(started, "OK ")) << started;
+    b.id = U64(started, "backup_id");
+    b.start = U64(started, "start_lsn");
+    std::string copy = "BACKUP COPY TO '" + dir.string() + "'";
+    if (!parent.empty()) copy += " INCREMENTAL FROM '" + parent.string() + "'";
+    const std::string copying = Reply(db, copy);
+    EXPECT_TRUE(StartsWith(copying, "OK ")) << copying;
+    between();
+    EXPECT_TRUE(WaitFor([&] { return Field(Reply(db, "BACKUP STATUS"), "copying") == "0"; }));
+    const std::string stopped = Reply(db, "BACKUP STOP TO '" + dir.string() + "'");
+    EXPECT_TRUE(StartsWith(stopped, "OK ")) << stopped;
+    b.stop = U64(stopped, "stop_lsn");
+    db.backup().WaitIdle();
+    const std::string status = Reply(db, "BACKUP STATUS");
+    EXPECT_NE(status.find("last_outcome=done"), std::string::npos) << status;
+    return b;
+}
+
+// ED-S3's cells: a full backup and two incrementals, each taken while rows
+// land in a btree, a heap with an index, and spilled values change; the
+// chain restores to exactly the rows committed before the last stop (and
+// the last member's page table checks every assembled page); an
+// incremental copies far fewer pages than its full backup; a chain short a
+// member, reordered, or headed by an incremental is refused before
+// anything is laid out; PITR runs over a chain as over one backup.
+TEST(IncrementalBackupTest, AChainOfThreeRestoresToTheLastStopAndARogueChainIsRefused) {
+    TempDir live, archive, backups, target, pitr, bad;
+    const fs::path full = backups.path / "full", inc1 = backups.path / "inc1",
+                   inc2 = backups.path / "inc2", snap = backups.path / "snap";
+    const std::string wide(600, 'w');  // a value that spills to the var-heap
+    BaseBackup last;
+    {
+        auto opened = Mount(live.path, archive.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Ok(db, "CREATE TABLE h (id int64, k int64, s varchar) HEAP");
+        Ok(db, "CREATE INDEX h_k ON h (k)");
+        Insert(db, "t", 1, 2000);
+        for (int i = 1; i <= 40; ++i) {
+            Ok(db, "INSERT INTO h VALUES (" + std::to_string(i) + ", " + std::to_string(i) +
+                       ", '" + wide + "')");
+        }
+        CleanCheckpoint(db);
+        TakeChainMember(db, full, {}, [&] { Insert(db, "t", 2001, 2100); });
+        Ok(db, "UPDATE t SET v = 5555 WHERE id = 7");
+        Ok(db, "UPDATE h SET k = 1000, s = 'short' WHERE id = 3");  // index, heap, var-heap
+        CleanCheckpoint(db);
+        TakeChainMember(db, inc1, full, [&] { Insert(db, "t", 2101, 2200); });
+        Ok(db, "DELETE FROM t WHERE id = 9");
+        Ok(db, "DELETE FROM h WHERE id = 4");
+        Ok(db, "CREATE TABLE late (id int64, v int64)");  // pages past the parent's capacity
+        Insert(db, "late", 1, 300);
+        last = TakeChainMember(db, inc2, inc1, [&] { Insert(db, "t", 2201, 2300); });
+        // A path D backup after an incremental names no chain: the parent
+        // ends with the backup that read it.
+        EXPECT_TRUE(StartsWith(Reply(db, "BACKUP START 'snap'"), "OK "));
+        const std::string snap_stop = Reply(db, "BACKUP STOP TO '" + snap.string() + "'");
+        EXPECT_TRUE(StartsWith(snap_stop, "OK ")) << snap_stop;
+        db.backup().WaitIdle();
+        auto snap_manifest = ReadManifest(snap.string());
+        ASSERT_TRUE(snap_manifest.ok()) << snap_manifest.status().message();
+        EXPECT_EQ(snap_manifest.value().path, 'D');
+        EXPECT_EQ(snap_manifest.value().chain_depth, 0u);
+        Insert(db, "t", 2301, 2310);  // past the last stop, for PITR
+        SealAndArchive(db, backups.path / "seal");
+    }
+    auto m1 = ReadManifest(inc1.string());
+    ASSERT_TRUE(m1.ok()) << m1.status().message();
+    auto copied = ReadU32File((inc1 / kBackupPageListName).string());
+    ASSERT_TRUE(copied.ok());
+    EXPECT_LT(copied.value().size() * 4, m1.value().data_pages)
+        << "an incremental copies what changed: " << copied.value().size() << " of "
+        << m1.value().data_pages;
+    auto m2 = ReadManifest(inc2.string());
+    ASSERT_TRUE(m2.ok()) << m2.status().message();
+    EXPECT_EQ(m2.value().chain_depth, 2u);
+    EXPECT_EQ(m2.value().format_version, kIncrementalManifestVersion);
+
+    const auto expect_rows = [&](const fs::path& at, std::uint64_t last_t) {
+        auto restored = Mount(at);
+        ASSERT_TRUE(restored.ok()) << restored.status().message();
+        Expeditor& db = *restored.value();
+        CurrentCoreGuard as(0);
+        std::vector<std::uint64_t> t = Range(1, last_t);
+        t.erase(std::find(t.begin(), t.end(), 9));
+        EXPECT_EQ(Ids(db, "SELECT id FROM t"), t);
+        EXPECT_EQ(Ids(db, "SELECT id FROM t WHERE v = 5555"), Range(7, 7));
+        std::vector<std::uint64_t> h = Range(1, 40);
+        h.erase(std::find(h.begin(), h.end(), 4));
+        EXPECT_EQ(Ids(db, "SELECT id FROM h"), h);
+        EXPECT_EQ(Ids(db, "SELECT id FROM h WHERE k = 1000"), Range(3, 3));
+        EXPECT_EQ(Ids(db, "SELECT id FROM h WHERE s = 'short'"), Range(3, 3));
+        EXPECT_EQ(Ids(db, "SELECT id FROM h WHERE k = 40"), Range(40, 40));
+        EXPECT_EQ(Ids(db, "SELECT id FROM late").size(), 300u);
+    };
+
+    RestoreRequest chain{full.string(), (target.path / "kds.db").string(),
+                         (target.path / "wal").string()};
+    chain.incremental_dirs = {inc1.string(), inc2.string()};
+    RestoreLayout layout;
+    ASSERT_TRUE(LayOutRestore(chain, &layout).ok());
+    EXPECT_EQ(layout.backup_id, last.id);
+    EXPECT_EQ(layout.stop_lsn, last.stop);
+    expect_rows(target.path, 2300);
+
+    RestoreRequest to_latest = chain;
+    to_latest.data_file = (pitr.path / "kds.db").string();
+    to_latest.wal_dir = (pitr.path / "wal").string();
+    to_latest.archive_dir = archive.path.string();
+    to_latest.target_latest = true;
+    ASSERT_TRUE(LayOutRestore(to_latest).ok());
+    expect_rows(pitr.path, 2310);
+
+    RestoreRequest rogue{full.string(), (bad.path / "kds.db").string(),
+                         (bad.path / "wal").string()};
+    for (const std::vector<std::string>& members :
+         {std::vector<std::string>{inc2.string()},                  // inc1 missing
+          std::vector<std::string>{inc2.string(), inc1.string()}}) {  // reordered
+        rogue.incremental_dirs = members;
+        const Status s = LayOutRestore(rogue);
+        EXPECT_EQ(s.code(), StatusCode::kInvalidArgument) << s.message();
+        EXPECT_NE(s.message().find("names parent"), std::string::npos) << s.message();
+    }
+    rogue.backup_dir = inc1.string();  // headed by an incremental
+    rogue.incremental_dirs = {inc2.string()};
+    EXPECT_EQ(LayOutRestore(rogue).code(), StatusCode::kInvalidArgument);
+    EXPECT_FALSE(fs::exists(bad.path / "kds.db"));
+}
+
+// ED-S4 (ED-R5, ED-Q5 (b)): a backup decrypted with a wrong key, or
+// damaged in the operator's pipe, is refused before anything is laid out -
+// a garbage manifest by its own checksum, a garbage data file by the
+// manifest's - whatever the tool let through.
+TEST(BaseBackupTest, ABackupGarbledInTheOperatorsPipeIsRefusedBeforeAnythingIsLaidOut) {
+    TempDir live, backups, target;
+    const fs::path dir = backups.path / "b";
+    {
+        auto opened = Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Insert(db, "t", 1, 20);
+        CleanCheckpoint(db);
+        TakeBaseBackup(db, dir, [] {});
+    }
+    const auto garble = [](const fs::path& file) {
+        const auto size = fs::file_size(file);
+        std::ofstream f(file, std::ios::binary | std::ios::trunc);
+        for (std::uintmax_t i = 0; i < size; ++i) f.put(static_cast<char>((i * 131 + 7) & 0xff));
+    };
+    const std::string data = (target.path / "kds.db").string();
+    const std::string wal = (target.path / "wal").string();
+    garble(dir / kBackupDataFileName);
+    const Status data_refused = LayOutRestore({dir.string(), data, wal});
+    EXPECT_EQ(data_refused.code(), StatusCode::kCorruption) << data_refused.message();
+    garble(dir / kBackupManifestName);
+    const Status manifest_refused = LayOutRestore({dir.string(), data, wal});
+    EXPECT_NE(manifest_refused.code(), StatusCode::kOk);
+    EXPECT_FALSE(fs::exists(data));
+    EXPECT_TRUE(!fs::exists(target.path / "wal") || fs::is_empty(target.path / "wal"));
+}
+
+// ---- Recovery to a time (ED-S1, backup.md B14a) -------------------------------
+
+std::uint64_t NowUs() {
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                          std::chrono::system_clock::now().time_since_epoch())
+                                          .count());
+}
+
+// Seals the live segment with a throwaway backup, writes past it and waits
+// until the archiver holds every sealed segment (the LSN test's recipe).
+void SealAndArchive(Expeditor& db, const fs::path& scratch) {
+    ASSERT_TRUE(StartsWith(Reply(db, "BACKUP START 'seal'"), "OK "));
+    ASSERT_TRUE(StartsWith(Reply(db, "BACKUP STOP TO '" + scratch.string() + "'"), "OK "));
+    db.backup().WaitIdle();
+    Ok(db, "CREATE TABLE seal_pad (id int64)");
+    ASSERT_TRUE(db.Sync().ok());
+    const std::uint64_t sealed_end = db.wal().durable_lsn() / wal::kDefaultSegmentSize;
+    db.archiver()->Kick();
+    ASSERT_TRUE(WaitFor([&] { return db.archiver()->next_segment() >= sealed_end; }));
+}
+
+// ED-S1's cells: a time between two checkpoint marks restores to the
+// earlier mark's begin - what was committed before it, nothing after - and
+// the layout names that LSN and the mark's time; a time whose mark lies
+// below the stop, a time before every mark and two targets at once are
+// refused before anything is laid out.
+TEST(PointInTimeTest, ARestoreToATimeEndsAtTheLastMarkAtOrBeforeIt) {
+    TempDir live, archive, backups, target, below, none;
+    const fs::path dir = backups.path / "b";
+    BaseBackup b;
+    std::uint64_t inside_window = 0, between = 0, before_first = 0;
+    {
+        auto opened = Mount(live.path, archive.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Insert(db, "t", 1, 10);
+        CleanCheckpoint(db);
+        b = TakeBaseBackup(db, dir, [&] {
+            CleanCheckpoint(db);  // a mark inside [start, stop]
+            inside_window = NowUs();
+        });
+        Insert(db, "t", 11, 20);  // past the stop, before the first mark past it
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CleanCheckpoint(db);  // mark 1: its begin is above every row to 20
+        between = NowUs();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        Insert(db, "t", 21, 30);  // after the time asked
+        CleanCheckpoint(db);      // mark 2, later than the time asked
+        SealAndArchive(db, backups.path / "seal");
+    }
+    before_first = 1'000'000;  // 1970: before every mark
+
+    RestoreLayout layout;
+    RestoreRequest to_time{dir.string(), (target.path / "kds.db").string(),
+                           (target.path / "wal").string(), {}, archive.path.string()};
+    to_time.target_time_us = between;
+    ASSERT_TRUE(LayOutRestore(to_time, &layout).ok());
+    EXPECT_GT(layout.cut_lsn, b.stop);  // the reply's LSN: past the stop
+    EXPECT_GT(layout.mark_time_us, inside_window);
+    EXPECT_LE(layout.mark_time_us, between);
+    {
+        auto restored = Mount(target.path);
+        ASSERT_TRUE(restored.ok()) << restored.status().message();
+        CurrentCoreGuard as(0);
+        EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 20));
+    }
+
+    RestoreRequest under{dir.string(), (below.path / "kds.db").string(),
+                         (below.path / "wal").string(), {}, archive.path.string()};
+    under.target_time_us = inside_window;
+    const Status refused = LayOutRestore(under);
+    EXPECT_EQ(refused.code(), StatusCode::kInvalidArgument) << refused.message();
+    EXPECT_NE(refused.message().find("below backup"), std::string::npos) << refused.message();
+    EXPECT_FALSE(fs::exists(below.path / "kds.db"));
+
+    RestoreRequest early{dir.string(), (none.path / "kds.db").string(),
+                         (none.path / "wal").string(), {}, archive.path.string()};
+    early.target_time_us = before_first;
+    EXPECT_EQ(LayOutRestore(early).code(), StatusCode::kNotFound);
+    early.target_latest = true;
+    EXPECT_EQ(LayOutRestore(early).code(), StatusCode::kInvalidArgument);
+    EXPECT_FALSE(fs::exists(none.path / "kds.db"));
+}
+
+TEST(PointInTimeTest, ATargetTimeParsesUtcAndUnixSecondsAndRefusesTheRest) {
+    EXPECT_EQ(ParseTargetTime("1796083912").value(), 1796083912ull * 1'000'000);
+    EXPECT_EQ(ParseTargetTime("1970-01-01T00:00:01Z").value(), 1'000'000ull);
+    EXPECT_EQ(ParseTargetTime("2026-12-01T00:00:00.5Z").value(),
+              ParseTargetTime("2026-12-01T00:00:00Z").value() + 500'000);
+    EXPECT_EQ(ParseTargetTime("2026-12-01T00:00:00.000001Z").value(),
+              ParseTargetTime("2026-12-01T00:00:00Z").value() + 1);
+    for (const char* bad : {"", "yesterday", "2026-12-01 00:00:00Z", "2026-12-01T00:00:00",
+                            "2026-02-30T00:00:00Z", "2026-12-01T24:00:00Z",
+                            "2026-12-01T00:00:00.1234567Z", "2026-12-01T00:00:00+09:00",
+                            "12345678901234", "0", "1970-01-01T00:00:00Z"}) {
+        EXPECT_EQ(ParseTargetTime(bad).status().code(), StatusCode::kInvalidArgument) << bad;
+    }
+}
+
 // The audit's G30: `data_file`'s default is the bare `kds.db`, a path with
 // no directory component. Its parent is the empty string, which the copy's
 // directory sync opened as given - ENOENT - so a restore run from the data
@@ -972,6 +1277,97 @@ TEST(PageChecksumTest, AnExternalSnapshotWithATornPageIsRefusedAtRestore) {
     ASSERT_TRUE(restored.ok()) << restored.status().message();
     CurrentCoreGuard as(0);
     EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 50));
+}
+
+// ED-S2 (B9b): a snapshot torn on a page whose whole-page record lies in the
+// backup's own log is passed by all three checks - STOP's (the snapshot in
+// the backup), `verify` and the layout - named in the manifest and the
+// layout, healed by the restore's mount, and checked whole after it. The
+// same tear on a page the log does not rebuild is still refused at each.
+TEST(PageChecksumTest, ASnapshotTornOnAPageItsLogRebuildsIsHealedByTheRestore) {
+    TempDir live, backups, target;
+    const fs::path dir = backups.path / "healed";
+    PageId leaf = 0, other = 0;
+    {
+        auto opened = Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Ok(db, "CREATE TABLE u (id int64, v int64)");
+        Insert(db, "t", 1, 50);
+        Insert(db, "u", 1, 5);
+        CleanCheckpoint(db);  // every page written back: the next write owes an image
+        leaf = static_cast<PageId>(Described(db, "t", "root_page_id"));
+        other = static_cast<PageId>(Described(db, "u", "root_page_id"));
+        ASSERT_TRUE(StartsWith(Reply(db, "BACKUP START 'healed'"), "OK "));
+        Ok(db, "UPDATE t SET v = 7000 WHERE id = 3");  // t's leaf: an image in [start, stop]
+        ASSERT_TRUE(db.store().Sync().ok());
+        fs::create_directories(dir);
+        fs::copy_file(live.path / "kds.db", dir / kBackupDataFileName);  // the snapshot
+        TearPage(dir / kBackupDataFileName, leaf);
+        ASSERT_TRUE(StartsWith(Reply(db, "BACKUP STOP TO '" + dir.string() + "'"), "OK "));
+        db.backup().WaitIdle();
+        const std::string status = Reply(db, "BACKUP STATUS");
+        ASSERT_NE(status.find("last_outcome=done"), std::string::npos) << status;
+    }
+    auto manifest = ReadManifest(dir.string());
+    ASSERT_TRUE(manifest.ok()) << manifest.status().message();
+    EXPECT_EQ(manifest.value().torn_pages, std::vector<std::uint32_t>{leaf});
+    std::vector<PageId> whole;
+    ASSERT_TRUE(VerifyBackupLog(dir.string(), manifest.value(), &whole).ok());
+    EXPECT_TRUE(std::binary_search(whole.begin(), whole.end(), leaf));
+    EXPECT_FALSE(std::binary_search(whole.begin(), whole.end(), other));
+    DataFileCheck check;
+    const std::string copied = (dir / kBackupDataFileName).string();
+    ASSERT_TRUE(VerifyDataFilePages(copied, &check, &whole).ok());  // `verify`'s check
+    EXPECT_EQ(check.torn_pages, std::vector<PageId>{leaf});
+    EXPECT_EQ(VerifyDataFilePages(copied).code(), StatusCode::kCorruption);  // no log, no pass
+
+    RestoreLayout layout;
+    ASSERT_TRUE(LayOutRestore({dir.string(), (target.path / "kds.db").string(),
+                               (target.path / "wal").string()},
+                              &layout)
+                    .ok());
+    EXPECT_EQ(layout.torn_pages, std::vector<PageId>{leaf});
+    {
+        auto restored = Mount(target.path);
+        ASSERT_TRUE(restored.ok()) << restored.status().message();
+        CurrentCoreGuard as(0);
+        EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 50));
+        EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t WHERE v = 7000"), Range(3, 3));
+    }
+    EXPECT_TRUE(CheckTornPagesHealed((target.path / "kds.db").string(), layout.torn_pages).ok());
+
+    // `u`'s root has no whole-page record in the window: the same tear there
+    // is refused by the layout, naming it, and nothing is left laid out.
+    TempDir refused_target, snapshots;
+    const fs::path torn = snapshots.path / "torn.db";
+    fs::copy_file(copied, torn);
+    TearPage(torn, other);
+    const Status refused = LayOutRestore({dir.string(), (refused_target.path / "kds.db").string(),
+                                          (refused_target.path / "wal").string(), torn.string()});
+    EXPECT_EQ(refused.code(), StatusCode::kCorruption) << refused.message();
+    EXPECT_NE(refused.message().find(std::to_string(other)), std::string::npos)
+        << refused.message();
+    EXPECT_FALSE(fs::exists(refused_target.path / "kds.db"));
+}
+
+// ED-R2's last line: a page passed torn that the mount did not heal is
+// named, and the restored volume is not served.
+TEST(PageChecksumTest, APassedTornPageStillTornAfterTheMountIsRefused) {
+    TempDir dir;
+    const fs::path file = dir.path / "kds.db";
+    {
+        std::ofstream f(file, std::ios::binary);
+        const std::string zeros(4 * kPageSize, '\0');
+        f.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
+    }
+    TearPage(file, 2);
+    EXPECT_TRUE(CheckTornPagesHealed(file.string(), {}).ok());
+    const Status s = CheckTornPagesHealed(file.string(), {2});
+    EXPECT_EQ(s.code(), StatusCode::kCorruption) << s.message();
+    EXPECT_NE(s.message().find("page 2"), std::string::npos) << s.message();
 }
 
 // The log too, record by record: a manifest whose stop lies past where the

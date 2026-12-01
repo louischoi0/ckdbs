@@ -302,10 +302,10 @@ order, whose own text says what it does with it.
 | KG-139 | Per-core structures kept (BP) | The per-core in-flight table | FD | FD-S1 | fix | *`docs/spec/crosscore.md`* | `ccf9cfc10` (s) | no code cited; **retired** by FD-S1 at `edbfd3066`: the skew case run, stated in `docs/spec/txn.md` §4.1; `SHOW META` carries the peaks |
 | KG-140 | Per-core structures kept (BP) | A `cores = 1` every-row `UPDATE` runs 3-6 % slower since BQ joined BP's branch, cause not found | FM | FM-S3 | measure | *`docs/spec/crosscore.md`* | `3e77e7d11` (n) | no code cited |
 | KG-141 | Per-core structures kept (BP) | BP-H10's fence premium is +5.1 % | EZ | EZ-S3 | fix | *`docs/spec/crosscore.md`* | `ccf9cfc10` (s) | no code cited |
-| KG-142 | Backup and restore (BR) | Not built | ED | - | - | *`docs/spec/backup.md`* | `d861b46ad` (a) | no code cited |
-| KG-143 | Backup and restore (BR) | A torn page in a path D copy is refused, not healed | ED | - | - | *`docs/spec/backup.md`* | `c802fac91` (n) | no code cited |
+| KG-142 | Backup and restore (BR) | Not built | ED | ED-S3, ED-S4 | restate | *`docs/spec/backup.md`* | `a10563f14` | restated by ED: incremental built (B15-B17); compression and encryption a pipe (ED-Q4 (b), ED-Q5 (b)) |
+| KG-143 | Backup and restore (BR) | A torn page in a path D copy is refused, not healed | ED | ED-S2 | fix | *`docs/spec/backup.md`* | `c802fac91` (n) | **retired** by ED-S2 at `8cfa6b68d`: `docs/spec/backup.md` B9b |
 | KG-144 | Backup and restore (BR) | A restore leaks | FC | FC-S1 | fix | *`docs/spec/backup.md`* | `d861b46ad` (a) | no code cited |
-| KG-145 | Backup and restore (BR) | PITR targets an LSN, not a time | ED | - | - | *`docs/spec/backup.md`* | `d861b46ad` (a) | no code cited |
+| KG-145 | Backup and restore (BR) | PITR targets an LSN, not a time | ED | ED-S1 | fix | *`docs/spec/backup.md`* | `d861b46ad` (a) | **retired** by ED-S1 at `c2ca693f0`: `docs/spec/backup.md` B14a |
 | KG-146 | Backup and restore (BR) | The reference client's SCRAM and TLS have no cell in the suite | FL | FL-S4 | cell | *`docs/spec/backup.md`* | `8274c951e` (n) | moved (4 of 4) |
 | KG-147 | Backup and restore (BR) | No cell sends a `BACKUP` label or target that holds a single quote | FL | FL-S1 | cell | *`docs/spec/backup.md`* | `4055d666a` (n) | moved (1 of 2) |
 | KG-148 | Backup and restore (BR) | The LVM reference script is not run here | FK | FK-S2 | fix | *`docs/spec/backup.md`* | `d861b46ad` (a) | no code cited |
@@ -636,3 +636,5 @@ order, whose own text says what it does with it.
 | KG-473 | Testing | `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one failed when its port was taken | - | - | - | `tests/kwp_load_server_test.cpp` | `b4a5e983c` | added at FD-S1, after the census |
 | KG-474 | Testing | The multi-core crash harness (EC) covers a mounted multi-core instance at the boundaries a schedule can choose, and nothing finer | - | - | - | `sim/README.md` | `183c85129` | added at EC's land on `dev`, replacing KG-014 |
 | KG-475 | Wait events and ASH (CJ) | `sim/`'s one-core loop drives no core runtime | - | - | - | *`docs/spec/wait-events.md`* | `183c85129` | added at EC's land on `dev`, replacing KG-263 |
+| KG-476 | Testing | `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once under `ctest -j4` | - | - | - | `tests/` | `fad0b5fb9` | added at ED-S2 |
+| KG-477 | Backup and restore (BR) | What ED built and left unproven | - | - | - | *`docs/spec/backup.md`* | `a10563f14` | added at ED's close |

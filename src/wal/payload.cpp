@@ -728,15 +728,19 @@ StatusOr<std::size_t> EncodeCheckpointEnd(std::span<std::byte> out,
         return s;
     }
     Store<Lsn>(out, kCheckpointEndRedoStartOffset, fields.redo_start_lsn);
+    Store<std::uint64_t>(out, kCheckpointEndWallTimeOffset, fields.wall_time_us);
     return kCheckpointEndPayloadSize;
 }
 
 StatusOr<CheckpointEndPayload> DecodeCheckpointEnd(std::span<const std::byte> in) {
-    if (Status s = CheckInputSize(in, kCheckpointEndPayloadSize, "CHECKPOINT_END"); !s.ok()) {
+    if (Status s = CheckInputSize(in, kCheckpointEndBaseSize, "CHECKPOINT_END"); !s.ok()) {
         return s;
     }
     CheckpointEndPayload fields{};
     fields.redo_start_lsn = Load<Lsn>(in, kCheckpointEndRedoStartOffset);
+    if (in.size() >= kCheckpointEndPayloadSize) {
+        fields.wall_time_us = Load<std::uint64_t>(in, kCheckpointEndWallTimeOffset);
+    }
     return fields;
 }
 
