@@ -166,3 +166,44 @@ the append), the KG-359 fixture re-cited to `fk_parent_hold_test.cpp`
 (`purge_key_test.cpp` holds no lock table) with the writer's begin before the
 build and the dispatcher's park condition beside `index.md` §10.3, the KG-347
 run named with its tree; none rejected.
+
+### FU-S1 - CI-R7's cell (2026-12-01, `wf-fu` from `f1624013c`)
+
+**The cell differs from the order's text in one step** (FU-R4): after the
+rollback the floor does not pass the writer by itself. `Reclaim`, the pass
+that raises it, runs from a commit's publication only once the commit window
+holds `kReclaimFloor` (1,024) entries (`instance_visibility.hpp:726`), so the
+cell calls `txns_->visibility().Reclaim()` in the seam, in place of the
+commits a busy instance publishes meanwhile; the floor stops at the build,
+which is in flight, and the cell asserts `ResolvedForEveryReader(writer)`.
+The build is driven through `exec::IndexBuild` (`ForCreate` online,
+`Announce`, `Step`, `Finish`) on `fk_parent_hold_test.cpp`'s two-dispatcher
+fixture, one thread (FU-R5).
+
+The cell: `FuPremiseTest.ARowWhoseHeadWriterRolledBackUnderTheBackfillIsIndexedAtItsRestoredVersion`
+(`tests/fu_premise_cells_test.cpp`). The writer begins before the build,
+updates row 1 `v = 10 -> 20` after the announce, and is rolled back at the
+build's first fetch of the index root, between the copy and `trusted`.
+
+**FU-R1, the single-mutant run** `[measured]` (`/tmp/fu-mutant.sh`, Debug,
+on the final cell): `src/exec/index_ddl.cpp:333` removed, rebuilt - **red**:
+`SELECT id FROM t WHERE v = 10` answers no row (the restored version has no
+entry, KG-359's wrong answer); restored, rebuilt - **green**; `git status`
+of the file clean. The index arm is shown on the untouched row
+(`ANALYZE ... WHERE v = 30`, `index_scanned=`), since `ANALYZE` prints it
+only for a probe that scanned an entry.
+
+**KG-359 struck** from `known-gaps.md`; its register row in
+`known-gaps-coverage.md` is marked retired by FU-S1.
+
+**Review** (`critics-developer`): the seam lands between the copy
+(`:293`) and `trusted` (`:378`); the direct `Reclaim` cannot pass a live id;
+nothing skipped by driving the build outside the dispatcher changes the
+outcome. Applied: the build takes its transaction's own view instead of a
+second mint. **Rejected**: extracting the two-dispatcher fixture shared with
+`fk_parent_hold_test.cpp` into a header - a cross-file refactor of cells FU
+does not own.
+
+**Suite** `[measured]`: full suite (`ctest -LE bs-nightly -j4`, Debug) on the
+stage's build inputs, 5720 of 5720 passed, 208.7 s. No file under `src/` or
+`include/` changed (FU-R3). Overhead: no production change.

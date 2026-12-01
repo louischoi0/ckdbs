@@ -3927,23 +3927,6 @@ Owned by `docs/spec/index.md` §10.3. The order is
   at `030b5bd9`): the same seam, and a writer on another core rolling back
   between the copy and the decode. Without it the build was refused
   `NotFound`, never wrong.
-- **KG-359. CI-R7 has no test that fails without it** `[quiet-wrong]`. A row whose
-  head writer was in flight at the backfill's copy, and rolled back with
-  its id below the floor before the walk, is read again instead of being
-  trusted resolved. Showing it needs a seam between the backfill's copy and
-  its append (one synchronous slice), and a writer whose id sorts below the
-  build's. Neither exists, so the rule is held by review alone.
-  **Measured by EX-S3** on `wf-ex` at `ce82d7090`: with the rule's line
-  removed (`src/exec/index_ddl.cpp:333`, `trusted` no longer answering
-  false for a head in flight at the copy) all 455 cells matching
-  `Index|Backfill|Reindex` pass in the Debug tree - the mutant survives. **Where a cell
-  could stand** (read, not built): `IndexStagedRow` appends the current
-  version before it asks `trusted`, so the append's first fetch of the
-  index tree's root is between the copy and the decision, and
-  `testing_race::ActOnFetchStore` can roll the writer back there; the
-  writer must have begun before the `CREATE INDEX`, so the floor can pass
-  its id while the build runs. Without the rule the index then holds the
-  rolled-back value's entry and none for the row's restored version.
 - **KG-360. A writer transaction open past the fault net refuses the build.** The
   drain's wait is the lock family's 1 s net, restarted each time a writer it
   waits on decides. A transaction granted the relation's `IX` before the
