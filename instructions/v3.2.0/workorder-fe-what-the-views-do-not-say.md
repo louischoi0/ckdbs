@@ -1,7 +1,9 @@
 # Work order FE - what the views do not say: the statistics stores', the wait events' and `ANALYZE`'s residue
 
-Status: **OPENED 2026-12-01** in workflow mode under the auto gate (runner
-run 1796088024227), on worktree `wf-fe` cut from `dev` at `5549c2fd7`
+Status: **CLOSED NARROW 2026-12-01** (§7, FE-S6): 10 entries built, 46
+stated as built in their owning specs, FE-S5 built nothing; the close's
+A/B found no regression with `cores = 4` not run. **OPENED 2026-12-01** in
+workflow mode under the auto gate (runner run 1796088024227), on worktree `wf-fe` cut from `dev` at `5549c2fd7`
 (`v3.5.3-142-g5549c2fd7`); every FE-Q item is marked with CLA's proposal,
 adopted under auto gate (§3). Written 2026-11-29 (`raft-marks-2026-11-29.md`
 §10), on the operator's word *"Sort out the items of the known gaps that no
@@ -293,3 +295,19 @@ unlocated cost is located with these columns).
   (`LeafStats`, `StatementStats`, `TxnStats` static; `AccessStats` the
   Expeditor's). Suite: no build input changed since FE-S4's 5650/5650 at
   `9a730202e`. Overhead not measured; measured at the milestone's close.
+- **FE-S6, the close**, 2026-12-01 on `wf-fe`. Measurement
+  (`ck-tester`, `bench/v3.5.3/results-fe-close-v3.5.3-147-g9a730202e.md`,
+  commit `c71852491`): interleaved A/B, `build-release`, `5549c2fd7` (A)
+  against `9a730202e` (B), `cores = 1`, server on CPUs 0-7, five rounds -
+  point `SELECT` by key 6.36 / 6.35 us server CPU (-0.1 %), point `UPDATE`
+  by key 7.82 / 7.67 us over the settled rounds (-2 %, inside A's spread;
+  A's two first rounds ran on a loaded host), walked `UPDATE` over 200 rows
+  17.50 / 17.56 us (+0.4 %): **no delta outside its spread**. Cut to the
+  budget: `cores = 4`, the row-count sweep, an insert and a delete cell.
+  Suite: 5650/5650 at `9a730202e`, the last build input; nothing since
+  changes one. `known-gaps.md`: each of the 56 entries carries the stage
+  that closed or stated it. **Closed narrow**: FE-S5 was re-planned to
+  statements, KG-336 is closed in part (no DB-time line), KG-259 has no
+  cell, and `cores` above 1 is unmeasured. Every push of the run was
+  refused by the environment (msync notes); the work is merged into the
+  local `dev`.
