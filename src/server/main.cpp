@@ -399,7 +399,12 @@ int main(int argc, char** argv) {
         kds::Status s = manifest.ok()
                             ? kds::server::VerifyBackupFiles(mode.verify_backup, manifest.value())
                             : manifest.status();
-        if (s.ok()) s = kds::server::VerifyBackupLog(mode.verify_backup, manifest.value());
+        // ED-S2 (B9b): the pages the log rebuilds whole, which the data
+        // file's check passes torn as STOP's and the layout's do.
+        std::vector<kds::PageId> whole_in_log;
+        if (s.ok()) {
+            s = kds::server::VerifyBackupLog(mode.verify_backup, manifest.value(), &whole_in_log);
+        }
         // The data file page by page: the backup's own, or a snapshot's kept
         // outside it (path D) named by --restore-data.
         kds::server::DataFileCheck pages;
@@ -408,7 +413,9 @@ int main(int argc, char** argv) {
             const std::string inside = mode.verify_backup + "/" + kds::server::kBackupDataFileName;
             if (std::ifstream(inside).good()) data_file = inside;
         }
-        if (s.ok() && !data_file.empty()) s = kds::server::VerifyDataFilePages(data_file, &pages);
+        if (s.ok() && !data_file.empty()) {
+            s = kds::server::VerifyDataFilePages(data_file, &pages, &whole_in_log);
+        }
         if (!s.ok()) {
             std::cerr << "backup not valid: " << s.message() << "\n";
             return EXIT_FAILURE;
@@ -421,7 +428,9 @@ int main(int argc, char** argv) {
                   << (data_file.empty() ? std::string("no data file here (path D: name it with "
                                                       "--restore-data)")
                                         : std::to_string(pages.pages_checked) +
-                                              " data pages pass their checksum")
+                                              " data pages checked, " +
+                                              std::to_string(pages.torn_pages.size()) +
+                                              " of them torn and rebuilt whole by the log")
                   << "\n";
         return EXIT_SUCCESS;
     }

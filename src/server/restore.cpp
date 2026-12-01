@@ -150,7 +150,7 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
             // ED-S2 (B9b): torn, but the backup's log lays it whole again.
             const bool healable = whole_in_log != nullptr &&
                                   std::binary_search(whole_in_log->begin(), whole_in_log->end(), id);
-            (healable ? check.torn_healable : failed).push_back(id);
+            (healable ? check.torn_pages : failed).push_back(id);
         }
         return Status::OK();
     };
@@ -218,17 +218,17 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
     if (!rewritten_maps.empty()) {
         if (Status s = device.Sync(); !s.ok()) return s;
     }
-    std::sort(check.torn_healable.begin(), check.torn_healable.end());
+    std::sort(check.torn_pages.begin(), check.torn_pages.end());
     if (out != nullptr) *out = std::move(check);
     return Status::OK();
 }
 
 // restore.hpp's first half of "what a restored volume cannot trust".
 Status ForgetUnwrittenPages(storage::PageDevice& device, const std::vector<PageId>* whole_in_log,
-                            std::vector<PageId>* torn_healable) {
+                            std::vector<PageId>* torn_pages) {
     DataFileCheck check;
     if (Status s = WalkDataFile(device, /*forget=*/true, &check, whole_in_log); !s.ok()) return s;
-    if (torn_healable != nullptr) *torn_healable = std::move(check.torn_healable);
+    if (torn_pages != nullptr) *torn_pages = std::move(check.torn_pages);
     return Status::OK();
 }
 
@@ -351,9 +351,9 @@ Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& mani
 
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
                              std::uint64_t* lineage, const std::vector<PageId>* whole_in_log,
-                             std::vector<PageId>* torn_healable) {
+                             std::vector<PageId>* torn_pages) {
     if (Status s = MarkRestoreOwedOn(device, window, lineage); !s.ok()) return s;
-    return ForgetUnwrittenPages(device, whole_in_log, torn_healable);
+    return ForgetUnwrittenPages(device, whole_in_log, torn_pages);
 }
 
 namespace {

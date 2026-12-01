@@ -371,9 +371,6 @@ void BackupControl::RunFinish(BackupManifest manifest, std::string dir) {
         }
         if (Status s = SyncDirectory(dir); !s.ok()) return done(s);
     }
-    // **Every page by its own CRC32C** (`restore.hpp`): the copier's file,
-    // or the data file a snapshot put here. A page that fails is named and
-    // the backup fails - no manifest, so it is no backup.
     for (std::uint64_t seg = manifest.start_segment; seg <= manifest.stop_segment; ++seg) {
         BackupFile file;
         file.name = std::string(kBackupWalDirName) + "/" + SegmentFileName(seg);
@@ -386,9 +383,11 @@ void BackupControl::RunFinish(BackupManifest manifest, std::string dir) {
         log_bytes_copied_.fetch_add(file.size, std::memory_order_relaxed);
         manifest.files.push_back(std::move(file));
     }
-    // The data pages, each by its own CRC32C, once the log is in the
-    // backup: a page that fails passes only where a whole-page record of it
-    // lies in that log, and the manifest names it (ED-S2, B9b).
+    // **Every page by its own CRC32C** (`restore.hpp`): the copier's file,
+    // or the data file a snapshot put here, checked once the log is in the
+    // backup. A page that fails passes only where a whole-page record of it
+    // lies in that log, and the manifest names it (ED-S2, B9b); any other is
+    // named and the backup fails - no manifest, so it is no backup.
     std::error_code ec;
     if (fs::exists(root / kBackupDataFileName, ec)) {
         std::vector<PageId> whole;
@@ -399,9 +398,7 @@ void BackupControl::RunFinish(BackupManifest manifest, std::string dir) {
             return done(s);
         }
         pages_verified_.store(check.pages_checked, std::memory_order_relaxed);
-        manifest.torn_pages = std::move(check.torn_healable);
-    }
-    if (fs::exists(root / kBackupDataFileName, ec)) {
+        manifest.torn_pages = std::move(check.torn_pages);
         BackupFile file;
         file.name = kBackupDataFileName;
         if (Status s = ChecksumFile((root / file.name).string(), &file.size, &file.crc32c);

@@ -1118,7 +1118,7 @@ TEST(PageChecksumTest, ASnapshotTornOnAPageItsLogRebuildsIsHealedByTheRestore) {
     DataFileCheck check;
     const std::string copied = (dir / kBackupDataFileName).string();
     ASSERT_TRUE(VerifyDataFilePages(copied, &check, &whole).ok());  // `verify`'s check
-    EXPECT_EQ(check.torn_healable, std::vector<PageId>{leaf});
+    EXPECT_EQ(check.torn_pages, std::vector<PageId>{leaf});
     EXPECT_EQ(VerifyDataFilePages(copied).code(), StatusCode::kCorruption);  // no log, no pass
 
     RestoreLayout layout;

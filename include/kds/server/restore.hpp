@@ -33,13 +33,13 @@ struct DataFileCheck {
     std::uint64_t pages_checked = 0;  // written pages whose checksum was verified
     // ED-S2 (B9b): pages that failed their checksum and were passed because
     // the backup's log rebuilds each whole, ascending.
-    std::vector<PageId> torn_healable;
+    std::vector<PageId> torn_pages;
 };
 // Read-only: a backup on read-only media is checked, never written.
 // `whole_in_log` (ED-S2, B9b): the page ids a whole-page record of the
 // backup's own log rebuilds, ascending (`VerifyBackupLog`'s). A page that
 // fails its checksum passes when named there and is listed in
-// `torn_healable`; a map page never passes - the maps are unlogged.
+// `torn_pages`; a map page never passes - the maps are unlogged.
 Status VerifyDataFilePages(const std::string& data_file, DataFileCheck* out = nullptr,
                            const std::vector<PageId>* whole_in_log = nullptr);
 
@@ -133,7 +133,7 @@ Status MarkRestoreOwedOn(storage::PageDevice& device, const RestoreWindow& windo
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
                              std::uint64_t* lineage = nullptr,
                              const std::vector<PageId>* whole_in_log = nullptr,
-                             std::vector<PageId>* torn_healable = nullptr);
+                             std::vector<PageId>* torn_pages = nullptr);
 
 // The backup's log, checked record by record: its segments decode - every
 // record's CRC32C - from its start LSN to at least its stop LSN (BR-R8).
