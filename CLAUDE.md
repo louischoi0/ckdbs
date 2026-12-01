@@ -282,9 +282,13 @@ Numbered to match `docs/spec/heap-and-tuple.md` §8.
 - **A measurement has a time budget** (operator, 2026-10-13: "unless the
   operator directs otherwise, a measurement runs within 20 minutes per
   stage and around 1 hour per milestone; keep this rule until directed
-  otherwise"). A stage's measurement (a census, a premise check) is
-  planned and run inside 20 minutes, and a milestone's close measurement
-  inside about an hour, building included; a design that cannot fit is cut
+  otherwise"; **raised 2026-12-01** by the operator, in a session on the
+  milestone runner, recorded in English: "raise the test budget per stage
+  to 25 minutes and the test budget of the whole milestone to 80
+  minutes" - read by CLA as the two figures of this rule, a reading). A
+  stage's measurement (a census, a premise check) is planned and run
+  inside 25 minutes, and a milestone's close measurement inside 80
+  minutes, building included; a design that cannot fit is cut
   to what fits - fewer runs, fewer cells - and the results file says what
   was cut. Only the operator's word for that measurement lifts the budget.
   **The time a quiet gate holds a measurement is outside the budget**
