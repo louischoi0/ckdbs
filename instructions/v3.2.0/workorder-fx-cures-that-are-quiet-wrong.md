@@ -1,6 +1,7 @@
 # Work order FX - stalls and refusals whose cure is itself quiet-wrong: the stale root, the column purge's fence, and the segment roll under the append latch, each proved before it is built
 
-Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §6),
+Status: **OPENED 2026-12-01 in workflow mode** on worktree `wf-fx` from
+`74aa16870` (the stage log, §7); written 2026-12-01 (`raft-marks-2026-12-01.md` §6),
 on the operator's word *"Look at the current known gaps, and write
 milestones that correct, improve and fix the quiet-wrong entries, sorted
 entry by entry and grouped"* (given in Korean, rendered here). Order 5 of
@@ -102,7 +103,19 @@ FG-R1). FX adds no second owner.
 
 ## 3a. Marks
 
-None. No item carries the operator's word.
+| item | mark | whose |
+|---|---|---|
+| FX-Q0 | **the whole milestone**, every stage in the written order | the operator's word for this run (2026-12-01: "Run workflow mode on milestone FX ... the whole milestone, every stage the order's Stage log does not yet record as landed") |
+| FX-Q1 | **(a)**: built, S0's count having named the stale root in 9 of 9 refusals | CLA's proposal, adopted under auto gate (runner run 1796118833032) |
+| FX-Q2 | **(a)**, built narrow: the `IX` a slice with the digest and the memo word compared at each slice; **the statement epoch is not released between slices** (FX-S2's entry says why) | CLA's proposal, adopted under auto gate (runner run 1796118833032) |
+| FX-Q3 | **(a)**: S3 on paper only; no build order opened | CLA's proposal, adopted under auto gate (runner run 1796118833032) |
+
+**A contradiction, stated**: FX-R3 says no `[quiet-wrong]` item is adopted on
+a standing go-ahead and that FX-Q1 to FX-Q3 are the operator's own marks. The
+operator's instruction for this run (auto gate ON, "a quiet-wrong decision -
+do not ask: adopt CLA's proposal ... record it in the order's Marks") is the
+later word and was followed; each such mark above says so, so a reader can
+reverse it.
 
 ## 4. Stages
 
@@ -143,3 +156,28 @@ paper is what they read in its place.
 
 Written on worktree `quiet-wrong-residue` from `fc4311c25`, documents only.
 Nothing built, run or measured; no item marked.
+
+### FX-S0 (2026-12-01): the counts, on `wf-fx` at `74aa16870`
+
+Measured on `build-release` at `74aa16870` (`v3.5.3-246-g74aa16870`), driver
+`tools/fx_s0_census.py`, results
+`bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md` `[measured]`. Run
+2026-12-01 09:59-10:07 UTC; a first launch was stopped on a driver error
+(a 2,000-row statement over `max_insert_rows`) and the run made again whole.
+
+- **KG-056**: 9 of 9 `refused_btree_descend` at `cores = 8` carried the
+  grown-over mark (`ins1` 2, 1, 2; `named_ix` 0, 0, 4), no client error.
+  FX-Q1's bar is met. Scenario 5 was not run (FN paused).
+- **KG-465**: a column DDL 0.2 s behind a purge at 400,000 rows waited
+  1.87 s and 0.67 s and was granted; in the third round it was refused
+  `TXN_CONFLICT retryable=1` after 16.5 s, the purge itself 16.7 s long and
+  waiting 33.3 s on `sysio.wal_write`. **Refuted in part**: KG-465's "refused
+  at the 1 s fault net" - the DDL's wait was not cut at 1 s. FX-R5's cell is
+  met (a DDL refused behind a purge).
+- **KG-040**: a `relaxed` roll held the append latch a mean 1.5 s to 3.6 s
+  (max 16.3 s), most of it the sync gate; `group` and `strict` 16-25 ms
+  mean. The stall is paid; FX-S3 stays on paper (FX-R4).
+
+No engine change. Review: the driver read by the FX-S1/S2 review (below).
+Suite: no build input changed (`tools/`, `bench/`, this order), so the
+suite of the stage that follows covers it.
