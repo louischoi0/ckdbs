@@ -1891,9 +1891,15 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
     if (outcome.pending_lsn == wal::kNoLsn) return outcome;
 
     // Inline, on this thread: the batch is whatever happened to be staged
-    // already, which with no scheduler is this commit alone.
-    Status s = wal_->DrainOnce();
-    if (s.ok()) s = wal_->EnsureDurable(outcome.pending_lsn);
+    // already, which with no scheduler is this commit alone. **Booked to
+    // `commit.wal_flush`** (FE-S2, KG-038), the park it stands in for.
+    Status s;
+    {
+        sched::WaitScope wait(stats::WaitEvent::kCommitWalFlush, outcome.pending_lsn,
+                              static_cast<std::uint32_t>(wal::DurabilityClass::kGroup));
+        s = wal_->DrainOnce();
+        if (s.ok()) s = wal_->EnsureDurable(outcome.pending_lsn);
+    }
     if (!s.ok()) {
         s = CommitDurabilityRefusal(s, outcome.pending_wrote_nothing);
         // The `Status` with the line, as `DispatchAsync`'s arm carries it: a
@@ -7626,6 +7632,11 @@ Status CommandDispatcher::AwaitDdlDurability() {
     if (wal_ == nullptr || effective_durability_ == wal::DurabilityClass::kRelaxed) {
         return Status::OK();
     }
+    // **The DDL's durability wait, on its statement's stack** (FE-S2,
+    // KG-038): booked as `WalManager::Commit`'s `strict` arm books its own,
+    // to `commit.wal_flush`, p1 the log's appended end, which it syncs to.
+    sched::WaitScope wait(stats::WaitEvent::kCommitWalFlush, wal_->appended_lsn(),
+                          static_cast<std::uint32_t>(effective_durability_));
     return wal_->SyncAll();
 }
 

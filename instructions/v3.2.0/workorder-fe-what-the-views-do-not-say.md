@@ -238,3 +238,19 @@ unlocated cost is located with these columns).
   5644/5644 green on the stage's tree (4 cells pinning the old NULL
   contract updated first). Overhead not measured; measured at the
   milestone's close (FE-S6's point read and point write).
+- **FE-S2 landed** 2026-12-01 on `wf-fe` (from `7ab964147`). Built: a DDL's
+  sync on its statement's stack and a `group` commit's inline drain on a
+  dispatcher that cannot park are booked to `commit.wal_flush` (KG-038;
+  cell `StrictCommitWaitTest.AGroupCommitsInlineDrainAndADdlsSyncAreBookedToo`);
+  a reactor's idle block ends at the ASH sampler's next due time (KG-259;
+  no cell - `Scheduler::IdleTimeoutMs` is private, a gap left). Corrected:
+  `wal.md` §2 and §16 name `LogDevice`, §6's heading loses `[PROPOSED]`.
+  Stated: KG-257, KG-258, KG-264 (`wait-events.md`, "What the events do not
+  cover"). Not done: the EG close's bench file's bare numbers (KG-038's last
+  clause) - a results file is not rewritten after the fact; left in
+  `known-gaps.md`. Review (`critics-developer`): one bug, fixed - a timer at
+  deadline 0 read as "no cap" and fired up to `max_idle_block_ms` late; p1
+  of a DDL's booking made the appended LSN on its recommendation; no nested
+  scope found; a `strict` DDL with a commit record books two waits, both
+  real syncs. Suite: 5645/5645 green on the stage's tree. Overhead not
+  measured; measured at the milestone's close.
