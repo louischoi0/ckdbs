@@ -1,0 +1,145 @@
+# Work order FX - stalls and refusals whose cure is itself quiet-wrong: the stale root, the column purge's fence, and the segment roll under the append latch, each proved before it is built
+
+Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §6),
+on the operator's word *"Look at the current known gaps, and write
+milestones that correct, improve and fix the quiet-wrong entries, sorted
+entry by entry and grouped"* (given in Korean, rendered here). Order 5 of
+the five written on that word (FT to FX); `known-gaps-coverage.md` §5 holds
+the grouping and the sequence. Written by CLA in a Claude Code session on
+worktree `quiet-wrong-residue` from `fc4311c25` (`v3.5.3-178-gfc4311c25`,
+`origin/dev`), documents only. **Nothing was built, run or measured.** Every
+entry of §1 is taken from `docs/inflight/known-gaps.md` at `fc4311c25` and
+carries that entry's own verification commit; **none was re-verified in the
+session that wrote this order**. **No item of §3 is marked.**
+
+Tags: `[operator]`, `[source-read]`, `[measured]`, `[design]`,
+`[quiet-wrong]`, as in FT's order. Everything below §1 is `[design]`.
+
+Related: `docs/inflight/known-gaps.md`: "WAL", "Multi-core state,
+continued", "Column slots and `ADD`/`DROP COLUMN` (BW)", "Captured plans
+(CX)"; `workorder-dy-segment-roll-off-the-latch.md` (abandoned; §7's proof,
+DY-Q0, DY-Q6, DY-Q7); `instructions/v3.0.0/workorder-bq-wal-segment-roll.md`
+§7 (H4, H6); `workorder-fa-what-still-stops-a-core.md` (FA-Q5, FA-S3);
+`workorder-ex-quiet-wrong-entries.md` (EX-Q4, EX-S4);
+`workorder-fn-scenario-5-above-one-core.md` (paused);
+`docs/spec/wal.md` §6, §11; `docs/spec/heap-and-tuple.md` §5;
+`docs/spec/alter.md` AL11.
+
+## 0. What FX is
+
+Kind: liveness and latency; a proof and a count before any code.
+
+In three entries the engine's answer today is correct and slow, or correct
+and a refusal, and the `[quiet-wrong]` tag is on the cure: built wrong, it
+turns a stall into a wrong answer. Each was left for that reason.
+
+- **The stale root** (KG-056): a write from a root leaf that has been grown
+  over is refused after five attempts and re-run by the dispatcher. The cure
+  is a descent re-reading its root from the anchor; a growth goes over
+  `path[0]`, so a descent that moves wrongly writes into a page that is no
+  longer the tree's (DK-Q10).
+- **The column purge's fence** (KG-465): `PURGE DROPPED COLUMNS` keeps the
+  relation's `IX` across every slice, so column DDL waits for the whole
+  purge and is refused at the 1 s fault net. Releasing it between slices
+  lets a column change in; a clean under a column set the gate was not asked
+  for zeroes a live column's cells (FA-Q5).
+- **The segment roll** (KG-040): a roll's I/O runs under the instance's
+  append latch, hundreds of milliseconds at `relaxed` under a bulk writer.
+  The cure, rung 4, was proved on paper by DY at the price of a `relaxed`
+  commit lost at a process kill; **the operator licensed rung 4 (DY-Q0 (a))
+  and refused that price (DY-Q6 (b))**, and DY was abandoned with nothing
+  built. That refusal stands; FX does not re-ask it.
+
+## 1. The entries, as read in `known-gaps.md` at `fc4311c25`
+
+Reading: `measure` - a figure to take; `prove` - a proof on paper, with the
+cells and mutants that would hold it; `fix` - a change to the engine, on
+the mark.
+
+| KG | section of `known-gaps.md` | entry | where it stands | reading | stage |
+|---|---|---|---|---|---|
+| KG-056 | Multi-core state, continued | A write from a stale root that is a leaf is still refused after five attempts | `refused_btree_descend_stale_root` counts it apart since EX-S4; **no eight-core count taken**; the cure not built (EX-Q4 (a): only once the count names the stale root as the cause) | measure, prove, fix | FX-S0, FX-S1 |
+| KG-465 | Column slots and `ADD`/`DROP COLUMN` (BW) | `PURGE DROPPED COLUMNS` holds its relation against column DDL for its whole length | the purge is a run that yields every 16 leaves (FA-S3) and keeps `IX` and its core's statement epoch throughout; to change it, the `IX` a slice with a column-set digest compared at each (FA-Q5 (b)) | prove, fix | FX-S2 |
+| KG-040 | WAL | A segment roll does I/O inside the instance's append latch, and at `relaxed` under a bulk writer its hold is hundreds of milliseconds | DY abandoned 2026-11-29; no order owns the stall; DY's proof was read against the whole-run sync ET has since narrowed (`a351dfa2c`), so lemmas B to D are re-proved first; the open leads are DY-Q6 (c), a mount that adopts a temporary segment, and BQ's H4 option 3, no zero prewrite | measure, prove | FX-S0, FX-S3 |
+
+**Named, not taken**: KG-290 (a kept parse materialized at every execution;
+its cut is EA-R1's obligation, `[quiet-wrong]`) is FG-S3's, and FG is
+written and not opened (`workorder-fg-plan-and-compile-kept.md`, FG-Q2,
+FG-R1). FX adds no second owner.
+
+## 2. Rules
+
+- **FX-R1.** Proof before code, for each of the three: the invariant the
+  cure must keep is written as lemmas in this order's §7, each lemma names
+  the cell or the mutant that fails if it is false, and no line of the cure
+  is written until the lemmas are reviewed.
+- **FX-R2.** Every cell FX-R1 names is in the tree and green, and every
+  mutant it names is killed in a single-mutant run (FU-R1's procedure),
+  before the stage lands.
+- **FX-R3.** No `[quiet-wrong]` item is adopted on a standing go-ahead:
+  FX-Q1 to FX-Q3 are the operator's own marks (FT-R4's terms).
+- **FX-R4.** DY-Q6 (b) stands. No stage of FX builds a roll that can lose an
+  acknowledged `relaxed` commit at a process kill that today's roll keeps,
+  and FX-S3 ends on paper unless the operator's own word opens a build.
+- **FX-R5.** A cure is built only where a count says the stall is paid: the
+  stale root by FX-S0's eight-core count (EX-Q4 (a)), the purge's fence by a
+  cell that shows a DDL refused behind a purge, the roll by DY-S0's figures
+  re-read on the engine after ET.
+- **FX-R6.** No persisted format moves without its own item. A mount that
+  adopts a temporary segment (DY-Q6 (c)) changes what the mount reads and
+  is such an item.
+- The standing rules: `CLAUDE.md`'s Session Workflow and hard invariants,
+  `docs/rules/rules.md`, `bench/README.md`, and the measurement budget.
+
+## 3. Items for the operator (FX-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| FX-Q0 | Is FX opened, and how far? | S0 only: the counts, then the stop | (b) S0 and S2, which waits on no count from another order | - |
+| FX-Q1 | A descent that re-reads its root from the anchor when the root it was given is marked grown over (KG-056). `[quiet-wrong]` | built only if S0's count names the stale root in more than half of `refused_btree_descend` at eight cores; then for a root leaf first, the form DK-S4 counted, with the mark read under the hold the restart already takes | (b) left: the dispatcher's re-run answers it, and the entry is accepted in the operator's words | - |
+| FX-Q2 | The purge's `IX` a slice, with a column-set digest compared at each slice and at the tail (KG-465, FA-Q5 (b)). `[quiet-wrong]` | built as `PURGE INDEX`'s shape: a slice that finds the digest changed stops the run with a retryable refusal and cleans nothing more; the core's statement epoch is released between slices with the `IX` | (b) left: the fence is kept and the fault net is stretched by a progress registration, so DDL behind a purge waits and is not refused | - |
+| FX-Q3 | The segment roll (KG-040). `[quiet-wrong]` | S3 on paper only: lemmas B to D re-proved against ET's per-segment sync; DY-Q6 (c) laid out as a proof of its own (a stale temporary file's records must never be read as the stream); H4 option 3 priced from DG-S0's figures. The build is a new order on the operator's word | (b) left as it is: `wal.md` §6 states the hold as the price of the latch and the entry is accepted in the operator's words | - |
+
+## 3a. Marks
+
+None. No item carries the operator's word.
+
+## 4. Stages
+
+| stage | what | entries | ends in |
+|---|---|---|---|
+| **FX-S0** | the counts, in `build-release`: `refused_btree_descend` and `refused_btree_descend_stale_root` on a server at `cores = 8` under an append workload and under scenario 5 (FN's harness where it is landed); a column DDL issued behind a `PURGE DROPPED COLUMNS` at 400,000 rows, its wait and its refusal; the roll's hold at `relaxed`, `group` and `strict` on the engine after ET | KG-056, KG-465, KG-040 | a results file; FX-R5 read against it for each entry |
+| **FX-S1** | the stale root: lemmas, cells, mutants, then the re-read (FX-Q1) | KG-056 | `BtreeTest.AWriteFromAStaleRootLeafIsRefusedRatherThanMovedRight` turned; the eight-core count taken again; `heap-and-tuple.md` §5 |
+| **FX-S2** | the purge's fence: lemmas, cells, mutants, then the `IX` a slice (FX-Q2) | KG-465 | a cell where a column change between two slices stops the purge and no live cell is zeroed; a DDL behind a purge granted between slices; `alter.md` AL11 |
+| **FX-S3** | the roll, on paper (FX-Q3) | KG-040 | §7 holds the re-proved lemmas and DY-Q6 (c)'s proof or its refutation; the operator's word on a build order |
+| **FX-S4** | the close: the suite, the overhead measurement over FX's change, `known-gaps.md` | - | the operator's word on landing |
+
+Each stage lands carrying "overhead not measured; measured at the
+milestone's close".
+
+## 5. What FX does not do
+
+- It builds no roll off the latch (FX-R4) and removes no zero prewrite: DG
+  was abandoned with the body kept reserved, zero-filled and synced ahead.
+- It does not establish KG-057's cause (an eight-core append workload
+  reaching the bounded re-descent refusal) beyond what FX-S0's two tallies
+  say; KG-057 carries no `[quiet-wrong]` tag and stays EX's entry.
+- It does not cut `Materialize` (KG-290): FG's.
+- It does not take the other holds FA left (KG-462 to KG-466 but KG-465).
+
+## 6. What must be met first, and what waits for it
+
+**Before FX**: for FX-S0's scenario 5 cell, FN's harness above one core (FN
+is paused; the append workload cell does not wait for it). FX-S2 needs
+nothing. FX-S3 reads ET as closed.
+
+**FX before**: FD (`workorder-fd-log-volume-and-replay-range.md`) and FB's
+placement stage named DY as what they wait for; DY being abandoned, FX-S3's
+paper is what they read in its place.
+
+## 7. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-01
+
+Written on worktree `quiet-wrong-residue` from `fc4311c25`, documents only.
+Nothing built, run or measured; no item marked.

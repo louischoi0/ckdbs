@@ -618,9 +618,9 @@ order, whose own text says what it does with it.
 | KG-455 | A primary key over the Keystone (DR) | Not tested | FL | FL-S1 | cell | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
 | KG-456 | Testing | A streamed walk emitted no row inside 5 s, once, under `-j4`, and did not reproduce | - | - | - | - | `0379c7d81` (n) | unchanged |
 | KG-457 | Testing | The simulator and the two-core rig carve a block at a time: neither reaches the durable lead | - | - | - | - | `491564dfb` (a) | unchanged |
-| KG-458 | Transactions | A unique key's refusal can answer a commit a crash would lose | - | - | - | *`docs/spec/client-manual.md`* | `41da315bf` (n) | moved (1 of 1) |
-| KG-459 | Transactions | A relay that reads a table in tuple key order from the highest key it has seen can skip a committed row | - | - | - | *`docs/spec/heap-and-tuple.md`* | `41da315bf` (n) | no code cited |
-| KG-460 | Transactions | Write skew outside the named units is admitted at both levels, with no refusal | - | - | - | *`docs/spec/txn.md`* | `ecc238ad9` (n) | unchanged |
+| KG-458 | Transactions | A unique key's refusal can answer a commit a crash would lose | FV | FV-S2 | mark | *`docs/spec/client-manual.md`* | `41da315bf` (n) | moved (1 of 1) |
+| KG-459 | Transactions | A relay that reads a table in tuple key order from the highest key it has seen can skip a committed row | FV | FV-S3 | mark | *`docs/spec/heap-and-tuple.md`* | `41da315bf` (n) | no code cited |
+| KG-460 | Transactions | Write skew outside the named units is admitted at both levels, with no refusal | FW | FW-S1, FW-S2 | mark | *`docs/spec/txn.md`* | `ecc238ad9` (n) | unchanged |
 | KG-461 | Statement scheduling | A walked write's CPU moved 12 % with 20 bytes of its frame, and nobody knows why | - | - | - | *`docs/spec/sched.md`* | `b9ccf671a` (n) | no code cited |
 | KG-462 | Statement scheduling | A page read still stops its core for every reader but three | FA | FA-S2 | - | *`docs/spec/page.md`* | `1942cb9a5` | no code cited; replaces KG-092 |
 | KG-463 | Carve and checkpoint stalls | A `BEGIN` still persists the transaction-id ceiling on its own path where the durable lead has no room | FA | FA-S4 | - | *`docs/spec/txn.md`* | `ed0ffce03` | no code cited; replaces KG-124 |
@@ -638,3 +638,52 @@ order, whose own text says what it does with it.
 | KG-475 | Wait events and ASH (CJ) | `sim/`'s one-core loop drives no core runtime | - | - | - | *`docs/spec/wait-events.md`* | `183c85129` | added at EC's land on `dev`, replacing KG-263 |
 | KG-476 | Testing | `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once under `ctest -j4` | - | - | - | `tests/` | `fad0b5fb9` | added at ED-S2 |
 | KG-477 | Backup and restore (BR) | What ED built and left unproven | - | - | - | *`docs/spec/backup.md`* | `a10563f14` | added at ED's close |
+
+## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
+
+Written 2026-12-01 on the operator's word (`raft-marks-2026-12-01.md` §6),
+by CLA on worktree `quiet-wrong-residue` from `fc4311c25`
+(`v3.5.3-178-gfc4311c25`), documents only. **It is an index and decides
+nothing.** `known-gaps.md` at `fc4311c25` holds 16 entries whose text
+carries `[quiet-wrong]` (`grep -n 'quiet-wrong' docs/inflight/known-gaps.md`,
+read entry by entry). EX covered 9 of them and closed narrow with every one
+kept; section 4's `order` column keeps the order that first covered an
+entry, and this section says which written order takes what that left.
+KG-458, KG-459 and KG-460, named by no order at the census, take FV and FW
+in section 4.
+
+| KG | where the tag sits | group | order | stage |
+|---|---|---|---|---|
+| KG-072 | a join over a dropped name answers a row no serial order gives; red, filed, not fixed | a wrong answer a statement reaches today | FT | FT-S1, FT-S2 |
+| KG-051 | another relation's undo record with the same Keystone id passes the walk's comparison | a wrong answer a statement reaches today | FT | FT-S3, FT-S4 |
+| KG-359 | CI-R7's mutant survives 455 index cells | a premise no cell holds | FU | FU-S1 |
+| KG-404 | a leased autocommit view across a heap release is held by no cell | a premise no cell holds | FU | FU-S2 |
+| KG-063 | an autocommit `SELECT` answers a commit not yet durable | an answer a client acts on | FV (pin: FU-S3) | FV-S0, FV-S1 |
+| KG-458 | a unique key's refusal answers a commit not yet durable | an answer a client acts on | FV | FV-S0, FV-S2 |
+| KG-459 | a key mark is not commit order; a relay skips a committed row | an answer a client acts on | FV (pin: FU-S3) | FV-S3 |
+| KG-378 | a departure raises a `SUM` past its bound, unrefused | admitted by decision, the operator's mark owed | FW (pin: FU-S3) | FW-S1 |
+| KG-460 | write skew outside the named units commits at both levels | admitted by decision, the operator's mark owed | FW | FW-S1, FW-S2 |
+| KG-347 | `FOR UPDATE` as `U` admits a foreign key child's `INSERT` under the claim | admitted by decision, the operator's mark owed | FW | FW-S2 |
+| KG-158 | a positional `INSERT` shifted by a column change is admitted | admitted by decision, the operator's mark owed | FW (pin: FU-S3) | FW-S3 |
+| KG-056 | the cure, a descent re-reading its root from the anchor | a cure that is itself `[quiet-wrong]` | FX | FX-S0, FX-S1 |
+| KG-465 | the cure, the purge's `IX` a slice under a column-set gate | a cure that is itself `[quiet-wrong]` | FX | FX-S2 |
+| KG-040 | the cure, rung 4: the roll's I/O off the append latch | a cure that is itself `[quiet-wrong]` | FX | FX-S0, FX-S3 |
+| KG-290 | the cure, cutting `Materialize` (EA-R1) | a cure that is itself `[quiet-wrong]` | FG (written, not opened), not taken again | FG-S3 |
+| KG-384 | AR0's D7, D8 and D9, each marked by the operator (`raft-marks-2026-09-29.md` §3) | nothing owed | none | - |
+
+**The sequence** is CLA's proposal and opens nothing; the letters were given
+in it.
+
+| # | order | status | what | must be met first | entries |
+|---|---|---|---|---|---|
+| 1 | [FT](workorder-ft-wrong-answers-ex-left.md) | written | the wrong answers EX found and left | nothing | 2 |
+| 2 | [FU](workorder-fu-quiet-wrong-premises-no-cell-holds.md) | written | the quiet-wrong premises no cell holds, and the pins | nothing (independent of FT) | 2, and 4 pins |
+| 3 | [FV](workorder-fv-answers-a-client-acts-on.md) | written | answers a client acts on | FU-S3 for its S1; a release build for its S0 | 3 |
+| 4 | [FW](workorder-fw-admitted-by-decision.md) | written | admitted by decision, and the decision is owed | FU-S3 for its S1 and S3; FT-S1 for its S3 | 4 |
+| 5 | [FX](workorder-fx-cures-that-are-quiet-wrong.md) | written | stalls and refusals whose cure is itself quiet-wrong | FN's harness for one cell of its S0 | 3 |
+
+Why this order: a wrong answer reachable today before anything else (FT);
+the cells before the decisions they inform (FU before FV and FW); a reply's
+durability before a contract's width, since the first has one cure and a
+price and the second has options (FV before FW); and the cures that can
+themselves go wrong last, each behind a count (FX).
