@@ -73,3 +73,12 @@ The operator's words of 2026-12-01 (UTC), recorded in English.
 | **Mark** | **`workorder-fy-packed-split.md` written, not opened**, by CLA in a Claude Code session on worktree `fy-packed-split` from `8da8cda0c` (`v3.5.3-185-g8da8cda0c`, `origin/dev`), documents only; nothing built, run or measured. **The scope is the operator's own mark**: `BTREE_SPLIT`'s record and no other source of log volume, which settles FY-Q3 (a). **The aim is the operator's own mark**: FY is judged by the whole log's size for the same data and by the commit wait (FY-R9, FY-R10; FY-Q1's threshold is stated on them; S0 reports scenario 5's log by record kind). **That the aim is what FY is measured by and does not widen what it changes is CLA's reading** of the two words together. **The TPC observation is the operator's**, of a run in progress; CLA read no results file for it and the order claims nothing about it. Every rule, stage, candidate and the other items' proposals (FY-Q0, FY-Q1's thresholds of 5 % and 8 % of the whole log, FY-Q2's new record kind, FY-Q4, FY-Q5) are CLA's, unmarked |
 | **Does not settle** | FY's opening (FY-Q0); the record's form (FY-Q2, `[quiet-wrong]`, the operator's own mark by FY-R8); the var-heap's fixed length and every other record kind's share of the log, and the commit path itself (group commit, the sync, the roll), which no order written today owns as a remedy; a merge, a push, a tag or a version |
 | **Recorded at** | this file; `workorder-fy-packed-split.md`; `index.md`; `instructions/milestones.md`; `known-gaps-coverage.md` §3; `docs/inflight/known-gaps.md` (KG-032's pointer) |
+
+## 9. FY merged into `dev` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Commit, merge into dev and push"* (given in Korean, rendered here) |
+| **Mark** | **§8's commit `ba90ff6a4` and this record merged into `dev` and pushed**, from worktree `fy-packed-split`: a merge commit made over `origin/dev` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`, and one line of `docs/inflight/known-gaps.md`). Pushed with `--no-verify` on the hook's own terms, documentation only: **no hook ran and the suite was not executed**; no build input changed. No `critics-developer` review was made of the order |
+| **Does not settle** | FY's opening or any FY-Q; `main`, which the push leaves behind `dev` and which the operator merges; a tag or a version |
+| **Recorded at** | this file; `index.md` |
