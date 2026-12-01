@@ -439,3 +439,9 @@ give the direction.
     `TemplateCrashTest` (3), `TemplateTwoCoreTest` (1) and two
     `KwpSessionTest` cells (a `CALL` bound through `C_BIND`, and one ending
     in a `SELECT`).
+  - **The `dev` step** (`rule-dev-branch.md` 2b): committed as `f15887cb4`.
+    The merge into `origin/dev` applied (`git merge-tree`), and **its push
+    was refused to the session**, so nothing reached `origin`; the stage is
+    merged into the local `dev` instead (`daba44388`, over `421fe75cd`, an
+    ancestor of `wf-fq`, so the merge's tree is `f15887cb4`'s, the tree the
+    suite ran on). The pre-push hook did not run: nothing was pushed.
