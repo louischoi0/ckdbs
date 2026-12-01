@@ -168,6 +168,28 @@ TEST_F(NoWriteCommitTest, ACrashAfterANoWriteCommitLosesNothingTheClientRead) {
     EXPECT_EQ(d.Dispatch("SELECT v FROM t WHERE id = 42").response, "v\\n7");
 }
 
+TEST_F(NoWriteCommitTest, Kg063PinsAnAutocommitReadAtGroupAnsweringACommitTheNextCrashLoses) {
+    // **Pins what is** (FU-S3, FU-R2): KG-063, `txn.md` §1. An autocommit
+    // read mints its view over the published ceiling and waits for no sync,
+    // so at `group` it answers a commit published at its append and not yet
+    // durable - and a crash then takes the row back. The wrong answer pinned
+    // is the read's `7` beside the mount's empty answer; FV's wait turns it.
+    Session r;
+    ASSERT_TRUE(StartsWith(Run(1, "SET DURABILITY GROUP", &r), "SET"));
+    const wal::Lsn tip = UnsyncedInsert(43);
+    EXPECT_EQ(Run(1, "SELECT v FROM t WHERE id = 43", &r), "v\\n7");
+    EXPECT_LT(rig_->wal().durable_lsn(), tip) << "the read waited for the commit's sync";
+
+    TempDir snap;
+    ASSERT_TRUE(rig_->Snapshot(snap.path, /*flush_log=*/false).ok());
+    rig_.reset();
+    auto mounted = Mount(snap.path);
+    ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+    EXPECT_EQ(mounted.value()->dispatcher().Dispatch("SELECT v FROM t WHERE id = 43").response,
+              "v")
+        << "the commit the read answered survived the crash";
+}
+
 TEST_F(NoWriteCommitTest, ATransactionThatWroteOnlyTheCatalogCommitsAndSurvivesACrash) {
     // EQ-R1 where it rests on the DDL lines alone - no user row, only catalog
     // rows: the transaction is not "wrote nothing", its `COMMIT` is a commit
