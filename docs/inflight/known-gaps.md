@@ -4669,14 +4669,14 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   and its one two-core cell runs the cores in turn from one thread; `sim/`'s
   seeded crash loop and no concurrent two-core run exercise a template.
 
-- **KG-490. The reference client drops a `BEGIN`'s access mode.** Verified
+- **KG-494. The reference client drops a `BEGIN`'s access mode.** Verified
   on `wf-fr` at `3bac0000e` (FR-S5's run). `tools/ckdbs_cli.py:196-203`
   turns a statement that begins `BEGIN ` into a `C_TXN_BEGIN` frame and
   answers `BEGIN` itself, so `BEGIN READ WRITE` from a `readonly` user is
   not refused there: the session is in a `READ ONLY` transaction and its
   next write says so. The server's own refusal of the text statement is
   pinned (`PlanCapabilityTest`, `ReadOnlyTxnTest`); the gap is the tool's.
-- **KG-491. What bounds a holder of the `plan` capability, and what does
+- **KG-495. What bounds a holder of the `plan` capability, and what does
   not** (FR, `parser-v2.md` I12; verified at `3bac0000e`). The two bounds'
   figures (`plan_holder_max_plans` 64, `plan_holder_ddl_per_minute` 60)
   are provisional: no measurement set either. The rate's window reads the
@@ -4689,6 +4689,19 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   `admin`; `sys.plans.origin` says whose it is. `ADVISE PLAN` is charged to
   no one and bounded by nothing but its statement's own cost. No per-relation
   grant exists: a holder may plan any statement it can name.
+- **KG-496. A log append at `relaxed` can stall its statement off the CPU
+  for tens of milliseconds or more, and ASH reads the session `RUNNABLE` through it.**
+  Verified on `wf-gb` at `4cefe2534` (GB-S0,
+  `bench/v3.5.3/results-gb-s0-premise-v3.5.3-256-g4cefe2534.md` §6): one
+  core, one client, in 32 of 80 arms a call's `rdtsc` span was over 1.3 times
+  its thread CPU, the largest holding 1.07 s inside one statement's
+  `wal_append` over 3,000 calls, in fewer than 30 of
+  them. The cause is not established: the segment
+  roll's sync of the segment it leaves, under the stream latch (`wal.md`
+  §6), and the cadence checkpoint are the candidates; a `sys.wait_stats`
+  delta and the stream's roll count per cell would tell them apart. A
+  blocked call on the statement's own stack is inside no `WaitScope`, so
+  no wait view counts it.
 - **KG-492. What FR's record and FR's tests do not cover** (verified at
   `3bac0000e`). `sys.lever_log` is memory only - a restart empties it, and
   the durable copy is the server's log at Info under the operator's

@@ -1,11 +1,11 @@
 # Work order GB - the templated transaction a business writes: one row read under a hold and its values carried into the writes, a body bound and planned at registration and kept compiled, and tuned statement by statement by an agent through an extension package
 
-Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §14),
+Status: **OPEN since 2026-12-01** (GB-Q0 (a), CLA's proposal, adopted under auto gate (runner run 1796131583584); §9's Stage log
+says what has landed). Written 2026-12-01 (`raft-marks-2026-12-01.md` §14),
 on the operator's words (§0). Written by CLA in a claude.ai session on
 `gb-template-read-modify-write`, a branch of the session's clone and no
 worktree, from `fe78d21ff` (`v3.5.3-236-gfe78d21ff`, `origin/dev`),
-documents only. **Nothing was built, run or measured.** **No item of §4 is
-marked**: each carries CLA's proposal. GB follows FQ
+documents only. **Nothing was built, run or measured.** **§4's marks are in its last column**: an item with `-` there is unmarked and carries CLA's proposal. GB follows FQ
 (`workorder-fq-templated-transaction.md`, closed narrow 2026-12-01), takes
 up what FQ's close named and left (KG-483, KG-484, KG-485, KG-488, KG-489,
 the compiled forms, `CHECK`), takes FP-S5 (packages,
@@ -387,18 +387,19 @@ and the second claim's share of the body), and built by GB-R5's line.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| GB-Q0 | Is GB opened, and when? | S0 at once: it writes the bodies and measures, and builds nothing. S1 on GB-Q2, GB-Q3 and GB-Q5's marks | (b) after FR closes; (c) after FS, whose hold accounting GB-S0 would read | - |
-| GB-Q1 | What W5 names. | §3.6: the package is where a domain's templates live, and the agent reaches a template only as a plan revision of a package it does not own the body of | (b) the agent installs whole packages, bodies included - a body is not result-neutral, against FR-R2; (c) the agent's logic is itself a native extension module - FP-R2 gives a module no session, statement or statistics to read | - |
-| GB-Q2 | The spelling of carriage. | `INTO $a, ...` after a select list and after a `RETURNING` list; a carried name shares the parameters' sigil and one name space, a clash refused | (b) `SET $a = (SELECT ...)`; (c) a declared `LET` block | - |
-| GB-Q3 | CN-11's O5 and O10, which carriage needs `[quiet-wrong]`. | O5 marked as §3.2. O10 ratified **for its second bullet only** - a row the call holds is held to the decide - which is all GB-R1 and GB-R3 use; its `S` points, check view and range units stay unmarked | (b) O10 whole, and a `CHECK` that reads rows built here | - |
-| GB-Q4 | A reference read: a price, a tax rate, a name read from a row the call does not write `[quiet-wrong]`. | Refused as a carriage source. A body takes it as a parameter, reads it inside one statement by a scalar subquery or `INSERT ... SELECT` (a statement's own snapshot, as today), or reads it `FOR UPDATE` and serialises on the row. GB-S0 counts what each of the three bodies loses to this | (b) a new strength, shared among readers and refusing `U` - a change to the lock family's modes, its own order; (c) admit a plain read as a source, stated as a snapshot value - a write skew the engine would hand the business with no error | - |
-| GB-Q5 | The guard, and CN-11's O4 and O6. | `CHECK (<predicate>)` over parameters and carried names only; unknown fails (O4); refused as a new category `CheckViolation`, `retryable = 0`, naming template, statement ordinal and byte (O6) | (b) no guard in GB: a body's condition goes into a write's `WHERE` and the client reads `rows=0` | - |
-| GB-Q6 | A carrying statement that finds no row. | The call is refused and rolled back, naming the statement: a name with no value is the conservative end of a `[quiet-wrong]` class | (b) the names are NULL and a `CHECK` decides | - |
-| GB-Q7 | How 1 % is read (GB-R5), the A/B floor having been about 3 %. | Before a form is built: an in-server counter around the call it removes, net of the kept form's copy and patch, on the three bodies - 1 % or more builds it. After: an interleaved A/B with rounds added until its floor is under 1 % (GB-R6 pays for them), the file stating the floor reached. **A built form the A/B reads slower is taken out; one it cannot tell from level is kept and said so** | (b) the counter alone; (c) a built form under 1 % in the A/B is taken out | - |
+| GB-Q0 | Is GB opened, and when? | S0 at once: it writes the bodies and measures, and builds nothing. S1 on GB-Q2, GB-Q3 and GB-Q5's marks | (b) after FR closes; (c) after FS, whose hold accounting GB-S0 would read | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at the open |
+| GB-Q1 | What W5 names. | §3.6: the package is where a domain's templates live, and the agent reaches a template only as a plan revision of a package it does not own the body of | (b) the agent installs whole packages, bodies included - a body is not result-neutral, against FR-R2; (c) the agent's logic is itself a native extension module - FP-R2 gives a module no session, statement or statistics to read | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
+| GB-Q2 | The spelling of carriage. | `INTO $a, ...` after a select list and after a `RETURNING` list; a carried name shares the parameters' sigil and one name space, a clash refused | (b) `SET $a = (SELECT ...)`; (c) a declared `LET` block | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
+| GB-Q3 | CN-11's O5 and O10, which carriage needs `[quiet-wrong]`. | O5 marked as §3.2. O10 ratified **for its second bullet only** - a row the call holds is held to the decide - which is all GB-R1 and GB-R3 use; its `S` points, check view and range units stay unmarked | (b) O10 whole, and a `CHECK` that reads rows built here | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
+| GB-Q4 | A reference read: a price, a tax rate, a name read from a row the call does not write `[quiet-wrong]`. | Refused as a carriage source. A body takes it as a parameter, reads it inside one statement by a scalar subquery or `INSERT ... SELECT` (a statement's own snapshot, as today), or reads it `FOR UPDATE` and serialises on the row. GB-S0 counts what each of the three bodies loses to this | (b) a new strength, shared among readers and refusing `U` - a change to the lock family's modes, its own order; (c) admit a plain read as a source, stated as a snapshot value - a write skew the engine would hand the business with no error | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
+| GB-Q5 | The guard, and CN-11's O4 and O6. | `CHECK (<predicate>)` over parameters and carried names only; unknown fails (O4); refused as a new category `CheckViolation`, `retryable = 0`, naming template, statement ordinal and byte (O6) | (b) no guard in GB: a body's condition goes into a write's `WHERE` and the client reads `rows=0` | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
+| GB-Q6 | A carrying statement that finds no row. | The call is refused and rolled back, naming the statement: a name with no value is the conservative end of a `[quiet-wrong]` class | (b) the names are NULL and a `CHECK` decides | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
+| GB-Q7 | How 1 % is read (GB-R5), the A/B floor having been about 3 %. | Before a form is built: an in-server counter around the call it removes, net of the kept form's copy and patch, on the three bodies - 1 % or more builds it. After: an interleaved A/B with rounds added until its floor is under 1 % (GB-R6 pays for them), the file stating the floor reached. **A built form the A/B reads slower is taken out; one it cannot tell from level is kept and said so** | (b) the counter alone; (c) a built form under 1 % in the A/B is taken out | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
 | GB-Q8 | A body statement against an administrator's plan for its shape (FQ-Q5). | The template's stored clause first | (b) the administrator's plan first, the form not kept while one is enabled | - |
 | GB-Q9 | A repeated part: an order's lines, a basket's items. | Not in GB. GB-S0 counts, per body, the statements a straight line cannot hold, and the close names the design a later order would take | (b) a statement repeated over array parameters of one length, built here - control flow by another name, CN-11 §7 | - |
 | GB-Q10 | Who may call, and per-template privilege. | As FQ-Q6: the rank the body's statements need | (b) a grant per template | - |
-| GB-Q11 | What W4's "release the budget" covers. | GB-R6's (i) and (ii) | (b) (i) alone, the measurement budget `CLAUDE.md` names | - |
+| GB-Q11 | What W4's "release the budget" covers. | GB-R6's (i) and (ii) | (b) (i) alone, the measurement budget `CLAUDE.md` names | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at the open |
+| GB-Q11a | The run's word of 2026-12-01 ("25 minutes per stage and 80 minutes per milestone ... a design that cannot fit is cut to what fits and the results file says what was cut") against GB-R6, which W4 had lifted with no figure. | **The newer word binds GB-R6 (i)**: a GB stage's tests and measurements are planned inside 25 minutes and the milestone's inside 80, building counted, a quiet gate's hold outside; a design that cannot fit is cut and its file names the cut. **GB-R6 (ii) stands for what is not a measurement's length**: no stage is re-planned to statements because a session ran out, and a run that ends stops at a stage boundary. A cell a stage's own text names is run where it fits (GB-S0's A/A floors: run) | (b) W4 stands whole and the run's figures do not bind GB; (c) the run's figures bind and (ii) lapses too | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796138320633), in GB-S0 |
 | GB-Q12 | PostgreSQL beside the close's cells. | The same three bodies as PL/pgSQL functions and as explicit transactions, on the same CPUs (FN's floor method) | (b) KDS alone | - |
 | GB-Q13 | A stale leaf position in §3.5 `[quiet-wrong]`. | Used only under the claim the read took and only after the page epoch and the key's slot are re-checked under the leaf's hold; any doubt is a fresh descent | (b) §3.5 not built whatever it measures | - |
 
@@ -440,6 +441,195 @@ and the second claim's share of the body), and built by GB-R5's line.
   racing a `REPLAN` and a `DROP`; a per-statement fault net (KG-489).
 - **Close.** The full suite; `asan` and `tsan` over the template cells;
   §6.
+
+### 5.1 GB-S0's findings (2026-12-01, `wf-gb` from `4cefe2534`)
+
+Everything measured is `[measured]`
+`bench/v3.5.3/results-gb-s0-premise-v3.5.3-256-g4cefe2534.md` (the commit
+plus a spike's counters, never committed to the engine; `cores = 1`,
+`relaxed`, one client, server on CPUs 0-7; each D and process CPU below a
+median over arms that ran the cells in two orders, good to about 10 %); everything read in source is
+`[source-read]` `instructions/v3.2.0/gb-s0-hole-census.md`, which carries
+the `path:line` of each claim below. No engine code was written.
+
+**The bodies** are `tools/gb_bodies.py`, each in three forms: `target` (the
+template GB builds toward, not registrable until GB-S2), `explicit` (the
+transaction a client runs today, statements prepared by name) and `today`
+(what `CREATE TEMPLATE` admits now: the writes alone, every carried value
+passed in by the client - a CPU comparison, not an equivalent transaction).
+All six runnable forms ran as written at `4cefe2534`; nothing was refused.
+
+| body | statements (`target`) | round trips today (`explicit`) | carriage it needs | guard | GB-Q4 costs it | GB-Q9 costs it |
+|---|---|---|---|---|---|---|
+| ledger transfer | 1 `FOR UPDATE` read, 2 `UPDATE ... RETURNING`, 2 `INSERT`, 1 `CHECK` | 7, against 1 | `SELECT ... INTO ... FOR UPDATE` (1 name), `UPDATE ... RETURNING ... INTO` (1 name, twice); used in a `CHECK` and in `VALUES` | before the write, a carried name against a parameter | nothing: it reads no row it does not write | nothing |
+| stock trade | 2 `UPDATE ... RETURNING`, 2 `INSERT`, 2 `CHECK` | 6, against 1 | `UPDATE ... RETURNING ... INTO` (1 name; 2 names); used in a `CHECK` and in `VALUES` | after each write, a carried name against a literal | the price: scenario 0 reads `s0_assets.last_price` outside the trade; the body takes it as a parameter, a value under no hold as today | nothing: two legs, fixed |
+| order entry (head) | 2 `UPDATE ... RETURNING`, 1 `INSERT`, 1 `CHECK` | 5, against 1 | `UPDATE ... RETURNING ... INTO` (1 name, twice); used in `VALUES` - the tuple key's expression included - and in a `CHECK` | after the write, a carried name against a literal | of scenario 5's new order (`s5_orderentry.rs:508-527`): the warehouse's tax and the customer's discount, name and credit (2 reads, returned to the client, written nowhere) and each line's item price, **which the order line's amount is written from** - a parameter (the client's read, under no hold) or an `INSERT ... SELECT`; the district's tax and the stock's quantity come from the rows the body writes, so they are carried under GB-R1 at no cost | the lines: a new order is 6 head statements and 4 a line (item read, stock read, stock update, line insert); **a straight line holds the head and no line**, 6 of 26 to 66 statements at 5 to 15 lines |
+
+**A premise of §1 corrected.** §1 says the new order reads the district's
+number "under no hold". In the tree at `4cefe2534` the bump runs first
+(`s5_orderentry.rs:509`, then the read at `:510`), so the number is read
+under the transaction's own `U`. What stands: two statements, two descents
+and two round trips for one row.
+
+**Where a body's server time goes** (D = the dispatcher's span over the
+transaction's statements, frames and socket outside it):
+
+| body | D explicit | D call | process CPU explicit | process CPU call | client p50 explicit | client p50 call |
+|---|---|---|---|---|---|---|
+| transfer | 20.99 us | 17.50 us | 51.8 us | 22.2 us | 144.7 us | 35.7 us |
+| trade | 20.96 us | 20.35 us | 48.0 us | 24.8 us | 129.1 us | 37.5 us |
+| order entry | 13.25 us | 13.55 us | 35.3 us | 18.3 us | 99.3 us | 32.0 us |
+
+A statement does the same work inside the engine in either form; the two
+D's of a body differ by what the `today` template leaves out (the
+transfer's `FOR UPDATE` read, every `RETURNING`) and by the call head it
+adds. What a call removes is outside D - about 4 us of server process CPU
+a round trip.
+No wait occurred (one caller, `relaxed`; the file's wait section says so).
+
+**Against GB-R5's 1 % line**, as shares of D, timers inside (upper bounds):
+
+| kind | share of D | reading |
+|---|---|---|
+| a keyed update's compile (`CompileWhere`, `CompileAssignments`) | 1.7 % to 4.8 % a statement | over, every body |
+| its `RETURNING` list - **the statement's front end repeated**: the kept parse materialised again, the relation resolved again, the list typed, the row read back by a descent | 4.3 % to 9.0 % a statement | over; the largest compile-like part of an update |
+| `INSERT ... VALUES`' compile-like part, now separable (column list, the `VALUES` expressions' typing and fold) | 1.0 % to 4.0 % a statement | over; 1.0 % is on the line |
+| the `FOR UPDATE` read's compile | 1.4 % | over, one body |
+| the call's head (`ParseTemplateCall`, two binds) | 7.6 % to 9.4 % a call | over; not a kind of §3.4 |
+| a kept parse's materialise | 0.7 % to 3.0 % a statement | - |
+| a heap `INSERT`'s placement descent (70 % of it the Keystone index's duplicate check) | 4.7 % to 16.7 % | not a compile |
+| a join on a key, an index read, an index update, a keyed delete | **in none of the three bodies; not measured** | GB-R12 |
+
+**§3.5's premise.** On the transfer, the `UPDATE` that follows the `FOR
+UPDATE` read of the same key pays 0.37 us of descent and 0.05 us of claim:
+**0.42 us, 2.0 % of D and 0.8 % of the server's process CPU**, before what
+a fused write must still do (re-validate the leaf, re-judge the row). The
+second claim is nearly free; the second descent is the cost. A `FOR UPDATE`
+read itself descends twice (the claim's, then the row's read-back), and the
+update's `RETURNING` descends once more: four descents of one key in the
+body's first two statements.
+
+**The A/B floor.** An A/A of one binary, interleaved, on process CPU a
+transaction, **on the unpatched binary with the cell order balanced: a
+per-pair sd of 1.3 % to 3.3 %, a 95 % half-width of 1.5 % to 2.5 % at 5
+rounds and 0.7 % to 1.2 % at 20, every interval holding 0** (load 5.40 to 4.05).
+**The floor is about 1 % at 20 rounds**, and about 30 rounds bring every
+cell to 1 % or under (an estimate from one run, confidence medium). The
+spike binary read a half-width of 2.4 % to 7.9 % in the same run, just
+before it under a higher load; the two are not separated. **The 5 %
+to 25 % this section first reported was a driver defect**: the first two
+A/A runs tied the cell order to the arm, and **a cell costs more the later
+it runs in a server's life** - up to 9 % of process CPU on the unpatched
+binary, 13 % on the spike, 18 % of D - so two identical binaries read
+apart. The driver now balances the order; the first runs are kept as that
+effect's evidence. A whole D compared between arms is no steadier than
+process CPU (a half-width of 2 % to 10 % at 20 rounds, spike binary); what
+reads 1 % in the server is a part's share inside one arm. Everything this
+paragraph names was run: the unpatched binary's A/A, the 5-, 10- and
+20-round floors, the A/A on the thread-CPU spans.
+
+**A log append stalls off the CPU at `relaxed`.** In 32 of the 80 spiked
+A/A arms the trade call's `rdtsc` span is over 1.3 times its thread CPU; in
+the largest, one statement's `wal_append` holds 1.07 s over 3,000 calls.
+ASH reads `RUNNABLE` through it. The cause was not established (the
+segment roll's sync under the stream latch, `wal.md` §6, or the cadence
+checkpoint); it is a tail-latency matter for the close's cells, and no stage of GB owns
+it.
+
+**The census** (FQ §6.1's table against the compiler):
+
+- **A literal's value can decide the compiled form's shape**, a class FQ's
+  table does not name: a negative key gives no lookup, an inverted range no
+  range step, an encoder's refusal declines an index, and an
+  administrator's plan variant is chosen from the arguments.
+- **Coercion is in place by column type**: an integer, bool, char or
+  varchar literal stays as written; a date, timestamp, decimal or
+  decimal128 literal is rewritten at the compile.
+- Point read: FQ's row holds. **Index read: FQ's row is contradicted** -
+  the equality prefix the executor descends by is encoded into the probe's
+  bounds, and only the residual's copy is as written. Join: a derived
+  conjunct is found by its byte (FQ's hedge resolved), and what a derived
+  bound feeds is transformed.
+- **Keyed update: a patch of the compiled step and assignments alone is
+  `[quiet-wrong]`.** The statement's AST is read again after the compile -
+  the tuple key window fold and the declared write borrow on the `WHERE`,
+  and a bare `SET` literal - so a kept form must re-derive those from the
+  filled parse or hold them. The write key is not stored: it is derived
+  from the step at each run.
+- **`RETURNING` is outside the compile** and runs after the write (the
+  measured repeat above). **A `FOR UPDATE` read compiles no chain**: it
+  runs `CompileWhere`, the select list and the write's row walk, so §3.4's
+  grouping of it under the point read's chain is contradicted; its kept
+  form is the update's step and a select list.
+- **An `INSERT` has no compiled structure today.** Keepable: the table
+  access, the column list's position map, the `VALUES` expressions' typed
+  trees, the arbiter. Per call: the fold, an embedded id or a hashed home,
+  the foreign-key, unique and assertion checks, the row's encode.
+- **A hole is an AST node filled as an integer or a string** (a numeric is
+  a string flagged bare); `NULL`, `TRUE` and `FALSE` are no hole value and
+  send the statement to its text.
+- **GB-R9's key as written is not enough** `[quiet-wrong]`: a kept chain
+  today is served only under the schema word, the core's catalog version,
+  the namespace, `join_order` and both budgets, with no view in the
+  instance and no administrator's plan enabled. A DDL on another core moves
+  the schema word and not this core's catalog version. Whether a
+  per-relation version exists that could stand for the instance word is
+  undetermined.
+
+**Hypothesis and its check.** Hypothesis: on the three bodies, each kind
+of §3.4 and §3.5's fusion is worth 1 % or more of the body's server CPU.
+Falsifier: a kind under 1 %, or absent. Verdict: **confirmed for the keyed
+update with its `RETURNING`, the `INSERT` and the `FOR UPDATE` read;
+confirmed for §3.5 by D (2.0 % with its timers inside; less the two timer
+pairs the two parts hold, 0.02 us, 1.9 % - before what a fused write must
+still do, which GB-S5 nets) and under the line only against the
+explicit form's process CPU (0.8 %), which is not the form a fusion serves
+(item 5);
+not testable for the join, the index read, the index update and the keyed
+delete, which no body holds.**
+
+**What it changes in the plan** (CLA's readings, each CLA's proposal, adopted under auto gate (runner run 1796131583584), reversible
+by the operator's word):
+
+1. **GB-S4 builds three kinds, in this order: the keyed update with its
+   `RETURNING`, `INSERT ... VALUES`, the `FOR UPDATE` read.** The join, the
+   index read, the index update and the keyed delete are GB-R12's named
+   gap - no body of §3.1 uses one - and §3.4's "built" for them is
+   withdrawn; the close names them in `known-gaps.md`.
+2. **`RETURNING`'s repeat of the front end is GB-S2's to remove where it
+   carries**: `RETURNING ... INTO` reads the values from the row the write
+   holds, with the statement's own resolved access, and is measured against
+   the 0.9 to 1.4 us it costs today.
+3. **GB-S2 owes a decision the order did not name**: a carried value that
+   is `NULL` or a `bool` fills no hole today. CLA's proposal, for GB-S2's
+   mark: a carrying statement's columns must be `NOT NULL` and of a class a
+   hole takes, proved at registration (GB-R4's refusal), until a hole takes
+   a typed `NULL`.
+4. **GB-R9's key is re-stated in GB-S4** from the census's list before any
+   form is kept: the template's row version, each bound relation's oid and
+   column-set generation, the instance's schema word or a per-relation
+   version if one is found, the namespace, the plan clause, and the absence
+   of a view and of an enabled administrator's plan over the statement's
+   relations (GB-Q8).
+5. **GB-S5 is judged on 2.0 % of D** (GB-R5's "of the body it serves"),
+   an upper bound, and is built only if GB-S4's counter still shows 1 % or
+   more net of the re-validation; the three descents `FOR UPDATE` and
+   `RETURNING` add are in scope of the same stage's measurement. **Why D
+   and not process CPU**: D is the server CPU the body's statements own;
+   the explicit form's process CPU (51.8 us) is three-fifths frame and
+   socket work of seven round trips, which the call form removes whatever
+   GB-S5 does, so 0.8 % is a share of a cost the template has already
+   left. Estimate: against a `target` call's process CPU the same 0.42 us
+   is about 1.7 % (basis: the `today` call's 22.2 us plus the read's
+   2.59 us span; the `target` form is not runnable until GB-S2; confidence
+   medium).
+6. **GB-Q7 (a)'s A/B reaches about 1 % at 20 rounds and is planned at 30
+   rounds** a kept form, cells in one order across the arms, on a host at a load of
+   5 or under; the file states the floor reached and the load. Where the
+   host is busier the floor widens (the spike half of the same run read
+   2.4 % to 7.9 %), and the mark's own fallback stands: the counter decides
+   the build, a form the A/B reads slower is taken out, one it cannot tell
+   from level is kept and said so.
 
 ## 6. Measurement
 
@@ -483,4 +673,31 @@ delete 10) give the direction.
 
 ## 9. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+- **GB-S0 landed 2026-12-01** on `wf-gb` (the commit that carries this
+  entry; measured at `v3.5.3-256-g4cefe2534`). No engine code. The three
+  bodies (`tools/gb_bodies.py`), the in-server premise
+  (`bench/v3.5.3/results-gb-s0-premise-v3.5.3-256-g4cefe2534.md`, driver
+  `tools/gb_s0_premise.py`, spike archived beside it), the census
+  (`gb-s0-hole-census.md`), FR's two known-gaps entries renumbered KG-494
+  and KG-495 (`origin/wf-fr` holds a KG-493), KG-496 (a log append's
+  off-CPU stall at `relaxed`, found by the spike), §5.1. Marks: GB-Q0 to GB-Q7
+  and GB-Q11, each (a), CLA's proposal, adopted under auto gate (runner run 1796131583584).
+  GB-Q11a, (a), adopted under auto gate (runner run 1796138320633): the
+  run's 25 / 80 minutes bind GB-R6 (i).
+  **Suite**: 5,730 of 5,730 passed in 217.77 s (`ctest -LE bs-nightly
+  -j4`, Debug, at `4cefe2534` plus the stage's files, which add no build
+  input). **Review** (`critics-developer`, twice): the first read fail -
+  the A/A cells had been cut for a session's budget, against GB-R6 (ii);
+  they were then run, and running them found the driver's own defect (the
+  cell order tied to the arm), which had put the floor at 5 % to 25 %. The
+  second read pass, having checked §4 of the results file against the raw
+  runs; it fixed seven text defects there, in §5.1 and in KG-496 (a stall
+  stated as "about a second" that the data bounds only as tens of
+  milliseconds or more; two halves "four minutes apart" that ran back to
+  back; an ASH claim cited to an arm that had not stalled). Applied: its
+  finding that an upper bound cannot confirm §3.5's line (the verdict now
+  nets the timers). Rejected: KG-496's place in the file (the file is not
+  in number order).
+  **Overhead not measured; measured at the milestone's close.** **The
+  next stage is GB-S1** (bound at registration: KG-484, KG-485), which
+  begins from §3.3's steps 1 to 3 and 5 and from §5.1's item 4.

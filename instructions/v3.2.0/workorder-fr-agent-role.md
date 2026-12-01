@@ -546,7 +546,7 @@ each fails loudly or not at all:
     `BEGIN READ WRITE` was answered `BEGIN` and left the session in a `READ
     ONLY` transaction - the client turns every `BEGIN ...` into a
     `C_TXN_BEGIN` frame and answers it itself (`ckdbs_cli.py:196-203`), so
-    the access mode never reaches the server. KG-490; the probe left the
+    the access mode never reaches the server. KG-494 (numbered KG-490 until GB-S0); the probe left the
     script, the dispatcher's refusal staying pinned by
     `PlanCapabilityTest.TheCapabilityAdmitsNoOtherStatementClass`.
   - **Review** (`critics-developer`, asked one question: which checks can
