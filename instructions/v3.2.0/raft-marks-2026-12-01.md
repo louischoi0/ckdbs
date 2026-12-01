@@ -55,3 +55,12 @@ The operator's words of 2026-12-01 (UTC), recorded in English.
 | **Mark** | **Five orders written, none opened**, by CLA in a Claude Code session on worktree `quiet-wrong-residue` from `fc4311c25` (`v3.5.3-178-gfc4311c25`, `origin/dev`), documents only; nothing built, run or measured, and no entry re-verified. `docs/inflight/known-gaps.md` at `fc4311c25` holds 16 entries whose text carries `[quiet-wrong]`; 14 are taken, 2 are not. **FT** (`workorder-ft-wrong-answers-ex-left.md`): KG-072, KG-051. **FU** (`workorder-fu-quiet-wrong-premises-no-cell-holds.md`): KG-359, KG-404, and pins for KG-158, KG-378, KG-063, KG-459. **FV** (`workorder-fv-answers-a-client-acts-on.md`): KG-063, KG-458, KG-459. **FW** (`workorder-fw-admitted-by-decision.md`): KG-378, KG-460, KG-347, KG-158. **FX** (`workorder-fx-cures-that-are-quiet-wrong.md`): KG-056, KG-465, KG-040. **Not taken**: KG-290, which FG-S3 owns (written, not opened); KG-384, whose three `[quiet-wrong]` decisions (D7, D8, D9) the operator has marked. **The grouping, the sequence, every rule, every stage and every item's proposal are CLA's**, unmarked; that the word asks for orders written and not opened is CLA's reading |
 | **Does not settle** | the opening of any of the five (FT-Q0 to FX-Q0); any `[quiet-wrong]` item, each reserved for the operator's own mark (FT-R4, FV-R5, FW-R2, FX-R3); DY-Q6 (b), which stands (FX-R4); a merge to `dev` or `main`, a push, a tag or a version |
 | **Recorded at** | this file; the five orders; `index.md`; `instructions/milestones.md`; `known-gaps-coverage.md` §4 (KG-458, KG-459, KG-460) and §5 |
+
+## 7. FT to FX merged into `dev` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Commit, merge into dev and push"* (given in Korean, rendered here) |
+| **Mark** | **§6's commit `95d1c140e` and this record merged into `dev` and pushed**, from worktree `quiet-wrong-residue`: a merge commit made over `origin/dev` at `fc4311c25` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`). Pushed with `--no-verify` on the hook's own terms, documentation only: **no hook ran and the suite was not executed**; no build input changed. No `critics-developer` review was made of the five orders |
+| **Does not settle** | the opening of any of the five or any FT-Q to FX-Q; `main`, which the push leaves behind `dev` and which the operator merges; a tag or a version |
+| **Recorded at** | this file; `index.md` |
