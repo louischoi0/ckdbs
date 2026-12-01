@@ -746,10 +746,12 @@ delete 10) give the direction.
   the compile leaves to the call and what the hold has no cell for are
   named there. §5.2 holds the stage's six readings, CLA's proposals
   adopted under auto gate (runner run 1796138320633). GB-S0's offer to
-  `dev` applied (`5bb512ce6`, hook skipped). **GB-S1's push of `wf-gb` and
-  its offer to `dev` were refused to the session** ("this push is not
-  allowed"): the stage is on the local `wf-gb` only, recorded by `msync`,
-  and the push is retried later.
+  `dev` applied (`5bb512ce6`, hook skipped). GB-S1's push of `wf-gb` and
+  its offer to `dev` were refused to the session once ("this push is not
+  allowed") and went through on the retry: `origin/wf-gb` at `7acb8e0ea`,
+  and the offer applied as `436c3d093` over `dev`'s `75ddaa294`, which
+  held another session's commit - the hook skipped, the suite having run
+  at `7acb8e0ea`'s tree and the merge's own tree built by nobody.
   **Suite**: 5,733 of 5,733 passed in 215.27 s (`ctest -LE bs-nightly
   -j4`, Debug, on the tree this commit carries). Two earlier runs of the
   stage were red and are not the reading: the first on a KWP cell that
