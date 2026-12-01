@@ -4657,6 +4657,39 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   and its one two-core cell runs the cores in turn from one thread; `sim/`'s
   seeded crash loop and no concurrent two-core run exercise a template.
 
+- **KG-490. The reference client drops a `BEGIN`'s access mode.** Verified
+  on `wf-fr` at `3bac0000e` (FR-S5's run). `tools/ckdbs_cli.py:196-203`
+  turns a statement that begins `BEGIN ` into a `C_TXN_BEGIN` frame and
+  answers `BEGIN` itself, so `BEGIN READ WRITE` from a `readonly` user is
+  not refused there: the session is in a `READ ONLY` transaction and its
+  next write says so. The server's own refusal of the text statement is
+  pinned (`PlanCapabilityTest`, `ReadOnlyTxnTest`); the gap is the tool's.
+- **KG-491. What bounds a holder of the `plan` capability, and what does
+  not** (FR, `parser-v2.md` I12; verified at `3bac0000e`). The two bounds'
+  figures (`plan_holder_max_plans` 64, `plan_holder_ddl_per_minute` 60)
+  are provisional: no measurement set either. The rate's window reads the
+  wall clock. An administrator's `DISABLE` of a holder's plan can be undone
+  by its owner, and a dropped plan made again (FR-Q9 (c)): what binds is
+  the administrator's own plan for the shape, `DROP PLANS OF`, and the
+  users file. An unreadable holder's row is neither counted nor lapsed, and
+  the two rows a crashed `ALTER` leaves count twice until a mount.
+  `sys.statement_stats` names a served holder's plan under the plan source
+  `admin`; `sys.plans.origin` says whose it is. `ADVISE PLAN` is charged to
+  no one and bounded by nothing but its statement's own cost. No per-relation
+  grant exists: a holder may plan any statement it can name.
+- **KG-492. What FR's record and FR's tests do not cover** (verified at
+  `3bac0000e`). `sys.lever_log` is memory only - a restart empties it, and
+  the durable copy is the server's log at Info under the operator's
+  retention. A plan statement refused before it is routed (no capability, a
+  `READ ONLY` transaction, the archive's gate) is no row. Whether a plan
+  handler's `TxnConflict` can be re-run by `StructuralRerunDue`, recording
+  twice, is unverified; the check is whether `StageStatement` clears the
+  structural note before a plan DDL. No cell parses the two config keys or
+  runs two cores' dispatchers against one holder's window; no cell cuts a
+  holder's `ALTER PLAN` at a crash or reads an unreadable holder's row; and
+  `tools/fr_agent_proof.py`, which carries the gate, SCRAM and the config
+  to a live server, is run by hand and is in no suite.
+
 ## Extensions (FP)
 
 Verified on `wf-fp` at FP-S3 (`instructions/v3.2.0/workorder-fp-extension-interface.md`).
