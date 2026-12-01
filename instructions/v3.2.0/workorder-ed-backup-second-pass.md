@@ -319,3 +319,54 @@ On `wf-ed`, `0fa951e3c` and the review's fixes at `c2ca693f0`.
   bs-nightly -j4`). Overhead not measured; measured at the milestone's
   close (ED-R6 names a one-row commit; the change adds 8 bytes to a
   checkpoint record, not to a commit).
+
+### ED-S2 - a snapshot's torn page healed, 2026-12-01
+
+On `wf-ed`, `fad0b5fb9` and the review's fixes at `8cfa6b68d`.
+
+- **Built** (B9b): `VerifyBackupLog` collects every page a whole-page
+  record in `[start, stop)` rebuilds (`FULL_PAGE_IMAGE`,
+  `PACKED_PAGE_IMAGE`, each page of a `BTREE_SPLIT`, `PAGE_INIT` - redo's
+  heals); the three checks pass a page that fails its CRC32C only when it
+  is in that set, never a map page; STOP copies the log before it checks
+  the data file and names the passed pages in the manifest (`torn_pages`,
+  optional); `--verify-backup` and the layout compute the same set; the
+  layout returns the pages, and `kds_server --restore-from` reads each from
+  the data file after the mount (`CheckTornPagesHealed`), exiting naming one
+  still torn.
+- **Cells**: `PageChecksumTest.ASnapshotTornOnAPageItsLogRebuildsIsHealedByTheRestore`
+  (a snapshot torn on a leaf updated after START: STOP's backup is `done`
+  with `torn_pages` naming the leaf, the library `verify` passes it with the
+  log and refuses it without, the layout returns it, the mount heals it,
+  every row and the update are there, the page reads whole; the same tear on
+  a page the log does not rebuild is refused at the layout naming it, nothing
+  left), `PageChecksumTest.APassedTornPageStillTornAfterTheMountIsRefused`.
+  The existing refusals (`ASnapshotWithATornPageFailsTheBackupByName`,
+  `AnExternalSnapshotWithATornPageIsRefusedAtRestore`) stand unchanged.
+- **Cut**: "`io_sweep.py`'s tears over a path D copy". The sweep drives
+  `ckdbs-sim`, whose backup is path B's form and has no snapshot to tear;
+  a path D mode in the harness is beyond the stage. Recorded as not built
+  (CLA's decision under auto gate).
+- **Review** (`critics-developer`): the pass set is exactly redo's - redo
+  keeps no per-page filter below the scan start, a torn page is re-created
+  at `page_lsn` 0 by `CreateOverTorn` so its whole-page record applies, a
+  partial record first poisons it and the end of redo refuses a page still
+  poisoned; page 0 is never imaged and `MarkRestoreOwedOn` checks it first.
+  One bug, fixed: `--verify-backup` did not pass the log's set, so it
+  refused a backup STOP had accepted. Taken: one name (`torn_pages`) for
+  the set, one data-file block in STOP's finish. **Rejected**: inlining
+  `ForgetUnwrittenPages` (`restore.hpp` documents it by that name);
+  excluding page 0 inside the walk (the store's rule and the owed mark's
+  check already cover it). **Unverified**, both in the safe direction (a
+  valid restore refused, never a torn page served): a healed page freed
+  during the mount before the completion checkpoint writes it, and a
+  concurrent page write torn under the post-mount `pread`. **Not added**:
+  a CLI cell for `--verify-backup` over a torn backup, a whole-page record
+  only at or past the stop, the poison-then-heal path through the layout.
+- **Suite**: at `fad0b5fb9` 5,637 of 5,638 -
+  `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once
+  under `-j4` (no output kept), passed 200 of 200 alone and on `ctest
+  --rerun-failed`; S2 touches no checkpoint code. It gets a
+  `known-gaps.md` entry at the close. **At `8cfa6b68d` 5,638 of 5,638
+  passed.** Overhead: none on a server that takes no backup (the change is
+  in the backup's finish and the restore).
