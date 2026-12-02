@@ -1,16 +1,19 @@
 # Work order GF - the next segment's body off the commit's sync: a retired segment's file as the next body, proved before it is built (KG-506)
 
-Status: **OPEN since 2026-12-02, GF-S0 landed 2026-12-02, GF-S1 landed
-2026-12-03** (§9's Stage log; opened on worktree `wf-gf` from `ca4e8125a`
-in workflow mode under auto gate, GF-Q0 in §5a; **H1 not determined, P
-not built, and the plan re-formed in §5a's "Recorded at GF-S1"**). What
-follows is the order as written. Written by CLA in an
+Status: **OPEN since 2026-12-02, GF-S0 landed 2026-12-02, GF-S1 and GF-S2
+landed 2026-12-03** (§9's Stage log; opened on worktree `wf-gf` from
+`ca4e8125a` in workflow mode under auto gate, GF-Q0 in §5a; **H1 and H1b
+not determined, P not built, (a) not proved for R as §2 writes it, and
+GF-Q7 (b) adopted in §5a's "Recorded at GF-S2": GF ends at the proof
+(`gf-s2-proof.md`), R is not built in GF, GF-S3 to GF-S6 are not run and
+what is left is the milestone's close**). What follows is the order as
+written. Written by CLA in an
 interactive session on worktree `gf-segment-body-order` from `b838f688d`
 (`v3.6.2-23-gb838f688d`, `origin/dev`), documents only. **Nothing was
 built, run or measured.** §1 is read in the tree at `b838f688d`; every
-figure is GE's, quoted with its file. **No item of §5 but GF-Q0 carries a
-mark**; GF-Q2's and GF-Q6's conditions were read at GF-S1 and did not
-hold (§5a).
+figure is GE's, quoted with its file. **No item of §5 but GF-Q0 and GF-Q7 carries a
+mark**, each CLA's proposal under auto gate; GF-Q2's and GF-Q6's
+conditions were read at GF-S1 and did not hold (§5a).
 Written on the operator's words, the first two given in Korean and
 rendered here: *"Has the work that zeroes and fsyncs the next 64 MiB
 segment body gone ahead?"*; then, to CLA's answer - nothing is built,
@@ -341,7 +344,7 @@ it), on a branch of its own (GF-R9).
 | GF-Q4 | The pool's bound, and `backup.md` B13. | a named constant, sized from the rolls a reclaim retires in GF-S1's cells, `[provisional]` until then; what is retired above it is unlinked as today; **B13's test counts a pool file as a free segment**, since it is the next body | (b) the operator's figure; (c) the pool's files not counted, and fail-closed trips that many segments earlier | - |
 | GF-Q5 | The residue in an archived segment and in a backup's copy. | it stays - bytes after a seal or a stop that no reader takes up - and `wal.md` §4.1 and `backup.md` say that an archived file may hold bytes of an older segment of the same lineage. **Constraint**: an archive's retention then no longer bounds how old a byte in it can be / **Effect**: a record removed with its own segment can outlive it as residue, up to a record's length a sealed segment and up to a segment in a backup's last one | (b) the tail after the PAD zeroed at the seal, and a backup's last segment scrubbed in the copy | - |
 | GF-Q6 | If P alone clears the bar. | P is built and R is not. **P is not proposed until its one-core, `strict` and `relaxed` cells are run** (GF-S1, or owed after it where the stage's minutes cut them) | (b) R all the same, for what P leaves; (c) both measured to the close and the operator chooses | no mark: P did not clear the bar at GF-S1, and is not built; §5a |
-| GF-Q7 | Is R built in GF? | yes, as GF-S3 to GF-S5, after GF-S2's proof, on the operator's word given at its report, every item of §2's (a) to (i) carrying the operator's own mark | (b) GF ends at GF-S2 and the build is an order of its own | - |
+| GF-Q7 | Is R built in GF? | yes, as GF-S3 to GF-S5, after GF-S2's proof, on the operator's word given at its report, every item of §2's (a) to (i) carrying the operator's own mark | (b) GF ends at GF-S2 and the build is an order of its own | (b), under auto gate: (a) is not proved and the one-core fall has no cause; §5a |
 | GF-Q8 | The mount's cost (H4). | reported, with no bar: a mount is once a start, and the scrub is what keeps the tail's rule | (b) a bar in seconds, the operator's | - |
 | GF-Q9 | The clean end on a recycled tail (§2 (e)). | `[provisional]`, settled at GF-S2 from the census's list of `stopped_early`'s readers: `recovery_torn_tail` restated as "the tail did not end on zeros" and documented, the restore's test untouched, R shown never to leave an unsealed segment with residue where a restore reads a log whole | (b) the stream zeroes one record header past its end at every flush's tail - a write a commit; (c) R not built if any reader must change what it refuses | - |
 | GF-Q10 | The archive's copy (§2 (g)). | a file with more than one link is never pooled (`fstat` at the reclaim; unlinked as today), and `backup.md` B11 and the manual say an `archive_command` must copy the bytes; a shared extent is found by the census or stated as a constraint | (b) R only where `archive_command` is unset; (c) the pool file's extents checked for sharing at the take | - |
@@ -457,6 +460,89 @@ group and not before every cell.
   read.
 - **No tag**: §6's paths wait on GF-Q7, and on the operator's word on a
   `z` tag taken on `dev`.
+
+Recorded at GF-S2 (2026-12-03), on `wf-gf` at `a87902f51`. **One mark,
+GF-Q7 (b), CLA's proposal, adopted under auto gate (runner run
+1796226625976)**; no word of the operator's exists on it. The proof is
+`gf-s2-proof.md`; the figures are
+`bench/v3.6.2/results-gf-s2-one-core-writer-placement-v3.6.2-35-ga87902f51.md`'s:
+one pass, 12 one-core cells, three runs an arm a placement, the device
+probed before every cell.
+
+- **§2's (a) to (i) carry no mark.** GF-R3 keeps each for the operator.
+  The third bullet under GF-Q0 above has a session that reaches GF-S2
+  write each as CLA's; **this session departs from those words**, on
+  CLA's reading that the bullet is for a session that goes on to build
+  on them ("R built on such marks"). This one does not go on (GF-Q7
+  below), so nothing needs the marks and GF-R3's reservation is
+  untouched. **The proof's reading, which is CLA's and decides nothing**
+  (its §9): (a) is not proved for R as §2 writes it; (b) to (i) hold on
+  paper under a pool protocol of eight rules, (e) with the seal writing
+  its short tail as zeros and (g) and (h) with the extents' sharing flag
+  tested beside the link count. None has a cell and each is still
+  `[quiet-wrong]`.
+- **What (a) lacks** (the proof's §3.3): the reader accepts a record on
+  its length, an unkeyed CRC32C and `lsn == position`
+  (`record.cpp:135-151`, `:191-221`), and bytes of a client's choosing
+  are logged as they stand - a page that does not pack
+  (`FULL_PAGE_IMAGE`), a spilled value (`VARHEAP_APPEND`; whether a
+  `varchar` value can carry the zero bytes a header needs was not read),
+  an index entry
+  (`INDEX_INSERT`), a row record that does not pack shorter, a split's
+  unpacked page. On a recycled body such bytes can lie at the stream's
+  end at a mount, and the reader has no test that tells them from the
+  stream's. That the reader accepts them is `[source-read]`; **that a
+  client can place them through SQL is `[assumed]`, read from the formats
+  and not run.** **Constraint**: under R bytes a client wrote into a page
+  or a value can be read as the log / **Effect**: rows no declared
+  invariant admitted, with no refusal.
+- **GF-Q7 - (b): GF ends at the proof, and R is not built in GF.** Two
+  grounds, each enough alone. **(a) is not proved**, and GF-R3 lets
+  nothing `[quiet-wrong]` be built on a lemma that does not stand; of the
+  guards that would hold it (the proof's §3.4), a seed in the CRC is a
+  format event (GF-R1), zeros made durable ahead of the stream are
+  `[assumed]` to cost as P does (P, not that guard, measured 3.9 % and
+  5.3 % at GF-S1), a test of every appended byte lets a client force
+  rolls, and a body with no data write gives up (h) at a cost never
+  measured here. **And the one-core fall has no cause**, the case in
+  which "Recorded at GF-S1" above adopts (b). **Passed over**: (a), R
+  built on the eight lemmas that hold and a threat model that leaves a
+  client's bytes out - that model is the operator's to set; the reader
+  cells alone, built in GF for a device change with no user.
+- **H1b: not determined** by the rules written before the pass: in the
+  control one arm run of three is under A's line, and with the writer on
+  CPU 1 two of three are; the figures are the results file's. **GF-R7
+  stands**: on the means the arm is under A at one core in all three
+  passes (-26.0 %, -23.3 %, -13.5 %).
+- **[hypothesis] H1c, for the order that takes KG-499 or KG-506 up**: in
+  the arm's low band (three cells of six, 2,201 to 2,355 tps) the
+  reactor's thread is blocked off its CPU while sessions are ready.
+  **Refuted if** its blocked time in such a cell is no larger than in an
+  A cell. Read from the archived schedstat samples: 12.42 to 13.32 s of
+  27 s against A's 9.07 to 11.76 s, so it is **not refuted, on three
+  cells**. Where the thread sleeps is not read: that needs the
+  scheduler's tracepoints, root's on this host.
+- **The plan re-formed on that** (`rule-workflow-mode.md`, "Hypothesis,
+  verification, and the plan that follows"): **GF-S3 to GF-S6 are not
+  run.** GF is on §6's path "GF ends at the proof", three stages, GF-S0
+  to GF-S2, all landed. **What is left is the milestone's close, which
+  is not a stage**; of GF-S6's row it does what still applies:
+  `known-gaps.md` (KG-506 restated with the proof's result, KG-499 with
+  the one-core reading), the milestone's registers, the merge into
+  `dev`. **No close A/B is owed**: GF changed no build input, so there is
+  no opening commit's binary that differs from the closing one's; the
+  close says so in those words.
+- **No mark on GF-Q1, GF-Q3, GF-Q4, GF-Q5, GF-Q8, GF-Q9 or GF-Q10**: each
+  decides something only where a pool is built, and the proof's §5 keeps
+  CLA's proposal for each as it stands after the proof. GF-Q2 and GF-Q6
+  stay unmarked as at GF-S1.
+- **CLA's recommendation, not a mark**: an order of its own for KG-506,
+  on the operator's word, taking first the threat model for (a2) and its
+  guard, then KG-511's cause, then the one-core cause, and only then
+  cells and a build (the proof's §9). **Trade-off**: KG-506 stays as GE
+  left it until that order closes.
+- **No tag at this stage**: the path's one tag is the close's, and the
+  question of a `z` tag taken on `dev` (§6) is still the operator's.
 
 ## 6. Stages
 
@@ -771,3 +857,148 @@ commit's own (`wf-gf` had merged `0b2ee1308` at the stage's opening, and
 `dev` had not moved), whose build inputs are `a20f3c1cc`'s, where GE's
 closing run read 5,852 of 5,852. The offer carries GF-S0's commits too,
 whose own offer was skipped on a conflict.
+
+### GF-S2 landed 2026-12-03
+
+[opened] GF-S2 taken up on `wf-gf` at `a87902f51`
+(`v3.6.2-35-ga87902f51`) in workflow mode under auto gate (runner run
+1796226625976). `origin/dev` stood at `b9670e8e8`, GF-S1's offer, whose
+tree differs from `wf-gf`'s by the note of that offer alone; nothing was
+merged.
+
+[implemented] The proof, `gf-s2-proof.md`: the pool's protocol as
+`log_device.hpp`'s header would carry it (eight rules), a lemma for each
+of §2's (a) to (i) with the lines it rests on, the cells with the guard
+whose absence fails each (16, unwritten), and `wal.md`'s eight sentences
+that R would make false with their replacements (not applied).
+Documents only: **no build input changed, nothing was built.** Overhead
+not measured; GF changed no build input, and the close says what that
+leaves to measure.
+
+What it found, each in the proof at the section named:
+
+- [refuted] **"(a) is provable" for R as §2 writes it** (§3): the lemma
+  the census left owed. It holds for every record an earlier segment
+  wrote as a record. It is not proved for bytes inside a logged payload:
+  the reader's tests are a length, an unkeyed CRC32C and
+  `lsn == position`; a page that does not pack, an index build's root, a
+  spilled value and an index entry are logged as the client's bytes
+  stand (for a spilled value, whether it can carry a zero byte was not
+  read); on a recycled body those bytes can lie at the stream's end at a
+  mount. The reader's half is read from the source; that a client can
+  place the bytes through SQL is `[assumed]`; nothing was run.
+- [verified] **(b) to (i) hold on paper** under the protocol (§4), (e)
+  with the seal writing its short tail as zeros - the census's §2.3
+  answered with no reader changed - and (g) and (h) with the extents'
+  sharing flag tested beside the link count, since a link count of 1 does
+  not see a copy by reference (census §5). Each is unrun and still
+  `[quiet-wrong]`.
+- [discarded] **R in GF.** No guard for (a) fits the order's rules: a
+  seed in the CRC is a format event (GF-R1); zeros durable ahead of the
+  stream are assumed to cost as P does; a test of every appended byte
+  lets a client force rolls; a body with no data write gives up (h)
+  (§3.4).
+
+[benchmark] The one-core pass for H1b, 2026-12-03 00:54 to 01:09 (KST):
+`bench/v3.6.2/results-gf-s2-one-core-writer-placement-v3.6.2-35-ga87902f51.md`,
+its cells, launchers and the rules written before the cells (`plan.md`)
+in `bench/v3.6.2/archive/gf/s2/`. 12 of 12 cells, one core, `group`: A
+and GE-S3's arm, three runs each with the WAL writer's thread on CPU 1
+and three as built, GF-S1's binaries (A's build inputs are this commit's;
+the arm is on `gf-s1-spikes`, never merged, GF-R9). **The device was
+probed before every cell** (GF-R8); two probes read slow and were waited
+for.
+
+- [measured] **H1b is not determined** by the rules written before the
+  pass: in the control one arm run of three is under A's line, and with
+  the writer on CPU 1 two of three are. Beside the rules: the placement
+  took the writer's wait for a CPU from 12.5 to 17.4 s of a 27 s window
+  to 0.02 to 0.03 s, and the arm's mean rate against A's mean is -12.7 %
+  with it and -13.5 % without.
+- [measured] **In the base binary the placement took 43 % off the two
+  spans and the rate did not rise** (7,788 to 4,471 µs on the means;
+  2,950 to 2,862 tps): the time reappears as lock wait (354 to 1,381 µs
+  an operation) and run-queue wait (1,130 to 2,576 µs). The wait still
+  bounds the rate - GE-S2's floor ran the shape at 3,947 tps with the
+  spans at 0 µs - so what this pass reads is that a wait cut in part
+  bought nothing, not that the wait does not matter.
+- [measured] The arm's six runs fell into two bands, 2,201 to 2,355 tps
+  and 2,610 to 2,941 tps, in both placements; the low band is where the
+  commits waited least (517 to 2,376 µs), where ASH reads 64 to 73 % of
+  the samples RUNNABLE (KG-255: not "on a CPU") and where the reactor's
+  thread is blocked for 12.42 to 13.32 s of the 27 s, against 9.07 to
+  11.76 s in A's six cells.
+- [hypothesis] H1c (§5a): in the low band the reactor's thread is
+  blocked off its CPU while sessions are ready. Its one written test,
+  the blocked time against an A cell's, was read from the archived
+  schedstat samples and does not refute it, on three cells; where the
+  thread sleeps is not read (the scheduler's tracepoints are root's on
+  this host).
+
+**What the plan takes from it** (§5a, "Recorded at GF-S2"): §2's (a) to
+(i) carry no mark and GF-R3's reservation stands; **GF-Q7 (b)**, CLA's
+proposal under auto gate; GF-S3 to GF-S6 not run; what is left is the
+milestone's close, with no close A/B owed.
+
+**Suite**: not executed in this stage. No build input differs from
+`a20f3c1cc` (`git diff a20f3c1cc a87902f51` outside `docs/`, `bench/`
+and `instructions/` is empty), where GE's closing run read 5,852 of
+5,852; the stage changes documents and `bench/` only.
+
+**Time**: 927 s of the stage's 1,500, the pass alone; no build; waited
+0 s for the lock. The milestone: about 39.3 of its 80 minutes.
+
+**Review** (`critics-developer`, the stage's uncommitted tree, two
+passes; no build input to fix). The first, 21 findings, confirmed every
+`path:line` of the proof as first written, the eight `wal.md`
+quotations, and the tables' regeneration byte for byte, and its attacks
+on the reader's half of (a2) failed. The second read the corrections,
+confirmed the citations they added and `s2_reactor.py`'s arithmetic, and
+found six statements wrong or unsupported, each corrected: the engine
+paragraph's "a wait cut by half" (the arm reached 88 % off) and its
+"while ASH samples its sessions ready" (ASH samples only between polls);
+the floor described without its tmpfs log; the spilled-value route of
+(a2) resting on an unread fact (whether a `varchar` value can carry a
+zero byte); §5a's account of the bullet under GF-Q0, now said as a
+departure from its words; and two sentences of this entry. Applied from
+the first pass:
+
+- the results file's conclusion "the commit's wait does not bound the
+  one-core rate" was **false** - GE-S2's floor reads 3,947 tps with the
+  spans at 0 µs against 2,838 tps - and is restated, the floor's row
+  added to the earlier runs;
+- H1c read ASH's RUNNABLE samples as "on a CPU" (KG-255) and called its
+  own test closed to the session; restated, and the test computed from
+  the archive (`s2_reactor.py`, a table of the results file);
+- the proof: (a) is "not proved", with the client's path through SQL
+  tagged `[assumed]` and the offset's prediction said; `INDEX_INSERT`
+  added to the kinds logged verbatim; P1 is the read-write open's (a
+  read-only open shares `OpenImpl`); P8 names the hold and the pin
+  apart; §4.3's equal counts rest on the durable redo start and the one
+  sync gate, the writer thread's syncs included; which guards change
+  (a3) (G2, G4, G5, not G1 and G3); G2's cost tagged `[assumed]`; M3's
+  scope; §7's fourth replacement; §8 and §9 cut to a pointer and a
+  reading;
+- **the marks on §2's (a) to (i) were withdrawn**: with GF-Q7 (b) nothing
+  is built on them, so they stay the operator's (GF-R3) - a departure
+  from the words of the bullet under GF-Q0, said as one in §5a;
+- "GF-S6 runs narrow" restated as the milestone's close, not a stage;
+- the scripts: the placement's void test is a pattern and not a
+  substring, "-0.0 %" printed as "+0.0 %", empty "others" rows left out,
+  `progress` printed in KST, the results file's template archived.
+
+Rejected: merging the three generated per-cell tables into one - they
+are GE's and GF-S1's scripts' outputs, printed unchanged so a row reads
+against the earlier files' rows.
+
+**Aspects** (`rule-workflow-mode.md`). Correctness and the hard
+invariants: no engine source changed; the proof touches invariant 13
+only as a premise of §3.3's construction. Spec conformance: `wal.md`'s
+eight sentences are quoted with replacements and none is applied, since
+nothing is built. Crash and recovery: the stage's subject, argued from
+the source under three stated assumptions about the device (M1 to M3)
+and not run. Concurrency: §4.3 and §4.8 read the sync gate, the detach
+and DY's lemmas; no protocol changed. Performance: the pass above;
+overhead not measured, no build input changed. The document trail: the
+proof, the results file, §5a, this entry and GF's row of
+`instructions/v3.2.0/index.md`; `known-gaps.md` is the close's.

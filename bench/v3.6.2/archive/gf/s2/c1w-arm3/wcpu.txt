@@ -1,0 +1,2 @@
+pid 1191199's current affinity list: 0
+pid 1191199's new affinity list: 1
