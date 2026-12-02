@@ -1,15 +1,22 @@
 # Work order GE - the commit's two syncs: the wait for the sync in flight (W3) and the sync itself (W4), each long sync's cause found, and three changes tried as spikes - the log on a device of its own, a second sync in flight, and a write that is durable when it returns (exploratory)
 
-Status: **OPEN since 2026-12-02, GE-S6 stopped 2026-12-02** (§9's Stage
-log, "GE-S6 stopped"): the close's A/B reads a cost of GE-S1's counter at
-4 cores by the rule written before it ran (server CPU an operation +2.3
-and +2.9 %; `known-gaps.md` KG-510), the fix to try did not fit the
-milestone's budget, and the stage waits for the operator's word (§5a,
-"What CLA proposes"). GE-S0 to GE-S3 landed; GE-S4 and GE-S5 are not run. On `wf-ge` from `5168f2ee3`
+Status: **CLOSED NARROW 2026-12-02** (§9's Stage log, "GE-S6 landed, and
+GE closed narrow"). **Built and standing**: the long syncs' causes found
+and measured (GE-S0 to GE-S3) and GE-S1's counter, the one change to the
+server. **Narrow**: no candidate is proved or built (GE-S4 and GE-S5 are
+not run; G goes to an order of its own); D is not determined (one
+physical device); the close's first A/B read a cost of the counter at 4
+cores and stopped the stage, and on the operator's word (§5a, option (a))
+its `high_lsn_` was moved and a second A/B run, in which the rule written
+before the run reads no regression at a resolution of 16 % - it cannot
+see the 3 % the first read - and the reading that can, with the cells'
+flush wait-out in the model, is post hoc (`known-gaps.md` KG-510,
+KG-511); one core has one pair; no tag is taken (the operator's word).
+Opened 2026-12-02 on `wf-ge` from `5168f2ee3`
 (`v3.6.2-16-g5168f2ee3`), in workflow mode under auto gate (runner runs
-1796205396278, 1796205518960, 1796207403726, 1796211050634 and 1796214805209): GE-Q0 resolved as the run's instruction,
-the whole milestone; every mark is §5a's, CLA's proposal and none the
-operator's own. Written 2026-12-02 (`raft-marks-2026-12-02.md` §7). Written on the operator's words, each given in Korean and rendered
+1796205396278, 1796205518960, 1796207403726, 1796211050634, 1796214805209 and 1796219899182): GE-Q0 resolved as the run's instruction,
+the whole milestone; every mark is §5a's, CLA's proposal, **but the one
+§5a records as the operator's word on GE-S6's stop**. Written 2026-12-02 (`raft-marks-2026-12-02.md` §7). Written on the operator's words, each given in Korean and rendered
 here: *"We must focus on reducing the W2 and W3 waits"*; then, to CLA's
 answer that GC-S2 measured `w2_flush` at 0.0 to 0.1 % of the wait and that
 W3's size follows W4's tail, with three levers named and an exploratory
@@ -642,6 +649,95 @@ and the Stage log's entry carries them:
   were given one; **KG-478 to KG-497 and KG-500 still have none**, which
   is not GE's to assign.
 
+**The operator's word on GE-S6's stop (2026-12-02)** `[operator]`, given
+through the runner (run 1796219899182) and recorded here apart from CLA's
+proposal above:
+
+- **Option (a).** The budget is lifted by 30 minutes for GE-S6 alone.
+- (a) is carried out as this section writes it: the layout change on
+  `wf-ge` (`high_lsn_` beside `busy_`, or the ring aligned to a cache
+  line), the two owed comments with it, the suite, the A/B (eight runs an
+  arm at 4 cores, two at one core, a device probe and the 60 s watchdog in
+  every launcher, each cell's flush wait-outs read beside its CPU), the
+  review, then the close as §6 writes it and the merge into `dev`.
+- **No tag**: GA's owed `v3.6.3` and the dev-tag rule conflict stay with
+  the operator.
+
+Recorded at GE-S6's second pass (2026-12-02), each CLA's proposal,
+adopted under auto gate (runner run 1796219899182); the figures are
+`bench/v3.6.2/results-ge-close-layout-overhead-v3.6.2-22-ga20f3c1cc.md`'s
+and the Stage log's entry carries them:
+
+- **Which of the two forms the word allows**: `high_lsn_` is moved to
+  beside `dropped_` and `head_`, and the ring is not aligned. A member
+  move changes no size and no allocation; `alignas(64)` on a member of
+  `WalStream` would over-align the stream. What ends the ring is now
+  `bytes_`' buckets of 16.8 s and over. Whether the old last word shared
+  a cache line with `syncs_.head_` depends on where the log is placed and
+  was not read.
+- **H9, written before any cell ran** (noted with the runner at 23:07
+  (KST)): `a20f3c1cc` costs a statement nothing the A/B resolves at 4
+  cores; with d = B' less A in server CPU an operation by pair, refuted
+  if (i) the paired 95 % interval of d over all pairs lies wholly above 0,
+  or (ii) the same over the pairs with no cell whose flush wait-out
+  exceeds 5 µs a commit, or (iii) B' is above A in 7 pairs of 8; one core
+  as H8. Applied to the first A/B's plain pairs it reads "refuted" by
+  (ii). **The note gives the first A/B's clean cells as 13; they are 9 of
+  its 10 at 4 cores.**
+- **The gate is read as: no regression is measured, and GE closes
+  narrow - a rule that did not fire, not a clearance of the first A/B's
+  cost.** H9 is not refuted in any clause (d's mean -0.7 µs; B' above A
+  in 4 pairs of 8). **Its reading has no power at 3 %**: the interval is
+  -16.5 to +16.2 %, and clause (ii) keeps 2 pairs of 8, one of them
+  (pair 7) with B' on a device left idle 75 s and A not. What gives the close
+  its footing is the cells' flush wait-out read beside their CPU, as the
+  operator's word asks: with it in a least-squares model **written after
+  the cells were read**, B' is -7.0 µs against A, 95 % interval -18.6 to
+  +4.7 µs, and the +11.3 µs the first A/B's clean pairs read lies outside
+  it; with the cell of the largest wait-out and the four clean cells left
+  out the interval is -21.8 to +14.3 µs and holds it. **Whether a close
+  on a rule with no power at 3 % is what (a) meant is the operator's to
+  say; the close is written so that it can be re-opened on KG-510
+  alone.** **Passed over**: (1) a second stop, for a third A/B on an idle
+  device - H9 did not fire, the milestone's budget is spent to within
+  3 minutes (the stage's to within 7), and the model's interval over all
+  16 cells excludes the cost the stage stopped on; (2) reading the model as the gate's rule - it was written after the
+  cells were read, and the close says so wherever it quotes it; (3)
+  claiming the layout change removed the cost - no cell of `3ddad5856`
+  ran beside the others, and KG-510 stays open on it.
+- **The order of the pairs and the cut**: four pairs at 4 cores, one at
+  one core, four at 4 cores, one at one core, each pair's order the
+  reverse of the one before, so that the cap would cut the second 1-core
+  pair first. It did: two probes read slow (9,357 and 9,476 syncs), each
+  cost a 75 s wait, and the second 1-core pair was not begun. **Both
+  waits fell before a B' cell** (`b5`, `b7`), after an A cell on a slow
+  device, so pairs 5 and 7 are not pairs of like cells. No arm of
+  `3ddad5856` and no profile: the word asks A against the closing server,
+  and neither fits.
+- **The suite before the A/B**, in the word's order. The A/B's first cell
+  began 58 s after the suite's end, and 12 of its 16 cells at 4 cores ran
+  with log writes of 4 to 24 µs on the mean (1 µs in the first A/B);
+  whether the suite's writes are why is not shown (KG-509).
+- **The launcher's defect**: `probe()` assigns `pair()`'s local `n`, so
+  the second cell of every pair was written under a tag that carries a
+  probe count; the binary and the cores are passed apart from it. The
+  archive retags the cells by their place in the run's order and checks
+  each against its binary and its cores (`tag-map.txt`). Found while the
+  run was in flight; no figure changes.
+- **KG-511 is opened**: the flush wait-out is a `yield` loop and costs
+  0.88 µs of server CPU for each µs waited. It has no order; its owner is
+  `docs/spec/wal.md` §6, and GC's candidate B (a flush handed over) is
+  the lever GC named and left unspiked on wait-outs of 1.1 to 1.9 µs a
+  commit.
+- **The measurement was run by the session's launchers**, not by a
+  `ck-tester` agent, as the first was.
+- **The close's tag**: none, by the word. What §5a's earlier block says
+  of GA's `v3.6.3` and of `rule-dev-branch.md` rule 6 against `CLAUDE.md`
+  stands for the operator.
+- **`known-gaps.md`**: KG-500 (the comment is corrected), KG-509 (the
+  probe does not see slow log writes) and KG-510 (the second A/B)
+  restated, KG-511 added with its row in `known-gaps-coverage.md` §4.
+
 ## 6. Stages
 
 | stage | what | ends in |
@@ -668,6 +764,9 @@ run; GE-S6 follows.**
 After GE-S6's stop (§5a): GE-S6 is not landed. It is run again on the
 operator's word - with the counter's layout changed, or as it is with the
 cost accepted - and the close follows it.
+
+After the operator's word (§5a, option (a)): GE-S6 was run again with
+`high_lsn_` moved, and landed; GE closed narrow on it.
 
 ## 7. What GE does not do
 
@@ -1228,3 +1327,154 @@ line, the two register rows and the land step only.
 it, the suite, the A/B (eight runs an arm at 4 cores, two at one, a probe
 and the watchdog in every launcher), the review, then the close and the
 merge into `dev`.
+
+### GE-S6 landed, and GE closed narrow, 2026-12-02
+
+[verified] **GE-S6 landed 2026-12-02** on `wf-ge` (the commit that carries
+this entry), from `3ca55992f`, in workflow mode under auto gate (runner
+run 1796219899182), **on the operator's word on the stage's stop** (§5a:
+option (a), the budget lifted by 30 minutes for GE-S6 alone, no tag).
+**GE is closed narrow.**
+
+**The change** (`a20f3c1cc`, `v3.6.2-22-ga20f3c1cc`; the one build input
+GE changed after GE-S1):
+
+- [implemented] `CommitSpanLog::Ring::high_lsn_` moved from the ring's
+  last word to beside `dropped_` and `head_`. The ring stays 576 bytes;
+  no behaviour changes. A note stores `high_lsn_`, and the last word of
+  `writes_` is 8 bytes below `syncs_.slots_` and 16 below `syncs_.head_`,
+  which every commit reads as it parks.
+- [improved] The two comments GC's close left owed: the ring arithmetic
+  at `kEntries` (12,000 to 21,000 device writes a second and 12 to 21 ms
+  for 256 events; 9,800 to 24,400 and 0.7 to 1.7 s for 16,384), and the
+  comment over `ACommitASyncEndsWithoutCoveringWaitsThroughTwo` (the
+  first sync's time is the commit's `w1_drain`).
+
+**Suite**: 5,852 of 5,852 at `a20f3c1cc` (`ctest -LE bs-nightly -j4`,
+277 s, under the build lock, waited for 0 s). What this commit adds after
+`a20f3c1cc` is `bench/`, `docs/` and `instructions/`.
+
+**The second close A/B**
+(`bench/v3.6.2/results-ge-close-layout-overhead-v3.6.2-22-ga20f3c1cc.md`;
+A `5168f2ee3`, `v3.6.2-16-g5168f2ee3`; B' `a20f3c1cc`; scenario 5,
+`group`, 8 warehouses, 32 terminals; 23:12 to 23:35 (KST); one hold of
+the measure lock, waited for 0 s; a probe before every cell and the 60 s
+watchdog over the run): eight pairs at 4 cores and one at one core, 18
+cells of the 20 written. §5a carries H9 and the marks.
+
+- [measured] **H9, written before any cell ran, is not refuted: no
+  regression is measured at 4 cores.** B' less A in server CPU an
+  operation is -0.7 µs on the mean of eight pairs; B' is above A in 4 of
+  them.
+- [measured] **That reading has no power.** The paired 95 % interval is
+  -77.1 to +75.7 µs, -16.5 to +16.2 % of A's mean, where the first A/B
+  read +3.2 % in its clean pairs; the clause that leaves out cells with a
+  flush wait-out over 5 µs a commit keeps 2 pairs of 8.
+- [measured] **12 of the 16 cells at 4 cores spun 47 to 376 µs a commit
+  waiting flushes out, and their CPU tracks it** (a model written after
+  the cells were read): server CPU an operation is 353.6 µs + 0.88 x the
+  flush wait-out a commit, one line through both binaries' cells (99.0 %
+  of the variance; residuals of 10.8 µs). A device write of the log took
+  4 to 24 µs on the mean in those cells and 1 µs in the other four (1 µs,
+  3 in one cell, in the first A/B's ten at 4 cores); the cause is not
+  determined. `known-gaps.md` KG-511 (the spin), KG-509 (the probe does
+  not see it).
+- [measured] **With the wait-out in the model - written after the cells
+  were read, and ruling nothing - B' is -7.0 µs against A, 95 % interval
+  -18.6 to +4.7 µs** (-5.3 to +1.3 %). The +11.3 µs the first A/B's
+  three clean pairs read for `3ddad5856` lies outside it; the term is
+  -10.1 to -4.8 µs with any one cell left out, and its interval is -21.8
+  to +14.3 µs, holding +11.3, with the cell of the largest wait-out and
+  the four clean cells left out.
+- [measured] **Both 75 s waits at a slow probe fell before a B' cell**
+  (`b5`, `b7`): pairs 5 and 7 set B' on a rested device against A on a
+  slow one.
+- [measured] **The four clean cells**, the run's last four: A 365.2 and
+  344.8 µs, B' 342.2 and 351.3 µs (the first A/B's clean cells: A 346 to
+  348 µs, `3ddad5856` 355 to 364 µs).
+- [measured] **One core, one pair**: 213.3 and 212.8 µs, -0.2 %. The
+  second pair was cut at the cap after two 75 s waits at slow probes.
+- **Not measured**: whether the layout change is what removed the cost -
+  no cell of `3ddad5856` ran beside the others, and the comparison with
+  the first A/B is across 1.5 hours and two device states; a cost
+  under 4.7 µs; anything in the regime the first A/B read its cost in
+  (log writes of 1 µs) beyond 4 cells.
+- **Waits, every run** (the file's table): at 4 cores `commit.wal_flush`
+  53 to 80 % of the sampled states, `cpu.on_cpu` 14 to 37 %,
+  `app.lock_wait` 4 to 10 %; at one core 74 and 75 %, 22 and 20 %, 3 %.
+  `cpu.on_cpu` follows the wait-out, not the binary.
+
+**Overhead** (Session Workflow step 3, opening commit against closing
+commit): the two A/Bs above are it. Stated once: at 4 cores the closing
+server is not shown to cost a statement more than the opening one and
+the first A/B's cost is not cleared - a cost under 4.7 µs an operation
+(1.3 %) is not excluded by the model (post hoc) and nothing under 16 %
+by the pairs alone; at one core -0.2 % in one pair
+here and +0.2 and -0.6 % in the first A/B's two.
+
+**What GE leaves, whole** (each in its stage's entry above):
+
+- **Found and measured**: with no device under the log the commit's two
+  spans are gone (GE-S2); on the device, three causes by the length of
+  the sync - the device's own 10 ms flush (KG-507), the data file's syncs
+  (H2 standing), and the next segment's 64 MiB body built on the log's
+  device once a segment (KG-506; GE-S3's arm: the two spans fall 81 % at
+  4 cores and 57 % at 8, and the one-core rate falls 26 %).
+- **Built**: GE-S1's counter (`sys.commit_wait_spans`,
+  `sys.commit_wait_span_histogram`), with `high_lsn_` where this stage
+  put it.
+- **Not built, not proved, not run**: E and F (bounded under the bar at
+  GE-S2 and not spiked), G (GE-Q2's bar not shown cleared; an order of
+  its own, `[quiet-wrong]` at recovery), GE-S4 and GE-S5. D is not
+  determined: the host has one physical device (KG-508).
+- **Open on the close**: KG-510 (the counter's cost: read once, not
+  re-read after the layout change at a resolution that could see it) and
+  KG-511 (the wait-out's spin).
+
+**Review** (`critics-developer`, twice: the code diff before the build,
+and the uncommitted tree against `a20f3c1cc`, with `summ.sh` and
+`results.py` re-run byte for byte). **First**: no correctness finding;
+five on the new comment's wording (a line-sharing claim it could not
+make, a clause true of `writes_` only, `dropped_` not written by every
+note, history in the present tense, 16.7 for 16.8 s) and one on the test
+comment's "so"; all applied before the commit. **Second**: H9's three
+clauses and the model recomputed independently and matched (the arm term
+-6.97 µs, standard error 5.39; no slope of its own for B'); the retagging
+checked against each cell's binary, cores and `progress`; the launcher's
+`n` defect confirmed to touch names only. **Its verdict on the gate: the
+narrow close is supportable as "the rule did not fire and has no power at
+3 %", not as a cleared cost; whether (a) asked for that power is the
+operator's.** **Applied**: both waits falling before a B' cell, named in
+no file; "three hours" for 1.5; KG-509's probe range; the results file's
+"within the earlier ranges"; "to within 3 minutes" as the milestone's
+budget, not the stage's; the post-hoc label where the model was quoted
+without it; KG-511's lead and its one-core wording; the first A/B's write
+means; the swap reading marked unarchived; what the cap bounds; the
+model's sensitivity - one cell left out at a time, the largest wait-out
+left out, the spun cells alone, both, a slope by binary - printed by
+`covar.py`; the results file's title; §5a's time bullet cut. **Rejected**:
+"beside `head_`" in the committed comment (`high_lsn_` follows `dropped_`,
+24 bytes after `head_`'s start; a build input changed for one word would
+void the suite, and the documents say "beside `dropped_` and `head_`");
+`index.md`'s row cut to a link (the file's rows carry each stage's
+reading, and GE's follows GC's); KG-510 citing KG-511 for the model's
+figures (an entry is read alone); a pivot in `covar.py`'s solve (three
+and four well-scaled columns).
+
+**Time**: 1,903 s in this pass - the Debug build 110 s and again 80 s
+(two comments corrected on the review's findings while the first build
+ran), the suite 277 s, B''s build 36 s, the A/B 1,400 s. The stage: 2,858
+s, 47.6 of the 55 minutes the operator's word gives it. The milestone:
+about 107 of 110 minutes (110 with GE-S3's idle 166 s).
+
+**Version**: no tag (the operator's word). `kSuperBlockVersion` is 43 at
+both ends. GA's owed `v3.6.3`, and whether a `z` tag is taken on `dev`,
+stay with the operator (§5a).
+
+**The landing** follows this commit (`rule-dev-branch.md` rule 2a):
+`wf-ge`, with `origin/dev` merged into it, merged into `dev` with
+`--no-ff` and `dev` pushed with `--no-verify` - the hook skipped, on the
+suite above at `a20f3c1cc`, the only build inputs `dev` lacks being that
+commit's two files. The merge's commit id is the runner's record, since
+this entry cannot name a commit made after it. `main` is untouched.
+

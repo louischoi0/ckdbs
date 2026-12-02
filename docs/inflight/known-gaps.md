@@ -459,8 +459,18 @@ re-read sixteen**; the others are as true as the commit each names.
   launchers probe and do not wait)
   (`bench/v3.6.2/archive/ge/s3/launchers/s3_probe.sh`); the threshold is
   this device's, set by eye from one evening's probes, and
-  `bench/README.md` carries no rule for it. A measurement hazard, not an
-  engine defect.
+  `bench/README.md` carries no rule for it. **The probe counts a lone
+  syncer's syncs and does not see slow log writes**: at `a20f3c1cc`, in
+  GE's second close A/B
+  (`bench/v3.6.2/results-ge-close-layout-overhead-v3.6.2-22-ga20f3c1cc.md`),
+  it read 33,780 to 45,408 before 12 cells whose log writes took 4 to
+  24 µs on the mean (1 µs in the other 4; 1 µs, 3 in one cell, in the
+  first A/B 1.5 hours earlier), and
+  those cells' server CPU an operation was 386 to 691 µs against 342 to
+  365 µs (KG-511). That A/B's first cell began 58 s after the full suite's
+  end, and its four clean cells were its last four; whether the suite's
+  writes are the cause is not shown, and the host had 6.9 of 8.0 GiB of
+  swap in use. A measurement hazard, not an engine defect.
 - **KG-473. `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one
   failed when its port was taken.** On `wf-fd` at `b4a5e983c`, 2026-11-30,
   the hook's suite at `-j4` on the shared host failed
@@ -2063,10 +2073,9 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   write at its resume: at the 9,800 to 24,400 device writes a second
   GC-S2's second pass measured in scenario 5, a commit that waits more
   than 0.7 to 1.7 s is counted `unattributed`, with its time, and never
-  booked from another's event (the comment at `kEntries` reads "12,000 to
-  24,000" and "0.7 to 1.4 s"; this entry's figures are the measured
-  ones. GE-S1 changed that file at `3ddad5856` and left the comment as it
-  was; it is still owed, with the next change to a build input there).
+  booked from another's event (the comment at `kEntries` carries these
+  figures since `a20f3c1cc`; it read "12,000 to 24,000" and "0.7 to
+  1.4 s" before).
   The second pass's four cells booked every commit; the same cells show
   device syncs of half a second and over, so a cell with more writes a
   second or a slower device will show some. `syncs_waited_1` holds two
@@ -2077,10 +2086,11 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   cost under about 7 % is not excluded
   (`bench/v3.5.3/results-gc-close-commit-spans-overhead-v3.5.3-283-g2ea8e01b1.md`).
   Reporting only.
-- **KG-510. With GE-S1's counter, server CPU an operation at 4 cores reads
-  2.3 to 4.5 % higher in three plain pairs of four; the rule written
-  before the run reads a cost, the cause is not determined, and one core
-  shows none.** On `wf-ge`, `5168f2ee3` against `3ddad5856`, 2026-12-02
+- **KG-510. GE-S1's counter read 2.3 to 4.5 % more server CPU an
+  operation at 4 cores in three plain pairs of four; with its `high_lsn_`
+  moved, a second A/B reads no regression by its rule, at a resolution
+  that cannot see 3 %, and whether the layout was the cost is not
+  measured.** The first A/B, on `wf-ge`, `5168f2ee3` against `3ddad5856`, 2026-12-02
   (`bench/v3.6.2/results-ge-close-counter-overhead-v3.6.2-18-g3ddad5856.md`;
   scenario 5, `group`, 32 terminals). The counter is the data file's
   syncs on the span log's clock, a log sync classified beside them and
@@ -2106,11 +2116,46 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   the sync ring's `head_`, which every commit reads on its core as it
   parks (`src/wal/manager.cpp`, `BeginCommitWait`); the estimate from that
   alone is 0.1 to 0.5 µs an operation, an order of magnitude under what
-  the pairs read. **GE-S6 stopped on this and GE is not closed**: the fix
-  to try - `high_lsn_` beside `busy_`, or the ring aligned to a cache
-  line - is a build input, and it and the eight or more runs an arm that
-  would read 3 % did not fit the milestone's budget. Cost only. Owner:
-  `docs/spec/wait-events.md`; the order is GE's.
+  the pairs read. **The second A/B, on the operator's word**, `5168f2ee3`
+  against `a20f3c1cc` (`high_lsn_` beside `head_`; eight pairs at 4 cores,
+  one at one core;
+  `bench/v3.6.2/results-ge-close-layout-overhead-v3.6.2-22-ga20f3c1cc.md`):
+  the rule written before it ran did not fire - the closing server less
+  the opening one is -0.7 µs an operation on the mean, above it in 4
+  pairs of 8 - and its paired 95 % interval is -16.5 to +16.2 %, which
+  cannot see 3 %, so the first A/B's cost is not cleared by it: 12 of the 16 cells spun 47 to 376 µs a commit waiting
+  flushes out (KG-511). With that wait-out in a model written after the
+  cells were read, the closing server is -7.0 µs against the opening one,
+  95 % interval -18.6 to +4.7 µs (-5.3 to +1.3 %); the +11.3 µs the first
+  A/B's three clean pairs read lies outside it, and inside (-21.8 to
+  +14.3) once the cell of the largest wait-out and the four clean cells
+  are left out. Both of the run's 75 s waits at a slow probe fell before
+  a cell of the closing server. One core: one pair, -0.2 %. **Not measured**: whether the layout was the cost (no cell of
+  `3ddad5856` ran beside the others), and a cost under 4.7 µs. GE closed
+  narrow on this reading. Cost only. Owner: `docs/spec/wait-events.md`; a
+  clean A/B of three binaries - eight pairs with every cell's wait-out
+  under 5 µs a commit - would settle both.
+- **KG-511. A thread that meets another's log write in flight spins until
+  it ends, and in cells with slow log writes server CPU an operation
+  tracked that wait at 0.88 µs a µs, up to 691 µs against 354.**
+  `WalStream::WaitOutFlushInFlight` (`src/wal/stream.cpp`) is a `yield`
+  loop behind `flush_in_flight_`, entered from `Flush`, `FlushLocked` and
+  `DetachBelow`. On `wf-ge` at `a20f3c1cc`, 2026-12-02
+  (`bench/v3.6.2/results-ge-close-layout-overhead-v3.6.2-22-ga20f3c1cc.md`;
+  scenario 5, `group`, 32 terminals, 4 cores, 16 cells of two binaries):
+  server CPU an operation is 353.6 µs + 0.88 x the flush wait-out a commit
+  (95 % interval 0.83 to 0.94; 99.0 % of the cells' variance; a model
+  written after the cells were read). Where a device write of the log
+  took 1 µs on the mean the wait-out was 0.7 to 1.0 µs a commit and the
+  CPU 342 to 365 µs; where it took 4 to 24 µs the wait-out was 47 to
+  376 µs and the CPU 386 to 691 µs. Not seen at one core (0.0 µs in both
+  one-core cells, and in the first A/B's four). What slowed the writes in those cells is not determined
+  (KG-509). GC named "a flush handed over, not waited out" as its
+  candidate B and left it unspiked on wait-outs of 1.1 to 1.9 µs a commit
+  (`bench/v3.5.3/results-gc-s2-commit-wait-by-span-v3.5.3-283-g2ea8e01b1.md`,
+  GC-R1: under a tenth of the wait); that reading is of the wait, not of
+  the CPU, and of cells with fast writes. Cost only; no result is wrong.
+  Owner: `docs/spec/wal.md` §6.
 
 - **KG-501. A reactor's time outside its polls is read on one core at a time.**
   `sys.meta`'s `sched_*` fields are the reading session's core's, and the

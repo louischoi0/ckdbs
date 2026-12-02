@@ -654,7 +654,8 @@ order, whose own text says what it does with it.
 | KG-507 | WAL | 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of them in a mode of about 10 ms, and what brings that mode on is not established | - | - | - | `docs/spec/wal.md` | `3ddad5856` | added at GE-S6 |
 | KG-508 | WAL | The log on a device of its own is not measured: the measuring host has one physical device | - | - | - | `docs/spec/wal.md` | `3ddad5856` | added at GE-S6 |
 | KG-509 | Testing | The bench host's one device slows after a burst of writes, a cell can leave it slow for the next, and no harness but GE's probes it | - | - | - | `bench/README.md` | `3ddad5856` | added at GE-S6 |
-| KG-510 | Statement scheduling | With GE-S1's counter, server CPU an operation at 4 cores reads 2.3 to 4.5 % higher in three plain pairs of four; the rule written before the run reads a cost, the cause is not determined, and one core shows none | GE | GE-S6 | fix | `docs/spec/wait-events.md` | `3ddad5856` | added at GE-S6, which stopped on it |
+| KG-510 | Statement scheduling | GE-S1's counter read 2.3 to 4.5 % more server CPU an operation at 4 cores in three plain pairs of four; with its `high_lsn_` moved, a second A/B reads no regression by its rule, at a resolution that cannot see 3 %, and whether the layout was the cost is not measured | GE | GE-S6 | fix | `docs/spec/wait-events.md` | `a20f3c1cc` | added at GE-S6's stop; restated at GE's close, which is narrow on it |
+| KG-511 | WAL | A thread that meets another's log write in flight spins until it ends, and where the log's writes are slow that is up to as much server CPU again as the statement's own | - | - | - | `docs/spec/wal.md` | `a20f3c1cc` | added at GE's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 
