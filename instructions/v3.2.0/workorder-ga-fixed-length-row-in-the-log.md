@@ -1,6 +1,8 @@
 # Work order GA - the fixed-length row in the log: what a row write appends beyond the bytes it changed - the padded cell, the carried cells, the old row a second time, the spilled value's two records - measured by part, then cut in the record and nowhere else
 
-Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §12),
+Status: **OPEN since 2026-12-02** (the milestone runner's run, workflow mode,
+AUTO GATE on; worktree `wf-ga` from `1fbae3c2e`; §4a's marks of that date).
+Written 2026-12-01 (`raft-marks-2026-12-01.md` §12),
 on the operator's words *"The var-heap's fixed length probably had an effect
 as well"* (said of a TPC scenario run whose log was larger than PostgreSQL's
 for the same data, while FY was being scoped), *"the weight has to be on
@@ -178,9 +180,41 @@ Each changes what a record carries and nothing on a page.
 
 ## 4a. Marks
 
-None. No item carries the operator's word. The aim - the whole log and the
+No item carries the operator's own word. The aim - the whole log and the
 commit wait - is the operator's (`raft-marks-2026-12-01.md` §8) and is taken
 into GA-R2 as it stands.
+
+**Marked 2026-12-02 in the milestone runner's run** (workflow mode, AUTO GATE
+on by the operator's standing word for it; worktree `wf-ga` from
+`1fbae3c2e`):
+
+- **GA-Q0 (b)**, the whole milestone, if S0 meets GA-Q2: the run's
+  instruction names the whole milestone, every stage in written order, so
+  the stop of (a) is taken as GA-Q2's gate and not as an end. CLA's reading
+  of the run's instruction, adopted under auto gate (runner run
+  1796186408233).
+- **GA-Q1 (a)**: the fixed-length row as the log sees it, parts A to F of
+  §1. CLA's proposal, adopted under auto gate (runner run 1796186408233).
+- **GA-Q2 (a)**: a candidate is built if S0's spike of it shows the whole
+  log at least 10 % smaller a row written in scenario 5 at `group`. CLA's
+  proposal, adopted under auto gate (runner run 1796186408233).
+- **GA-Q3 (a)**: V1 first, as new record kinds beside the row kinds that
+  stand; then V2 if S0 shows part D above a tenth of the log after V1; V3
+  and V4 on paper only. CLA's proposal, adopted under auto gate (runner run
+  1796186408233). **GA-R9 is set aside by this run**: no `[quiet-wrong]`
+  item is adopted on a standing go-ahead, and GA-Q3 is the operator's own
+  mark; this run adopted it under auto gate, on the operator's run-level
+  word that every operator item, a quiet-wrong decision included, is
+  adopted at CLA's proposal, and the operator may reverse it.
+- **GA-Q4 (a)**: a tuple-sized form of DH's scheme, a run-length form only
+  if S0's spike shows it smaller on scenario 5's rows. CLA's proposal,
+  adopted under auto gate (runner run 1796186408233).
+- **GA-Q5 (a)**: the log a row against a declared width, measured and
+  stated in the manual; no default moves. CLA's proposal, adopted under
+  auto gate (runner run 1796186408233).
+- **GA-Q6 (a)**: PostgreSQL on the same cells, its log's bytes a row and
+  its split by record class. CLA's proposal, adopted under auto gate
+  (runner run 1796186408233).
 
 ## 5. Stages
 
