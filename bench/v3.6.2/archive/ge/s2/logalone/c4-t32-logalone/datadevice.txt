@@ -1,0 +1,1 @@
+tmpfs          tmpfs  16099852    84  16099768   1% /dev/shm

@@ -1,0 +1,1 @@
+501743616	/dev/shm/ge-c8-t32-logalone-data

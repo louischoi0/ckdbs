@@ -1,0 +1,28 @@
+10:31:10 start
+10:31:10 micro write=4096 gap=200
+10:31:38 micro write=16384 gap=200
+10:32:09 micro write=4096 gap=0
+10:32:52 micro done 102s
+10:32:52 cell c4-t32-a
+10:33:50 cell c4-t32-a rc 0 58s
+10:33:50 cell c4-t32-floor
+10:34:39 cell c4-t32-floor rc 0 49s
+10:34:39 cell c4-t32-b
+10:35:35 cell c4-t32-b rc 0 56s
+10:35:35 cell c8-t32-a
+10:36:31 cell c8-t32-a rc 0 56s
+10:36:31 cell c8-t32-floor
+10:37:21 cell c8-t32-floor rc 0 50s
+10:37:21 cell c8-t32-b
+10:38:16 cell c8-t32-b rc 0 55s
+10:38:16 cell c1-t32-a
+10:39:14 cell c1-t32-a rc 0 58s
+10:39:14 cell c1-t32-wcpu
+10:40:13 cell c1-t32-wcpu rc 0 58s
+10:40:13 cell c1-t32-b
+10:41:14 cell c1-t32-b rc 0 61s
+10:41:14 cell c1-t32-floor
+10:42:03 cell c1-t32-floor rc 0 49s
+10:42:03 cell c4-t8-a
+10:43:01 cell c4-t8-a rc 0 58s
+10:43:01 done 711s

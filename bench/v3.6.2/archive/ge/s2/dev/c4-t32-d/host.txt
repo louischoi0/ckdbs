@@ -1,0 +1,6 @@
+2026-12-02T10:47:07Z
+1.24 1.97 2.99 2/1361 719996
+719090 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796207407176-r9t6p1.sh 2>/dev/null || true
+2026-12-02T10:48:03Z
+2.79 2.24 3.02 1/1356 721093
+719090 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796207407176-r9t6p1.sh 2>/dev/null || true
