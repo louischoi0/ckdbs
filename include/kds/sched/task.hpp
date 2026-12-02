@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 
@@ -18,6 +19,12 @@ enum class SchedulingGroup : int {
 };
 
 inline constexpr int kNumSchedulingGroups = 3;
+// The groups' names, indexed by the enum: `sys.meta`'s `sched_<group>_*`
+// fields and `sys.run_queue_waits`' `poll.<group>` rows.
+// Unsized, so a fourth group fails the assert rather than read a null name.
+inline constexpr auto kSchedulingGroupNames =
+    std::to_array<const char*>({"foreground", "maintenance", "system"});
+static_assert(kSchedulingGroupNames.size() == kNumSchedulingGroups);
 
 inline int SchedulingGroupIndex(SchedulingGroup group) noexcept {
     return static_cast<int>(group);

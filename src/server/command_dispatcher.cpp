@@ -3051,8 +3051,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " sched_wakes_received=" << scheduler_view_->wakes_received();
         // Indexed by the enum, not paired with it: a fourth group would
         // then fail to compile here rather than print as two.
-        static constexpr const char* kGroupNames[sched::kNumSchedulingGroups] = {
-            "foreground", "maintenance", "system"};
+        const auto& kGroupNames = sched::kSchedulingGroupNames;
         for (int i = 0; i < sched::kNumSchedulingGroups; ++i) {
             const auto group = static_cast<sched::SchedulingGroup>(i);
             os << " sched_" << kGroupNames[i]

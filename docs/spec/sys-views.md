@@ -807,10 +807,12 @@ event's core row is.
   a wait event's scope, from the start of the scheduler round that resumes
   it to its resume. `resumed` is not in `sched.run_queue`: it is a part of
   the time of the event the task parked on (`commit.wal_flush`, a lock
-  wait), booked beside that event and never taken out of its total, and it
-  is a lower bound of the wake-to-resume - a task woken while its reactor
-  ran other polls waits for the next round, and that wait is in no row
-  (a commit's whole is `commit_wait_spans`' `w5_resume`). A yield inside
+  wait), booked beside that event and never taken out of its total. It is
+  measured from the round's start, not the wake, so it bounds the
+  wake-to-resume neither way: a wake before the round began is short by its
+  wait for the round, which is in no row, and a wake by an earlier poll of
+  the same round is over by the polls ahead of that wake (a commit's whole
+  is `commit_wait_spans`' `w5_resume`). A yield inside
   a wait event's scope ends as a `resumed` too. Then `poll.foreground`,
   `poll.maintenance` and `poll.system`: every poll of the group, its
   length, a parked task's re-poll that finds its predicate still false

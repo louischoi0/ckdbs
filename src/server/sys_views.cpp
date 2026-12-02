@@ -2119,14 +2119,10 @@ namespace {
 // FZ-S1's rows of one core, in `sys.run_queue_waits`' order: the three parts
 // (`sched::RunQueuePart`), then a poll's length a scheduling group.
 constexpr std::size_t kRunQueueRows = sched::kRunQueuePartCount + sched::kNumSchedulingGroups;
-// Indexed by the enum, as `sys.meta`'s group names are: a fourth group fails
-// to compile here.
-constexpr std::array<const char*, sched::kNumSchedulingGroups> kPollRowNames = {
-    "poll.foreground", "poll.maintenance", "poll.system"};
-
-const char* RunQueueRowName(std::size_t i) {
-    return i < sched::kRunQueuePartCount ? sched::kRunQueuePartNames[i]
-                                         : kPollRowNames[i - sched::kRunQueuePartCount];
+std::string RunQueueRowName(std::size_t i) {
+    return i < sched::kRunQueuePartCount
+               ? std::string(sched::kRunQueuePartNames[i])
+               : std::string("poll.") + sched::kSchedulingGroupNames[i - sched::kRunQueuePartCount];
 }
 
 const sched::EventTotals& RunQueueRow(const sched::CoreWaitTotals& c, std::size_t i) {

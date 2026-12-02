@@ -123,6 +123,58 @@ TEST_F(RunQueuePartsTest, AParkedTasksWaitInsideItsRoundIsResumedAndNotTheQueues
     EXPECT_EQ(WaitTotals().totals[Ix(WaitEvent::kCommitWalFlush)].total_ns.get(), 40u);
 }
 
+Coro ParkInScopeWith(bool* ready, std::uint64_t p1, std::uint32_t p2) {
+    {
+        WaitScope w(WaitEvent::kCommitWalFlush, p1, p2);
+        co_await WaitFor{ready};
+    }
+    co_return Status::OK();
+}
+
+TEST_F(RunQueuePartsTest, AYieldsRequeueSetsTheQueuesParametersAndAParkKeepsItsEvents) {
+    bool ready = false;
+    auto yielder = MakeCoroTask(SchedulingGroup::kMaintenance, RunThenYield(&clock_, 0, 0));
+    auto first = MakeCoroTask(SchedulingGroup::kMaintenance, RunFor(&clock_, 0));
+    auto parker = MakeCoroTask(SchedulingGroup::kForeground, ParkInScopeWith(&ready, 77, 9));
+    TaskWaitState* y = yielder->wait_state_for_sampling();
+    TaskWaitState* p = parker->wait_state_for_sampling();
+    scheduler_.Submit(std::move(first));
+    scheduler_.Submit(std::move(yielder));
+    scheduler_.Submit(std::move(parker));
+    EXPECT_EQ(y->p1, 1u) << "maintenance's index";
+    EXPECT_EQ(y->p2, 1u);
+    scheduler_.RunOnce();
+    // The yielder went back behind nothing: `first` ended in the same round.
+    EXPECT_EQ(y->state, TaskState::kRunnable);
+    EXPECT_EQ(y->p1, 1u);
+    EXPECT_EQ(y->p2, 0u);
+    // A parked task's parameters are its event's, untouched by its re-queue.
+    EXPECT_EQ(p->event, WaitEvent::kCommitWalFlush);
+    EXPECT_EQ(p->p1, 77u);
+    EXPECT_EQ(p->p2, 9u);
+}
+
+Coro AdvanceReleaseAdvance(ManualClock* clock, bool* ready) {
+    co_await Yield{};
+    clock->Advance(25);
+    *ready = true;
+    clock->Advance(15);
+    co_await Yield{};
+    co_return Status::OK();
+}
+
+TEST_F(RunQueuePartsTest, AWakeByAnEarlierPollOfTheRoundIsMeasuredFromTheRoundsStart) {
+    // `resumed` is from the round's start, not the wake: here 40 ns, of which
+    // the wake-to-resume is the last 15 (sys-views.md 6.6b says so).
+    bool ready = false;
+    scheduler_.Submit(MakeCoroTask(SchedulingGroup::kForeground, AdvanceReleaseAdvance(&clock_, &ready)));
+    scheduler_.Submit(MakeCoroTask(SchedulingGroup::kForeground, ParkInScope(&ready)));
+    scheduler_.RunOnce();
+    scheduler_.RunOnce();
+    EXPECT_EQ(PartOf(RunQueuePart::kResumed).count.get(), 1u);
+    EXPECT_EQ(PartOf(RunQueuePart::kResumed).total_ns.get(), 40u);
+}
+
 TEST_F(RunQueuePartsTest, NoRoundNoResumedAndTheQueuesParametersEndAtThePoll) {
     // The queue's parameters, as `Submit` leaves them, end at the poll.
     auto runs = MakeCoroTask(SchedulingGroup::kForeground, RunFor(&clock_, 0));

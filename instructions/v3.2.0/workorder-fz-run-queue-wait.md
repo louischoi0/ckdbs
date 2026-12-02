@@ -366,3 +366,41 @@ waits exceed the statements by 0.04 to 0.05 %, not "exactly"; H6's
 FN-S1a's placement moving the wait) and is "not determined". Its
 recommendation on H1 was applied (one confounded pair, "not refuted"). None
 rejected.
+
+### FZ-S1 - the statistics (2026-12-02)
+
+[implemented] On `wf-fz` at `0b38ddfda` and its review's commit after it:
+`sched.run_queue` cut at its cause - `submitted` (a submission to its first
+poll) and `yielded` (a yield to its resume), which sum to the event's core
+row - and `resumed`, a task parked inside a wait event's scope, from the
+start of the scheduler round that resumes it to its resume, booked beside
+the event it parked on (FZ-Q1 (a), FZ-Q2 (a)); every poll's length a
+distribution a group a core (FZ-Q3 (a)); `sched.run_queue`'s p1 (group) and
+p2 (tasks queued ahead, parked ones included) set while the task waits.
+`sys.run_queue_waits`, `sys.run_queue_histogram`, `sys.meta`'s
+`sched_rq_<part>_count`/`_us`; `wait-events.md`, `sys-views.md` §6.6b,
+`sched.md` §4, the manual. Cells: `tests/run_queue_parts_test.cpp` (6) and
+`command_dispatcher_test`'s meta cell. Overhead not measured; measured at
+the milestone's close (FZ-R1).
+
+**What `resumed` is not.** It is measured from the round's start, not from
+the wake: a task woken by an earlier poll of the same round reads the time
+before its wake too (a cell pins it), and a task woken while its reactor
+ran other polls waits for the next round, which no row holds. It is a
+reading of "a woken task waits behind its core's statements", not the
+wake-to-resume; the commit's whole is `w5_resume`.
+
+S1's review (`critics-developer`): no defect in the counting paths
+(`submitted + yielded` equals the event exactly; a synchronous scope books
+no `resumed`; a parked task's p1/p2 survive its re-queue; the
+instrumentation-off build holds). Applied: "a lower bound of the
+wake-to-resume" was false and is reworded in the header and §6.6b (the
+first commit's message repeats it; this entry corrects it); a sized
+name array would read a fourth group as a null name - the groups' names
+are now one unsized table in `sched/task.hpp` with a size assert, read by
+`sys.meta` and the view; the `round_start_ns` comment; four missing cells
+(a maintenance task's p1, a yield's re-queue parameters, a parked task's
+own parameters kept, a wake by an earlier poll of the round). Rejected:
+one array for parts and polls (they are indexed by two enums, and the split
+is what names them); one helper for the four log2-bucket row loops of
+`sys_views.cpp` (three of them predate FZ; out of FZ-R1's scope).

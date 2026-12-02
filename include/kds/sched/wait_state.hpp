@@ -224,8 +224,9 @@ enum class RunQueuePart : std::uint8_t {
     kSubmitted = 0,
     kYielded,
     // **Not in `sched.run_queue`**: a task parked inside a wait event's scope,
-    // from the start of the scheduler round that resumed it to its resume - a
-    // lower bound of its wake-to-resume, booked beside the event it parked on
+    // from the start of the scheduler round that resumed it to its resume - not
+    // a bound of its wake-to-resume either way (`sys-views.md` §6.6b) - booked
+    // beside the event it parked on
     // and never taken out of that event's total. A commit's whole
     // wake-to-resume is `sys.commit_wait_spans`' `w5_resume`.
     kResumed,
@@ -302,7 +303,8 @@ struct CoreWaitContext {
     // an interval is ON_CPU or an event's, never both (I4).
     MonoTimeNs cpu_since = 0;
     // When the scheduler's current round of polls began (`WaitOnRoundBegin`);
-    // 0 where no scheduler drives the polls, and then nothing is `resumed`.
+    // 0 until this thread's first round (nothing is then `resumed`), and never
+    // cleared after one: only `Scheduler::RunReadyTasks` polls a task.
     MonoTimeNs round_start_ns = 0;
 };
 
