@@ -561,8 +561,16 @@ concurrency - the retirement's threads and the descriptors (census §4),
 read; performance - not applicable, nothing built; the doc trail - this
 entry, the census, `index.md`, `milestones.md`.
 
-**Offer to `dev`** (rule 2b): made after this entry's commit by
-`bench/v3.6.2/archive/gf/s0/offer_dev.sh`, so its outcome is in the
-runner's record (`msync status GF`) and in the next stage's entry, not
-here. Documents only: the hook is skipped on its own terms and no suite
-stands behind the merge.
+**Offer to `dev`** (rule 2b), of `e39c15f60` by
+`bench/v3.6.2/archive/gf/s0/offer_dev.sh`:
+
+[paused] **skipped on a conflict; nothing resolved, nothing pushed.**
+While the stage ran, GE closed narrow and was merged into `dev`
+(`0b2ee1308`), and its rows in `instructions/milestones.md` and
+`instructions/v3.2.0/index.md` sit beside GF's, which this stage changed.
+`wf-gf` holds the stage at `e39c15f60` and this note above it; the next
+stage's offer carries both. **That merge is also what §5a's first bullet
+waited for**: GF-S1 opens by merging `origin/dev` into `wf-gf`, resolving
+the two rows, and running the suite on the result, since the merge brings
+build inputs (`include/kds/wal/commit_span_log.hpp`,
+`tests/commit_wait_spans_test.cpp`).
