@@ -433,4 +433,13 @@ a Debug build from nothing (749 s, 3,124 s) beside two suite runs.
 **Overhead not measured; measured at the milestone's close.** The stage
 changes nothing a statement runs.
 
+**The offer to `dev` (rule 2b) was skipped for this stage**: the stage's
+commit `c42337cd3` against `origin/dev` at `d13862686` conflicts in
+`instructions/v3.2.0/index.md` (GF's and GE's rows beside GD's), so
+nothing was resolved and nothing pushed to `dev`. `origin/dev` also holds
+two build inputs `wf-gd` does not (`include/kds/wal/commit_span_log.hpp`,
+`tests/commit_wait_spans_test.cpp`), so GD-S1 syncs with `origin/dev`
+before its build and reads its suite on the synced tree; its offer
+carries this stage's commit.
+
 STAGE GD-S0 landed
