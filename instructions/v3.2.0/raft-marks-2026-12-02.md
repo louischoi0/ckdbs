@@ -37,3 +37,21 @@ The operator's words of 2026-12-02 (UTC), recorded in English.
 | **Mark** | **`workorder-gd-coroutine-frame-cost.md` written, not opened**, by CLA in a claude.ai session on `gd-coroutine-frame-cost`, a branch of the session's clone, from `6731f3d5` (`v3.5.3-283-g6731f3d5`, `origin/dev`), documents only; nothing built, run or measured. **That GD is written, and on the frame's cost, is the operator's word on CLA's answer.** The candidates (C1 the frames that never suspend removed, C2 a thread-local recycling cache under `promise_type::operator new`, C3 the per-statement objects beside them), the hypotheses, GD-R1 to GD-R9, the bar (GD-Q3) and GD-Q0 to GD-Q7's proposals are CLA's, unmarked |
 | **Does not settle** | GD's opening or its order against GB, GC, FZ and FS (GD-Q0); whether C2 is built (GD-Q3); a recoverable frame allocation (GD-Q5); `sched.md:47`'s rule (GD-Q6); a commit, a merge, a push, a tag or a version |
 | **Recorded at** | this file; `workorder-gd-coroutine-frame-cost.md`; `index.md`; `instructions/milestones.md` |
+
+## 5. GD's items marked (a)
+
+| | |
+|---|---|
+| **Word** | *"Follow the proposals and push"* (given in Korean, rendered here), to CLA's report of §4 |
+| **Mark** | **GD-Q0 to GD-Q7 marked (a)**, each CLA's proposal in `workorder-gd-coroutine-frame-cost.md` §5: S0 and S1 at once when GD opens, a stop at S2 (Q0); the in-process counting executable plus `perf` samples (Q1); the shapes (Q2); C2 built only past the 3-frame and 3 % bar (Q3); C3 counted and left (Q4); a frame allocation failure stays a fail-stop (Q5); `sched.md:47` unchanged (Q6); the cache in `promise_type` only (Q7). None carried `[quiet-wrong]` |
+| **Does not settle** | GD's opening; the operator's word on C2 at S2's stop; `main`, a tag or a version |
+| **Recorded at** | this file; `workorder-gd-coroutine-frame-cost.md` (header, §5, §5a, §9); `index.md` |
+
+## 6. GD merged into `dev` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Follow the proposals and push"* (§5) |
+| **Mark** | **§4's and §5's commits and this record merged into `dev` and pushed**, from `gd-coroutine-frame-cost` in a claude.ai session's clone: a merge commit made over `origin/dev` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`). Pushed with `--no-verify`, documentation only: no hook ran and the suite was not run |
+| **Does not settle** | GD's opening; `main`, which the operator merges; a tag or a version |
+| **Recorded at** | this file; `index.md` |

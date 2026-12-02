@@ -10,8 +10,9 @@ small milestone with its measurement, *"Write the milestone."* Written by
 CLA in a claude.ai session on `gd-coroutine-frame-cost`, a branch of the
 session's clone, from `6731f3d5` (`v3.5.3-283-g6731f3d5`, `origin/dev`),
 documents only. **Nothing was built, run or measured.** §1 is read in the
-tree at `6731f3d5`; every figure is quoted from its results file. **No item
-of §5 is marked.**
+tree at `6731f3d5`; every figure is quoted from its results file. **GD-Q0 to GD-Q7
+marked (a) on the operator's word, 2026-12-02** (`raft-marks-2026-12-02.md`
+§5).
 
 **Engine work, measurement first.** GD counts before it changes anything
 (GD-S0), removes the frames that never suspend (GD-S1), and builds the
@@ -211,20 +212,29 @@ moves is the operator's, with GD's figure in hand (GD-Q6).
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| GD-Q0 | Is GD opened, how far, and where against GC, GB, FZ and FS? | S0 and S1 at once - a census and behaviour-preserving cuts - then S2's reading and a stop before C2 | (b) whole; (c) after GB, which compiles template bodies and may change which frames a template's statement makes | - |
-| GD-Q1 | How allocations are counted in S0. | a test-and-bench executable that links `libckdbs`, replaces the global `operator new`/`delete` with a counting pair keyed by a per-site tag the coroutine promise sets, and drives the dispatcher in process on a resident relation (the sim harness's path), so the count per statement is exact and deterministic; plus `perf record` call-graph samples on a `Release` server for the share of `malloc`/`free` in M1's shapes | (b) `LD_PRELOAD` counting on the real server only; (c) uprobes on `malloc` | - |
-| GD-Q2 | The shapes. | DK's M1 five (`point`, `insert1`, `named`, `ixinsert`, `update1`) at 1,000 and 10,000 rows; plus a named point `SELECT` on EU's kept chain, a three-relation join point read (EU's `read-join-point`), a 201-row range select and a one-row autocommit `UPDATE` under `group`; `cores` 1 and 4 | (b) M1's five only | - |
-| GD-Q3 | The bar for building C2. | built if, after S1, frames are still at least 3 allocations a point `SELECT` **and** S0's samples put `malloc`+`free` at or above 3 % of the point shape's server CPU; otherwise GD closes after S2 with the census recorded | (b) build C2 whatever S0 shows; (c) a 1 % bar, as GB's | - |
-| GD-Q4 | C3. | counted in S0 and left; a cut proposed in S2's report only where it is local to one file and S0 shows it at least as large as one frame | (b) the `CoroTask` and `SelectRun` pooled with the frames in S3 | - |
-| GD-Q5 | A frame allocation that fails. | stays a fail-stop (GD-R7) | (b) `get_return_object_on_allocation_failure` returns a `Coro` that completes `ResourceExhausted`, so a statement whose frame cannot be made is refused and the process lives - a change to `sched.md` §3's rule, `[quiet-wrong]`-adjacent wherever a caller does not check, the operator's own mark | - |
-| GD-Q6 | `sched.md:47`, "never the per-tuple path". | unchanged by GD; GD-S4 reports the price of a recycled frame (allocate, first resume, destroy) in ns beside the per-tuple costs DE quoted, so that a later order - DE's C3 among them - can ask the operator with a figure | (b) GD restates the rule as a budget ("a frame per tuple costs N ns") at its close | - |
-| GD-Q7 | Where C2 lives. | in `promise_type` only, so only `sched::Coro` frames use it; no other type gains an `operator new` | (b) a `kds/base/` allocator any hot object may use | - |
+| GD-Q0 | Is GD opened, how far, and where against GC, GB, FZ and FS? | S0 and S1 at once - a census and behaviour-preserving cuts - then S2's reading and a stop before C2 | (b) whole; (c) after GB, which compiles template bodies and may change which frames a template's statement makes | **(a)**, operator, 2026-12-02 |
+| GD-Q1 | How allocations are counted in S0. | a test-and-bench executable that links `libckdbs`, replaces the global `operator new`/`delete` with a counting pair keyed by a per-site tag the coroutine promise sets, and drives the dispatcher in process on a resident relation (the sim harness's path), so the count per statement is exact and deterministic; plus `perf record` call-graph samples on a `Release` server for the share of `malloc`/`free` in M1's shapes | (b) `LD_PRELOAD` counting on the real server only; (c) uprobes on `malloc` | **(a)**, operator, 2026-12-02 |
+| GD-Q2 | The shapes. | DK's M1 five (`point`, `insert1`, `named`, `ixinsert`, `update1`) at 1,000 and 10,000 rows; plus a named point `SELECT` on EU's kept chain, a three-relation join point read (EU's `read-join-point`), a 201-row range select and a one-row autocommit `UPDATE` under `group`; `cores` 1 and 4 | (b) M1's five only | **(a)**, operator, 2026-12-02 |
+| GD-Q3 | The bar for building C2. | built if, after S1, frames are still at least 3 allocations a point `SELECT` **and** S0's samples put `malloc`+`free` at or above 3 % of the point shape's server CPU; otherwise GD closes after S2 with the census recorded | (b) build C2 whatever S0 shows; (c) a 1 % bar, as GB's | **(a)**, operator, 2026-12-02 |
+| GD-Q4 | C3. | counted in S0 and left; a cut proposed in S2's report only where it is local to one file and S0 shows it at least as large as one frame | (b) the `CoroTask` and `SelectRun` pooled with the frames in S3 | **(a)**, operator, 2026-12-02 |
+| GD-Q5 | A frame allocation that fails. | stays a fail-stop (GD-R7) | (b) `get_return_object_on_allocation_failure` returns a `Coro` that completes `ResourceExhausted`, so a statement whose frame cannot be made is refused and the process lives - a change to `sched.md` §3's rule, `[quiet-wrong]`-adjacent wherever a caller does not check, the operator's own mark | **(a)**, operator, 2026-12-02 |
+| GD-Q6 | `sched.md:47`, "never the per-tuple path". | unchanged by GD; GD-S4 reports the price of a recycled frame (allocate, first resume, destroy) in ns beside the per-tuple costs DE quoted, so that a later order - DE's C3 among them - can ask the operator with a figure | (b) GD restates the rule as a budget ("a frame per tuple costs N ns") at its close | **(a)**, operator, 2026-12-02 |
+| GD-Q7 | Where C2 lives. | in `promise_type` only, so only `sched::Coro` frames use it; no other type gains an `operator new` | (b) a `kds/base/` allocator any hot object may use | **(a)**, operator, 2026-12-02 |
 
 ## 5a. Marks
 
-None. That GD exists and is about the frame's cost is the operator's word
-on CLA's answer; the candidates, the hypotheses, the rules, the bar
-(GD-Q3) and the counting method (GD-Q1) are CLA's.
+**2026-12-02, GD-Q0 to GD-Q7 marked (a)**, on the operator's word *"Follow
+the proposals and push"* (given in Korean, rendered here;
+`raft-marks-2026-12-02.md` §5): S0 and S1 at once when GD opens, then a stop
+at S2's reading (Q0); counting by an in-process executable with a counting
+global allocator plus `perf` samples (Q1); the shapes as listed (Q2); C2
+built only past the bar of at least 3 frame allocations a point `SELECT`
+after S1 and `malloc`+`free` at or above 3 % of its server CPU (Q3); C3
+counted and left, a cut proposed only where local and at least one frame's
+size (Q4); a frame allocation failure stays a fail-stop (Q5); `sched.md:47`
+unchanged, its price reported at S4 (Q6); the cache in `promise_type` only
+(Q7). No item carried `[quiet-wrong]`. The candidates, the hypotheses and
+GD-R1 to GD-R9 are CLA's, adopted with the proposals.
 
 ## 6. Stages
 
@@ -263,3 +273,8 @@ Written on `gd-coroutine-frame-cost` from `6731f3d5`, documents only.
 H31 and H46 confirmed present at `6731f3d5` by reading
 (`command_dispatcher.cpp:1200-1207`, `step_vm.cpp:672-680`); no count,
 size or time was taken.
+
+### Marked 2026-12-02
+
+GD-Q0 to GD-Q7 marked (a) (§5a). Not opened: the marks say how GD runs
+when it opens, and nothing was built, run or measured.
