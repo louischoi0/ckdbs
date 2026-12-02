@@ -39,12 +39,17 @@ def kds_threads():
 
 
 def pg_procs():
+    # Every cgroup under the container's scope: podman puts the processes
+    # in a `container/` child, and the scope's own `cgroup.procs` is empty.
     o = {}
-    for p in open(f"{where}/cgroup.procs").read().split():
-        try:
-            o[p] = schedstat(f"/proc/{p}")
-        except (OSError, ValueError):
+    for d, _, files in os.walk(where):
+        if "cgroup.procs" not in files:
             continue
+        for p in open(f"{d}/cgroup.procs").read().split():
+            try:
+                o[p] = schedstat(f"/proc/{p}")
+            except (OSError, ValueError):
+                continue
     return o
 
 
