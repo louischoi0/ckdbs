@@ -643,11 +643,18 @@ order, whose own text says what it does with it.
 | KG-475 | Wait events and ASH (CJ) | `sim/`'s one-core loop drives no core runtime | - | - | - | *`docs/spec/wait-events.md`* | `183c85129` | added at EC's land on `dev`, replacing KG-263 |
 | KG-476 | Testing | `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once under `ctest -j4` | - | - | - | `tests/` | `fad0b5fb9` | added at ED-S2 |
 | KG-477 | Backup and restore (BR) | What ED built and left unproven | - | - | - | *`docs/spec/backup.md`* | `a10563f14` | added at ED's close |
+| KG-498 | Statement scheduling | A parked `group` commit waits through two device syncs, and `w1_drain` and `w2_flush`, the spans a change to the flush works on, are 0.0 to 0.2 % and 0.0 to 0.1 % of the wait in GC-S2's cells (0.8 and 1.3 % for `w2_flush` in two of the close's cells, on a busier host), so a change to the flush has at most that to take off (none was tried, GC-R1) | GE | GE-S2 | measure | `docs/spec/wal.md` | `3ddad5856` | added at GC's close with no row here; restated and its row added at GE-S6 |
+| KG-499 | Statement scheduling | At one core confined to one CPU the WAL writer waits 2.9 ms a sync for the reactor's CPU | GE | GE-S2 | measure | `docs/spec/wal.md` | `3ddad5856` | added at GC's close with no row here; restated and its row added at GE-S6 |
 | KG-501 | Statement scheduling | A reactor's time outside its polls is read on one core at a time | - | - | - | `docs/spec/sched.md` | `a097d6a5d` | added at FZ's close |
 | KG-502 | Statement scheduling | A statement's wait before its frame is read is booked nowhere | - | - | - | `docs/spec/wait-events.md` | `a097d6a5d` | added at FZ's close |
 | KG-503 | WAL | A log this build wrote is not one a pre-GA build can replay once it holds a row write | - | - | - | `docs/spec/wal.md` | `7e8e60776` | added at GA's close |
 | KG-504 | WAL | What a row write still logs beyond the bytes it changed: the parts GA left | - | - | - | `docs/spec/wal.md` | `7e8e60776` | added at GA's close |
 | KG-505 | WAL | The row pack is paid on the statement's path, under the page's hold, and the commit wait it was aimed at is not resolved in half the cells | - | - | - | `docs/spec/wal.md` | `7e8e60776` | added at GA's close |
+| KG-506 | WAL | The next segment's body is built beside the commit's syncs, and a commit's sync of 262 ms and over goes with nearly every one | - | - | - | `docs/spec/wal.md` | `3ddad5856` | added at GE-S6 |
+| KG-507 | WAL | 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of them in a mode of about 10 ms, and what brings that mode on is not established | - | - | - | `docs/spec/wal.md` | `3ddad5856` | added at GE-S6 |
+| KG-508 | WAL | The log on a device of its own is not measured: the measuring host has one physical device | - | - | - | `docs/spec/wal.md` | `3ddad5856` | added at GE-S6 |
+| KG-509 | Testing | The bench host's one device slows after a burst of writes, a cell can leave it slow for the next, and no harness but GE's probes it | - | - | - | `bench/README.md` | `3ddad5856` | added at GE-S6 |
+| KG-510 | Statement scheduling | With GE-S1's counter, server CPU an operation at 4 cores reads 2.3 to 4.5 % higher in three plain pairs of four; the rule written before the run reads a cost, the cause is not determined, and one core shows none | GE | GE-S6 | fix | `docs/spec/wait-events.md` | `3ddad5856` | added at GE-S6, which stopped on it |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 
