@@ -134,6 +134,8 @@ returns only what it names, so that conjunct is not compared again.
 | `wait_histogram` | engine | - | one non-empty log2 bucket of one event on one core (§6.6) |
 | `commit_wait_spans` | engine | - | one span or count of the commits that parked on one core, a NULL-core total row for each, and the instance's `device_write` and `device_sync` (§6.6a) |
 | `commit_wait_span_histogram` | engine | - | one non-empty log2 bucket of one span on one core, or of the instance's device writes and syncs (§6.6a) |
+| `run_queue_waits` | engine | - | one part of the run queue's wait, or one scheduling group's polls, on one core, and a NULL-core total row for each (§6.6b) |
+| `run_queue_histogram` | engine | - | one non-empty log2 bucket of one part or one group's polls on one core (§6.6b) |
 | `txn_histogram` | engine | - | one non-empty log2 bucket of the lives of one core's explicit transactions, by access mode (§6.1c) |
 | `session_waits` | engine | - | one event a session has waited on, cumulative (§6.6) |
 | `session_state` | engine | - | one session's statement task as last published (§6.6) |
@@ -788,6 +790,45 @@ the last three spans, or is `unattributed`. `w4_sync` is weighted by commit and
 `device_sync` by sync, so the two means differ wherever syncs release
 unequal numbers of commits. The stamps are read on the process's steady
 clock, the wait events on the core's.
+
+### 6.6b The run queue's wait by cause, and a poll's length (`sched/wait_state.hpp`'s `RunQueueTotals`)
+
+What `sched.run_queue` was, cut at its cause, and two figures beside it
+(FZ-S1, `instructions/v3.2.0/workorder-fz-run-queue-wait.md`;
+`docs/spec/wait-events.md`, `sched.run_queue`). Cumulative, always on,
+memory only, read with no latch as §6.6's views are; emptied by a restart.
+Booked on the core for every task, a background task's as well, as the
+event's core row is.
+
+- `run_queue_waits`: `core`, `part`, `count`, `total_us`, `max_us`. For
+  each core, in this order: `submitted` (a task's submission to its first
+  poll), `yielded` (a yield to the poll that resumes it) - **the two sum to
+  the core's `sched.run_queue` row** - then `resumed`: a task parked inside
+  a wait event's scope, from the start of the scheduler round that resumes
+  it to its resume. `resumed` is not in `sched.run_queue`: it is a part of
+  the time of the event the task parked on (`commit.wal_flush`, a lock
+  wait), booked beside that event and never taken out of its total, and it
+  is a lower bound of the wake-to-resume - a task woken while its reactor
+  ran other polls waits for the next round, and that wait is in no row
+  (a commit's whole is `commit_wait_spans`' `w5_resume`). A yield inside
+  a wait event's scope ends as a `resumed` too. Then `poll.foreground`,
+  `poll.maintenance` and `poll.system`: every poll of the group, its
+  length, a parked task's re-poll that finds its predicate still false
+  included. `core` is NULL on a total row for each (the sum over cores,
+  `max_us` the largest).
+- `run_queue_histogram`: `core`, `part`, `bucket`, `lo_us`, `count`, in
+  `wait_histogram`'s buckets, one row per core, part and non-empty bucket.
+
+While a task waits in the queue its `sched.run_queue` parameters are set
+(`sys.ash` reads them): p1 the scheduling group's index, p2 the tasks queued
+ahead of it in that group when it was queued, parked ones included.
+`sys.meta`'s `sched` section carries the session's core's three parts as
+`sched_rq_<part>_count` and `sched_rq_<part>_us`.
+
+**What no row holds.** A statement's clock starts when its connection's
+read builds its task, so the time its bytes sat in the socket before the
+reactor read them is in no row; the client's latency less the server's
+booked time is the only reading of it.
 
 ### 6.7 `sys.ash` (`sched/ash_sampler.hpp`, `stats/ash_ring.hpp`)
 

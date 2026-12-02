@@ -268,6 +268,11 @@ TEST_F(CommandDispatcherTest, ShowMetaReportsGroupAccountingAgainstWallTime) {
     EXPECT_EQ(field("sched_system_polls"), "1") << meta;
     EXPECT_EQ(field("sched_foreground_polled_us"), "0") << meta;
     EXPECT_EQ(field("sched_maintenance_polls"), "0") << meta;
+    // FZ-S1: the core's run-queue parts, present beside the groups.
+    for (const char* part : {"submitted", "yielded", "resumed"}) {
+        EXPECT_NE(field(std::string("sched_rq_") + part + "_count"), "<absent>") << meta;
+        EXPECT_NE(field(std::string("sched_rq_") + part + "_us"), "<absent>") << meta;
+    }
     // 10 ms of wall against 3 ms of polls: the 7 ms difference is the time
     // sched.md §4 says is charged to no group, and this is the first build
     // in which a client can compute it.

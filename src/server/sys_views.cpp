@@ -107,6 +107,8 @@ constexpr SysViewSpec kViews[] = {
     {"wait_histogram"},
     {"commit_wait_spans"},
     {"commit_wait_span_histogram"},
+    {"run_queue_waits"},
+    {"run_queue_histogram"},
     {"txn_histogram"},
     {"session_waits"},
     {"session_state"},
@@ -354,6 +356,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "wait_histogram") return WaitHistogramView();
     if (n == "commit_wait_spans") return CommitWaitSpansView();
     if (n == "commit_wait_span_histogram") return CommitWaitSpanHistogramView();
+    if (n == "run_queue_waits") return RunQueueWaitsView();
+    if (n == "run_queue_histogram") return RunQueueHistogramView();
     if (n == "txn_histogram") return TxnHistogramView();
     if (n == "session_waits") return SessionWaitsView();
     if (n == "session_state") return SessionStateView();
@@ -2107,6 +2111,87 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
         device("device_write", log.write_totals());
         device("device_sync", log.sync_totals());
     }
+    return view;
+}
+
+namespace {
+
+// FZ-S1's rows of one core, in `sys.run_queue_waits`' order: the three parts
+// (`sched::RunQueuePart`), then a poll's length a scheduling group.
+constexpr std::size_t kRunQueueRows = sched::kRunQueuePartCount + sched::kNumSchedulingGroups;
+// Indexed by the enum, as `sys.meta`'s group names are: a fourth group fails
+// to compile here.
+constexpr std::array<const char*, sched::kNumSchedulingGroups> kPollRowNames = {
+    "poll.foreground", "poll.maintenance", "poll.system"};
+
+const char* RunQueueRowName(std::size_t i) {
+    return i < sched::kRunQueuePartCount ? sched::kRunQueuePartNames[i]
+                                         : kPollRowNames[i - sched::kRunQueuePartCount];
+}
+
+const sched::EventTotals& RunQueueRow(const sched::CoreWaitTotals& c, std::size_t i) {
+    return i < sched::kRunQueuePartCount ? c.run_queue.parts[i]
+                                         : c.run_queue.polls[i - sched::kRunQueuePartCount];
+}
+
+}  // namespace
+
+StatusOr<exec::CatalogView> CommandDispatcher::RunQueueWaitsView() {
+    exec::CatalogView view;
+    // The run queue's wait by cause, and a poll's length (FZ-S1,
+    // `wait-events.md`'s `sched.run_queue`, `sys-views.md` §6.6b): one row per
+    // core and part, and a NULL-core total row per part. `submitted` and
+    // `yielded` sum to the core's `sched.run_queue` row; `resumed` is a parked
+    // task's wait inside its round, booked beside the event it parked on; a
+    // `poll.<group>` row is every poll of the group, parked re-polls included.
+    // Read as `sys.wait_stats` is: every core's words with no latch.
+    // Engine-state: reads no session view.
+    Define(view, {{"core", kInt},
+                  {"part", kStr},
+                  {"count", kInt},
+                  {"total_us", kInt},
+                  {"max_us", kInt}});
+    std::array<std::uint64_t, kRunQueueRows> count{}, total{}, max{};
+    ForEachWaitCore([&](std::uint32_t core, const sched::CoreWaitTotals& c) {
+        for (std::size_t i = 0; i < kRunQueueRows; ++i) {
+            const sched::EventTotals& e = RunQueueRow(c, i);
+            const std::uint64_t n = e.count.get(), tot = e.total_ns.get(), mx = e.max_ns.get();
+            count[i] += n;
+            total[i] += tot;
+            max[i] = std::max(max[i], mx);
+            view.rows.push_back(
+                {Int(core), Str(RunQueueRowName(i)), Int(n), Int(Us(tot)), Int(Us(mx))});
+        }
+    });
+    for (std::size_t i = 0; i < kRunQueueRows; ++i) {
+        view.rows.push_back({Null(), Str(RunQueueRowName(i)), Int(count[i]), Int(Us(total[i])),
+                             Int(Us(max[i]))});
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::RunQueueHistogramView() {
+    exec::CatalogView view;
+    // The distribution of each of `sys.run_queue_waits`' parts (FZ-S1), in
+    // `sys.wait_histogram`'s buckets: bucket k holds [2^k, 2^(k+1))
+    // microseconds, 32 buckets, the last open-ended and bucket 0 taking
+    // everything under 2 us. One row per core, part and non-empty bucket.
+    Define(view, {{"core", kInt},
+                  {"part", kStr},
+                  {"bucket", kInt},
+                  {"lo_us", kInt},
+                  {"count", kInt}});
+    ForEachWaitCore([&](std::uint32_t core, const sched::CoreWaitTotals& c) {
+        for (std::size_t i = 0; i < kRunQueueRows; ++i) {
+            const sched::EventTotals& e = RunQueueRow(c, i);
+            for (std::size_t k = 0; k < sched::kWaitHistogramBuckets; ++k) {
+                const std::uint64_t n = e.histogram[k].get();
+                if (n == 0) continue;
+                view.rows.push_back({Int(core), Str(RunQueueRowName(i)), Int(k),
+                                     Int(k == 0 ? 0 : std::uint64_t{1} << k), Int(n)});
+            }
+        }
+    });
     return view;
 }
 

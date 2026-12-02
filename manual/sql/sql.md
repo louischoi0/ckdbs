@@ -2783,6 +2783,17 @@ newline protocol.
   them. The rows `device_write` and `device_sync`, under a NULL `core`,
   are every write and every sync of the log, whoever waited. A long
   `w4_sync` is the device; the other four are the engine and the host.
+- `sys.run_queue_waits` and `sys.run_queue_histogram`: what the
+  `sched.run_queue` wait was, per core. `submitted` is a statement's wait
+  from its arrival on the core to its first turn, `yielded` a long
+  statement's wait between two of its turns; the two add up to
+  `sched.run_queue`. `resumed` is a statement's wait for its turn after
+  what it waited for (a commit's sync, a row lock) was done, counted from
+  the start of the turn round that ran it - a part of that other wait, not
+  of `sched.run_queue`. `poll.foreground`, `poll.maintenance` and
+  `poll.system` are how long each turn of each kind of work took. Each row
+  has `count`, `total_us` and `max_us`; the histogram view has one row per
+  non-empty bucket, in `sys.wait_histogram`'s buckets.
 - `sys.relation_stats`' activity columns: `inserts`, `updates`, `deletes`,
   `purged` - the rows each relation's write statements reported since the
   instance started (a statement counts when it answers, so rows a

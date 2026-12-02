@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "kds/sched/clock.hpp"
+#include "kds/sched/task.hpp"
 #include "kds/stats/commit_span.hpp"
 #include "kds/stats/wait_event.hpp"
 
@@ -208,6 +209,34 @@ struct TaskWaitState {
     // A background task's number in ASH records, given by the sampler on first
     // sight (0: not yet); a statement task is told by its session.
     std::uint32_t background_id = 0;
+    // Whether a poll has entered the task: its next `sched.run_queue` wait is
+    // a yield's, not its submission's (FZ-S1, `RunQueueTotals`).
+    bool polled = false;
+};
+
+// **The run queue's wait by cause, and the length of a poll** (FZ-S1,
+// `instructions/v3.2.0/workorder-fz-run-queue-wait.md` FZ-Q1 to FZ-Q3;
+// `wait-events.md`, `sched.run_queue`; `sys.run_queue_waits`). Booked on the
+// core, every task's - a background task's too, as the event's core row is.
+enum class RunQueuePart : std::uint8_t {
+    // `sched.run_queue`, cut in two: from the task's submission to its first
+    // poll, and from a yield to the poll that resumes it.
+    kSubmitted = 0,
+    kYielded,
+    // **Not in `sched.run_queue`**: a task parked inside a wait event's scope,
+    // from the start of the scheduler round that resumed it to its resume - a
+    // lower bound of its wake-to-resume, booked beside the event it parked on
+    // and never taken out of that event's total. A commit's whole
+    // wake-to-resume is `sys.commit_wait_spans`' `w5_resume`.
+    kResumed,
+};
+inline constexpr std::size_t kRunQueuePartCount = 3;
+inline constexpr std::array<const char*, kRunQueuePartCount> kRunQueuePartNames = {
+    "submitted", "yielded", "resumed"};
+struct RunQueueTotals {
+    std::array<EventTotals, kRunQueuePartCount> parts{};
+    // Every poll's length a scheduling group, parked re-polls included.
+    std::array<EventTotals, kNumSchedulingGroups> polls{};
 };
 
 // **A core's parked commits, by span** (GC-S1, `stats/commit_span.hpp`;
@@ -257,6 +286,7 @@ struct CoreWaitTotals {
     RelaxedU64 on_cpu_ns;       // ON_CPU is a state, not an event: kept beside the table
     RelaxedU64 unscoped_parks;  // I2 violations: parks no WaitScope covered
     CommitSpanTotals commit_spans;
+    RunQueueTotals run_queue;
     std::atomic<bool> bound{false};  // a reactor owns this slot
 };
 
@@ -271,6 +301,9 @@ struct CoreWaitContext {
     // one begins when it closes or the task is next resumed outside one, so
     // an interval is ON_CPU or an event's, never both (I4).
     MonoTimeNs cpu_since = 0;
+    // When the scheduler's current round of polls began (`WaitOnRoundBegin`);
+    // 0 where no scheduler drives the polls, and then nothing is `resumed`.
+    MonoTimeNs round_start_ns = 0;
 };
 
 inline constexpr std::uint32_t kWaitCores = 64;  // `kMaxCores` (superblock.hpp)
@@ -380,6 +413,10 @@ void FlushOnCpu() noexcept;
 // booked to the session of the task being polled, and to nobody where no
 // task is polled or the task has no session (a background task, the mount).
 void BookLogAppend(std::uint64_t bytes) noexcept;
+// The scheduler's hooks (FZ-S1): a round of polls begins, and a poll of a
+// task of `group` took `ns`.
+void WaitOnRoundBegin() noexcept;
+void RecordPoll(SchedulingGroup group, MonoTimeNs ns) noexcept;
 
 #else
 
@@ -395,6 +432,8 @@ inline void WaitOnPollEnter(TaskWaitState&) noexcept {}
 inline void WaitOnPollExit(TaskWaitState&, bool, bool) noexcept {}
 inline void FlushOnCpu() noexcept {}
 inline void BookLogAppend(std::uint64_t) noexcept {}
+inline void WaitOnRoundBegin() noexcept {}
+inline void RecordPoll(SchedulingGroup, MonoTimeNs) noexcept {}
 
 #endif
 
