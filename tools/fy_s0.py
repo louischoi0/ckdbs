@@ -10,6 +10,10 @@ it is); `pack` writes the packed split (kind 37). `KDS_FY_ROLES=1` on the
 time to the server's stderr (`FYROLE` lines), so those runs carry the log
 line's cost and the `group` runs are the clean comparison (FY-Q1).
 
+FY-S3's close passes `--bin-off`: two builds, no spike - `off` is the base
+commit's binary, `pack` the close's, no environment switch on either, and
+every `strict` run as clean as a `group` one.
+
 Cells: IB the online index build over a 100K table (one core); AI a 4-client
 named-key ascending insert; RI a 4-client random-key insert; WR a 4-client
 ascending insert of wide random rows (pages that do not pack); S5_1 and S5_4
@@ -111,15 +115,19 @@ def port_free(port):
             raise SystemExit(f"port {port} is already served: a stale server would be measured")
 
 
-def server(a, run, cores, dur, env, frames=65536):
+def server(a, run, cores, dur, env, frames=65536, arm="pack"):
     port_free(a.port)
     data, conf = os.path.join(run, "run.db"), os.path.join(run, "run.conf")
     with open(conf, "w") as f:
         f.write(S.conf_text(data, a.port, cores, dur, frames, "ash_interval_ms = 100\n", run, "run"))
-    return S.Srv(a.bin, data, conf, env, a.port, os.path.join(run, "run.stderr"))
+    # FY-S3's A/B: `--bin-off` is the base build, the `off` arm's binary.
+    binary = a.bin_off if (arm == "off" and a.bin_off) else a.bin
+    return S.Srv(binary, data, conf, env, a.port, os.path.join(run, "run.stderr"))
 
 
-def arm_env(arm, dur):
+def arm_env(a, arm, dur):
+    if a.bin_off:
+        return {}  # two builds: no spike switch in either
     if arm == "off":
         return {"KDS_FY_SPLIT_VERBATIM": "1"}
     return {"KDS_FY_ROLES": "1"} if dur == "strict" else {}
@@ -161,7 +169,7 @@ LIVE = []  # every server started, killed on the way out whatever happened
 def load_cell(a, cell, arm, dur):
     """AI / RI / WR: 4 clients, 15 s, a fresh volume at one core."""
     run = fresh(a, f"{cell}-{arm}-{dur}")
-    srv = server(a, run, 1, dur, arm_env(arm, dur))
+    srv = server(a, run, 1, dur, arm_env(a, arm, dur), arm=arm)
     LIVE.append(srv)
     if cell == "WR":
         srv.conn.query(f"CREATE TABLE i (id int64, v int64, w varchar({WIDE + 16})) BTREE")
@@ -207,7 +215,7 @@ def load_cell(a, cell, arm, dur):
 
 def ib_cell(a, arm):
     run = fresh(a, f"IB-{arm}")
-    srv = server(a, run, 1, "group", arm_env(arm, "group"))
+    srv = server(a, run, 1, "group", arm_env(a, arm, "group"), arm=arm)
     LIVE.append(srv)
     srv.conn.query("CREATE TABLE t (id int64, v int64, w int64) BTREE")
     rnd = random.Random(11)
@@ -228,7 +236,7 @@ def ib_cell(a, arm):
 
 def s5_cell(a, cores, arm, dur):
     run = fresh(a, f"S5_{cores}-{arm}-{dur}")
-    srv = server(a, run, cores, dur, arm_env(arm, dur))
+    srv = server(a, run, cores, dur, arm_env(a, arm, dur), arm=arm)
     LIVE.append(srv)
     status = os.path.join(run, "status")
     out_json = os.path.join(run, "eq.json")
@@ -269,6 +277,7 @@ def s5_cell(a, cores, arm, dur):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", required=True)
+    ap.add_argument("--bin-off", default="", help="the off arm's binary (FY-S3: the base build)")
     ap.add_argument("--eqbench", required=True)
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--port", type=int, required=True)

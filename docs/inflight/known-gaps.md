@@ -472,19 +472,20 @@ re-read sixteen**; the others are as true as the commit each names.
   `RedoTest.APageRecordWithNoApplierEndsRecoveryByName`, which drives that
   branch with a reserved kind, not with kind 35 on an older build. Owner:
   `docs/spec/wal.md` §10.
-- **KG-032. Only the write fetch's image is packed, and a split's pages are logged
-  whole.** Re-read and measured at FD-S1 on `wf-fd` at `edbfd3066` (`instructions/v3.2.0/workorder-fd-log-volume-and-replay-range.md`, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`).
-  `storage::LogFullPageImage` logs verbatim - the index build's root, a
-  catalog chain's link edit, the assertion build, `PURGE INDEX`'s rewritten
-  leaf and a var-heap link edit - and `BTREE_SPLIT` carries every page a split
-  wrote whole (DH-Q13 (a)). Measured: an online index build over 100,000 rows
-  images one page (8,224 of 15.9 MB) and an ascending insert load none, while
-  `BTREE_SPLIT` is 65 % of the build's log and 28 % of the insert's, about
-  24,700 bytes a split. Packing the verbatim image is not built (FD-Q2 (a));
-  a packed split is a record-format change left to an order of its own
-  (FD-Q4): FY, written 2026-12-01 and not opened
-  (`instructions/v3.2.0/workorder-fy-packed-split.md`). A page that does not pack - random or compressed bytes in wide
-  columns - is logged verbatim. Owner: `docs/spec/wal.md` §10.
+- **KG-032. Only the write fetch's image and a split's pages are packed;
+  the other whole-page images are logged verbatim.** Re-read at FY's close on
+  `wf-fy` at `933b34aa0` (`instructions/v3.2.0/workorder-fy-packed-split.md`,
+  `bench/v3.5.3/results-fy-close-v3.5.3-289-g933b34aa0.md`). A split is one
+  `PACKED_BTREE_SPLIT` (kind 37) carrying each page as DH's pack where it
+  packs: about 24,660 bytes a split fall to 4,200-10,200 and the whole log a
+  row by 22 % to 41 % (medians: an online index build 0.669, an ascending
+  insert 0.676-0.766, scenario 5 0.730-0.745), a change in the commit wait
+  not resolved by the close's run-to-run spread. `storage::LogFullPageImage` still logs verbatim - the
+  index build's root, a catalog chain's link edit, the assertion build,
+  `PURGE INDEX`'s rewritten leaf and a var-heap link edit (FD-Q2 (a); FD-S1
+  measured one such image in a 100,000-row build). A page that does not pack
+  - random or compressed bytes in wide columns - is carried verbatim in
+  either record. Owner: `docs/spec/wal.md` §10.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
