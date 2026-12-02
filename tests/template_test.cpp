@@ -241,6 +241,200 @@ TEST(TemplateParseTest, AnArgumentIsCheckedAgainstItsParametersClass) {
     }
 }
 
+// ---- GB-S3: the plan fixed and stored --------------------------------------
+
+TEST(TemplateParseTest, AStatementSaysWhereItsPlanClauseStandsOrWould) {
+    auto def = ParseTemplate(
+        "CREATE TEMPLATE p (k int64) AS "
+        "UPDATE t SET v = $k WHERE id = $k; "
+        "UPDATE t SET v = $k WHERE id = $k PLAN (ACCESS t TUPLE_KEY) RETURNING v INTO $n; "
+        "DELETE FROM t WHERE id = $n RETURNING v INTO $m; "
+        "INSERT INTO t VALUES ($k, $m); "
+        "CHECK ($k > 0); "
+        "SELECT v INTO $w FROM t WHERE id = $k FOR UPDATE; "
+        "SELECT v FROM t WHERE id = $k; END");
+    ASSERT_TRUE(def.ok()) << def.status().message();
+    const std::vector<TemplateStatement>& s = def.value().statements;
+    ASSERT_EQ(s.size(), 7u);
+    // A write with no clause: one would stand at its end.
+    EXPECT_TRUE(s[0].takes_plan);
+    EXPECT_EQ(s[0].plan_length, 0u);
+    EXPECT_EQ(s[0].plan_at, s[0].text.size());
+    EXPECT_TRUE(s[0].plan_by.empty());
+    // Its own clause, before RETURNING.
+    EXPECT_TRUE(s[1].takes_plan);
+    EXPECT_EQ(s[1].plan_clause(), "PLAN (ACCESS t TUPLE_KEY)");
+    EXPECT_EQ(s[1].plan_by, "written");
+    // None, and a RETURNING: before it.
+    EXPECT_TRUE(s[2].takes_plan);
+    EXPECT_EQ(s[2].plan_length, 0u);
+    EXPECT_EQ(s[2].text.substr(s[2].plan_at, 9), "RETURNING");
+    // An INSERT, a CHECK and a locking read take none.
+    EXPECT_FALSE(s[3].takes_plan);
+    EXPECT_FALSE(s[4].takes_plan);
+    EXPECT_FALSE(s[5].takes_plan);
+    // A read that neither locks nor carries: at its end.
+    EXPECT_TRUE(s[6].takes_plan);
+    EXPECT_EQ(s[6].plan_length, 0u);
+    EXPECT_EQ(s[6].plan_at, s[6].text.size());
+    // A clause holds no parameter (FO-R7).
+    const std::string hole = "CREATE TEMPLATE h (k int64) AS "
+                             "UPDATE t SET v = 1 WHERE id = $k PLAN (ACCESS t INDEX $k); END";
+    auto refused = ParseTemplate(hole);
+    ASSERT_FALSE(refused.ok());
+    EXPECT_EQ(refused.status().code(), StatusCode::kInvalidArgument);
+    EXPECT_NE(refused.status().message().find(
+                  "no parameter (byte " + std::to_string(hole.rfind("$k")) + ")"),
+              std::string::npos)
+        << refused.status().message();
+    // A column named `plan` is no clause; `PLAN STRICT (` is.
+    auto read = ParseTemplate(
+        "CREATE TEMPLATE r (k int64) AS "
+        "SELECT plan FROM t WHERE id = $k PLAN STRICT (ACCESS t TUPLE_KEY (POINT)); END");
+    ASSERT_TRUE(read.ok()) << read.status().message();
+    EXPECT_TRUE(read.value().statements[0].takes_plan);
+    EXPECT_EQ(read.value().statements[0].plan_clause(),
+              "PLAN STRICT (ACCESS t TUPLE_KEY (POINT))");
+    EXPECT_EQ(read.value().statements[0].plan_by, "written");
+    // A column named `returning` in a SELECT is no write's RETURNING: the
+    // clause would stand at the statement's end.
+    auto column = ParseTemplate(
+        "CREATE TEMPLATE c (k int64) AS SELECT returning FROM t WHERE id = $k; END");
+    ASSERT_TRUE(column.ok()) << column.status().message();
+    EXPECT_EQ(column.value().statements[0].plan_at, column.value().statements[0].text.size());
+}
+
+TEST(TemplateParseTest, AStoredPlanStandsInTheStatementAndEveryByteStillMapsToTheSource) {
+    const std::string source =
+        "CREATE TEMPLATE p (k int64, v int64) AS "
+        "UPDATE t SET v = $v WHERE id = $k RETURNING v INTO $n; "
+        "UPDATE t SET v = $n WHERE id = $k PLAN (ACCESS t SCAN) RETURNING v INTO $m; "
+        "SELECT v FROM t WHERE id = $m; END";
+    auto parsed = ParseTemplate(source);
+    ASSERT_TRUE(parsed.ok()) << parsed.status().message();
+    TemplateDef def = parsed.value();
+    const std::vector<TemplatePlan> plans{
+        {1, "registration", "PLAN (ACCESS t TUPLE_KEY)"},
+        {2, "admin", "PLAN (ACCESS t INDEX t_v)"},
+        {3, "replan", "PLAN (ACCESS t TUPLE_KEY (POINT))"},
+    };
+    ASSERT_TRUE(ApplyTemplatePlans(def, plans).ok());
+    const TemplateStatement& first = def.statements[0];
+    EXPECT_TRUE(first.plan_stored);
+    EXPECT_EQ(first.plan_by, "registration");
+    EXPECT_EQ(first.plan_clause(), " PLAN (ACCESS t TUPLE_KEY) ");
+    EXPECT_NE(first.text.find("WHERE id = $k  PLAN (ACCESS t TUPLE_KEY) RETURNING v"),
+              std::string::npos)
+        << first.text;
+    // The statement's own clause gives way to the stored one.
+    EXPECT_EQ(def.statements[1].plan_by, "admin");
+    EXPECT_EQ(def.statements[1].text.find("SCAN"), std::string::npos) << def.statements[1].text;
+    EXPECT_NE(def.statements[1].text.find("PLAN (ACCESS t INDEX t_v)"), std::string::npos);
+    EXPECT_EQ(def.statements[2].text,
+              "SELECT v FROM t WHERE id = $m PLAN (ACCESS t TUPLE_KEY (POINT)) ");
+    EXPECT_EQ(PinnedIndexNames(def.statements[1].plan_clause()),
+              std::vector<std::string>{"t_v"});
+    EXPECT_TRUE(PinnedIndexNames(def.statements[0].plan_clause()).empty());
+    EXPECT_TRUE(PinnedIndexNames("PLAN (ACCESS t NOT INDEX t_v)").empty());
+    EXPECT_TRUE(PinnedIndexNames("PLAN (ACCESS t INDEX)").empty());
+
+    // Bytes: before the clause the statement's own, inside it the place it
+    // stands at, after it shifted back by what it added.
+    const std::vector<TemplateArgument> arguments = Arguments({"7", "12345"});
+    const std::string bound = BindTemplateStatement(first, arguments);
+    const auto in_source = [&](const std::string& word) {
+        return TemplateSourceByte(first, arguments, static_cast<std::uint32_t>(bound.find(word)));
+    };
+    EXPECT_EQ(in_source("WHERE"), source.find("WHERE"));
+    EXPECT_EQ(in_source("ACCESS"), source.find("RETURNING"));
+    EXPECT_EQ(in_source("RETURNING"), source.find("RETURNING"));
+    EXPECT_EQ(in_source("12345"), source.find("$v"));
+    // And back: a source byte past the clause's place is the bound text's.
+    EXPECT_EQ(TemplateBoundByte(first, arguments,
+                                static_cast<std::uint32_t>(source.find("RETURNING"))),
+              bound.find("RETURNING"));
+    // The statement that had a clause of its own: a byte past it maps over
+    // the source's clause, not the stored one's length.
+    const TemplateStatement& second = def.statements[1];
+    const std::vector<TemplateArgument> second_arguments = {
+        {"7", parser::TokenType::kIntLit, 0},
+        {"1", parser::TokenType::kIntLit, 0},
+        {"?", parser::TokenType::kParam, 0},
+        {"?", parser::TokenType::kParam, 0}};
+    const std::string second_bound = BindTemplateStatement(second, second_arguments);
+    EXPECT_EQ(TemplateSourceByte(second, second_arguments,
+                                 static_cast<std::uint32_t>(second_bound.find("RETURNING"))),
+              source.find("RETURNING", source.find("SCAN")));
+
+    // A plan for a statement that takes none, or for no statement, is a row
+    // this build did not write.
+    TemplateDef again = parsed.value();
+    EXPECT_EQ(ApplyTemplatePlans(again, std::vector<TemplatePlan>{{4, "admin", "PLAN (TRAIL ON)"}})
+                  .code(),
+              StatusCode::kCorruption);
+    auto insert = ParseTemplate("CREATE TEMPLATE q (k int64) AS INSERT INTO t VALUES ($k); END");
+    ASSERT_TRUE(insert.ok());
+    EXPECT_EQ(ApplyTemplatePlans(insert.value(),
+                                 std::vector<TemplatePlan>{{1, "admin", "PLAN (ACCESS t SCAN)"}})
+                  .code(),
+              StatusCode::kCorruption);
+}
+
+TEST(TemplateParseTest, AlterTemplateReadsItsThreeFormsAndRefusesAtTheByte) {
+    auto all = ParseAlterTemplate("ALTER TEMPLATE pay REPLAN;");
+    ASSERT_TRUE(all.ok()) << all.status().message();
+    EXPECT_EQ(all.value().name, "pay");
+    EXPECT_EQ(all.value().name_byte, 15u);
+    EXPECT_EQ(all.value().statement, 0u);
+    EXPECT_TRUE(all.value().clause.empty());
+    auto one = ParseAlterTemplate("alter template pay replan statement 3");
+    ASSERT_TRUE(one.ok()) << one.status().message();
+    EXPECT_EQ(one.value().statement, 3u);
+    EXPECT_TRUE(one.value().clause.empty());
+    const std::string set =
+        "ALTER TEMPLATE pay REPLAN STATEMENT 2 PLAN STRICT (ACCESS t\n INDEX t_v) ;";
+    auto stated = ParseAlterTemplate(set);
+    ASSERT_TRUE(stated.ok()) << stated.status().message();
+    EXPECT_EQ(stated.value().statement, 2u);
+    EXPECT_EQ(stated.value().clause, "PLAN STRICT (ACCESS t  INDEX t_v)");
+    EXPECT_EQ(stated.value().clause_byte, set.find("PLAN STRICT"));
+    // The clause ends at its `)`: a comment after it is not stored with it.
+    auto commented =
+        ParseAlterTemplate("ALTER TEMPLATE pay REPLAN STATEMENT 1 PLAN (ACCESS t SCAN) -- why\n;");
+    ASSERT_TRUE(commented.ok()) << commented.status().message();
+    EXPECT_EQ(commented.value().clause, "PLAN (ACCESS t SCAN)");
+
+    struct AlterRefusal {
+        const char* sql;
+        StatusCode code;
+        const char* needle;
+        std::uint32_t byte;
+    };
+    const std::vector<AlterRefusal> refusals = {
+        {"ALTER TEMPLATE 7 REPLAN", StatusCode::kInvalidArgument, "takes a template's name", 15},
+        {"ALTER TEMPLATE pay", StatusCode::kInvalidArgument, "REPLAN [STATEMENT <n>]", 18},
+        {"ALTER TEMPLATE pay RENAME TO q", StatusCode::kInvalidArgument, "nothing else", 19},
+        {"ALTER TEMPLATE pay REPLAN STATEMENT 0", StatusCode::kInvalidArgument, "from 1", 36},
+        {"ALTER TEMPLATE pay REPLAN STATEMENT x", StatusCode::kInvalidArgument, "from 1", 36},
+        {"ALTER TEMPLATE pay REPLAN PLAN (ACCESS t SCAN)", StatusCode::kInvalidArgument,
+         "name it with STATEMENT", 26},
+        {"ALTER TEMPLATE pay REPLAN STATEMENT 1 PLAN (ACCESS t SCAN) x",
+         StatusCode::kInvalidArgument, "unexpected text", 59},
+        {"ALTER TEMPLATE pay REPLAN STATEMENT 1 PLAN (ACCESS t WALK)",
+         StatusCode::kInvalidArgument, "", 53},
+    };
+    for (const AlterRefusal& r : refusals) {
+        auto refused = ParseAlterTemplate(r.sql);
+        ASSERT_FALSE(refused.ok()) << r.sql;
+        EXPECT_EQ(refused.status().code(), r.code) << r.sql << ": " << refused.status().message();
+        EXPECT_NE(refused.status().message().find(r.needle), std::string::npos)
+            << r.sql << ": " << refused.status().message();
+        EXPECT_NE(refused.status().message().find("(byte " + std::to_string(r.byte) + ")"),
+                  std::string::npos)
+            << r.sql << ": " << refused.status().message();
+    }
+}
+
 }  // namespace
 }  // namespace kds::exec
 
@@ -437,7 +631,8 @@ TEST_F(TemplateTest, ARowsHeadSaysWhatWasBoundAndAGoneOidIsInvalid) {
     ASSERT_TRUE(exec::CreateTemplateRow(boot_->catalog, store_, wal_.get(), "old", ns,
                                         body("old"), nullptr)
                     .ok());
-    const exec::TemplateBinding gone{{999999}, 0};
+    exec::TemplateBinding gone;
+    gone.oids = {999999};
     ASSERT_TRUE(exec::CreateTemplateRow(boot_->catalog, store_, wal_.get(), "ghost", ns,
                                         body("ghost"), &gone)
                     .ok());
@@ -449,7 +644,7 @@ TEST_F(TemplateTest, ARowsHeadSaysWhatWasBoundAndAGoneOidIsInvalid) {
     EXPECT_NE(listed.find("ghost,invalid,a relation or view it was bound to is gone (oid 999999)"),
               std::string::npos)
         << listed;
-    EXPECT_NE(listed.find("torn,invalid,the row's head line does not read"), std::string::npos)
+    EXPECT_NE(listed.find("torn,invalid,the row's head does not read"), std::string::npos)
         << listed;
 
     // The row with no head is called, and holds what its text names.
@@ -1559,10 +1754,10 @@ TEST_F(TemplateCarriageTest, RegistrationProvesWhatCarriageNeeds) {
        "CHECK (($note) = $s AND (( $v )) > $seven AND NOT ($v IS NULL)); END");
 }
 
-TEST_F(TemplateCarriageTest, AUniqueKeyDroppedSinceLeavesACallRefusedNotWrong) {
-    // GB-R2's proof is of the schema at CREATE TEMPLATE. A unique index
-    // dropped since leaves the statement naming several rows: the call is
-    // refused where it meets them, and nothing of it stands.
+TEST_F(TemplateCarriageTest, AUniqueKeyACarryingStatementIsProvedByIsHeldInPlace) {
+    // GB-R2's proof is of the schema at CREATE TEMPLATE, and the unique
+    // index it rests on is the template's while the template stands (GB-S3):
+    // its drop is refused, so no call meets two rows where one was proved.
     Ok("CREATE TABLE u (id int64 PRIMARY KEY, code int64, v int64) BTREE");
     Ok("CREATE UNIQUE INDEX u_code ON u (code)");
     Ok("INSERT INTO u VALUES (1, 7, 0)");
@@ -1571,14 +1766,21 @@ TEST_F(TemplateCarriageTest, AUniqueKeyDroppedSinceLeavesACallRefusedNotWrong) {
        "UPDATE u SET v = v + $x WHERE id = 1; END");
     EXPECT_EQ(Do("CALL bump(7)").response, "CALLED bump statements=2 rows=1,1");
     EXPECT_EQ(RowsOf("SELECT v FROM u WHERE id = 1"), "2");
+    const DispatchOutcome held = Do("DROP INDEX u_code");
+    EXPECT_EQ(held.response.rfind("ERR template 'bump' holds this index", 0), 0u)
+        << held.response;
+    EXPECT_NE(held.response.find("(byte 11)"), std::string::npos) << held.response;
+    // The key still unique, a second row of it is refused and the call
+    // names one row.
+    EXPECT_EQ(Do("INSERT INTO u VALUES (2, 7, 0)").response.rfind("ERR", 0), 0u);
+    EXPECT_EQ(Do("CALL bump(7)").response, "CALLED bump statements=2 rows=1,1");
+    EXPECT_EQ(RowsOf("SELECT v FROM u WHERE id = 1"), "6");
+    // REINDEX keeps the name, and the hold with it.
+    Ok("REINDEX INDEX u_code");
+    EXPECT_EQ(Do("DROP INDEX u_code").response.rfind("ERR template 'bump' holds this index", 0),
+              0u);
+    Ok("DROP TEMPLATE bump");
     Ok("DROP INDEX u_code");
-    Ok("INSERT INTO u VALUES (2, 7, 0)");
-    const DispatchOutcome refused = Do("CALL bump(7)");
-    EXPECT_EQ(refused.status.code(), StatusCode::kUnsupported) << refused.response;
-    EXPECT_NE(refused.response.find("names one row and this one answered 2"), std::string::npos)
-        << refused.response;
-    EXPECT_EQ(RowsOf("SELECT v FROM u WHERE id = 1"), "2");
-    EXPECT_EQ(RowsOf("SELECT v FROM u WHERE id = 2"), "0");
 }
 
 TEST_F(TemplateCarriageTest, ACarriedValueHasNoTextToFallBackOn) {
@@ -1735,6 +1937,434 @@ TEST_F(TemplateCarriageTest, AWriteThatWaitedCarriesTheRowItWrote) {
         EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "105.00");
         EXPECT_EQ(RowsOf("SELECT id FROM gb_ledger"), "");
     }
+}
+
+// ---- GB-S3: the plan fixed and stored (`template.md` §4b) -------------------
+
+class TemplatePlanTest : public TemplateCarriageTest {
+protected:
+    void SetUp() override {
+        TemplateCarriageTest::SetUp();
+        Ok("CREATE TABLE x (id int64 PRIMARY KEY, owner int64, code int64, v int64) BTREE");
+        Ok("CREATE INDEX x_owner ON x (owner)");
+        Ok("CREATE UNIQUE INDEX x_code ON x (code)");
+        std::string rows;
+        for (int i = 1; i <= 40; ++i) {
+            rows += (i == 1 ? "(" : ", (") + std::to_string(i) + ", " + std::to_string(i % 4) +
+                    ", " + std::to_string(100 + i) + ", 0)";
+        }
+        Ok("INSERT INTO x VALUES " + rows);
+    }
+
+    // `revision,plans` of template `name` as `sys.templates` reads them.
+    std::string PlansOf(const std::string& name) {
+        const std::string listed = Local("SELECT name, revision, plans FROM sys.templates");
+        const std::string row = "\\n" + name + ",";
+        const std::size_t at = listed.find(row);
+        if (at == std::string::npos) return "absent: " + listed;
+        const std::size_t from = at + row.size();
+        const std::size_t end = listed.find("\\n", from);
+        return listed.substr(from, end == std::string::npos ? end : end - from);
+    }
+    // `SHOW META`'s `join_order,<key>,<value>`.
+    std::uint64_t Meta(const std::string& key) {
+        const std::string all = Local("SHOW META");
+        const std::string row = "join_order," + key + ",";
+        const std::size_t at = all.find(row);
+        if (at == std::string::npos) return ~std::uint64_t{0};
+        return std::stoull(all.substr(at + row.size()));
+    }
+    void Refused(const std::string& sql, StatusCode code, const std::string& needle,
+                 std::size_t byte, Session* session = nullptr) {
+        const DispatchOutcome out = Do(sql, session);
+        EXPECT_EQ(out.status.code(), code) << sql << " -> " << out.response;
+        EXPECT_NE(out.response.find(needle), std::string::npos) << sql << " -> " << out.response;
+        EXPECT_NE(out.response.find("byte " + std::to_string(byte)), std::string::npos)
+            << sql << " -> " << out.response;
+    }
+};
+
+TEST_F(TemplatePlanTest, RegistrationFixesEachStatementsPlanAndTheViewSaysWhoSetIt) {
+    // The transfer: its two keyed updates run under the tuple key's arms;
+    // the locking read, the guard and the inserts take no clause.
+    Ok(kGbTransfer);
+    EXPECT_EQ(PlansOf("gb_transfer"),
+              "1,3 registration PLAN (ACCESS gb_accounts TUPLE_KEY); "
+              "4 registration PLAN (ACCESS gb_accounts TUPLE_KEY)");
+    EXPECT_EQ(Do("CALL gb_transfer(1, 2, 30.00)").response,
+              "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "70.00");
+
+    // Each arm a key names: a tuple key, a unique key named whole, a list on
+    // the tuple key; a write its WHERE finds by an index's run and an INSERT
+    // store none, and a native SELECT stores the chain its search gave.
+    const std::string shapes =
+        "CREATE TEMPLATE shapes (k int64, c int64, o int64) AS "
+        "UPDATE x SET v = v + 1 WHERE id = $k; "
+        "UPDATE x SET v = v + 1 WHERE code = $c; "
+        "DELETE FROM x WHERE id IN ($k, 40); "
+        "UPDATE x SET v = v + 1 WHERE owner = $o; "
+        "INSERT INTO x VALUES (1000, 9, 2000, 0); "
+        "SELECT id FROM x WHERE owner = $o; END";
+    EXPECT_EQ(Do(shapes).response, "CREATED TEMPLATE name=shapes statements=6 parameters=3");
+    EXPECT_EQ(PlansOf("shapes"),
+              "1,1 registration PLAN (ACCESS x TUPLE_KEY); "
+              "2 registration PLAN (ACCESS x INDEX x_code); "
+              "3 registration PLAN (ACCESS x TUPLE_KEY); "
+              "6 registration PLAN (ACCESS x INDEX x_owner (PROBE))");
+    // The body's source is the statement as written: a stored plan is the
+    // row's, never the text's.
+    EXPECT_EQ(RowsOf("SELECT source FROM sys.templates WHERE name = 'shapes'"), shapes);
+    const std::uint64_t before = dispatcher_->template_parses_served();
+    const DispatchOutcome called = Do("CALL shapes(8, 110, 3)");
+    EXPECT_EQ(called.response.substr(called.response.find("CALLED")),
+              "CALLED shapes statements=6 rows=1,1,2,10,1,10")
+        << called.response;
+    // Every statement still runs from its kept parse, the clause in it.
+    EXPECT_EQ(dispatcher_->template_parses_served(), before + 6);
+    EXPECT_EQ(RowsOf("SELECT id FROM x WHERE v = 1 AND id < 12"), "3\\n7\\n10\\n11");
+    EXPECT_EQ(RowsOf("SELECT id FROM x WHERE id = 8"), "");
+
+    // A primary key that is not the Keystone is a unique index the engine
+    // named, and the plan grammar reads no such name: the clause the write's
+    // arm would be written as does not compile, so none is stored and the
+    // arm is the call's. The index is held all the same where a carrying
+    // statement's one row is proved by it.
+    Ok("CREATE TABLE h (name varchar(16) PRIMARY KEY, v int64) BTREE");
+    Ok("INSERT INTO h VALUES ('a', 1), ('b', 2)");
+    Ok("CREATE TEMPLATE hashed (n varchar(16)) AS "
+       "UPDATE h SET v = v + 1 WHERE name = $n RETURNING v INTO $now; "
+       "UPDATE h SET v = v + $now WHERE name = $n; END");
+    EXPECT_EQ(PlansOf("hashed"), "1,");
+    EXPECT_EQ(Do("CALL hashed('a')").response, "CALLED hashed statements=2 rows=1,1");
+    EXPECT_EQ(RowsOf("SELECT v FROM h WHERE name = 'a'"), "4");
+}
+
+TEST_F(TemplatePlanTest, AStatementsOwnClauseIsItsPlanAndIsCheckedAtRegistration) {
+    const std::string own =
+        "CREATE TEMPLATE own (k int64) AS "
+        "UPDATE x SET v = v + 1 WHERE id = $k PLAN (ACCESS x TUPLE_KEY) RETURNING v INTO $n; "
+        "SELECT id FROM x WHERE owner = $n PLAN (ACCESS x SCAN); END";
+    Ok(own);
+    EXPECT_EQ(PlansOf("own"),
+              "1,1 written PLAN (ACCESS x TUPLE_KEY); 2 written PLAN (ACCESS x SCAN)");
+    const DispatchOutcome called = Do("CALL own(5)");
+    EXPECT_NE(called.response.find("CALLED own statements=2 rows=1,10"), std::string::npos)
+        << called.response;
+
+    // What a statement's run would refuse of its clause, registration does,
+    // at the clause's byte in the statement as written.
+    const auto body = [](const std::string& statement) {
+        return "CREATE TEMPLATE bad (k int64) AS " + statement + "; END";
+    };
+    const std::string no_index = body("UPDATE x SET v = 1 WHERE id = $k PLAN (ACCESS x INDEX nope)");
+    Refused(no_index, StatusCode::kInvalidArgument, "relation 'x' has no index 'nope'",
+            no_index.find("nope"));
+    const std::string no_relation =
+        body("UPDATE x SET v = 1 WHERE id = $k PLAN (ACCESS y TUPLE_KEY)");
+    Refused(no_relation, StatusCode::kInvalidArgument, "y", no_relation.find("y TUPLE_KEY"));
+    const std::string form =
+        body("UPDATE x SET v = 1 WHERE id = $k PLAN (ACCESS x TUPLE_KEY (POINT))");
+    Refused(form, StatusCode::kNotImplemented, "a write's pin takes no form",
+            form.find("x TUPLE_KEY"));
+    const std::string read = body("SELECT v FROM x WHERE id = $k PLAN (ACCESS x INDEX nope)");
+    Refused(read, StatusCode::kInvalidArgument, "relation 'x' has no index 'nope'",
+            read.find("nope"));
+    const std::string locking =
+        body("SELECT v FROM x WHERE id = $k FOR UPDATE PLAN (ACCESS x TUPLE_KEY)");
+    Refused(locking, StatusCode::kNotImplemented, "FOR UPDATE", locking.find("PLAN"));
+    // FO-R7: a clause holds no argument. A stored plan standing in its place
+    // would leave the hole pointing into another clause.
+    const std::string hole = body("UPDATE x SET v = 1 WHERE id = $k PLAN (ACCESS $k TUPLE_KEY)");
+    Refused(hole, StatusCode::kInvalidArgument, "and no parameter", hole.find("$k TUPLE_KEY"));
+    EXPECT_EQ(PlansOf("bad").rfind("absent", 0), 0u);
+}
+
+TEST_F(TemplatePlanTest, AlterTemplateReplanSetsOneStatementsPlanOrDerivesThemAgain) {
+    const std::string source =
+        "CREATE TEMPLATE t1 (k int64, o int64) AS "
+        "UPDATE x SET v = v + 1 WHERE id = $k; "
+        "UPDATE x SET v = v + 1 WHERE owner = $o; "
+        "INSERT INTO gb_ledger (account, delta, balance_after) VALUES ($k, 1.00, 1.00); END";
+    Ok(source);
+    EXPECT_EQ(PlansOf("t1"), "1,1 registration PLAN (ACCESS x TUPLE_KEY)");
+
+    // One statement's plan, set: the others' stand.
+    EXPECT_EQ(Do("ALTER TEMPLATE t1 REPLAN STATEMENT 2 PLAN (ACCESS x INDEX x_owner)").response,
+              "ALTERED TEMPLATE name=t1 revision=2 plans=2");
+    EXPECT_EQ(PlansOf("t1"),
+              "2,1 registration PLAN (ACCESS x TUPLE_KEY); 2 admin PLAN (ACCESS x INDEX x_owner)");
+    EXPECT_EQ(Do("CALL t1(1, 2)").response, "CALLED t1 statements=3 rows=1,10,1");
+
+    // The clause in force is the one a call runs under: a STRICT pin no arm
+    // of the statement meets refuses the call, which is rolled back whole.
+    EXPECT_EQ(Do("ALTER TEMPLATE t1 REPLAN STATEMENT 1 PLAN STRICT (ACCESS x INDEX)").response,
+              "ALTERED TEMPLATE name=t1 revision=3 plans=2");
+    const DispatchOutcome unmet = Do("CALL t1(1, 2)");
+    EXPECT_EQ(unmet.status.code(), StatusCode::kPlanUnmet) << unmet.response;
+    EXPECT_NE(unmet.response.find("template 't1' statement 1"), std::string::npos)
+        << unmet.response;
+    EXPECT_EQ(RowsOf("SELECT v FROM x WHERE id = 1"), "1");
+
+    // One statement's plan, derived again; then every statement's, which
+    // drops the plan an administrator set.
+    EXPECT_EQ(Do("ALTER TEMPLATE t1 REPLAN STATEMENT 1;").response,
+              "ALTERED TEMPLATE name=t1 revision=4 plans=2");
+    EXPECT_EQ(PlansOf("t1"),
+              "4,1 replan PLAN (ACCESS x TUPLE_KEY); 2 admin PLAN (ACCESS x INDEX x_owner)");
+    EXPECT_EQ(Do("ALTER TEMPLATE t1 REPLAN").response,
+              "ALTERED TEMPLATE name=t1 revision=5 plans=1");
+    EXPECT_EQ(PlansOf("t1"), "5,1 replan PLAN (ACCESS x TUPLE_KEY)");
+    EXPECT_EQ(Do("CALL t1(1, 2)").response, "CALLED t1 statements=3 rows=1,10,1");
+    // GB-R7: no form changes a statement.
+    EXPECT_EQ(RowsOf("SELECT source FROM sys.templates WHERE name = 't1'"), source);
+
+    // A statement's own clause is the body's: a stored plan stands in its
+    // place, and deriving again gives the place back.
+    Ok("CREATE TEMPLATE own (o int64) AS "
+       "SELECT id FROM x WHERE owner = $o PLAN (ACCESS x SCAN); END");
+    Ok("ALTER TEMPLATE own REPLAN STATEMENT 1 PLAN (ACCESS x INDEX x_owner)");
+    EXPECT_EQ(PlansOf("own"), "2,1 admin PLAN (ACCESS x INDEX x_owner)");
+    Ok("ALTER TEMPLATE own REPLAN");
+    EXPECT_EQ(PlansOf("own"), "3,1 written PLAN (ACCESS x SCAN)");
+
+    // ---- Refusals, each at its byte, the row as it was ----------------------
+    Refused("ALTER TEMPLATE nope REPLAN", StatusCode::kNotFound, "no template named 'nope'", 15);
+    Refused("ALTER TEMPLATE t1 REPLAN STATEMENT 9", StatusCode::kInvalidArgument,
+            "has 3 statements", 35);
+    Refused("ALTER TEMPLATE t1 REPLAN STATEMENT 3 PLAN (ACCESS gb_ledger SCAN)",
+            StatusCode::kNotImplemented, "takes no PLAN clause", 35);
+    Refused("ALTER TEMPLATE t1 REPLAN STATEMENT 3", StatusCode::kNotImplemented,
+            "takes no PLAN clause", 35);
+    const std::string no_index = "ALTER TEMPLATE t1 REPLAN STATEMENT 2 PLAN (ACCESS x INDEX nope)";
+    Refused(no_index, StatusCode::kInvalidArgument, "relation 'x' has no index 'nope'",
+            no_index.find("nope"));
+    const std::string form =
+        "ALTER TEMPLATE t1 REPLAN STATEMENT 1 PLAN (ACCESS x TUPLE_KEY (POINT))";
+    Refused(form, StatusCode::kNotImplemented, "a write's pin takes no form",
+            form.find("x TUPLE_KEY"));
+    Session in_txn;
+    Ok("BEGIN", &in_txn);
+    Refused("ALTER TEMPLATE t1 REPLAN", StatusCode::kNotImplemented, "inside a transaction", 0,
+            &in_txn);
+    Ok("ROLLBACK", &in_txn);
+    EXPECT_EQ(PlansOf("t1"), "5,1 replan PLAN (ACCESS x TUPLE_KEY)");
+
+    // From the namespace it was created in, as a call is.
+    Ok("CREATE NAMESPACE other");
+    Session elsewhere;
+    Ok("USE other", &elsewhere);
+    Refused("ALTER TEMPLATE t1 REPLAN", StatusCode::kNotImplemented, "is replanned from it only",
+            15, &elsewhere);
+}
+
+TEST_F(TemplatePlanTest, AStoredClauseOutranksAnAdministratorsPlanForTheShape) {
+    // GB-Q8 (a). An administrator's plan for a body statement's shape serves
+    // the statement while it stores no clause, and is not asked once it does.
+    // The statement is the body's second: each body statement is looked up
+    // under its own shape, not the one before it.
+    Ok("CREATE TEMPLATE by_owner (o int64) AS UPDATE x SET v = v WHERE id = $o; "
+       "UPDATE x SET v = v + 1 WHERE owner = $o; END");
+    EXPECT_EQ(PlansOf("by_owner"), "1,1 registration PLAN (ACCESS x TUPLE_KEY)");
+    Ok("CREATE PLAN w FOR UPDATE x SET v = v + 1 WHERE owner = 7 "
+       "VARIANT a ELSE ORDER (x) ACCESS x SCAN");
+    const std::uint64_t served = Meta("plan_served");
+    ASSERT_NE(served, ~std::uint64_t{0});
+    EXPECT_EQ(Do("CALL by_owner(2)").response, "CALLED by_owner statements=2 rows=1,10");
+    EXPECT_EQ(Meta("plan_served"), served + 1);
+
+    EXPECT_EQ(Do("ALTER TEMPLATE by_owner REPLAN STATEMENT 2 PLAN (ACCESS x INDEX x_owner)")
+                  .response,
+              "ALTERED TEMPLATE name=by_owner revision=2 plans=2");
+    EXPECT_EQ(Do("CALL by_owner(2)").response, "CALLED by_owner statements=2 rows=1,10");
+    EXPECT_EQ(Meta("plan_served"), served + 1) << "the administrator's plan was asked";
+    EXPECT_EQ(RowsOf("SELECT v FROM x WHERE id = 2"), "2");
+
+    // Derived again, the statement stores none and the plan serves it.
+    Ok("ALTER TEMPLATE by_owner REPLAN");
+    EXPECT_EQ(PlansOf("by_owner"), "3,1 replan PLAN (ACCESS x TUPLE_KEY)");
+    EXPECT_EQ(Do("CALL by_owner(2)").response, "CALLED by_owner statements=2 rows=1,10");
+    EXPECT_EQ(Meta("plan_served"), served + 2);
+
+    // A read: its plan is stored at registration, so a plan made for its
+    // shape afterwards is never asked for it.
+    Ok("CREATE TEMPLATE read_owner (o int64) AS SELECT id FROM x WHERE owner = $o; END");
+    EXPECT_EQ(PlansOf("read_owner"), "1,1 registration PLAN (ACCESS x INDEX x_owner (PROBE))");
+    Ok("CREATE PLAN r FOR SELECT id FROM x WHERE owner = 7 "
+       "VARIANT a ELSE ORDER (x) ACCESS x SCAN");
+    const std::uint64_t before = Meta("plan_served");
+    const DispatchOutcome read = Do("CALL read_owner(2)");
+    EXPECT_NE(read.response.find("CALLED read_owner statements=1 rows=10"), std::string::npos)
+        << read.response;
+    EXPECT_EQ(Meta("plan_served"), before) << "the administrator's plan was asked";
+}
+
+TEST_F(TemplatePlanTest, AnIndexATemplateHoldsIsNotDroppedUnderIt) {
+    // A statement's stored plan pins `x_code`; an administrator's sets a pin
+    // on `x_owner`.
+    Ok("CREATE TEMPLATE holds (c int64, o int64) AS "
+       "UPDATE x SET v = v + 1 WHERE code = $c; "
+       "UPDATE x SET v = v + 1 WHERE owner = $o; END");
+    EXPECT_EQ(PlansOf("holds"), "1,1 registration PLAN (ACCESS x INDEX x_code)");
+    const DispatchOutcome pinned = Do("DROP INDEX x_code");
+    EXPECT_EQ(pinned.response.rfind("ERR template 'holds' holds this index", 0), 0u)
+        << pinned.response;
+    EXPECT_NE(pinned.response.find("(byte 11)"), std::string::npos) << pinned.response;
+    Ok("DROP INDEX x_owner");
+    Ok("CREATE INDEX x_owner ON x (owner)");
+    Ok("ALTER TEMPLATE holds REPLAN STATEMENT 2 PLAN (ACCESS x INDEX x_owner)");
+    EXPECT_EQ(Do("DROP INDEX x_owner").response.rfind("ERR template 'holds' holds this index", 0),
+              0u);
+    // Another relation's index of the same name is not the template's.
+    Ok("CREATE TABLE y (id int64 PRIMARY KEY, owner int64) BTREE");
+    Ok("CREATE INDEX y_owner ON y (owner)");
+    Ok("DROP INDEX y_owner");
+    // The pin given up, the index goes; the template dropped, so does the other.
+    Ok("ALTER TEMPLATE holds REPLAN STATEMENT 2");
+    Ok("DROP INDEX x_owner");
+    EXPECT_EQ(Do("CALL holds(105, 1)").response, "CALLED holds statements=2 rows=1,10");
+    Ok("DROP TEMPLATE holds");
+    Ok("DROP INDEX x_code");
+}
+
+TEST_F(TemplatePlanTest, ARowFromBeforeTheStoredPlanReadsAndIsReplanned) {
+    // A `v1` head - GB-S1's - holds no plan and no revision: its statements'
+    // arms are chosen at the call, and a REPLAN gives it the plans a new
+    // registration would have.
+    const std::string oid_reply = Local("SELECT oid FROM sys.tables WHERE name = 'x'");
+    const std::string oid = oid_reply.substr(oid_reply.find("\\n") + 2);
+    Session s;
+    const std::string source =
+        "CREATE TEMPLATE older (k int64) AS UPDATE x SET v = v + 1 WHERE id = $k; END";
+    ASSERT_TRUE(exec::CreateTemplateRow(boot_->catalog, store_, wal_.get(), "older",
+                                        s.default_namespace(),
+                                        "v1 oids=" + oid + " unbound=0\n" + source, nullptr)
+                    .ok());
+    const std::string listed = Local("SELECT name, state, revision, plans FROM sys.templates");
+    EXPECT_NE(listed.find("older,bound,0,"), std::string::npos) << listed;
+    EXPECT_EQ(Do("CALL older(3)").response, "CALLED older statements=1 rows=1");
+    EXPECT_EQ(Do("ALTER TEMPLATE older REPLAN").response,
+              "ALTERED TEMPLATE name=older revision=2 plans=1");
+    EXPECT_EQ(PlansOf("older"), "2,1 replan PLAN (ACCESS x TUPLE_KEY)");
+    EXPECT_EQ(Do("CALL older(3)").response, "CALLED older statements=1 rows=1");
+    EXPECT_EQ(RowsOf("SELECT v FROM x WHERE id = 3"), "2");
+    EXPECT_EQ(RowsOf("SELECT source FROM sys.templates WHERE name = 'older'"), source);
+
+    // A row with no head at all bound nothing: there is nothing to prove a
+    // plan against.
+    ASSERT_TRUE(exec::CreateTemplateRow(boot_->catalog, store_, wal_.get(), "oldest",
+                                        s.default_namespace(),
+                                        "CREATE TEMPLATE oldest (k int64) AS "
+                                        "UPDATE x SET v = v + 1 WHERE id = $k; END",
+                                        nullptr)
+                    .ok());
+    Refused("ALTER TEMPLATE oldest REPLAN", StatusCode::kUnsupported,
+            "DROP TEMPLATE and create it again", 15);
+
+    // A head naming a plan for a statement that takes none is a row this
+    // build did not write: `invalid`, and not called.
+    ASSERT_TRUE(exec::CreateTemplateRow(
+                    boot_->catalog, store_, wal_.get(), "wrong", s.default_namespace(),
+                    "v2 oids=" + oid + " unbound=0 rev=1 plans=1 indexes=\n"
+                    "1 admin PLAN (ACCESS x SCAN)\n"
+                    "CREATE TEMPLATE wrong (k int64) AS INSERT INTO x VALUES ($k, 0, $k, 0); END",
+                    nullptr)
+                    .ok());
+    const std::string wrong = Local("SELECT name, state, revision, plans FROM sys.templates");
+    // Its plans are not known: NULL, not none.
+    EXPECT_NE(wrong.find("wrong,invalid,1,NULL"), std::string::npos) << wrong;
+    Refused("ALTER TEMPLATE wrong REPLAN", StatusCode::kCorruption, "which takes none", 0);
+    EXPECT_EQ(Do("CALL wrong(500)").status.code(), StatusCode::kCorruption);
+    EXPECT_EQ(RowsOf("SELECT id FROM x WHERE id = 500"), "");
+}
+
+TEST_F(TemplatePlanTest, AReplanDoesNotUndoADropOrACreateThatCameBetween) {
+    // What `ALTER TEMPLATE` read, then another session's drop and create of
+    // the name, then the replan's write: refused, the new body standing.
+    Ok("CREATE TEMPLATE moved (k int64) AS UPDATE x SET v = v + 1 WHERE id = $k; END");
+    auto read = exec::FindTemplate(boot_->catalog, store_, "moved");
+    ASSERT_TRUE(read.ok() && read.value().has_value());
+    const exec::TemplateRow old = *read.value();
+    Ok("DROP TEMPLATE moved");
+    const std::string fresh =
+        "CREATE TEMPLATE moved (k int64) AS UPDATE x SET v = v + 2 WHERE id = $k; END";
+    Ok(fresh);
+    const Status replaced = exec::ReplaceTemplateRow(boot_->catalog, store_, wal_.get(), old.name,
+                                                     old.namespace_oid, old.source, *old.binding,
+                                                     old.id);
+    EXPECT_EQ(replaced.code(), StatusCode::kTxnConflict) << replaced.message();
+    EXPECT_EQ(RowsOf("SELECT source FROM sys.templates WHERE name = 'moved'"), fresh);
+    // And after a drop alone the name stays dropped.
+    Ok("DROP TEMPLATE moved");
+    EXPECT_EQ(exec::ReplaceTemplateRow(boot_->catalog, store_, wal_.get(), old.name,
+                                       old.namespace_oid, old.source, *old.binding, old.id)
+                  .code(),
+              StatusCode::kTxnConflict);
+    EXPECT_EQ(PlansOf("moved").rfind("absent", 0), 0u);
+}
+
+TEST_F(TemplatePlanTest, TemplateDdlIsOneAtATimeAndNotBesideAPlans) {
+    // The replace of a row is safe only where no other template DDL runs
+    // between its read and its write: all three statements take the plan
+    // DDL's claim, and one that finds it held is refused, nothing written.
+    Ok("CREATE TEMPLATE held (k int64) AS UPDATE x SET v = v + 1 WHERE id = $k; END");
+    {
+        const exec::PlanDdlClaim other(dispatcher_->admin_plans());
+        ASSERT_TRUE(other.held());
+        for (const char* ddl :
+             {"ALTER TEMPLATE held REPLAN STATEMENT 1 PLAN (ACCESS x SCAN)", "DROP TEMPLATE held",
+              "CREATE TEMPLATE late (k int64) AS UPDATE x SET v = 0 WHERE id = $k; END"}) {
+            const DispatchOutcome out = Do(ddl);
+            EXPECT_EQ(out.status.code(), StatusCode::kTxnConflict) << ddl << " -> " << out.response;
+            EXPECT_NE(out.response.find("another template or plan DDL is running"),
+                      std::string::npos)
+                << out.response;
+        }
+        // A call takes no claim.
+        EXPECT_EQ(Do("CALL held(1)").response, "CALLED held statements=1 rows=1");
+    }
+    EXPECT_EQ(PlansOf("held"), "1,1 registration PLAN (ACCESS x TUPLE_KEY)");
+    EXPECT_EQ(PlansOf("late").rfind("absent", 0), 0u);
+    // Released, each runs; and a refusal gave the claim back.
+    Refused("ALTER TEMPLATE held REPLAN STATEMENT 7", StatusCode::kInvalidArgument,
+            "has 1 statements", 37);
+    Ok("ALTER TEMPLATE held REPLAN STATEMENT 1 PLAN (ACCESS x SCAN)");
+    Ok("CREATE PLAN after_it FOR UPDATE x SET v = v + 1 WHERE owner = 7 "
+       "VARIANT a ELSE ORDER (x) ACCESS x SCAN");
+    Ok("DROP TEMPLATE held");
+}
+
+TEST_F(TemplatePlanTest, ASelectLeftToTheQueryLayerTakesNoClause) {
+    // The query layer reads no PLAN clause (FO-Q6), so a SELECT it answers
+    // that carries one - its own, or one an administrator sets - is a
+    // statement every call would refuse: refused where it is written.
+    const std::string own = "CREATE TEMPLATE q (k int64) AS "
+                            "SELECT DISTINCT owner FROM x WHERE id > $k PLAN (ACCESS x SCAN); END";
+    Refused(own, StatusCode::kNotImplemented, "is left to the query layer", own.find("PLAN"));
+    EXPECT_EQ(PlansOf("q").rfind("absent", 0), 0u);
+    // Without one it registers, its plan the call's.
+    Ok("CREATE TEMPLATE q (k int64) AS SELECT DISTINCT owner FROM x WHERE id > $k; END");
+    EXPECT_EQ(PlansOf("q"), "1,");
+    const std::string set = "ALTER TEMPLATE q REPLAN STATEMENT 1 PLAN (ACCESS x SCAN)";
+    Refused(set, StatusCode::kNotImplemented, "is left to the query layer", set.find("PLAN ("));
+    EXPECT_EQ(PlansOf("q"), "1,");
+    Ok("ALTER TEMPLATE q REPLAN");
+    EXPECT_EQ(PlansOf("q"), "2,");
+    const DispatchOutcome called = Do("CALL q(36)");
+    EXPECT_NE(called.response.find("CALLED q statements=1 rows=4"), std::string::npos)
+        << called.response;
+}
+
+TEST_F(TemplatePlanTest, AClauseGivenWithACommentIsStoredWithoutIt) {
+    // Spliced before a carrying write's RETURNING, a stored `-- ...` would
+    // comment the RETURNING out.
+    Ok("CREATE TEMPLATE noted (k int64) AS "
+       "UPDATE x SET v = v + 1 WHERE code = $k RETURNING v INTO $n; "
+       "UPDATE x SET v = $n WHERE id = $k; END");
+    EXPECT_EQ(Do("ALTER TEMPLATE noted REPLAN STATEMENT 1 PLAN (ACCESS x SCAN) -- why").response,
+              "ALTERED TEMPLATE name=noted revision=2 plans=2");
+    EXPECT_EQ(PlansOf("noted"),
+              "2,1 admin PLAN (ACCESS x SCAN); 2 registration PLAN (ACCESS x TUPLE_KEY)");
 }
 
 }  // namespace

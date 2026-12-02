@@ -14,9 +14,10 @@ transaction, the body's end commits it, and any failure aborts it whole. No
 transaction outlives a call.
 
 A template is statements, not a second pattern model (FQ-R2): each body
-statement runs as the statement it is - its own fingerprint, its own plan
-sources, its own access statistics, its own Waystone and Cabin use. A
-template adds a name and nothing else.
+statement runs as the statement it is - its own fingerprint, its own access
+statistics, its own Waystone and Cabin use - **under the plan the template
+stores for it** (§4b), which stands in the statement as its own `PLAN`
+clause would.
 
 **The instance keeps each template's definition and each statement's parse,
 and nothing compiled** (§6). A call binds its arguments' values into each
@@ -37,6 +38,13 @@ END
   transaction. The row is a declaration (`declaration_relation.hpp`): it
   commits at its statement and is answered once durable at the session's
   rung.
+- **Template DDL is one at a time for the instance, and not beside a
+  plan's** (GB-S3): `CREATE TEMPLATE`, `ALTER TEMPLATE` and `DROP TEMPLATE`
+  take the claim `CREATE PLAN`, `ALTER PLAN` and `DROP PLAN` take
+  (`exec::PlanDdlClaim`), from the row's read to its write, and one that
+  finds it held is refused `TxnConflict` - "another template or plan DDL is
+  running; retry" - with nothing written. It does not wait. A `CALL` takes
+  no claim.
 - **The name is unique in the instance**, case-insensitively
   (`AlreadyExists`), and the template **belongs to the namespace of the
   session that created it**: its body's unqualified names mean that
@@ -86,19 +94,35 @@ END
   the query layer; an `INSERT ... SELECT`'s read; the `SET` list of an
   `UPDATE` that holds a subquery; an `ON CONFLICT` clause, its arbiter and
   its `DO UPDATE SET` list; a `SELECT` from a `sys` view; a write that
-  names a view; a statement's plan clause (`PLAN (...)`, FO),
-  which is the statement's and is read at the call; and every refusal that
-  is a value's or a row's.
-- **The row holds a head line and the `CREATE TEMPLATE` statement
-  verbatim.** The head is what registration bound: `v1 oids=<o>,<o>
-  unbound=<n>` - each relation and view a compile bound, once, and the
-  count of statements with a part left to the call. Every byte a refusal
-  names is the statement's, never the head's. At most 16 relations and
-  views a body (`NotImplemented` past it); a head and source longer than
-  one var-heap value are refused `NotImplemented`. **No superblock version
-  moved for the head**: the relation's row is unchanged, and a build that
-  does not know the head cannot parse the text and refuses the template's
-  calls. A row with no head is one registered before GB-S1.
+  names a view; a `PLAN STRICT` clause no arm meets for a call's values;
+  and every refusal that is a value's or a row's. **A statement's own
+  `PLAN` clause is registration's** (GB-S3): a pin no write takes, a
+  relation the statement does not name, an index its relation does not
+  have are refused at `CREATE TEMPLATE`, at the clause's byte; and so is a
+  locking read whose text the native grammar refuses, `FOR UPDATE` being
+  that grammar's alone. **A clause names no parameter**: a `$name` inside a
+  statement's `PLAN` clause is refused `InvalidArgument` at its byte (a
+  clause holds no literal and no argument, FO-R7). **A `SELECT` left to the
+  call takes no clause**: one the query layer answers, or one from a `sys`
+  view, that carries a `PLAN` clause is refused `NotImplemented` at the
+  clause's byte - neither reads one, so every call of it would be refused.
+- **Each statement's plan is fixed** (§4b): its own clause where it wrote
+  one, else what the sources give at registration, stored in the row.
+- **The row holds a head and the `CREATE TEMPLATE` statement verbatim.**
+  The head is what registration bound and fixed: the line `v2
+  oids=<o>,<o> unbound=<n> rev=<r> plans=<k> indexes=<name>,<name>` - each
+  relation and view a compile bound, once; the count of statements with a
+  part left to the call; the row's revision (§4b); the indexes the row
+  holds in place (§3) - and then `k` lines, one a stored plan: `<ordinal>
+  <setter> <clause>`. Every byte a refusal names is the statement's, never
+  the head's. At most 16 relations and views a body (`NotImplemented` past
+  it); a head and source longer than one var-heap value are refused
+  `NotImplemented`. **No superblock version moved for the head**: the
+  relation's row is unchanged, and a build that does not know a head cannot
+  parse the text and refuses the template's calls. A `v1` head - `v1
+  oids=<o>,<o> unbound=<n>`, GB-S1's - reads as it did, with no plan,
+  revision 0 and no index held; a row with no head is one registered before
+  GB-S1.
 - **Registration holds every relation it bound in `IS` until its row is
   installed**: a `DROP TABLE` or `DROP VIEW` that asked its dependants
   before the row existed waits for the hold and asks again under its `X`.
@@ -128,6 +152,16 @@ name too. The text rule errs toward refusing.
 
 A namespace a template was created in is refused its `DROP NAMESPACE`,
 naming the template.
+
+**An index a template holds is refused its `DROP INDEX`**, naming the
+template (GB-S3; asked under the relation's `X`, after an enabled
+administrator's plan's pin). A template holds, by relation oid and index
+name: every index a statement's plan in force pins by name (`ACCESS
+<relation> INDEX <name>` - a stored plan's or the statement's own clause's),
+and the unique index a carrying statement's one row is proved by (§4a,
+GB-R2) where the proof is not the tuple key. `REINDEX INDEX` keeps the name
+and the hold. A pin is given up by `ALTER TEMPLATE ... REPLAN`; a proof's
+index only by `DROP TEMPLATE`.
 
 ## 4. A call
 
@@ -306,16 +340,100 @@ call's own values that must hold for the call to go on** (GB-R3, GB-Q5).
   statement's ordinal and its byte, and **everything the call wrote before
   it is rolled back**.
 
+## 4b. The plan fixed and stored (GB-S3)
+
+**Each statement that takes a `PLAN` clause runs under one clause, fixed
+when the template is registered and changed only by `ALTER TEMPLATE ...
+REPLAN`.** A statement takes a clause where FO's grammar reads one: an
+`UPDATE`, a `DELETE`, and a `SELECT` that neither locks nor carries. An
+`INSERT`, a `CHECK` and a locking read take none, and their arm is the
+call's.
+
+- **The statement's own clause is its plan** (setter `written`), checked at
+  registration (§2).
+- **A statement that wrote none is given what the sources give at
+  registration** (setter `registration`), stored as a clause in the row's
+  head:
+  - an `UPDATE` or `DELETE` whose `WHERE` names one tuple key or a list on
+    the tuple key stores `PLAN (ACCESS <relation> TUPLE_KEY)`; one that
+    names a unique key whole stores `PLAN (ACCESS <relation> INDEX
+    <name>)`. A write found by a tuple key window, an index's run or the
+    walk, and one holding a subquery, stores none: those arms are chosen by
+    rules the call's values enter;
+  - a native `SELECT` is searched once under the statistics of that moment
+    - no memo, no captured order and no administrator's plan between the
+    search and its answer, nothing captured from it - and the chain it gave
+    is stored as `ANALYZE` would write it (`ORDER`, each relation's
+    `ACCESS` with its form, `BUILD`). Under `join_order = written` the
+    chain is the written order's. A chain that reads through a Cabin the
+    controller made stores none, a name being the administrator's to state;
+    a `SELECT` the query layer answers stores none.
+- **What is stored is proved**: the body is compiled again under every
+  clause in force before the row is written, and a derived clause its
+  statement does not compile under is not stored (a primary key's index
+  that is not the Keystone carries a name the plan grammar does not read,
+  so a write found by it stores none).
+- **At a call the clause stands in the statement** where its own stands or
+  would - before a write's `RETURNING`, at a `SELECT`'s end - so it is the
+  statement's first plan source, FO's: **ahead of an administrator's plan
+  for the statement's shape and of a captured order** (GB-Q8 (a)). A clause
+  restricts the arms a statement may take and changes no row it reads or
+  writes; one that is not `STRICT` and that no arm meets for a call's
+  values is declined for that execution, as a statement's own is.
+- **The source is the statement as written**: a stored plan is the row's,
+  `sys.templates`' `source` never shows it, and a byte a refusal names
+  inside a stored clause is the place it stands at.
+
+`ALTER TEMPLATE <name> REPLAN [STATEMENT <n>] [PLAN [STRICT] (<items>)]` -
+`admin`'s, autocommit only, from the template's namespace - changes plans
+and no statement (GB-R7):
+
+| form | effect |
+|---|---|
+| `REPLAN` | every stored plan is dropped and every statement that wrote no clause is derived again (setter `replan`) |
+| `REPLAN STATEMENT <n>` | statement `n`'s stored plan is dropped and derived again; every other statement's stands. A statement that wrote a clause of its own runs under it again |
+| `REPLAN STATEMENT <n> PLAN (...)` | statement `n` runs under the clause given (setter `admin`), in place of a stored plan or of its own clause; every other statement's stands |
+
+The body is compiled whole under the plans that would stand, as at
+registration, and the statement is refused where that compile is: a clause
+the statement cannot take is refused at its byte in the `ALTER` - a clause
+set on a `SELECT` the query layer or a `sys` view answers among them
+(`NotImplemented`, §2); `STATEMENT
+<n>` past the body's end is `InvalidArgument`, and a statement that takes
+no clause `NotImplemented`, each at the ordinal's byte. The statement takes
+the template DDL's claim (§2) and is refused `TxnConflict` where it is
+held. A template with no
+head, or one bound to a relation that is gone, is not replanned. The reply
+is `ALTERED TEMPLATE name=<name> revision=<r> plans=<k>`.
+
+**The row is replaced, not rewritten**: the new row is written under a
+revision one higher (1 at `CREATE TEMPLATE`) and the older rows of the name
+then removed - an administrator's plan's order - so a crash between the two
+leaves both, **the newest row of a name is the template**, and a mount
+comes up with the plans before or the plans after. A replace whose row is
+no longer the name's newest - a `DROP`, or a `DROP` and a `CREATE`, came
+between its read and its write - writes nothing and is refused
+`TxnConflict`; the claim above is what keeps that from happening between
+two statements of one instance. The schema word moves,
+so no definition kept under the older plans is served on any core (§6); a
+call in flight ends under the plans it began with.
+
 ## 5. `sys.templates`
 
 The sixth declaration relation (oid 176, root page 21, superblock 43),
 logged; a version-42 volume does not mount. The view `sys.templates`
 (`sys-views.md` §4) answers one row per template: `name`, `namespace`,
 `parameters`, `statements`, `state`, `problem`, `kept` and `kept_parses`
-(§6), `source` (the statement, without the head). `state` is **`bound`** (a
+(§6), `revision` and `plans` (§4b), `source` (the statement, without the
+head). `revision` is the row's - 0 for a `v1` head, NULL with none.
+`plans` lists each statement that runs under a clause, `; ` between two:
+its ordinal, the setter - `written`, `registration`, `replan`, `admin` - and
+the clause; empty where every statement's arm is the call's. `state` is
+**`bound`** (a
 row with a head, every relation and view in it there), **`registered`** (a
 row with no head: nothing of it was bound) or **`invalid`**, with `problem`
-saying why: a row this build cannot read, or a bound relation or view that
+saying why: a row this build cannot read - a head naming a plan for a
+statement that takes none among them - or a bound relation or view that
 is gone. **`invalid` is derived at each read, never stored.** RESTRICT lets
 no bound relation go, so a gone one is a row a crash or an older rule left;
 its call is refused before any statement of the body is bound to another
@@ -379,9 +497,15 @@ whether the table holds a template's definition as the instance stands.
 - Registration compiles and keeps nothing: the compile proves the body
   and names what it bound, and each call compiles again. What registration
   leaves to the call is §2's list.
-- No plan fixed at registration and no `ALTER TEMPLATE ... REPLAN`: a body
-  statement's plan is chosen at each call as an unregistered statement's is
-  (`join_order`, an administrator's plan, its own clause).
+- A stored plan is a clause, not a compiled form: a call still compiles
+  each statement, under its clause, and a write's clause is resolved at
+  each execution. What stores no plan is §4b's list - an `INSERT`, a
+  locking or carrying read, a write found by a window, an index's run or
+  the walk, a `SELECT` the query layer answers - and those are planned at
+  each call as an unregistered statement is.
+- A derived plan is the search's answer at one moment: nothing derives it
+  again when the statistics, the indexes or `join_order` change. `ALTER
+  TEMPLATE ... REPLAN` is the only mover.
 - No control flow. Carriage and the guard are §4a's, with what they do not
   take named there: a nullable or `bool` carried column, a carried
   expression, a carrying `DELETE`, carriage through a view or beside `ON

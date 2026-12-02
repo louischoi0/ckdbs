@@ -196,6 +196,96 @@ TEST(TemplateCrashTest, ADropCutAnywhereMountsWithTheTemplateOrWithout) {
     EXPECT_FALSE(last) << "the whole log did not carry the drop";
 }
 
+// GB-S3: `ALTER TEMPLATE ... REPLAN` writes the new row and then removes the
+// old one, so a cut between the two leaves both and the newest is the
+// template. A mount comes up with the plans before or the plans after, one
+// row to a reader either way, and a template a call can run.
+TEST(TemplateCrashTest, AReplanCutAnywhereMountsWithThePlansBeforeOrAfter) {
+    constexpr const char* kBefore = "transfer,1,1 registration PLAN (ACCESS accounts TUPLE_KEY); "
+                                    "2 registration PLAN (ACCESS accounts TUPLE_KEY)";
+    constexpr const char* kAfter = "transfer,2,1 registration PLAN (ACCESS accounts TUPLE_KEY); "
+                                   "2 admin PLAN (ACCESS accounts SCAN)";
+    TempDir before;
+    TempDir after;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        CommandDispatcher& d0 = rig->core(0).dispatcher();
+        Schema(d0);
+        Ok(d0, kTransfer);
+        ASSERT_TRUE(rig->Snapshot(before.path).ok());
+        Ok(d0, "ALTER TEMPLATE transfer REPLAN STATEMENT 2 PLAN (ACCESS accounts SCAN)");
+        // Something after the replan for its cuts to land past.
+        Ok(d0, "INSERT INTO accounts VALUES (3, 0)");
+        ASSERT_TRUE(rig->Snapshot(after.path).ok());
+    }
+    bool last = false;
+    CutEverywhere(before.path, after.path, [&](Expeditor& db, bool, const std::string& where) {
+        CurrentCoreGuard as(0);
+        CommandDispatcher& d = db.dispatcher();
+        const std::string listed =
+            d.Dispatch("SELECT name, revision, plans FROM sys.templates").response;
+        const std::string rows = listed.substr(listed.find("\\n") + 2);
+        last = rows == kAfter;
+        EXPECT_TRUE(rows == kBefore || rows == kAfter) << where << ": " << listed;
+        const std::string call = d.Dispatch("CALL transfer(1, 2, 30)").response;
+        EXPECT_EQ(call, "CALLED transfer statements=3 rows=1,1,1") << where;
+        EXPECT_EQ(Balance(d, 1), 70) << where;
+        EXPECT_EQ(Balance(d, 2), 80) << where;
+        // One row answers the name's drop, whichever the cut left.
+        EXPECT_EQ(d.Dispatch("DROP TEMPLATE transfer").response, "DROPPED TEMPLATE name=transfer")
+            << where;
+        EXPECT_FALSE(Registered(d)) << where;
+    });
+    EXPECT_TRUE(last) << "the whole log did not carry the replan";
+}
+
+// GB-S3 across cores: a plan set on one core is the plan the other's next
+// call runs under - the word moved, so the definition it had kept is not
+// served.
+TEST(TemplateTwoCoreTest, APlanSetOnOneCoreIsWhatTheOthersNextCallRunsUnder) {
+    auto rig = OpenFileRig();
+    ASSERT_NE(rig, nullptr);
+    CommandDispatcher& d0 = rig->core(0).dispatcher();
+    CommandDispatcher& d1 = rig->core(1).dispatcher();
+    {
+        CurrentCoreGuard as(0);
+        Schema(d0);
+        Ok(d0, "CREATE TEMPLATE pay (k int64) AS "
+               "UPDATE accounts SET balance = balance + 1 WHERE id = $k; END");
+    }
+    {
+        CurrentCoreGuard as(1);
+        Ok(d1, "CALL pay(1)");
+        Ok(d1, "CALL pay(1)");
+        EXPECT_EQ(Balance(d1, 1), 102);
+    }
+    {
+        // A STRICT pin the statement cannot meet: the observable of the
+        // clause in force.
+        CurrentCoreGuard as(0);
+        Ok(d0, "ALTER TEMPLATE pay REPLAN STATEMENT 1 PLAN STRICT (ACCESS accounts INDEX)");
+    }
+    {
+        CurrentCoreGuard as(1);
+        const DispatchOutcome unmet = d1.Dispatch("CALL pay(1)");
+        EXPECT_EQ(unmet.status.code(), StatusCode::kPlanUnmet) << unmet.response;
+        EXPECT_EQ(Balance(d1, 1), 102);
+    }
+    {
+        CurrentCoreGuard as(0);
+        Ok(d0, "ALTER TEMPLATE pay REPLAN");
+    }
+    CurrentCoreGuard as(1);
+    Ok(d1, "CALL pay(1)");
+    EXPECT_EQ(Balance(d1, 1), 103);
+    const std::string listed =
+        d1.Dispatch("SELECT name, revision, plans FROM sys.templates").response;
+    EXPECT_NE(listed.find("pay,3,1 replan PLAN (ACCESS accounts TUPLE_KEY)"), std::string::npos)
+        << listed;
+}
+
 // One relation for the instance, read where the statement runs: a template
 // registered on one core is called, held and dropped on the other with no
 // core told of it.

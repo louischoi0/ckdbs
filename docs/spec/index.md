@@ -951,6 +951,12 @@ index by name** (CX-S3a, CX-Q4 (a); `parser-v2.md` I12): refused naming the
 plan, under the relation `X`, until `DROP PLAN` or `ALTER PLAN ... DISABLE`.
 `REINDEX INDEX` keeps the name and is not restricted.
 
+**And by a template that holds the index** (GB-S3, `template.md` §3): one a
+body statement's plan in force pins by name, or the unique index a carrying
+statement's one row is proved by. Refused naming the template, under the
+same `X`, until `ALTER TEMPLATE ... REPLAN` gives a pin up or `DROP
+TEMPLATE`.
+
 An index's **name is unique instance-wide**, so `DROP INDEX` names only it.
 That is where an index and a Cabin differ and why: `(relation, column)`
 identifies a Cabin uniquely because C3 keeps it to one column, while two

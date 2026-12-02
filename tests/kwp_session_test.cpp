@@ -2082,5 +2082,43 @@ TEST_F(KwpSessionTest, ACarryingCallAnswersNoRowAndItsGuardOneError) {
     EXPECT_EQ(RunStatement("SELECT id FROM t WHERE id = 2").size(), 3u);
 }
 
+// GB-S3 over the wire: a REPLAN answers its tag as a DDL does, a call after
+// it runs under the plan it set, and a clause the statement cannot take is
+// one error naming a byte of the ALTER.
+TEST_F(KwpSessionTest, AReplanAnswersItsTagAndTheNextCallRunsUnderIt) {
+    Handshake();
+    ASSERT_EQ(Run("CREATE TEMPLATE touch (k int64) AS "
+                  "UPDATE t SET name = 'seen' WHERE id = $k; END")
+                  .rfind("CREATED TEMPLATE", 0),
+              0u);
+    EXPECT_NE(Run("SELECT revision, plans FROM sys.templates")
+                  .find("1,1 registration PLAN (ACCESS t TUPLE_KEY)"),
+              std::string::npos);
+    auto frames = RunStatement("ALTER TEMPLATE touch REPLAN STATEMENT 1 PLAN (ACCESS t SCAN)");
+    ASSERT_EQ(frames.size(), 1u);
+    ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
+    wire::PayloadReader r(frames[0].payload);
+    auto tag = r.Text();
+    ASSERT_TRUE(tag.has_value() && tag->has_value());
+    EXPECT_EQ(**tag, "ALTERED TEMPLATE name=touch revision=2 plans=1");
+    Feed(ClientFrameType::kSync, {});
+    EXPECT_EQ(Run("CALL touch(2)"), "CALLED touch statements=1 rows=1");
+    EXPECT_NE(Run("SELECT name FROM t WHERE id = 2").find("seen"), std::string::npos);
+
+    const std::string bad = "ALTER TEMPLATE touch REPLAN STATEMENT 1 PLAN (ACCESS t INDEX nope)";
+    auto refused = RunStatement(bad);
+    ASSERT_EQ(refused.size(), 1u);
+    ASSERT_EQ(refused[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    auto err = wire::DecodeError(refused[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_NE(err.value().message.find("(byte " + std::to_string(bad.find("nope")) + ")"),
+              std::string::npos)
+        << err.value().message;
+    Feed(ClientFrameType::kSync, {});
+    EXPECT_NE(Run("SELECT revision, plans FROM sys.templates")
+                  .find("2,1 admin PLAN (ACCESS t SCAN)"),
+              std::string::npos);
+}
+
 }  // namespace
 }  // namespace kds::server

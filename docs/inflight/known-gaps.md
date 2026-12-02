@@ -4611,8 +4611,8 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   (`template.md` §6, FQ-S2, FQ-S3), so a call after the first reads no
   `sys.templates` row and parses no statement whose parse is kept; it still
   compiles every statement. Neither a statement's borrows nor a compiled
-  form is kept, a body statement's plan is chosen at each call (no plan
-  fixed at registration, no `ALTER TEMPLATE ... REPLAN`), and **any DDL on
+  form is kept - a statement's plan is fixed and stored since GB-S3
+  (KG-497), as a clause its compile reads at each call - and **any DDL on
   the instance empties the table**, kept parses with it: its key is the
   schema word, not a template's own row. The table holds 1,024 definitions
   at most and no setting moves that. A statement the kept parse's rules
@@ -4641,10 +4641,10 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   name is refused at a call given a `NULL`, `TRUE` or `FALSE` argument**:
   those send a statement to its text (KG-483), and a carried value is
   bound into a kept parse only. **GB-R2's one-row proof is of the schema at
-  `CREATE TEMPLATE`**: a unique index dropped since leaves the statement
-  naming several rows, and the call is then refused where it meets them
-  (`Unsupported`, rolled back), not at the `DROP INDEX` - the index's
-  RESTRICT is GB-S3's. **`RETURNING ... INTO` still pays `RETURNING`'s
+  `CREATE TEMPLATE`**, and since GB-S3 the unique index it rests on is held
+  in place by the template (`template.md` §3): its `DROP INDEX` is refused.
+  A call that still meets two rows - a row a crash or an older build left -
+  is refused there (`Unsupported`, rolled back). **`RETURNING ... INTO` still pays `RETURNING`'s
   repeat**: the write's statement is parsed, bound and described again and
   its row read back by key (`WithReturning`); the kept form of a keyed
   update is GB-S4's. **A decimal parameter given an integer argument**
@@ -4658,10 +4658,46 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   TEMPLATE` - but a scale of 0 spells no point, the placeholder lexes as an
   integer, and the call's value is a bare numeric (the stage's review).
   CN-11's O10 (control flow) is
-  unmarked. **The fix FQ-S3's review made to a call's fetch ids** - cleared
-  before each body statement, so an administrator's plan is looked up under
-  the statement's own shape - **has no cell**: no test applies a plan to a
-  body's second statement.
+  unmarked.
+- **KG-497. What a template's stored plan does not cover** (GB-S3, `wf-gb`,
+  verified at the stage's commit; `template.md` §4b). A statement's plan is
+  fixed at `CREATE TEMPLATE` and moved only by `ALTER TEMPLATE ... REPLAN`.
+  **Stored for a narrow set**: a write its `WHERE` names by one tuple key,
+  a key list or a unique key whole, and a native `SELECT`. **Not stored,
+  and planned at each call**: an `INSERT`; a locking or carrying read
+  (FO-Q7: `FOR UPDATE` takes no clause); a write found by a tuple key
+  window, an index's run or the walk, whose rank the call's values enter;
+  a write holding a subquery; a `SELECT` the query layer answers; a
+  `SELECT` whose chain reads through a controller-made Cabin; and **a write
+  found by a primary key's own index** (`$pkey_<oid>`, a hashed or
+  composite key): the plan grammar reads no such name, the clause does not
+  compile, and none is stored. **A derived plan is the search at one
+  moment**: registered over empty relations it is priced on the model's
+  constants, and nothing derives it again when a prior is published, an
+  index is created or `join_order` moves - `REPLAN` is the operator's.
+  **A derived `SELECT` plan is searched with a placeholder in each hole**
+  (`0`, an empty string, a date), so an arm a call's value would choose
+  otherwise is not the one stored; the clause is not `STRICT`, so a value
+  no arm of its class meets is declined, never refused. **A write's stored
+  clause is resolved at every execution** (`StatementWritePlan`: a variant
+  built and its names checked per call) and its pin asked by the walk; the
+  cost is not measured - it is in the milestone's close measurement, and
+  the kept form of a keyed write is GB-S4's. **An agent's route is not
+  built**: `ALTER TEMPLATE` is `admin`'s, is not a lever of the `plan`
+  capability and writes no `sys.lever_log` row (GB-S6). **A crash between
+  the new row's write and the old row's removal leaves two rows of a
+  name**; the newest is the template and the older is removed by the next
+  `REPLAN` or `DROP TEMPLATE`, by nothing else. **The index hold is by
+  name**: no cell drops an index through a path other than `DROP INDEX`
+  and `REINDEX INDEX`, and a `DROP TABLE` is the relation's RESTRICT.
+  **Template DDL refuses where it could wait**: `CREATE`, `ALTER` and `DROP
+  TEMPLATE` take the plan DDL's claim try-only, so one that meets another
+  template's or plan's DDL is refused `TxnConflict` and is the client's to
+  retry, and a deployment that registers many templates beside plan work
+  sees refusals a queue would not give. **A clause on a `SELECT` the query
+  layer answers is refused, not carried**: such a statement runs with no
+  clause at all (FO-Q6), so an agent has nothing to set on it. **No
+  concurrent cell**: a call racing a `REPLAN` is GB-S7's.
 - **KG-484. What registration's compile leaves to the call.** Since GB-S1
   (`wf-gb`, verified at the stage's commit) `CREATE TEMPLATE` binds and
   compiles every statement with a placeholder of each parameter's declared

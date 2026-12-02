@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cctype>
 
+
 #include "kds/exec/declaration_relation.hpp"
 #include "kds/ext/registry.hpp"
 #include "kds/parser/lexer.hpp"
+#include "kds/parser/plan_clause.hpp"
 
 namespace kds::exec {
 
@@ -75,17 +77,39 @@ StatusOr<TemplateStatementKind> KindOf(const Token& first) {
 // The head line's first word (`template_catalog.hpp`). A `CREATE TEMPLATE`
 // statement begins with `CREATE`, so no stored source begins with it.
 constexpr std::string_view kHeadMark = "v1 oids=";
+constexpr std::string_view kHeadMark2 = "v2 oids=";
 constexpr std::string_view kHeadUnbound = " unbound=";
+constexpr std::string_view kHeadRevision = " rev=";
+constexpr std::string_view kHeadPlans = " plans=";
+constexpr std::string_view kHeadIndexes = " indexes=";
 
+// The head as GB-S3 writes it: its line, then a line a stored plan.
 std::string HeadLine(const TemplateBinding& binding) {
-    std::string head(kHeadMark);
+    std::string head(kHeadMark2);
     for (std::size_t i = 0; i < binding.oids.size(); ++i) {
         if (i != 0) head += ',';
         head += std::to_string(binding.oids[i]);
     }
     head += kHeadUnbound;
     head += std::to_string(binding.unbound);
+    head += kHeadRevision;
+    head += std::to_string(binding.revision);
+    head += kHeadPlans;
+    head += std::to_string(binding.plans.size());
+    head += kHeadIndexes;
+    for (std::size_t i = 0; i < binding.indexes.size(); ++i) {
+        if (i != 0) head += ',';
+        head += binding.indexes[i];
+    }
     head += '\n';
+    for (const TemplatePlan& plan : binding.plans) {
+        head += std::to_string(plan.statement);
+        head += ' ';
+        head += plan.by;
+        head += ' ';
+        head += plan.clause;
+        head += '\n';
+    }
     return head;
 }
 
@@ -101,25 +125,98 @@ std::optional<std::uint32_t> HeadNumber(std::string_view digits) {
     return static_cast<std::uint32_t>(value);
 }
 
+// Each item of a head's comma list handed to `item`, which answers whether
+// it reads; false where one does not, or the list ends in a comma. An empty
+// list has no item.
+template <typename Item>
+bool EachHeadItem(std::string_view list, Item&& item) {
+    while (!list.empty()) {
+        const std::size_t comma = list.find(',');
+        if (!item(list.substr(0, comma))) return false;
+        if (comma == std::string_view::npos) break;
+        list.remove_prefix(comma + 1);
+        if (list.empty()) return false;  // a trailing comma
+    }
+    return true;
+}
+
+bool ReadHeadOids(std::string_view oids, TemplateBinding* out) {
+    return EachHeadItem(oids, [&](std::string_view digits) {
+        const auto oid = HeadNumber(digits);
+        if (oid.has_value()) out->oids.push_back(static_cast<catalog::Oid>(*oid));
+        return oid.has_value();
+    });
+}
+
 // The head line of `text`, read into `out`; false where it does not read.
 bool ReadHead(std::string_view line, TemplateBinding* out) {
     line.remove_prefix(kHeadMark.size());
     const std::size_t split = line.find(kHeadUnbound);
     if (split == std::string_view::npos) return false;
-    std::string_view oids = line.substr(0, split);
     const auto unbound = HeadNumber(line.substr(split + kHeadUnbound.size()));
     if (!unbound.has_value()) return false;
     out->unbound = *unbound;
-    while (!oids.empty()) {
-        const std::size_t comma = oids.find(',');
-        const auto oid = HeadNumber(oids.substr(0, comma));
-        if (!oid.has_value()) return false;
-        out->oids.push_back(static_cast<catalog::Oid>(*oid));
-        if (comma == std::string_view::npos) break;
-        oids.remove_prefix(comma + 1);
-        if (oids.empty()) return false;  // a trailing comma
+    return ReadHeadOids(line.substr(0, split), out);
+}
+
+// The `v2` head at the front of `text` - its line and its plans' lines -
+// read into `out`; the bytes it takes, or 0 where it does not read.
+std::size_t ReadHead2(std::string_view text, TemplateBinding* out) {
+    const std::size_t end = text.find('\n');
+    if (end == std::string_view::npos) return 0;
+    std::string_view line = text.substr(0, end);
+    // The fields in the order `HeadLine` writes them, each to the next's mark.
+    const auto field = [&](std::string_view mark, std::string_view next,
+                           std::string_view* value) {
+        if (line.substr(0, mark.size()) != mark) return false;
+        line.remove_prefix(mark.size());
+        const std::size_t stop = next.empty() ? line.size() : line.find(next);
+        if (stop == std::string_view::npos) return false;
+        *value = line.substr(0, stop);
+        line.remove_prefix(stop);
+        return true;
+    };
+    std::string_view oids, unbound, revision, plans, indexes;
+    if (!field(kHeadMark2, kHeadUnbound, &oids) || !field(kHeadUnbound, kHeadRevision, &unbound) ||
+        !field(kHeadRevision, kHeadPlans, &revision) || !field(kHeadPlans, kHeadIndexes, &plans) ||
+        !field(kHeadIndexes, {}, &indexes)) {
+        return 0;
     }
-    return true;
+    const auto unbound_n = HeadNumber(unbound);
+    const auto revision_n = HeadNumber(revision);
+    const auto plans_n = HeadNumber(plans);
+    if (!unbound_n.has_value() || !revision_n.has_value() || !plans_n.has_value() ||
+        *plans_n > kMaxTemplateStatements) {
+        return 0;
+    }
+    out->unbound = *unbound_n;
+    out->revision = *revision_n;
+    if (!ReadHeadOids(oids, out) || !EachHeadItem(indexes, [&](std::string_view name) {
+            if (!name.empty()) out->indexes.emplace_back(name);
+            return !name.empty();
+        })) {
+        return 0;
+    }
+    std::size_t taken = end + 1;
+    for (std::uint32_t i = 0; i < *plans_n; ++i) {
+        const std::size_t stop = text.find('\n', taken);
+        if (stop == std::string_view::npos) return 0;
+        std::string_view plan = text.substr(taken, stop - taken);
+        const std::size_t first = plan.find(' ');
+        const std::size_t second =
+            first == std::string_view::npos ? first : plan.find(' ', first + 1);
+        if (second == std::string_view::npos) return 0;
+        const auto ordinal = HeadNumber(plan.substr(0, first));
+        if (!ordinal.has_value() || *ordinal == 0 || *ordinal > kMaxTemplateStatements ||
+            second == first + 1 || second + 1 >= plan.size()) {
+            return 0;
+        }
+        out->plans.push_back(TemplatePlan{static_cast<std::uint16_t>(*ordinal),
+                                          std::string(plan.substr(first + 1, second - first - 1)),
+                                          std::string(plan.substr(second + 1))});
+        taken = stop + 1;
+    }
+    return taken;
 }
 
 TemplateRow ToRow(DeclarationRow&& row) {
@@ -128,18 +225,34 @@ TemplateRow ToRow(DeclarationRow&& row) {
     out.name = std::move(row.name);
     out.namespace_oid = static_cast<catalog::Oid>(row.aux);
     out.source = std::move(row.source_text);
-    if (std::string_view(out.source).substr(0, kHeadMark.size()) != kHeadMark) return out;
-    const std::size_t end = out.source.find('\n');
+    const std::string_view mark = std::string_view(out.source).substr(0, kHeadMark.size());
+    if (mark != kHeadMark && mark != kHeadMark2) return out;
     TemplateBinding binding;
-    if (end == std::string::npos ||
-        !ReadHead(std::string_view(out.source).substr(0, end), &binding)) {
+    std::size_t taken = 0;
+    if (mark == kHeadMark2) {
+        taken = ReadHead2(out.source, &binding);
+    } else if (const std::size_t end = out.source.find('\n');
+               end != std::string::npos &&
+               ReadHead(std::string_view(out.source).substr(0, end), &binding)) {
+        taken = end + 1;
+    }
+    if (taken == 0) {
         // Kept whole, so the source does not parse either and every reader
         // refuses the row; the head is never guessed at.
-        out.head_problem = "the row's head line does not read";
+        out.head_problem = "the row's head does not read";
         return out;
     }
     out.binding = std::move(binding);
-    out.source.erase(0, end + 1);
+    out.source.erase(0, taken);
+    return out;
+}
+
+// A clause as one line: a stored plan is a line of the row's head.
+std::string OneLine(std::string_view clause) {
+    std::string out(clause);
+    for (char& c : out) {
+        if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+    }
     return out;
 }
 
@@ -295,6 +408,12 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
         std::uint32_t tokens = 0;
         std::uint32_t closed = 0;
         bool last_closes = false;
+        // The statement's own `PLAN [STRICT] (...)` (GB-S3), and where a
+        // write's `RETURNING` begins: a stored plan's clause stands in the
+        // first's place, or before the second.
+        std::uint32_t plan_begin = 0;
+        std::uint32_t plan_end = 0;
+        std::uint32_t returning_at = 0;
         tok = lexer.Next();
         for (;;) {
             if (tok.type == TokenType::kEof) {
@@ -325,11 +444,31 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
                 if (depth == 0) {
                     ++closed;
                     last_closes = true;
+                    if (plan_begin != 0 && plan_end == 0) plan_end = EndOf(tok);
                 }
+            }
+            // `PLAN` opens a clause only before `(` or `STRICT`
+            // (`parser::AtPlanClause`): an alias or a column of that name
+            // keeps its meaning.
+            if (depth == 0 && plan_begin == 0 && !check &&
+                statement.kind != TemplateStatementKind::kInsert && IsWord(tok, "PLAN") &&
+                (lexer.Peek().type == TokenType::kLParen || IsWord(lexer.Peek(), "STRICT"))) {
+                plan_begin = tok.byte_offset;
+            }
+            if (depth == 0 && returning_at == 0 && IsWord(tok, "RETURNING")) {
+                returning_at = tok.byte_offset;
             }
             if (tok.type == TokenType::kParam) {
                 return Status::InvalidArgument(
                     "a template's body names its parameters ($name); '?' is a client's bind" +
+                    At(tok.byte_offset));
+            }
+            if (tok.type == TokenType::kNamedParam && plan_begin != 0 && plan_end == 0) {
+                // FO-R7: a clause holds no literal and no argument, and a
+                // stored plan that took its place would leave the hole
+                // pointing into another clause.
+                return Status::InvalidArgument(
+                    "a PLAN clause names relations, arms and indexes, and no parameter" +
                     At(tok.byte_offset));
             }
             if (tok.type == TokenType::kNamedParam) {
@@ -438,6 +577,24 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
         // its own grammar reads, each byte at its place in the source.
         for (std::uint32_t at = into_begin; at < std::min(into_end, end); ++at) {
             statement.text[at - statement.byte_offset] = ' ';
+        }
+        statement.takes_plan =
+            statement.kind == TemplateStatementKind::kUpdate ||
+            statement.kind == TemplateStatementKind::kDelete ||
+            (statement.kind == TemplateStatementKind::kSelect && !statement.locking &&
+             statement.into.empty());
+        if (plan_begin != 0) {
+            statement.plan_at = plan_begin - statement.byte_offset;
+            statement.plan_length = (plan_end != 0 ? plan_end : end) - plan_begin;
+            statement.plan_by = "written";
+        } else {
+            // A `SELECT`'s clause stands at its end: a column of its list
+            // named `returning` is no write's `RETURNING`.
+            const bool write = statement.kind == TemplateStatementKind::kUpdate ||
+                               statement.kind == TemplateStatementKind::kDelete;
+            statement.plan_at = write && returning_at != 0
+                                    ? returning_at - statement.byte_offset
+                                    : static_cast<std::uint32_t>(statement.text.size());
         }
         def.statements.push_back(std::move(statement));
     }
@@ -557,11 +714,11 @@ std::vector<TemplateArgument> TemplateHoleMarks(std::size_t names) {
     return std::vector<TemplateArgument>(names, mark);
 }
 
-std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
-                                 std::span<const TemplateArgument> arguments,
-                                 std::uint32_t bound_byte) {
+std::uint32_t TemplateTextByte(const TemplateStatement& statement,
+                               std::span<const TemplateArgument> arguments,
+                               std::uint32_t bound_byte) {
     // Walks the holes as `BindTemplateStatement` does: `shift` is how far the
-    // bound text has run ahead of the stored one.
+    // bound text has run ahead of the statement's.
     std::int64_t shift = 0;
     for (const TemplateStatement::Hole& hole : statement.holes) {
         const std::int64_t bound_at = static_cast<std::int64_t>(hole.at) + shift;
@@ -569,19 +726,35 @@ std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
         const std::int64_t literal =
             static_cast<std::int64_t>(arguments[hole.parameter].text.size()) + 2;
         if (bound_byte < bound_at) break;
-        if (bound_byte < bound_at + literal) return statement.byte_offset + hole.at;
+        if (bound_byte < bound_at + literal) return hole.at;
         shift += literal - static_cast<std::int64_t>(hole.length);
     }
     const std::int64_t stored = static_cast<std::int64_t>(bound_byte) - shift;
     const std::int64_t last = static_cast<std::int64_t>(statement.text.size());
-    return statement.byte_offset + static_cast<std::uint32_t>(std::clamp<std::int64_t>(stored, 0, last));
+    return static_cast<std::uint32_t>(std::clamp<std::int64_t>(stored, 0, last));
+}
+
+std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
+                                 std::span<const TemplateArgument> arguments,
+                                 std::uint32_t bound_byte) {
+    return statement.byte_offset +
+           statement.source_at(TemplateTextByte(statement, arguments, bound_byte));
 }
 
 std::uint32_t TemplateBoundByte(const TemplateStatement& statement,
                                 std::span<const TemplateArgument> arguments,
                                 std::uint32_t source_byte) {
-    const std::int64_t stored =
-        static_cast<std::int64_t>(source_byte) - static_cast<std::int64_t>(statement.byte_offset);
+    return TemplateBoundByteOfText(
+        statement, arguments,
+        statement.text_at(source_byte > statement.byte_offset
+                              ? source_byte - statement.byte_offset
+                              : 0));
+}
+
+std::uint32_t TemplateBoundByteOfText(const TemplateStatement& statement,
+                                      std::span<const TemplateArgument> arguments,
+                                      std::uint32_t text_byte) {
+    const std::int64_t stored = text_byte;
     std::int64_t shift = 0;
     for (const TemplateStatement::Hole& hole : statement.holes) {
         if (static_cast<std::int64_t>(hole.at) >= stored) break;
@@ -594,6 +767,14 @@ std::uint32_t TemplateBoundByte(const TemplateStatement& statement,
 std::string TemplateRefusalMessage(std::string_view message, const TemplateStatement& statement,
                                    std::span<const TemplateArgument> arguments,
                                    std::string_view of_what) {
+    return RewriteRefusalByte(message, [&](std::uint32_t byte) {
+        return std::to_string(TemplateSourceByte(statement, arguments, byte)) +
+               std::string(of_what);
+    });
+}
+
+std::string RewriteRefusalByte(std::string_view message,
+                               const std::function<std::string(std::uint32_t)>& to) {
     // The engine writes a refusal's position two ways, `(byte N)` and `at
     // byte N`; both are the word, a space and the digits.
     std::string out(message);
@@ -609,9 +790,7 @@ std::string TemplateRefusalMessage(std::string_view message, const TemplateState
             ++end;
         }
         if (end == digits) continue;  // the word with no number after it
-        const std::uint32_t source =
-            TemplateSourceByte(statement, arguments, static_cast<std::uint32_t>(byte));
-        out.replace(digits, end - digits, std::to_string(source) + std::string(of_what));
+        out.replace(digits, end - digits, to(static_cast<std::uint32_t>(byte)));
         break;
     }
     return out;
@@ -621,19 +800,88 @@ StatusOr<std::vector<TemplateRow>> ListTemplates(catalog::Catalog& catalog,
                                                  storage::PageStore& store) {
     auto rows = ScanDeclarations(catalog, store, catalog::kSysTemplatesTable);
     if (!rows.ok()) return rows.status();
+    // **The newest row of a name is the template**: an `ALTER TEMPLATE` a
+    // crash cut short left its old row beside the new one
+    // (`ReplaceTemplateRow`).
+    // Newest first, so the first row of a name met is the template; names
+    // compare as every declaration's do (`IEquals`). Answered oldest first.
+    std::sort(rows.value().begin(), rows.value().end(),
+              [](const DeclarationRow& a, const DeclarationRow& b) { return a.id > b.id; });
     std::vector<TemplateRow> out;
     out.reserve(rows.value().size());
-    for (DeclarationRow& row : rows.value()) out.push_back(ToRow(std::move(row)));
+    for (DeclarationRow& row : rows.value()) {
+        const bool older = std::any_of(out.begin(), out.end(), [&](const TemplateRow& kept) {
+            return IEquals(kept.name, row.name);
+        });
+        if (!older) out.push_back(ToRow(std::move(row)));
+    }
+    std::reverse(out.begin(), out.end());
     return out;
 }
 
 StatusOr<std::optional<TemplateRow>> FindTemplate(catalog::Catalog& catalog,
                                                   storage::PageStore& store,
                                                   std::string_view name) {
-    auto found = FindDeclarationByName(catalog, store, catalog::kSysTemplatesTable, name);
-    if (!found.ok()) return found.status();
-    if (!found.value().has_value()) return std::optional<TemplateRow>();
-    return std::optional<TemplateRow>(ToRow(std::move(*found.value())));
+    auto rows = ScanDeclarations(catalog, store, catalog::kSysTemplatesTable);
+    if (!rows.ok()) return rows.status();
+    // The newest row of the name (`ListTemplates`), and only its head read.
+    DeclarationRow* newest = nullptr;
+    for (DeclarationRow& row : rows.value()) {
+        if (IEquals(row.name, name) && (newest == nullptr || row.id > newest->id)) newest = &row;
+    }
+    if (newest == nullptr) return std::optional<TemplateRow>();
+    return std::optional<TemplateRow>(ToRow(std::move(*newest)));
+}
+
+namespace {
+
+// The id of every row named `name`.
+StatusOr<std::vector<std::uint64_t>> RowIdsNamed(catalog::Catalog& catalog,
+                                                 storage::PageStore& store,
+                                                 std::string_view name) {
+    auto rows = ScanDeclarations(catalog, store, catalog::kSysTemplatesTable);
+    if (!rows.ok()) return rows.status();
+    std::vector<std::uint64_t> ids;
+    for (const DeclarationRow& row : rows.value()) {
+        if (IEquals(row.name, name)) ids.push_back(row.id);
+    }
+    return ids;
+}
+
+}  // namespace
+
+Status ReplaceTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
+                          wal::WalManager* wal, std::string_view name,
+                          catalog::Oid namespace_oid, std::string_view source,
+                          const TemplateBinding& binding, std::uint64_t replaces) {
+    auto older = RowIdsNamed(catalog, store, name);
+    if (!older.ok()) return older.status();
+    // The row the caller read and proved against must still be the
+    // template: a `DROP TEMPLATE`, or a drop and a `CREATE TEMPLATE`, since
+    // then would otherwise be undone by this insert.
+    if (older.value().empty() ||
+        *std::max_element(older.value().begin(), older.value().end()) != replaces) {
+        return Status::TxnConflict("template '" + std::string(name) +
+                                   "' was dropped or changed while it was replanned; retry");
+    }
+    auto id = catalog.AllocateRowId(catalog::kSysTemplatesTable);
+    if (!id.ok()) return id.status();
+    DeclarationRow row;
+    row.id = id.value();
+    row.aux = static_cast<std::int64_t>(namespace_oid);
+    row.name = std::string(name);
+    row.source_text = HeadLine(binding);
+    row.source_text += source;
+    // The name is the old row's, which is still there; from this insert on
+    // the new row is the template, having the higher id.
+    if (Status s = InsertDeclaration(catalog, store, wal, catalog::kSysTemplatesTable, kKind, row,
+                                     DeclarationName::kUniqueByConstruction);
+        !s.ok()) {
+        return s;
+    }
+    auto removed =
+        DeleteDeclarationsById(catalog, store, wal, catalog::kSysTemplatesTable, older.value());
+    return removed.ok() ? Status::OK() : removed.status();
 }
 
 Status CreateTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
@@ -653,9 +901,140 @@ Status CreateTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
 
 Status DropTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
                        wal::WalManager* wal, std::string_view name) {
-    auto dropped =
-        DeleteDeclaration(catalog, store, wal, catalog::kSysTemplatesTable, kKind, name);
-    return dropped.ok() ? Status::OK() : dropped.status();
+    auto ids = RowIdsNamed(catalog, store, name);
+    if (!ids.ok()) return ids.status();
+    if (ids.value().empty()) {
+        return Status::NotFound("no template named '" + std::string(name) + "'");
+    }
+    auto removed =
+        DeleteDeclarationsById(catalog, store, wal, catalog::kSysTemplatesTable, ids.value());
+    return removed.ok() ? Status::OK() : removed.status();
+}
+
+StatusOr<std::optional<std::string>> TemplateHoldingIndex(catalog::Catalog& catalog,
+                                                          storage::PageStore& store,
+                                                          catalog::Oid relation,
+                                                          std::string_view index) {
+    auto rows = ListTemplates(catalog, store);
+    if (!rows.ok()) return rows.status();
+    for (const TemplateRow& row : rows.value()) {
+        if (!row.binding.has_value()) continue;
+        const TemplateBinding& binding = *row.binding;
+        if (std::find(binding.oids.begin(), binding.oids.end(), relation) == binding.oids.end()) {
+            continue;
+        }
+        for (const std::string& held : binding.indexes) {
+            if (IEquals(held, index)) return std::optional<std::string>(row.name);
+        }
+    }
+    return std::optional<std::string>();
+}
+
+Status ApplyTemplatePlans(TemplateDef& def, std::span<const TemplatePlan> plans) {
+    for (const TemplatePlan& plan : plans) {
+        if (plan.statement == 0 || plan.statement > def.statements.size() ||
+            !def.statements[plan.statement - 1].takes_plan ||
+            def.statements[plan.statement - 1].plan_stored) {
+            return Status::Corruption("template '" + def.name + "' holds a plan for statement " +
+                                      std::to_string(plan.statement) +
+                                      ", which takes none (byte 0)");
+        }
+        TemplateStatement& statement = def.statements[plan.statement - 1];
+        // Between two spaces, as a literal stands (`BindTemplateStatement`).
+        const std::string clause = " " + plan.clause + " ";
+        const std::uint32_t was = statement.plan_length;
+        statement.text.replace(statement.plan_at, was, clause);
+        const auto now = static_cast<std::uint32_t>(clause.size());
+        for (TemplateStatement::Hole& hole : statement.holes) {
+            if (hole.at >= statement.plan_at + was) hole.at = hole.at - was + now;
+        }
+        statement.plan_stored = true;
+        statement.plan_source_length = was;
+        statement.plan_length = now;
+        statement.plan_by = plan.by;
+    }
+    return Status::OK();
+}
+
+std::vector<std::string> PinnedIndexNames(std::string_view clause) {
+    std::vector<std::string> names;
+    parser::Lexer lexer(clause);
+    if (!parser::AtPlanClause(lexer)) return names;
+    auto parsed = parser::ParsePlanClause(lexer);
+    if (!parsed.ok()) return names;
+    for (const parser::PlanItems::Access& access : parsed.value().items.access) {
+        if (access.arm == parser::PlanArm::kIndex && !access.forbid && !access.name.empty()) {
+            names.push_back(access.name);
+        }
+    }
+    return names;
+}
+
+StatusOr<TemplateReplan> ParseAlterTemplate(std::string_view line) {
+    parser::Lexer lexer(line);
+    TemplateReplan out;
+    Token tok = lexer.Next();
+    if (!IsWord(tok, "ALTER")) return Status::InvalidArgument("expected ALTER" + At(tok.byte_offset));
+    tok = lexer.Next();
+    if (!IsWord(tok, "TEMPLATE")) {
+        return Status::InvalidArgument("expected TEMPLATE" + At(tok.byte_offset));
+    }
+    tok = lexer.Next();
+    if (tok.type != TokenType::kIdent) {
+        return Status::InvalidArgument("ALTER TEMPLATE takes a template's name" +
+                                       At(tok.byte_offset));
+    }
+    out.name = std::string(tok.text);
+    out.name_byte = tok.byte_offset;
+    tok = lexer.Next();
+    if (!IsWord(tok, "REPLAN")) {
+        return Status::InvalidArgument(
+            "ALTER TEMPLATE changes a template's plans and nothing else: ALTER TEMPLATE <name> "
+            "REPLAN [STATEMENT <n>] [PLAN (...)]" + At(tok.byte_offset));
+    }
+    if (IsWord(lexer.Peek(), "STATEMENT")) {
+        lexer.Next();
+        tok = lexer.Next();
+        std::optional<std::uint32_t> ordinal;
+        if (tok.type == TokenType::kIntLit) ordinal = HeadNumber(tok.text);
+        if (!ordinal.has_value() || *ordinal == 0 || *ordinal > kMaxTemplateStatements) {
+            return Status::InvalidArgument(
+                "STATEMENT takes a body statement's ordinal, from 1" + At(tok.byte_offset));
+        }
+        out.statement = static_cast<std::uint16_t>(*ordinal);
+        out.statement_byte = tok.byte_offset;
+    }
+    if (parser::AtPlanClause(lexer)) {
+        out.clause_byte = lexer.Peek().byte_offset;
+        if (auto clause = parser::ParsePlanClause(lexer); !clause.ok()) return clause.status();
+        if (out.statement == 0) {
+            return Status::InvalidArgument(
+                "a PLAN clause is one statement's: name it with STATEMENT <n>" +
+                At(out.clause_byte));
+        }
+        // To the `)` that closes it, not to the next token: a `--` comment
+        // after the clause would otherwise be stored with it and, spliced
+        // before a write's `RETURNING`, comment that out.
+        std::uint32_t end = out.clause_byte;
+        parser::Lexer closing(line.substr(out.clause_byte));
+        for (std::uint32_t depth = 0;;) {
+            const Token t = closing.Next();
+            if (t.type == TokenType::kEof || t.type == TokenType::kError) break;
+            if (t.type == TokenType::kLParen) ++depth;
+            if (t.type == TokenType::kRParen && depth > 0 && --depth == 0) {
+                end = out.clause_byte + EndOf(t);
+                break;
+            }
+        }
+        out.clause = OneLine(line.substr(out.clause_byte, end - out.clause_byte));
+    }
+    tok = lexer.Next();
+    if (tok.type == TokenType::kSemicolon) tok = lexer.Next();
+    if (tok.type != TokenType::kEof) {
+        return Status::InvalidArgument("unexpected text after ALTER TEMPLATE ... REPLAN" +
+                                       At(tok.byte_offset));
+    }
+    return out;
 }
 
 StatusOr<std::optional<std::string>> TemplateNaming(catalog::Catalog& catalog,
