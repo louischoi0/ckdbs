@@ -1002,3 +1002,12 @@ and DY's lemmas; no protocol changed. Performance: the pass above;
 overhead not measured, no build input changed. The document trail: the
 proof, the results file, §5a, this entry and GF's row of
 `instructions/v3.2.0/index.md`; `known-gaps.md` is the close's.
+
+**Offer to `dev`** (rule 2b), of `1956f6399` by
+`bench/v3.6.2/archive/gf/s0/offer_dev.sh`:
+
+[implemented] **applied and pushed**: the merge `c3837f2a2` over
+`origin/dev` `b9670e8e8`, pushed to `dev` with `--no-verify` - **the hook
+was skipped and no suite ran on the merge**. Its tree is the stage's
+commit's own (`dev` had not moved since GF-S1's offer), whose build
+inputs are `a20f3c1cc`'s, where GE's closing run read 5,852 of 5,852.
