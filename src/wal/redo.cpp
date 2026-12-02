@@ -564,12 +564,15 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
             }
             return apply_page(record, page_id, /*is_image=*/true, copy_image(unpacked));
         }
-        if (record.type() == RecordType::kBtreeSplit) {
+        if (IsBtreeSplitRecord(record.type())) {
             // Whole or not at all is the record's CRC's to give (a torn
             // record ends the log before it); here each page it names is
             // applied through its own gates, as if it were an image of its
-            // own.
-            auto images = DecodeBtreeSplit(record.payload);
+            // own. A packed split's pages are all unpacked, into buffers of
+            // their own, before the first is laid (FY-R2): a refusal changes
+            // no page.
+            std::vector<std::byte> unpacked;
+            auto images = DecodeSplitPages(record.type(), record.payload, unpacked);
             if (!images.ok()) {
                 return images.status();
             }

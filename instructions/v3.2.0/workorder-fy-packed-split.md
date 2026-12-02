@@ -403,3 +403,43 @@ kind 37 yet.
 - Suite: `ctest -LE bs-nightly -j4` on these build inputs, 5,800 of 5,800
   passed (5 disabled or skipped as at the base), 224 s.
 - Overhead not measured; measured at the milestone's close.
+
+### FY-S2 landed 2026-12-02
+
+On `wf-fy` after `158fab767`. **Every split is logged packed where a page
+packs**: `storage::LogBtreeSplit` encodes into a kind-30-sized buffer and
+logs kind 37 when the size is below `BtreeSplitSize(n)`, else kind 30 with
+the same bytes - one encoding, no second pass. **Every reader takes either
+kind through `DecodeSplitPages`** (FY-R4): analysis, redo, and the restore's
+backup-log check; the tally counts `wal_packed_split_records` /
+`wal_packed_split_bytes` (`wal.md` §13). A reader search over `src`,
+`include`, `sim`, `tools` and `contrib` found no other decoder of a split
+(the incremental backup's page table and the stamp audit read no payload).
+`wal.md` §5.2, §10 (the format event: an older build refuses kind 37 at
+redo, naming it UNKNOWN), §11a and §13.
+
+- Cells: a log cut inside a packed split replays none of it
+  (`SortedLeafCrashTest`'s two cuts, each asserted to fall in a kind 37); a
+  packed split replays every page and analysis dirties each; a packed split
+  one of whose pages does not decode is refused and changes no page, the
+  pages before the bad one included (FY-R2); a torn page heals from a packed
+  split and a second recovery lays nothing; a base backup's log and a
+  point-in-time window each carry packed splits and restore to their rows
+  (`backup_archive_test.cpp`); the two new `SHOW META` keys pinned.
+- Mutants, single-mutant run: FY-R1 (a verbatim page one byte short; a packed
+  page's padding left as the packer left it) and FY-R2 (a record that packs no
+  page accepted; an entry's reserved fields unchecked), 4 of 4 killed.
+- Sim corpus (`scripts/sim.sh 4`, `build-release`): 291 runs, 0 failures,
+  the multi-core smoke included.
+- Review (`critics-developer`): no engine bug; every split reader reached.
+  Applied by the reviewer: the live-log scan in the backup cell opens
+  read-only; a lost separator in `wal.md` §13. Taken from its proposals: the
+  new meta keys pinned; `tools/fd_s1.py` counts both split kinds (S0 named it
+  a reader that under-counts once the writer packs); the redo cells read the
+  page header and packed-prefix offsets by name; §5.2 no longer says "every
+  split". Declined: analysis reading only the page ids of a packed split -
+  its full decode is the FY-R2 refusal by name the refusal cell rests on, and
+  its mount cost is unmeasured.
+- Suite: `ctest -LE bs-nightly -j4` on these build inputs, 5,803 of 5,803
+  passed (5 disabled or skipped as at the base), 207 s.
+- Overhead not measured; measured at the milestone's close.

@@ -31,6 +31,9 @@
 #include "kds/server/restore.hpp"
 #include "kds/server/wal_archive.hpp"
 #include "kds/storage/file_page_device.hpp"
+#include "kds/wal/file_log_device.hpp"
+#include "kds/wal/log_scanner.hpp"
+#include "kds/wal/record.hpp"
 #include "view_text.hpp"
 
 namespace kds::server {
@@ -607,6 +610,22 @@ TEST(WalArchiverTest, AFailingArchiveWithRoomDoesNotBlock) {
 
 // ---- Path B, restore, PITR (BR-S5..S7) ---------------------------------------
 
+// The PACKED_BTREE_SPLITs a log directory holds from `from` on (FY).
+std::size_t PackedSplitsInLog(const fs::path& wal_dir, wal::Lsn from) {
+    // Read-only: the PITR cell reads its source's live log.
+    auto log = wal::FileLogDevice::OpenReadOnly(wal_dir.string(), 0, wal::kDefaultSegmentSize,
+                                                from / wal::kDefaultSegmentSize);
+    EXPECT_TRUE(log.ok()) << log.status().message();
+    if (!log.ok()) return 0;
+    std::size_t n = 0;
+    const auto scanned = wal::ScanLog(*log.value(), 0, from, [&](const wal::DecodedRecord& r) {
+        n += r.type() == wal::RecordType::kPackedBtreeSplit;
+        return Status::OK();
+    });
+    EXPECT_TRUE(scanned.ok()) << scanned.status().message();
+    return n;
+}
+
 struct BaseBackup {
     std::uint64_t id = 0;
     wal::Lsn start = 0;
@@ -666,6 +685,9 @@ TEST(BaseBackupTest, ABaseBackupTakenUnderWritesRestoresToItsStop) {
     ASSERT_TRUE(manifest.ok()) << manifest.status().message();
     EXPECT_EQ(manifest.value().path, 'B');
     EXPECT_EQ(manifest.value().lineage_id, source_lineage);
+    // FY: rows 201 to 400 split leaves inside the window, each a
+    // PACKED_BTREE_SPLIT the backup's own log carries and the restore reads.
+    EXPECT_GT(PackedSplitsInLog(dir / kBackupWalDirName, b.start), 0u);
 
     RestoreLayout layout;
     ASSERT_TRUE(LayOutRestore({dir.string(), (target.path / "kds.db").string(),
@@ -760,9 +782,14 @@ TEST(PointInTimeTest, ARestoreToAnLsnPastTheStopEndsJustBeforeIt) {
         Insert(db, "t", 1, 20);
         CleanCheckpoint(db);
         b = TakeBaseBackup(db, dir, [] {});
-        Insert(db, "t", 21, 30);  // past the stop, in the next segment
+        // Past the stop, in the next segment: rows 21 to 430 split leaves,
+        // each a PACKED_BTREE_SPLIT the point in time replays from the
+        // archive (FY). The stop's segment is sealed, so the scan from the
+        // stop crosses its PAD into the next.
+        Insert(db, "t", 21, 430);
         ASSERT_TRUE(db.Sync().ok());
         target_lsn = db.wal().durable_lsn();
+        EXPECT_GT(PackedSplitsInLog(live.path / "wal", b.stop), 0u);
         Ok(db, "DROP TABLE t");
         Insert(db, "u", 1, 5);
         // A second backup's STOP seals this segment, and one more write past
@@ -806,15 +833,15 @@ TEST(PointInTimeTest, ARestoreToAnLsnPastTheStopEndsJustBeforeIt) {
         CurrentCoreGuard as(0);
         restored_lineage = db.superblock().lineage_id();
         EXPECT_NE(restored_lineage, source_lineage);
-        EXPECT_EQ(Ids(db, "SELECT id FROM t"), Range(1, 30));
+        EXPECT_EQ(Ids(db, "SELECT id FROM t"), Range(1, 430));
         EXPECT_TRUE(Ids(db, "SELECT id FROM u").empty());
         // The restored history archives under its own name.
-        Insert(db, "t", 31, 31);
+        Insert(db, "t", 431, 431);
         ASSERT_TRUE(StartsWith(Reply(db, "BACKUP START 'x'"), "OK "));
         ASSERT_TRUE(StartsWith(
             Reply(db, "BACKUP STOP TO '" + (backups.path / "x").string() + "'"), "OK "));
         db.backup().WaitIdle();
-        Insert(db, "t", 32, 32);
+        Insert(db, "t", 432, 432);
         ASSERT_TRUE(db.Sync().ok());
         const std::uint64_t sealed_end = db.wal().durable_lsn() / wal::kDefaultSegmentSize;
         db.archiver()->Kick();

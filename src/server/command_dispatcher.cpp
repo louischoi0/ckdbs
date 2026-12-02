@@ -2922,7 +2922,8 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // because the same limitation is what stopped `wal_syncs` from
         // answering this question, and it has not gone away.
         // **The whole-page kinds, apart** (FD-S1, KG-032): this core's
-        // appends of a verbatim image, a packed one and a split.
+        // appends of a verbatim image, a packed one and a split, verbatim
+        // (kind 30) and packed (kind 37, FY).
         const auto kind = [&wal_stats](wal::RecordType t, const char* name, std::ostream& out) {
             const auto k = static_cast<std::size_t>(t);
             out << " wal_" << name << "_records=" << wal_stats.kind_records[k] << " wal_" << name
@@ -2931,6 +2932,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         kind(wal::RecordType::kFullPageImage, "image", os);
         kind(wal::RecordType::kPackedPageImage, "packed_image", os);
         kind(wal::RecordType::kBtreeSplit, "split", os);
+        kind(wal::RecordType::kPackedBtreeSplit, "packed_split", os);
         os << " wal_group_commits=" << wal_stats.group_commits
            << " wal_group_batches=" << wal_stats.group_batches
            << " wal_mean_group_batch=" << std::fixed << std::setprecision(3)

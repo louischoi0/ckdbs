@@ -560,7 +560,8 @@ TEST(WalRollInstrumentsTest, ShowMetaPrintsTheWholePageKindsTheSyncCallsAndTheTx
     const std::string meta = db.Execute("SHOW META");
 
     for (const char* name : {"wal_image_records", "wal_image_bytes", "wal_packed_image_records",
-                             "wal_packed_image_bytes", "wal_split_records", "wal_split_bytes"}) {
+                             "wal_packed_image_bytes", "wal_split_records", "wal_split_bytes",
+                             "wal_packed_split_records", "wal_packed_split_bytes"}) {
         EXPECT_GE(Meta(meta, name), 0) << name << ' ' << meta;
     }
     EXPECT_GT(Meta(meta, "wal_image_records"), Meta(before, "wal_image_records")) << meta;
