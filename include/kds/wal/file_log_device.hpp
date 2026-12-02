@@ -50,7 +50,12 @@
 // serialized all the same: the stream claims it under the latch, and a roll
 // or a detach waits a claimed write out before it changes the table
 // (`WalStream::WaitOutFlushInFlight`). The preparer thread reads the table
-// under `segments_mutex_`.
+// under `segments_mutex_`. **An adoption (`AdoptPrepared`, DY) is a table
+// change like a creation**, serialized the same way and made under
+// `prepare_mutex_` and `segments_mutex_`; **the naming of an adopted segment
+// is a sync's** (`SyncTimed`), one sync's at a time under `name_mutex_`, and
+// it changes `named_end_` under `segments_mutex_` and nothing a `WriteAt`
+// reads.
 // Concurrent `pwrite` and `fdatasync` on one descriptor need no lock at all
 // (the note beside the mutex below).
 //
@@ -128,9 +133,26 @@ public:
                               SegmentCreateTiming& out) override;
     // Hands the number to this device's preparer thread, which builds the
     // body under the temporary name `Open` never adopts - the reservation,
-    // the zeroing and their fsync. `CreateSegment` of the same number then
-    // writes the header, syncs it, and renames.
-    void PrepareSegment(std::uint64_t segment_no) override;
+    // the zeroing and their fsync - and, given a `header`, writes it over
+    // the first block and syncs it too (DY, P0.1). `CreateSegment` of the
+    // same number then writes the header unless the body carries that very
+    // one, and renames; `AdoptPrepared` enters a body that carries it.
+    void PrepareSegment(std::uint64_t segment_no,
+                        std::span<const std::byte> header = {}) override;
+    // **The switch's half of a roll** (DY, P0.2; `log_device.hpp`): the
+    // prepared descriptor goes into the table under `prepare_mutex_` - so no
+    // build ahead tests the run's end beside it, and none removes the
+    // temporary name the adopted file still carries - and `segments_mutex_`.
+    // No I/O. A build still in progress holds `prepare_mutex_`, which is
+    // tried: a body that is not ready is not waited for here.
+    Adoption AdoptPrepared(std::uint64_t segment_no,
+                           std::span<const std::byte> header) override;
+    // The first segment of the run still under its temporary name, or
+    // `end_segment()` when every one is named. Any thread.
+    std::uint64_t named_end() const {
+        std::lock_guard<std::mutex> guard(segments_mutex_);
+        return named_end_;
+    }
     ~FileLogDevice() override;
     // The number of the segment built ahead, or none: what BA-S12's cells
     // wait on before a creation that should adopt it.
@@ -153,6 +175,24 @@ public:
     void SetSyncSeamForTest(SyncSeam seam, void* context) noexcept {
         sync_seam_ = seam;
         sync_seam_context_ = context;
+    }
+    // **DY-R5's seam**: called by a sync for each adopted segment it is
+    // about to name, after its `fdatasync`s returned and before the rename,
+    // with the segment's number. A non-zero return is taken as the rename's
+    // errno, so the sync fails with every earlier name given and this one
+    // and every later one not. Null on every engine path.
+    void SetNameSeamForTest(SyncSeam seam, void* context) noexcept {
+        name_seam_ = seam;
+        name_seam_context_ = context;
+    }
+    // **The directory sync's seam** (DY-R5): called by every `SyncDirectory`
+    // before its `fsync`, with 0. A non-zero return is taken as the
+    // `fsync`'s errno, sticky as a real one is. What it lets a cell pin is
+    // lemma C's order: one directory sync after each rename and before the
+    // next, and a name counted given only after its directory sync returned.
+    void SetDirSyncSeamForTest(SyncSeam seam, void* context) noexcept {
+        dir_sync_seam_ = seam;
+        dir_sync_seam_context_ = context;
     }
     Status WriteAt(std::uint64_t segment_no, std::uint64_t offset,
                    std::span<const std::byte> in) override;
@@ -212,12 +252,16 @@ private:
     std::mutex prepare_mutex_;
     std::uint64_t prepared_no_ = std::numeric_limits<std::uint64_t>::max();  // under prepare_mutex_
     FileDescriptor prepared_fd_;                                             // under prepare_mutex_
+    // The header the prepared body carries, durable in it; empty when the
+    // body was asked for without one - a later ask for the same number with
+    // a header then adds it (`BuildAhead`). Under prepare_mutex_.
+    std::vector<std::byte> prepared_header_;
     // The building itself, on a thread of its own rather than the WAL
     // writer's: a 64 MiB zeroing on the writer would hold every sync a
     // committer is parked on behind it. Started at the first request, so a
     // device nobody rolls owns no thread. A failed build is dropped - the
     // creation then builds the segment itself, as it did before BA-S12.
-    void BuildAhead(std::uint64_t segment_no);
+    void BuildAhead(std::uint64_t segment_no, std::span<const std::byte> header);
     // A segment body under the temporary name `temp`: the leftover removed,
     // the reservation, the zeroing and their fsync. The header is the
     // creation's (`CreateSegment`).
@@ -226,6 +270,7 @@ private:
     std::mutex request_mutex_;
     std::condition_variable request_cv_;
     std::uint64_t requested_no_ = std::numeric_limits<std::uint64_t>::max();  // under request_mutex_
+    std::vector<std::byte> requested_header_;                                 // under request_mutex_
     bool stopping_ = false;                                                   // under request_mutex_
     std::thread preparer_;
     // `SyncDirectory`'s serialization and its sticky failure. Innermost.
@@ -236,6 +281,9 @@ private:
     //
     // **What it protects:** `segments_` and `first_` - the live run - and
     // `detached_` and `removed_`, the reclaim queue and its count.
+    // **`named_end_` too** (DY): the segments `[named_end_, end)` were
+    // adopted and still carry their temporary names; it moves up only, by a
+    // creation (to the new end) and by a sync's naming (one at a time).
     // **Acquisition order:** innermost; nothing is taken
     // while it is held, and it is *never* held across an `fsync` or a
     // `pwrite`.
@@ -279,12 +327,29 @@ private:
     // Atomic so `first_segment()` may be read from any thread (`SHOW META`);
     // written only under the mutex.
     std::atomic<std::uint64_t> first_{0};
+    std::uint64_t named_end_ = 0;  // under segments_mutex_
+    // **One naming at a time** (DY, P0.3): held across a sync's renames and
+    // their directory syncs, so two syncs never give one name twice and a
+    // name is marked given only by the sync whose directory sync covered
+    // it. Taken before `segments_mutex_` and `dir_sync_mutex_`, never under
+    // either or under `prepare_mutex_`.
+    std::mutex name_mutex_;
+    // Names every adopted segment below `upto` (a sync's copy's end), in
+    // ascending order, the directory synced after each rename and before
+    // the next. The caller's `fdatasync`s have returned.
+    Status NameAdopted(std::uint64_t upto, DeviceSyncTiming& out);
+    // `<temp>` to its own name, never over a file already there.
+    Status MoveToOwnName(std::uint64_t segment_no);
     // Segment numbers to unlink: detached, or skipped below `first_needed`.
     std::vector<std::uint64_t> detached_;
     std::atomic<std::uint64_t> hold_from_{kNoHold};
     bool read_only_ = false;  // OpenReadOnly's: nothing created or written
     SyncSeam sync_seam_ = nullptr;  // set before the syncs it observes
     void* sync_seam_context_ = nullptr;
+    SyncSeam name_seam_ = nullptr;  // likewise
+    void* name_seam_context_ = nullptr;
+    SyncSeam dir_sync_seam_ = nullptr;  // likewise
+    void* dir_sync_seam_context_ = nullptr;
     static StatusOr<std::unique_ptr<FileLogDevice>> OpenImpl(const std::string& dir,
                                                              std::uint32_t core_id,
                                                              std::uint64_t segment_size,

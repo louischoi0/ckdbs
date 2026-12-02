@@ -49,6 +49,24 @@
 // end_segment())` at once, and gone from the medium only once a
 // `ReclaimDetached` has returned OK. A crash between the two may leave any
 // of them behind; the next open skips them (`FileLogDevice::Open`).
+//
+// **A segment enters the run in one of two ways** (DY,
+// `instructions/v3.2.0/workorder-dy-segment-roll-off-the-latch.md` §7, P0):
+//
+//   - `CreateSegment` makes it, its header and its name durable before it
+//     returns - the roll that holds its caller for that I/O;
+//   - `AdoptPrepared` enters a body built ahead with its header, with no
+//     I/O, **under no name a mount adopts**. The name is the next `Sync`'s:
+//     a sync that began after the adoption makes every prior write durable
+//     and then names each adopted segment in ascending order, each name
+//     durable before the next is given, and returns OK only after all of it.
+//
+// So after any crash the run a mount adopts ends at the last *named*
+// segment, every segment below it is as durable as its last sync left it,
+// and what was written into an adopted, unnamed segment is gone - at a
+// power cut and at a process kill alike, since the mount reads no temporary
+// name. A caller therefore claims nothing in an adopted segment durable
+// before a sync that began after the adoption returned OK.
 
 namespace kds::wal {
 
@@ -84,6 +102,23 @@ struct DeviceSyncTiming {
     std::uint64_t rest_ns = 0;
     std::uint32_t segments = 0;  // the live run the sync looked at
     std::uint32_t synced = 0;    // the segments it synced (ET): those written since their last sync
+    std::uint32_t named = 0;     // the adopted segments it named (DY)
+    std::uint64_t name_ns = 0;   // their renames and directory syncs
+};
+
+// **How many adopted segments may wait for a name** (DY-Q7 (a)): an
+// adoption that would make one more is refused, so the caller's roll is the
+// creating one, whose sync names them all. It bounds the temporary files and
+// what a crash between a switch and its sync can take: two segments of log.
+inline constexpr std::uint64_t kMaxUnnamedSegments = 2;
+
+// What `AdoptPrepared` answers. Anything but `kEntered` changed nothing and
+// leaves the caller the creating roll; the two refusals are told apart so a
+// caller can count the rolls the bound cost it (DY-Q7's price).
+enum class Adoption : std::uint8_t {
+    kEntered,   // the segment is in the live run, under no name yet
+    kNotReady,  // no body built ahead with this header is ready
+    kAtBound,   // one is, and `kMaxUnnamedSegments` segments already wait for a name
 };
 
 class LogDevice {
@@ -105,8 +140,10 @@ public:
     // segment's name and its header are both durable. A failure, or a crash
     // during the call, leaves no segment of that number in the live run.
     // Fails with InvalidArgument for any other number - segments are created
-    // in order, never sparsely. `header` is never larger than a segment; the
-    // stream's is one block.
+    // in order, never sparsely - **and while an adopted segment waits for
+    // its name**: a named segment above an unnamed one is a run with a gap
+    // after a crash, so the caller syncs first, as a creating roll does.
+    // `header` is never larger than a segment; the stream's is one block.
     virtual Status CreateSegment(std::uint64_t segment_no,
                                  std::span<const std::byte> header = {}) = 0;
 
@@ -123,10 +160,30 @@ public:
     // its header and its name - the reservation and the zeroing - done off
     // the append path, so the roll that later creates the segment does only
     // the rest. Returns at once and does no I/O: the stream asks under its
-    // latch, right after a roll. Nothing built ahead is part of the live
-    // run, and a crash leaves nothing a mount adopts. The default builds
-    // nothing: a device whose creation costs nothing has nothing to move.
-    virtual void PrepareSegment(std::uint64_t /*segment_no*/) {}
+    // latch. Nothing built ahead is part of the live run, and a crash leaves
+    // nothing a mount adopts. **With a `header`, the body is built with it**
+    // (DY, P0.1), written at offset 0 and made durable by the builder: such
+    // a body is what `AdoptPrepared` can enter, and a creation of the number
+    // with the same header writes none. The default builds nothing: a device
+    // whose creation costs nothing has nothing to move.
+    virtual void PrepareSegment(std::uint64_t /*segment_no*/,
+                                std::span<const std::byte> /*header*/ = {}) {}
+
+    // **Enters the body built ahead for `segment_no` into the live run, with
+    // no I/O** (DY, P0.2; the two ways above). `kEntered` only when that
+    // body is ready and was built with exactly `header`, `segment_no` is
+    // `end_segment()`, and fewer than `kMaxUnnamedSegments` adopted segments
+    // wait for a name; `end_segment()` is then one higher and the segment is
+    // written and read like any other. Any other answer changes nothing, and
+    // the caller creates the segment instead. The caller serializes it as it does
+    // `CreateSegment`, and calls it only after the write that sealed the
+    // segment it leaves has returned: the name a later `Sync` gives rests on
+    // that seal being counted by the sync's own pass. The default adopts
+    // nothing.
+    virtual Adoption AdoptPrepared(std::uint64_t /*segment_no*/,
+                                   std::span<const std::byte> /*header*/) {
+        return Adoption::kNotReady;
+    }
 
     // Writes into a segment of the live run. Fails with OutOfRange if the
     // segment is not in it or the write would run past its end, IoError on
@@ -139,7 +196,11 @@ public:
                           std::span<std::byte> out) = 0;
 
     // Makes every prior write - and the existence of every segment created
-    // so far - durable.
+    // so far - durable, **and names every segment adopted before the call**
+    // (`AdoptPrepared`): after the writes are durable, in ascending order,
+    // each name durable before the next is given. It returns OK only after
+    // all of that; a failure of any step is the sync's failure. A segment
+    // adopted while the call runs may be left for the next one.
     virtual Status Sync() = 0;
 
     // `Sync`, reporting where its time went (BQ-S1); the same default.
@@ -149,7 +210,9 @@ public:
     // no I/O (the concurrency section). `segment_no` may equal
     // first_segment(), which detaches nothing, and may not reach
     // end_segment(): the last segment holds the stream's append point and is
-    // never detached. InvalidArgument otherwise.
+    // never detached. Nor may it pass the first adopted segment still
+    // waiting for its name: a detached segment is removed by its name.
+    // InvalidArgument otherwise.
     virtual Status DetachBelow(std::uint64_t segment_no) = 0;
 
     // Removes every detached segment from the medium and makes the removal

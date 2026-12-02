@@ -708,3 +708,196 @@ runner run 1796176803226, auto gate on. Documents only in this entry.
 - **FX-R4** ("DY-Q6 (b) stands. No stage of FX builds a roll that can
   lose ...") was a rule of FX's own stages, closed 2026-12-01; the build
   it left to "a new order on the operator's word" is this reopening.
+
+
+### DY-S1 (2026-12-02): the device's half, the stream untouched
+
+On `wf-dy` from `7fa47c6a7` (the reopening). Engine code in the two log
+devices and their contract; **no roll changes**: `src/wal/stream.cpp` is as
+it was and nothing but the cells calls the adoption.
+
+#### The proof, read again at the current tree `[source-read]`
+
+- **Lemmas B, C and D are FX-S3's** (`workorder-fx-cures-that-are-quiet-wrong.md`
+  §7, reviewed), proved against ET's per-segment sync at `74aa16870`;
+  `src/wal/` and `include/kds/wal/` did not move between that commit and
+  `e6205c898`. They are not written a third time here. Their two
+  conditions are met in the build as follows: **C's** - the renames are
+  not behind the clean-segment skip - by `SyncTimed` naming after its loop
+  and whatever the loop synced (`src/wal/file_log_device.cpp`, cell
+  `ASyncThatFindsEverySegmentCleanStillNames`); **B's** - an adopted
+  segment's counts say its header was synced - by the preparer writing and
+  `fdatasync`ing the header before the descriptor is offered, so the
+  adoption enters it `written = synced = 0` with nothing unsynced in the
+  file (`BuildAhead`, `AdoptPrepared`).
+- **The census of P1 at `e6205c898`**: the writers of either watermark are
+  still the three sites and the open (`grep` for `PublishDurable`,
+  `durable_lsn_` and the writer's `durable_`: `src/wal/stream.cpp:99`,
+  `:169`, `:625`; `src/wal/writer.cpp:149`). Every sync of segment data on
+  a running instance still goes through `WalStream::SyncDevice`
+  (`stream.cpp:137`; callers `:168`, `:619`, `src/wal/manager.cpp:145`),
+  the open's own at `:94`. The readers P1 lists are where they were by
+  kind - the commit's publish and `EnsureDurable`, the writeback gate
+  (`src/storage/device_page_store.cpp:2030`, `:2329`,
+  `src/storage/page_mgr/page_mgr.cpp:185`), the checkpoint
+  (`src/wal/checkpointer.cpp:457`, `:617`, `:715`, `:948-1022`), the
+  archiver by name (`src/server/wal_archive.cpp:138`, `:179`, `:345`), a
+  backup's stop (`src/server/backup.cpp:332-340`, then by name at
+  `:440-441`), the drain's free tick (`manager.cpp:641`). **ED's
+  incremental backup and its recovery to a time, built since DY-S0, read
+  the log through the same two doors**: the stop's `AppendAndSeal` and
+  `SyncAll`, then segment files by name; `restore.cpp` works on a restored
+  directory nothing appends to.
+- **By-name readers of a segment file**, searched at `e6205c898`
+  (`SegmentPath`, `SegmentFileName`): the archiver, the backup's copy, the
+  restore and the device's own reclaim. Each names a segment below a
+  published durable point (lemma D), a detached one (below a published
+  redo start), or a directory offline. None reads the tail by name.
+
+#### What was built
+
+- **The contract** (`include/kds/wal/log_device.hpp`): a segment enters the
+  run in one of two ways. `CreateSegment` is what it was. `AdoptPrepared`
+  enters a body built ahead with its header, with no I/O and under no name
+  a mount adopts, and answers `Adoption` - `kEntered`, `kNotReady` (no body
+  with this header is ready) or `kAtBound` (one is, and
+  `kMaxUnnamedSegments` = 2 segments already wait for a name; DY-Q7 (a)).
+  `Sync` names every segment adopted before the call, after the writes are
+  durable, in ascending order, each name durable before the next is given,
+  and returns OK only after all of it. A creation is refused while an
+  adopted segment is unnamed (a name above an unnamed segment is a gap
+  after a cut), and a detach may not pass the first unnamed segment (a
+  detached segment is removed by its name). `PrepareSegment` takes the
+  header; `DeviceSyncTiming` reports `named` and `name_ns`.
+- **The file device** (`src/wal/file_log_device.cpp`): the preparer writes
+  and `fdatasync`s the header into the body it built (`BuildAhead`), and
+  adds it to a body built earlier without one; `AdoptPrepared` moves the
+  prepared descriptor into the table under `prepare_mutex_` (tried, never
+  waited) and `segments_mutex_`, clean by ET's counts; `SyncTimed` copies
+  the table with `named_end_`, runs its `fdatasync` pass, then
+  `NameAdopted` renames each segment below the copy's end with the
+  no-replace rename the creation uses (`MoveToOwnName`) and a directory
+  sync after each, under `name_mutex_`, moving `named_end_` only after the
+  directory sync returned. A sync whose copy lists no unnamed segment makes
+  no rename and no directory sync. A creation takes a prepared body that
+  carries its own header without writing the header again, and drops one
+  that carries another.
+- **The memory device** (`src/wal/memory_log_device.cpp`), the model the
+  simulators and the stream's cells run on: the same contract, with every
+  crash dropping an unnamed segment whole. `Crash()` is the power cut,
+  `Crash(kKeepEverything)` the process kill (every write survives but an
+  unnamed segment's), and `CutNextNamingSync(names)` the cut inside a
+  naming sync - after the `fdatasync`s and before the first name, or
+  between two names. `UnsyncedBytes()` counts below the first unnamed
+  segment only. `SetPrepareAhead` turns the adoption off for a rig that
+  pins the creating roll.
+- **Nothing calls the adoption but the cells.** `src/wal/stream.cpp` and
+  `stream.hpp` are byte for byte `7fa47c6a7`'s; a headerless
+  `PrepareSegment`, which is what the stream asks today, takes the path it
+  took, and `named_end_ == end_segment()` after every open and every
+  creation, so neither new refusal can fire on a tree that does not adopt.
+
+#### Cells: `tests/wal_segment_adopt_test.cpp`, 27
+
+- `SegmentAdoptModelTest` (9): entered with no creation and named by the
+  next sync; the three answers; the bound; creation and detach refused
+  while unnamed; the power cut before the naming sync; **the kill** (DY-Q6
+  (a): every write kept but the unnamed segment's); the cut after the
+  writes and before the first name; the cut between two names; a failed
+  sync names nothing.
+- `SegmentAdoptFileTest` (13), on real names: the temporary name until a
+  sync; a sync that finds every segment clean still names (FX-S3's
+  condition on C); the kill before the naming sync, mounted; ascending
+  names with a failed one; a sync failing before its first name; a failed
+  `fdatasync` gives no name; the bound, and the creation that follows it
+  taking the headered body with no second header write; the body ready and
+  its own header; a headerless body taking a later ask's header; **a
+  segment adopted while a sync runs is the next sync's**; **each name
+  durable before the next is given**; **a name whose directory sync failed
+  is not counted given**; the detach bound.
+- `SegmentAdoptMountTest` (5): DY-R5's rows through `WalStream::Open` and a
+  scan of what the mount adopts - a power cut after the switch, a kill
+  after the switch, a cut after the `fdatasync`s, a cut between two names,
+  and the state after the naming sync.
+
+#### The review (`critics-developer`, the device half's diff)
+
+No correctness defect found: the five claims it was given - a name only
+after the predecessor's seal is durable; OK from a sync only after every
+adopted segment its caller could have counted is durably named; a gap-free
+run at every mount and no temporary name read; ET's skip sound for an
+adopted segment; no existing path changed - held on its reading, with the
+lock order (`prepare_mutex_` then `segments_mutex_`; `name_mutex_` then
+`segments_mutex_` and `dir_sync_mutex_`) free of a cycle. Nine findings:
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | `NameAdopted`'s bound - the copy's end, not the run's - was pinned by no cell: naming up to the run's end names a segment whose predecessor's seal this sync did not count | Applied: `ASegmentAdoptedWhileASyncRunsIsNamedByTheNextOne`, the adoption made from inside the sync seam |
+| 2 | One directory sync a rename, and `named_end_` moved only after it, pinned by no cell | Applied: a seam in `SyncDirectory` (`SetDirSyncSeamForTest`) and two cells |
+| 3 | The memory device's comment said a full `keep_bytes` "keeps everything", false with an unnamed segment; `UnsyncedBytes()` counted bytes no cut can keep | Applied, both: the comment, and the count stops at the first unnamed segment |
+| 4 | A body built ahead without a header blocked every adoption of that number | Applied: `BuildAhead` adds the header a later ask brings; cell `ABodyBuiltWithoutAHeaderTakesTheOneALaterAskBrings` |
+| 5 | A vacuous assertion ("not the next segment" failed for another reason); the `segment_no != end_segment()` test in both `AdoptPrepared`s is unreachable | The assertion removed. **The test kept, rejected as a cut**: its unreachability rests on three other sites each consuming the prepared body, and where it stands it costs one comparison under a lock already held |
+| 6 | The header comparison written three times with `memcmp` | Applied: `std::ranges::equal` at each |
+| 7 | Two identical test seams | Applied: one `FailAt` |
+| 8 | The three wrapper devices of other suites forwarded `PrepareSegment` and not `AdoptPrepared`, so DY-S2's switch would silently never run under them | Applied: all three forward it |
+| 9 | Two comments: `name_mutex_`'s order omitted `dir_sync_mutex_`; the rename's `EEXIST` message read wrongly from the naming | Applied |
+
+One change is CLA's own and not the review's: `AdoptPrepared` answers
+`Adoption` rather than `bool`, so DY-S2's stream can count the rolls the
+bound made latched - the figure DY-Q7 (a) is to be read against.
+
+#### Mutants, by hand (`[measured]`, nine, each rebuilt and run against the 27 cells)
+
+| Mutant of `file_log_device.cpp` | Killed by |
+|---|---|
+| names before the `fdatasync` pass | `AFailedFdatasyncGivesNoName`, `ASyncNamesInAscendingOrderAndAFailedNameStopsThere` |
+| names only when a segment was synced (the names behind ET's skip) | `ASyncThatFindsEverySegmentCleanStillNames` and six more |
+| names up to the run's end, not the copy's | `ASegmentAdoptedWhileASyncRunsIsNamedByTheNextOne` |
+| one directory sync, after the last rename | `EachNameIsDurableBeforeTheNextIsGiven`, `ANameWhoseDirectorySyncFailedIsNotCountedGiven` |
+| a name counted given before its directory sync | `ANameWhoseDirectorySyncFailedIsNotCountedGiven` |
+| no bound on unnamed segments | `NoMoreThanTheBoundOfSegmentsWaitForAName` |
+| a detach may pass an unnamed segment | `ADetachNeverPassesAnUnnamedSegment` |
+| a creation above an unnamed segment | `NoMoreThanTheBoundOfSegmentsWaitForAName` |
+| a body adopted whatever header it carries | `AnAdoptionNeedsTheBodyReadyAndItsOwnHeader`, `ABodyBuiltWithoutAHeaderTakesTheOneALaterAskBrings` |
+
+None survived. The file was restored byte for byte and the tree rebuilt
+before the suite below.
+
+#### What no cell covers
+
+- **A power cut on a real filesystem.** The file device's cells model a cut
+  as a step that fails and a reopen, and the memory device by dropping what
+  was never named; that a rename is durable once the directory's `fsync`
+  returns is the filesystem's contract, as it is for the creating roll.
+- **Two syncs naming at once.** `name_mutex_` is read, not raced: no cell
+  runs two threads through `NameAdopted`. DY-S2 runs the stream's two
+  syncing threads over the switch.
+- **ThreadSanitizer.** Not executed: `scripts/bs/`'s tsan build names a
+  clang 18 install this host does not have, and the system clang 23 stops
+  at `src/exec/index_purge_driver.cpp:26` ("no matching member function
+  for call to 'emplace'"), a file DY does not touch. DY-S2 tries the build
+  with another compiler and says what it could run.
+- **The `linkat` fallback** of the no-replace rename (a filesystem that
+  refuses `RENAME_NOREPLACE`): shared with the creation, exercised by
+  neither on this host's filesystem.
+
+#### The suite, and the budget
+
+- **The full suite** - the hook's range, `ctest -LE bs-nightly -j4` on the
+  Debug tree - **5,796 of 5,796 passed** in 218 s, on `wf-dy` at
+  `7fa47c6a7` plus this stage's change as committed (the review's fixes and
+  the restored mutant file included; nothing in a build input moved after
+  the run). A first run before the review read 5,792 of 5,792 (230 s); the
+  four cells between the two counts are the review's.
+- **Overhead not measured; measured at the milestone's close.** No engine
+  path reaches the new code in this stage: the stream asks for no header
+  and adopts nothing.
+- **Time, against 25 minutes a stage**: the Debug tree's first build 103 s;
+  the rebuild after the review 158 s and three smaller ones before it,
+  about 100 s together (estimate: not timed one by one); the two suite runs
+  230 s and 218 s; the nine mutants 169 s, their builds and the restoring
+  rebuild included; the tsan attempt 12 s. About 16.5 minutes. Every build
+  and suite run went through `mlock build`, which reports no wait of its
+  own, so each figure is wall time with any wait inside it. The base
+  commit's Release server (41 s), built for the close's A arm, is charged
+  to DY-S3.
