@@ -369,3 +369,37 @@ role log, every kind in `SHOW META`) is not landed.
   run's instruction counting 10 %); about 21 min of the stage's 25 spent (the
   operator's word of 2026-12-01 in the run's instruction).
 
+
+### FY-S1 landed 2026-12-02
+
+On `wf-fy` after `404307386`. **The record**: kind 37, `PACKED_BTREE_SPLIT`
+(`record.hpp`), its layout in `payload.hpp` and `wal.md` §5.2 -
+`[nr_pages | reserved]`, then per page `[page_id | form | reserved |
+reserved16]` and the page verbatim (form 0) or a `PACKED_PAGE_IMAGE` payload
+padded to the record alignment (form 1). `EncodePackedBtreeSplit` packs each
+page with DH's encoder (FY-R3) and answers the payload's size; **a size of
+`BtreeSplitSize(n)` is a split no page of which packs, whose payload is then
+kind 30's byte for byte**, so the writer logs it as kind 30 with no second
+encoding. `DecodePackedBtreeSplit` rebuilds every page into buffers of its
+own and refuses, `Corruption` by name, every record that is not one encoding
+of its pages (FY-R2). `DecodeSplitPages` reads either kind. No path writes
+kind 37 yet.
+
+- Cells (`wal_payload_test.cpp`): a round trip of every page type a split
+  writes through the record envelope; packed and verbatim pages mixed; a
+  split that packs no page equal to kind 30's payload; 34 pages of every
+  density over 20 rounds, never longer than kind 30's (FY-R6); one refusal
+  each of FY-R2's list, the padding inside a packed entry and a cut packed
+  prefix included; kind 37 pinned.
+- Review (`critics-developer`): no correctness bug (the output sizing for the
+  last entry, the packer's stray byte, the decoder's subtractions checked).
+  Taken: the encoder answers a size and the second encoding of a split that
+  packs nothing goes (the struct `PackedSplitEncoding` deleted); one
+  `AlignToRecord` in `record.hpp` for the two copies; the entry's name built
+  only on a refusal; four cells (padding, cut prefix, the verbatim-read
+  refusal named, the kind 30 equivalence). Declined: a shared count-check
+  helper for kinds 30 and 37 - two two-line checks, each naming its own
+  record.
+- Suite: `ctest -LE bs-nightly -j4` on these build inputs, 5,800 of 5,800
+  passed (5 disabled or skipped as at the base), 224 s.
+- Overhead not measured; measured at the milestone's close.

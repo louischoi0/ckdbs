@@ -598,6 +598,243 @@ TEST(WalPayloadTest, BtreeSplitPastItsPageBoundIsRefusedBothWays) {
     EXPECT_EQ(DecodeBtreeSplit(payload).status().code(), StatusCode::kCorruption);
 }
 
+// ---- PACKED_BTREE_SPLIT (FY) ---------------------------------------------
+
+// A page of `type` as a split leaves it: a header, then rows of small
+// integers over `fill` of the page and zeros after (an append split's new
+// leaf is nearly empty, the leaf it left full).
+Page SplitPage(PageType type, double fill, std::uint8_t salt) {
+    Page page = RowsOfSmallIntegers();
+    const auto end = static_cast<std::size_t>(fill * kPageSize);
+    std::fill(page.begin() + static_cast<std::ptrdiff_t>(std::max<std::size_t>(end, 48)),
+              page.end(), std::byte{0});
+    page[0] = static_cast<std::byte>(type);
+    page[1] = std::byte{1};
+    page[8] = static_cast<std::byte>(salt);  // a page_lsn
+    page[24] = std::byte{0x81};              // an owner oid
+    return page;
+}
+
+// A page with no zero byte: what a row of random wide text leaves.
+Page DensePage(std::uint8_t salt) {
+    Page page;
+    for (std::size_t i = 0; i < kPageSize; ++i) {
+        page[i] = static_cast<std::byte>(1 + (i * 131 + salt) % 255);
+    }
+    return page;
+}
+
+struct SplitOut {
+    std::vector<std::byte> payload;
+    std::size_t packed_pages = 0;  // counted by decoding the forms back
+};
+
+SplitOut EncodeSplit(const std::vector<Page>& pages) {
+    std::vector<BtreeSplitImage> images;
+    for (std::size_t k = 0; k < pages.size(); ++k) {
+        images.push_back({static_cast<PageId>(100 + k), pages[k]});
+    }
+    SplitOut out;
+    out.payload.assign(BtreeSplitSize(images.size()), std::byte{0xCC});
+    auto enc = EncodePackedBtreeSplit(out.payload, images);
+    EXPECT_TRUE(enc.ok()) << enc.status().message();
+    if (!enc.ok()) return out;
+    out.payload.resize(enc.value());
+    for (std::size_t at = kPackedSplitFixedSize, k = 0; k < pages.size(); ++k) {
+        const bool packed = out.payload[at + 4] == static_cast<std::byte>(kSplitPagePacked);
+        out.packed_pages += packed;
+        const std::size_t len =
+            packed ? AlignToRecord(kPackedImagePrefixSize +
+                                   (static_cast<std::size_t>(out.payload[at + 8]) |
+                                    static_cast<std::size_t>(out.payload[at + 9]) << 8))
+                   : kPageSize;
+        at += kPackedSplitEntryHeaderSize + len;
+    }
+    return out;
+}
+
+// FY-R1: every page comes back byte for byte, for every page type a split
+// writes - the clustered tree's two, the index's two, the anchor - through
+// the record envelope, with page ids and order kept.
+TEST(WalPayloadTest, PackedBtreeSplitRoundTripsEveryPageTypeASplitWrites) {
+    const std::vector<Page> pages = {
+        SplitPage(PageType::kBtreeLeaf, 0.98, 1),     SplitPage(PageType::kBtreeLeaf, 0.02, 2),
+        SplitPage(PageType::kBtreeInternal, 0.3, 3),  SplitPage(PageType::kIndexLeaf, 0.6, 4),
+        SplitPage(PageType::kIndexInternal, 0.1, 5),  SplitPage(PageType::kAnchor, 0.05, 6)};
+    const SplitOut out = EncodeSplit(pages);
+    EXPECT_EQ(out.packed_pages, pages.size());
+    EXPECT_LT(out.payload.size(), BtreeSplitSize(pages.size()));
+    EXPECT_EQ(out.payload.size() % kRecordAlignment, 0u);
+
+    std::vector<std::byte> record(EncodedRecordSize(out.payload.size()));
+    ASSERT_TRUE(EncodeRecord(record, RecordSpec{RecordType::kPackedBtreeSplit, 42, 100, 0},
+                             kSegmentHeaderSize, out.payload)
+                    .ok());
+    std::vector<std::byte> storage;
+    auto images = DecodeSplitPages(RecordType::kPackedBtreeSplit, PayloadOf(record), storage);
+    ASSERT_TRUE(images.ok()) << images.status().message();
+    ASSERT_EQ(images.value().size(), pages.size());
+    for (std::size_t k = 0; k < pages.size(); ++k) {
+        EXPECT_EQ(images.value()[k].page_id, 100 + k);
+        ASSERT_EQ(images.value()[k].image.size(), kPageSize);
+        EXPECT_TRUE(std::equal(pages[k].begin(), pages[k].end(), images.value()[k].image.begin()))
+            << "page " << k;
+    }
+}
+
+// A page that does not pack rides verbatim beside packed ones, and the
+// record of a split with no page that packs is kind 30's to write.
+TEST(WalPayloadTest, PackedBtreeSplitCarriesPagesThatDoNotPackVerbatim) {
+    const std::vector<Page> mixed = {DensePage(1), SplitPage(PageType::kBtreeLeaf, 0.5, 2),
+                                     DensePage(3)};
+    const SplitOut out = EncodeSplit(mixed);
+    EXPECT_EQ(out.packed_pages, 1u);
+    std::vector<std::byte> storage;
+    auto images = DecodePackedBtreeSplit(out.payload, storage);
+    ASSERT_TRUE(images.ok()) << images.status().message();
+    for (std::size_t k = 0; k < mixed.size(); ++k) {
+        EXPECT_TRUE(std::equal(mixed[k].begin(), mixed[k].end(), images.value()[k].image.begin()));
+    }
+    // A split no page of which packs is kind 30's payload byte for byte, so
+    // the writer logs it as kind 30 with no second encoding.
+    const std::vector<Page> dense = {DensePage(4), DensePage(5)};
+    const SplitOut none = EncodeSplit(dense);
+    EXPECT_EQ(none.packed_pages, 0u);
+    const BtreeSplitImage dense_images[] = {{100, dense[0]}, {101, dense[1]}};
+    std::vector<std::byte> verbatim(BtreeSplitSize(2));
+    ASSERT_TRUE(EncodeBtreeSplit(verbatim, dense_images).ok());
+    EXPECT_TRUE(none.payload == verbatim);
+}
+
+// The deepest split, and the random pages of every density: each page back
+// whole, and the record never longer than kind 30's (FY-R6).
+TEST(WalPayloadTest, PackedBtreeSplitOfThirtyFourPagesOfEveryDensityRoundTrips) {
+    std::uint64_t state = 0x2545F4914F6CDD1DULL;
+    const auto next = [&state] {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    };
+    for (int round = 0; round < 20; ++round) {
+        std::vector<Page> pages(kMaxBtreeSplitPages);
+        for (Page& page : pages) {
+            page.fill(std::byte{0});
+            const std::uint64_t density = next() % 101;
+            for (std::size_t i = 0; i < kPageSize; ++i) {
+                if (next() % 100 < density) page[i] = static_cast<std::byte>(1 + next() % 255);
+            }
+        }
+        pages[0] = SplitPage(PageType::kBtreeLeaf, 0.4, 9);  // at least one page packs
+        const SplitOut out = EncodeSplit(pages);
+        ASSERT_LE(out.payload.size(), BtreeSplitSize(pages.size()));
+        std::vector<std::byte> storage;
+        auto images = DecodePackedBtreeSplit(out.payload, storage);
+        ASSERT_TRUE(images.ok()) << "round " << round << ": " << images.status().message();
+        for (std::size_t k = 0; k < pages.size(); ++k) {
+            ASSERT_TRUE(std::equal(pages[k].begin(), pages[k].end(), images.value()[k].image.begin()))
+                << "round " << round << " page " << k;
+        }
+    }
+    std::vector<Page> over(kMaxBtreeSplitPages + 1, SplitPage(PageType::kBtreeLeaf, 0.5, 1));
+    std::vector<BtreeSplitImage> images;
+    for (const Page& p : over) images.push_back({1, p});
+    std::vector<std::byte> payload(BtreeSplitSize(images.size()));
+    EXPECT_EQ(EncodePackedBtreeSplit(payload, images).status().code(), StatusCode::kInvalidArgument);
+}
+
+// FY-R2: a record that is not exactly one encoding of its pages is refused
+// by name, and no image is answered, so a caller lays no page.
+TEST(WalPayloadTest, PackedBtreeSplitRefusesEverythingThatIsNotOneEncoding) {
+    const SplitOut out = EncodeSplit({SplitPage(PageType::kBtreeLeaf, 0.9, 1), DensePage(2),
+                                      SplitPage(PageType::kBtreeInternal, 0.1, 3)});
+    const std::vector<std::byte>& good = out.payload;
+    {
+        std::vector<std::byte> storage;
+        ASSERT_TRUE(DecodePackedBtreeSplit(good, storage).ok());
+    }
+    const auto refused = [](std::vector<std::byte> payload, const char* what) {
+        std::vector<std::byte> storage;
+        auto r = DecodePackedBtreeSplit(payload, storage);
+        ASSERT_FALSE(r.ok()) << what;
+        EXPECT_EQ(r.status().code(), StatusCode::kCorruption) << what;
+        EXPECT_NE(r.status().message().find("PACKED_BTREE_SPLIT"), std::string::npos) << what;
+    };
+    const auto with = [&](std::size_t at, std::uint8_t value) {
+        std::vector<std::byte> payload = good;
+        payload[at] = static_cast<std::byte>(value);
+        return payload;
+    };
+    const auto with_count = [&](std::uint32_t count) {
+        std::vector<std::byte> payload = good;
+        std::memcpy(payload.data(), &count, sizeof(count));
+        return payload;
+    };
+    // The first entry is packed: its header at 8, its packed prefix at 16.
+    const std::size_t e0 = kPackedSplitFixedSize;
+    ASSERT_EQ(good[e0 + 4], static_cast<std::byte>(kSplitPagePacked));
+
+    refused(std::vector<std::byte>(kPackedSplitFixedSize - 1), "shorter than its count");
+    refused(with_count(0), "a count of 0");
+    refused(with_count(kMaxBtreeSplitPages + 1), "a count past the bound");
+    refused(with_count(4), "a count above its entries");
+    refused(with_count(2), "a count below its entries");
+    refused(with(4, 1), "the record's reserved word");
+    refused(with(e0 + 5, 1), "an entry's reserved byte");
+    refused(with(e0 + 7, 1), "an entry's reserved u16");
+    refused(with(e0 + 4, 2), "an unknown form");
+    {
+        // Read as verbatim, the page runs into the next entry's header,
+        // which lands inside the dense page and fails its reserved bytes.
+        std::vector<std::byte> storage;
+        auto r = DecodePackedBtreeSplit(with(e0 + 4, kSplitPageVerbatim), storage);
+        ASSERT_FALSE(r.ok());
+        EXPECT_NE(r.status().message().find("entry 1 has a nonzero reserved field"), std::string::npos)
+            << r.status().message();
+    }
+    {
+        // A packed entry's padding is the record's and must be zero: found
+        // through DecodePackedPageImage's own check, which sees it only if
+        // it is handed the entry whole.
+        const std::size_t len0 = static_cast<std::size_t>(good[e0 + 8]) |
+                                 static_cast<std::size_t>(good[e0 + 9]) << 8;
+        const std::size_t raw = kPackedImagePrefixSize + len0;
+        if (raw % kRecordAlignment != 0) {
+            refused(with(e0 + kPackedSplitEntryHeaderSize + raw, 1), "nonzero padding in a packed entry");
+        } else {
+            ADD_FAILURE() << "the first entry has no padding to set; change the page";
+        }
+    }
+    {
+        // A record cut inside a packed entry's prefix.
+        std::vector<std::byte> cut(good.begin(),
+                                   good.begin() + static_cast<std::ptrdiff_t>(e0 + kPackedSplitEntryHeaderSize + 4));
+        refused(cut, "a packed prefix cut short");
+    }
+    refused(with(e0 + kPackedSplitEntryHeaderSize + kPackedImageFormatOffset, 2),
+            "a packed page DH-R2 refuses");
+    {
+        std::vector<std::byte> longer = good;
+        longer.resize(good.size() + kRecordAlignment);
+        refused(longer, "bytes past the last entry");
+    }
+    {
+        std::vector<std::byte> shorter = good;
+        shorter.resize(good.size() - kRecordAlignment);
+        refused(shorter, "an entry that runs past its payload");
+    }
+    {
+        // Every page verbatim: the writer logs that split as kind 30.
+        const Page dense = DensePage(7);
+        std::vector<std::byte> all_verbatim(kPackedSplitFixedSize + kPackedSplitEntryHeaderSize + kPageSize);
+        const std::uint32_t one = 1;
+        std::memcpy(all_verbatim.data(), &one, sizeof(one));
+        std::memcpy(all_verbatim.data() + kPackedSplitFixedSize + kPackedSplitEntryHeaderSize,
+                    dense.data(), kPageSize);
+        refused(all_verbatim, "a record that packs no page");
+    }
+}
+
 // ---- CHECKPOINT ----------------------------------------------------------
 
 TEST(WalPayloadTest, CheckpointBeginRoundTripsBothTables) {
@@ -734,7 +971,10 @@ TEST(WalPayloadTest, AppendedTypesAreAssignedAndNamed) {
     // what let type 23 ship unwritable (record.hpp).
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedPageImage), 35);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kSlotFree), 36);
-    EXPECT_EQ(kMaxAssignedRecordType, 36);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedBtreeSplit), 37);
+    EXPECT_EQ(kMaxAssignedRecordType, 37);
+    EXPECT_TRUE(IsAssignedRecordType(static_cast<std::uint8_t>(RecordType::kPackedBtreeSplit)));
+    EXPECT_STREQ(RecordTypeName(RecordType::kPackedBtreeSplit), "PACKED_BTREE_SPLIT");
     EXPECT_TRUE(IsAssignedRecordType(static_cast<std::uint8_t>(RecordType::kSlotFree)));
     EXPECT_STREQ(RecordTypeName(RecordType::kSlotFree), "SLOT_FREE");
     EXPECT_TRUE(IsAssignedRecordType(static_cast<std::uint8_t>(RecordType::kPackedPageImage)));
