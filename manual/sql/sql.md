@@ -865,7 +865,7 @@ t (bucket.thousand(v))`; `sys.cabins.key_origin` and `supplier` say so, and
 while its module is unavailable that Cabin is unserved and every write to its
 relation is refused until the module returns or the Cabin is dropped.
 
-### CREATE TEMPLATE / DROP TEMPLATE / CALL (built, FQ-S1; carriage and `CHECK` since GB-S2)
+### CREATE TEMPLATE / ALTER TEMPLATE / DROP TEMPLATE / CALL (built, FQ-S1; carriage and `CHECK` since GB-S2; stored plans since GB-S3)
 
 ```sql
 CREATE TEMPLATE transfer (src int64, dst int64, amt decimal(18,2)) AS
@@ -941,10 +941,45 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
 - A call needs `readwrite` where its body writes, else `readonly`.
 - A relation or view a template's body names cannot be dropped or renamed,
   nor its columns renamed or dropped, until the template is dropped.
+- **Each statement's plan is fixed at `CREATE TEMPLATE`** (GB-S3,
+  `docs/spec/template.md` §4b). An `UPDATE`, a `DELETE` and a `SELECT` that
+  neither locks nor carries run under one `PLAN` clause: the statement's
+  own where the body wrote one, else the plan the server finds at
+  registration - the tuple key or the unique index a write's `WHERE` names,
+  the chain a `SELECT`'s search gives - stored with the template. A stored
+  clause outranks an administrator's plan for the statement's shape.
+  `sys.templates`' `plans` column lists each statement's clause and who set
+  it (`written`, `registration`, `replan`, `admin`), and `revision` counts
+  the changes. An `INSERT`, a locking read, a write its `WHERE` finds by a
+  range or a walk and a `SELECT` with grouping or an outer join store no
+  plan and are planned at each call.
+
+  ```
+  ALTER TEMPLATE transfer REPLAN;                       -- derive every plan again
+  ALTER TEMPLATE transfer REPLAN STATEMENT 2;           -- derive one
+  ALTER TEMPLATE transfer REPLAN STATEMENT 2 PLAN (ACCESS accounts TUPLE_KEY);
+  ```
+
+  `ALTER TEMPLATE ... REPLAN` is `admin`'s and autocommit only, and changes
+  plans alone: no form changes a statement. Statements are numbered from 1.
+  A clause the statement cannot take - an index the relation does not have,
+  a statement that takes no clause - is refused at its byte and the
+  template is unchanged. The reply is `ALTERED TEMPLATE name=<name>
+  revision=<r> plans=<k>`. Nothing derives a plan again on its own: after a
+  load, a new index or a change of `join_order`, run `REPLAN`. A `PLAN`
+  clause names no `$name`, and a `SELECT` with grouping, an outer join or a
+  `sys` view takes no clause - written or set, it is refused.
+- **`CREATE TEMPLATE`, `ALTER TEMPLATE` and `DROP TEMPLATE` run one at a
+  time, and not beside a `CREATE PLAN`, `ALTER PLAN` or `DROP PLAN`**: one
+  that meets another is refused `TxnConflict` ("another template or plan
+  DDL is running; retry") and has written nothing. Send it again.
+- **An index a template's plan pins, and the unique index a carrying
+  statement's one row is found by, cannot be dropped** until the pin is
+  replanned away or the template dropped; `DROP INDEX` names the template.
 - **The server keeps a template's definition and its statements' parses,
   and nothing compiled**: a call reads no catalog row after the template's
   first and parses no statement whose parse is kept, and compiles each of
-  its statements; each statement's plan is chosen at the call.
+  its statements under its plan.
   `sys.templates`' `kept` column says whether the definition is held and
   `kept_parses` how many of its statements' parses are. A
   `TxnConflict` is retried by calling again; the server retries no call.

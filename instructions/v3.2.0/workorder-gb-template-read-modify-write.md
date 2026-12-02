@@ -395,7 +395,7 @@ and the second claim's share of the body), and built by GB-R5's line.
 | GB-Q5 | The guard, and CN-11's O4 and O6. | `CHECK (<predicate>)` over parameters and carried names only; unknown fails (O4); refused as a new category `CheckViolation`, `retryable = 0`, naming template, statement ordinal and byte (O6) | (b) no guard in GB: a body's condition goes into a write's `WHERE` and the client reads `rows=0` | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
 | GB-Q6 | A carrying statement that finds no row. | The call is refused and rolled back, naming the statement: a name with no value is the conservative end of a `[quiet-wrong]` class | (b) the names are NULL and a `CHECK` decides | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
 | GB-Q7 | How 1 % is read (GB-R5), the A/B floor having been about 3 %. | Before a form is built: an in-server counter around the call it removes, net of the kept form's copy and patch, on the three bodies - 1 % or more builds it. After: an interleaved A/B with rounds added until its floor is under 1 % (GB-R6 pays for them), the file stating the floor reached. **A built form the A/B reads slower is taken out; one it cannot tell from level is kept and said so** | (b) the counter alone; (c) a built form under 1 % in the A/B is taken out | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at GB-S0's close |
-| GB-Q8 | A body statement against an administrator's plan for its shape (FQ-Q5). | The template's stored clause first | (b) the administrator's plan first, the form not kept while one is enabled | - |
+| GB-Q8 | A body statement against an administrator's plan for its shape (FQ-Q5). | The template's stored clause first | (b) the administrator's plan first, the form not kept while one is enabled | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796166699765), at GB-S3 |
 | GB-Q9 | A repeated part: an order's lines, a basket's items. | Not in GB. GB-S0 counts, per body, the statements a straight line cannot hold, and the close names the design a later order would take | (b) a statement repeated over array parameters of one length, built here - control flow by another name, CN-11 §7 | - |
 | GB-Q10 | Who may call, and per-template privilege. | As FQ-Q6: the rank the body's statements need | (b) a grant per template | - |
 | GB-Q11 | What W4's "release the budget" covers. | GB-R6's (i) and (ii) | (b) (i) alone, the measurement budget `CLAUDE.md` names | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796131583584), at the open |
@@ -774,6 +774,88 @@ Each is CLA's proposal, adopted under auto gate (runner run
    `CHECK`, which a build before GB-S2 refuses to parse and so refuses the
    template's calls.
 
+### 5.5 GB-S3's readings (2026-12-02, `wf-gb`)
+
+Each is CLA's proposal, adopted under auto gate (runner run
+1796166699765; items 9 to 11 under runner run 1796174201522), reversible
+by the operator's word; the contract is `docs/spec/template.md` §4b, §3
+and §5.
+
+1. **A stored plan is a line of the row's head, and no superblock version
+   moves** (§3.3 step 5; the stage's "a superblock move if the row's form
+   needs one": it does not). The head is `v2 oids= unbound= rev= plans=<k>
+   indexes=` and `k` lines `<ordinal> <setter> <clause>`; a `v1` head reads
+   with no plan and revision 0. The source stays the statement verbatim,
+   which is what makes GB-R7 checkable by eye: no `ALTER TEMPLATE` form
+   writes a byte of it.
+2. **GB-Q8 (a) is built by where the clause stands, not by a rank of its
+   own**: `ApplyTemplatePlans` writes the stored clause into the
+   statement's text where its own clause stands or would, so a call runs
+   it as the statement's own clause - FO's first source, already ahead of
+   an administrator's plan and of a captured order - and the kept parse
+   holds it. No new plan source exists.
+3. **"What the sources give now" (§3.3 step 4), narrowed to what can be
+   read off a compile without running the statement**: a write its `WHERE`
+   names by one tuple key, a key list or a unique key whole is given that
+   arm's class (`TUPLE_KEY`, `INDEX <name>`); a native `SELECT` is searched
+   once as `CREATE PLAN ... AS SEARCHED` searches (CX-Q28: the statistics
+   of the moment, no memo, captured order or administrator's plan, nothing
+   captured) and its chain written as `ANALYZE` writes it. An `INSERT`, a
+   locking or carrying read (FO-Q7), a write found by a window, an index's
+   run or the walk, a `SELECT` the query layer answers and a chain through
+   a controller-made Cabin store none and are planned at the call, as
+   before GB-S3 (KG-497). The three bodies' keyed updates all store
+   `TUPLE_KEY`.
+4. **What is stored is proved by a second compile of the body under every
+   clause in force**, and a derived clause its statement does not compile
+   under is dropped, never a refusal of the registration: the engine wrote
+   the clause, so its failure is the engine's. Found by it: a primary key's
+   own index (`$pkey_<oid>`) has a name the plan grammar does not read.
+5. **A statement's own clause is checked at `CREATE TEMPLATE`**, and a
+   locking read whose text the native grammar refuses is refused there too
+   (`FOR UPDATE` beside a `PLAN` clause was registered and refused at
+   every call). A `PLAN STRICT` unmet for a placeholder's value stays the
+   call's.
+6. **`ALTER TEMPLATE <name> REPLAN [STATEMENT <n>] [PLAN (...)]`**: the
+   bare form derives every plan again and drops what an administrator set;
+   `STATEMENT <n>` derives one; `STATEMENT <n> PLAN (...)` sets one, over
+   the statement's own clause too, which a later derive gives the place
+   back to. Setters: `written`, `registration`, `replan`, `admin`. `admin`
+   only, autocommit only, from the template's namespace; the agent's route
+   and the lever log are GB-S6's. The row is replaced as an administrator's
+   plan's is - new row, then the older rows removed, the newest row of a
+   name the template - under `rev` + 1, which is GB-R9's "the template's
+   own row version".
+7. **The index RESTRICT is by the head's `indexes`**: every index a clause
+   in force pins by name, and the unique index a carrying statement's
+   GB-R2 proof rests on where it is not the tuple key - which closes
+   KG-491's dropped-unique-index case at the `DROP INDEX`.
+8. **The cost of a write's stored clause is not measured here**: a write
+   resolves its clause at every execution (`StatementWritePlan`) and its
+   walk asks the pin. It is in the close's measurement, and GB-S4's first
+   kind - the keyed update - keeps the form the clause was compiled into,
+   keyed by the clause (§5.1 item 4). **If the close reads the clause
+   slower on a keyed write than no clause, the derivation for keyed writes
+   is what is cut**, the `SELECT`'s and the statement's own standing.
+9. **Template DDL takes the plan DDL's claim, try-only** (the review's
+   finding A): `CREATE`, `ALTER` and `DROP TEMPLATE` hold
+   `exec::PlanDdlClaim` from the row's read to its write and are refused
+   `TxnConflict` where it is held. It is what makes item 6's replace safe
+   between two statements of one instance - a replace that finds its row no
+   longer the name's newest is refused too, which is the same rule for what
+   the claim cannot see. Other option: a wait on the claim, which a
+   reactor's DDL has no park for today.
+10. **A statement's own clause holds no parameter** (finding B): a `$name`
+   inside it is refused at `ParseTemplate`, `InvalidArgument` at its byte.
+   FO-R7 already says a clause holds no argument; unrefused, a stored plan
+   standing in the clause's place would leave the statement's hole pointing
+   into another clause.
+11. **A `SELECT` left to the call takes no clause** (finding C): the query
+   layer and a `sys` view read none (FO-Q6), so such a statement with a
+   clause in force - its own at `CREATE TEMPLATE`, an administrator's at
+   `ALTER TEMPLATE` - is refused `NotImplemented` at the clause's byte
+   where it is written, in place of at every call.
+
 ## 6. Measurement
 
 At the close, `build-release`, `bench/README.md`'s rules, GB-R13's
@@ -949,3 +1031,63 @@ delete 10) give the direction.
   case - and GB-Q8), which begins at `CommandDispatcher::PlanClauseOf`
   (the clause `ANALYZE` prints for a `SELECT`), `StatementWritePlan` (a
   write's clause) and the row's head line (§5.2 item 1).
+- **GB-S3 landed 2026-12-02** on `wf-gb` (the commit that carries this
+  entry). Each body statement that takes a `PLAN` clause - an `UPDATE`, a
+  `DELETE`, a `SELECT` that neither locks nor carries - runs under one
+  clause fixed at `CREATE TEMPLATE`: its own (setter `written`, checked at
+  registration) or what the sources give then (`registration`: `TUPLE_KEY`
+  or `INDEX <name>` for a keyed write, the searched chain for a native
+  `SELECT`), proved by a second compile of the body under every clause in
+  force and stored in the row's head (`v2 ... rev= plans= indexes=`; a
+  `v1` head still reads). **No superblock move.** A stored clause is
+  written into the statement's text where its own stands or would
+  (`exec::ApplyTemplatePlans`), so it is the statement's first plan source
+  and outranks an administrator's plan (GB-Q8 (a)). `ALTER TEMPLATE <name>
+  REPLAN [STATEMENT <n>] [PLAN (...)]` sets one statement's plan or derives
+  them again, changes no statement (GB-R7), and replaces the row under
+  `rev` + 1, the newest row of a name the template. An index a clause in
+  force pins, and the unique index a carrying statement's GB-R2 proof
+  rests on, RESTRICT their `DROP INDEX` - which closes KG-491's
+  dropped-unique-index case. `sys.templates` gains `revision` and `plans`.
+  §5.5 holds the stage's eleven readings, CLA's proposals adopted under
+  auto gate (runner runs 1796166699765 and 1796174201522); KG-497 is what
+  a stored plan does not cover.
+  **Cells** (`TemplatePlanTest`, 10; `tests/template_crash_test.cpp`;
+  `tests/kwp_session_test.cpp`): each derivation and what stores none, a
+  statement's own clause and its refusals at their bytes, the three
+  `REPLAN` forms and their refusals, the stored clause against an
+  administrator's plan by `plan_served`, the index RESTRICT, a `v1` row
+  read and replanned, a replan that does not undo a drop or a create that
+  came between, template DDL one at a time under the plan DDL's claim, a
+  query-layer `SELECT` that takes no clause, a clause given with a
+  comment, a `$name` inside a clause; a `REPLAN` cut after every record.
+  **Suite**: 5,769 of 5,769 passed in 235.11 s (`ctest -LE bs-nightly
+  -j4`, Debug, on the tree this commit carries).
+  **Review** (`critics-developer`, once, in the session before this one):
+  three defects found and fixed by it - a replan could undo a `DROP` or a
+  `CREATE` that came between its read and its write (the replace now names
+  the row it read and is refused `TxnConflict` where that is no longer the
+  name's newest); a comment after an `ALTER` clause was stored with it and
+  would have commented out a carrying write's `RETURNING`; a `SELECT`
+  column named `returning` moved the clause's place. Applied afterwards:
+  template DDL under the plan DDL's claim (§5.5 item 9), a `$name` inside
+  a clause refused (item 10), a query-layer `SELECT` with a clause refused
+  where it is written (item 11), `plans` NULL for an unreadable row, and
+  four cuts (one head-list reader, no locale fold, `FindTemplate` reading
+  one head, one row reader `TemplateBodyOf`). Rejected: removing
+  `TemplateBodyRefusal` (`PlanTemplateBody` needs the failing statement's
+  index before any mapping, to drop a derived clause), and moving the
+  padding spaces out of a stored clause's range (the range is the bytes
+  replaced, which keeps `source_at` and `text_at` one rule). One cell's
+  expectation was wrong and is fixed (`set.find("PLAN")` matched inside
+  `REPLAN`).
+  **Overhead not measured; measured at the milestone's close** - a
+  statement outside a template runs no line of this stage but `DROP
+  INDEX`'s one scan of `sys.templates`; a body's write now resolves its
+  stored clause at every execution (§5.5 item 8).
+  **The next stage is GB-S4** (kept compiled, kind by kind: the keyed
+  update with its `RETURNING`, then `INSERT ... VALUES`, then the `FOR
+  UPDATE` read - §5.1 item 1), which begins by re-stating GB-R9's key
+  (§5.1 item 4; the row's `rev` is the template's own version) and by
+  GB-R10's test for the keyed update, at `CommandDispatcher::UpdateParsed`
+  and `WithReturning`.

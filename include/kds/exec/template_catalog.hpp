@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -41,6 +42,21 @@ class WalManager;
 // relation's row is unchanged, and a build that does not know the head
 // cannot parse the text and refuses the template's calls - a refusal, never
 // another body.
+//
+// **The plan fixed and stored** (GB-S3, `template.md` §4b). Since GB-S3 the
+// head is
+//
+//   v2 oids=<o>,<o> unbound=<n> rev=<r> plans=<k> indexes=<name>,<name>\n
+//   <ordinal> <by> <clause>\n                                  (k lines)
+//
+// `rev` is the row's revision, 1 at `CREATE TEMPLATE` and one more at each
+// `ALTER TEMPLATE ... REPLAN`; each plan line is a statement's ordinal (from
+// 1), who set its plan (`registration`, `replan`, `admin`) and the `PLAN
+// (...)` clause the statement runs under, which `ApplyTemplatePlans` puts in
+// the statement's text where its own clause stands or would; `indexes` are
+// the indexes the row holds in place - one a clause pins by name, and the
+// unique index a carrying statement's one row is proved by (GB-R2). A `v1`
+// head reads as before, with no plan; no superblock version moves.
 //
 // **Carriage and the guard** (GB-S2, `template.md` §4a). A body statement
 // may bind **carried names**: `SELECT <columns> INTO $a, ... FROM ... FOR
@@ -128,9 +144,52 @@ struct TemplateStatement {
     bool locking = false;
     // Of the statement's first token, in the stored source.
     std::uint32_t byte_offset = 0;
-    // As stored, from its first token to before its `;`.
+    // As stored, from its first token to before its `;` - but a stored
+    // plan's clause, which `ApplyTemplatePlans` writes in (below).
     std::string text;
     std::vector<Hole> holes;  // ascending by `at`
+
+    // **The statement's plan clause** (GB-S3). `takes_plan`: whether a
+    // `PLAN (...)` clause stands in a statement of this kind - an `UPDATE`,
+    // a `DELETE`, a `SELECT` that neither locks nor carries. The clause in
+    // force is `text[plan_at, plan_at + plan_length)`: the statement's own,
+    // or the stored one put in its place; with none, `plan_length` is 0 and
+    // `plan_at` is where one would stand (before a write's `RETURNING`, else
+    // the text's end).
+    bool takes_plan = false;
+    std::uint32_t plan_at = 0;
+    std::uint32_t plan_length = 0;
+    // Who set the clause in force: `written` for the statement's own, a
+    // stored plan's setter, empty with none.
+    std::string plan_by;
+    // Set by `ApplyTemplatePlans`: from `plan_at` on, `text` is not the
+    // source's bytes - `plan_source_length` of the source's (its own clause,
+    // or none) stand where `plan_length` of `text` do.
+    bool plan_stored = false;
+    std::uint32_t plan_source_length = 0;
+
+    std::string_view plan_clause() const noexcept {
+        return std::string_view(text).substr(plan_at, plan_length);
+    }
+    // A byte of `text` as a byte of the source's statement, and back; a byte
+    // of a stored clause is the place it stands at.
+    std::uint32_t source_at(std::uint32_t text_at) const noexcept {
+        if (!plan_stored || text_at < plan_at) return text_at;
+        if (text_at < plan_at + plan_length) return plan_at;
+        return text_at - plan_length + plan_source_length;
+    }
+    std::uint32_t text_at(std::uint32_t source_at) const noexcept {
+        if (!plan_stored || source_at < plan_at) return source_at;
+        if (source_at < plan_at + plan_source_length) return plan_at;
+        return source_at - plan_source_length + plan_length;
+    }
+};
+
+// A statement's stored plan (the row's head, GB-S3).
+struct TemplatePlan {
+    std::uint16_t statement = 0;  // the statement's ordinal, from 1
+    std::string by;               // `registration`, `replan`, `admin`
+    std::string clause;           // `PLAN [STRICT] (...)`, one line
 };
 
 struct TemplateDef {
@@ -193,9 +252,17 @@ std::string BindTemplateStatement(const TemplateStatement& statement,
 // of that text, which is what a statement run from its kept parse names.
 std::vector<TemplateArgument> TemplateHoleMarks(std::size_t names);
 
+// The byte of `statement.text` that byte `bound_byte` of
+// `BindTemplateStatement`'s text came from; a byte inside a substituted
+// literal maps to its name's sigil.
+std::uint32_t TemplateTextByte(const TemplateStatement& statement,
+                               std::span<const TemplateArgument> arguments,
+                               std::uint32_t bound_byte);
+
 // The byte of the stored source that byte `bound_byte` of
 // `BindTemplateStatement`'s text came from; a byte inside a substituted
-// literal maps to its parameter's sigil.
+// literal maps to its parameter's sigil, and one inside a stored plan's
+// clause to the place the clause stands at.
 std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
                                  std::span<const TemplateArgument> arguments,
                                  std::uint32_t bound_byte);
@@ -206,6 +273,11 @@ std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
 std::uint32_t TemplateBoundByte(const TemplateStatement& statement,
                                 std::span<const TemplateArgument> arguments,
                                 std::uint32_t source_byte);
+// The same for a byte of `statement.text` - which is how a byte inside a
+// stored plan's clause is named, the source holding none of it.
+std::uint32_t TemplateBoundByteOfText(const TemplateStatement& statement,
+                                      std::span<const TemplateArgument> arguments,
+                                      std::uint32_t text_byte);
 
 // `message` - a refusal of `BindTemplateStatement`'s text - with the last
 // byte it names (`(byte N)` or `at byte N`) rewritten to the stored source's
@@ -215,14 +287,43 @@ std::uint32_t TemplateBoundByte(const TemplateStatement& statement,
 std::string TemplateRefusalMessage(std::string_view message, const TemplateStatement& statement,
                                    std::span<const TemplateArgument> arguments,
                                    std::string_view of_what);
-
+// The same rewrite with the byte's new spelling the caller's: `to` is handed
+// the last byte `message` names and answers what stands in its place.
+std::string RewriteRefusalByte(std::string_view message,
+                               const std::function<std::string(std::uint32_t)>& to);
 // ---- sys.templates --------------------------------------------------------
 
-// What `CREATE TEMPLATE` bound a body to (the row's head line).
+// What `CREATE TEMPLATE` bound a body to, and the plans it runs under (the
+// row's head).
 struct TemplateBinding {
     std::vector<catalog::Oid> oids;  // each relation or view once
     std::uint32_t unbound = 0;       // statements registration did not bind
+    // GB-S3; 0 for a `v1` head, which holds no plan and no index.
+    std::uint32_t revision = 0;
+    std::vector<TemplatePlan> plans;   // ascending by statement, one each
+    std::vector<std::string> indexes;  // names, each once
 };
+
+// Writes each plan's clause into its statement's text, in place of the
+// statement's own clause or where one would stand, and moves the holes
+// after it. `Corruption` for a plan of a statement the body does not hold
+// or that takes no clause: a row this build did not write.
+Status ApplyTemplatePlans(TemplateDef& def, std::span<const TemplatePlan> plans);
+
+// The indexes a `PLAN [STRICT] (...)` clause pins by name (`ACCESS <binding>
+// INDEX <name>`, not `NOT INDEX`); none where the clause does not parse.
+std::vector<std::string> PinnedIndexNames(std::string_view clause);
+
+// `ALTER TEMPLATE <name> REPLAN [STATEMENT <n>] [PLAN [STRICT] (...)] [;]`.
+struct TemplateReplan {
+    std::string name;
+    std::uint32_t name_byte = 0;
+    std::uint16_t statement = 0;  // the ordinal, from 1; 0 for every statement
+    std::uint32_t statement_byte = 0;
+    std::string clause;  // one line; empty for a plan derived again
+    std::uint32_t clause_byte = 0;
+};
+StatusOr<TemplateReplan> ParseAlterTemplate(std::string_view line);
 
 struct TemplateRow {
     std::uint64_t id = 0;
@@ -253,9 +354,29 @@ Status CreateTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
                          catalog::Oid namespace_oid, std::string_view source,
                          const TemplateBinding* binding);
 
-// Removes the row named `name`; `NotFound` if there is none.
+// `ALTER TEMPLATE`'s write: a row of `binding` and `source` under `name`, then
+// the removal of every older row of the name - `ALTER PLAN`'s order, so a
+// crash between the two leaves both and **the newest row of a name is the
+// template** (`FindTemplate`, `ListTemplates`). `replaces` is the id of the
+// row the caller read; `TxnConflict` where it is no longer the newest row of
+// the name.
+Status ReplaceTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
+                          wal::WalManager* wal, std::string_view name,
+                          catalog::Oid namespace_oid, std::string_view source,
+                          const TemplateBinding& binding, std::uint64_t replaces);
+
+// Removes every row named `name`; `NotFound` if there is none.
 Status DropTemplateRow(catalog::Catalog& catalog, storage::PageStore& store,
                        wal::WalManager* wal, std::string_view name);
+
+// The template that holds index `index` of relation `relation` in place, or
+// nullopt: what RESTRICTs its `DROP INDEX` (GB-S3). A row whose head names
+// the relation and the index - one a statement's plan pins, or the unique
+// index a carrying statement's one row is proved by.
+StatusOr<std::optional<std::string>> TemplateHoldingIndex(catalog::Catalog& catalog,
+                                                          storage::PageStore& store,
+                                                          catalog::Oid relation,
+                                                          std::string_view index);
 
 // The template that holds relation or view `oid` - `relation_name` of
 // namespace `namespace_oid` (named `namespace_name`) - or nullopt: what
