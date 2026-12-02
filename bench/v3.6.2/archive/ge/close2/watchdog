@@ -1,0 +1,23 @@
+14:13:14 progress age 53s: 14:12:21 cell c4-t32-a1
+14:14:14 progress age 49s: 14:13:25 cell c4-t32-b45408
+14:15:14 progress age 41s: 14:14:33 cell c4-t32-b2
+14:16:14 progress age 33s: 14:15:41 cell c4-t32-a35601
+14:17:14 progress age 25s: 14:16:49 cell c4-t32-a3
+14:18:14 progress age 18s: 14:17:56 cell c4-t32-b36939
+14:19:14 progress age 10s: 14:19:04 cell c4-t32-b4
+14:20:14 progress age 2s: 14:20:12 cell c4-t32-a38337
+14:21:14 progress age 2s: 14:21:12 cell c4-t32-a38337 rc 0 59s 
+14:22:14 progress age 54s: 14:21:20 cell c1-t32-a1
+14:23:15 progress age 49s: 14:22:26 cell c1-t32-b34466
+14:24:15 progress age 39s: 14:23:36 cell c4-t32-a5
+14:25:15 progress age 24s: 14:24:51 probe before c4-t32-b33806: slow; the device is left idle 75 s
+14:26:15 progress age 2s: 14:26:13 cell c4-t32-b33806
+14:27:15 progress age 5s: 14:27:10 cell c4-t32-b33806 rc 0 57s 
+14:28:15 progress age 1s: 14:28:14 cell c4-t32-b6 rc 0 56s 
+14:29:15 progress age 52s: 14:28:23 cell c4-t32-a44196
+14:30:15 progress age 46s: 14:29:29 cell c4-t32-a7
+14:31:15 progress age 28s: 14:30:47 probe before c4-t32-b36340: slow; the device is left idle 75 s
+14:32:15 progress age 5s: 14:32:10 cell c4-t32-b36340
+14:33:15 progress age 5s: 14:33:10 cell c4-t32-b36340 rc 0 60s 
+14:34:15 progress age 56s: 14:33:19 cell c4-t32-b8
+14:35:15 progress age 49s: 14:34:26 cell c4-t32-a34280

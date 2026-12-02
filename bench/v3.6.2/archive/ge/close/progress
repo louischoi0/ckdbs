@@ -1,0 +1,55 @@
+12:37:08 asked 1796215028
+12:37:08 locked 1796215028 (close_run.sh, cap 780s)
+12:37:14 probe before c4-t32-a1: 70392 syncs in 6 s
+12:37:14 cell c4-t32-a1
+12:38:11 cell c4-t32-a1 rc 0 57s 
+12:38:18 probe before c4-t32-b1: 45593 syncs in 6 s
+12:38:18 cell c4-t32-b1
+12:39:14 cell c4-t32-b1 rc 0 55s 
+12:39:22 probe before c1-t32-a1: 45444 syncs in 6 s
+12:39:22 cell c1-t32-a1
+12:40:17 cell c1-t32-a1 rc 0 55s 
+12:40:24 probe before c1-t32-b1: 45585 syncs in 6 s
+12:40:24 cell c1-t32-b1
+12:41:20 cell c1-t32-b1 rc 0 55s 
+12:41:27 probe before c4-t32-b2: 43800 syncs in 6 s
+12:41:27 cell c4-t32-b2
+12:42:23 cell c4-t32-b2 rc 0 55s 
+12:42:31 probe before c4-t32-a2: 43376 syncs in 6 s
+12:42:31 cell c4-t32-a2
+12:43:30 cell c4-t32-a2 rc 0 59s 
+12:43:38 probe before c1-t32-b2: 36725 syncs in 6 s
+12:43:38 cell c1-t32-b2
+12:44:36 cell c1-t32-b2 rc 0 58s 
+12:44:45 probe before c1-t32-a2: 37671 syncs in 6 s
+12:44:45 cell c1-t32-a2
+12:45:43 cell c1-t32-a2 rc 0 57s 
+12:45:50 probe at the end: 35377 syncs in 6 s
+12:45:50 done 522s
+12:45:50 returned 1796215550 rc=0
+12:48:29 asked 1796215709
+12:48:29 locked 1796215709 (close_perf.sh)
+12:48:36 probe before c4-t32-a3p: 54283 syncs in 6 s
+12:48:36 cell c4-t32-a3p (perf)
+12:49:40 cell c4-t32-a3p rc 0 63s 
+12:49:47 probe before c4-t32-b3p: 45734 syncs in 6 s
+12:49:47 cell c4-t32-b3p (perf)
+12:50:49 cell c4-t32-b3p rc 0 62s 
+12:50:49 done (perf pair) 140s
+12:50:49 returned 1796215849 rc=0
+12:51:43 asked 1796215903
+12:51:43 locked 1796215903 (close_more.sh)
+12:51:50 probe before c4-t32-b4: 42815 syncs in 6 s
+12:51:50 cell c4-t32-b4
+12:52:45 cell c4-t32-b4 rc 0 53s 
+12:52:52 probe before c4-t32-a4: 43436 syncs in 6 s
+12:52:52 cell c4-t32-a4
+12:53:48 cell c4-t32-a4 rc 0 55s 
+12:53:54 probe before c4-t32-a5: 61230 syncs in 6 s
+12:53:54 cell c4-t32-a5
+12:54:54 cell c4-t32-a5 rc 0 58s 
+12:55:01 probe before c4-t32-b5: 35000 syncs in 6 s
+12:55:01 cell c4-t32-b5
+12:56:01 cell c4-t32-b5 rc 0 59s 
+12:56:01 done (two pairs more) 258s
+12:56:01 returned 1796216161 rc=0
