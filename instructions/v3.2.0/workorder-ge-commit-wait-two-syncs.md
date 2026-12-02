@@ -339,6 +339,25 @@ Recorded at GE-S0 (2026-12-02):
   credentials are not a session's. The run's stages are the order's §6
   rows, and their status goes to the runner's store through `msync`.
 
+Recorded at GE-S1 (2026-12-02):
+
+- **The counter's form, a departure from the stage's row.** The row asks
+  for "each data-file sync noted, begin and end, on the span log's
+  timeline" and views that "carry both kinds of sync on one clock". Built:
+  the data syncer stamps each sync's begin and end on the span log's clock,
+  and **the log sync classifies itself in the server** - begun while a
+  data-file sync is in flight or within 16.384 ms after one ended - into a
+  second total, `device_sync_beside_data`. **No view lists the events one
+  by one**: the sync ring holds 16,384 events and turns over in 11 to 22 s
+  at the measured rates, so a reader of events would be a statement of
+  thousands of rows every few seconds on a reactor, inside the cell it
+  measures. H2's refuter needs two shares, and the two totals give them.
+  CLA's proposal, adopted under auto gate (runner run 1796205518960).
+- **"The log sync's bytes covered" is booked by the sync's length**: bytes
+  a bucket of `sys.commit_wait_span_histogram`, for the log's writes as
+  for its syncs, since the question the stage serves is whether a long
+  sync is long for what it carries. CLA's proposal, adopted under auto gate (runner run 1796205518960).
+
 ## 6. Stages
 
 | stage | what | ends in |
@@ -464,3 +483,80 @@ is kept with its citation).
 **Overhead**: nothing to measure; no build input changed.
 
 **The next stage is GE-S1**: the counter.
+
+### GE-S1 landed 2026-12-02
+
+[implemented] **GE-S1 landed 2026-12-02** on `wf-ge` (the commit that
+carries this entry), from `3f8565c20`, in workflow mode under auto gate
+(runner run 1796205518960). It changes no behaviour of the log or of the
+data file: every addition is a clock read, a load or a store on a path
+that already ran.
+
+**What it built.**
+
+- **The data file's syncs on the span log's clock**
+  (`wal/commit_span_log.hpp`): `DataSyncer::SyncOnce` stamps each sync's
+  begin and end there, failed or not, under the gate that already makes
+  them one at a time; totalled with a histogram as `data_sync`. A served
+  instance gives its data syncer the log before the syncer starts and
+  takes it away, waiting a sync in flight out, when it stops
+  (`Expeditor`); the simulator's and a tool's stamp nothing.
+- **A log sync classified against them**: `WalStream::SyncDevice` asks, as
+  its device call begins and inside the gate, whether a data-file sync is
+  in flight or ended within `kBesideDataSyncNs` (16.384 ms, the upper edge
+  of the bucket GC-S2's long syncs fill); a sync so begun is totalled a
+  second time, `device_sync_beside_data`. One clock read and two loads a
+  log sync; nothing waits and nothing is decided (GE-R10).
+- **The bytes an event carried, by the bucket of its length**: each ring
+  sums how far an event's LSN stood above the highest one noted before it
+  - what a write wrote, what a sync newly covered.
+- **Where it is read**: `sys.commit_wait_spans` (two rows more under a
+  NULL core) and `sys.commit_wait_span_histogram` (their rows, and a
+  `bytes` column, NULL but on the log's write and sync rows).
+  `docs/spec/wait-events.md`, `docs/spec/sys-views.md` §6.6a and
+  `manual/sql/sql.md` say what each is.
+- **GE-S2's harness**, written and not yet run, under
+  `bench/v3.6.2/archive/ge/`: `cell.sh` (GC's cell with the log's
+  directory as an argument and the writer's placement arm), `gesample.py`,
+  `gesumm.py`, and `s2/syncbench.cpp` (H4's and H5's microbenchmarks).
+
+**Tests**: six cells. `tests/commit_wait_spans_test.cpp` - a data-file
+sync is near while in flight and for the window after its end, to the
+nanosecond at the window's edge; a log sync begun beside one is totalled
+apart; an event's bytes go to its length's bucket, a ring's first event
+carrying none; the stream's own sync classified on a manual clock, in
+flight, inside the window and past it; the views' rows and the `bytes`
+column on a simulator instance. `tests/checkpoint_data_sync_test.cpp` -
+every sync stamped on the log it was given, a failed one too, a refused
+one not. `tests/expeditor_test.cpp` - a served instance's `SYNC` raises
+`data_sync`, red if `Start` stops giving the syncer the log.
+
+**Suite** (`build`, Debug, `ctest -LE bs-nightly -j4`, under the build
+lock): **5,852 of 5,852 in 280 s** on the tree this commit carries. An
+earlier run of the stage, before the review's fixes: 5,851 of 5,851 in
+294 s.
+
+**Review** (`critics-developer`, the uncommitted tree against
+`3f8565c20`, report only): **no correctness bug**; one lifetime risk,
+three test gaps, three document findings, three cuts. Checked and found
+right: the memory order of the data-sync stamps, every counter's single
+writer, the window's edge, GE-R10, and that no reader of the two views
+reads by position. **Applied**: `SetSpanLog` takes the syncer's gate, so
+it waits a sync in flight out and its comment says what the code does
+(the pointer is then the gate's, not an atomic); the served-instance cell
+(nothing failed with the wiring line deleted); the view cell's NULL check
+narrowed to the rows it is true of; the setter moved off the failure
+handler's comment; the header's sentence on a roll (the sealed segment's
+unused tail is carried too); an unmeasured "a sync in tens of thousands"
+cut; `Ring::Put`'s second-totals parameter cut for a returned flag; the
+test line that exercised a default argument cut; the data-sync count's
+read-modify-write made a load and a store. **Stated and not built**: no
+cell tells the device call's begin from the caller's call (no sync waits
+at the gate in the cell); the cell's comment says so. **Rejected**:
+nothing.
+
+**Overhead**: not measured; measured at the milestone's close. Counted
+from the source: nothing to a statement; a clock read and two loads a log
+sync; two clock reads and two stores a data-file sync.
+
+**The next stage is GE-S2**: the baseline.

@@ -1818,6 +1818,8 @@ Status Expeditor::Start() {
         (void)wal_->stream()->FailStop(failure);
         std::abort();
     });
+    // Each data-file sync is stamped on the log's span clock (GE-S1).
+    store_->data_sync().SetSpanLog(&wal_->stream()->spans());
     store_->data_sync().Start();
 
     running_ = std::make_unique<ServeRuntime>();
@@ -2595,6 +2597,7 @@ void Expeditor::WireInstanceServices(CommandDispatcher& dispatcher) {
 void Expeditor::StopDataSync() {
     if (store_ == nullptr) return;
     store_->data_sync().Stop();
+    store_->data_sync().SetSpanLog(nullptr);
     store_->data_sync().SetFailureHandler({});
 }
 

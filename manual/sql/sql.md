@@ -2788,7 +2788,11 @@ newline protocol.
   per non-empty bucket, in the same buckets. `commits` is the commits the
   spans are over and `releasing_syncs` the device syncs that released
   them. The rows `device_write` and `device_sync`, under a NULL `core`,
-  are every write and every sync of the log, whoever waited. A long
+  are every write and every sync of the log, whoever waited; `data_sync`
+  is every sync of the data file, and `device_sync_beside_data` the log's
+  syncs that began while one was running or within 16.384 ms after one
+  ended. In the histogram view `bytes` is the log's bytes the bucket's
+  writes wrote or its syncs newly covered, NULL on every other row. A long
   `w4_sync` is the device; the other four are the engine and the host.
 - `sys.run_queue_waits` and `sys.run_queue_histogram`: what the
   `sched.run_queue` wait was, per core. `submitted` is a statement's wait

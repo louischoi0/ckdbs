@@ -11,6 +11,10 @@
 #include "kds/base/status.hpp"
 #include "kds/storage/page_device.hpp"
 
+namespace kds::wal {
+class CommitSpanLog;
+}  // namespace kds::wal
+
 // **The data file's one sync** (BI-S4: BI-Q2 (a), BI-Q3 (a)).
 //
 // Every `fsync` of the data file goes through here: a checkpoint step's, the
@@ -99,6 +103,16 @@ public:
         return running_;
     }
 
+    // **Where each sync's begin and end are stamped** (GE-S1,
+    // `wal/commit_span_log.hpp`): the log's span clock, so a log sync can
+    // be read beside the data file's. Null (the default) stamps nothing.
+    // Taken under `sync_mu_`, so the call waits a sync in flight out: once
+    // it returns, no sync touches the log it replaced. Any thread.
+    void SetSpanLog(wal::CommitSpanLog* spans) {
+        std::lock_guard sync(sync_mu_);
+        spans_ = spans;
+    }
+
     // Called once, with the first failure, on whichever thread synced.
     void SetFailureHandler(std::function<void(const Status&)> handler) {
         std::lock_guard lock(mu_);
@@ -116,6 +130,7 @@ private:
     mutable std::mutex mu_;
     std::condition_variable cv_;
     std::mutex sync_mu_;
+    wal::CommitSpanLog* spans_ = nullptr;  // under sync_mu_
     std::thread thread_;
     std::thread writer_;                      // DZ-S2: the posted jobs'
     std::deque<std::function<void()>> jobs_;  // under mu_
