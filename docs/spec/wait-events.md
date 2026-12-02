@@ -219,8 +219,14 @@ wait.
 - **p2:** queue_length — the tasks queued ahead of it in its group when it was queued, parked ones included.
 - **p3:** (unused)
 - **Meaning:** A runnable task waited for its turn on the core. Also the RUNNABLE state of the ASH sampler.
-- **Usual causes:** More runnable tasks than the core can poll; a long step ahead in the queue.
-- **Remedies:** More cores; `SET PRIORITY` to place analytic work on batch cores.
+- **Usual causes:** More runnable tasks than the core can poll; a long step ahead in the queue. **What FZ measured** (`instructions/v3.2.0/workorder-fz-run-queue-wait.md` §8, scenario 5, 1 to 8 cores):
+  - The wait a statement grows with the sessions on its core at a like busy fraction (H1, not refuted). It is even across cores at 4 cores and 8 warehouses, where the sessions are even (H2 refuted there; not at 32 warehouses or 8 cores, where the cores' waits spread -29 % to +24 %), and not longer on core 0 (H3 refuted).
+  - At `group` it is 0-9 % of an operation's latency, beside the commit's sync at 71-90 %.
+  - At `relaxed` it rose to 29 %, because a segment roll's hold on the stream latch (KG-040) blocks every core's polls off CPU.
+  - The yield's part is about 1 % of the event or less.
+  - The reactors' operating-system run delay is at most 21-25 % of the queued time at 32 and 64 terminals on 4 cores.
+- **Remedies:** More cores; `SET PRIORITY` to place analytic work on batch cores. Fewer sessions a core shortens it. FZ-S4 priced the scheduler's own levers and found none whose measured take passes about 0.2 % of the latency at `group`.
+- **Not in it:** a statement's wait before its frame is read (KG-502). ASH's `RUNNABLE` rows are this queue, sampled between polls, and read it larger than the event does (KG-255's note).
 - **Sites:** The poll hook: the time from becoming runnable to the next poll. **Cut at its cause since FZ-S1** (`sys.run_queue_waits`, `sys-views.md` §6.6b): `submitted`, a task's submission to its first poll, and `yielded`, a yield to its resume, sum to the event's core row. A parked task's wait from the start of the round that resumes it, `resumed`, is booked beside the event it parked on and is not in this one.
 
 ### res.eviction_retry

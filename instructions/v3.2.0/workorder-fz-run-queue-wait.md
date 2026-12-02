@@ -1,6 +1,8 @@
 # Work order FZ - the run queue's wait: what a statement waits behind on its core while other cores idle, counted by cause, and each lever priced (exploratory)
 
-Status: **OPENED 2026-12-02** in workflow mode on worktree `wf-fz` from
+Status: **CLOSED NARROW 2026-12-02** in workflow mode (§8, FZ-S5): the grid
+and PostgreSQL's cells cut to the budget, H4 and H6 not determined, no lever
+becoming an order. **Opened 2026-12-02** on worktree `wf-fz` from
 `142f66a87` (`v3.5.3-308-g142f66a87`, `origin/dev`), every item of §4 marked
 by CLA's proposal under auto gate (§4a). Written 2026-12-01
 (`raft-marks-2026-12-01.md` §10),
@@ -617,3 +619,78 @@ reading above carry the corrections.
 Left:
 - KG-040's "no order owns the stall" is stale since DY's reopening. FZ's
   close re-cites KG-040 with S2's cell and corrects that line.
+
+### FZ-S5 - the close (2026-12-02)
+
+[verified] On `wf-fz`.
+
+**The suite** ran at `fad71348d`: `scripts/test.sh` (`ctest -LE bs-nightly`,
+`-j4`) passed 5,825 of 5,825, 0 failed, 212.6 s, under `mlock build`. Later
+commits change no build input.
+
+**The statistics' overhead** was measured by `ck-tester` in `Release`:
+base `142f66a87` (`v3.5.3-308-g142f66a87`) against `fad71348d`
+(`v3.5.3-316-gfad71348d`), interleaved A B B A A B, scenario 5 at 32
+terminals (`bench/v3.5.3/results-fz-close-overhead-v3.5.3-316-gfad71348d.md`).
+- One core: +3.5 µs of server CPU an operation (+1.65 %; pairs +1.0 to
+  +2.1 %). The arms' ranges do not overlap, so it is above noise. That is
+  about 0.12 µs a queue record.
+- Four cores: +2.7 µs (+0.78 %), about one standard deviation, so within
+  noise.
+- Not separated: one build an arm, so code layout is not told from the
+  statistics' own cost; no A/A pair.
+- Lock waits: build 0 s, measure 790 s (outside the budget, per the rule).
+
+**The cost lands as the statistics' stated price, not as a regression:**
+FZ-R1 asks that it be measured, `rules.md` §3a's conditions hold (no
+fetch, latch or wait), and no bar was set. CLA's proposal, adopted under
+auto gate (runner run 1796189566298).
+
+Recommendation: read the round's start from the clock read
+`RunReadyTasks` already takes, in place of `WaitOnRoundBegin`'s own.
+- Basis: one of the two clock reads a round is that one.
+- Trade-off: the hook takes a timestamp argument, and the loop's clock and
+  the wait clock must be the same source.
+
+Not built.
+
+**The docs.**
+- `wait-events.md`'s `sched.run_queue` gains FZ's causes and limits.
+- `sched.md` §4 gains one sentence on reading `sched_*` one core at a
+  time.
+- `known-gaps.md`: KG-040 is now owned by DY and cites S2's `relaxed` cell;
+  a note under KG-255 says ASH's `RUNNABLE` is the queue; two entries are
+  added, KG-501 (the loop's time outside its polls is read on one core)
+  and KG-502 (the wait before a frame is read is booked nowhere).
+
+**The close's review** (`critics-developer`) found three things:
+- **The new entries collided with FN's KG-478 and KG-479.** Those were
+  given out with no register row: §4 of `known-gaps-coverage.md` stops at
+  KG-477, while KG-478 to KG-500 are in use. The entries are KG-501 and
+  KG-502. `fad71348d`'s message names the old numbers, and this entry
+  corrects it. The missing rows KG-478 to KG-500 belong to the orders that
+  gave the numbers out.
+- **Four figures in the doc edits were wrong.** Corrected: 3.5-4.9 %, not
+  3.5-6 %; the OS run delay is all server threads'; "even across cores"
+  holds at 4 cores and 8 warehouses only; KG-040's `group` figures are
+  from two cells.
+- **Three figures in the overhead file were wrong.** Corrected: about 29
+  records an operation, not 27; the rate spread is 20-30 %; the window's
+  commit counts.
+
+Left:
+- "The yield's part about 1 % or less" is true; S2 gives the detail.
+
+**Where the order ends.**
+- H1 not refuted.
+- H2 refuted at 4 cores and 8 warehouses.
+- H3 refuted.
+- H4 not determined.
+- H5 mixed.
+- H6 not determined, with OS run delay bounded at 21-25 % of the queue at
+  32 and 64 terminals.
+- H7 settled.
+
+No lever becomes an order (S4). At `group` the queue is 0-9 % of the
+latency, beside the commit's sync at 71-90 %. At `relaxed` it is 29 %,
+KG-040's, which is DY's.

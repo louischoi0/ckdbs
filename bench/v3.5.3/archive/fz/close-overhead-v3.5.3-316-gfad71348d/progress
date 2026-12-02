@@ -1,0 +1,26 @@
+start 06:56:15
+cell c4-a1 06:56:15
+end c4-a1 06:57:11 rc 0
+cell c4-b1 06:57:11
+end c4-b1 06:58:18 rc 0
+cell c4-b2 06:58:18
+end c4-b2 06:59:23 rc 0
+cell c4-a2 06:59:23
+end c4-a2 07:00:23 rc 0
+cell c4-a3 07:00:23
+end c4-a3 07:01:29 rc 0
+cell c4-b3 07:01:29
+end c4-b3 07:02:34 rc 0
+cell c1-a1 07:02:34
+end c1-a1 07:03:38 rc 0
+cell c1-b1 07:03:38
+end c1-b1 07:04:38 rc 0
+cell c1-b2 07:04:38
+end c1-b2 07:05:37 rc 0
+cell c1-a2 07:05:37
+end c1-a2 07:06:36 rc 0
+cell c1-a3 07:06:36
+end c1-a3 07:07:36 rc 0
+cell c1-b3 07:07:36
+end c1-b3 07:08:40 rc 0
+done 07:08:40
