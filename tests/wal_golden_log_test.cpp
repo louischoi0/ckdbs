@@ -182,7 +182,17 @@ namespace {
 // takes a page id, so every user page named after it is one higher. The
 // script registers no template, so no row of the relation is logged, and no
 // record's format changes.
-constexpr std::uint32_t kGoldenLogCrc = 0xfba0981cu;
+// **Re-pinned at GA-S2** (on `wf-ga`,
+// `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md` GA-Q3
+// (a)): every row record and undo append - a catalog row's and a user row's,
+// `HEAP_INSERT`, `HEAP_OVERWRITE`, `BTREE_INSERT`, `UNDO_WRITE` - is logged
+// through `WalManager::AppendRow`, packed under the kind that stands beside
+// it (38 to 41) where its packed record is shorter, so those records' kinds
+// and payloads change and every later record's LSN moves down with them. The
+// payload each rebuilds is the payload the row kind carried, byte for byte
+// (`wal_packed_row_test.cpp`, `wal_redo_test.cpp`), and no other record's
+// format changes.
+constexpr std::uint32_t kGoldenLogCrc = 0x93dd78e9u;
 
 const char* const kScript[] = {
     "CREATE TABLE golden_heap (id int64, v int64, name varchar) HEAP",

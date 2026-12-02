@@ -216,6 +216,7 @@ add_executable(kds_tests
     fu_admitted_answers_test.cpp
     purge_key_crash_test.cpp
     varheap_carry_crash_test.cpp
+    packed_row_crash_test.cpp
     purge_key_rig_test.cpp
     sorted_leaf_crash_test.cpp
     sorted_leaf_rig_test.cpp

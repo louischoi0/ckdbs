@@ -561,9 +561,20 @@ TEST(WalRollInstrumentsTest, ShowMetaPrintsTheWholePageKindsTheSyncCallsAndTheTx
 
     for (const char* name : {"wal_image_records", "wal_image_bytes", "wal_packed_image_records",
                              "wal_packed_image_bytes", "wal_split_records", "wal_split_bytes",
-                             "wal_packed_split_records", "wal_packed_split_bytes"}) {
+                             "wal_packed_split_records", "wal_packed_split_bytes",
+                             "wal_row_records", "wal_row_bytes", "wal_packed_row_records",
+                             "wal_packed_row_bytes"}) {
         EXPECT_GE(Meta(meta, name), 0) << name << ' ' << meta;
     }
+    // GA: every row record and undo append of the run so far - the catalog's
+    // rows, the 200 rows a split did not carry and their undo appends - was
+    // logged packed, each a record of its header and at least one alignment
+    // unit, and none as its row kind.
+    EXPECT_GE(Meta(before, "wal_packed_row_records"), 200) << before;
+    EXPECT_GE(Meta(before, "wal_packed_row_bytes"), 40 * Meta(before, "wal_packed_row_records"))
+        << before;
+    EXPECT_EQ(Meta(before, "wal_row_records"), 0) << before;
+    EXPECT_EQ(Meta(before, "wal_row_bytes"), 0) << before;
     EXPECT_GT(Meta(meta, "wal_image_records"), Meta(before, "wal_image_records")) << meta;
     // A verbatim image is the whole page and its envelope.
     EXPECT_GE(Meta(meta, "wal_image_bytes") - Meta(before, "wal_image_bytes"),

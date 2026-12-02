@@ -705,6 +705,16 @@ Status DecodePackedRowPayload(std::span<const std::byte> in, std::vector<std::by
     return Status::OK();
 }
 
+StatusOr<DecodedRecord> AsRowRecord(const DecodedRecord& record, std::vector<std::byte>& buf) {
+    const RecordType row_kind = RowKindOfPacked(record.type());
+    if (row_kind == RecordType::kInvalid) return record;
+    if (Status s = DecodePackedRowPayload(record.payload, buf); !s.ok()) return s;
+    DecodedRecord row = record;
+    row.header.type = static_cast<std::uint8_t>(row_kind);
+    row.payload = buf;
+    return row;
+}
+
 // ---- BTREE_SPLIT ---------------------------------------------------------
 
 StatusOr<std::size_t> EncodeBtreeSplit(std::span<std::byte> out,

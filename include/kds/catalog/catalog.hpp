@@ -183,7 +183,8 @@ public:
 
     // The WAL, for RV3 (`docs/workplan-rv3-catalog-recovery.md`): every
     // catalog page mutation logs the ordinary record types - kHeapInsert,
-    // kHeapOverwrite, kHeapDeleteMark, kSlotRetire, kPageInit, plus a
+    // kHeapOverwrite (each packed where it packs, `WalManager::AppendRow`),
+    // kHeapDeleteMark, kSlotRetire, kPageInit, plus a
     // full page image for a chain-link edit - exactly as wal.md's
     // "Catalog" line always planned. Set rather than constructed with,
     // for SetLogger's reason; null (bootstrap, socket-free tests) means

@@ -207,7 +207,11 @@ TEST_F(BadAllocDeathTest, AWriteStoppedAtAFailedAllocationIsRestoredByTheMount) 
     std::set<std::uint64_t> inserted;
     std::set<std::uint64_t> committed;
     for (std::size_t i = 0; i < seg->types.size(); ++i) {
-        if (seg->types[i] == wal::RecordType::kBtreeInsert) inserted.insert(seg->txn_ids[i]);
+        // The row's record, packed (GA) or as its row kind.
+        if (seg->types[i] == wal::RecordType::kBtreeInsert ||
+            seg->types[i] == wal::RecordType::kPackedBtreeInsert) {
+            inserted.insert(seg->txn_ids[i]);
+        }
         if (seg->types[i] == wal::RecordType::kTxnCommit) committed.insert(seg->txn_ids[i]);
     }
     std::size_t losers = 0;
