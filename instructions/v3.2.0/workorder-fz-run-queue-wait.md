@@ -545,3 +545,75 @@ Checked:
 Left:
 - `cell.sh`'s `host.txt` fallback line never prints (the pipe takes
   `cut`'s status). The absence of build lines is still the reading.
+
+### FZ-S4 - the levers, priced (2026-12-02)
+
+[hypothesis] On `wf-fz` at `ebc462fe1`. Every lever below is priced from
+S2's and S3's figures, and none is built (FZ-R6). "Ceiling" is what the
+lever could take off the queue's wait at most, in the cells measured.
+
+**Two readings set the scale.**
+- At `group`, `sched.run_queue` is 0-9 % of an operation's latency, by the
+  client's event in every cell: at 4 cores and 32 terminals, 768 µs of
+  14,641 (5.2 %).
+- The commit's sync is 71-90 %. The operator's 20 %, which prompted FZ
+  (§6), is not met at `group` in any cell here. It is exceeded at
+  `relaxed` (27 % by the client's event, 29 % by the view), where the
+  cause is KG-040.
+
+| # | lever | ceiling in the cells measured | cost | rule it changes |
+|---|---|---|---|---|
+| L1 | a lower margin or a shorter dwell in the placer | **About 0 at 4 cores and 8 warehouses** (H2 refuted there: the cores' waits and busy are even). At 8 cores, 32 terminals the waits spread -29 % to +24 % at even busy, not ordered by sessions, so a session move does not follow them. At 32 warehouses one cell: core 1's 12.1 sessions brought to the mean, 8.75, take about 73 µs/op off core 1 (8.6 µs × 11,667 statements a second / 1,368 tps, to the other cores' 21.2-23.8 µs), but the 3.35 sessions moved wait longer on the cores that take them. Net, on H1's slope (1.9 µs a statement a session): -15 to +26 µs/op (each core's own statements a session, or the cell's), at most 0.1 % of the latency. Estimate, confidence low: one cell, one round. | More moves, each at a transaction's head; moves were already 12-32 a core over a cell's window at 4 cores. | The placer's constants (`load_placer.hpp` `kMarginPpm`, `kDwellNs`); FZ-R6, an order of its own. |
+| L2 | placement by queue length instead of busy fraction | At most L1's at 4 cores and 8 warehouses, where busy and queues are both even. Where busy is even and the queues are not (`c4-t32-w32`, `c8-t32`) it would act where the busy signal does not; at `c8-t32` the spread is not ordered by sessions (one round), and evening queues of equal mean removes no wait unless the wait is convex in the queue. Not determined. | The slot already publishes `queued_foreground` (`sched/core_load.hpp`), but it counts parked tasks, commit waiters among them; the cost is a runnable-only count beside it. | The placer's signal (BL-Q3's busy fraction); FZ-R6. |
+| L3 | core 0 kept free of interactive sessions | **Negative.** H3 is refuted: core 0 waits no longer, and at 4 cores and 32 terminals its queue was the shortest. Three cores would carry about 11.7 sessions each instead of 8.75. On H1's slope (27.2 to 42.5 µs from 8.75 to 16.75 sessions) that adds about 5.6 µs a statement, about 170 µs/op, at least: the slope is at even busy, and the three cores' busy would rise by a third. Estimate, confidence low. | Not paid. | Placement by core identity. Today only BL's priority partition does it, while a batch-level session lives (`load_placer.hpp` `IsBatchCore`: core 0 first, for the drain's roll waits, which H3 does not bear out); the lever makes it unconditional. FZ-R6. |
+| L4 | a statement of a session with no transaction open, taken by an idle core | **Not determined.** The head takes its transaction with it, so the session's other 28 or so statements queue on the idle core too: the lever's take is the gap between the two cores' queues at that instant, which the 1 Hz samples do not hold. On the cells' means it is about 0 at 4 cores and 8 warehouses (H2 refuted). The head's own wait is about 1/29 of the queue, 27 µs/op at 4 cores and 32 terminals. | A connection move a head taken (`MoveConnection`, a statement's 28-39 µs at its p50 by BL-S1); heads are already re-placed by the placer, pushed by the source core. | An idle core taking a task queued on another is work stealing: `sched.md` §9 invariant 4 ("no work-stealing") and §5's one mechanism (no queue between cores; today the source pushes). "A transaction is one core's, whole" is untouched. FZ-R6. |
+| L5 | fewer statements an operation (FQ's templated transactions) | **About 0 on the queue's wait an operation at the same utilisation.** A queue's wait scales with the service time ahead of a task (M/M/1: `W = rho / (1 - rho) * S`): one `CALL` doing 29 statements' work waits about 29 times as long behind another, and waits 29 times less often (M/G/1 gives at most equal: the batch's variance a statement is lower). **The lever moves the utilisation, though**: 28 fewer frames, dispatches and replies an operation lower the CPU an operation (that share is not measured here), and 28 fewer round trips shorten a terminal's cycle and raise the rate it offers. The wait follows `rho / (1 - rho)` either way. Not determined. The round trips' own price is outside this event: FZ-S0 found the wait before the read booked nowhere. | FQ's own (built). | None. FQ closed narrow on 2026-12-01 at one client, with no concurrent callers, so no cell holds it; GB's close's multi-caller cells would. |
+| L6 | a loop that drains arrivals more often (io between polls) | The queue is FIFO behind the round's other polls, and draining more often reorders nothing ahead. What it could take is the loop's time outside every poll on a core with a queue. On the sampled cores that time was 3.5-4.9 % of the queued time (three cells' sampled cores), but 42 % on `c4-t32`'s core 0 (S2's H5), the core with that cell's shortest queue. Neither is a ceiling: the time outside polls is not known to fall while a statement waits, and a ms of it delays every statement queued then. Not determined; one core sampled a cell. | More `epoll_wait` calls; FN measured kernel time a statement already. | A loop phase: `sched.md` §2's fixed phases, §9 invariant 3; FZ-R6. |
+| L7 | a sync that releases its commits to more than one core's queue at a time | `resumed` is 2-24 µs a resume. At 4 cores and 32 terminals that is 11.3 µs × 3,160 a second / 2,185 tps = about 16 µs/op, 0.1 % of the latency. The arrivals the release sends together (H4's bursts) are not measured. | A commit's tail and its reply run on a core that is not its transaction's. | "A transaction is one core's, whole": a parked commit resumes on its core (`sched.md` §5, "A transaction never crosses"). FZ-R6. |
+| L8 | the segment roll's I/O outside the stream latch | Outside FZ (§6; KG-040), owned by DY, reopened 2026-12-02 on the operator's re-mark of DY-Q6 (a). At `relaxed`, one cell, at most the queue's 2,041 µs/op (29 %) and the lock wait's 1,610 (23 %), by the view: about half the latency. At `group` its waits are 7-12 ms/s summed over the cores, about 0. | DY-Q6's (`[quiet-wrong]`, marked (a), accepted): a `relaxed` commit acknowledged before the first sync after a roll is lost at a process kill; `group` and `strict` not affected. | `wal.md` §6 step 1, the latched roll. |
+
+**CLA's reading.**
+- At `group`, in these cells, no lever with a measured take is above
+  about 0.2 % of the latency (L1 at most 0.1 %, L4's head 0.18 %, L7
+  0.1 %); L3's is negative. L2, L4 whole, L5 and L6 are not determined:
+  an instant's gap between cores, the utilisation a template leaves, and
+  every core's loop time are not measured.
+- The lever with the largest measured ceiling is L8, at `relaxed`. It is
+  DY's (KG-040), not FZ's.
+- **Proposal: no lever becomes an order from FZ.** Three items go to the
+  close instead:
+  - L6's figure, every core's loop time outside its polls, as a
+    `known-gaps.md` entry;
+  - L5's, the queue's wait an operation under concurrent callers, cited
+    to GB's close;
+  - S2's `relaxed` cell cited to DY, beside KG-040.
+
+Marked: CLA's proposal, adopted under auto gate (runner run 1796189566298),
+reversible by the operator's word.
+
+S4's review (`critics-developer`), applied in full. The table and the
+reading above carry the corrections.
+
+- **L1** counted only what core 1 gains. Netted against the sessions'
+  added wait on the cores that take them, it is -15 to +26 µs/op, at most
+  0.1 %; "about 0" is now said of 4 cores and 8 warehouses only.
+- **L2**: a queue-length word exists already (`sched/core_load.hpp`
+  `queued_foreground`, parked waiters included), and even busy does not
+  give even queues in two cells. Its ceiling is not determined.
+- **L3**: its rule is BL's batch-core partition made unconditional, and
+  its 170 µs/op is a lower bound.
+- **L4** is work stealing: `sched.md` §9 invariant 4 and §5. Its ceiling
+  is the instant gap between queues, which 1 Hz samples do not hold, so it
+  is not determined.
+- **L5**: the M/M/1 argument holds only at the same utilisation, which the
+  lever changes. It is not determined, and its figure goes to GB's
+  multi-caller cells; FQ closed narrow.
+- **L6**: the 5-40 % was not a ceiling. It is not determined, and its rule
+  is `sched.md` §2's phases and §9 invariant 3.
+- **L7** would carry a commit across cores: "a transaction is one core's,
+  whole".
+- **L8** is DY's, reopened 2026-12-02.
+
+Left:
+- KG-040's "no order owns the stall" is stale since DY's reopening. FZ's
+  close re-cites KG-040 with S2's cell and corrects that line.
