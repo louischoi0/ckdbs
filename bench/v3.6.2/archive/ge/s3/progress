@@ -1,0 +1,44 @@
+11:46:38 start
+11:46:44 probe before c4: 58979 syncs in 6 s
+11:46:44 cell c4-t32-a1
+11:47:45 cell c4-t32-a1 rc 0 60s 
+11:47:45 cell c4-t32-b1
+11:48:41 cell c4-t32-b1 rc 0 56s 
+11:48:41 cell c4-t32-b2
+11:48:42 cell c4-t32-b2 rc fail 0s server failed
+11:48:42 cell c4-t32-a2
+11:49:39 cell c4-t32-a2 rc 0 56s 
+11:49:47 probe before c8: 37022 syncs in 6 s
+11:49:47 cell c8-t32-a1
+11:50:51 cell c8-t32-a1 rc 0 64s 
+11:50:51 halt asked; stopping before c8-t32-b1:B
+11:51:03 probe before end: 13449 syncs in 6 s
+11:52:26 probe before end: 46523 syncs in 6 s
+11:52:26 done 348s
+11:52:45 start (continued: s3c_run.sh)
+11:52:53 probe before c4: 39523 syncs in 6 s
+11:52:53 cell c4-t32-b2
+11:53:45 cell c4-t32-b2 rc 0 51s 
+11:53:52 probe before c8: 46864 syncs in 6 s
+11:53:52 cell c8-t32-b1
+11:54:45 cell c8-t32-b1 rc 0 53s 
+11:54:45 cell c8-t32-b2
+11:55:38 cell c8-t32-b2 rc 0 53s 
+11:55:38 cell c8-t32-a2
+11:56:38 cell c8-t32-a2 rc 0 60s 
+11:56:49 probe before c1: 10119 syncs in 6 s
+11:58:12 probe before c1: 42625 syncs in 6 s
+11:58:12 cell c1-t32-a1
+11:59:08 cell c1-t32-a1 rc 0 55s 
+11:59:08 cell c1-t32-b1
+11:59:59 cell c1-t32-b1 rc 0 50s 
+12:00:06 probe before end: 44363 syncs in 6 s
+12:00:06 done 441s
+12:24:05 start (the one-core pair: s3d_run.sh)
+12:24:11 probe before c1: 56496 syncs in 6 s
+12:24:11 cell c1-t32-b2
+12:25:04 cell c1-t32-b2 rc 0 53s 
+12:25:04 cell c1-t32-a2
+12:25:59 cell c1-t32-a2 rc 0 55s 
+12:26:07 probe before end: 41663 syncs in 6 s
+12:26:07 done 122s

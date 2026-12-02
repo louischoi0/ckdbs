@@ -1,0 +1,14 @@
+11:34:56 start
+11:34:56 cell c4-t32-a1
+11:35:54 cell c4-t32-a1 rc 0 57s 
+11:35:54 cell c4-t32-b1
+11:37:12 cell c4-t32-b1 rc 0 77s 
+11:37:12 cell c4-t32-b2
+11:39:04 cell c4-t32-b2 rc 0 111s 
+11:39:04 cell c4-t32-a2
+11:40:05 cell c4-t32-a2 rc 0 60s 
+11:40:05 cell c8-t32-a1
+11:41:32 cell c8-t32-a1 rc 0 86s 
+11:41:32 cell c8-t32-b1
+11:41:33 stopped by the session after c4's four cells: the device slowed cell after cell whatever the arm; c8-t32-a1 left to end
+11:41:54 c8-t32-b1 had begun (its pool) as the launcher was stopped: its server stopped by pid, the cell void
