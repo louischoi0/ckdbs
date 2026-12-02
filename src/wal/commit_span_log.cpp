@@ -51,6 +51,7 @@ CommitSpanLog::Find CommitSpanLog::Ring::FirstAbove(Lsn lsn, std::uint64_t from,
         const std::uint64_t whole = 2 * n + 2;
         if (slot.seq.load(std::memory_order_acquire) != whole) return Find::kLost;
         Event e;
+        e.number = n;
         e.lsn = slot.lsn.load(std::memory_order_relaxed);
         e.begin_ns = slot.begin_ns.load(std::memory_order_relaxed);
         e.end_ns = slot.end_ns.load(std::memory_order_relaxed);

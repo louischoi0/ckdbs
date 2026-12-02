@@ -748,7 +748,12 @@ no latch as §6.6's views are; emptied by a restart.
   running at the resume of, `total_us` their whole waits, counted whether
   or not their spans were) and `releasing_syncs` (device syncs that
   released at least one of the core's commits, so `commits` over it is the
-  core's commits a releasing sync). A count row's `max_us`, and its
+  core's commits a releasing sync); then five counts more,
+  `syncs_waited_1`, `syncs_waited_2`, `syncs_waited_3`, `syncs_waited_4`
+  and `syncs_waited_5_or_more`: the booked commits that were not durable
+  at their park, by how many device syncs ended from the park to their
+  durable point, the covering one included - a commit that met one sync in
+  flight and was covered by the next is a 2. A count row's `max_us`, and its
   `total_us` where it has no time, read 0. `core` is NULL on a total row
   for each (the sum over cores, `max_us` the largest). **The five span rows
   of a core sum to the park-to-resume time of its `commits`**, which is
@@ -767,8 +772,8 @@ no latch as §6.6's views are; emptied by a restart.
   `device_write` and `device_sync`.
 
 **Where a reading is loose.** A row is a moment's view of words one core
-writes. The events a commit is cut at are kept for the last 256 device
-writes and 256 device syncs: a commit that waited across more than that
+writes. The events a commit is cut at are kept for the last 16,384 device
+writes and 16,384 device syncs: a commit that waited across more than that
 is `unattributed`, and so is one whose wait ended on the log's stop or
 that its core drained more than 256 times under. No two threads note a
 device event at once - the log's writes are one at a time and a sync is

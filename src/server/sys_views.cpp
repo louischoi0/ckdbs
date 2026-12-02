@@ -2044,8 +2044,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
     // booked, and their whole waits), `written_before_drain` (records a
     // flush other than the core's drain began to write first),
     // `roll_overlapped` (commits whose wait a
-    // segment roll overlapped, and their whole waits) and `releasing_syncs`
-    // (device syncs that released at least one of the core's commits).
+    // segment roll overlapped, and their whole waits), `releasing_syncs`
+    // (device syncs that released at least one of the core's commits) and
+    // `syncs_waited_1` to `syncs_waited_5_or_more` (booked commits by the
+    // device syncs that ended from their park to their durable point).
     // Two rows more have a NULL core and no core's rows, the instance's log
     // being one: `device_write` and `device_sync`, every device write and
     // device sync of the log once, whoever waited on it.
@@ -2059,10 +2061,11 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
     struct Row {
         std::uint64_t count = 0, total = 0, max = 0;
     };
-    constexpr std::size_t kRows = stats::kCommitSpanCount + 6;
-    static constexpr std::array<const char*, 6> kTail = {
-        "flush_write", "commits", "unattributed", "written_before_drain", "roll_overlapped",
-        "releasing_syncs"};
+    constexpr std::size_t kRows = stats::kCommitSpanCount + 11;
+    static constexpr std::array<const char*, 11> kTail = {
+        "flush_write",     "commits",        "unattributed",   "written_before_drain",
+        "roll_overlapped", "releasing_syncs", "syncs_waited_1", "syncs_waited_2",
+        "syncs_waited_3",  "syncs_waited_4",  "syncs_waited_5_or_more"};
     const auto name = [](std::size_t i) {
         return i < stats::kCommitSpanCount ? stats::kCommitSpanNames[i]
                                             : kTail[i - stats::kCommitSpanCount];
@@ -2082,6 +2085,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
         rows[at++] = {t.written_before_drain.get(), 0, 0};
         rows[at++] = {t.roll_overlapped.get(), t.roll_overlapped_ns.get(), 0};
         rows[at++] = {t.releasing_syncs.get(), 0, 0};
+        for (const sched::RelaxedU64& n : t.syncs_waited) rows[at++] = {n.get(), 0, 0};
         for (std::size_t i = 0; i < kRows; ++i) {
             sum[i].count += rows[i].count;
             sum[i].total += rows[i].total;

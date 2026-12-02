@@ -238,6 +238,12 @@ struct CommitSpanTotals {
     // Device syncs that released at least one of this core's commits: a
     // core's commits over this is its mean commits a sync released.
     RelaxedU64 releasing_syncs;
+    // **How many device syncs a commit waited through** (GC-S2): of the
+    // booked commits not durable at their park, by the syncs that ended from
+    // the park to the durable point, the covering one included - 1 (no other
+    // sync ended first), 2, 3, 4, and 5 or more. A commit that met one sync
+    // in flight and was covered by the next is a 2.
+    std::array<RelaxedU64, 5> syncs_waited{};
 };
 
 // What a core accumulates and any core may read: a static slot per core id

@@ -244,14 +244,17 @@ TEST(CommitSpanLogTest, AnEventWrittenOverIsLostAndNeverMisread) {
     // A full ring still holds event 0.
     ASSERT_EQ(log.FirstSyncAbove(0, 0, &e), CommitSpanLog::Find::kFound);
     EXPECT_EQ(e.lsn, 1u);
-    log.NoteSync(1'000, 5, 6);
+    const Lsn newest = CommitSpanLog::kEntries + 1'000;
+    log.NoteSync(newest, 5, 6);
     // Event 0's slot now holds event `kEntries`: a read from 0 says so
     // rather than answering with the newer event.
     EXPECT_EQ(log.FirstSyncAbove(0, 0, &e), CommitSpanLog::Find::kLost);
     ASSERT_EQ(log.FirstSyncAbove(0, 1, &e), CommitSpanLog::Find::kFound);
     EXPECT_EQ(e.lsn, 2u);
-    ASSERT_EQ(log.FirstSyncAbove(500, 1, &e), CommitSpanLog::Find::kFound);
-    EXPECT_EQ(e.lsn, 1'000u);
+    EXPECT_EQ(e.number, 1u);
+    ASSERT_EQ(log.FirstSyncAbove(newest - 1, 1, &e), CommitSpanLog::Find::kFound);
+    EXPECT_EQ(e.lsn, newest);
+    EXPECT_EQ(e.number, CommitSpanLog::kEntries);
 }
 
 // Two threads note on one ring at once - which the stream never does, and
@@ -335,6 +338,9 @@ TEST(CommitWaitSpansTest, AWaitIsCutAtItsDrainItsWriteAndItsSync) {
     EXPECT_EQ(Booked().written_before_drain.get(), 0u);
     EXPECT_EQ(Booked().unattributed.get(), 0u);
     EXPECT_EQ(Booked().roll_overlapped.get(), 0u);
+    // The sync that covered it was the first to end after the park.
+    EXPECT_EQ(Booked().syncs_waited[0].get(), 1u);
+    EXPECT_EQ(Booked().syncs_waited[1].get(), 0u);
 
     // The device's own totals: one write and one sync more, each once.
     EXPECT_EQ(events.write_totals().count.get(), writes_before + 1);
@@ -342,6 +348,41 @@ TEST(CommitWaitSpansTest, AWaitIsCutAtItsDrainItsWriteAndItsSync) {
     EXPECT_EQ(events.sync_totals().count.get(), syncs_before + 1);
     EXPECT_EQ(events.sync_totals().total_ns.get(), sync_ns_before + kSyncNs);
     EXPECT_EQ(events.dropped(), 0u);
+}
+
+// A commit whose record is written after the writer took its target waits
+// that pass's sync out and is covered by the next: two syncs end inside its
+// wait, and the first one's time is its `w3_sync_wait`.
+TEST(CommitWaitSpansTest, ACommitThatMissesTheSyncInFlightWaitsThroughTwo) {
+    Log log;
+    log.Open(/*writer=*/true);
+    CurrentCoreGuard core0(0);
+    WalManager& m = *log.owner;
+    // An earlier commit is flushed and asked for; the writer has not run.
+    auto earlier = m.Commit(6, DurabilityClass::kGroup);
+    ASSERT_TRUE(earlier.ok());
+    ASSERT_TRUE(m.DrainOnce().ok());
+    auto lsn = m.Commit(7, DurabilityClass::kGroup);
+    ASSERT_TRUE(lsn.ok());
+    const WalManager::CommitWaitStamp stamp = m.BeginCommitWait(lsn.value());
+    // The pass syncs up to what was asked: the earlier commit, not this one.
+    ASSERT_TRUE(m.writer()->StepManual());
+    ASSERT_TRUE(m.IsDurable(earlier.value()));
+    ASSERT_FALSE(m.IsDurable(lsn.value()));
+    ASSERT_TRUE(m.DrainOnce().ok());
+    ASSERT_TRUE(m.writer()->StepManual());
+    ASSERT_TRUE(m.IsDurable(lsn.value()));
+    m.EndCommitWait(stamp);
+
+    EXPECT_EQ(Booked().commits.get(), 1u);
+    EXPECT_EQ(Booked().syncs_waited[0].get(), 0u);
+    EXPECT_EQ(Booked().syncs_waited[1].get(), 1u);
+    // The park, the first sync (400 us, before this commit's drain), the
+    // drain's write (30 us), the covering sync (400 us).
+    EXPECT_EQ(SpanNs(CommitSpan::kDrain), kSyncNs);
+    EXPECT_EQ(SpanNs(CommitSpan::kFlush), kWriteNs);
+    EXPECT_EQ(SpanNs(CommitSpan::kSyncWait), 0u);
+    EXPECT_EQ(SpanNs(CommitSpan::kSync), kSyncNs);
 }
 
 // Two commits parked 10 us apart behind one drain: one write and one sync
@@ -770,7 +811,8 @@ TEST(CommitWaitSpansTest, AnInstanceServesTheViewsAndTheLogsFields) {
         EXPECT_EQ(SpanCell(spans, "NULL", span, "count"), 0) << span;
     }
     for (const char* row : {"flush_write", "commits", "unattributed", "written_before_drain",
-                            "roll_overlapped", "releasing_syncs"}) {
+                            "roll_overlapped", "releasing_syncs", "syncs_waited_1",
+                            "syncs_waited_5_or_more"}) {
         EXPECT_EQ(SpanCell(spans, "NULL", row, "count"), 0) << row;
     }
     // The device's own rows are the instance's: every write and sync of the

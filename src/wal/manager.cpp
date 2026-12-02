@@ -396,6 +396,13 @@ void WalManager::EndCommitWait(const CommitWaitStamp& stamp) noexcept {
     book(stats::CommitSpan::kSync, sync.end_ns);
     book(stats::CommitSpan::kResume, resumed);
     totals.commits.add(1);
+    if (!stamp.durable) {
+        // The syncs noted from the park's count through the covering one. A
+        // covering sync numbered below that count ended before the park.
+        const std::uint64_t ended =
+            sync.number >= stamp.sync_head ? sync.number - stamp.sync_head + 1 : 1;
+        totals.syncs_waited[std::min<std::uint64_t>(ended, totals.syncs_waited.size()) - 1].add(1);
+    }
     if (write_known) {
         // The write's part inside the wait, so it is a part of `w2_flush`.
         const sched::MonoTimeNs begin = std::max(write.begin_ns, parked);

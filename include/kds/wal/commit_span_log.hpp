@@ -1,8 +1,8 @@
 #pragma once
 
-#include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 
 #include "kds/sched/clock.hpp"
 #include "kds/sched/wait_state.hpp"
@@ -73,9 +73,20 @@ namespace kds::wal {
 
 class CommitSpanLog {
 public:
-    static constexpr std::uint64_t kEntries = 256;
+    // **How many events a ring holds** (GC-S2): a commit's write is noted
+    // within microseconds of its park and read at its resume, and while it
+    // waits every other session keeps writing - each statement's records
+    // are a device write at its core's next drain - until it parks at a
+    // commit of its own. The writes inside one wait are therefore bounded by
+    // sessions times statements a transaction and not by time: 256 was
+    // lapped in 12 to 14 ms at 32 terminals (5 to 19 % of the parked commits
+    // lost their write, `bench/v3.5.3/results-gc-s2-*`). 16,384 holds 400
+    // sessions of 40 statements; 512 KiB a ring, on the heap, one stream an
+    // instance.
+    static constexpr std::uint64_t kEntries = 16'384;
 
     struct Event {
+        std::uint64_t number = 0;  // its place in its ring's order, from 0
         Lsn lsn = 0;  // a write's end (`flushed_lsn` after it), a sync's published point
         sched::MonoTimeNs begin_ns = 0;
         sched::MonoTimeNs end_ns = 0;
@@ -132,7 +143,8 @@ private:
             std::atomic<std::uint64_t> begin_ns{0};
             std::atomic<std::uint64_t> end_ns{0};
         };
-        std::array<Slot, kEntries> slots_{};
+        // Value-initialized: every `seq` 0. Never moved or resized.
+        const std::unique_ptr<Slot[]> slots_ = std::make_unique<Slot[]>(kEntries);
         std::atomic<std::uint64_t> head_{0};     // events numbered so far
         std::atomic_flag busy_ = ATOMIC_FLAG_INIT;  // a note in progress
         std::atomic<std::uint64_t> dropped_{0};
