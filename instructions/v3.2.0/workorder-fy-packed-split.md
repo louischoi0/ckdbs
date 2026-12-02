@@ -1,6 +1,7 @@
 # Work order FY - a split's pages packed in its record: `BTREE_SPLIT`'s whole-page volume measured page by page, then cut with the zero-byte pack the write fetch's image already uses
 
-Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §8),
+Status: **OPENED 2026-12-02** in the milestone runner's run, on worktree `wf-fy`
+(§8); written 2026-12-01 (`raft-marks-2026-12-01.md` §8),
 on the operator's words *"Find the milestone related to shrinking the btree
 split WAL record"* - CLA's answer: no order owns it; FD measured the volume
 and left a packed split to "an order of its own, unwritten" (FD-Q4) - and
@@ -234,6 +235,29 @@ share is not known and is S0's first figure.
 
 No other item carries the operator's word.
 
+**Marked 2026-12-02 in the milestone runner's run** (workflow mode, AUTO GATE
+on by the operator's standing word for it; worktree `wf-fy` from
+`ff84c287d`):
+
+- **FY-Q0 (b)**, the whole milestone, if S0 meets FY-Q1: the run's
+  instruction names the whole milestone, every stage in written order, so
+  the stop of (a) is taken as FY-Q1's gate and not as an end. CLA's reading
+  of the run's instruction, adopted under auto gate (runner run
+  1796183208675).
+- **FY-Q1 (a)**: 5 % of the whole log a row in scenario 5, or 8 % in the
+  ascending insert, at `group`. CLA's proposal, adopted under auto gate
+  (runner run 1796183208675).
+- **FY-Q2 (a)**, a new record kind (37, `PACKED_BTREE_SPLIT`), no superblock
+  move. CLA's proposal, adopted under auto gate (runner run 1796183208675).
+  **FY-R8 is set aside by this run**: FY-Q2 is the operator's own mark and
+  is not adopted on a standing go-ahead; this run adopted it under auto
+  gate, on the operator's run-level word that every operator item is
+  adopted at CLA's proposal, and the operator may reverse it.
+- **FY-Q4 (a)**: P3 on paper in S0, built by no stage. CLA's proposal,
+  adopted under auto gate (runner run 1796183208675).
+- **FY-Q5 (a)**: no switch. CLA's proposal, adopted under auto gate (runner
+  run 1796183208675).
+
 ## 5. Stages
 
 | stage | what | ends in |
@@ -291,3 +315,57 @@ reads the new kind too, and FY-S0's census names it as a reader to come.
 
 Written on worktree `fy-packed-split` from `8da8cda0c`, documents only.
 Nothing built, run or measured; no item marked.
+
+### FY-S0 landed 2026-12-02
+
+On `wf-fy` from `ff84c287d` (`v3.5.3-286-gff84c287d`). Results:
+`bench/v3.5.3/results-fy-s0-v3.5.3-286-gff84c287d.md`; driver
+`tools/fy_s0.py`, tables `tools/fy_s0_report.py`; the spike
+(`archive/fy-s0-v3.5.3-286-gff84c287d/spike.patch`: an arm switch, a page
+role log, every kind in `SHOW META`) is not landed.
+
+- **§1 re-read at the opening commit**: as written at `8da8cda0c`; kind 37 is
+  the next unassigned kind (`record.hpp`, `kSlotFree = 36` the last).
+- **The readers' census (FY-R4)**: kind 30 is read by redo
+  (`src/wal/redo.cpp`), analysis (`src/wal/analysis.cpp`), a backup's log
+  check (`src/server/restore.cpp`, `VerifyBackupLog`), the tally
+  (`command_dispatcher.cpp`, `SHOW META`'s `wal_split_*`) and its name
+  (`src/wal/record.cpp`); the tests that decode a real log's split
+  (`insert_wal_test.cpp`, `sorted_leaf_crash_test.cpp`) and the codec's
+  (`wal_payload_test.cpp`, `wal_redo_test.cpp`). `sim_loop_test.cpp`'s heal
+  cell switches over whole-page kinds and passes a split by. No tool, script
+  or `sim/` source decodes it. A reader to come: EJ's change feed (§7).
+- **Hypothesis**: packing each page of a split with DH's pack takes FY-Q1's
+  share off the whole log. Falsifier: scenario 5's log a row under 5 %
+  smaller and the ascending insert's under 8 %, at `group`. **Confirmed**:
+  25 to 28 % and 23 %; every cell 23 to 42 % at either durability; the
+  split's own bytes 58 to 82 % smaller a record; no page failed to pack in
+  the runs whose roles were logged (the `strict` `pack` runs; none for the
+  index build).
+  FD-S1's estimate (a third to a half of the split) was low.
+- **The commit wait**: no change outside the run-to-run spread (the same
+  pair at one core read 336 -> 1,723 us and 2,593 -> 2,116 us a commit in two
+  passes); said so by FY-R10. The roll-blocked waits at four cores fell in
+  both `group` passes with the rolls (one run a pair; no claim).
+- **FY-Q1 met; S1 and S2 open** (FY-Q0 (b)). FY-Q2 is (a), adopted under auto
+  gate (§4a).
+- Overhead not measured; measured at the milestone's close.
+- **A third pass** of scenario 5 at `group`, its waits windowed (the review
+  found the first two passes' `sys.ash` reads covering each server's whole
+  life): log a commit -27.1 % and -26.2 %, `commit.wal_flush` 65 % / 63 % of
+  samples at one core and 87 % / 88 % at four (off / pack).
+- **A reader the census adds**: `tools/fd_s1.py` reads the tally's
+  `wal_split_*` only; once the writer packs it under-counts a split's bytes
+  by kind 37's (`wal_packed_split_*`, S2's tally).
+- Review (`critics-developer`): every figure matched the raw data; nine
+  claims corrected (the split's fall 58 to 82 %, not 61; the role names'
+  caveat; P3's gain two fifths, not a sixth; the p99 pairs; the outlier run;
+  the role-logging runs' cost; the scenario 5 window's end); the driver's
+  ASH read windowed, `every_core` made to refuse a short read, the report's
+  bucket-0 bound fixed. Declined: folding the driver's ASH and META reads
+  into `db_close.py`'s helpers - a refactor of a landed stage's tool, left
+  for S3 if it reuses the driver.
+- Lock: 5.5 min waited for another session's suite (0.55 min counted, the
+  run's instruction counting 10 %); about 21 min of the stage's 25 spent (the
+  operator's word of 2026-12-01 in the run's instruction).
+
