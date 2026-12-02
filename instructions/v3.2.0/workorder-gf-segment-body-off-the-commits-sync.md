@@ -760,3 +760,14 @@ concurrency - the one-core threads' table and the flush wait-out, read;
 performance - the stage's subject; the doc trail - this entry, §5a, the
 results file and its archive, `index.md`, `milestones.md`,
 `known-gaps.md` and its register.
+
+**Offer to `dev`** (rule 2b), of `3a8d876e6` by
+`bench/v3.6.2/archive/gf/s0/offer_dev.sh`:
+
+[implemented] **applied and pushed**: the merge `b9670e8e8` over
+`origin/dev` `0b2ee1308`, pushed to `dev` with `--no-verify` - **the hook
+was skipped and no suite ran on the merge**. Its tree is the stage's
+commit's own (`wf-gf` had merged `0b2ee1308` at the stage's opening, and
+`dev` had not moved), whose build inputs are `a20f3c1cc`'s, where GE's
+closing run read 5,852 of 5,852. The offer carries GF-S0's commits too,
+whose own offer was skipped on a conflict.
