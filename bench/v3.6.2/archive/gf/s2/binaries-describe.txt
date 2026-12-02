@@ -1,0 +1,3 @@
+A v3.6.2-33-g8a5b2fb88 8a5b2fb88386966557b81890b885645cfdb0dcbd 
+arm (the spikes' binary, KDS_GE_BODY_POOL_DIR set) v3.6.2-34-g36c60e45c 36c60e45cd3bece7e1443ded917730094733469d 
+syncbench4 (the probe; GE-S2's) 4414de8a67cb218978dc0cb4c292fc8c104d475a2172836fe91fefb93a7a2a11

@@ -1,0 +1,2 @@
+[ perf record: Woken up 33 times to write data ]
+[ perf record: Captured and wrote 8.557 MB /home/ukjin/bench-runs/ge/close/c4-t32-b3p/data/perf.data (39041 samples) ]

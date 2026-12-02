@@ -1,0 +1,22 @@
+15:08:23 progress age 54s: 15:07:29 cell c1-a1
+15:09:23 progress age 53s: 15:08:30 cell c1-arm
+15:10:23 progress age 2s: 15:10:21 cell c1-armw
+15:11:23 progress age 7s: 15:11:16 cell c1-a2
+15:12:23 progress age 8s: 15:12:15 cell c1-p
+15:13:23 progress age 11s: 15:13:12 cell c1-p rc 0 56s 
+15:14:23 progress age 60s: 15:13:23 probe before c4: 13931 syncs in 6 s
+15:15:23 progress age 36s: 15:14:47 probe before c4: 29198 syncs in 6 s
+15:16:23 progress age 15s: 15:16:08 cell c4-a1
+15:17:23 progress age 21s: 15:17:02 cell c4-arm
+15:18:23 progress age 25s: 15:17:58 cell c4-p
+15:19:24 progress age 32s: 15:18:52 cell c4-a2
+15:20:24 progress age 22s: 15:20:02 cell c8-a1
+15:21:24 progress age 23s: 15:21:01 cell c8-arm
+15:22:24 progress age 20s: 15:22:04 cell c8-p
+15:23:24 progress age 18s: 15:23:06 cell c8-a2
+15:24:24 progress age 78s: 15:23:06 cell c8-a2
+15:25:24 progress age 47s: 15:24:37 probe before c4s: 11206 syncs in 6 s
+15:26:24 progress age 25s: 15:25:59 cell c4s-a1
+15:27:24 progress age 28s: 15:26:56 cell c4s-arm
+15:28:24 progress age 35s: 15:27:49 cell c4s-a2
+15:29:24 progress age 40s: 15:28:44 cell c4s-p

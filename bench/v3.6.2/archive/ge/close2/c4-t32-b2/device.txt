@@ -1,0 +1,1 @@
+/dev/mapper/fedora-root xfs  485595652 267416504 218179148  56% /
