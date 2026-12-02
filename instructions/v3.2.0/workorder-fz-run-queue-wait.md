@@ -1,6 +1,8 @@
 # Work order FZ - the run queue's wait: what a statement waits behind on its core while other cores idle, counted by cause, and each lever priced (exploratory)
 
-Status: **OPENED 2026-12-02** in workflow mode on worktree `wf-fz` from
+Status: **CLOSED NARROW 2026-12-02** in workflow mode (§8, FZ-S5): the grid
+and PostgreSQL's cells cut to the budget, H4 and H6 not determined, no lever
+becoming an order. **Opened 2026-12-02** on worktree `wf-fz` from
 `142f66a87` (`v3.5.3-308-g142f66a87`, `origin/dev`), every item of §4 marked
 by CLA's proposal under auto gate (§4a). Written 2026-12-01
 (`raft-marks-2026-12-01.md` §10),
@@ -404,3 +406,291 @@ own parameters kept, a wake by an earlier poll of the round). Rejected:
 one array for parts and polls (they are indexed by two enums, and the split
 is what names them); one helper for the four log2-bucket row loops of
 `sys_views.cpp` (three of them predate FZ; out of FZ-R1's scope).
+
+### FZ-S2 - the grid (2026-12-02)
+
+[measured] On `wf-fz` at `ce67483ff` (`v3.5.3-312-gce67483ff`), 10 cells of
+scenario 5, one round each, 14 min 12 s, lock wait 0 s:
+`bench/v3.5.3/results-fz-s2-run-queue-grid-v3.5.3-312-gce67483ff.md`,
+samples in `bench/v3.5.3/archive/fz/s2/`. FZ-Q4 (a) was cut to that grid;
+the results file names what was not run.
+
+**What the cells show.**
+- At `group` the commit's sync is 71-90 % of an operation's latency in
+  every cell. `sched.run_queue` is 0-9 %.
+- At `relaxed` (one cell) the queue is 29 % and lock wait 23 %. Both come
+  from KG-040, a segment roll's sync under the stream latch: 1,263 ms/s of
+  roll-blocked waits summed over four cores. Statement polls fill 93 % of
+  a core's wall time with the thread on CPU 43-49 % of it.
+- ASH's `RUNNABLE` rows are the queue, sampled between polls, and they
+  read it larger than the event does.
+
+**Verdicts (FZ-R2).**
+- H1 not refuted: the wait a statement fell with sessions a core at 19-26 %
+  busy, 0.6 µs at 2.75 sessions to 42.5 µs at 16.75. Not separated from H4.
+- H2 refuted at 4 cores and 8 warehouses; not refuted at 32 warehouses
+  (one cell: core 1 held 12.1 sessions against 7-8 and waited 32 µs
+  against 21-24, inside the placer's margin) nor at 8 cores, 32 terminals
+  (waits -29 % to +24 % of the mean, not ordered by sessions).
+- H3 refuted.
+- H4 not determined: `relaxed` ran at twice the rate, and no counter
+  clusters submissions against syncs.
+- H5, time charged to nobody plus long polls against the core's queued
+  time, each taken over samples on one core (the placer moves the
+  sampling session too):
+  - refuted on `c4-t64`'s core 3 (5-6 %) and `c1-t32` (under 5 %);
+  - not refuted on `c4-t32`'s core 0: 169 ms/s charged to nobody against
+    406 ms/s queued, on the core with the cell's shortest queue;
+  - not refuted at `relaxed`, where KG-040 is the cause: 14 polls over
+    10 ms on the sampled core, one of 1.96 s, at least 10.4 % with the
+    59 ms/s charged to nobody.
+- H6 is FZ-S3's; at 8 terminals the server threads' OS run delay is
+  already not negligible beside the queue (`c8-t8`: 23 against 4 ms/s).
+- H7 settled by S1's booking: the yield's part is under 0.5 % of the event
+  but at `c8-t8` (1.05 %).
+
+S2's review (`critics-developer`), applied in full. It recomputed the
+figures from the samples, and the first draft's errors are fixed in the
+results file and above:
+- **The H5 figures mixed two cores' `sched_*` counters**: the placer moved
+  the sampling session in three of ten cells. They are now taken over one
+  core's samples, which moved `c4-t32`'s charged-to-nobody time from
+  288 ms/s to 169 ms/s and its loop from 92,818 to 9,038 iterations a
+  second.
+- **"No poll over 10 ms in the window" was false**: 1-14 a sampled core.
+  H5's verdict changed with it.
+- **H2's refuting set wrongly held `c8-t32`.**
+- **`resumed` is commit waits plus lock waits**, not commits alone.
+- **The `relaxed` roll syncs what was written since the writer's last
+  interval sync**, not the whole segment.
+- **`fzsumm.py`'s one-core fallback** counts submissions only.
+- Smaller ranges corrected; the full list is in the results file.
+
+Not changed:
+- §7's "the queue is fullest at phase 3.9", already marked a reading.
+- The session counts' surplus of about 3 a cell over the terminals:
+  plausibly the sampler's, the window reader's and the harness's own
+  sessions, not confirmed.
+
+Recommendation: pin or flag the sampling session's core in `fzsample.py`
+for any later per-core `sched_*` reading. Basis: three of ten cells moved.
+Trade-off: a pin the placer respects does not exist; reading every core's
+`sched_*` needs a view of them.
+
+### FZ-S3 - outside the engine (2026-12-02)
+
+[measured] On `wf-fz` at `ed6e4f231` (`v3.5.3-313-ged6e4f231`, S2's
+binaries), four cells, lock wait 0 s:
+`bench/v3.5.3/results-fz-s3-outside-the-engine-v3.5.3-313-ged6e4f231.md`,
+samples in `bench/v3.5.3/archive/fz/s3/`.
+- KDS at 4 cores, 8 and 32 terminals, with the harness on the server's
+  CPUs (`shared`), set against S2's `apart` cells.
+- PostgreSQL 18.7 at the same two shapes, `apart`.
+
+FZ-Q5 (a) was cut to those cells. The first PostgreSQL pair recorded no
+process: `fzsample.py` read the scope's empty `cgroup.procs`, and now walks
+the tree. That pair was re-run, and the two runs of each shape differed by
+34-46 % in rate.
+
+**Waiting for a CPU, on one scale.** KDS's engine queue plus its threads'
+OS run delay, against PostgreSQL's backends' OS run delay:
+- 4 cores, 32 terminals: KDS 795 µs an operation (5.4 % of latency),
+  PostgreSQL 1,332 (17 %);
+- 4 cores, 8 terminals: KDS 51 (1.4 %), PostgreSQL 92 (3.9 %).
+
+PostgreSQL ran 1.9 times KDS's rate at 32 terminals. KDS's commit sync is
+71 % of its latency there, so the queue is not what separates the engines.
+
+**H6: not determined.** Its refuting condition is a conjunction, and the
+second part did not hold.
+- The harness on the server's CPUs raised OS run delay 3.8 times and
+  shortened the queue from 27.2 to 7.5 µs a statement. But it also cut the
+  rate 34 % and the busy fraction from about 21 % to 12-14 %, so the
+  figure is confounded.
+- What the figures bound: a reactor's OS run delay delays every session
+  queued behind it, so weight it by the sessions on its core. Weighted
+  that way, it is at most 21-25 % of the queued time at 4 cores with 32 and
+  64 terminals, so the queue there is at least about three quarters the
+  engine's own.
+- At 8 and 16 terminals the bound separates nothing. At 8 terminals the
+  `kds_server` threads' OS run delay (26 µs/op, 34 with the WAL writer)
+  exceeds a queue of 18.
+- A reactor's wake from `epoll` is outside every queue interval (S0) and
+  is not measured apart.
+
+§5 says S3 "ends in H6 closed". It ends with H6 not determined: no cell
+here could meet both parts of the refuting condition. Closing it needs the
+`shared` arm at the `apart` arm's rate, by the harness's think time or
+fewer terminals, so that only the placement moves.
+
+S3's review (`critics-developer`) recomputed every figure.
+
+Applied:
+- **H6's first verdict, "refuted at 16 terminals and above", was
+  overclaimed.** Part 2 of its condition failed. Part 1, weighted by the
+  sessions a delayed reactor holds up, is 14-47 %, which is not
+  negligible. The verdict is restated above and in the results file.
+- **Two §2 rows took the server-side queue instead of the client's
+  event**, which the file names as its source: 826 changed to 768 and 218
+  to 206. KDS's total at 32 terminals is 795 µs/op (5.4 %), not 853.
+- **The process and thread counts**: 43 PostgreSQL processes, of them 32
+  terminals' backends; KDS's twelve threads sum to 58 ms/s.
+- **The clock bullet**: the clock varies in every arm.
+- **The lock times** are in KST.
+
+Checked:
+- `fzsample.py`'s tree walk counts each pid once (cgroup v2).
+- PostgreSQL's non-backend processes carry 0.6-1.5 % of its run delay, so
+  counting them, as KDS's WAL writer is counted, does not move the
+  comparison.
+
+Left:
+- `cell.sh`'s `host.txt` fallback line never prints (the pipe takes
+  `cut`'s status). The absence of build lines is still the reading.
+
+### FZ-S4 - the levers, priced (2026-12-02)
+
+[hypothesis] On `wf-fz` at `ebc462fe1`. Every lever below is priced from
+S2's and S3's figures, and none is built (FZ-R6). "Ceiling" is what the
+lever could take off the queue's wait at most, in the cells measured.
+
+**Two readings set the scale.**
+- At `group`, `sched.run_queue` is 0-9 % of an operation's latency, by the
+  client's event in every cell: at 4 cores and 32 terminals, 768 µs of
+  14,641 (5.2 %).
+- The commit's sync is 71-90 %. The operator's 20 %, which prompted FZ
+  (§6), is not met at `group` in any cell here. It is exceeded at
+  `relaxed` (27 % by the client's event, 29 % by the view), where the
+  cause is KG-040.
+
+| # | lever | ceiling in the cells measured | cost | rule it changes |
+|---|---|---|---|---|
+| L1 | a lower margin or a shorter dwell in the placer | **About 0 at 4 cores and 8 warehouses** (H2 refuted there: the cores' waits and busy are even). At 8 cores, 32 terminals the waits spread -29 % to +24 % at even busy, not ordered by sessions, so a session move does not follow them. At 32 warehouses one cell: core 1's 12.1 sessions brought to the mean, 8.75, take about 73 µs/op off core 1 (8.6 µs × 11,667 statements a second / 1,368 tps, to the other cores' 21.2-23.8 µs), but the 3.35 sessions moved wait longer on the cores that take them. Net, on H1's slope (1.9 µs a statement a session): -15 to +26 µs/op (each core's own statements a session, or the cell's), at most 0.1 % of the latency. Estimate, confidence low: one cell, one round. | More moves, each at a transaction's head; moves were already 12-32 a core over a cell's window at 4 cores. | The placer's constants (`load_placer.hpp` `kMarginPpm`, `kDwellNs`); FZ-R6, an order of its own. |
+| L2 | placement by queue length instead of busy fraction | At most L1's at 4 cores and 8 warehouses, where busy and queues are both even. Where busy is even and the queues are not (`c4-t32-w32`, `c8-t32`) it would act where the busy signal does not; at `c8-t32` the spread is not ordered by sessions (one round), and evening queues of equal mean removes no wait unless the wait is convex in the queue. Not determined. | The slot already publishes `queued_foreground` (`sched/core_load.hpp`), but it counts parked tasks, commit waiters among them; the cost is a runnable-only count beside it. | The placer's signal (BL-Q3's busy fraction); FZ-R6. |
+| L3 | core 0 kept free of interactive sessions | **Negative.** H3 is refuted: core 0 waits no longer, and at 4 cores and 32 terminals its queue was the shortest. Three cores would carry about 11.7 sessions each instead of 8.75. On H1's slope (27.2 to 42.5 µs from 8.75 to 16.75 sessions) that adds about 5.6 µs a statement, about 170 µs/op, at least: the slope is at even busy, and the three cores' busy would rise by a third. Estimate, confidence low. | Not paid. | Placement by core identity. Today only BL's priority partition does it, while a batch-level session lives (`load_placer.hpp` `IsBatchCore`: core 0 first, for the drain's roll waits, which H3 does not bear out); the lever makes it unconditional. FZ-R6. |
+| L4 | a statement of a session with no transaction open, taken by an idle core | **Not determined.** The head takes its transaction with it, so the session's other 28 or so statements queue on the idle core too: the lever's take is the gap between the two cores' queues at that instant, which the 1 Hz samples do not hold. On the cells' means it is about 0 at 4 cores and 8 warehouses (H2 refuted). The head's own wait is about 1/29 of the queue, 27 µs/op at 4 cores and 32 terminals. | A connection move a head taken (`MoveConnection`, a statement's 28-39 µs at its p50 by BL-S1); heads are already re-placed by the placer, pushed by the source core. | An idle core taking a task queued on another is work stealing: `sched.md` §9 invariant 4 ("no work-stealing") and §5's one mechanism (no queue between cores; today the source pushes). "A transaction is one core's, whole" is untouched. FZ-R6. |
+| L5 | fewer statements an operation (FQ's templated transactions) | **About 0 on the queue's wait an operation at the same utilisation.** A queue's wait scales with the service time ahead of a task (M/M/1: `W = rho / (1 - rho) * S`): one `CALL` doing 29 statements' work waits about 29 times as long behind another, and waits 29 times less often (M/G/1 gives at most equal: the batch's variance a statement is lower). **The lever moves the utilisation, though**: 28 fewer frames, dispatches and replies an operation lower the CPU an operation (that share is not measured here), and 28 fewer round trips shorten a terminal's cycle and raise the rate it offers. The wait follows `rho / (1 - rho)` either way. Not determined. The round trips' own price is outside this event: FZ-S0 found the wait before the read booked nowhere. | FQ's own (built). | None. FQ closed narrow on 2026-12-01 at one client, with no concurrent callers, so no cell holds it; GB's close's multi-caller cells would. |
+| L6 | a loop that drains arrivals more often (io between polls) | The queue is FIFO behind the round's other polls, and draining more often reorders nothing ahead. What it could take is the loop's time outside every poll on a core with a queue. On the sampled cores that time was 3.5-4.9 % of the queued time (three cells' sampled cores), but 42 % on `c4-t32`'s core 0 (S2's H5), the core with that cell's shortest queue. Neither is a ceiling: the time outside polls is not known to fall while a statement waits, and a ms of it delays every statement queued then. Not determined; one core sampled a cell. | More `epoll_wait` calls; FN measured kernel time a statement already. | A loop phase: `sched.md` §2's fixed phases, §9 invariant 3; FZ-R6. |
+| L7 | a sync that releases its commits to more than one core's queue at a time | `resumed` is 2-24 µs a resume. At 4 cores and 32 terminals that is 11.3 µs × 3,160 a second / 2,185 tps = about 16 µs/op, 0.1 % of the latency. The arrivals the release sends together (H4's bursts) are not measured. | A commit's tail and its reply run on a core that is not its transaction's. | "A transaction is one core's, whole": a parked commit resumes on its core (`sched.md` §5, "A transaction never crosses"). FZ-R6. |
+| L8 | the segment roll's I/O outside the stream latch | Outside FZ (§6; KG-040), owned by DY, reopened 2026-12-02 on the operator's re-mark of DY-Q6 (a). At `relaxed`, one cell, at most the queue's 2,041 µs/op (29 %) and the lock wait's 1,610 (23 %), by the view: about half the latency. At `group` its waits are 7-12 ms/s summed over the cores, about 0. | DY-Q6's (`[quiet-wrong]`, marked (a), accepted): a `relaxed` commit acknowledged before the first sync after a roll is lost at a process kill; `group` and `strict` not affected. | `wal.md` §6 step 1, the latched roll. |
+
+**CLA's reading.**
+- At `group`, in these cells, no lever with a measured take is above
+  about 0.2 % of the latency (L1 at most 0.1 %, L4's head 0.18 %, L7
+  0.1 %); L3's is negative. L2, L4 whole, L5 and L6 are not determined:
+  an instant's gap between cores, the utilisation a template leaves, and
+  every core's loop time are not measured.
+- The lever with the largest measured ceiling is L8, at `relaxed`. It is
+  DY's (KG-040), not FZ's.
+- **Proposal: no lever becomes an order from FZ.** Three items go to the
+  close instead:
+  - L6's figure, every core's loop time outside its polls, as a
+    `known-gaps.md` entry;
+  - L5's, the queue's wait an operation under concurrent callers, cited
+    to GB's close;
+  - S2's `relaxed` cell cited to DY, beside KG-040.
+
+Marked: CLA's proposal, adopted under auto gate (runner run 1796189566298),
+reversible by the operator's word.
+
+S4's review (`critics-developer`), applied in full. The table and the
+reading above carry the corrections.
+
+- **L1** counted only what core 1 gains. Netted against the sessions'
+  added wait on the cores that take them, it is -15 to +26 µs/op, at most
+  0.1 %; "about 0" is now said of 4 cores and 8 warehouses only.
+- **L2**: a queue-length word exists already (`sched/core_load.hpp`
+  `queued_foreground`, parked waiters included), and even busy does not
+  give even queues in two cells. Its ceiling is not determined.
+- **L3**: its rule is BL's batch-core partition made unconditional, and
+  its 170 µs/op is a lower bound.
+- **L4** is work stealing: `sched.md` §9 invariant 4 and §5. Its ceiling
+  is the instant gap between queues, which 1 Hz samples do not hold, so it
+  is not determined.
+- **L5**: the M/M/1 argument holds only at the same utilisation, which the
+  lever changes. It is not determined, and its figure goes to GB's
+  multi-caller cells; FQ closed narrow.
+- **L6**: the 5-40 % was not a ceiling. It is not determined, and its rule
+  is `sched.md` §2's phases and §9 invariant 3.
+- **L7** would carry a commit across cores: "a transaction is one core's,
+  whole".
+- **L8** is DY's, reopened 2026-12-02.
+
+Left:
+- KG-040's "no order owns the stall" is stale since DY's reopening. FZ's
+  close re-cites KG-040 with S2's cell and corrects that line.
+
+### FZ-S5 - the close (2026-12-02)
+
+[verified] On `wf-fz`.
+
+**The suite** ran at `fad71348d`: `scripts/test.sh` (`ctest -LE bs-nightly`,
+`-j4`) passed 5,825 of 5,825, 0 failed, 212.6 s, under `mlock build`. Later
+commits change no build input.
+
+**The statistics' overhead** was measured by `ck-tester` in `Release`:
+base `142f66a87` (`v3.5.3-308-g142f66a87`) against `fad71348d`
+(`v3.5.3-316-gfad71348d`), interleaved A B B A A B, scenario 5 at 32
+terminals (`bench/v3.5.3/results-fz-close-overhead-v3.5.3-316-gfad71348d.md`).
+- One core: +3.5 µs of server CPU an operation (+1.65 %; pairs +1.0 to
+  +2.1 %). The arms' ranges do not overlap, so it is above noise. That is
+  about 0.12 µs a queue record.
+- Four cores: +2.7 µs (+0.78 %), about one standard deviation, so within
+  noise.
+- Not separated: one build an arm, so code layout is not told from the
+  statistics' own cost; no A/A pair.
+- Lock waits: build 0 s, measure 790 s (outside the budget, per the rule).
+
+**The cost lands as the statistics' stated price, not as a regression:**
+FZ-R1 asks that it be measured, `rules.md` §3a's conditions hold (no
+fetch, latch or wait), and no bar was set. CLA's proposal, adopted under
+auto gate (runner run 1796189566298).
+
+Recommendation: read the round's start from the clock read
+`RunReadyTasks` already takes, in place of `WaitOnRoundBegin`'s own.
+- Basis: one of the two clock reads a round is that one.
+- Trade-off: the hook takes a timestamp argument, and the loop's clock and
+  the wait clock must be the same source.
+
+Not built.
+
+**The docs.**
+- `wait-events.md`'s `sched.run_queue` gains FZ's causes and limits.
+- `sched.md` §4 gains one sentence on reading `sched_*` one core at a
+  time.
+- `known-gaps.md`: KG-040 is now owned by DY and cites S2's `relaxed` cell;
+  a note under KG-255 says ASH's `RUNNABLE` is the queue; two entries are
+  added, KG-501 (the loop's time outside its polls is read on one core)
+  and KG-502 (the wait before a frame is read is booked nowhere).
+
+**The close's review** (`critics-developer`) found three things:
+- **The new entries collided with FN's KG-478 and KG-479.** Those were
+  given out with no register row: §4 of `known-gaps-coverage.md` stops at
+  KG-477, while KG-478 to KG-500 are in use. The entries are KG-501 and
+  KG-502. `fad71348d`'s message names the old numbers, and this entry
+  corrects it. The missing rows KG-478 to KG-500 belong to the orders that
+  gave the numbers out.
+- **Four figures in the doc edits were wrong.** Corrected: 3.5-4.9 %, not
+  3.5-6 %; the OS run delay is all server threads'; "even across cores"
+  holds at 4 cores and 8 warehouses only; KG-040's `group` figures are
+  from two cells.
+- **Three figures in the overhead file were wrong.** Corrected: about 29
+  records an operation, not 27; the rate spread is 20-30 %; the window's
+  commit counts.
+
+Left:
+- "The yield's part about 1 % or less" is true; S2 gives the detail.
+
+**Where the order ends.**
+- H1 not refuted.
+- H2 refuted at 4 cores and 8 warehouses.
+- H3 refuted.
+- H4 not determined.
+- H5 mixed.
+- H6 not determined, with OS run delay bounded at 21-25 % of the queue at
+  32 and 64 terminals.
+- H7 settled.
+
+No lever becomes an order (S4). At `group` the queue is 0-9 % of the
+latency, beside the commit's sync at 71-90 %. At `relaxed` it is 29 %,
+KG-040's, which is DY's.

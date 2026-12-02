@@ -248,6 +248,41 @@ where the bare id is ambiguous, qualify it with the owning doc or scheme
 (e.g. `pw1c-6c`, not an unqualified second `r1`) rather than let cws hold
 a collision it has no file to disambiguate with.
 
+## Note tags — what kind of progress a note records
+
+Every note a session writes about a milestone's progress (`msync <id> note`,
+a Stage log line, a result file's headline) **starts with one tag in square
+brackets, in the way `[quiet-wrong]` marks a risk**. The runner's milestone
+page reads the tag to sort the history and to count it; a note without one is
+shown as a plain memo, and the page then has to guess from the words.
+
+| Tag | The note records |
+|---|---|
+| `[implemented]` | something built or changed in the tree (a stage's code, a fix) |
+| `[improved]` | a change that made a measured thing better, with the number it moved |
+| `[measured]` | a measurement taken: what, how, the figure (the file that holds it) |
+| `[benchmark]` | a benchmark run, against a baseline or another build: the workload, both figures, the file |
+| `[experiment]` | an experiment or a piece of research run to learn something: the question, what was tried, what it showed |
+| `[poc]` | a proof of concept: the smallest build that shows an idea works or does not, and what it left open |
+| `[error]` | something that failed or broke: the exact error and where |
+| `[hypothesis]` | a premise or expectation the next steps depend on, before it is tested |
+| `[verified]` | a hypothesis or a stage's bar checked and held, with the evidence |
+| `[refuted]` | a hypothesis or bar checked and missed, with the figure that missed |
+| `[discarded]` | work or an approach dropped or left unlanded, and why |
+| `[opened]` | the milestone or a stage taken up: from which commit, under which mark |
+| `[paused]` | work set aside to be continued: where it stands and what it waits on |
+| `[stopped]` | work ended before its close: why, and what is left where |
+
+**The tag is always written in English, exactly as in the table** (lower case, one of
+the fourteen words), whatever language the rest of the note is in; a translated or
+re-spelled tag is not read.
+
+`[quiet-wrong]` keeps its own meaning and may follow the tag. One tag, the
+one that fits the note's main point; a note that carries two facts is two
+notes. The tag changes nothing about what the note must contain: the figure,
+the file, the reason. A `[verified]` or `[refuted]` note names the
+`[hypothesis]` it answers by that note's id or its first words.
+
 ## The loop, one iteration
 
 **Iteration 1 is the planning iteration** and runs steps 0 and 6 only:
