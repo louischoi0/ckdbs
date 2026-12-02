@@ -1,0 +1,17 @@
+14:38:51 old: load: CREATED oid=4000 insert batches refused: 0  count(*)\n4000 wal_durable_lsn wal_segments_removed wal_append_lsn wal_rolls 
+14:38:51 old: stdout: ckdbs on old/data/kds.db: 24 pages, superblock version 43 logging to old/data/kds.log at level INFO listening on 127.0.0.1:15931 
+14:38:51 old: log: 1796222330 INFO [recovery] core 0: stream holds no records, nothing to recover
+14:38:51 old: log: 1796222330 INFO [recovery] post-recovery catalog audit: 0 relation(s) checked, all openable
+14:38:51 old: log: 1796222330 INFO [recovery] core 0: completion checkpoint at lsn 4096, the next recovery starts at 4096 (0 page(s) flushed)
+14:38:51 old: log: 1796222330 INFO [recovery] core 1: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+14:38:51 old: log: 1796222330 INFO [recovery] core 1: completion checkpoint at lsn 4184, the next recovery starts at 4184 (0 page(s) flushed)
+14:38:51 fresh: listening on old's log directory
+14:38:51 fresh: ask: count(*)\n4000 id,a,b\n4000,28000,44000 
+14:38:51 fresh: stdout: ckdbs on fresh/data/kds.db: 73 pages, superblock version 43 logging to fresh/data/kds.log at level INFO listening on 127.0.0.1:15931 
+14:38:51 fresh: log: 1796222331 INFO [recovery] core 0: 12128 records scanned, 41 committed, 0 aborted, 0 rolled back; redo applied 12087, skipped 0, healed 0 page(s); undo wrote 0 compensation(s); analysis 19298us, redo 20473us, high-water 0us, undo 0us
+14:38:51 fresh: log: 1796222331 INFO [recovery] post-recovery catalog audit: 1 relation(s) checked, all openable
+14:38:51 fresh: log: 1796222331 INFO [recovery] transaction-id ceiling raised to 43 past what the log names
+14:38:51 fresh: log: 1796222331 INFO [recovery] core 0: completion checkpoint at lsn 791760, the next recovery starts at 791760 (0 page(s) flushed)
+14:38:51 fresh: log: 1796222331 INFO [recovery] core 1: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+14:38:51 fresh: log: 1796222331 INFO [recovery] core 1: completion checkpoint at lsn 791848, the next recovery starts at 791848 (0 page(s) flushed)
+14:38:51 done

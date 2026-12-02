@@ -1,10 +1,13 @@
 # Work order GF - the next segment's body off the commit's sync: a retired segment's file as the next body, proved before it is built (KG-506)
 
-Status: **WRITTEN 2026-12-02, not opened.** Written by CLA in an
+Status: **OPEN since 2026-12-02, GF-S0 landed 2026-12-02** (§9's Stage
+log; opened on worktree `wf-gf` from `ca4e8125a` in workflow mode under
+auto gate, GF-Q0 in §5a). What follows is the order as written. Written by CLA in an
 interactive session on worktree `gf-segment-body-order` from `b838f688d`
 (`v3.6.2-23-gb838f688d`, `origin/dev`), documents only. **Nothing was
 built, run or measured.** §1 is read in the tree at `b838f688d`; every
-figure is GE's, quoted with its file. **No item of §5 carries a mark.**
+figure is GE's, quoted with its file. **No item of §5 but GF-Q0 carries a
+mark** (§5a).
 Written on the operator's words, the first two given in Korean and
 rendered here: *"Has the work that zeroes and fsyncs the next 64 MiB
 segment body gone ahead?"*; then, to CLA's answer - nothing is built,
@@ -328,7 +331,7 @@ it), on a branch of its own (GF-R9).
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| GF-Q0 | Is GF opened, how far, and where against GE and DY? | after GE's close or its stop's merge (§8); GF-S0 and GF-S1 at once - a census and measurements that change no `dev` tree - then a stop with GF-S1's reading; GF-S4 never beside DY-S2, which changes `AdoptPrepared`'s callers | (b) whole, under auto gate, the `[quiet-wrong]` marks still the operator's own; (c) after DY's close | - |
+| GF-Q0 | Is GF opened, how far, and where against GE and DY? | after GE's close or its stop's merge (§8); GF-S0 and GF-S1 at once - a census and measurements that change no `dev` tree - then a stop with GF-S1's reading; GF-S4 never beside DY-S2, which changes `AdoptPrepared`'s callers | (b) whole, under auto gate, the `[quiet-wrong]` marks still the operator's own; (c) after DY's close | (a), under auto gate; §5a |
 | GF-Q1 | The bar a form must clear to be proposed for building. | `[provisional]`: the two spans fall by a third at 4 and 8 cores, 32 terminals, `group`, beyond the A/A spread; no `strict` or `relaxed` cell moved beyond its spread; **and the one-core rate not lower beyond its spread**. The third is GE-Q2's placeholder, not a measured value | (b) the operator's figure; (c) GE-Q2 (a) as it was, the one-core rate reported and no bar | - |
 | GF-Q2 | FA-S4's inline policy (KG-499), if H1 stands. | measured in GF-S1 by the "-w" spikes and changed by nothing in GF without the operator's word given at GF-S1's report; CLA then proposes one of: the policy as it is and the one-core cost accepted, the policy re-formed in GF, an order of its own | (b) in scope from the open; (c) out of GF whatever H1 says | - |
 | GF-Q3 | The pool across a mount. | **emptied at every open and by a restore's layout, and fed only by segments whose body this run built or took** (§2 (b)): what an open finds is unlinked as today, so the first rolls after a mount build as today and the segments a mount found are never recycled | (b) kept, each file stamped with its lineage and its last number - a format event, not proposed; (c) a file found at the open pooled after a check of its size and extents | - |
@@ -342,7 +345,39 @@ it), on a branch of its own (GF-R9).
 
 ## 5a. Marks
 
-None.
+**GF-Q0 - (a): CLA's proposal, adopted under auto gate (runner run
+1796221841790)**, 2026-12-02, on `wf-gf` at `ca4e8125a`. **No word of the
+operator's on GF-Q0 exists.** The basis is the run's prompt, the runner's
+and not a sentence the operator gave this session: *"AUTO GATE is ON for
+this run, by the operator's standing word for it. Where the order or the
+rules reserve a decision for the operator - an unmarked operator item, a
+quiet-wrong decision, opening a written order, a change to a rule or a
+contract the work needs - do not ask: adopt CLA's proposal ... record it
+in the order's Marks"*; and `docs/rules/rule-workflow-mode.md`,
+"Autonomy": a decision made without operator input is stated and marked
+so that it can be reversed. Two things the adoption does not cover as (a)
+is written:
+
+- **(a) opens GF "after GE's close or its stop's merge", and GE is
+  neither closed nor merged**: `wf-ge` stands at `a20f3c1cc`, one commit
+  past its record of GE-S6's stop (`3ca55992f`), not an ancestor of
+  `origin/dev`, with a runner session at work on it (`msync status GE`: a
+  note of run 1796219899182 at 2026-12-02 23:12 (KST)). GF-S0 was run all
+  the same - CLA's proposal, adopted under the same gate - because it
+  changes no build input and reads nothing of GE's but KG-506 to KG-510,
+  which it read from `wf-ge` by commit. **GF-S1 is not begun before GE's
+  stop or close is on `dev`** and `wf-gf` has merged it: its every cell
+  reads `commit_span_log.hpp` as GE-S6 left it.
+- **(a) ends in "a stop with GF-S1's reading"; the run is asked for the
+  whole milestone.** Under the prompt quoted above that stop is where
+  GF-Q2 and GF-Q6 are answered by CLA's proposals and recorded here.
+- **The prompt and GF-R3 disagree, and this mark does not settle it.**
+  GF-R3 makes each of §2's (a) to (i) "the operator's own mark"; the
+  prompt names "a quiet-wrong decision" among what CLA's proposal answers.
+  A session that reaches GF-S2 follows its prompt and writes each such
+  mark as CLA's and not the operator's; **nothing so marked is the
+  operator's decision, and R built on such marks is R the operator has
+  not ruled on** - the close's report says so in those words.
 
 ## 6. Stages
 
@@ -434,3 +469,100 @@ empty line cut. **Rejected**: cutting the header's sentence on whose word
 is whose (the record keeps CLA's proposals apart from the operator's
 decisions); cutting GF-R10's second clause (§1 describes the hold, the
 rule is what keeps it).
+
+### GF-S0 landed 2026-12-02
+
+[opened] GF opened and GF-S0 taken up on `wf-gf` from `ca4e8125a`
+(`v3.6.2-25-gca4e8125a`) in workflow mode under auto gate (runner run
+1796221841790); GF-Q0 as §5a records it.
+
+[implemented] The census, `gf-s0-census.md`, with its scripts and their
+outputs in `bench/v3.6.2/archive/gf/s0/`. Documents only: **no build
+input changed, nothing was built, and the suite is not executed.**
+Overhead not measured; measured at the milestone's close. Time against
+the stage's 25 minutes: three runs of 2 s, 1 s and 3 s under the build
+lock, waited 0 s.
+
+What it found, each in the census at the section named:
+
+- [verified] **The arm's refusal, reproduced and traced** (§6): with the
+  arm's binary (`7b5b8b8f9`), a fresh instance whose segment 0 was a
+  pooled file that had been another instance's segment 0 had recovery's
+  analysis and redo take up 12,128 stale records and replay 12,087 into
+  the fresh data file; the refusal (`lsn 791496 is at or past the append
+  point 4096`) came three steps later, from the WAL gate at the store
+  sync that persists the transaction-id ceiling. The reader is analysis,
+  not a write-back; the stream itself scans nothing on a fresh device,
+  and the durable-point test is off when the anchor is 0.
+- [error] **The same take-up on `dev` with no pool** (§6): the base
+  binary (`3ddad5856`, the opening tree's code), a fresh data file on
+  another instance's log directory, serves that instance's 4,000 rows
+  with no refusal. Not GF's to close (GF-R1); a `known-gaps.md` entry is
+  owed at GF-S1's opening merge, numbered after GE's.
+- [refuted] **"(a) holds by the `lsn` test"** (§9), by the review: sound
+  for every record header an earlier segment wrote, not shown for bytes
+  inside an old verbatim payload, which under R lie past the stream's end
+  at every mount. GF-S2 owes a lemma or the refusal to build R; GF-S3 a
+  cell that plants such a record.
+- [hypothesis] **One shape in which residue reads as damage** (§2.3): a
+  segment sealed with no `PAD` (a tail of 8 to 24 bytes) that an earlier
+  segment of the file wrote into, read last by a restore's target scan,
+  is refused `Corruption` on a sound log; the open's scrub never zeroes
+  that tail. Read, not run. GF-Q9 (a) is not enough as worded.
+- [measured] **The manual's `cp %p` archive example copies by reference
+  on this host** (§5; coreutils 9.11, xfs `reflink=1`): link count 1,
+  extents shared, one 4 KiB overwrite moved the block. GF-Q10 (a)'s
+  link-count test does not see it.
+- **(d) is load-bearing through the archiver** (§4), which restarts from
+  the lowest file on disk, leftovers below the anchor included.
+- `AdoptPrepared` has no caller on this tree and the stream's one ask for
+  a body carries no header (§1); FA-S4's policy is on at one core only
+  and nothing turns it off (§8); `MemoryLogDevice` can hold residue's
+  bytes and needs a path for a body to begin with them (§7).
+
+**What the plan takes from it** (census §11): GF-S2 owes (a)'s payload
+lemma, the short tail's answer under GF-Q9 and the extent test or the
+constraint under GF-Q10; GF-S3 and GF-S4 owe three cells more - a record
+planted in an old payload, (d)'s crash with the archive on, and a fresh
+instance on a directory holding pool files. **GF-S1 waits for GE on
+`dev`** (§5a, §8).
+
+**Review** (`critics-developer`, the uncommitted stage against the tree
+at `ca4e8125a`; report only; every `path:line` of the census checked,
+eleven refutation attempts made and reported). **Applied**: (a)'s row
+restated - the review's counterexample, a well-formed record inside a
+verbatim payload; the refusal's place corrected from the completion
+checkpoint to the store sync at the ceiling's raise, with
+`device_page_store.cpp:2022-2045`; §2.3's shape given its second
+condition (residue is zero where no earlier segment wrote) and its
+estimate scoped to the first; the archiver's two outcomes said without
+"for good" and "therefore"; the descriptor paragraph's contradiction
+removed; four comment sites added to §3 (`log_scanner.hpp:26-34`,
+`:84-85`, `record.hpp:404-407`, `analysis.hpp:100`); `tools/br_drill.py`
+named as a reader; three citations (`sim/instance.cpp:211-225`,
+`log_scanner.cpp:178-185`, `analysis.cpp:212`); the arm's diff against
+the base stated; tags on three untagged claims; the header's "three
+runs" corrected to two runs and a probe; the used-directory run's
+checksum archived; `refusal_load.py`'s docstring; this order's Status
+line given the entry it cites, its header's "no item carries a mark"
+corrected, and §5a's basis quoted from the run's prompt with the
+evidence for GE's state; the cuts - four range-widening corrections out
+of §1, §9's, §10's and §11's repeats made pointers. **Rejected**: leaving
+the `[quiet-wrong]` marks to a stop for the operator - the run's prompt
+names "a quiet-wrong decision" among what CLA's proposal answers, so
+§5a states the disagreement with GF-R3 and what a mark made that way is
+not, and does not turn it into a stop.
+
+**Aspects**: correctness against the hard invariants - no code changed;
+spec conformance - `wal.md` §4.1, §4.2, §11 and `backup.md` B7 to B14
+read against the code, the sentences R would make false listed (census
+§3, Z14); crash and recovery - the census's subject, read and two runs;
+concurrency - the retirement's threads and the descriptors (census §4),
+read; performance - not applicable, nothing built; the doc trail - this
+entry, the census, `index.md`, `milestones.md`.
+
+**Offer to `dev`** (rule 2b): made after this entry's commit by
+`bench/v3.6.2/archive/gf/s0/offer_dev.sh`, so its outcome is in the
+runner's record (`msync status GF`) and in the next stage's entry, not
+here. Documents only: the hook is skipped on its own terms and no suite
+stands behind the merge.

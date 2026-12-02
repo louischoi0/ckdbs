@@ -1,0 +1,33 @@
+14:35:34 pool: one file, inode 213916306
+14:35:35 one: listening
+14:35:35 one: load: CREATED oid=4000 insert batches refused: 0  count(*)\n4000 wal_durable_lsn wal_segments_removed wal_append_lsn wal_rolls 
+14:35:35 one: stopped, rc 0
+14:35:35 one: bodies: 1796222134974935226 pool one/data/kds.db.wal/wal-0-0.log.tmp;
+14:35:35 one: left one/data/kds.db.wal/wal-0-0.log inode 213916306 links 2
+14:35:35 one: stdout: ckdbs on /home/ukjin/bench-runs/gf/s0/refusal/one/data/kds.db: 24 pages, superblock version 43 logging to /home/ukjin/bench-runs/gf/s0/refusal/one/data/kds.log at level INFO listening on 127.0.0.1:15931 
+14:35:35 one: log: 1796222134 INFO [expeditor] opening database 'one/data/kds.db', wal dir 'one/data/kds.db.wal'
+14:35:35 one: log: 1796222134 INFO [recovery] core 0: stream holds no records, nothing to recover
+14:35:35 one: log: 1796222134 INFO [recovery] post-recovery catalog audit: 0 relation(s) checked, all openable
+14:35:35 one: log: 1796222135 INFO [recovery] core 0: completion checkpoint at lsn 4096, the next recovery starts at 4096 (0 page(s) flushed)
+14:35:35 one: log: 1796222135 INFO [recovery] core 1: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+14:35:35 one: log: 1796222135 INFO [recovery] core 1: completion checkpoint at lsn 4184, the next recovery starts at 4184 (0 page(s) flushed)
+14:35:35 two: did not listen
+14:35:35 two: bodies: 1796222135340699199 pool two/data/kds.db.wal/wal-0-0.log.tmp;
+14:35:35 two: left two/data/kds.db.wal/wal-0-0.log inode 213916306 links 3
+14:35:35 two: stdout: startup failed: WalManager: lsn 791496 is at or past the append point 4096; no such record was logged 
+14:35:35 two: log: 1796222135 INFO [expeditor] opening database 'two/data/kds.db', wal dir 'two/data/kds.db.wal'
+14:35:35 two: log: 1796222135 INFO [recovery] core 0: 12128 records scanned, 41 committed, 0 aborted, 0 rolled back; redo applied 12087, skipped 0, healed 0 page(s); undo wrote 0 compensation(s); analysis 21735us, redo 20449us, high-water 0us, undo 0us
+14:35:35 two: log: 1796222135 INFO [recovery] post-recovery catalog audit: 1 relation(s) checked, all openable
+14:35:35 two: log: 1796222135 ERROR [pagestore] WAL gate refused a flush up to page_lsn 791496: WalManager: lsn 791496 is at or past the append point 4096; no such record was logged
+14:35:36 three: listening
+14:35:37 three: stopped, rc 0
+14:35:37 three: bodies: 
+14:35:37 three: left three/data/kds.db.wal/wal-0-0.log inode 239268114 links 1
+14:35:37 three: stdout: ckdbs on /home/ukjin/bench-runs/gf/s0/refusal/three/data/kds.db: 24 pages, superblock version 43 logging to /home/ukjin/bench-runs/gf/s0/refusal/three/data/kds.log at level INFO listening on 127.0.0.1:15931 
+14:35:37 three: log: 1796222135 INFO [expeditor] opening database 'three/data/kds.db', wal dir 'three/data/kds.db.wal'
+14:35:37 three: log: 1796222136 INFO [recovery] core 0: stream holds no records, nothing to recover
+14:35:37 three: log: 1796222136 INFO [recovery] post-recovery catalog audit: 0 relation(s) checked, all openable
+14:35:37 three: log: 1796222136 INFO [recovery] core 0: completion checkpoint at lsn 4096, the next recovery starts at 4096 (0 page(s) flushed)
+14:35:37 three: log: 1796222136 INFO [recovery] core 1: one stream, so core 0's mount pass covered this core's records; nothing recovered here
+14:35:37 three: log: 1796222136 INFO [recovery] core 1: completion checkpoint at lsn 4184, the next recovery starts at 4184 (0 page(s) flushed)
+14:35:37 done
