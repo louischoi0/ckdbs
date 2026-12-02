@@ -926,7 +926,7 @@ private:
         }
         cabins_->NoteHit(step.cabin->cabin_id);
         ++stats_.For(step.step_id).cabin_hits;
-        co_return co_await ServeFromCabin(steps, index, step, access, sets);
+        co_return ServeFromCabin(steps, index, step, access, sets);
     }
 
     // A cover step (AQ-R8): every day of a two-sided range, all or nothing
@@ -1049,7 +1049,7 @@ private:
             cabins_->NoteHit(step.cabin->cabin_id);
             ++stats_.For(step.step_id).cabin_hits;
             const ServedSet one[] = {{&*key, &set}};
-            co_return co_await ServeFromCabin(steps, index, step, access, one);
+            co_return ServeFromCabin(steps, index, step, access, one);
         }
 
         cabins_->NoteMiss(step.cabin->cabin_id);
@@ -1309,7 +1309,7 @@ private:
             co_return co_await RunWalkStep(steps, index, step, access);
         }
         if (state.phase == BuildPhase::kBuilt) {
-            co_return co_await ProbeBuild(steps, index, step, access, state.map);
+            co_return ProbeBuild(steps, index, step, access, state.map);
         }
 
         BuildRecording build;
@@ -1379,7 +1379,7 @@ private:
 
         // 1. The prefix, replayed for this key.
         if (state.map.rows() > 0) {
-            if (Status probed = co_await ProbeBuild(steps, index, step, access, state.map);
+            if (Status probed = ProbeBuild(steps, index, step, access, state.map);
                 !probed.ok()) {
                 co_return probed;
             }
@@ -1460,10 +1460,12 @@ private:
     //    partial one and walks on from the mark unless the phase says the
     //    map is total. This function replays a bucket; it never decides
     //    what an empty one means.
-    sched::Coro ProbeBuild(const std::vector<Step>& steps, std::size_t index, const Step& step,
+    //
+    // Not a coroutine (GD-S1): it suspends nowhere, so it makes no frame.
+    Status ProbeBuild(const std::vector<Step>& steps, std::size_t index, const Step& step,
                       const catalog::TableAccess& access, const InnerBuild& map) {
         if (!frame_.CanResolve(step.build->key_from)) {
-            co_return Status::Corruption(
+            return Status::Corruption(
                 "a build annotation's outer column is unresolvable; the chain is malformed");
         }
         // Stable across the descent: every entry point pre-sizes the stats
@@ -1474,10 +1476,10 @@ private:
         // A NULL outer key matches no equality; emitting nothing is the
         // walk's answer too (every comparison against it is false).
         auto key = stats::MakeValueKey(frame_.Get(step.build->key_from));
-        if (!key.has_value()) co_return Status::OK();
+        if (!key.has_value()) return Status::OK();
 
         const InnerBuild::Bucket bucket = map.Find(*key);
-        if (bucket.empty()) co_return Status::OK();
+        if (bucket.empty()) return Status::OK();
 
         // Bucket order, front to back. The Bucket is stable across the
         // descent by construction (inner_build.hpp's contract: it holds an
@@ -1509,7 +1511,7 @@ private:
                 if (Status s = AcceptTupleAt(steps, index, step, access, entry.page_id,
                                              *verified.page, entry.slot);
                     !s.ok()) {
-                    co_return s;
+                    return s;
                 }
                 continue;
             }
@@ -1519,16 +1521,16 @@ private:
                 // Absent: the row the walk bucketed is gone from the
                 // relation, which the walk would not emit either.
                 if (found.status().code() == StatusCode::kNotFound) continue;
-                co_return found.status();
+                return found.status();
             }
             heap::PageView leaf(found.value().leaf.bytes());
             if (Status s = AcceptTupleAt(steps, index, step, access, found.value().page_id,
                                          leaf, found.value().slot);
                 !s.ok()) {
-                co_return s;
+                return s;
             }
         }
-        co_return Status::OK();
+        return Status::OK();
     }
 
     // A secondary-index probe or range (docs/spec/index.md §§1, 7).
@@ -2316,7 +2318,9 @@ private:
     // **One set, or a cover's several** (AQ-R8): phase 1 resolves them all
     // into one list, deduped across sets, and phase 2 sorts and emits it, so
     // a cover's union is served in the walk's order like any one set.
-    sched::Coro ServeFromCabin(const std::vector<Step>& steps, std::size_t index, const Step& step,
+    //
+    // Not a coroutine (GD-S1): it suspends nowhere, so it makes no frame.
+    Status ServeFromCabin(const std::vector<Step>& steps, std::size_t index, const Step& step,
                           const catalog::TableAccess& access, std::span<const ServedSet> sets) {
         StepStats& step_stats = stats_.For(step.step_id);
 
@@ -2367,7 +2371,7 @@ private:
                         // column like any other.
                         continue;
                     }
-                    co_return found.status();
+                    return found.status();
                 }
 
                 // Healed in place. The hint was wrong and the tuple key was right,
@@ -2432,7 +2436,7 @@ private:
                 if (Status s = AcceptTupleAt(steps, index, step, access, at.page_id,
                                              *verified.page, at.slot);
                     !s.ok()) {
-                    co_return s;
+                    return s;
                 }
                 continue;
             }
@@ -2442,19 +2446,19 @@ private:
             auto found = exec::LocateRow(store_, access, at.tuple_key);
             if (!found.ok()) {
                 if (found.status().code() == StatusCode::kNotFound) continue;
-                co_return found.status();
+                return found.status();
             }
             heap::PageView page(found.value().leaf.bytes());
             if (Status s = AcceptTupleAt(steps, index, step, access, found.value().page_id,
                                          page, found.value().slot);
                 !s.ok()) {
-                co_return s;
+                return s;
             }
         }
         step_stats.cabin_entries_served += located.size();
         located.clear();
         located.swap(serve_scratch_);
-        co_return Status::OK();
+        return Status::OK();
     }
 
     // `prefix` is JB6's resumable form and is null for every other walk:
