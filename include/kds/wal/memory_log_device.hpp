@@ -24,7 +24,9 @@ namespace kds::wal {
 
 class MemoryLogDevice final : public LogDevice {
 public:
-    enum class OpKind { kCreate, kWrite, kRead, kSync, kDetach, kReclaim };
+    // `kAdopt` and `kName` (DY): a prepared segment entered into the run,
+    // and one a sync named.
+    enum class OpKind { kCreate, kWrite, kRead, kSync, kDetach, kReclaim, kAdopt, kName };
 
     struct TraceEntry {
         OpKind kind;
@@ -38,6 +40,8 @@ public:
         std::uint64_t reads = 0;
         std::uint64_t syncs = 0;
         std::uint64_t segments_created = 0;
+        std::uint64_t segments_adopted = 0;  // by AdoptPrepared (DY)
+        std::uint64_t segments_named = 0;    // adopted ones a Sync() named
         std::uint64_t segments_removed = 0;  // durably, by ReclaimDetached
         std::uint64_t bytes_written = 0;
         // One-shot injections that actually fired - MemoryPageDevice's
@@ -69,6 +73,28 @@ public:
     // fails a creation that writes a header, and creates nothing.
     Status CreateSegment(std::uint64_t segment_no,
                          std::span<const std::byte> header = {}) override;
+
+    // ---- A segment entered under no name (DY) ----------------------------
+    //
+    // `FileLogDevice`'s adoption, modelled: a body asked for with a header
+    // is ready at once (there is nothing to zero), `AdoptPrepared` enters it
+    // with that header durable **in a file no mount reads**, and the next
+    // Sync() that returns OK names it. Until then every crash drops it
+    // whole, header and writes: `Crash()` because nothing of it was synced
+    // under a name, and `Crash(keep_bytes)` whatever `keep_bytes` is,
+    // because a power cut that kept its bytes kept them in a temporary file.
+    // **So `Crash(kKeepEverything)` is a process kill**: every write the
+    // device was handed survives but those in an unnamed segment.
+    void PrepareSegment(std::uint64_t segment_no,
+                        std::span<const std::byte> header = {}) override;
+    Adoption AdoptPrepared(std::uint64_t segment_no,
+                           std::span<const std::byte> header) override;
+    // Off, `PrepareSegment` builds nothing, so every roll is a creating one:
+    // the device a cell wants when it pins the latched roll. On by default.
+    void SetPrepareAhead(bool on);
+    // The first adopted segment still unnamed, or `end_segment()`.
+    std::uint64_t named_end() const noexcept;
+    static constexpr std::uint64_t kKeepEverything = ~std::uint64_t{0};
     Status WriteAt(std::uint64_t segment_no, std::uint64_t offset,
                    std::span<const std::byte> in) override;
     Status ReadAt(std::uint64_t segment_no, std::uint64_t offset,
@@ -95,6 +121,15 @@ public:
     // `skip`, that many matching operations pass first (BS-S3's N-th sweep).
     void FailNextWrite(Status status, std::uint64_t skip = 0);
     void FailNextSync(Status status, std::uint64_t skip = 0);
+
+    // **The power cut inside a naming sync** (DY-R5): the next Sync() that
+    // finds an adopted segment unnamed makes every write durable - its
+    // `fdatasync`s returned - names the first `names` of the unnamed
+    // segments, and loses power: it reports IoError and every later
+    // operation fails until a `Crash`. 0 is the cut after the `fdatasync`s
+    // and before the first rename; 1 with two unnamed is the cut between
+    // two names. One-shot; a Sync() with nothing to name leaves it armed.
+    void CutNextNamingSync(std::uint64_t names);
 
     // The next write transfers only its first `prefix_bytes` bytes and then
     // stops, as an interrupted physical write would, and still reports OK -
@@ -133,13 +168,16 @@ public:
     //
     // A partial record at the cut is not an error the device reports: a
     // torn write is what CRCs are for, and recovery's job is to stop there.
-    // `keep_bytes` at or above `UnsyncedBytes()` keeps everything, which is
-    // a crash that lost nothing; 0 is `Crash()`.
+    // `keep_bytes` at or above `UnsyncedBytes()` keeps every write below
+    // the first unnamed segment - a crash that lost nothing where none is
+    // unnamed, and a process kill where one is (DY, above); 0 is `Crash()`.
     void Crash(std::uint64_t keep_bytes);
 
     // How many unsynced bytes a `Crash(keep_bytes)` would be cutting into,
     // so a caller can choose a cut *inside* the run rather than guess past
-    // its end and model nothing.
+    // its end and model nothing. An unnamed segment's bytes are not among
+    // them: every crash drops that segment whole, so a cut placed in them
+    // is the same cut each time.
     std::uint64_t UnsyncedBytes() const noexcept;
 
     // ---- Instrumentation -------------------------------------------------
@@ -179,9 +217,23 @@ private:
     std::uint64_t durable_first_ = 0;
     std::uint64_t durable_end_ = 0;
 
+    // **Adopted and unnamed** (DY): segments `[adopted_from_, base_.size())`,
+    // or none when it is `kNoneAdopted`. Always a suffix of the run and
+    // always at or above `durable_end_`: a creation is refused while one
+    // exists, and a Sync() names them all.
+    static constexpr std::uint64_t kNoneAdopted = ~std::uint64_t{0};
+    std::uint64_t adopted_from_ = kNoneAdopted;
+    bool prepare_ahead_ = true;
+    std::uint64_t prepared_no_ = kNoneAdopted;  // the body built ahead, or none
+    std::vector<std::byte> prepared_header_;
+    // Drops every adopted, unnamed segment and the body built ahead: what
+    // both crashes do first. Under mutex_.
+    void DropUnnamed();
+
     InjectedFailure fail_next_write_;
     InjectedFailure fail_next_sync_;
     std::optional<std::size_t> tear_next_write_;
+    std::optional<std::uint64_t> cut_naming_sync_;
     bool power_lost_ = false;
 
     Stats stats_;

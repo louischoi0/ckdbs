@@ -21,12 +21,21 @@ Status MemoryLogDevice::CreateSegment(std::uint64_t segment_no, std::span<const 
                                        std::to_string(base_.size()) + ", got " +
                                        std::to_string(segment_no) + ")");
     }
+    if (adopted_from_ != kNoneAdopted) {
+        return Status::InvalidArgument(
+            "MemoryLogDevice: segment " + std::to_string(adopted_from_) +
+            " was adopted and is not named yet; a sync names it before segment " +
+            std::to_string(segment_no) + " is created");
+    }
     if (!header.empty()) {
         if (auto failure = fail_next_write_.Take(); failure.has_value()) {
             ++stats_.injections_fired;
             return std::move(*failure);
         }
     }
+    // The body built ahead, if any, was this number's: used or not, it is
+    // not a later creation's.
+    prepared_no_ = kNoneAdopted;
     base_.emplace_back();
     pending_.emplace_back();
     if (!header.empty()) {
@@ -37,6 +46,61 @@ Status MemoryLogDevice::CreateSegment(std::uint64_t segment_no, std::span<const 
     ++stats_.segments_created;
     trace_.push_back({OpKind::kCreate, segment_no, 0, header.size()});
     return Status::OK();
+}
+
+void MemoryLogDevice::PrepareSegment(std::uint64_t segment_no, std::span<const std::byte> header) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    // Only a header-bearing body is anything here: with no zeroing to move,
+    // a body without one is what `CreateSegment` makes anyway.
+    if (power_lost_ || !prepare_ahead_ || header.empty() || segment_no != base_.size()) return;
+    prepared_no_ = segment_no;
+    prepared_header_.assign(header.begin(), header.end());
+}
+
+Adoption MemoryLogDevice::AdoptPrepared(std::uint64_t segment_no,
+                                        std::span<const std::byte> header) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (power_lost_ || prepared_no_ != segment_no || segment_no != base_.size() ||
+        !std::ranges::equal(prepared_header_, header)) {
+        return Adoption::kNotReady;
+    }
+    const std::uint64_t unnamed =
+        adopted_from_ == kNoneAdopted ? 0 : base_.size() - adopted_from_;
+    if (unnamed >= kMaxUnnamedSegments) return Adoption::kAtBound;
+    // The header is in the base - the preparer synced it - and still lost
+    // with the segment at any crash before its name (`DropUnnamed`).
+    base_.emplace_back();
+    pending_.emplace_back();
+    for (std::size_t i = 0; i < header.size(); ++i) base_.back()[i] = header[i];
+    if (adopted_from_ == kNoneAdopted) adopted_from_ = segment_no;
+    prepared_no_ = kNoneAdopted;
+    ++stats_.segments_adopted;
+    trace_.push_back({OpKind::kAdopt, segment_no, 0, header.size()});
+    return Adoption::kEntered;
+}
+
+void MemoryLogDevice::SetPrepareAhead(bool on) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    prepare_ahead_ = on;
+    if (!on) prepared_no_ = kNoneAdopted;
+}
+
+std::uint64_t MemoryLogDevice::named_end() const noexcept {
+    std::lock_guard<std::mutex> guard(mutex_);
+    return adopted_from_ == kNoneAdopted ? base_.size() : adopted_from_;
+}
+
+void MemoryLogDevice::CutNextNamingSync(std::uint64_t names) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    cut_naming_sync_ = names;
+}
+
+void MemoryLogDevice::DropUnnamed() {
+    prepared_no_ = kNoneAdopted;
+    if (adopted_from_ == kNoneAdopted) return;
+    base_.resize(adopted_from_);
+    pending_.resize(adopted_from_);
+    adopted_from_ = kNoneAdopted;
 }
 
 Status MemoryLogDevice::WriteAt(std::uint64_t segment_no, std::uint64_t offset,
@@ -119,7 +183,28 @@ Status MemoryLogDevice::Sync() {
         }
         pending_[seg].clear();
     }
-    durable_end_ = base_.size();
+    // **The writes first, then the names** (DY, P0.3): each adopted segment
+    // in ascending order. The cut, when armed and there is something to
+    // name, falls after the writes and after `names` of the names.
+    if (adopted_from_ != kNoneAdopted) {
+        const std::uint64_t unnamed = base_.size() - adopted_from_;
+        const std::uint64_t names =
+            cut_naming_sync_.has_value() ? std::min(*cut_naming_sync_, unnamed) : unnamed;
+        for (std::uint64_t i = 0; i < names; ++i) {
+            trace_.push_back({OpKind::kName, adopted_from_ + i, 0, 0});
+        }
+        stats_.segments_named += names;
+        durable_end_ = adopted_from_ + names;
+        adopted_from_ = names == unnamed ? kNoneAdopted : adopted_from_ + names;
+        if (cut_naming_sync_.has_value()) {
+            cut_naming_sync_.reset();
+            ++stats_.injections_fired;
+            power_lost_ = true;
+            return Status::IoError("MemoryLogDevice: the power is lost (while naming)");
+        }
+    } else {
+        durable_end_ = base_.size();
+    }
     ++stats_.syncs;
     return Status::OK();
 }
@@ -180,11 +265,13 @@ void MemoryLogDevice::ClearInjections() noexcept {
     fail_next_write_.Clear();
     fail_next_sync_.Clear();
     tear_next_write_.reset();
+    cut_naming_sync_.reset();
 }
 
 void MemoryLogDevice::Crash() {
     std::lock_guard<std::mutex> guard(mutex_);
     power_lost_ = false;
+    DropUnnamed();
     // Everything un-synced dies: the overlay whole, and the segments
     // created since the last sync with it. A detach that was never reclaimed
     // never happened.
@@ -196,8 +283,12 @@ void MemoryLogDevice::Crash() {
 
 std::uint64_t MemoryLogDevice::UnsyncedBytes() const noexcept {
     std::lock_guard<std::mutex> guard(mutex_);
+    // Below the first unnamed segment only (the header's note).
+    const std::size_t end = adopted_from_ == kNoneAdopted
+                                ? pending_.size()
+                                : static_cast<std::size_t>(adopted_from_);
     std::uint64_t total = 0;
-    for (const Segment& segment : pending_) total += segment.size();
+    for (std::size_t seg = 0; seg < end; ++seg) total += pending_[seg].size();
     return total;
 }
 
@@ -230,6 +321,11 @@ void MemoryLogDevice::Crash(std::uint64_t keep_bytes) {
     // pinned by a cell that plants the hole by hand (`wal_stream_test.cpp`).
     std::lock_guard<std::mutex> guard(mutex_);
     power_lost_ = false;
+    // **An adopted, unnamed segment goes whole, whatever the cut kept**
+    // (DY): its bytes are in a temporary file, which no mount reads. They
+    // are the highest of the unsynced run, so the prefix below is unchanged
+    // by their going.
+    DropUnnamed();
     std::uint64_t kept = 0;
     for (std::size_t seg = 0; seg < pending_.size(); ++seg) {
         Segment& segment = pending_[seg];

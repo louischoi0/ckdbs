@@ -326,6 +326,10 @@ StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(const std::stri
         ++expected;
     }
 
+    // Every segment found carries its own name: a temporary one is never
+    // adopted (wal.md §4.1), whatever a previous run flushed into it (DY).
+    device->named_end_ = expected;
+
     // **The names it adopted are made durable too.** `Sync` makes segment
     // bytes durable, not segment names, and a process killed between a
     // creation's rename and its directory fsync leaves a segment whose name
@@ -337,10 +341,11 @@ StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(const std::stri
     return device;
 }
 
-void FileLogDevice::PrepareSegment(std::uint64_t segment_no) {
+void FileLogDevice::PrepareSegment(std::uint64_t segment_no, std::span<const std::byte> header) {
     std::lock_guard<std::mutex> guard(request_mutex_);
     if (stopping_) return;
     requested_no_ = segment_no;
+    requested_header_.assign(header.begin(), header.end());
     if (!preparer_.joinable()) preparer_ = std::thread([this] { RunPreparer(); });
     request_cv_.notify_one();
 }
@@ -357,6 +362,7 @@ FileLogDevice::~FileLogDevice() {
 void FileLogDevice::RunPreparer() {
     for (;;) {
         std::uint64_t want = 0;
+        std::vector<std::byte> header;
         {
             std::unique_lock<std::mutex> guard(request_mutex_);
             request_cv_.wait(guard, [this] {
@@ -364,8 +370,9 @@ void FileLogDevice::RunPreparer() {
             });
             if (stopping_) return;
             want = std::exchange(requested_no_, std::numeric_limits<std::uint64_t>::max());
+            header.swap(requested_header_);
         }
-        BuildAhead(want);
+        BuildAhead(want, header);
     }
 }
 
@@ -388,22 +395,76 @@ StatusOr<FileDescriptor> FileLogDevice::BuildBody(const std::string& temp) {
     return fd;
 }
 
-void FileLogDevice::BuildAhead(std::uint64_t segment_no) {
+void FileLogDevice::BuildAhead(std::uint64_t segment_no, std::span<const std::byte> header) {
     std::lock_guard<std::mutex> guard(prepare_mutex_);
     std::uint64_t end = 0;
     {
         // Under the table's lock: this thread is outside the stream's
         // serialization, and a detach may change the table beside it. A
-        // creation cannot - it holds `prepare_mutex_`.
+        // creation and an adoption cannot - each holds `prepare_mutex_`.
+        // **This test is what keeps an adopted file's temporary name**: a
+        // number already in the run is never built, so `BuildBody`'s removal
+        // of a leftover never meets a segment the stream is writing.
         std::lock_guard<std::mutex> table(segments_mutex_);
         end = end_segment();
     }
-    if (segment_no != end || prepared_no_ == segment_no) return;
+    if (segment_no != end) return;
+    if (prepared_no_ == segment_no) {
+        // Built already. **A body built without a header takes the one a
+        // later ask brings** (DY): otherwise the ask that came first - a
+        // headerless one - would leave a body no adoption can enter, and
+        // every roll of that number the creating one. A failed write drops
+        // the body, as a failed build does.
+        if (!prepared_header_.empty() || header.empty()) return;
+        if (Status s = WriteHeaderAndSync(prepared_fd_.get(), header); !s.ok()) {
+            prepared_fd_ = FileDescriptor();
+            prepared_no_ = std::numeric_limits<std::uint64_t>::max();
+            return;
+        }
+        prepared_header_.assign(header.begin(), header.end());
+        return;
+    }
     // A failed build is dropped: the creation then builds the body itself.
-    auto fd = BuildBody(SegmentPath(segment_no) + kTempSuffix);
+    const std::string temp = SegmentPath(segment_no) + kTempSuffix;
+    auto fd = BuildBody(temp);
     if (!fd.ok()) return;
+    // **The header with the body** (DY, P0.1): written and synced here, off
+    // every append path, so the roll that enters this segment has no I/O
+    // left to do for it and the descriptor's counts can start clean (ET's
+    // P9: nothing in the file is unsynced).
+    if (!header.empty()) {
+        if (Status s = WriteHeaderAndSync(fd.value().get(), header); !s.ok()) {
+            std::error_code remove_ec;
+            std::filesystem::remove(temp, remove_ec);
+            return;
+        }
+    }
     prepared_fd_ = std::move(fd.value());
+    prepared_header_.assign(header.begin(), header.end());
     prepared_no_ = segment_no;
+}
+
+Adoption FileLogDevice::AdoptPrepared(std::uint64_t segment_no,
+                                      std::span<const std::byte> header) {
+    if (read_only_ || header.empty()) return Adoption::kNotReady;
+    // Tried: a build in progress holds it across its I/O, and a body that is
+    // not ready is the creating roll's to wait for, not this call's.
+    const std::unique_lock<std::mutex> prepared(prepare_mutex_, std::try_to_lock);
+    if (!prepared.owns_lock() || prepared_no_ != segment_no ||
+        !std::ranges::equal(prepared_header_, header)) {
+        return Adoption::kNotReady;
+    }
+    std::lock_guard<std::mutex> guard(segments_mutex_);
+    if (segment_no != end_segment()) return Adoption::kNotReady;
+    if (end_segment() - named_end_ >= kMaxUnnamedSegments) return Adoption::kAtBound;
+    // Clean, as a created segment is: body and header were synced by the
+    // preparer and nothing else is in the file. `named_end_` stays: the
+    // segment is in the run and under its temporary name until a sync that
+    // copies the table after this push names it (`NameAdopted`).
+    segments_.push_back(std::make_shared<Segment>(std::move(prepared_fd_), 0));
+    prepared_no_ = std::numeric_limits<std::uint64_t>::max();
+    prepared_header_.clear();
+    return Adoption::kEntered;
 }
 
 Status FileLogDevice::CreateSegment(std::uint64_t segment_no, std::span<const std::byte> header) {
@@ -419,6 +480,18 @@ Status FileLogDevice::CreateSegmentTimed(std::uint64_t segment_no,
         return Status::InvalidArgument("FileLogDevice: segments are created in order (expected " +
                                        std::to_string(end_segment()) + ", got " +
                                        std::to_string(segment_no) + ")");
+    }
+    {
+        // **Never a name above an unnamed segment** (DY, lemma C): a cut
+        // would keep this one and leave a gap below it, which the mount
+        // refuses. The creating roll syncs first, and that sync names.
+        std::lock_guard<std::mutex> guard(segments_mutex_);
+        if (named_end_ != end_segment()) {
+            return Status::InvalidArgument(
+                "FileLogDevice: segment " + std::to_string(named_end_) +
+                " was adopted and is not named yet; a sync names it before segment " +
+                std::to_string(segment_no) + " is created");
+        }
     }
     // A build ahead in progress holds this mutex across its whole build
     // (`BuildAhead`), so a wait here is a body that was asked for and not
@@ -441,8 +514,6 @@ Status FileLogDevice::CreateSegmentTimed(std::uint64_t segment_no,
     // never replaces a file already there.
     const std::string path = SegmentPath(segment_no);
     const std::string temp = path + kTempSuffix;
-    const std::string temp_name = std::filesystem::path(temp).filename().string();
-    const std::string final_name = std::filesystem::path(path).filename().string();
     const auto abandon = [&temp](Status s) {
         std::error_code remove_ec;
         std::filesystem::remove(temp, remove_ec);
@@ -454,6 +525,19 @@ Status FileLogDevice::CreateSegmentTimed(std::uint64_t segment_no,
     // crash never leaves a full-size segment with a zeroed header under the
     // final name. Ahead (`PrepareSegment`) the body costs this call nothing.
     StatusOr<FileDescriptor> fd = FileDescriptor();
+    // The body built ahead carries a header already (DY, P0.1) when it was
+    // asked for with one: the same bytes are not written twice, and a body
+    // built with any other header is not this creation's - it is dropped
+    // and the body built here, so no byte of another header can stay.
+    bool header_in_body = false;
+    if (prepared_no_ == segment_no && !prepared_header_.empty()) {
+        header_in_body = std::ranges::equal(prepared_header_, header);
+        if (!header_in_body) {
+            prepared_fd_ = FileDescriptor();
+            prepared_no_ = std::numeric_limits<std::uint64_t>::max();
+        }
+        prepared_header_.clear();
+    }
     if (prepared_no_ == segment_no) {
         fd = std::move(prepared_fd_);
         prepared_no_ = std::numeric_limits<std::uint64_t>::max();
@@ -465,29 +549,14 @@ Status FileLogDevice::CreateSegmentTimed(std::uint64_t segment_no,
         out.body = BodyOutcome::kInline;
         if (!fd.ok()) return fd.status();
     }
-    const auto header_start = std::chrono::steady_clock::now();
-    if (Status s = WriteHeaderAndSync(fd.value().get(), header); !s.ok()) return abandon(s);
-    out.header_ns = NsSince(header_start);
+    if (!header_in_body) {
+        const auto header_start = std::chrono::steady_clock::now();
+        if (Status s = WriteHeaderAndSync(fd.value().get(), header); !s.ok()) return abandon(s);
+        out.header_ns = NsSince(header_start);
+    }
     const auto rename_start = std::chrono::steady_clock::now();
 
-    // The final name, refused if a file already holds it: segments are
-    // created once. A filesystem that refuses `RENAME_NOREPLACE` (`EINVAL`:
-    // some NFS and FUSE mounts) gets the same no-replace move as a hard link
-    // to the final name and the temporary name's removal.
-    int moved = ::renameat2(dir_fd_.get(), temp_name.c_str(), dir_fd_.get(), final_name.c_str(),
-                            RENAME_NOREPLACE);
-    if (moved != 0 && errno == EINVAL) {
-        moved = ::linkat(dir_fd_.get(), temp_name.c_str(), dir_fd_.get(), final_name.c_str(), 0);
-        if (moved == 0) (void)::unlinkat(dir_fd_.get(), temp_name.c_str(), 0);
-    }
-    if (moved != 0) {
-        const int err = errno;
-        if (err == EEXIST) {
-            return abandon(Status::AlreadyExists("FileLogDevice: segment file " + path +
-                                                 " already exists but was not adopted at open"));
-        }
-        return abandon(ErrnoStatus("FileLogDevice: rename " + temp + " to " + path, err));
-    }
+    if (Status s = MoveToOwnName(segment_no); !s.ok()) return abandon(s);
 
     out.rename_ns = NsSince(rename_start);
 
@@ -507,8 +576,61 @@ Status FileLogDevice::CreateSegmentTimed(std::uint64_t segment_no,
         // Clean: the body and the header were synced above, before the name
         // existed, and nothing else is in it (ET-S0, P9).
         segments_.push_back(std::make_shared<Segment>(std::move(fd.value()), 0));
+        named_end_ = end_segment();
     }
     return Status::OK();
+}
+
+Status FileLogDevice::MoveToOwnName(std::uint64_t segment_no) {
+    const std::string path = SegmentPath(segment_no);
+    const std::string final_name = std::filesystem::path(path).filename().string();
+    const std::string temp_name = final_name + kTempSuffix;
+    // The final name, refused if a file already holds it: segments are
+    // created once. A filesystem that refuses `RENAME_NOREPLACE` (`EINVAL`:
+    // some NFS and FUSE mounts) gets the same no-replace move as a hard link
+    // to the final name and the temporary name's removal.
+    int moved = ::renameat2(dir_fd_.get(), temp_name.c_str(), dir_fd_.get(), final_name.c_str(),
+                            RENAME_NOREPLACE);
+    if (moved != 0 && errno == EINVAL) {
+        moved = ::linkat(dir_fd_.get(), temp_name.c_str(), dir_fd_.get(), final_name.c_str(), 0);
+        if (moved == 0) (void)::unlinkat(dir_fd_.get(), temp_name.c_str(), 0);
+    }
+    if (moved == 0) return Status::OK();
+    const int err = errno;
+    if (err == EEXIST) {
+        return Status::AlreadyExists("FileLogDevice: segment file " + path +
+                                     " already exists; a segment is named once");
+    }
+    return ErrnoStatus("FileLogDevice: rename " + path + kTempSuffix + " to " + path, err);
+}
+
+Status FileLogDevice::NameAdopted(std::uint64_t upto, DeviceSyncTiming& out) {
+    std::lock_guard<std::mutex> naming(name_mutex_);
+    for (;;) {
+        std::uint64_t next = 0;
+        {
+            std::lock_guard<std::mutex> guard(segments_mutex_);
+            next = named_end_;
+        }
+        if (next >= upto) return Status::OK();
+        const auto start = std::chrono::steady_clock::now();
+        if (const int err = name_seam_ != nullptr ? name_seam_(name_seam_context_, next) : 0;
+            err != 0) {
+            return ErrnoStatus("FileLogDevice: rename segment " + std::to_string(next), err);
+        }
+        if (Status s = MoveToOwnName(next); !s.ok()) return s;
+        // **Before the next rename, not after the last** (DY, P0.3): two
+        // renames under one directory sync are ordered by nothing but the
+        // filesystem's journal, and a cut that kept the higher name alone
+        // would leave a gap the mount refuses.
+        if (Status s = SyncDirectory(); !s.ok()) return s;
+        {
+            std::lock_guard<std::mutex> guard(segments_mutex_);
+            named_end_ = next + 1;
+        }
+        ++out.named;
+        out.name_ns += NsSince(start);
+    }
 }
 
 Status FileLogDevice::WriteAt(std::uint64_t segment_no, std::uint64_t offset,
@@ -624,12 +746,27 @@ Status FileLogDevice::SyncTimed(DeviceSyncTiming& out) {
     // **Copied as owners, not as numbers** (BC-R4): a segment detached after
     // the copy stays open until this sync lets go of it, so no `fdatasync`
     // below can land on a closed or reused descriptor.
+    //
+    // **Then the names** (DY, `workorder-dy-segment-roll-off-the-latch.md`
+    // §7, P0.3 and lemmas C and D): a segment the copy lists as adopted and
+    // unnamed gets its own name only after the whole pass below has
+    // returned - so the seal of the segment before it, whose write returned
+    // before the adoption and is therefore counted by this pass's load of
+    // that segment's `written`, is durable first, synced here or found
+    // clean. **The naming is after the loop and never behind its skip**: a
+    // pass that finds every segment clean still names (FX-S3's condition).
+    // Only what this copy listed is named, since a switch can land after
+    // the copy; a caller that read its watermark before calling had every
+    // segment below that watermark adopted before the copy, so OK from here
+    // means each of them is named, durably.
     std::vector<std::shared_ptr<Segment>> held;
     std::uint64_t first = 0;
+    std::uint64_t named_end = 0;
     {
         std::lock_guard<std::mutex> guard(segments_mutex_);
         held.assign(segments_.begin(), segments_.end());
         first = first_segment();
+        named_end = named_end_;
     }
 
     // fdatasync, not fsync: a segment is prewritten at creation, so its
@@ -658,6 +795,9 @@ Status FileLogDevice::SyncTimed(DeviceSyncTiming& out) {
         ++out.synced;
         (i + 1 == held.size() ? out.tail_ns : out.rest_ns) += NsSince(start);
     }
+    // A sync whose copy lists no unnamed segment makes no rename and no
+    // directory sync: a commit's sync costs what it did.
+    if (named_end < first + held.size()) return NameAdopted(first + held.size(), out);
     return Status::OK();
 }
 
@@ -665,6 +805,13 @@ Status FileLogDevice::DetachBelow(std::uint64_t segment_no) {
     std::lock_guard<std::mutex> guard(segments_mutex_);
     if (Status s = CheckDetachBound(segment_no, first_segment(), end_segment()); !s.ok()) {
         return s;
+    }
+    // A detached segment is unlinked by its own name (`ReclaimDetached`),
+    // and one below a durable redo start has it (DY, lemma D).
+    if (segment_no > named_end_) {
+        return Status::InvalidArgument("FileLogDevice: cannot detach below segment " +
+                                       std::to_string(segment_no) + "; segment " +
+                                       std::to_string(named_end_) + " is not named yet");
     }
     // The table lets go of its reference; a `Sync` still holding one keeps
     // the file open until it returns (BC-R4). No I/O here.
@@ -745,11 +892,12 @@ Status FileLogDevice::SyncDirectory() {
         return Status::IoError("FileLogDevice: an earlier fsync of directory " + dir_ +
                                " failed; no later one is trusted");
     }
-    while (::fsync(dir_fd_.get()) != 0) {
-        if (errno == EINTR) {
-            continue;
-        }
-        const int err = errno;
+    // The seam's errno stands in for the `fsync`'s, on its one error path.
+    int err = dir_sync_seam_ != nullptr ? dir_sync_seam_(dir_sync_seam_context_, 0) : 0;
+    while (err == 0 && ::fsync(dir_fd_.get()) != 0) {
+        if (errno != EINTR) err = errno;
+    }
+    if (err != 0) {
         dir_sync_failed_ = true;
         return ErrnoStatus("FileLogDevice: fsync directory " + dir_, err);
     }

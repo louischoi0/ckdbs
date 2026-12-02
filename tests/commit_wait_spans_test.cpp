@@ -116,7 +116,12 @@ public:
                               SegmentCreateTiming& out) override {
         return inner_.CreateSegmentTimed(n, h, out);
     }
-    void PrepareSegment(std::uint64_t n) override { inner_.PrepareSegment(n); }
+    void PrepareSegment(std::uint64_t n, std::span<const std::byte> header = {}) override {
+        inner_.PrepareSegment(n, header);
+    }
+    Adoption AdoptPrepared(std::uint64_t n, std::span<const std::byte> header) override {
+        return inner_.AdoptPrepared(n, header);
+    }
     Status WriteAt(std::uint64_t n, std::uint64_t off, std::span<const std::byte> in) override {
         {
             std::unique_lock<std::mutex> g(mu_);
