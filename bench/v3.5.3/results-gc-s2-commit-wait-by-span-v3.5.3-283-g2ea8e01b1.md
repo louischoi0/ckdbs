@@ -326,8 +326,9 @@ another session's build.
   the time (a mean 20 to 34 ms each): the log makes 12,000 to 21,000
   device writes a second, so 256 write events are written over in 12 to
   21 ms, and a commit that waited longer lost the event of its own write.
-  The second pass's rings hold 16,384 events (0.7 to 1.1 s at the measured
-  rates) and booked every commit.
+  The second pass's rings hold 16,384 events (0.7 to 1.7 s at the second
+  pass's 9,808 to 24,409 device writes a second; corrected at the close
+  from "0.7 to 1.1 s") and booked every commit.
 - **Beside a build** (`c4-t32`: load average 21.6): the wait is 76 ms a
   commit, the server's threads wait for a CPU 1.7 s a second between them,
   `w2_flush` is 437 µs, `w5_resume` 589 µs and the writer's run-queue wait

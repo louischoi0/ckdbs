@@ -1,0 +1,12 @@
+asked 1796185207
+locked 1796185207
+start c4-t32-b3 1796185207
+resumed 1796185262 (first attempt of c4-t32-b3 cut at the session's end)
+asked 1796185262
+locked 1796185262
+start c4-t32-b3 1796185262
+end c4-t32-b3 1796185324 rc 0 62s
+start c4-t32-a3 1796185324
+end c4-t32-a3 1796185387 rc 0 63s
+finished 1796185387
+returned 1796185387

@@ -1,7 +1,8 @@
 # Work order GC - the commit's wait outside its sync: the wait cut into its spans, and three changes to the log's flush tried as spikes - a flush handed over instead of waited out, a flush at the park, flushes side by side under a contiguous watermark (exploratory)
 
-Status: **OPEN since 2026-12-02** (GC-Q0, CLA's proposal, adopted under auto gate (runner run 1796177379161); §9's Stage log
-says how far), in workflow mode on `wf-gc` from `e6205c898`
+Status: **CLOSED NARROW 2026-12-02** (§9's Stage log, "GC closed narrow": the spans built and read on a cut grid,
+no candidate spiked, proved or built - GC-R1; the close A/B has no A/A floor, no 8-core, `strict` or `relaxed`
+cell, and its 4-core rate difference is unexplained). Opened 2026-12-02 (GC-Q0, CLA's proposal, adopted under auto gate (runner run 1796177379161)), in workflow mode on `wf-gc` from `e6205c898`
 (`v3.5.3-280-ge6205c898`, `origin/dev`). **Written 2026-12-02**
 (`raft-marks-2026-12-02.md` §1), on the operator's words, each given in Korean and rendered here: *"There is
 a report that most of the commit wait arises outside the disk fsync. One
@@ -418,6 +419,30 @@ Recorded at GC-S2 (2026-12-02):
   is written or opened for any of it by this run: each is a
   `known-gaps.md` entry at the close and a subject for the operator.
 
+Recorded at GC-S6 (2026-12-02):
+
+- **The close A/B's 4-core difference: one reversed pair, and the close
+  not held for more.** The session that ran the close's six cells handed
+  over one question for the operator: whether B's 41 and 57 % lead over A
+  at 4 cores needs a level re-run before the close is read. CLA's
+  proposal, adopted under auto gate (runner run 1796185133385, carried to
+  its end by runner run 1796185243720): one pair more with the order
+  reversed (B, then A) inside the milestone's remaining budget, GC's
+  change under `src/wal/` and the dispatcher's park read again for a
+  mechanism, and the close read on what that gives. It gave B ahead by
+  20 % with the order reversed, server CPU an operation unmoved (-2.0 %),
+  and no mechanism in the source. The gate the close's measurement is - a
+  measured regression - is passed: no cell shows GC's change costing
+  anything. The lead is recorded as not established and not GC's (the
+  close's results file says what would settle it), and no order is written
+  for it by this run.
+- **The close is narrow**, for four stated reasons: GC-Q3's grid was cut
+  at GC-S2 and no pure-commit cell was run (GC-S2's mark above); no
+  candidate was spiked, proved or built (GC-R1); the close A/B has no A/A
+  floor, no 8-core row and no `strict` or `relaxed` cell; and its 4-core
+  rate difference is unexplained. CLA's proposal, adopted under auto gate
+  (runner run 1796185243720).
+
 ## 6. Stages
 
 | stage | what | ends in |
@@ -772,3 +797,147 @@ proposed. **GC-S5 built nothing**: GC-Q7 is not reached. No suite, review
 or measurement belongs to these three, and none is reported for them.
 
 **The next stage is GC-S6**: the close.
+
+### GC-S6, as far as the session went, 2026-12-02 (handed over at the runner's 2 h limit)
+
+**Not closed by this entry.** Done on `wf-gc`, in order: the gaps
+(`known-gaps.md`: KG-482's yield named, KG-498, KG-499, KG-500) and the
+S2 review's comment and cell fixes, committed as `0afb634d4`; the merge
+of `origin/dev` (`ff84c287d`: DY-S1, GD's order) as `2a877be9f`, its two
+register conflicts resolved for GC's rows and one semantic conflict fixed
+(the span test's device wrapper forwards `PrepareSegment`'s header and
+`AdoptPrepared`); **the suite on the merged tree, 5,812 of 5,812 in
+229.50 s** (`build`, Debug, `ctest -LE bs-nightly -j4`, build lock waited
+18 s).
+
+**The close measurement ran and is recorded**:
+`bench/v3.5.3/results-gc-close-commit-spans-overhead-v3.5.3-283-g2ea8e01b1.md`
+(A `e6205c898`, B `2ea8e01b1`; A, B, A, B at 4 cores and A, B at 1 core;
+measure lock waited 522 s). Server CPU an operation -6.5 %, +0.7 % and
+-0.9 %: no cost of the spans seen. One core unmoved (GC-R7). **At 4 cores
+B is 41 and 57 % faster than A in both pairs and the cause is not
+established** - the host's load fell across the cells and no A/A floor was
+run; the file says what would settle it. Not a regression; not a gain GC
+claims.
+
+**Time**: about 75 of the milestone's 80 minutes.
+
+**Left for the next session** (taken up in the entry below): commit the working tree (this entry, the
+close results file and `archive/gc/close/`, the register rows and the
+Status line, which already read closed narrow); the merge into `dev` with
+`--no-ff` and its push; `msync`'s close; the report.
+
+### GC-S6 landed, and GC closed narrow, 2026-12-02
+
+**GC-S6 landed 2026-12-02** on `wf-gc` (the commit that carries this
+entry, on the merge `2a877be9f`), in workflow mode under auto gate (runner
+runs 1796185133385 and 1796185243720, which took the close over from run
+1796177379161; the first of the two ended 40 s into a cell, which was run
+again). The commit adds documents, the close's results file and its
+archive: no build input.
+
+**The close measurement**
+(`bench/v3.5.3/results-gc-close-commit-spans-overhead-v3.5.3-283-g2ea8e01b1.md`;
+A `e6205c898`, `v3.5.3-280-ge6205c898`; B `2ea8e01b1`,
+`v3.5.3-283-g2ea8e01b1`; scenario 5, `group`, 8 warehouses, 32 terminals,
+one run a cell): A, B, A, B at 4 cores and A, B at 1 core by the session
+before, and **one pair more with the order reversed, B then A at 4
+cores**, run at this close (§5a's mark; measure lock waited 0 s, 125 s of
+cells).
+
+- **No cost of the spans is seen above the run's resolution**: server CPU
+  an operation -6.5 %, +0.7 % and -2.0 % at 4 cores and -0.9 % at one. A
+  cost under about 7 % is not excluded by measurement; counted from the
+  source it is a few clock reads and a ring note a commit, a write and a
+  sync. **No regression is measured**, which is the gate.
+- **One core is unmoved** (GC-R7): rate, p50 and CPU within 3 %.
+- **At 4 cores B is ahead of A in all three pairs, by 57, 41 and 20 %,
+  and the cause is not established.** It is not the order alone (B led
+  when run first, on a host whose load rose); it is inside what one binary
+  does from cell to cell (A 1,480 to 2,895 an operation a second, B 2,317
+  to 3,467); B's own rate follows how many of its seconds the device spent
+  under 1,000 syncs (17, 13 and 11 of 27); A's device was not recorded,
+  because the sampler's query is refused by a binary without the view; and
+  the source gives no mechanism - the diff under `src/wal/` and the
+  dispatcher's park was read again by CLA and by the review, and no write,
+  sync or watermark publish moves. Not a gain GC claims.
+- **Waits, last runs** (the file's table): `commit.wal_flush` is 74 % of
+  B's sampled states and 76 % of A's in the reversed pair, 77 and 80 % at
+  one core; `cpu.on_cpu` 18 to 19 %, `app.lock_wait` 3 to 6 %,
+  `sysio.wal_write` 1 %.
+- **Cut**: no A/A pair, no 8-core row, no `strict` or `relaxed` cell, one
+  run a cell.
+
+**Review** (`critics-developer`, over `0afb634d4`, the merge `2a877be9f`
+and this commit's files, report only): **no correctness finding**; the
+claim that GC's change moves no write, sync or publish checked and found
+right, statement by statement; the merge's device wrapper forwards all 13
+virtuals of `LogDevice`; the two register files differ from `dev`'s in
+GC's rows alone; every table and prose figure of the close file re-run
+from the archive and found right. Seven document findings and two cuts.
+**Applied**: "no cost" bounded by the run's resolution, in the results
+file, KG-500 and the register; the source claim's scope named (the rest of
+the diff changes layouts and adds views, and no run separates a layout
+effect); KG-500's and the GC-S2 file's ring arithmetic (0.7 to 1.7 s at
+the second pass's 9,808 to 24,409 device writes a second, where they read
+0.7 to 1.4 s and 0.7 to 1.1 s); KG-498's heading, which asserted what was
+never tried; the Status line and both register rows, which gave two of the
+four reasons the close is narrow; every cell of the close file's tables
+given its unit (`bench/README.md`), with `gcab.py`; the order confound
+stated for both directions; `w2_flush` at 79 µs and 102 µs in the first
+two pairs named as not GC-S2's reading. **Not applied, and named**: two
+comments in build inputs - `commit_span_log.hpp`'s at `kEntries` (the same
+arithmetic; KG-500 carries the measured figures and says so) and the
+comment over `ACommitASyncEndsWithoutCoveringWaitsThroughTwo` in
+`tests/commit_wait_spans_test.cpp` (it says the first sync's time is the
+commit's `w3_sync_wait`; the cell asserts, rightly, that it is its
+`w1_drain`) - because either voids the suite this close rests on and a
+re-run does not fit the two minutes left of the milestone's 80; each is
+corrected with the next change to its file. The GC-S2 results file's
+tables keep their units in the headings: rewriting a landed file's tables
+by hand would restate figures nobody re-measured. **Rejected**: folding
+`gcab.py` into `gcsumm.py` (the review's cut; `gcsumm.py`'s output is the
+landed GC-S2 file's, and `gcab.py` is what reads a cell of a binary with
+no span view).
+
+**Suite**: **5,812 of 5,812 in 229.50 s** on the merged tree `2a877be9f`
+(`build`, Debug, `ctest -LE bs-nightly -j4`, under the build lock), run by
+the session before; nothing since changes a build input, and no suite was
+run again.
+
+**Time**: about 78 of the milestone's 80 minutes (the session before's 75,
+40 s of the cell that was cut and 125 s of the reversed pair; the measure
+lock's waits were 522 s and 0 s, counted at a tenth).
+
+**What GC built and what it found**: the commit's wait booked by span
+(`sys.commit_wait_spans`, `sys.commit_wait_span_histogram`, `sys.meta`'s
+`commit_wait` section, the device's own write and sync distributions, the
+writer's thread named); a parked `group` commit waits through two device
+syncs, 88 to 94 % of them, with `w3_sync_wait` and `w4_sync` 98.9 to
+99.3 % of the wait; H1, H2, H4 and H6 refuted, H3 and H5 standing, H7
+standing at one core on one CPU alone. **GC-R1 left none of B, C and A**:
+nothing was spiked, proved or built, and the log's flush is as it was.
+What is left is `known-gaps.md`'s: KG-498 (the two syncs and the long
+ones), KG-499 (the writer's run delay at one core), KG-500 (the ring's
+bound), KG-482 (the yield named as the page latch's).
+
+**The close is narrow** (§5a): the grid cut at GC-S2 with no pure-commit
+cell; no candidate spiked, proved or built; the close A/B with no A/A
+floor, no 8-core, `strict` or `relaxed` cell; its 4-core rate difference
+unexplained. **No superblock move**: `kSuperBlockVersion` is untouched by
+GC, so no tag is taken.
+
+**Auto-gate adoptions over the whole run**, each in §5 and §5a: GC-Q0,
+GC-Q1 (a), GC-Q2 (a) with three departures, GC-Q3 (a) and GC-Q3a (a),
+GC-Q9 (a) and GC-R9's reading at the open; GC-S2's stop resolved as "none
+of B, C and A", with GC-Q4 (a) and GC-Q8 (a) not reached and GC-Q5 to
+GC-Q7 never needed; at the close, the reversed pair and the narrow close.
+None carries the operator's own word.
+
+**The landing** follows this commit (`rule-dev-branch.md` rule 2a):
+`wf-gc` merged into `dev` with `--no-ff` and `dev` pushed with
+`--no-verify` - the hook skipped, on the suite above at `2a877be9f`. The
+merge's commit id is the runner's record, since this entry cannot name a
+commit made after it. The offers of GC-S0, GC-S1 and GC-S2 to `dev`
+(rule 2b) were each skipped on a conflict in the register files, which
+the merge of `origin/dev` at `2a877be9f` resolved for GC's rows.

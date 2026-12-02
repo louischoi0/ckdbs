@@ -1811,7 +1811,11 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   established: the cell's terminals share scenario 5's warehouse and
   district rows. The `futex` half is still unnamed. Cost only.
 - **KG-498. A parked `group` commit waits through two device syncs, and
-  no change to the flush shortens that.** On `wf-gc` at `2ea8e01b1`,
+  `w1_drain` and `w2_flush`, the spans a change to the flush works on,
+  are 0.0 to 0.2 % and 0.0 to 0.1 % of the wait in GC-S2's cells (0.8 and
+  1.3 % for `w2_flush` in two of the close's cells, on a busier host), so
+  a change to the flush has at most that to take off (none was tried,
+  GC-R1).** On `wf-gc` at `2ea8e01b1`,
   2026-12-02 (`bench/v3.5.3/results-gc-s2-commit-wait-by-span-v3.5.3-283-g2ea8e01b1.md`; scenario 5, `group`, 1, 4 and 8 cores, 8 and 32
   terminals, one run a cell): 88 to 94 % of the parked commits wait until
   two device syncs have ended - one that ended without covering their
@@ -1840,16 +1844,22 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
 - **KG-500. `sys.commit_wait_spans` loses a commit that waits longer than
   the log's writes take to fill its ring.** A ring holds 16,384 events
   (`CommitSpanLog::kEntries`) and a commit reads the event of its own
-  write at its resume: at the 12,000 to 24,000 device writes a second
-  scenario 5 makes, a commit that waits more than 0.7 to 1.4 s is counted
-  `unattributed`, with its time, and never booked from another's event.
+  write at its resume: at the 9,800 to 24,400 device writes a second
+  GC-S2's second pass measured in scenario 5, a commit that waits more
+  than 0.7 to 1.7 s is counted `unattributed`, with its time, and never
+  booked from another's event (the comment at `kEntries` reads "12,000 to
+  24,000" and "0.7 to 1.4 s"; this entry's figures are the measured
+  ones, and the comment is corrected with the next change to that file).
   The second pass's four cells booked every commit; the same cells show
   device syncs of half a second and over, so a cell with more writes a
   second or a slower device will show some. `syncs_waited_1` holds two
   cases the count does not part (a covering sync begun after the write;
-  one noted before the park and published after). The spans' cost is
-  measured at GC's close (`bench/v3.5.3/results-gc-close-*`). Reporting
-  only.
+  one noted before the park and published after). The spans' cost was
+  looked for at GC's close and not seen above the run's resolution: server
+  CPU an operation moved -6.5 to +0.7 % between the arms of a pair, so a
+  cost under about 7 % is not excluded
+  (`bench/v3.5.3/results-gc-close-commit-spans-overhead-v3.5.3-283-g2ea8e01b1.md`).
+  Reporting only.
 
 ## Placement per transaction (BL)
 
