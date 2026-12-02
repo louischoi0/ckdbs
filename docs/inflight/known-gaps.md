@@ -1800,6 +1800,56 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   chains (the build has no frame pointers), so which of the engine's
   yield and latch sites is hot is unverified; a frame-pointer build or
   `perf record --call-graph lbr` would say. Cost only.
+  **The yield is named** (GC-S2, `wf-gc` at `2d51e0c86`, 2026-12-02,
+  `bench/v3.5.3/results-gc-s2-commit-wait-by-span-v3.5.3-283-g2ea8e01b1.md`, "The yield (H6)", one profiled cell of the same shape with frame
+  pointers): 15.8 % of the server's samples are under a `sched_yield`,
+  and 11,112 of those 11,151 are called from
+  `DevicePageStore::PinFrameAndRelease` under `FetchAndPin` - the page
+  latch's wait, which spins and then yields
+  (`include/kds/storage/page_latch.hpp`, `AcquirePageLatch`); the log's
+  flush holds 3. Which pages, and whose hold they wait for, is not
+  established: the cell's terminals share scenario 5's warehouse and
+  district rows. The `futex` half is still unnamed. Cost only.
+- **KG-498. A parked `group` commit waits through two device syncs, and
+  no change to the flush shortens that.** On `wf-gc` at `2ea8e01b1`,
+  2026-12-02 (`bench/v3.5.3/results-gc-s2-commit-wait-by-span-v3.5.3-283-g2ea8e01b1.md`; scenario 5, `group`, 1, 4 and 8 cores, 8 and 32
+  terminals, one run a cell): 88 to 94 % of the parked commits wait until
+  two device syncs have ended - one that ended without covering their
+  record, then the one that covered it - so `w3_sync_wait` is 42.8 to
+  60.0 % of the wait and `w4_sync` 39.3 to 56.1 %, and everything the
+  engine does between the park and the resume outside a sync (`w1_drain`,
+  `w2_flush`, `w5_resume`) is 0.7 to 1.1 %. The wait is carried by the
+  long syncs: 2 to 8 % of them last 8.2 to 16.4 ms and carry 17 to 36 % of
+  the syncs' time, and under half a percent last 262 ms and over and carry
+  17 to 26 %. Why a sync is that long - what it has to write, what else
+  the device is doing - is not established; the cells share a device with
+  the data file and with other sessions' builds. GC spiked none of its
+  three candidates (GC-R1). Not measured: a cell with nothing but the
+  commit in it, `strict`, `relaxed`, 32 warehouses. Cost only.
+- **KG-499. At one core confined to one CPU the WAL writer waits 2.9 ms a
+  sync for the reactor's CPU.** Same file and commit, cell `c1-t32` (the
+  first pass at `2d51e0c86` reads 2,859 µs, 62 %): with `cores = 1` and the
+  server's threads held to one CPU, the writer's thread made 4,659 of the
+  cell's 4,686 syncs (FA's policy gives them to it once a sync passes
+  5 ms) and waited on the run queue 2,877 µs a sync, 66 % of that cell's
+  `w3_sync_wait` and half of its 5,739 µs "sync", which is timed from the
+  writer's call to its return - so the sync reads slow, and the policy
+  that reads it keeps the writer syncing. A server with a second CPU for
+  the writer is not measured. FA-S4's policy is not re-opened by GC
+  (GC-Q9 (a)). Cost only.
+- **KG-500. `sys.commit_wait_spans` loses a commit that waits longer than
+  the log's writes take to fill its ring.** A ring holds 16,384 events
+  (`CommitSpanLog::kEntries`) and a commit reads the event of its own
+  write at its resume: at the 12,000 to 24,000 device writes a second
+  scenario 5 makes, a commit that waits more than 0.7 to 1.4 s is counted
+  `unattributed`, with its time, and never booked from another's event.
+  The second pass's four cells booked every commit; the same cells show
+  device syncs of half a second and over, so a cell with more writes a
+  second or a slower device will show some. `syncs_waited_1` holds two
+  cases the count does not part (a covering sync begun after the write;
+  one noted before the park and published after). The spans' cost is
+  measured at GC's close (`bench/v3.5.3/results-gc-close-*`). Reporting
+  only.
 
 ## Placement per transaction (BL)
 

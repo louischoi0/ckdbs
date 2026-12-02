@@ -353,7 +353,7 @@ TEST(CommitWaitSpansTest, AWaitIsCutAtItsDrainItsWriteAndItsSync) {
 // A commit whose record is written after the writer took its target waits
 // that pass's sync out and is covered by the next: two syncs end inside its
 // wait, and the first one's time is its `w3_sync_wait`.
-TEST(CommitWaitSpansTest, ACommitThatMissesTheSyncInFlightWaitsThroughTwo) {
+TEST(CommitWaitSpansTest, ACommitASyncEndsWithoutCoveringWaitsThroughTwo) {
     Log log;
     log.Open(/*writer=*/true);
     CurrentCoreGuard core0(0);
@@ -632,6 +632,9 @@ TEST(CommitWaitSpansTest, AnEventNotedBeforeTheParkAndPublishedAfterIsFound) {
     EXPECT_EQ(Booked().unattributed.get(), 0u);
     EXPECT_EQ(Booked().releasing_syncs.get(), 1u);
     EXPECT_EQ(Booked().written_before_drain.get(), 1u);
+    // The one sync it waited through is the covering one, noted before the
+    // park: a 1, the bucket's second case.
+    EXPECT_EQ(Booked().syncs_waited[0].get(), 1u);
     EXPECT_EQ(SpanNs(CommitSpan::kDrain), 0u);
     EXPECT_EQ(SpanNs(CommitSpan::kFlush), 0u);
     EXPECT_EQ(SpanNs(CommitSpan::kSyncWait), 0u);

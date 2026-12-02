@@ -75,14 +75,15 @@ class CommitSpanLog {
 public:
     // **How many events a ring holds** (GC-S2): a commit's write is noted
     // within microseconds of its park and read at its resume, and while it
-    // waits every other session keeps writing - each statement's records
-    // are a device write at its core's next drain - until it parks at a
-    // commit of its own. The writes inside one wait are therefore bounded by
-    // sessions times statements a transaction and not by time: 256 was
-    // lapped in 12 to 14 ms at 32 terminals (5 to 19 % of the parked commits
-    // lost their write, `bench/v3.5.3/results-gc-s2-*`). 16,384 holds 400
-    // sessions of 40 statements; 512 KiB a ring, on the heap, one stream an
-    // instance.
+    // waits every core keeps writing - a device write a drain that found
+    // records. **The bound is in time, the write rate times the wait, and
+    // no count of sessions gives it**: at the 12,000 to 24,000 device writes
+    // a second scenario 5 measured, 256 events were written over in 12 to
+    // 21 ms (5 to 19 % of the parked commits lost their write,
+    // `bench/v3.5.3/results-gc-s2-*`) and 16,384 are in 0.7 to 1.4 s. A
+    // commit that waits longer than that - behind a device sync of a second,
+    // which the same cells show - is `unattributed`, never booked from
+    // another's event. 512 KiB a ring, on the heap, one stream an instance.
     static constexpr std::uint64_t kEntries = 16'384;
 
     struct Event {
