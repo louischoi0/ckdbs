@@ -1,6 +1,17 @@
 # Work order DY - a WAL segment roll that does not hold the append latch across its I/O: an exploratory order, a proof before any code
 
-Status: **REOPENED 2026-12-02 for DY-S1 to DY-S3** in workflow mode on
+Status: **STOPPED 2026-12-02 at DY-S2's premise run: DY-R6's bar is
+missed and DY-S2 is not landed.** In BQ-S1's `relaxed` bulk cell the roll
+that only switches holds the append latch a median 680 ms and 2,779 ms at
+p99 against a bar of 10 ms, all of it the wait for the next segment's
+body: the writer fills a segment in about 0.3 s and the device builds a
+body in about 1.1 s at the median. DY-S1 stands on `dev` (the device's
+half, which no stream calls); DY-S2's tree is kept on the branch
+`wf-dy-s2-unlanded` at `7602e3598`, unreviewed; DY-S3 did not run. §7's
+"DY-S2" entry is the record, and what follows it is the operator's. The
+header as the reopening wrote it:
+
+Status at the reopening: **REOPENED 2026-12-02 for DY-S1 to DY-S3** in workflow mode on
 `wf-dy` from `e6205c898` (`v3.5.3-280-ge6205c898`, `origin/dev`), runner
 run 1796176803226, auto gate on (`raft-marks-2026-12-02.md` §3). **DY-Q6
 is re-marked (a) by the operator's own word, given to that run**: *"State
@@ -164,6 +175,8 @@ DY-Q0, DY-Q2 and DY-Q6 carry the operator's own marks. What stands, and how:
 | DY-Q6 | **(b)**: not accepted - DY is not built. CLA had proposed (a) (first close). **Re-marked 2026-12-02: (a)**, accepted and stated: `relaxed`'s loss window is the sync interval, at a process kill as at a power cut; **`group` and `strict` are not affected**, which DY-S2's cells and DY-S3's measurement must show (DY-R7) | the operator's own mark, 2026-11-29 (`raft-marks-2026-11-29.md` §13); **re-marked by the operator's own word of 2026-12-02**, given to runner run 1796176803226 (`raft-marks-2026-12-02.md` §3) |
 | DY-Q7 | unmarked, moot: nothing is built (first close). **Marked 2026-12-02: (a)**, at most two adopted segments wait for a name; a roll that would make a third is the latched roll. **Its price is DY-R6's and is read at DY-S2's premise run**: the rolls the bound latched are counted (`wal_roll_bound`), and a bar missed because of them is put back to this item with the count | CLA's proposal, adopted under auto gate (runner run 1796176803226) |
 | the reopening | A closed order is opened again for DY-S1 to DY-S3, on the operator's re-mark of DY-Q6 | CLA's proposal, adopted under auto gate (runner run 1796176803226) |
+| DY-Q7, read | **Read at DY-S2's premise runs (2026-12-02): the bound latched no roll** - `wal_roll_bound` 0 of 31 rolls in the first run and 0 of 24 in the second (§7 "DY-S2"). The bar is not missed because of the bound, so nothing is put back to this item; what a bound of two would cost once a body costs nothing is not measured | `[measured]`, no decision |
+| the stop's disposition | DY-R6 decides the stage: missed, it does not land. What is left to decide is what stays where, and it is this: **DY-S2's tree is kept on a side branch** (`wf-dy-s2-unlanded`, `7602e3598`, pushed, marked not landed) and not on `wf-dy`; **DY-S1 is left on `dev`** and not reverted - it moves no behaviour, and reverting it is the operator's to say once the order's future is; **the order is not closed** - a stop, with `wf-dy` and its worktree left in place | CLA's proposal, adopted under auto gate (runner run 1796176803226) |
 | P0.5's "a stream with no writer" | **Dropped**: a shared stream switches whether or not a writer thread is attached. No lemma of §7 names the writer, and the askers P3's liveness lists (a parked committer's drain, core 0's `relaxed` tick, `SyncAll`) sync inline where there is none. An unshared stream and a roll that finds no adoptable body keep the latched roll, as P0.5 says | CLA's proposal, adopted under auto gate (runner run 1796176803226); DY-S1's review reads it |
 
 ## 5. Stages
@@ -901,3 +914,202 @@ before the suite below.
   own, so each figure is wall time with any wait inside it. The base
   commit's Release server (41 s), built for the close's A arm, is charged
   to DY-S3.
+
+#### DY-S1 offered to `dev` (rule 2b)
+
+The stage's commit, `79d1bf365` on `wf-dy`, merged into `origin/dev` with
+no conflict: the merge commit is `6731f3d59`, its tree `79d1bf365`'s, and
+it was pushed to `dev` with `--no-verify` - **the hook skipped**, the suite
+having run 5,796 of 5,796 on that tree (above). `wf-dy` was pushed as a
+backup the same way.
+
+### DY-S2 (2026-12-02): stopped at its premise run - DY-R6's bar missed, nothing landed
+
+**The stream's half was built, measured before it was polished as §5
+asks, and it misses DY-R6's bar by more than two orders of magnitude. By
+DY-R6 it does not land.** Nothing of the stage is on `wf-dy`: the tree the
+second premise run measured is commit `7602e3598`
+(`v3.5.3-283-g7602e3598`) on the side branch `wf-dy-s2-unlanded`, pushed
+with the hook skipped, kept so the work is not lost and marked not landed.
+The results file is
+`bench/v3.5.3/results-dy-s2-premise-v3.5.3-283-g7602e3598.md`.
+
+#### What was built (on `wf-dy-s2-unlanded` at `7602e3598`, not landed)
+
+- **A shared stream's roll seals and switches** (P0.2): `WalStream::Roll`
+  flushes, encodes the next segment's header and asks the device to enter
+  the body built with that header (`LogDevice::AdoptPrepared`); entered,
+  the roll moves the append point and stores `flushed_lsn_` last, with no
+  sync, no creation, no rename and no directory sync under the latch. The
+  first device sync after it names the segment before it publishes.
+- **The creating roll kept** for an unshared stream (`cores = 1`, the
+  single-core simulator), for a body not built with this header and for a
+  roll at DY-Q7's bound (`RollRecord::at_bound`, `wal_roll_bound`).
+- **The lead, changed between the two premise runs**: a stream that has
+  rolled asks for the next body at the segment's first record, not at half
+  a segment, and an adoption waits out a build in progress
+  (`prepare_mutex_` taken blocking) instead of answering "not ready".
+- **Instruments**: `body=adopted` and `bound=` on the roll's log line,
+  `wal_roll_body_adopted`, `wal_roll_bound`, `wal_sync_named`,
+  `wal_sync_name_us` in `SHOW META`.
+- **The simulator** (DY-R5): `ckdbs-sim-mc --mode unnamed-log` fills the log
+  to a segment's end, so the workload rolls it, and cuts while the entered
+  segment has no name - a power cut, a kill, or a cut inside the naming
+  sync.
+- **Cells**: `tests/wal_stream_switch_test.cpp` (13: the switch, the three
+  creating cases, the lead, the first sync naming before it publishes, a
+  switch landing inside a sync, `strict`, `group` and `relaxed` at a kill
+  and at a power cut - DY-R7's - and the naming sync's cuts and failure),
+  one more in `wal_segment_adopt_test.cpp`, two re-pointed and one added in
+  `wal_roll_instruments_test.cpp`, one re-pointed in
+  `wal_append_off_latch_test.cpp`, one in `sim_mc_test.cpp`.
+
+#### The premise runs (`[measured]`, `build-release`, BQ-S1's cell C1 at `relaxed`, one run a cell)
+
+`tools/bl_mixed.py`, 4 cores, a 30 s window after a 2 s warmup, the server
+on CPUs 0-3 and the clients on 8-23, one bulk inserter and six readers at
+400 statements a second, on xfs. A is the base, `e6205c898`
+(`v3.5.3-280-ge6205c898`). B1 is `79d1bf365` plus the stage's first form,
+which no commit names (the half-segment lead, a roll whose body is not
+ready being the creating roll). B2 is `7602e3598`.
+
+| | A | B1 | B2 |
+|---|---|---|---|
+| rolls in the window | 21 | 31 | 24 |
+| switched (`body=adopted`) | - | 6 | 24 |
+| creating | 21 | 25 | 0 |
+| at DY-Q7's bound | - | 0 | 0 |
+| hold, p50 | 800.5 ms | 458.8 ms | 680.0 ms |
+| hold, p90 | 2,819 ms | 1,823 ms | 2,195 ms |
+| hold, p99 (= max) | 3,235 ms | 2,492 ms | 2,779 ms |
+| hold, sum over the window | 23.1 s of 29.8 s | 22.7 s of 31.8 s | 20.1 s of 30.1 s |
+| of it, the sync gate's wait | 21.5 s | 21.9 s | 0 |
+| of it, the wait for the body | 1.1 s | 0.5 s | 20.1 s |
+| reader, service p99 | 416.5 us | 439.4 us | 458.7 us |
+| reader, schedule p99 | 2,489 ms | 1,662 ms | 2,099 ms |
+| inserter, rows a second | 104.2 k | 143.8 k | 115.4 k |
+| log, MB a second | 47.2 | 63.8 | 53.9 |
+
+The readers alone (B1's isolated arm, no bulk writer and no roll): service
+p99 439.4 us, schedule p99 0.614 ms, p99.9 1.17 ms, max 1.97 ms.
+
+- **B1: a roll that switched held the latch 20 us at the median and 52 us
+  at most (6 rolls), and 25 of 31 rolls found their body still being
+  built.** Half a segment of lead is about 0.15 s under this writer; that
+  form's adoption answered "not ready" to a build in progress, so those
+  rolls were the creating roll, behind the sync in flight as in A (13 of
+  them `hit`: the build had ended by the time the sync had).
+- **B2: every roll switched, none met the bound, and 20 of 24 waited for
+  their body under the latch** (the other four found it built). The sync, the
+  creation, the rename and the directory sync are gone from the hold (0 in
+  24 rolls); the seal is 0.9 ms in sum; the rest, 20,127 ms, is
+  `body_wait_us`.
+- **The roll lines of B2 say why.** Between two rolls the writer fills a
+  64 MiB segment in 269-347 ms where nothing holds it (27 of 30 intervals).
+  The run's first eight rolls, seven of them before the window, found
+  their body built inside that time and waited 1 us. Of the 22 rolls from
+  segment 10 on, 20 waited, and for those the time from one roll's end to
+  the next body's being ready is 0.34-3.08 s, 1.12 s at the median: a body
+  is 64 MiB of zeros, an `fsync` and the header's
+  `fdatasync` on the device that is taking the log's own writes and syncs
+  and the checkpoint's writeback.
+- **The hold's sum is the same in the three arms**: 67-78 % of the window,
+  whatever the roll waits for. Estimate: the hold is where the device's rate
+  reaches a writer that outruns it about three to one, since at `relaxed` an
+  appender waits for nothing else (basis: the three sums, and B2's fill and
+  build times; the device was not instrumented; confidence: medium).
+
+#### DY-R6, read
+
+- **The hold: missed.** The bar is 10 ms at p99. B2 reads 2,779 ms and B1
+  2,492 ms; A reads 3,235 ms. One run a cell, so no spread is known and no
+  difference between the arms is claimed - the miss is by a factor of 250
+  and does not need one.
+- **The reader: missed by the schedule's p99** (1,662-2,099 ms against
+  0.614 ms alone), in A as in B. The whole-window service p99 is inside 2x
+  in every arm, A included, and so tells nothing apart.
+- **DY-Q7's bound took no part**: 0 rolls at the bound in either run
+  ("Marks").
+- **DY-R7 was not measured**: no `group` or `strict` cell was run. The
+  stage's cells pin that no `group` or `strict` commit acknowledged before a
+  kill or a power cut is lost; the cost half was the close's.
+
+#### Why no third form was built (`[design]`, CLA's reading)
+
+- **A longer lead does not help.** B2 already asks at the roll. Bodies
+  built two ahead move the first waits and not the mean: the device writes
+  every log byte twice, zeros and then records, and takes a body longer
+  than the writer takes to fill one.
+- **A body that costs the device nothing is outside the order's rules.**
+  Leaving the zero fill out moves an extent conversion into every commit's
+  sync (`Prewrite`'s comment, DG), which is `group`'s and `strict`'s cost
+  and DY-R7's to refuse. Recycled segments are a mount-side `[quiet-wrong]`
+  question of their own - a stale record behind the stream's end - and DY-S0
+  measured this cell recycling no segment in its window.
+- **A body entered before its `fsync` returns** - the zeros and the header
+  written, the segment entered dirty, the naming sync covering it before
+  the rename - is inside the rules and takes the body's wait off the latch.
+  Not built: it hands the same device time to the naming sync, and then
+  the next item decides.
+- **With the body free, the bound is next.** DY-S0 read the syncs at a
+  median 0.69 s; a segment fills in 0.3 s. A third segment would wait for a
+  name, and DY-Q7 (a) makes that roll the latched one. Estimate: the bar is
+  missed there too (basis: the hold's sum, 67-78 % of the window in three
+  arms that wait for three different things - a writer held to the device's
+  rate under the latch is held for seconds at p99 whatever it waits for;
+  confidence: medium, not measured). DY-Q7 (b) lifts the bound and with it
+  the limit on what `relaxed` loses at a kill, which is the operator's.
+- **So the bar asks for back-pressure outside the append latch**, and an
+  appender cannot park between its page's mutation and its record
+  (`wal.md` §4, step 5's reason). What is left is a throttle where a
+  statement starts, on how far the log is ahead of the device. That is
+  another mechanism and another order, not a stage of this one.
+
+#### What the stage did not run
+
+- **The `critics-developer` review of the stage's diff**: not executed. The
+  falsifier came first, as §5 asks, and a stage that does not land was not
+  reviewed. `7602e3598` is unreviewed code.
+- **The mutants**: not executed (eight were written, none run).
+- **The full suite on `7602e3598`**: not executed. A full run on an earlier
+  form of the stage read 5,794 of 5,796, its two failures cells that pinned
+  the creating roll on a shared stream and were re-pointed since; on the
+  final tree the 61 roll and simulator cells pass in the Debug build and
+  nothing wider was run.
+- **`scripts/sim.sh`**: not executed. Of the simulator, one run on the
+  Release build of `7602e3598`: `ckdbs-sim-mc --seed 1 --seeds 100 --cores 4
+  --mode unnamed-log --twice` read `failed=0`, 76 seeds cut with a segment
+  entered and unnamed (14 kills, 39 cuts inside the naming sync), each seed
+  run twice to one trace.
+- **The `tsan` build**: not executed, for DY-S1's reason.
+- **ASH**: the premise runs are single runs and collected no waits through
+  it; what the results file has is the roll lines' parts and `SHOW META`'s
+  deltas.
+
+#### What stands where
+
+- **`wf-dy`**: `79d1bf365` (DY-S1) and this record. No build input moved
+  after DY-S1's suite, so none was run for this commit.
+- **`dev`**: DY-S1, by rule 2b. **It is the device's half with no caller**:
+  about 1,500 lines, 27 cells, no behaviour moved. Recommendation: revert it
+  from `dev` if no successor order takes P0 up. Basis: a contract and its
+  code that nothing enters. Trade-off: a successor re-applies `79d1bf365`
+  and `7602e3598`, both kept on pushed branches. Not done here: it follows
+  from what the operator decides of the order ("Marks").
+- **The roll**: as BQ left it. `wal.md`, `known-gaps.md` KG-040 and
+  `CLAUDE.md`'s WAL row are untouched and still true.
+
+#### The budget
+
+Against 25 minutes a stage: the Debug builds 466 s (eight); the one full
+suite run 220 s; the Release builds 95 s (two) and the base's Release
+server 41 s, charged here since this stage used it; the first premise
+run's three cells 119 s of wall time; the second's one cell 238 s of wall
+time, of which about 198 s was the wait for the measure lock (estimate:
+the cell is about 40 s), counted at a tenth - 60 s; the simulator's 100 seeds 169 s; and a
+pre-push hook that ran for about 120 s **outside the build lock** before it
+was stopped - the side branch's first push was sent without `--no-verify`
+by error, and was sent again with it. About 21.5 minutes. Every other build
+and test run went through `mlock build` and every measurement through
+`mlock measure`. DY-S1 took about 16.5 minutes, so the milestone stands at
+about 38 of 80.
