@@ -28,3 +28,30 @@ The operator's words of 2026-12-02 (UTC), recorded in English.
 | **Mark** | **DY-Q6 (a), the operator's own mark**, replacing (b) of 2026-11-29 (`raft-marks-2026-11-29.md` §13): a `relaxed` commit acknowledged between a roll's switch and the first device sync after it is lost at a process kill, as at a power cut, and `wal.md` §1 says so. **The second sentence is recorded as DY-R7**: no class but `relaxed` changes its meaning or its cost. **Adopted under auto gate, each CLA's proposal and none the operator's own mark**: the reopening of the closed order for DY-S1 to DY-S3; DY-Q5 (a); DY-Q7 (a); P0.5 without its writer clause. On `wf-dy` from `e6205c898` (`v3.5.3-280-ge6205c898`) |
 | **Does not settle** | DY-Q6 (c), the mount that adopts a temporary segment, which FX-S3 found not provable on today's header and which this word does not ask for; DY-Q7's bound if DY-S2's premise run shows it missing DY-R6; `main`, a tag or a version |
 | **Recorded at** | this file; `workorder-dy-segment-roll-off-the-latch.md` (header, "Marks", §5, §7); `index.md`; `instructions/milestones.md` |
+
+## 4. GD written: the statement's coroutine frames, counted and then cut
+
+| | |
+|---|---|
+| **Word** | *"Is there any part where kdbs cannot move forward because of a limit of the C++ language?"*; then *"Write the milestone"* (both given in Korean, rendered here). Between them, CLA's answer in a claude.ai session, from the tree at `6731f3d5`: no blocker in the tree is the language's; three costs are - the C++20 coroutine frame's heap allocation (`coro.hpp:26-30`), which set `sched.md:47`'s rule and through it rejected DE's C3; the standard containers' `std::bad_alloc` against the no-throw rule, which makes an allocation failure a fail-stop; and object lifetime (`memcpy` field helpers, a C++20 range-for temporary) - of which the first is the one worth an order, through a per-core frame pool and the audit's H31 and H46 |
+| **Mark** | **`workorder-gd-coroutine-frame-cost.md` written, not opened**, by CLA in a claude.ai session on `gd-coroutine-frame-cost`, a branch of the session's clone, from `6731f3d5` (`v3.5.3-283-g6731f3d5`, `origin/dev`), documents only; nothing built, run or measured. **That GD is written, and on the frame's cost, is the operator's word on CLA's answer.** The candidates (C1 the frames that never suspend removed, C2 a thread-local recycling cache under `promise_type::operator new`, C3 the per-statement objects beside them), the hypotheses, GD-R1 to GD-R9, the bar (GD-Q3) and GD-Q0 to GD-Q7's proposals are CLA's, unmarked |
+| **Does not settle** | GD's opening or its order against GB, GC, FZ and FS (GD-Q0); whether C2 is built (GD-Q3); a recoverable frame allocation (GD-Q5); `sched.md:47`'s rule (GD-Q6); a commit, a merge, a push, a tag or a version |
+| **Recorded at** | this file; `workorder-gd-coroutine-frame-cost.md`; `index.md`; `instructions/milestones.md` |
+
+## 5. GD's items marked (a)
+
+| | |
+|---|---|
+| **Word** | *"Follow the proposals and push"* (given in Korean, rendered here), to CLA's report of §4 |
+| **Mark** | **GD-Q0 to GD-Q7 marked (a)**, each CLA's proposal in `workorder-gd-coroutine-frame-cost.md` §5: S0 and S1 at once when GD opens, a stop at S2 (Q0); the in-process counting executable plus `perf` samples (Q1); the shapes (Q2); C2 built only past the 3-frame and 3 % bar (Q3); C3 counted and left (Q4); a frame allocation failure stays a fail-stop (Q5); `sched.md:47` unchanged (Q6); the cache in `promise_type` only (Q7). None carried `[quiet-wrong]` |
+| **Does not settle** | GD's opening; the operator's word on C2 at S2's stop; `main`, a tag or a version |
+| **Recorded at** | this file; `workorder-gd-coroutine-frame-cost.md` (header, §5, §5a, §9); `index.md` |
+
+## 6. GD merged into `dev` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Follow the proposals and push"* (§5) |
+| **Mark** | **§4's and §5's commits and this record merged into `dev` and pushed**, from `gd-coroutine-frame-cost` in a claude.ai session's clone: a merge commit made over `origin/dev` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`). Pushed with `--no-verify`, documentation only: no hook ran and the suite was not run |
+| **Does not settle** | GD's opening; `main`, which the operator merges; a tag or a version |
+| **Recorded at** | this file; `index.md` |
