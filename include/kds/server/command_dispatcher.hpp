@@ -1133,6 +1133,13 @@ private:
     // statement and can meet what the other waits for.
     sched::Coro AwaitStatementWaits(std::string_view line, Session* session, DispatchOutcome* out,
                                     sched::MonoTimeNs* statement_deadline_ns);
+    // **Whether `AwaitStatementWaits` would do anything for `out`** (GD-S1):
+    // a wait of its loop, a park left on the session, or a walk or build
+    // handed on. Every call of the function is behind this one predicate, so
+    // a statement that waits for nothing makes no frame for it. It reads the
+    // session the function reads (the dispatcher's own where `session` is
+    // null).
+    bool StatementWaitsPending(const Session* session, const DispatchOutcome& out) const noexcept;
 
     // `cur` is the row's own writer, from the tuple header, and decides the
     // **MVCC verdict** (first-updater-wins, `txn.md` §5) - a writer this
