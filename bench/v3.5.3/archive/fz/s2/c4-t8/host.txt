@@ -1,0 +1,18 @@
+2026-12-02T05:57:19Z
+3.34 4.59 4.54 1/1441 176996
+2026-12-02T05:58:20Z
+5.77 4.85 4.62 13/1581 179229
+177880 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796097935517-0q7dxi.sh 2>/dev/null || true
+177984 cmake --build build --target kds_server -j 12
+178489 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+178842 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179005 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179067 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179185 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179190 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179196 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179200 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179203 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179214 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179220 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 
+179224 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/bench-runs/dpa/src/ckdbs-v3.6.0/include -I 

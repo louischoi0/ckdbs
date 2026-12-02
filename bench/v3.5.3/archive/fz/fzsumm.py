@@ -88,7 +88,15 @@ def reduce_kds(S, a, b, dt, tps):
             r["statements"] = ((st(b, "heads") - st(a, "heads")) + (st(b, "inside") - st(a, "inside"))) / dt
         per[core] = r
     o["per"] = per
-    o["statements"] = sum(per[c]["statements"] for c in cores) if cores else None
+    o["statements"] = sum(per[c]["statements"] for c in cores)
+    if o["statements"] == 0:
+        # One core: `sys.meta` has no `load_c*` fields; the submissions a
+        # second stand in (a background task's included). Above one core
+        # `heads + inside` equals `submitted`'s count in every S2 cell; a
+        # yield is a statement's second turn, not a second statement.
+        o["statements"] = per[None]["submitted"][0]
+        for c in cores:
+            per[c]["statements"] = per[c]["submitted"][0]
     return o
 
 
@@ -114,7 +122,7 @@ def main(argv):
     print()
     print("Waits an operation (µs) and as a share of the mean latency; a statement's queue wait by cause:")
     print()
-    print("| cell | statements/op | `sched.run_queue` µs/op (share) | `commit.wal_flush` µs/op (share) | `app.lock_wait` µs/op (share) | submitted µs a statement | yielded: n/s, µs each | resumed: n/s, µs each | polls >= one: longest `foreground` poll ms |")
+    print("| cell | statements/op | `sched.run_queue` µs/op (share) | `commit.wal_flush` µs/op (share) | `app.lock_wait` µs/op (share) | submitted µs a statement | yielded: n/s, µs each | resumed: n/s, µs each | longest `foreground` poll since the start, ms |")
     print("|---|---|---|---|---|---|---|---|---|")
     for c in C:
         if "per" not in c:
