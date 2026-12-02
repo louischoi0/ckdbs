@@ -24,10 +24,6 @@ void Store(std::span<std::byte> bytes, std::size_t offset, T value) {
     std::memcpy(bytes.data() + offset, &value, sizeof(T));
 }
 
-std::size_t AlignUp(std::size_t n) noexcept {
-    return (n + kRecordAlignment - 1) & ~(kRecordAlignment - 1);
-}
-
 }  // namespace
 
 bool IsAssignedRecordType(std::uint8_t raw) noexcept {
@@ -76,6 +72,7 @@ const char* RecordTypeName(RecordType type) noexcept {
         case RecordType::kAssertPending: return "ASSERT_PENDING";
         case RecordType::kPackedPageImage: return "PACKED_PAGE_IMAGE";
         case RecordType::kSlotFree: return "SLOT_FREE";
+        case RecordType::kPackedBtreeSplit: return "PACKED_BTREE_SPLIT";
         case RecordType::kPageHandoff: return "PAGE_HANDOFF";
         case RecordType::kAnchorUpdate: return "ANCHOR_UPDATE";
         case RecordType::kAnchorSlotRemove: return "ANCHOR_SLOT_REMOVE";
@@ -85,7 +82,7 @@ const char* RecordTypeName(RecordType type) noexcept {
 }
 
 std::size_t EncodedRecordSize(std::size_t payload_size) noexcept {
-    return AlignUp(kRecordHeaderSize + payload_size);
+    return AlignToRecord(kRecordHeaderSize + payload_size);
 }
 
 StatusOr<std::size_t> EncodeRecord(std::span<std::byte> out, const RecordSpec& spec, Lsn lsn,

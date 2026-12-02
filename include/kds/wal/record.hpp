@@ -255,6 +255,18 @@ enum class RecordType : std::uint8_t {
     // already. Since superblock 39 (DN): a version-38 binary has no applier
     // for the kind, and would also refuse the reused slot's HEAP_INSERT.
     kSlotFree = 36,
+    // **A B+ tree split, its pages packed** (FY,
+    // `instructions/v3.2.0/workorder-fy-packed-split.md`): kind 30's split -
+    // every page one split wrote, in one record, replayed whole or not at all
+    // (BD-R12) - with each page carried as a PACKED_PAGE_IMAGE payload where
+    // it packs smaller and verbatim where it does not (`payload.hpp`). A
+    // split none of whose pages pack is logged as kind 30, which keeps its
+    // payload and meaning. Redo decodes every page before it lays the first
+    // (FY-R2). **No superblock moved for it** (FY-Q2 (a)), as for kind 35: an
+    // older build replays a log that holds none exactly as before, and
+    // refuses one that holds any at redo, as a page record it has no applier
+    // for.
+    kPackedBtreeSplit = 37,
     // INDEX_PAGE_INIT (index.md §12.1's proposal) is not assigned: a new
     // index page leaves a divide holding half the entries, so only a full
     // page image describes it.
@@ -266,7 +278,7 @@ enum class RecordType : std::uint8_t {
 // Keep it pinned to the last enumerator; the test that every named type
 // encodes proves it.
 inline constexpr std::uint8_t kMaxAssignedRecordType =
-    static_cast<std::uint8_t>(RecordType::kSlotFree);
+    static_cast<std::uint8_t>(RecordType::kPackedBtreeSplit);
 
 bool IsAssignedRecordType(std::uint8_t raw) noexcept;
 
@@ -322,6 +334,9 @@ static_assert(sizeof(RecordHeaderFields) == kRecordHeaderSize);
 
 // Records are 8-byte aligned, so every LSN is too.
 inline constexpr std::size_t kRecordAlignment = 8;
+constexpr std::size_t AlignToRecord(std::size_t n) noexcept {
+    return (n + kRecordAlignment - 1) & ~(kRecordAlignment - 1);
+}
 
 // Widest transaction id a record can name (wal.md section 4.2 / 5.1),
 // matching heap::kMaxTrxId.

@@ -1,0 +1,88 @@
+diff --git a/include/kds/storage/log_page_image.hpp b/include/kds/storage/log_page_image.hpp
+index d51126747..a93d317df 100644
+--- a/include/kds/storage/log_page_image.hpp
++++ b/include/kds/storage/log_page_image.hpp
+@@ -1,6 +1,10 @@
+ #pragma once
+ 
+ #include <algorithm>
++#include <array>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
+ #include <cstdint>
+ #include <span>
+ #include <vector>
+@@ -97,10 +101,51 @@ inline Status LogBtreeSplit(wal::WalManager* wal, PageStore& store, std::uint64_
+         images.push_back({page_id, created.back()});
+     }
+     if (anchor != nullptr) images.push_back({anchor->page_id(), anchor->bytes()});
++    // **Packed where a page packs** (FY): one PACKED_BTREE_SPLIT carrying
++    // each page as the write fetch's packed image would, verbatim where it
++    // does not shrink; a split none of whose pages pack is kind 30, as
++    // before. Either is one record, so BD-R12 stands.
+     std::vector<std::byte> payload(wal::BtreeSplitSize(images.size()));
+-    if (auto n = wal::EncodeBtreeSplit(payload, images); !n.ok()) return n.status();
+-    auto rec =
+-        wal->Append(wal::RecordSpec{wal::RecordType::kBtreeSplit, txn_id, pages.front()}, payload);
++    // FY-S0 SPIKE BEGIN - not landed: the arm switch and the role log.
++    static const bool fy_spike_verbatim = std::getenv("KDS_FY_SPLIT_VERBATIM") != nullptr;
++    static const bool fy_spike_roles = std::getenv("KDS_FY_ROLES") != nullptr;
++    if (fy_spike_roles) {
++        for (std::size_t k = 0; k < images.size(); ++k) {
++            const auto& im = images[k];
++            const bool is_held = std::ranges::find(held, im.page_id, &PageRef::page_id) != held.end();
++            const auto type = static_cast<unsigned>(im.image[0]);
++            const char* role = (anchor != nullptr && k + 1 == images.size()) ? "anchor"
++                               : k == 0                                       ? "split_leaf"
++                               : is_held                                      ? "amended_internal"
++                               : (type == 3 || type == 12)                    ? "new_leaf"
++                                                                              : "new_internal";
++            std::array<std::byte, kPageSize> buf;
++            const auto t0 = std::chrono::steady_clock::now();
++            const std::size_t n = wal::EncodePackedPageImage(
++                std::span<const std::byte, kPageSize>(im.image.data(), kPageSize), buf);
++            const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
++                                std::chrono::steady_clock::now() - t0).count();
++            std::fprintf(stderr, "FYROLE %s type=%u packed=%zu ns=%lld pages=%zu\n", role, type,
++                         n, static_cast<long long>(ns), images.size());
++        }
++    }
++    wal::RecordType kind = wal::RecordType::kBtreeSplit;
++    std::size_t size = payload.size();
++    if (!fy_spike_verbatim) {
++    // FY-S0 SPIKE END
++    // A split no page of which packs encodes to kind 30's payload, byte
++    // for byte, and is logged as kind 30 (`payload.hpp`).
++    auto packed = wal::EncodePackedBtreeSplit(payload, images);
++    if (!packed.ok()) return packed.status();
++    size = packed.value();
++    if (size < payload.size()) kind = wal::RecordType::kPackedBtreeSplit;
++    // FY-S0 SPIKE BEGIN
++    } else if (auto n = wal::EncodeBtreeSplit(payload, images); !n.ok()) {
++        return n.status();
++    }
++    // FY-S0 SPIKE END
++    auto rec = wal->Append(wal::RecordSpec{kind, txn_id, pages.front()},
++                           std::span<const std::byte>(payload).first(size));
+     if (!rec.ok()) return rec.status();
+     for (const wal::BtreeSplitImage& image : images) {
+         Status s = store.StampPageLsn(image.page_id, rec.value());
+diff --git a/src/server/command_dispatcher.cpp b/src/server/command_dispatcher.cpp
+index 3acc70089..ba23f3608 100644
+--- a/src/server/command_dispatcher.cpp
++++ b/src/server/command_dispatcher.cpp
+@@ -2931,6 +2931,13 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
+         kind(wal::RecordType::kFullPageImage, "image", os);
+         kind(wal::RecordType::kPackedPageImage, "packed_image", os);
+         kind(wal::RecordType::kBtreeSplit, "split", os);
++        kind(wal::RecordType::kPackedBtreeSplit, "packed_split", os);
++        // FY-S0 SPIKE BEGIN - not landed: every kind, for S0's by-kind table.
++        for (std::size_t k = 1; k <= wal::kMaxAssignedRecordType; ++k) {
++            os << " wal_kind" << k << "_records=" << wal_stats.kind_records[k] << " wal_kind" << k
++               << "_bytes=" << wal_stats.kind_bytes[k];
++        }
++        // FY-S0 SPIKE END
+         os << " wal_group_commits=" << wal_stats.group_commits
+            << " wal_group_batches=" << wal_stats.group_batches
+            << " wal_mean_group_batch=" << std::fixed << std::setprecision(3)

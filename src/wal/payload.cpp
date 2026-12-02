@@ -628,6 +628,118 @@ StatusOr<std::vector<BtreeSplitImage>> DecodeBtreeSplit(std::span<const std::byt
     return images;
 }
 
+// ---- PACKED_BTREE_SPLIT --------------------------------------------------
+
+StatusOr<std::size_t> EncodePackedBtreeSplit(std::span<std::byte> out,
+                                                     std::span<const BtreeSplitImage> images) {
+    if (images.empty()) {
+        return Status::InvalidArgument("wal payload: a PACKED_BTREE_SPLIT names at least one page");
+    }
+    if (images.size() > kMaxBtreeSplitPages) {
+        return Status::InvalidArgument("wal payload: a PACKED_BTREE_SPLIT names more than " +
+                                       std::to_string(kMaxBtreeSplitPages) + " pages");
+    }
+    // The verbatim record's size bounds this one's (FY-R6), and leaves at
+    // least a page of `out` past every entry's header for the packer.
+    if (Status s = CheckOutputSize(out, BtreeSplitSize(images.size()), "PACKED_BTREE_SPLIT");
+        !s.ok()) {
+        return s;
+    }
+    Store<std::uint32_t>(out, 0, static_cast<std::uint32_t>(images.size()));
+    Store<std::uint32_t>(out, 4, 0);
+    std::size_t at = kPackedSplitFixedSize;
+    for (const BtreeSplitImage& image : images) {
+        if (image.image.size() != kPageSize) {
+            return Status::InvalidArgument("wal payload: a PACKED_BTREE_SPLIT image is not one page");
+        }
+        Store<PageId>(out, at, image.page_id);
+        Store<std::uint32_t>(out, at + 4, 0);  // form, then the reserved byte and u16
+        const std::size_t body = at + kPackedSplitEntryHeaderSize;
+        const std::size_t packed = EncodePackedPageImage(
+            std::span<const std::byte, kPageSize>(image.image.data(), kPageSize), out.subspan(body));
+        if (packed == 0) {
+            std::memcpy(out.data() + body, image.image.data(), kPageSize);
+            at = body + kPageSize;
+            continue;
+        }
+        Store<std::uint8_t>(out, at + 4, kSplitPagePacked);
+        const std::size_t end = body + AlignToRecord(packed);
+        // The packer may leave a byte it stored and did not keep past its
+        // answer: the padding is zeroed here, never assumed.
+        std::memset(out.data() + body + packed, 0, end - body - packed);
+        at = end;
+    }
+    return at;
+}
+
+StatusOr<std::vector<BtreeSplitImage>> DecodePackedBtreeSplit(std::span<const std::byte> in,
+                                                              std::vector<std::byte>& pages) {
+    const auto refuse = [](const std::string& why) {
+        return Status::Corruption("wal payload: PACKED_BTREE_SPLIT " + why);
+    };
+    // Built on a refusal only: redo decodes every split it replays.
+    const auto refuse_entry = [&refuse](std::uint32_t k, const std::string& why) {
+        return refuse("entry " + std::to_string(k) + " " + why);
+    };
+    if (Status s = CheckInputSize(in, kPackedSplitFixedSize, "PACKED_BTREE_SPLIT"); !s.ok()) {
+        return s;
+    }
+    const std::uint32_t count = Load<std::uint32_t>(in, 0);
+    if (count == 0 || count > kMaxBtreeSplitPages) {
+        return refuse("names " + std::to_string(count) + " pages");
+    }
+    if (Load<std::uint32_t>(in, 4) != 0) return refuse("has a nonzero reserved field");
+    pages.assign(std::size_t{count} * kPageSize, std::byte{0});
+    std::vector<BtreeSplitImage> images;
+    images.reserve(count);
+    std::size_t packed_pages = 0;
+    std::size_t at = kPackedSplitFixedSize;
+    for (std::uint32_t k = 0; k < count; ++k) {
+        if (in.size() - at < kPackedSplitEntryHeaderSize) return refuse_entry(k, "runs past its payload");
+        const PageId page_id = Load<PageId>(in, at);
+        const std::uint8_t form = Load<std::uint8_t>(in, at + 4);
+        if (Load<std::uint8_t>(in, at + 5) != 0 || Load<std::uint16_t>(in, at + 6) != 0) {
+            return refuse_entry(k, "has a nonzero reserved field");
+        }
+        const std::size_t body = at + kPackedSplitEntryHeaderSize;
+        const auto page = std::span<std::byte, kPageSize>(pages.data() + std::size_t{k} * kPageSize,
+                                                          kPageSize);
+        std::size_t len;
+        if (form == kSplitPageVerbatim) {
+            len = kPageSize;
+            if (in.size() - body < len) return refuse_entry(k, "runs past its payload");
+            std::memcpy(page.data(), in.data() + body, kPageSize);
+        } else if (form == kSplitPagePacked) {
+            if (in.size() - body < kPackedImagePrefixSize) {
+                return refuse_entry(k, "cuts its packed prefix short");
+            }
+            len = AlignToRecord(kPackedImagePrefixSize +
+                                Load<std::uint16_t>(in, body + kPackedImageLenOffset));
+            if (in.size() - body < len) return refuse_entry(k, "runs past its payload");
+            if (Status s = DecodePackedPageImage(in.subspan(body, len), page); !s.ok()) {
+                return s.WithContext("PACKED_BTREE_SPLIT entry " + std::to_string(k));
+            }
+            ++packed_pages;
+        } else {
+            return refuse_entry(k, "has form " + std::to_string(form) + ", not one this build reads");
+        }
+        images.push_back({page_id, page});
+        at = body + len;
+    }
+    if (at != in.size()) {
+        return refuse("carries " + std::to_string(in.size() - at) + " bytes past its last entry");
+    }
+    if (packed_pages == 0) return refuse("packs no page");
+    return images;
+}
+
+StatusOr<std::vector<BtreeSplitImage>> DecodeSplitPages(RecordType type,
+                                                        std::span<const std::byte> in,
+                                                        std::vector<std::byte>& pages) {
+    if (type == RecordType::kPackedBtreeSplit) return DecodePackedBtreeSplit(in, pages);
+    return DecodeBtreeSplit(in);
+}
+
 // ---- CHECKPOINT_BEGIN ----------------------------------------------------
 
 std::size_t CheckpointBeginSize(std::size_t txn_count, std::size_t dirty_count) noexcept {

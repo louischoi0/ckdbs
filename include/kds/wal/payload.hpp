@@ -523,6 +523,62 @@ StatusOr<std::size_t> EncodeBtreeSplit(std::span<std::byte> out,
                                        std::span<const BtreeSplitImage> images);
 StatusOr<std::vector<BtreeSplitImage>> DecodeBtreeSplit(std::span<const std::byte> in);
 
+// ---- PACKED_BTREE_SPLIT (FY) ---------------------------------------------
+//
+// BTREE_SPLIT's pages, each packed by PACKED_PAGE_IMAGE's own encoder where
+// it packs smaller and verbatim where it does not, in one record (FY-R3: no
+// second pack; BD-R12: one record, one CRC):
+//
+//   [ nr_pages:u32 | reserved:u32 = 0 ]
+//   nr_pages x [ page_id:u32 | form:u8 | reserved:u8 = 0 | reserved:u16 = 0 | body ]
+//
+//   form 0, verbatim: body is the page, kPageSize bytes.
+//   form 1, packed:   body is a PACKED_PAGE_IMAGE payload - its 8-byte
+//                     prefix, whose `packed_len` sizes it, then its body -
+//                     and zeros to the next kRecordAlignment boundary.
+//
+// A packed entry is at most `8 + kPackedImageMaxPayload` bytes, one alignment
+// unit under a verbatim one, so the record is never longer than kind 30's of
+// the same pages (FY-R6) and the stream's floors hold it. The decoder refuses
+// everything that is not exactly one encoding of its pages (FY-R2): a count
+// of 0 or above kMaxBtreeSplitPages, a nonzero reserved field, a form it does
+// not know, an entry that runs past the payload or bytes after the last, a
+// packed body DecodePackedPageImage refuses, and a record that packs no page
+// (the writer logs that split as kind 30).
+
+inline constexpr std::size_t kPackedSplitFixedSize = 8;
+inline constexpr std::size_t kPackedSplitEntryHeaderSize = 8;
+inline constexpr std::uint8_t kSplitPageVerbatim = 0;
+inline constexpr std::uint8_t kSplitPagePacked = 1;
+static_assert(kPackedSplitFixedSize % kRecordAlignment == 0);
+static_assert(kPackedSplitEntryHeaderSize % kRecordAlignment == 0);
+static_assert(kPackedSplitEntryHeaderSize + kPackedImageMaxPayload < kBtreeSplitEntrySize);
+
+// Encodes `images` into `out`, which holds at least
+// `BtreeSplitSize(images.size())` bytes, and answers the payload's size. The
+// count bounds are kind 30's. **A size of `BtreeSplitSize(images.size())`
+// means no page packed**, and the payload is then kind 30's byte for byte
+// (`[count | 0]`, and `page_id | form 0 | 0 | 0` is kind 30's
+// `page_id | reserved`): the caller logs it as kind 30, encoding nothing
+// again. Every packed entry is shorter than a verbatim one, so any smaller
+// size carries at least one packed page.
+StatusOr<std::size_t> EncodePackedBtreeSplit(std::span<std::byte> out,
+                                             std::span<const BtreeSplitImage> images);
+// Rebuilds every page into `pages` (resized to `nr_pages x kPageSize`) and
+// answers the images, which point into it. On a refusal no image is
+// answered, so a caller that applies only on OK lays no page (FY-R2).
+StatusOr<std::vector<BtreeSplitImage>> DecodePackedBtreeSplit(std::span<const std::byte> in,
+                                                              std::vector<std::byte>& pages);
+
+constexpr bool IsBtreeSplitRecord(RecordType type) noexcept {
+    return type == RecordType::kBtreeSplit || type == RecordType::kPackedBtreeSplit;
+}
+// The pages of either split kind: kind 30's images point into `in`, kind
+// 37's into `pages`. `type` is one IsBtreeSplitRecord admits.
+StatusOr<std::vector<BtreeSplitImage>> DecodeSplitPages(RecordType type,
+                                                        std::span<const std::byte> in,
+                                                        std::vector<std::byte>& pages);
+
 // ---- CHECKPOINT_BEGIN ----------------------------------------------------
 //
 // The two tables recovery's analysis phase starts from (wal.md sections 11,
