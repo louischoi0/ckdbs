@@ -73,3 +73,12 @@ The operator's words of 2026-12-02 (UTC), recorded in English.
 | **Mark** | **`ge-commit-wait-two-syncs` merged into `dev` with `--no-ff` and pushed**, documents only (`instructions/`); no build input, so no suite runs for it and none is reported. GE stays written, not opened |
 | **Does not settle** | GE's opening or any GE-Q; `main`, which the push leaves behind `dev` and which the operator merges; a tag or a version |
 | **Recorded at** | this file; `index.md` |
+
+## 9. GF written: the next segment's body off the commit's sync (KG-506)
+
+| | |
+|---|---|
+| **Word** | *"Has the work that zeroes and fsyncs the next 64 MiB segment body gone ahead?"*; then *"Write the work order for KG-506"*; then, after an interruption, *"go ahead"* (each given in Korean or as written, rendered here). Between the first two, CLA's answer in an interactive session, from `wf-ge` at `3ca55992f`: nothing is built; GE-S3 measured an arm that wrote no body and is no form of a fix (not run through the suite or the simulator, one start refused on a pooled body holding an earlier log); the form that would take the arm's fall, a retired segment's file taken as the next body, is `[quiet-wrong]` at recovery's reading of the log's tail; no order owns it; an order was recommended |
+| **Mark** | **`workorder-gf-segment-body-off-the-commits-sync.md` written, not opened**, by CLA on worktree `gf-segment-body-order` from `b838f688d` (`v3.6.2-23-gb838f688d`, `origin/dev`), documents only; nothing built, run or measured. **That an order is written for KG-506 is the operator's word.** The letter GF, the candidates (P the build paced, R the retired segment's file), H1 to H5, GF-R1 to GF-R10, the bar (GF-Q1, `[provisional]`) and GF-Q0 to GF-Q10's proposals are CLA's, unmarked |
+| **Does not settle** | GF's opening or its order against GE, DY and GB (GF-Q0); the bar (GF-Q1); FA-S4's one-core policy (GF-Q2); the pool across a mount and its bound (GF-Q3, GF-Q4); the residue in an archive and a backup (GF-Q5); the clean end on a recycled tail and the archive's copy (GF-Q9, GF-Q10); R's `[quiet-wrong]` items, each reserved for the operator's own mark (GF-R3); whether GF builds what it proves (GF-Q7); a merge into `dev`, a push, a tag or a version |
+| **Recorded at** | this file; `workorder-gf-segment-body-off-the-commits-sync.md`; `index.md`; `instructions/milestones.md` |

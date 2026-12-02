@@ -1,0 +1,17 @@
+2026-12-02 14:38:11 UTC
+cp (GNU coreutils) 9.11
+/dev/mapper/fedora-root xfs  485595652 268449616 217146036  56% /
+reflink=1
+after cp: links source 1 copy 1; inodes 63167137 66091685
+source extents:
+   0:        0..    2047:    7406123..   7408170:   2048:             last,shared,eof
+/home/ukjin/bench-runs/gf/s0/reflink/wal/seg.log: 1 extent found
+copy extents:
+   0:        0..    2047:    7406123..   7408170:   2048:             last,shared,eof
+/home/ukjin/bench-runs/gf/s0/reflink/archive/seg.log: 1 extent found
+source extents after one 4 KiB overwrite at 64 KiB:
+   0:        0..      15:    7406123..   7406138:     16:             shared
+   1:       16..      16:    7404457..   7404457:      1:    7406139:
+   2:       17..    2047:    7406140..   7408170:   2031:    7404458: last,shared,eof
+/home/ukjin/bench-runs/gf/s0/reflink/wal/seg.log: 3 extents found
+after ln: links source 2

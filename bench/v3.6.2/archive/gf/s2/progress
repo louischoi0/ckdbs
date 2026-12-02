@@ -1,0 +1,41 @@
+15:54:16 start (s2_run.sh, 1260s allowed)
+15:54:22 probe before c1w-a1: 45310 syncs in 6 s
+15:54:22 cell c1w-a1
+15:55:20 cell c1w-a1 rc 0 58s  pid 1174789's current affinity list: 0 pid 1174789's new affinity list: 1 
+15:55:27 probe before c1w-arm1: 45697 syncs in 6 s
+15:55:27 cell c1w-arm1
+15:56:20 cell c1w-arm1 rc 0 53s  pid 1176615's current affinity list: 0 pid 1176615's new affinity list: 1 
+15:56:28 probe before c1-a1: 42444 syncs in 6 s
+15:56:28 cell c1-a1
+15:57:23 cell c1-a1 rc 0 55s  
+15:57:30 probe before c1-arm1: 44920 syncs in 6 s
+15:57:30 cell c1-arm1
+15:58:23 cell c1-arm1 rc 0 53s  
+15:58:31 probe before c1w-arm2: 44068 syncs in 6 s
+15:58:31 cell c1w-arm2
+15:59:24 cell c1w-arm2 rc 0 52s  pid 1180858's current affinity list: 0 pid 1180858's new affinity list: 1 
+15:59:31 probe before c1w-a2: 43456 syncs in 6 s
+15:59:31 cell c1w-a2
+16:00:26 cell c1w-a2 rc 0 55s  pid 1182652's current affinity list: 0 pid 1182652's new affinity list: 1 
+16:00:34 probe before c1-arm2: 44852 syncs in 6 s
+16:00:34 cell c1-arm2
+16:01:27 cell c1-arm2 rc 0 52s  
+16:01:34 probe before c1-a2: 29588 syncs in 6 s
+16:02:56 probe before c1-a2: 56730 syncs in 6 s
+16:02:56 cell c1-a2
+16:03:57 cell c1-a2 rc 0 60s  
+16:04:05 probe before c1w-a3: 43523 syncs in 6 s
+16:04:05 cell c1w-a3
+16:05:06 cell c1w-a3 rc 0 60s  pid 1189399's current affinity list: 0 pid 1189399's new affinity list: 1 
+16:05:14 probe before c1w-arm3: 43119 syncs in 6 s
+16:05:14 cell c1w-arm3
+16:06:07 cell c1w-arm3 rc 0 52s  pid 1191199's current affinity list: 0 pid 1191199's new affinity list: 1 
+16:06:14 probe before c1-a3: 45338 syncs in 6 s
+16:06:14 cell c1-a3
+16:07:09 cell c1-a3 rc 0 55s  
+16:07:20 probe before c1-arm3: 10284 syncs in 6 s
+16:08:42 probe before c1-arm3: 40134 syncs in 6 s
+16:08:42 cell c1-arm3
+16:09:35 cell c1-arm3 rc 0 53s  
+16:09:43 probe at the end: 45118 syncs in 6 s
+16:09:43 done 927s
