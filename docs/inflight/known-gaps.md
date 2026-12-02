@@ -472,19 +472,20 @@ re-read sixteen**; the others are as true as the commit each names.
   `RedoTest.APageRecordWithNoApplierEndsRecoveryByName`, which drives that
   branch with a reserved kind, not with kind 35 on an older build. Owner:
   `docs/spec/wal.md` §10.
-- **KG-032. Only the write fetch's image is packed, and a split's pages are logged
-  whole.** Re-read and measured at FD-S1 on `wf-fd` at `edbfd3066` (`instructions/v3.2.0/workorder-fd-log-volume-and-replay-range.md`, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`).
-  `storage::LogFullPageImage` logs verbatim - the index build's root, a
-  catalog chain's link edit, the assertion build, `PURGE INDEX`'s rewritten
-  leaf and a var-heap link edit - and `BTREE_SPLIT` carries every page a split
-  wrote whole (DH-Q13 (a)). Measured: an online index build over 100,000 rows
-  images one page (8,224 of 15.9 MB) and an ascending insert load none, while
-  `BTREE_SPLIT` is 65 % of the build's log and 28 % of the insert's, about
-  24,700 bytes a split. Packing the verbatim image is not built (FD-Q2 (a));
-  a packed split is a record-format change left to an order of its own
-  (FD-Q4): FY, written 2026-12-01 and not opened
-  (`instructions/v3.2.0/workorder-fy-packed-split.md`). A page that does not pack - random or compressed bytes in wide
-  columns - is logged verbatim. Owner: `docs/spec/wal.md` §10.
+- **KG-032. Only the write fetch's image and a split's pages are packed;
+  the other whole-page images are logged verbatim.** Re-read at FY's close on
+  `wf-fy` at `933b34aa0` (`instructions/v3.2.0/workorder-fy-packed-split.md`,
+  `bench/v3.5.3/results-fy-close-v3.5.3-289-g933b34aa0.md`). A split is one
+  `PACKED_BTREE_SPLIT` (kind 37) carrying each page as DH's pack where it
+  packs: about 24,660 bytes a split fall to 4,200-10,200 and the whole log a
+  row by 22 % to 41 % (medians: an online index build 0.669, an ascending
+  insert 0.676-0.766, scenario 5 0.730-0.745), a change in the commit wait
+  not resolved by the close's run-to-run spread. `storage::LogFullPageImage` still logs verbatim - the
+  index build's root, a catalog chain's link edit, the assertion build,
+  `PURGE INDEX`'s rewritten leaf and a var-heap link edit (FD-Q2 (a); FD-S1
+  measured one such image in a 100,000-row build). A page that does not pack
+  - random or compressed bytes in wide columns - is carried verbatim in
+  either record. Owner: `docs/spec/wal.md` §10.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
@@ -673,7 +674,15 @@ re-read sixteen**; the others are as true as the commit each names.
   closed on 2026-11-29, abandoned with nothing built**: the operator
   licensed rung 4 (DY-Q0 (a)) and refused that price (DY-Q6 (b)), and the
   one way round it, a mount that adopts a temporary segment (DY-Q6 (c)),
-  amends the open and was not taken. No order owns the stall. DY's proof was
+  amends the open and was not taken. **DY was reopened on 2026-12-02** on the
+  operator's re-mark of DY-Q6 (a), and owns the stall (`instructions/milestones.md`).
+  **FZ-S2 met it under scenario 5** on `wf-fz` at `ce67483ff`
+  (`bench/v3.5.3/results-fz-s2-run-queue-grid-v3.5.3-312-gce67483ff.md` §4): at
+  `relaxed`, 4 cores, 32 terminals, roll-blocked waits summed to 1,263 ms/s over
+  the cores, statement polls filled 93 % of each core's wall time with its
+  thread on CPU 43-49 %, and the run queue's wait and the lock wait were 29 %
+  and 23 % of an operation's latency (by the view); at `group` (32 and 64
+  terminals) the roll-blocked waits were 7-12 ms/s. DY's proof was
   read against the whole-run sync ET has since narrowed (`a351dfa2c`), so
   a later order re-proves lemmas B to D against ET's per-segment sync first.
 
@@ -1860,6 +1869,25 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   cost under about 7 % is not excluded
   (`bench/v3.5.3/results-gc-close-commit-spans-overhead-v3.5.3-283-g2ea8e01b1.md`).
   Reporting only.
+
+- **KG-501. A reactor's time outside its polls is read on one core at a time.**
+  `sys.meta`'s `sched_*` fields are the reading session's core's, and the
+  placer moves that session, so a sampler reads the loop's time charged to
+  nobody on one core and mixes two cores' counters across a move. FZ-S2
+  found it 3.5-4.9 % of the queued time on three sampled cores and 42 %
+  on one, and FZ-S4 could not price L6, a loop that drains arrivals more
+  often, for want of every core's figure
+  (`instructions/v3.2.0/workorder-fz-run-queue-wait.md` §8). Verified on
+  `wf-fz` at `a097d6a5d`. Owner: `docs/spec/sched.md` §4.
+- **KG-502. A statement's wait before its frame is read is booked nowhere.**
+  `sched.run_queue` starts at the task's submission, which the io handler
+  makes after it reads the frame; a reactor woken from `epoll` that waits
+  for its CPU, or a frame that waits behind the round's polls before phase
+  1 reads it, is in no event (FZ-S0). FZ-S3 measured the server threads' OS
+  run delay whole (27-34 µs an operation at 4 cores with the harness
+  apart, the WAL writer's included) and could not separate
+  this share (`bench/v3.5.3/results-fz-s3-outside-the-engine-v3.5.3-313-ged6e4f231.md`
+  §3). Verified on `wf-fz` at `a097d6a5d`. Owner: `docs/spec/wait-events.md`.
 
 ## Placement per transaction (BL)
 
@@ -3152,6 +3180,10 @@ Verified on `cj-wait-events-ash` at the milestone's close
 - **KG-255. `sys.ash` never shows ON_CPU** (CJ-Q12). The sampler runs between polls, so a
   task that is using CPU reads RUNNABLE; the exact figure is `sys.wait_stats`'
   `cpu.on_cpu`. Weaker than Oracle's ASH for CPU attribution. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
+  *(FZ-S2 on `wf-fz` at `ce67483ff`: RUNNABLE is the run queue, sampled
+  between polls, and reads it larger than `sched.run_queue` does - 0.31 of
+  `commit.wal_flush`'s samples against 0.08 of its time at 4 cores and 32
+  terminals; the event, not ASH, measures the queue.)*
 - **KG-256. `ash_capture_arg_hash` does nothing outside its unit test.** The only hash
   the engine has, `fingerprint->arg_hash`, is taken after a KWP bind is
   substituted into the text, so it covers bind values, which WD11 forbids

@@ -97,10 +97,19 @@ inline Status LogBtreeSplit(wal::WalManager* wal, PageStore& store, std::uint64_
         images.push_back({page_id, created.back()});
     }
     if (anchor != nullptr) images.push_back({anchor->page_id(), anchor->bytes()});
+    // **Packed where a page packs** (FY, `wal.md` §10): one
+    // PACKED_BTREE_SPLIT carrying each page as the write fetch's packed image
+    // would, verbatim where it does not shrink. A split no page of which
+    // packs encodes to kind 30's payload byte for byte and is logged as
+    // kind 30 (`payload.hpp`). Either is one record, so BD-R12 stands, and
+    // neither is longer than kind 30's, so the stream's floors hold it.
     std::vector<std::byte> payload(wal::BtreeSplitSize(images.size()));
-    if (auto n = wal::EncodeBtreeSplit(payload, images); !n.ok()) return n.status();
-    auto rec =
-        wal->Append(wal::RecordSpec{wal::RecordType::kBtreeSplit, txn_id, pages.front()}, payload);
+    auto size = wal::EncodePackedBtreeSplit(payload, images);
+    if (!size.ok()) return size.status();
+    const wal::RecordType kind = size.value() < payload.size() ? wal::RecordType::kPackedBtreeSplit
+                                                               : wal::RecordType::kBtreeSplit;
+    auto rec = wal->Append(wal::RecordSpec{kind, txn_id, pages.front()},
+                           std::span<const std::byte>(payload).first(size.value()));
     if (!rec.ok()) return rec.status();
     for (const wal::BtreeSplitImage& image : images) {
         Status s = store.StampPageLsn(image.page_id, rec.value());

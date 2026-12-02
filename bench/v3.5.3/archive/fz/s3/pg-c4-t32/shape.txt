@@ -1,0 +1,1 @@
+engine=pg cores=4 terminals=32 warehouses=8 durability=group seconds=30 placement=apart server_cpus=0-3 harness_cpus=16-23

@@ -2,6 +2,7 @@
 #include "file_rig_crash.hpp"
 #include "two_core_rig.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -96,13 +97,23 @@ std::size_t WidestSplit(const fs::path& wal_dir) {
                                            raw.size());
     std::size_t widest = 0;
     for (std::size_t k = 0; k < seg->starts.size(); ++k) {
-        if (seg->types[k] != wal::RecordType::kBtreeSplit) continue;
+        if (!wal::IsBtreeSplitRecord(seg->types[k])) continue;
         auto record = wal::DecodeRecord(bytes.subspan(seg->starts[k]));
         if (!record.ok()) continue;
-        auto images = wal::DecodeBtreeSplit(record.value().payload);
+        std::vector<std::byte> unpacked;
+        auto images = wal::DecodeSplitPages(seg->types[k], record.value().payload, unpacked);
         if (images.ok()) widest = std::max(widest, images.value().size());
     }
     return widest;
+}
+
+// How many PACKED_BTREE_SPLITs `wal_dir`'s log holds (FY): a cell whose cut
+// must fall inside a packed split asserts the split it cut was one.
+std::size_t PackedSplits(const fs::path& wal_dir) {
+    const std::optional<Segment> seg = ReadSegment(wal_dir);
+    if (!seg.has_value()) return 0;
+    return static_cast<std::size_t>(
+        std::ranges::count(seg->types, wal::RecordType::kPackedBtreeSplit));
 }
 
 // `rows` committed rows at ids 10, 20, ..., ascending: 198 fill a leaf of
@@ -222,6 +233,8 @@ TEST(SortedLeafCrashTest, ALogCutInsideALeafDivideLeavesTheTreeWhole) {
         Ok(d0, "INSERT INTO t VALUES (15, 0)");
         ASSERT_TRUE(rig->Snapshot(after.path).ok());
     }
+    ASSERT_GT(PackedSplits(after.path / "wal"), PackedSplits(before.path / "wal"))
+        << "the cut must fall inside a packed split (FY)";
     CutEverywhere(before.path, after.path,
                   [&](Expeditor& db, bool committed, const std::string& where) {
                       std::set<std::uint64_t> want = ids;
@@ -252,6 +265,8 @@ TEST(SortedLeafCrashTest, ALogCutInsideAnAppendSplitLeavesEveryLaterRowOnTheWalk
         Ok(d0, "INSERT INTO t VALUES (" + std::to_string(kSplitter) + ", 0)");
         ASSERT_TRUE(rig->Snapshot(after.path).ok());
     }
+    ASSERT_GT(PackedSplits(after.path / "wal"), PackedSplits(before.path / "wal"))
+        << "the cut must fall inside a packed split (FY)";
     CutEverywhere(before.path, after.path,
                   [&](Expeditor& db, bool committed, const std::string& where) {
                       std::set<std::uint64_t> want = ids;

@@ -241,7 +241,9 @@ void ResetWaitContext() noexcept {
     t.on_cpu_ns.set(0);
     t.unscoped_parks.set(0);
     t.commit_spans = {};
+    t.run_queue = {};
     c.current = nullptr;
+    c.round_start_ns = 0;
 }
 
 #ifndef KDS_WAIT_INSTRUMENTATION_OFF
@@ -341,12 +343,29 @@ void RecordCounterEvent(stats::WaitEvent event) noexcept {
 void WaitOnPollEnter(TaskWaitState& task) noexcept {
     CoreWaitContext& c = Ctx();
     c.current = &task;
-    if (task.scoped) return;  // still inside its scope: nothing of the wait ends here
+    if (task.scoped) {
+        // Still inside its scope: nothing of the event's wait ends here. A
+        // park's wake does, as seen from this round (FZ-S1's `resumed`).
+        if (c.round_start_ns != 0) {
+            const MonoTimeNs now = WaitNow();
+            if (now >= c.round_start_ns) {
+                TotalsOf(c).run_queue.parts[static_cast<std::size_t>(RunQueuePart::kResumed)]
+                    .Record(now - c.round_start_ns);
+            }
+        }
+        return;
+    }
     const MonoTimeNs now = WaitNow();
     if (task.state == TaskState::kRunnable) {
-        // The queue wait ends: WD9's `sched.run_queue`.
-        Book(c, stats::WaitEvent::kSchedRunQueue, now - task.since_ns, task.session);
+        // The queue wait ends: WD9's `sched.run_queue`, and its part (FZ-S1).
+        const MonoTimeNs waited = now - task.since_ns;
+        Book(c, stats::WaitEvent::kSchedRunQueue, waited, task.session);
+        const RunQueuePart part = task.polled ? RunQueuePart::kYielded : RunQueuePart::kSubmitted;
+        TotalsOf(c).run_queue.parts[static_cast<std::size_t>(part)].Record(waited);
+        task.p1 = 0;  // the queue's parameters (`Scheduler::Submit`) end with it
+        task.p2 = 0;
     }
+    task.polled = true;
     task.state = TaskState::kOnCpu;
     task.event = stats::WaitEvent::kOnCpu;
     task.since_ns = now;
@@ -367,6 +386,15 @@ void BookLogAppend(std::uint64_t bytes) noexcept {
     if (task == nullptr || task->session == nullptr) return;
     task->session->log_bytes.add(bytes);
     task->session->log_records.add(1);
+}
+
+void WaitOnRoundBegin() noexcept {
+    CoreWaitContext& c = Ctx();
+    c.round_start_ns = WaitNow();
+}
+
+void RecordPoll(SchedulingGroup group, MonoTimeNs ns) noexcept {
+    TotalsOf(Ctx()).run_queue.polls[static_cast<std::size_t>(SchedulingGroupIndex(group))].Record(ns);
 }
 
 void WaitOnPollExit(TaskWaitState& task, bool parked, bool done) noexcept {

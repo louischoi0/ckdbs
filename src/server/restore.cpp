@@ -321,8 +321,10 @@ Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& mani
                 case wal::RecordType::kPageInit:
                     whole.push_back(r.header.page_id);
                     break;
-                case wal::RecordType::kBtreeSplit: {
-                    auto images = wal::DecodeBtreeSplit(r.payload);
+                case wal::RecordType::kBtreeSplit:
+                case wal::RecordType::kPackedBtreeSplit: {
+                    std::vector<std::byte> unpacked;
+                    auto images = wal::DecodeSplitPages(r.type(), r.payload, unpacked);
                     if (!images.ok()) return images.status();
                     for (const wal::BtreeSplitImage& image : images.value()) {
                         whole.push_back(image.page_id);

@@ -133,6 +133,12 @@ protected:
         return n;
     }
 
+    // A split is one record of either kind (FY: packed where a page packs).
+    static std::size_t Splits(const std::vector<wal::RecordType>& types) {
+        return CountOf(types, wal::RecordType::kBtreeSplit) +
+               CountOf(types, wal::RecordType::kPackedBtreeSplit);
+    }
+
     std::uint64_t PageLsnOf(PageId page_id) {
         auto page = store_->Get(page_id);
         EXPECT_TRUE(page.ok()) << page.status().message();
@@ -250,7 +256,7 @@ TEST_F(InsertWalTest, ALeafDivisionLogsOneSplitRecordCarryingBothLeavesAndNoInse
         const std::string reply = insert(k * 10);
         ASSERT_EQ(reply.substr(0, 8), "INSERTED") << reply;
         last = k * 10;
-        if (CountOf(RecordTypes(), wal::RecordType::kBtreeSplit) > 0) break;
+        if (Splits(RecordTypes()) > 0) break;
     }
     ASSERT_GT(last, 0);
 
@@ -265,7 +271,7 @@ TEST_F(InsertWalTest, ALeafDivisionLogsOneSplitRecordCarryingBothLeavesAndNoInse
     const auto delta = [&](wal::RecordType type) {
         return CountOf(after, type) - CountOf(before, type);
     };
-    EXPECT_EQ(delta(wal::RecordType::kBtreeSplit), 1u) << "a divide is one record";
+    EXPECT_EQ(Splits(after) - Splits(before), 1u) << "a divide is one record";
     EXPECT_EQ(delta(wal::RecordType::kPageInit), 0u)
         << "a divided leaf's contents are not describable by a PAGE_INIT plus one insert";
     EXPECT_EQ(delta(wal::RecordType::kFullPageImage), 0u) << "the images ride the split";
@@ -277,10 +283,13 @@ TEST_F(InsertWalTest, ALeafDivisionLogsOneSplitRecordCarryingBothLeavesAndNoInse
     const std::vector<wal::DecodedRecord> records = DeviceRecords(storage);
     const wal::DecodedRecord* split = nullptr;
     for (const wal::DecodedRecord& record : records) {
-        if (record.type() == wal::RecordType::kBtreeSplit) split = &record;
+        if (wal::IsBtreeSplitRecord(record.type())) split = &record;
     }
     ASSERT_NE(split, nullptr);
-    auto images = wal::DecodeBtreeSplit(split->payload);
+    // FY: a leaf of small rows packs, so the split is kind 37.
+    EXPECT_EQ(split->type(), wal::RecordType::kPackedBtreeSplit);
+    std::vector<std::byte> unpacked;
+    auto images = wal::DecodeSplitPages(split->type(), split->payload, unpacked);
     ASSERT_TRUE(images.ok()) << images.status().message();
     EXPECT_GE(images.value().size(), 2u) << "both halves of a division have to be logged whole";
 }
@@ -821,8 +830,7 @@ TEST_F(InsertWalTest, AnIndexSplitTakesOneBtreeSplitAndNoIndexInsert) {
     // So every row is one clustered record - a BTREE_INSERT, or the
     // BTREE_SPLIT that carries it (BD-R12) - and every index append that
     // logged no INDEX_INSERT is one BTREE_SPLIT more.
-    EXPECT_EQ(CountOf(types, wal::RecordType::kBtreeInsert) +
-                  CountOf(types, wal::RecordType::kBtreeSplit),
+    EXPECT_EQ(CountOf(types, wal::RecordType::kBtreeInsert) + Splits(types),
               static_cast<std::size_t>(kRows) + (kRows - index_inserts));
     // This dispatcher has no transaction manager, so its index writes are
     // collected for LogInsert, and a root they grew is published as it grows
