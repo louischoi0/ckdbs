@@ -1,0 +1,436 @@
+# Work order GF - the next segment's body off the commit's sync: a retired segment's file as the next body, proved before it is built (KG-506)
+
+Status: **WRITTEN 2026-12-02, not opened.** Written by CLA in an
+interactive session on worktree `gf-segment-body-order` from `b838f688d`
+(`v3.6.2-23-gb838f688d`, `origin/dev`), documents only. **Nothing was
+built, run or measured.** §1 is read in the tree at `b838f688d`; every
+figure is GE's, quoted with its file. **No item of §5 carries a mark.**
+Written on the operator's words, the first two given in Korean and
+rendered here: *"Has the work that zeroes and fsyncs the next 64 MiB
+segment body gone ahead?"*; then, to CLA's answer - nothing is built,
+GE-S3 measured an arm that is no fix, the form that would take the arm's
+fall is `[quiet-wrong]` at recovery, no order owns it, and an order for it
+is recommended - *"Write the work order for KG-506"*; then, after an
+interruption, *"go ahead"* (`raft-marks-2026-12-02.md`, "GF written").
+**That an order is written for KG-506 is the operator's word; its
+candidates, hypotheses, rules, stages and every GF-Q proposal are CLA's.**
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
+with `path:line` at `b838f688d`; `[measured]` quoted, with its results
+file; `[design]` CLA's, unbuilt; `[assumed]` unverified.
+
+Related: `docs/inflight/known-gaps.md` KG-506 (this order's subject),
+KG-499 (the one-core writer), KG-507 (the device's 10 ms mode), KG-509
+(the device's state between cells) - **KG-506 to KG-510 entered at
+`3ca55992f` on `wf-ge` and are not yet on `dev`** (§8);
+`instructions/v3.2.0/workorder-ge-commit-wait-two-syncs.md` (GE: §5a's
+"Recorded at GE-S3", which recommends this order, and its Stage log);
+`bench/v3.6.2/results-ge-s2-two-syncs-baseline-v3.6.2-18-g3ddad5856.md`
+(the three causes, `syncbench`'s body phases);
+`bench/v3.6.2/results-ge-s3-segment-body-arm-v3.6.2-18-g3ddad5856.md` (the
+arm); `bench/v3.6.2/archive/ge/s3/arm.diff` (the arm's second form); DY
+(`workorder-dy-segment-roll-off-the-latch.md`, open: the roll and the
+adopted segment's name, whose lemmas this order must keep); BA-S12 (the
+body built ahead); BC (`instructions/v3.0.0/workorder-bc-wal-recycling.md`:
+the recycle); BR (the archive's floor and a backup's pin); FA-S4 (the
+one-core inline sync's policy); the audit's G1 and G4 (the scrubbed tail);
+`docs/spec/wal.md` §4.1, §4.2, §11 step 4, §12; `docs/spec/backup.md` B7,
+B8, B11 to B14; `include/kds/wal/log_device.hpp`'s protocol header;
+`sim/README.md`.
+
+## 0. What GF is
+
+`[measured]` A parked `group` commit waits through two device syncs. At 4
+and 8 cores and 32 terminals, 83 to 90 % of `w3_sync_wait` + `w4_sync` is
+spent in events of 8.2 ms and over, an estimate from buckets (GE-S2). One
+of the three classes of those syncs, **262 ms and over, 20 to 30 % of the
+two spans a commit** (14 to 38 % by the buckets' edges), goes with the
+next segment's body: 64 MiB zeroed and `fsync`ed on the log's device once
+a segment, 9 or 10 such syncs a cell against 9 to 12 rolls, none with the
+log on tmpfs.
+
+`[measured]` A measurement arm that wrote no body inside a cell's window
+(GE-S3) took, on the means of two runs an arm, 80.7 % off the two spans at
+4 cores (7,606 to 1,472 µs) and 56.8 % at 8 (8,368 to 3,617 µs) - run
+against run, the arm's highest is 60 % and 39 % under the base's lowest,
+under both A/A spreads - with no sync of 262 ms and over left and the
+longest transaction at 164 to 294 ms against 751 to 1,597 ms. **More went
+than the body's own class**: the 8.2 to 16.4 ms class cost the commits 593
+to 2,540 µs against 3,345 to 3,993 µs with as many syncs of that length.
+
+**Three things stand between that reading and a build**, and GF is the
+three:
+
+1. **At one core the rate fell 26.0 %** (2,960 to 2,190 tps, two pairs)
+   with the commit's p99 at 61.3 ms against 32.7, the log synced 5.8 and
+   7.3 times as often and 3,196 and 7,632 of the syncs inline on the
+   reactor against 51 and 96. The cause is not determined.
+2. **GE's bar is not shown cleared**: `strict` and `relaxed` were not run.
+3. **The arm is no form of a fix.** It took bodies by a hard link from a
+   pool made outside the cell, it was run through neither the suite nor
+   the simulator, and one of its starts was refused on a pooled body that
+   still held an earlier log ("WalManager: lsn 67108776 is at or past the
+   append point 22328"; not traced). The form that would take its fall in
+   an instance - **a retired segment's file taken as the next body** -
+   leaves old records in a file the stream then writes, and every reader
+   of the log must be shown neither to take one up nor to read one as
+   damage.
+
+## 1. The tree as read `[source-read]`, at `b838f688d`
+
+**The body's build.** `WalStream::Append` asks the device for the next
+segment once the current one is past half (`src/wal/stream.cpp:513-516`).
+The device's preparer thread (`src/wal/file_log_device.cpp:362`,
+`RunPreparer`) calls `BuildAhead` (`:398`), which calls `BuildBody`
+(`:379`): the leftover temporary file of that number is unlinked (`:380`),
+a new file is created under `<name>.tmp` (`kTempSuffix`, `:52`), reserved
+whole (`Reserve`, `:97`, `posix_fallocate`) and written (`Prewrite`,
+`:135`): 1 MiB of zeros at a time through the page cache, then **one
+`fsync`, the sync that persists the file's size and its written extents**
+(`:153-160`). The comment over `Prewrite` (`:129-134`) gives the zeros'
+reason: unwritten extents cost an extent-conversion journal transaction
+inside the sync a commit waits on. The header is written over the first
+block by a call of its own with its own `fdatasync` (`WriteHeaderAndSync`,
+`:112-127`), at the build where the ask carried one (`:435-441`) or when a
+later ask brings it (`:413-424`). The roll enters the body by
+`AdoptPrepared` (`:447`) or `CreateSegmentTimed` (`:476`), which builds
+the body inline where none was built ahead (`:545-551`).
+
+**The retirement.** `DetachBelow` (`:804`) takes segments below the bound
+out of the table with no I/O; a sync that still holds a detached segment
+keeps its file open (`:814-815`, BC-R4). `ReclaimDetached` (`:833`)
+unlinks each by its own name (`:860`) and syncs the directory, keeping a
+segment the archiver has not reached (`:839-849`, `hold_from_`). The bound
+is `min(D, pin, archive floor)` (`wal.md` §11 step 4). **At an open, every
+file numbered below the anchor's segment goes into `detached_` unopened**
+(`:290-292`): neither its size nor its header is checked. The archiver
+hands a segment's live path to the operator's `archive_command`
+(`src/server/wal_archive.cpp:197`).
+
+**What a reader accepts.** `RecordReader::Next`:
+
+- **A header of all zero bytes is a clean end** - "the writer stopped
+  here" - and sets nothing (`src/wal/record.cpp:191-202`).
+- A header with content that fails to decode, a failed CRC, or **an `lsn`
+  that is not the position the record sits at** (`:215`) ends the stream
+  and sets `stopped_early`: a torn tail. The CRC covers bytes 8 to
+  `total_len`, the `lsn` among them (`wal.md` §4.2).
+- `stopped_early` is read as `recovery_torn_tail` at a mount
+  (`src/server/mount_recovery.cpp:53`) and **as `Corruption` by a
+  restore** reading the laid-out log whole ("an archived segment is
+  damaged", `src/server/restore.cpp:708-721`, which rests on every
+  archived segment being sealed).
+
+An LSN's segment is `lsn / segment_size`, and **segment numbers never
+restart** in a device's life (`wal.md` §4.1).
+
+**Where a zeroed body is assumed today**, as far as this reading went
+(GF-S0 owes the whole list):
+
+- **The clean end**, above: on zeros a stream that ended whole reads
+  clean; on old bytes it reads torn.
+- **The seal is a header-only PAD** (`stream.cpp:383-412`): the tail after
+  it is not written, and the comment says a tail too short for a record
+  header "is left as the zeroes the segment was created with". The scanner
+  ignores everything after a PAD "whatever those bytes decode to"
+  (`src/wal/log_scanner.cpp:147-153`) and tells a seal by exhaustion from
+  a torn tail by the remainder's length, not by its bytes (`:160-178`).
+- **The open scrubs the tail** (`stream.cpp:234`, `ScrubTail`; `wal.md`
+  §4.2): everything from one record header past the scan's end to the
+  segment's end is tested 4 KiB at a time and the blocks from the first
+  non-zero one to the last are written as zeros and synced; **the header
+  at the end itself is kept** (`:241-244`). On a zeroed body a clean tail
+  costs no write (about 5 ms a mount, `wal.md` §4.2's figure).
+- **The simulator's device has nothing to zero**
+  (`include/kds/wal/memory_log_device.hpp:80-86`): a prepared body is
+  ready at once and holds no earlier byte.
+- **A leftover temporary file holds records at the positions their LSNs
+  name**: an adopted segment keeps its temporary name until a sync names
+  it (`file_log_device.cpp:460-464`), a crash drops it whole, and the next
+  creation of that number removes the leftover before it builds (`:380`).
+
+**The one-core sync.** With one core the owner's drain makes the group's
+sync itself while the device is fast; an inline sync past
+`kInlineSyncBudgetNs`, 5 ms, gives the writer thread the next 64 syncs,
+twice as many each time the inline sync after such a run is slow again
+(`include/kds/wal/manager.hpp:439-465`, `src/wal/manager.cpp:712-722`,
+FA-S4). An inline sync holds every session of the core for its length. No
+setting gives every sync to the writer.
+
+**Not read**: `redo.cpp`'s reader, `VerifyBackupLog`, `LayOutRestore`'s
+cut, `CopyFileDurably`, and the rest of `restore.cpp`. GF-S0 reads them.
+
+## 2. The candidates `[design]`
+
+Named in the order GF tries them, least change first (GF-R2).
+
+**P - the body's build paced.** The preparer starts the body's writeback
+as it writes (`sync_file_range` after each 1 MiB, or an `fdatasync` after
+each); **`Prewrite`'s closing `fsync` stays**, since it is what persists
+the size and the extents before the header and the name. What it takes
+off: the 262 ms class, if a commit's sync waits for the body's bytes and
+not for the device behind them. What is known: in `syncbench`, one pass of
+each, the syncs of 262 ms and over sum to 0.4 and 0.6 s against 1.7 s,
+beside a lone phase that itself had 2.6 s of them (GE-S2: "not
+determined"). What it costs: a few lines in `Prewrite`; no reader, no
+recovery path and no format moves. **With the closing `fsync` kept,
+nothing in it is `[quiet-wrong]`.**
+
+**R - a retired segment's file taken as the next body.** `ReclaimDetached`
+renames a retired segment's file into a pool instead of unlinking it;
+`BuildBody` takes a pool file where one is there and builds as today where
+none is. The header is written over the first block and synced before the
+name, as today. What it takes off: every byte the body's build writes -
+the arm's fall is its ceiling, `[assumed]`. What it costs: the pool (a
+bound, a name `Open` never adopts, a counter), and the proof. What it must
+keep, each `[quiet-wrong]`:
+
+(a) **No old record is read as the stream's.** A pool file holds a retired
+segment's records, each with a valid CRC. Each must fail `lsn == position`
+in the segment its file becomes: so a pool file comes only from a segment
+numbered below every segment the run will create.
+(b) **No file crosses a mount, a restore, a point-in-time cut or a fresh
+instance in a used directory, and no file the run did not build is
+pooled.** The arm's refusal is the first case: a fresh instance numbers
+its segments from 0 again, and a pooled body met its own old position. A
+restore draws a fresh lineage and a point-in-time recovery writes new
+records at LSNs the old history used (`backup.md` B12, B14). **Emptying
+the pool at the open is not enough**: the files an open finds below the
+anchor are retired by the first reclaim after it, unopened and unchecked
+(§1) - a short one, a sparse one or one a restore laid out could become a
+body. Only a segment whose body this run built or took is pooled.
+(c) **A leftover temporary file is never a pool file.** It can hold a lost
+run's records at the positions their LSNs name; taken as the body of the
+same number it would give them back to the stream.
+(d) **A retired file's own name is durably gone before its header is
+overwritten**, or a crash leaves a file named for segment `m` whose header
+names `n`; **and nothing reads or writes through a detached segment's
+descriptor** a sync still holds while its file becomes another segment
+(§1, BC-R4).
+(e) **The seal and the tail still end the stream, and residue is not read
+as damage.** After a PAD, after a seal by exhaustion and past the scan's
+end the bytes are old records and not zeros, for every reader and not the
+scanner alone. **A stream that ended whole then reads torn** (§1's clean
+end): `recovery_torn_tail` at every mount until an append overwrites the
+header the scrub keeps, and `Corruption` from a restore wherever an
+unsealed segment with residue is read whole. The restore's test is what
+keeps a damaged archive from reading as a short history; it is not
+weakened (GF-R5).
+(f) **A backup, a restore and the archive carry the residue**: a copied
+segment holds old bytes after its seal or its stop, and no reader of a
+backup or an archived segment may take them up or refuse the file for
+them.
+(g) **The archive's copy shares nothing with the file.** An
+`archive_command` that hard-links the live path keeps today's archive
+whole, since an unlinked segment's inode is never written again; under R
+the same inode becomes segment `n` and **the archived segment is
+overwritten** - the archive and every point-in-time recovery through it
+lost, with no refusal. One that copies by reference (`cp --reflink` on
+xfs) shares the extents, and the first write into each is a copy-on-write
+allocation inside the commit's sync that can fail for space at an append.
+(h) **A pool file is full size, every extent written and none shared**,
+so the two promises `Reserve` and `Prewrite` make - no `ENOSPC` at an
+append, no extent conversion in a commit's sync - hold without them; (b)
+and (g) are what it rests on.
+(i) **DY's lemmas stand**: never a name above an unnamed segment
+(`file_log_device.cpp:485-495`, lemma C), and the names of adopted
+segments made by one pass at a time (`NameAdopted`, `:607-631`).
+
+**Named and not tried: a body with no data write**
+(`FALLOC_FL_ZERO_RANGE`, or `Reserve` alone). It gives unwritten extents
+back, whose conversion `Prewrite` exists to keep out of the commit's sync
+(`file_log_device.cpp:129-134`; the comment's "roughly doubling a flush on
+xfs" was not re-measured). GF-S1 may read it as one arm if the stage's
+minutes allow; it is not a candidate unless that reading says so.
+
+## 3. The hypotheses `[design]`, and what would refute each
+
+None is measured. "The two spans" are `w3_sync_wait` + `w4_sync` a commit;
+"the arm" is GE-S3's second form (`7b5b8b8f9`, or `arm.diff` applied to
+GE-S1's commit); A is the base binary of the stage; "-w" names a spike of
+a binary that never makes the group's sync inline (§1: no setting does
+it), on a branch of its own (GF-R9).
+
+- **H1 - at one core the rate fell because the owner syncs inline.**
+  With the long syncs gone the device reads fast, the sync stays the
+  reactor's (FA-S4), and every session of the core is held for each of
+  several thousand syncs. **Refuted if** the one-core rate of the arm-w is
+  still under A's lowest run by more than the cell's A/A spread.
+- **H2 - `strict` and `relaxed` do not move.** **Refuted if** the arm
+  moves the rate or the commit's p99 of a `strict` or a `relaxed` cell at
+  4 cores beyond that cell's A/A spread, either way.
+- **H3 - P takes less than half of what the arm takes.** **Refuted if**
+  P's fall of the two spans at `c4-t32` and at `c8-t32` is half the arm's
+  or more in the same pass.
+- **H4 - a mount on an unsealed recycled tail pays the scrub**, after a
+  kill and after a clean shutdown alike. Estimate: 0.4 to 0.5 s more a
+  mount (basis: a 64 MiB body's `fsync` took 406 to 488 ms in `syncbench`,
+  GE-S2; confidence: low). **Refuted if** that mount is within the A/A
+  spread of the same mount on a zeroed tail.
+- **H5 - in a steady state no roll finds the pool empty.** A segment is
+  retired for each one created once the redo start moves. **Refuted if**,
+  after the first reclaim that pools a segment, any roll of a scenario 5
+  cell builds its body by zeroing.
+
+## 4. Rules
+
+- **GF-R1. The log's format does not move.** No record, segment header or
+  superblock field changes; `kSuperBlockVersion` and
+  `kSegmentFormatVersion` stand, so GF's close raises `z`. A form that
+  needs a stamp in a file is a format event and is not proposed (GF-Q3).
+- **GF-R2. Least change first, counted**, as GE-R2. P is read before R is
+  proved.
+- **GF-R3. Nothing `[quiet-wrong]` lands on a measurement.** §2's (a) to
+  (i) are proved on paper (GF-S2), each is the operator's own mark, and
+  each is held by a simulator, crash or fault cell that **fails with its
+  guard taken out** (DY-R5's order; GF-S3 and GF-S4 say which cell is
+  tried when). The arm's refusal is reproduced and traced before the proof
+  is written (GF-S0); "no run saw a stale record" answers nothing.
+- **GF-R4. The take is a function of the pool alone.** Whether a body is
+  taken or built is decided by whether the pool holds a file at the build,
+  by nothing else: no clock, threshold or adaptive state. The pool's bound
+  is a count, a named constant with its derivation; an empty pool is
+  today's build, unchanged. (How often the pool is empty follows the
+  checkpoint's cadence and the archiver, which H5 measures.)
+- **GF-R5. The scrub and the restore's damage test stand** (`wal.md`
+  §4.2, the audit's G1 and G4; `restore.cpp:708-721`): `ScrubTail` is not
+  narrowed to tell residue from a lost run's record, and a restore still
+  refuses a log that does not decode to its end. The scrub's cost on a
+  recycled segment is measured (H4), not avoided.
+- **GF-R6. The roll's order stands** (`wal.md` §4.1): the header durable
+  before the name, a temporary name `Open` never adopts, never a rename
+  over a file already there, and §2's (h).
+- **GF-R7. One core pays nothing, and here it is a bar** (GF-Q1): a form
+  that lowers the one-core rate beyond the A/A spread is not proposed for
+  building until H1's cause is found and what answers it is the operator's
+  (GF-Q2).
+- **GF-R8. The figure judged** is the two spans a commit with the rate,
+  the server's CPU an operation, the lock wait, the run queue's wait and
+  the commit's p50, p99 and longest latency beside them - at 4 cores the
+  arm's rate rose 7.5 % for 81 % less commit wait, so the spans alone are
+  not the reading. Every cell runs A/A first; a difference inside the
+  spread is not a result. **The device is probed before every cell and
+  waited for where it reads slow** (KG-509;
+  `bench/v3.6.2/archive/ge/s3/launchers/s3_probe.sh`), every launcher has
+  the 60 s watchdog, the server is pinned as the bench host's note says,
+  and the last run of a repeated cell collects its waits through ASH.
+- **GF-R9. A spike reaches no `dev` tree**, as GE-R5: P's spike, the "-w"
+  spikes and the arm live on branches of their own and are not merged;
+  nothing a spike wrote is mounted by another binary.
+- **GF-R10. The durability classes do not change meaning** (`wal.md` §1),
+  and the retirement's bound stays `min(D, pin, archive floor)`: a segment
+  the archiver has not reached or a backup pins is not pooled.
+- The standing rules: `CLAUDE.md`'s Session Workflow, hard invariants and
+  measurement budget (25 minutes a stage, 80 the close), `docs/rules/rules.md`,
+  `docs/rules/rule-dev-branch.md`, `bench/README.md`.
+
+## 5. Items for the operator (GF-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| GF-Q0 | Is GF opened, how far, and where against GE and DY? | after GE's close or its stop's merge (§8); GF-S0 and GF-S1 at once - a census and measurements that change no `dev` tree - then a stop with GF-S1's reading; GF-S4 never beside DY-S2, which changes `AdoptPrepared`'s callers | (b) whole, under auto gate, the `[quiet-wrong]` marks still the operator's own; (c) after DY's close | - |
+| GF-Q1 | The bar a form must clear to be proposed for building. | `[provisional]`: the two spans fall by a third at 4 and 8 cores, 32 terminals, `group`, beyond the A/A spread; no `strict` or `relaxed` cell moved beyond its spread; **and the one-core rate not lower beyond its spread**. The third is GE-Q2's placeholder, not a measured value | (b) the operator's figure; (c) GE-Q2 (a) as it was, the one-core rate reported and no bar | - |
+| GF-Q2 | FA-S4's inline policy (KG-499), if H1 stands. | measured in GF-S1 by the "-w" spikes and changed by nothing in GF without the operator's word given at GF-S1's report; CLA then proposes one of: the policy as it is and the one-core cost accepted, the policy re-formed in GF, an order of its own | (b) in scope from the open; (c) out of GF whatever H1 says | - |
+| GF-Q3 | The pool across a mount. | **emptied at every open and by a restore's layout, and fed only by segments whose body this run built or took** (§2 (b)): what an open finds is unlinked as today, so the first rolls after a mount build as today and the segments a mount found are never recycled | (b) kept, each file stamped with its lineage and its last number - a format event, not proposed; (c) a file found at the open pooled after a check of its size and extents | - |
+| GF-Q4 | The pool's bound, and `backup.md` B13. | a named constant, sized from the rolls a reclaim retires in GF-S1's cells, `[provisional]` until then; what is retired above it is unlinked as today; **B13's test counts a pool file as a free segment**, since it is the next body | (b) the operator's figure; (c) the pool's files not counted, and fail-closed trips that many segments earlier | - |
+| GF-Q5 | The residue in an archived segment and in a backup's copy. | it stays - bytes after a seal or a stop that no reader takes up - and `wal.md` §4.1 and `backup.md` say that an archived file may hold bytes of an older segment of the same lineage. **Constraint**: an archive's retention then no longer bounds how old a byte in it can be / **Effect**: a record removed with its own segment can outlive it as residue, up to a record's length a sealed segment and up to a segment in a backup's last one | (b) the tail after the PAD zeroed at the seal, and a backup's last segment scrubbed in the copy | - |
+| GF-Q6 | If P alone clears the bar. | P is built and R is not. **P is not proposed until its one-core, `strict` and `relaxed` cells are run** (GF-S1, or owed after it where the stage's minutes cut them) | (b) R all the same, for what P leaves; (c) both measured to the close and the operator chooses | - |
+| GF-Q7 | Is R built in GF? | yes, as GF-S3 to GF-S5, after GF-S2's proof, on the operator's word given at its report, every item of §2's (a) to (i) carrying the operator's own mark | (b) GF ends at GF-S2 and the build is an order of its own | - |
+| GF-Q8 | The mount's cost (H4). | reported, with no bar: a mount is once a start, and the scrub is what keeps the tail's rule | (b) a bar in seconds, the operator's | - |
+| GF-Q9 | The clean end on a recycled tail (§2 (e)). | `[provisional]`, settled at GF-S2 from the census's list of `stopped_early`'s readers: `recovery_torn_tail` restated as "the tail did not end on zeros" and documented, the restore's test untouched, R shown never to leave an unsealed segment with residue where a restore reads a log whole | (b) the stream zeroes one record header past its end at every flush's tail - a write a commit; (c) R not built if any reader must change what it refuses | - |
+| GF-Q10 | The archive's copy (§2 (g)). | a file with more than one link is never pooled (`fstat` at the reclaim; unlinked as today), and `backup.md` B11 and the manual say an `archive_command` must copy the bytes; a shared extent is found by the census or stated as a constraint | (b) R only where `archive_command` is unset; (c) the pool file's extents checked for sharing at the take | - |
+
+## 5a. Marks
+
+None.
+
+## 6. Stages
+
+| stage | what | ends in |
+|---|---|---|
+| **GF-S0** | the census. §1 re-read at the opening commit; **every reader of the log's bytes** - the scanner, redo, analysis, the open's scrub, the archiver and `archive_command`, a backup's copy and its verification, a restore's layout, its cut and its damage test - with what it accepts a record on, what it does past a seal and past the end, and **what it does with `stopped_early`**; **every place a zeroed body is assumed**, in code and in a comment; the retirement's path, its order against a name's durability, the descriptors a detached segment leaves open, and the files an open retires unopened; **the arm's refusal reproduced and traced** to the reader that took the stale record up; FA-S4's policy as built; whether `ckdbs-sim-mc` and `MemoryLogDevice` can hold a body with residue | a table a reader and a table a lemma: what bears on it today; `gf-s0-census.md`; no build input |
+| **GF-S1** | the measurements that need no proof (GF-R9): at one core, A and the arm, each as built and as its "-w" spike (H1); `strict` and `relaxed` at 4 cores (H2); P's spike at `c4-t32` and `c8-t32` (H3) **and in the one-core, `strict` and `relaxed` cells** (GF-Q6); the rolls a reclaim retires, for GF-Q4. Cut to the stage's minutes with each cut named; P's guard cells are the last cut | a results file with H1 to H3 each refuted, standing or not determined; which form GF-Q1 leaves, or what is owed before it can be said; **a stop for the operator** (GF-Q2, GF-Q6) |
+| **GF-S2** | the proof, for R: a lemma for each of §2's (a) to (i) with the lines it rests on; the pool's protocol as `log_device.hpp`'s header would carry it; the cells, listed, each with the guard whose absence fails it; `wal.md` §4.1's and §4.2's sentences that become false, quoted with their replacements | documents only; **the operator's own marks**; a stop |
+| **GF-S3** | the cells first, on the word (GF-Q7): `MemoryLogDevice` given a body that holds a retired segment's bytes, and the crash loop over it; the cells of the lemmas a reader holds - (a), (e), (f): a body of a lower number, a hole over residue, a seal with residue behind it, a clean end on residue - **each tried at this stage against its guard taken out** (the reader's `lsn` test, the seal's rule). The cells of the lemmas the device holds - (b), (c), (d), (g), (h) - are written here and are green on a build with no pool; they are tried against their guards at GF-S4 | the cells in the tree; the suite green |
+| **GF-S4** | the build: the pool in `FileLogDevice`, the retirement's rename, `BuildBody`'s take, the open's emptying, the link count's test; **each device-side guard taken out in turn and its cell seen to fail**; `wal_roll_body_*` given the recycled outcome; `wal.md` §4.1, §4.2 and §11 step 4, `sys-views.md` and `log_device.hpp`'s header rewritten to what is built | the suite and the simulator green at the stage's commit |
+| **GF-S5** | what a mount, a backup and the archive do with it: a kill and a clean stop, each followed by a mount on a recycled tail (H4, GF-Q9); a server copy and a snapshot backup taken across a recycled segment, restored; a point-in-time recovery whose cut falls in one and whose new history then writes the numbers above it; the archive's copy of a sealed recycled segment read back, by copy and by a hard-linking command (refused the pool); the power-loss and fault sweeps (`bs-nightly`) over the change | the cells green; H4 read; `backup.md` B8, B11 and B14 restated where they say what a copied segment holds |
+| **GF-S6** | the close: the interleaved A/B over GF's whole change at 1, 4 and 8 cores with `strict` and `relaxed` at 4, the last run's waits; H5 read in the cells; `known-gaps.md` - KG-506 retired or restated, KG-499 restated, an entry for what is left | the operator's word on landing |
+
+Each stage that changes a build input lands carrying "overhead not
+measured; measured at the milestone's close".
+
+**The paths, and each one's version groups** (`CLAUDE.md`, Version
+Management; fixed here before the first stage lands; no tag is taken
+before GF-S1's stop says which path GF is on):
+
+- **R is built** (seven stages): GF-S0 to GF-S2; GF-S3 and GF-S4; the
+  close tags GF-S5 and GF-S6.
+- **P is the form** (GF-Q6 (a)): GF-S2, GF-S3 and GF-S5 are not run,
+  GF-S4 builds P and GF-S6 follows - four stages, one tag at the close.
+- **GF ends at the proof** (GF-Q7 (b)): three stages, one tag at the
+  close.
+
+`rule-dev-branch.md` rule 6 and `CLAUDE.md` disagree on a `z` tag taken on
+`dev` (GE's §5a); that is the operator's to settle and GF takes no tag
+before it is.
+
+## 7. What GF does not do
+
+- **No change of what makes a sync long otherwise**: the device's 10 ms
+  mode (KG-507), the data file's syncs beside the log's (GE's second
+  class), the log on a device of its own (KG-508).
+- **No second sync in flight and no write durable when it returns** (GE's
+  E and F, bounded under the bar at GE-S2).
+- **The roll stays where DY has it**: nothing here moves I/O off or onto
+  the append latch (KG-040).
+- **No `O_DIRECT` log**, no segment of another size (`wal.md` §4.1: a
+  format event), no change to when the next body is asked for.
+
+## 8. What must be met first
+
+- **GE's close, or its stop merged**: KG-506 to KG-510 and GE's §5a
+  "Recorded at GE-S6" are on `wf-ge` and not on `dev`, and GF cites them;
+  GE-S6 changed `include/kds/wal/commit_span_log.hpp`, whose spans GF's
+  every cell reads, at `a20f3c1cc`, also not on `dev`.
+- **The arm's branch is local to the bench host**
+  (`ge-s3-arm-no-body-in-window`, never pushed); elsewhere GF-S1 rebuilds
+  it from `bench/v3.6.2/archive/ge/s3/arm.diff` on `3ddad5856`.
+- **DY**: DY-S2 changes `AdoptPrepared`'s callers and GF-S4 changes what
+  they enter; the two do not run beside each other (GF-Q0).
+- **The host has one physical device** (`ge-s0-census.md` §2), and it
+  slows after a burst of writes (KG-509): GF-R8's probe is a condition of
+  every cell, and a pass that zeroes bodies before its cells is void, as
+  GE-S3's first was.
+
+## 9. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-02
+
+Written on worktree `gf-segment-body-order` from `b838f688d`
+(`v3.6.2-23-gb838f688d`), documents only: this order, its rows in
+`index.md` and `instructions/milestones.md`, and the mark's record in
+`raft-marks-2026-12-02.md`. Nothing built, run or measured; the suite is
+not executed (no build input changed). Not opened: GF-Q0 is unmarked.
+
+**Review** (`critics-developer`, the uncommitted order against the tree
+at `b838f688d`, GE's two results files and `wf-ge`'s KG-506; report
+only): every `[measured]` figure matched its source; the `[source-read]`
+citations matched but for three. **Applied**: the reader's clean end on a
+zero header and `stopped_early`'s two readers, with §2 (e) widened from
+"taken up" to "read as damage" and GF-Q9 added; the files an open retires
+unopened, with §2 (b) and GF-Q3 changed from "emptied at the open" to
+"fed only by what this run built"; an `archive_command` that links or
+copies by reference, as §2 (g) and GF-Q10; a detached segment's live
+descriptor, in (d); B13 under GF-Q4 (a); P's cells for the bar's guard in
+GF-S1 and GF-Q6; which cells are tried against their guards at GF-S3 and
+which at GF-S4; a version group for each path; (i)'s two citations; the
+header's own `fdatasync` and its second path; the inline policy as a run
+of 64 that doubles, and the "-w" spike H1 needs; P's closing `fsync`
+kept; H4 for every mount on an unsealed recycled tail; the two figures'
+scopes in §0; GF-R4 said as what it binds; GB out of GF-Q0; the scrub's
+figure cited to `wal.md` (its results file is not in the tree); the
+title, the "proof before a build" paragraph, §7's three repeats and §8's
+empty line cut. **Rejected**: cutting the header's sentence on whose word
+is whose (the record keeps CLA's proposals apart from the operator's
+decisions); cutting GF-R10's second clause (§1 describes the hold, the
+rule is what keeps it).
