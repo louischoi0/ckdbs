@@ -282,9 +282,13 @@ Numbered to match `docs/spec/heap-and-tuple.md` §8.
 - **A measurement has a time budget** (operator, 2026-10-13: "unless the
   operator directs otherwise, a measurement runs within 20 minutes per
   stage and around 1 hour per milestone; keep this rule until directed
-  otherwise"). A stage's measurement (a census, a premise check) is
-  planned and run inside 20 minutes, and a milestone's close measurement
-  inside about an hour, building included; a design that cannot fit is cut
+  otherwise"; **raised 2026-12-01** by the operator, in a session on the
+  milestone runner, recorded in English: "raise the test budget per stage
+  to 25 minutes and the test budget of the whole milestone to 80
+  minutes" - read by CLA as the two figures of this rule, a reading). A
+  stage's measurement (a census, a premise check) is planned and run
+  inside 25 minutes, and a milestone's close measurement inside 80
+  minutes, building included; a design that cannot fit is cut
   to what fits - fewer runs, fewer cells - and the results file says what
   was cut. Only the operator's word for that measurement lifts the budget.
   **The time a quiet gate holds a measurement is outside the budget**
@@ -319,13 +323,12 @@ version of record is `v3.5.3`**, taken on `main` at `5f74ee6d2` (FA since
 message. `v3.5.2` is at `4af2dd09c` and `v3.5.1` at `b95be2e86`. `v3.5.0` (`07f4552a`) and `v3.4.18` (`56d57f16`) were local
 tags that this clone does not hold.
 
-- **The operator names the version; CLA may move only `z`.** A version is
-  set by the operator saying it — *"it is version x.y.z"* — and nothing
-  else. No number is ever inferred from a merged milestone, a green suite,
-  or the size of a diff. A tag CLA creates on its own initiative differs
-  from the last operator-named version in `z` alone, and CLA says plainly
-  in the reply that it moved it. Pushing any tag waits for the word. The
-  one exception is the next rule.
+- **The operator names `x` and `y`; CLA moves `z` by the rule below.** `y`
+  is raised by two causes and no other: the operator saying *"it is version
+  x.y.z"*, and a milestone that moves the superblock (next rule). No number
+  is ever inferred from a merged milestone, a green suite, or the size of a
+  diff. A tag CLA creates differs from the last operator-named version in
+  `z` alone, and the reply says plainly that CLA moved it.
 - **A milestone that moves the superblock version raises `y` at its close,
   and the tag is pushed unasked** (operator, 2026-11-30: "add a ckdbs
   working rule: only where the superblock version changes, each time a
@@ -344,6 +347,30 @@ tags that this clone does not hold.
   what bounds it as the next rule says, and the reply names the tag, its
   commit and that move. A milestone that does not move the superblock
   raises nothing by this rule.
+- **`z` is raised and tagged automatically at a milestone's close or at a
+  group of its stages, and the tag is pushed unasked** (operator,
+  2026-12-02: "when the superblock changes or the operator instructs, raise
+  the middle version by one; and automatically raise the minor version and
+  tag it for each small milestone, or for every 2 to 4 stages of a large
+  milestone"; read by CLA as `z`, the third place, confirmed by the operator
+  in the same session, and the tag pushed with no further word, likewise
+  confirmed). **A small milestone** (4 stages or fewer) raises `z` once, at
+  its close. **A large milestone** (5 stages or more) raises `z` at the
+  landing of the last stage of each group of 2 to 4 stages, the groups
+  fixed by CLA in the work order before its first stage lands (a milestone
+  that has fewer than 2 stages left after a group raises nothing more at
+  the group and takes its close's tag). The close's own tag is the last
+  one; a stage is never in two groups. The tag is the highest `v*` tag
+  (`git tag --list 'v*' --sort=-v:refname`) with `z` + 1, annotated, on the
+  commit where the stage or the milestone lands on the branch it lands on
+  (`dev`'s merge in workflow mode, `main`'s in an interactive session's
+  step 4), taken only once the gates of that landing pass, and pushed at
+  once. Its message carries what bounds it, as the next rule says, and
+  names the milestone and the stages it covers; the reply names the tag
+  and its commit. **A milestone that moves the superblock raises `y` at its
+  close (previous rule) and that tag replaces the close's `z` tag; its
+  earlier group tags stand.** An operator-named version resets this count
+  from the commit it names.
 - **A tag message is a durability claim, so it carries what bounds it**:
   what is built and enforcing, then the gaps that limit it. A tag carrying
   only the first half overstates the engine.
