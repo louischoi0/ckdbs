@@ -107,6 +107,10 @@ public:
     }
     int parked() const { return parked_.load(); }
     void SkipPrepare() { skip_prepare_ = true; }
+    // Every body is asked for without its header, as an unshared stream
+    // asks: none can be entered, so a shared stream's roll over this device
+    // is the creating roll (DY's P0.5), header write and all.
+    void PrepareWithoutHeader() { prepare_headerless_ = true; }
 
     std::uint64_t segment_size() const noexcept override { return inner_.segment_size(); }
     std::uint64_t first_segment() const noexcept override { return inner_.first_segment(); }
@@ -119,7 +123,8 @@ public:
         return inner_.CreateSegmentTimed(n, h, out);
     }
     void PrepareSegment(std::uint64_t n, std::span<const std::byte> header = {}) override {
-        if (!skip_prepare_) inner_.PrepareSegment(n, header);
+        if (skip_prepare_) return;
+        inner_.PrepareSegment(n, prepare_headerless_ ? std::span<const std::byte>{} : header);
     }
     Adoption AdoptPrepared(std::uint64_t n, std::span<const std::byte> header) override {
         return inner_.AdoptPrepared(n, header);
@@ -155,6 +160,7 @@ private:
     bool held_ = false;
     std::atomic<int> parked_{0};
     std::atomic<bool> skip_prepare_{false};
+    std::atomic<bool> prepare_headerless_{false};
 };
 
 // Appends 512-byte records until the device has `min_segments` and the
@@ -174,18 +180,21 @@ StatusOr<Lsn> AppendRolling(WalStream& stream, RollRecord* roll) {
     return stream.Append({RecordType::kHeapInsert, 1, 7, 0}, payload, roll);
 }
 
-// The row's two-core cell: a roll on core 0 whose device sync waits out the
-// writer's held one, with core 1's drain blocked on the stream latch behind
-// it. The gate's wait runs to the release and carries the hold, the
+// The row's two-core cell, for **the creating roll** - the roll a shared
+// stream keeps where no body can be entered (DY's P0.5; here, bodies asked
+// for without their header): a roll on core 0 whose device sync waits out
+// the writer's held one, with core 1's drain blocked on the stream latch
+// behind it. The gate's wait runs to the release and carries the hold, the
 // waited-out sync is reported, the steps fit inside the hold, and core 1's
 // slot counts both its drain wait and the part of it the roll covered.
-TEST(WalRollInstrumentsTest, ARollBehindAHeldSyncIsTimedAndChargesTheDrainItBlocked) {
+TEST(WalRollInstrumentsTest, ACreatingRollBehindAHeldSyncIsTimedAndChargesTheDrainItBlocked) {
     const std::string dir = TempDir("held");
     std::filesystem::remove_all(dir);
     {
         auto file = FileLogDevice::Open(dir, 0, kSegment);
         ASSERT_TRUE(file.ok()) << file.status().message();
         HeldSyncDevice device(*file.value());
+        device.PrepareWithoutHeader();
         sched::ManualClock clock;
         WalManagerConfig config;
         config.shared_stream = true;
@@ -305,6 +314,87 @@ TEST(WalRollInstrumentsTest, ARollBehindAHeldSyncIsTimedAndChargesTheDrainItBloc
         EXPECT_GE(SlotTally(1, Tally::kWalRollBlockedWaits) - blocked_before, 1u);
         EXPECT_GE(blocked_ns, 50'000'000u);
         EXPECT_LE(blocked_ns, drain_ns + 1'000'000u);
+    }
+    std::filesystem::remove_all(dir);
+}
+
+// **The same collision, the body built ahead with its header** (DY): the
+// roll seals and switches. It never reaches the sync gate, so it ends while
+// the writer's sync is still held - no sync, no creation under the latch -
+// and the entered segments get their names from the held sync once it is
+// released, since its pass begins after both switches.
+TEST(WalRollInstrumentsTest, ASwitchingRollDoesNotWaitOutAHeldSync) {
+    const std::string dir = TempDir("switch");
+    std::filesystem::remove_all(dir);
+    {
+        auto file = FileLogDevice::Open(dir, 0, kSegment);
+        ASSERT_TRUE(file.ok()) << file.status().message();
+        HeldSyncDevice device(*file.value());
+        sched::ManualClock clock;
+        WalManagerConfig config;
+        config.shared_stream = true;
+        auto owner = WalManager::Open(&device, clock, /*core_id=*/0, config);
+        ASSERT_TRUE(owner.ok()) << owner.status().message();
+        owner.value()->StartWriter();
+        auto peer = WalManager::Attach(owner.value()->stream(), owner.value()->writer(), clock,
+                                       /*core_id=*/1);
+        ASSERT_TRUE(peer.ok()) << peer.status().message();
+        WalStream& stream = *owner.value()->stream();
+
+        std::thread roller;
+        struct Unwind {
+            HeldSyncDevice& device;
+            std::thread& roller;
+            ~Unwind() {
+                device.Release();
+                if (roller.joinable()) roller.join();
+            }
+        } unwind{device, roller};
+
+        {
+            CurrentCoreGuard core0(0);
+            FillTo(stream, 2, device, 4096);
+        }
+        ASSERT_TRUE(Eventually([&] { return file.value()->PreparedSegmentForTest() == 2; }));
+
+        // The writer parks inside a held sync, holding the gate.
+        device.Hold();
+        {
+            CurrentCoreGuard core1(1);
+            ASSERT_TRUE(peer.value()->Commit(11, DurabilityClass::kGroup).ok());
+            ASSERT_TRUE(peer.value()->DrainOnce().ok());
+        }
+        ASSERT_TRUE(Eventually([&] { return device.parked() >= 1; }));
+
+        RollRecord roll;
+        std::atomic<bool> rolled{false};
+        roller = std::thread([&] {
+            CurrentCoreGuard core0(0);
+            EXPECT_TRUE(AppendRolling(stream, &roll).ok());
+            rolled.store(true, std::memory_order_release);
+        });
+        ASSERT_TRUE(Eventually([&] { return rolled.load(std::memory_order_acquire); }))
+            << "the roll waited for the held sync";
+        roller.join();
+        EXPECT_EQ(roll.segment_no, 2u);
+        EXPECT_EQ(roll.create.body, BodyOutcome::kAdopted);
+        EXPECT_FALSE(roll.at_bound);
+        EXPECT_EQ(roll.sync_gate_ns, 0u);
+        EXPECT_EQ(roll.sync_ns, 0u);
+        EXPECT_EQ(roll.create_ns, 0u);
+        EXPECT_EQ(roll.waited_syncs, 0u);
+        EXPECT_LT(roll.hold_ns(), 80'000'000u) << "the seal's write, and nothing after it";
+        EXPECT_GE(stream.roll_stat(RollStat::kBodyAdopted), 1u);
+        EXPECT_LT(file.value()->named_end(), 3u) << "segment 2 has no name while the sync is held";
+        EXPECT_TRUE(std::filesystem::exists(file.value()->SegmentPath(2) + ".tmp"));
+
+        device.Release();
+        ASSERT_TRUE(Eventually([&] { return file.value()->named_end() == 3; }))
+            << "the released sync's pass began after the switch: it names";
+        EXPECT_GE(stream.ReadSyncTotals().named, 1u);
+        EXPECT_GT(stream.ReadSyncTotals().name_ns, 0u);
+        EXPECT_TRUE(std::filesystem::exists(file.value()->SegmentPath(2)));
+        EXPECT_FALSE(std::filesystem::exists(file.value()->SegmentPath(2) + ".tmp"));
     }
     std::filesystem::remove_all(dir);
 }

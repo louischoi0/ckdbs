@@ -130,6 +130,23 @@ public:
     // (`MemoryPageDevice::CrashPersisting`), else none of them.
     void CrashCut(std::uint64_t keep_log_bytes, bool persist_pages, std::uint64_t page_seed);
     std::uint64_t UnsyncedLogBytes() const noexcept { return log_device_->UnsyncedBytes(); }
+    // **The cut inside the log sync that was naming** (DY-R5,
+    // `MemoryLogDevice::CutNextNamingSync`): every log write is durable -
+    // that sync's `fdatasync`s returned - the first `names` of the segments
+    // a roll entered and no sync had named are named, and the rest are gone
+    // with what was written into them. The pages as `CrashCut`'s.
+    void CrashInNamingSync(std::uint64_t names, bool persist_pages, std::uint64_t page_seed);
+    // The log segments a roll entered that no sync has named yet, and the
+    // log's run.
+    std::uint64_t UnnamedLogSegments() const noexcept {
+        return log_device_->end_segment() - log_device_->named_end();
+    }
+    std::uint64_t LogSegments() const noexcept { return log_device_->end_segment(); }
+    // The bytes left in the log segment being appended to.
+    std::uint64_t LogRoomInSegment() const noexcept {
+        const std::uint64_t size = log_device_->segment_size();
+        return size - wal_->stream()->append_lsn() % size;
+    }
     // A new stack over what the devices hold, at `cores`. Legal only after a
     // crash.
     Status Mount(std::uint32_t cores);

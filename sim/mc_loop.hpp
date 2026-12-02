@@ -51,6 +51,14 @@ struct McConfig {
     // writing nothing, across several checkpoint runs - the shape whose
     // records fall below a later run's redo start. 0: no session does.
     std::uint32_t holder_think = 0;
+    // **A crash with a log segment entered and not yet named** (DY-R5):
+    // where set, the setup writes rows of a pad relation until the log sits
+    // within a seed-chosen 4 to 36 KiB of its segment's end, so the
+    // workload's own records roll the log - a shared stream's roll, which
+    // switches - and the cut is taken a seed-chosen 0 to 5 steps into the
+    // time the entered segment has no name. A seed whose segment is named
+    // first does not crash. Off, no run of this size fills a segment.
+    bool crash_at_unnamed_log = false;
 };
 
 struct McResult {
@@ -71,6 +79,14 @@ struct McResult {
     // within two periods (`CheckpointGate::kRecentAskPeriods`), and a
     // schedule that starves a core of turns makes that happen.
     bool runs_rotated = true;
+    // **The log at the cut** (DY-R5): its run, the segments a roll had
+    // entered that no sync had named, and which cut was taken - 0 whole, 1
+    // the log's unsynced run cut inside, 2 that and a subset of the page
+    // writes, 3 a process kill (every write kept but an unnamed segment's),
+    // 4 and 5 inside the naming sync, before its first name and after it.
+    std::uint64_t log_segments = 0;
+    std::uint64_t unnamed_at_crash = 0;
+    std::uint32_t cut = 0;
 };
 
 McResult RunMc(const McConfig& config);

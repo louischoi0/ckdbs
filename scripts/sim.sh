@@ -106,6 +106,10 @@ if [ -x "$MC_BIN" ]; then
     BIN="$MC_BIN"
     run_one "multi-core seeds=1..${SIM_MC_SEEDS:-20} twice" \
         --seed 1 --seeds "${SIM_MC_SEEDS:-20}" --twice --quiet
+    # DY-R5: the cut taken while a log segment a roll entered has no name -
+    # whole, a kill, inside the naming sync.
+    run_one "multi-core unnamed-log seeds=1..${SIM_MC_SEEDS:-20} twice" \
+        --seed 1 --seeds "${SIM_MC_SEEDS:-20}" --mode unnamed-log --twice --quiet
 else
     echo "skip multi-core smoke: no $MC_BIN"
 fi

@@ -2898,6 +2898,11 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
             // window's mean live run a sync copied is its `wal_sync_segments`
             // delta over this one's.
             os << " wal_sync_calls=" << totals.syncs;
+            // **The segments the syncs named** (DY): one a switching roll,
+            // each a rename and a directory sync inside the device sync that
+            // made its predecessor's seal durable.
+            os << " wal_sync_named=" << totals.named
+               << " wal_sync_name_us=" << totals.name_ns / 1000;
             os << " wal_first_segment=" << wal_->stream()->device()->first_segment()
                << " wal_segments_removed=" << wal_->stream()->device()->segments_removed()
                << " wal_remove_failures=" << wal_->recycle_failures();

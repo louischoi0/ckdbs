@@ -244,6 +244,22 @@ void McInstance::CrashCut(std::uint64_t keep_log_bytes, bool persist_pages,
     log_device_->Crash(keep_log_bytes);
 }
 
+void McInstance::CrashInNamingSync(std::uint64_t names, bool persist_pages,
+                                   std::uint64_t page_seed) {
+    // The device's own sync, not the stream's: what is modelled is the
+    // medium at the instant the power went inside some thread's sync, and
+    // nothing was published from a sync that never returned.
+    log_device_->CutNextNamingSync(names);
+    (void)log_device_->Sync();
+    TearDownWithoutPower();
+    if (persist_pages) {
+        (void)page_device_->CrashPersisting(page_seed, /*tear=*/false);
+    } else {
+        page_device_->Crash();
+    }
+    log_device_->Crash();
+}
+
 Status McInstance::Mount(std::uint32_t cores) {
     if (running()) return Status::InvalidArgument("McInstance::Mount on a running instance");
     recovery_ = server::MountRecovery{};

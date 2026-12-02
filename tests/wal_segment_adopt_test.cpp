@@ -1,5 +1,6 @@
 #include <unistd.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -510,11 +511,6 @@ TEST_F(SegmentAdoptFileTest, AnAdoptionNeedsTheBodyReadyAndItsOwnHeader) {
     device->PrepareSegment(2, marked);
     ASSERT_TRUE(Eventually([&] { return device->PreparedSegmentForTest() == 2; }));
     EXPECT_EQ(device->AdoptPrepared(2, Header(2)), Adoption::kNotReady) << "another header";
-    {
-        // A build in progress holds what this holds: not waited for.
-        std::unique_lock<std::mutex> building = device->HoldPrepareForTest();
-        EXPECT_EQ(device->AdoptPrepared(2, marked), Adoption::kNotReady);
-    }
     // A creation with another header than the body's drops the body, so no
     // byte of the other header stays.
     SegmentCreateTiming timing;
@@ -523,6 +519,31 @@ TEST_F(SegmentAdoptFileTest, AnAdoptionNeedsTheBodyReadyAndItsOwnHeader) {
     std::vector<std::byte> block(kSegmentHeaderSize);
     ASSERT_TRUE(device->ReadAt(2, 0, block).ok());
     EXPECT_EQ(block, Header(2));
+}
+
+// A build in progress holds what an adoption takes, and is waited out: the
+// creating roll the caller would fall back to waits for the same build, and
+// syncs besides.
+TEST_F(SegmentAdoptFileTest, AnAdoptionWaitsOutABuildInProgress) {
+    auto device = Open();
+    ASSERT_NE(device, nullptr);
+    ASSERT_TRUE(device->CreateSegment(0, Header(0)).ok());
+    device->PrepareSegment(1, Header(1));
+    ASSERT_TRUE(Eventually([&] { return device->PreparedSegmentForTest() == 1; }));
+
+    std::unique_lock<std::mutex> building = device->HoldPrepareForTest();
+    std::atomic<bool> answered{false};
+    Adoption answer = Adoption::kNotReady;
+    std::thread roll([&] {
+        answer = device->AdoptPrepared(1, Header(1));
+        answered.store(true, std::memory_order_release);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_FALSE(answered.load(std::memory_order_acquire)) << "it did not wait for the build";
+    building.unlock();
+    roll.join();
+    EXPECT_EQ(answer, Adoption::kEntered);
+    EXPECT_EQ(device->end_segment(), 2u);
 }
 
 // A body the preparer built without a header is not lost to the switch: a

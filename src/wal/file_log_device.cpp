@@ -447,11 +447,10 @@ void FileLogDevice::BuildAhead(std::uint64_t segment_no, std::span<const std::by
 Adoption FileLogDevice::AdoptPrepared(std::uint64_t segment_no,
                                       std::span<const std::byte> header) {
     if (read_only_ || header.empty()) return Adoption::kNotReady;
-    // Tried: a build in progress holds it across its I/O, and a body that is
-    // not ready is the creating roll's to wait for, not this call's.
-    const std::unique_lock<std::mutex> prepared(prepare_mutex_, std::try_to_lock);
-    if (!prepared.owns_lock() || prepared_no_ != segment_no ||
-        !std::ranges::equal(prepared_header_, header)) {
+    // A build in progress holds it across its I/O and is waited out here
+    // (the header's note).
+    const std::lock_guard<std::mutex> prepared(prepare_mutex_);
+    if (prepared_no_ != segment_no || !std::ranges::equal(prepared_header_, header)) {
         return Adoption::kNotReady;
     }
     std::lock_guard<std::mutex> guard(segments_mutex_);

@@ -357,6 +357,7 @@ void LogRoll(Logger* log, const RollRecord& r) {
         case BodyOutcome::kHit: body = "hit"; break;
         case BodyOutcome::kWaited: body = "waited"; break;
         case BodyOutcome::kInline: body = "inline"; break;
+        case BodyOutcome::kAdopted: body = "adopted"; break;
         case BodyOutcome::kUnreported: break;
     }
     log->Info("wal", "roll seg=" + std::to_string(r.segment_no) +
@@ -379,7 +380,8 @@ void LogRoll(Logger* log, const RollRecord& r) {
                          " body_us=" + us(r.create.body_ns) +
                          " header_us=" + us(r.create.header_ns) +
                          " rename_us=" + us(r.create.rename_ns) +
-                         " dirsync_us=" + us(r.create.dir_sync_ns));
+                         " dirsync_us=" + us(r.create.dir_sync_ns) +
+                         " bound=" + (r.at_bound ? "1" : "0"));
 }
 
 }  // namespace

@@ -321,10 +321,18 @@ struct Run {
         };
         bool crashed = false;
         std::uint64_t step = 0;
+        std::uint64_t unnamed_steps = 0;  // steps taken with a log segment unnamed
+        const bool at_unnamed = config.crash_at_unnamed_log && crash_step != ~std::uint64_t{0};
         for (; step < kMaxSteps; ++step) {
-            if (step >= crash_step &&
-                (config.crash_after_runs == 0 ||
-                 (runs() == config.crash_after_runs && open_on_every_core()))) {
+            if (at_unnamed) {
+                // `crash_step` is the count of such steps to let pass.
+                if (in.UnnamedLogSegments() > 0 && unnamed_steps++ >= crash_step) {
+                    crashed = true;
+                    break;
+                }
+            } else if (step >= crash_step &&
+                       (config.crash_after_runs == 0 ||
+                        (runs() == config.crash_after_runs && open_on_every_core()))) {
                 crashed = true;
                 break;
             }
@@ -390,9 +398,30 @@ struct Run {
             // a subset of the unsynced page writes kept.
             const std::uint64_t kind = rng.Below(3);
             world.trace.Mix(kind);
-            if (kind == 0) {
+            // **With a log segment entered and not yet named** (DY-R5), half
+            // the cuts are the ones only that state has: the process kill,
+            // which keeps every write but that segment's, and the power cut
+            // inside the sync that was naming, before its first name or
+            // after it. Drawn only then, so a run that never leaves a
+            // segment unnamed draws what it always drew.
+            r.log_segments = in.LogSegments();
+            r.unnamed_at_crash = in.UnnamedLogSegments();
+            std::uint64_t unnamed_cut = 0;
+            if (r.unnamed_at_crash > 0) {
+                unnamed_cut = rng.Below(4);
+                world.trace.Mix(unnamed_cut);
+            }
+            if (unnamed_cut == 1) {
+                r.cut = 3;
+                in.CrashCut(in.UnsyncedLogBytes(), /*persist_pages=*/true, rng.Next());
+            } else if (unnamed_cut >= 2) {
+                const std::uint64_t names = std::min(unnamed_cut - 2, r.unnamed_at_crash - 1);
+                r.cut = 4 + static_cast<std::uint32_t>(names);
+                in.CrashInNamingSync(names, /*persist_pages=*/kind == 2, rng.Next());
+            } else if (kind == 0) {
                 in.Crash();
             } else {
+                r.cut = static_cast<std::uint32_t>(kind);
                 const std::uint64_t keep = rng.Below(in.UnsyncedLogBytes() + 1);
                 world.trace.Mix(keep);
                 in.CrashCut(keep, /*persist_pages=*/kind == 2, rng.Next());
@@ -521,10 +550,29 @@ struct Run {
             if (!Is(put, "INSERTED")) return Fail("INSERT kv -> " + put);
         }
 
+        if (config.crash_at_unnamed_log) {
+            // Large rows to the last 64 KiB of the segment, small ones from
+            // there, so the fill stops inside the slack and not past it.
+            Rng fill = root.Fork("fill");
+            const std::uint64_t slack = (4 + fill.Below(33)) * 1024;
+            const std::string made_reply = Exec(in, "CREATE TABLE pad (k int64, val varchar) BTREE");
+            if (!Is(made_reply, "CREATED")) return Fail("CREATE TABLE pad -> " + made_reply);
+            const std::string large(4 * 1024, 'p');  // under one var-heap page
+            const std::string small(256, 'p');
+            for (std::uint64_t k = 1; in.LogRoomInSegment() > slack; ++k) {
+                const std::string& val = in.LogRoomInSegment() > 64 * 1024 ? large : small;
+                const std::string put =
+                    Exec(in, "INSERT INTO pad VALUES (" + std::to_string(k) + ", '" + val + "')");
+                if (!Is(put, "INSERTED")) return Fail("INSERT pad -> " + put);
+            }
+        }
+
         Rng crash = root.Fork("crash");
         const std::uint64_t crash_step =
-            config.crash ? 1 + crash.Below(std::uint64_t{config.sessions} * config.txns * kStepsPerTxn)
-                         : ~std::uint64_t{0};
+            !config.crash                 ? ~std::uint64_t{0}
+            : config.crash_at_unnamed_log ? crash.Below(6)
+                                          : 1 + crash.Below(std::uint64_t{config.sessions} *
+                                                            config.txns * kStepsPerTxn);
         const bool ended = Phase(in, root.Fork("plan1"), root.Fork("schedule1"), crash_step);
         if (!r.ok) return;
         if (!ended) {

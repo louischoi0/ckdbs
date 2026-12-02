@@ -120,6 +120,38 @@ TEST(SimMcTest, ACrashBetweenEveryPairOfCheckpointRunsWithATransactionOpenOnEver
     EXPECT_EQ(last_run_cores, (std::set<std::int32_t>{0, 1, 2}));
 }
 
+TEST(SimMcTest, ACrashWithALogSegmentEnteredAndNotYetNamedMountsAtEveryCut) {
+    // DY-R5 (`workorder-dy-segment-roll-off-the-latch.md` §7, P3): the log
+    // is filled to a segment's end, the workload rolls it - a shared
+    // stream's roll enters the next segment under no name - and the cut is
+    // taken while that segment waits for the sync that names it: whole, the
+    // unsynced run cut inside, a process kill, and the power cut inside the
+    // naming sync. Every seed that reaches its cut passes the whole verdict:
+    // what was acknowledged is there, at another core count too.
+    std::set<std::uint32_t> cuts;
+    std::uint32_t reached = 0;
+    for (std::uint64_t seed = 1; seed <= 40; ++seed) {
+        McConfig config;
+        config.seed = seed;
+        config.cores = 2 + static_cast<std::uint32_t>(seed % 2);
+        config.crash_at_unnamed_log = true;
+        config.mount_cores = 1 + static_cast<std::uint32_t>(seed % 4);
+        const McResult r = RunMc(config);
+        ASSERT_TRUE(r.ok) << "seed " << seed << ": " << r.failure;
+        if (!r.crashed) continue;
+        ++reached;
+        EXPECT_GT(r.unnamed_at_crash, 0u) << "seed " << seed;
+        EXPECT_GT(r.log_segments, 1u) << "seed " << seed;
+        cuts.insert(r.cut);
+    }
+    EXPECT_GT(reached, 10u) << "the fill no longer makes the workload roll the log";
+    // A claim about this corpus's reach: the kill (3) and the cut inside the
+    // naming sync before its first name (4) are both taken. Widen the seeds
+    // if a scheduling change thins it.
+    EXPECT_TRUE(cuts.count(3) == 1 && cuts.count(4) == 1)
+        << "cuts taken: " << ::testing::PrintToString(cuts);
+}
+
 TEST(SimMcTest, AnInstanceCrashedAtTwoCoresMountsAtOneAndAtFour) {
     // Nothing on disk names a core (`crosscore.md` CC7-CC10): the image a
     // two-core run left is mounted at one core and at four, and the second

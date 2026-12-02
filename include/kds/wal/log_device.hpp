@@ -85,6 +85,9 @@ enum class BodyOutcome : std::uint8_t {
     kHit,         // the body was built ahead and ready
     kWaited,      // a build ahead was in progress; the creation waited for it
     kInline,      // nothing was built ahead; the creation built the body itself
+    // No creation at all: the roll entered a body built ahead with its
+    // header (`AdoptPrepared`). The stream's to report, never a device's.
+    kAdopted,
 };
 struct SegmentCreateTiming {
     std::uint64_t body_wait_ns = 0;  // waiting for a build ahead in progress
@@ -175,7 +178,9 @@ public:
     // `end_segment()`, and fewer than `kMaxUnnamedSegments` adopted segments
     // wait for a name; `end_segment()` is then one higher and the segment is
     // written and read like any other. Any other answer changes nothing, and
-    // the caller creates the segment instead. The caller serializes it as it does
+    // the caller creates the segment instead. **A build of that body still
+    // in progress is waited for**: the creation the caller would fall back
+    // to waits for the same build, and syncs besides. The caller serializes it as it does
     // `CreateSegment`, and calls it only after the write that sealed the
     // segment it leaves has returned: the name a later `Sync` gives rests on
     // that seal being counted by the sync's own pass. The default adopts

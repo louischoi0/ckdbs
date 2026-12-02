@@ -110,8 +110,9 @@ WalStream::SyncTotals WalStream::ReadSyncTotals() const noexcept {
     const auto at = [](const std::atomic<std::uint64_t>& word) {
         return word.load(std::memory_order_relaxed);
     };
-    return {at(sync_totals_.syncs), at(sync_totals_.tail_ns), at(sync_totals_.rest_ns),
-            at(sync_totals_.segments), at(sync_totals_.synced)};
+    return {at(sync_totals_.syncs),    at(sync_totals_.tail_ns), at(sync_totals_.rest_ns),
+            at(sync_totals_.segments), at(sync_totals_.synced),  at(sync_totals_.named),
+            at(sync_totals_.name_ns)};
 }
 
 Status WalStream::SyncDevice(RollRecord* roll) {
@@ -141,6 +142,8 @@ Status WalStream::SyncDevice(RollRecord* roll) {
     Bump(sync_totals_.rest_ns, timing.rest_ns);
     Bump(sync_totals_.segments, timing.segments);
     Bump(sync_totals_.synced, timing.synced);
+    Bump(sync_totals_.named, timing.named);
+    Bump(sync_totals_.name_ns, timing.name_ns);
     if (roll != nullptr) {
         roll->sync_ns = NsSince(start);
         roll->sync = timing;
@@ -164,20 +167,15 @@ Status WalStream::StartSegment(std::uint64_t segment_no, RollRecord* roll) {
     // resume in the new segment while every scan stops at the old one's end,
     // and every record written after the restart would be invisible to
     // recovery. The fresh stream's first segment has no predecessor.
+    // That sync also names every segment a switch entered and no sync has
+    // named yet (DY), so the creation below never puts a name above an
+    // unnamed segment.
     if (device_->end_segment() != 0) {
         if (Status s = SyncDevice(roll); !s.ok()) return s;
         PublishDurable(flushed_lsn());
     }
 
-    SegmentHeaderFields fields{};
-    fields.magic = kSegmentMagic;
-    fields.format_version = kSegmentFormatVersion;
-    fields.core_id = core_id_;
-    fields.segment_no = segment_no;
-    fields.start_lsn = segment_no * segment_size_;
-    if (Status s = EncodeSegmentHeader(header_block_, fields); !s.ok()) {
-        return s;
-    }
+    if (Status s = EncodeHeaderOf(segment_no); !s.ok()) return s;
     // The header goes in with the creation, not through the ring and not
     // after it: the device makes the segment and its header durable
     // together, so a crash never leaves a segment whose header is zeroes.
@@ -191,12 +189,26 @@ Status WalStream::StartSegment(std::uint64_t segment_no, RollRecord* roll) {
         roll->create = create;
     }
 
-    const Lsn first = fields.start_lsn + kSegmentHeaderSize;
+    EnterSegment(segment_no);
+    return Status::OK();
+}
+
+Status WalStream::EncodeHeaderOf(std::uint64_t segment_no) {
+    SegmentHeaderFields fields{};
+    fields.magic = kSegmentMagic;
+    fields.format_version = kSegmentFormatVersion;
+    fields.core_id = core_id_;
+    fields.segment_no = segment_no;
+    fields.start_lsn = segment_no * segment_size_;
+    return EncodeSegmentHeader(header_block_, fields);
+}
+
+void WalStream::EnterSegment(std::uint64_t segment_no) noexcept {
+    const Lsn first = segment_no * segment_size_ + kSegmentHeaderSize;
     append_lsn_.store(first, std::memory_order_relaxed);
-    flushed_lsn_.store(first, std::memory_order_relaxed);
     ring_used_.store(0, std::memory_order_relaxed);
     sealed_.store(false, std::memory_order_relaxed);
-    return Status::OK();
+    flushed_lsn_.store(first, std::memory_order_release);
 }
 
 Status WalStream::ScanTail(std::uint64_t segment_no) {
@@ -280,7 +292,26 @@ Status WalStream::Roll(RollRecord* roll) {
     roll->flush_ns = NsSince(flush_start);
     // Numbered from the device rather than from append_lsn_, so the two can
     // never disagree about which segment comes next.
-    return StartSegment(device_->end_segment(), roll);
+    const std::uint64_t next = device_->end_segment();
+    // **The switch** (DY, P0.2; stream.hpp). The seal's write has returned
+    // - `SealLocked` flushed it, and the flush above waited out any write
+    // in flight - so the device sync that names the entered segment counts
+    // it. Adopt, then move: a syncer reading the moved `flushed_lsn_` must
+    // find the segment in its sync's copy of the run.
+    if (latch_ != nullptr) {
+        if (Status s = EncodeHeaderOf(next); !s.ok()) return s;
+        const auto adopt_start = std::chrono::steady_clock::now();
+        switch (device_->AdoptPrepared(next, header_block_)) {
+            case Adoption::kEntered:
+                roll->create.body = BodyOutcome::kAdopted;
+                roll->create.body_wait_ns = NsSince(adopt_start);
+                EnterSegment(next);
+                return Status::OK();
+            case Adoption::kAtBound: roll->at_bound = true; break;
+            case Adoption::kNotReady: break;
+        }
+    }
+    return StartSegment(next, roll);
 }
 
 void WalStream::RecordRoll(const RollRecord& roll) noexcept {
@@ -312,8 +343,10 @@ void WalStream::RecordRoll(const RollRecord& roll) noexcept {
         case BodyOutcome::kHit: Bump(at(RollStat::kBodyHit), 1); break;
         case BodyOutcome::kWaited: Bump(at(RollStat::kBodyWaited), 1); break;
         case BodyOutcome::kInline: Bump(at(RollStat::kBodyInline), 1); break;
+        case BodyOutcome::kAdopted: Bump(at(RollStat::kBodyAdopted), 1); break;
         case BodyOutcome::kUnreported: break;
     }
+    if (roll.at_bound) Bump(at(RollStat::kAtBound), 1);
     last_roll_start_ns_ = roll.start_ns;
     last_roll_end_ns_ = roll.end_ns;
 }
@@ -496,12 +529,23 @@ StatusOr<Lsn> WalStream::AppendLocked(const RecordSpec& spec, std::span<const st
     append_lsn_.store(lsn + written.value(), std::memory_order_relaxed);
     // **Past half a segment, the next one's body is asked for** (BA-S12):
     // built off this path by the device, so the roll that creates it writes
-    // only a header and a name. Half way rather than at the roll, so it is
-    // ready before it is needed, and rather than at once, so a log that
-    // never fills a segment never builds a second one.
+    // only a header and a name - **and, shared, asked for with its header**
+    // (DY), so the roll that reaches it enters it and writes nothing. Half
+    // way rather than at the roll, so it is ready before it is needed, and
+    // rather than at once, so a log that never fills a segment never builds
+    // a second one. **A shared stream that has rolled asks at the segment's
+    // first record** (DY-S2's premise run): under a bulk writer a body took
+    // about as long to build as half a segment took to fill, 25 of 31 rolls
+    // reached theirs unfinished, and a stream that has filled one segment
+    // is filling the next.
     const std::uint64_t next = SegmentOf(lsn) + 1;
-    if (prepare_asked_ != next && OffsetOf(lsn) > segment_size_ / 2) {
-        device_->PrepareSegment(next);
+    const bool at_once = latch_ != nullptr && roll_stat(RollStat::kRolls) > 0;
+    if (prepare_asked_ != next && (at_once || OffsetOf(lsn) > segment_size_ / 2)) {
+        if (latch_ != nullptr && EncodeHeaderOf(next).ok()) {
+            device_->PrepareSegment(next, header_block_);
+        } else {
+            device_->PrepareSegment(next);
+        }
         prepare_asked_ = next;
     }
     return lsn;

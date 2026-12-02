@@ -37,27 +37,32 @@
 //     known before its bytes are visible to anyone else - `StampPageLsn`
 //     and the `recLSN` discipline (page.md section 8) are unchanged.
 //   - `Seal`, and the flush before a roll, from any thread: the device
-//     write happens **under the latch**, and so does the segment roll -
-//     which is not
-//     microseconds but a device sync of the segment it leaves (through
-//     `SyncDevice`, so the seal marker is durable before the next segment
-//     exists), then the next segment's `CreateSegment`,
-//     whose body (the reservation and the zeroing) the device has usually
-//     built ahead since BA-S12 - `Append` asks for it once a segment is half
-//     full - so the creation is a header write, its sync, a rename and a
-//     directory fsync (`wal/file_log_device.cpp`); without the body built,
-//     the creation builds it inline as before. That is why the latch is a
-//     mutex and not a spin: a waiter sleeps through a roll instead of
-//     burning a core through it. **Priced 2026-10-12, and kept** (BQ,
-//     `instructions/v3.0.0/workorder-bq-wal-segment-roll.md` §7;
-//     `bench/v3.0.0/results-bq-s1-segment-roll-v2.7.0-909-g4cf30270.md`):
-//     at `relaxed` under a bulk writer a roll holds this latch p50 about
-//     330 ms, p99 about 790 ms, max 1.2 s, 95 % of it `SyncDevice`
-//     waiting out the writer thread's sync in flight; at `group`, about
-//     6 ms p50 and 20 ms p99. No rung below the latch's release met BQ's bar
-//     (two measured, two bounded out), and
-//     releasing it for the roll's I/O is not licensed (BQ-Q5 (b)), so the
-//     roll stays latched (wal.md section 6 steps 1 and 5).
+//     write happens **under the latch**, and so does the segment roll.
+//     **A shared stream's roll seals and switches** (DY,
+//     `instructions/v3.2.0/workorder-dy-segment-roll-off-the-latch.md` §7,
+//     P0): `Append` asks the device to build the next segment ahead with
+//     its header - once a segment is half full, and from the stream's first
+//     roll on at each segment's first record; the roll writes the seal, the
+//     device enters that body into its run with no I/O
+//     (`LogDevice::AdoptPrepared`), and the cursors move to its first
+//     record - `flushed_lsn_` by a release store, after the adoption. No
+//     sync, no creation, no rename and no directory sync is made under the
+//     latch: the entered segment has no name a mount adopts until the
+//     first device sync that began after the switch gives it one, after
+//     that sync made the seal durable (`log_device.hpp`). So nothing in
+//     the entered segment is durable, and nothing in it survives a crash
+//     of any kind - a process kill as much as a power cut - before a sync
+//     that began after the switch returned OK; the snapshot rule (`Sync`,
+//     below) is what keeps every published durable point on the right
+//     side of that, and `relaxed`'s loss window is the sync interval at a
+//     kill too (DY-Q6 (a), `wal.md` §1).
+//     **The creating roll is kept, whole and under the latch**, where the
+//     switch is not to be had: an unshared stream; no body built with this
+//     header (one still being built is waited for); and `kMaxUnnamedSegments`
+//     segments already waiting for a name (DY-Q7 (a)). It is a device sync
+//     of the segment it leaves (through `SyncDevice`, which names whatever
+//     is unnamed), then `CreateSegment` - which is why the latch is a
+//     mutex and not a spin: a waiter sleeps through such a roll.
 //   - **`Flush` writes outside the latch since BA-S12**: it swaps the staged
 //     ring for a second buffer under the latch and writes the swapped-out
 //     bytes unlatched, one such write in flight at a time. A flush under
@@ -199,7 +204,14 @@ struct RollRecord {
     DeviceSyncTiming waited_sync;
     std::uint32_t waited_syncs = 0;
     std::uint64_t create_ns = 0;     // d-g. the whole creation
-    SegmentCreateTiming create;      // d-g. split, where the device reports it
+    // d-g. split, where the device reports it. `create.body` is `kAdopted`
+    // for a roll that switched (DY): its c is zero and of d to g only
+    // `create.body_wait_ns` is set, the adoption with any build in progress
+    // it waited out.
+    SegmentCreateTiming create;
+    // A body was ready and `kMaxUnnamedSegments` segments waited for a
+    // name, so the roll was the creating one (DY-Q7 (a)).
+    bool at_bound = false;
     std::uint64_t hold_ns() const noexcept { return end_ns - start_ns; }
 };
 
@@ -227,6 +239,8 @@ enum class RollStat : std::uint8_t {
     kBodyHit,
     kBodyWaited,
     kBodyInline,
+    kBodyAdopted,  // rolls that switched: no sync and no creation under the hold (DY)
+    kAtBound,      // creating rolls made so by the bound on unnamed segments (DY-Q7)
     kCount,
 };
 inline constexpr std::size_t kRollStatCount = static_cast<std::size_t>(RollStat::kCount);
@@ -238,6 +252,7 @@ inline constexpr std::array<const char*, kRollStatCount> kRollStatNames = {
     "wal_roll_create_us", "wal_roll_body_wait_us", "wal_roll_body_us",
     "wal_roll_header_us", "wal_roll_rename_us",    "wal_roll_dirsync_us",
     "wal_roll_body_hit",  "wal_roll_body_waited",  "wal_roll_body_inline",
+    "wal_roll_body_adopted", "wal_roll_bound",
 };
 static_assert(kRollStatNames.back() != nullptr, "a RollStat without a name");
 
@@ -301,14 +316,17 @@ public:
 
     // **The one device sync** (fsync's fail-stop). Every syncer of this log
     // - its own `Sync`, the writer thread for the peers and the loss-window
-    // tick, and a roll (under the latch, `StartSegment`) - syncs through here, one at a time under
-    // `sync_mutex_`, refusing once stopped and stopping on a failure before
+    // tick, and a creating roll (under the latch, `StartSegment`) - syncs
+    // through here, one at a time under `sync_mutex_`, refusing once stopped and stopping on a failure before
     // the mutex is released. One at a time is what makes the stop hold: two
     // overlapping fsyncs on one descriptor can hand the error to one caller
     // and OK to the other, and a sync that started after a failure can
     // report OK over pages the failure dropped. The cost is a sync waiting
-    // out one already in flight - for a roll, with every appender behind
-    // it. Any thread; takes no stream latch itself.
+    // out one already in flight - for a creating roll, with every appender
+    // behind it. **It is also the one door a segment's name comes through**
+    // (DY): the device names each adopted segment inside this call, so a
+    // failed rename or directory sync stops the log as a failed `fdatasync`
+    // does. Any thread; takes no stream latch itself.
     //
     // A roll passes its record, which takes the gate's wait, its own sync's
     // time and split, and - when it waited - the split of the sync it waited
@@ -325,6 +343,8 @@ public:
         std::uint64_t rest_ns = 0;
         std::uint64_t segments = 0;
         std::uint64_t synced = 0;
+        std::uint64_t named = 0;    // adopted segments the syncs named (DY)
+        std::uint64_t name_ns = 0;  // their renames and directory syncs
     };
     SyncTotals ReadSyncTotals() const noexcept;
 
@@ -437,8 +457,21 @@ private:
     // `*Locked` names rather than through `Flush()` and `Seal()`.
     // (`ScanTail` and the first `StartSegment` run from `Open`, where
     // nothing else holds the stream yet.)
+    // The creating roll, and the fresh stream's first segment: a sync of
+    // what is there, the creation, the cursors.
     Status StartSegment(std::uint64_t segment_no, RollRecord* roll = nullptr);
+    // The roll after its seal: the switch where the device adopts (DY),
+    // else `StartSegment`.
     Status Roll(RollRecord* roll);
+    // `header_block_` as segment `segment_no`'s header.
+    Status EncodeHeaderOf(std::uint64_t segment_no);
+    // The cursors to `segment_no`'s first record. The segment is in the
+    // device's run already - created, or adopted - and `flushed_lsn_`
+    // moves last and by a release store: a syncer that reads a value in
+    // this segment then finds the segment in the copy its device sync
+    // takes, which is what lets that sync's OK vouch for the value (DY,
+    // lemma A).
+    void EnterSegment(std::uint64_t segment_no) noexcept;
     Status FlushLocked();
     // Adds a finished roll to the totals and remembers its window (BQ-S1).
     void RecordRoll(const RollRecord& roll) noexcept;
@@ -524,11 +557,14 @@ private:
     Latch latch_storage_{LatchKind::kWalStream};
     Latch* latch_ = nullptr;
 
-    // Preallocated so writing a segment header never allocates.
+    // Preallocated so writing a segment header never allocates. Scratch,
+    // under the latch: the header of the segment being asked for, adopted
+    // or created.
     std::vector<std::byte> header_block_;
 
     // The segment whose body `Append` last asked the device to build ahead
-    // (BA-S12). Under the latch.
+    // (BA-S12), with its header where the stream is shared (DY). Under the
+    // latch. 0 is no ask: segment 0 is never built ahead.
     std::uint64_t prepare_asked_ = 0;
 
     // **BQ-S1's roll instruments.** The totals are written by the roller
@@ -551,6 +587,8 @@ private:
         std::atomic<std::uint64_t> rest_ns{0};
         std::atomic<std::uint64_t> segments{0};
         std::atomic<std::uint64_t> synced{0};
+        std::atomic<std::uint64_t> named{0};
+        std::atomic<std::uint64_t> name_ns{0};
     };
     SyncCounters sync_totals_;
 };

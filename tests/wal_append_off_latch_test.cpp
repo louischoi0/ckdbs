@@ -63,7 +63,7 @@ std::vector<Lsn> ScanLsns(LogDevice& device) {
     return lsns;
 }
 
-TEST(WalAppendOffLatchTest, PastHalfASegmentTheNextOneIsBuiltAheadAndTheRollAdoptsIt) {
+TEST(WalAppendOffLatchTest, PastHalfASegmentTheNextOneIsBuiltAheadAndTheRollEntersIt) {
     const std::string dir = TempDir("prepare");
     std::filesystem::remove_all(dir);
     {
@@ -85,14 +85,19 @@ TEST(WalAppendOffLatchTest, PastHalfASegmentTheNextOneIsBuiltAheadAndTheRollAdop
             << "segment 1 was never built ahead";
         EXPECT_TRUE(std::filesystem::exists(dir + "/wal-0-1.log.tmp"));
         EXPECT_FALSE(std::filesystem::exists(dir + "/wal-0-1.log"));
-        // The roll adopts it: the final name appears, the temporary one goes.
+        // The roll enters it (DY: a shared stream's roll switches) and gives
+        // it no name; the first sync after the roll does, and the temporary
+        // name goes.
         while (device.value()->end_segment() < 2) {
             ASSERT_TRUE(stream.value()->Append({RecordType::kHeapInsert, 1, 7, 0}, payload).ok());
         }
         EXPECT_EQ(device.value()->PreparedSegmentForTest(), std::numeric_limits<std::uint64_t>::max());
+        EXPECT_EQ(stream.value()->roll_stat(RollStat::kBodyAdopted), 1u);
+        EXPECT_FALSE(std::filesystem::exists(dir + "/wal-0-1.log"));
+        EXPECT_TRUE(std::filesystem::exists(dir + "/wal-0-1.log.tmp"));
+        ASSERT_TRUE(stream.value()->Sync().ok());
         EXPECT_TRUE(std::filesystem::exists(dir + "/wal-0-1.log"));
         EXPECT_FALSE(std::filesystem::exists(dir + "/wal-0-1.log.tmp"));
-        ASSERT_TRUE(stream.value()->Sync().ok());
     }
     // Reopened: the adopted segment scans, its header the real one.
     auto reopened = FileLogDevice::Open(dir, 0, kSegment);

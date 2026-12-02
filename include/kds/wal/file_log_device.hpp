@@ -143,8 +143,11 @@ public:
     // prepared descriptor goes into the table under `prepare_mutex_` - so no
     // build ahead tests the run's end beside it, and none removes the
     // temporary name the adopted file still carries - and `segments_mutex_`.
-    // No I/O. A build still in progress holds `prepare_mutex_`, which is
-    // tried: a body that is not ready is not waited for here.
+    // No I/O of its own. A build still in progress holds `prepare_mutex_`
+    // and is waited for, as a creation waits for it: the premise run of DY-S2
+    // found the body within tens of milliseconds of done at most of the
+    // rolls that missed it, and the roll that does not wait is the creating
+    // one, behind a sync.
     Adoption AdoptPrepared(std::uint64_t segment_no,
                            std::span<const std::byte> header) override;
     // The first segment of the run still under its temporary name, or

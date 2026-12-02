@@ -2,7 +2,8 @@
 // `instructions/v3.2.0/workorder-ec-multi-core-crash-harness.md`).
 //
 //   ckdbs-sim-mc --seed N [--seeds COUNT] [--cores N] [--mount-cores N]
-//                [--sessions N] [--txns N] [--mode crash|clean|between-runs]
+//                [--sessions N] [--txns N]
+//                [--mode crash|clean|between-runs|unnamed-log]
 //                [--after-runs K] [--checkpoint-us N] [--holder-think N]
 //                [--twice] [--quiet]
 //
@@ -11,7 +12,12 @@
 // in [1, cores + 2]. `--after-runs K` (and `between-runs`, K = 1) cuts where
 // exactly K cadence checkpoint runs have completed and every core has a
 // transaction open; a seed that never gets there runs clean. `--checkpoint-us`
-// is the cadence checkpoint's interval on the virtual clock (default 20000). `--twice` runs every seed twice in this process and
+// is the cadence checkpoint's interval on the virtual clock (default 20000).
+// `--mode unnamed-log` fills the log to the end of a segment before the phase,
+// so the workload rolls it, and cuts while the segment the roll entered has no
+// name (DY-R5; the summary line counts those cuts, the kills among them and
+// the cuts inside the naming sync); a seed whose segment is named first runs
+// clean. `--twice` runs every seed twice in this process and
 // fails one whose two runs disagree on trace or verdict (EC-R1). Exit 0 when
 // every seed passed, 1 when one failed, 2 on a usage error.
 
@@ -55,6 +61,9 @@ int main(int argc, char** argv) {
             } else if (mode == "between-runs") {
                 config.crash = true;
                 if (config.crash_after_runs == 0) config.crash_after_runs = 1;
+            } else if (mode == "unnamed-log") {
+                config.crash = true;
+                config.crash_at_unnamed_log = true;
             } else {
                 return 2;
             }
@@ -71,13 +80,16 @@ int main(int argc, char** argv) {
             quiet = true;
         } else {
             std::fprintf(stderr, "usage: %s --seed N [--seeds COUNT] [--cores N] [--mount-cores N] "
-                                 "[--sessions N] [--txns N] [--mode crash|clean|between-runs] "
+                                 "[--sessions N] [--txns N] "
+                                 "[--mode crash|clean|between-runs|unnamed-log] "
                                  "[--twice] [--quiet]\n", argv[0]);
             return 2;
         }
     }
     if (config.cores == 0 || config.cores > 16 || config.sessions == 0) return 2;
     std::uint64_t failed = 0, crashed = 0, open = 0, every_core_open = 0;
+    // DY-R5: cuts that met a log segment no sync had named, and by which cut.
+    std::uint64_t unnamed = 0, rolled = 0, cut_kill = 0, cut_naming = 0;
     const std::uint64_t first = config.seed;
     for (std::uint64_t seed = first; seed < first + seeds; ++seed) {
         config.seed = seed;
@@ -102,6 +114,10 @@ int main(int argc, char** argv) {
         crashed += r.crashed ? 1 : 0;
         open += r.open_at_crash > 0 ? 1 : 0;
         every_core_open += r.crashed && r.cores_open_at_crash == config.cores ? 1 : 0;
+        rolled += r.log_segments > 1 ? 1 : 0;
+        unnamed += r.unnamed_at_crash > 0 ? 1 : 0;
+        cut_kill += r.cut == 3 ? 1 : 0;
+        cut_naming += r.cut >= 4 ? 1 : 0;
         if (!quiet || !r.ok) {
             std::printf("seed %llu %s trace=%016llx steps=%llu committed=%llu aborted=%llu "
                         "in_flight=%llu crashed=%d open=%u cores_open=%u checkpoints=%llu "
@@ -119,9 +135,13 @@ int main(int argc, char** argv) {
                         r.ok ? "" : " : ", r.failure.c_str());
         }
     }
-    std::printf("seeds=%llu failed=%llu crashed=%llu with_open_txn=%llu every_core_open=%llu\n",
+    std::printf("seeds=%llu failed=%llu crashed=%llu with_open_txn=%llu every_core_open=%llu "
+                "log_rolled=%llu unnamed_at_cut=%llu cut_kill=%llu cut_in_naming=%llu\n",
                 static_cast<unsigned long long>(seeds), static_cast<unsigned long long>(failed),
                 static_cast<unsigned long long>(crashed), static_cast<unsigned long long>(open),
-                static_cast<unsigned long long>(every_core_open));
+                static_cast<unsigned long long>(every_core_open),
+                static_cast<unsigned long long>(rolled), static_cast<unsigned long long>(unnamed),
+                static_cast<unsigned long long>(cut_kill),
+                static_cast<unsigned long long>(cut_naming));
     return failed == 0 ? 0 : 1;
 }
