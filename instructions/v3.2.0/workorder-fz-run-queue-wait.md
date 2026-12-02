@@ -474,3 +474,74 @@ Recommendation: pin or flag the sampling session's core in `fzsample.py`
 for any later per-core `sched_*` reading. Basis: three of ten cells moved.
 Trade-off: a pin the placer respects does not exist; reading every core's
 `sched_*` needs a view of them.
+
+### FZ-S3 - outside the engine (2026-12-02)
+
+[measured] On `wf-fz` at `ed6e4f231` (`v3.5.3-313-ged6e4f231`, S2's
+binaries), four cells, lock wait 0 s:
+`bench/v3.5.3/results-fz-s3-outside-the-engine-v3.5.3-313-ged6e4f231.md`,
+samples in `bench/v3.5.3/archive/fz/s3/`.
+- KDS at 4 cores, 8 and 32 terminals, with the harness on the server's
+  CPUs (`shared`), set against S2's `apart` cells.
+- PostgreSQL 18.7 at the same two shapes, `apart`.
+
+FZ-Q5 (a) was cut to those cells. The first PostgreSQL pair recorded no
+process: `fzsample.py` read the scope's empty `cgroup.procs`, and now walks
+the tree. That pair was re-run, and the two runs of each shape differed by
+34-46 % in rate.
+
+**Waiting for a CPU, on one scale.** KDS's engine queue plus its threads'
+OS run delay, against PostgreSQL's backends' OS run delay:
+- 4 cores, 32 terminals: KDS 795 µs an operation (5.4 % of latency),
+  PostgreSQL 1,332 (17 %);
+- 4 cores, 8 terminals: KDS 51 (1.4 %), PostgreSQL 92 (3.9 %).
+
+PostgreSQL ran 1.9 times KDS's rate at 32 terminals. KDS's commit sync is
+71 % of its latency there, so the queue is not what separates the engines.
+
+**H6: not determined.** Its refuting condition is a conjunction, and the
+second part did not hold.
+- The harness on the server's CPUs raised OS run delay 3.8 times and
+  shortened the queue from 27.2 to 7.5 µs a statement. But it also cut the
+  rate 34 % and the busy fraction from about 21 % to 12-14 %, so the
+  figure is confounded.
+- What the figures bound: a reactor's OS run delay delays every session
+  queued behind it, so weight it by the sessions on its core. Weighted
+  that way, it is at most 21-25 % of the queued time at 4 cores with 32 and
+  64 terminals, so the queue there is at least about three quarters the
+  engine's own.
+- At 8 and 16 terminals the bound separates nothing. At 8 terminals the
+  `kds_server` threads' OS run delay (26 µs/op, 34 with the WAL writer)
+  exceeds a queue of 18.
+- A reactor's wake from `epoll` is outside every queue interval (S0) and
+  is not measured apart.
+
+§5 says S3 "ends in H6 closed". It ends with H6 not determined: no cell
+here could meet both parts of the refuting condition. Closing it needs the
+`shared` arm at the `apart` arm's rate, by the harness's think time or
+fewer terminals, so that only the placement moves.
+
+S3's review (`critics-developer`) recomputed every figure.
+
+Applied:
+- **H6's first verdict, "refuted at 16 terminals and above", was
+  overclaimed.** Part 2 of its condition failed. Part 1, weighted by the
+  sessions a delayed reactor holds up, is 14-47 %, which is not
+  negligible. The verdict is restated above and in the results file.
+- **Two §2 rows took the server-side queue instead of the client's
+  event**, which the file names as its source: 826 changed to 768 and 218
+  to 206. KDS's total at 32 terminals is 795 µs/op (5.4 %), not 853.
+- **The process and thread counts**: 43 PostgreSQL processes, of them 32
+  terminals' backends; KDS's twelve threads sum to 58 ms/s.
+- **The clock bullet**: the clock varies in every arm.
+- **The lock times** are in KST.
+
+Checked:
+- `fzsample.py`'s tree walk counts each pid once (cgroup v2).
+- PostgreSQL's non-backend processes carry 0.6-1.5 % of its run delay, so
+  counting them, as KDS's WAL writer is counted, does not move the
+  comparison.
+
+Left:
+- `cell.sh`'s `host.txt` fallback line never prints (the pipe takes
+  `cut`'s status). The absence of build lines is still the reading.
