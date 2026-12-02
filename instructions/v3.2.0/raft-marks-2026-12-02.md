@@ -19,3 +19,12 @@ The operator's words of 2026-12-02 (UTC), recorded in English.
 | **Mark** | **§1's commit `8ed59d3a6` and this record merged into `dev` and pushed**, from `gc-commit-wait-flush-path` in a claude.ai session's clone: a merge commit made over `origin/dev` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`). Pushed with `--no-verify` on the hook's own terms, documentation only: **no hook ran and the suite was not executed**; no build input changed. No `critics-developer` review was made of the order |
 | **Does not settle** | GC's opening or any GC-Q; `main`, which the push leaves behind `dev` and which the operator merges; a tag or a version |
 | **Recorded at** | this file; `index.md` |
+
+## 3. DY reopened: `relaxed`'s window at a kill accepted, DY-Q6 re-marked (a)
+
+| | |
+|---|---|
+| **Word** | *"State relaxed's loss window as 'the sync interval, even at a kill', and accept it. The other D must not be affected."* (given in Korean, rendered here), as the operator's note to the milestone runner's run 1796176803226 of DY in workflow mode, auto gate on |
+| **Mark** | **DY-Q6 (a), the operator's own mark**, replacing (b) of 2026-11-29 (`raft-marks-2026-11-29.md` §13): a `relaxed` commit acknowledged between a roll's switch and the first device sync after it is lost at a process kill, as at a power cut, and `wal.md` §1 says so. **The second sentence is recorded as DY-R7**: no class but `relaxed` changes its meaning or its cost. **Adopted under auto gate, each CLA's proposal and none the operator's own mark**: the reopening of the closed order for DY-S1 to DY-S3; DY-Q5 (a); DY-Q7 (a); P0.5 without its writer clause. On `wf-dy` from `e6205c898` (`v3.5.3-280-ge6205c898`) |
+| **Does not settle** | DY-Q6 (c), the mount that adopts a temporary segment, which FX-S3 found not provable on today's header and which this word does not ask for; DY-Q7's bound if DY-S2's premise run shows it missing DY-R6; `main`, a tag or a version |
+| **Recorded at** | this file; `workorder-dy-segment-roll-off-the-latch.md` (header, "Marks", §5, §7); `index.md`; `instructions/milestones.md` |

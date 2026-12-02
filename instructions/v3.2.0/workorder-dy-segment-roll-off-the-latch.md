@@ -1,6 +1,18 @@
 # Work order DY - a WAL segment roll that does not hold the append latch across its I/O: an exploratory order, a proof before any code
 
-Status: **CLOSED 2026-11-29 after DY-S0, abandoned, nothing built**
+Status: **REOPENED 2026-12-02 for DY-S1 to DY-S3** in workflow mode on
+`wf-dy` from `e6205c898` (`v3.5.3-280-ge6205c898`, `origin/dev`), runner
+run 1796176803226, auto gate on (`raft-marks-2026-12-02.md` §3). **DY-Q6
+is re-marked (a) by the operator's own word, given to that run**: *"State
+relaxed's loss window as 'the sync interval, even at a kill', and accept
+it. The other D must not be affected."* (given in Korean, rendered here).
+That word removes the one reason DY was abandoned, so the stages after
+DY-S0 have content again; the reopening itself, DY-Q5 (a) and DY-Q7 (a)
+are CLA's proposals adopted under auto gate ("Marks"). §5 is re-cut as
+DY-S0's proof and FX-S3's re-proof left it. What follows is the header as
+it stood at the first close.
+
+Status at the first close: **CLOSED 2026-11-29 after DY-S0, abandoned, nothing built**
 (`raft-marks-2026-11-29.md` §13). **DY-Q0 (a) and DY-Q6 (b) are the
 operator's own marks**: rung 4 is licensed as an exploratory order, and
 the price P0 carries - a `relaxed` commit lost at a process kill - is not
@@ -148,9 +160,11 @@ DY-Q0, DY-Q2 and DY-Q6 carry the operator's own marks. What stands, and how:
 | DY-Q2 | **(b)**: the narrowed sync is left out of DY and owned by ET (`workorder-et-sync-only-what-was-written.md`). DY-S0 had revised CLA's proposal to (b): §2.3's per-segment record is not what rung 4 needs while every sync covers the live run (`known-gaps.md:510` at `630ecc359`) | the operator's own mark, given as ET-Q0 (a) (`raft-marks-2026-11-29.md` §2) |
 | DY-Q3 | **(a)**: measured in DY-S0 as far as the tree's instruments reach, and left as DG left it | CLA's proposal, adopted on the same go-ahead |
 | DY-Q4 | **(a)**: the bar is read at `relaxed`, `group` and `strict` | CLA's proposal, adopted on the same go-ahead |
-| DY-Q5 | unmarked, moot: nothing is built | - |
-| DY-Q6 | **(b)**: not accepted - DY is not built. CLA had proposed (a) | the operator's own mark, 2026-11-29 (`raft-marks-2026-11-29.md` §13) |
-| DY-Q7 | unmarked, moot: nothing is built | - |
+| DY-Q5 | unmarked, moot: nothing is built (first close). **Re-marked 2026-12-02: (a)**, no off-switch, one roll path | CLA's proposal, adopted under auto gate (runner run 1796176803226) |
+| DY-Q6 | **(b)**: not accepted - DY is not built. CLA had proposed (a) (first close). **Re-marked 2026-12-02: (a)**, accepted and stated: `relaxed`'s loss window is the sync interval, at a process kill as at a power cut; **`group` and `strict` are not affected**, which DY-S2's cells and DY-S3's measurement must show (DY-R7) | the operator's own mark, 2026-11-29 (`raft-marks-2026-11-29.md` §13); **re-marked by the operator's own word of 2026-12-02**, given to runner run 1796176803226 (`raft-marks-2026-12-02.md` §3) |
+| DY-Q7 | unmarked, moot: nothing is built (first close). **Marked 2026-12-02: (a)**, at most two adopted segments wait for a name; a roll that would make a third is the latched roll. **Its price is DY-R6's and is read at DY-S2's premise run**: the rolls the bound latched are counted (`wal_roll_bound`), and a bar missed because of them is put back to this item with the count | CLA's proposal, adopted under auto gate (runner run 1796176803226) |
+| the reopening | A closed order is opened again for DY-S1 to DY-S3, on the operator's re-mark of DY-Q6 | CLA's proposal, adopted under auto gate (runner run 1796176803226) |
+| P0.5's "a stream with no writer" | **Dropped**: a shared stream switches whether or not a writer thread is attached. No lemma of §7 names the writer, and the askers P3's liveness lists (a parked committer's drain, core 0's `relaxed` tick, `SyncAll`) sync inline where there is none. An unshared stream and a roll that finds no adoptable body keep the latched roll, as P0.5 says | CLA's proposal, adopted under auto gate (runner run 1796176803226); DY-S1's review reads it |
 
 ## 5. Stages
 
@@ -161,12 +175,31 @@ DY-Q0, DY-Q2 and DY-Q6 carry the operator's own marks. What stands, and how:
 | **DY-S2** | The latch released for the roll's I/O | every cell and mutant of H6; `scripts/sim.sh` with the new points; the `tsan` build over the roll |
 | **DY-S3** | The close: DY-R6's bar, `wal.md` §3 and §6 rewritten, `known-gaps.md` | the operator's word on landing |
 
+**Re-cut at the reopening (2026-12-02)**, as DY-S0's "What the proof
+changes in this order" and FX-S3's re-proof left the stages. The table
+above is the order as written; this one is what runs:
+
+| stage | what | ends in |
+|---|---|---|
+| **DY-S1** | The device's half, the stream untouched: the proof re-read at the current tree (FX-S3's B to D under ET, the reader census, P0.5 without the writer clause); the `LogDevice` contract's adoption and naming (`AdoptPrepared`, a sync that names); both devices; DY-R5's cut points on the simulated device - after the switch, after the `fdatasync`s, between two names, after a kill. No roll changes: nothing calls the adoption but the cells | cells per cut point and per P3 row; the suite green |
+| **DY-S2** | The stream's half: a shared stream's roll seals and switches under the latch (P0.2), the latched roll kept for P0.5's cases and DY-Q7's bound. A premise run in `build-release` before the stage is finished (`workflow` rule: the falsifier before the build is polished) | H6's cells and mutants, DY-R7's cells (no `group` or `strict` commit lost at a kill); `scripts/sim.sh` and `ckdbs-sim-mc` over the new points; the `tsan` build over the roll; the suite green |
+| **DY-S3** | The close: DY-R6's bar and DY-R7's A/B at `group` and `strict` in BQ-S1's cell; the overhead A/B; `wal.md` §1, §3, §4.1, §6, §11, `stream.hpp`, `known-gaps.md` KG-040, `CLAUDE.md`'s WAL row | the merge into `dev` (`rule-dev-branch.md` 2a) |
+
+**DY-R7 (added at the reopening, the operator's word).** No durability
+class but `relaxed` changes its meaning or its cost: a `group` or `strict`
+commit acknowledged before a process kill or a power cut is there after
+the mount, at every cut point of P3's table, and DY-S3 reads `group` and
+`strict` in the same cell before and after, where a regression past the
+cell's own spread stops the close.
+
 ## 6. What DY does not do
 
 - No second log stream, no per-core log (D14: one stream for the
   instance).
 - No change to segment size, the group-commit cadence or the durability
-  rungs' meaning.
+  rungs' meaning - **but `relaxed`'s window at a process kill, since the
+  reopening** (DY-Q6 (a)): it is the sync interval there too, where it was
+  the flush interval.
 - No reuse of a recycled segment's body in place of the zero fill.
 
 ## 7. Stage log (CLA, appended as stages land)
@@ -650,3 +683,28 @@ so such an order re-proves B to D against ET's sync before it reuses §7.
 
 No measurement at the close and no suite run: nothing in a build input
 changed in DY.
+
+### Reopened 2026-12-02: DY-Q6 re-marked (a) by the operator
+
+On `wf-dy` from `e6205c898` (`v3.5.3-280-ge6205c898`), workflow mode,
+runner run 1796176803226, auto gate on. Documents only in this entry.
+
+- **The operator's word**, given to the run: *"State relaxed's loss window
+  as 'the sync interval, even at a kill', and accept it. The other D must
+  not be affected."* (given in Korean, rendered here). It is DY-Q6 (a),
+  the operator's own mark, replacing (b) of 2026-11-29; its second
+  sentence is DY-R7 (§5).
+- **Adopted under auto gate**, each CLA's proposal: the reopening of a
+  closed order; DY-Q5 (a); DY-Q7 (a), to be read against DY-S2's premise
+  run; P0.5 without its writer clause ("Marks").
+- **What the stages start from**: DY-S0's P0 to P5 above, and FX-S3's
+  re-proof of lemmas B to D against ET's sync
+  (`workorder-fx-cures-that-are-quiet-wrong.md` §7, reviewed), which holds
+  C on the condition that the renames are not behind the clean-segment
+  skip and B on the premise that an adopted segment enters the table with
+  counts that say its header was synced. `src/wal/` and `include/kds/wal/`
+  are unchanged between FX-S3's read (`74aa16870`) and `e6205c898` (`git
+  log 74aa16870..e6205c898 -- src/wal include/kds/wal` is empty).
+- **FX-R4** ("DY-Q6 (b) stands. No stage of FX builds a roll that can
+  lose ...") was a rule of FX's own stages, closed 2026-12-01; the build
+  it left to "a new order on the operator's word" is this reopening.
