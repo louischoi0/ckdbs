@@ -10310,8 +10310,10 @@ StatusOr<bool> CommandDispatcher::StepHeapRelease(std::uint32_t budget) {
 
 void CommandDispatcher::QueueIndexPurges() {
     if (!index_purge_.has_value()) return;
+    std::optional<txn::TransactionManager::Settlement> settlement;
+    if (txn_ != nullptr) settlement = txn_->SettlementNow();
     for (const auto& [oid, activity] : stats::RelationStats::Snapshot()) {
-        index_purge_->Offer(oid, activity.deletes, activity.key_updates);
+        index_purge_->Offer(oid, activity.deletes, activity.key_updates, settlement);
     }
 }
 

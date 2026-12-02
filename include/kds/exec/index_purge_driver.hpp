@@ -10,6 +10,7 @@
 #include "kds/exec/index_purge.hpp"
 #include "kds/storage/page_store.hpp"
 #include "kds/txn/lock_table.hpp"
+#include "kds/txn/manager.hpp"
 
 // **The unasked index purge** (DW, `instructions/v3.2.0/workorder-dw-btree-
 // purge-driver.md`): what runs `PURGE INDEX`'s own pass over a relation's
@@ -47,6 +48,19 @@
 // still owed their entries) has spent the writes that bought it, and the
 // next is bought by the same rule: a fifth of what that pass kept, the
 // view's dead entries among them.
+//
+// **A pass is not bought again while nothing it judged by has moved** (FC-S4,
+// KG-418): a whole pass records the settlement it began under
+// (`TransactionManager::SettlementNow` - the floor, the horizon capped at the
+// snapshot ceiling, the pending-commit bound), and its relation is not queued
+// while the settlement still reads the same. IX2a's judge
+// (`ResolvedForEveryReader`) changes its answer on those three only, so a
+// pass under the same settlement removes nothing the last one left; the
+// writes made meanwhile are not spent, and buy the pass the move lets in. The
+// delete-mark sweep holds back on the same word (`PurgeSettledDeleteMarks`'
+// caller). Under an old view the horizon stands, so the hold lasts as long
+// as the view; with none, the snapshot ceiling moves at every commit and no
+// pass is held.
 //
 // ---- Protocol ---------------------------------------------------------------
 //
@@ -95,8 +109,11 @@ public:
 
     // A relation's cumulative deletes and key-moving updates, as the
     // statistics count them now: queued once those since it was last queued
-    // reach its threshold.
-    void Offer(catalog::Oid oid, std::uint64_t deletes, std::uint64_t key_updates);
+    // reach its threshold, and `settlement` - the instance's now, where a
+    // transaction manager is behind the caller - is not the one its last
+    // whole pass began under.
+    void Offer(catalog::Oid oid, std::uint64_t deletes, std::uint64_t key_updates,
+               std::optional<txn::TransactionManager::Settlement> settlement = std::nullopt);
 
     // The relation the next step is on - the running pass's, else the next
     // queued one's, whose pass this begins - or none.
@@ -121,9 +138,12 @@ private:
         std::uint64_t threshold = 0;    // a share of its last whole pass; `Offer` floors it
         bool heap = false;              // read at its first pass
         bool queued = false;
+        // What its last whole pass began under; none before one.
+        std::optional<txn::TransactionManager::Settlement> walked_under;
     };
     struct Pass {
         catalog::Oid oid = 0;
+        std::optional<txn::TransactionManager::Settlement> under;  // read at its first step
         RelationIndexPurge walk;
         std::uint64_t indexes = 1;  // the relation's, as the last step read them
         std::uint64_t read = 0;

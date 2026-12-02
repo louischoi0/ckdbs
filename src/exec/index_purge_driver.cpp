@@ -4,12 +4,17 @@
 
 namespace kds::exec {
 
-void IndexPurgeDriver::Offer(catalog::Oid oid, std::uint64_t deletes, std::uint64_t key_updates) {
+void IndexPurgeDriver::Offer(catalog::Oid oid, std::uint64_t deletes, std::uint64_t key_updates,
+                             std::optional<txn::TransactionManager::Settlement> settlement) {
     Relation& r = relations_[oid];
     // A count below the baseline is a statistics reset (a test's): start over.
     if (deletes < r.deletes) r.deletes = deletes;
     if (key_updates < r.key_updates) r.key_updates = key_updates;
     if (r.queued || (pass_.has_value() && pass_->oid == oid)) return;
+    // Nothing the judge reads has moved since its last whole pass began: a
+    // pass now removes nothing that one left. The baseline stays, so the
+    // writes made meanwhile buy the pass the move lets in.
+    if (settlement.has_value() && r.walked_under == settlement) return;
     const std::uint64_t writes = (r.heap ? 0 : deletes - r.deletes) + (key_updates - r.key_updates);
     if (writes < std::max(r.threshold, min_writes_)) return;
     // Writes after this count toward the next pass: this one may already be
@@ -49,6 +54,9 @@ Status IndexPurgeDriver::Step(storage::PageStore& store, catalog::Catalog& catal
         return Status::OK();
     }
     relations_[pass_->oid].heap = access.value()->heap();
+    // Read before the first leaf is judged, so a move during the pass reads
+    // as a move at the next offer.
+    if (!pass_->under.has_value() && txns != nullptr) pass_->under = txns->SettlementNow();
     pass_->indexes = std::max<std::uint64_t>(1, access.value()->indexes.size());
     IndexPurgeAttempt attempt;
     const Status ran = pass_->walk.Step(store, catalog, *access.value(), txns, wal, locks, holder,
@@ -69,7 +77,9 @@ void IndexPurgeDriver::EndPass() {
         // What an index kept, the indexes averaged: the relation's rows, plus
         // what the pass could not take.
         const std::uint64_t kept = (pass_->read - pass_->removed) / pass_->indexes;
-        relations_[pass_->oid].threshold = kept / kLiveShare;
+        Relation& r = relations_[pass_->oid];
+        r.threshold = kept / kLiveShare;
+        r.walked_under = pass_->under;
     }
     ++counts_.passes;
     pass_.reset();
