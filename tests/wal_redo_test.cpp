@@ -756,6 +756,117 @@ TEST_F(RedoTest, ABtreeSplitReplaysEveryPageItNamesAndAnalysisDirtiesEach) {
         << "the link the split wrote did not replay with it";
 }
 
+// FY: the same split, packed. Analysis dirties every page it names, and redo
+// lays the pages kind 30 would have laid.
+TEST_F(RedoTest, APackedBtreeSplitReplaysEveryPageItNamesAndAnalysisDirtiesEach) {
+    constexpr PageId kNew = kPage + 1;
+    std::vector<std::byte> left(kPageSize);
+    std::vector<std::byte> right(kPageSize);
+    {
+        auto l = heap::PageView::CreateEmptyAs(std::span<std::byte, kPageSize>(left.data(), kPageSize),
+                                               1, PageType::kBtreeLeaf);
+        ASSERT_TRUE(l.ok());
+        ASSERT_TRUE(l.value().InsertTuple(Row(10), 7).ok());
+        l.value().set_next_page_id(kNew);
+        auto r = heap::PageView::CreateEmptyAs(
+            std::span<std::byte, kPageSize>(right.data(), kPageSize), 20, PageType::kBtreeLeaf);
+        ASSERT_TRUE(r.ok());
+        ASSERT_TRUE(r.value().InsertTuple(Row(20), 7).ok());
+    }
+    const BtreeSplitImage images[] = {{kNew, right}, {kPage, left}};
+    std::vector<std::byte> payload(BtreeSplitSize(2));
+    auto enc = EncodePackedBtreeSplit(payload, images);
+    ASSERT_TRUE(enc.ok()) << enc.status().message();
+    ASSERT_LT(enc.value(), payload.size()) << "no page packed";
+    payload.resize(enc.value());
+
+    auto s = WalStream::Open(device_.get(), 0);
+    ASSERT_TRUE(s.ok()) << s.status().message();
+    ASSERT_TRUE(s.value()->Append({RecordType::kPackedBtreeSplit, 7, kPage}, payload).ok());
+    ASSERT_TRUE(s.value()->Sync().ok());
+
+    const AnalysisResult analysis = Analyzed();
+    EXPECT_EQ(analysis.dirty_pages.count(kPage), 1u);
+    EXPECT_EQ(analysis.dirty_pages.count(kNew), 1u) << "the split's second page was not dirtied";
+    EXPECT_EQ(analysis.max_page_id, kNew);
+
+    auto redone = Redo(*device_, 0, store_, analysis);
+    ASSERT_TRUE(redone.ok()) << redone.status().message();
+    EXPECT_EQ(redone.value().page_images, 2u);
+    for (const auto& [id, want] : {std::pair{kPage, &left}, std::pair{kNew, &right}}) {
+        auto page = store_.Get(id);
+        ASSERT_TRUE(page.ok());
+        // Every byte but the page LSN, which redo stamps with the record's.
+        std::vector<std::byte> got(page.value().bytes().begin(), page.value().bytes().end());
+        std::vector<std::byte> expect = *want;
+        for (std::vector<std::byte>* p : {&got, &expect}) {
+            std::memset(p->data() + storage::kPageLsnOffset, 0, sizeof(std::uint64_t));
+            // and the checksum the store keeps
+            std::memset(p->data() + storage::kPageChecksumOffset, 0, sizeof(std::uint32_t));
+        }
+        EXPECT_TRUE(got == expect) << "page " << id << " is not the page the split logged";
+    }
+    EXPECT_EQ(LeafKeys(store_, kPage), std::vector<std::uint64_t>{10});
+    EXPECT_EQ(LeafKeys(store_, kNew), std::vector<std::uint64_t>{20});
+}
+
+// FY-R2: a packed split one of whose pages does not decode ends recovery by
+// name, and no page of it is laid - not even the ones before the bad one.
+TEST_F(RedoTest, APackedBtreeSplitThatDoesNotDecodeChangesNoPage) {
+    constexpr PageId kNew = kPage + 1;
+    {
+        auto created = store_.CreateAt(kPage);
+        ASSERT_TRUE(created.ok());
+        auto view = heap::PageView::CreateEmpty(created.value().bytes(), /*min_key=*/5);
+        ASSERT_TRUE(view.ok());
+        ASSERT_TRUE(view.value().InsertTuple(Bytes(16, 0xEE), 3, 0).ok());
+    }
+    std::array<std::byte, kPageSize> before{};
+    std::memcpy(before.data(), store_.Get(kPage).value().bytes().data(), kPageSize);
+    std::vector<std::byte> good(kPageSize, std::byte{0});
+    good[0] = static_cast<std::byte>(PageType::kBtreeLeaf);
+    good[100] = std::byte{0x42};
+    const BtreeSplitImage images[] = {{kPage, good}, {kNew, good}};
+    std::vector<std::byte> payload(BtreeSplitSize(2));
+    auto enc = EncodePackedBtreeSplit(payload, images);
+    ASSERT_TRUE(enc.ok());
+    payload.resize(enc.value());
+    // The second entry's form: the first entry is a header and an aligned
+    // packed image, whose length its prefix carries.
+    const std::size_t first_body = kPackedSplitFixedSize + kPackedSplitEntryHeaderSize;
+    std::uint16_t packed_len = 0;
+    std::memcpy(&packed_len, payload.data() + first_body + kPackedImageLenOffset, sizeof packed_len);
+    const std::size_t second = first_body + AlignToRecord(kPackedImagePrefixSize + packed_len);
+    constexpr std::size_t kFormOffset = 4;  // [page_id:u32 | form:u8 | ...]
+    ASSERT_EQ(payload[second + kFormOffset], static_cast<std::byte>(kSplitPagePacked));
+    payload[second + kFormOffset] = std::byte{9};
+    Lsn at = 0;
+    {
+        auto s = WalStream::Open(device_.get(), 0);
+        ASSERT_TRUE(s.ok());
+        auto lsn = s.value()->Append({RecordType::kPackedBtreeSplit, kNoTxnId, kPage}, payload);
+        ASSERT_TRUE(lsn.ok());
+        at = lsn.value();
+        ASSERT_TRUE(s.value()->Sync().ok());
+    }
+    // Analysis decodes the split first and refuses it by name ...
+    auto analysis = Analyze((*device_), 0, AnalysisStart{});
+    ASSERT_EQ(analysis.status().code(), StatusCode::kCorruption);
+    EXPECT_NE(analysis.status().message().find("PACKED_BTREE_SPLIT"), std::string::npos)
+        << analysis.status().message();
+    // ... and redo, handed the range by hand, refuses it before a page is laid.
+    AnalysisResult range;
+    range.end_lsn = at + EncodedRecordSize(payload.size());
+    range.redo_start_lsn = at;
+    range.dirty_pages[kPage] = at;
+    auto r = Redo((*device_), 0, store_, range);
+    ASSERT_EQ(r.status().code(), StatusCode::kCorruption);
+    EXPECT_NE(r.status().message().find("PACKED_BTREE_SPLIT"), std::string::npos)
+        << r.status().message();
+    EXPECT_EQ(std::memcmp(before.data(), store_.Get(kPage).value().bytes().data(), kPageSize), 0)
+        << "a refused split laid its first page";
+}
+
 // ---- The heal (wal.md §10) ------------------------------------------------
 //
 // On a `DevicePageStore`, because what refused the heal was the store's
@@ -885,6 +996,47 @@ TEST_F(RedoHealTest, APackedImageIsThePageAVerbatimImageWouldHaveLaid) {
     // The page LSN is each log's own record LSN, and the two logs' records
     // start at the same offset: nothing is left to differ.
     EXPECT_TRUE(laid[0] == laid[1]);
+}
+
+// FY: a page a packed split carries heals over a torn copy as an image does,
+// and a second recovery lays nothing.
+TEST_F(RedoHealTest, APackedSplitHealsATornPageAndASecondRecoveryLaysNothing) {
+    WriteTornPage();
+    std::vector<std::byte> image(kPageSize, std::byte{0});
+    {
+        auto view = heap::PageView::CreateEmpty(
+            std::span<std::byte, kPageSize>(image.data(), kPageSize), /*min_key=*/1);
+        ASSERT_TRUE(view.ok());
+        ASSERT_TRUE(view.value().InsertTuple(Bytes(24, 0x21), 3, 0).ok());
+    }
+    {
+        auto s = WalStream::Open(device_.get(), 0);
+        ASSERT_TRUE(s.ok()) << s.status().message();
+        ASSERT_NE(AppendHeapInsert(*s.value(), /*slot=*/1, 0x30), 0u);  // poisons
+        const BtreeSplitImage images[] = {{kPage, image}};
+        std::vector<std::byte> payload(BtreeSplitSize(1));
+        auto enc = EncodePackedBtreeSplit(payload, images);
+        ASSERT_TRUE(enc.ok());
+        ASSERT_LT(enc.value(), payload.size()) << "the page did not pack";
+        payload.resize(enc.value());
+        ASSERT_TRUE(s.value()->Append({RecordType::kPackedBtreeSplit, 3, kPage}, payload).ok());
+        ASSERT_TRUE(s.value()->Sync().ok());
+    }
+    auto store = OpenPages();
+    ASSERT_NE(store, nullptr);
+    ASSERT_EQ(store->Get(kPage).status().code(), StatusCode::kCorruption) << "the page is not torn";
+    auto redone = Redo(*device_, 0, *store, Analyzed());
+    ASSERT_TRUE(redone.ok()) << redone.status().message();
+    EXPECT_EQ(redone.value().pages_healed, 1u);
+    auto page = store->Get(kPage);
+    ASSERT_TRUE(page.ok()) << page.status().message();
+    auto first = heap::PageView(page.value().bytes()).ReadTuple(0);
+    ASSERT_TRUE(first.ok());
+    EXPECT_EQ(std::vector<std::byte>(first.value().payload.begin(), first.value().payload.end()),
+              Bytes(24, 0x21));
+    auto again = Redo(*device_, 0, *store, Analyzed());
+    ASSERT_TRUE(again.ok()) << again.status().message();
+    EXPECT_EQ(again.value().applied, 0u);
 }
 
 // wal.md §5.2, and DH-R3's statement of what an older build does with a

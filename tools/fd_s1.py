@@ -29,7 +29,8 @@ import dh_s0 as S  # noqa: E402
 import sys_meta  # noqa: E402
 
 KINDS = ["wal_image_records", "wal_image_bytes", "wal_packed_image_records", "wal_packed_image_bytes",
-         "wal_split_records", "wal_split_bytes", "wal_append_lsn"]
+         "wal_split_records", "wal_split_bytes", "wal_packed_split_records", "wal_packed_split_bytes",
+         "wal_append_lsn"]  # a split is either kind since FY: sum the two
 
 
 def full_meta(conn):
