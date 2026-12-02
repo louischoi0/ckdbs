@@ -645,7 +645,7 @@ private:
             if (EmbeddedProbeOf(step) != nullptr) {
                 co_return RunEmbeddedProbeStep(steps, index, step, access);
             }
-            co_return co_await RunPointStep(steps, index, step, access);
+            co_return RunPointStep(steps, index, step, access);
         }
         if (step.kind == AccessKind::kCabinProbe) {
             co_return co_await RunCabinStep(steps, index, step, access);
@@ -669,15 +669,18 @@ private:
     // A tuple key descent. Its answer is authoritative - a miss means the row
     // does not exist. The compiler also left the key in `residual`, so the
     // row the descent finds is filtered like any other.
-    sched::Coro RunPointStep(const std::vector<Step>& steps, std::size_t index, const Step& step,
+    //
+    // Not a coroutine (GD-S1): one descent suspends nowhere, so it makes no
+    // frame; a deeper step is entered through `AcceptByKey`, as a key set's.
+    Status RunPointStep(const std::vector<Step>& steps, std::size_t index, const Step& step,
                         const catalog::TableAccess& access) {
         auto key = KeyFromOperand(*step.key, frame_);
         if (!key.ok()) {
             // A key that cannot match: no row, and not an error.
-            if (key.status().code() == StatusCode::kNotFound) co_return Status::OK();
-            co_return key.status();
+            if (key.status().code() == StatusCode::kNotFound) return Status::OK();
+            return key.status();
         }
-        co_return AcceptByKey(steps, index, step, access, key.value());
+        return AcceptByKey(steps, index, step, access, key.value());
     }
 
     // A key set (CU; `KeySet`, step_chain.hpp): the single-value descent,
