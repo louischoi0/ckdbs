@@ -324,11 +324,11 @@ is of `commit.wal_flush`'s summed time in the cell.
 | GC-Q2 | How the spans are booked. | four stamps on the parked commit's wait state (drained, written, sync begun, durable) and, a core, a sum and a small fixed histogram a span; `commit.wal_flush` keeps its name and total; its `p3` filled with the commits the sync released; the time in `WaitOutFlushInFlight` a tally of its own | (b) four wait events in its place, which changes a name every results file cites; (c) a trace of sampled commits only | **(a) with two departures** (§5a): the stamps are kept by the threads that make the events, keyed by LSN, and not on the parked commit's wait state; `p3` is not filled. CLA's proposal, adopted under auto gate (runner run 1796177379161), at GC-S0's close |
 | GC-Q3 | The grid. | scenario 5 at `cores` 1, 4 and 8, terminals 8 and 32, 32 warehouses, `group`; and a cell with nothing but the commit in it - one-row autocommit inserts from 1, 8, 32 and 64 clients at `cores` 1, 2, 4 and 8, `group`, with `strict` and `relaxed` at 32 clients for what must not move; two rounds a cell, the harness placed by FN-R7 | (b) scenario 5 only; (c) PostgreSQL beside every cell | **(a), cut to the run's budget** (GC-Q3a). CLA's proposal, adopted under auto gate (runner run 1796177379161), at GC-S0's close |
 | GC-Q3a | The run's word of 2026-12-01 ("25 minutes per stage and 80 minutes per milestone ... a design that cannot fit is cut to what fits and the results file says what was cut") against GC-Q3's grid, whose scenario-5 half alone is an estimated 25 to 29 minutes (`gc-s0-census.md` §2.C.4). | **The word binds the grid**: a GC stage's tests and measurements are planned inside 25 minutes and the milestone's inside 80, building counted, the build lock's wait at a tenth; GC-S2 and GC-S3 each state the cells they ran and the cells of GC-Q3 they cut, and a figure from a cut grid is not reported as the grid's | (b) the grid as written, the budget lifted - the operator's word alone lifts it | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796177379161), at GC-S0's close |
-| GC-Q4 | Candidate A, `[quiet-wrong]` in four places (§2). | spiked last and only if B and C leave W2 above the bar (GC-R2); if spiked, measured for its size alone, and never landed without GC-S4's proof and the operator's own mark on each of the four | (b) spiked with the others whatever they show; (c) not in GC: an order of its own | - |
+| GC-Q4 | Candidate A, `[quiet-wrong]` in four places (§2). | spiked last and only if B and C leave W2 above the bar (GC-R2); if spiked, measured for its size alone, and never landed without GC-S4's proof and the operator's own mark on each of the four | (b) spiked with the others whatever they show; (c) not in GC: an order of its own | **(a), and not reached**: GC-S2 found `w2_flush` at 0.0 to 0.1 % of the wait, so GC-R1 spikes neither B, C nor A. CLA's proposal, adopted under auto gate (runner run 1796177379161), at GC-S2's close |
 | GC-Q5 | The bar a candidate must clear to be proposed for building. | `[provisional]`: the wait outside the sync (W1 + W2 + W3 + W5) falls by half at 4 cores and 32 terminals, beyond the run's A/A floor, with no one-core cell and no `strict` or `relaxed` cell moved beyond that floor. The half is CLA's placeholder, not a measured value | (b) the operator's figure; (c) GB's 1 % line: any gain beyond the floor | - |
 | GC-Q6 | B's continuation: who writes what was handed over. | the flusher whose write was in flight, on its own thread (B) | (b) the writer thread (B'), so that no reactor writes behind another's ask | - |
 | GC-Q7 | Is the candidate that clears the bar built in GC? | yes, as GC-S5, after GC-S4's proof and its simulator cells, on the operator's word given at S3's report; nothing `[quiet-wrong]` in it without the operator's own mark | (b) GC ends at S4 and the build is a new order | - |
-| GC-Q8 | W5, which none of the three shortens. | measured in GC (GC-R9); if S2 finds it the largest span, the run stops for the operator before S3; its levers are priced in FZ-S4 and not spiked here | (b) a fourth spike in GC: a core asks its durable waiters first in the iteration after a kick | - |
+| GC-Q8 | W5, which none of the three shortens. | measured in GC (GC-R9); if S2 finds it the largest span, the run stops for the operator before S3; its levers are priced in FZ-S4 and not spiked here | (b) a fourth spike in GC: a core asks its durable waiters first in the iteration after a kick | **(a), the stop not reached**: `w5_resume` is 0.6 to 0.9 % of the wait in GC-S2's cells, the smallest but for `w1_drain` and `w2_flush`. CLA's proposal, adopted under auto gate (runner run 1796177379161), at GC-S2's close |
 | GC-Q9 | The one-core inline sync (FA-S4) decides by a 5 ms budget and a doubling run, which GC-R3 (a) would not admit in a new mechanism. | left as it is; named in GC-S0's census of what on the commit path a clock decides today | (b) re-opened in GC | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796177379161), at the open; named in `gc-s0-census.md` §1.3 |
 
 ## 5a. Marks
@@ -390,6 +390,33 @@ Recorded at GC-S1 (2026-12-02):
   a `group` commit, a deferred `strict` commit, a `COMMIT` that wrote
   nothing and a `WAYSTONE ON`/`OFF` waiting for its record. CLA's
   proposal, adopted under auto gate (runner run 1796177379161).
+
+Recorded at GC-S2 (2026-12-02):
+
+- **GC-S2's stop, resolved: GC-R1 leaves no candidate, and GC-S3 spikes
+  nothing.** `w1_drain` is 0.0 to 0.2 % of a parked commit's wait and
+  `w2_flush` 0.0 to 0.1 % in every cell run (4 and 8 cores at 32
+  terminals, 1 core at 32, 4 cores at 8; scenario 5, `group`), against
+  GC-R1's tenth. The simulator's two-step flush (GC-R3 (c)) is a condition
+  of a spike and is not built for none. GC-S4 has no candidate to prove
+  and GC-S5 nothing to build; the run goes from GC-S2 to GC-S6. CLA's proposal, adopted under auto gate (runner run 1796177379161).
+- **The verdict rests on a cut grid** (GC-Q3a): one run a cell, 8
+  warehouses, no pure-commit cell, no `strict` or `relaxed` cell. What it
+  shows is 100 times under the bar, in two passes and beside another
+  session's build as well as without; what it does not show is a cell
+  with nothing but the commit in it. The close is narrow for that, and
+  says so.
+- **GC-Q4 (a)** and **GC-Q8 (a)**: neither is reached (§5's marks).
+  GC-Q5, GC-Q6 and GC-Q7 are needed by no stage and stay `-`.
+- **What GC-S2 found that GC does not take**, CLA's reading and no
+  decision: a parked commit waits through two device syncs - 88 to 94 %
+  of them - because a sync is nearly always running when its record is
+  written; the long syncs (2 to 8 % of them, 8 to 16 ms, and a few of a
+  quarter second and more) carry the wait; and at one core confined to
+  one CPU the writer thread waits 2.9 ms a sync for the reactor's CPU.
+  GC-Q9 (a) stands - FA-S4's policy is not re-opened here - and no order
+  is written or opened for any of it by this run: each is a
+  `known-gaps.md` entry at the close and a subject for the operator.
 
 ## 6. Stages
 
@@ -663,3 +690,85 @@ not park; to a parked commit two clock reads and one or two short ring
 reads; to a device write or sync two clock reads and one note.
 
 **The next stage is GC-S2**: the baseline by span.
+
+### GC-S2 landed 2026-12-02
+
+**GC-S2 landed 2026-12-02** on `wf-gc` (the commit that carries this
+entry, on `2ea8e01b1`). The results file is
+`bench/v3.5.3/results-gc-s2-commit-wait-by-span-v3.5.3-283-g2ea8e01b1.md`;
+the cells, scripts and both summaries are `bench/v3.5.3/archive/gc/`.
+
+**Two passes.** The first, at GC-S1's commit `2d51e0c86`
+(`v3.5.3-282-g2d51e0c86`), eight cells: it found the instrument losing the
+long waits - a ring of 256 write events was written over in 12 to 21 ms at
+12,000 to 21,000 device writes a second, and 5 to 19 % of the commits,
+carrying 14 to 30 % of the time, booked no span. **`2ea8e01b1` is the
+correction** (a build input, so a commit of its own inside this stage):
+16,384 events a ring, on the heap, and five counts a core of how many
+device syncs a commit waited through (`syncs_waited_1` to
+`syncs_waited_5_or_more`). The second pass, at `2ea8e01b1`
+(`v3.5.3-283-g2ea8e01b1`), four cells, booked every commit.
+
+**The reading** (second pass; the file has every table): a parked `group`
+commit's wait is `w3_sync_wait` 42.8 to 60.0 % and `w4_sync` 39.3 to
+56.1 %; `w1_drain` + `w2_flush` + `w5_resume` are 22 to 112 µs a commit,
+0.7 to 1.1 %; 88 to 94 % of the commits wait through exactly two device
+syncs.
+
+| | verdict |
+|---|---|
+| H1 | refuted: the wait-outs and the drain's latch wait are 4.0 to 4.4 µs a commit at 4 and 8 cores |
+| H2 | refuted: `w1_drain` 0 µs at 8 terminals, 6 µs at 32, 0.1 % |
+| H3 | stands: `w3_sync_wait` is 0.76 to 1.53 of `w4_sync` |
+| H4 | refuted: `w5_resume` 0.6 to 0.9 % |
+| H5 | stands: commits a roll overlapped carry under 0.5 % of the wait |
+| H6 | refuted: at 16 cores 99.7 % of the yield's samples are the page latch's wait under `FetchAndPin`, 0.03 % the flush's |
+| H7 | refuted above one core (9 to 31 µs a sync); stands at one core on one CPU (2,877 µs a sync, 66 % of `w3_sync_wait`) |
+
+**GC-R1 leaves none of B, C and A** (§5a). GC-Q8's stop is not reached.
+
+**Cut from GC-Q3's grid** (GC-Q3a): 32 warehouses, second rounds, the
+2-core row, every pure-commit cell, the `strict` and `relaxed` cells. One
+run a cell. Two cells of the first pass ran beside another session's
+build, which the measure lock did not hold off; they are kept, labelled,
+and were run again.
+
+**Suite** (`build`, Debug, `ctest -LE bs-nightly -j4`, under the build
+lock): **5,785 of 5,785** at `2ea8e01b1`. An incremental run before it was
+red on one cell of the stage's own (it assumed an LSN of 1,000 was above
+the ring), which was corrected.
+
+**Review** (`critics-developer`, the first results file, its scripts and
+`2ea8e01b1`'s change). **Applied**: H7 was read "refuted" for every cell
+and stands at one core; the windows' maxima were the server's lifetime
+marks (now the top bucket that gained a count, "at least"); the
+unattributed time was missing from every share's denominator and was laid
+to the drain stamps, which it is not; the headline claimed "two syncs"
+before the count existed (the count was built, and the second pass run,
+for it); "the device is in a sync" counted the gate's wait (renamed, and
+said so); a residual table the data did not support (removed, with its
+script); six prose figures; `gcwaits.py`'s denominator; that
+`syncs_waited_1` holds two cases. **Applied in the tree and gated by the
+close's suite, not by this commit's**: the comment at `kEntries` (its
+bound is the write rate times the wait, not a count of sessions), a
+cell's name, an assertion more, the gloss of a 2 in `wait_state.hpp`.
+**Rejected**: nothing.
+
+**Time**: 24.0 minutes of the stage's 25 (108 s of Release builds, 403 s
+of Debug build and suite, 931 s of cells; the locks' waits 0 to 2 s).
+
+**GC-S1's offer to `dev` was skipped** (`rule-dev-branch.md` rule 2b):
+the merge into `origin/dev` conflicted in `instructions/milestones.md`
+and `instructions/v3.2.0/index.md`.
+
+### GC-S3, GC-S4 and GC-S5: nothing run, 2026-12-02
+
+**GC-S3 spiked nothing** (GC-R1; §5a's mark at GC-S2): no candidate's
+span reaches a tenth of the wait, so no branch was cut, the simulator's
+flush was not made two steps, and no cell was run. Its table a candidate
+is the S2 file's "Which candidates GC-R1 leaves"; CLA's proposal is that
+none of B, C and A is built. **GC-S4 proved nothing**: no candidate is
+proposed. **GC-S5 built nothing**: GC-Q7 is not reached. No suite, review
+or measurement belongs to these three, and none is reported for them.
+
+**The next stage is GC-S6**: the close.

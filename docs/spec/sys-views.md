@@ -752,8 +752,10 @@ no latch as §6.6's views are; emptied by a restart.
   `syncs_waited_1`, `syncs_waited_2`, `syncs_waited_3`, `syncs_waited_4`
   and `syncs_waited_5_or_more`: the booked commits that were not durable
   at their park, by how many device syncs ended from the park to their
-  durable point, the covering one included - a commit that met one sync in
-  flight and was covered by the next is a 2. A count row's `max_us`, and its
+  durable point, the covering one included - a 2 is a commit for which one
+  sync ended inside the wait without covering it, whether or not that sync
+  was running at the park, and a 1 also holds a commit whose covering sync
+  was noted before its park and published after. A count row's `max_us`, and its
   `total_us` where it has no time, read 0. `core` is NULL on a total row
   for each (the sum over cores, `max_us` the largest). **The five span rows
   of a core sum to the park-to-resume time of its `commits`**, which is

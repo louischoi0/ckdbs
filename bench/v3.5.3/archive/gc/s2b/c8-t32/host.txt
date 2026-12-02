@@ -1,0 +1,6 @@
+2026-12-02T03:41:08Z
+2.23 3.56 4.07 1/1407 4046333
+4046224 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796177384855-sjbnch.sh 2>/dev/null || tru
+2026-12-02T03:42:13Z
+2.30 3.33 3.96 1/1414 4047655
+4046224 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796177384855-sjbnch.sh 2>/dev/null || tru

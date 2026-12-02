@@ -1,0 +1,77 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 17K of event 'cpu_core/cycles/P'
+# Event count (approx.): 82650001987
+#
+# Overhead  Command         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+# ........  ..............  ...........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+     4.49%  kds_server      [.] pthread_mutex_trylock@@GLIBC_2.34
+     4.01%  kds_server      [.] kds::txn::InstanceVisibility::Reclaim()
+     3.30%  kds_server      [.] __GI___pthread_mutex_unlock_usercnt
+     1.68%  kds_server      [.] 0x0000000000000a89
+     1.53%  kds_server      [.] __memmove_avx_unaligned_erms
+     1.48%  kds_server      [.] pthread_mutex_lock@@GLIBC_2.2.5
+     1.48%  kds_server      [.] malloc
+     1.45%  kds_server      [.] kds::server::KwpSession::OnBind(std::span<std::byte const, 18446744073709551615ul>, std::vector<std::byte, std::allocator<std::byte> >&)
+     1.40%  kds_server      [k] nft_do_chain
+     1.25%  kds_server      [k] call_function_single_prep_ipi
+     1.10%  kds_server      [.] kds::storage::DevicePageStore::UnpinFrameAt(unsigned int, void*)
+     1.01%  kds_server      [.] cfree@GLIBC_2.2.5
+     0.99%  kds_server      [.] kds::storage::(anonymous namespace)::HardwareExtend(unsigned int, std::byte const*, unsigned long)
+     0.96%  kds_server      [.] kds::heap::PageView::PayloadAt(unsigned short, unsigned short) const
+     0.89%  kds_server      [.] _int_malloc
+     0.85%  kds_server      [k] native_queued_spin_lock_slowpath
+     0.85%  kds_server      [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
+     0.77%  kds_server      [.] kds::Latch::LockReportingWait() [clone .isra.0]
+     0.71%  kds_server      [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::__location_type std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::_M_locate_tr<unsigned int>(unsigned int const&) const [clone .isra.0]
+     0.69%  kds_server      [.] tolower
+     0.68%  kds_server      [.] kds::txn::LockTable::AcquireInner(unsigned long, kds::txn::LockKey const&, kds::txn::LockMode, kds::txn::LockHoldings&, bool)
+     0.67%  kds_server      [.] bool std::equal<char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}>(char const*, char const*, char const*, kds::server::(anonymous namespace)::IEquals(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)::{lambda(char, char)#1}) [clone .isra.0]
+     0.63%  kds_server      [k] futex_wake
+     0.63%  kds_server      [k] tcp_sendmsg_locked
+     0.60%  kds_server      [.] operator new(unsigned long)
+     0.60%  kds_server      [.] __GI___lll_lock_wait
+     0.56%  kds_server      [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     0.53%  kds_server      [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose()
+     0.52%  kds_server      [.] kds::storage::DevicePageStore::AcquirePageLatch(unsigned int, kds::storage::DevicePageStore::Frame&, kds::storage::PinMode, bool*, bool)
+     0.51%  kds_server      [k] futex_wait_setup
+     0.51%  kds_server      [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     0.49%  kds_server      [.] _int_free_chunk
+     0.48%  kds_server      [.] __libc_malloc2
+     0.47%  kds_server      [k] _raw_spin_lock
+     0.46%  kds_server      [.] kds::storage::DevicePageStore::HitLocked(kds::storage::DevicePageStore::Frame&, bool, kds::storage::FetchHeat)
+     0.45%  kds_server      [.] std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release()
+     0.45%  kds_server      [k] entry_SYSRETQ_unsafe_stack
+     0.45%  kds_server      [k] tcp_rcv_established
+     0.43%  kds_server      [.] kds::txn::LockTable::FenceCoversKey(unsigned long, unsigned long, unsigned long, kds::txn::LockMode, unsigned long*, kds::txn::LockWake*)
+     0.42%  kds_server      [k] skb_defer_free_flush
+     0.42%  kds_server      [.] __memcmp_avx2_movbe
+     0.41%  kds_server      [.] kds::wal::EncodePackedPageImage(std::span<std::byte const, 8192ul>, std::span<std::byte, 18446744073709551615ul>)
+     0.41%  kds_server      [k] __nf_conntrack_find_get
+     0.41%  kds_server      [.] __syscall_cancel_arch
+     0.41%  kds_server      [.] kds::sched::Scheduler::RunReadyTasks(bool&)
+     0.40%  kds_server      [k] _copy_to_iter
+     0.40%  kds_server      [.] __memset_avx2_unaligned_erms
+     0.38%  kds_server      [.] kds::catalog::Schema::FindColumn(std::basic_string_view<char, std::char_traits<char> >, unsigned int) const
+     0.38%  kds_server      [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     0.38%  kds_server      [.] kds::txn::LockTable::ReleaseHeld(unsigned long, kds::txn::LockHoldings::Held const&)
+     0.37%  kds_server      [k] skb_release_data
+     0.37%  kds_server      [k] __skb_datagram_iter
+     0.36%  kds_server      [k] __raw_spin_lock_irqsave
+     0.36%  kds_server      [.] std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_add_ref_copy()
+     0.34%  kds_server      [.] void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<true>(char const*, unsigned long)
+     0.32%  kds_server      [.] kds::parser::Bind(std::shared_ptr<kds::parser::KeptParse const>, std::vector<kds::parser::HoleValue, std::allocator<kds::parser::HoleValue> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+     0.32%  kds_server      [.] kds::sched::CoroTask::Poll()
+     0.32%  kds_server      [k] try_to_wake_up
+     0.32%  kds_server      [k] copy_folio_from_iter_atomic
+     0.31%  kds_server      [.] kds::server::(anonymous namespace)::LiteralOf(kds::wire::BoundParam const&)
+     0.31%  kds_server      [.] kds::server::CommandDispatcher::WithReturning(std::basic_string_view<char, std::char_traits<char> >, kds::server::Session&, kds::server::CommandDispatcher::WriteScope&, kds::server::DispatchOutcome, kds::exec::StatementContext const&)
+     0.31%  kds_server      [k] bpf_task_storage_get
+     0.30%  kds_server      [k] fdget
+#
+# (Tip: Print event counts in machine readable CSV format with: perf stat -x\;)
+#

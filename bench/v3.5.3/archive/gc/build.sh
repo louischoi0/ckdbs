@@ -17,8 +17,11 @@ cmake --build "$build" -j 8 --target kds_server > "$build.build.log" 2>&1
 mkdir -p "$bin"
 cp "$build/kds_server" "$bin/kds_server"
 if [ ! -x "$bin/eqbench" ]; then
-  (cd "$src/tools/eqbench" && cargo build --release > "$build.eqbench.log" 2>&1)
-  cp "$src/tools/eqbench/target/release/eqbench" "$bin/eqbench"
+  # The harness's target directory beside the server's build tree, on disk
+  # and out of the source tree.
+  (cd "$src/tools/eqbench" && CARGO_TARGET_DIR="$build-eqbench" cargo build --release \
+    > "$build.eqbench.log" 2>&1)
+  cp "$build-eqbench/release/eqbench" "$bin/eqbench"
 fi
 git -C "$src" describe --tags > "$bin/describe.txt"
 sha256sum "$bin/kds_server" "$bin/eqbench" > "$bin/sha256.txt"

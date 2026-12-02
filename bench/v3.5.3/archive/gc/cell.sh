@@ -68,9 +68,9 @@ kill "$kpid" 2>/dev/null; for _ in $(seq 1 100); do kill -0 "$kpid" 2>/dev/null 
 if [ -s "$d/data/perf.data" ]; then
   p="$d/data/perf.data"
   taskset -c $hcpu perf report -i "$p" --stdio --no-children --sort comm,sym -g none --percent-limit 0.3 2> /dev/null | grep -v '^$' > "$d/perf.self.txt"
-  # Who calls the yield (H6): the callers of every sched_yield entry, by thread name.
-  taskset -c $hcpu perf report -i "$p" --stdio --no-children --sort comm,sym -G --percent-limit 0.2 \
-    --symbol-filter=yield 2> /dev/null | grep -v '^$' | head -400 > "$d/perf.yield.txt"
+  # Who calls the yield (H6): the samples whose chain holds a sched_yield
+  # frame, by thread name and nearest engine frame (perfyield.py).
+  taskset -c $hcpu perf script -i "$p" -F comm,ip,sym 2> /dev/null | taskset -c $hcpu python3 -I "$HERE/perfyield.py" > "$d/perf.yield.txt" 2>&1
 fi
 grep -v "TXN_CONFLICT" "$d/data/kds.log" > "$d/serverlog.other" 2>/dev/null
 echo "rc $rc $(( $(date +%s) - t0 ))s" > "$d/rc"
