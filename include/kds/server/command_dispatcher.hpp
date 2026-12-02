@@ -1128,17 +1128,16 @@ private:
     // and `Dispatch` spins on before the statement runs.
     wal::Lsn UncoveredCommit(Session* session);
 
-    // Both waits, looped until neither is set, through one function so the
-    // two cannot diverge (AT-S5e): each wait's re-run is a whole fresh
-    // statement and can meet what the other waits for.
+    // The statement's waits (page read, walk pause, write block, relation
+    // lock), looped until none is set, through one function so they cannot
+    // diverge (AT-S5e): each wait's re-run is a whole fresh statement and can
+    // meet what another waits for. Then a stranded park is ended and a
+    // handed-on walk or build run.
     sched::Coro AwaitStatementWaits(std::string_view line, Session* session, DispatchOutcome* out,
                                     sched::MonoTimeNs* statement_deadline_ns);
-    // **Whether `AwaitStatementWaits` would do anything for `out`** (GD-S1):
-    // a wait of its loop, a park left on the session, or a walk or build
-    // handed on. Every call of the function is behind this one predicate, so
-    // a statement that waits for nothing makes no frame for it. It reads the
-    // session the function reads (the dispatcher's own where `session` is
-    // null).
+    // **Whether `AwaitStatementWaits` would act on `out`** (GD-S1). Every
+    // call of the function is behind this one predicate, so a statement that
+    // waits for nothing makes no frame for it.
     bool StatementWaitsPending(const Session* session, const DispatchOutcome& out) const noexcept;
 
     // `cur` is the row's own writer, from the tuple header, and decides the

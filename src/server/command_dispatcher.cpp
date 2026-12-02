@@ -740,8 +740,8 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
 
 bool CommandDispatcher::StatementWaitsPending(const Session* session,
                                               const DispatchOutcome& out) const noexcept {
-    // Every test `AwaitStatementWaits` makes, in its order: the four waits
-    // of its loop, the stranded park, the handed-on walk and build.
+    // Every test `AwaitStatementWaits` makes: the four waits of its loop,
+    // the stranded park, the handed-on walk and build.
     return out.page_wait.has_value() || out.walk_pause || out.write_block.has_value() ||
            out.lock_wait.has_value() ||
            (session != nullptr ? *session : autocommit_session_).parked_write().has_value() ||
@@ -794,8 +794,9 @@ sched::Coro CommandDispatcher::AwaitStatementWaits(std::string_view line, Sessio
     //
     // After the waits, which re-run a statement whole and so may replace a
     // head's reply - a reply carrying a walk carries no wait - and before
-    // anything after a dispatch reads the outcome: every dispatch
-    // `DispatchAsync` makes is followed by this function.
+    // anything after a dispatch reads the outcome: a dispatch of
+    // `DispatchAsync` whose outcome carries a walk always enters this
+    // function (`StatementWaitsPending`).
     if (out->select_run != nullptr) co_await CompleteSelect(line, out);
     // ---- A1 stage 2: a relation-X build's walk, sliced, then its tail ---
     //
