@@ -114,10 +114,11 @@ WalStream::SyncTotals WalStream::ReadSyncTotals() const noexcept {
             at(sync_totals_.segments), at(sync_totals_.synced)};
 }
 
-Status WalStream::SyncDevice(RollRecord* roll) {
+Status WalStream::SyncDevice(Lsn publishing, RollRecord* roll) {
     // The running totals before the wait: whatever moved them by the time
     // the gate is held finished while this roll waited (H3).
     const SyncTotals before = roll != nullptr ? ReadSyncTotals() : SyncTotals{};
+    const sched::MonoTimeNs called = spans_.Now();
     const std::uint64_t waited = sync_mutex_.LockReportingWait();
     std::lock_guard<Latch> guard(sync_mutex_, std::adopt_lock);
     // A roll that did not wait reports nothing waited out, even if a sync
@@ -146,6 +147,9 @@ Status WalStream::SyncDevice(RollRecord* roll) {
         roll->sync = timing;
     }
     if (!status.ok()) return FailStop(status);
+    // Noted before the caller moves its watermark, and inside the gate, so
+    // no two syncs note at once (`commit_span_log.hpp`).
+    spans_.NoteSync(publishing, called, spans_.Now());
     return Status::OK();
 }
 
@@ -165,8 +169,12 @@ Status WalStream::StartSegment(std::uint64_t segment_no, RollRecord* roll) {
     // and every record written after the restart would be invisible to
     // recovery. The fresh stream's first segment has no predecessor.
     if (device_->end_segment() != 0) {
-        if (Status s = SyncDevice(roll); !s.ok()) return s;
-        PublishDurable(flushed_lsn());
+        // Read before the sync: under the latch with no flush in flight (the
+        // seal's flush waited one out), so nothing moves it until this
+        // returns.
+        const Lsn flushed = flushed_lsn();
+        if (Status s = SyncDevice(flushed, roll); !s.ok()) return s;
+        PublishDurable(flushed);
     }
 
     SegmentHeaderFields fields{};
@@ -563,20 +571,32 @@ Status WalStream::FlushAttempt(bool tried, bool* again) {
     // The ring never spans a segment boundary - the seal drains before a
     // roll, and a roll waits out this write - so this is one write into one
     // segment.
+    const sched::MonoTimeNs write_begin = spans_.Now();
     const Status status =
         device_->WriteAt(SegmentOf(from), OffsetOf(from), std::span(flush_buf_).first(used));
+    const sched::MonoTimeNs write_end = spans_.Now();
     // Fail-stop (stream.hpp), as `FlushLocked` says - and **before the claim
     // is released**: released first, another thread could claim, write the
     // bytes above this failed range, sync them and publish them durable
     // before the stop landed - a hole acknowledged.
     const Status result = status.ok() ? status : FailStop(status);
-    if (status.ok()) flushed_lsn_.store(to, std::memory_order_release);
+    if (status.ok()) {
+        // Noted before the watermark moves (`commit_span_log.hpp`).
+        spans_.NoteWrite(to, write_begin, write_end);
+        flushed_lsn_.store(to, std::memory_order_release);
+    }
     flush_in_flight_.store(false, std::memory_order_release);
     return result;
 }
 
 void WalStream::WaitOutFlushInFlight() const noexcept {
+    if (!flush_in_flight_.load(std::memory_order_acquire)) return;
+    // Clocked on the blocked branch only (GC-S1): the time this thread
+    // spins behind another's device write is in no latch's wait.
+    const sched::MonoTimeNs began = spans_.Now();
     while (flush_in_flight_.load(std::memory_order_acquire)) std::this_thread::yield();
+    Contention::Add(Tally::kWalFlushWaitOuts);
+    Contention::Add(Tally::kWalFlushWaitOutNs, spans_.Now() - began);
 }
 
 Status WalStream::FlushLocked() {
@@ -592,6 +612,7 @@ Status WalStream::FlushLocked() {
     // The ring never spans a segment boundary - the seal drains before a
     // roll - so this is always one write into one segment.
     const Lsn from = flushed_lsn();
+    const sched::MonoTimeNs write_begin = spans_.Now();
     const Status status =
         device_->WriteAt(SegmentOf(from), OffsetOf(from), std::span(ring_).first(used));
     if (!status.ok()) {
@@ -601,6 +622,7 @@ Status WalStream::FlushLocked() {
         return FailStop(status);
     }
     ring_used_.store(0, std::memory_order_relaxed);
+    spans_.NoteWrite(append_lsn(), write_begin, spans_.Now());
     flushed_lsn_.store(append_lsn(), std::memory_order_release);
     return Status::OK();
 }
@@ -616,7 +638,7 @@ Status WalStream::Sync() {
     // it whoever wrote it.
     if (Status s = Flush(); !s.ok()) return s;
     const Lsn flushed = flushed_lsn();
-    if (Status s = SyncDevice(); !s.ok()) {
+    if (Status s = SyncDevice(flushed); !s.ok()) {
         // durable_lsn_ deliberately untouched, and the stream is stopped
         // (`SyncDevice`): a sync that failed proves nothing about what
         // reached the platter, and a retry proves nothing either.

@@ -151,6 +151,11 @@ enum class Tally : std::uint8_t {
     // first. A re-run that waited for the ceiling is among `kCeilingWaits`,
     // which no tally separates.
     kClaimFirstReruns,
+    // GC-S1 (`workorder-gc-commit-wait-outside-the-sync.md`, H1): a flush,
+    // a roll's seal or a detach that found another thread's unlatched flush
+    // in flight and spun until it ended, and the time it spun.
+    kWalFlushWaitOuts,
+    kWalFlushWaitOutNs,
     kCount,
 };
 
@@ -173,6 +178,7 @@ inline constexpr std::array<const char*, kTallyCount> kTallyNames = {
     "frame_table_walks_over_100us", "frame_table_walks_over_1ms",
     "frame_table_walks_over_10ms",
     "refused_btree_descend_stale_root", "claim_first_reruns",
+    "wal_flush_wait_outs",    "wal_flush_wait_out_us",
 };
 static_assert(kTallyNames.back() != nullptr, "a Tally without a name");
 

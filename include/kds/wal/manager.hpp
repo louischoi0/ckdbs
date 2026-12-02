@@ -499,6 +499,39 @@ public:
         std::uint32_t core_;
     };
 
+    // **A parked commit's wait, cut into its spans** (GC-S1,
+    // `stats/commit_span.hpp`, `wal/commit_span_log.hpp`;
+    // `docs/spec/wait-events.md`, `commit.wal_flush`). The dispatcher takes a
+    // stamp as a commit parks on `lsn` and gives it back when the task
+    // resumes; `EndCommitWait` finds the device write and the device sync
+    // that covered the record, and this core's first drain after the park,
+    // and books the five spans to this core's totals
+    // (`sched::CoreWaitTotals::commit_spans`). Both run on this manager's
+    // core, as a `Commit` does. **A statistic only**: neither waits, takes a
+    // latch or fetches a page (`docs/rules/rules.md` §3a), and the wait
+    // itself is `IsDurable`'s as before.
+    //
+    // The cuts, each clamped so the spans never run backwards and sum to the
+    // stamp's own park-to-resume time: the drain's start - or the covering
+    // write's, where another flush began it first (`written_before_drain`);
+    // the covering write's end; the covering sync's start; its end. A record
+    // already written, or already durable, when its commit parks has the
+    // spans before that point at 0. Where an event the cut needs was written
+    // over in the log, or the wait ended on the log's stop, nothing is
+    // booked and the commit is counted `unattributed`.
+    struct CommitWaitStamp {
+        Lsn lsn = kNoLsn;
+        sched::MonoTimeNs parked_ns = 0;
+        std::uint64_t write_head = 0;  // the span log's counts at the park
+        std::uint64_t sync_head = 0;
+        std::uint64_t drain_epoch = 0;  // this core's next stamped drain
+        std::uint64_t rolls = 0;        // the stream's rolls at the park
+        bool written = false;           // `flushed_lsn` already covered it
+        bool durable = false;           // the durable point already covered it
+    };
+    CommitWaitStamp BeginCommitWait(Lsn lsn) noexcept;
+    void EndCommitWait(const CommitWaitStamp& stamp) noexcept;
+
     // **Recycling's one entry** (BC-R1, BC-R5): detaches every segment wholly
     // below `durable_redo_start` - the redo start of an anchor already
     // durable - under the stream's latch, then has the files removed off
@@ -622,6 +655,22 @@ private:
     Lsn highest_group_commit_lsn_ = 0;
 
     sched::MonoTimeNs last_sync_ns_ = 0;
+
+    // **`BeginCommitWait`'s drain stamps**, this core's alone. The first
+    // drain after a commit parked stamps its start under the next epoch; a
+    // drain with no commit parked since the last stamps nothing and reads no
+    // clock. Commits become durable in LSN order, so no session parks twice
+    // inside another's wait and the epochs a wait spans are at most the
+    // sessions parked on this core beside it: a core with more than
+    // `kDrainEpochs` of them loses the oldest stamps (`unattributed`).
+    static constexpr std::uint64_t kDrainEpochs = 256;
+    std::array<sched::MonoTimeNs, kDrainEpochs> drain_began_ns_{};
+    std::uint64_t drain_epoch_ = 0;
+    bool commit_parked_since_drain_ = false;
+    // The end of the sync that released the last commit booked: a new one
+    // is one more releasing sync (`CommitSpanTotals::releasing_syncs`).
+    sched::MonoTimeNs last_releasing_sync_end_ns_ = 0;
+
     // Atomic: `RecycleBelow` runs on whichever core published, and a failed
     // detach counts here from that core's thread.
     std::atomic<std::uint64_t> recycle_failures_{0};

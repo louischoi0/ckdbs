@@ -2768,6 +2768,21 @@ newline protocol.
   their end - one row per core, `access` (`read write` or `read only`) and
   non-empty bucket, in the same buckets. An autocommit statement is not a
   row here; it is in `sys.statement_histogram`.
+- `sys.commit_wait_spans` and `sys.commit_wait_span_histogram`: where a
+  commit's wait for its log record went. A `group` commit (and a `strict`
+  one above one core) waits until its record is durable - as a `COMMIT`
+  that wrote nothing waits for what it read, and a `WAYSTONE ON`/`OFF` for
+  its record; these views cut
+  that wait into five spans per core - `w1_drain` (until the core turns to
+  the log), `w2_flush` (until the record is written to the device),
+  `w3_sync_wait` (until the device sync that covers it starts), `w4_sync`
+  (that sync) and `w5_resume` (until the statement runs again) - each with
+  its `count`, `total_us` and `max_us`, and in the histogram view one row
+  per non-empty bucket, in the same buckets. `commits` is the commits the
+  spans are over and `releasing_syncs` the device syncs that released
+  them. The rows `device_write` and `device_sync`, under a NULL `core`,
+  are every write and every sync of the log, whoever waited. A long
+  `w4_sync` is the device; the other four are the engine and the host.
 - `sys.relation_stats`' activity columns: `inserts`, `updates`, `deletes`,
   `purged` - the rows each relation's write statements reported since the
   instance started (a statement counts when it answers, so rows a

@@ -1,0 +1,39 @@
+2026-12-02T03:16:32Z
+21.56 8.90 6.32 18/1494 3996193
+3993386 cmake --build /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/build -j24
+3994253 /usr/bin/gmake -s -f tests/CMakeFiles/kds_tests.dir/build.make tests/CMakeFiles/kds_tests.dir/build
+3995898 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3995905 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3995920 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3995921 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3995935 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3995936 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3995976 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3995977 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3995980 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3995993 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3995994 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996108 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3996109 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996112 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3996113 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996115 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3996116 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996118 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3996119 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996124 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3996125 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996128 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3996129 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996136 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3996137 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996142 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3996143 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996148 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/.claude/worktrees
+3996149 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/i
+3996169 as -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/include -I /home/ukjin/workspaces/ckdbs/.claude/workt
+3996170 as -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/include -I /home/ukjin/workspaces/ckdbs/.claude/workt
+3996171 as -I /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-dy/include -I /home/ukjin/workspaces/ckdbs/.claude/workt
+2026-12-02T03:18:07Z
+7.73 7.71 6.15 1/1466 3999515
+3999008 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796177384855-sjbnch.sh 2>/dev/null || tru

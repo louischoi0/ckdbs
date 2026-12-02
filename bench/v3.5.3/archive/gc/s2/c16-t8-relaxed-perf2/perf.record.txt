@@ -1,0 +1,2 @@
+[ perf record: Woken up 60 times to write data ]
+[ perf record: Captured and wrote 15.955 MB /home/ukjin/bench-runs/wf-gc/s2/c16-t8-relaxed-perf2/data/perf.data (70386 samples) ]

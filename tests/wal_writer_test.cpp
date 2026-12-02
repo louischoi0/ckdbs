@@ -33,8 +33,8 @@ namespace {
 constexpr std::uint64_t kSegment = 1 << 20;
 
 // A writer with no stream above it syncs the device itself.
-std::function<Status()> DeviceSync(LogDevice* device) {
-    return [device] { return device->Sync(); };
+std::function<Status(Lsn)> DeviceSync(LogDevice* device) {
+    return [device](Lsn) { return device->Sync(); };
 }
 
 std::unique_ptr<LogDevice> MakeDevice() {
@@ -165,7 +165,7 @@ TEST(WalWriter, AFailedSyncIsTheWritersLast) {
     ASSERT_TRUE(created.ok());
     MemoryLogDevice& device = *created.value();
     std::atomic<int> calls{0};
-    WalWriter writer(&device, [&] {
+    WalWriter writer(&device, [&](Lsn) {
         calls.fetch_add(1);
         return device.Sync();
     });
