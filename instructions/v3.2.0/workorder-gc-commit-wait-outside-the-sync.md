@@ -1,7 +1,9 @@
 # Work order GC - the commit's wait outside its sync: the wait cut into its spans, and three changes to the log's flush tried as spikes - a flush handed over instead of waited out, a flush at the park, flushes side by side under a contiguous watermark (exploratory)
 
-Status: **WRITTEN 2026-12-02, not opened** (`raft-marks-2026-12-02.md` §1),
-on the operator's words, each given in Korean and rendered here: *"There is
+Status: **OPEN since 2026-12-02** (GC-Q0, CLA's proposal, adopted under auto gate (runner run 1796177379161); §9's Stage log
+says how far), in workflow mode on `wf-gc` from `e6205c898`
+(`v3.5.3-280-ge6205c898`, `origin/dev`). **Written 2026-12-02**
+(`raft-marks-2026-12-02.md` §1), on the operator's words, each given in Korean and rendered here: *"There is
 a report that most of the commit wait arises outside the disk fsync. One
 fsync is 0.1 to 0.7 ms and the mean wait is 5 to 15 ms"*; then, to CLA's
 reading of the wait as five spans of which the device sync is one, *"Even
@@ -16,8 +18,10 @@ possible."* Written by CLA in a claude.ai session on
 **Nothing was built, run or measured.** §1 is read in the tree at
 `b423f5463`; every figure is FN's, FX's or GB's, quoted with its file.
 **The operator's 0.1 to 0.7 ms and 5 to 15 ms are the operator's reading of
-a report**; CLA read no results file for them (GC-S0 finds it). **No item
-of §5 is marked.**
+a report**; CLA read no results file for them when the order was written,
+and GC-S0 found no file that carries the two together
+(`gc-s0-census.md` §2.A). **No item of §5 carries the operator's own
+mark**; §5a says which carry CLA's proposal under the run's auto gate.
 
 **Exploratory, with spikes.** GC measures the wait by span, tries each
 candidate as a spike that reaches no `dev` tree (GC-R5), and builds one
@@ -315,24 +319,67 @@ is of `commit.wal_flush`'s summed time in the cell.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| GC-Q0 | Is GC opened, how far, and where against FZ, FS and GB? | S0 to S2 at once - the census, the counters and the baseline change no behaviour - then a stop with S2's reading before any spike. GC-S1 before FZ-S1, since they share a counter (GC-R9) | (b) whole; (c) after FZ | - |
-| GC-Q1 | What "deterministic" binds. | GC-R3 (a) to (d) as written | (b) the operator's own wording; (c) (a) and (d) only, no simulator step before a spike | - |
-| GC-Q2 | How the spans are booked. | four stamps on the parked commit's wait state (drained, written, sync begun, durable) and, a core, a sum and a small fixed histogram a span; `commit.wal_flush` keeps its name and total; its `p3` filled with the commits the sync released; the time in `WaitOutFlushInFlight` a tally of its own | (b) four wait events in its place, which changes a name every results file cites; (c) a trace of sampled commits only | - |
-| GC-Q3 | The grid. | scenario 5 at `cores` 1, 4 and 8, terminals 8 and 32, 32 warehouses, `group`; and a cell with nothing but the commit in it - one-row autocommit inserts from 1, 8, 32 and 64 clients at `cores` 1, 2, 4 and 8, `group`, with `strict` and `relaxed` at 32 clients for what must not move; two rounds a cell, the harness placed by FN-R7 | (b) scenario 5 only; (c) PostgreSQL beside every cell | - |
+| GC-Q0 | Is GC opened, how far, and where against FZ, FS and GB? | S0 to S2 at once - the census, the counters and the baseline change no behaviour - then a stop with S2's reading before any spike. GC-S1 before FZ-S1, since they share a counter (GC-R9) | (b) whole; (c) after FZ | **(b) in effect**: the run's instruction is the whole milestone, every stage in the written order, so the stops of (a) after S2 and S3 are not taken as stops - each is resolved with CLA's proposal at its stage and recorded in §5a. (a)'s order against FZ stands: GC-S1 before FZ-S1. CLA's proposal, adopted under auto gate (runner run 1796177379161), at the open |
+| GC-Q1 | What "deterministic" binds. | GC-R3 (a) to (d) as written | (b) the operator's own wording; (c) (a) and (d) only, no simulator step before a spike | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796177379161), at the open |
+| GC-Q2 | How the spans are booked. | four stamps on the parked commit's wait state (drained, written, sync begun, durable) and, a core, a sum and a small fixed histogram a span; `commit.wal_flush` keeps its name and total; its `p3` filled with the commits the sync released; the time in `WaitOutFlushInFlight` a tally of its own | (b) four wait events in its place, which changes a name every results file cites; (c) a trace of sampled commits only | **(a) with two departures** (§5a): the stamps are kept by the threads that make the events, keyed by LSN, and not on the parked commit's wait state; `p3` is not filled. CLA's proposal, adopted under auto gate (runner run 1796177379161), at GC-S0's close |
+| GC-Q3 | The grid. | scenario 5 at `cores` 1, 4 and 8, terminals 8 and 32, 32 warehouses, `group`; and a cell with nothing but the commit in it - one-row autocommit inserts from 1, 8, 32 and 64 clients at `cores` 1, 2, 4 and 8, `group`, with `strict` and `relaxed` at 32 clients for what must not move; two rounds a cell, the harness placed by FN-R7 | (b) scenario 5 only; (c) PostgreSQL beside every cell | **(a), cut to the run's budget** (GC-Q3a). CLA's proposal, adopted under auto gate (runner run 1796177379161), at GC-S0's close |
+| GC-Q3a | The run's word of 2026-12-01 ("25 minutes per stage and 80 minutes per milestone ... a design that cannot fit is cut to what fits and the results file says what was cut") against GC-Q3's grid, whose scenario-5 half alone is an estimated 25 to 29 minutes (`gc-s0-census.md` §2.C.4). | **The word binds the grid**: a GC stage's tests and measurements are planned inside 25 minutes and the milestone's inside 80, building counted, the build lock's wait at a tenth; GC-S2 and GC-S3 each state the cells they ran and the cells of GC-Q3 they cut, and a figure from a cut grid is not reported as the grid's | (b) the grid as written, the budget lifted - the operator's word alone lifts it | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796177379161), at GC-S0's close |
 | GC-Q4 | Candidate A, `[quiet-wrong]` in four places (§2). | spiked last and only if B and C leave W2 above the bar (GC-R2); if spiked, measured for its size alone, and never landed without GC-S4's proof and the operator's own mark on each of the four | (b) spiked with the others whatever they show; (c) not in GC: an order of its own | - |
 | GC-Q5 | The bar a candidate must clear to be proposed for building. | `[provisional]`: the wait outside the sync (W1 + W2 + W3 + W5) falls by half at 4 cores and 32 terminals, beyond the run's A/A floor, with no one-core cell and no `strict` or `relaxed` cell moved beyond that floor. The half is CLA's placeholder, not a measured value | (b) the operator's figure; (c) GB's 1 % line: any gain beyond the floor | - |
 | GC-Q6 | B's continuation: who writes what was handed over. | the flusher whose write was in flight, on its own thread (B) | (b) the writer thread (B'), so that no reactor writes behind another's ask | - |
 | GC-Q7 | Is the candidate that clears the bar built in GC? | yes, as GC-S5, after GC-S4's proof and its simulator cells, on the operator's word given at S3's report; nothing `[quiet-wrong]` in it without the operator's own mark | (b) GC ends at S4 and the build is a new order | - |
 | GC-Q8 | W5, which none of the three shortens. | measured in GC (GC-R9); if S2 finds it the largest span, the run stops for the operator before S3; its levers are priced in FZ-S4 and not spiked here | (b) a fourth spike in GC: a core asks its durable waiters first in the iteration after a kick | - |
-| GC-Q9 | The one-core inline sync (FA-S4) decides by a 5 ms budget and a doubling run, which GC-R3 (a) would not admit in a new mechanism. | left as it is; named in GC-S0's census of what on the commit path a clock decides today | (b) re-opened in GC | - |
+| GC-Q9 | The one-core inline sync (FA-S4) decides by a 5 ms budget and a doubling run, which GC-R3 (a) would not admit in a new mechanism. | left as it is; named in GC-S0's census of what on the commit path a clock decides today | (b) re-opened in GC | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796177379161), at the open; named in `gc-s0-census.md` §1.3 |
 
 ## 5a. Marks
 
-None. No item carries the operator's word. That GC tries exactly these
+**No item carries the operator's own word.** That GC tries exactly these
 three, and that simplicity, determinism and the wait relieved are what it
 is judged by, are the operator's; the order of the trials (GC-R2), what
 "deterministic" binds (GC-R3), the bar (GC-Q5) and that spikes stay off
 `dev` (GC-R5) are CLA's readings.
+
+**The run is under auto gate** (the runner's instruction for run
+1796177379161, on the operator's standing word for it): where the order
+reserves a decision for the operator, CLA's proposal is adopted, recorded
+here and in §5's mark column with the words "CLA's proposal, adopted under
+auto gate (runner run 1796177379161)", and the run continues. An item is
+marked at the stage that first needs it; an item no stage has needed yet
+stays `-`. A gate is not a decision: a failed review, a red suite or a
+measured regression is fixed and re-run under auto gate as without it.
+
+Recorded at GC-S0 (2026-12-02):
+
+- **GC-Q0, the opening.** GC is open, whole, by the run's instruction.
+  The two stops the order writes (after GC-S2, after GC-S3) and GC-Q8's
+  stop are each resolved at their stage with CLA's proposal, recorded
+  here, and reported at the close.
+- **GC-Q1 (a)**: GC-R3 (a) to (d) as written.
+- **GC-Q2 (a), with two departures CLA proposes and adopts.**
+  (i) *Where the stamps live.* Three of the four instants are made by
+  threads other than the parked commit's - the write by whichever thread
+  flushed, the sync's begin and end by the writer or a roll - and a wait
+  state is its own core's alone. Each such event is stamped by the thread
+  that makes it into a fixed ring keyed by the LSN it reached, written
+  before the watermark it moves is published; the resumed commit reads
+  the two events that covered its record and books the five spans on its
+  own core. No latch, fetch or wait is added (GC-R10): a note that meets
+  another in progress is dropped and counted, and a commit whose event is
+  lost is counted `unattributed` with its time.
+  (ii) *`p3` is not filled.* The commits a sync releases are not known
+  while the wait is observable - the sync that will cover a parked commit
+  has not ended - so a `p3` read from `sys.session_state` or `sys.ash`
+  could only ever be stale or zero. The syncs that released a commit are
+  counted a core beside the commits (`releasing_syncs`), which gives
+  commits a releasing sync; `wait-events.md` says so.
+- **GC-Q3 (a) and GC-Q3a (a)**: the grid as proposed, cut to 25 minutes a
+  stage and 80 the milestone; each results file names its cut.
+- **GC-Q9 (a)**: the one-core inline sync is left as it is and named in
+  the census (`gc-s0-census.md` §1.3).
+- **GC-R9.** FZ is written and not opened, so GC builds the counter - for
+  the commit's event only: the time from the covering sync's end to the
+  parked commit's resume. FZ-Q2's general form (every parked task) is
+  FZ's to extend from it.
 
 ## 6. Stages
 
@@ -383,3 +430,86 @@ that file asks for.
 
 Written on `gc-commit-wait-flush-path` from `b423f5463`, documents only.
 Nothing built, run or measured; no item marked.
+
+### GC-S0 landed 2026-12-02
+
+**GC-S0 landed 2026-12-02** on `wf-gc` (the commit that carries this
+entry), from `e6205c898` (`v3.5.3-280-ge6205c898`, `origin/dev`), in
+workflow mode under auto gate (runner run 1796177379161). Documents and
+three arithmetic scripts; no build input changed.
+
+**What it found** (`gc-s0-census.md`, whose §3 is the stage's two tables):
+
+- **The order's §0 and §1 read as cited at the opening commit.** The
+  callers' table (§1.2) adds four facts §1 did not carry: a ring-full
+  appender flushes under whatever it holds and asks the writer for
+  nothing; a drain with a commit pending waits a flush in flight out even
+  with an empty ring; a roll and a detach wait one out holding the stream
+  latch; and core 0's reactor makes device syncs above one core through
+  the gate the writer's pass takes.
+- **Above one core no measured threshold and no adaptive state decides a
+  parked `group` commit's flush and ask** (§1.3): two fixed scheduler
+  bounds (the 64-task iteration, the 1 ms drain timer) and one spin,
+  `stream.cpp:579`. GC-Q9's inline policy is one core's alone.
+- **§1's `[assumed]` holds** (§1.4): no simulator schedule has a write in
+  flight while another actor runs.
+- **Today's bound in events** (§1.5): no write begins after a commit's
+  append without carrying its record; at most one writer pass in flight
+  and three more may begin without covering it, an owner's sync that
+  straddled the append beside them. What no event bounds is when a thread
+  reaches the flush and the ask: the wait's size is in turns, not events.
+- **The report the operator cites is in no file as two figures together**
+  (§2.A): the nearest is
+  `bench/v3.5.1/results-core-scaling-sync-v3.5.1-121-g46d7334b4.md`, and a
+  measured sync of 63 to 757 us is EQ-S2's. No scenario-5 cell's mean wait
+  reaches 15 ms.
+- **No FN cell measured the device sync's duration**, and **the mean wait
+  is carried by a minority of the waits** (§2.B.3, §2.B.4): in the five
+  cells that hold a histogram 42 to 70 % of the waits end under 512 us and
+  carry 1 to 3 % of the summed wait, a second mode at 8.2 to 16.4 ms
+  carries 20 to 43 %, and waits of 262 ms and over, 0.4 to 0.6 % of the
+  waits, carry 26 to 38 %; inside one 30 s mix the device syncs a second
+  range from 66 to 5,565. The second mode is not the reactor's idle block,
+  which the 1 ms drain timer caps; whether it is the device or a thread's
+  run delay is not established.
+- **H1 to H7** (§3.2): nothing bears on H1, H4, H6 and H7; H2 and H5 are
+  not determined; H3 is consistent in the fast regime and not determined.
+
+**Marks** recorded in §5a at this stage: GC-Q0, GC-Q1, GC-Q2 with its two
+departures, GC-Q3 with GC-Q3a, GC-Q9, and GC-R9's reading.
+
+**Suite**: no build input changed. The base tree's suite ran twice at
+`e6205c898` in `build` (Debug, `ctest -LE bs-nightly -j4`, under the build
+lock beside another runner session): the first run 5,768 of 5,769 in
+228.91 s, the one failure
+`KwpLoadServerTest.ALoadSessionOutlivesTheLifetimeCeilingThatEndsATextTransaction`
+at its fixed port's `Listen` (`tests/kwp_load_server_test.cpp:887`,
+KG-473's collision; the cell passed 5 of 5 alone); the second run **5,769
+of 5,769 in 216.94 s**.
+
+**Review** (`critics-developer`, the census against the source at
+`e6205c898` and the bench files): 18 findings and 6 cuts. **Applied**:
+the `:346` row's thread (the writer's reclaim never reaches `DetachBelow`)
+and the `:585` row's callers; the ring-full drain's holds and the tried
+flush's second caller; `WalStream::Sync`'s callers, which put core 0's
+syncs at the writer's gate above one core; `WalWriter::EnsureDurable`'s
+one caller; **§1.5's sync count re-derived** - the three stands on every
+path, "one in flight and one more" did not, and the owner's syncs and the
+roll's were missing; **the 10 ms idle block withdrawn as a lead for the
+second mode** (the drain timer caps a served reactor's block at 1 ms), in
+§1.3, §2.0, §2.B.4 and H4; §1.3's sentence and three missing bounds
+(`kLatchTries`, `kRecycleSkipBound`, `kRingDrainAttempts`);
+`sysio.wal_write` restated (its flush is tried, not absent); three
+figures (176 to 249 us, 2.0x to 6.2x, 1.00 to 3.65); H5's verdict
+weakened to not determined; the `sys.meta` field names; §2.B.6 and §2.B.7
+folded into §3.2 and §3.3, §2.B.5 cut to what §1.6 does not say, and
+§2.C.2, §2.C.5 and §2.C.7 cut to what GC-S2 reuses. **Rejected**: moving
+§2.C out of the census whole (what GC-S2 reuses of FN's harness is
+recorded nowhere else, and the grid's cut rests on §2.C.4's cell times);
+cutting §2.0 to three lines (it is the part's entry, kept and corrected);
+finding 14, that `p3` cites a §5a holding nothing (the review read the
+order before this stage wrote §5a; the bullet now cites what is there).
+
+**Overhead**: nothing to measure; no build input changed.
+
+**The next stage is GC-S1**: the spans booked.
