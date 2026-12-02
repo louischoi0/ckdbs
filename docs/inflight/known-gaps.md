@@ -681,8 +681,8 @@ re-read sixteen**; the others are as true as the commit each names.
   `relaxed`, 4 cores, 32 terminals, roll-blocked waits summed to 1,263 ms/s over
   the cores, statement polls filled 93 % of each core's wall time with its
   thread on CPU 43-49 %, and the run queue's wait and the lock wait were 29 %
-  and 23 % of an operation's latency (by the view); at `group` the same waits
-  were 7-12 ms/s. DY's proof was
+  and 23 % of an operation's latency (by the view); at `group` (32 and 64
+  terminals) the roll-blocked waits were 7-12 ms/s. DY's proof was
   read against the whole-run sync ET has since narrowed (`a351dfa2c`), so
   a later order re-proves lemmas B to D against ET's per-segment sync first.
 
@@ -1870,21 +1870,22 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   (`bench/v3.5.3/results-gc-close-commit-spans-overhead-v3.5.3-283-g2ea8e01b1.md`).
   Reporting only.
 
-- **KG-478. A reactor's time outside its polls is read on one core at a time.**
+- **KG-501. A reactor's time outside its polls is read on one core at a time.**
   `sys.meta`'s `sched_*` fields are the reading session's core's, and the
   placer moves that session, so a sampler reads the loop's time charged to
   nobody on one core and mixes two cores' counters across a move. FZ-S2
-  found it 3.5-6 % of the queued time on three sampled cores and 42 % on
-  one, and FZ-S4 could not price L6, a loop that drains arrivals more
+  found it 3.5-4.9 % of the queued time on three sampled cores and 42 %
+  on one, and FZ-S4 could not price L6, a loop that drains arrivals more
   often, for want of every core's figure
   (`instructions/v3.2.0/workorder-fz-run-queue-wait.md` §8). Verified on
   `wf-fz` at `a097d6a5d`. Owner: `docs/spec/sched.md` §4.
-- **KG-479. A statement's wait before its frame is read is booked nowhere.**
+- **KG-502. A statement's wait before its frame is read is booked nowhere.**
   `sched.run_queue` starts at the task's submission, which the io handler
   makes after it reads the frame; a reactor woken from `epoll` that waits
   for its CPU, or a frame that waits behind the round's polls before phase
-  1 reads it, is in no event (FZ-S0). FZ-S3 measured the reactors' OS run
-  delay whole (27-34 µs an operation at 4 cores) and could not separate
+  1 reads it, is in no event (FZ-S0). FZ-S3 measured the server threads' OS
+  run delay whole (27-34 µs an operation at 4 cores with the harness
+  apart, the WAL writer's included) and could not separate
   this share (`bench/v3.5.3/results-fz-s3-outside-the-engine-v3.5.3-313-ged6e4f231.md`
   §3). Verified on `wf-fz` at `a097d6a5d`. Owner: `docs/spec/wait-events.md`.
 

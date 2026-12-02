@@ -643,8 +643,8 @@ order, whose own text says what it does with it.
 | KG-475 | Wait events and ASH (CJ) | `sim/`'s one-core loop drives no core runtime | - | - | - | *`docs/spec/wait-events.md`* | `183c85129` | added at EC's land on `dev`, replacing KG-263 |
 | KG-476 | Testing | `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once under `ctest -j4` | - | - | - | `tests/` | `fad0b5fb9` | added at ED-S2 |
 | KG-477 | Backup and restore (BR) | What ED built and left unproven | - | - | - | *`docs/spec/backup.md`* | `a10563f14` | added at ED's close |
-| KG-478 | Statement scheduling | A reactor's time outside its polls is read on one core at a time | - | - | - | `docs/spec/sched.md` | `a097d6a5d` | added at FZ's close |
-| KG-479 | Statement scheduling | A statement's wait before its frame is read is booked nowhere | - | - | - | `docs/spec/wait-events.md` | `a097d6a5d` | added at FZ's close |
+| KG-501 | Statement scheduling | A reactor's time outside its polls is read on one core at a time | - | - | - | `docs/spec/sched.md` | `a097d6a5d` | added at FZ's close |
+| KG-502 | Statement scheduling | A statement's wait before its frame is read is booked nowhere | - | - | - | `docs/spec/wait-events.md` | `a097d6a5d` | added at FZ's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 
