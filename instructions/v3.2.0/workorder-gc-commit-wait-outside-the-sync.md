@@ -1,0 +1,385 @@
+# Work order GC - the commit's wait outside its sync: the wait cut into its spans, and three changes to the log's flush tried as spikes - a flush handed over instead of waited out, a flush at the park, flushes side by side under a contiguous watermark (exploratory)
+
+Status: **WRITTEN 2026-12-02, not opened** (`raft-marks-2026-12-02.md` §1),
+on the operator's words, each given in Korean and rendered here: *"There is
+a report that most of the commit wait arises outside the disk fsync. One
+fsync is 0.1 to 0.7 ms and the mean wait is 5 to 15 ms"*; then, to CLA's
+reading of the wait as five spans of which the device sync is one, *"Even
+if the head and the tail are synced apart, can the head not be written at
+once as far as its safe region?"*; then, to CLA's answer naming three
+changes to the flush, *"Write a milestone that explores and experiments
+with these three options. What matters most is simplicity, that it works
+deterministically, and that the commit wait is relieved as far as
+possible."* Written by CLA in a claude.ai session on
+`gc-commit-wait-flush-path`, a branch of the session's clone, from
+`b423f5463` (`v3.5.3-275-gb423f5463`, `origin/dev`), documents only.
+**Nothing was built, run or measured.** §1 is read in the tree at
+`b423f5463`; every figure is FN's, FX's or GB's, quoted with its file.
+**The operator's 0.1 to 0.7 ms and 5 to 15 ms are the operator's reading of
+a report**; CLA read no results file for them (GC-S0 finds it). **No item
+of §5 is marked.**
+
+**Exploratory, with spikes.** GC measures the wait by span, tries each
+candidate as a spike that reaches no `dev` tree (GC-R5), and builds one
+only on the operator's word (GC-Q7).
+
+**The order of the three weights is the operator's**: simplicity,
+determinism, then the wait relieved. GC-R2 to GC-R4 are CLA's reading of
+those three words.
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
+with `path:line` at `b423f5463`; `[measured]` quoted, with its results
+file; `[design]` CLA's, unbuilt; `[assumed]` unverified.
+
+Related:
+`bench/v3.5.3/results-fn-s2-floor-cores4-v3.5.3-154-g0868f4032.md` and
+`bench/v3.5.3/results-fn-s3-floor-cores8-v3.5.3-154-g0868f4032.md` (the
+figures of §0);
+`bench/v3.5.3/results-fn-s4a-kernel-time-by-symbol-v3.5.3-177-g78fe5c7a2.md`
+(KG-482); `bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md` §3 (the
+roll's hold); `bench/v3.5.3/results-gb-s0-premise-v3.5.3-256-g4cefe2534.md`
+§6 (an append that stalls off the CPU, cause not established); FZ
+(`workorder-fz-run-queue-wait.md`, written, not opened), whose FZ-Q2 is the
+counter GC's last span needs; FS (`workorder-fs-hot-row-hold.md`, written,
+not opened); FN (`workorder-fn-scenario-5-above-one-core.md`, closed
+narrow), whose harness and measurement conditions (FN-R7) GC reuses; FY and
+GA (the log's size), DY and FX-S3 (the roll off the latch, KG-040), which
+GC does not take;
+`instructions/v3.0.0/workorder-ba-parallelism.md` BA-S12 (the flush's
+device write outside the latch) and BA-R4 (the writer's kick);
+`instructions/v3.0.0/workorder-bq-wal-segment-roll.md`;
+`docs/spec/wal.md` §3, §6, §8; `docs/spec/sched.md` §2, §4, §7;
+`docs/spec/wait-events.md`, `commit.wal_flush`; `include/kds/wal/stream.hpp`'s
+protocol header; `sim/README.md` (`ckdbs-sim-mc`).
+
+## 0. What GC is
+
+`[measured]` Scenario 5, KDS at `0868f4032`, `durability = group` (FN-S2
+reading 3, FN-S3 reading 3; the wait columns are the 32-terminal cells',
+the sync columns each file's four cells'):
+
+| cores | `commit.wal_flush` at 32 terminals, µs an operation | device syncs a second | transactions a sync | a commit's wait for its flush at 32 terminals |
+|---|---|---|---|---|
+| 4 | 3,133 to 3,894 | 2,225 to 3,523 | 1.3 to 2.2 | 3.8 to 4.0 ms |
+| 8 | 4,941 to 8,998 | 1,007 to 2,344 | 1.5 to 2.7 | 5.0 to 9.7 ms |
+
+- **At four cores a sync completes every 0.43 to 0.45 ms and a commit waits
+  about nine of them**, "with about 14 to 18 commits waiting at any moment
+  ... and two released a sync" (FN-S2 reading 3). "A sync that covered the
+  commits waiting when it began would release them in one or two periods ...
+  what makes a waiting commit miss the next sync is not shown here."
+- `commit.wal_flush` is the largest wait in all eight cells of FN-S2 and
+  FN-S3.
+- `[operator]` The report the operator cites - a sync of 0.1 to 0.7 ms
+  against a mean wait of 5 to 15 ms - has the eight-core row's size.
+
+**No figure in the tree says where inside the wait the time goes.** The
+event is one row; its third parameter, the group's size, is "not filled
+yet: the WAL writer keeps no count of commits one sync covers"
+(`docs/spec/wait-events.md:46`). GC is that reading, and then the trial of
+three changes to the one span CLA's reading of the source can attach a
+mechanism to.
+
+`[source-read]` **The wait has five spans**, from the park to the resume:
+
+| span | from, to | what it waits on | where |
+|---|---|---|---|
+| **W1** | the commit parks; its core's drain runs | every other ready task of the core has its turn first: the drain is the post-task hook, once an iteration after the ready tasks | `src/server/command_dispatcher.cpp:1349-1366`; `src/sched/scheduler.cpp:468-481`; `src/server/expeditor.cpp:2531-2557` |
+| **W2** | the drain's flush begins; the bytes are written and `flushed_lsn` moves | the stream latch, and **one flush in flight for the instance**: a flush that finds another's write in flight waits it out in a `std::this_thread::yield` loop on its reactor thread, then claims and writes | `src/wal/manager.cpp:270-299`; `src/wal/stream.cpp:510-521`, `:532-576`, `:578-580` |
+| **W3** | the writer is asked; the sync that covers the ask begins | a sync in flight: the writer reads its target once a pass and publishes that target and no more (the snapshot rule), so an ask made during a sync is the next pass's | `src/wal/manager.cpp:294`; `src/wal/writer.cpp:92-168` (the target `:112`, the rule `:127-131`) |
+| **W4** | that sync | the device: an `fdatasync` of every segment written since its last sync | `src/wal/writer.cpp:139`; `src/wal/stream.cpp:117`; `src/wal/file_log_device.cpp:592-662` |
+| **W5** | the durable point moves; the parked task is resumed | the writer kicks each core with a waiter, and a kick ends only a blocking reactor's block (`docs/spec/sched.md` §7); on a busy reactor the task is asked its predicate when its queue reaches it | `src/wal/writer.cpp:164-165`, `:177-189`; `include/kds/sched/coro.hpp:175-182`; `src/sched/scheduler.cpp:257` |
+
+W5 is inside `commit.wal_flush` and in no row of its own: a task inside a
+`WaitScope` books nothing when it is polled
+(`src/sched/wait_state.cpp:344-347`; FZ §1 reads the same).
+
+**The report's sync is W4. Everything else of the wait is W1, W2, W3 and
+W5**, and no counter separates them today.
+
+## 1. The tree as read `[source-read]`, at `b423f5463`
+
+- **One stream, one latch, two buffers.** The instance has one log; every
+  core appends under the stream's latch (`docs/spec/wal.md` §3). An append
+  is whole under the latch and a record is never visible half encoded
+  (`include/kds/wal/stream.hpp`'s protocol header, `Append`). A flush swaps
+  the ring for a second buffer under the latch
+  (`src/wal/stream.cpp:557`), raises `flush_in_flight_` (`:561`), writes
+  the swapped-out bytes with no latch held (`:566-567`), moves
+  `flushed_lsn_` (`:573`) and lowers the claim (`:574`). The ring is 1 MiB
+  by default (`include/kds/wal/stream.hpp:160`).
+- **A second flusher waits on its thread.** `WalStream::Flush` loops:
+  `FlushAttempt` answers "again" when a claim is up (`:550-553`), and the
+  caller spins `WaitOutFlushInFlight` (`:578-580`) and retries. The callers
+  of the blocking form are a drain's `RequestSyncNow`
+  (`src/wal/manager.cpp:282`), `WalManager::Flush` (`:123`) and an attached
+  manager's `Sync` (`:198`); a roll's seal (`src/wal/stream.cpp:585`) and a
+  detach (`:346`) wait a flush in flight out under the latch. The tried
+  form (`TryFlush`, `:523-530`) answers busy and has one caller, the
+  cadence checkpoint (CZ-S3).
+- **A failed flush stops the log before it lowers its claim**
+  (`src/wal/stream.cpp:568-574`), "released first, another thread could
+  claim, write the bytes above this failed range, sync them and publish
+  them durable before the stop landed - a hole acknowledged". One flush in
+  flight is what that argument, the roll's and the detach's rest on today.
+- **The drain.** `WalManager::DrainOnce` (`src/wal/manager.cpp:600-685`):
+  with a group commit pending, an attached manager (every core but 0)
+  flushes and asks the writer and does not wait (`:663`); core 0 above one
+  core does the same once the writer kicks (`:664-665`). A one-core
+  instance syncs inline while its device is fast and hands the sync to the
+  writer for a run of batches once an inline sync passed 5 ms, the run
+  doubling while it stays slow (`GroupSyncIsInlineNow`, `:554-575`;
+  `SyncGroupInline`, `:583-598`; the five numbers `[PROPOSED]`,
+  `include/kds/wal/manager.hpp:434-456`).
+- **The ask is never above what was written**: `RequestSyncNow` asks for
+  `stream_->flushed_lsn()` (`src/wal/manager.cpp:291-294`); a skipped
+  flush asking for more is marked `[quiet-wrong]` in `docs/spec/wal.md`
+  §6-1 (a durable point above the flushed one lets a page reach the data
+  file ahead of its record, §8-1).
+- **The writer** is one thread. A pass waits for work, reads the target
+  under its mutex, syncs with nothing held, publishes the target, notifies
+  and kicks (`src/wal/writer.cpp:92-168`). `RequestSync` is a
+  compare-exchange and a notify (`:16-33`).
+- **There is no commit delay and no sibling count**
+  (`docs/spec/wal.md` §6-3): a group is whatever one iteration staged.
+- **What is counted today**: the drain's wait on the stream latch
+  (`Tally::kWalDrainLatchWaitNs`, `src/wal/manager.cpp:607-616`), drain
+  passes taken with a commit pending (`kDrainPassesPending`, `:618`), the
+  writer's syncs (`kSyncsWriter`, `src/wal/writer.cpp:154`), a core's
+  batch sizes (`group_batch_min`, `group_batch_max`,
+  `src/wal/manager.cpp:316-322`), and the roll's hold by part
+  (`RollStat`, `include/kds/wal/stream.hpp:209-240`). **The time spent in
+  `WaitOutFlushInFlight` is in none of them** - it is taken with no latch
+  wait - and no counter holds a commit's time from its park to its drain,
+  from its ask to its sync, or from the durable point to its resume.
+- **The yield loop is one of seven `std::this_thread::yield` sites under
+  `src/` and `include/`**
+  (`src/wal/stream.cpp:579`; the others
+  `include/kds/storage/page_latch.hpp:163`,
+  `src/storage/device_page_store.cpp:2087`, `:2678`,
+  `src/storage/page_write_fence.cpp:45`,
+  `src/server/command_dispatcher.cpp:1843`, `:1890`). `[measured]` FN-S4a:
+  at 16 cores and `relaxed`, `futex` and `sched_yield` are about a third of
+  the server's system-call time and "which caller ... is hot is not read
+  here" (KG-482).
+- **The simulator steps the writer and no flush.**
+  `ckdbs-sim-mc` runs N cores, one stream and a manual writer on one thread
+  under a seeded schedule (`sim/README.md`, "The multi-core harness"): a
+  core's turn, the writer's pass and a client's send are its actors. A
+  flush's device write begins and ends inside one core's turn there, so
+  **no schedule of today's simulator has two flushes overlap or a flush in
+  flight across another core's turn** `[assumed]` - read from the README,
+  not from `sim/mc_loop.*`; GC-S0 verifies it.
+
+## 2. The three candidates `[design]`
+
+Named in the order GC tries them, simplest first (GC-R2).
+
+**B - a flush handed over, not waited out.** A flusher that finds a write
+in flight leaves the LSN it wanted written in one monotonic word - as
+`WalWriter::requested_` is left - and returns; it runs no yield loop. The
+flusher in flight, when its write ends, flushes again while the ring holds
+bytes below that word, and then asks the writer for `flushed_lsn()`. The
+callers whose meaning is "wait" (`EnsureDurable`, an attached `Sync`, a
+roll's seal, a detach) keep the blocking form. What it takes off: W2's
+wait on another's write, and the reactor time under it. What it must keep:
+the ask to the writer is made by whoever wrote the bytes, after the write,
+for `flushed_lsn()` and nothing above it (§1, `[quiet-wrong]`); the D3
+clock (`last_sync_ns_`) is stamped by a flush that happened and by no
+other. A variant, B': the continuation runs on the writer thread, which
+then writes and syncs - one thread fewer on the device, one more thing the
+writer does (GC-Q6).
+
+**C - a flush at the park.** A commit that parks flushes through its own
+record and asks the writer as it parks, and not at its iteration's end.
+What it takes off: W1. What it costs: a device write a commit where one
+drain's write covered an iteration's commits, so smaller groups a flush
+(the sync still covers every write before it). Above one core C leans on
+B: without the hand-over, a park that meets a write in flight spins. The
+iteration's drain stays, for what no commit asked for (`relaxed`'s window,
+a peer's bytes on core 0).
+
+**A - flushes side by side under a contiguous watermark.** A flusher
+claims a range `[from, to)` under the latch and writes it with no latch
+held while others claim and write the ranges above it; `flushed_lsn` is
+the end of the completed ranges that are contiguous from the last
+published point, and the writer is asked for that and nothing above it.
+This is the operator's "written at once as far as its safe region": any
+cut of the ring at an `append_lsn` is whole records, and a range is safe to
+call written once every range below it is. What it takes off: W2 whole.
+What it must prove, each `[quiet-wrong]`: no durable point is ever
+published over a range not yet written; a failed write stops the log with
+every range above it unpublished; a roll and a detach wait out every write
+in flight, not one; two writes into one segment at different offsets are
+admitted by the device, whose contract today has the stream serialize
+`WriteAt` calls with each other and admits only a `Sync` beside one
+(`include/kds/wal/log_device.hpp:27-34`). What it costs: more than two buffers or a
+ring claimed by range, a table of ranges in flight, and the largest change
+to `stream.hpp`'s protocol. **It is not AL-R1's abandoned split**
+(`docs/spec/wal.md` §6-1): the copy into the ring stays under the latch;
+only device writes overlap.
+
+**Outside the three, and measured all the same: W5.** None of A, B or C
+shortens the time from the durable point to the resume. If GC-S2 finds it
+the largest span, the three are the wrong levers and the run stops for the
+operator (GC-Q8).
+
+## 3. The hypotheses `[design]`, and what would refute each
+
+None is measured. Each names the figure that could show it false; a share
+is of `commit.wal_flush`'s summed time in the cell.
+
+- **H1 - W2 is a large share above one core**: drains spin behind another
+  core's write. **Refuted if** the time in `WaitOutFlushInFlight` plus the
+  drain's latch wait is under a tenth at 4 and 8 cores and 32 terminals.
+- **H2 - W1 grows with the sessions a core**: a commit that parks early in
+  an iteration waits for every ready task behind it. **Refuted if** W1 is
+  under a tenth, or does not grow from 8 to 32 terminals.
+- **H3 - a commit misses the sync in flight and waits for the next**, so W3
+  is about one sync's length where the writer is never idle. **Refuted if**
+  W3's mean is under half of W4's.
+- **H4 - W5 is a large share on a busy reactor**, where a kick ends
+  nothing. **Refuted if** W5 is under a tenth at 32 terminals.
+- **H5 - the roll is in the tail and not in the mean.** At `group` a roll
+  holds the latch a mean 18 to 25 ms (`[measured]`, FX-S0 §3, one core),
+  and the log fills a segment every 1.3 to 1.9 s in FN's cells (CLA's
+  arithmetic over the first and last line of
+  `bench/v3.5.3/archive/fn/s2/*/samples.jsonl` and `s3/*`: 35 to 48 MiB of
+  log a second), which is 1 to 2 % of the time. **Refuted if** the commits
+  whose wait overlaps a roll carry more than a tenth of the summed wait.
+- **H6 - `src/wal/stream.cpp:579` is KG-482's `sched_yield`.** **Refuted
+  if** call chains from a frame-pointer build put the yield elsewhere.
+- **H7 - part of W3 is outside the engine**: the writer thread woken and
+  not yet on a CPU. **Refuted if** the writer thread's run delay
+  (`/proc/<pid>/task/<tid>/schedstat`) is under a tenth of W3.
+
+## 4. Rules
+
+- **GC-R1. The spans first.** No spike is read before GC-S2's baseline
+  says which spans carry the wait. A candidate whose span GC-S2 finds under
+  a tenth of the wait is not spiked; the report says so.
+- **GC-R2. Simplicity is counted, and it orders the trials.** Each spike
+  reports: lines changed under `src/` and `include/` outside tests; shared
+  words, locks and buffers added; waiting paths added or removed; entries
+  added to `stream.hpp`'s protocol header. The trials run B, then C over B,
+  then A, and A only if B and C leave W2 above GC-Q5's bar. Of two
+  candidates within the run's floor of each other, the one that adds less
+  is proposed.
+- **GC-R3. Deterministic** `[design]`, CLA's reading of the operator's
+  word (GC-Q1):
+  (a) **no clock decides.** No timer, measured threshold, adaptive state,
+  spin or yield decides when a commit's bytes are written or asked for;
+  what a candidate does is a function of the order of four events - an
+  append, a park, a write's end, a sync's end.
+  (b) **a bound in events, stated and asserted.** Each candidate states
+  how many writes and syncs may begin after a commit parks before one
+  covers it, and the bound is a debug assertion and a simulator verdict.
+  (c) **every interleaving is a schedule.** Before a spike is measured, a
+  flush's write is two steps of `ckdbs-sim-mc` - begun, ended - so a seed
+  can put any actor between them; the same seed gives the same run with
+  the candidate in.
+  (d) **no commit delay and no sibling count**: `wal.md` §6-3 stands.
+- **GC-R4. The figure judged** is `commit.wal_flush` by span, a commit and
+  an operation, by core, with the commit's latency (p50, p99, max) and the
+  cell's rate beside it; the run queue's wait and the lock wait are in
+  every table, so a wait that only moved is seen (FZ-R4's rule turned
+  round). The last run of a repeated cell collects its waits through ASH
+  and the results file keeps them (`bench/README.md`).
+- **GC-R5. A spike reaches no `dev` tree.** Each lives on a branch of its
+  own cut from GC-S1's commit, is built `Release`, runs the suite and the
+  simulator, is measured interleaved against GC-S1's binary on a scratch
+  device, and is not merged. Its results file names its branch and commit.
+  Nothing a spike wrote is mounted by another binary.
+- **GC-R6. Nothing quiet-wrong lands on a measurement.** What moves the
+  meaning of `flushed_lsn`, who asks the writer and for what, the
+  fail-stop's order, or what a roll and a detach wait out, is proved on
+  paper (GC-S4) and held by simulator cells written before the change
+  (DY-R5's order), and each such item is the operator's own mark.
+- **GC-R7. One core pays nothing.** Every cell has a one-core row; a
+  candidate that moves it beyond the floor is reported as a regression.
+  FA-S4's inline sync at one core is not changed (GC-Q9).
+- **GC-R8. The log's format does not move.** No record, segment header or
+  superblock field changes; a candidate that would need one is out of GC.
+- **GC-R9. One counter where FZ and GC need the same.** W5 is FZ-Q2's
+  "time from a parked task's wake to its resume". Whichever order opens
+  first builds it; the other cites it.
+- **GC-R10. Statistics cost the statement nothing it can wait on**
+  (`docs/rules/rules.md` §3a): the spans are stamps in memory and counters
+  a core, with no fetch, latch or wait, and their cost is measured at the
+  close.
+- The standing rules: `CLAUDE.md`'s Session Workflow and hard invariants,
+  `docs/rules/rules.md`, `docs/rules/rule-dev-branch.md`, `bench/README.md`,
+  FN-R7's placement of the harness, and the measurement budget.
+
+## 5. Items for the operator (GC-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| GC-Q0 | Is GC opened, how far, and where against FZ, FS and GB? | S0 to S2 at once - the census, the counters and the baseline change no behaviour - then a stop with S2's reading before any spike. GC-S1 before FZ-S1, since they share a counter (GC-R9) | (b) whole; (c) after FZ | - |
+| GC-Q1 | What "deterministic" binds. | GC-R3 (a) to (d) as written | (b) the operator's own wording; (c) (a) and (d) only, no simulator step before a spike | - |
+| GC-Q2 | How the spans are booked. | four stamps on the parked commit's wait state (drained, written, sync begun, durable) and, a core, a sum and a small fixed histogram a span; `commit.wal_flush` keeps its name and total; its `p3` filled with the commits the sync released; the time in `WaitOutFlushInFlight` a tally of its own | (b) four wait events in its place, which changes a name every results file cites; (c) a trace of sampled commits only | - |
+| GC-Q3 | The grid. | scenario 5 at `cores` 1, 4 and 8, terminals 8 and 32, 32 warehouses, `group`; and a cell with nothing but the commit in it - one-row autocommit inserts from 1, 8, 32 and 64 clients at `cores` 1, 2, 4 and 8, `group`, with `strict` and `relaxed` at 32 clients for what must not move; two rounds a cell, the harness placed by FN-R7 | (b) scenario 5 only; (c) PostgreSQL beside every cell | - |
+| GC-Q4 | Candidate A, `[quiet-wrong]` in four places (§2). | spiked last and only if B and C leave W2 above the bar (GC-R2); if spiked, measured for its size alone, and never landed without GC-S4's proof and the operator's own mark on each of the four | (b) spiked with the others whatever they show; (c) not in GC: an order of its own | - |
+| GC-Q5 | The bar a candidate must clear to be proposed for building. | `[provisional]`: the wait outside the sync (W1 + W2 + W3 + W5) falls by half at 4 cores and 32 terminals, beyond the run's A/A floor, with no one-core cell and no `strict` or `relaxed` cell moved beyond that floor. The half is CLA's placeholder, not a measured value | (b) the operator's figure; (c) GB's 1 % line: any gain beyond the floor | - |
+| GC-Q6 | B's continuation: who writes what was handed over. | the flusher whose write was in flight, on its own thread (B) | (b) the writer thread (B'), so that no reactor writes behind another's ask | - |
+| GC-Q7 | Is the candidate that clears the bar built in GC? | yes, as GC-S5, after GC-S4's proof and its simulator cells, on the operator's word given at S3's report; nothing `[quiet-wrong]` in it without the operator's own mark | (b) GC ends at S4 and the build is a new order | - |
+| GC-Q8 | W5, which none of the three shortens. | measured in GC (GC-R9); if S2 finds it the largest span, the run stops for the operator before S3; its levers are priced in FZ-S4 and not spiked here | (b) a fourth spike in GC: a core asks its durable waiters first in the iteration after a kick | - |
+| GC-Q9 | The one-core inline sync (FA-S4) decides by a 5 ms budget and a doubling run, which GC-R3 (a) would not admit in a new mechanism. | left as it is; named in GC-S0's census of what on the commit path a clock decides today | (b) re-opened in GC | - |
+
+## 5a. Marks
+
+None. No item carries the operator's word. That GC tries exactly these
+three, and that simplicity, determinism and the wait relieved are what it
+is judged by, are the operator's; the order of the trials (GC-R2), what
+"deterministic" binds (GC-R3), the bar (GC-Q5) and that spikes stay off
+`dev` (GC-R5) are CLA's readings.
+
+## 6. Stages
+
+| stage | what | ends in |
+|---|---|---|
+| **GC-S0** | the census. §0's spans and §1 re-read at the opening commit, every caller of `Flush`, `TryFlush`, `WaitOutFlushInFlight` and `RequestSync` listed with the thread it runs on and what it holds; the report the operator cites found and cited by file; what the existing counters and FN's `samples.jsonl` (`cwf_n`, `cwf_us`, `wal_syncs`, `wal_sync_segments`) already say of each hypothesis; every timer, threshold and yield on the commit path today (GC-R3 (a), GC-Q9); what `sim/mc_loop.*` does with a flush (§1's `[assumed]`); today's bound in events (GC-R3 (b)), stated | a table a span and a table a hypothesis: what bears on it today, and the cell that would refute it |
+| **GC-S1** | the spans booked (GC-Q2), a cell for each counter; a frame-pointer `Release` build recipe for H6 | `sys` views and `SHOW META` carry the wait by span and by core; `wait-events.md` says what each is |
+| **GC-S2** | the baseline over the grid (GC-Q3): the wait by span, by core and by cell; rolls a cell and the commits that overlap one (H5); the yield's call chains (H6); the writer's run delay (H7) | a results file; H1 to H7 each refuted, standing or not determined; which candidates GC-R1 leaves; **a stop for the operator** |
+| **GC-S3** | the spikes, in GC-R2's order, each on its branch (GC-R5): first the simulator's flush made two steps (GC-R3 (c)), on GC's own branch; then B; then C over B; then A if GC-Q4 admits it. Each: the suite, the simulator over a stated number of seeds, the grid interleaved against S1's binary, GC-R2's count, GC-R3 (b)'s bound | one results file with a row a candidate a cell; a table a candidate - the wait taken off by span, what it adds, its bound; CLA's proposal; **a stop for the operator** |
+| **GC-S4** | the proof, for the candidate proposed: the flush's protocol restated as `stream.hpp`'s header would carry it; lemmas for GC-R6's four subjects; the crash and schedule cells the simulator needs, listed; each `[quiet-wrong]` item set out for the operator's own mark | documents only; the operator's marks |
+| **GC-S5** | the build (GC-Q7), on the word: the simulator cells first, failing or vacuous without the change as each is meant to be; then the change; `wal.md` §6 and `stream.hpp`'s header rewritten to what is built | the suite and the simulator green at the stage's commit |
+| **GC-S6** | the close: the interleaved A/B over GC's whole change with the last run's waits; the statistics' overhead; `wait-events.md`; `known-gaps.md` - KG-482 restated with what H6 found, an entry for each span that stands with no owner | the operator's word on landing |
+
+Each stage that changes a build input lands carrying "overhead not
+measured; measured at the milestone's close".
+
+## 7. What GC does not do
+
+- It does not take the roll off the latch, change the segment header or
+  touch what a mount's open adopts (KG-040, DY, FX-S3); H5 only measures
+  how much of the commit's wait a roll is.
+- It does not shrink the log (FY, GA) or change what a sync covers (ET).
+- It does not change the log's topology: one stream, one latch, one writer
+  thread stand, and no per-core log is proposed.
+- It does not move the copy into the ring out of the latch (AL-R1).
+- It adds no commit delay, no sibling count and no adaptive batching
+  (GC-R3 (d)), and no `O_DSYNC`, `io_uring` or direct I/O on the log.
+- It does not take the run queue (FZ), the hot row's hold (FS) or the
+  placer; it reads them beside the commit (GC-R4).
+- It sets no target for the wait itself. The bar (GC-Q5) is on what a
+  candidate takes off.
+
+## 8. What must be met first, and what waits for it
+
+**Before GC**: nothing for S0 and S1. For S2 and S3, scenario 5's harness
+above one core as FN left it and FN-R7's placement.
+
+**GC before**: FZ-S1 (GC-R9's shared counter) and FZ-S2's reading of bursts
+behind a sync (FZ's H4), which GC-S2's spans answer for the commit's side.
+FS-S3, which reads a holder's commit inside its hold. GB's close cells,
+whose trade call stalled in `wal_append` at `relaxed` with the cause not
+established (GB-S0 §6): GC-S2's rolls a cell is one of the two readings
+that file asks for.
+
+## 9. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-02
+
+Written on `gc-commit-wait-flush-path` from `b423f5463`, documents only.
+Nothing built, run or measured; no item marked.
