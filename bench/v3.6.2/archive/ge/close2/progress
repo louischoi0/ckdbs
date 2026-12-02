@@ -1,0 +1,64 @@
+14:12:14 asked 1796220734
+14:12:14 locked 1796220734 (close2_run.sh, cap 1345s)
+14:12:21 probe before c4-t32-a1: 45408 syncs in 6 s
+14:12:21 cell c4-t32-a1
+14:13:17 cell c4-t32-a1 rc 0 55s 
+14:13:25 probe before c4-t32-b45408: 38260 syncs in 6 s
+14:13:25 cell c4-t32-b45408
+14:14:25 cell c4-t32-b45408 rc 0 59s 
+14:14:33 probe before c4-t32-b2: 35601 syncs in 6 s
+14:14:33 cell c4-t32-b2
+14:15:33 cell c4-t32-b2 rc 0 58s 
+14:15:41 probe before c4-t32-a35601: 37210 syncs in 6 s
+14:15:41 cell c4-t32-a35601
+14:16:41 cell c4-t32-a35601 rc 0 59s 
+14:16:49 probe before c4-t32-a3: 36939 syncs in 6 s
+14:16:49 cell c4-t32-a3
+14:17:48 cell c4-t32-a3 rc 0 59s 
+14:17:56 probe before c4-t32-b36939: 35415 syncs in 6 s
+14:17:56 cell c4-t32-b36939
+14:18:56 cell c4-t32-b36939 rc 0 59s 
+14:19:04 probe before c4-t32-b4: 38337 syncs in 6 s
+14:19:04 cell c4-t32-b4
+14:20:04 cell c4-t32-b4 rc 0 59s 
+14:20:12 probe before c4-t32-a38337: 34960 syncs in 6 s
+14:20:12 cell c4-t32-a38337
+14:21:12 cell c4-t32-a38337 rc 0 59s 
+14:21:20 probe before c1-t32-a1: 34466 syncs in 6 s
+14:21:20 cell c1-t32-a1
+14:22:18 cell c1-t32-a1 rc 0 58s 
+14:22:26 probe before c1-t32-b34466: 34312 syncs in 6 s
+14:22:26 cell c1-t32-b34466
+14:23:28 cell c1-t32-b34466 rc 0 62s 
+14:23:36 probe before c4-t32-a5: 33806 syncs in 6 s
+14:23:36 cell c4-t32-a5
+14:24:39 cell c4-t32-a5 rc 0 63s 
+14:24:51 probe before c4-t32-b33806: 9357 syncs in 6 s
+14:24:51 probe before c4-t32-b33806: slow; the device is left idle 75 s
+14:26:13 probe before c4-t32-b33806: 45366 syncs in 6 s
+14:26:13 cell c4-t32-b33806
+14:27:10 cell c4-t32-b33806 rc 0 57s 
+14:27:18 probe before c4-t32-b6: 44196 syncs in 6 s
+14:27:18 cell c4-t32-b6
+14:28:14 cell c4-t32-b6 rc 0 56s 
+14:28:23 probe before c4-t32-a44196: 33780 syncs in 6 s
+14:28:23 cell c4-t32-a44196
+14:29:21 cell c4-t32-a44196 rc 0 58s 
+14:29:29 probe before c4-t32-a7: 36340 syncs in 6 s
+14:29:29 cell c4-t32-a7
+14:30:34 cell c4-t32-a7 rc 0 64s 
+14:30:47 probe before c4-t32-b36340: 9476 syncs in 6 s
+14:30:47 probe before c4-t32-b36340: slow; the device is left idle 75 s
+14:32:10 probe before c4-t32-b36340: 35212 syncs in 6 s
+14:32:10 cell c4-t32-b36340
+14:33:10 cell c4-t32-b36340 rc 0 60s 
+14:33:19 probe before c4-t32-b8: 34280 syncs in 6 s
+14:33:19 cell c4-t32-b8
+14:34:19 cell c4-t32-b8 rc 0 59s 
+14:34:26 probe before c4-t32-a34280: 35028 syncs in 6 s
+14:34:26 cell c4-t32-a34280
+14:35:26 cell c4-t32-a34280 rc 0 59s 
+14:35:26 CUT pair c1-t32 2: its second cell could not begin by the cap (1392s of 1345s)
+14:35:34 probe at the end: 36005 syncs in 6 s
+14:35:34 done 1400s
+14:35:34 returned 1796222134 rc=0

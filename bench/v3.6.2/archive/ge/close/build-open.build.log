@@ -1,0 +1,1015 @@
+[  0%] Built target kds_version
+[  0%] Building CXX object CMakeFiles/kds.dir/src/txn/undo_log.cpp.o
+[  1%] Building CXX object CMakeFiles/kds.dir/src/txn/row_compensation.cpp.o
+[  1%] Building CXX object CMakeFiles/kds.dir/src/txn/varheap_release.cpp.o
+[  2%] Building CXX object CMakeFiles/kds.dir/src/txn/visibility.cpp.o
+[  3%] Building CXX object CMakeFiles/kds.dir/src/txn/manager.cpp.o
+[  4%] Building CXX object CMakeFiles/kds.dir/src/txn/recovery_undo.cpp.o
+[  4%] Building CXX object CMakeFiles/kds.dir/src/storage/data_syncer.cpp.o
+[  4%] Building CXX object CMakeFiles/kds.dir/src/storage/device_page_store.cpp.o
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/txn/visibility.cpp: In function ‘kds::StatusOr<kds::txn::Visibility> kds::txn::ResolveThroughUndo(const ReadView&, UndoLog&, uint64_t, bool, uint64_t, uint64_t, std::vector<std::byte>&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/txn/visibility.cpp:31:16: warning: enumeration value ‘kVarHeapAppend’ not handled in switch [-Wswitch]
+   31 |         switch (version.value().type) {
+      |                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/txn/manager.cpp: In member function ‘kds::Status kds::txn::TransactionManager::Compensate(const kds::txn::TrailEntry&, uint64_t, const RowLocator&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/txn/manager.cpp:514:12: warning: enumeration value ‘kVarHeapAppend’ not handled in switch [-Wswitch]
+  514 |     switch (entry.action) {
+      |            ^
+[  5%] Building CXX object CMakeFiles/kds.dir/src/storage/dirty_table_collector.cpp.o
+[  6%] Building CXX object CMakeFiles/kds.dir/src/server/superblock_checkpoint_anchor.cpp.o
+[  6%] Building CXX object CMakeFiles/kds.dir/src/server/page_reclaim.cpp.o
+[  7%] Building CXX object CMakeFiles/kds.dir/src/server/volume_census.cpp.o
+[  8%] Building CXX object CMakeFiles/kds.dir/src/server/backup.cpp.o
+[  8%] Building CXX object CMakeFiles/kds.dir/src/server/restore.cpp.o
+[  9%] Building CXX object CMakeFiles/kds.dir/src/server/core_runtime.cpp.o
+[  9%] Building CXX object CMakeFiles/kds.dir/src/server/mount_recovery.cpp.o
+[ 10%] Building CXX object CMakeFiles/kds.dir/src/stats/access_stats.cpp.o
+[ 11%] Building CXX object CMakeFiles/kds.dir/src/catalog/catalog.cpp.o
+[ 12%] Building CXX object CMakeFiles/kds.dir/src/server/command_dispatcher.cpp.o
+[ 12%] Building CXX object CMakeFiles/kds.dir/src/server/sys_views.cpp.o
+[ 13%] Building CXX object CMakeFiles/kds.dir/src/server/expeditor.cpp.o
+[ 14%] Building CXX object CMakeFiles/kds.dir/src/server/tcp_server.cpp.o
+[ 15%] Building CXX object CMakeFiles/kds.dir/src/server/load_placer.cpp.o
+[ 16%] Building CXX object CMakeFiles/kds.dir/src/server/kwp_load_server.cpp.o
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+  118 | };
+      | ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/sys_views.cpp:118:1: warning: missing initializer for member ‘kds::server::SysViewSpec::key_column’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In function ‘kds::server::DispatchOutcome kds::server::{anonymous}::Refused(const kds::Status&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:381:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+  381 | DispatchOutcome Refused(const Status& status) { return {ErrorReply(status), false, 0, status}; }
+      |                                                                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:381:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:381:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::PageId kds::server::CommandDispatcher::BeginMissRerun(kds::server::Session&, kds::server::DispatchOutcome*)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:823:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+  823 |         *out = DispatchOutcome{ErrorReply(refused), false, 0, refused};
+      |                                                                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:823:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:823:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::sched::Coro kds::server::CommandDispatcher::DispatchAsync(std::string_view, kds::server::Session*, kds::server::DispatchOutcome*)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1382:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1382 |             *out = {ErrorReply(refused), out->should_stop, 0, refused};
+      |                                                                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1382:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1382:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::StageStatement(kds::server::Session*, Body&&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1574:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1574 |         outcome = DispatchOutcome{ErrorReply(refused), false, 0, refused};
+      |                                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1574:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1574:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1611:95: warning: missing initializer for member ‘kds::server::DispatchOutcome::WriteBlock::slot’ [-Wmissing-field-initializers]
+ 1611 |         outcome.write_block = DispatchOutcome::WriteBlock{blocking_writer_, blocked_tuple_key_};
+      |                                                                                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::DispatchInternal(std::string_view, kds::server::Session*)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1923:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1923 |         DispatchOutcome refused{ErrorReply(s), outcome.should_stop, 0, s};
+      |                                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1923:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1923:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::DispatchInner(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2045:43: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2045 |         return {"ERR empty command", false};
+      |                                           ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2045:43: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2045:43: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2065:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2065 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2065:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2065:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2118:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2118 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2118:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2118:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2171:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2171 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2171:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2171:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2174:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2174 |         return {"PONG", false};
+      |                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2174:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2174:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2178:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2178 |         return {"OK bye", true};
+      |                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2178:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2178:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2259:51: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2259 |         return {"ERR unknown CREATE target", false};
+      |                                                   ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2259:51: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2259:51: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2326:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2326 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2326:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2326:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2345:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2345 |             return {"ERR ANALYZE needs a statement to analyze", false};
+      |                                                                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2345:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2345:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2421:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2421 |     return {"ERR unknown command", false};
+      |                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2421:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2421:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2484:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2484 |         return r.ok() ? DispatchOutcome{r.value(), false} : Refused(r.status());
+      |                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2484:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2484:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleBackup(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2496:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2496 |         return {backup_->StatusLine(), false};
+      |                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2496:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2496:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSync()’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2586:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 2586 |     return {"OK synced", false};
+      |                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2586:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:2586:31: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetCabinOptimizer(std::string_view)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3380:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3380 |         return {"ERR SET CABIN_OPTIMIZER takes exactly one value, on or off", false};
+      |                                                                                    ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3380:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3380:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3388:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3388 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3388:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3388:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3391:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3391 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3391:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3391:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetJoinOrder(std::string_view, std::string_view)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3427:80: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3427 |     return {"OK join_order=" + std::string(exec::JoinOrderName(*parsed)), false};
+      |                                                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3427:80: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3427:80: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetMaxConnections(std::string_view, std::string_view)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3468:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3468 |     return {"OK max_connections=" + std::to_string(n), false};
+      |                                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3468:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3468:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleExtension(std::string_view, kds::server::Session&, bool)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3561:96: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3561 |         return {"CREATED EXTENSION name=" + module->name + " version=" + module->version, false};
+      |                                                                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3561:96: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3561:96: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3582:65: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 3582 |     return {"DROPPED EXTENSION name=" + std::string(name), false};
+      |                                                                 ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3582:65: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:3582:65: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleTemplate(std::string_view, kds::server::Session&, bool)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4015:68: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4015 |         return {"DROPPED TEMPLATE name=" + std::string(name), false};
+      |                                                                    ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4015:68: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4015:68: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4065:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4065 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4065:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4065:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleAlterTemplate(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4413:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4413 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4413:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4413:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleCall(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4711:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4711 |                     false};
+      |                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4711:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4711:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleDropPlansOf(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4977:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 4977 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4977:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:4977:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleDropPlan(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5032:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5032 |     if (not_owned.has_value()) return {*not_owned, false};
+      |                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5032:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5032:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5043:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5043 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5043:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5043:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetAsh(std::string_view, std::string_view)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5079:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5079 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5079:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5079:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5090:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5090 |         return {"OK ash_interval_ms=" + std::to_string(ms), false};
+      |                                                                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5090:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5090:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5120:62: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5120 |             return {"ERR CREATE TABLE requires a name", false};
+      |                                                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5120:62: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5120:62: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘virtual kds::server::DispatchOutcome kds::server::IndexBuildRun::Tail(const kds::Status&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5573:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5573 |         return {os.str(), false};
+      |                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5573:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5573:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5584:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5584 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5584:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5584:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::DeclarationBuildRunOf<Build>::Publish(const kds::Status&) [with Build = kds::exec::AssertionBuild]’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5700:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5700 |     return {os.str(), false};
+      |                            ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5700:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5700:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::DeclarationBuildRunOf<Build>::Publish(const kds::Status&) [with Build = kds::exec::TransitionBuild]’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5715:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5715 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5715:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5715:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘virtual kds::server::DispatchOutcome kds::server::GatherRun::Tail(const kds::Status&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5796:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5796 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5796:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5796:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘virtual kds::server::DispatchOutcome kds::server::PurgeIndexRun::Tail(const kds::Status&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5942:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 5942 |                 false, removed_};
+      |                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5942:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5942:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6252:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6252 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6252:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6252:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6256:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6256 |         return {std::move(reply), false};
+      |                                        ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6256:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6256:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleIndex(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6364:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6364 |         return {"ERR expected a CREATE INDEX or DROP INDEX statement", false};
+      |                                                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6364:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6364:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6533:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6533 |                                            false};
+      |                                                 ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6533:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6533:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6549:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6549 |                         false};
+      |                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6549:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6549:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6565:36: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6565 |             return {os.str(), false};
+      |                                    ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6565:36: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6565:36: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleCabin(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6612:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6612 |         return {"ERR expected a CREATE CABIN or DROP CABIN statement", false};
+      |                                                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6612:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6612:77: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RunCabinDdl(const kds::parser::CabinStmt&, kds::catalog::Oid)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6666:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6666 |                                            false};
+      |                                                 ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6666:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6666:49: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6691:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6691 |         return {os.str(), false};
+      |                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6691:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6691:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6726:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6726 |     return {os.str(), false};
+      |                            ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6726:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6726:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleAlter(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6736:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6736 |         return {"ERR expected an ALTER TABLE statement", false};
+      |                                                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6736:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6736:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6808:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6808 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6808:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6808:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6921:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 6921 |     return {os.str(), false};
+      |                            ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6921:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:6921:28: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7167:29: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7167 |         return {reply, false};
+      |                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7167:29: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7167:29: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7228:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7228 |                     false};
+      |                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7228:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7228:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7248:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7248 |         return {"DROPPED COLUMN " + stmt.table_name + "." + stmt.old_column, false};
+      |                                                                                   ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7248:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7248:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7266:65: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7266 |             return {"ERR expected a DROP TABLE statement", false};
+      |                                                                 ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7266:65: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7266:65: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7300:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7300 |                                        false};
+      |                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7300:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7300:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7308:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7308 |                                        false};
+      |                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7308:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7308:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7320:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7320 |                                        false};
+      |                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7320:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7320:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7329:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7329 |                                        false};
+      |                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7329:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7329:45: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7346:72: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7346 |                 return DispatchOutcome{"ERR " + *planned.value(), false};
+      |                                                                        ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7346:72: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7346:72: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7427:98: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7427 |         return {"DROPPED TABLE " + stmt.table_name + " oid=" + std::to_string(oid.value()), false};
+      |                                                                                                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7427:98: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7427:98: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleNamespace(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7476:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7476 |         return {"ERR expected a CREATE NAMESPACE or DROP NAMESPACE statement", false};
+      |                                                                                     ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7476:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7476:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7496:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7496 |                     false};
+      |                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7496:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7496:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7537:96: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7537 |         return {"DROPPED NAMESPACE " + stmt.name + " oid=" + std::to_string(oid.value()), false};
+      |                                                                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7537:96: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7537:96: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleAssertion(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7589:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7589 |         return {"ERR expected a CREATE ASSERTION or DROP ASSERTION statement", false};
+      |                                                                                     ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7589:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7589:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7606:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7606 |         return {os.str(), false};
+      |                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7606:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7606:32: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleTransition(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7686:87: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7686 |         return {"ERR expected a CREATE TRANSITION or DROP TRANSITION statement", false};
+      |                                                                                       ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7686:87: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7686:87: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7760:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 7760 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7760:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7760:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘std::optional<kds::server::DispatchOutcome> kds::server::CommandDispatcher::ColumnRowOf(const kds::parser::ColumnDef&, uint32_t, kds::catalog::SysColumnRow&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8572:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8572 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8572:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8572:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8582:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8582 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8582:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8582:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8609:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8609 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8609:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8609:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8639:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8639 |                     false};
+      |                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8639:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8639:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8651:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8651 |                     false};
+      |                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8651:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8651:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8674:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8674 |                         false};
+      |                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8674:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8674:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8694:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8694 |                         false};
+      |                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8694:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8694:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8715:67: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8715 |             return {"ERR expected a CREATE TABLE statement", false};
+      |                                                                   ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8715:67: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8715:67: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8974:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 8974 |                         false};
+      |                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8974:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:8974:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9045:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 9045 |                         false};
+      |                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9045:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9045:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9076:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 9076 |                         false};
+      |                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9076:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9076:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9125:37: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 9125 |         return {created.str(), false};
+      |                                     ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9125:37: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9125:37: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 17%] Building CXX object CMakeFiles/kds.dir/src/server/kwp_session.cpp.o
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::SelectRun::FinishAggregate(const kds::Status&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9956:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 9956 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9956:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:9956:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::SelectRun::Finish(const kds::Status&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10009:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10009 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10009:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10009:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::InsertInner(std::string_view, WriteScope&, const kds::exec::StatementContext&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10079:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10079 |         return {"ERR expected an INSERT statement", false};
+      |                                                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10079:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10079:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In function ‘kds::server::DispatchOutcome kds::server::{anonymous}::WroteRows(std::string, uint64_t, kds::catalog::Oid)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10231:54: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10231 |     DispatchOutcome out{std::move(reply), false, rows};
+      |                                                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10231:54: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10231:54: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10251:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10251 |                                    false};
+      |                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10251:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10251:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10263:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10263 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10263:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10263:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::InsertParsed(const kds::parser::InsertStmt&, WriteScope&, const kds::exec::StatementContext&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10379:88: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10379 |             return {"INSERTED oid=" + std::to_string(oid.value()) + " rows=0", false, 0};
+      |                                                                                        ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10379:88: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10379:88: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10436:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+10436 |         return {"INSERTED oid=" + std::to_string(oid.value()) + " rows=0", false, 0};
+      |                                                                                    ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10436:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:10436:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::InsertOnConflict(kds::catalog::Oid, const kds::catalog::TableAccess&, const kds::parser::InsertStmt&, const kds::parser::InsertStmt&, const kds::catalog::TableAccess::IndexRef*, WriteScope&, const kds::exec::StatementContext&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:11007:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+11007 |     if (inserted == 0) return {"INSERTED oid=" + std::to_string(oid) + " rows=0", false, 0};
+      |                                                                                           ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:11007:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:11007:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘std::optional<kds::server::DispatchOutcome> kds::server::CommandDispatcher::ExistingRelationReply(kds::catalog::Oid, std::string_view)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12342:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+12342 |     return DispatchOutcome{"EXISTS oid=" + std::to_string(existing.value()), false};
+      |                                                                                   ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12342:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12342:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleCatalogView(const kds::parser::SelectStmt&, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12752:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+12752 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12752:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12752:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12874:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+12874 |                     "correlate against", false};
+      |                                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12874:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12874:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12894:39: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+12894 |                     "supported", false};
+      |                                       ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12894:39: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:12894:39: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13016:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13016 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13016:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13016:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RunAggregated(kds::server::ResultSink&, kds::server::TextResultSink&, const kds::exec::StepChain&, kds::exec::TrailCollector*, const kds::exec::TrailReplay*, const std::optional<kds::server::StatementIdentity>&, const kds::txn::Snapshot&, kds::exec::ExecStats&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13133:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13133 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13133:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13133:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RunAnalyze(const kds::exec::StepChain&, kds::exec::TrailCollector*, const kds::exec::TrailReplay*, const std::optional<kds::server::StatementIdentity>&, const kds::txn::Snapshot&, kds::exec::OutputSort&, const std::string&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13337:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13337 |     DispatchOutcome out{os.str(), false};
+      |                                        ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13337:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13337:40: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSelect(std::string_view, kds::server::Session&, bool, const kds::txn::Snapshot*, const kds::exec::StatementContext*, bool)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13418:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13418 |         return {"ERR expected a SELECT statement", false};
+      |                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13418:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13418:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleLockingRead(const kds::parser::SelectStmt&, kds::server::Session&, bool, bool, const kds::exec::StatementContext&, const kds::txn::Snapshot&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13463:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13463 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13463:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13463:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::SelectBody(const std::shared_ptr<kds::server::SelectRun>&, kds::server::Session&, bool, const kds::exec::StatementContext*, std::string_view)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13559:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13559 |                         false};
+      |                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13559:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13559:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13565:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13565 |                         false};
+      |                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13565:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13565:30: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13592:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13592 |                     false};
+      |                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13592:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13592:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13983:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+13983 |         return {"ERR " + described.message(), false, 0, described};
+      |                                                                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13983:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:13983:66: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15533:92: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15533 |             return {"DROPPED VIEW " + stmt.name + " oid=" + std::to_string(view_oid), false};
+      |                                                                                            ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15533:92: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15533:92: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15747:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15747 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15747:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15747:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘std::optional<kds::server::DispatchOutcome> kds::server::CommandDispatcher::TryQueryLayer(std::string_view, kds::server::Session&, const kds::txn::Snapshot&, const kds::exec::StatementContext*)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15811:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15811 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15811:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15811:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::UpdateInner(std::string_view, WriteScope&, const kds::txn::Snapshot&, kds::server::WalkCursor, const kds::exec::StatementContext&, std::vector<kds::exec::SubqueryResult>&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15826:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+15826 |         return {"ERR expected an UPDATE statement", false};
+      |                                                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15826:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:15826:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::UpdateParsed(kds::parser::UpdateStmt&, WriteScope&, const kds::txn::Snapshot&, kds::server::WalkCursor, const kds::exec::StatementContext&, std::vector<kds::exec::SubqueryResult>&, std::optional<long unsigned int>, std::string_view)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17368:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17368 |                 return {"UPDATED 0", false, 0};
+      |                                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17368:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17368:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17416:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17416 |     if (!any.value()) return {"UPDATED " + std::to_string(updated), false, updated};
+      |                                                                                   ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17416:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17416:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+[ 17%] Building CXX object CMakeFiles/kds.dir/src/wal/stream.cpp.o
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RunLockingRead(const kds::parser::SelectStmt&, kds::server::Session&, const kds::exec::StatementContext&, const kds::txn::Snapshot&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17672:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17672 |     DispatchOutcome out{text_sink.Take(), false};
+      |                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17672:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17672:48: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleBegin(std::string_view, std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17683:81: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17683 |         return {"ERR this server was built without a transaction manager", false};
+      |                                                                                 ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17683:81: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17683:81: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17689:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17689 |         return {"ERR a transaction is already open; COMMIT or ROLLBACK first", false};
+      |                                                                                     ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17689:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17689:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17776:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17776 |                     false};
+      |                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17776:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17776:26: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17806:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17806 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17806:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17806:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::BeginReadOnly(kds::txn::IsolationLevel, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17836:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17836 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17836:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17836:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleCommit(kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17841:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17841 |         return {"ERR no transaction is open", false};
+      |                                                    ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17841:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17841:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17847:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17847 |         return {"ERR current transaction is aborted; ROLLBACK", false};
+      |                                                                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17847:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17847:70: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17858:44: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17858 |         return {"COMMIT trx_id=none", false};
+      |                                            ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17858:44: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17858:44: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::CommitLocal(kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17912:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17912 |         return {"COMMIT trx_id=" + std::to_string(id), false};
+      |                                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17912:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17912:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17971:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17971 |         return {"COMMIT trx_id=" + std::to_string(id), false};
+      |                                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17971:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17971:61: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17992:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17992 |     return {"COMMIT trx_id=" + std::to_string(id), false};
+      |                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17992:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17992:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleRollback(kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17997:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+17997 |         return {"ERR no transaction is open", false};
+      |                                                    ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17997:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:17997:52: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18004:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18004 |         return {"ROLLBACK trx_id=" + TrxIdText(expired), false};
+      |                                                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18004:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18004:63: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18009:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18009 |         return {"ROLLBACK trx_id=none", false};
+      |                                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18009:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18009:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::RollbackLocal(kds::server::Session&, kds::stats::TxnEnd)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18056:59: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18056 |     return {"ROLLBACK trx_id=" + std::to_string(id), false};
+      |                                                           ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18056:59: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18056:59: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleUse(std::string_view, std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18097:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18097 |     return {"USE namespace=" + std::string(name), false};
+      |                                                        ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18097:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18097:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleReset(std::string_view, std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18146:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18146 |     DispatchOutcome out{"RESET SESSION", false};
+      |                                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18146:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18146:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetIsolation(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18154:64: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18154 |         return {"ERR expected LEVEL after SET ISOLATION", false};
+      |                                                                ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18154:64: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18154:64: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18163:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18163 |         return {"ERR cannot change the isolation level inside a transaction", false};
+      |                                                                                    ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18163:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18163:84: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18166:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18166 |     return {std::string("SET isolation=") + txn::IsolationLevelName(parsed.value()), false};
+      |                                                                                           ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18166:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18166:91: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetDurability(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18193:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18193 |         return {"ERR cannot change the durability class inside a transaction", false};
+      |                                                                                     ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18193:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18193:85: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18196:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18196 |     return {std::string("SET durability=") + wal::DurabilityClassName(parsed.value()), false};
+      |                                                                                             ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18196:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18196:93: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleSetPriority(std::string_view, std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18222:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18222 |                 false};
+      |                      ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18222:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18222:22: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18225:79: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+18225 |     return {"SET priority=" + std::string(PriorityName(parsed.value())), false};
+      |                                                                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18225:79: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:18225:79: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleWaystone(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:19615:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+19615 |     return {reply, false};
+      |                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:19615:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:19615:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::CreatedPlan(kds::StatusOr<kds::exec::PlanRow>, const kds::exec::CreatePlanStmt&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20605:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+20605 |     return {reply, false};
+      |                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20605:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20605:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleAlterPlan(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20744:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+20744 |     if (not_owned.has_value()) return {*not_owned, false};
+      |                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20744:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20744:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20751:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+20751 |             false};
+      |                  ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20751:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20751:18: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandleAdvisePlan(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20934:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+20934 |     return {reply, false};
+      |                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20934:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20934:25: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::HandlePurge(std::string_view, kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20948:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+20948 |         return {"ERR expected a PURGE statement", false};
+      |                                                        ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20948:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:20948:56: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21027:69: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+21027 |         if (!keyed.value().has_value()) return {"PURGED 0", false, 0};  // names no key
+      |                                                                     ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21027:69: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21027:69: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21039:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+21039 |     if (lo >= hi) return {"PURGED 0", false, 0};  // names no key
+      |                                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21039:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21039:47: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21177:17: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+21177 |     return ended({"PURGED " + std::to_string(purged), false, purged}, purged);
+      |            ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21177:17: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21177:17: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21506:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+21506 |             return DispatchOutcome{reply, false, cleaned_};
+      |                                                          ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21506:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21506:58: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In lambda function:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21592:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+21592 |         return DispatchOutcome{"", false};
+      |                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21592:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21592:41: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In member function ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::DeleteInner(std::string_view, WriteScope&, const kds::txn::Snapshot&, kds::server::WalkCursor, const kds::exec::StatementContext&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21607:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+21607 |         return {"ERR expected a DELETE statement", false};
+      |                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21607:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21607:57: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21861:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+21861 |                 return {"DELETED 0", false, 0};
+      |                                              ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21861:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21861:46: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21888:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+21888 |     if (!any.value()) return {"DELETED " + std::to_string(deleted), false, deleted};
+      |                                                                                   ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21888:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:21888:83: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In instantiation of ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::StageStatement(kds::server::Session*, Body&&) [with Body = kds::server::CommandDispatcher::DispatchAndStage(std::string_view, kds::server::Session*)::<lambda(kds::server::Session&)>]’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1486:23:   required from here
+ 1486 |         StageStatement(session, [&](Session& active) { return DispatchInner(line, active); });
+      |         ~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1574:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1574 |         outcome = DispatchOutcome{ErrorReply(refused), false, 0, refused};
+      |                                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1574:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1574:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1611:95: warning: missing initializer for member ‘kds::server::DispatchOutcome::WriteBlock::slot’ [-Wmissing-field-initializers]
+ 1611 |         outcome.write_block = DispatchOutcome::WriteBlock{blocking_writer_, blocked_tuple_key_};
+      |                                                                                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp: In instantiation of ‘kds::server::DispatchOutcome kds::server::CommandDispatcher::StageStatement(kds::server::Session*, Body&&) [with Body = kds::server::BuildRun::Execute(_ZN3kds6server8BuildRun7ExecuteEPNS0_15DispatchOutcomeE.Frame*)::<lambda(kds::server::Session&)>]’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:5353:29:   required from here
+ 5353 |     *out = d_.StageStatement(&session_, [&](Session& active) {
+      |            ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5354 |         d_.StampStatement(active);
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5355 |         // The head took the statement's boundary; a second would re-mint an
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5356 |         // explicit transaction's view mid-statement.
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5357 |         d_.statement_boundary_taken_ = true;
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5358 |         DispatchOutcome reply = FramedTail(active, ran);
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5359 |         // A cancelled statement leaves an open transaction failed
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5360 |         // (`protocol.md` §10), whatever the build's own refusals leave - a
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5361 |         // declaration's own refusals poison nothing (the operator's ruling of
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5362 |         // 2026-10-21).
+      |         ~~~~~~~~~~~~~~~      
+ 5363 |         if (ran.code() == StatusCode::kCancelled) active.Poison();
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 5364 |         decided_ = true;
+      |         ~~~~~~~~~~~~~~~~     
+ 5365 |         return reply;
+      |         ~~~~~~~~~~~~~        
+ 5366 |     });
+      |     ~~                       
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1574:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::binding’ [-Wmissing-field-initializers]
+ 1574 |         outcome = DispatchOutcome{ErrorReply(refused), false, 0, refused};
+      |                                                                         ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1574:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::examined’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1574:73: warning: missing initializer for member ‘kds::server::DispatchOutcome::compile_ns’ [-Wmissing-field-initializers]
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1611:95: warning: missing initializer for member ‘kds::server::DispatchOutcome::WriteBlock::slot’ [-Wmissing-field-initializers]
+ 1611 |         outcome.write_block = DispatchOutcome::WriteBlock{blocking_writer_, blocked_tuple_key_};
+      |                                                                                               ^
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/kwp_session.cpp: In function ‘constexpr uint8_t kds::server::{anonymous}::TxnStateOf(const kds::server::Session&)’:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/kwp_session.cpp:35:51: warning: call to non-‘constexpr’ function ‘kds::server::Session::State kds::server::Session::state() const’ [-Winvalid-constexpr]
+   35 |     return static_cast<std::uint8_t>(session.state());
+      |                                      ~~~~~~~~~~~~~^~
+In file included from /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/include/kds/server/command_dispatcher.hpp:66,
+                 from /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/include/kds/server/kwp_session.hpp:17,
+                 from /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/kwp_session.cpp:1:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/include/kds/server/session.hpp:200:11: note: ‘kds::server::Session::State kds::server::Session::state() const’ declared here
+  200 |     State state() const noexcept { return state_; }
+      |           ^~~~~
+[ 18%] Building CXX object CMakeFiles/kds.dir/src/wal/commit_span_log.cpp.o
+[ 19%] Building CXX object CMakeFiles/kds.dir/src/wal/manager.cpp.o
+[ 19%] Building CXX object CMakeFiles/kds.dir/src/wal/checkpointer.cpp.o
+[ 20%] Building CXX object CMakeFiles/kds.dir/src/wal/file_log_device.cpp.o
+[ 21%] Building CXX object CMakeFiles/kds.dir/src/exec/purge_key.cpp.o
+[ 21%] Building CXX object CMakeFiles/kds.dir/src/exec/clean_dropped.cpp.o
+[ 22%] Building CXX object CMakeFiles/kds.dir/src/exec/varheap_sweep.cpp.o
+[ 23%] Building CXX object CMakeFiles/kds.dir/src/exec/fk_check.cpp.o
+[ 24%] Building CXX object CMakeFiles/kds.dir/src/exec/plan_printer.cpp.o
+[ 25%] Building CXX object CMakeFiles/kds.dir/src/exec/step_compiler.cpp.o
+[ 25%] Building CXX object CMakeFiles/kds.dir/src/exec/step_vm.cpp.o
+[ 26%] Building CXX object CMakeFiles/kds.dir/src/exec/wal_row_log.cpp.o
+[ 26%] Building CXX object CMakeFiles/kds.dir/src/exec/index_ddl.cpp.o
+[ 27%] Building CXX object CMakeFiles/kds.dir/src/exec/assertion_build.cpp.o
+[ 27%] Building CXX object CMakeFiles/kds.dir/src/exec/assertion_catalog.cpp.o
+[ 28%] Building CXX object CMakeFiles/kds.dir/src/exec/declaration_relation.cpp.o
+[ 29%] Building CXX object CMakeFiles/kds.dir/src/exec/transition.cpp.o
+[ 29%] Building CXX object CMakeFiles/kds.dir/src/exec/assertion_check.cpp.o
+[ 30%] Building CXX object CMakeFiles/kds.dir/src/exec/cabin_optimizer_exec.cpp.o
+[ 30%] Building CXX object CMakeFiles/kds.dir/src/exec/cabin_optimizer_view.cpp.o
+[ 31%] Building CXX object CMakeFiles/kds.dir/src/exec/index_maintain.cpp.o
+[ 32%] Building CXX object CMakeFiles/kds.dir/src/exec/heap_release.cpp.o
+[ 32%] Building CXX object CMakeFiles/kds.dir/src/exec/index_purge.cpp.o
+In file included from /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/include/kds/txn/lock_table.hpp:15,
+                 from /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/include/kds/exec/index_purge.hpp:11,
+                 from /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/include/kds/exec/heap_release.hpp:10,
+                 from /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/include/kds/server/command_dispatcher.hpp:22,
+                 from /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:1:
+In destructor ‘kds::txn::HolderProgress::Scope::~Scope()’,
+    inlined from ‘constexpr void std::_Optional_payload_base<_Tp>::_M_destroy() [with _Tp = kds::txn::HolderProgress::Scope]’ at /usr/include/c++/16/optional:325:35,
+    inlined from ‘constexpr void std::_Optional_payload_base<_Tp>::_M_reset() [with _Tp = kds::txn::HolderProgress::Scope]’ at /usr/include/c++/16/optional:361:14,
+    inlined from ‘constexpr void std::_Optional_payload_base<_Tp>::_M_reset() [with _Tp = kds::txn::HolderProgress::Scope]’ at /usr/include/c++/16/optional:358:7,
+    inlined from ‘constexpr std::_Optional_payload<_Tp, false, _Copy, _Move>::~_Optional_payload() [with _Tp = kds::txn::HolderProgress::Scope; bool _Copy = false; bool _Move = false]’ at /usr/include/c++/16/optional:484:65,
+    inlined from ‘constexpr std::_Optional_base<kds::txn::HolderProgress::Scope, false, false>::~_Optional_base()’ at /usr/include/c++/16/optional:508:12,
+    inlined from ‘constexpr std::optional<kds::txn::HolderProgress::Scope>::~optional()’ at /usr/include/c++/16/optional:812:11,
+    inlined from ‘kds::server::CommandDispatcher::DdlBuildLock::~DdlBuildLock()’ at /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/src/server/command_dispatcher.cpp:7552:59:
+/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ge/include/kds/txn/holder_progress.hpp:73:17: warning: ‘((kds::txn::HolderProgress::Scope*)this)[2].kds::txn::HolderProgress::Scope::slot_’ may be used uninitialized [-Wmaybe-uninitialized]
+   73 |             if (slot_ != nullptr) slot_->holder.store(0, std::memory_order_release);
+      |                 ^~~~~
+[ 32%] Linking CXX static library libkds.a
+[ 98%] Built target kds
+[ 99%] Building CXX object CMakeFiles/kds_server.dir/src/server/main.cpp.o
+[100%] Linking CXX executable kds_server
+[100%] Built target kds_server

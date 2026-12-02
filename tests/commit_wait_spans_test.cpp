@@ -473,7 +473,8 @@ TEST(CommitWaitSpansTest, TheStreamsSyncIsClassifiedAgainstTheDataFilesSyncs) {
 
 // A commit whose record is written after the writer took its target waits
 // that pass's sync out and is covered by the next: two syncs end inside its
-// wait, and the first one's time is its `w3_sync_wait`.
+// wait, and the first one's time is its `w1_drain` (it ends before this
+// commit's drain begins).
 TEST(CommitWaitSpansTest, ACommitASyncEndsWithoutCoveringWaitsThroughTwo) {
     Log log;
     log.Open(/*writer=*/true);

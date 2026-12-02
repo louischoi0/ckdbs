@@ -99,10 +99,11 @@ public:
     // within microseconds of its park and read at its resume, and while it
     // waits every core keeps writing - a device write a drain that found
     // records. **The bound is in time, the write rate times the wait, and
-    // no count of sessions gives it**: at the 12,000 to 24,000 device writes
-    // a second scenario 5 measured, 256 events were written over in 12 to
-    // 21 ms (5 to 19 % of the parked commits lost their write,
-    // `bench/v3.5.3/results-gc-s2-*`) and 16,384 are in 0.7 to 1.4 s. A
+    // no count of sessions gives it**: at the 12,000 to 21,000 device writes
+    // a second scenario 5's first pass measured, 256 events were written
+    // over in 12 to 21 ms (5 to 19 % of the parked commits lost their write,
+    // `bench/v3.5.3/results-gc-s2-*`), and at the second pass's 9,800 to
+    // 24,400 a second 16,384 are in 0.7 to 1.7 s. A
     // commit that waits longer than that - behind a device sync of a second,
     // which the same cells show - is `unattributed`, never booked from
     // another's event. 512 KiB a ring, on the heap, one stream an instance.
@@ -204,9 +205,16 @@ private:
         std::atomic<std::uint64_t> head_{0};     // events numbered so far
         std::atomic_flag busy_ = ATOMIC_FLAG_INIT;  // a note in progress
         std::atomic<std::uint64_t> dropped_{0};
+        // The highest LSN noted; under `busy_`. Placed beside `head_`, which
+        // every note stores, and not at the ring's end: the last word of
+        // `writes_` is 8 bytes below `syncs_.slots_` and 16 below
+        // `syncs_.head_`, which every commit reads as it parks, and whether
+        // those share a cache line is by where the log is placed. The
+        // ring's last 64 bytes are `bytes_`' buckets 24 up (16.8 s and
+        // over), which no shorter event writes.
+        Lsn high_lsn_ = 0;
         sched::EventTotals totals_;  // written under `busy_`
         BytesByBucket bytes_{};      // written under `busy_`
-        Lsn high_lsn_ = 0;           // the highest LSN noted; under `busy_`
     };
 
     Ring writes_;

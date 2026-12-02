@@ -1,0 +1,7 @@
+samples 39041; with a sched_yield frame 583 (1.49 %)
+  thread kds_server: 583 (1.49 %)
+| thread | nearest engine frame above the yield | its caller | samples | share of all samples |
+|---|---|---|---|---|
+| kds_server | `kds::storage::DevicePageStore::PinFrameAndRelease` | `kds::storage::DevicePageStore::FetchAndPin` | 460 | 1.18 % |
+| kds_server | `kds::wal::WalStream::Flush` | `kds::wal::WalManager::RequestSyncNowMaybeTried` | 122 | 0.31 % |
+| kds_server | `kds::wal::WalStream::Flush` | `kds::wal::WalManager::RequestSyncNow` | 1 | 0.00 % |
