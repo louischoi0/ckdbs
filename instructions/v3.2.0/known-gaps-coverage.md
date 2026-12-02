@@ -656,6 +656,7 @@ order, whose own text says what it does with it.
 | KG-509 | Testing | The bench host's one device slows after a burst of writes, a cell can leave it slow for the next, and no harness but GE's probes it | - | - | - | `bench/README.md` | `3ddad5856` | added at GE-S6 |
 | KG-510 | Statement scheduling | GE-S1's counter read 2.3 to 4.5 % more server CPU an operation at 4 cores in three plain pairs of four; with its `high_lsn_` moved, a second A/B reads no regression by its rule, at a resolution that cannot see 3 %, and whether the layout was the cost is not measured | GE | GE-S6 | fix | `docs/spec/wait-events.md` | `a20f3c1cc` | added at GE-S6's stop; restated at GE's close, which is narrow on it |
 | KG-511 | WAL | A thread that meets another's log write in flight spins until it ends, and where the log's writes are slow that is up to as much server CPU again as the statement's own | - | - | - | `docs/spec/wal.md` | `a20f3c1cc` | added at GE's close |
+| KG-512 | WAL | A fresh data file started on a log directory another instance left is recovered from that instance's log, and serves its rows with no refusal (`[quiet-wrong]`) | - | - | - | `docs/spec/wal.md` | `ca4e8125a` (the binary of `3ddad5856`) | added at GF-S1, found at GF-S0 |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

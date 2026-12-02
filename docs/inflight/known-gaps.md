@@ -663,6 +663,28 @@ re-read sixteen**; the others are as true as the commit each names.
   syncs (16.4 to 262 ms; 67 to 90 % of its log syncs begin beside one) is
   16 to 21 % of the two spans. To determine D: the grid of GE-Q3 on a
   host with a second device. Cost only.
+- **KG-512. A fresh data file started on a log directory another instance
+  left is recovered from that instance's log, and serves its rows with no
+  refusal** `[quiet-wrong]`. Measured at GF-S0 with the binary of
+  `3ddad5856` (`instructions/v3.2.0/gf-s0-census.md` §6;
+  `bench/v3.6.2/archive/gf/s0/used_dir_probe.sh` and its `.progress`), the
+  code read on `wf-gf` at `ca4e8125a`: a new data file whose `wal_dir`
+  names a directory holding another instance's segments starts, prints
+  "12128 records scanned ... redo applied 12087", and answers
+  `SELECT COUNT(*)` on the other instance's table with its 4,000 rows. A
+  fresh mount adopts every segment from 0 (`src/server/expeditor.cpp:958-960`),
+  its anchor is 0 so recovery scans from the head with the durable-point
+  test off (`src/server/mount_recovery.cpp:20-25`), and a segment's header
+  carries a magic, a version, `core_id`, `segment_no` and `start_lsn`
+  (`src/wal/record.cpp:224-239`) and nothing of the data file it belongs
+  to. It takes an operator's configuration that points a new instance at a
+  used directory; nothing in the engine refuses it. Not tried: a used
+  directory under an existing data file of another lineage, and a restore
+  (which lays out onto an empty or absent directory,
+  `src/server/restore.cpp:533-536`). GF does not close it: a stamp in the
+  segment header or the superblock is a format event (GF-R1), and a
+  refusal of a non-empty log directory at a fresh mount is a contract no
+  spec states. Owner: `docs/spec/wal.md` §4.1; no order takes it.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
