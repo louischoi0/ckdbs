@@ -2033,7 +2033,7 @@ TEST_F(KwpSessionTest, ACallEndingInASelectAnswersItsRowsThenItsCompletion) {
 
     ASSERT_EQ(Run("CREATE TEMPLATE broken (k int64) AS "
                   "UPDATE t SET v = v + 1 WHERE id = $k; "
-                  "UPDATE t SET nope = 1 WHERE id = $k; END")
+                  "INSERT INTO t (id, v, name) VALUES ($k, 0, 'dup'); END")
                   .rfind("CREATED TEMPLATE", 0),
               0u);
     Feed(ClientFrameType::kSync, {});
@@ -2042,6 +2042,82 @@ TEST_F(KwpSessionTest, ACallEndingInASelectAnswersItsRowsThenItsCompletion) {
     EXPECT_EQ(refused[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
     EXPECT_FALSE(session_->session().in_explicit_txn());
     EXPECT_NE(Run("SELECT v FROM t WHERE id = 2").find("21"), std::string::npos);
+}
+
+
+// GB-S2: a carrying statement's row is the call's own and no reply's - a
+// call that carries answers its one completion - and a guard that does not
+// hold answers one error of its own category, the call rolled back.
+TEST_F(KwpSessionTest, ACarryingCallAnswersNoRowAndItsGuardOneError) {
+    Handshake();
+    ASSERT_EQ(Run("CREATE TEMPLATE spend (k int64, amt int32) AS "
+                  "SELECT v INTO $had FROM t WHERE id = $k FOR UPDATE; "
+                  "CHECK ($had >= $amt); "
+                  "UPDATE t SET v = v - $amt WHERE id = $k RETURNING v INTO $left; "
+                  "UPDATE t SET name = 'spent' WHERE id = $k AND v = $left; END")
+                  .rfind("CREATED TEMPLATE", 0),
+              0u);
+    auto frames = RunStatement("CALL spend(2, 5)");
+    ASSERT_EQ(frames.size(), 1u);
+    ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
+    wire::PayloadReader r(frames[0].payload);
+    auto tag = r.Text();
+    auto affected = r.U64();
+    ASSERT_TRUE(tag.has_value() && tag->has_value());
+    EXPECT_EQ(**tag, "CALLED spend statements=4 rows=1,0,1,1");
+    EXPECT_EQ(*affected, 2u);
+    EXPECT_NE(Run("SELECT v, name FROM t WHERE id = 2").find("15,spent"), std::string::npos);
+
+    Feed(ClientFrameType::kSync, {});
+    auto refused = RunStatement("CALL spend(2, 16)");
+    ASSERT_EQ(refused.size(), 1u);
+    ASSERT_EQ(refused[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    auto err = wire::DecodeError(refused[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_EQ(err.value().category(), wire::ErrorCategory::kCheckViolation) << err.value().message;
+    EXPECT_FALSE(session_->session().in_explicit_txn());
+    Feed(ClientFrameType::kSync, {});
+    EXPECT_NE(Run("SELECT v, name FROM t WHERE id = 2").find("15,spent"), std::string::npos);
+    // The session's sink is its own again: the next statement's rows leave.
+    EXPECT_EQ(RunStatement("SELECT id FROM t WHERE id = 2").size(), 3u);
+}
+
+// GB-S3 over the wire: a REPLAN answers its tag as a DDL does, a call after
+// it runs under the plan it set, and a clause the statement cannot take is
+// one error naming a byte of the ALTER.
+TEST_F(KwpSessionTest, AReplanAnswersItsTagAndTheNextCallRunsUnderIt) {
+    Handshake();
+    ASSERT_EQ(Run("CREATE TEMPLATE touch (k int64) AS "
+                  "UPDATE t SET name = 'seen' WHERE id = $k; END")
+                  .rfind("CREATED TEMPLATE", 0),
+              0u);
+    EXPECT_NE(Run("SELECT revision, plans FROM sys.templates")
+                  .find("1,1 registration PLAN (ACCESS t TUPLE_KEY)"),
+              std::string::npos);
+    auto frames = RunStatement("ALTER TEMPLATE touch REPLAN STATEMENT 1 PLAN (ACCESS t SCAN)");
+    ASSERT_EQ(frames.size(), 1u);
+    ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
+    wire::PayloadReader r(frames[0].payload);
+    auto tag = r.Text();
+    ASSERT_TRUE(tag.has_value() && tag->has_value());
+    EXPECT_EQ(**tag, "ALTERED TEMPLATE name=touch revision=2 plans=1");
+    Feed(ClientFrameType::kSync, {});
+    EXPECT_EQ(Run("CALL touch(2)"), "CALLED touch statements=1 rows=1");
+    EXPECT_NE(Run("SELECT name FROM t WHERE id = 2").find("seen"), std::string::npos);
+
+    const std::string bad = "ALTER TEMPLATE touch REPLAN STATEMENT 1 PLAN (ACCESS t INDEX nope)";
+    auto refused = RunStatement(bad);
+    ASSERT_EQ(refused.size(), 1u);
+    ASSERT_EQ(refused[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    auto err = wire::DecodeError(refused[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_NE(err.value().message.find("(byte " + std::to_string(bad.find("nope")) + ")"),
+              std::string::npos)
+        << err.value().message;
+    Feed(ClientFrameType::kSync, {});
+    EXPECT_NE(Run("SELECT revision, plans FROM sys.templates")
+                  .find("2,1 admin PLAN (ACCESS t SCAN)"),
+              std::string::npos);
 }
 
 }  // namespace

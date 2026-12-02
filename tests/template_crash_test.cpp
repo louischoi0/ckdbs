@@ -113,6 +113,60 @@ TEST(TemplateCrashTest, ACallCutAnywhereIsAllOfItOrNoneOfIt) {
     EXPECT_TRUE(whole_at_last) << "the whole log did not carry the call";
 }
 
+// GB-S2: a call that carries - a locking read's value, a guard over it, two
+// writes' `RETURNING` values written on into two more rows - cut after every
+// record it logs. A carried value is the call's memory and no record: a
+// mount holds every row the call wrote, each holding the value the call
+// carried into it, or none of them.
+TEST(TemplateCrashTest, ACarryingCallCutAnywhereIsAllOfItOrNoneOfIt) {
+    TempDir before;
+    TempDir after;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        CommandDispatcher& d0 = rig->core(0).dispatcher();
+        Schema(d0);
+        Ok(d0, "CREATE TABLE ledger (id int64 PRIMARY KEY, account int64, delta int64, "
+               "balance_after int64) HEAP");
+        Ok(d0, "CREATE TEMPLATE carry (src int64, dst int64, amt int64) AS "
+               "SELECT balance INTO $bal FROM accounts WHERE id = $src FOR UPDATE; "
+               "CHECK ($bal >= $amt); "
+               "UPDATE accounts SET balance = balance - $amt WHERE id = $src "
+               "RETURNING balance INTO $src_after; "
+               "UPDATE accounts SET balance = balance + $amt WHERE id = $dst "
+               "RETURNING balance INTO $dst_after; "
+               "INSERT INTO ledger (account, delta, balance_after) VALUES ($src, 0 - $amt, "
+               "$src_after); "
+               "INSERT INTO ledger (account, delta, balance_after) VALUES ($dst, $bal, "
+               "$dst_after); "
+               "END");
+        ASSERT_TRUE(rig->Snapshot(before.path).ok());
+        Ok(d0, "CALL carry(1, 2, 30)");
+        ASSERT_TRUE(rig->Snapshot(after.path).ok());
+    }
+    bool whole_at_last = false;
+    CutEverywhere(before.path, after.path, [&](Expeditor& db, bool committed,
+                                                const std::string& where) {
+        CurrentCoreGuard as(0);
+        CommandDispatcher& d = db.dispatcher();
+        const std::int64_t from = Balance(d, 1);
+        const std::int64_t to = Balance(d, 2);
+        const std::string ledger =
+            d.Dispatch("SELECT account, delta, balance_after FROM ledger ORDER BY account")
+                .response;
+        const std::size_t at = ledger.find("\\n");
+        const std::string rows = at == std::string::npos ? std::string() : ledger.substr(at + 2);
+        // The second ledger row's delta is the balance the read held: 100.
+        const bool whole = from == 70 && to == 80 && rows == "1,-30,70\\n2,100,80";
+        const bool none = from == 100 && to == 50 && rows.empty();
+        EXPECT_TRUE(whole || none) << where << ": " << from << ", " << to << ", " << ledger;
+        EXPECT_EQ(whole, committed) << where;
+        whole_at_last = whole;
+    });
+    EXPECT_TRUE(whole_at_last) << "the whole log did not carry the call";
+}
+
 TEST(TemplateCrashTest, ADropCutAnywhereMountsWithTheTemplateOrWithout) {
     TempDir before;
     TempDir after;
@@ -142,6 +196,96 @@ TEST(TemplateCrashTest, ADropCutAnywhereMountsWithTheTemplateOrWithout) {
     EXPECT_FALSE(last) << "the whole log did not carry the drop";
 }
 
+// GB-S3: `ALTER TEMPLATE ... REPLAN` writes the new row and then removes the
+// old one, so a cut between the two leaves both and the newest is the
+// template. A mount comes up with the plans before or the plans after, one
+// row to a reader either way, and a template a call can run.
+TEST(TemplateCrashTest, AReplanCutAnywhereMountsWithThePlansBeforeOrAfter) {
+    constexpr const char* kBefore = "transfer,1,1 registration PLAN (ACCESS accounts TUPLE_KEY); "
+                                    "2 registration PLAN (ACCESS accounts TUPLE_KEY)";
+    constexpr const char* kAfter = "transfer,2,1 registration PLAN (ACCESS accounts TUPLE_KEY); "
+                                   "2 admin PLAN (ACCESS accounts SCAN)";
+    TempDir before;
+    TempDir after;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        CommandDispatcher& d0 = rig->core(0).dispatcher();
+        Schema(d0);
+        Ok(d0, kTransfer);
+        ASSERT_TRUE(rig->Snapshot(before.path).ok());
+        Ok(d0, "ALTER TEMPLATE transfer REPLAN STATEMENT 2 PLAN (ACCESS accounts SCAN)");
+        // Something after the replan for its cuts to land past.
+        Ok(d0, "INSERT INTO accounts VALUES (3, 0)");
+        ASSERT_TRUE(rig->Snapshot(after.path).ok());
+    }
+    bool last = false;
+    CutEverywhere(before.path, after.path, [&](Expeditor& db, bool, const std::string& where) {
+        CurrentCoreGuard as(0);
+        CommandDispatcher& d = db.dispatcher();
+        const std::string listed =
+            d.Dispatch("SELECT name, revision, plans FROM sys.templates").response;
+        const std::string rows = listed.substr(listed.find("\\n") + 2);
+        last = rows == kAfter;
+        EXPECT_TRUE(rows == kBefore || rows == kAfter) << where << ": " << listed;
+        const std::string call = d.Dispatch("CALL transfer(1, 2, 30)").response;
+        EXPECT_EQ(call, "CALLED transfer statements=3 rows=1,1,1") << where;
+        EXPECT_EQ(Balance(d, 1), 70) << where;
+        EXPECT_EQ(Balance(d, 2), 80) << where;
+        // One row answers the name's drop, whichever the cut left.
+        EXPECT_EQ(d.Dispatch("DROP TEMPLATE transfer").response, "DROPPED TEMPLATE name=transfer")
+            << where;
+        EXPECT_FALSE(Registered(d)) << where;
+    });
+    EXPECT_TRUE(last) << "the whole log did not carry the replan";
+}
+
+// GB-S3 across cores: a plan set on one core is the plan the other's next
+// call runs under - the word moved, so the definition it had kept is not
+// served.
+TEST(TemplateTwoCoreTest, APlanSetOnOneCoreIsWhatTheOthersNextCallRunsUnder) {
+    auto rig = OpenFileRig();
+    ASSERT_NE(rig, nullptr);
+    CommandDispatcher& d0 = rig->core(0).dispatcher();
+    CommandDispatcher& d1 = rig->core(1).dispatcher();
+    {
+        CurrentCoreGuard as(0);
+        Schema(d0);
+        Ok(d0, "CREATE TEMPLATE pay (k int64) AS "
+               "UPDATE accounts SET balance = balance + 1 WHERE id = $k; END");
+    }
+    {
+        CurrentCoreGuard as(1);
+        Ok(d1, "CALL pay(1)");
+        Ok(d1, "CALL pay(1)");
+        EXPECT_EQ(Balance(d1, 1), 102);
+    }
+    {
+        // A STRICT pin the statement cannot meet: the observable of the
+        // clause in force.
+        CurrentCoreGuard as(0);
+        Ok(d0, "ALTER TEMPLATE pay REPLAN STATEMENT 1 PLAN STRICT (ACCESS accounts INDEX)");
+    }
+    {
+        CurrentCoreGuard as(1);
+        const DispatchOutcome unmet = d1.Dispatch("CALL pay(1)");
+        EXPECT_EQ(unmet.status.code(), StatusCode::kPlanUnmet) << unmet.response;
+        EXPECT_EQ(Balance(d1, 1), 102);
+    }
+    {
+        CurrentCoreGuard as(0);
+        Ok(d0, "ALTER TEMPLATE pay REPLAN");
+    }
+    CurrentCoreGuard as(1);
+    Ok(d1, "CALL pay(1)");
+    EXPECT_EQ(Balance(d1, 1), 103);
+    const std::string listed =
+        d1.Dispatch("SELECT name, revision, plans FROM sys.templates").response;
+    EXPECT_NE(listed.find("pay,3,1 replan PLAN (ACCESS accounts TUPLE_KEY)"), std::string::npos)
+        << listed;
+}
+
 // One relation for the instance, read where the statement runs: a template
 // registered on one core is called, held and dropped on the other with no
 // core told of it.
@@ -160,7 +304,7 @@ TEST(TemplateTwoCoreTest, ATemplateRegisteredOnOneCoreIsCalledAndDroppedOnTheOth
         EXPECT_EQ(d1.Dispatch("CALL transfer(1, 2, 30)").response,
                   "CALLED transfer statements=3 rows=1,1,1");
         const std::string held = d1.Dispatch("DROP TABLE accounts").response;
-        EXPECT_NE(held.find("template 'transfer' names it"), std::string::npos) << held;
+        EXPECT_NE(held.find("template 'transfer' is bound to it"), std::string::npos) << held;
     }
     {
         CurrentCoreGuard as(0);

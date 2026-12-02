@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "kds/base/contention.hpp"
+#include "kds/storage/anchor_page.hpp"
 #include "kds/storage/btree/btree_page.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
@@ -1925,6 +1926,84 @@ TEST(BtreeTest, AWriteFromAStaleRootLeafIsRefusedRatherThanMovedRight) {
     ASSERT_TRUE(found.ok()) << "a read lookup from a stale root leaf: " << found.status().message();
     found.value().leaf.Release();
     EXPECT_EQ(Hops() - reads, 1u);
+}
+
+// A relation anchor naming `root`, as `Catalog::PublishRoot` leaves it.
+PageId MakeAnchor(storage::PageStore& store, PageId root) {
+    auto made = store.CreateNew();
+    EXPECT_TRUE(made.ok()) << made.status().message();
+    storage::FormatPage(made.value().second.bytes(), PageType::kAnchor);
+    storage::SetAnchorClusteredRoot(made.value().second.bytes(), root);
+    return made.value().first;
+}
+
+// **FX-S1: a stale root is re-read from the anchor** (KG-056). The write the
+// cell above refuses is placed once the insert names the relation's anchor:
+// its first restart finds the named root marked, asks the anchor, and
+// descends from the root it names - no hop from the named root, no refusal.
+// Killed by a re-read whose root is not descended from.
+TEST(BtreeTest, AWriteFromAStaleRootLeafIsPlacedThroughTheAnchorsRoot) {
+    storage::InMemoryPageStore backing(64);
+    Tree tree(backing);
+    constexpr std::size_t kFiller = 1016;  // seven to a leaf
+    for (std::uint64_t id = 10; id <= 70; id += 10) {
+        ASSERT_TRUE(tree.Insert(id, kFiller).ok()) << id;
+    }
+    const PageId stale = tree.root;
+    ASSERT_TRUE(tree.Insert(80, kFiller).ok());  // splits the root leaf and grows a level
+    ASSERT_NE(stale, tree.root);
+    const PageId anchor = MakeAnchor(backing, tree.root);
+
+    const std::uint64_t hops = Hops();
+    const std::uint64_t stale_refusals =
+        Contention::Read().of(Tally::kRefusalBtreeDescendStaleRoot);
+    auto placed = BtreeInsert(backing, stale, 85, MakeTuple(85, 64), /*trx_id=*/1,
+                              /*owner_oid=*/0, anchor);
+    ASSERT_TRUE(placed.ok()) << placed.status().message();
+    EXPECT_EQ(placed.value().new_root, kInvalidPageId) << "a write through the anchor grew a level";
+    placed.value().held.clear();
+    EXPECT_EQ(Hops(), hops) << "a write hopped from the named root";
+    EXPECT_EQ(Contention::Read().of(Tally::kRefusalBtreeDescendStaleRoot), stale_refusals);
+    auto found = BtreeLookup(backing, tree.root, 85);
+    ASSERT_TRUE(found.ok()) << "85 is not where the tree's root routes it: "
+                            << found.status().message();
+}
+
+// **The `[quiet-wrong]` the re-read must not open** (DK-Q10, FX-S1 lemma
+// S1-L2): writes from the stale root leaf fill and split the leaf they land
+// in. Each split's `path[0]` must be the anchor's root, which has room, so
+// none grows a level; a descent that had moved right from the named root
+// would hold a non-root leaf as `path[0]` and grow a second root over it,
+// and keys would leave the tree the anchor names. Killed by letting a write
+// hop from the named root instead of re-reading it.
+TEST(BtreeTest, SplitsFromAStaleRootLeafStayInTheAnchorsTree) {
+    storage::InMemoryPageStore backing(64);
+    Tree tree(backing);
+    constexpr std::size_t kFiller = 1016;  // seven to a leaf
+    for (std::uint64_t id = 10; id <= 80; id += 10) {
+        ASSERT_TRUE(tree.Insert(id, kFiller).ok()) << id;
+    }
+    // The first root, before the growth, is the leftmost leaf now.
+    auto leftmost = BtreeLeftmostLeaf(backing, tree.root);
+    ASSERT_TRUE(leftmost.ok()) << leftmost.status().message();
+    const PageId stale_leaf = leftmost.value();
+    ASSERT_NE(stale_leaf, tree.root);
+    const PageId anchor = MakeAnchor(backing, tree.root);
+
+    for (std::uint64_t id = 81; id <= 99; ++id) {
+        auto placed = BtreeInsert(backing, stale_leaf, id, MakeTuple(id, kFiller), /*trx_id=*/1,
+                                  /*owner_oid=*/0, anchor);
+        ASSERT_TRUE(placed.ok()) << id << ": " << placed.status().message();
+        EXPECT_EQ(placed.value().new_root, kInvalidPageId)
+            << id << " grew a level over a page that is not the anchor's root";
+    }
+    auto height = BtreeHeight(backing, tree.root);
+    ASSERT_TRUE(height.ok()) << height.status().message();
+    EXPECT_EQ(height.value(), 2u);
+    for (std::uint64_t id = 10; id <= 99; id += (id < 80 ? 10 : 1)) {
+        auto found = BtreeLookup(backing, tree.root, id);
+        EXPECT_TRUE(found.ok()) << id << " left the anchor's tree: " << found.status().message();
+    }
 }
 
 // **A `level` that lies is Corruption, never a write into an internal

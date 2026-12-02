@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 #include "kds/base/latch.hpp"
+#include "kds/exec/set_expr.hpp"
 #include "kds/exec/template_catalog.hpp"
 #include "kds/parser/kept_parse.hpp"
 
@@ -76,6 +77,13 @@ struct KeptTemplate {
     TemplateDef def;
     // One per statement of `def`, or empty where none was asked for.
     std::vector<Statement> statements;
+    // **Each parameter's declared type as an expression's typer names it**
+    // (GB-S2): what a `CHECK` reads a parameter as. Filled where the
+    // definition is read and its body holds a `CHECK`, else empty; an entry
+    // that is not concrete is a type no `CHECK` reads (`bool`), refused by
+    // name where one does. A function of the definition's text alone, so it
+    // holds no catalog state.
+    std::vector<SetType> parameter_types;
     // The instance's schema word, read before the row was.
     std::uint64_t schema_word = 0;
 
@@ -86,20 +94,32 @@ struct KeptTemplate {
     }
 };
 
-// Fills `kept->statements` from `kept->def`: each statement's kept parse
-// where it keeps one **and its holes are the template's, one for one and in
-// order** - a body that writes a `?` of its own has more, keeps none and is
-// refused by its text as before.
+// A statement's kept parse, from its text with every `$name` a hole
+// (`hole_text`), or nullopt: it keeps one where the kept parse's rules do
+// **and its holes are the template's, one for one and in order** - a body
+// that writes a `?` of its own has more, keeps none and is refused by its
+// text as before. The one test, for the table and for registration's GB-R4.
+inline std::optional<parser::KeptParse> KeptParseOf(const TemplateStatement& statement,
+                                                    const std::string& hole_text) {
+    auto parse = parser::KeptParse::Of(hole_text);
+    if (!parse.has_value() || parse->holes() != statement.holes.size()) return std::nullopt;
+    return parse;
+}
+
+// Fills `kept->statements` from `kept->def`.
 inline void KeepStatementParses(KeptTemplate* kept) {
-    const std::vector<TemplateArgument> marks = TemplateHoleMarks(kept->def.parameters.size());
+    const std::vector<TemplateArgument> marks = TemplateHoleMarks(kept->def.names());
     kept->statements.clear();
     kept->statements.resize(kept->def.statements.size());
     for (std::size_t i = 0; i < kept->def.statements.size(); ++i) {
         const TemplateStatement& statement = kept->def.statements[i];
         KeptTemplate::Statement& out = kept->statements[i];
+        // A `CHECK` is no statement of the native grammar: it is typed and
+        // evaluated at the call (`RunTemplateCheck`).
+        if (statement.kind == TemplateStatementKind::kCheck) continue;
         out.hole_text = BindTemplateStatement(statement, marks);
-        auto parse = parser::KeptParse::Of(out.hole_text);
-        if (!parse.has_value() || parse->holes() != statement.holes.size()) continue;
+        auto parse = KeptParseOf(statement, out.hole_text);
+        if (!parse.has_value()) continue;
         out.parse = std::make_shared<const parser::KeptParse>(std::move(*parse));
     }
 }

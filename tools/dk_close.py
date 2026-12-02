@@ -106,7 +106,7 @@ def lat_summary(xs):
 
 
 class Server:
-    def __init__(self, binary, workdir, tag, port, cores, cpus, frames=65536):
+    def __init__(self, binary, workdir, tag, port, cores, cpus, frames=65536, extra_conf=""):
         self.dir = os.path.join(workdir, tag)
         shutil.rmtree(self.dir, ignore_errors=True)
         os.makedirs(self.dir)
@@ -116,7 +116,7 @@ class Server:
             f.write(f"data_file = {self.dir}/dk.db\nport = {port}\ncores = {cores}\n"
                     f"durability = relaxed\nbuffer_pool_frames = {frames}\n"
                     f"log_file = dk.log\nlog_dir = {self.dir}\nlog_level = warn\n"
-                    f"reactor_cpus = {','.join(str(c) for c in cpus)}\n")
+                    f"reactor_cpus = {','.join(str(c) for c in cpus)}\n" + extra_conf)
         self.err = open(os.path.join(self.dir, "dk.stderr"), "w")
         self.proc = subprocess.Popen([binary, "--config", conf], stdout=self.err,
                                      stderr=subprocess.STDOUT)

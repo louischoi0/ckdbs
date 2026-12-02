@@ -53,6 +53,7 @@ constexpr GoldenCategory kGolden[] = {
     {ErrorCategory::kTransitionViolation, 18, "TRANSITION_VIOLATION"},
     {ErrorCategory::kReadOnlyTransaction, 19, "READ_ONLY_TRANSACTION"},
     {ErrorCategory::kPlanUnmet, 20, "PLAN_UNMET"},
+    {ErrorCategory::kCheckViolation, 21, "CHECK_VIOLATION"},
 };
 
 TEST(KwpErrorRegistryTest, TheCategoryNumberingIsFrozen) {
@@ -137,6 +138,7 @@ TEST(KwpErrorRegistryTest, EveryStatusCodeMapsToACategory) {
         // reached a client is a defect - `kInternal`, as `kOk` is.
         {StatusCode::kNotResident, ErrorCategory::kInternal},
         {StatusCode::kPlanUnmet, ErrorCategory::kPlanUnmet},
+        {StatusCode::kCheckViolation, ErrorCategory::kCheckViolation},
     };
     for (const Case& c : kCases) {
         EXPECT_EQ(CategoryOf(c.code), c.expect)

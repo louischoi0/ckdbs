@@ -7,8 +7,11 @@
 // that refusal reached the client; BA-S4's census counted 20. Now a
 // statement that wrote nothing before it is re-run from the top after one
 // yield, under the statement's deadline. The writers below never retry:
-// every reply must be a success, and the re-run counter shows the refusals
-// happened.
+// every reply must be a success, and every structural refusal the tree
+// counted is a re-run. **Since FX-S1 an insert re-reads a stale root from
+// the anchor**, which removed the refusal that made these rounds meet a
+// re-run reliably; a round may now meet none, and the re-run's forcing is a
+// coverage gap (`known-gaps.md`, KG-056).
 
 #include "two_core_rig.hpp"
 
@@ -59,12 +62,16 @@ sched::Coro RunScript(CommandDispatcher& d, Script& s) {
 // `in_txn` wraps each core's inserts in one `BEGIN ... COMMIT`: there a
 // re-run must not find its transaction poisoned by the refusal it re-runs.
 void RunTwoWriters(bool in_txn) {
+    const auto refusals = [] {
+        const auto c = Contention::Read();
+        return c.of(Tally::kRefusalBtreeDescend) + c.of(Tally::kRefusalBtreeParent) +
+               c.of(Tally::kRefusalBtreeSecure);
+    };
     const std::uint64_t reruns_before = Contention::Read().of(Tally::kStructuralReruns);
-    constexpr int kRounds = 20;
+    const std::uint64_t refusals_before = refusals();
+    constexpr int kRounds = 5;
     constexpr int kRows = 300;
-    for (int round = 0;
-         round < kRounds && Contention::Read().of(Tally::kStructuralReruns) == reruns_before;
-         ++round) {
+    for (int round = 0; round < kRounds; ++round) {
         TwoCoreRig::Options options;
         options.max_idle_block_ms = 20;
         auto opened = TwoCoreRig::Open(options);
@@ -103,8 +110,9 @@ void RunTwoWriters(bool in_txn) {
             }
         }
     }
-    EXPECT_GT(Contention::Read().of(Tally::kStructuralReruns), reruns_before)
-        << "no round met a structural refusal, so the re-run was never exercised";
+    EXPECT_GE(Contention::Read().of(Tally::kStructuralReruns) - reruns_before,
+              refusals() - refusals_before)
+        << "a structural refusal was not re-run";
 }
 
 TEST(StructuralRerunRigTest, TwoCoresSplittingOneRelationNeverAnswerAStaleDescent) {

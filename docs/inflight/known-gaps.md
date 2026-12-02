@@ -127,6 +127,7 @@ re-read sixteen**; the others are as true as the commit each names.
   a `varchar`, with `DISTINCT`, over a join or over a step that decodes
   every column takes the frame too (`aggregate.md` §1), and `ANALYZE` of a
   bytes-eligible fold runs the frame's path.
+  FM-S0 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s0-v3.5.3-258-g5bb512ce6.md`): on a host with no counters a grouped fold of 10 groups reads 3.7 times the native global fold a row; the factor carries the grouping's own encode and probe, the frame's share not separated. Standing.
 - **KG-009. The group table is reallocated every grouped statement** (`table_`
   grows from empty after `Reset`); keeping it needs a fill at `Reset`, a
   measured trade not taken.
@@ -612,7 +613,16 @@ re-read sixteen**; the others are as true as the commit each names.
   one-core instance takes the cap and the refusal window (FA-Q3). Owner:
   `docs/spec/wal.md` §6.
 - **KG-040. A segment roll does I/O inside the instance's append latch, and at
-  `relaxed` under a bulk writer its hold is hundreds of milliseconds.**
+  `relaxed` under a bulk writer its hold is hundreds of milliseconds to
+  seconds.** **Re-measured by FX-S0** on `wf-fx` at `74aa16870`: at
+  `relaxed` a mean 1.5-3.6 s a roll (max 16.3 s), the sync gate 1.4-2.3 s of
+  it and the next segment's creation 0.03-1.6 s; `group` and `strict`
+  16-25 ms (`bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md` §3). **FX-S3
+  re-proved DY's rung 4 under ET on paper** (lemmas B to D hold, C on the
+  condition that the renames are not behind the clean-segment skip) and
+  found DY-Q6 (c) not provable on today's segment header, which names no
+  history (`workorder-fx-cures-that-are-quiet-wrong.md` §7); no build order
+  is open and DY-Q6 (b) stands.
   `WalStream::Append` rolls under the stream latch; `Roll` reaches
   `StartSegment` (`src/wal/stream.cpp`), which syncs the segment it leaves
   through `SyncDevice` and creates the next. Deliberate (`wal.md` §6 step 1,
@@ -959,25 +969,26 @@ re-read sixteen**; the others are as true as the commit each names.
   Unobserved; a flake, not an engine defect. Re-verified at `7dd9b789` by
   reading. Owner: the test fixture.
 
-- **KG-056. A write from a stale root that is a leaf is still refused after five
-  attempts** (verified at `9a551ddd`, DK-S4). DK's D2 moves a descent right
-  along the leaf chain instead of restarting, but never a write from the
-  named root (DK-Q10, `[quiet-wrong]`: a growth goes over `path[0]`), so a
-  session whose memo names a relation's first root, a leaf, is refused in
-  the window that root is grown over; the dispatcher's re-run answers it
-  (no client error in DK-S4's 96 cells). DK-S4 counted 24-25 refusals in 32
-  multi-core cells an arm, A and B alike, at least 16 of B's from a root
-  leaf (`bench/v3.5.0/results-dk-close-v3.5.0-15-g9a551ddd.md`; the order's
-  DK-S4 entry). Curing it is a descent re-reading its root from the anchor
-  when the root it was given is marked grown over, which no order owns.
-  **Counted apart since EX-S4** (`wf-ex`, over `28a0fda61`): a descent's
-  refusal whose named root carries the grown-over mark adds
-  `refused_btree_descend_stale_root` beside `refused_btree_descend`
-  (`sys.meta`'s `contention_` fields), the mark read from the root's hold
-  at the descent's first restart and never on a first attempt; `BtreeTest`'s two stale-root cells pin it
-  for a root leaf and an internal root. The cure is not built (EX-Q4 (a):
-  only once the count names the stale root as the cause).
-  Owner: `docs/spec/heap-and-tuple.md` §5.
+- **KG-056. A write lookup from a stale root that is a leaf is still refused after
+  five attempts; an insert re-reads the root from the anchor since FX-S1**
+  (verified on `wf-fx` at `9dc228ca3`). DK's D2 moves a descent right along
+  the leaf chain, never a write from the named root (DK-Q10, `[quiet-wrong]`:
+  a growth goes over `path[0]`). **Since FX-S1 an insert's restart that
+  finds its named root marked grown over asks the relation's anchor and
+  descends from the root it names** (`heap-and-tuple.md` §5; the proof is
+  `workorder-fx-cures-that-are-quiet-wrong.md` §7, S1-L1 to S1-L4). FX-S0 had
+  counted 9 of 9 `refused_btree_descend` at `cores = 8` as the stale root
+  (`bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md`); the count after
+  the cure is in FX's close results. **What is left**: a write lookup
+  (`UPDATE`, `DELETE`, `FOR UPDATE`; `BtreeLookup` for write) names no anchor
+  and is refused from a stale root leaf as before, the dispatcher's re-run
+  answering it; and a growth not yet published leaves the marked root in the
+  anchor, so a restart in that window is refused as before. **A coverage
+  loss**: `StructuralRerunRigTest` forced the dispatcher's structural re-run
+  (BA-S14) through the insert refusals FX-S1 removed, and now asserts only
+  that every refusal it meets is re-run, which a run meeting none passes; no
+  cell forces the re-run. `refused_btree_descend_stale_root` still counts
+  the refusals left (EX-S4). Owner: `docs/spec/heap-and-tuple.md` §5.
 
 - **KG-057. An eight-core append workload reaches the clustered tree's bounded
   re-descent refusal, and the cause is not established.** The scenario
@@ -1125,8 +1136,12 @@ re-read sixteen**; the others are as true as the commit each names.
   in `txn.md` §1 as the level's contract, with the read a client that must
   not act on a lost commit uses (`BEGIN READ ONLY ... COMMIT`) - EX-Q2 (b),
   CLA's proposal adopted under auto gate, **not the operator's mark**. The
-  wait (EX-Q2 (a)) is not built and not priced; no cell drives the read
-  across a crash (`tests/no_write_commit_test.cpp`'s fixture would).
+  wait (EX-Q2 (a)) is not built and not priced. **Pinned by FU-S3** (`wf-fu`,
+  over `bc2884ea3`):
+  `NoWriteCommitTest.Kg063PinsAnAutocommitReadAtGroupAnsweringACommitTheNextCrashLoses`
+  drives the read across a crash - at `group` it answers a `relaxed`
+  commit's row before the sync, and the mount after a cut with no flush has
+  no row.
 - **KG-458. A unique key's refusal can answer a commit a crash would lose**, the
   same gap reached by a write (`[quiet-wrong]` for a client that acts on
   it; measured by EL-S0's cells on `el-commit-outcome-and-at-most-once`
@@ -1145,7 +1160,7 @@ re-read sixteen**; the others are as true as the commit each names.
 - **KG-459. A relay that reads a table in tuple key order from the highest key it
   has seen can skip a committed row** (`[quiet-wrong]` for an outbox built
   that way; reasoned by EI-S0 on `ei-atomic-commit-across-services` from
-  `41da315bf`, not cell-tested; EJ §1.3 and F0 state it). Issued keys
+  `41da315bf`, cell-tested since FU-S3; EJ §1.3 and F0 state it). Issued keys
   follow the issue cursor, not commit order (`heap-and-tuple.md` §4.1,
   §4.1a), so a transaction holding key 10 can commit after one holding key
   11: a relay that saw 11 and resumes above it never reads 10. A hashed or
@@ -1154,7 +1169,10 @@ re-read sixteen**; the others are as true as the commit each names.
   order; EJ's feed is the order that would
   (`instructions/v3.2.0/workorder-ej-change-feed-and-standby.md`). Until
   then a relay claims rows by a state column, or deletes what it
-  published, and never resumes from a key mark.
+  published, and never resumes from a key mark. **Pinned by FU-S3** (`wf-fu`,
+  over `bc2884ea3`, one thread):
+  `FuAdmittedAnswerTest.Kg459PinsARelayResumingAboveItsMarkSkippingAKeyThatCommittedLater`
+  (`tests/fu_admitted_answers_test.cpp`) runs EI-S0's reasoning.
 
 - **KG-460. Write skew outside the named units is admitted at both levels, with
   no refusal** (`[quiet-wrong]` for an application that takes `REPEATABLE
@@ -1598,6 +1616,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     ... 32768 resident (0 pinned, 32753 dirty), nothing reclaimable`
     before the cell's memory limit killed the server. One attempt, not
     repeated (DX's subject).
+  FM-S3 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s3-v3.5.3-261-gf7d1a2687.md`): each item given an owner - (1) a candidate, the run queue's wait (`sched.md`, FZ's written order); (2) `sched.md` §3's walked write: at 30,000 rows a walked `UPDATE` matching no row costs 1.98 and 2.57 times the `SELECT` walk (8 of 8 rounds each) and logs 64 bytes, a begin and an end record, no leaf image - its time half stands, not located; (3) `eviction.md` §3.3, DX's drain (not re-run).
 - **KG-091. A `DELETE` on a relation with an assertion opens no no-refuse window
   between its reservation and its undo record** (read at `60dc593af`,
   `DeleteInner`'s `mark`; DT-S0's review). Read: a refusal at the undo
@@ -2347,8 +2366,10 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   on a changed btree only a row of `live` values passes, so the admitted
   stale rows are exactly the two above; on a changed hidden-Keystone heap
   only a row of `live - 1` values passes, so an old row of equal width
-  after a `DROP` and an `ADD` is admitted there too (read, not run). No
-  cell pins an admission. **EX-S5**: the entry is kept and `alter.md` AL11
+  after a `DROP` and an `ADD` is admitted there too. **Pinned by FU-S3**
+  (`wf-fu`, over `bc2884ea3`): the three admissions run, the heap's
+  included, in `tests/fu_admitted_answers_test.cpp`'s `Kg158Pins*` cells.
+  **EX-S5**: the entry is kept and `alter.md` AL11
   states it - EX-Q5, CLA's proposal adopted under auto gate, **not the
   operator's mark**. A count cannot tell these rows from current ones;
   the cures left are a refusal of every positional row on a relation a
@@ -2372,31 +2393,32 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   column's are never reusable, and a `SPARE 0` relation gains no `ADD`
   capacity. Resizing (a `REBUILD` into a new tree) needs the invariant-13
   ruling and is not built.
-- **KG-465. `PURGE DROPPED COLUMNS` holds its relation against column DDL for its
-  whole length.** Since FA-S3 it yields its core every 16 leaves
-  (`PurgeColumnsRun`; KG-161's stall was 171 ms to 355 ms a statement at
-  400,000 rows at `eec5268ae`, and the hold after it is in the order's §7),
-  and across those yields it
-  keeps the relation's `IX` - the fence its `[quiet-wrong]` gate needs
-  (`alter.md` AL11, FA-Q5). So an `ALTER TABLE`, a `CREATE INDEX` that takes
-  `X`, a `DROP TABLE` or an assertion build on the relation waits for the
-  whole purge, however many statements ran between its slices, and is
-  refused `TxnConflict` at the 1 s fault net; the run registers no progress,
-  so the net is not stretched. **Its core's statement epoch is held at the
-  head's word for as long** (`SuspensionHold`), as the whole walk held it,
-  so for that wall time another relation's `PURGE DROPPED COLUMNS` asked
-  after a later DDL fails its gate and waits out its 1 s loop, and a dropped
-  relation's reclaim waits. A slice counts the leaves that hold a keyed row
-  at or above its start, so a run of leaves holding retired slots alone is
-  read inside one slice. **A dispatcher that cannot park runs it whole**, as
-  before. A relation with many rows blocked by open writers is
-  walked whole again by each re-run inside PURGE's 1 s loop. To change the
-  first: `PURGE INDEX`'s shape, the `IX` a slice, with a column-set digest
-  compared at each (FA-Q5 (b)). **Measured at `8c1b97995`**: the purge's
-  longest hold is its longest segment roll in six rounds of six, 7 ms to
-  2,079 ms (DY's wait at the sync gate, which a sliced purge meets on each
-  of its two rolls). Verified on `fa-what-still-stops-a-core` at `4cb5287d3`.
-  Owner: `docs/spec/alter.md`.
+- **KG-465. `PURGE DROPPED COLUMNS` holds its core's statement epoch for its
+  whole length; its relation is held a slice at a time since FX-S2**
+  (verified on `wf-fx` at `f345189c0`). Since FX-S2 the run's `IX` is given
+  back at every yield and asked again, try only, at the next slice, the
+  memo revalidated and the column-set digest compared under each new grant;
+  a column DDL behind it is granted between two slices and the purge stops
+  `TxnConflict`, flagging nothing, to be run again (`alter.md` AL11; the
+  proof is `workorder-fx-cures-that-are-quiet-wrong.md` §7, S2-L1 to S2-L4).
+  FX-S0 had seen the DDL wait the whole purge - 0.67 s and 1.87 s, granted,
+  and once refused after 16.5 s while a segment roll stalled the purge
+  (`bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md` §2): the wait is not
+  cut at the 1 s fault net, as this entry used to say. **What is left**: the
+  run's `SuspensionHold` keeps the core's statement epoch at the head's word
+  across its yields (FX-S2 built narrow), so for the purge's wall time
+  another relation's `PURGE DROPPED COLUMNS` asked after a later DDL fails
+  its gate and waits out its 1 s loop, and a dropped relation's reclaim
+  waits; a purge stopped by a DDL is not resumed - its client runs it again,
+  and every row already cleaned stays clean. A slice's try-only re-ask can
+  win against a DDL woken on another core - measured at FX's close (the DDL
+  waited the purge out) and answered by deferring to a woken waiter, which
+  no cell holds (the close results). A DDL behind a purge still waited
+  0.13-2.92 s in the close's rounds before it was granted.
+  A dispatcher that cannot park runs it whole, holding the relation
+  throughout. A relation with many rows blocked by open writers is walked
+  whole again by each re-run inside PURGE's 1 s loop. Owner:
+  `docs/spec/alter.md`.
 - **KG-162. The CABIN AUTO controller's memory-resident entry is keyed by
   (relation, position)** and survives a drop and a reuse: a candidate
   parked in BUILDING after a refused create on a dropped position stays
@@ -2437,6 +2459,7 @@ Verified on `worktree-bx-unique-index` at BX-S2
 - **KG-167. A unique build over string keys sharing their 32-byte prefix costs
   O(n²) entry visits**: each row's check walks the whole run (BX-R7 as
   built).
+  FM-S0 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s0-v3.5.3-258-g5bb512ce6.md`): reproduced - a unique build over keys sharing a 40-byte prefix takes 158 ms of server CPU at 500 keys and 2,302 ms at 2,000 (n^1.93), 80 times the distinct keys' at 2,000 (those 20 bytes against 60, so the factor is not the prefix's alone; the growth with n is). Standing.
 - **KG-168. A busy verdict counts any undecided writer of a row the run names**,
   whether or not its pending version carries the key (`CheckUniqueKey`'s
   conservative busy): a write can wait on a transaction that only touched a
@@ -2798,6 +2821,7 @@ Verified at FO-S1 on `wf-fo`.
   (`switch=0.68`) is not realised at that size, since a walk rejecting rows
   on their bytes is cheaper per row than the model's walk. Owned by
   `docs/spec/eviction.md` until diagnosed.
+  FM-S1 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s1-v3.5.3-259-g19e06ba24.md`): not reproduced in the form run - a join over relations loaded in the run, timed again after a restart of the same file, reads 0.79 to 1.23 times round by round over 10 rounds, no direction, a spread that does not exclude 12 %; a restored copy, the entry's arm, not run.
 
 - **KG-208. A block of more than four relations is ordered greedily from priors
   alone**: it keys no posterior, so no observed cardinality reaches it.
@@ -3659,6 +3683,7 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   4.8 % on a tuple key lookup, and 3.0 % on the statements that reach
   CU-R5's per-row tests (a boolean conjunct on a walked step, a recorded
   and replayed trail).
+  FM-S4 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s4-v3.5.3-262-g2e1731e78.md`): a `DELETE` by the tuple key measured on its own at one core - 0.83 and 1.05 times the `UPDATE` by the same key; by a list of ten keys 2.03 and 2.16 times one point `UPDATE`. The Cabin set, a join's inner step and `cores` above 1 still unmeasured.
 - **KG-322. Each list length is its own statement shape.** The fingerprint hashes
   the token stream, so `IN (1, 2)` and `IN (1, 2, 3)` have different
   `fetch_id`s and their own rows in `sys.statement_stats`,
@@ -3830,6 +3855,7 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
   `LIMIT 20` windows, served from one to a few leaves, where the descent
   per leaf does not show; what it costs over hundreds of leaves - a
   filter that rejects most rows, a deep `OFFSET` - is not known.
+  FM-S1 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s1-v3.5.3-259-g19e06ba24.md`): measured - a filtered walk keeping no row over 100,000 rows (705 leaves) takes 18.3 ms of `ANALYZE` DB time in reverse against 15.0 ms forward (+20 % to +22 %, 59 of 60 interleaved pairs; the null 4.6 %), about 4.3 to 4.7 us a leaf on that host; not located. A deep `OFFSET` not run.
 
 ## Locking reads (DC)
 
@@ -3927,23 +3953,6 @@ Owned by `docs/spec/index.md` §10.3. The order is
   at `030b5bd9`): the same seam, and a writer on another core rolling back
   between the copy and the decode. Without it the build was refused
   `NotFound`, never wrong.
-- **KG-359. CI-R7 has no test that fails without it** `[quiet-wrong]`. A row whose
-  head writer was in flight at the backfill's copy, and rolled back with
-  its id below the floor before the walk, is read again instead of being
-  trusted resolved. Showing it needs a seam between the backfill's copy and
-  its append (one synchronous slice), and a writer whose id sorts below the
-  build's. Neither exists, so the rule is held by review alone.
-  **Measured by EX-S3** on `wf-ex` at `ce82d7090`: with the rule's line
-  removed (`src/exec/index_ddl.cpp:333`, `trusted` no longer answering
-  false for a head in flight at the copy) all 455 cells matching
-  `Index|Backfill|Reindex` pass in the Debug tree - the mutant survives. **Where a cell
-  could stand** (read, not built): `IndexStagedRow` appends the current
-  version before it asks `trusted`, so the append's first fetch of the
-  index tree's root is between the copy and the decision, and
-  `testing_race::ActOnFetchStore` can roll the writer back there; the
-  writer must have begun before the `CREATE INDEX`, so the floor can pass
-  its id while the build runs. Without the rule the index then holds the
-  rolled-back value's entry and none for the row's restored version.
 - **KG-360. A writer transaction open past the fault net refuses the build.** The
   drain's wait is the lock family's 1 s net, restarted each time a writer it
   waits on decides. A transaction granted the relation's `IX` before the
@@ -4047,9 +4056,10 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   over non-negative values are unaffected. **EX-S5**: restated, no change
   (EX-Q3 (a), adopted under auto gate, not the operator's mark);
   `assertion.md` §5's table now says where the departure's premise fails.
-  No cell holds the example; it is the entry's reading at `0304a822`,
-  re-read at `acbb5b13b` (`ReserveDelete`, `BoundCabin::Departed`) and not
-  run.
+  **Pinned by FU-S3** (`wf-fu`, over `bc2884ea3`): the example runs as
+  read, in
+  `FuAdmittedAnswerTest.Kg378PinsADeleteOfANegativeContributionAdmittedAboveTheBound`
+  (`tests/fu_admitted_answers_test.cpp`).
 
 ## Assertion reservations (CK, CL)
 
@@ -4203,6 +4213,7 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   index every heap maintains. A key read through it is 5-10 % dearer, an
   UPDATE by key 4 %. The 20-50 us btree cells' control spread (-20 % to
   +45 %) leaves a few percent there unresolved.
+  FM-S3 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s3-v3.5.3-261-gf7d1a2687.md`): the sign reproduced on DN's twin, interleaved on one server - a heap INSERT +25 % and +39 % of `cpu_us` (8 of 8 rounds each), about twice DN's figure in proportion, logging 839.8 bytes a row against the btree's 563.1 (the Keystone index's entry); the key read and the UPDATE by key inside their rounds. Its CPU beyond the record not located.
 
 - **KG-396. A heap's Keystone bounded at one end, with no order to stop it, is a
   walk** (EB-S1, verified on `eb-key-forms-in-the-executor` over
@@ -4255,11 +4266,19 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   (`src/exec/heap_release.cpp:114`, `!ResolvedForEveryReader(deleter)`
   removed) fails one of 84 release, purge and heap cells,
   `HeapRowidTest.ATombstoneTheReleaseHadToDeferIsReleasedLater`, whose
-  reader is a `REPEATABLE READ` transaction. **The other half of the
-  premise is held by no cell**: that a leased autocommit view
-  (`RegisterReader`, through `AutocommitSnapshot`) parked mid-walk keeps a
-  tombstone from the release - a view left unregistered would retire a row
-  that view can still see, with no error.
+  reader is a `REPEATABLE READ` transaction. **The autocommit half is held
+  since FU-S2** (`wf-fu`, over `b81e6bc41`):
+  `FuPremiseTest.AnAutocommitWalkParkedBetweenPagesKeepsTheTombstonesAheadOfItFromTheRelease`
+  (`tests/fu_premise_cells_test.cpp`, one thread) fails with the lease
+  dropped in `AutocommitSnapshot` - the release retires 100 tombstones under
+  the walk, which counts 500 rows of the 600 its view sees, with no error.
+  **What stays**: the premise is a rule on every reader. The cells hold an
+  autocommit view's lease (`AutocommitSnapshot`) and a `REPEATABLE READ`
+  transaction's view; no cell holds a `READ ONLY` transaction's session-held
+  lease (`BeginReadOnly`, `RefreshReader`) or a `READ COMMITTED` statement's
+  re-minted view, and a reader added later that does not register its view
+  is caught by none until it has its own. FU-S2's fixture would hold the
+  `READ ONLY` lease the same way; FU's scope did not name it.
 - **KG-405. A take-back's unlogged index entry can name a freed slot after a
   crash** (predates DN, E5): DN-R3's Keystone check at the slot makes it a
   miss.
@@ -4386,6 +4405,7 @@ host other tenants shared, each comparison interleaved with its control.
   entries (107,814 to 123,304 against 73,005 to 92,292). And stalls of
   0.29 s to 1.03 s met six of ten cells, the driver's arm and the other
   alike, on a host this session did not have to itself.
+  FM-S5 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s5-v3.5.3-263-g096a5c12e.md`): not reproduced on a 4-CPU PRoot host - DW's `D-rec-2c` mix with the driver on ran 13 passes in 120 s, one or two between samples 7 to 12 s apart from the first on (each reading about 60,000 entries), no fall; the rate starts at one in about nine seconds there, so the entry's fall from one a second cannot show. Standing.
 - **KG-426. Not tested**: a pass ended by a refusal part-way (it would take a
   fault harness); the driver under TSan; a pass against a writer at
   saturation (the close's client bound every cell, the server 29 % to
@@ -4503,9 +4523,11 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 - **KG-441. A string key's cost grows with the keys sharing its first 32 bytes**
   (DR-Q3 (a)): 0.25 us a key of the run on a read and 0.66 us on an insert,
   1.0 ms and 2.7 ms at a run of 4,096. A limit, stated in the spec.
+  FM-S4 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s4-v3.5.3-262-g2e1731e78.md`): the insert reproduced - +0.43/+0.48 ms over distinct keys at a run of 256 and +2.56/+2.71 ms at 2,048 (6 of 6 rounds), a slope of about 1.2 us a key of the run on that host; a read by the whole key showed no growth outside its null (the candidate, not checked: the hashed home answering first). The insert not located.
 - **KG-442. A write by a unique key is not measured above one core**, nor with two
   sessions racing one key: its units are the walk's, and the cells are the
   equivalence and the sim's.
+  FM-S3 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s3-v3.5.3-261-gf7d1a2687.md`): its answers checked at `cores = 2` - two sessions racing one unique key, 8 rounds of 300 pairs: every committed increment in the row (4,720) and exactly one insert of each value standing; the sessions' cores not recorded, so a race across two cores is not shown; no cost taken.
 - **KG-443. A hashed key's home serves one shape** (DR-S3f): a `SELECT` whose
   `WHERE` pins every key column by an equality with a literal, where the
   ladder takes an index probe for it with no range and no value list,
@@ -4589,8 +4611,8 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   (`template.md` §6, FQ-S2, FQ-S3), so a call after the first reads no
   `sys.templates` row and parses no statement whose parse is kept; it still
   compiles every statement. Neither a statement's borrows nor a compiled
-  form is kept, a body statement's plan is chosen at each call (no plan
-  fixed at registration, no `ALTER TEMPLATE ... REPLAN`), and **any DDL on
+  form is kept - a statement's plan is fixed and stored since GB-S3
+  (KG-497), as a clause its compile reads at each call - and **any DDL on
   the instance empties the table**, kept parses with it: its key is the
   schema word, not a template's own row. The table holds 1,024 definitions
   at most and no setting moves that. A statement the kept parse's rules
@@ -4606,32 +4628,106 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   compile a named statement does not**: EU's kept chain is one session's
   slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
   core's, and the dispatcher keeps no chain while a call runs.
-- **KG-491. `CHECK` is not built, and FQ closed without it.** A body is
-  `INSERT`, `UPDATE`, `DELETE` and a last `SELECT`; a predicate that must
-  hold for the call to commit is the client's to test, between two calls or
-  in an explicit transaction of its own statements (FQ-Q13;
-  `docs/conceptnotes/cn11-templated-transaction.md` §4, whose O4, O6 and
-  O10 are unmarked). FQ closed narrow on 2026-12-01 with this, KG-483,
-  KG-484 and KG-490 open. **The fix FQ-S3's review made to a call's fetch
-  ids** - cleared before each body statement, so an administrator's plan is
-  looked up under the statement's own shape - **has no cell**: no test
-  applies a plan to a body's second statement.
-- **KG-484. Registration does not bind a body.** `CREATE TEMPLATE` proves
-  the body's shape and each write's syntax and target relation; an unknown
-  column, a mistyped expression, a plan clause that does not fit and every
-  refusal of a `SELECT` are the call's, so a template that can never be
-  called is registered without complaint. No wrong answer follows: the
-  call is refused and rolled back.
-- **KG-485. A template's RESTRICT is by text, and is taken under no claim.**
-  A relation is held where the body writes its name as any identifier
-  (`template.md` §3), so a column or an alias spelled like another relation
-  of the namespace holds that relation too - a refusal that is wider than
-  the dependency. And the scan takes nothing a concurrent `CREATE TEMPLATE`
-  takes: a template registered between a `DROP TABLE`'s scan and its
-  commit names a dropped relation, and its calls are refused `NotFound`
-  until it is dropped (KG-467's shape). A relation created later under a
-  name the body reads is read by the next call: a body is bound at each
-  call, by name.
+- **KG-491. What carriage and the guard do not take** (GB-S2, `wf-gb`,
+  verified at the stage's commit; `template.md` §4a). A body carries values
+  from a locking read's row and from an `UPDATE`'s or an `INSERT`'s
+  `RETURNING`, and `CHECK` guards the call. Not built, each refused by
+  name: **a nullable, `bool` or `uint64` carried column** (a kept parse's
+  hole takes no typed `NULL`); a carried expression or `*`; a carrying
+  `DELETE`; carriage through a view, beside `ON CONFLICT`, from an `INSERT
+  ... SELECT` or from a write holding a subquery; a `CHECK` that reads a
+  row or a `bool` parameter; `IN`, `BETWEEN` and `LIKE` in a `CHECK`, which
+  a `SET` value's grammar does not read. **A statement that reads a carried
+  name is refused at a call given a `NULL`, `TRUE` or `FALSE` argument**:
+  those send a statement to its text (KG-483), and a carried value is
+  bound into a kept parse only. **GB-R2's one-row proof is of the schema at
+  `CREATE TEMPLATE`**, and since GB-S3 the unique index it rests on is held
+  in place by the template (`template.md` §3): its `DROP INDEX` is refused.
+  A call that still meets two rows - a row a crash or an older build left -
+  is refused there (`Unsupported`, rolled back). **`RETURNING ... INTO` still pays `RETURNING`'s
+  repeat**: the write's statement is parsed, bound and described again and
+  its row read back by key (`WithReturning`); the kept form of a keyed
+  update is GB-S4's. **A decimal parameter given an integer argument**
+  (`CALL t(5)` for `decimal(18,2)`) is admitted by the call and by a
+  `CHECK`, and refused by a `VALUES` value's encode of a bare `5` into a
+  decimal column (KG-484's first item), so the same call can pass its guard
+  and fail a later statement, rolled back. **A carried `decimal(p,0)` read
+  where an integer is typed registers and is refused at every call**: a
+  carried decimal's placeholder is spelled at its column's scale (`0.00`),
+  as every call binds it, so a use no call gets past is refused at `CREATE
+  TEMPLATE` - but a scale of 0 spells no point, the placeholder lexes as an
+  integer, and the call's value is a bare numeric (the stage's review).
+  CN-11's O10 (control flow) is
+  unmarked.
+- **KG-497. What a template's stored plan does not cover** (GB-S3, `wf-gb`,
+  verified at the stage's commit; `template.md` §4b). A statement's plan is
+  fixed at `CREATE TEMPLATE` and moved only by `ALTER TEMPLATE ... REPLAN`.
+  **Stored for a narrow set**: a write its `WHERE` names by one tuple key,
+  a key list or a unique key whole, and a native `SELECT`. **Not stored,
+  and planned at each call**: an `INSERT`; a locking or carrying read
+  (FO-Q7: `FOR UPDATE` takes no clause); a write found by a tuple key
+  window, an index's run or the walk, whose rank the call's values enter;
+  a write holding a subquery; a `SELECT` the query layer answers; a
+  `SELECT` whose chain reads through a controller-made Cabin; and **a write
+  found by a primary key's own index** (`$pkey_<oid>`, a hashed or
+  composite key): the plan grammar reads no such name, the clause does not
+  compile, and none is stored. **A derived plan is the search at one
+  moment**: registered over empty relations it is priced on the model's
+  constants, and nothing derives it again when a prior is published, an
+  index is created or `join_order` moves - `REPLAN` is the operator's.
+  **A derived `SELECT` plan is searched with a placeholder in each hole**
+  (`0`, an empty string, a date), so an arm a call's value would choose
+  otherwise is not the one stored; the clause is not `STRICT`, so a value
+  no arm of its class meets is declined, never refused. **A write's stored
+  clause is resolved at every execution** (`StatementWritePlan`: a variant
+  built and its names checked per call) and its pin asked by the walk; the
+  cost is not measured - it is in the milestone's close measurement, and
+  the kept form of a keyed write is GB-S4's. **An agent's route is not
+  built**: `ALTER TEMPLATE` is `admin`'s, is not a lever of the `plan`
+  capability and writes no `sys.lever_log` row (GB-S6). **A crash between
+  the new row's write and the old row's removal leaves two rows of a
+  name**; the newest is the template and the older is removed by the next
+  `REPLAN` or `DROP TEMPLATE`, by nothing else. **The index hold is by
+  name**: no cell drops an index through a path other than `DROP INDEX`
+  and `REINDEX INDEX`, and a `DROP TABLE` is the relation's RESTRICT.
+  **Template DDL refuses where it could wait**: `CREATE`, `ALTER` and `DROP
+  TEMPLATE` take the plan DDL's claim try-only, so one that meets another
+  template's or plan's DDL is refused `TxnConflict` and is the client's to
+  retry, and a deployment that registers many templates beside plan work
+  sees refusals a queue would not give. **A clause on a `SELECT` the query
+  layer answers is refused, not carried**: such a statement runs with no
+  clause at all (FO-Q6), so an agent has nothing to set on it. **No
+  concurrent cell**: a call racing a `REPLAN` is GB-S7's.
+- **KG-484. What registration's compile leaves to the call.** Since GB-S1
+  (`wf-gb`, verified at the stage's commit) `CREATE TEMPLATE` binds and
+  compiles every statement with a placeholder of each parameter's declared
+  type, and an unknown relation or column and a mistyped expression are
+  refused there (`template.md` §2). Still the call's, so a template that
+  can never be called can still register: a bare literal's type against its
+  column (`SET n = $s` with a string parameter and an integer column, a
+  `VALUES` value - the row's encode); a `SELECT` the query layer answers
+  (grouping, an outer join, a set operation); an `INSERT ... SELECT`'s
+  read; the `SET` list of an `UPDATE` holding a subquery; an `ON CONFLICT`
+  clause; a write naming a view; a plan clause that does not fit. No wrong
+  answer follows: the call is refused and rolled back. **A placeholder's
+  value could refuse a body a call would run** wherever a compile reads a
+  literal's value: the stage's review found one (a decimal placeholder with
+  a fraction against a column of scale 0; the placeholder is now the
+  integer `0`), and no cell searches for another. `HoldsInnerSelect` reads
+  tokens, not the parse, so an `UPDATE` whose `WHERE` alone holds a
+  subquery has its `SET` list left to the call too.
+- **KG-485. What a template's RESTRICT still takes by text, and what its
+  hold does not cover.** Since GB-S1 a bound body holds its relations by
+  oid and registration holds each in `IS` to its row's install
+  (`template.md` §2, §3). A row from before GB-S1, and a body with a
+  statement left to the call (KG-484's list), is held by its text as well:
+  a column or an alias spelled like another relation of the namespace
+  holds that relation too. **A body's names are still resolved at each
+  call**: RESTRICT and the refusal of an `invalid` template keep a bound
+  name on its oid, but no call compares what it binds with the row's head -
+  that is the kept form's key (GB-R9, GB-S4). **The hold has no concurrent
+  cell**: no test runs a `DROP TABLE` against a registration on two cores;
+  the cells are the by-oid refusal and the `invalid` row.
 - **KG-486. A body statement's refusal that is later run again is not in
   `sys.statement_stats` as that statement's.** A body statement that ends
   is recorded by its handler's own statistics (access statistics, relation
@@ -4657,14 +4753,14 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   and its one two-core cell runs the cores in turn from one thread; `sim/`'s
   seeded crash loop and no concurrent two-core run exercise a template.
 
-- **KG-490. The reference client drops a `BEGIN`'s access mode.** Verified
+- **KG-494. The reference client drops a `BEGIN`'s access mode.** Verified
   on `wf-fr` at `3bac0000e` (FR-S5's run). `tools/ckdbs_cli.py:196-203`
   turns a statement that begins `BEGIN ` into a `C_TXN_BEGIN` frame and
   answers `BEGIN` itself, so `BEGIN READ WRITE` from a `readonly` user is
   not refused there: the session is in a `READ ONLY` transaction and its
   next write says so. The server's own refusal of the text statement is
   pinned (`PlanCapabilityTest`, `ReadOnlyTxnTest`); the gap is the tool's.
-- **KG-491. What bounds a holder of the `plan` capability, and what does
+- **KG-495. What bounds a holder of the `plan` capability, and what does
   not** (FR, `parser-v2.md` I12; verified at `3bac0000e`). The two bounds'
   figures (`plan_holder_max_plans` 64, `plan_holder_ddl_per_minute` 60)
   are provisional: no measurement set either. The rate's window reads the
@@ -4677,6 +4773,19 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   `admin`; `sys.plans.origin` says whose it is. `ADVISE PLAN` is charged to
   no one and bounded by nothing but its statement's own cost. No per-relation
   grant exists: a holder may plan any statement it can name.
+- **KG-496. A log append at `relaxed` can stall its statement off the CPU
+  for tens of milliseconds or more, and ASH reads the session `RUNNABLE` through it.**
+  Verified on `wf-gb` at `4cefe2534` (GB-S0,
+  `bench/v3.5.3/results-gb-s0-premise-v3.5.3-256-g4cefe2534.md` §6): one
+  core, one client, in 32 of 80 arms a call's `rdtsc` span was over 1.3 times
+  its thread CPU, the largest holding 1.07 s inside one statement's
+  `wal_append` over 3,000 calls, in fewer than 30 of
+  them. The cause is not established: the segment
+  roll's sync of the segment it leaves, under the stream latch (`wal.md`
+  §6), and the cadence checkpoint are the candidates; a `sys.wait_stats`
+  delta and the stream's roll count per cell would tell them apart. A
+  blocked call on the statement's own stack is inside no `WaitScope`, so
+  no wait view counts it.
 - **KG-492. What FR's record and FR's tests do not cover** (verified at
   `3bac0000e`). `sys.lever_log` is memory only - a restart empties it, and
   the durable copy is the server's log at Info under the operator's

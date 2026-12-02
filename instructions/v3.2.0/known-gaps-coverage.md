@@ -524,7 +524,7 @@ order, whose own text says what it does with it.
 | KG-356 | Locking reads (DC) | A point `SELECT` without the clause reads 0.10 to 0.13 us slower at DC's close than at its opening | FM | FM-S2 | measure | *`docs/spec/txn.md`* | `7e18598d0` (n) | no code cited |
 | KG-357 | Locking reads (DC) | What the cells do not cover | FL | FL-S5 | cell | *`docs/spec/txn.md`* | `7e18598d0` (s) | no code cited |
 | KG-358 | The online index build (CI) | The backfill's skip of a row `PURGE` retired under it has no test | FL | FL-S2 | cell | *`docs/spec/index.md`* | `030b5bd9a` | no code cited |
-| KG-359 | The online index build (CI) | CI-R7 has no test that fails without it | EX | EX-S3 | prove | *`docs/spec/index.md`* | `614864c4b` (s) | no code cited |
+| KG-359 | The online index build (CI) | CI-R7 has no test that fails without it | EX | EX-S3 | prove | *`docs/spec/index.md`* | `614864c4b` (s) | **retired** by FU-S1 at `856e1b337`: `FuPremiseTest.ARowWhoseHeadWriterRolledBackUnderTheBackfillIsIndexedAtItsRestoredVersion` (`tests/fu_premise_cells_test.cpp`) fails with CI-R7's line removed (`index_ddl.cpp:333`) and passes with it |
 | KG-360 | The online index build (CI) | A writer transaction open past the fault net refuses the build | EZ | EZ-S4 | fix | *`docs/spec/index.md`* | `614864c4b` (s) | no code cited |
 | KG-361 | The online index build (CI) | A build holds every core's undo for its length | FC | FC-S2 | fix | *`docs/spec/index.md`* | `614864c4b` (s) | no code cited |
 | KG-362 | The online index build (CI) | Every core pays the open-DDL resolution for a build's length | FM | FM-S4 | measure | *`docs/spec/index.md`* | `614864c4b` (s) | no code cited |
@@ -569,7 +569,7 @@ order, whose own text says what it does with it.
 | KG-401 | The heap as data pages (DN) | The release is slow and walks whole | FC | FC-S5 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
 | KG-402 | The heap as data pages (DN) | `PURGE` on a heap walks the whole heap | FC | FC-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
 | KG-403 | The heap as data pages (DN) | A placement hint declined for its `min_key` is fetched again per insert | FM | FM-S2 | measure | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
-| KG-404 | The heap as data pages (DN) | `PURGE`'s `[quiet-wrong]` horizon premise is load-bearing on every heap `DELETE` | EX | EX-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
+| KG-404 | The heap as data pages (DN) | `PURGE`'s `[quiet-wrong]` horizon premise is load-bearing on every heap `DELETE` | EX | EX-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | rewritten by FU-S2: the autocommit half held by a cell; `READ ONLY` and `READ COMMITTED` views, and a reader added later, held by none |
 | KG-405 | The heap as data pages (DN) | A take-back's unlogged index entry can name a freed slot after a crash | EY | EY-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
 | KG-406 | Index entry purge (DD) | Nothing drives it on a btree unless `index_purge_driver` is on, and the key is off by default | FC | FC-S4 | mark | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` | no code cited |
 | KG-407 | Index entry purge (DD) | A purge of a row `PURGE`'s window is about eight times dearer an entry | FC | FC-S3 | fix | *`docs/spec/index.md`* | `b8880f9b0` (n) | no code cited |

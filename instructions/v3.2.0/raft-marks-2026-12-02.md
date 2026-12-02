@@ -1,0 +1,21 @@
+# Raft marks - 2026-12-02
+
+The operator's words of 2026-12-02 (UTC), recorded in English.
+
+## 1. GC written: the commit's wait outside its sync, an exploratory order with spikes
+
+| | |
+|---|---|
+| **Word** | *"There is a report that most of the commit wait arises outside the disk fsync. One fsync is 0.1 to 0.7 ms and the mean wait is 5 to 15 ms"*; then *"Even if the head and the tail are synced apart, can the head not be written at once as far as its safe region?"*; then *"Write a milestone that explores and experiments with these three options. What matters most is simplicity, that it works deterministically, and that the commit wait is relieved as far as possible"* (all given in Korean, rendered here). Between them, CLA's answers in a claude.ai session, from the tree at `b423f5463` and FN-S2's and FN-S3's files: the commit's wait is five spans - the park to the drain, the flush, the ask to the sync's start, the sync, the durable point to the resume - of which the report's sync is one, and no counter separates them; the stream already has two buffers and admits one flush in flight for the instance, a second flusher spinning in a yield loop on its reactor thread (`src/wal/stream.cpp:578-580`); and three changes to the flush: several writes in flight under a contiguous watermark, a flush handed over instead of waited out, and a flush at the park |
+| **Mark** | **`workorder-gc-commit-wait-outside-the-sync.md` written, not opened**, by CLA in a claude.ai session on `gc-commit-wait-flush-path`, a branch of the session's clone, from `b423f5463` (`v3.5.3-275-gb423f5463`, `origin/dev`), documents only; nothing built, run or measured. **The operator's 0.1 to 0.7 ms and 5 to 15 ms are the operator's reading of a report**; CLA read no results file for them. **That GC tries these three, and that it is judged by simplicity, determinism and the wait relieved, are the operator's.** The order of the trials (B, C, then A; GC-R2), what "deterministic" binds (GC-R3), that a spike reaches no `dev` tree (GC-R5), the bar (GC-Q5, `[provisional]`), the hypotheses, every stage and GC-Q0 to GC-Q9's proposals are CLA's, unmarked |
+| **Does not settle** | GC's opening or its order against FZ, FS and GB (GC-Q0); what "deterministic" binds (GC-Q1); candidate A's four `[quiet-wrong]` items, each reserved for the operator's own mark (GC-Q4, GC-R6); the bar (GC-Q5); whether GC builds what it proposes (GC-Q7); the roll's latch (KG-040, DY-Q6), which GC does not re-open; a commit, a merge, a push, a tag or a version |
+| **Recorded at** | this file; `workorder-gc-commit-wait-outside-the-sync.md`; `index.md`; `instructions/milestones.md` |
+
+## 2. GC merged into `dev` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"push to remote dev"* |
+| **Mark** | **§1's commit `8ed59d3a6` and this record merged into `dev` and pushed**, from `gc-commit-wait-flush-path` in a claude.ai session's clone: a merge commit made over `origin/dev` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`). Pushed with `--no-verify` on the hook's own terms, documentation only: **no hook ran and the suite was not executed**; no build input changed. No `critics-developer` review was made of the order |
+| **Does not settle** | GC's opening or any GC-Q; `main`, which the push leaves behind `dev` and which the operator merges; a tag or a version |
+| **Recorded at** | this file; `index.md` |

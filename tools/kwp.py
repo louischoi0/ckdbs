@@ -90,6 +90,7 @@ CAT_NOT_IMPLEMENTED = 15
 CAT_FK_VIOLATION, CAT_ASSERTION_VIOLATION = 16, 17
 CAT_TRANSITION_VIOLATION = 18
 CAT_READ_ONLY_TRANSACTION = 19
+CAT_CHECK_VIOLATION = 21
 
 # `C_HELLO.auth_method` and the capability a client inside TLS demands
 # (wire/kwp_types.hpp, wire/kwp.hpp).
@@ -130,6 +131,7 @@ class KwpError(Exception):
             CAT_ASSERTION_VIOLATION: "ASSERTION_VIOLATION retryable=0 ",
             CAT_TRANSITION_VIOLATION: "TRANSITION_VIOLATION retryable=0 ",
             CAT_READ_ONLY_TRANSACTION: "READ_ONLY_TRANSACTION retryable=0 ",
+            CAT_CHECK_VIOLATION: "CHECK_VIOLATION retryable=0 ",
             CAT_UNKNOWN_OUTCOME: "UNKNOWN_OUTCOME retryable=0 ",
             CAT_NOT_IMPLEMENTED: "NOT_IMPLEMENTED retryable=0 ",
         }

@@ -865,7 +865,7 @@ t (bucket.thousand(v))`; `sys.cabins.key_origin` and `supplier` say so, and
 while its module is unavailable that Cabin is unserved and every write to its
 relation is refused until the module returns or the Cabin is dropped.
 
-### CREATE TEMPLATE / DROP TEMPLATE / CALL (built, FQ-S1)
+### CREATE TEMPLATE / ALTER TEMPLATE / DROP TEMPLATE / CALL (built, FQ-S1; carriage and `CHECK` since GB-S2; stored plans since GB-S3)
 
 ```sql
 CREATE TEMPLATE transfer (src int64, dst int64, amt decimal(18,2)) AS
@@ -891,24 +891,95 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
 - At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
   `decimal128`, `char`, `varchar`, `date`, `timestamp` or `bool`, named in
   the body as `$name`.
-- The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE` and `SELECT` statements,
-  each ended by `;`, then `END`. A `SELECT` is the body's last statement.
-  Transaction control, `SET`, DDL and `CALL` are refused `Unsupported` at
-  their byte; `RETURNING`, `WITH` and `CHECK` are not built.
-- Registration checks the body's shape, each write's syntax and each
-  write's target relation. A statement's columns and types are checked at
-  the call, where a refusal names the template, the statement's ordinal and
-  its byte in the stored source.
+- The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE`, `SELECT` and `CHECK`
+  statements, each ended by `;`, then `END`. A `SELECT` that carries nothing
+  is the body's last statement. Transaction control, `SET`, DDL and `CALL`
+  are refused `Unsupported` at their byte; `RETURNING` with no `INTO` and
+  `WITH` are not built.
+- **A statement carries values to the statements after it**:
+
+  ```sql
+  CREATE TEMPLATE transfer (src int64, dst int64, amt decimal(18,2)) AS
+    SELECT balance INTO $bal FROM accounts WHERE id = $src FOR UPDATE;
+    CHECK ($bal >= $amt);
+    UPDATE accounts SET balance = balance - $amt WHERE id = $src
+      RETURNING balance INTO $src_after;
+    UPDATE accounts SET balance = balance + $amt WHERE id = $dst;
+    INSERT INTO ledger (account, delta, balance_after) VALUES ($src, 0 - $amt, $src_after);
+  END;
+  ```
+
+  `SELECT <columns> INTO $a, ... FROM ... FOR UPDATE`, `UPDATE ... RETURNING
+  <columns> INTO $a, ...` and `INSERT ... VALUES (<one row>) RETURNING
+  <columns> INTO $a, ...` bind new names, at most 32 a body, each once; a
+  later statement reads one wherever a parameter stands. The statement must
+  name one row - its `WHERE` pins the tuple key or a whole unique key by
+  equality - and a carrying `SELECT` must be `FOR UPDATE`, so the row is
+  held until the call ends. A carried column is `NOT NULL` and an integer,
+  a decimal, a string, a date or a timestamp. A carrying statement that
+  finds no row refuses the call (`ERR ... the statement found no row`); its
+  row is not sent to the client.
+- **`CHECK (<predicate>)`** is a predicate over the parameters and the
+  carried names - no column, no subquery - written as a `SET` value is and
+  typed at `CREATE TEMPLATE`. Where it is false or unknown the call is
+  refused `ERR CHECK_VIOLATION retryable=0 CHECK (...) does not hold ...`
+  and everything the call wrote is rolled back.
+- Registration checks the body's shape and binds and compiles every
+  statement, running none: an unknown relation or column and a mistyped
+  expression are refused at `CREATE TEMPLATE`, at their byte. A parameter
+  is typed as declared - declare a value read as a date `date`. What is
+  left to the call (a bare literal's type against its column, a `SELECT`
+  with grouping or an outer join, `INSERT ... SELECT`) is refused there,
+  naming the template, the statement's ordinal and its byte in the stored
+  source (`docs/spec/template.md` §2).
+- A template holds the relations and views it was bound to: their `DROP`,
+  `RENAME` and their columns' `RENAME` and `DROP` are refused until `DROP
+  TEMPLATE`. `sys.templates`' `state` reads `bound`.
 - `CALL` takes literals, one per parameter (`NULL` for any). It is refused
   `Unsupported` inside a transaction. Its reply is one row count per
   statement, after the last statement's rows where that is a `SELECT`.
 - A call needs `readwrite` where its body writes, else `readonly`.
 - A relation or view a template's body names cannot be dropped or renamed,
   nor its columns renamed or dropped, until the template is dropped.
+- **Each statement's plan is fixed at `CREATE TEMPLATE`** (GB-S3,
+  `docs/spec/template.md` §4b). An `UPDATE`, a `DELETE` and a `SELECT` that
+  neither locks nor carries run under one `PLAN` clause: the statement's
+  own where the body wrote one, else the plan the server finds at
+  registration - the tuple key or the unique index a write's `WHERE` names,
+  the chain a `SELECT`'s search gives - stored with the template. A stored
+  clause outranks an administrator's plan for the statement's shape.
+  `sys.templates`' `plans` column lists each statement's clause and who set
+  it (`written`, `registration`, `replan`, `admin`), and `revision` counts
+  the changes. An `INSERT`, a locking read, a write its `WHERE` finds by a
+  range or a walk and a `SELECT` with grouping or an outer join store no
+  plan and are planned at each call.
+
+  ```
+  ALTER TEMPLATE transfer REPLAN;                       -- derive every plan again
+  ALTER TEMPLATE transfer REPLAN STATEMENT 2;           -- derive one
+  ALTER TEMPLATE transfer REPLAN STATEMENT 2 PLAN (ACCESS accounts TUPLE_KEY);
+  ```
+
+  `ALTER TEMPLATE ... REPLAN` is `admin`'s and autocommit only, and changes
+  plans alone: no form changes a statement. Statements are numbered from 1.
+  A clause the statement cannot take - an index the relation does not have,
+  a statement that takes no clause - is refused at its byte and the
+  template is unchanged. The reply is `ALTERED TEMPLATE name=<name>
+  revision=<r> plans=<k>`. Nothing derives a plan again on its own: after a
+  load, a new index or a change of `join_order`, run `REPLAN`. A `PLAN`
+  clause names no `$name`, and a `SELECT` with grouping, an outer join or a
+  `sys` view takes no clause - written or set, it is refused.
+- **`CREATE TEMPLATE`, `ALTER TEMPLATE` and `DROP TEMPLATE` run one at a
+  time, and not beside a `CREATE PLAN`, `ALTER PLAN` or `DROP PLAN`**: one
+  that meets another is refused `TxnConflict` ("another template or plan
+  DDL is running; retry") and has written nothing. Send it again.
+- **An index a template's plan pins, and the unique index a carrying
+  statement's one row is found by, cannot be dropped** until the pin is
+  replanned away or the template dropped; `DROP INDEX` names the template.
 - **The server keeps a template's definition and its statements' parses,
   and nothing compiled**: a call reads no catalog row after the template's
   first and parses no statement whose parse is kept, and compiles each of
-  its statements; each statement's plan is chosen at the call.
+  its statements under its plan.
   `sys.templates`' `kept` column says whether the definition is held and
   `kept_parses` how many of its statements' parses are. A
   `TxnConflict` is retried by calling again; the server retries no call.
@@ -2923,7 +2994,7 @@ Reply shape (verified, `server::ErrorReply` — a compatibility surface, not a
 diagnostic): `ERR <TOKEN> retryable=<b> <message>` for the eight codes a client
 library switches on, `ERR <message>` for everything else. The eight are
 `TXN_CONFLICT`, `FK_VIOLATION`, `ASSERTION_VIOLATION`, `UNKNOWN_OUTCOME`,
-`TRANSITION_VIOLATION` (since BV, 2026-10-14), `READ_ONLY_TRANSACTION` (since CS, 2026-11-15), and — since 2026-08-31 —
+`TRANSITION_VIOLATION` (since BV, 2026-10-14), `READ_ONLY_TRANSACTION` (since CS, 2026-11-15), `CHECK_VIOLATION` (since GB, 2026-12-02; a templated transaction's `CHECK`), and — since 2026-08-31 —
 `UNSUPPORTED` and `NOT_IMPLEMENTED`, which every refusal
 in §7 below now carries and which both used to reach a client as a bare
 `ERR <message>`.
@@ -2934,6 +3005,7 @@ in §7 below now carries and which both used to reach a client as a bare
 | FK violation (missing parent on INSERT/UPDATE; live child on parent DELETE) | `ERR FK_VIOLATION retryable=0 <message>` |
 | Assertion ceiling exceeded | `ERR ASSERTION_VIOLATION retryable=0 <message naming the group and the enforced ceiling>` (`CHECK COUNT(*) < 5` refuses at 5 saying "would exceed bound 4") |
 | A Transition broken: an INSERT outside `ON INSERT`, an UPDATE along no declared edge, a DELETE outside `ON DELETE FROM` | `ERR TRANSITION_VIOLATION retryable=0 transition '<name>' on column '<c>': <what>, row id <n> (byte <b>)` |
+| A templated transaction's `CHECK` false or unknown | `ERR CHECK_VIOLATION retryable=0 CHECK (<predicate>) does not hold (byte <b> of the template's source); template '<name>' statement <n> (at byte <b> of its source); the call is rolled back` |
 | `PURGE` of a relation carrying a Transition | `Unsupported` — `ERR UNSUPPORTED retryable=0 '<t>' carries transition '<name>', whose state history a freed key would restart; PURGE frees no key of a relation that carries a Transition (byte <n>)` |
 | Statement in a poisoned transaction | `ERR current transaction is aborted; commands are ignored until ROLLBACK` |
 | A write (`INSERT`, `UPDATE`, `DELETE`, `PURGE`, any DDL, `WAYSTONE`, ...) inside `BEGIN READ ONLY` | `ERR READ_ONLY_TRANSACTION retryable=0 <verb> is not admitted in a READ ONLY transaction (byte <n>); the transaction is unchanged - ...`; the transaction stays open and usable |

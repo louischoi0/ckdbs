@@ -128,6 +128,10 @@ namespace kds::sched {
 class Scheduler;
 }  // namespace kds::sched
 
+namespace kds::exec {
+struct TemplateStatement;  // `template_catalog.hpp`
+}  // namespace kds::exec
+
 namespace kds::server {
 
 struct ReclaimCounters;  // page_reclaim.hpp
@@ -1802,10 +1806,116 @@ private:
     // byte in the stored source (FQ-R8). Called at `Dispatch`'s and
     // `DispatchAsync`'s one exit, after every wait and re-run.
     void EndUnfinishedCall(Session* session, DispatchOutcome* out);
-    // The template whose body names relation or view `oid`, for the RESTRICT
-    // of its `DROP` and `RENAME` and of its columns' (CN-11 O9), named for
-    // the refusal, or nullopt; `exec::TemplateNaming`'s rule.
+    // The template that holds relation or view `oid`, for the RESTRICT of
+    // its `DROP` and `RENAME` and of its columns' (CN-11 O9), named for the
+    // refusal, or nullopt; `exec::TemplateNaming`'s rule.
     StatusOr<std::optional<std::string>> TemplateDependant(catalog::Oid oid);
+    // **A body statement bound and compiled, nothing run** (GB-S1,
+    // `template.md` §2): `bound` is the statement with a literal of each
+    // parameter's declared type in its holes. Every relation and view it
+    // binds is declared to `borrow`. True where the statement was compiled
+    // whole; false where part of it is left to the call (a `SELECT` the
+    // native grammar or compile hands the query layer, an `INSERT ...
+    // SELECT`'s read, a write holding a subquery, a write naming a view), so
+    // the oids declared may not be all it reads. A refusal is the
+    // statement's own, its byte in `bound` - the statement under `placeholders`,
+    // one per name bound so far.
+    //
+    // **And what carriage needs proved** (GB-S2, `template.md` §4a): a
+    // statement that binds carried names is compiled whole or refused -
+    // never left to the call - its source is a row the call holds (GB-R1),
+    // its `WHERE` or its `VALUES` names one row (GB-R2), each bound column
+    // is NOT NULL and of a class a hole takes, and the columns' types are
+    // appended to `carried_types`, one per name it binds; a `CHECK` is typed
+    // over the parameters' declared types and the carried names' so far and
+    // reads no row (GB-R3).
+    //
+    // **The statement's plan** (GB-S3, `template.md` §4b): its own `PLAN`
+    // clause is checked as its run checks it - a write's by
+    // `StatementWritePlan`, a `SELECT`'s by the compile - and `note` takes
+    // what the statement's compile says besides.
+    struct TemplateCompileNote {
+        // In: ask the sources for the statement's plan. Read only for a
+        // statement that takes a clause and has none in force.
+        bool derive = false;
+        // Out: the clause the sources give now, or empty - a write found by
+        // one tuple key, a key list or a unique key named whole pins that
+        // arm's class; a native `SELECT` is searched under the statistics of
+        // this moment (no memo, captured order or administrator's plan
+        // between the search and its answer, nothing captured) and its chain
+        // written out (`PlanClauseOf`). Every other statement's arm is
+        // chosen at the call.
+        std::string plan;
+        // Out: the unique index a carrying statement's one row is proved by
+        // (GB-R2), where it is not the tuple key.
+        std::string proof_index;
+    };
+    StatusOr<bool> CompileTemplateStatement(const std::string& bound,
+                                            const exec::TemplateDef& def,
+                                            const exec::TemplateStatement& statement,
+                                            std::span<const exec::TemplateArgument> placeholders,
+                                            Session& session, ReadBorrow& borrow,
+                                            std::vector<exec::SetType>& carried_types,
+                                            TemplateCompileNote* note = nullptr);
+    // **A body bound and compiled whole, nothing run** (GB-S1's proof, one
+    // code for `CREATE TEMPLATE` and `ALTER TEMPLATE ... REPLAN`): every
+    // statement of `def` through `CompileTemplateStatement`, in order, a
+    // carried name typed by the statement that binds it. `binding` takes the
+    // relations and views the compiles declared and the count of statements
+    // left to the call; `notes` is one per statement. With `hold`, every
+    // bound relation's `IS` is taken into it before the compiles' borrow is
+    // given back (KG-485) and a relation gone since is refused.
+    //
+    // A refusal is the statement's own, of the text its compile read:
+    // `refusal` says which statement and which text
+    // (`exec::TemplateRefusalMessage`'s arguments), or that the byte named
+    // is the stored source's already.
+    struct TemplateBodyRefusal {
+        static constexpr std::size_t kNoStatement = static_cast<std::size_t>(-1);
+        std::size_t statement = kNoStatement;
+        bool in_source = false;
+        std::vector<exec::TemplateArgument> in_text;
+    };
+    Status CompileTemplateBody(const exec::TemplateDef& def, Session& session,
+                               std::span<TemplateCompileNote> notes,
+                               exec::TemplateBinding* binding, std::optional<ReadBorrow>* hold,
+                               TemplateBodyRefusal* refusal);
+    // **A body's plans fixed** (GB-S3, the order's §3.3 step 4). `source` is
+    // the body as stored, no plan applied; `plans` the stored plans carried
+    // as they are; `derive[i]` asks statement i's plan of the sources, set
+    // by `by`. The body is compiled under `plans` to derive, then compiled
+    // again under every clause in force - the proof that what is stored is
+    // what a call can run. **A derived clause its statement does not compile
+    // under is not stored** and the proof is run again without it; a refusal
+    // under a carried clause, or under none, is the caller's refusal, through
+    // `refuse` (the statement's index, the statement as compiled, the text
+    // its bytes are of). The binding answered holds the plans and the
+    // indexes held in place; its `revision` is the caller's to set.
+    using TemplateRefusalMap = std::function<Status(
+        const Status&, std::size_t, const exec::TemplateStatement&,
+        std::span<const exec::TemplateArgument>)>;
+    StatusOr<exec::TemplateBinding> PlanTemplateBody(const exec::TemplateDef& source,
+                                                    std::vector<exec::TemplatePlan> plans,
+                                                    const std::vector<bool>& derive,
+                                                    std::string_view by, Session& session,
+                                                    std::optional<ReadBorrow>& hold,
+                                                    const TemplateRefusalMap& refuse);
+    // A template's row as the body a call runs: refused where the row does
+    // not read (`Corruption`) or a relation or view it was bound to is gone
+    // (`Unsupported`, `invalid`: GB-S1), else its source parsed with every
+    // stored plan standing in its statement (GB-S3). `at_name` is the
+    // refusing statement's byte suffix.
+    StatusOr<exec::TemplateDef> TemplateBodyOf(const exec::TemplateRow& row,
+                                              const std::string& at_name);
+    // `ALTER TEMPLATE <name> REPLAN [STATEMENT <n>] [PLAN [STRICT] (...)]`
+    // (GB-S3, GB-R7): sets one statement's plan or derives plans again, the
+    // body's source untouched; admin, autocommit only, from the template's
+    // namespace. The row is replaced under a revision one higher and the
+    // schema word moved, so no kept definition of the name is served again.
+    DispatchOutcome HandleAlterTemplate(std::string_view line, Session& session);
+    // The first of `oids` that is neither a relation nor a view of the
+    // catalog as it stands, or nullopt.
+    std::optional<catalog::Oid> FirstGoneRelation(std::span<const catalog::Oid> oids);
     // **The statistics statements** (CY-S1b, CY-S4; `plan-stats.md` §9):
     // `GATHER`, `LOCK`, `UNLOCK`, `PUBLISH`, `DISCARD PENDING`, `RESTORE`,
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.

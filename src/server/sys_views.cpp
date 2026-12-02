@@ -1186,10 +1186,12 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlansView() {
 }
 
 StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
-    // FQ-S1 (`docs/spec/template.md` §5): one row per registered template.
-    // `state` is `registered`, or `invalid` for a row this build cannot read
-    // (`problem` says why, NULL otherwise). Every body statement is compiled
-    // at each call; `kept` and `kept_parses` say what is not read or parsed
+    // FQ-S1, GB-S1 (`docs/spec/template.md` §5): one row per registered
+    // template. `state` is `bound` (registration compiled its body and the
+    // relations it bound are all there), `registered` (a row from before
+    // GB-S1: nothing of it was bound), or `invalid` - a row this build
+    // cannot read, or one a bound relation of is gone (`problem` says which,
+    // NULL otherwise). Every body statement is compiled at each call; `kept` and `kept_parses` say what is not read or parsed
     // again. An engine-state view: it reads no session view.
     exec::CatalogView view;
     Define(view, {{"name", kStr},
@@ -1200,7 +1202,15 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
                   {"problem", kStr},
                   {"kept", kInt},
                   {"kept_parses", kInt},
+                  {"revision", kInt},
+                  {"plans", kStr},
                   {"source", kStr}});
+    // `revision` (GB-S3): 1 at `CREATE TEMPLATE`, one more at each `ALTER
+    // TEMPLATE ... REPLAN`; 0 for a row from before GB-S3. `plans`: per
+    // statement that runs under a `PLAN` clause, its ordinal, who set the
+    // clause - `written` in the body, `registration`, `replan`, `admin` -
+    // and the clause, `; ` between two; empty where every statement's arm is
+    // chosen at the call.
     // `kept` (FQ-S2): 1 while the instance's table holds the definition
     // under the schema word as it stands, so the next call reads no row.
     // `kept_parses` (FQ-S3): of its statements, how many that definition
@@ -1210,16 +1220,46 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
     auto rows = exec::ListTemplates(catalog_, page_store_);
     if (!rows.ok()) return rows.status();
     for (const exec::TemplateRow& row : rows.value()) {
-        const auto def = exec::ParseTemplate(row.source);
+        auto def = exec::ParseTemplate(row.source);
         const std::shared_ptr<const exec::KeptTemplate> held = templates_->Held(row.name, word);
+        std::string problem = !row.head_problem.empty() ? row.head_problem
+                              : !def.ok()               ? def.status().message()
+                                                        : std::string();
+        std::string plans;
+        if (problem.empty()) {
+            if (row.binding.has_value()) {
+                if (Status s = exec::ApplyTemplatePlans(def.value(), row.binding->plans);
+                    !s.ok()) {
+                    problem = s.message();
+                }
+            }
+            for (std::size_t i = 0; problem.empty() && i < def.value().statements.size(); ++i) {
+                const exec::TemplateStatement& statement = def.value().statements[i];
+                if (statement.plan_length == 0) continue;
+                // A stored clause stands between two spaces (`ApplyTemplatePlans`).
+                std::string_view clause = statement.plan_clause();
+                while (!clause.empty() && clause.front() == ' ') clause.remove_prefix(1);
+                while (!clause.empty() && clause.back() == ' ') clause.remove_suffix(1);
+                plans += (plans.empty() ? "" : "; ") + std::to_string(i + 1) + " " +
+                         statement.plan_by + " " + std::string(clause);
+            }
+        }
+        if (problem.empty() && row.binding.has_value()) {
+            if (const auto gone = FirstGoneRelation(row.binding->oids)) {
+                problem = "a relation or view it was bound to is gone (oid " +
+                          std::to_string(*gone) + ")";
+            }
+        }
         view.rows.push_back(
             {Str(row.name), Str(catalog_.NamespaceSpelling(row.namespace_oid)),
              def.ok() ? Int(def.value().parameters.size()) : Null(),
              def.ok() ? Int(def.value().statements.size()) : Null(),
-             Str(def.ok() ? "registered" : "invalid"),
-             def.ok() ? Null() : Str(def.status().message()),
+             Str(!problem.empty() ? "invalid" : row.binding.has_value() ? "bound" : "registered"),
+             problem.empty() ? Null() : Str(problem),
              Int(held != nullptr ? 1 : 0),
-             held != nullptr ? Int(held->kept_parses()) : Null(), Str(row.source)});
+             held != nullptr ? Int(held->kept_parses()) : Null(),
+             row.binding.has_value() ? Int(row.binding->revision) : Null(),
+             problem.empty() ? Str(plans) : Null(), Str(row.source)});
     }
     return view;
 }
@@ -1812,7 +1852,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::RefusalStatsView() {
     // reads `TXN_CONFLICT`, as its reply does; `sys.lock_waits`' `outcome`
     // tells the two apart. Engine-state: reads no session view and no latch
     // (`stats/refusal_stats.hpp`).
-    static_assert(static_cast<std::size_t>(wire::ErrorCategory::kPlanUnmet) <
+    static_assert(static_cast<std::size_t>(wire::ErrorCategory::kCheckViolation) <
                       stats::RefusalStats::kRefusalCodes,
                   "the store indexes by the wire's category number");
     Define(view, {{"core", kInt}, {"code", kStr}, {"count", kInt}, {"last_seen", kTimestamp}});
