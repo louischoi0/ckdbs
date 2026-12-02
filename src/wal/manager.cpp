@@ -584,6 +584,23 @@ StatusOr<Lsn> WalManager::AppendThrough(const RecordSpec& spec,
     return lsn.value();
 }
 
+StatusOr<Lsn> WalManager::AppendRow(const RecordSpec& spec, std::span<const std::byte> payload) {
+    const RecordType packed_kind = PackedRowKindOf(spec.type);
+    // A row kind's payload is under a page: a tuple and its fixed fields, or
+    // an undo record's tail. One that is not is declined by the encoder,
+    // whose output must hold the verbatim size, and is logged as given,
+    // which is always a correct record.
+    std::array<std::byte, kPageSize> packed;
+    if (packed_kind != RecordType::kInvalid) {
+        const std::size_t packed_size = EncodePackedRowPayload(payload, packed);
+        if (packed_size != 0) {
+            return Append(RecordSpec{packed_kind, spec.txn_id, spec.page_id, spec.flags},
+                          std::span<const std::byte>(packed).first(packed_size));
+        }
+    }
+    return Append(spec, payload);
+}
+
 StatusOr<WalManager::LoggedPageImage> WalManager::LogPageImage(
     PageId page_id, std::span<const std::byte, kPageSize> page) {
     // Packed first, on this stack: the caller holds the page exclusive, so

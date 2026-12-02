@@ -12,7 +12,10 @@ namespace {
 // The record behind a compensation, and the stamp behind the record.
 Status AppendAndStamp(storage::PageStore& store, wal::WalManager& wal, wal::RecordType type,
                       std::uint64_t txn_id, PageId page_id, std::span<const std::byte> payload) {
-    auto rec = wal.Append(wal::RecordSpec{type, txn_id, page_id}, payload);
+    // `AppendRow`: a compensation's overwrite is a row record and packs as
+    // one (GA); every other kind here has no packed form and is appended as
+    // it is.
+    auto rec = wal.AppendRow(wal::RecordSpec{type, txn_id, page_id}, payload);
     if (!rec.ok()) return rec.status();
     return store.StampPageLsn(page_id, rec.value());
 }

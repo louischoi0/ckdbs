@@ -318,6 +318,17 @@ public:
     // refused `OutOfSpace` (stats().ring_full_drains / ring_full_refusals).
     StatusOr<Lsn> Append(const RecordSpec& spec, std::span<const std::byte> payload = {});
 
+    // **A row record or an undo append** (GA): `spec.type` is HEAP_INSERT,
+    // HEAP_OVERWRITE, BTREE_INSERT or UNDO_WRITE and `payload` that kind's.
+    // Appended under the packed kind that stands beside it
+    // (`PackedRowKindOf`) where its packed record is shorter, and as given
+    // where it is not - or for any other kind, which has no packed form. The
+    // one emitter of the packed row kinds: every site that logs a row or an
+    // undo append calls this, never `Append`. Packed on the caller's stack,
+    // under whatever holds the caller logs under; `stats()` counts the
+    // record under the kind it was appended as.
+    StatusOr<Lsn> AppendRow(const RecordSpec& spec, std::span<const std::byte> payload);
+
     // The write fetch's image (`durability.hpp`), at `kNoTxnId`: a
     // PACKED_PAGE_IMAGE when the page packs smaller than itself, else a
     // FULL_PAGE_IMAGE with the page its payload (`payload.hpp`). Packed on

@@ -28,6 +28,7 @@
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
 #include "catalog_chain_pages.hpp"
+#include "row_records.hpp"
 #include "view_text.hpp"
 
 // INSERT as a *logged* statement (command_dispatcher.hpp's WAL section,
@@ -101,7 +102,12 @@ protected:
     // Every record the *device* holds, in stream order. Deliberately read
     // back through the device rather than asked of the manager: what the
     // manager believes it appended is not evidence of what a crash leaves.
-    std::vector<wal::DecodedRecord> DeviceRecords(std::vector<std::vector<std::byte>>& storage) {
+    // **Read as redo reads it** (GA, `row_records.hpp`): a row record or an
+    // undo append logged packed is returned as its row kind with the payload
+    // the row kind carries, so every cell below asks what it always asked;
+    // `packed`, where given, is how many the device held packed.
+    std::vector<wal::DecodedRecord> DeviceRecords(std::vector<std::vector<std::byte>>& storage,
+                                                  std::size_t* packed = nullptr) {
         std::vector<wal::DecodedRecord> found;
         for (std::uint64_t seg = 0; seg < log_device_->end_segment(); ++seg) {
             storage.emplace_back(kSegmentSize - wal::kSegmentHeaderSize);
@@ -113,6 +119,8 @@ protected:
                 found.push_back(*record);
             }
         }
+        const std::size_t n = wal::test_rows::ReadAsRowKinds(found, storage);
+        if (packed != nullptr) *packed = n;
         return found;
     }
 
@@ -181,13 +189,20 @@ TEST_F(InsertWalTest, TheLoggedTupleIsByteIdenticalToTheOneInThePage) {
     ASSERT_EQ(d.Dispatch("INSERT INTO t VALUES (4242)").response.substr(0, 8), "INSERTED");
 
     std::vector<std::vector<std::byte>> storage;
-    std::vector<wal::DecodedRecord> records = DeviceRecords(storage);
+    std::size_t packed = 0;
+    std::vector<wal::DecodedRecord> records = DeviceRecords(storage, &packed);
+    // GA: the row went to the device packed, and what is compared below is
+    // the tuple its record rebuilds.
+    EXPECT_GT(packed, 0u) << "no row record of this log was packed";
 
     const wal::DecodedRecord* insert = nullptr;
     for (const wal::DecodedRecord& record : records) {
         if (record.type() == wal::RecordType::kBtreeInsert) insert = &record;
     }
     ASSERT_NE(insert, nullptr);
+    EXPECT_LT(insert->header.total_len,
+              wal::EncodedRecordSize(insert->payload.size()))
+        << "the insert's record is not shorter than its row kind's";
 
     auto decoded = wal::DecodeHeapWrite(insert->payload);
     ASSERT_TRUE(decoded.ok()) << decoded.status().message();

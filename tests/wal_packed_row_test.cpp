@@ -15,7 +15,9 @@
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/memory_page_device.hpp"
+#include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/tagged_cell.hpp"
+#include "kds/txn/undo_page.hpp"
 #include "kds/wal/manager.hpp"
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/payload.hpp"
@@ -24,29 +26,38 @@
 // GA-R3 (`instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`):
 // a packed row record rebuilds its row kind's payload byte for byte, for
 // every row shape the engine writes. The shapes here are not built by hand:
-// each cell runs the statement and takes the payloads the engine itself
+// each cell runs the statement and reads the records the engine itself
 // logged for it - an insert's, an overwrite's, a rollback's compensation, an
-// undo append's, a catalog row's - packs each, sends it through the record
-// envelope under its packed kind and compares what the decoder rebuilds with
-// the logged payload, every byte. `tests/wal_payload_test.cpp` carries the
-// codec's own cells (lengths, densities, one cell a refusal).
+// undo append's, a catalog row's - which `WalManager::AppendRow` packs. Each
+// is read as redo reads it (`AsRowRecord`) and checked three ways:
 //
-// No path writes a packed kind yet (GA-S1), so the log read here holds row
-// kinds only, which the last cell states.
+//   - the packed payload is the one encoding of what it rebuilds: packing
+//     the rebuilt payload again gives the logged bytes;
+//   - the rebuilt payload is its row kind's, whole: the row kind's decoder
+//     takes it and its length is the fixed fields and the tuple or tail
+//     exactly;
+//   - **it names what the live page holds**, which no codec wrote: the tuple
+//     and its header are the slot's, read off the page after the statement,
+//     and an undo append's fields and image are the undo page's record at
+//     the offset it names.
+//
+// `tests/wal_payload_test.cpp` carries the codec's own cells (lengths,
+// densities, one cell a refusal).
 
 namespace kds::server {
 namespace {
 
 constexpr std::uint64_t kSegmentSize = 4 << 20;  // 4 MiB a segment
 
-// What one statement logged, by row kind, each payload round-tripped.
+// What one statement logged, by row kind, each record checked.
 struct RowRecords {
     std::size_t heap_insert = 0;
     std::size_t heap_overwrite = 0;
     std::size_t btree_insert = 0;
     std::size_t undo_write = 0;
+    std::size_t undo_images = 0;     // undo appends that carry a before-image
     std::size_t varheap_append = 0;  // not a row kind: says whether a value spilled
-    std::size_t not_packed = 0;      // row records the encoder declined
+    std::size_t not_packed = 0;      // row records logged as their row kind
     // The tuples of the statement's inserts and overwrites, in log order.
     // The statement's own row is the last: an insert that names a key above
     // the issue mark overwrites the relation's `sys.tables` row first.
@@ -111,76 +122,137 @@ protected:
         return found;
     }
 
-    // Packs one logged row record's payload, sends it through the envelope
-    // under its packed kind and requires the decoder to rebuild it whole.
-    static void RoundTrip(const wal::DecodedRecord& record, RowRecords& seen) {
-        const wal::RecordType row_kind = record.type();
-        const wal::RecordType packed_kind = wal::PackedRowKindOf(row_kind);
-        ASSERT_NE(packed_kind, wal::RecordType::kInvalid);
+    // One row write the statement logged, as its record names it: where it
+    // went and what it wrote. The last of a slot is what the page holds.
+    struct RowWrite {
+        PageId page_id;
+        std::uint16_t slot;
+        std::uint64_t trx_id;
+        std::uint64_t undo_ptr;
+        std::vector<std::byte> tuple;
+    };
 
-        // The payload the writer encoded: the envelope's padding is not it.
+    // Reads one logged row record or undo append as redo does and checks it
+    // against the codec and - an undo append - against its undo page. A row
+    // write is handed back for the caller to check against its page.
+    void Check(const wal::DecodedRecord& record, RowRecords& seen, std::vector<RowWrite>& writes) {
+        const bool packed = wal::IsPackedRowRecord(record.type());
+        std::vector<std::byte> rebuilt(5, std::byte{0xEE});
+        auto row = wal::AsRowRecord(record, rebuilt);
+        ASSERT_TRUE(row.ok()) << wal::RecordTypeName(record.type()) << ": "
+                              << row.status().message();
+        const wal::RecordType row_kind = row.value().type();
+        ASSERT_EQ(wal::PackedRowKindOf(row_kind), packed ? record.type()
+                                                         : wal::PackedRowKindOf(record.type()));
+
+        // The row kind's payload, whole: its own decoder gives its length.
         std::size_t raw_len = 0;
         if (row_kind == wal::RecordType::kUndoWrite) {
-            auto undo = wal::DecodeUndoWrite(record.payload);
+            auto undo = wal::DecodeUndoWrite(row.value().payload);
             ASSERT_TRUE(undo.ok()) << undo.status().message();
             raw_len = wal::kUndoWriteFixedSize + undo.value().fields.tail_len;
             ++seen.undo_write;
+            auto tail = txn::DecodeUndoRecordTail(undo.value().tail);
+            ASSERT_TRUE(tail.ok()) << tail.status().message();
+            if (!tail.value().image.empty()) ++seen.undo_images;
+            // What the undo page holds at the offset the record names.
+            auto page = store_->GetForRead(record.header.page_id);
+            ASSERT_TRUE(page.ok()) << page.status().message();
+            auto live = txn::UndoPageRead(
+                std::span<const std::byte, kPageSize>(page.value().bytes()),
+                undo.value().fields.offset);
+            ASSERT_TRUE(live.ok()) << live.status().message();
+            const txn::UndoRecordFields& want = live.value().fields;
+            const txn::UndoRecordFields& got = tail.value().fields;
+            EXPECT_EQ(undo.value().fields.prior_trx_id, want.prior_trx_id);
+            EXPECT_EQ(undo.value().fields.prior_undo_ptr, want.prior_undo_ptr);
+            EXPECT_EQ(got.target_page_id, want.target_page_id);
+            EXPECT_EQ(got.target_slot, want.target_slot);
+            EXPECT_EQ(got.type, want.type);
+            EXPECT_EQ(got.txn_prev_undo_ptr, want.txn_prev_undo_ptr);
+            EXPECT_EQ(got.tuple_key, want.tuple_key);
+            EXPECT_TRUE(std::equal(tail.value().image.begin(), tail.value().image.end(),
+                                   live.value().image.begin(), live.value().image.end()))
+                << "an undo append's image is not the undo page's";
         } else {
-            auto row = wal::DecodeHeapWrite(record.payload);
-            ASSERT_TRUE(row.ok()) << row.status().message();
-            raw_len = wal::kHeapWriteFixedSize + row.value().fields.tuple_len;
-            seen.tuples.emplace_back(row.value().tuple.begin(), row.value().tuple.end());
+            auto heap = wal::DecodeHeapWrite(row.value().payload);
+            ASSERT_TRUE(heap.ok()) << heap.status().message();
+            raw_len = wal::kHeapWriteFixedSize + heap.value().fields.tuple_len;
+            seen.tuples.emplace_back(heap.value().tuple.begin(), heap.value().tuple.end());
+            writes.push_back(RowWrite{record.header.page_id, heap.value().fields.slot,
+                                      heap.value().fields.trx_id, heap.value().fields.undo_ptr,
+                                      seen.tuples.back()});
             if (row_kind == wal::RecordType::kHeapInsert) ++seen.heap_insert;
             if (row_kind == wal::RecordType::kHeapOverwrite) ++seen.heap_overwrite;
             if (row_kind == wal::RecordType::kBtreeInsert) ++seen.btree_insert;
         }
-        ASSERT_LE(raw_len, record.payload.size());
-        const std::span<const std::byte> raw = record.payload.first(raw_len);
 
-        std::vector<std::byte> packed(wal::AlignToRecord(raw_len));
-        const std::size_t n = wal::EncodePackedRowPayload(raw, packed);
-        if (n == 0) {
+        // A verbatim payload arrives padded to the alignment; a rebuilt one
+        // is its bytes exactly.
+        ASSERT_LE(raw_len, row.value().payload.size());
+        const std::span<const std::byte> raw = row.value().payload.first(raw_len);
+        std::vector<std::byte> again(wal::AlignToRecord(raw_len));
+        const std::size_t n = wal::EncodePackedRowPayload(raw, again);
+        if (!packed) {
+            // Logged as its row kind because the encoder declines it.
+            EXPECT_EQ(n, 0u) << wal::RecordTypeName(row_kind) << " of " << raw_len
+                             << " bytes packs and was logged unpacked";
             ++seen.not_packed;
             return;
         }
-        std::vector<std::byte> envelope(wal::EncodedRecordSize(n));
-        const wal::RecordSpec spec{packed_kind, record.header.txn_id, record.header.page_id};
-        auto written = wal::EncodeRecord(envelope, spec, wal::kSegmentHeaderSize,
-                                         std::span<const std::byte>(packed).first(n));
-        ASSERT_TRUE(written.ok()) << written.status().message();
-        ASSERT_LT(envelope.size(), wal::EncodedRecordSize(raw_len))
-            << "a packed record is shorter, or it is not written";
-        auto reread = wal::DecodeRecord(envelope);
-        ASSERT_TRUE(reread.ok()) << reread.status().message();
-        ASSERT_EQ(reread.value().type(), packed_kind);
-        ASSERT_EQ(wal::RowKindOfPacked(reread.value().type()), row_kind);
-
-        std::vector<std::byte> rebuilt(5, std::byte{0xEE});
-        const Status s = wal::DecodePackedRowPayload(reread.value().payload, rebuilt);
-        ASSERT_TRUE(s.ok()) << s.message();
-        ASSERT_EQ(rebuilt.size(), raw_len);
-        ASSERT_EQ(std::memcmp(rebuilt.data(), raw.data(), raw_len), 0)
-            << wal::RecordTypeName(row_kind) << " of " << raw_len << " bytes";
+        ASSERT_EQ(rebuilt.size(), raw_len) << "a rebuilt payload longer or shorter than its kind's";
+        ASSERT_NE(n, 0u);
+        ASSERT_EQ(wal::AlignToRecord(n), record.payload.size());
+        EXPECT_EQ(std::memcmp(again.data(), record.payload.data(), n), 0)
+            << wal::RecordTypeName(record.type()) << " is not the encoding of what it rebuilds";
+        EXPECT_LT(wal::EncodedRecordSize(n), wal::EncodedRecordSize(raw_len));
     }
 
-    // Runs one statement and round-trips every row record it logged: the
-    // records at or past the log's end as it stood before the statement.
+    // Runs one statement and checks every row record it logged: the records
+    // at or past the log's end as it stood before the statement.
     RowRecords Run(CommandDispatcher& d, const std::string& sql) {
         EXPECT_TRUE(wal_->Flush().ok());
         const wal::Lsn before = wal_->flushed_lsn();
         const std::string response = d.Dispatch(sql).response;
         EXPECT_EQ(response.rfind("ERR", 0), std::string::npos) << sql << ": " << response;
         RowRecords seen;
+        std::vector<RowWrite> writes;
         std::vector<std::vector<std::byte>> storage;
         const std::vector<wal::DecodedRecord> records = DeviceRecords(storage);
         for (const wal::DecodedRecord& record : records) {
             if (record.header.lsn < before) continue;
             const wal::RecordType type = record.type();
-            EXPECT_FALSE(wal::IsPackedRowRecord(type)) << "GA-S1 adds no writer";
             if (type == wal::RecordType::kVarHeapAppend) ++seen.varheap_append;
-            if (wal::PackedRowKindOf(type) == wal::RecordType::kInvalid) continue;
-            RoundTrip(record, seen);
-            if (::testing::Test::HasFatalFailure()) break;
+            if (!wal::IsPackedRowRecord(type) &&
+                wal::PackedRowKindOf(type) == wal::RecordType::kInvalid) {
+                continue;
+            }
+            Check(record, seen, writes);
+            if (::testing::Test::HasFatalFailure()) return seen;
+        }
+        // The page, which no record wrote: the last write of each slot is
+        // the tuple and the header the slot holds now.
+        for (std::size_t i = 0; i < writes.size(); ++i) {
+            const RowWrite& w = writes[i];
+            const bool superseded =
+                std::any_of(writes.begin() + static_cast<std::ptrdiff_t>(i) + 1, writes.end(),
+                            [&](const RowWrite& later) {
+                                return later.page_id == w.page_id && later.slot == w.slot;
+                            });
+            if (superseded) continue;
+            auto page = store_->GetForRead(w.page_id);
+            EXPECT_TRUE(page.ok()) << page.status().message();
+            if (!page.ok()) continue;
+            const heap::PageView view(page.value().bytes());
+            auto live = view.ReadTuple(w.slot);
+            EXPECT_TRUE(live.ok()) << sql << ": page " << w.page_id << " slot " << w.slot << ": "
+                                   << live.status().message();
+            if (!live.ok()) continue;
+            EXPECT_TRUE(std::equal(w.tuple.begin(), w.tuple.end(), live.value().payload.begin(),
+                                   live.value().payload.end()))
+                << sql << ": the record's tuple is not page " << w.page_id << " slot " << w.slot;
+            EXPECT_EQ(w.trx_id, live.value().trx_id) << sql;
+            EXPECT_EQ(w.undo_ptr, live.value().undo_ptr) << sql;
         }
         return seen;
     }
@@ -254,7 +326,7 @@ TEST_F(WalPackedRowTest, ABtreeRowOfEveryValueShapeRoundTrips) {
             Run(d, "UPDATE b SET k = k + 1 WHERE id = " + std::to_string(id));
         ASSERT_FALSE(HasFatalFailure());
         EXPECT_EQ(seen.heap_overwrite, 1u) << "row " << id;
-        EXPECT_GT(seen.undo_write, 0u) << "row " << id;
+        EXPECT_GT(seen.undo_images, 0u) << "row " << id << ": the before-image's undo append";
         EXPECT_EQ(seen.not_packed, 0u) << "row " << id;
     }
     // A value that moves between the shapes.
@@ -287,12 +359,17 @@ TEST_F(WalPackedRowTest, ARollbacksCompensationAndADeletesUndoAppendRoundTrip) {
     ASSERT_FALSE(HasFatalFailure());
     EXPECT_EQ(deleted.rows(), 0u);
     EXPECT_GT(deleted.undo_write, 0u);
+    EXPECT_EQ(deleted.undo_images, 0u);
     EXPECT_EQ(deleted.not_packed, 0u) << "an undo append with no image packs";
 }
 
-TEST_F(WalPackedRowTest, ARowOfSpareSlotsAndADroppedColumnsBytesRoundTrip) {
+class WalPackedRowShapeTest : public WalPackedRowTest,
+                              public ::testing::WithParamInterface<const char*> {};
+
+TEST_P(WalPackedRowShapeTest, ARowOfSpareSlotsAndADroppedColumnsBytesRoundTrip) {
     CommandDispatcher d = Dispatcher();
-    Run(d, kBtree);
+    Run(d, std::string("CREATE TABLE b (id int64, k int32, n int64 NULL, s varchar(32) NULL) ") +
+               GetParam() + " SPARE 2");
     ASSERT_FALSE(HasFatalFailure());
 
     // SPARE 2: every row carries two 16-byte slots no column fills yet.
@@ -330,6 +407,8 @@ TEST_F(WalPackedRowTest, ARowOfSpareSlotsAndADroppedColumnsBytesRoundTrip) {
     EXPECT_TRUE(Holds(dropped.tuples.back(), kMark)) << "the dropped column's bytes ride the record";
     EXPECT_EQ(dropped.not_packed, 0u);
 }
+
+INSTANTIATE_TEST_SUITE_P(BtreeAndHeap, WalPackedRowShapeTest, ::testing::Values("BTREE", "HEAP"));
 
 TEST_F(WalPackedRowTest, AHeapRowRoundTrips) {
     CommandDispatcher d = Dispatcher();

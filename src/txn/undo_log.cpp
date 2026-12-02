@@ -59,7 +59,8 @@ Status UndoLog::LogUndoWrite(std::uint64_t trx_id, PageId page_id, std::uint16_t
 
     // The envelope's page_id is the **undo** page, not the heap page the
     // record describes. The heap page gets its own record.
-    auto rec = wal_->Append(wal::RecordSpec{wal::RecordType::kUndoWrite, trx_id, page_id}, buf);
+    auto rec =
+        wal_->AppendRow(wal::RecordSpec{wal::RecordType::kUndoWrite, trx_id, page_id}, buf);
     if (!rec.ok()) return rec.status();
     return store_.StampPageLsn(page_id, rec.value());
 }

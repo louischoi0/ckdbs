@@ -279,8 +279,8 @@ enum class RecordType : std::uint8_t {
     // packed. **No superblock moved for them** (GA-Q3 (a)), as for kinds 35
     // and 37: an older build replays a log that holds none exactly as before,
     // and refuses one that holds any at redo, as a page record it has no
-    // applier for. **The codec only** (GA-S1): no path writes these kinds,
-    // and this build's redo has no applier for them either.
+    // applier for. `WalManager::AppendRow` writes them; redo and analysis
+    // read one as its row kind (`AsRowRecord`).
     kPackedHeapInsert = 38,
     kPackedHeapOverwrite = 39,
     kPackedBtreeInsert = 40,

@@ -586,9 +586,9 @@ StatusOr<std::vector<BtreeSplitImage>> DecodeSplitPages(RecordType type,
 // its fixed fields, an undo append's tail header, the tuple image - with its
 // zero bytes left out by PACKED_PAGE_IMAGE's scheme at a payload's size.
 // Nothing but a zero is ever omitted, so the payload rebuilt is the row
-// kind's payload, byte for byte (GA-R3), and the row kind's decoder reads it
-// as it reads a verbatim one. No writer and no redo applier uses these kinds
-// yet (GA-S1 is the codec only).
+// kind's payload, byte for byte (GA-R3), and the row kind's decoder and
+// applier read it as they read a verbatim one. `WalManager::AppendRow` is
+// the one writer and `AsRowRecord` the one step every reader takes.
 //
 //   offset 0  raw_len   u16  bytes of the row kind's payload; never 0
 //          2  format    u8   kPackedRowZeroWords; any other is refused
@@ -666,6 +666,18 @@ std::size_t EncodePackedRowPayload(std::span<const std::byte> raw,
 // byte of it. On a refusal `raw` holds nothing to keep, so a caller that
 // applies only on OK changes no page (GA-R5).
 Status DecodePackedRowPayload(std::span<const std::byte> in, std::vector<std::byte>& raw);
+
+// **A record as its row kind** (GA-R6): a packed row record with its payload
+// rebuilt into `buf` and its kind the row kind it stands beside - the rest of
+// its envelope as logged, `total_len` and `crc32c` the packed record's - and
+// any other record as it is, `buf` untouched. Every reader of a row record or
+// an undo append takes the record through this first - redo, analysis, a
+// test that reads a log - so the row kind's decoder and applier are the only
+// ones there are. The rebuilt payload is `raw_len` bytes exactly, where a
+// verbatim one arrives padded to the record alignment; the row kinds'
+// decoders read their own lengths and take either. A packed record that does
+// not decode is the refusal `DecodePackedRowPayload` gives (GA-R5).
+StatusOr<DecodedRecord> AsRowRecord(const DecodedRecord& record, std::vector<std::byte>& buf);
 
 // ---- CHECKPOINT_BEGIN ----------------------------------------------------
 //

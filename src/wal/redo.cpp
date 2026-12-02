@@ -6,6 +6,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "kds/base/function_ref.hpp"
 #include "kds/storage/anchor_page.hpp"
@@ -522,6 +523,9 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
         };
     };
 
+    // A packed row record's rebuilt payload: one buffer for the pass.
+    std::vector<std::byte> row_payload;
+
     const auto visit = [&](const DecodedRecord& record) -> Status {
         ++stats.records;
         // Analysis refuses a retired kind first; redo refuses it too, so no
@@ -585,7 +589,20 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
             }
             return Status::OK();
         }
-        const Applier applier = ApplierFor(record.type());
+        // **A packed row record is read as its row kind** (GA-R6): its
+        // payload is rebuilt whole, into a buffer of this pass, before the
+        // page is touched, so a record that is not one encoding of one
+        // payload ends recovery by name and changes no page (GA-R5), and the
+        // row kind's applier is the one that runs, on the payload it would
+        // have been handed verbatim (GA-R3).
+        auto row = AsRowRecord(record, row_payload);
+        if (!row.ok()) {
+            return row.status().WithContext("redo: " +
+                                            std::string(RecordTypeName(record.type())) +
+                                            " at lsn " + std::to_string(record.header.lsn) +
+                                            " on page " + std::to_string(page_id));
+        }
+        const Applier applier = ApplierFor(row.value().type());
         if (applier == nullptr) {
             // wal.md §5.2: an unknown type during replay is a hard error,
             // never skipped. ALLOC/FREE land here too - both are reserved and
@@ -598,7 +615,7 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
         }
         return apply_page(record, page_id, /*is_image=*/false,
                           [&](std::span<std::byte, kPageSize> page) {
-                              return applier(page, record);
+                              return applier(page, row.value());
                           });
     };
 

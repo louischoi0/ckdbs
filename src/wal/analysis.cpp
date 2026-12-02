@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "kds/wal/log_scanner.hpp"
 #include "kds/wal/payload.hpp"
@@ -73,6 +74,9 @@ StatusOr<AnalysisResult> Analyze(LogDevice& device, std::uint32_t core_id,
         out.transactions[txn_id].last_undo_ptr = ptr;
     };
 
+    // A packed undo append's rebuilt payload: one buffer for the scan.
+    std::vector<std::byte> undo_payload;
+
     const auto visit = [&](const DecodedRecord& record) -> Status {
         // **A retired kind is refused, never skipped** (BP-R4): no build
         // since superblock 22 appends one, so a log carrying one is not this
@@ -135,8 +139,19 @@ StatusOr<AnalysisResult> Analyze(LogDevice& device, std::uint32_t core_id,
         // called, because `wal/` sits below `txn/` and this is the one
         // place the layering costs a duplicated shift. Pinned by
         // `AnalysisUndoPtrTest` (wal_analysis_test.cpp).
-        if (record.type() == RecordType::kUndoWrite) {
-            auto decoded = DecodeUndoWrite(record.payload);
+        // **Packed or not** (GA-R6): a PACKED_UNDO_WRITE is read as the
+        // UNDO_WRITE it stands beside, and one that does not decode ends the
+        // mount here, by name. The other packed row kinds are read by their
+        // envelope alone, as their row kinds are.
+        if (record.type() == RecordType::kUndoWrite ||
+            record.type() == RecordType::kPackedUndoWrite) {
+            auto row = AsRowRecord(record, undo_payload);
+            if (!row.ok()) {
+                return row.status().WithContext(std::string("analysis: ") +
+                                                RecordTypeName(record.type()) + " at lsn " +
+                                                std::to_string(record.header.lsn));
+            }
+            auto decoded = DecodeUndoWrite(row.value().payload);
             if (!decoded.ok()) {
                 return decoded.status();
             }

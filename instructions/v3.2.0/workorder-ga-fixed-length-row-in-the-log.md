@@ -215,6 +215,10 @@ on by the operator's standing word for it; worktree `wf-ga` from
 - **GA-Q6 (a)**: PostgreSQL on the same cells, its log's bytes a row and
   its split by record class. CLA's proposal, adopted under auto gate
   (runner run 1796186408233).
+- **GA-S2's tallies**: the row's records are counted in `SHOW META` as two
+  pairs (`wal_row_*`, `wal_packed_row_*`), each four kinds summed, and not
+  as a pair a kind. CLA's proposal, adopted under auto gate (runner run
+  1796198959398).
 
 ## 5. Stages
 
@@ -446,3 +450,111 @@ finished in runner run 1796198959398.
   About 17 min of the stage's 25: the earlier run's about 5, then a Debug
   build of the merged tree 128 s, the review's incremental build and 71
   cells about 4 min, the suite's build 130 s and its run 212 s.
+- [implemented] Offered to `dev` by rule 2b (`rule-dev-branch.md`): the
+  stage's commit `3ca08a290` merged into `origin/dev` with no conflict as
+  `5ce833974` and pushed, the hook skipped (the merge's tree is the tree
+  the suite ran on).
+
+### GA-S2 landed 2026-12-02
+
+On `wf-ga` from `3ca08a290`, runner run 1796198959398.
+
+- [hypothesis] Every reader reaches a row record through one unpack step
+  and every writer through one emitter, so the engine logs its rows packed
+  and no consumer sees other bytes than before. Falsifier: a red cell of the
+  suite, or a mutant of GA-R3, GA-R5 or a reader left alive. [verified]
+  **Confirmed** by the items below.
+- [implemented] **The writer**: `WalManager::AppendRow` packs the payload on
+  the caller's stack, under the holds the caller logs under and before the
+  stream latch, and appends it under the packed kind where the packed record
+  is shorter, else as its row kind. The six sites of S0's census call it:
+  `CommandDispatcher::LogInsert`, the update's `HEAP_OVERWRITE`,
+  `txn::CompensateOverwrite` (through `AppendAndStamp`),
+  `exec::LogHeapWrite`, `LogCatRow`, `UndoLog::LogUndoWrite`.
+- [implemented] **The readers** (GA-R6): `AsRowRecord` (`payload.hpp`)
+  hands a packed record back as its row kind over a rebuilt payload. Redo
+  calls it before `ApplierFor`, so the payload is rebuilt whole before the
+  page is fetched and a refusal changes, poisons and stamps nothing
+  (`redo: PACKED_x at lsn N on page P: ...`); analysis calls it for
+  `UNDO_WRITE` and `PACKED_UNDO_WRITE` to read the undo head
+  (`analysis: PACKED_UNDO_WRITE at lsn N: ...`) and reads every other packed
+  row kind by its envelope. Restore and the undo phase decode no record, as
+  S0 read; the stamp audit and the tally take the kind as appended.
+- [implemented] **The tallies**: `SHOW META` carries `wal_row_records`,
+  `wal_row_bytes` (kinds 5, 6, 29 and 14 summed) and
+  `wal_packed_row_records`, `wal_packed_row_bytes` (38 to 41 summed) - two
+  pairs and not a pair a kind, CLA's choice; pinned in
+  `wal_roll_instruments_test.cpp`, where the run's row records are all
+  packed and none is logged as its row kind.
+- [implemented] **`wal.md`**: §5.2 (the one writer, the readers' step, the
+  format event of GA-R4 with no superblock moved), §11a (a row record and
+  an undo append packed where it packs), §13 (the four keys).
+- [verified] **Cells**. `packed_row_crash_test.cpp`, on a btree and on a
+  heap: an insert (a short value, a NULL, a spilled one), an update (a
+  counter, a value that spills, a spilled value brought inline, a value set
+  NULL) and a rollback of three updates and an insert, each cut after every
+  record and mounted by production's recovery, the row whole or absent, old
+  or new, and written again after the mount; each cell asserts the packed
+  kinds are among the records it cuts and that no row record was logged
+  unpacked. `wal_redo_test.cpp`: twin logs, verbatim and packed, lay the
+  same pages but for the page LSN and give analysis the same undo head; a
+  packed record that does not decode changes no page and ends redo, and a
+  `PACKED_UNDO_WRITE` that does not ends analysis, each by name and by its
+  refusal; packed records after an image land on a healed page and a second
+  recovery lays nothing. `backup_archive_test.cpp`: a base backup's log and
+  a point-in-time window each hold packed row records and restore to their
+  rows. `wal_packed_row_test.cpp` now reads the engine's own packed log:
+  each record re-encodes to its logged bytes, decodes as its row kind, an
+  undo append equals the undo page's record (those carrying an image
+  counted, S1's gap) and each last row write equals the live page's tuple;
+  the spare-slot and dropped-column shape runs on a heap too (S1's gap).
+- [verified] **Tests that read a real log by row kind** were moved to read
+  through `AsRowRecord` (`tests/row_records.hpp`; `insert_wal_test.cpp`,
+  `undo_log_test.cpp`, `keystone_id_test.cpp`, `bad_alloc_death_test.cpp`):
+  the first suite run on the change failed 23 cells, all of them such
+  readers, S1's round-trip cells and the golden log's CRC. The golden log
+  is re-pinned (`0xfba0981c` to `0x93dd78e9`): every row record's kind and
+  length moved and every later LSN with it; what the bytes are is pinned by
+  the twin-log cell and the re-encode check, not by the CRC.
+- [verified] **Mutants**, single-mutant runs by hand in the Debug tree, 5 of
+  5 killed: GA-R3, the decoder drops one rebuilt byte (12 cells fail);
+  GA-R5, the zero-byte refusal removed (2 cells) and the bytes-past-the-
+  last-word refusal removed (1 cell); a reader, analysis blind to
+  `PACKED_UNDO_WRITE` (8 cells, the six crash cells among them); the
+  writer, `AppendRow` never packs (14 cells).
+- [verified] **Sim corpus** (`scripts/sim.sh 4`, `build-release`): 291 runs,
+  0 failures, the multi-core smoke included.
+- [verified] **Review** (`critics-developer`, report only, the mutants
+  running beside it): no engine bug; its own census of every reader of kinds
+  5, 6, 14 and 29 in `src/`, `include/`, `sim/` and `tools/` found each
+  handling the packed kinds or independent of them, the lifetime of the
+  rebuilt payload sound in redo, analysis and the test helper, and an older
+  build's refusal reached at redo for every packed record analysis saw.
+  **Applied**: a write after each mount in the insert and update crash
+  cells, so a loser left standing fails them (the analysis mutant had
+  killed them as they stood, by another path); the tally pin asserts what
+  its comment said, no row record logged as its row kind; the refusal
+  cell's analysis half carries one defect and names its refusal; the
+  older-build wording in `wal.md`; a stale comment in `catalog.hpp`; the
+  §13 clause moved out of the roll's sentence; `kds::wal::testing` renamed
+  `test_rows`. **Cuts taken**: `CompensateOverwrite` through
+  `AppendAndStamp` again; `AppendRow`'s size test, which the encoder
+  already makes; one tally lambda for two. **Declined**: one helper for the
+  five heap-write logging sequences (encode, append, stamp) - the copies
+  stood before GA, the helper needs a layer `txn/` and `catalog/` both
+  reach, and moving five logged write paths is a change of its own to
+  review; a shared `KindsAdded` in the crash rig - `CutEverywhere` needs
+  both segments' offsets, so it would keep its two reads. Considered by the
+  reviewer and rejected: packing inside `Append` itself, about 20 tests
+  appending row kinds with synthetic payloads and their LSN arithmetic.
+- [verified] Suite: `ctest -LE bs-nightly -j4` on these build inputs, 5,846
+  of 5,846 passed (5 disabled or skipped as at the base), 275 s. Two
+  earlier passes on the stage: the first red (the 23 cells above), the
+  second green before the review's changes.
+- [measured] Overhead not measured; measured at the milestone's close.
+- [measured] Lock: taken at once on every pass (0 s waited). **About 28 min
+  of the stage's 25, an estimate from the stamps and the ctest times, over
+  by about 3**: three suite passes (332 s, 300 s, 275 s) where two were
+  planned, three targeted passes of about 100 s each with their builds, the
+  five mutant builds and cells about 6 min, the sim's build 41 s and its
+  run 28 s.
