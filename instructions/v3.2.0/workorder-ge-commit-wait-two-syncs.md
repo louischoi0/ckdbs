@@ -1,7 +1,10 @@
 # Work order GE - the commit's two syncs: the wait for the sync in flight (W3) and the sync itself (W4), each long sync's cause found, and three changes tried as spikes - the log on a device of its own, a second sync in flight, and a write that is durable when it returns (exploratory)
 
-Status: **WRITTEN 2026-12-02, not opened** (`raft-marks-2026-12-02.md`
-§7). Written on the operator's words, each given in Korean and rendered
+Status: **OPEN since 2026-12-02** on `wf-ge` from `5168f2ee3`
+(`v3.6.2-16-g5168f2ee3`), in workflow mode under auto gate (runner runs
+1796205396278 and 1796205518960): GE-Q0 resolved as the run's instruction,
+the whole milestone; every mark is §5a's, CLA's proposal and none the
+operator's own. Written 2026-12-02 (`raft-marks-2026-12-02.md` §7). Written on the operator's words, each given in Korean and rendered
 here: *"We must focus on reducing the W2 and W3 waits"*; then, to CLA's
 answer that GC-S2 measured `w2_flush` at 0.0 to 0.1 % of the wait and that
 W3's size follows W4's tail, with three levers named and an exploratory
@@ -284,14 +287,76 @@ cell, as GC's.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| GE-Q0 | Is GE opened, how far, and where against FZ, GB, GD and DY? | S0 to S2 at once - the census, one counter and the baseline change no behaviour - then a stop with S2's reading before any spike. Before DY-S2, since E and DY both rewrite who may hold the sync gate | (b) whole; (c) after FZ's close | - |
-| GE-Q1 | The second device. | a second physical device on the measuring host for `wal_dir`, named with its model and filesystem in every results file; if the host has none, a tmpfs log as a floor only (no durability, labelled), and D left not determined | (b) the operator names the device; (c) tmpfs only | - |
+| GE-Q0 | Is GE opened, how far, and where against FZ, GB, GD and DY? | S0 to S2 at once - the census, one counter and the baseline change no behaviour - then a stop with S2's reading before any spike. Before DY-S2, since E and DY both rewrite who may hold the sync gate | (b) whole; (c) after FZ's close | **(b) in effect**: the run's instruction is the whole milestone, so (a)'s stops after S2 and S3 are not taken as stops - each is resolved with CLA's proposal at its stage and recorded in §5a. CLA's proposal, adopted under auto gate (runner run 1796205518960), at the open |
+| GE-Q1 | The second device. | a second physical device on the measuring host for `wal_dir`, named with its model and filesystem in every results file; if the host has none, a tmpfs log as a floor only (no durability, labelled), and D left not determined | (b) the operator names the device; (c) tmpfs only | **(a), its fallback**: the host has one physical device (`ge-s0-census.md` §2), so the floor is the log on tmpfs and D is not determined. CLA's proposal, adopted under auto gate (runner run 1796205518960), at GE-S0 |
 | GE-Q2 | The bar a candidate must clear to be proposed for building. | `[provisional]`: `w3_sync_wait` + `w4_sync` a commit falls by a third at 4 and 8 cores, 32 terminals, `group`, beyond the A/A floor, with no one-core, `strict` or `relaxed` cell moved beyond it. The third is CLA's placeholder, not a measured value | (b) the operator's figure; (c) W3 alone by half | - |
 | GE-Q3 | The grid. | scenario 5 at `cores` 1, 4 and 8, terminals 8 and 32, `group`, on the shared device and on the log's own; a cell with nothing but the commit in it (one-row autocommit inserts, 8, 32 and 64 clients, `cores` 1, 4 and 8); `strict` and `relaxed` at 32 for what must not move; A/A then A/B, two rounds; cut to the run's budget with each cut named (GC-Q3a's rule) | (b) scenario 5 only; (c) PostgreSQL beside the commit-only cell | - |
 | GE-Q4 | E's form. | a second writer thread, both under one table of calls in flight, publishing in begin order | (b) the one writer submitting `fsync` through `io_uring` with two in flight; (c) E not tried | - |
-| GE-Q5 | The one-core writer (KG-499). | measured as a placement arm (H6); FA-S4's policy not re-opened in GE | (b) re-opened in GE | - |
+| GE-Q5 | The one-core writer (KG-499). | measured as a placement arm (H6); FA-S4's policy not re-opened in GE | (b) re-opened in GE | **(a)**. CLA's proposal, adopted under auto gate (runner run 1796205518960), at GE-S0 |
 | GE-Q6 | Is the candidate that clears the bar built in GE? | yes, as GE-S5, after GE-S4's proof and its cells, on the operator's word given at S3's report; nothing `[quiet-wrong]` in it without the operator's own mark | (b) GE ends at S4 and the build is an order of its own | - |
 | GE-Q7 | F's thread. | the writer thread takes the handed-over bytes, writes them `RWF_DSYNC` and publishes (GC's B' with the sync folded in) | (b) `io_uring` submission from the flusher; (c) the flusher writes `RWF_DSYNC` on its own thread, the reactor waiting the device | - |
+
+## 5a. Marks
+
+**No item carries the operator's own word.** That GE's subject is W3 and
+W4 is the operator's; everything below is CLA's.
+
+**The run is under auto gate** (the runner's instruction for runs
+1796205396278 and 1796205518960, on the operator's standing word for it):
+where the order reserves a decision for the operator, CLA's proposal is
+adopted, recorded here and in §5's mark column, and the run continues. An
+item is marked at the stage that first needs it; an item no stage has
+needed stays `-`. A gate is not a decision: a failed review, a red suite or
+a measured regression is fixed and re-run.
+
+Recorded at GE-S0 (2026-12-02):
+
+- **GE-Q0, the opening.** GE is open, whole, by the run's instruction. The
+  two stops the order writes (after GE-S2, after GE-S3), GE-Q6's word and
+  each `[quiet-wrong]` mark of GE-R6 are resolved at their stage with
+  CLA's proposal and recorded here. CLA's proposal, adopted under auto gate (runner run 1796205518960).
+- **GE-Q1 (a), the fallback.** One physical device on the host; a loop
+  device or a second filesystem needs privilege the session is refused.
+  The floor is the log on tmpfs. CLA's proposal, adopted under auto gate (runner run 1796205518960).
+- **A rule the floor needs changed for one arm** (`CLAUDE.md`, "Build
+  trees and binary copies live on disk"; `bench/README.md` rule 2: a run's
+  WAL goes on disk): the floor arm's log, and only it, is placed under
+  `/dev/shm/ge-<cell>/` - the data file stays on disk - is removed when
+  its cell ends, and is named in the results file with the bytes it held.
+  Every other arm follows the rule as written. CLA's proposal, adopted under auto gate (runner run 1796205518960).
+- **GE-Q5 (a)**: the one-core writer is a placement arm; FA-S4's policy is
+  not re-opened. CLA's proposal, adopted under auto gate (runner run 1796205518960).
+- **The time budget binds the grid, as GC-Q3a (a)**: a GE stage's tests and
+  measurements are planned inside 25 minutes and the milestone's inside 80,
+  building counted and a lock's wait at a tenth; each results file names
+  the cells of GE-Q3 it cut, and a figure from a cut grid is not reported
+  as the grid's. CLA's proposal, adopted under auto gate (runner run 1796205518960).
+- **H3 is refuted as written before any cell** (`ge-s0-census.md` §4.1),
+  and the plan is re-formed on it (its §6): H4's microbenchmark decides
+  whether E is spiked, before any cell that exists for E.
+- **Workflow mode's `cws` planning step was not executed**: the task
+  server answers "authentication required" to a session, as the runner's
+  credentials are not a session's. The run's stages are the order's §6
+  rows, and their status goes to the runner's store through `msync`.
+
+Recorded at GE-S1 (2026-12-02):
+
+- **The counter's form, a departure from the stage's row.** The row asks
+  for "each data-file sync noted, begin and end, on the span log's
+  timeline" and views that "carry both kinds of sync on one clock". Built:
+  the data syncer stamps each sync's begin and end on the span log's clock,
+  and **the log sync classifies itself in the server** - begun while a
+  data-file sync is in flight or within 16.384 ms after one ended - into a
+  second total, `device_sync_beside_data`. **No view lists the events one
+  by one**: the sync ring holds 16,384 events and turns over in 11 to 22 s
+  at the measured rates, so a reader of events would be a statement of
+  thousands of rows every few seconds on a reactor, inside the cell it
+  measures. H2's refuter needs two shares, and the two totals give them.
+  CLA's proposal, adopted under auto gate (runner run 1796205518960).
+- **"The log sync's bytes covered" is booked by the sync's length**: bytes
+  a bucket of `sys.commit_wait_span_histogram`, for the log's writes as
+  for its syncs, since the question the stage serves is whether a long
+  sync is long for what it carries. CLA's proposal, adopted under auto gate (runner run 1796205518960).
 
 ## 6. Stages
 
@@ -343,3 +408,155 @@ By CLA in a claude.ai session on `ge-commit-wait-two-syncs` from
 `f08882569`, documents only: this file, `raft-marks-2026-12-02.md` §7,
 `index.md`'s row, and `instructions/milestones.md`'s row. Nothing built,
 run or measured.
+
+### GE-S0 landed 2026-12-02
+
+[verified] **GE-S0 landed 2026-12-02** on `wf-ge` (the commit that carries
+this entry), from `5168f2ee3` (`v3.6.2-16-g5168f2ee3`), in workflow mode
+under auto gate (runner runs 1796205396278, which opened GE and ended
+inside this stage, and 1796205518960). Documents and two arithmetic
+scripts; no build input changed.
+
+**What it found** (`ge-s0-census.md`, whose §5 is the stage's table a
+hypothesis):
+
+- **The order's §1 stands at the opening commit**, four line numbers
+  corrected. The callers of the sync gate are three sites and three kinds
+  of thread: the writer's pass, core 0's owner arm (its `strict` commits at
+  any core count, `EnsureDurable`, `SyncAll`) and a roll under the stream
+  latch from the append path. The writer thread cannot roll. **E's (a) to
+  (d) do not name the owner arm, and E's rule must cover it.**
+- **`ckdbs-sim-mc` cannot hold a sync in flight beside another actor**,
+  let alone two: a sync begins and ends inside one scheduled step.
+- **The host has one physical device** (an NVMe SSD with a write-back
+  cache that accepts FUA, under LVM and xfs). D is not determined here;
+  GE-Q1's tmpfs floor is what is left.
+- **Linux v6.12, read in its source** (the host runs 7.3.6, whose source
+  was not read): one open file description reports a writeback error to
+  one of two overlapping `fdatasync` calls and 0 to the other - the first
+  half of the gate's reason, confirmed; two descriptions each get it once;
+  xfs's `fdatasync` on a prewritten segment forces no journal, issues one
+  cache flush and excludes no second call; **the block layer runs one
+  cache flush at a time**; and **a buffered `RWF_DSYNC` write is a write
+  plus an `fdatasync` of its range** - the flush-free FUA write is
+  `O_DIRECT`'s alone, which §7 keeps out of GE.
+- [refuted] **H3 as written is refuted on GC-S2's archive**: `E[S²] / (2
+  E[S])` over the `device_sync` buckets gives 31 to 239 ms where the
+  commits' `w3_sync_wait` was 1.6 to 5.9 ms - 8.5 to 19 times the
+  measurement at the buckets' lower edge, a true bound, against a refuter
+  of a third. CLA's reading: the cells are closed (8 or 32 terminals), so a
+  long sync is met by at most the terminals there are and not by its
+  length's worth of arrivals. The weaker reading - W3 is one sync in
+  flight waited out, the device being in a sync 96 to 100 % of the window -
+  stands.
+- H1, H2, H4, H5 not determined; H6 consistent and untested.
+
+**Marks** recorded in §5a at this stage: GE-Q0, GE-Q1 with the rule the
+floor arm needs, GE-Q5, the budget's hold on the grid, and that the `cws`
+planning step was not executed.
+
+**Suite**: not executed for this stage - no build input changed from
+`5168f2ee3`. The stage is therefore not offered to `dev` on its own
+(`rule-dev-branch.md` rule 2b asks a suite green on the commit); GE-S1's
+offer carries it.
+
+**Review** (`critics-developer`, the census against the tree at
+`5168f2ee3` and GC-S2's archive, the scripts re-run): 15 findings and one
+group of cuts; the conclusions held and the H3 verdict was found robust.
+**Applied**: the callers table's second and third rows (core 0's `strict`
+commit takes the owner arm at any core count; the startup and shutdown
+threads; a roll comes from the append path alone and the writer cannot
+reach it); six line citations; "the lines moved" (none had - only
+`manager.cpp` changed, below every cited line); H3's factors (8.5 to 76,
+not 7 to 150) and the statement that the verdict does not rest on the 8 to
+12 longest syncs a cell; H2's "leaning against" withdrawn (the data file
+is also synced off the checkpoint's cadence); the gate's reason stated as
+half confirmed; the two-description design bounded to descriptors opened
+before the error; the FUA half of the order's `[assumed]` separated from
+the no-journal half; three inferences labelled; §1.1 cut to its
+corrections, the runner ids and a repeated item cut. **Rejected**: cutting
+§3.2's design paragraph whole (the stage owes "E's (a) stated with its
+citation"; it is kept, shortened, with the choice left to GE-S4) and
+cutting §6's fifth item (GE-S1's design rests on the ring's turnover; it
+is kept with its citation).
+
+**Overhead**: nothing to measure; no build input changed.
+
+**The next stage is GE-S1**: the counter.
+
+### GE-S1 landed 2026-12-02
+
+[implemented] **GE-S1 landed 2026-12-02** on `wf-ge` (the commit that
+carries this entry), from `3f8565c20`, in workflow mode under auto gate
+(runner run 1796205518960). It changes no behaviour of the log or of the
+data file: every addition is a clock read, a load or a store on a path
+that already ran.
+
+**What it built.**
+
+- **The data file's syncs on the span log's clock**
+  (`wal/commit_span_log.hpp`): `DataSyncer::SyncOnce` stamps each sync's
+  begin and end there, failed or not, under the gate that already makes
+  them one at a time; totalled with a histogram as `data_sync`. A served
+  instance gives its data syncer the log before the syncer starts and
+  takes it away, waiting a sync in flight out, when it stops
+  (`Expeditor`); the simulator's and a tool's stamp nothing.
+- **A log sync classified against them**: `WalStream::SyncDevice` asks, as
+  its device call begins and inside the gate, whether a data-file sync is
+  in flight or ended within `kBesideDataSyncNs` (16.384 ms, the upper edge
+  of the bucket GC-S2's long syncs fill); a sync so begun is totalled a
+  second time, `device_sync_beside_data`. One clock read and two loads a
+  log sync; nothing waits and nothing is decided (GE-R10).
+- **The bytes an event carried, by the bucket of its length**: each ring
+  sums how far an event's LSN stood above the highest one noted before it
+  - what a write wrote, what a sync newly covered.
+- **Where it is read**: `sys.commit_wait_spans` (two rows more under a
+  NULL core) and `sys.commit_wait_span_histogram` (their rows, and a
+  `bytes` column, NULL but on the log's write and sync rows).
+  `docs/spec/wait-events.md`, `docs/spec/sys-views.md` §6.6a and
+  `manual/sql/sql.md` say what each is.
+- **GE-S2's harness**, written and not yet run, under
+  `bench/v3.6.2/archive/ge/`: `cell.sh` (GC's cell with the log's
+  directory as an argument and the writer's placement arm), `gesample.py`,
+  `gesumm.py`, and `s2/syncbench.cpp` (H4's and H5's microbenchmarks).
+
+**Tests**: six cells. `tests/commit_wait_spans_test.cpp` - a data-file
+sync is near while in flight and for the window after its end, to the
+nanosecond at the window's edge; a log sync begun beside one is totalled
+apart; an event's bytes go to its length's bucket, a ring's first event
+carrying none; the stream's own sync classified on a manual clock, in
+flight, inside the window and past it; the views' rows and the `bytes`
+column on a simulator instance. `tests/checkpoint_data_sync_test.cpp` -
+every sync stamped on the log it was given, a failed one too, a refused
+one not. `tests/expeditor_test.cpp` - a served instance's `SYNC` raises
+`data_sync`, red if `Start` stops giving the syncer the log.
+
+**Suite** (`build`, Debug, `ctest -LE bs-nightly -j4`, under the build
+lock): **5,852 of 5,852 in 280 s** on the tree this commit carries. An
+earlier run of the stage, before the review's fixes: 5,851 of 5,851 in
+294 s.
+
+**Review** (`critics-developer`, the uncommitted tree against
+`3f8565c20`, report only): **no correctness bug**; one lifetime risk,
+three test gaps, three document findings, three cuts. Checked and found
+right: the memory order of the data-sync stamps, every counter's single
+writer, the window's edge, GE-R10, and that no reader of the two views
+reads by position. **Applied**: `SetSpanLog` takes the syncer's gate, so
+it waits a sync in flight out and its comment says what the code does
+(the pointer is then the gate's, not an atomic); the served-instance cell
+(nothing failed with the wiring line deleted); the view cell's NULL check
+narrowed to the rows it is true of; the setter moved off the failure
+handler's comment; the header's sentence on a roll (the sealed segment's
+unused tail is carried too); an unmeasured "a sync in tens of thousands"
+cut; `Ring::Put`'s second-totals parameter cut for a returned flag; the
+test line that exercised a default argument cut; the data-sync count's
+read-modify-write made a load and a store. **Stated and not built**: no
+cell tells the device call's begin from the caller's call (no sync waits
+at the gate in the cell); the cell's comment says so. **Rejected**:
+nothing.
+
+**Overhead**: not measured; measured at the milestone's close. Counted
+from the source: nothing to a statement; a clock read and two loads a log
+sync; two clock reads and two stores a data-file sync.
+
+**The next stage is GE-S2**: the baseline.

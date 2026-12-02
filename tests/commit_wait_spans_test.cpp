@@ -242,6 +242,78 @@ TEST(CommitSpanLogTest, AReadFindsTheFirstEventAboveAnLsnFromANumberOn) {
     EXPECT_EQ(log.sync_totals().total_ns.get(), 400u);
 }
 
+// GE-S1: a data-file sync is stamped on the log's clock, and a log sync is
+// told whether one is in flight or ended within the window before it.
+TEST(CommitSpanLogTest, ADataFileSyncIsNearWhileInFlightAndForTheWindowAfterItsEnd) {
+    sched::ManualClock clock{1'000'000'000};
+    CommitSpanLog log;
+    log.SetClockForTest(&clock);
+    EXPECT_FALSE(log.DataSyncNear(clock.Now())) << "none has run";
+
+    const sched::MonoTimeNs begin = log.BeginDataSync();
+    EXPECT_EQ(begin, 1'000'000'000u);
+    clock.Advance(3'000'000);
+    EXPECT_TRUE(log.DataSyncNear(clock.Now())) << "one is in flight";
+    log.EndDataSync(begin);
+    EXPECT_EQ(log.data_sync_totals().count.get(), 1u);
+    EXPECT_EQ(log.data_sync_totals().total_ns.get(), 3'000'000u);
+    // 3 ms is bucket 11: [2048, 4096) us.
+    EXPECT_EQ(log.data_sync_totals().histogram[11].get(), 1u);
+
+    EXPECT_TRUE(log.DataSyncNear(clock.Now())) << "it has just ended";
+    clock.Advance(CommitSpanLog::kBesideDataSyncNs);
+    EXPECT_TRUE(log.DataSyncNear(clock.Now())) << "the window's last instant";
+    clock.Advance(1);
+    EXPECT_FALSE(log.DataSyncNear(clock.Now())) << "one instant past the window";
+
+    // A second one: in flight again, whatever the first one's end says.
+    const sched::MonoTimeNs second = log.BeginDataSync();
+    EXPECT_TRUE(log.DataSyncNear(clock.Now()));
+    log.EndDataSync(second);
+    EXPECT_EQ(log.data_sync_totals().count.get(), 2u);
+}
+
+// GE-S1: a log sync begun beside a data-file sync is totalled a second
+// time, a part of `device_sync` and never beside it.
+TEST(CommitSpanLogTest, ALogSyncBegunBesideADataFileSyncIsTotalledApart) {
+    CommitSpanLog log;
+    log.NoteSync(10, 100, 500, /*beside_data_sync=*/true);
+    log.NoteSync(20, 600, 700, /*beside_data_sync=*/false);
+    EXPECT_EQ(log.sync_totals().count.get(), 2u);
+    EXPECT_EQ(log.sync_totals().total_ns.get(), 500u);
+    EXPECT_EQ(log.sync_beside_data_totals().count.get(), 1u);
+    EXPECT_EQ(log.sync_beside_data_totals().total_ns.get(), 400u);
+    EXPECT_EQ(log.sync_beside_data_totals().max_ns.get(), 400u);
+    // A write is never classified.
+    log.NoteWrite(40, 900, 950);
+    EXPECT_EQ(log.sync_beside_data_totals().count.get(), 1u);
+}
+
+// GE-S1: the bytes an event carried, by the bucket of its length.
+TEST(CommitSpanLogTest, AnEventsBytesAreSummedByTheBucketOfItsLength) {
+    CommitSpanLog log;
+    // A ring's first event has nothing before it to stand above.
+    log.NoteWrite(1'000'000, 0, 3'000);
+    for (const sched::RelaxedU64& b : log.write_bytes()) EXPECT_EQ(b.get(), 0u);
+    // 3 us long, bucket 1; then 5 ms long, bucket 12.
+    log.NoteWrite(1'000'400, 10'000, 13'000);
+    log.NoteWrite(1'001'200, 20'000, 5'020'000);
+    EXPECT_EQ(log.write_bytes()[1].get(), 400u);
+    EXPECT_EQ(log.write_bytes()[12].get(), 800u);
+
+    // A sync covers what stands above the highest point a sync published
+    // before it; one that publishes at or below it covers nothing new.
+    log.NoteSync(1'000'400, 0, 3'000);
+    log.NoteSync(1'001'200, 10'000, 13'000);
+    log.NoteSync(1'000'900, 20'000, 23'000);
+    log.NoteSync(1'001'200, 30'000, 33'000);
+    log.NoteSync(1'001'500, 40'000, 5'040'000);
+    EXPECT_EQ(log.sync_bytes()[1].get(), 800u);
+    EXPECT_EQ(log.sync_bytes()[12].get(), 300u);
+    // The rings are apart.
+    EXPECT_EQ(log.write_bytes()[12].get(), 800u);
+}
+
 TEST(CommitSpanLogTest, AnEventWrittenOverIsLostAndNeverMisread) {
     CommitSpanLog log;
     for (std::uint64_t n = 0; n < CommitSpanLog::kEntries; ++n) log.NoteSync(n + 1, n, n + 1);
@@ -353,6 +425,50 @@ TEST(CommitWaitSpansTest, AWaitIsCutAtItsDrainItsWriteAndItsSync) {
     EXPECT_EQ(events.sync_totals().count.get(), syncs_before + 1);
     EXPECT_EQ(events.sync_totals().total_ns.get(), sync_ns_before + kSyncNs);
     EXPECT_EQ(events.dropped(), 0u);
+}
+
+// GE-S1: the stream asks as its device call begins, so a sync that reaches
+// the device while a data-file sync is in flight, or inside the window after
+// one, is totalled beside it, and one past the window is not. No sync here
+// waits at the gate, so the cell does not tell the device call's begin from
+// the caller's call: that the question follows the gate is `SyncDevice`'s
+// own comment, pinned by no cell.
+TEST(CommitWaitSpansTest, TheStreamsSyncIsClassifiedAgainstTheDataFilesSyncs) {
+    Log log;
+    log.Open(/*writer=*/true);
+    CurrentCoreGuard core0(0);
+    WalManager& m = *log.owner;
+    CommitSpanLog& events = m.stream()->spans();
+    const auto sync_one = [&] {
+        auto lsn = m.Commit(7, DurabilityClass::kGroup);
+        ASSERT_TRUE(lsn.ok()) << lsn.status().message();
+        ASSERT_TRUE(m.DrainOnce().ok());
+        ASSERT_TRUE(m.writer()->StepManual());
+        ASSERT_TRUE(m.IsDurable(lsn.value()));
+    };
+    const auto beside = [&] { return events.sync_beside_data_totals().count.get(); };
+    const std::uint64_t syncs_before = events.sync_totals().count.get();
+    ASSERT_EQ(beside(), 0u) << "no data-file sync has run";
+
+    sync_one();
+    EXPECT_EQ(beside(), 0u);
+
+    const sched::MonoTimeNs data = events.BeginDataSync();
+    sync_one();
+    EXPECT_EQ(beside(), 1u) << "a data-file sync was in flight";
+    EXPECT_EQ(events.sync_beside_data_totals().total_ns.get(), kSyncNs);
+    events.EndDataSync(data);
+
+    sync_one();
+    EXPECT_EQ(beside(), 2u) << "one ended within the window";
+
+    log.Advance(CommitSpanLog::kBesideDataSyncNs / kUs + 1);
+    sync_one();
+    EXPECT_EQ(beside(), 2u) << "the window has passed";
+    EXPECT_EQ(events.sync_totals().count.get(), syncs_before + 4);
+    // What the four syncs newly covered is booked in their bucket: 400 us
+    // is bucket 8.
+    EXPECT_GT(events.sync_bytes()[8].get(), 0u);
 }
 
 // A commit whose record is written after the writer took its target waits
@@ -827,19 +943,41 @@ TEST(CommitWaitSpansTest, AnInstanceServesTheViewsAndTheLogsFields) {
     // log, whoever waited.
     EXPECT_GE(SpanCell(spans, "NULL", "device_write", "count"), 20);
     EXPECT_GE(SpanCell(spans, "NULL", "device_sync", "count"), 20);
+    // GE-S1's two rows are served; the simulator's data syncer stamps
+    // nothing (only a served instance's is given the log), so both are 0.
+    EXPECT_EQ(SpanCell(spans, "NULL", "data_sync", "count"), 0);
+    EXPECT_EQ(SpanCell(spans, "NULL", "device_sync_beside_data", "count"), 0);
 
     const testing_view::ViewText histogram =
         testing_view::ReadViewText(db.Execute("SELECT * FROM sys.commit_wait_span_histogram"));
     EXPECT_EQ(histogram.columns,
-              (std::vector<std::string>{"core", "span", "bucket", "lo_us", "count"}));
+              (std::vector<std::string>{"core", "span", "bucket", "lo_us", "count", "bytes"}));
     std::int64_t device_syncs = 0;
+    std::int64_t written = 0;
+    std::int64_t covered = 0;
     for (const auto& row : histogram.rows) {
         EXPECT_EQ(row[histogram.Col("core")], "NULL");
-        if (row[histogram.Col("span")] == "device_sync") {
+        const std::string& span = row[histogram.Col("span")];
+        const std::string& bytes = row[histogram.Col("bytes")];
+        if (span != "device_sync" && span != "device_write") {
+            EXPECT_EQ(bytes, "NULL") << span << ": only the log's writes and syncs carry bytes";
+            continue;
+        }
+        ASSERT_NE(bytes, "NULL") << span;
+        if (span == "device_sync") {
             device_syncs += std::stoll(row[histogram.Col("count")]);
+            covered += std::stoll(bytes);
+        } else {
+            written += std::stoll(bytes);
         }
     }
     EXPECT_EQ(device_syncs, SpanCell(spans, "NULL", "device_sync", "count"));
+    // Twenty inserts' records, less each ring's first event: what the
+    // writes wrote and what the syncs covered, both above zero, and no sync
+    // covers a byte no write wrote.
+    EXPECT_GT(written, 0);
+    EXPECT_GT(covered, 0);
+    EXPECT_LE(covered, written + static_cast<std::int64_t>(kMinSegmentSize));
 }
 
 }  // namespace

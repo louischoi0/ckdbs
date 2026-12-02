@@ -1,7 +1,10 @@
 # Work order GA - the fixed-length row in the log: what a row write appends beyond the bytes it changed - the padded cell, the carried cells, the old row a second time, the spilled value's two records - measured by part, then cut in the record and nowhere else
 
-Status: **OPEN since 2026-12-02** (the milestone runner's run, workflow mode,
-AUTO GATE on; worktree `wf-ga` from `1fbae3c2e`; §4a's marks of that date).
+Status: **CLOSED 2026-12-02** at GA-S3 (§8), merged into the local `dev`
+and not yet on `origin/dev` (the push was refused in the closing run; §8's
+land record); **OPENED
+2026-12-02** (the milestone runner's run, workflow mode, AUTO GATE on;
+worktree `wf-ga` from `1fbae3c2e`; §4a's marks of that date).
 Written 2026-12-01 (`raft-marks-2026-12-01.md` §12),
 on the operator's words *"The var-heap's fixed length probably had an effect
 as well"* (said of a TPC scenario run whose log was larger than PostgreSQL's
@@ -219,6 +222,14 @@ on by the operator's standing word for it; worktree `wf-ga` from
   pairs (`wal_row_*`, `wal_packed_row_*`), each four kinds summed, and not
   as a pair a kind. CLA's proposal, adopted under auto gate (runner run
   1796198959398).
+- **GA-R7's reading at the close**: "a regression outside the cell's
+  run-to-run spread" is judged on a cell's paired passes as a set - their
+  median and how many fall below 1 - and a single pass outside the others
+  is run again, not taken alone as a stop. By it the close is not stopped:
+  four cores `strict` has one pass of 11 at 0.811 and a median of 1.084.
+  The rule's text does not say which, and the reviewer left it open. CLA's
+  proposal, adopted under auto gate (runner run 1796198959398); the
+  operator may read the rule the other way and reopen.
 
 ## 5. Stages
 
@@ -558,3 +569,107 @@ On `wf-ga` from `3ca08a290`, runner run 1796198959398.
   planned, three targeted passes of about 100 s each with their builds, the
   five mutant builds and cells about 6 min, the sim's build 41 s and its
   run 28 s.
+- [implemented] Offered to `dev` by rule 2b: the stage's commit `6869aaf9e`
+  merged into `origin/dev` (`8628bc894`, which had moved by `CLAUDE.md` and
+  `README.md` only) with no conflict as `7e8e60776` and pushed, the hook
+  skipped (no build input came with the merge).
+
+### GA-S3, the close, 2026-12-02
+
+On `wf-ga` at `7e8e60776` (`v3.6.2-13-g7e8e60776`), the merge above, which
+the work branch fast-forwarded to; runner run 1796198959398. No engine
+source and no test changed in this stage: the suite's reading is S2's,
+5,846 of 5,846 on the same build inputs.
+
+- [measured] **The close's A/B** (GA-R7, GA-R2):
+  `bench/v3.6.2/results-ga-close-v3.6.2-13-g7e8e60776.md`, driver
+  `tools/ga_s3.py`, tables `tools/ga_s3_report.py`. The base `e71412f32`
+  (arm A) against `7e8e60776` (arm B), two release builds, servers pinned
+  to CPUs 0-7, each pass both arms back to back with the order alternating:
+  scenario 5 at one core and four, 5 passes; the width and spill cells, 3
+  passes; `group` and `strict`; 88 runs, none failed.
+  **GA-R2, the whole log**: 24 to 29 % smaller a commit in every pass of
+  scenario 5 (the cells' medians 0.723 to 0.739: 7,787 to 8,093 B becomes
+  5,598 to 5,944 B); the row's records 5,245 B a commit to 3,140 B, 38.9
+  records at 80.8 to 81.6 B, none of 32.8 million logged as its row kind.
+  **The commit wait**: `commit.wal_flush`'s mean lower at the median in all
+  four cells (0.775 to 0.955) and in every pass in two of them; a pass on
+  each side of 1 in the other two; its quantiles in the same log2 bucket in
+  both arms. **GA-R7**: no cell's throughput lower at its median (1.021 to
+  1.191), the client's p99 medians 0.954 to 0.985, the server's CPU a
+  commit 0.9 to 1.9 % higher at one core `strict` and level at four cores.
+  The width cells: an update's log a row is 247, 249 and 254 B at
+  `varchar(16)`, `(64)` and `(256)` where the base logged 312, 398 and
+  782 B. **Waits** (ASH, the last pass): at `group` the commit's flush is 70
+  to 88 % of the samples in both arms; at four cores `strict` the flush 51 %
+  and the lock wait 33 %; at one core `strict` CPU and the lock wait, the
+  sync being on the statement's stack.
+- [measured] **One pass outside its cell's spread, run again**. Four cores
+  `strict`, pass 5 of the first run: 0.811 of its pair, its commit wait
+  1.32 times and its CPU a commit 1.03 - the time went to the commit's
+  sync, the cause not found. The cell's second run, six passes: 0.946 to
+  1.575, median 1.163, on a host another project's benchmark (outside the
+  lock) loaded throughout, both arms at a quarter to a half of the first
+  run's rate. 9 of the cell's 11 pairs are at or above 1. By §4a's reading
+  of GA-R7 the close is not stopped; the pass is in KG-505.
+- [measured] Lock and budget: the two release builds 43 s under `mlock
+  build`, the first run 26 min 11 s and the second 7 min 8 s under `mlock
+  measure`, every lock taken at once (0 s waited); about 34 min of the
+  close's 80. Cut: scenario 5 is S0's 20 s mix; 5 passes and 3; no
+  PostgreSQL arm at the close (S0's stands).
+- [implemented] **The format event** (GA-R4) is `wal.md` §5.2's and KG-503:
+  no superblock moved; this build replays every older log; an older build
+  refuses at redo a log that holds a row write of this build's. **The
+  parts left** (KG-504): the envelopes, an update's carried cells in its
+  redo (V2, not opened: S0 read it under GA-Q3's tenth), the before-image
+  as changed cells (V3), the undo append not logged (V4), the spill's pair
+  (V5). **The pack's cost and the unresolved commit wait**: KG-505. The
+  manual states what a declared width costs in the log (GA-Q5,
+  `manual/sql/sql.md`); `CLAUDE.md`'s WAL row, the register and the index
+  are flipped.
+- [verified] **Review** (`critics-developer`, the driver, the tables, the
+  results file against the runs, the three entries, the manual): the driver
+  measures what the file says - the CPU is the server's own pid through
+  `exec taskset`, its window the commits' window, the per-core tallies
+  summed and the instance's read once, the arms paired by pass - and the
+  re-run report is byte-identical to the archived one. **Fixed by the
+  reviewer in the text**: "26 to 28 % smaller, every pass" was the medians'
+  range (a pass's is 24 to 29 %); the load explanation of pass 5 did not
+  hold (the high load was at arm A's start, and A ran normally) and "inside
+  its spread" counted the outlier in the spread; the two-mode reading held
+  for `W256` and `SP` only; a pooled figure quoted as a median; the manual's
+  sentence limited to where the pack makes the record shorter. **Taken
+  from it**: the cell run again before the close (above); the by-class
+  table, the load a run and the waits by class and core are now the report
+  script's output; a `None` quantile no longer raises; two dead lines out.
+  **Declined**: folding the latency capture into `ga_s0.run_clients` and
+  reading the CPU before the snapshot's own queries - both change the
+  driver after the runs it made, and the archive would then hold runs no
+  driver in the tree produced; the second is a bias under the 10 ms tick,
+  the same on both arms.
+- [verified] Suite: not run again in this stage - no build input changed
+  since GA-S2's 5,846 of 5,846 (`tools/`, `bench/`, `docs/`,
+  `instructions/`, `manual/` and `CLAUDE.md` only).
+- [measured] **Over the stage budget, stated**: GA-S2's tests took about 28
+  min of its 25 (its entry); the close's measurement is inside its 80.
+
+### The land step, 2026-12-02
+
+- [implemented] The close's commit is `20cedaca2` on `wf-ga`, pushed as a
+  backup (`origin/wf-ga`). `origin/dev` had not moved since GA-S2's offer
+  (`7e8e60776`), so the close's sync merged nothing.
+- [paused] **The push of `dev` was refused in this run** (runner run
+  1796198959398: "this push is not allowed"), so by the run's instruction
+  the work branch was merged into the local `dev` with a merge commit
+  (`--no-ff`: parents `origin/dev` and `wf-ga`) and nothing was pushed to
+  `dev`. To land: push the local `dev` while `origin/dev` is still
+  `7e8e60776`, else merge again. The hook does not need to run for it: the
+  suite ran green on these build inputs at `6869aaf9e` (5,846 of 5,846) and
+  only `tools/`, `bench/`, `docs/`, `instructions/`, `manual/` and
+  `CLAUDE.md` changed since.
+- [paused] **The close's version tag was not taken.** GA is a small
+  milestone and moves no superblock, so its close raises `z` (`v3.6.2` to
+  `v3.6.3`) on `dev`'s closing merge; the tag command was held under the
+  run's auto gate and left out. Its message is drafted outside the tree
+  (`$HOME/bench-runs/ga/tag_v363.txt`); it is owed when the merge is on
+  `origin/dev`.

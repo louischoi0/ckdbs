@@ -12,7 +12,32 @@ sched::MonoTimeNs CommitSpanLog::Now() const noexcept {
     return clock_ != nullptr ? clock_->Now() : g_steady_clock.Now();
 }
 
-void CommitSpanLog::Ring::Put(Lsn lsn, sched::MonoTimeNs begin_ns,
+sched::MonoTimeNs CommitSpanLog::BeginDataSync() noexcept {
+    const sched::MonoTimeNs begin = Now();
+    // One writer, the data syncer under its gate: a load and a store.
+    data_sync_seq_.store(data_sync_seq_.load(std::memory_order_relaxed) + 1,
+                         std::memory_order_release);  // odd: in flight
+    return begin;
+}
+
+void CommitSpanLog::EndDataSync(sched::MonoTimeNs begin_ns) noexcept {
+    const sched::MonoTimeNs end = Now();
+    data_sync_totals_.Record(end > begin_ns ? end - begin_ns : 0);
+    // The end before the even count: a reader that finds none in flight
+    // reads this sync's end, not the one before it.
+    data_sync_ended_ns_.store(end, std::memory_order_relaxed);
+    data_sync_seq_.store(data_sync_seq_.load(std::memory_order_relaxed) + 1,
+                         std::memory_order_release);
+}
+
+bool CommitSpanLog::DataSyncNear(sched::MonoTimeNs now) const noexcept {
+    const std::uint64_t seq = data_sync_seq_.load(std::memory_order_acquire);
+    if ((seq & 1) != 0) return true;
+    return seq != 0 &&
+           now <= data_sync_ended_ns_.load(std::memory_order_relaxed) + kBesideDataSyncNs;
+}
+
+bool CommitSpanLog::Ring::Put(Lsn lsn, sched::MonoTimeNs begin_ns,
                               sched::MonoTimeNs end_ns) noexcept {
     // A try, never a wait. The log's writes are one at a time (the flush
     // claim, or the stream latch that waits a claim out) and its syncs are
@@ -20,7 +45,7 @@ void CommitSpanLog::Ring::Put(Lsn lsn, sched::MonoTimeNs begin_ns,
     // that did would lose the statistic an event and nothing else.
     if (busy_.test_and_set(std::memory_order_acquire)) {
         dropped_.fetch_add(1, std::memory_order_relaxed);
-        return;
+        return false;
     }
     const std::uint64_t n = head_.load(std::memory_order_relaxed);
     Slot& slot = slots_[n % kEntries];
@@ -37,8 +62,17 @@ void CommitSpanLog::Ring::Put(Lsn lsn, sched::MonoTimeNs begin_ns,
     slot.end_ns.store(end_ns, std::memory_order_relaxed);
     slot.seq.store(2 * n + 2, std::memory_order_release);
     head_.store(n + 1, std::memory_order_release);
-    totals_.Record(end_ns > begin_ns ? end_ns - begin_ns : 0);
+    const std::uint64_t length = end_ns > begin_ns ? end_ns - begin_ns : 0;
+    totals_.Record(length);
+    if (lsn > high_lsn_) {
+        // A ring's first event has no event before it to stand above: a
+        // stream opened at a tail starts far above 0, and those bytes are
+        // no write's and no sync's of this run.
+        if (n != 0) bytes_[sched::WaitBucketOf(length)].add(lsn - high_lsn_);
+        high_lsn_ = lsn;
+    }
     busy_.clear(std::memory_order_release);
+    return true;
 }
 
 CommitSpanLog::Find CommitSpanLog::Ring::FirstAbove(Lsn lsn, std::uint64_t from,

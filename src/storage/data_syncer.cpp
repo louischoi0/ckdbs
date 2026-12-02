@@ -1,5 +1,6 @@
 #include "kds/storage/data_syncer.hpp"
 #include "kds/base/contention.hpp"
+#include "kds/wal/commit_span_log.hpp"
 
 namespace kds::storage {
 
@@ -77,7 +78,11 @@ Status DataSyncer::SyncOnce() {
         std::lock_guard lock(mu_);
         return failure_;
     }
+    // Stamped on the log's span clock, failed or not: the device was busy
+    // with it either way (GE-S1, `wal/commit_span_log.hpp`).
+    const sched::MonoTimeNs begin = spans_ != nullptr ? spans_->BeginDataSync() : 0;
     Status s = device_.Sync();
+    if (spans_ != nullptr) spans_->EndDataSync(begin);
     Contention::Add(Tally::kDataSyncs);
     if (s.ok()) return s;
     Status failure = Status::IoError(

@@ -132,7 +132,7 @@ returns only what it names, so that conjunct is not compared again.
 | `wait_event_names` | engine | - | one wait event of the registry (§6.5) |
 | `wait_stats` | engine | - | one event on one core, plus a NULL-core total row per event (§6.6) |
 | `wait_histogram` | engine | - | one non-empty log2 bucket of one event on one core (§6.6) |
-| `commit_wait_spans` | engine | - | one span or count of the commits that parked on one core, a NULL-core total row for each, and the instance's `device_write` and `device_sync` (§6.6a) |
+| `commit_wait_spans` | engine | - | one span or count of the commits that parked on one core, a NULL-core total row for each, and the instance's `device_write`, `device_sync`, `device_sync_beside_data` and `data_sync` (§6.6a) |
 | `commit_wait_span_histogram` | engine | - | one non-empty log2 bucket of one span on one core, or of the instance's device writes and syncs (§6.6a) |
 | `run_queue_waits` | engine | - | one part of the run queue's wait, or one scheduling group's polls, on one core, and a NULL-core total row for each (§6.6b) |
 | `run_queue_histogram` | engine | - | one non-empty log2 bucket of one part or one group's polls on one core (§6.6b) |
@@ -770,10 +770,25 @@ no latch as §6.6's views are; emptied by a restart.
   thread's call to its return, the sync gate's wait included; the device's
   own time is `sys.meta`'s `wal_sync_tail_us` and `wal_sync_rest_us` over
   `wal_sync_calls` (§7).
+- **Two more, the data file's syncs on the log's clock**, under a NULL
+  core: `data_sync`, every sync of the data file a served instance's data
+  syncer made, failed or not, from its call to its return; and
+  `device_sync_beside_data`, the log's device syncs whose device call began
+  while a data-file sync was in flight or within 16.384 ms after one
+  ended - a part of `device_sync`, never beside it. The log sync asks as
+  its device call begins, with two loads and no wait; a data-file sync
+  that begins after the question is not seen. An instance whose data
+  syncer was given no log (the simulator's, a tool's) reads 0 in both.
 - `commit_wait_span_histogram`: `core`, `span`, `bucket`, `lo_us`, `count`,
-  in `wait_histogram`'s buckets, one row per core, span and non-empty
-  bucket for the five spans and `flush_write`, and under a NULL core for
-  `device_write` and `device_sync`.
+  `bytes`, in `wait_histogram`'s buckets, one row per core, span and
+  non-empty bucket for the five spans and `flush_write`, and under a NULL
+  core for `device_write`, `device_sync`, `device_sync_beside_data` and
+  `data_sync`. `bytes` is NULL but on `device_write` and `device_sync`
+  rows, where it is the log's bytes the bucket's events carried: how far
+  each event's LSN stood above the highest one noted before it - what a
+  write wrote (a new segment's header with it, across a roll), what a sync
+  newly covered (0 for a sync that published nothing new). Each of the two
+  rows' first event since the mount carries none.
 
 **Where a reading is loose.** A row is a moment's view of words one core
 writes. The events a commit is cut at are kept for the last 16,384 device

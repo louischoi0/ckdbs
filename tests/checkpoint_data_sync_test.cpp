@@ -24,6 +24,7 @@
 #include "kds/storage/page_header.hpp"
 #include "kds/storage/page_store_checkpoint_target.hpp"
 #include "kds/wal/checkpointer.hpp"
+#include "kds/wal/commit_span_log.hpp"
 #include "kds/wal/memory_log_device.hpp"
 
 // BI-S4 (BI-R2's second half, BI-Q2 (a), BI-Q3 (a), BI-Q5 (a)): a checkpoint
@@ -417,6 +418,33 @@ TEST(DataSyncerTest, StopAnswersAWaiterInline) {
     stopper.join();
     waiter.join();  // hangs here if Stop strands it
     first.join();
+}
+
+// GE-S1: every sync is stamped on the span log it was given, a failed one
+// too, and none before it is given one or after it is taken away.
+TEST(DataSyncerTest, EachSyncIsStampedOnTheSpanLogItWasGiven) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    DataSyncer syncer(*mem.value());
+    wal::CommitSpanLog spans;
+    ASSERT_TRUE(syncer.SyncNow().ok());  // inline: no thread
+    EXPECT_EQ(spans.data_sync_totals().count.get(), 0u);
+
+    syncer.SetSpanLog(&spans);
+    ASSERT_TRUE(syncer.SyncNow().ok());
+    EXPECT_EQ(spans.data_sync_totals().count.get(), 1u);
+    EXPECT_FALSE(spans.DataSyncNear(spans.Now() + wal::CommitSpanLog::kBesideDataSyncNs +
+                                    1'000'000'000))
+        << "the sync ended: none is in flight";
+
+    mem.value()->FailNextSync(Status::IoError("injected"));
+    EXPECT_FALSE(syncer.SyncNow().ok());
+    EXPECT_EQ(spans.data_sync_totals().count.get(), 2u) << "the device was busy with it all the same";
+
+    // Sticky: a refused sync never reaches the device, and stamps nothing.
+    EXPECT_FALSE(syncer.SyncNow().ok());
+    EXPECT_EQ(spans.data_sync_totals().count.get(), 2u);
+    syncer.SetSpanLog(nullptr);
 }
 
 TEST(DataSyncerTest, ATicketIsNotDoneBeforeItsSyncReturns) {

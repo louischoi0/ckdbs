@@ -134,6 +134,9 @@ Status WalStream::SyncDevice(Lsn publishing, RollRecord* roll) {
     }
     if (stopped()) return StoppedStatus();
     DeviceSyncTiming timing;
+    // Asked as the device call begins, not at `called`: a sync that waited
+    // at the gate is classified by when it reached the device (GE-S1).
+    const bool beside_data_sync = spans_.DataSyncNear(spans_.Now());
     const auto start = std::chrono::steady_clock::now();
     const Status status = device_->SyncTimed(timing);
     // The gate's holder is the one writer (`sync_totals_`).
@@ -149,7 +152,7 @@ Status WalStream::SyncDevice(Lsn publishing, RollRecord* roll) {
     if (!status.ok()) return FailStop(status);
     // Noted before the caller moves its watermark, and inside the gate, so
     // no two syncs note at once (`commit_span_log.hpp`).
-    spans_.NoteSync(publishing, called, spans_.Now());
+    spans_.NoteSync(publishing, called, spans_.Now(), beside_data_sync);
     return Status::OK();
 }
 
