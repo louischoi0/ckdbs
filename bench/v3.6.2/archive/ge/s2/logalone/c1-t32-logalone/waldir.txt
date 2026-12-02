@@ -1,0 +1,1 @@
+67108864	/home/ukjin/bench-runs/ge/s2z/c1-t32-logalone-wal

@@ -1,5 +1,5 @@
 #!/bin/bash
-# cell.sh <run-root> <tag> <bin-dir> <cores> <terminals> <warehouses> <durability> <seconds> [mode] [wal-dir]
+# cell.sh <run-root> <tag> <bin-dir> <cores> <terminals> <warehouses> <durability> <seconds> [mode] [wal-dir] [data-dir]
 #
 # One cell of GE (instructions/v3.2.0/workorder-ge-commit-wait-two-syncs.md),
 # GC's cell (bench/v3.5.3/archive/gc/cell.sh) with three changes: the
@@ -7,7 +7,11 @@
 # "wcpu" moves the WAL writer's thread to the CPU after the server's last
 # (H6's placement arm); and [wal-dir], when given, is the log's directory
 # (`wal_dir`) - the tmpfs floor of GE-Q1, removed when the cell ends, its
-# size kept in waldir.txt. GC's header follows.
+# size kept in waldir.txt; and [data-dir], when given, is where the data file
+# goes instead of <run-root> - GE-S2's "log alone on the device" arm puts it on
+# tmpfs with [wal-dir] on disk, so nothing of the data file reaches the log's
+# device; removed when the cell ends, its size kept in datadir.txt. GC's
+# header follows.
 #
 # One cell of GC (instructions/v3.2.0/workorder-gc-commit-wait-outside-the-sync.md):
 # eqbench scenario 5 against a fresh KDS server on CPUs 0..cores-1, the harness
@@ -25,24 +29,25 @@
 # GC cell is run once a binary and is its own last run).
 # The data file and the WAL are under <run-root>, a disk path.
 set -u
-root=$1 tag=$2 BIN=$3 cores=$4 term=$5 wh=$6 dur=$7 secs=$8 mode=${9:-} waldir=${10:-}
+root=$1 tag=$2 BIN=$3 cores=$4 term=$5 wh=$6 dur=$7 secs=$8 mode=${9:-} waldir=${10:-} datadir=${11:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../../.." && pwd)
 FN=$REPO/bench/v3.5.3/archive/fn
 d=$root/$tag; scpu=0-$((cores - 1)); hcpu=16-23
 port=15873
 rm -rf "$d"; mkdir -p "$d/data"
-host() { date -u +%FT%TZ; cat /proc/loadavg; pgrep -a -f "cc1plus|cmake --build|ctest|kds_tests" | cut -c1-120 || echo "no build or test process"; }
+host() { date -u +%FT%TZ; cat /proc/loadavg; p=$(pgrep -a -f "cc1plus|cmake --build|ctest|kds_tests" | cut -c1-120); echo "${p:-no build or test process}"; }
 held() { ss -ltn | awk '{print $4}' | grep -qE "[:.]$1\$"; }
 fail() { echo "$1" > "$d/FAIL"; echo "rc fail 0s" > "$d/rc"; touch "$d/done"; exit 1; }
 host > "$d/host.txt"
 df -T "$d" | tail -1 > "$d/device.txt"
 sha256sum "$BIN/kds_server" "$BIN/eqbench" > "$d/binaries.txt"
 kpid=""; smp=""; win=""; prf=""
-trap '[ -n "$win" ] && kill "$win" 2>/dev/null; [ -n "$prf" ] && kill "$prf" 2>/dev/null; [ -n "$smp" ] && kill "$smp" 2>/dev/null; [ -n "$kpid" ] && kill -9 "$kpid" 2>/dev/null; [ -n "$waldir" ] && rm -rf "$waldir"' EXIT
+trap '[ -n "$win" ] && kill "$win" 2>/dev/null; [ -n "$prf" ] && kill "$prf" 2>/dev/null; [ -n "$smp" ] && kill "$smp" 2>/dev/null; [ -n "$kpid" ] && kill -9 "$kpid" 2>/dev/null; [ -n "$waldir" ] && rm -rf "$waldir"; [ -n "$datadir" ] && rm -rf "$datadir"' EXIT
 t0=$(date +%s)
 held $port && fail "port $port is held before the cell"
-{ echo "data_file = $d/data/kds.db"; echo "cores = $cores"; echo "port = $port"; echo "durability = $dur"
+[ -n "$datadir" ] && { rm -rf "$datadir"; mkdir -p "$datadir"; df -T "$datadir" | tail -1 > "$d/datadevice.txt"; }
+{ echo "data_file = ${datadir:-$d/data}/kds.db"; echo "cores = $cores"; echo "port = $port"; echo "durability = $dur"
   echo "log_dir = $d/data"; echo "log_file = kds.log"; echo "log_level = warn"; echo "buffer_pool_frames = 262144"
   echo "ash_interval_ms = 100"
   if [ -n "$waldir" ]; then rm -rf "$waldir"; mkdir -p "$waldir"; echo "wal_dir = $waldir"; fi; } > "$d/kds.conf"
@@ -94,5 +99,6 @@ echo "rc $rc $(( $(date +%s) - t0 ))s" > "$d/rc"
 [ -f "$d/out.json.part" ] && mv "$d/out.json.part" "$d/out.json"
 host >> "$d/host.txt"
 [ -n "$waldir" ] && { du -sb "$waldir" > "$d/waldir.txt" 2>&1; rm -rf "$waldir"; }
+[ -n "$datadir" ] && { du -sb "$datadir" > "$d/datadir.txt" 2>&1; rm -rf "$datadir"; }
 head -c 65536 "$d/stderr" > "$d/stderr.head" 2>/dev/null; rm -rf "$d/data" "$d/stderr" "$d/stop"
 touch "$d/done"

@@ -1,0 +1,8 @@
+10:51:08 start
+10:51:08 cell c4-t32-logalone
+10:51:59 cell c4-t32-logalone rc 0 51s
+10:51:59 cell c8-t32-logalone
+10:52:54 cell c8-t32-logalone rc 0 55s
+10:52:54 cell c1-t32-logalone
+10:53:48 cell c1-t32-logalone rc 0 54s
+10:53:48 done 160s

@@ -56,7 +56,7 @@ def read(c):
     rows, _ = c.rows("SELECT core, span, count, total_us, max_us FROM sys.commit_wait_spans")
     o["spans"] = [[num(r[0]), r[1], int(r[2]), int(r[3]), int(r[4])] for r in rows]
     rows, _ = c.rows("SELECT core, span, bucket, count, bytes FROM sys.commit_wait_span_histogram")
-    o["hist"] = [[num(r[0]), r[1], int(r[2]), int(r[3])] for r in rows]
+    o["hist"] = [[num(r[0]), r[1], int(r[2]), int(r[3]), num(r[4])] for r in rows]
     rows, _ = c.rows("SELECT * FROM sys.meta")
     o["meta"] = {r[1]: r[2] for r in rows if r[1].startswith(KEEP)}
     rows, _ = c.rows("SELECT core, event, count, total_us FROM sys.wait_stats")
