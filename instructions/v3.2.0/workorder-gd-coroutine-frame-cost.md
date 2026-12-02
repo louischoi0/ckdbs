@@ -1,6 +1,10 @@
 # Work order GD - the statement's coroutine frames: every heap allocation a resident statement makes counted by site, the frames that need no suspension removed, and the frames that remain recycled per core through the promise's own allocation
 
-Status: **WRITTEN 2026-12-02, not opened** (`raft-marks-2026-12-02.md` §4),
+Status: **OPEN since 2026-12-02** on `wf-gd` from `b838f688d`
+(`v3.6.2-23-gb838f688d`), in workflow mode under auto gate (runner run
+1796221502260): the whole milestone by the run's instruction, GD-Q0 to
+GD-Q7 the operator's marks, every later mark §5a's and CLA's proposal.
+**GD-S0 landed** (§9). Written 2026-12-02 (`raft-marks-2026-12-02.md` §4),
 on the operator's words, each given in Korean and rendered here: *"Is there
 any part where kdbs cannot move forward because of a limit of the C++
 language?"*; then, to CLA's answer, which named the C++20 coroutine frame's
@@ -236,6 +240,73 @@ unchanged, its price reported at S4 (Q6); the cache in `promise_type` only
 (Q7). No item carried `[quiet-wrong]`. The candidates, the hypotheses and
 GD-R1 to GD-R9 are CLA's, adopted with the proposals.
 
+**The run of 2026-12-02 is under auto gate** (the runner's instruction for
+run 1796221502260, on the operator's standing word for it): where the
+order or a rule reserves a decision for the operator, CLA's proposal is
+adopted, recorded here, and the run continues. A gate is not a decision: a
+failed review, a red or unrun suite or a measured regression is fixed and
+re-run. Nothing below is the operator's own word.
+
+Recorded at GD-S0 (2026-12-02):
+
+- **The opening, and GD-Q0's stop.** GD is opened from `b838f688d`, whole,
+  by the run's instruction. GD-Q0 (a)'s stop before C2 is resolved at
+  GD-S2 by GD-Q3's bar as marked: C2 is built if the bar is met and GD
+  closes after S2 if it is not. CLA's proposal, adopted under auto gate
+  (runner run 1796221502260).
+- **GD-Q1 (a), as carried out.** Three departures from the marked text,
+  each for a reason S0 met. (1) **No tag in the promise**: the counting
+  pair keys an allocation by its call stack, and a frame is recognised
+  afterwards from the binary's own coroutine list, so no engine source
+  changes and the binary counted is the engine as it ships. (2) **The
+  executable is the server, driven over KWP**, not the simulator's
+  `Dispatch`: H1 is a statement over KWP, and the simulator's front door
+  makes neither `DispatchAsync`'s frame nor the task. (3) **`perf` was not
+  run**: the host has none and no counters reach a PRoot guest; an
+  allocation replay against the host allocator stands in as a floor. CLA's
+  proposal, adopted under auto gate (runner run 1796221502260).
+- **H1 refuted on its first clause, and the re-scope it asks before S1.**
+  Six frames, not seven (one elided by this compiler). The re-scope: C1
+  (a) and (b) stand as written; **C1 (c) is not built** - by its own
+  condition, "where S0 confirms it allocates", and on this library
+  (libc++) `visit`'s `std::function` does not; whether it does on
+  libstdc++ was not determined on this host and is left in the results
+  file. H2's count is restated: (a)+(b) take a point `SELECT` from 6
+  frames to 4 and every other counted statement down by one. **The 57 to
+  59 allocations of a point `SELECT` that are not frames stay outside GD**
+  (§7 is unchanged; C3 is the `CoroTask` and `SelectRun` only); S2's
+  report names them for a later order. CLA's proposal, adopted under auto
+  gate (runner run 1796221502260).
+- **H3 refuted; GD-R6's classes follow the census, not H3's 1 KiB**: if
+  C2 is built, its largest class holds `DispatchAsync`'s 1,536 bytes.
+  CLA's proposal, adopted under auto gate (runner run 1796221502260).
+- **The time budget at S0.** The stage ran over its 25 minutes: its cells
+  alone, and two builds from nothing on a host where a Debug tree takes 52
+  minutes. The budget is not lifted and CLA does not propose lifting it:
+  the overrun is recorded as an overrun in §9, and GD-S1 to GD-S4 plan
+  their cells inside 25 minutes with building named apart, as a quiet
+  gate's hold is. CLA's proposal, adopted under auto gate (runner run
+  1796221502260).
+- **Where the results live.** `bench/v3.6.2/`, the version `git describe`
+  gives, not the `bench/v3.5.3/` of §6's rows, which were written at
+  `v3.5.3`. The rule's, not a decision.
+- **The suite gate, read on this host.** The host is Android under PRoot
+  with Bionic, where the tree neither builds nor passes as committed: the
+  port patch makes it build, and three cells' groups fail for the host's
+  reasons (§9: Bionic's `posix_spawn`, PRoot's `getuid`, a 20 ms net
+  against this host's speed). The gate is read with three more host-only
+  hunks, kept out of every commit and archived as
+  `bench/v3.6.2/archive/gd/s0/host-suite.patch`; the reading without them
+  is stated beside it, and GD's later stages read their suite the same
+  way. A change to how a gate is read, which is the operator's: CLA's
+  proposal, adopted under auto gate (runner run 1796229799416). **Left for
+  the operator**: whether `wal_archive.cpp` should drop `SIGKILL` and
+  `SIGSTOP` from its default set in the tree (harmless on glibc, needed on
+  Bionic) - not done here, GD's scope being the frames.
+- **The `cws` planning step was not executed**: this session has no
+  credentials for the runner's store (`msync` answered HTTP 403 and was
+  bypassed), so the plan is this order's §6 and the record is §9.
+
 ## 6. Stages
 
 | stage | what | lands |
@@ -278,3 +349,88 @@ size or time was taken.
 
 GD-Q0 to GD-Q7 marked (a) (§5a). Not opened: the marks say how GD runs
 when it opens, and nothing was built, run or measured.
+
+### GD-S0 landed 2026-12-02
+
+[measured] **The census, on `wf-gd` over `b838f688d`
+(`v3.6.2-23-gb838f688d`)**:
+`bench/v3.6.2/results-gd-s0-census-v3.6.2-23-gb838f688d.md`, its archive
+`bench/v3.6.2/archive/gd/s0/`, the counting executable
+`bench/gd_alloc_census.cpp` (target `kds_alloc_census`, under
+`KDS_BUILD_TESTS`, in no default build) and its driver
+`tools/gd_census.py`. No source of `libkds` or of a test changed.
+
+- **Counts** (`cores` 1 and 4, 1,000 and 10,000 rows, 34 statement
+  cells): a point `SELECT` over KWP makes 65 heap allocations, **6 of them
+  coroutine frames, 4,168 B** (`DispatchAsync` 1,536, `ExecuteChain` 1,304,
+  `RunStep` 416, `Run` 376, `AwaitStatementWaits` 352, `RunPointStep` 184);
+  a one-row write 43 to 55, 2 of them frames (1,888 B); the three-relation
+  point join and the 201-row range 8 frames each.
+- [refuted] **H1's first clause**: 6 frames, not "at least seven" - this
+  compiler elides `SelectRun::Execute`'s frame under `RunInline`. Its
+  second clause holds (59 other allocations).
+- [refuted] **H3**: 57.6 % of frame allocations are at or under 1 KiB, not
+  90 %; 26.4 % of those left after C1 (a) and (b).
+- **GD-R4**: 0 frames freed by a thread other than their maker's in all 34
+  cells; one exception known by reading, at a peer core's teardown.
+- **GD-R2**: 43 coroutine definitions (44 ramps), four with no `co_await`
+  (`RunPointStep`, `ProbeBuild`, `ServeFromCabin`, `BuildRun::Drain`).
+- **The allocator's share, a floor on this host**: 3.6 % of a point
+  `SELECT`'s server CPU (12.5 us of 348 us under PRoot), its frames 0.4 %;
+  by an allocation replay, `perf` not run (§5a).
+- **Not done**: `perf` samples (no `perf` on the host); the libstdc++ build
+  that would say whether `visit`'s `std::function` allocates there; waits
+  through ASH (no timed scenario cell).
+
+**Review** (`critics-developer`, on the allocator, the driver and the
+results file; then a second pass recomputing the file from its archive).
+Applied: the allocator waits for an allocation in flight at a window's
+edge and keeps its alignment pad in the block's header - after which the
+census was run again and every figure in the file is the second run's;
+the totals are taken over every site, not the listed ones; a one-row
+write's range restated (43 to 55); the core count's effect restated (it
+does move a write, by 0.85 to 1.66 allocations); H3 stated on the set
+after C1 as well; H4 worded as evidence for S3, not a verdict; `named_point`'s
+two fewer allocations attributed to the PARSE it skips, not to its kept
+chain; a unit in every cell; `allocreplay`'s compile command recorded.
+The second pass found all 36 rows of the per-cell table equal to the
+archive's. Rejected: passing the session index to the driver's row
+chooser instead of `salt % 100` - it gives each session its own rows as
+written.
+
+**Suite.** `ctest --test-dir build -LE bs-nightly -j4`, Debug, `TMPDIR` on
+f2fs: **0 failed of 5,852, 2,327 s** (3 more `DISABLED_` cells listed
+`Not Run`, 3 skipped), on `b838f688d` with this stage's files, the host
+port patch (`~/bench-runs/fm/android-host.patch`) **and three host-only
+hunks in no commit** (`bench/v3.6.2/archive/gd/s0/host-suite.patch`,
+§5a). **Without those three hunks the same tree reads 12 failed of
+5,852** (2,395 s), each diagnosed:
+
+- `WalArchiverTest`, 10 cells: Bionic's `posix_spawn` exits the child 127
+  when `POSIX_SPAWN_SETSIGDEF`'s set names `SIGKILL` or `SIGSTOP`, and
+  `wal_archive.cpp` passes a full set, so no archive command starts on
+  this C library (reproduced outside the engine: a full set exits 127, the
+  set less the two exits as the command does). The hunk removes the two
+  from the set.
+- `StopSignalTest.ADeliveredSigtermBecomesAReadableFd`: PRoot answers
+  `getuid` 10355 while the kernel's signalfd names the real uid 10354
+  (`/proc/self/status`). The hunk has the cell read the real uid there.
+- `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreateAssertionOnCoreZero`:
+  refused 11 runs of 11 at a 20 or 30 ms net, granted at 40 to 320 ms run
+  alone, refused again at 40 ms under another process's load; the build
+  lasts between 320 and 640 ms here. KG-096's window, now recorded there
+  with these figures. The hunk gives this one cell a 100 ms net. Where
+  the build's silence lies was not located.
+
+An earlier run is void (`TMPDIR` unset, 651 `SetUp` failures). **What
+this reading is not**: a reading of the committed tree on a glibc host.
+The commit carries none of the host hunks.
+
+**Budget.** Over, and not lifted: 42.3 minutes of cells (two census runs,
+a lost run, the CPU reading, two replays) against 25, and a `Release` and
+a Debug build from nothing (749 s, 3,124 s) beside two suite runs.
+
+**Overhead not measured; measured at the milestone's close.** The stage
+changes nothing a statement runs.
+
+STAGE GD-S0 landed
