@@ -55,8 +55,12 @@ held $port && fail "port $port is held before the cell"
 taskset -c "$scpu" nohup "$BIN/kds_server" --config "$d/kds.conf" > "$d/data/stdout.log" 2>&1 &
 kpid=$!
 echo "$kpid" > "$d/server.pid"
-for _ in $(seq 1 150); do (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && break; sleep 0.2; done
+# GE_START_WAIT: how many 0.2 s polls the port is waited for (150, 30 s, unless set; GE-S3's first
+# pass set 450 for an arm that zeroed 2.5 GiB before it listened). A server that died stops the wait,
+# and one that is alive and not listening at its end fails the cell.
+for _ in $(seq 1 "${GE_START_WAIT:-150}"); do (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && break; kill -0 "$kpid" 2>/dev/null || break; sleep 0.2; done
 kill -0 "$kpid" 2>/dev/null || fail "server failed"
+(exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null || fail "server not listening after the start wait"
 if [ "$mode" = wcpu ]; then
   # H6: the writer's thread alone on the CPU after the server's last.
   for t in /proc/$kpid/task/*; do

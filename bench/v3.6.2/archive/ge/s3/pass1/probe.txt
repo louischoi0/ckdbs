@@ -1,0 +1,4 @@
+11:42:48 lone syncer: 27386 syncs in 6.0 s, 8.2 ms and over 162; device: 27416 flushes, 188 us a flush, 16145 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796211762.718, "t1": 1796211768.719}
+11:44:37 pool: 40 files, 2561 MiB, 20.418481949 s
+11:44:44 lone syncer: 22608 syncs in 6.0 s, 8.2 ms and over 274; device: 22638 flushes, 261 us a flush, 10540 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796211878.752, "t1": 1796211884.752}
+11:46:05 lone syncer: 56428 syncs in 6.0 s, 8.2 ms and over 136; device: 56462 flushes, 101 us a flush, 321 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796211959.846, "t1": 1796211965.846}

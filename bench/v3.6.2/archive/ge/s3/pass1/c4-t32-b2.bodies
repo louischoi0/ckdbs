@@ -1,0 +1,16 @@
+1796211432063358753 pool-begin 40
+1796211479824228912 pool-ready 40
+1796211479825145923 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-0.log.tmp
+1796211481748757848 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-1.log.tmp
+1796211486841562714 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-2.log.tmp
+1796211491048785469 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-3.log.tmp
+1796211494207724201 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-4.log.tmp
+1796211498407499451 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-5.log.tmp
+1796211502392281111 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-6.log.tmp
+1796211506532480380 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-7.log.tmp
+1796211510987231310 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-8.log.tmp
+1796211514312506761 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-9.log.tmp
+1796211518966538651 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-10.log.tmp
+1796211524741504636 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-11.log.tmp
+1796211529441958372 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-12.log.tmp
+1796211536017934494 pool /home/ukjin/bench-runs/ge/s3/c4-t32-b2/data/kds.db.wal/wal-0-13.log.tmp
