@@ -579,6 +579,328 @@ TEST(WalPayloadTest, PackedPageImageRefusesEverythingThatIsNotOneEncoding) {
     refused(with(first_mask + 1, 0), "a stored zero byte");
 }
 
+// ---- The packed row records (GA) -----------------------------------------
+
+// The packed payload of `raw`, or empty where the encoder declines.
+std::vector<std::byte> PackedRow(std::span<const std::byte> raw) {
+    std::vector<std::byte> out(AlignToRecord(raw.size()) + kRecordAlignment);
+    const std::size_t n = EncodePackedRowPayload(raw, out);
+    out.resize(n);
+    return out;
+}
+
+// As `DecodeRecord` hands a payload back: padded to the alignment, zeros.
+std::vector<std::byte> Padded(std::vector<std::byte> payload) {
+    payload.resize(AlignToRecord(payload.size()));
+    return payload;
+}
+
+// A row kind's payload over a row of small integers: the fixed fields, then
+// a tuple of an id, three int64 cells and a short text in a 32-byte cell.
+std::vector<std::byte> SmallIntegerRowPayload() {
+    std::vector<std::byte> tuple(8 + 3 * 8 + 32);
+    tuple[0] = std::byte{0x39};
+    tuple[1] = std::byte{0x30};  // id 12345
+    tuple[8] = std::byte{0x07};
+    tuple[16] = std::byte{0x01};
+    tuple[17] = std::byte{0x02};
+    tuple[32] = std::byte{0x01};  // a tag
+    tuple[33] = std::byte{0x03};  // a length
+    tuple[36] = std::byte{'a'};
+    tuple[37] = std::byte{'b'};
+    tuple[38] = std::byte{'c'};
+    std::vector<std::byte> payload(kHeapWriteFixedSize + tuple.size());
+    const HeapWritePayload fields{0x2A, 0x0000'0123'0000'0040ull, 5,
+                                  static_cast<std::uint16_t>(tuple.size())};
+    EXPECT_TRUE(EncodeHeapWrite(payload, fields, tuple).ok());
+    return payload;
+}
+
+TEST(WalPayloadTest, APackedRowKindStandsBesideEachRowKindAndNoOther) {
+    const std::array<std::pair<RecordType, RecordType>, 4> pairs{{
+        {RecordType::kHeapInsert, RecordType::kPackedHeapInsert},
+        {RecordType::kHeapOverwrite, RecordType::kPackedHeapOverwrite},
+        {RecordType::kBtreeInsert, RecordType::kPackedBtreeInsert},
+        {RecordType::kUndoWrite, RecordType::kPackedUndoWrite},
+    }};
+    std::size_t packed_kinds = 0;
+    std::size_t row_kinds = 0;
+    for (std::uint8_t raw = 0; raw <= kMaxAssignedRecordType + 1; ++raw) {
+        const auto type = static_cast<RecordType>(raw);
+        RecordType want_packed = RecordType::kInvalid;
+        RecordType want_row = RecordType::kInvalid;
+        for (const auto& [row, packed] : pairs) {
+            if (type == row) want_packed = packed;
+            if (type == packed) want_row = row;
+        }
+        EXPECT_EQ(PackedRowKindOf(type), want_packed) << static_cast<int>(raw);
+        EXPECT_EQ(RowKindOfPacked(type), want_row) << static_cast<int>(raw);
+        EXPECT_EQ(IsPackedRowRecord(type), want_row != RecordType::kInvalid)
+            << static_cast<int>(raw);
+        packed_kinds += IsPackedRowRecord(type);
+        row_kinds += want_packed != RecordType::kInvalid;
+    }
+    EXPECT_EQ(packed_kinds, 4u);
+    EXPECT_EQ(row_kinds, 4u);
+}
+
+// GA-R3: the payload rebuilt is the row kind's payload, every byte, and the
+// row kind's own decoder reads it as it reads a verbatim one.
+TEST(WalPayloadTest, PackedRowPayloadRoundTripsThroughTheEnvelope) {
+    const std::vector<std::byte> raw = SmallIntegerRowPayload();
+    for (const RecordType packed_kind :
+         {RecordType::kPackedHeapInsert, RecordType::kPackedHeapOverwrite,
+          RecordType::kPackedBtreeInsert}) {
+        const auto record =
+            ThroughEnvelope(packed_kind, [&](std::span<std::byte> out) -> StatusOr<std::size_t> {
+                const std::size_t n = EncodePackedRowPayload(raw, out);
+                EXPECT_NE(n, 0u);
+                return n;
+            });
+        EXPECT_LT(record.size(), EncodedRecordSize(raw.size())) << "a packed record is shorter";
+        std::vector<std::byte> back(3, std::byte{0xEE});  // every byte is the decoder's to write
+        const Status s = DecodePackedRowPayload(PayloadOf(record), back);
+        ASSERT_TRUE(s.ok()) << s.message();
+        ASSERT_EQ(back, raw);
+        auto decoded = DecodeHeapWrite(back);
+        ASSERT_TRUE(decoded.ok()) << decoded.status().message();
+        EXPECT_EQ(decoded.value().fields.trx_id, 0x2Au);
+        EXPECT_EQ(decoded.value().fields.undo_ptr, 0x0000'0123'0000'0040ull);
+        EXPECT_EQ(decoded.value().fields.slot, 5u);
+        EXPECT_EQ(decoded.value().tuple.size(), raw.size() - kHeapWriteFixedSize);
+    }
+
+    // An undo append: the chain link, the record's tail header and an image.
+    std::vector<std::byte> tail(txn::UndoRecordTailSize(64));
+    tail[0] = std::byte{0x21};  // a target page id's low byte
+    tail[9] = std::byte{0x02};
+    tail[tail.size() - 64] = std::byte{0x39};
+    tail[tail.size() - 40] = std::byte{0x05};
+    std::vector<std::byte> undo(kUndoWriteFixedSize + tail.size());
+    const UndoWritePayload link{0x29, 0x0000'0122'0000'0100ull, 0x0140,
+                                static_cast<std::uint16_t>(tail.size())};
+    ASSERT_TRUE(EncodeUndoWrite(undo, link, tail).ok());
+    const auto record = ThroughEnvelope(RecordType::kPackedUndoWrite,
+                                        [&](std::span<std::byte> out) -> StatusOr<std::size_t> {
+        const std::size_t n = EncodePackedRowPayload(undo, out);
+        EXPECT_NE(n, 0u);
+        return n;
+    });
+    EXPECT_LT(record.size(), EncodedRecordSize(undo.size()));
+    std::vector<std::byte> back;
+    const Status s = DecodePackedRowPayload(PayloadOf(record), back);
+    ASSERT_TRUE(s.ok()) << s.message();
+    ASSERT_EQ(back, undo);
+    auto decoded = DecodeUndoWrite(back);
+    ASSERT_TRUE(decoded.ok()) << decoded.status().message();
+    EXPECT_EQ(decoded.value().fields.offset, 0x0140u);
+    EXPECT_EQ(decoded.value().fields.prior_undo_ptr, 0x0000'0122'0000'0100ull);
+    ASSERT_EQ(decoded.value().tail.size(), tail.size());
+    EXPECT_EQ(std::memcmp(decoded.value().tail.data(), tail.data(), tail.size()), 0);
+}
+
+TEST(WalPayloadTest, APackedRowPayloadOfZerosIsItsPrefixAndBitmap) {
+    // 16 bytes is the shortest payload a packed record is shorter for: two
+    // words, a one-byte bitmap.
+    const std::vector<std::byte> zeros16(16);
+    EXPECT_EQ(PackedRow(zeros16).size(), kPackedRowPrefixSize + 1);
+    // 65 words: nine bitmap bytes, the last word a single byte.
+    const std::vector<std::byte> zeros513(513);
+    const auto packed = PackedRow(zeros513);
+    ASSERT_EQ(packed.size(), kPackedRowPrefixSize + 9);
+    std::vector<std::byte> back;
+    ASSERT_TRUE(DecodePackedRowPayload(Padded(packed), back).ok());
+    EXPECT_EQ(back, zeros513);
+}
+
+TEST(WalPayloadTest, ARowPayloadThatDoesNotShrinkIsNotPacked) {
+    EXPECT_TRUE(PackedRow({}).empty()) << "no payload";
+    for (std::size_t len = 1; len <= kRecordAlignment; ++len) {
+        EXPECT_TRUE(PackedRow(std::vector<std::byte>(len)).empty())
+            << len << " bytes: the verbatim record is one alignment unit already";
+    }
+    EXPECT_TRUE(PackedRow(std::vector<std::byte>(200, std::byte{0xFF})).empty())
+        << "nine bytes a word is more than the payload";
+    EXPECT_TRUE(PackedRow(std::vector<std::byte>(kMaxPackedRowRawLen + 1)).empty())
+        << "a length the prefix cannot carry";
+    {
+        const std::vector<std::byte> raw = SmallIntegerRowPayload();
+        std::vector<std::byte> small(AlignToRecord(raw.size()) - 1);
+        EXPECT_EQ(EncodePackedRowPayload(raw, small), 0u) << "a buffer under the verbatim size";
+    }
+
+    // The boundary: `full` words of eight nonzero bytes cost nine bytes each
+    // on top of the prefix and the bitmap. 816 bytes leave eight bytes under
+    // the limit once the last whole word is in, which the last cell needs.
+    constexpr std::size_t kLen = 816;
+    const auto with_full_words = [](std::size_t full) {
+        std::vector<std::byte> raw(kLen);
+        for (std::size_t i = 0; i < full * kPackedRowWordSize; ++i) raw[i] = std::byte{0x11};
+        return raw;
+    };
+    const std::size_t fixed = kPackedRowPrefixSize + (kLen / kPackedRowWordSize + 7) / 8;
+    const std::size_t limit = kLen - kRecordAlignment;  // the largest shorter record's payload
+    const std::size_t fit = (limit - fixed) / (1 + kPackedRowWordSize);
+    const auto last = PackedRow(with_full_words(fit));
+    ASSERT_EQ(last.size(), fixed + fit * (1 + kPackedRowWordSize));
+    EXPECT_LE(last.size(), limit);
+    std::vector<std::byte> back;
+    ASSERT_TRUE(DecodePackedRowPayload(Padded(last), back).ok());
+    EXPECT_EQ(back, with_full_words(fit));
+    EXPECT_TRUE(PackedRow(with_full_words(fit + 1)).empty());
+
+    // The fit is asked for a whole word (`payload.hpp`): one more word of a
+    // single byte would fit under the limit, and is answered 0 all the same.
+    // Either answer is a correct record; this pins which one it is.
+    std::vector<std::byte> nearly = with_full_words(fit);
+    nearly[fit * kPackedRowWordSize] = std::byte{0x11};
+    ASSERT_LE(last.size() + 2, limit);
+    ASSERT_LT(limit - last.size(), 1 + kPackedRowWordSize);
+    EXPECT_TRUE(PackedRow(nearly).empty());
+}
+
+TEST(WalPayloadTest, PackedRowPayloadRoundTripsEveryLengthAndDensity) {
+    // A fixed seed: payloads of every length to 600 bytes and some to a
+    // page, from all zeros to nearly full. Every payload that packs must be
+    // a shorter record and come back itself.
+    std::uint64_t state = 0x9E3779B97F4A7C15ULL;
+    const auto next = [&state] {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    };
+    std::size_t packed_payloads = 0;
+    for (int round = 0; round < 6000; ++round) {
+        const std::size_t len =
+            round < 4800 ? 1 + static_cast<std::size_t>(round) % 600 : 1 + next() % kPageSize;
+        std::vector<std::byte> raw(len);
+        const std::uint64_t density = next() % 100;  // percent of bytes nonzero
+        for (std::size_t i = 0; i < len; ++i) {
+            if (next() % 100 < density) raw[i] = static_cast<std::byte>(1 + next() % 255);
+        }
+        const auto packed = PackedRow(raw);
+        if (packed.empty()) continue;
+        ++packed_payloads;
+        ASSERT_LT(EncodedRecordSize(packed.size()), EncodedRecordSize(len))
+            << "round " << round << ": a packed record is shorter, or it is not written";
+        std::vector<std::byte> back(7, std::byte{0xEE});
+        const Status s = DecodePackedRowPayload(Padded(packed), back);
+        ASSERT_TRUE(s.ok()) << "round " << round << ": " << s.message();
+        ASSERT_EQ(back, raw) << "round " << round;
+    }
+    EXPECT_GT(packed_payloads, 3000u);
+}
+
+// GA-R5: a packed row record that is not exactly one encoding of one payload
+// is refused, by name, and never guessed at. One cell a refusal.
+TEST(WalPayloadTest, PackedRowPayloadRefusesEverythingThatIsNotOneEncoding) {
+    // 84 bytes, eleven words (the last of four bytes), a two-byte bitmap.
+    const std::vector<std::byte> raw = SmallIntegerRowPayload();
+    ASSERT_EQ(raw.size(), 84u);
+    const std::vector<std::byte> bare = PackedRow(raw);
+    ASSERT_FALSE(bare.empty());
+    const std::vector<std::byte> good = Padded(bare);
+    ASSERT_GT(good.size(), bare.size()) << "the cells below need a byte of padding";
+    std::vector<std::byte> back;
+    ASSERT_TRUE(DecodePackedRowPayload(good, back).ok());
+    ASSERT_EQ(back, raw);
+
+    // Each cell names the refusal it must reach, so a cell an earlier check
+    // refuses for another reason fails.
+    const auto refused = [&](std::vector<std::byte> payload, const char* why) {
+        std::vector<std::byte> out;
+        const Status s = DecodePackedRowPayload(payload, out);
+        EXPECT_EQ(s.code(), StatusCode::kCorruption) << why;
+        EXPECT_NE(s.message().find("packed row record"), std::string::npos) << s.message();
+        EXPECT_NE(s.message().find(why), std::string::npos) << s.message();
+    };
+    const auto with = [&](std::size_t at, std::uint8_t value) {
+        std::vector<std::byte> payload = good;
+        payload[at] = static_cast<std::byte>(value);
+        return payload;
+    };
+    const auto with_raw_len = [&](std::size_t len) {
+        std::vector<std::byte> payload = good;
+        payload[kPackedRowRawLenOffset] = static_cast<std::byte>(len & 0xFF);
+        payload[kPackedRowRawLenOffset + 1] = static_cast<std::byte>(len >> 8);
+        return payload;
+    };
+    const std::size_t bitmap = kPackedRowPrefixSize;
+    const std::size_t first_mask = bitmap + 2;
+
+    refused(std::vector<std::byte>(kPackedRowPrefixSize - 1), "payload is 3 bytes, needs 4");
+    refused(with(kPackedRowFormatOffset, 2), "is of format 2");
+    refused(with(kPackedRowFormatOffset, 0), "is of format 0");
+    refused(with(kPackedRowReservedOffset, 1), "has a nonzero reserved byte");
+    refused(with_raw_len(0), "names an empty payload");
+    // A payload the packed record is not shorter than: the encoder declines
+    // it, so no log holds this.
+    refused(with_raw_len(good.size()), "is not shorter than");
+    refused(with_raw_len(good.size() - 7), "is not shorter than");
+    {
+        // Two nonzero words of 16 bytes: nine bytes, an aligned record of
+        // 16, as long as the verbatim one. Unpadded, it is judged as its
+        // record all the same.
+        const std::vector<std::byte> unpadded{
+            std::byte{16}, std::byte{0}, std::byte{kPackedRowZeroWords}, std::byte{0},
+            std::byte{0x03}, std::byte{0x01}, std::byte{0x11}, std::byte{0x01}, std::byte{0x22}};
+        refused(unpadded, "is not shorter than");
+    }
+    {
+        // 800 bytes name a 13-byte bitmap; the body holds 4.
+        std::vector<std::byte> short_bitmap(kPackedRowPrefixSize + 4);
+        short_bitmap[kPackedRowRawLenOffset] = std::byte{0x20};
+        short_bitmap[kPackedRowRawLenOffset + 1] = std::byte{0x03};
+        short_bitmap[kPackedRowFormatOffset] = static_cast<std::byte>(kPackedRowZeroWords);
+        refused(short_bitmap, "ends inside its bitmap");
+    }
+    refused(with(bitmap + 1, static_cast<std::uint8_t>(good[bitmap + 1]) | 0x08),
+            "names word 11 of a payload of 11");
+    {
+        // Name one more word than the body has bytes for: the last word,
+        // which the row leaves zero.
+        ASSERT_EQ(static_cast<std::uint8_t>(good[bitmap + 1]) & 0x04, 0);
+        std::vector<std::byte> extra_word = bare;  // no padding to read as its mask
+        extra_word[bitmap + 1] |= std::byte{0x04};
+        refused(extra_word, "ends inside word 10");
+    }
+    {
+        std::vector<std::byte> cut = bare;
+        cut.pop_back();  // the last named word's last byte
+        refused(cut, "ends inside word 7");
+    }
+    refused(with(first_mask, 0), "gives it no byte");
+    refused(with(first_mask + 1, 0), "stores a zero byte");
+    {
+        // The last word is four bytes: give it a mask naming its fifth, and
+        // the byte for it.
+        std::vector<std::byte> past = bare;
+        past[bitmap + 1] |= std::byte{0x04};
+        past.push_back(std::byte{0x10});
+        past.push_back(std::byte{0x01});
+        refused(past, "a byte past the payload's end");
+    }
+    {
+        // Clear word 0's bit: every mask after it is read one word late, and
+        // the last word's mask and three bytes are left over as padding.
+        std::vector<std::byte> leftover = good;
+        ASSERT_NE(leftover[bitmap], std::byte{0});
+        leftover[bitmap] &= static_cast<std::byte>(static_cast<std::uint8_t>(leftover[bitmap]) - 1);
+        refused(leftover, "has nonzero padding");
+    }
+    {
+        std::vector<std::byte> longer = good;
+        longer.resize(good.size() + kRecordAlignment);  // a whole alignment unit of tail
+        refused(longer, "bytes past its last word");
+    }
+    {
+        std::vector<std::byte> padded = good;
+        padded.back() = std::byte{0x01};
+        refused(padded, "has nonzero padding");
+    }
+}
+
 // ---- BTREE_SPLIT ---------------------------------------------------------
 
 // The stream's floors hold a split of kMaxBtreeSplitPages and no more, so the
@@ -972,7 +1294,15 @@ TEST(WalPayloadTest, AppendedTypesAreAssignedAndNamed) {
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedPageImage), 35);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kSlotFree), 36);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedBtreeSplit), 37);
-    EXPECT_EQ(kMaxAssignedRecordType, 37);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedHeapInsert), 38);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedHeapOverwrite), 39);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedBtreeInsert), 40);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedUndoWrite), 41);
+    EXPECT_EQ(kMaxAssignedRecordType, 41);
+    EXPECT_STREQ(RecordTypeName(RecordType::kPackedHeapInsert), "PACKED_HEAP_INSERT");
+    EXPECT_STREQ(RecordTypeName(RecordType::kPackedHeapOverwrite), "PACKED_HEAP_OVERWRITE");
+    EXPECT_STREQ(RecordTypeName(RecordType::kPackedBtreeInsert), "PACKED_BTREE_INSERT");
+    EXPECT_STREQ(RecordTypeName(RecordType::kPackedUndoWrite), "PACKED_UNDO_WRITE");
     EXPECT_TRUE(IsAssignedRecordType(static_cast<std::uint8_t>(RecordType::kPackedBtreeSplit)));
     EXPECT_STREQ(RecordTypeName(RecordType::kPackedBtreeSplit), "PACKED_BTREE_SPLIT");
     EXPECT_TRUE(IsAssignedRecordType(static_cast<std::uint8_t>(RecordType::kSlotFree)));

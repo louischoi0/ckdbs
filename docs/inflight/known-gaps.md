@@ -486,6 +486,88 @@ re-read sixteen**; the others are as true as the commit each names.
   measured one such image in a 100,000-row build). A page that does not pack
   - random or compressed bytes in wide columns - is carried verbatim in
   either record. Owner: `docs/spec/wal.md` §10.
+- **KG-503. A log this build wrote is not one a pre-GA build can replay
+  once it holds a row write.** Verified at `7e8e60776` on `wf-ga`
+  (`instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`,
+  GA-R4). Since GA-S2 every row record and undo append is logged under kinds
+  38 to 41 (`PACKED_HEAP_INSERT`, `PACKED_HEAP_OVERWRITE`,
+  `PACKED_BTREE_INSERT`, `PACKED_UNDO_WRITE`) wherever the packed record is
+  shorter, which was every one of 32.8 million in the close's scenario 5
+  runs (`bench/v3.6.2/results-ga-close-v3.6.2-13-g7e8e60776.md`). No
+  superblock or segment version moved (GA-Q3 (a)). A build that predates
+  GA-S2 mounts a cleanly shut volume as before (read, not tested: it holds
+  when the shutdown checkpoint completed, so the replay range holds no row
+  write) and refuses, at redo, a crashed volume, one whose shutdown
+  checkpoint failed, and a backup or a point-in-time range that holds a row
+  write - where kinds 35 and 37 (KG-031) needed a write fetch's image or a
+  split in the range, this needs one `INSERT` or `UPDATE`. The refusal is
+  `no applier for record type UNKNOWN` (a GA-S1 build names the kind), after
+  that build's redo has applied the records before it, which a later mount
+  on this build applies again. Nothing at the door says which build a volume
+  needs. **Not executed**: an older binary against a newer log - the claim
+  rests on reading redo's refusal of a page record it has no applier for
+  (`src/wal/redo.cpp`) and on
+  `RedoTest.APageRecordWithNoApplierEndsRecoveryByName`, which drives that
+  branch with a reserved kind on this build. Owner: `docs/spec/wal.md` §5.2.
+- **KG-504. What a row write still logs beyond the bytes it changed: the
+  parts GA left.** Verified at `7e8e60776` on `wf-ga`; the parts are §1's
+  and the candidates §2's of
+  `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`. GA
+  built V1, the record's payload packed whole: it takes the zero bytes (the
+  tagged cell's padding and the high bytes of integers and ids, parts B and
+  C) out of every row record and undo append, 26 to 28 % of scenario 5's
+  log a commit at the median (24 to 29 % pass by pass). After it the row's own records are still 53 to 56 % of that
+  log (3,140 to 3,182 B a commit over 38.9 records, 80.8 to 81.6 B a
+  record, 32 of them the header). Left, none built:
+  - **the envelopes** (part A): a 32-byte header and 20 fixed bytes a row
+    record, 28 more an undo append, at about 39 records a commit - 24.7 to
+    25.3 % of the log before GA (S0), the largest part, and what no
+    candidate of the order takes;
+  - **an update's carried cells in its redo record** (V2, part D): the
+    `HEAP_OVERWRITE` still carries every cell the statement did not assign.
+    S0 read the carried cells' nonzero bytes at 7.1 to 7.4 % of the log
+    after V1, half in the redo record, and V2 packed at 3.3 to 3.4 points of
+    the whole log - under GA-Q3's tenth, so not opened. V2 makes redo depend
+    on the page's prior bytes for an update;
+  - **the before-image as the cells that changed** (V3): it changes what an
+    undo record is and puts a delta on every version walk's path
+    (`txn.md` §3.3). On paper only;
+  - **the undo append not logged, rebuilt by redo** (V4, part E): the
+    before-image's record was 17.3 to 17.7 % of the log before GA and is
+    larger than the redo it mirrors. Redo would write the undo page from the
+    page's prior tuple with the allocator's offsets reproduced. On paper
+    only;
+  - **the spill's pair as one record** (V5, part F): `VARHEAP_APPEND` and
+    the undo record that releases it, 6.0 to 6.2 % of the log before GA; the
+    var-heap's own record is not packed.
+  `INDEX_INSERT` is not GA's (the order's §6). Figures:
+  `bench/v3.5.3/results-ga-s0-v3.5.3-298-gd5eb5e2e4.md` (the parts) and
+  `bench/v3.6.2/results-ga-close-v3.6.2-13-g7e8e60776.md` (after GA). Owner:
+  `docs/spec/wal.md` §5.2.
+- **KG-505. The row pack is paid on the statement's path, under the page's
+  hold, and the commit wait it was aimed at is not resolved in half the
+  cells.** Verified at `7e8e60776` on `wf-ga`
+  (`bench/v3.6.2/results-ga-close-v3.6.2-13-g7e8e60776.md`).
+  `WalManager::AppendRow` packs on the caller's stack before the stream
+  latch but under the holds the caller logs under: the leaf's exclusive hold
+  at an insert and at an update, the undo page's at an undo append. S0 timed
+  it at 28 to 208 ns a record. In the close's A/B the server's CPU a commit
+  of scenario 5 is 0.9 to 1.9 % higher at one core `strict` in every pass
+  of five and unchanged at four cores (medians 1.000 and 1.004); no cell's
+  throughput fell at its median, and one pass of twenty (four cores
+  `strict`, pass 5: 0.811, its commit wait 1.32 times its pair's, its CPU a
+  commit 1.03) fell outside its cell's other passes. That cell run again,
+  six paired passes on a host another project's benchmark was loading, gave
+  0.946 to 1.575 (median 1.163): over its 11 pairs 9 are at or above 1, and
+  what took the one pass's time in the commit's sync was not found. **The commit
+  wait**: `commit.wal_flush`'s mean is lower in every pass at one core
+  `strict` (0.936 to 0.992) and at four cores `group` (0.681 to 0.960), and
+  has a pass on each side of 1 at one core `group` and at four cores
+  `strict`; its quantiles are in the same log2 bucket in both arms. A log
+  24 to 29 % smaller is therefore shown; a shorter commit wait is shown as
+  a median only. The counted one-core cells `W256` and `SP` of that file ran
+  in two modes in both arms (KG-039's sync placement) and decide nothing. Owner:
+  `docs/spec/wal.md` §5.2, §6.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -58,7 +59,28 @@
 //   - **The device's own totals** (`write_totals`, `sync_totals`): every
 //     noted event's length, summed and bucketed as `sys.wait_histogram`
 //     buckets a wait, whether or not a commit waited on it. Written inside
-//     the note's exclusion, read by any thread with no latch.
+//     the note's exclusion, read by any thread with no latch. **And the
+//     bytes each carried** (`write_bytes`, `sync_bytes`; GE-S1), summed by
+//     the same bucket of the event's length: how far the event's LSN stands
+//     above the highest one its ring was given before it - what a write
+//     wrote, what a sync newly covered. A ring's first event carries none
+//     (nothing was noted before it), and the first write and the first sync
+//     after a roll carry the sealed segment's unused tail and the new
+//     segment's header with their records, an LSN being a segment's number
+//     times its size plus an offset.
+//   - **The data file's syncs, on the same clock** (GE-S1,
+//     `instructions/v3.2.0/workorder-ge-commit-wait-two-syncs.md` H2): the
+//     data syncer stamps each of its syncs' begin and end here
+//     (`BeginDataSync`, `EndDataSync`; one at a time under its own gate,
+//     `storage/data_syncer.hpp`), totalled as the log's are
+//     (`data_sync_totals`). A log sync asks, as its device call begins,
+//     whether a data-file sync is in flight or ended within
+//     `kBesideDataSyncNs` before that instant (`DataSyncNear`), and a sync
+//     so begun is totalled a second time (`sync_beside_data_totals`). The
+//     question is two relaxed loads; it waits for nothing and decides
+//     nothing (`docs/rules/rules.md` §3a). A data-file sync that begins
+//     between the question and the device call's first instruction is not
+//     seen: the statistic's miss.
 //
 // ---- Time -----------------------------------------------------------------
 //
@@ -86,6 +108,15 @@ public:
     // another's event. 512 KiB a ring, on the heap, one stream an instance.
     static constexpr std::uint64_t kEntries = 16'384;
 
+    // **How long after a data-file sync's end a log sync still counts as
+    // begun beside it** (GE-S1, H2's "within one long-sync length after one
+    // ends"): 16.384 ms, the upper edge of the bucket GC-S2's long syncs
+    // fill (8.2 to 16.4 ms, `bench/v3.5.3/results-gc-s2-*`).
+    static constexpr sched::MonoTimeNs kBesideDataSyncNs = 16'384'000;
+
+    // Bytes by the bucket of the event's length (`sched::WaitBucketOf`).
+    using BytesByBucket = std::array<sched::RelaxedU64, sched::kWaitHistogramBuckets>;
+
     struct Event {
         std::uint64_t number = 0;  // its place in its ring's order, from 0
         Lsn lsn = 0;  // a write's end (`flushed_lsn` after it), a sync's published point
@@ -103,9 +134,24 @@ public:
         writes_.Put(to, begin_ns, end_ns);
     }
     // One device sync that is about to publish `published` as durable.
-    void NoteSync(Lsn published, sched::MonoTimeNs begin_ns, sched::MonoTimeNs end_ns) noexcept {
-        syncs_.Put(published, begin_ns, end_ns);
+    // `beside_data_sync` is `DataSyncNear`'s answer as its device call began.
+    void NoteSync(Lsn published, sched::MonoTimeNs begin_ns, sched::MonoTimeNs end_ns,
+                  bool beside_data_sync = false) noexcept {
+        // Single-writer as `syncs_`' own totals are: the stream notes a
+        // sync inside its sync gate.
+        if (syncs_.Put(published, begin_ns, end_ns) && beside_data_sync) {
+            sync_beside_data_totals_.Record(end_ns > begin_ns ? end_ns - begin_ns : 0);
+        }
     }
+
+    // One sync of the data file, from the thread that makes it; the data
+    // syncer makes them one at a time. `EndDataSync` takes what
+    // `BeginDataSync` returned.
+    sched::MonoTimeNs BeginDataSync() noexcept;
+    void EndDataSync(sched::MonoTimeNs begin_ns) noexcept;
+    // Whether a data-file sync is in flight, or ended within
+    // `kBesideDataSyncNs` before `now`. Any thread, no latch.
+    bool DataSyncNear(sched::MonoTimeNs now) const noexcept;
 
     // How many events each ring was given a number for: the number the next
     // one takes. A commit reads both as it parks.
@@ -114,6 +160,13 @@ public:
     // How long the noted device writes and device syncs took, each one once.
     const sched::EventTotals& write_totals() const noexcept { return writes_.totals(); }
     const sched::EventTotals& sync_totals() const noexcept { return syncs_.totals(); }
+    const BytesByBucket& write_bytes() const noexcept { return writes_.bytes(); }
+    const BytesByBucket& sync_bytes() const noexcept { return syncs_.bytes(); }
+    // The data file's syncs, and the log's syncs begun beside one.
+    const sched::EventTotals& data_sync_totals() const noexcept { return data_sync_totals_; }
+    const sched::EventTotals& sync_beside_data_totals() const noexcept {
+        return sync_beside_data_totals_;
+    }
     // Notes dropped because another was in progress on the same ring.
     std::uint64_t dropped() const noexcept { return writes_.dropped() + syncs_.dropped(); }
 
@@ -127,13 +180,15 @@ public:
 private:
     class Ring {
     public:
-        void Put(Lsn lsn, sched::MonoTimeNs begin_ns, sched::MonoTimeNs end_ns) noexcept;
+        // False where the note was dropped.
+        bool Put(Lsn lsn, sched::MonoTimeNs begin_ns, sched::MonoTimeNs end_ns) noexcept;
         Find FirstAbove(Lsn lsn, std::uint64_t from, Event* out) const noexcept;
         std::uint64_t head() const noexcept { return head_.load(std::memory_order_acquire); }
         std::uint64_t dropped() const noexcept {
             return dropped_.load(std::memory_order_relaxed);
         }
         const sched::EventTotals& totals() const noexcept { return totals_; }
+        const BytesByBucket& bytes() const noexcept { return bytes_; }
 
     private:
         // `seq` is `2n + 1` while event `n` is being written into the slot
@@ -150,10 +205,17 @@ private:
         std::atomic_flag busy_ = ATOMIC_FLAG_INIT;  // a note in progress
         std::atomic<std::uint64_t> dropped_{0};
         sched::EventTotals totals_;  // written under `busy_`
+        BytesByBucket bytes_{};      // written under `busy_`
+        Lsn high_lsn_ = 0;           // the highest LSN noted; under `busy_`
     };
 
     Ring writes_;
     Ring syncs_;
+    sched::EventTotals sync_beside_data_totals_;  // the sync gate's holder's
+    // Odd while a data-file sync is in flight; the data syncer's one writer.
+    std::atomic<std::uint64_t> data_sync_seq_{0};
+    std::atomic<sched::MonoTimeNs> data_sync_ended_ns_{0};
+    sched::EventTotals data_sync_totals_;  // the data syncer's one writer
     const sched::Clock* clock_ = nullptr;  // null: the process's steady clock
 };
 

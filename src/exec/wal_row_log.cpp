@@ -138,7 +138,7 @@ Status LogHeapWrite(wal::WalManager* wal, storage::PageStore& store, wal::Record
     const wal::HeapWritePayload fields{hdr_trx, hdr_undo, slot,
                                        static_cast<std::uint16_t>(bytes.size())};
     if (auto n = wal::EncodeHeapWrite(payload, fields, bytes); !n.ok()) return n.status();
-    auto rec = wal->Append(wal::RecordSpec{type, env_txn, page_id}, payload);
+    auto rec = wal->AppendRow(wal::RecordSpec{type, env_txn, page_id}, payload);
     if (!rec.ok()) return rec.status();
     return store.StampPageLsn(page_id, rec.value());
 }

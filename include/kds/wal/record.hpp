@@ -267,6 +267,24 @@ enum class RecordType : std::uint8_t {
     // refuses one that holds any at redo, as a page record it has no applier
     // for.
     kPackedBtreeSplit = 37,
+    // **A row record, its payload packed** (GA,
+    // `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`): the
+    // payload of HEAP_INSERT (38), HEAP_OVERWRITE (39), BTREE_INSERT (40) or
+    // UNDO_WRITE (41) with its zero bytes left out (`payload.hpp`, "The
+    // packed row records"). A row is a constant number of bytes whatever it
+    // holds, so its record is mostly the zero high bytes of small integers
+    // and ids and a tagged cell's padding; nothing but a zero is left out,
+    // so the payload the decoder rebuilds is the row kind's own, byte for
+    // byte. A payload whose packed record would not be shorter is not
+    // packed. **No superblock moved for them** (GA-Q3 (a)), as for kinds 35
+    // and 37: an older build replays a log that holds none exactly as before,
+    // and refuses one that holds any at redo, as a page record it has no
+    // applier for. `WalManager::AppendRow` writes them; redo and analysis
+    // read one as its row kind (`AsRowRecord`).
+    kPackedHeapInsert = 38,
+    kPackedHeapOverwrite = 39,
+    kPackedBtreeInsert = 40,
+    kPackedUndoWrite = 41,
     // INDEX_PAGE_INIT (index.md §12.1's proposal) is not assigned: a new
     // index page leaves a divide holding half the entries, so only a full
     // page image describes it.
@@ -278,7 +296,7 @@ enum class RecordType : std::uint8_t {
 // Keep it pinned to the last enumerator; the test that every named type
 // encodes proves it.
 inline constexpr std::uint8_t kMaxAssignedRecordType =
-    static_cast<std::uint8_t>(RecordType::kPackedBtreeSplit);
+    static_cast<std::uint8_t>(RecordType::kPackedUndoWrite);
 
 bool IsAssignedRecordType(std::uint8_t raw) noexcept;
 

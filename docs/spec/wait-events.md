@@ -80,6 +80,19 @@ events were written over before it resumed, or whose wait ended on the
 log's stop, books no span and is counted `unattributed` with its whole
 wait.
 
+**The data file's syncs are on the same clock** (GE-S1,
+`sys.commit_wait_spans`' `data_sync` and `device_sync_beside_data`,
+`sys-views.md` §6.6a): a served instance's data syncer stamps each of its
+syncs' begin and end on the clock the spans' events are stamped on, and a
+log sync whose device call begins while one is in flight, or within
+16.384 ms after one ended, is totalled a second time. The share of long
+log syncs so begun, against the share of short ones, is what says whether
+the data file's syncs lengthen the log's - `w4_sync` and with it
+`w3_sync_wait`. The histogram view's `bytes` says what the syncs of each
+length covered. Neither decides anything, and neither adds a latch, a
+fetch or a wait: a clock read and two loads a log sync, two clock reads a
+data-file sync.
+
 ### commit.ceiling_wait
 
 - **Class:** Commit

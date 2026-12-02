@@ -1,0 +1,14 @@
+11:47:38 progress age 54s: 11:46:44 cell c4-t32-a1
+11:48:38 progress age 53s: 11:47:45 cell c4-t32-b1
+11:49:38 progress age 56s: 11:48:42 cell c4-t32-a2
+11:50:38 progress age 51s: 11:49:47 cell c8-t32-a1
+11:51:38 progress age 35s: 11:51:03 probe before end: 13449 syncs in 6 s
+11:53:45 progress age 0s: 11:53:45 cell c4-t32-b2 rc 0 51s 
+11:54:45 progress age 0s: 11:54:45 cell c8-t32-b2
+11:55:45 progress age 7s: 11:55:38 cell c8-t32-a2
+11:56:45 progress age 7s: 11:56:38 cell c8-t32-a2 rc 0 60s 
+11:57:45 progress age 56s: 11:56:49 probe before c1: 10119 syncs in 6 s
+11:58:45 progress age 33s: 11:58:12 cell c1-t32-a1
+11:59:46 progress age 38s: 11:59:08 cell c1-t32-b1
+12:25:05 progress age 1s: 12:25:04 cell c1-t32-a2
+12:26:05 progress age 6s: 12:25:59 cell c1-t32-a2 rc 0 55s 

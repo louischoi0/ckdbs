@@ -33,6 +33,7 @@
 #include "kds/storage/file_page_device.hpp"
 #include "kds/wal/file_log_device.hpp"
 #include "kds/wal/log_scanner.hpp"
+#include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
 #include "view_text.hpp"
 
@@ -610,8 +611,9 @@ TEST(WalArchiverTest, AFailingArchiveWithRoomDoesNotBlock) {
 
 // ---- Path B, restore, PITR (BR-S5..S7) ---------------------------------------
 
-// The PACKED_BTREE_SPLITs a log directory holds from `from` on (FY).
-std::size_t PackedSplitsInLog(const fs::path& wal_dir, wal::Lsn from) {
+// The records a log directory holds from `from` on that `counts` admits.
+template <typename Pred>
+std::size_t RecordsInLog(const fs::path& wal_dir, wal::Lsn from, Pred counts) {
     // Read-only: the PITR cell reads its source's live log.
     auto log = wal::FileLogDevice::OpenReadOnly(wal_dir.string(), 0, wal::kDefaultSegmentSize,
                                                 from / wal::kDefaultSegmentSize);
@@ -619,11 +621,23 @@ std::size_t PackedSplitsInLog(const fs::path& wal_dir, wal::Lsn from) {
     if (!log.ok()) return 0;
     std::size_t n = 0;
     const auto scanned = wal::ScanLog(*log.value(), 0, from, [&](const wal::DecodedRecord& r) {
-        n += r.type() == wal::RecordType::kPackedBtreeSplit;
+        n += counts(r.type()) ? 1 : 0;
         return Status::OK();
     });
     EXPECT_TRUE(scanned.ok()) << scanned.status().message();
     return n;
+}
+
+// The PACKED_BTREE_SPLITs (FY).
+std::size_t PackedSplitsInLog(const fs::path& wal_dir, wal::Lsn from) {
+    return RecordsInLog(wal_dir, from, [](wal::RecordType t) {
+        return t == wal::RecordType::kPackedBtreeSplit;
+    });
+}
+
+// The packed row records and undo appends, kinds 38 to 41 (GA).
+std::size_t PackedRowRecordsInLog(const fs::path& wal_dir, wal::Lsn from) {
+    return RecordsInLog(wal_dir, from, wal::IsPackedRowRecord);
 }
 
 struct BaseBackup {
@@ -688,6 +702,9 @@ TEST(BaseBackupTest, ABaseBackupTakenUnderWritesRestoresToItsStop) {
     // FY: rows 201 to 400 split leaves inside the window, each a
     // PACKED_BTREE_SPLIT the backup's own log carries and the restore reads.
     EXPECT_GT(PackedSplitsInLog(dir / kBackupWalDirName, b.start), 0u);
+    // GA: and every row between two splits is a packed row record with its
+    // packed undo append, which the restore's redo and analysis read.
+    EXPECT_GT(PackedRowRecordsInLog(dir / kBackupWalDirName, b.start), 0u);
 
     RestoreLayout layout;
     ASSERT_TRUE(LayOutRestore({dir.string(), (target.path / "kds.db").string(),
@@ -790,6 +807,7 @@ TEST(PointInTimeTest, ARestoreToAnLsnPastTheStopEndsJustBeforeIt) {
         ASSERT_TRUE(db.Sync().ok());
         target_lsn = db.wal().durable_lsn();
         EXPECT_GT(PackedSplitsInLog(live.path / "wal", b.stop), 0u);
+        EXPECT_GT(PackedRowRecordsInLog(live.path / "wal", b.stop), 0u);  // GA
         Ok(db, "DROP TABLE t");
         Insert(db, "u", 1, 5);
         // A second backup's STOP seals this segment, and one more write past

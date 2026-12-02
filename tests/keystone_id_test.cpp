@@ -313,13 +313,18 @@ protected:
             std::vector<std::byte> body(kSegmentSize - wal::kSegmentHeaderSize);
             EXPECT_TRUE(log_device_->ReadAt(seg, wal::kSegmentHeaderSize, body).ok());
             wal::RecordReader reader(body, seg * kSegmentSize + wal::kSegmentHeaderSize);
+            std::vector<std::byte> rebuilt;
             while (std::optional<wal::DecodedRecord> record = reader.Next()) {
                 if (record->type() == wal::RecordType::kPad) break;
-                if (record->type() != wal::RecordType::kHeapInsert &&
-                    record->type() != wal::RecordType::kBtreeInsert) {
+                // As redo reads it (GA): a row logged packed is its row kind.
+                auto row = wal::AsRowRecord(*record, rebuilt);
+                EXPECT_TRUE(row.ok()) << row.status().message();
+                if (!row.ok()) continue;
+                if (row.value().type() != wal::RecordType::kHeapInsert &&
+                    row.value().type() != wal::RecordType::kBtreeInsert) {
                     continue;
                 }
-                auto decoded = wal::DecodeHeapWrite(record->payload);
+                auto decoded = wal::DecodeHeapWrite(row.value().payload);
                 if (!decoded.ok()) continue;
                 auto id = KeystoneIdOfPayload(decoded.value().tuple);
                 if (id.ok()) ids.push_back(id.value());

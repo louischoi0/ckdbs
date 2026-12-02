@@ -41,6 +41,7 @@
 #include <cstring>
 #include <charconv>
 #include <ctime>
+#include <initializer_list>
 #include <iomanip>
 #include <limits>
 #include <map>
@@ -2935,15 +2936,31 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // **The whole-page kinds, apart** (FD-S1, KG-032): this core's
         // appends of a verbatim image, a packed one and a split, verbatim
         // (kind 30) and packed (kind 37, FY).
-        const auto kind = [&wal_stats](wal::RecordType t, const char* name, std::ostream& out) {
-            const auto k = static_cast<std::size_t>(t);
-            out << " wal_" << name << "_records=" << wal_stats.kind_records[k] << " wal_" << name
-                << "_bytes=" << wal_stats.kind_bytes[k];
+        const auto kinds = [&wal_stats, &os](std::initializer_list<wal::RecordType> types,
+                                             const char* name) {
+            std::uint64_t records = 0;
+            std::uint64_t bytes = 0;
+            for (const wal::RecordType t : types) {
+                records += wal_stats.kind_records[static_cast<std::size_t>(t)];
+                bytes += wal_stats.kind_bytes[static_cast<std::size_t>(t)];
+            }
+            os << " wal_" << name << "_records=" << records << " wal_" << name
+               << "_bytes=" << bytes;
         };
-        kind(wal::RecordType::kFullPageImage, "image", os);
-        kind(wal::RecordType::kPackedPageImage, "packed_image", os);
-        kind(wal::RecordType::kBtreeSplit, "split", os);
-        kind(wal::RecordType::kPackedBtreeSplit, "packed_split", os);
+        kinds({wal::RecordType::kFullPageImage}, "image");
+        kinds({wal::RecordType::kPackedPageImage}, "packed_image");
+        kinds({wal::RecordType::kBtreeSplit}, "split");
+        kinds({wal::RecordType::kPackedBtreeSplit}, "packed_split");
+        // **The row's records, apart** (GA): this core's appends of a row
+        // record or an undo append as its row kind (HEAP_INSERT,
+        // HEAP_OVERWRITE, BTREE_INSERT, UNDO_WRITE) and packed (kinds 38 to
+        // 41), each four kinds summed.
+        kinds({wal::RecordType::kHeapInsert, wal::RecordType::kHeapOverwrite,
+               wal::RecordType::kBtreeInsert, wal::RecordType::kUndoWrite},
+              "row");
+        kinds({wal::RecordType::kPackedHeapInsert, wal::RecordType::kPackedHeapOverwrite,
+               wal::RecordType::kPackedBtreeInsert, wal::RecordType::kPackedUndoWrite},
+              "packed_row");
         os << " wal_group_commits=" << wal_stats.group_commits
            << " wal_group_batches=" << wal_stats.group_batches
            << " wal_mean_group_batch=" << std::fixed << std::setprecision(3)
@@ -9288,7 +9305,7 @@ Status CommandDispatcher::LogInsert(storage::InsertPlacement& placed,
 
         // A heap's row is a HEAP_INSERT at its slot (DN): an append, or a
         // freed slot taken again, which redo replays through `ReuseSlot`.
-        auto rec = wal_->Append(
+        auto rec = wal_->AppendRow(
             wal::RecordSpec{heap_rel ? wal::RecordType::kHeapInsert : wal::RecordType::kBtreeInsert,
                             txn_id, placed.page_id},
             payload);
@@ -17248,7 +17265,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
             if (auto n = wal::EncodeHeapWrite(buf, fields, encoded.value()); !n.ok()) {
                 return n.status();
             }
-            auto rec = wal_->Append(
+            auto rec = wal_->AppendRow(
                 wal::RecordSpec{wal::RecordType::kHeapOverwrite, scope.txn->id(), page_id}, buf);
             if (!rec.ok()) return rec.status();
             if (Status s = page_store_.StampPageLsn(page_id, rec.value()); !s.ok()) return s;

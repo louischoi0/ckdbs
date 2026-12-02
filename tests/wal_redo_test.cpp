@@ -1039,6 +1039,288 @@ TEST_F(RedoHealTest, APackedSplitHealsATornPageAndASecondRecoveryLaysNothing) {
     EXPECT_EQ(again.value().applied, 0u);
 }
 
+// ---- GA: the packed row records -------------------------------------------
+//
+// `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`: a row
+// record or an undo append logged packed (kinds 38 to 41) is read as the row
+// kind it stands beside, by the row kind's applier, on the payload it would
+// have been handed verbatim (GA-R3); one that is not exactly one encoding
+// ends recovery by name and changes no page (GA-R5).
+
+// A HEAP_INSERT, HEAP_OVERWRITE or BTREE_INSERT payload.
+std::vector<std::byte> HeapWriteOf(std::uint16_t slot, std::span<const std::byte> tuple,
+                                   std::uint64_t trx_id, std::uint64_t undo_ptr) {
+    std::vector<std::byte> buf(kHeapWriteFixedSize + tuple.size());
+    const HeapWritePayload hw{trx_id, undo_ptr, slot, static_cast<std::uint16_t>(tuple.size())};
+    EXPECT_TRUE(EncodeHeapWrite(buf, hw, tuple).ok());
+    return buf;
+}
+
+// A row as the engine's are: a Keystone word, small integers with zero high
+// bytes, a short value in a padded cell.
+std::vector<std::byte> SparseRow(std::uint64_t tuple_key, unsigned char mark) {
+    std::vector<std::byte> out(72, std::byte{0});
+    auto word = Keystone::Encode(tuple_key, 0, 0);
+    EXPECT_TRUE(word.ok());
+    const std::uint64_t w = word.ok() ? word.value() : 0;
+    std::memcpy(out.data(), &w, sizeof(w));
+    out[8] = static_cast<std::byte>(mark);
+    out[16] = std::byte{3};
+    out[24] = static_cast<std::byte>(mark);
+    out[25] = static_cast<std::byte>(mark + 1);
+    out[71] = static_cast<std::byte>(mark);  // the last byte: a short last word's
+    return out;
+}
+
+// Appends `payload` as `row_kind`, or packed under the kind beside it.
+Lsn AppendRowPayload(WalStream& w, RecordType row_kind, std::uint64_t txn, PageId page,
+                     std::span<const std::byte> payload, bool packed) {
+    std::vector<std::byte> buf(AlignToRecord(payload.size()));
+    RecordType kind = row_kind;
+    if (packed) {
+        const std::size_t n = EncodePackedRowPayload(payload, buf);
+        EXPECT_NE(n, 0u) << RecordTypeName(row_kind) << " did not pack";
+        if (n == 0) return 0;
+        kind = PackedRowKindOf(row_kind);
+        payload = std::span<const std::byte>(buf).first(n);
+    }
+    auto lsn = w.Append({kind, txn, page}, payload);
+    EXPECT_TRUE(lsn.ok()) << lsn.status().message();
+    return lsn.ok() ? lsn.value() : 0;
+}
+
+void AppendInit(WalStream& w, PageId page, PageType type) {
+    std::vector<std::byte> init(kPageInitPayloadSize, std::byte{0});
+    const PageInitPayload fields{/*min_key=*/type == PageType::kUndo ? 0u : 1u,
+                                 static_cast<std::uint8_t>(type), {0, 0, 0}, /*reserved2=*/0,
+                                 /*owner_oid=*/0};
+    ASSERT_TRUE(EncodePageInit(init, fields).ok());
+    ASSERT_TRUE(w.Append({RecordType::kPageInit, 1, page}, init).ok());
+}
+
+constexpr PageId kGaHeap = kPage;
+constexpr PageId kGaLeaf = kPage + 1;
+constexpr PageId kGaUndo = kPage + 2;
+constexpr std::uint64_t kGaTxn = 7;
+
+// One stream over three pages, every row kind in it: a heap page's inserts
+// and an overwrite, a leaf's placed rows (one mid-leaf), an undo page's
+// appends with an image and without one. Returns the undo pointer of the
+// last append, which is the transaction's chain head.
+std::uint64_t WriteEveryRowKind(WalStream& w, bool packed) {
+    AppendInit(w, kGaHeap, PageType::kHeap);
+    for (std::uint16_t slot = 0; slot < 3; ++slot) {
+        const auto row = SparseRow(100 + slot, static_cast<unsigned char>(0x21 + slot));
+        AppendRowPayload(w, RecordType::kHeapInsert, kGaTxn, kGaHeap,
+                         HeapWriteOf(slot, row, kGaTxn, 0), packed);
+    }
+    AppendRowPayload(w, RecordType::kHeapOverwrite, kGaTxn, kGaHeap,
+                     HeapWriteOf(1, SparseRow(101, 0x7C), kGaTxn, /*undo_ptr=*/0x30040), packed);
+
+    AppendInit(w, kGaLeaf, PageType::kBtreeLeaf);
+    const std::pair<std::uint16_t, std::uint64_t> placed[] = {{0, 10}, {1, 30}, {1, 20}};
+    for (const auto& [slot, key] : placed) {
+        AppendRowPayload(w, RecordType::kBtreeInsert, kGaTxn, kGaLeaf,
+                         HeapWriteOf(slot, SparseRow(key, 0x41), kGaTxn, 0), packed);
+    }
+
+    // The undo appends, at the offsets the live append gives them.
+    AppendInit(w, kGaUndo, PageType::kUndo);
+    std::array<std::byte, kPageSize> scratch{};
+    EXPECT_TRUE(txn::FormatUndoPage(scratch, kGaTxn, kInvalidPageId).ok());
+    std::uint64_t head = 0;
+    const std::vector<std::byte> before_image = SparseRow(101, 0x22);
+    const std::pair<txn::UndoRecordType, std::span<const std::byte>> appends[] = {
+        {txn::UndoRecordType::kOverwrite, before_image},
+        {txn::UndoRecordType::kInsert, {}},
+    };
+    for (const auto& [type, image] : appends) {
+        txn::UndoRecordFields rec{};
+        rec.prior_trx_id = 2;
+        rec.target_page_id = kGaHeap;
+        rec.target_slot = 1;
+        rec.type = static_cast<std::uint8_t>(type);
+        rec.txn_prev_undo_ptr = head;
+        rec.tuple_key = 101;
+        auto offset = txn::UndoPageAppend(scratch, rec, image);
+        EXPECT_TRUE(offset.ok()) << offset.status().message();
+        if (!offset.ok()) return 0;
+        std::vector<std::byte> tail(txn::UndoRecordTailSize(image.size()));
+        EXPECT_TRUE(txn::EncodeUndoRecordTail(tail, rec, image).ok());
+        std::vector<std::byte> buf(kUndoWriteFixedSize + tail.size());
+        const UndoWritePayload fields{rec.prior_trx_id, rec.prior_undo_ptr, offset.value(),
+                                      static_cast<std::uint16_t>(tail.size())};
+        EXPECT_TRUE(EncodeUndoWrite(buf, fields, tail).ok());
+        AppendRowPayload(w, RecordType::kUndoWrite, kGaTxn, kGaUndo, buf, packed);
+        head = txn::EncodeUndoPtr(kGaUndo, offset.value());
+    }
+    return head;
+}
+
+// GA-R3: the same payloads logged as their row kinds and packed, each log
+// replayed onto its own store - every page the two leave is the same, and
+// analysis reads the same undo chain head off either.
+TEST_F(RedoTest, APackedRowRecordLaysThePageItsRowKindWouldHaveLaid) {
+    std::array<std::vector<std::vector<std::byte>>, 2> laid;
+    std::array<Lsn, 2> log_end{};
+    for (const bool packed : {false, true}) {
+        auto log = std::move(MemoryLogDevice::Create(kSegmentSize).value());
+        storage::InMemoryPageStore store{server::kFirstUserPageId};
+        std::uint64_t head = 0;
+        {
+            auto s = WalStream::Open(log.get(), 0);
+            ASSERT_TRUE(s.ok()) << s.status().message();
+            head = WriteEveryRowKind(*s.value(), packed);
+            ASSERT_FALSE(HasFailure());
+            ASSERT_TRUE(s.value()->Sync().ok());
+        }
+        auto analysis = Analyze(*log, 0, AnalysisStart{});
+        ASSERT_TRUE(analysis.ok()) << analysis.status().message();
+        log_end[packed] = analysis.value().end_lsn;
+        ASSERT_EQ(analysis.value().transactions.count(kGaTxn), 1u);
+        EXPECT_EQ(analysis.value().transactions.at(kGaTxn).last_undo_ptr, head)
+            << (packed ? "a PACKED_UNDO_WRITE" : "an UNDO_WRITE")
+            << " did not give analysis the chain head";
+        for (const PageId id : {kGaHeap, kGaLeaf, kGaUndo}) {
+            EXPECT_EQ(analysis.value().dirty_pages.count(id), 1u) << id;
+        }
+        auto redone = Redo(*log, 0, store, analysis.value());
+        ASSERT_TRUE(redone.ok()) << redone.status().message();
+        EXPECT_EQ(redone.value().applied, 12u);  // 3 inits, 4 heap, 3 leaf, 2 undo
+        for (const PageId id : {kGaHeap, kGaLeaf, kGaUndo}) {
+            auto page = store.Get(id);
+            ASSERT_TRUE(page.ok()) << page.status().message();
+            std::vector<std::byte> bytes(page.value().bytes().begin(), page.value().bytes().end());
+            // Every byte but the page LSN: a packed record is shorter, so
+            // the records after it sit at lower offsets.
+            std::memset(bytes.data() + storage::kPageLsnOffset, 0, sizeof(std::uint64_t));
+            laid[packed].push_back(std::move(bytes));
+        }
+        EXPECT_EQ(LeafKeys(store, kGaLeaf), (std::vector<std::uint64_t>{10, 20, 30}));
+    }
+    EXPECT_LT(log_end[1], log_end[0]) << "the packed log is not the shorter one";
+    ASSERT_EQ(laid[0].size(), laid[1].size());
+    const char* const names[] = {"the heap page", "the leaf", "the undo page"};
+    for (std::size_t i = 0; i < laid[0].size(); ++i) {
+        EXPECT_TRUE(laid[0][i] == laid[1][i])
+            << names[i] << " replayed from packed records is not the page its row kinds lay";
+    }
+}
+
+// GA-R5: a packed row record that is not one encoding of one payload ends
+// recovery by name and leaves the page as it was; analysis, which reads an
+// undo append's offset, refuses a PACKED_UNDO_WRITE the same way.
+TEST_F(RedoTest, APackedRowRecordThatDoesNotDecodeChangesNoPageAndEndsRecoveryByName) {
+    {
+        auto created = store_.CreateAt(kPage);
+        ASSERT_TRUE(created.ok());
+        auto view = heap::PageView::CreateEmpty(created.value().bytes(), /*min_key=*/1);
+        ASSERT_TRUE(view.ok());
+        ASSERT_TRUE(view.value().InsertTuple(SparseRow(100, 0x21), 3, 0).ok());
+    }
+    std::array<std::byte, kPageSize> before{};
+    std::memcpy(before.data(), store_.Get(kPage).value().bytes().data(), kPageSize);
+
+    const std::vector<std::byte> raw = HeapWriteOf(0, SparseRow(100, 0x7C), kGaTxn, 0);
+    std::vector<std::byte> packed(AlignToRecord(raw.size()));
+    const std::size_t n = EncodePackedRowPayload(raw, packed);
+    ASSERT_NE(n, 0u);
+    packed.resize(n);
+    // A stored byte made zero: what the mask says is there is not.
+    const std::size_t words = (raw.size() + kPackedRowWordSize - 1) / kPackedRowWordSize;
+    const std::size_t first_byte = kPackedRowPrefixSize + (words + 7) / 8 + 1;
+    const std::byte stored = packed[first_byte];
+    ASSERT_NE(stored, std::byte{0});
+    packed[first_byte] = std::byte{0};
+    Lsn at = 0;
+    {
+        auto s = WalStream::Open(device_.get(), 0);
+        ASSERT_TRUE(s.ok());
+        auto lsn = s.value()->Append({RecordType::kPackedHeapOverwrite, kGaTxn, kPage}, packed);
+        ASSERT_TRUE(lsn.ok());
+        at = lsn.value();
+        ASSERT_TRUE(s.value()->Sync().ok());
+    }
+    // Analysis reads a packed row record by its envelope, as its row kind's.
+    const AnalysisResult analysis = Analyzed();
+    EXPECT_EQ(analysis.dirty_pages.count(kPage), 1u);
+    auto r = Redo((*device_), 0, store_, analysis);
+    ASSERT_EQ(r.status().code(), StatusCode::kCorruption);
+    EXPECT_NE(r.status().message().find("PACKED_HEAP_OVERWRITE at lsn " + std::to_string(at)),
+              std::string::npos)
+        << r.status().message();
+    EXPECT_NE(r.status().message().find("stores a zero byte"), std::string::npos)
+        << r.status().message();
+    EXPECT_EQ(std::memcmp(before.data(), store_.Get(kPage).value().bytes().data(), kPageSize), 0)
+        << "a refused packed row record changed the page";
+
+    // The undo append: analysis needs its offset, so the refusal is there.
+    auto log = std::move(MemoryLogDevice::Create(kSegmentSize).value());
+    {
+        auto s = WalStream::Open(log.get(), 0);
+        ASSERT_TRUE(s.ok());
+        // One defect a record: the stored byte is whole again, the reserved
+        // byte is not zero.
+        packed[first_byte] = stored;
+        packed[kPackedRowReservedOffset] = std::byte{1};
+        ASSERT_TRUE(s.value()->Append({RecordType::kPackedUndoWrite, kGaTxn, kPage}, packed).ok());
+        ASSERT_TRUE(s.value()->Sync().ok());
+    }
+    auto refused = Analyze(*log, 0, AnalysisStart{});
+    ASSERT_EQ(refused.status().code(), StatusCode::kCorruption);
+    EXPECT_NE(refused.status().message().find("PACKED_UNDO_WRITE"), std::string::npos)
+        << refused.status().message();
+    EXPECT_NE(refused.status().message().find("has a nonzero reserved byte"), std::string::npos)
+        << refused.status().message();
+}
+
+// GA: packed row records on a torn page are held until its image heals it,
+// the ones after the image land, and a second recovery lays nothing.
+TEST_F(RedoHealTest, PackedRowRecordsLandOnAHealedPageAndASecondRecoveryLaysNothing) {
+    WriteTornPage();
+    const std::vector<std::byte> second = SparseRow(200, 0x40);
+    const std::vector<std::byte> rewritten = SparseRow(201, 0x50);
+    {
+        auto s = WalStream::Open(device_.get(), 0);
+        ASSERT_TRUE(s.ok()) << s.status().message();
+        AppendRowPayload(*s.value(), RecordType::kHeapInsert, kGaTxn, kPage,
+                         HeapWriteOf(1, SparseRow(199, 0x30), kGaTxn, 0), true);  // poisons
+        AppendImage(*s.value(), /*rows=*/1);                                      // heals
+        AppendRowPayload(*s.value(), RecordType::kHeapInsert, kGaTxn, kPage,
+                         HeapWriteOf(1, second, kGaTxn, 0), true);  // lands
+        AppendRowPayload(*s.value(), RecordType::kHeapInsert, kGaTxn, kPage,
+                         HeapWriteOf(2, second, kGaTxn, 0), true);
+        AppendRowPayload(*s.value(), RecordType::kHeapOverwrite, kGaTxn, kPage,
+                         HeapWriteOf(2, rewritten, kGaTxn, 0), true);
+        ASSERT_FALSE(HasFailure());
+        ASSERT_TRUE(s.value()->Sync().ok());
+    }
+    auto store = OpenPages();
+    ASSERT_NE(store, nullptr);
+    ASSERT_EQ(store->Get(kPage).status().code(), StatusCode::kCorruption) << "the page is not torn";
+    auto redone = Redo(*device_, 0, *store, Analyzed());
+    ASSERT_TRUE(redone.ok()) << redone.status().message();
+    EXPECT_EQ(redone.value().pages_healed, 1u);
+    {
+        auto page = store->Get(kPage);
+        ASSERT_TRUE(page.ok()) << page.status().message();
+        heap::PageView view(page.value().bytes());
+        ASSERT_EQ(view.slot_count(), 3u) << "the records after the image did not land";
+        const auto tuple_at = [&](std::uint16_t slot) {
+            auto t = view.ReadTuple(slot);
+            EXPECT_TRUE(t.ok());
+            return t.ok() ? std::vector<std::byte>(t.value().payload.begin(), t.value().payload.end())
+                          : std::vector<std::byte>{};
+        };
+        EXPECT_EQ(tuple_at(0), Bytes(24, 0x20)) << "slot 0 is not the image's";
+        EXPECT_EQ(tuple_at(1), second);
+        EXPECT_EQ(tuple_at(2), rewritten);
+    }
+    auto again = Redo(*device_, 0, *store, Analyzed());
+    ASSERT_TRUE(again.ok()) << again.status().message();
+    EXPECT_EQ(again.value().applied, 0u);
+}
+
 // wal.md §5.2, and DH-R3's statement of what an older build does with a
 // PACKED_PAGE_IMAGE: a page record redo has no applier for ends recovery by
 // name. `ALLOC` is the kind this build has none for; to a build that

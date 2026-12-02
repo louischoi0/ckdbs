@@ -462,6 +462,36 @@ TEST_F(ExpeditorTest, AOneCoreInstanceWiresItsWriterAndKeepsItsCommitSyncsInline
         << "the shutdown tail left the WAL writer kicking through the one-core table";
 }
 
+// **GE-S1: a served instance's data syncer stamps its syncs on the log's
+// span clock** (`wal/commit_span_log.hpp`). Red if `Start` no longer gives
+// the syncer the log: the simulator's and a tool's never do, so no other
+// cell reads a `data_sync` above 0.
+TEST_F(ExpeditorTest, AServedInstancesDataFileSyncsAreOnTheLogsSpanClock) {
+    Expeditor::Config config = ConfigAt(1);
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    ASSERT_TRUE(db.Start().ok());
+    RunningInstance running(db, config.debug_text_port);
+    ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+    const int c = running.client();
+
+    const auto data_syncs = [&]() -> std::int64_t {
+        const std::string reply =
+            SendLine(c, "SELECT count FROM sys.commit_wait_spans WHERE span = 'data_sync'");
+        const testing_view::ViewText view = testing_view::ReadViewText(reply);
+        EXPECT_EQ(view.rows.size(), 1u) << reply;
+        return view.rows.size() == 1 ? std::stoll(view.rows[0][0]) : -1;
+    };
+    const std::int64_t before = data_syncs();
+    ASSERT_GE(before, 0);
+    const std::string synced = SendLine(c, "SYNC");
+    ASSERT_NE(synced.rfind("ERR", 0), 0u) << synced;
+    EXPECT_GE(data_syncs(), before + 1) << "a SYNC's data-file sync was stamped nowhere";
+
+    EXPECT_TRUE(running.Stop().ok());
+}
+
 // **FA-S4: a `BEGIN` that drains its window persists nothing.** Until FA-S4
 // every 4,096th transaction of a core carved a block - a superblock write
 // and a data-file sync on that `BEGIN`'s own path wherever the early

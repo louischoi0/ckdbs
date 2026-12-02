@@ -1,5 +1,6 @@
 #include "kds/wal/payload.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 
@@ -583,6 +584,135 @@ Status DecodePackedPageImage(std::span<const std::byte> in, std::span<std::byte,
         return refuse("carries " + std::to_string(packed_len - at) + " bytes past its last word");
     }
     return Status::OK();
+}
+
+// ---- The packed row records ----------------------------------------------
+
+std::size_t EncodePackedRowPayload(std::span<const std::byte> raw,
+                                   std::span<std::byte> out) noexcept {
+    const std::size_t raw_len = raw.size();
+    // The largest packed payload whose record is shorter than the verbatim
+    // one: an alignment unit under the verbatim payload's aligned size.
+    const std::size_t verbatim = AlignToRecord(raw_len);
+    if (raw_len == 0 || raw_len > kMaxPackedRowRawLen || out.size() < verbatim ||
+        verbatim < 2 * kRecordAlignment) {
+        return 0;
+    }
+    const std::size_t max_packed = verbatim - kRecordAlignment;
+    const std::size_t words = (raw_len + kPackedRowWordSize - 1) / kPackedRowWordSize;
+    const std::size_t bitmap_size = (words + 7) / 8;
+    if (kPackedRowPrefixSize + bitmap_size > max_packed) return 0;
+    const auto* const in = reinterpret_cast<const unsigned char*>(raw.data());
+    auto* const base = reinterpret_cast<unsigned char*>(out.data());
+    unsigned char* const bitmap = base + kPackedRowPrefixSize;
+    std::memset(bitmap, 0, bitmap_size);
+    unsigned char* at = bitmap + bitmap_size;
+    // A word adds at most a mask byte and its eight bytes, so one check a
+    // word keeps every store below inside the first `max_packed` bytes.
+    const unsigned char* const end = base + max_packed;
+    for (std::size_t w = 0; w < words; ++w) {
+        const std::size_t begin = w * kPackedRowWordSize;
+        const std::size_t len = std::min(kPackedRowWordSize, raw_len - begin);
+        std::uint64_t any = 0;
+        std::memcpy(&any, in + begin, len);  // read as "is any byte set", never as a value
+        if (any == 0) continue;
+        if (static_cast<std::size_t>(end - at) < 1 + kPackedRowWordSize) return 0;
+        bitmap[w / 8] = static_cast<unsigned char>(bitmap[w / 8] | (1u << (w % 8)));
+        unsigned char* const mask_at = at++;
+        unsigned mask = 0;
+        for (std::size_t b = 0; b < len; ++b) {
+            // Stored unconditionally and kept only if nonzero, as the page
+            // image's packer does.
+            const unsigned char c = in[begin + b];
+            *at = c;
+            const unsigned set = c != 0;
+            at += set;
+            mask |= set << b;
+        }
+        *mask_at = static_cast<unsigned char>(mask);
+    }
+    Store<std::uint16_t>(out, kPackedRowRawLenOffset, static_cast<std::uint16_t>(raw_len));
+    Store<std::uint8_t>(out, kPackedRowFormatOffset, kPackedRowZeroWords);
+    Store<std::uint8_t>(out, kPackedRowReservedOffset, 0);
+    return static_cast<std::size_t>(at - base);
+}
+
+Status DecodePackedRowPayload(std::span<const std::byte> in, std::vector<std::byte>& raw) {
+    const auto refuse = [](const std::string& why) {
+        return Status::Corruption("wal payload: a packed row record " + why);
+    };
+    if (Status s = CheckInputSize(in, kPackedRowPrefixSize, "a packed row record"); !s.ok()) {
+        return s;
+    }
+    const std::size_t raw_len = Load<std::uint16_t>(in, kPackedRowRawLenOffset);
+    const std::uint8_t format = Load<std::uint8_t>(in, kPackedRowFormatOffset);
+    if (format != kPackedRowZeroWords) {
+        return refuse("is of format " + std::to_string(format) + ", not one this build reads");
+    }
+    if (Load<std::uint8_t>(in, kPackedRowReservedOffset) != 0) {
+        return refuse("has a nonzero reserved byte");
+    }
+    if (raw_len == 0) return refuse("names an empty payload");
+    // A packed record is written only where it is shorter than the verbatim
+    // one. `DecodeRecord` hands `in` to the record's aligned end; it is
+    // judged as its record either way, so a caller's unpadded span cannot
+    // pass a packed form the record's would not.
+    if (AlignToRecord(in.size()) >= AlignToRecord(raw_len)) {
+        return refuse("of " + std::to_string(in.size()) + " bytes is not shorter than the " +
+                      std::to_string(raw_len) + "-byte payload it names");
+    }
+    const std::size_t words = (raw_len + kPackedRowWordSize - 1) / kPackedRowWordSize;
+    const std::size_t bitmap_size = (words + 7) / 8;
+    const std::size_t body_size = in.size() - kPackedRowPrefixSize;
+    if (body_size < bitmap_size) return refuse("ends inside its bitmap");
+    const auto* const body =
+        reinterpret_cast<const unsigned char*>(in.data()) + kPackedRowPrefixSize;
+    for (std::size_t w = words; w < bitmap_size * 8; ++w) {
+        if ((body[w / 8] & (1u << (w % 8))) != 0) {
+            return refuse("names word " + std::to_string(w) + " of a payload of " +
+                          std::to_string(words));
+        }
+    }
+    raw.assign(raw_len, std::byte{0});
+    auto* const out = reinterpret_cast<unsigned char*>(raw.data());
+    std::size_t at = bitmap_size;
+    for (std::size_t w = 0; w < words; ++w) {
+        if ((body[w / 8] & (1u << (w % 8))) == 0) continue;
+        if (at == body_size) return refuse("ends inside word " + std::to_string(w));
+        const std::size_t begin = w * kPackedRowWordSize;
+        const std::size_t len = std::min(kPackedRowWordSize, raw_len - begin);
+        const unsigned mask = body[at++];
+        if (mask == 0) return refuse("names word " + std::to_string(w) + " and gives it no byte");
+        if ((mask >> len) != 0) {
+            return refuse("gives word " + std::to_string(w) + " a byte past the payload's end");
+        }
+        for (std::size_t b = 0; b < len; ++b) {
+            if ((mask & (1u << b)) == 0) continue;
+            if (at == body_size) return refuse("ends inside word " + std::to_string(w));
+            const unsigned char c = body[at++];
+            if (c == 0) return refuse("stores a zero byte in word " + std::to_string(w));
+            out[begin + b] = c;
+        }
+    }
+    // What follows the last word is the envelope's padding: under one
+    // alignment unit, and zero.
+    if (body_size - at >= kRecordAlignment) {
+        return refuse("carries " + std::to_string(body_size - at) + " bytes past its last word");
+    }
+    for (std::size_t i = at; i < body_size; ++i) {
+        if (body[i] != 0) return refuse("has nonzero padding");
+    }
+    return Status::OK();
+}
+
+StatusOr<DecodedRecord> AsRowRecord(const DecodedRecord& record, std::vector<std::byte>& buf) {
+    const RecordType row_kind = RowKindOfPacked(record.type());
+    if (row_kind == RecordType::kInvalid) return record;
+    if (Status s = DecodePackedRowPayload(record.payload, buf); !s.ok()) return s;
+    DecodedRecord row = record;
+    row.header.type = static_cast<std::uint8_t>(row_kind);
+    row.payload = buf;
+    return row;
 }
 
 // ---- BTREE_SPLIT ---------------------------------------------------------

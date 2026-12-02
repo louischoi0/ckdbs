@@ -2054,7 +2054,11 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
     // device syncs that ended from their park to their durable point).
     // Two rows more have a NULL core and no core's rows, the instance's log
     // being one: `device_write` and `device_sync`, every device write and
-    // device sync of the log once, whoever waited on it.
+    // device sync of the log once, whoever waited on it. Two more beside
+    // them (GE-S1): `data_sync`, every sync of the data file, stamped on the
+    // same clock, and `device_sync_beside_data`, the log syncs whose device
+    // call began while a data-file sync was in flight or within 16.384 ms
+    // after one ended - a part of `device_sync`.
     // Read as `sys.wait_stats` is: every core's words with no latch.
     // Engine-state: reads no session view.
     Define(view, {{"core", kInt},
@@ -2110,6 +2114,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
         };
         device("device_write", log.write_totals());
         device("device_sync", log.sync_totals());
+        device("device_sync_beside_data", log.sync_beside_data_totals());
+        device("data_sync", log.data_sync_totals());
     }
     return view;
 }
@@ -2197,19 +2203,24 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpanHistogramView() {
     // `sys.wait_histogram`'s buckets: bucket k holds [2^k, 2^(k+1))
     // microseconds, 32 buckets, the last open-ended and bucket 0 taking
     // everything under 2 us. One row per core, span and non-empty bucket;
-    // `device_write` and `device_sync` are the instance's, under a NULL core.
+    // `device_write`, `device_sync`, `device_sync_beside_data` and
+    // `data_sync` are the instance's, under a NULL core. `bytes` (GE-S1) is
+    // the log's bytes the bucket's events carried - what its writes wrote,
+    // what its syncs newly covered - and NULL on every other row.
     Define(view, {{"core", kInt},
                   {"span", kStr},
                   {"bucket", kInt},
                   {"lo_us", kInt},
-                  {"count", kInt}});
+                  {"count", kInt},
+                  {"bytes", kInt}});
     const auto rows = [&](const parser::AstValue& core, const char* span,
-                          const sched::EventTotals& e) {
+                          const sched::EventTotals& e,
+                          const wal::CommitSpanLog::BytesByBucket* bytes = nullptr) {
         for (std::size_t k = 0; k < sched::kWaitHistogramBuckets; ++k) {
             const std::uint64_t n = e.histogram[k].get();
             if (n == 0) continue;
-            view.rows.push_back(
-                {core, Str(span), Int(k), Int(k == 0 ? 0 : std::uint64_t{1} << k), Int(n)});
+            view.rows.push_back({core, Str(span), Int(k), Int(k == 0 ? 0 : std::uint64_t{1} << k),
+                                 Int(n), bytes != nullptr ? Int((*bytes)[k].get()) : Null()});
         }
     };
     ForEachWaitCore([&](std::uint32_t core, const sched::CoreWaitTotals& c) {
@@ -2220,8 +2231,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpanHistogramView() {
     });
     if (wal_ != nullptr) {
         const wal::CommitSpanLog& log = wal_->stream()->spans();
-        rows(Null(), "device_write", log.write_totals());
-        rows(Null(), "device_sync", log.sync_totals());
+        rows(Null(), "device_write", log.write_totals(), &log.write_bytes());
+        rows(Null(), "device_sync", log.sync_totals(), &log.sync_bytes());
+        rows(Null(), "device_sync_beside_data", log.sync_beside_data_totals());
+        rows(Null(), "data_sync", log.data_sync_totals());
     }
     return view;
 }

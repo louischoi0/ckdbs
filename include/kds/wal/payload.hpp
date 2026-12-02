@@ -579,6 +579,106 @@ StatusOr<std::vector<BtreeSplitImage>> DecodeSplitPages(RecordType type,
                                                         std::span<const std::byte> in,
                                                         std::vector<std::byte>& pages);
 
+// ---- The packed row records (GA) -----------------------------------------
+//
+// PACKED_HEAP_INSERT, PACKED_HEAP_OVERWRITE, PACKED_BTREE_INSERT and
+// PACKED_UNDO_WRITE: the payload of the row kind each stands beside, whole -
+// its fixed fields, an undo append's tail header, the tuple image - with its
+// zero bytes left out by PACKED_PAGE_IMAGE's scheme at a payload's size.
+// Nothing but a zero is ever omitted, so the payload rebuilt is the row
+// kind's payload, byte for byte (GA-R3), and the row kind's decoder and
+// applier read it as they read a verbatim one. `WalManager::AppendRow` is
+// the one writer and `AsRowRecord` the one step every reader takes.
+//
+//   offset 0  raw_len   u16  bytes of the row kind's payload; never 0
+//          2  format    u8   kPackedRowZeroWords; any other is refused
+//          3  reserved  u8   0
+//          4  body
+//             then the envelope's alignment padding, zeros
+//
+// Body, format 1. `raw_len` cuts the payload into `ceil(raw_len / 8)` words,
+// word `w` its bytes `[8w, min(8w + 8, raw_len))` - the last may be short. A
+// bitmap of `ceil(words / 8)` bytes - bit `w % 8` of byte `w / 8` set when
+// word `w` holds a nonzero byte, every bit past the last word 0 - and then,
+// for each such word in ascending order, a mask byte (bit `b` set when byte
+// `b` of the word is nonzero; never 0, and never a bit at or past the word's
+// length) and the word's nonzero bytes in ascending order. A word is a
+// position, never an integer: the format has no byte order.
+//
+// The body carries no length of its own: `raw_len` fixes the bitmap, the
+// bitmap the words and each mask its bytes, so the decoder knows where the
+// body ends and what follows must be the envelope's padding. It refuses
+// everything that is not exactly one encoding of one payload (GA-R5):
+// another format, a nonzero reserved byte, a `raw_len` of 0, a body that
+// ends inside its bitmap or a word, a bitmap bit past the last word, a mask
+// of 0 or one naming a byte past `raw_len`, a stored byte of 0, a tail that
+// is a whole alignment unit or holds a nonzero byte, and a record that is
+// not shorter than the verbatim record of the same payload (the encoder
+// answers 0 for that payload). The tail rule makes the encoding unique for
+// an `in` padded to the alignment, which is what `DecodeRecord` hands back.
+
+inline constexpr std::size_t kPackedRowRawLenOffset = 0;
+inline constexpr std::size_t kPackedRowFormatOffset = 2;
+inline constexpr std::size_t kPackedRowReservedOffset = 3;
+inline constexpr std::size_t kPackedRowPrefixSize = 4;
+inline constexpr std::uint8_t kPackedRowZeroWords = 1;
+inline constexpr std::size_t kPackedRowWordSize = kPackedImageWordSize;  // one scheme, one word
+// The longest payload a packed row record rebuilds: `raw_len` is 16 bits.
+// A row kind's payload is under a page, so every one fits.
+inline constexpr std::size_t kMaxPackedRowRawLen = 0xFFFF;
+
+// The packed kind that stands beside a row kind, or kInvalid for a kind
+// that has none.
+constexpr RecordType PackedRowKindOf(RecordType row_kind) noexcept {
+    switch (row_kind) {
+        case RecordType::kHeapInsert: return RecordType::kPackedHeapInsert;
+        case RecordType::kHeapOverwrite: return RecordType::kPackedHeapOverwrite;
+        case RecordType::kBtreeInsert: return RecordType::kPackedBtreeInsert;
+        case RecordType::kUndoWrite: return RecordType::kPackedUndoWrite;
+        default: return RecordType::kInvalid;
+    }
+}
+// The row kind a packed kind rebuilds the payload of, or kInvalid for a
+// kind that is not a packed row record.
+constexpr RecordType RowKindOfPacked(RecordType packed) noexcept {
+    switch (packed) {
+        case RecordType::kPackedHeapInsert: return RecordType::kHeapInsert;
+        case RecordType::kPackedHeapOverwrite: return RecordType::kHeapOverwrite;
+        case RecordType::kPackedBtreeInsert: return RecordType::kBtreeInsert;
+        case RecordType::kPackedUndoWrite: return RecordType::kUndoWrite;
+        default: return RecordType::kInvalid;
+    }
+}
+constexpr bool IsPackedRowRecord(RecordType type) noexcept {
+    return RowKindOfPacked(type) != RecordType::kInvalid;
+}
+
+// Packs a row kind's payload `raw` into `out`, which holds at least
+// `AlignToRecord(raw.size())` bytes, and returns the packed payload's size -
+// or 0 when its record would not be shorter than the verbatim record of
+// `raw`, and nothing of `out` is to be read: the caller logs `raw` as its
+// row kind. The fit is asked a word at a time, for a whole word's nine
+// bytes, so a payload that would pack to within eight bytes of the limit
+// may be answered 0 as well; either answer is a correct record.
+std::size_t EncodePackedRowPayload(std::span<const std::byte> raw,
+                                   std::span<std::byte> out) noexcept;
+// Rebuilds the row kind's payload into `raw` (resized to `raw_len`), every
+// byte of it. On a refusal `raw` holds nothing to keep, so a caller that
+// applies only on OK changes no page (GA-R5).
+Status DecodePackedRowPayload(std::span<const std::byte> in, std::vector<std::byte>& raw);
+
+// **A record as its row kind** (GA-R6): a packed row record with its payload
+// rebuilt into `buf` and its kind the row kind it stands beside - the rest of
+// its envelope as logged, `total_len` and `crc32c` the packed record's - and
+// any other record as it is, `buf` untouched. Every reader of a row record or
+// an undo append takes the record through this first - redo, analysis, a
+// test that reads a log - so the row kind's decoder and applier are the only
+// ones there are. The rebuilt payload is `raw_len` bytes exactly, where a
+// verbatim one arrives padded to the record alignment; the row kinds'
+// decoders read their own lengths and take either. A packed record that does
+// not decode is the refusal `DecodePackedRowPayload` gives (GA-R5).
+StatusOr<DecodedRecord> AsRowRecord(const DecodedRecord& record, std::vector<std::byte>& buf);
+
 // ---- CHECKPOINT_BEGIN ----------------------------------------------------
 //
 // The two tables recovery's analysis phase starts from (wal.md sections 11,

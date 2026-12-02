@@ -17,6 +17,7 @@
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
+#include "row_records.hpp"
 
 // docs/spec/txn.md section 10-1 (the log half) and 10-4: appends chain pages
 // when one fills, a walk is bounded rather than hanging, the UNDO_WRITE
@@ -97,6 +98,9 @@ protected:
                 found.push_back(*record);
             }
         }
+        // As redo reads it (GA, `row_records.hpp`): an undo append logged
+        // packed is returned as the UNDO_WRITE it stands beside.
+        wal::test_rows::ReadAsRowKinds(found, storage);
         return found;
     }
 

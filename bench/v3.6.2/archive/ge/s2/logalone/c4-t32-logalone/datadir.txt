@@ -1,0 +1,1 @@
+505937920	/dev/shm/ge-c4-t32-logalone-data
