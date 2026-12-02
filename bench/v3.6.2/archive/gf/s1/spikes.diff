@@ -1,0 +1,135 @@
+diff --git a/src/server/expeditor.cpp b/src/server/expeditor.cpp
+index 0dbed2fc0..359c04a0d 100644
+--- a/src/server/expeditor.cpp
++++ b/src/server/expeditor.cpp
+@@ -12,6 +12,7 @@
+ #include <algorithm>
+ #include <cassert>
+ #include <cctype>
++#include <cstdlib>
+ #include <cstring>
+ #include <fstream>
+ #include <charconv>
+@@ -2078,7 +2079,12 @@ Status Expeditor::Start() {
+         // (`StopKicking`), each before a reactor or this table goes.
+         wal_->KeepStrictCommitsInline();
+         wal_->SetWakeRegistry(&*one_core_wakers_);
+-        wal_->SyncGroupInlineWhileFast();
++        // GF-S1's "-w" SPIKE, never merged (GF-R9): with KDS_GF_NO_INLINE_SYNC
++        // set the group's sync is never the reactor's - the call FA-S4's
++        // policy is turned on by is left out, so every sync is the writer's.
++        if (std::getenv("KDS_GF_NO_INLINE_SYNC") == nullptr) {
++            wal_->SyncGroupInlineWhileFast();
++        }
+     }
+ 
+     // ---- The fan-out (workplan-crosscore.md P2) -------------------------
+diff --git a/src/wal/file_log_device.cpp b/src/wal/file_log_device.cpp
+index 5c0c3de2f..458f26d85 100644
+--- a/src/wal/file_log_device.cpp
++++ b/src/wal/file_log_device.cpp
+@@ -7,9 +7,11 @@
+ #include <unistd.h>
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cerrno>
+ #include <chrono>
+ #include <cstdint>
++#include <cstdlib>
+ #include <cstring>
+ #include <filesystem>
+ #include <map>
+@@ -148,6 +150,27 @@ Status Prewrite(int fd, std::uint64_t size) {
+             }
+             return ErrnoStatus("FileLogDevice: prewrite at offset " + std::to_string(at), errno);
+         }
++        // GF-S1's SPIKE of P (the body's build paced), never merged (GF-R9;
++        // instructions/v3.2.0/workorder-gf-segment-body-off-the-commits-sync.md
++        // section 2). KDS_GF_PACE=datasync: an `fdatasync` after each 1 MiB,
++        // so no cache flush finds more than one chunk of the body behind it;
++        // KDS_GF_PACE=range: `sync_file_range` starts each chunk's writeback
++        // and does not wait. The closing `fsync` below stays in both.
++        static const int pace = [] {
++            const char* p = std::getenv("KDS_GF_PACE");
++            if (p == nullptr) return 0;
++            return std::strcmp(p, "datasync") == 0 ? 1 : std::strcmp(p, "range") == 0 ? 2 : 0;
++        }();
++        if (pace == 1) {
++            while (::fdatasync(fd) != 0) {
++                if (errno != EINTR) return ErrnoStatus("FileLogDevice: paced fdatasync", errno);
++            }
++        } else if (pace == 2) {
++            if (::sync_file_range(fd, static_cast<::off64_t>(at), static_cast<::off64_t>(n),
++                                  SYNC_FILE_RANGE_WRITE) != 0) {
++                return ErrnoStatus("FileLogDevice: paced sync_file_range", errno);
++            }
++        }
+         at += static_cast<std::uint64_t>(n);
+     }
+     // fsync, not fdatasync: this is the one sync that must also persist the
+@@ -180,6 +203,33 @@ StatusOr<FileDescriptor> OpenSegmentFile(const std::string& path, bool create_ex
+     return FileDescriptor(raw_fd);
+ }
+ 
++// ---------------------------------------------------------------------------
++// GE-S3's MEASUREMENT ARM, second form. No form of G and never merged (GE-R5;
++// instructions/v3.2.0/workorder-ge-commit-wait-two-syncs.md section 5a).
++// KDS_GE_BODY_POOL_DIR names a directory, on the log's filesystem, of files
++// `ge-pool-<k>.body`, each a segment's size and written through (made once,
++// outside any cell). `BuildBody` takes the next one by a hard link in place
++// of building a body: the arm writes nothing for a body, in a cell's window
++// or before it. **A pooled body is not zeroed** - after its first use it
++// holds an earlier cell's log bytes - so the arm is good for a cell that
++// never mounts what it wrote, and for nothing else. Not crash-safe. Every
++// body is noted in the file KDS_GE_BODY_LOG names, "<unix ns> pool|built
++// <temporary name>"; a "built" line is a body built as the base builds it
++// (no pool named, or the pool used up).
++std::atomic<int> ge_pool_next{0};
++
++void GeNote(const char* what, const std::string& name) {
++    const char* log = std::getenv("KDS_GE_BODY_LOG");
++    if (log == nullptr) return;
++    if (std::FILE* f = std::fopen(log, "a"); f != nullptr) {
++        const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
++                            std::chrono::system_clock::now().time_since_epoch())
++                            .count();
++        std::fprintf(f, "%lld %s %s\n", static_cast<long long>(ns), what, name.c_str());
++        std::fclose(f);
++    }
++}
++
+ }  // namespace
+ 
+ FileLogDevice::FileLogDevice(std::string dir, std::uint32_t core_id, std::uint64_t segment_size,
+@@ -380,6 +430,18 @@ StatusOr<FileDescriptor> FileLogDevice::BuildBody(const std::string& temp) {
+     if (::unlink(temp.c_str()) != 0 && errno != ENOENT) {
+         return ErrnoStatus("FileLogDevice: remove leftover " + temp, errno);
+     }
++    // GE-S3's arm: a pooled body, taken by a hard link; the base's build
++    // where no pool is named or it is used up, noted so that cell is known.
++    if (const char* pool = std::getenv("KDS_GE_BODY_POOL_DIR"); pool != nullptr) {
++        const std::string from =
++            std::string(pool) + "/ge-pool-" + std::to_string(ge_pool_next.fetch_add(1)) + ".body";
++        if (::link(from.c_str(), temp.c_str()) == 0) {
++            GeNote("pool", temp);
++            return OpenSegmentFile(temp, /*create_exclusive=*/false);
++        }
++        if (errno != ENOENT) return ErrnoStatus("FileLogDevice: take pooled body " + from, errno);
++    }
++    GeNote("built", temp);
+     auto fd = OpenSegmentFile(temp, /*create_exclusive=*/true);
+     if (!fd.ok()) return fd.status();
+     const auto abandon = [&temp](Status s) {
+@@ -392,6 +454,11 @@ StatusOr<FileDescriptor> FileLogDevice::BuildBody(const std::string& temp) {
+     // (file_log_device.hpp).
+     if (Status s = Reserve(fd.value().get(), segment_size_, temp); !s.ok()) return abandon(s);
+     if (Status s = Prewrite(fd.value().get(), segment_size_); !s.ok()) return abandon(s);
++    // GF-S1's spike: the build's end, with the pace it was written at.
++    {
++        const char* p = std::getenv("KDS_GF_PACE");
++        GeNote("done", temp + " pace=" + (p != nullptr ? p : "none"));
++    }
+     return fd;
+ }
+ 

@@ -1,0 +1,5 @@
+15:04:30 pool: 40 files, 2561 MiB, 8.823311539 s
+15:05:12 build wf-gf -> /home/ukjin/bench-runs/gf/bin-a rc=0 38s objects=183
+15:05:55 build gf-s1-spikes -> /home/ukjin/bench-runs/gf/bin-s rc=0 9s objects=4
+15:06:22 smoke 7s
+15:29:59 s1_run 1356s

@@ -1,0 +1,47 @@
+15:07:23 start (s1_run.sh, 1400s allowed)
+15:07:29 probe before c1: 52768 syncs in 6 s
+15:07:29 cell c1-a1
+15:08:30 cell c1-a1 rc 0 60s 
+15:08:30 cell c1-arm
+15:09:23 cell c1-arm rc 0 53s 
+15:09:23 cell c1-aw
+15:10:21 cell c1-aw rc 0 58s 
+15:10:21 cell c1-armw
+15:11:16 cell c1-armw rc 0 55s 
+15:11:16 cell c1-a2
+15:12:15 cell c1-a2 rc 0 58s 
+15:12:15 cell c1-p
+15:13:12 cell c1-p rc 0 56s 
+15:13:23 probe before c4: 13931 syncs in 6 s
+15:14:47 probe before c4: 29198 syncs in 6 s
+15:16:08 probe before c4: 80472 syncs in 6 s
+15:16:08 cell c4-a1
+15:17:02 cell c4-a1 rc 0 53s 
+15:17:02 cell c4-arm
+15:17:58 cell c4-arm rc 0 55s 
+15:17:58 cell c4-p
+15:18:52 cell c4-p rc 0 54s 
+15:18:52 cell c4-a2
+15:19:53 cell c4-a2 rc 0 60s 
+15:20:02 probe before c8: 34732 syncs in 6 s
+15:20:02 cell c8-a1
+15:21:01 cell c8-a1 rc 0 59s 
+15:21:01 cell c8-arm
+15:22:04 cell c8-arm rc 0 63s 
+15:22:04 cell c8-p
+15:23:06 cell c8-p rc 0 62s 
+15:23:06 cell c8-a2
+15:24:26 cell c8-a2 rc 0 80s 
+15:24:37 probe before c4s: 11206 syncs in 6 s
+15:25:59 probe before c4s: 62617 syncs in 6 s
+15:25:59 cell c4s-a1
+15:26:56 cell c4s-a1 rc 0 56s 
+15:26:56 cell c4s-arm
+15:27:49 cell c4s-arm rc 0 53s 
+15:27:49 cell c4s-a2
+15:28:44 cell c4s-a2 rc 0 55s 
+15:28:44 cell c4s-p
+15:29:48 cell c4s-p rc 0 64s 
+15:29:48 CUT group c4r (c4r-a1:A c4r-arm:arm c4r-a2:A c4r-p:p): 55s left
+15:29:59 probe at the end: 13036 syncs in 6 s
+15:29:59 done 1356s
