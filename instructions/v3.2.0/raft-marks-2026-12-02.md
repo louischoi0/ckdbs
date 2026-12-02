@@ -55,3 +55,21 @@ The operator's words of 2026-12-02 (UTC), recorded in English.
 | **Mark** | **§4's and §5's commits and this record merged into `dev` and pushed**, from `gd-coroutine-frame-cost` in a claude.ai session's clone: a merge commit made over `origin/dev` (`docs/rules/rule-dev-branch.md`'s commands; no local `dev` moved), documents only (`instructions/`). Pushed with `--no-verify`, documentation only: no hook ran and the suite was not run |
 | **Does not settle** | GD's opening; `main`, which the operator merges; a tag or a version |
 | **Recorded at** | this file; `index.md` |
+
+## 7. GE written: the commit's two syncs, W3 and W4
+
+| | |
+|---|---|
+| **Word** | *"We must focus on reducing the W2 and W3 waits"*; then *"W3, W4"* (both given in Korean, rendered here). Between them, CLA's answer in a claude.ai session, from the tree at `f08882569` and GC-S2's file: `w2_flush` is 0.0 to 0.1 % of a parked `group` commit's wait and `w3_sync_wait` and `w4_sync` 42.8 to 60.0 % and 39.3 to 56.1 %; W3 is the sync in flight waited out and its size follows W4's long tail; three levers - two syncs in flight, a write durable when it returns, the long syncs' cause on a shared device - and an exploratory order offered |
+| **Mark** | **`workorder-ge-commit-wait-two-syncs.md` written, not opened**, by CLA in a claude.ai session on `ge-commit-wait-two-syncs`, a branch of the session's clone, from `f08882569` (`v3.6.1-6-gf08882569`, `origin/dev`), documents only; nothing built, run or measured. **That GE's subject is W3 and W4 is the operator's word; that an order is written is CLA's reading of the reply to its offer.** The candidates (D the log on its own device, E a second sync in flight, F a write durable when it returns), the hypotheses, GE-R1 to GE-R10, the bar (GE-Q2, `[provisional]`) and GE-Q0 to GE-Q7's proposals are CLA's, unmarked |
+| **Does not settle** | GE's opening or its order against FZ, GB, GD and DY (GE-Q0); the second device (GE-Q1); the bar (GE-Q2); E's and F's `[quiet-wrong]` items, each reserved for the operator's own mark (GE-R6); whether GE builds what it proposes (GE-Q6); FA-S4's one-core policy (GE-Q5); a merge into `dev`, a push, a tag or a version |
+| **Recorded at** | this file; `workorder-ge-commit-wait-two-syncs.md`; `index.md`; `instructions/milestones.md` |
+
+## 8. GE merged into `dev` and pushed on the operator's word
+
+| | |
+|---|---|
+| **Word** | *"Push the work order you wrote for now"* (given in Korean, rendered here), after the branch `ge-commit-wait-two-syncs` had been pushed at `c0fddaa00` |
+| **Mark** | **`ge-commit-wait-two-syncs` merged into `dev` with `--no-ff` and pushed**, documents only (`instructions/`); no build input, so no suite runs for it and none is reported. GE stays written, not opened |
+| **Does not settle** | GE's opening or any GE-Q; `main`, which the push leaves behind `dev` and which the operator merges; a tag or a version |
+| **Recorded at** | this file; `index.md` |
