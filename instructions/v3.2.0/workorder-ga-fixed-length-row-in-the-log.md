@@ -1,6 +1,8 @@
 # Work order GA - the fixed-length row in the log: what a row write appends beyond the bytes it changed - the padded cell, the carried cells, the old row a second time, the spilled value's two records - measured by part, then cut in the record and nowhere else
 
-Status: **CLOSED 2026-12-02** at GA-S3 (§8), merged to `dev`; **OPENED
+Status: **CLOSED 2026-12-02** at GA-S3 (§8), merged into the local `dev`
+and not yet on `origin/dev` (the push was refused in the closing run; §8's
+land record); **OPENED
 2026-12-02** (the milestone runner's run, workflow mode, AUTO GATE on;
 worktree `wf-ga` from `1fbae3c2e`; §4a's marks of that date).
 Written 2026-12-01 (`raft-marks-2026-12-01.md` §12),
@@ -650,3 +652,24 @@ source and no test changed in this stage: the suite's reading is S2's,
   `instructions/`, `manual/` and `CLAUDE.md` only).
 - [measured] **Over the stage budget, stated**: GA-S2's tests took about 28
   min of its 25 (its entry); the close's measurement is inside its 80.
+
+### The land step, 2026-12-02
+
+- [implemented] The close's commit is `20cedaca2` on `wf-ga`, pushed as a
+  backup (`origin/wf-ga`). `origin/dev` had not moved since GA-S2's offer
+  (`7e8e60776`), so the close's sync merged nothing.
+- [paused] **The push of `dev` was refused in this run** (runner run
+  1796198959398: "this push is not allowed"), so by the run's instruction
+  the work branch was merged into the local `dev` with a merge commit
+  (`--no-ff`: parents `origin/dev` and `wf-ga`) and nothing was pushed to
+  `dev`. To land: push the local `dev` while `origin/dev` is still
+  `7e8e60776`, else merge again. The hook does not need to run for it: the
+  suite ran green on these build inputs at `6869aaf9e` (5,846 of 5,846) and
+  only `tools/`, `bench/`, `docs/`, `instructions/`, `manual/` and
+  `CLAUDE.md` changed since.
+- [paused] **The close's version tag was not taken.** GA is a small
+  milestone and moves no superblock, so its close raises `z` (`v3.6.2` to
+  `v3.6.3`) on `dev`'s closing merge; the tag command was held under the
+  run's auto gate and left out. Its message is drafted outside the tree
+  (`$HOME/bench-runs/ga/tag_v363.txt`); it is owed when the merge is on
+  `origin/dev`.
