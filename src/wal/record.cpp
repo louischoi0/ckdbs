@@ -73,6 +73,10 @@ const char* RecordTypeName(RecordType type) noexcept {
         case RecordType::kPackedPageImage: return "PACKED_PAGE_IMAGE";
         case RecordType::kSlotFree: return "SLOT_FREE";
         case RecordType::kPackedBtreeSplit: return "PACKED_BTREE_SPLIT";
+        case RecordType::kPackedHeapInsert: return "PACKED_HEAP_INSERT";
+        case RecordType::kPackedHeapOverwrite: return "PACKED_HEAP_OVERWRITE";
+        case RecordType::kPackedBtreeInsert: return "PACKED_BTREE_INSERT";
+        case RecordType::kPackedUndoWrite: return "PACKED_UNDO_WRITE";
         case RecordType::kPageHandoff: return "PAGE_HANDOFF";
         case RecordType::kAnchorUpdate: return "ANCHOR_UPDATE";
         case RecordType::kAnchorSlotRemove: return "ANCHOR_SLOT_REMOVE";

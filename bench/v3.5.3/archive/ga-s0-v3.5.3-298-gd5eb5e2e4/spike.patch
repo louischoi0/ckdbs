@@ -1,0 +1,399 @@
+diff --git a/include/kds/wal/ga_spike.hpp b/include/kds/wal/ga_spike.hpp
+new file mode 100644
+index 000000000..9f68a9cb4
+--- /dev/null
++++ b/include/kds/wal/ga_spike.hpp
+@@ -0,0 +1,187 @@
++#pragma once
++
++// GA-S0 SPIKE - not landed (instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md
++// §5). Counts what the row records carry, by part, and what each candidate
++// would have appended in their place. Changes no record.
++
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <ostream>
++#include <span>
++#include <vector>
++
++namespace kds::ga_spike {
++
++#define KDS_GA_COUNTERS(X)                                                                        \
++    X(ins_rows) X(ins_T) X(ins_now_bytes) X(ins_pad) X(ins_zero) X(ins_nz)                       \
++    X(upd_rows) X(upd_T) X(upd_cells) X(upd_redo_now_bytes) X(upd_undo_now_bytes)                \
++    X(upd_new_pad_asg) X(upd_new_zero_asg) X(upd_new_nz_asg)                                     \
++    X(upd_new_pad_car) X(upd_new_zero_car) X(upd_new_nz_car)                                     \
++    X(upd_old_pad_asg) X(upd_old_zero_asg) X(upd_old_nz_asg)                                     \
++    X(upd_old_pad_car) X(upd_old_zero_car) X(upd_old_nz_car)                                     \
++    X(upd_v2_bytes) X(upd_v2p_bytes) X(upd_v2_ns) X(upd_stray_bytes)                             \
++    X(upd_new_packed_img) X(upd_new_packed_img_asg_only)                                         \
++    X(upd_old_packed_img) X(upd_old_packed_img_asg_only)
++
++enum Counter : std::size_t {
++#define X(name) k_##name,
++    KDS_GA_COUNTERS(X)
++#undef X
++    kCounters
++};
++
++inline constexpr std::size_t kKinds = 64;      // record kinds, by number
++inline constexpr std::size_t kUndoTypes = 8;   // txn::UndoRecordType, by number
++
++struct Tally {
++    std::atomic<std::uint64_t> records{0}, bytes{0}, v1_bytes{0}, rl_bytes{0}, v1_ns{0}, rl_ns{0},
++        v1_not_smaller{0}, payload_bytes{0};
++};
++
++inline std::array<std::atomic<std::uint64_t>, kCounters> g_counters{};
++inline std::array<Tally, kKinds> g_kind{};
++inline std::array<Tally, kUndoTypes> g_undo{};
++
++inline void Add(Counter c, std::uint64_t v) noexcept {
++    g_counters[c].fetch_add(v, std::memory_order_relaxed);
++}
++
++inline std::uint64_t NowNs() noexcept {
++    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                                          std::chrono::steady_clock::now().time_since_epoch())
++                                          .count());
++}
++
++// The record's bytes on the log: 32-byte header, payload to 8.
++inline std::size_t RecordBytes(std::size_t payload) noexcept { return 32 + ((payload + 7) & ~std::size_t{7}); }
++
++// V1's pack, written out so its time is the encoder's: a bitmap of the
++// input's 8-byte words, then a mask byte and the nonzero bytes of each
++// nonzero word (DH's scheme at a tuple's size). Answers the packed size.
++inline std::size_t WordPack(std::span<const std::byte> in, std::byte* out) noexcept {
++    const std::size_t words = (in.size() + 7) / 8;
++    const std::size_t bitmap = (words + 7) / 8;
++    std::memset(out, 0, bitmap);
++    std::size_t at = bitmap;
++    for (std::size_t w = 0; w < words; ++w) {
++        const std::size_t begin = w * 8;
++        const std::size_t n = in.size() - begin < 8 ? in.size() - begin : 8;
++        std::uint64_t word = 0;
++        std::memcpy(&word, in.data() + begin, n);
++        if (word == 0) continue;
++        out[w / 8] |= static_cast<std::byte>(1u << (w % 8));
++        const std::size_t mask_at = at++;
++        unsigned mask = 0;
++        for (std::size_t b = 0; b < n; ++b) {
++            const std::byte v = in[begin + b];
++            if (v != std::byte{0}) {
++                mask |= 1u << b;
++                out[at++] = v;
++            }
++        }
++        out[mask_at] = static_cast<std::byte>(mask);
++    }
++    return at;
++}
++
++// GA-Q4 (b)'s run-length form: pairs of (zero count, literal count) bytes,
++// each followed by its literals; a zero run under three bytes inside
++// literals stays literal (a pair costs two bytes).
++inline std::size_t RunLength(std::span<const std::byte> in, std::byte* out) noexcept {
++    std::size_t at = 0, i = 0;
++    const std::size_t n = in.size();
++    while (i < n) {
++        std::size_t z = 0;
++        while (i < n && in[i] == std::byte{0} && z < 255) ++i, ++z;
++        const std::size_t lit_begin = i;
++        std::size_t l = 0;
++        while (i < n && l < 255) {
++            if (in[i] == std::byte{0}) {
++                std::size_t run = 1;
++                while (i + run < n && in[i + run] == std::byte{0} && run < 3) ++run;
++                if (run >= 3 || i + run == n) break;
++            }
++            ++i, ++l;
++        }
++        out[at++] = static_cast<std::byte>(z);
++        out[at++] = static_cast<std::byte>(l);
++        std::memcpy(out + at, in.data() + lit_begin, l);
++        at += l;
++    }
++    return at;
++}
++
++// The packed record's size: a 4-byte prefix (raw length, format, reserved),
++// the body, the envelope; never above the verbatim record (logged as today).
++inline constexpr std::size_t kPackedPrefix = 4;
++
++inline void NotePayload(Tally& t, std::span<const std::byte> payload) noexcept {
++    if (payload.size() > 8192) return;
++    std::array<std::byte, 8192 + 1200> buf;
++    const std::size_t now = RecordBytes(payload.size());
++    const std::uint64_t t0 = NowNs();
++    const std::size_t v1 = WordPack(payload, buf.data());
++    const std::uint64_t t1 = NowNs();
++    const std::size_t rl = RunLength(payload, buf.data());
++    const std::uint64_t t2 = NowNs();
++    const std::size_t v1_rec = RecordBytes(kPackedPrefix + v1);
++    const std::size_t rl_rec = RecordBytes(kPackedPrefix + rl);
++    t.records.fetch_add(1, std::memory_order_relaxed);
++    t.bytes.fetch_add(now, std::memory_order_relaxed);
++    t.payload_bytes.fetch_add(payload.size(), std::memory_order_relaxed);
++    t.v1_bytes.fetch_add(v1_rec < now ? v1_rec : now, std::memory_order_relaxed);
++    t.rl_bytes.fetch_add(rl_rec < now ? rl_rec : now, std::memory_order_relaxed);
++    if (v1_rec >= now) t.v1_not_smaller.fetch_add(1, std::memory_order_relaxed);
++    t.v1_ns.fetch_add(t1 - t0, std::memory_order_relaxed);
++    t.rl_ns.fetch_add(t2 - t1, std::memory_order_relaxed);
++}
++
++// One image's bytes by class: `pad` the zero bytes of a tagged cell after
++// its last nonzero byte (part B), `zero` every other zero byte (part C),
++// `nz` the rest.
++struct Classes {
++    std::uint64_t pad = 0, zero = 0, nz = 0;
++};
++
++inline Classes ClassifyRange(std::span<const std::byte> image, std::size_t begin, std::size_t end,
++                             bool tagged) noexcept {
++    Classes c;
++    std::size_t last_nz = begin;  // one past the last nonzero byte
++    for (std::size_t i = begin; i < end; ++i) {
++        if (image[i] != std::byte{0}) {
++            ++c.nz;
++            last_nz = i + 1;
++        }
++    }
++    const std::uint64_t zeros = (end - begin) - c.nz;
++    if (tagged) {
++        c.pad = end - last_nz;
++        c.zero = zeros - c.pad;
++    } else {
++        c.zero = zeros;
++    }
++    return c;
++}
++
++inline void Print(std::ostream& os) {
++#define X(name) os << " ga_" #name "=" << g_counters[k_##name].load(std::memory_order_relaxed);
++    KDS_GA_COUNTERS(X)
++#undef X
++    const auto tally = [&os](const char* prefix, std::size_t k, const Tally& t) {
++        if (t.records.load(std::memory_order_relaxed) == 0) return;
++        os << " ga_" << prefix << k << "_records=" << t.records.load() << " ga_" << prefix << k
++           << "_bytes=" << t.bytes.load() << " ga_" << prefix << k << "_payload=" << t.payload_bytes.load()
++           << " ga_" << prefix << k << "_v1_bytes=" << t.v1_bytes.load() << " ga_" << prefix << k
++           << "_rl_bytes=" << t.rl_bytes.load() << " ga_" << prefix << k << "_v1_ns=" << t.v1_ns.load()
++           << " ga_" << prefix << k << "_rl_ns=" << t.rl_ns.load() << " ga_" << prefix << k
++           << "_v1_not_smaller=" << t.v1_not_smaller.load();
++    };
++    for (std::size_t k = 0; k < kKinds; ++k) tally("kind", k, g_kind[k]);
++    for (std::size_t k = 0; k < kUndoTypes; ++k) tally("undo", k, g_undo[k]);
++}
++
++}  // namespace kds::ga_spike
+diff --git a/src/server/command_dispatcher.cpp b/src/server/command_dispatcher.cpp
+index 18ee3f1d5..9218adfdf 100644
+--- a/src/server/command_dispatcher.cpp
++++ b/src/server/command_dispatcher.cpp
+@@ -88,6 +88,7 @@
+ #include "kds/storage/heap/heap_page.hpp"
+ #include "kds/storage/keystone.hpp"
+ #include "kds/wal/payload.hpp"
++#include "kds/wal/ga_spike.hpp"  // GA-S0 SPIKE
+ 
+ namespace kds::server {
+ 
+@@ -2942,6 +2943,13 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
+         kind(wal::RecordType::kFullPageImage, "image", os);
+         kind(wal::RecordType::kPackedPageImage, "packed_image", os);
+         kind(wal::RecordType::kBtreeSplit, "split", os);
++        // GA-S0 SPIKE BEGIN - not landed: every kind (FY-S0's print), GA's tallies.
++        for (std::size_t k = 1; k <= wal::kMaxAssignedRecordType; ++k) {
++            os << " wal_kind" << k << "_records=" << wal_stats.kind_records[k] << " wal_kind" << k
++               << "_bytes=" << wal_stats.kind_bytes[k];
++        }
++        ga_spike::Print(os);
++        // GA-S0 SPIKE END
+         os << " wal_group_commits=" << wal_stats.group_commits
+            << " wal_group_batches=" << wal_stats.group_batches
+            << " wal_mean_group_batch=" << std::fixed << std::setprecision(3)
+@@ -11617,6 +11625,34 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
+ 
+     if (before_insert_log_for_test_) before_insert_log_for_test_();
+ 
++    // GA-S0 SPIKE BEGIN - not landed: the insert's image by part.
++    if (wal_ != nullptr && !placed.value().restructured()) {
++        const std::span<const std::byte> img(encoded);
++        ga_spike::Classes all;
++        std::size_t covered = 0;
++        for (std::size_t c = 0; c < ta.layout.offsets.size(); ++c) {
++            const std::size_t b = ta.layout.offsets[c], e = ta.layout.cell_ends[c];
++            if (b > covered) {
++                const auto gap = ga_spike::ClassifyRange(img, covered, b, false);
++                all.zero += gap.zero, all.nz += gap.nz;
++            }
++            const auto cls = ga_spike::ClassifyRange(
++                img, b, e, ta.schema.columns[c].type_val == catalog::kTypeValVarchar);
++            all.pad += cls.pad, all.zero += cls.zero, all.nz += cls.nz;
++            if (e > covered) covered = e;
++        }
++        if (covered < img.size()) {
++            const auto gap = ga_spike::ClassifyRange(img, covered, img.size(), false);
++            all.zero += gap.zero, all.nz += gap.nz;
++        }
++        ga_spike::Add(ga_spike::k_ins_rows, 1);
++        ga_spike::Add(ga_spike::k_ins_T, img.size());
++        ga_spike::Add(ga_spike::k_ins_now_bytes, ga_spike::RecordBytes(20 + img.size()));
++        ga_spike::Add(ga_spike::k_ins_pad, all.pad);
++        ga_spike::Add(ga_spike::k_ins_zero, all.zero);
++        ga_spike::Add(ga_spike::k_ins_nz, all.nz);
++    }
++    // GA-S0 SPIKE END
+     // Logged under the holds the placement handed out, and before the client
+     // is answered - this class's header's ordering note (AT-S21).
+     if (Status s = LogInsert(placed.value(), encoded,
+@@ -17225,6 +17261,91 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
+         // never reach a pointer that resolves to nothing, and a version no
+         // index entry names is a row a probe cannot find
+         // (docs/spec/index.md §12.1).
++        // GA-S0 SPIKE BEGIN - not landed: both images by part, and V2.
++        if (wal_ != nullptr && scope.txn != nullptr) {
++            const std::span<const std::byte> nw(encoded.value());
++            const std::span<const std::byte> od(payload_copy);
++            std::vector<bool> is_assigned(ta.layout.offsets.size(), false);
++            for (const auto& cell : assigned) is_assigned[cell.column] = true;
++            ga_spike::Classes n_asg, n_car, o_asg, o_car;
++            const auto add = [](ga_spike::Classes& to, const ga_spike::Classes& c) {
++                to.pad += c.pad, to.zero += c.zero, to.nz += c.nz;
++            };
++            // V2's payload: the fixed fields, then (offset, length, bytes) a
++            // range - an assigned cell whole, and any other byte that moved.
++            const std::uint64_t t0 = ga_spike::NowNs();
++            std::vector<std::byte> v2(20);
++            const auto range = [&](std::size_t b, std::size_t e) {
++                const std::uint16_t hdr[2] = {static_cast<std::uint16_t>(b),
++                                              static_cast<std::uint16_t>(e - b)};
++                const auto* p = reinterpret_cast<const std::byte*>(hdr);
++                v2.insert(v2.end(), p, p + 4);
++                v2.insert(v2.end(), nw.begin() + b, nw.begin() + e);
++            };
++            std::vector<std::byte> nw_asg(nw.size()), od_asg(od.size());
++            std::size_t covered = 0, stray = 0;
++            const auto carried = [&](std::size_t b, std::size_t e, bool tagged) {
++                add(n_car, ga_spike::ClassifyRange(nw, b, e, tagged));
++                add(o_car, ga_spike::ClassifyRange(od, b, e, tagged));
++                if (std::memcmp(nw.data() + b, od.data() + b, e - b) != 0) {
++                    range(b, e);
++                    stray += e - b;
++                }
++            };
++            for (std::size_t c = 0; c < ta.layout.offsets.size(); ++c) {
++                const std::size_t b = ta.layout.offsets[c], e = ta.layout.cell_ends[c];
++                if (b > covered) carried(covered, b, false);
++                const bool tagged = ta.schema.columns[c].type_val == catalog::kTypeValVarchar;
++                if (is_assigned[c]) {
++                    add(n_asg, ga_spike::ClassifyRange(nw, b, e, tagged));
++                    add(o_asg, ga_spike::ClassifyRange(od, b, e, tagged));
++                    range(b, e);
++                    std::memcpy(nw_asg.data() + b, nw.data() + b, e - b);
++                    std::memcpy(od_asg.data() + b, od.data() + b, e - b);
++                } else {
++                    carried(b, e, tagged);
++                }
++                if (e > covered) covered = e;
++            }
++            if (covered < nw.size()) carried(covered, nw.size(), false);
++            const std::uint64_t t1 = ga_spike::NowNs();
++            std::array<std::byte, 8192 + 1200> pk;
++            const std::size_t now = ga_spike::RecordBytes(20 + nw.size());
++            const std::size_t v2_rec = std::min(now, ga_spike::RecordBytes(v2.size()));
++            const std::size_t v2p_rec = std::min(
++                v2_rec, ga_spike::RecordBytes(ga_spike::kPackedPrefix +
++                                              ga_spike::WordPack(v2, pk.data())));
++            ga_spike::Add(ga_spike::k_upd_rows, 1);
++            ga_spike::Add(ga_spike::k_upd_T, nw.size());
++            ga_spike::Add(ga_spike::k_upd_cells, assigned.size());
++            ga_spike::Add(ga_spike::k_upd_redo_now_bytes, now);
++            ga_spike::Add(ga_spike::k_upd_undo_now_bytes, ga_spike::RecordBytes(48 + od.size()));
++            ga_spike::Add(ga_spike::k_upd_new_pad_asg, n_asg.pad);
++            ga_spike::Add(ga_spike::k_upd_new_zero_asg, n_asg.zero);
++            ga_spike::Add(ga_spike::k_upd_new_nz_asg, n_asg.nz);
++            ga_spike::Add(ga_spike::k_upd_new_pad_car, n_car.pad);
++            ga_spike::Add(ga_spike::k_upd_new_zero_car, n_car.zero);
++            ga_spike::Add(ga_spike::k_upd_new_nz_car, n_car.nz);
++            ga_spike::Add(ga_spike::k_upd_old_pad_asg, o_asg.pad);
++            ga_spike::Add(ga_spike::k_upd_old_zero_asg, o_asg.zero);
++            ga_spike::Add(ga_spike::k_upd_old_nz_asg, o_asg.nz);
++            ga_spike::Add(ga_spike::k_upd_old_pad_car, o_car.pad);
++            ga_spike::Add(ga_spike::k_upd_old_zero_car, o_car.zero);
++            ga_spike::Add(ga_spike::k_upd_old_nz_car, o_car.nz);
++            ga_spike::Add(ga_spike::k_upd_v2_bytes, v2_rec);
++            ga_spike::Add(ga_spike::k_upd_v2p_bytes, v2p_rec);
++            ga_spike::Add(ga_spike::k_upd_v2_ns, t1 - t0);
++            ga_spike::Add(ga_spike::k_upd_stray_bytes, stray);
++            // Part D after V1: an image's packed bytes, and those of the same
++            // image with every carried byte zero.
++            ga_spike::Add(ga_spike::k_upd_new_packed_img, ga_spike::WordPack(nw, pk.data()));
++            ga_spike::Add(ga_spike::k_upd_new_packed_img_asg_only,
++                          ga_spike::WordPack(nw_asg, pk.data()));
++            ga_spike::Add(ga_spike::k_upd_old_packed_img, ga_spike::WordPack(od, pk.data()));
++            ga_spike::Add(ga_spike::k_upd_old_packed_img_asg_only,
++                          ga_spike::WordPack(od_asg, pk.data()));
++        }
++        // GA-S0 SPIKE END
+         if (wal_ != nullptr && scope.txn != nullptr) {
+             // The var-heap's records are already in the log (`SpillLogFor`):
+             // the cell in the tuple record below points into those pages, so
+diff --git a/src/txn/undo_log.cpp b/src/txn/undo_log.cpp
+index d70d519f2..1fba0ffdf 100644
+--- a/src/txn/undo_log.cpp
++++ b/src/txn/undo_log.cpp
+@@ -7,6 +7,7 @@
+ #include "kds/base/cycle_guard.hpp"
+ #include "kds/wal/log_page_init.hpp"
+ #include "kds/wal/payload.hpp"
++#include "kds/wal/ga_spike.hpp"  // GA-S0 SPIKE
+ #include "kds/wal/record.hpp"
+ 
+ namespace kds::txn {
+@@ -56,6 +57,9 @@ Status UndoLog::LogUndoWrite(std::uint64_t trx_id, PageId page_id, std::uint16_t
+     const wal::UndoWritePayload payload{fields.prior_trx_id, fields.prior_undo_ptr, offset,
+                                         static_cast<std::uint16_t>(tail.size())};
+     if (auto n = wal::EncodeUndoWrite(buf, payload, tail); !n.ok()) return n.status();
++    // GA-S0 SPIKE BEGIN - not landed.
++    ga_spike::NotePayload(ga_spike::g_undo[fields.type % ga_spike::kUndoTypes], buf);
++    // GA-S0 SPIKE END
+ 
+     // The envelope's page_id is the **undo** page, not the heap page the
+     // record describes. The heap page gets its own record.
+diff --git a/src/wal/manager.cpp b/src/wal/manager.cpp
+index d0f0afb9f..8624bdf79 100644
+--- a/src/wal/manager.cpp
++++ b/src/wal/manager.cpp
+@@ -12,6 +12,7 @@
+ #include "kds/base/current_core.hpp"
+ #include "kds/sched/wait_state.hpp"
+ #include "kds/wal/payload.hpp"
++#include "kds/wal/ga_spike.hpp"  // GA-S0 SPIKE
+ 
+ namespace kds::wal {
+ namespace {
+@@ -566,6 +567,18 @@ StatusOr<Lsn> WalManager::AppendThrough(const RecordSpec& spec,
+     static_assert(sizeof(spec.type) == 1 && WalStats::kKindSlots == 256);
+     ++stats_.kind_records[static_cast<std::size_t>(spec.type)];
+     stats_.kind_bytes[static_cast<std::size_t>(spec.type)] += record_bytes;
++    // GA-S0 SPIKE BEGIN - not landed: the row kinds and the spill, packed.
++    switch (spec.type) {
++        case RecordType::kHeapInsert:
++        case RecordType::kHeapOverwrite:
++        case RecordType::kBtreeInsert:
++        case RecordType::kVarHeapAppend:
++        case RecordType::kIndexInsert:
++            ga_spike::NotePayload(ga_spike::g_kind[static_cast<std::size_t>(spec.type)], payload);
++            break;
++        default: break;
++    }
++    // GA-S0 SPIKE END
+     // The appending statement's own count (DF-Q12 (a)): this runs on the
+     // appender's thread, where the task being polled is the statement's.
+     sched::BookLogAppend(record_bytes);

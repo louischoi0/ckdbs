@@ -1,6 +1,8 @@
 # Work order GA - the fixed-length row in the log: what a row write appends beyond the bytes it changed - the padded cell, the carried cells, the old row a second time, the spilled value's two records - measured by part, then cut in the record and nowhere else
 
-Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §12),
+Status: **OPEN since 2026-12-02** (the milestone runner's run, workflow mode,
+AUTO GATE on; worktree `wf-ga` from `1fbae3c2e`; §4a's marks of that date).
+Written 2026-12-01 (`raft-marks-2026-12-01.md` §12),
 on the operator's words *"The var-heap's fixed length probably had an effect
 as well"* (said of a TPC scenario run whose log was larger than PostgreSQL's
 for the same data, while FY was being scoped), *"the weight has to be on
@@ -178,9 +180,41 @@ Each changes what a record carries and nothing on a page.
 
 ## 4a. Marks
 
-None. No item carries the operator's word. The aim - the whole log and the
+No item carries the operator's own word. The aim - the whole log and the
 commit wait - is the operator's (`raft-marks-2026-12-01.md` §8) and is taken
 into GA-R2 as it stands.
+
+**Marked 2026-12-02 in the milestone runner's run** (workflow mode, AUTO GATE
+on by the operator's standing word for it; worktree `wf-ga` from
+`1fbae3c2e`):
+
+- **GA-Q0 (b)**, the whole milestone, if S0 meets GA-Q2: the run's
+  instruction names the whole milestone, every stage in written order, so
+  the stop of (a) is taken as GA-Q2's gate and not as an end. CLA's reading
+  of the run's instruction, adopted under auto gate (runner run
+  1796186408233).
+- **GA-Q1 (a)**: the fixed-length row as the log sees it, parts A to F of
+  §1. CLA's proposal, adopted under auto gate (runner run 1796186408233).
+- **GA-Q2 (a)**: a candidate is built if S0's spike of it shows the whole
+  log at least 10 % smaller a row written in scenario 5 at `group`. CLA's
+  proposal, adopted under auto gate (runner run 1796186408233).
+- **GA-Q3 (a)**: V1 first, as new record kinds beside the row kinds that
+  stand; then V2 if S0 shows part D above a tenth of the log after V1; V3
+  and V4 on paper only. CLA's proposal, adopted under auto gate (runner run
+  1796186408233). **GA-R9 is set aside by this run**: no `[quiet-wrong]`
+  item is adopted on a standing go-ahead, and GA-Q3 is the operator's own
+  mark; this run adopted it under auto gate, on the operator's run-level
+  word that every operator item, a quiet-wrong decision included, is
+  adopted at CLA's proposal, and the operator may reverse it.
+- **GA-Q4 (a)**: a tuple-sized form of DH's scheme, a run-length form only
+  if S0's spike shows it smaller on scenario 5's rows. CLA's proposal,
+  adopted under auto gate (runner run 1796186408233).
+- **GA-Q5 (a)**: the log a row against a declared width, measured and
+  stated in the manual; no default moves. CLA's proposal, adopted under
+  auto gate (runner run 1796186408233).
+- **GA-Q6 (a)**: PostgreSQL on the same cells, its log's bytes a row and
+  its split by record class. CLA's proposal, adopted under auto gate
+  (runner run 1796186408233).
 
 ## 5. Stages
 
@@ -228,3 +262,187 @@ re-forms.
 
 Written on worktree `ga-var-heap-log-volume` from `4f0424791`, documents
 only. Nothing built, run or measured; no item marked.
+
+### GA-S0 landed 2026-12-02
+
+On `wf-ga` from `d5eb5e2e4` (`v3.5.3-298-gd5eb5e2e4`). Results:
+`bench/v3.5.3/results-ga-s0-v3.5.3-298-gd5eb5e2e4.md`; driver
+`tools/ga_s0.py`, tables `tools/ga_s0_report.py`; the spike
+(`archive/ga-s0-v3.5.3-298-gd5eb5e2e4/spike.patch`: the row records'
+bytes by part, each candidate's bytes and time, every kind in `SHOW META`)
+is not landed and changed no record.
+
+- [verified] **§0 re-read at the opening commit**: as written. The sites
+  moved (`command_dispatcher.cpp`: the insert's row record at `LogInsert`,
+  the update's at the `HEAP_OVERWRITE` block of the write walk); the layouts
+  did not (`payload.hpp`: 20 fixed bytes then the tuple; `UNDO_WRITE` 20
+  fixed bytes, a 28-byte tail header, the image; a 32-byte record header).
+  Kind 38 is the next unassigned (`record.hpp`, `kPackedBtreeSplit = 37` the
+  last, FY-S1's).
+- [verified] **The readers' census (GA-R6)**. Decoders of a row record or an
+  undo append: redo (`src/wal/redo.cpp`: `ApplyHeapWrite` for kinds 5 and 6,
+  `ApplyBtreeInsert` for 29, `ApplyUndoWrite` for 14, through `ApplierFor`)
+  and analysis (`src/wal/analysis.cpp`: `UNDO_WRITE`'s offset, for the
+  transaction's undo head; every other row kind by its envelope alone).
+  **Restore decodes none**: `VerifyBackupLog` (`src/server/restore.cpp`)
+  switches over the whole-page kinds and the point-in-time resolver over
+  checkpoint marks; a restore is mount recovery, so redo and analysis above
+  are its readers. **The undo phase decodes none**: it reads undo pages redo
+  rebuilt (`src/txn/recovery_undo.cpp`), never a log record. By kind and not
+  by payload: the stamp audit (`src/wal/stamp_audit.cpp`, every kind but
+  `PAGE_INIT` stamps, so a new row kind is audited as its base is), the kind's
+  name and bound (`src/wal/record.cpp`, `kMaxAssignedRecordType`), the tally
+  (`WalStats::kind_*`). **The writers, six sites**: the insert
+  (`CommandDispatcher::LogInsert`), the update (the write walk's
+  `HEAP_OVERWRITE`), a rollback's overwrite (`txn/row_compensation.cpp`),
+  the row-codec relations and the dropped-column clean
+  (`exec/wal_row_log.cpp` `LogHeapWrite`), the catalog (`catalog/catalog.cpp`
+  `LogCatRow`) and the undo append (`txn/undo_log.cpp` `LogUndoWrite`). The
+  tests that decode a real log's row or undo records: `insert_wal_test.cpp`,
+  `keystone_id_test.cpp`, `undo_log_test.cpp`, `wal_stream_test.cpp`, and the
+  codec's own (`wal_payload_test.cpp`, `wal_redo_test.cpp`); 31 test files
+  name the kinds. No tool, script or `sim/` source decodes one
+  (`sim/instance.cpp` names two in a comment; the two report scripts name
+  kinds by number). A reader to come: EJ's change feed (§7).
+- [hypothesis] V1 takes GA-Q2's share off the whole log. Falsifier:
+  scenario 5's log a row under 10 % smaller at `group` with every row record
+  and undo append packed. [verified] **Confirmed**: 19.8 % at one core and
+  19.1 % at four (19.4 % and 19.1 % at `strict`).
+- [measured] **Where scenario 5's log is**: the row's own records 48.3 to
+  49.5 % (`UNDO_WRITE` 25.2 to 25.9 %, `HEAP_OVERWRITE` 15.3 to 15.7 %,
+  `BTREE_INSERT` 7.3 to 7.5 %, `HEAP_INSERT` 0.5 %), the split 37.1 to
+  38.5 % (FY's), the page images 7.8 to 10.4 %. **By part, of the whole
+  log**: the envelopes (A) 24.7 to 25.3 %, the padding (B) 3.4 to 3.5 %, the
+  other zero bytes (C) 13.7 to 14.0 %, the carried cells' nonzero bytes (D)
+  4.2 to 4.3 %, the assigned bytes (G) 1.8 to 1.9 %; the before-image's
+  record whole (E) 17.3 to 17.7 %, the spill's pair (F) 6.0 to 6.2 %.
+- [measured] **V1 a record** (scenario 5): `HEAP_OVERWRITE` 146 B to 84 to
+  85 B, `BTREE_INSERT` 150 B to 78 to 79 B, `UNDO_WRITE{overwrite}` 170 B to
+  97 to 98 B, the
+  80-byte undo appends that carry no image to 61 to 63 B; 28 to 208 ns a
+  record; no row record of any cell failed to come out shorter.
+  `VARHEAP_APPEND` does not pack and is left.
+- [measured] **The declared width (GA-Q5)**: an update's log a row is 307,
+  394 and 794 B at `varchar(16)`, `(64)` and `(256)` for the same 12-byte
+  value, and 243, 240 and 266 B with V1. **The manual's statement waits for
+  the close**, so it states what the engine then logs.
+- [measured] **PostgreSQL beside it (GA-Q6)**: 3,245 B a commit record in
+  scenario 5 (its LSN window by `pg_waldump`; `pg_stat_wal`'s delta under
+  load is not that window) against 11,507 B (one core, `group`), 9,232 B
+  with V1; 86 % of its updates are one 81-byte `HOT_UPDATE` and none logs the
+  old row, its on-access pruning is 11.3 % of its log, its splits 3.0 %.
+- [verified] **The form taken to S1: the record's payload packed whole** - the fixed
+  fields and an undo append's tail header with the image, behind a 4-byte
+  prefix - and not the tuple image alone. It is what the spike measured, it
+  takes the zeros of part A's fixed fields too, and the rebuilt payload is
+  the row kind's own payload byte for byte, so the appliers that stand are
+  the appliers that run (GA-R3). CLA's design under GA-Q3 (a) and GA-Q4 (a),
+  made without operator input; the operator may reverse it.
+- [verified] **GA-Q1 confirmed as (a). GA-Q2 met by V1; S1 and S2 open for it** (GA-Q0
+  (b)). **GA-Q4 (a) stands**: the word form is smaller than the run-length
+  form on every row kind of scenario 5. **V2 is not opened** (GA-Q3 (a)'s
+  condition): part D after V1 is 7.1 to 7.4 % of scenario 5's log, under a
+  tenth; that "the log" there is scenario 5's is CLA's reading. V3, V4 and V5
+  are on paper in the results file; V4 (the undo append not logged) is the
+  largest part left, 12.3 to 12.7 % of the log after V1.
+- [measured] **The commit wait**: one binary, one run a cell, the spike's counting in
+  every run (some of it under the leaf's hold); no change is claimed and the
+  figures are not S3's A arm.
+- [verified] Suite: not executed - S0 lands documents and two `tools/` scripts, no
+  build input. So the stage is not offered to `dev` by rule 2b
+  (`rule-dev-branch.md`: a confirmed stage has its suite green on its
+  commit).
+- [measured] Overhead not measured; measured at the milestone's close.
+- [measured] Lock: taken at once on every pass (0 s waited). About 5.4 min of the
+  stage's 25 spent (the build 39 s, a smoke 13 s, the cells 231 s, a re-run
+  of PostgreSQL's width cells 39 s after the driver's container restart was
+  fixed).
+- [verified] **Review** (`critics-developer`, every figure recomputed from
+  `runs-s0.jsonl.gz`): the spike counts what the results file says it counts
+  (the pack sizes, the record sizes, the undo tallies summing to
+  `UNDO_WRITE`'s logged bytes to the byte) and every conclusion stands (V1
+  -19.1 to -19.8 %, V2 not opened, the word form). **Applied**: six prose
+  figures corrected (part A 24.7 to 25.3 %, part E after V1 12.3 to 12.7 %,
+  V1's bytes a record as ranges, the split's share 37.1 to 38.5 %, the
+  spill's undo record 53 to 55 B, and PostgreSQL's 3,245 B a commit record
+  with 5 page images - the 3,287 B had divided `pg_stat_wal`'s bytes by
+  `pg_waldump`'s commit count, two windows; the report script now takes
+  scenario 5's from `pg_waldump`'s alone); five overclaims reworded (the
+  waits are not S3's A arm, since every run carries the spike; the spike's
+  cost at an update; PostgreSQL's update is a `HOT_UPDATE` for 86 % of its
+  updates, not all; V1 takes most of the declared width out, not all; the
+  parts-of-log table's columns overlap); the "V2 build time" column relabeled
+  an upper bound; a NULL tagged cell's zeros stated as part B; the width
+  section's second copy of the cell table dropped; one sentence on ASH
+  reading a one-core `strict` sync as `cpu.on_cpu`. **Rejected**: the
+  driver's `pg_waldump` end bound (`pg_current_wal_flush_lsn()` in place of
+  the insert LSN, which is why the by-rmgr read was refused) and its
+  `"roll" in k` key match, and the driver's and the report script's
+  de-duplication - the driver committed here is the one that produced the
+  archive, a change to it after the run would put an unrun instrument beside
+  its results, and neither finding moves a table; the end bound is taken up
+  if S3 runs PostgreSQL again.
+
+### GA-S1 landed 2026-12-02
+
+On `wf-ga` after `c9a6bdd76`, the merge of `origin/dev` (`e71412f32`: FY
+closed, FZ closed narrow, the note-tag and auto-patch-tag rules) into the
+work branch; the register's FY and FZ rows were taken from `dev` and GA's
+kept. The stage was begun in runner run 1796186408233, stopped by the
+operator with its code uncommitted (`a3491e939` is that code as left), and
+finished in runner run 1796198959398.
+
+- [implemented] **The record**: kinds 38 to 41, `PACKED_HEAP_INSERT`,
+  `PACKED_HEAP_OVERWRITE`, `PACKED_BTREE_INSERT`, `PACKED_UNDO_WRITE`
+  (`record.hpp`; `kMaxAssignedRecordType` 41), each the payload of the row
+  kind it stands beside packed whole: a 4-byte prefix `[raw_len u16 | format
+  u8 = 1 | reserved u8 = 0]`, a bitmap of the payload's 8-byte words, and for
+  each nonzero word a mask byte and its nonzero bytes (`payload.hpp`,
+  `wal.md` §5.2). `EncodePackedRowPayload` answers 0 where the packed record
+  would not be shorter than the verbatim one; `DecodePackedRowPayload`
+  rebuilds the payload byte for byte and refuses, `Corruption` by name,
+  everything that is not exactly one encoding (GA-R5). `PackedRowKindOf`,
+  `RowKindOfPacked` and `IsPackedRowRecord` map the kinds. No path writes a
+  packed kind and redo has no applier for one: that is S2.
+- [verified] **Cells**: `wal_payload_test.cpp` - a round trip at every
+  length and density through the record envelope, the limit at which the
+  encoder declines, and one cell for each refusal of GA-R5, each naming the
+  message it must reach; `wal_packed_row_test.cpp` - five cells that
+  round-trip the payloads the engine itself logged for every row shape of
+  GA-R3 (a null, an empty value, an inline value at the cell's limit and one
+  byte past it, a spilled value, a row of `SPARE` slots, a dropped column's
+  bytes carried through an overwrite, a heap's row and a btree's, a
+  rollback's compensation, undo appends with and without an image, catalog
+  rows). No row record of any cell is declined by the encoder.
+- [verified] **Review** (`critics-developer`; correctness, the spec's
+  statements, duplication): no encoding bug - the encoder's bound is exact
+  and no store leaves the buffer, and over a payload padded to the record
+  alignment, which is what `DecodeRecord` hands back, the decoder admits one
+  byte string a payload. **Applied by the reviewer**: the decoder's
+  not-shorter check judges its input as its aligned record
+  (`AlignToRecord(in.size())`), so an unpadded span cannot pass a form its
+  record would not (no log could reach the old behaviour; a cell for it);
+  every refusal cell names the refusal it must reach, which showed one cell
+  reaching "nonzero padding" where it claimed "bytes past the last word"
+  (relabelled; the other refusal has its own cell); the catalog cell asserts
+  nothing was declined; three statements reworded that claimed an applier or
+  a writer S1 does not have, and `wal.md`'s "16-byte prefix" corrected to 4.
+  **Taken from its proposals**: `IsPackedRowRecord` is defined by
+  `RowKindOfPacked`; the row pack's word size is the page pack's constant.
+  **Declined**: one zero-word packer shared by the page image and the row -
+  the page's loop is fixed at 1,024 whole words under a compile-time limit
+  and is the path DH and FY measured, the row's has a short last word and a
+  limit a payload; a shared helper puts the row's branches in the page's
+  loop or is a template of two instantiations, for about 40 lines. Aspects
+  not applying: no page, undo page or superblock format touched and no path
+  writes the kinds, so no crash, recovery or concurrency aspect at S1.
+  Gaps the reviewer named and S2 takes: an undo append checked by count and
+  not by "carries an image"; the dropped-column shape on a btree only.
+- [verified] Suite: `ctest -LE bs-nightly -j4` on these build inputs, 5,836
+  of 5,836 passed (5 disabled or skipped as at the base), 212 s.
+- [measured] Overhead not measured; measured at the milestone's close.
+- [measured] Lock: taken at once on every pass in this run (0 s waited; the
+  earlier run waited 1,182 s for its Debug build, a tenth of which counts).
+  About 17 min of the stage's 25: the earlier run's about 5, then a Debug
+  build of the merged tree 128 s, the review's incremental build and 71
+  cells about 4 min, the suite's build 130 s and its run 212 s.
