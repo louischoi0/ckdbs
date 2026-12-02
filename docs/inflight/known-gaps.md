@@ -635,6 +635,70 @@ re-read sixteen**; the others are as true as the commit each names.
   scope, `strict` and `relaxed`, and the rate, the CPU an operation and
   the lock wait beside the spans. Cost only. Owner: `docs/spec/wal.md`
   §4.1.
+
+  **Restated by GF** on `wf-gf` at `65bc610ee`, 2026-12-03
+  (`instructions/v3.2.0/workorder-gf-segment-body-off-the-commits-sync.md`,
+  closed narrow; `instructions/v3.2.0/gf-s0-census.md`, the code read at
+  `ca4e8125a`; `instructions/v3.2.0/gf-s2-proof.md`, read at `a87902f51`;
+  `bench/v3.6.2/results-gf-s1-one-core-strict-paced-body-v3.6.2-33-g8a5b2fb88.md`,
+  the base binary of `8a5b2fb88` and a spike binary of `36c60e45c`, never
+  merged; no build input differs between `8a5b2fb88`, `a87902f51` and
+  `65bc610ee`):
+  **GF took this entry up and built nothing. The body is built as it was,
+  and no form that takes its cost is shown safe or shown to pay.**
+  - **The arm's refusal is traced** (the census's §6): a pooled file that
+    had been another instance's segment 0 was segment 0 of a fresh
+    instance, and recovery's analysis and redo took up 12,128 stale
+    records and replayed 12,087 (run) before the WAL gate refused a
+    page's LSN at the store sync (that place read from the code and the
+    order of the log's lines, not stepped through). The arm's pool
+    crossed instances; KG-512 is the same take-up with no pool.
+  - **A paced build** (an `fdatasync` after each 1 MiB of the body) took
+    3.9 % and 5.3 % off the two spans at 4 and 8 cores against A's mean,
+    inside the A/A spread, one run an arm; the syncs of 262 ms and over
+    went from 6 to 10 a window to 0 to 2 and the wait stayed. Not built.
+    Its `sync_file_range` form was not run.
+  - **The recycled form is not proved** (the proof's §3, §4, §9; argued
+    from the source under three assumptions about the device and the
+    file system, nothing run, no cell written). Under a pool protocol of
+    eight rules seven of its nine lemmas hold on paper - one of them with
+    a writer's rule more (the seal writes its short tail as zeros), two
+    with a constraint on what may link or copy a file of the log's
+    directory that no test closes - and an eighth holds only given the
+    ninth. The ninth, "no old record is read as the stream's", holds for
+    a record an earlier segment wrote as a record and **does not hold
+    for bytes inside a logged payload**: the reader accepts a record on
+    its length, an
+    unkeyed CRC32C and `lsn == position` (`src/wal/record.cpp`,
+    `RecordReader::Next`), a page that does not pack, a spilled value and
+    an index entry are logged as their bytes stand, and on a recycled
+    body such bytes can lie at the stream's end at a mount.
+    `[quiet-wrong]` in that unbuilt form: rows no declared invariant
+    admitted, with no refusal. The reader's half is read from the source;
+    **that a client can place the bytes through SQL is assumed**, and
+    whether a `varchar` value can carry a zero byte was not read.
+  - **No guard for it was spiked or measured** (the proof's §3.4): a seed
+    in the CRC is a format event; zeros made durable ahead of the stream
+    are assumed to cost as the paced build does; a test of every appended
+    byte lets a client force rolls; a body of unwritten extents
+    (`FALLOC_FL_ZERO_RANGE`) leaves no residue and puts the extents'
+    conversion inside the commit's sync, a cost never measured.
+  - **The arm measured again did not repeat GE-S3's rate at 8 cores**
+    (GF-S1, one run a group): its two spans were 64 to 79 % under each
+    group's lowest A run and its rate inside the A/A spread at 4 and 8
+    cores - 2,418 tps at 8 against A's 2,167 and 2,392, where GE-S3 read
+    4,430 and 4,591 - with the longest transaction at 169 to 578 ms
+    against 440 to 2,691 ms. What went with the rate is KG-511's; the
+    one-core fall is KG-499's. `strict` read inside a band that shows
+    only a move past 60 %; `relaxed` was not run.
+
+  **That GF ended at the proof is CLA's proposal, adopted under auto gate
+  (GF-Q7 (b)), and not the operator's decision; the recycled form is not
+  ruled on.** No open order owns this entry. GF's order (§5a, "Recorded
+  at GF-S2") recommends one, in this sequence: whether bytes a client
+  chose are in the threat model, and the guard that follows; what makes
+  the arm wait flushes out (KG-511); the one-core cause (KG-499); only
+  then cells and a build. Cost only as the tree stands.
 - **KG-507. 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of
   them in a mode of about 10 ms, and what brings that mode on is not
   established.** Same files and
@@ -685,6 +749,33 @@ re-read sixteen**; the others are as true as the commit each names.
   segment header or the superblock is a format event (GF-R1), and a
   refusal of a non-empty log directory at a fresh mount is a contract no
   spec states. Owner: `docs/spec/wal.md` §4.1; no order takes it.
+- **KG-513. A record torn across device sectors is accepted where its mix
+  of kept sectors and what lay beneath the others passes the CRC.** Read
+  at GF-S2 on `wf-gf` at `a87902f51`
+  (`instructions/v3.2.0/gf-s2-proof.md` §3.1 and §3.3's (a3)); **argued
+  from the source under an assumption about the device, not run.**
+  `RecordReader::Next` accepts a record on a header that is not all
+  zeros, its `total_len`, a CRC32C with no key and no seed that differs
+  between segments, and `lsn == position` (`src/wal/record.cpp`).
+  `[assumed]` (the proof's M1, the model `wal.md` §4.2's hole rests on):
+  after a power cut a write no returned sync covered can be on the
+  device in any subset of its sectors, the others holding what was
+  durable there before - zeros, on a fresh body. Where such a mix of a
+  record of more than one sector passes the CRC, the scan reads a record
+  no writer produced. Estimate, CLA's (the proof gives none for (a3)):
+  once in 2^32 such torn records by accident (basis: zeroing whole
+  sectors is an error pattern that does not depend on the CRC, which a
+  32-bit CRC misses about once in 2^32; the header's sector must be
+  kept; confidence: medium). A writer who chooses a record's payload can
+  make such a mix pass, CRC32C being linear and unkeyed; that a client
+  can shape a logged record so through SQL is `[assumed]`, as in
+  KG-506's restatement, and which sectors a cut keeps is not the
+  client's to choose. **What analysis and redo then do with such a
+  record was not traced, and whether a result can be wrong is not
+  established.** A seed in the CRC does not change it (the proof's
+  §3.3). It qualifies `wal.md` §5.2's "The record's CRC makes the split
+  atomic", which holds to the CRC's strength. GF does not close it, and
+  no order takes it. Owner: `docs/spec/wal.md` §4.2.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
@@ -2089,6 +2180,55 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   (`bench/v3.6.2/results-ge-s3-segment-body-arm-v3.6.2-18-g3ddad5856.md`).
   The cause is not determined; FA-S4's inline policy is one candidate and
   was not re-opened by GE (GE-Q5 (a)).
+
+  **Restated by GF** on `wf-gf` at `65bc610ee`, 2026-12-03
+  (`bench/v3.6.2/results-gf-s2-one-core-writer-placement-v3.6.2-35-ga87902f51.md`:
+  12 cells at one core, `group`, 32 terminals, A (the binary of
+  `8a5b2fb88`) and GE-S3's arm (a spike binary of `36c60e45c`, never
+  merged), three runs each with the writer's thread on CPU 1 and three
+  as built, the device probed before every cell;
+  `bench/v3.6.2/results-gf-s1-one-core-strict-paced-body-v3.6.2-33-g8a5b2fb88.md`):
+  **the arm's one-core fall still has no cause, and a commit's wait cut
+  in part bought no rate at one core.**
+  - **In the base binary a CPU of its own for the writer took 43 % off
+    the two spans and the rate did not rise** (7,788 to 4,471 µs and
+    2,950 to 2,862 tps, on the means of three runs; every run's spans
+    with the placement are under every run's without, and the rates
+    overlap). Nearly all of it is `w4_sync` (4,283 to 1,173 µs on the
+    means; `w3_sync_wait` 3,505 to 3,298 µs), as in GE's restatement
+    above. The writer's wait for a CPU went from 12.5 to 17.4 s of a
+    27 s window to 0.02 to 0.03 s, in both binaries. The time a commit no
+    longer waited reappears as lock wait (354 to 1,381 µs an operation on
+    the means) and run-queue wait (1,130 to 2,576 µs). GE-S2's one run of
+    that placement read the same way.
+  - **The log's I/O still bounds the rate**: GE-S2's floor, the log on
+    tmpfs with the two spans at 0 µs, ran the shape at 3,947 tps against
+    2,838 tps. No one-core cell of GF-S2 has spans between 517 µs and
+    0 µs with a rate over A's, so where the bound lies between them is
+    not read.
+  - **The arm's mean rate is under A's in three passes**: -26.0 % (GE-S3),
+    -23.3 % (GF-S1, one run an arm), -13.5 % (GF-S2), and -12.7 % with
+    the writer on CPU 1. On runs GF-S2 is mixed: one arm run of three as
+    built, and two of three with the placement, are under A's lowest run
+    less the A/A spread.
+  - **The inline sync (H1) is not determined**: GF-S1's arm cell showed
+    the whole signature (p50 1.9 times, lock wait 8 times, run-queue wait
+    2.7 times A's) with 26 of its 38,505 syncs inline, and both cells
+    meant to turn the policy off are void by the plan's own test.
+    **The hand-off on the reactor's CPU (H1b) is not determined** by the
+    rules written before GF-S2's pass; beside the rules, the placement
+    removed the writer's wait and the arm's mean deficit did not move.
+  - **[hypothesis] H1c**: in the arm's low band (three cells of six,
+    2,201 to 2,355 tps, the cells whose commits waited least) the
+    reactor's thread is blocked off its CPU while sessions are ready.
+    Its one written test does not refute it, on three cells: 12.42 to
+    13.32 s blocked of 27 s against 9.07 to 11.76 s in A's six. Where
+    the thread sleeps is not read; that needs the scheduler's
+    tracepoints, which are root's on the bench host. What puts a cell in
+    the low band is not read either.
+
+  FA-S4's policy is unchanged by GF (GF-Q2 carries no mark). Not run at
+  one core: `strict` and `relaxed`. No open order owns this entry.
 - **KG-500. `sys.commit_wait_spans` loses a commit that waits longer than
   the log's writes take to fill its ring.** A ring holds 16,384 events
   (`CommitSpanLog::kEntries`) and a commit reads the event of its own
@@ -2178,6 +2318,25 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   GC-R1: under a tenth of the wait); that reading is of the wait, not of
   the CPU, and of cells with fast writes. Cost only; no result is wrong.
   Owner: `docs/spec/wal.md` §6.
+
+  **Restated by GF** on `wf-gf` at `65bc610ee`, 2026-12-03
+  (`bench/v3.6.2/results-gf-s1-one-core-strict-paced-body-v3.6.2-33-g8a5b2fb88.md`;
+  one pass, one run an arm a group): **in GF-S1's three cells above one
+  core, a binary that builds no segment body in the window waited
+  flushes out for 0.5 to 2.2 ms a commit.** GE-S3's arm (a spike binary
+  of `36c60e45c`, never merged; KG-506), run again at GF-S1, read 542 µs
+  at 4 cores, 2,191 µs at 8 and 531 µs at 4 cores `strict`, against 1 to
+  2 µs in every A and paced-build cell above one core, with server CPU
+  an operation at 836, 2,523 and 845 µs against A's 345 to 585 µs; this
+  entry's line gives 831 and 821 µs for the two 4-core cells, an
+  extrapolation past its fitted range. GE-S3's own arm cells, read back
+  from its archive: 634 and 522 µs at 4 cores, 192 and 0.8 µs at 8, the
+  same arm on a pool made the same way - and its rate at 8 cores was
+  56 % over A's where the wait-out was under 200 µs, and 1 % over A's
+  higher run, inside the A/A spread, where it was 2,191 µs. What makes
+  that binary
+  wait flushes out is not read. At one core the wait-out is 0 µs in
+  every cell of GF-S1 and in all twelve of GF-S2.
 
 - **KG-501. A reactor's time outside its polls is read on one core at a time.**
   `sys.meta`'s `sched_*` fields are the reading session's core's, and the

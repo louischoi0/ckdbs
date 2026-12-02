@@ -1,12 +1,13 @@
 # Work order GF - the next segment's body off the commit's sync: a retired segment's file as the next body, proved before it is built (KG-506)
 
-Status: **OPEN since 2026-12-02, GF-S0 landed 2026-12-02, GF-S1 and GF-S2
-landed 2026-12-03** (§9's Stage log; opened on worktree `wf-gf` from
-`ca4e8125a` in workflow mode under auto gate, GF-Q0 in §5a; **H1 and H1b
-not determined, P not built, (a) not proved for R as §2 writes it, and
-GF-Q7 (b) adopted in §5a's "Recorded at GF-S2": GF ends at the proof
-(`gf-s2-proof.md`), R is not built in GF, GF-S3 to GF-S6 are not run and
-what is left is the milestone's close**). What follows is the order as
+Status: **CLOSED NARROW 2026-12-03** (§9's Stage log, "GF closed narrow";
+opened 2026-12-02 on worktree `wf-gf` from `ca4e8125a` in workflow mode
+under auto gate, GF-Q0 in §5a; GF-S0 landed 2026-12-02, GF-S1 and GF-S2
+2026-12-03). **Nothing is built: H1 and H1b not determined, P not built,
+(a) not proved for R as §2 writes it, and GF-Q7 (b) adopted in §5a's
+"Recorded at GF-S2" - GF ends at the proof (`gf-s2-proof.md`) and GF-S3
+to GF-S6 are not run. Every mark is CLA's proposal under auto gate and
+none is the operator's; R is not ruled on.** What follows is the order as
 written. Written by CLA in an
 interactive session on worktree `gf-segment-body-order` from `b838f688d`
 (`v3.6.2-23-gb838f688d`, `origin/dev`), documents only. **Nothing was
@@ -544,6 +545,64 @@ probed before every cell.
 - **No tag at this stage**: the path's one tag is the close's, and the
   question of a `z` tag taken on `dev` (§6) is still the operator's.
 
+Recorded at the close (2026-12-03), on `wf-gf` at `65bc610ee`. **Two
+marks, each CLA's proposal, adopted under auto gate (runner run
+1796230427472)**; no word of the operator's exists on either. No GF-Q
+item gains a mark: GF-Q7 (b) stands as recorded at GF-S2.
+
+- **The status is `closed-narrow`.** The register's vocabulary
+  (`instructions/milestones.md`) has two words that are both true of GF:
+  `closed-narrow`, "closed with a narrower scope than written", and
+  `abandoned`, "closed with nothing built". `closed-narrow` is taken: GF
+  ran three stages to a path §6 wrote before the first landed ("GF ends
+  at the proof"), each delivered its row's documents and measurements,
+  and R is neither dropped nor ruled on. **No stage had what its row
+  ends in**: GF-S1's "stop for the operator" and GF-S2's "the operator's
+  own marks; a stop" were answered by CLA's proposals under auto gate or
+  left unmarked, and GF-S1's `relaxed` cells were cut. **Passed over**:
+  `abandoned`. The register's five orders that carry it each closed
+  with nothing built, on the operator's word or standing go-ahead: DG,
+  CW, EV and EE at their first gate, and **DM at a later one, after its
+  V1 failed - the shape nearest GF's, and the case against this mark**.
+  FM, under auto gate, is `closed-narrow` with nothing built. What
+  keeps `closed-narrow`: GF-Q7 (b) as written ends GF at GF-S2 with
+  "the build an order of its own", which defers R and drops nothing,
+  and no word of the operator's ends the candidate, as one did in each
+  of the five. The vocabulary does not settle it; the mark is one cell
+  of the register and this order's Status line. Also passed over:
+  `closed-paper`, which is the operator's word's.
+- **No tag is taken.** `rule-dev-branch.md` rule 6 is followed as written
+  (no tag from `dev` but a superblock move's; `kSuperBlockVersion` is 43
+  at both ends), and §6 has GF take none before the operator settles the
+  disagreement with `CLAUDE.md`. `v3.6.3`, operator-named on `main` at
+  `eebfbbc62`, is the highest tag and contains no commit of GF.
+  **Passed over**: a `z` tag on the closing merge on `dev`
+  (`CLAUDE.md`, Version Management) - a tag message is a durability
+  claim, and GF built nothing it could state.
+- **Correction: "there is no opening commit's binary that differs from
+  the closing one's" ("Recorded at GF-S2") is false.** Evidence:
+  `git diff ca4e8125a 65bc610ee` outside `docs/`, `bench/` and
+  `instructions/` names `include/kds/wal/commit_span_log.hpp` and
+  `tests/commit_wait_spans_test.cpp`. Both are GE-S6's change
+  (`a20f3c1cc`), brought by the merge of `origin/dev` at `8a5b2fb88`;
+  `git diff a20f3c1cc 65bc610ee` over the same paths is empty. What
+  stands: **no commit of GF's own changed a build input.** The two files
+  were set against GE's opening commit at GE's close, in an A/B whose
+  pairs cannot see a cost under 16 % and which leaves "whether the
+  layout was the cost" not measured (KG-510). **GF closes with no A/B of
+  its own**: it has no change of its own to measure, and it does not
+  settle KG-510.
+- **Superseded**: §6's "GF ends at the proof ... one tag at the close",
+  by the mark above (no tag is taken); and GF-S6's row ending in "the
+  operator's word on landing", by `rule-dev-branch.md` rule 2a (the
+  close lands on `dev` with no word; `main` is the operator's).
+- **Left for the operator, none of them a mark**: whether GF-Q7 (b)
+  stands or R is built on a threat model that leaves a client's bytes
+  out; that threat model and its guard (the proof's §3.4); an order for
+  KG-506, one for KG-512 and one for KG-513; the `z` tag on `dev`; the
+  status word above; and who marks §2's (a) to (i), on which GF-R3 and
+  the run's prompt disagree (the third bullet under GF-Q0).
+
 ## 6. Stages
 
 | stage | what | ends in |
@@ -1002,3 +1061,167 @@ and DY's lemmas; no protocol changed. Performance: the pass above;
 overhead not measured, no build input changed. The document trail: the
 proof, the results file, §5a, this entry and GF's row of
 `instructions/v3.2.0/index.md`; `known-gaps.md` is the close's.
+
+**Offer to `dev`** (rule 2b), of `1956f6399` by
+`bench/v3.6.2/archive/gf/s0/offer_dev.sh`:
+
+[implemented] **applied and pushed**: the merge `c3837f2a2` over
+`origin/dev` `b9670e8e8`, pushed to `dev` with `--no-verify` - **the hook
+was skipped and no suite ran on the merge**. Its tree is the stage's
+commit's own (`dev` had not moved since GF-S1's offer), whose build
+inputs are `a20f3c1cc`'s, where GE's closing run read 5,852 of 5,852.
+
+### GF closed narrow 2026-12-03
+
+[opened] The close taken up on `wf-gf` at `65bc610ee`
+(`v3.6.2-37-g65bc610ee`) in workflow mode under auto gate (runner run
+1796230427472). `origin/dev` stood at `c3837f2a2`, GF-S2's offer, whose
+tree differs from `wf-gf`'s by that offer's note alone; nothing was
+merged. The close is not a stage (§5a, "Recorded at GF-S2"): of GF-S6's
+row it does what applies where nothing is built. **GF is closed narrow**;
+the status and the tag are §5a's "Recorded at the close".
+
+[implemented] The close's records, documents only:
+`docs/inflight/known-gaps.md` - **KG-506 restated** (the census's trace
+of the arm's refusal, the paced build's reading, the proof's result and
+its unmeasured guards, the arm's second measurement, and that no open
+order owns it), **KG-499 restated** (the one-core cells: the base
+binary's 43 % off the two spans for no rate, GE-S2's floor as the bound,
+H1 and H1b not determined, H1c), **KG-511 restated** (the arm's
+wait-outs at 4 and 8 cores, which GF-S1 read and entered in no entry);
+**KG-513 entered** (the review's finding: the proof's (a3) is true of
+the tree today - a record torn across sectors is accepted where its mix
+of kept sectors and zeros passes an unkeyed CRC; argued under M1, not
+run, and whether a result can be wrong is not established); their rows
+in `known-gaps-coverage.md`; this order's Status; GF's rows in
+`instructions/milestones.md` and `instructions/v3.2.0/index.md`. What
+else GF found that is true of the tree today is KG-512, entered at
+GF-S1. (a2), the seal's short tail, the changed meaning of
+`recovery_torn_tail` and the effect of an archive's copy by reference
+are properties of R, which is unbuilt, and are KG-506's and the
+proof's. **No spec changes**: nothing is built, and the proof's §7
+lists the sentences of `wal.md` a build of R would owe.
+
+**What GF leaves, whole** (each in its stage's entry above):
+
+- **Found**: the arm's refusal traced to recovery's analysis and redo
+  (GF-S0); a fresh data file on a used log directory served from the
+  other instance's log with no refusal, on the base binary (KG-512,
+  `[quiet-wrong]`, no order takes it); a record torn across sectors
+  accepted where its mix passes the CRC, argued and not run (KG-513);
+  the manual's `cp %p` archive example copies by reference on this
+  host.
+- **Measured**: the paced build took nothing off the commit's wait
+  (GF-S1); the arm's rate at 4 and 8 cores stayed inside the A/A spread
+  while it waited flushes out (GF-S1, KG-511); at one core the arm's mean
+  rate is under A's in three passes and in the base binary a wait cut by
+  43 % bought no rate (GF-S2, KG-499). H1, H1b, H2 and H3 are not
+  determined; H1c is formed and not refuted on three cells; H4 and H5
+  were not measured, since no build holds a pool.
+- **Argued on paper, unrun**: (b) to (e) and (g) to (i) under the pool's
+  eight rules, (e) with E1 and (g) and (h) with a constraint no test
+  closes; (f) only given (a). **Not proved**: (a), for bytes inside a
+  logged payload.
+- **Built**: nothing. P, R, the cells of the proof's §6 and every guard
+  of its §3.4 are unbuilt; GF-S3 to GF-S6 were not run; `relaxed` was
+  never run, and `strict` in one group at 4 cores.
+- **Open on the close**: KG-506, KG-499, KG-511, KG-512, KG-513.
+
+**Suite**: not executed at the close, and in no stage of GF. No commit of
+GF's own changed a build input, and no build input on `wf-gf` differs
+from `a20f3c1cc` (`git diff a20f3c1cc 65bc610ee` outside `docs/`,
+`bench/` and `instructions/` is empty, re-read at the close; the close's
+own commit changes `docs/` and `instructions/` only). The reading the
+close rests on is GE's closing run at `a20f3c1cc`, 5,852 of 5,852
+(`ctest -LE bs-nightly -j4`; GE's order, its Stage log at GE-S6), made
+by another session and not repeated here (`CLAUDE.md`: a suite run green
+on the build inputs being pushed is not run again).
+
+**Overhead**: not measured - no A/B was run at the close, and GF closes
+without one. No commit of GF's own changed a build input; the two files
+that differ between its opening and closing commits are GE-S6's, and
+what GE's close read of them is KG-510's (§5a, "Recorded at the close",
+the correction).
+
+**Time**: 0 s of tests, builds or measurements at the close; nothing ran
+under either lock. The milestone: about 39.3 of its 80 minutes, GF-S2's
+count, unchanged.
+**Review** (`critics-developer`, the close's uncommitted tree against
+`65bc610ee`, two passes; report only, no build input to fix). **The
+first** confirmed every figure of the three restatements against its
+results file, recomputing the ratios, the reader's four tests against
+`record.cpp`, and every git claim of the close - the two files that
+differ from `ca4e8125a`, the empty diff from `a20f3c1cc`, `v3.6.3`
+holding no commit of GF - and found eleven statements wrong or wider
+than their source and three repeats. **Applied**:
+
+- KG-506 said "eight of its nine lemmas hold"; the proof's §9 has (e)
+  with a writer's rule more, (g) and (h) with a constraint no test
+  closes, and (f) only given (a). Restated, here and in `index.md`;
+- **the close said GF left nothing true of today's tree unentered, and
+  the proof's (a3) is**: KG-513 entered, with its row;
+- "each delivered what its row names" was false - GF-S1's and GF-S2's
+  rows end in the operator's stop and marks, which no stage had (§5a);
+- "the two files were measured at GE's close" said more than KG-510
+  does; restated as what that A/B could and could not see, and the
+  Overhead paragraph says "not measured";
+- `milestones.md`'s `landed` cell, `n/a` to `-`: GF has documents to
+  land and none has reached `main`;
+- KG-511's headline scoped to GF-S1's three cells, "run again at GF-S1"
+  and "a pool made the same way" (GF-S1 made its own pool); KG-499's
+  "no one-core cell of GF-S2", and the clause that nearly all of the
+  43 % is `w4_sync`, which is what reconciles it with GE's restatement;
+  the refusal's place marked as read and not stepped through; the
+  commits each restatement's figures are true of;
+- §6's two lines the close supersedes, named; the grounds for
+  `--no-verify` in the landing's paragraph and the merge's message;
+- the cuts: KG-506's bullet on the arm made a pointer to KG-511 and
+  KG-499, and the Overhead paragraph a pointer to §5a.
+
+**The second** read the corrections and KG-513 sentence by sentence.
+Applied: KG-513's "no acknowledged commit rests on it" cut - wrong for
+`relaxed`, which acknowledges before the sync (`wal.md` §1), and beside
+the point, the open question being what redo does with such a record;
+its lead no longer blames the missing key, which its own last sentence says
+a seed would not mend; M1 quoted whole ("what was durable there
+before"); the estimate named as CLA's with its basis; `wal.md` §5.2's
+sentence that it qualifies, cited; the lemma count in this entry and in
+`index.md`; KG-513 in the lists that lacked it; the status mark's
+grounds, which had read three of the five `abandoned` orders and
+skipped DM, the case against.
+
+**Rejected**: taking `abandoned` for the status - the mark stands with
+DM named and what keeps `closed-narrow` said (§5a), and the operator
+can turn it in one cell; cutting the "Built" bullet of "What GF leaves"
+as a repeat of the Status line - an entry here is read alone, as GE's
+close is, and the bullet carries what was never run; moving KG-499's
+`order` and `stage` columns to GF - the columns keep the order that
+first took an entry, said in the row. **Not verified by the review**:
+whether redo of an accepted torn record changes a result (KG-513 says
+it was not traced); GE-S3's wait-outs against its archive (taken from
+GF-S1's table); the minutes.
+
+**Aspects** (`rule-workflow-mode.md`). Correctness and the hard
+invariants: no engine source changed in GF. Spec conformance: no spec
+changed and none is owed, nothing being built. Crash and recovery: GF's
+subject - read (the census), argued (the proof) and run twice at GF-S0;
+the close adds no reading. KG-512 (run) and KG-513 (argued, not run)
+are the two findings true of today's tree. Concurrency: no protocol
+changed. Performance: the
+"Overhead" paragraph above. The document trail: this entry, §5a, the
+four entries of `known-gaps.md` and their rows, `milestones.md`,
+`index.md`.
+
+**Version**: no tag (§5a, "Recorded at the close"). `kSuperBlockVersion`
+is 43 at both ends.
+
+**The landing** follows this commit (`rule-dev-branch.md` rule 2a):
+`wf-gf` merged into `dev` as a merge commit of two parents over
+`origin/dev` (the `--no-ff` merge, made without a checkout as the
+stages' offers were) and `dev` pushed with `--no-verify` - **the hook
+skipped and no suite run on the merge**, on two grounds its commit
+message names: the merge's tree differs from `origin/dev`
+(`c3837f2a2`) in `docs/` and `instructions/` only, and its build inputs
+are `a20f3c1cc`'s, where GE's suite above ran. The merge's commit id is
+the runner's record, since this entry cannot name a commit made after
+it. `main` is untouched.
