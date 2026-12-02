@@ -215,6 +215,7 @@ TEST_F(WalPackedRowTest, ACatalogRowRoundTrips) {
     ASSERT_FALSE(HasFatalFailure());
     EXPECT_GT(created.rows(), 0u) << "CREATE TABLE logged no catalog row";
     EXPECT_GT(created.undo_write, 0u) << "CREATE TABLE logged no undo append";
+    EXPECT_EQ(created.not_packed, 0u) << "a catalog row was declined, so not round-tripped";
 }
 
 TEST_F(WalPackedRowTest, ABtreeRowOfEveryValueShapeRoundTrips) {

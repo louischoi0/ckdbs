@@ -806,11 +806,14 @@ TEST(WalPayloadTest, PackedRowPayloadRefusesEverythingThatIsNotOneEncoding) {
     ASSERT_TRUE(DecodePackedRowPayload(good, back).ok());
     ASSERT_EQ(back, raw);
 
-    const auto refused = [&](std::vector<std::byte> payload, const char* what) {
+    // Each cell names the refusal it must reach, so a cell an earlier check
+    // refuses for another reason fails.
+    const auto refused = [&](std::vector<std::byte> payload, const char* why) {
         std::vector<std::byte> out;
         const Status s = DecodePackedRowPayload(payload, out);
-        EXPECT_EQ(s.code(), StatusCode::kCorruption) << what;
-        EXPECT_NE(s.message().find("packed row record"), std::string::npos) << what;
+        EXPECT_EQ(s.code(), StatusCode::kCorruption) << why;
+        EXPECT_NE(s.message().find("packed row record"), std::string::npos) << s.message();
+        EXPECT_NE(s.message().find(why), std::string::npos) << s.message();
     };
     const auto with = [&](std::size_t at, std::uint8_t value) {
         std::vector<std::byte> payload = good;
@@ -826,40 +829,49 @@ TEST(WalPayloadTest, PackedRowPayloadRefusesEverythingThatIsNotOneEncoding) {
     const std::size_t bitmap = kPackedRowPrefixSize;
     const std::size_t first_mask = bitmap + 2;
 
-    refused(std::vector<std::byte>(kPackedRowPrefixSize - 1), "shorter than its prefix");
-    refused(with(kPackedRowFormatOffset, 2), "another format");
-    refused(with(kPackedRowFormatOffset, 0), "format 0");
-    refused(with(kPackedRowReservedOffset, 1), "a nonzero reserved byte");
-    refused(with_raw_len(0), "an empty payload");
-    // A payload the packed record is not shorter than: the writer logs it
-    // as its row kind, so no log holds this.
-    refused(with_raw_len(good.size()), "a record as long as the verbatim one");
-    refused(with_raw_len(good.size() - 7), "a record as long as the verbatim one, aligned");
+    refused(std::vector<std::byte>(kPackedRowPrefixSize - 1), "payload is 3 bytes, needs 4");
+    refused(with(kPackedRowFormatOffset, 2), "is of format 2");
+    refused(with(kPackedRowFormatOffset, 0), "is of format 0");
+    refused(with(kPackedRowReservedOffset, 1), "has a nonzero reserved byte");
+    refused(with_raw_len(0), "names an empty payload");
+    // A payload the packed record is not shorter than: the encoder declines
+    // it, so no log holds this.
+    refused(with_raw_len(good.size()), "is not shorter than");
+    refused(with_raw_len(good.size() - 7), "is not shorter than");
+    {
+        // Two nonzero words of 16 bytes: nine bytes, an aligned record of
+        // 16, as long as the verbatim one. Unpadded, it is judged as its
+        // record all the same.
+        const std::vector<std::byte> unpadded{
+            std::byte{16}, std::byte{0}, std::byte{kPackedRowZeroWords}, std::byte{0},
+            std::byte{0x03}, std::byte{0x01}, std::byte{0x11}, std::byte{0x01}, std::byte{0x22}};
+        refused(unpadded, "is not shorter than");
+    }
     {
         // 800 bytes name a 13-byte bitmap; the body holds 4.
         std::vector<std::byte> short_bitmap(kPackedRowPrefixSize + 4);
         short_bitmap[kPackedRowRawLenOffset] = std::byte{0x20};
         short_bitmap[kPackedRowRawLenOffset + 1] = std::byte{0x03};
         short_bitmap[kPackedRowFormatOffset] = static_cast<std::byte>(kPackedRowZeroWords);
-        refused(short_bitmap, "a body that ends inside its bitmap");
+        refused(short_bitmap, "ends inside its bitmap");
     }
     refused(with(bitmap + 1, static_cast<std::uint8_t>(good[bitmap + 1]) | 0x08),
-            "a bitmap bit past the last word");
+            "names word 11 of a payload of 11");
     {
         // Name one more word than the body has bytes for: the last word,
         // which the row leaves zero.
         ASSERT_EQ(static_cast<std::uint8_t>(good[bitmap + 1]) & 0x04, 0);
         std::vector<std::byte> extra_word = bare;  // no padding to read as its mask
         extra_word[bitmap + 1] |= std::byte{0x04};
-        refused(extra_word, "a named word with no mask");
+        refused(extra_word, "ends inside word 10");
     }
     {
         std::vector<std::byte> cut = bare;
-        cut.pop_back();  // the last word's last byte
-        refused(cut, "a body that ends inside a word");
+        cut.pop_back();  // the last named word's last byte
+        refused(cut, "ends inside word 7");
     }
-    refused(with(first_mask, 0), "a mask of zero");
-    refused(with(first_mask + 1, 0), "a stored zero byte");
+    refused(with(first_mask, 0), "gives it no byte");
+    refused(with(first_mask + 1, 0), "stores a zero byte");
     {
         // The last word is four bytes: give it a mask naming its fifth, and
         // the byte for it.
@@ -867,25 +879,25 @@ TEST(WalPayloadTest, PackedRowPayloadRefusesEverythingThatIsNotOneEncoding) {
         past[bitmap + 1] |= std::byte{0x04};
         past.push_back(std::byte{0x10});
         past.push_back(std::byte{0x01});
-        refused(past, "a mask bit past the payload's end");
+        refused(past, "a byte past the payload's end");
     }
     {
-        // Clear a named word's bit: its mask and bytes are left over, and
-        // what is left is read as padding that is not zero.
+        // Clear word 0's bit: every mask after it is read one word late, and
+        // the last word's mask and three bytes are left over as padding.
         std::vector<std::byte> leftover = good;
         ASSERT_NE(leftover[bitmap], std::byte{0});
         leftover[bitmap] &= static_cast<std::byte>(static_cast<std::uint8_t>(leftover[bitmap]) - 1);
-        refused(leftover, "bytes past the last word");
+        refused(leftover, "has nonzero padding");
     }
     {
         std::vector<std::byte> longer = good;
         longer.resize(good.size() + kRecordAlignment);  // a whole alignment unit of tail
-        refused(longer, "more tail than padding");
+        refused(longer, "bytes past its last word");
     }
     {
         std::vector<std::byte> padded = good;
         padded.back() = std::byte{0x01};
-        refused(padded, "nonzero padding");
+        refused(padded, "has nonzero padding");
     }
 }
 

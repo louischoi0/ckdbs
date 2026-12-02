@@ -382,3 +382,67 @@ is not landed and changed no record.
   archive, a change to it after the run would put an unrun instrument beside
   its results, and neither finding moves a table; the end bound is taken up
   if S3 runs PostgreSQL again.
+
+### GA-S1 landed 2026-12-02
+
+On `wf-ga` after `c9a6bdd76`, the merge of `origin/dev` (`e71412f32`: FY
+closed, FZ closed narrow, the note-tag and auto-patch-tag rules) into the
+work branch; the register's FY and FZ rows were taken from `dev` and GA's
+kept. The stage was begun in runner run 1796186408233, stopped by the
+operator with its code uncommitted (`a3491e939` is that code as left), and
+finished in runner run 1796198959398.
+
+- [implemented] **The record**: kinds 38 to 41, `PACKED_HEAP_INSERT`,
+  `PACKED_HEAP_OVERWRITE`, `PACKED_BTREE_INSERT`, `PACKED_UNDO_WRITE`
+  (`record.hpp`; `kMaxAssignedRecordType` 41), each the payload of the row
+  kind it stands beside packed whole: a 4-byte prefix `[raw_len u16 | format
+  u8 = 1 | reserved u8 = 0]`, a bitmap of the payload's 8-byte words, and for
+  each nonzero word a mask byte and its nonzero bytes (`payload.hpp`,
+  `wal.md` §5.2). `EncodePackedRowPayload` answers 0 where the packed record
+  would not be shorter than the verbatim one; `DecodePackedRowPayload`
+  rebuilds the payload byte for byte and refuses, `Corruption` by name,
+  everything that is not exactly one encoding (GA-R5). `PackedRowKindOf`,
+  `RowKindOfPacked` and `IsPackedRowRecord` map the kinds. No path writes a
+  packed kind and redo has no applier for one: that is S2.
+- [verified] **Cells**: `wal_payload_test.cpp` - a round trip at every
+  length and density through the record envelope, the limit at which the
+  encoder declines, and one cell for each refusal of GA-R5, each naming the
+  message it must reach; `wal_packed_row_test.cpp` - five cells that
+  round-trip the payloads the engine itself logged for every row shape of
+  GA-R3 (a null, an empty value, an inline value at the cell's limit and one
+  byte past it, a spilled value, a row of `SPARE` slots, a dropped column's
+  bytes carried through an overwrite, a heap's row and a btree's, a
+  rollback's compensation, undo appends with and without an image, catalog
+  rows). No row record of any cell is declined by the encoder.
+- [verified] **Review** (`critics-developer`; correctness, the spec's
+  statements, duplication): no encoding bug - the encoder's bound is exact
+  and no store leaves the buffer, and over a payload padded to the record
+  alignment, which is what `DecodeRecord` hands back, the decoder admits one
+  byte string a payload. **Applied by the reviewer**: the decoder's
+  not-shorter check judges its input as its aligned record
+  (`AlignToRecord(in.size())`), so an unpadded span cannot pass a form its
+  record would not (no log could reach the old behaviour; a cell for it);
+  every refusal cell names the refusal it must reach, which showed one cell
+  reaching "nonzero padding" where it claimed "bytes past the last word"
+  (relabelled; the other refusal has its own cell); the catalog cell asserts
+  nothing was declined; three statements reworded that claimed an applier or
+  a writer S1 does not have, and `wal.md`'s "16-byte prefix" corrected to 4.
+  **Taken from its proposals**: `IsPackedRowRecord` is defined by
+  `RowKindOfPacked`; the row pack's word size is the page pack's constant.
+  **Declined**: one zero-word packer shared by the page image and the row -
+  the page's loop is fixed at 1,024 whole words under a compile-time limit
+  and is the path DH and FY measured, the row's has a short last word and a
+  limit a payload; a shared helper puts the row's branches in the page's
+  loop or is a template of two instantiations, for about 40 lines. Aspects
+  not applying: no page, undo page or superblock format touched and no path
+  writes the kinds, so no crash, recovery or concurrency aspect at S1.
+  Gaps the reviewer named and S2 takes: an undo append checked by count and
+  not by "carries an image"; the dropped-column shape on a btree only.
+- [verified] Suite: `ctest -LE bs-nightly -j4` on these build inputs, 5,836
+  of 5,836 passed (5 disabled or skipped as at the base), 212 s.
+- [measured] Overhead not measured; measured at the milestone's close.
+- [measured] Lock: taken at once on every pass in this run (0 s waited; the
+  earlier run waited 1,182 s for its Debug build, a tenth of which counts).
+  About 17 min of the stage's 25: the earlier run's about 5, then a Debug
+  build of the merged tree 128 s, the review's incremental build and 71
+  cells about 4 min, the suite's build 130 s and its run 212 s.

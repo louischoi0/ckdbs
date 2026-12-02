@@ -274,13 +274,13 @@ enum class RecordType : std::uint8_t {
     // packed row records"). A row is a constant number of bytes whatever it
     // holds, so its record is mostly the zero high bytes of small integers
     // and ids and a tagged cell's padding; nothing but a zero is left out,
-    // and the payload redo rebuilds is the row kind's own, byte for byte, so
-    // the row kind's applier is the one that runs. A payload whose packed
-    // record is not shorter is logged as its row kind, which keeps its
-    // payload and meaning. **No superblock moved for them** (GA-Q3 (a)), as
-    // for kinds 35 and 37: an older build replays a log that holds none
-    // exactly as before, and refuses one that holds any at redo, as a page
-    // record it has no applier for.
+    // so the payload the decoder rebuilds is the row kind's own, byte for
+    // byte. A payload whose packed record would not be shorter is not
+    // packed. **No superblock moved for them** (GA-Q3 (a)), as for kinds 35
+    // and 37: an older build replays a log that holds none exactly as before,
+    // and refuses one that holds any at redo, as a page record it has no
+    // applier for. **The codec only** (GA-S1): no path writes these kinds,
+    // and this build's redo has no applier for them either.
     kPackedHeapInsert = 38,
     kPackedHeapOverwrite = 39,
     kPackedBtreeInsert = 40,

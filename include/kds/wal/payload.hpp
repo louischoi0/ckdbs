@@ -586,8 +586,9 @@ StatusOr<std::vector<BtreeSplitImage>> DecodeSplitPages(RecordType type,
 // its fixed fields, an undo append's tail header, the tuple image - with its
 // zero bytes left out by PACKED_PAGE_IMAGE's scheme at a payload's size.
 // Nothing but a zero is ever omitted, so the payload rebuilt is the row
-// kind's payload, byte for byte (GA-R3), and the row kind's decoder and
-// applier read it as they read a verbatim one.
+// kind's payload, byte for byte (GA-R3), and the row kind's decoder reads it
+// as it reads a verbatim one. No writer and no redo applier uses these kinds
+// yet (GA-S1 is the codec only).
 //
 //   offset 0  raw_len   u16  bytes of the row kind's payload; never 0
 //          2  format    u8   kPackedRowZeroWords; any other is refused
@@ -612,23 +613,20 @@ StatusOr<std::vector<BtreeSplitImage>> DecodeSplitPages(RecordType type,
 // ends inside its bitmap or a word, a bitmap bit past the last word, a mask
 // of 0 or one naming a byte past `raw_len`, a stored byte of 0, a tail that
 // is a whole alignment unit or holds a nonzero byte, and a record that is
-// not shorter than the verbatim record of the same payload (the writer logs
-// that payload as its row kind).
+// not shorter than the verbatim record of the same payload (the encoder
+// answers 0 for that payload). The tail rule makes the encoding unique for
+// an `in` padded to the alignment, which is what `DecodeRecord` hands back.
 
 inline constexpr std::size_t kPackedRowRawLenOffset = 0;
 inline constexpr std::size_t kPackedRowFormatOffset = 2;
 inline constexpr std::size_t kPackedRowReservedOffset = 3;
 inline constexpr std::size_t kPackedRowPrefixSize = 4;
 inline constexpr std::uint8_t kPackedRowZeroWords = 1;
-inline constexpr std::size_t kPackedRowWordSize = 8;
+inline constexpr std::size_t kPackedRowWordSize = kPackedImageWordSize;  // one scheme, one word
 // The longest payload a packed row record rebuilds: `raw_len` is 16 bits.
 // A row kind's payload is under a page, so every one fits.
 inline constexpr std::size_t kMaxPackedRowRawLen = 0xFFFF;
 
-constexpr bool IsPackedRowRecord(RecordType type) noexcept {
-    return type == RecordType::kPackedHeapInsert || type == RecordType::kPackedHeapOverwrite ||
-           type == RecordType::kPackedBtreeInsert || type == RecordType::kPackedUndoWrite;
-}
 // The packed kind that stands beside a row kind, or kInvalid for a kind
 // that has none.
 constexpr RecordType PackedRowKindOf(RecordType row_kind) noexcept {
@@ -640,8 +638,8 @@ constexpr RecordType PackedRowKindOf(RecordType row_kind) noexcept {
         default: return RecordType::kInvalid;
     }
 }
-// The row kind a packed kind rebuilds the payload of; `packed` is one
-// IsPackedRowRecord admits.
+// The row kind a packed kind rebuilds the payload of, or kInvalid for a
+// kind that is not a packed row record.
 constexpr RecordType RowKindOfPacked(RecordType packed) noexcept {
     switch (packed) {
         case RecordType::kPackedHeapInsert: return RecordType::kHeapInsert;
@@ -650,6 +648,9 @@ constexpr RecordType RowKindOfPacked(RecordType packed) noexcept {
         case RecordType::kPackedUndoWrite: return RecordType::kUndoWrite;
         default: return RecordType::kInvalid;
     }
+}
+constexpr bool IsPackedRowRecord(RecordType type) noexcept {
+    return RowKindOfPacked(type) != RecordType::kInvalid;
 }
 
 // Packs a row kind's payload `raw` into `out`, which holds at least

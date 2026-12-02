@@ -653,9 +653,11 @@ Status DecodePackedRowPayload(std::span<const std::byte> in, std::vector<std::by
         return refuse("has a nonzero reserved byte");
     }
     if (raw_len == 0) return refuse("names an empty payload");
-    // The writer logs a payload as its row kind unless the packed record is
-    // shorter; `in` runs to the record's aligned end.
-    if (in.size() >= AlignToRecord(raw_len)) {
+    // A packed record is written only where it is shorter than the verbatim
+    // one. `DecodeRecord` hands `in` to the record's aligned end; it is
+    // judged as its record either way, so a caller's unpadded span cannot
+    // pass a packed form the record's would not.
+    if (AlignToRecord(in.size()) >= AlignToRecord(raw_len)) {
         return refuse("of " + std::to_string(in.size()) + " bytes is not shorter than the " +
                       std::to_string(raw_len) + "-byte payload it names");
     }
