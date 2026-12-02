@@ -59,15 +59,37 @@ UPDATE orders SET status = 'FINALIZED' WHERE status = 'NEW';
 
 Errors are built to be acted on: a refusal caused by a token names that token's byte position, and every refusal says whether the statement was simply wrong (`InvalidArgument`), understood but not built (`NotImplemented`), or outside what the architecture admits (`Unsupported`).
 
+## Templated transactions
+
+A service or an AI agent rarely needs free-form SQL: it runs the same few transactions with different values. A **templated transaction** registers such a body once, under a name, and the caller sends only the name and its arguments. `CALL` is one statement that is one transaction: the engine begins it, runs every statement, and commits. If any statement is refused, the whole call is rolled back, and the error names the template, the statement and the byte.
+
+```sql
+CREATE TEMPLATE transfer (src int64, dst int64, amt decimal(18,2)) AS
+  SELECT balance INTO $bal FROM accounts WHERE id = $src FOR UPDATE;
+  CHECK ($bal >= $amt);
+  UPDATE accounts SET balance = balance - $amt WHERE id = $src;
+  UPDATE accounts SET balance = balance + $amt WHERE id = $dst;
+  INSERT INTO transfers (src, dst, amt) VALUES ($src, $dst, $amt);
+END;
+
+CALL transfer(41, 7, 100.00);   -- one round trip, one transaction
+```
+
+- **Easy for agents.** The caller does not compose SQL text, open a transaction, keep a session's state between statements, or clean up after a half-done write. A carried value (`INTO $bal`) comes from a row the call holds with `FOR UPDATE`, and a guard (`CHECK`) reads only the call's own values, so no other writer can change that row between the read and the write.
+- **Checked before the first call.** `CREATE TEMPLATE` binds and compiles every statement without running any. An unknown table or column, or a mistyped expression, is refused at registration rather than at the call; what depends on a call's values is still the call's. While the template exists, the tables and views it is bound to cannot be dropped or renamed, nor their columns.
+- **The plan is stored.** An `UPDATE` or `DELETE` that names its row by key, and a `SELECT` that neither locks nor carries, run under a plan fixed at registration: the statement's own `PLAN` clause, or the key or chain the server finds then, proved by a compile. At every call it comes ahead of an administrator's plan. Statistics never move it; only `ALTER TEMPLATE ... REPLAN` does. Other statements are planned at each call.
+
+**The goal is near native-code performance** for these registered transactions: all parsing, binding and planning done once at registration, so a call does little more than fill its arguments into prepared work. Today the engine keeps template definitions and statement parses in memory, so a call whose definition is kept reads no template row and parses no statement whose parse is kept. Each call still compiles every statement; no compiled body is kept yet ([`docs/spec/template.md`](docs/spec/template.md) §7).
+
 ## Key ideas
 
 | | |
 |---|---|
-| **Step chains and a join planner** | A statement the native grammar reads compiles at parse time into a *step chain* — lookups, probes, ranges, scans, sub-chains — with no general plan search; the rest of the supported SQL is answered by a query layer over native single-relation walks. The one choice the engine makes is the order of an inner-join block's relations, priced from the catalog and from row counts it learns as statements run; `ANALYZE` shows when it moved, and `join_order = written` keeps the written order. Without `ORDER BY`, the order rows arrive in is not a contract. |
+| **Step chains and a join planner** | A statement the native grammar reads compiles at parse time into a *step chain* — lookups, probes, ranges, scans, sub-chains — with no general plan search; the rest of the supported SQL is answered by a query layer over native single-relation walks. The one choice the engine makes is the order of an inner-join block's relations, priced by a cost model; by default (`join_order = fixed`) a statement shape's order is chosen once and kept in `sys.plans`, so no plan changes on its own, and an administrator's plan (`CREATE PLAN`) outranks it. Without `ORDER BY`, the order rows arrive in is not a contract. |
 | **Keystone** | Every row carries a 48-bit tuple key — its identity for the life of the relation, never updated — so any structure can name a row by value instead of by address. A relation is a clustered B+ tree on that key, or a heap (`CREATE TABLE ... HEAP`): rows in data pages at a rowid, found by key through a Keystone index. |
 | **Waystone** | For a query shape an operator opts in (`WAYSTONE ON <select>`), the engine records where the last execution found its rows and looks there first. A wrong or missing trail costs time, never a result; a shape nobody opted never records or writes, and pays one memory load per `SELECT` while nothing is opted. |
 | **Cabin** | A lookup structure on a column or an expression such as `DATE(ts)`, covering only the values queries actually asked for — complete for each value it observed (a superset the reader filters), with no index-style write cost for the rest. Dropping a value's set returns its queries to the tree walk, so no result changes. A secondary index is a Cabin that has observed everything. |
-| **Cabin controller** | On columns declared `CABIN AUTO` or left undeclared (an undeclared column reads as `AUTO`), an opt-in controller (`cabin_optimizer`, off by default, experimental) can create Cabins from the executions it observes and drop the ones it created; a statement reads through one only where an administrator's plan names it. It never moves a row. |
+| **Cabin controller** | On columns declared `CABIN AUTO`, an opt-in controller (`cabin_optimizer`, off by default, experimental) can create Cabins from the executions it observes and drop the ones it created; a statement reads through one only where an administrator's plan names it. It never moves a row. |
 | **Fixed-length tuples** | An `UPDATE` rewrites a row in place; long values spill to an immutable side store. |
 | **Thread-per-core** | One cooperative reactor per core over a shared buffer pool and one write-ahead log. Recovery runs at mount. The storage, WAL, recovery and statement paths run under a deterministic crash-simulation harness: one instance on in-memory devices, driven through the command dispatcher. |
 
@@ -123,7 +145,7 @@ Not a data warehouse, not a general-purpose SQL database and not a dialect-compa
 
 ## Status
 
-Under active development. Read the [known gaps](docs/inflight/known-gaps.md) before relying on any behaviour; the [manual](manual/README.md) is maintained against the code, and the known gaps list what it does not yet cover. The engine's binaries, settings and source still carry the `kds` prefix (`kds_server`, `kds.conf`).
+Under active development. Read the [known gaps](docs/inflight/known-gaps.md) before relying on any behaviour; the [manual](manual/README.md) is maintained against the code, and the known gaps list what it does not yet cover. Binaries and settings use the `kds` prefix (`kds_server`, `kds.conf`).
 
 **Terminology.** The 48-bit row identity is called the **tuple key**, never the *primary key*: it is a row's identity, not a business key. On a heap a single `int64 PRIMARY KEY` declared first is the tuple key, and any other primary key is a unique index beside it.
 
