@@ -3224,6 +3224,8 @@ private:
     StatusOr<exec::CatalogView> WaitEventNamesView();
     StatusOr<exec::CatalogView> WaitStatsView();
     StatusOr<exec::CatalogView> WaitHistogramView();
+    StatusOr<exec::CatalogView> CommitWaitSpansView();
+    StatusOr<exec::CatalogView> CommitWaitSpanHistogramView();
     StatusOr<exec::CatalogView> TxnHistogramView();
     StatusOr<exec::CatalogView> SessionWaitsView();
     StatusOr<exec::CatalogView> AshView();

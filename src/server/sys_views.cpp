@@ -105,6 +105,8 @@ constexpr SysViewSpec kViews[] = {
     {"wait_event_names"},
     {"wait_stats"},
     {"wait_histogram"},
+    {"commit_wait_spans"},
+    {"commit_wait_span_histogram"},
     {"txn_histogram"},
     {"session_waits"},
     {"session_state"},
@@ -350,6 +352,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "wait_event_names") return WaitEventNamesView();
     if (n == "wait_stats") return WaitStatsView();
     if (n == "wait_histogram") return WaitHistogramView();
+    if (n == "commit_wait_spans") return CommitWaitSpansView();
+    if (n == "commit_wait_span_histogram") return CommitWaitSpanHistogramView();
     if (n == "txn_histogram") return TxnHistogramView();
     if (n == "session_waits") return SessionWaitsView();
     if (n == "session_state") return SessionStateView();
@@ -2025,6 +2029,115 @@ StatusOr<exec::CatalogView> CommandDispatcher::WaitHistogramView() {
             }
         }
     });
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
+    exec::CatalogView view;
+    // What `commit.wal_flush` was spent on (GC-S1, `stats/commit_span.hpp`,
+    // `wait-events.md`): one row per core and span for the commits that
+    // parked on that core, and a NULL-core total row per span. The five
+    // `w*` rows of a core sum to the park-to-resume time of its `commits`
+    // row's count; `flush_write` is the device write that carried the
+    // record, a part of `w2_flush`. The rows after it are counts, with a
+    // time where one exists: `unattributed` (parked commits with no spans
+    // booked, and their whole waits), `written_before_drain` (records a
+    // flush other than the core's drain began to write first),
+    // `roll_overlapped` (commits whose wait a
+    // segment roll overlapped, and their whole waits) and `releasing_syncs`
+    // (device syncs that released at least one of the core's commits).
+    // Two rows more have a NULL core and no core's rows, the instance's log
+    // being one: `device_write` and `device_sync`, every device write and
+    // device sync of the log once, whoever waited on it.
+    // Read as `sys.wait_stats` is: every core's words with no latch.
+    // Engine-state: reads no session view.
+    Define(view, {{"core", kInt},
+                  {"span", kStr},
+                  {"count", kInt},
+                  {"total_us", kInt},
+                  {"max_us", kInt}});
+    struct Row {
+        std::uint64_t count = 0, total = 0, max = 0;
+    };
+    constexpr std::size_t kRows = stats::kCommitSpanCount + 6;
+    static constexpr std::array<const char*, 6> kTail = {
+        "flush_write", "commits", "unattributed", "written_before_drain", "roll_overlapped",
+        "releasing_syncs"};
+    const auto name = [](std::size_t i) {
+        return i < stats::kCommitSpanCount ? stats::kCommitSpanNames[i]
+                                            : kTail[i - stats::kCommitSpanCount];
+    };
+    std::array<Row, kRows> sum{};
+    ForEachWaitCore([&](std::uint32_t core, const sched::CoreWaitTotals& c) {
+        const sched::CommitSpanTotals& t = c.commit_spans;
+        std::array<Row, kRows> rows{};
+        const auto of = [](const sched::EventTotals& e) {
+            return Row{e.count.get(), e.total_ns.get(), e.max_ns.get()};
+        };
+        for (std::size_t i = 0; i < stats::kCommitSpanCount; ++i) rows[i] = of(t.spans[i]);
+        std::size_t at = stats::kCommitSpanCount;
+        rows[at++] = of(t.flush_write);
+        rows[at++] = {t.commits.get(), 0, 0};
+        rows[at++] = {t.unattributed.get(), t.unattributed_ns.get(), 0};
+        rows[at++] = {t.written_before_drain.get(), 0, 0};
+        rows[at++] = {t.roll_overlapped.get(), t.roll_overlapped_ns.get(), 0};
+        rows[at++] = {t.releasing_syncs.get(), 0, 0};
+        for (std::size_t i = 0; i < kRows; ++i) {
+            sum[i].count += rows[i].count;
+            sum[i].total += rows[i].total;
+            sum[i].max = std::max(sum[i].max, rows[i].max);
+            view.rows.push_back({Int(core), Str(name(i)), Int(rows[i].count),
+                                 Int(Us(rows[i].total)), Int(Us(rows[i].max))});
+        }
+    });
+    for (std::size_t i = 0; i < kRows; ++i) {
+        view.rows.push_back(
+            {Null(), Str(name(i)), Int(sum[i].count), Int(Us(sum[i].total)), Int(Us(sum[i].max))});
+    }
+    if (wal_ != nullptr) {
+        const wal::CommitSpanLog& log = wal_->stream()->spans();
+        const auto device = [&](const char* span, const sched::EventTotals& e) {
+            view.rows.push_back({Null(), Str(span), Int(e.count.get()), Int(Us(e.total_ns.get())),
+                                 Int(Us(e.max_ns.get()))});
+        };
+        device("device_write", log.write_totals());
+        device("device_sync", log.sync_totals());
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpanHistogramView() {
+    exec::CatalogView view;
+    // The distribution of each span and of `flush_write` (GC-S1), in
+    // `sys.wait_histogram`'s buckets: bucket k holds [2^k, 2^(k+1))
+    // microseconds, 32 buckets, the last open-ended and bucket 0 taking
+    // everything under 2 us. One row per core, span and non-empty bucket;
+    // `device_write` and `device_sync` are the instance's, under a NULL core.
+    Define(view, {{"core", kInt},
+                  {"span", kStr},
+                  {"bucket", kInt},
+                  {"lo_us", kInt},
+                  {"count", kInt}});
+    const auto rows = [&](const parser::AstValue& core, const char* span,
+                          const sched::EventTotals& e) {
+        for (std::size_t k = 0; k < sched::kWaitHistogramBuckets; ++k) {
+            const std::uint64_t n = e.histogram[k].get();
+            if (n == 0) continue;
+            view.rows.push_back(
+                {core, Str(span), Int(k), Int(k == 0 ? 0 : std::uint64_t{1} << k), Int(n)});
+        }
+    };
+    ForEachWaitCore([&](std::uint32_t core, const sched::CoreWaitTotals& c) {
+        for (std::size_t i = 0; i < stats::kCommitSpanCount; ++i) {
+            rows(Int(core), stats::kCommitSpanNames[i], c.commit_spans.spans[i]);
+        }
+        rows(Int(core), "flush_write", c.commit_spans.flush_write);
+    });
+    if (wal_ != nullptr) {
+        const wal::CommitSpanLog& log = wal_->stream()->spans();
+        rows(Null(), "device_write", log.write_totals());
+        rows(Null(), "device_sync", log.sync_totals());
+    }
     return view;
 }
 

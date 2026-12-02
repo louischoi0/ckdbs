@@ -522,6 +522,18 @@ field, read differently:
   overlapped; and `contention_wal_roll_blocked_wait_us`, the part of the wait
   the hold covered. All three stay 0 at `cores = 1`, where the stream latch
   is null.
+- **A parked commit's wait by span** (GC-S1, `sys-views.md` §6.6a,
+  `wait-events.md`, `commit.wal_flush`): the `commit_wait` section's
+  `cwf_*` fields are the session's core's row of `sys.commit_wait_spans`;
+  `wal_sync_tail_us` and `wal_sync_rest_us` (core 0's, beside
+  `wal_sync_calls`) are the device's time in the log's syncs;
+  `wal_span_notes_dropped` is the instance's; and two contention tallies,
+  `contention_wal_flush_wait_outs` and `contention_wal_flush_wait_out_us`,
+  are the times a flush found another thread's write in flight and how
+  long it waited it out, summed over the instance (per core as
+  `load_c<k>_wal_flush_wait_outs` and `load_c<k>_wal_flush_wait_out_us`,
+  each absent when 0). The log's device writes and their time are
+  `sys.commit_wait_spans`' `device_write` row.
 - **`contention_visibility_window_lookups`** (BM-S1): every
   `LookupCommit` - a read view's question its floor did not answer, or a
   horizon wait's - counted at every core count, under the window latch only

@@ -43,11 +43,42 @@ Reading a wait: `sys.wait_stats` (cumulative, per core), `sys.wait_histogram`
 - **In DB time:** yes
 - **p1:** target_lsn — the LSN the commit waits to see durable.
 - **p2:** durability_class — the effective durability rung as a number: 1 `strict`, 2 `group`, 3 `relaxed`.
-- **p3:** group_size — not filled yet: the WAL writer keeps no count of commits one sync covers.
+- **p3:** group_size — not filled yet, and not known while the wait can be observed: the sync that will release a parked commit has not ended. The syncs that released a core's commits are counted beside the commits (`sys.commit_wait_spans`, `releasing_syncs` and `commits`).
 - **Meaning:** A committing statement waits for its record to reach the durable point.
 - **Usual causes:** A slow log device sync; many commits queued behind one sync; `strict` durability.
 - **Remedies:** A faster log device; `SET DURABILITY group` where the application allows; fewer, larger transactions.
 - **Sites:** The commit park in the dispatcher; and the `strict` arm of `WalManager::Commit`, around the sync a commit that is not deferred runs on its own stack - every `strict` commit of a one-core instance, a DDL's on any, a caller's with no reactor (EG-S1); **since FE-S2 (KG-038) two more, neither parking**: a DDL's sync on its statement's stack (`CommandDispatcher::AwaitDdlDurability`, at `strict` and `group`, p1 the log's appended LSN), and a `group` commit's drain and wait on a dispatcher that cannot park (`DispatchAndWait`, p2 2). The second site does not park: it books the time to its core's `sys.wait_stats` row and to the session of the task being polled - a thread bound to no core keeps it in totals no view reads - and `sys.ash`, which samples between polls, never shows it.
+
+**The park's wait is cut into five spans** (`stats/commit_span.hpp`,
+`sys.commit_wait_spans`, `sys.commit_wait_span_histogram`, `sys.meta`'s
+`commit_wait` section; `sys-views.md` §6.6a). They are booked for the
+dispatcher's park alone - the sites that sync on their own stack have no
+spans - on the core the commit parked on, when it resumes, and they sum to
+the time from just before the park to just after the resume. **Every wait
+that parks there is booked, and not every one is a commit record's**: a
+`group` commit, a deferred `strict` commit, a `COMMIT` that wrote nothing
+waiting for the log to be durable up to what its views saw (`txn.md` §1)
+and a `WAYSTONE ON`/`OFF` waiting for its record. Each is cut at the
+device write and the device sync that covered the LSN it waited on; the
+last two staged no commit, so the drain their `w1_drain` ends at may write
+nothing. A parked task destroyed before it resumes books nothing and is
+counted in no row:
+
+| span | from, to | what it holds |
+|---|---|---|
+| `w1_drain` | the park; the core's next drain pass begins | the ready tasks that run before the drain. Where a flush other than that drain began to write the record first - another core's, a ring-full appender's, a roll's seal - the span ends at that write's start and the commit is counted `written_before_drain` |
+| `w2_flush` | to the end of the device write that carried the record | the drain's wait on the stream latch, its wait for another thread's write in flight (`wal_flush_wait_outs`, `wal_flush_wait_out_us` in the `contention` tallies), and the write itself (`flush_write`) |
+| `w3_sync_wait` | to the start of the device sync whose published durable point covers the record | a sync in flight, the ask and the writer thread's wake. 0 where the drain syncs on its own stack |
+| `w4_sync` | that sync, from the syncing thread's call to its return | the device, and the sync gate's wait where two threads sync |
+| `w5_resume` | the sync's return; the parked task resumed | the writer's kick, the reactor's block or its queue |
+
+A record already written when its commit parks has `w1_drain` and
+`w2_flush` at 0, and one already durable has only `w5_resume`. **A span is
+a statistic and decides nothing**: the events are stamped in memory by the
+thread that makes each, with no latch, fetch or wait; a commit whose
+events were written over before it resumed, or whose wait ended on the
+log's stop, books no span and is counted `unattributed` with its whole
+wait.
 
 ### commit.ceiling_wait
 
@@ -135,7 +166,7 @@ Reading a wait: `sys.wait_stats` (cumulative, per core), `sys.wait_histogram`
 - **p1:** lsn — the LSN the checkpointer waits to see durable.
 - **p2:** bytes — not filled yet.
 - **p3:** (unused)
-- **Meaning:** The checkpointer parked until the log is durable up to a page's LSN, before it may write that page back (write-ahead). It issues no log write itself; it asks for a sync and waits.
+- **Meaning:** The checkpointer parked until the log is durable up to a page's LSN, before it may write that page back (write-ahead). Before the park it flushes what is staged with a tried flush - one that writes only where the stream latch and the flush claim are free, and never waits another thread's write out - then asks for a sync and waits (`Checkpointer`'s log park, `TryRequestSyncNow`).
 - **Usual causes:** A slow log device sync; pages dirtied by records not yet synced.
 - **Remedies:** A faster log device.
 - **Sites:** The checkpointer.

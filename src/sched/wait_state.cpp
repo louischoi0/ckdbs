@@ -240,6 +240,7 @@ void ResetWaitContext() noexcept {
     t.totals = {};
     t.on_cpu_ns.set(0);
     t.unscoped_parks.set(0);
+    t.commit_spans = {};
     c.current = nullptr;
 }
 
@@ -251,11 +252,7 @@ namespace {
 // reloaded after every out-of-line call (`WaitNow`) otherwise.
 void Book(CoreWaitContext& c, stats::WaitEvent event, MonoTimeNs elapsed_ns,
           SessionWaitStats* session) noexcept {
-    EventTotals& t = TotalsOf(c).totals[Index(event)];
-    t.count.add(1);
-    t.total_ns.add(elapsed_ns);
-    t.max_ns.raise_to(elapsed_ns);
-    t.histogram[WaitBucketOf(elapsed_ns)].add(1);
+    TotalsOf(c).totals[Index(event)].Record(elapsed_ns);
     if (session != nullptr) {
         SessionWaitStats::PerEvent& e = session->events[Index(event)];
         e.count.add(1);

@@ -1356,14 +1356,19 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
         // Counted in before the wait's first read, so the writer kicks this
         // core when the watermark passes (BA-R4 part 1).
         const wal::WalManager::DurableWait waiting(*wal_, core_id_);
+        // GC-S1: the wait cut into its spans, booked at the resume to this
+        // core's `sys.commit_wait_spans` rows (`WalManager::BeginCommitWait`).
+        const wal::WalManager::CommitWaitStamp spans = wal_->BeginCommitWait(lsn);
         {
             // CJ WE03: the commit's wait for its record to be durable. The
-            // group size (p3) is not recorded: the writer keeps no count of
-            // the commits one sync covers.
+            // group size (p3) is not recorded: it is not known while the
+            // wait can be observed, and the commits a sync released are
+            // `sys.commit_wait_spans`' `releasing_syncs` beside `commits`.
             sched::WaitScope wait(stats::WaitEvent::kCommitWalFlush, lsn,
                                   static_cast<std::uint32_t>(effective_durability_));
             co_await sched::WaitUntil{&durable};
         }
+        wal_->EndCommitWait(spans);
         // A deferred `strict` commit publishes here, after its record is
         // durable (BA-S7 part 2) - this statement's and any other this
         // core parked that the same sync covered.
@@ -2898,6 +2903,12 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
             // window's mean live run a sync copied is its `wal_sync_segments`
             // delta over this one's.
             os << " wal_sync_calls=" << totals.syncs;
+            // **The device's own time in those syncs** (GC-S1): the tail
+            // segment's `fdatasync` and the rest's, so a window's deltas
+            // over `wal_sync_calls`' is the mean device sync - the
+            // `w4_sync` span less the gate's wait.
+            os << " wal_sync_tail_us=" << totals.tail_ns / 1000
+               << " wal_sync_rest_us=" << totals.rest_ns / 1000;
             os << " wal_first_segment=" << wal_->stream()->device()->first_segment()
                << " wal_segments_removed=" << wal_->stream()->device()->segments_removed()
                << " wal_remove_failures=" << wal_->recycle_failures();
@@ -2966,11 +2977,40 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // over a window is the log volume written in it.
         const wal::WalStream& stream = *wal_->stream();
         os << " wal_append_lsn=" << stream.append_lsn();
+        // GC-S1: the span log's dropped notes (`wal/commit_span_log.hpp`),
+        // the stream's, so the same on every core.
+        os << " wal_span_notes_dropped=" << stream.spans().dropped();
         for (std::size_t i = 0; i < wal::kRollStatCount; ++i) {
             const std::string_view name = wal::kRollStatNames[i];
             const std::uint64_t v = stream.roll_stat(static_cast<wal::RollStat>(i));
             os << ' ' << name << '=' << (name.ends_with("_us") ? v / 1000 : v);
         }
+    }
+
+    // **This core's parked commits by span** (GC-S1, `stats/commit_span.hpp`;
+    // `sys.commit_wait_spans` carries every core's and the histograms): for
+    // each span its commits, summed time and longest, then the counts beside
+    // them. Absent on a thread bound to no core, which books to totals no
+    // view reads.
+    section("commit_wait");
+    if (const sched::CoreWaitTotals* waits = sched::WaitContextOfCore(core_id_)) {
+        const sched::CommitSpanTotals& t = waits->commit_spans;
+        os << " cwf_commits=" << t.commits.get();
+        const auto span = [&os](const char* name, const sched::EventTotals& e) {
+            os << " cwf_" << name << "_n=" << e.count.get() << " cwf_" << name
+               << "_us=" << e.total_ns.get() / 1000 << " cwf_" << name
+               << "_max_us=" << e.max_ns.get() / 1000;
+        };
+        for (std::size_t i = 0; i < stats::kCommitSpanCount; ++i) {
+            span(stats::kCommitSpanNames[i], t.spans[i]);
+        }
+        span("flush_write", t.flush_write);
+        os << " cwf_unattributed=" << t.unattributed.get()
+           << " cwf_unattributed_us=" << t.unattributed_ns.get() / 1000
+           << " cwf_written_before_drain=" << t.written_before_drain.get()
+           << " cwf_roll_overlapped=" << t.roll_overlapped.get()
+           << " cwf_roll_overlapped_us=" << t.roll_overlapped_ns.get() / 1000
+           << " cwf_releasing_syncs=" << t.releasing_syncs.get();
     }
 
     // The id-lease, cross-owner commit, shipping, 2PC, access-batch,
@@ -3109,8 +3149,10 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // `_waited_wal_stream_us`, and the waits a segment roll covered;
         // BM-S1's window lookups (`LookupCommit`, a scan beside a writer's
         // per-row question among them).
+        // GC-S1's: the flushes this core spun behind another's write for.
         for (const Tally t : {Tally::kWalDrainLatchWaitNs, Tally::kWalRollBlockedWaits,
-                              Tally::kWalRollBlockedWaitNs, Tally::kWindowLookups}) {
+                              Tally::kWalRollBlockedWaitNs, Tally::kWindowLookups,
+                              Tally::kWalFlushWaitOuts, Tally::kWalFlushWaitOutNs}) {
             const std::uint64_t v = r(c.tallies[static_cast<std::size_t>(t)]);
             if (v == 0) continue;
             os << " load_c" << k << '_' << kTallyNames[static_cast<std::size_t>(t)] << '='

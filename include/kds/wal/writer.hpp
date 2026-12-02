@@ -88,8 +88,11 @@ public:
     // actors, and by `EnsureDurable`, which makes its own instead of
     // waiting. Everything else - what a pass does, the kick after it - is
     // the thread's code.
+    //
+    // `sync` is given the pass's target, the point the pass publishes if the
+    // sync succeeds (GC-S1: the stream's gate notes the sync with it).
     enum class Threading : std::uint8_t { kThread, kManual };
-    WalWriter(LogDevice* device, std::function<Status()> sync,
+    WalWriter(LogDevice* device, std::function<Status(Lsn target)> sync,
               Threading threading = Threading::kThread);
     // One pass if anything is asked for; false when nothing was. Manual only.
     bool StepManual();
@@ -246,7 +249,7 @@ private:
     std::condition_variable done_;   // writer -> reactor: watermark moved
     bool stopping_ = false;
     bool reclaim_requested_ = false;  // under mutex_
-    std::function<Status()> sync_;
+    std::function<Status(Lsn)> sync_;
     const bool manual_;  // no thread: `StepManual` and `EnsureDurable` make the passes
     Status last_failure_;
 

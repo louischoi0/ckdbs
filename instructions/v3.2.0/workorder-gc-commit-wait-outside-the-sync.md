@@ -381,6 +381,16 @@ Recorded at GC-S0 (2026-12-02):
   parked commit's resume. FZ-Q2's general form (every parked task) is
   FZ's to extend from it.
 
+Recorded at GC-S1 (2026-12-02):
+
+- **GC-Q2 (a), a third departure.** The spans are booked beside the wait
+  event, not inside it: the two stamps sit just outside the wait's scope,
+  so the five spans sum to `commit.wal_flush`'s time plus the instants
+  between, and every wait that parks at the dispatcher's park is booked -
+  a `group` commit, a deferred `strict` commit, a `COMMIT` that wrote
+  nothing and a `WAYSTONE ON`/`OFF` waiting for its record. CLA's
+  proposal, adopted under auto gate (runner run 1796177379161).
+
 ## 6. Stages
 
 | stage | what | ends in |
@@ -513,3 +523,143 @@ order before this stage wrote §5a; the bullet now cites what is there).
 **Overhead**: nothing to measure; no build input changed.
 
 **The next stage is GC-S1**: the spans booked.
+
+**GC-S0's offer to `dev` was skipped** (`rule-dev-branch.md` rule 2b): the
+merge of `87ef5b456` into `origin/dev` at `6731f3d59` conflicted in
+`instructions/milestones.md` (DY reopened on `dev` beside GC's row), and a
+conflict is not resolved at a stage. The stage is on `origin/wf-gc`.
+
+### GC-S1 landed 2026-12-02
+
+**GC-S1 landed 2026-12-02** on `wf-gc` (the commit that carries this
+entry), from `87ef5b456`, in workflow mode under auto gate (runner run
+1796177379161). It changes no behaviour of the log: every addition is a
+clock read, a relaxed store or a try, on a path that already ran.
+
+**What it built.**
+
+- **The span log** (`wal/commit_span_log.hpp`): two rings of 256 events
+  on the stream, device writes and device syncs, each event the LSN it
+  reached, its begin and its end, noted by the thread that made it before
+  the watermark it moves is published. A slot is a sequence lock over
+  atomic fields with the fence form the language model orders; a read
+  takes no latch. The stream makes each ring's notes one at a time (a
+  write under the flush claim or the latch that waited one out, a sync
+  inside the sync gate), and the ring does not rest on it - a note that
+  met another would be dropped and counted (`wal_span_notes_dropped`).
+  The rings also total every noted event once, with a histogram: the
+  device's own distribution, which no FN cell held (`gc-s0-census.md`
+  §2.B.3).
+- **The cut** (`WalManager::BeginCommitWait`, `EndCommitWait`): the
+  dispatcher's park stamps the record's LSN, both rings' counts, both
+  watermarks, the roll count, its core's drain epoch and the time; the
+  resume finds the write and the sync that covered the record and books
+  five spans that sum to the park-to-resume time - `w1_drain`,
+  `w2_flush`, `w3_sync_wait`, `w4_sync`, `w5_resume` - to its own core's
+  totals, with `flush_write`, `commits`, `unattributed`,
+  `written_before_drain`, `roll_overlapped` and `releasing_syncs`. A core
+  keeps the begin of its last 256 drains that followed a park, one clock
+  read a drain that a commit parked before and none otherwise. A commit
+  whose events or drain stamp are gone books nothing and is counted
+  `unattributed` with its whole wait; every such refusal is decided
+  before anything is booked.
+- **H1's and H5's counters**: `wal_flush_wait_outs` and
+  `wal_flush_wait_out_us` (a flush, a seal or a detach that found another
+  thread's unlatched write in flight and spun, clocked on that branch
+  only; per core in the `load` section), and `roll_overlapped`.
+- **Where it is read**: `sys.commit_wait_spans` and
+  `sys.commit_wait_span_histogram` (a row a core and span, NULL-core
+  totals, and the instance's `device_write` and `device_sync`),
+  `sys.meta`'s `commit_wait` section (`cwf_*`), `wal_sync_tail_us` and
+  `wal_sync_rest_us` beside `wal_sync_calls`. `docs/spec/wait-events.md`
+  carries the five spans' table, `docs/spec/sys-views.md` §6.6a and §7
+  the views and fields, `docs/spec/client-manual.md` and
+  `manual/sql/sql.md` the reader's lines.
+- **The WAL writer's thread is named** `kds-wal-writer`
+  (`WalWriter::Run`): H7 reads that thread's run delay from
+  `/proc/<pid>/task/<tid>/schedstat`, and a thread that reads as every
+  other does cannot be found. KG-480 is restated for it.
+- **The frame-pointer `Release` recipe** for H6 and GC-S2's harness, under
+  `bench/v3.5.3/archive/gc/`: `build.sh` (`kds_server` alone, `Release`,
+  `-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer`, binaries copied
+  and hashed; one tree for every GC measurement, so no A/B crosses a
+  flag), `cell.sh` (one scenario-5 cell, FN's placement, a `perf` mode),
+  `gcsample.py` (a sample a second of the two views, `sys.meta` and every
+  thread's name and `schedstat`), `gcsumm.py` (the tables). Written and
+  syntax-checked here; first run is GC-S2's.
+
+**GC-Q2's departures, as built** (§5a): (i) the stamps live with the
+threads that make the events, as marked; (ii) `p3` is not filled, as
+marked. **One more, CLA's proposal, adopted under auto gate (runner run
+1796177379161)**: GC-Q2 (a) writes "the spans booked beside the wait
+event"; they are booked beside it and not inside it - the two stamps sit
+just outside the `WaitScope`, so the five spans sum to the wait event's
+time plus the instants between (the rig cell bounds the difference), and
+the park books every wait that parks there: a `group` commit, a deferred
+`strict` commit, EQ's `COMMIT` that wrote nothing and a `WAYSTONE ON`/`OFF`
+waiting for its record. `wait-events.md` says so.
+
+**GC-R9**: `w5_resume` is the counter, for the commit's event only. FZ's
+order is not edited by this stage; FZ-S1 extends this counter, as §5a
+records.
+
+**Tests**: `tests/commit_wait_spans_test.cpp`, 15 cells - the ring (a
+read from a number on, an event written over, two threads noting beside a
+reader of the slot written next); the cut on a manual clock to the
+microsecond (drain, write, sync wait, sync, resume; two commits one sync
+released; a record another flush wrote first; written or durable at the
+park; an inline sync; no event and a lapped ring; a wait drained past
+the stamps held, at 256 and at 257 drains; an event noted before the park
+and published after; a roll inside the wait; a drain that waits out a
+held write, two threads); a simulator instance's views and fields; and
+five `group` inserts on a two-core rig's peer core, whose five spans are
+set against `commit.wal_flush`'s own total.
+
+**Suite** (`build`, Debug, `ctest -LE bs-nightly -j4`, under the build
+lock): **5,784 of 5,784 in 220.66 s** on the tree this commit carries
+(lock wait 23 s). Two earlier runs of the stage: 5,781 of 5,781 in
+229.17 s before the review, and 5,783 of 5,784 in 220.45 s after its
+fixes, the one failure a new cell's own count (the drain-stamp cell
+drained 257 times where it meant 256; the source was right and the cell
+was corrected).
+
+**Review** (`critics-developer`, the uncommitted tree against
+`87ef5b456`): 2 correctness findings, 5 document errors, 4 test findings
+and 3 missing cells, 5 cuts; nothing in it changed how the log behaves.
+**Applied**: the sequence lock's ordering (sequentially consistent stores
+around relaxed field stores are not ordered by the language model; the
+release and acquire fences are, and two exchanges a note went with them);
+`releasing_syncs` counted for a commit that then went `unattributed` (the
+drain-stamp check now precedes every booking); the two "one of the last
+two" comments, wrong as proofs for both rings, rewritten around what
+holds - both watermarks only move forward, so no stale event matches and
+a short margin costs a miss, never a wrong event; "the writer and a roll"
+as the only colliding notes; a comment citing a function that does not
+exist; the tallies described as per core; the park's scope (the four
+waits above); **the sync's note moved into `WalStream::SyncDevice`**,
+which takes the point its caller will publish - one note where three
+were, inside the gate, and `WalWriter` no longer knows the span log (its
+sync function takes the pass's target); **the two write tallies removed**
+(`wal_flush_writes`, `wal_flush_write_us`: the `device_write` row counts
+every write once, and the reactor's flush lost two locked adds);
+`EventTotals::Record` for the four copies of count, total, maximum and
+bucket; one bucket-row helper in the histogram view; the lapped cell
+(it passed with lap detection deleted), the rig cell (it passed with
+every commit unattributed), the concurrent cell (it read four slots from
+the head, where no torn read can occur), the wait-out cell's 30 ms
+floor (the host's, not the code's); the three missing cells.
+`flush_write` is now the write's part inside the wait, so it is a part of
+`w2_flush` on every path. **Rejected**: one shared helper for the two
+flushes' "begin, write, end, note" (the review's own "minor": the note's
+place against the fail-stop and the publish differs between the two, and
+a helper would hide the one thing a reader of either must see); skipping
+the stamp for a `COMMIT` that wrote nothing (the spans would then no
+longer sum to `commit.wal_flush`, which is the stage's exit; the park's
+scope is documented instead).
+
+**Overhead**: not measured; measured at the milestone's close. What the
+stage adds a statement, counted from the source: nothing to one that does
+not park; to a parked commit two clock reads and one or two short ring
+reads; to a device write or sync two clock reads and one note.
+
+**The next stage is GC-S2**: the baseline by span.

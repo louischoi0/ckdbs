@@ -1779,11 +1779,14 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   samples in 10 s, about 21 % of a CPU at 16 cores, `epoll_wait` 39 to 45 %
   of it); that it is the only millisecond timer is unverified (a count of
   firings by owner would say). Cost only.
-- **KG-480. The build names no thread.** Every thread of `kds_server` reads
-  `kds_server` in `/proc/<pid>/task/*/comm` (the same file, 24 threads at
-  16 cores), so per-thread CPU is told apart by its amount alone and a
-  profile cannot be read by role. Verified at `a25bdd434`. `perf` is on
-  the bench host since 2026-12-01 (the operator's); FN-S4a's profile is
+- **KG-480. The build names one thread, the WAL writer.** Every other
+  thread of `kds_server` reads `kds_server` in `/proc/<pid>/task/*/comm`
+  (24 threads at 16 cores), so a reactor, the page reader's threads and
+  the data-sync thread are told apart by their CPU amount alone and a
+  profile cannot be read by their role. The WAL writer's thread reads
+  `kds-wal-writer` since GC-S1 (`src/wal/writer.cpp`, `WalWriter::Run`).
+  Verified at `a25bdd434`, the writer's name at GC-S1's commit. `perf` is
+  on the bench host since 2026-12-01 (the operator's); FN-S4a's profile is
   read by CPU type and by symbol, not by thread.
 - **KG-482. A third of the 16-core server's system-call time is `futex`
   and `sched_yield`, and the latch behind them is not named.** On `wf-fn`

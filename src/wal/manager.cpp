@@ -142,7 +142,8 @@ void WalManager::StartWriter(WalWriter::Threading threading) {
     // does: one device sync at a time for the log, and a failure on either
     // thread stops it for both (`wal/stream.hpp`'s `SyncDevice`).
     owned_writer_ = std::make_unique<WalWriter>(
-        stream_->device(), [stream = stream_] { return stream->SyncDevice(); }, threading);
+        stream_->device(), [stream = stream_](Lsn target) { return stream->SyncDevice(target); },
+        threading);
     writer_ = owned_writer_.get();
     if (log_ != nullptr && log_->enabled(LogLevel::kInfo)) {
         log_->Info("wal", "writer thread started; syncs leave the reactor from here on");
@@ -296,6 +297,110 @@ Status WalManager::RequestSyncNowMaybeTried(bool* busy) {
     // The batch is not resolved here: nothing is durable yet. A later
     // drain tick closes it, at `DrainOnce`'s opening `ResolveBatches`.
     return Status::OK();
+}
+
+WalManager::CommitWaitStamp WalManager::BeginCommitWait(Lsn lsn) noexcept {
+    const CommitSpanLog& log = stream_->spans();
+    CommitWaitStamp stamp;
+    stamp.lsn = lsn;
+    // The counts before the watermarks: an event is noted before the
+    // watermark it moves, so one noted after these reads is numbered at or
+    // above them. One noted before them whose watermark this thread then
+    // reads unmoved is numbered below them, and `EndCommitWait` reads from a
+    // margin below for it (`commit_span_log.hpp`, "Why the event...").
+    stamp.write_head = log.writes();
+    stamp.sync_head = log.syncs();
+    stamp.written = stream_->flushed_lsn() > lsn;
+    stamp.durable = IsDurable(lsn);
+    stamp.rolls = stream_->roll_stat(RollStat::kRolls);
+    stamp.drain_epoch = drain_epoch_;
+    commit_parked_since_drain_ = true;
+    stamp.parked_ns = log.Now();
+    return stamp;
+}
+
+void WalManager::EndCommitWait(const CommitWaitStamp& stamp) noexcept {
+    const CommitSpanLog& log = stream_->spans();
+    sched::CommitSpanTotals& totals = sched::WaitTotals().commit_spans;
+    const sched::MonoTimeNs parked = stamp.parked_ns;
+    const sched::MonoTimeNs resumed = std::max(log.Now(), parked);
+
+    // The order's H5: a roll ended inside the wait, or holds the latch now.
+    if (stream_->roll_stat(RollStat::kRolls) != stamp.rolls || stream_->rolling()) {
+        totals.roll_overlapped.add(1);
+        totals.roll_overlapped_ns.add(resumed - parked);
+    }
+    const auto unattributed = [&] {
+        totals.unattributed.add(1);
+        totals.unattributed_ns.add(resumed - parked);
+    };
+    // Every refusal to book is decided before anything is booked. The drain
+    // stamps are a ring too: past `kDrainEpochs` drains this park's is gone.
+    if (drain_epoch_ - stamp.drain_epoch > kDrainEpochs) return unattributed();
+    // An event noted before the park whose watermark the park read unmoved
+    // is numbered below the park's count. A write's noter publishes before
+    // it lets another write begin, so that write is the last one; a sync's
+    // noter publishes after it left the gate, so other syncs may be noted
+    // between, with no bound. The margin is two for both: a sync further
+    // back is a miss, which costs the commit a later cut or its spans and
+    // never a wrong event (`commit_span_log.hpp`, "Why the event...").
+    const auto from = [](std::uint64_t head) { return head >= 2 ? head - 2 : 0; };
+
+    // The device write that carried the record.
+    CommitSpanLog::Event write{.lsn = 0, .begin_ns = parked, .end_ns = parked};
+    bool write_known = false;
+    if (!stamp.written && !stamp.durable) {
+        if (log.FirstWriteAbove(stamp.lsn, from(stamp.write_head), &write) !=
+            CommitSpanLog::Find::kFound) {
+            return unattributed();
+        }
+        write_known = true;
+    }
+    // The device sync whose published point covered it.
+    CommitSpanLog::Event sync{.lsn = 0, .begin_ns = parked, .end_ns = parked};
+    if (!stamp.durable) {
+        if (log.FirstSyncAbove(stamp.lsn, from(stamp.sync_head), &sync) !=
+            CommitSpanLog::Find::kFound) {
+            return unattributed();
+        }
+        if (sync.end_ns != last_releasing_sync_end_ns_) {
+            last_releasing_sync_end_ns_ = sync.end_ns;
+            totals.releasing_syncs.add(1);
+        }
+    }
+    // This core's first drain after the park, where it ran before the wait
+    // ended.
+    sched::MonoTimeNs drained = write.begin_ns;
+    if (drain_epoch_ > stamp.drain_epoch) {
+        const sched::MonoTimeNs own = drain_began_ns_[stamp.drain_epoch % kDrainEpochs];
+        if (own <= write.begin_ns) {
+            drained = own;
+        } else if (write_known) {
+            totals.written_before_drain.add(1);
+        }
+    } else if (write_known) {
+        totals.written_before_drain.add(1);
+    }
+
+    // Each cut at or after the one before it and at or before the resume, so
+    // the five spans sum to `resumed - parked`.
+    sched::MonoTimeNs at = parked;
+    const auto book = [&](stats::CommitSpan span, sched::MonoTimeNs until) {
+        const sched::MonoTimeNs cut = std::clamp(until, at, resumed);
+        totals.spans[static_cast<std::size_t>(span)].Record(cut - at);
+        at = cut;
+    };
+    book(stats::CommitSpan::kDrain, drained);
+    book(stats::CommitSpan::kFlush, write.end_ns);
+    book(stats::CommitSpan::kSyncWait, sync.begin_ns);
+    book(stats::CommitSpan::kSync, sync.end_ns);
+    book(stats::CommitSpan::kResume, resumed);
+    totals.commits.add(1);
+    if (write_known) {
+        // The write's part inside the wait, so it is a part of `w2_flush`.
+        const sched::MonoTimeNs begin = std::max(write.begin_ns, parked);
+        totals.flush_write.Record(write.end_ns > begin ? write.end_ns - begin : 0);
+    }
 }
 
 void WalManager::ResolveBatches() noexcept {
@@ -616,6 +721,13 @@ Status WalManager::DrainOnce() {
     } drain_latch_wait;
     // BA-R0's drain count: a pass taken while a group commit waits on it.
     if (HasPendingGroupCommits()) Contention::Add(Tally::kDrainPassesPending);
+    // GC-S1: the first drain after a commit parked is where its `w1_drain`
+    // ends (`BeginCommitWait`). One clock read a parked commit at most.
+    if (commit_parked_since_drain_) {
+        commit_parked_since_drain_ = false;
+        drain_began_ns_[drain_epoch_ % kDrainEpochs] = stream_->spans().Now();
+        ++drain_epoch_;
+    }
     // **First, close what somebody else's sync already made durable.**
     // Under a shared stream this core's commit records can reach the
     // platter on another core's sync or the writer's, and the batch

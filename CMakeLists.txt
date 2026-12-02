@@ -146,6 +146,7 @@ add_library(kds
     src/wal/record.cpp
     src/wal/payload.cpp
     src/wal/stream.cpp
+    src/wal/commit_span_log.cpp
     src/wal/log_scanner.cpp
     src/wal/analysis.cpp
     src/wal/redo.cpp

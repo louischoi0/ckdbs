@@ -316,6 +316,7 @@ add_executable(kds_tests
     file_log_device_test.cpp
     wal_append_off_latch_test.cpp
     wal_roll_instruments_test.cpp
+    commit_wait_spans_test.cpp
     sim_rng_test.cpp
     sim_loop_test.cpp
     sim_mc_test.cpp

@@ -1,13 +1,17 @@
 #include "kds/wal/writer.hpp"
 
+#include <pthread.h>
+
 #include "kds/base/contention.hpp"
 
 #include <utility>
 
 namespace kds::wal {
 
-WalWriter::WalWriter(LogDevice* device, std::function<Status()> sync, Threading threading)
-    : device_(device), sync_(std::move(sync)), manual_(threading == Threading::kManual) {
+WalWriter::WalWriter(LogDevice* device, std::function<Status(Lsn)> sync, Threading threading)
+    : device_(device),
+      sync_(std::move(sync)),
+      manual_(threading == Threading::kManual) {
     if (!manual_) thread_ = std::thread([this] { Run(); });
 }
 
@@ -81,6 +85,9 @@ void WalWriter::Stop() {
 }
 
 void WalWriter::Run() {
+    // Named, so a profile and `/proc/<pid>/task/*/comm` tell this thread from
+    // the reactors (GC-S1: its run delay is H7's figure; KG-480 for the rest).
+    pthread_setname_np(pthread_self(), "kds-wal-writer");
     while (Pass(/*wait=*/true) != PassResult::kStopped) {
     }
 }
@@ -136,7 +143,7 @@ WalWriter::PassResult WalWriter::Pass(bool wait) {
     // Through the stream's gate when the manager gave one, which stops
     // the log on a failure before it returns - so a waiter answered with
     // the failure below finds the log already stopped.
-    const Status synced = sync_();
+    const Status synced = sync_(target);
 
     {
         std::lock_guard<std::mutex> guard(mutex_);

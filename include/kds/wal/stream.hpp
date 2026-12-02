@@ -11,6 +11,7 @@
 
 #include "kds/base/latch.hpp"
 #include "kds/base/status.hpp"
+#include "kds/wal/commit_span_log.hpp"
 #include "kds/wal/log_device.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
@@ -83,6 +84,14 @@
 //     of a roll and cleared by a scope guard on every exit, so it says why
 //     the latch is busy. Advisory: a parked task reads it, and its park has a
 //     ceiling, so nothing's correctness or liveness rests on it.
+//   - **The span log** (`spans()`, GC-S1, `wal/commit_span_log.hpp`): every
+//     device write of staged bytes is noted there before `flushed_lsn`
+//     moves, and every device sync through the gate - this stream's own
+//     `Sync`, a roll's and the writer thread's - inside the gate and so
+//     before the syncer moves its durable point, so a commit that reads a
+//     watermark moved finds the event that moved it. A statistic: nothing
+//     reads it to decide anything. A blocked `WaitOutFlushInFlight` is
+//     tallied (`Tally::kWalFlushWaitOut*`), clocked only where it waits.
 //   - The gauges (`append_lsn`, `flushed_lsn`, `durable_lsn`, `ring_used`,
 //     `sealed`) are relaxed atomics: written under the latch, readable
 //     from any thread without it as the instantaneous values they are.
@@ -313,7 +322,13 @@ public:
     // A roll passes its record, which takes the gate's wait, its own sync's
     // time and split, and - when it waited - the split of the sync it waited
     // out (BQ-S1).
-    Status SyncDevice(RollRecord* roll = nullptr);
+    //
+    // `publishing` is the point the caller will publish as durable if this
+    // returns OK: a sync that succeeded is noted in the span log with it,
+    // from this call to the device's answer, before the gate is released
+    // (GC-S1, `wal/commit_span_log.hpp`). The gate reads it for nothing
+    // else.
+    Status SyncDevice(Lsn publishing, RollRecord* roll = nullptr);
 
     // **What the device syncs covered** (BQ-S1; `synced` since ET): every
     // sync's count, its tail and rest time, the live segments it looked at
@@ -337,6 +352,10 @@ public:
     std::size_t ring_used() const noexcept { return ring_used_.load(std::memory_order_relaxed); }
     std::size_t ring_capacity() const noexcept { return ring_capacity_; }
     std::size_t ring_free() const noexcept { return ring_capacity_ - ring_used(); }
+
+    // When this log's writes and syncs happened (the concurrency section).
+    CommitSpanLog& spans() noexcept { return spans_; }
+    const CommitSpanLog& spans() const noexcept { return spans_; }
 
     // The device under this stream, for the one caller that has to reach it
     // past the stream: the WAL writer thread syncs the device while this
@@ -459,7 +478,8 @@ private:
         LatchGuard guard_;
     };
     // Yield-spins until no unlatched flush is in flight; that write needs no
-    // latch to finish, so a caller may hold it.
+    // latch to finish, so a caller may hold it. A call that found one in
+    // flight is tallied with the time it spun (`Tally::kWalFlushWaitOuts`).
     void WaitOutFlushInFlight() const noexcept;
     Status SealLocked();
     // `DetachBelow`'s body, under the latch, no flush in flight.
@@ -553,6 +573,8 @@ private:
         std::atomic<std::uint64_t> synced{0};
     };
     SyncCounters sync_totals_;
+
+    CommitSpanLog spans_;
 };
 
 }  // namespace kds::wal

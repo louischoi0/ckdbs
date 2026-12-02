@@ -132,6 +132,8 @@ returns only what it names, so that conjunct is not compared again.
 | `wait_event_names` | engine | - | one wait event of the registry (§6.5) |
 | `wait_stats` | engine | - | one event on one core, plus a NULL-core total row per event (§6.6) |
 | `wait_histogram` | engine | - | one non-empty log2 bucket of one event on one core (§6.6) |
+| `commit_wait_spans` | engine | - | one span or count of the commits that parked on one core, a NULL-core total row for each, and the instance's `device_write` and `device_sync` (§6.6a) |
+| `commit_wait_span_histogram` | engine | - | one non-empty log2 bucket of one span on one core, or of the instance's device writes and syncs (§6.6a) |
 | `txn_histogram` | engine | - | one non-empty log2 bucket of the lives of one core's explicit transactions, by access mode (§6.1c) |
 | `session_waits` | engine | - | one event a session has waited on, cumulative (§6.6) |
 | `session_state` | engine | - | one session's statement task as last published (§6.6) |
@@ -725,6 +727,61 @@ session (the sum of the parts as printed, each rounded to 10 us). A cross-core
 step has no site today (every statement runs on its session's core, AT-S9), so
 no cross-core line prints.
 
+### 6.6a A parked commit's wait by span (`stats/commit_span.hpp`, `wal/commit_span_log.hpp`)
+
+What `commit.wal_flush` was spent on, for the commits that parked in the
+dispatcher (`docs/spec/wait-events.md`, `commit.wal_flush`, names the five
+spans and what each holds). Cumulative, always on, memory only, read with
+no latch as §6.6's views are; emptied by a restart.
+
+- `commit_wait_spans`: `core`, `span`, `count`, `total_us`, `max_us`. For
+  each core, in this order: the five spans `w1_drain`, `w2_flush`,
+  `w3_sync_wait`, `w4_sync`, `w5_resume` - each a count of commits, their
+  summed time and the longest - then `flush_write` (the device write that
+  carried the record, the part of it inside the wait and so a part of
+  `w2_flush`; no row for a record already written at the park), and five
+  counts: `commits` (parked commits whose
+  spans were booked), `unattributed` (parked commits with no span booked,
+  `total_us` their whole waits), `written_before_drain` (commits whose
+  record a flush other than their core's drain began to write first),
+  `roll_overlapped` (commits whose wait a segment roll ended inside or was
+  running at the resume of, `total_us` their whole waits, counted whether
+  or not their spans were) and `releasing_syncs` (device syncs that
+  released at least one of the core's commits, so `commits` over it is the
+  core's commits a releasing sync). A count row's `max_us`, and its
+  `total_us` where it has no time, read 0. `core` is NULL on a total row
+  for each (the sum over cores, `max_us` the largest). **The five span rows
+  of a core sum to the park-to-resume time of its `commits`**, which is
+  `commit.wal_flush`'s time for the same waits plus the instants between
+  the stamps and the wait's scope.
+- **Two rows more are the instance's alone, under a NULL core**:
+  `device_write` and `device_sync`, every device write of the log's bytes
+  and every device sync of the log once, whoever waited on it - a roll's
+  and an inline sync's included. A sync's time here is from the syncing
+  thread's call to its return, the sync gate's wait included; the device's
+  own time is `sys.meta`'s `wal_sync_tail_us` and `wal_sync_rest_us` over
+  `wal_sync_calls` (§7).
+- `commit_wait_span_histogram`: `core`, `span`, `bucket`, `lo_us`, `count`,
+  in `wait_histogram`'s buckets, one row per core, span and non-empty
+  bucket for the five spans and `flush_write`, and under a NULL core for
+  `device_write` and `device_sync`.
+
+**Where a reading is loose.** A row is a moment's view of words one core
+writes. The events a commit is cut at are kept for the last 256 device
+writes and 256 device syncs: a commit that waited across more than that
+is `unattributed`, and so is one whose wait ended on the log's stop or
+that its core drained more than 256 times under. No two threads note a
+device event at once - the log's writes are one at a time and a sync is
+noted inside the sync gate - and `sys.meta`'s `wal_span_notes_dropped`
+counts a note that met another all the same; it reads 0. A sync that
+ended before a commit parked and published its durable point after, with
+two more syncs noted between, is not found: that commit is cut at a
+later sync that covers it, its time after `w2_flush` then misplaced among
+the last three spans, or is `unattributed`. `w4_sync` is weighted by commit and
+`device_sync` by sync, so the two means differ wherever syncs release
+unequal numbers of commits. The stamps are read on the process's steady
+clock, the wait events on the core's.
+
 ### 6.7 `sys.ash` (`sched/ash_sampler.hpp`, `stats/ash_ring.hpp`)
 
 The active-session history (CJ's WE06-WE09). Each core's reactor samples its
@@ -803,6 +860,22 @@ relation reads 0 here but in the 50 ms between the offer that queues it
 and the step that starts its pass); and the passes' totals from the process's
 start: `index_purge_entries_read`, `index_purge_entries_removed` and
 `index_purge_rows_skipped`, the rows whose unit a writer held.
+
+**The `commit_wait` section** (GC-S1, §6.6a) carries this core's row of
+`sys.commit_wait_spans`: `cwf_commits`; for each of the five spans and for
+`flush_write`, `cwf_<span>_n`, `cwf_<span>_us` and `cwf_<span>_max_us`;
+then `cwf_unattributed`, `cwf_unattributed_us`, `cwf_written_before_drain`,
+`cwf_roll_overlapped`, `cwf_roll_overlapped_us` and `cwf_releasing_syncs`.
+Empty on a dispatcher whose thread is bound to no core. Beside it, in the
+log's own fields: `wal_sync_tail_us` and `wal_sync_rest_us` (core 0's, with
+`wal_sync_calls`: the device's time in the tail segment's `fdatasync` and
+in the others'), `wal_span_notes_dropped` (the instance's, the same on
+every core), and two `contention` tallies, summed over the instance as
+every `contention_*` field is - `wal_flush_wait_outs` and
+`wal_flush_wait_out_us`, the times a flush found another thread's write in
+flight and how long it waited it out - with each core's share in the
+`load` section (`load_c<k>_wal_flush_wait_outs`,
+`load_c<k>_wal_flush_wait_out_us`, absent when 0).
 
 **The `txn` section** (CS-Q8 (a), `txn.md` §1) carries this core's
 `read_only_begins`, the `BEGIN ... READ ONLY` transactions it opened, and

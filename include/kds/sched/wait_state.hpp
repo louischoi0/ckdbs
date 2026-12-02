@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "kds/sched/clock.hpp"
+#include "kds/stats/commit_span.hpp"
 #include "kds/stats/wait_event.hpp"
 
 // **A task's wait state and the `WaitScope` that sets it**
@@ -96,6 +97,14 @@ struct EventTotals {
     RelaxedU64 total_ns;
     RelaxedU64 max_ns;
     std::array<RelaxedU64, kWaitHistogramBuckets> histogram;
+
+    // One event of `ns`: the one writer's.
+    void Record(std::uint64_t ns) noexcept {
+        count.add(1);
+        total_ns.add(ns);
+        max_ns.raise_to(ns);
+        histogram[WaitBucketOf(ns)].add(1);
+    }
 };
 
 // What a session accumulates (§2.6): count and total per event, and its CPU
@@ -201,6 +210,36 @@ struct TaskWaitState {
     std::uint32_t background_id = 0;
 };
 
+// **A core's parked commits, by span** (GC-S1, `stats/commit_span.hpp`;
+// `docs/spec/wait-events.md`, `commit.wal_flush`): what `commit.wal_flush`'s
+// time was spent on, for the commits that parked on this core. Booked by the
+// core's own thread when a commit resumes (`wal::WalManager::EndCommitWait`),
+// so every word has one writer.
+struct CommitSpanTotals {
+    // Per span: the commits, the summed and the longest time, the histogram.
+    std::array<EventTotals, stats::kCommitSpanCount> spans{};
+    // The device write that carried the record, alone: inside `w2_flush`,
+    // and booked only where that write is known (a record written before its
+    // commit parked has none).
+    EventTotals flush_write;
+    RelaxedU64 commits;  // parked commits whose spans were booked
+    // Parked commits with no spans booked: an event was written over before
+    // the commit resumed, or the wait ended on the log's stop.
+    RelaxedU64 unattributed;
+    RelaxedU64 unattributed_ns;  // their whole waits
+    // Commits whose record a flush that was not this core's drain began to
+    // write first - another core's, a ring-full appender's, a roll's seal:
+    // their `w1_drain` ends at that write's start.
+    RelaxedU64 written_before_drain;
+    // Commits whose wait overlapped a segment roll, and their whole waits
+    // (the order's H5). Counted whether or not the spans were.
+    RelaxedU64 roll_overlapped;
+    RelaxedU64 roll_overlapped_ns;
+    // Device syncs that released at least one of this core's commits: a
+    // core's commits over this is its mean commits a sync released.
+    RelaxedU64 releasing_syncs;
+};
+
 // What a core accumulates and any core may read: a static slot per core id
 // (`BindWaitContext`). Two threads bound to one slot lose counts and nothing
 // else, because everything a thread mutates besides these counters is in its
@@ -209,6 +248,7 @@ struct CoreWaitTotals {
     std::array<EventTotals, stats::kWaitEventCount> totals{};
     RelaxedU64 on_cpu_ns;       // ON_CPU is a state, not an event: kept beside the table
     RelaxedU64 unscoped_parks;  // I2 violations: parks no WaitScope covered
+    CommitSpanTotals commit_spans;
     std::atomic<bool> bound{false};  // a reactor owns this slot
 };
 
