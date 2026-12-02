@@ -4628,16 +4628,40 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
   compile a named statement does not**: EU's kept chain is one session's
   slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
   core's, and the dispatcher keeps no chain while a call runs.
-- **KG-491. `CHECK` is not built, and FQ closed without it.** A body is
-  `INSERT`, `UPDATE`, `DELETE` and a last `SELECT`; a predicate that must
-  hold for the call to commit is the client's to test, between two calls or
-  in an explicit transaction of its own statements (FQ-Q13;
-  `docs/conceptnotes/cn11-templated-transaction.md` §4, whose O4, O6 and
-  O10 are unmarked). FQ closed narrow on 2026-12-01 with this, KG-483,
-  KG-484 and KG-490 open. **The fix FQ-S3's review made to a call's fetch
-  ids** - cleared before each body statement, so an administrator's plan is
-  looked up under the statement's own shape - **has no cell**: no test
-  applies a plan to a body's second statement.
+- **KG-491. What carriage and the guard do not take** (GB-S2, `wf-gb`,
+  verified at the stage's commit; `template.md` §4a). A body carries values
+  from a locking read's row and from an `UPDATE`'s or an `INSERT`'s
+  `RETURNING`, and `CHECK` guards the call. Not built, each refused by
+  name: **a nullable, `bool` or `uint64` carried column** (a kept parse's
+  hole takes no typed `NULL`); a carried expression or `*`; a carrying
+  `DELETE`; carriage through a view, beside `ON CONFLICT`, from an `INSERT
+  ... SELECT` or from a write holding a subquery; a `CHECK` that reads a
+  row or a `bool` parameter; `IN`, `BETWEEN` and `LIKE` in a `CHECK`, which
+  a `SET` value's grammar does not read. **A statement that reads a carried
+  name is refused at a call given a `NULL`, `TRUE` or `FALSE` argument**:
+  those send a statement to its text (KG-483), and a carried value is
+  bound into a kept parse only. **GB-R2's one-row proof is of the schema at
+  `CREATE TEMPLATE`**: a unique index dropped since leaves the statement
+  naming several rows, and the call is then refused where it meets them
+  (`Unsupported`, rolled back), not at the `DROP INDEX` - the index's
+  RESTRICT is GB-S3's. **`RETURNING ... INTO` still pays `RETURNING`'s
+  repeat**: the write's statement is parsed, bound and described again and
+  its row read back by key (`WithReturning`); the kept form of a keyed
+  update is GB-S4's. **A decimal parameter given an integer argument**
+  (`CALL t(5)` for `decimal(18,2)`) is admitted by the call and by a
+  `CHECK`, and refused by a `VALUES` value's encode of a bare `5` into a
+  decimal column (KG-484's first item), so the same call can pass its guard
+  and fail a later statement, rolled back. **A carried `decimal(p,0)` read
+  where an integer is typed registers and is refused at every call**: a
+  carried decimal's placeholder is spelled at its column's scale (`0.00`),
+  as every call binds it, so a use no call gets past is refused at `CREATE
+  TEMPLATE` - but a scale of 0 spells no point, the placeholder lexes as an
+  integer, and the call's value is a bare numeric (the stage's review).
+  CN-11's O10 (control flow) is
+  unmarked. **The fix FQ-S3's review made to a call's fetch ids** - cleared
+  before each body statement, so an administrator's plan is looked up under
+  the statement's own shape - **has no cell**: no test applies a plan to a
+  body's second statement.
 - **KG-484. What registration's compile leaves to the call.** Since GB-S1
   (`wf-gb`, verified at the stage's commit) `CREATE TEMPLATE` binds and
   compiles every statement with a placeholder of each parameter's declared

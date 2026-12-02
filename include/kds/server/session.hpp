@@ -467,10 +467,27 @@ public:
         // does to the table meanwhile.
         std::shared_ptr<const exec::KeptTemplate> kept;
         const exec::TemplateDef& def() const noexcept { return kept->def; }
+        // One per name of the definition (`TemplateDef::names()`): the
+        // call's literals, then a `?` for each carried name - a carried
+        // value is never written into a statement's text (GB-R4).
         std::vector<exec::TemplateArgument> arguments;
+        // **A carried name's value** (GB-S2, `template.md` §4a): the cell of
+        // the one row its statement held and that column's type as the
+        // statement described it, set when the statement ran and read by
+        // every later statement that names it.
+        struct Carried {
+            bool bound = false;
+            parser::AstValue cell;
+            std::uint32_t type_val = 0;
+            std::uint32_t type_mod = 0;
+        };
+        std::vector<Carried> carried;  // one per `def().carried`
         std::vector<std::string> bound;   // each statement's text, its holes filled
         // Each statement's kept parse bound with this call's arguments
-        // (FQ-S3), or null: the statement then parses `bound`'s text.
+        // (FQ-S3), or null: the statement then parses `bound`'s text. A
+        // statement that reads a carried name is bound where it is
+        // dispatched, its carried values known only then, and has no text
+        // to fall back on.
         std::vector<std::shared_ptr<const parser::BoundStatement>> kept_bound;
         // Whether the statement at `next` took its AST from its kept parse
         // and nothing has read its bound text since: what a refusal's byte

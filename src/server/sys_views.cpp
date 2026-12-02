@@ -1823,7 +1823,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::RefusalStatsView() {
     // reads `TXN_CONFLICT`, as its reply does; `sys.lock_waits`' `outcome`
     // tells the two apart. Engine-state: reads no session view and no latch
     // (`stats/refusal_stats.hpp`).
-    static_assert(static_cast<std::size_t>(wire::ErrorCategory::kPlanUnmet) <
+    static_assert(static_cast<std::size_t>(wire::ErrorCategory::kCheckViolation) <
                       stats::RefusalStats::kRefusalCodes,
                   "the store indexes by the wire's category number");
     Define(view, {{"core", kInt}, {"code", kStr}, {"count", kInt}, {"last_seen", kTimestamp}});

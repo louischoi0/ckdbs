@@ -652,7 +652,9 @@ rendered.
   loop reads rather than prose: `ERR TXN_CONFLICT retryable=1 ...`,
   `ERR UNKNOWN_OUTCOME retryable=0 ...`, `ERR UNSUPPORTED retryable=0 ...`,
   `ERR NOT_IMPLEMENTED retryable=0 ...`, `ERR FK_VIOLATION retryable=0 ...`,
-  `ERR ASSERTION_VIOLATION retryable=0 ...`, `ERR TRANSITION_VIOLATION retryable=0 ...`.
+  `ERR ASSERTION_VIOLATION retryable=0 ...`, `ERR TRANSITION_VIOLATION retryable=0 ...`,
+  `ERR CHECK_VIOLATION retryable=0 ...` (a templated transaction's `CHECK`
+  that did not hold; the call is rolled back, `template.md` §4a).
   The `retryable=` token will not change spelling. The semantics are §2's;
   every other `ERR` is not retryable. After a conflict the connection is
   in a failed transaction and answers only `ROLLBACK`/`ABORT`/`SYNC`/

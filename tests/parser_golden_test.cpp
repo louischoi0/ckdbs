@@ -97,6 +97,8 @@ std::string_view StatusCodeName(StatusCode code) {
         // A fetch's, never a parse's (DE).
         case StatusCode::kNotResident: return "NotResident";
         case StatusCode::kPlanUnmet: return "PlanUnmet";
+        // A templated transaction's guard, never a parse's (GB-S2).
+        case StatusCode::kCheckViolation: return "CheckViolation";
     }
     return "<unknown>";
 }

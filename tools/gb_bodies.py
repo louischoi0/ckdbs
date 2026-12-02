@@ -5,8 +5,9 @@ instructions/v3.2.0/workorder-gb-template-read-modify-write.md §3.1, §5.1.
 Each body is held in three forms:
 
   target    the template GB builds toward: carriage (`INTO $name`) and
-            `CHECK`. `CREATE TEMPLATE` refuses it until GB-S2 lands
-            (docs/spec/template.md §2); until then it is text, never run.
+            `CHECK`. `CREATE TEMPLATE` admits it since GB-S2
+            (docs/spec/template.md §4a); `tests/template_test.cpp`'s
+            `TemplateCarriageTest` registers and calls the same three texts.
   explicit  the transaction a client runs today: `BEGIN`, the statements
             prepared by name, the client's own checks between them, `COMMIT`.
             A step is (sql with `?` holes, the arguments' names, what the

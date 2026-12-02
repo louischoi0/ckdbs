@@ -42,6 +42,18 @@ class WalManager;
 // cannot parse the text and refuses the template's calls - a refusal, never
 // another body.
 //
+// **Carriage and the guard** (GB-S2, `template.md` §4a). A body statement
+// may bind **carried names**: `SELECT <columns> INTO $a, ... FROM ... FOR
+// UPDATE` and `<write> RETURNING <columns> INTO $a, ...`, each name one
+// column of the one row the statement holds. A carried name shares the
+// parameters' sigil and their one name space (GB-Q2): in a hole, an index
+// below `parameters.size()` is a parameter and one at or above it carried
+// name `index - parameters.size()`. A name is bound once, by one statement,
+// and read only by later ones (GB-R3). `CHECK (<predicate>)` is a statement
+// of its own kind: it reads parameters and carried names and no row. The
+// `INTO` clause is blanked out of the statement's `text`, byte for byte, so
+// a byte of the text is still its byte of the source.
+//
 // A write commits at its statement (`kBootstrapXid`), as every declaration
 // does, so `CREATE TEMPLATE` and `DROP TEMPLATE` are autocommit only.
 //
@@ -57,6 +69,10 @@ namespace kds::exec {
 // FQ-Q7's bounds.
 inline constexpr std::size_t kMaxTemplateStatements = 64;
 inline constexpr std::size_t kMaxTemplateParameters = 16;
+// Carried names a body binds, over all its statements (GB-S2): two a
+// statement at FQ-Q7's 16 parameters' scale, and a hole's index stays far
+// inside its `uint16_t`.
+inline constexpr std::size_t kMaxTemplateCarried = 32;
 
 // What literal a parameter's declared type admits as an argument. The
 // statement the value lands in types it against its column, with no implicit
@@ -76,17 +92,38 @@ struct TemplateParameter {
     std::uint32_t byte_offset = 0;
 };
 
-enum class TemplateStatementKind : std::uint8_t { kInsert, kUpdate, kDelete, kSelect };
+enum class TemplateStatementKind : std::uint8_t { kInsert, kUpdate, kDelete, kSelect, kCheck };
+
+// A name a body statement binds with `INTO` (GB-S2).
+struct TemplateCarried {
+    std::string name;             // as written, without the sigil
+    std::uint16_t statement = 0;  // the body statement that binds it
+};
 
 struct TemplateStatement {
     // One `$name` in `text`.
     struct Hole {
         std::uint32_t at = 0;      // of the sigil, in `text`
         std::uint32_t length = 0;  // the sigil and the name
+        // Below the template's parameter count, a parameter; else carried
+        // name `parameter - parameters.size()`.
         std::uint16_t parameter = 0;
     };
 
     TemplateStatementKind kind = TemplateStatementKind::kSelect;
+    // An `INSERT`, an `UPDATE` or a `DELETE`: what needs the read-write rank
+    // and what a call's `rows_affected` counts.
+    bool row_write() const noexcept {
+        return kind == TemplateStatementKind::kInsert || kind == TemplateStatementKind::kUpdate ||
+               kind == TemplateStatementKind::kDelete;
+    }
+    // The carried names it binds, as indices into `TemplateDef::carried`, in
+    // its `INTO` list's order; empty where it carries nothing.
+    std::vector<std::uint16_t> into;
+    // Of the `INTO` word, in the stored source; 0 where there is none.
+    std::uint32_t into_byte = 0;
+    // Whether a hole of it is a carried name's.
+    bool reads_carried = false;
     // A `SELECT` carrying `FOR UPDATE`: its call's transaction is READ WRITE.
     bool locking = false;
     // Of the statement's first token, in the stored source.
@@ -100,8 +137,16 @@ struct TemplateDef {
     std::string name;
     std::uint32_t name_byte = 0;
     std::vector<TemplateParameter> parameters;
+    std::vector<TemplateCarried> carried;
     std::vector<TemplateStatement> statements;
 
+    // The parameters and the carried names: what a hole's index ranges over.
+    std::size_t names() const noexcept { return parameters.size() + carried.size(); }
+    // A hole's name, for a refusal.
+    const std::string& name_of(std::uint16_t index) const noexcept {
+        return index < parameters.size() ? parameters[index].name
+                                         : carried[index - parameters.size()].name;
+    }
     bool writes() const noexcept;
 };
 
@@ -109,8 +154,10 @@ struct TemplateDef {
 // <statement>; ... END [;]`. Every refusal carries its byte in `source`:
 // `Unsupported` for a body statement the concept refuses (transaction
 // control, `SET`, a DDL, a `CALL`: CN-11 §3), `NotImplemented` for a `SELECT`
-// that is not the body's last statement (its rows would reach nobody, FQ-S1)
-// and for a type no parameter takes, `InvalidArgument` for the rest.
+// that is not the body's last statement and carries nothing (its rows would
+// reach nobody, FQ-S1) and for a type no parameter takes, `InvalidArgument`
+// for the rest - a carried name bound twice, read before it is bound or
+// clashing with a parameter among them (GB-R3).
 StatusOr<TemplateDef> ParseTemplate(std::string_view source);
 
 // One `CALL` argument: a literal, as written.
@@ -139,12 +186,12 @@ Status CheckTemplateArgument(const TemplateParameter& parameter,
 std::string BindTemplateStatement(const TemplateStatement& statement,
                                   std::span<const TemplateArgument> arguments);
 
-// One `?` per parameter (FQ-S3): the arguments under which
+// One `?` per name - `TemplateDef::names()` of them (FQ-S3): the arguments under which
 // `BindTemplateStatement` gives a statement's text with every hole a `?`
 // marker between its two spaces - the text a statement's kept parse is of
 // (`template_table.hpp`) - and under which `TemplateSourceByte` maps a byte
 // of that text, which is what a statement run from its kept parse names.
-std::vector<TemplateArgument> TemplateHoleMarks(std::size_t parameters);
+std::vector<TemplateArgument> TemplateHoleMarks(std::size_t names);
 
 // The byte of the stored source that byte `bound_byte` of
 // `BindTemplateStatement`'s text came from; a byte inside a substituted
@@ -152,6 +199,13 @@ std::vector<TemplateArgument> TemplateHoleMarks(std::size_t parameters);
 std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
                                  std::span<const TemplateArgument> arguments,
                                  std::uint32_t bound_byte);
+
+// The other way: the byte of `BindTemplateStatement`'s text that byte
+// `source_byte` of the stored source lands on - a byte of the statement
+// outside its holes.
+std::uint32_t TemplateBoundByte(const TemplateStatement& statement,
+                                std::span<const TemplateArgument> arguments,
+                                std::uint32_t source_byte);
 
 // `message` - a refusal of `BindTemplateStatement`'s text - with the last
 // byte it names (`(byte N)` or `at byte N`) rewritten to the stored source's

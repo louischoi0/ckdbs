@@ -1818,10 +1818,23 @@ private:
     // native grammar or compile hands the query layer, an `INSERT ...
     // SELECT`'s read, a write holding a subquery, a write naming a view), so
     // the oids declared may not be all it reads. A refusal is the
-    // statement's own, its byte in `bound`.
+    // statement's own, its byte in `bound` - the statement under `placeholders`,
+    // one per name bound so far.
+    //
+    // **And what carriage needs proved** (GB-S2, `template.md` §4a): a
+    // statement that binds carried names is compiled whole or refused -
+    // never left to the call - its source is a row the call holds (GB-R1),
+    // its `WHERE` or its `VALUES` names one row (GB-R2), each bound column
+    // is NOT NULL and of a class a hole takes, and the columns' types are
+    // appended to `carried_types`, one per name it binds; a `CHECK` is typed
+    // over the parameters' declared types and the carried names' so far and
+    // reads no row (GB-R3).
     StatusOr<bool> CompileTemplateStatement(const std::string& bound,
+                                            const exec::TemplateDef& def,
                                             const exec::TemplateStatement& statement,
-                                            Session& session, ReadBorrow& borrow);
+                                            std::span<const exec::TemplateArgument> placeholders,
+                                            Session& session, ReadBorrow& borrow,
+                                            std::vector<exec::SetType>& carried_types);
     // The first of `oids` that is neither a relation nor a view of the
     // catalog as it stands, or nullopt.
     std::optional<catalog::Oid> FirstGoneRelation(std::span<const catalog::Oid> oids);

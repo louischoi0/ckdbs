@@ -1597,6 +1597,17 @@ StatusOr<std::vector<Condition>> Parser::ParseConditions() {
     return conds;
 }
 
+StatusOr<std::shared_ptr<const Expr>> Parser::ParseExpression() {
+    auto expr = ParseExprOr();
+    if (!expr.ok()) return expr.status();
+    if (const Token& tail = lexer_.Peek(); tail.type != TokenType::kEof) {
+        return Status::InvalidArgument("unexpected token '" + std::string(Describe(tail)) +
+                                       "' after an expression (byte " +
+                                       std::to_string(tail.byte_offset) + ")");
+    }
+    return expr;
+}
+
 StatusOr<BoolExpr> Parser::ParseBoolChain(std::uint32_t depth, bool is_or) {
     const std::string_view word = is_or ? "OR" : "AND";
     const auto operand = [&]() {

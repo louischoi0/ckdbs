@@ -2044,5 +2044,43 @@ TEST_F(KwpSessionTest, ACallEndingInASelectAnswersItsRowsThenItsCompletion) {
     EXPECT_NE(Run("SELECT v FROM t WHERE id = 2").find("21"), std::string::npos);
 }
 
+
+// GB-S2: a carrying statement's row is the call's own and no reply's - a
+// call that carries answers its one completion - and a guard that does not
+// hold answers one error of its own category, the call rolled back.
+TEST_F(KwpSessionTest, ACarryingCallAnswersNoRowAndItsGuardOneError) {
+    Handshake();
+    ASSERT_EQ(Run("CREATE TEMPLATE spend (k int64, amt int32) AS "
+                  "SELECT v INTO $had FROM t WHERE id = $k FOR UPDATE; "
+                  "CHECK ($had >= $amt); "
+                  "UPDATE t SET v = v - $amt WHERE id = $k RETURNING v INTO $left; "
+                  "UPDATE t SET name = 'spent' WHERE id = $k AND v = $left; END")
+                  .rfind("CREATED TEMPLATE", 0),
+              0u);
+    auto frames = RunStatement("CALL spend(2, 5)");
+    ASSERT_EQ(frames.size(), 1u);
+    ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
+    wire::PayloadReader r(frames[0].payload);
+    auto tag = r.Text();
+    auto affected = r.U64();
+    ASSERT_TRUE(tag.has_value() && tag->has_value());
+    EXPECT_EQ(**tag, "CALLED spend statements=4 rows=1,0,1,1");
+    EXPECT_EQ(*affected, 2u);
+    EXPECT_NE(Run("SELECT v, name FROM t WHERE id = 2").find("15,spent"), std::string::npos);
+
+    Feed(ClientFrameType::kSync, {});
+    auto refused = RunStatement("CALL spend(2, 16)");
+    ASSERT_EQ(refused.size(), 1u);
+    ASSERT_EQ(refused[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    auto err = wire::DecodeError(refused[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_EQ(err.value().category(), wire::ErrorCategory::kCheckViolation) << err.value().message;
+    EXPECT_FALSE(session_->session().in_explicit_txn());
+    Feed(ClientFrameType::kSync, {});
+    EXPECT_NE(Run("SELECT v, name FROM t WHERE id = 2").find("15,spent"), std::string::npos);
+    // The session's sink is its own again: the next statement's rows leave.
+    EXPECT_EQ(RunStatement("SELECT id FROM t WHERE id = 2").size(), 3u);
+}
+
 }  // namespace
 }  // namespace kds::server
