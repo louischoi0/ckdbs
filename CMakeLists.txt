@@ -124,6 +124,7 @@ add_library(kds
     src/bootstrap/bootstrap.cpp
     src/server/command_dispatcher.cpp
     src/server/sys_views.cpp
+    src/server/template_forms.cpp
     src/server/expeditor.cpp
     src/server/config_file.cpp
     src/server/tcp_server.cpp

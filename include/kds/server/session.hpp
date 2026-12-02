@@ -75,6 +75,8 @@ struct BoundStatement;  // `parser/kept_parse.hpp`
 
 namespace kds::server {
 
+struct TemplateForms;  // `template_forms.hpp`
+
 // Where a write walk stopped, so the same walk can be resumed after a park
 // (AO-S3b). `active` false is "from the head", which is what an unset
 // cursor means and what every first walk carries.
@@ -489,6 +491,10 @@ public:
         // dispatched, its carried values known only then, and has no text
         // to fall back on.
         std::vector<std::shared_ptr<const parser::BoundStatement>> kept_bound;
+        // The template's kept compiled forms on the call's core (GB-S4,
+        // `template_forms.hpp`), or null where none are kept for it: the
+        // call's for its length, as `kept` is.
+        std::shared_ptr<TemplateForms> forms;
         // Whether the statement at `next` took its AST from its kept parse
         // and nothing has read its bound text since: what a refusal's byte
         // is a byte of (`CommandDispatcher::EndUnfinishedCall`). Set where

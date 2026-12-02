@@ -152,6 +152,8 @@ struct MountRecovery;
 // in `command_dispatcher.cpp`.
 class SelectRun;
 class ReadBorrow;  // `read_borrow.hpp`
+struct TemplateForms;           // `template_forms.hpp`
+struct TemplateStatementForms;  // `template_forms.hpp`
 
 // A relation-X build - `CREATE INDEX`, `REINDEX INDEX`, `CREATE ASSERTION`,
 // `CREATE TRANSITION` - whose walk runs on after its head returns (A1 stage
@@ -1073,6 +1075,22 @@ private:
     // the session's call, where it is a templated transaction's body
     // statement (FQ-S3; `template_parses_served`).
     void NoteKeptParseServed(const Session* session) noexcept;
+    // **This core's kept forms of a template** (GB-S4, `template_forms.hpp`).
+    // `TemplateFormsOf`: the forms kept under `kept` and this core's catalog
+    // version, made empty where there are none; null where forms are off.
+    // Asked at a call's head, under the schema word `kept` was found under.
+    std::shared_ptr<TemplateForms> TemplateFormsOf(
+        const std::shared_ptr<const exec::KeptTemplate>& kept);
+    // The forms of the body statement `statement` is: the one the session's
+    // call has reached, run from its kept parse. Null for any other statement.
+    TemplateStatementForms* TemplateFormSlot(Session* session, std::string_view statement);
+    // Whether the catalog stands as it stood when `forms` was made (GB-R9).
+    bool TemplateFormsCurrent(const TemplateForms& forms) const noexcept;
+    // The session's call lets go of its forms, and so does this core.
+    void DropTemplateForms(Session& session);
+    // The forms this core holds for `kept` under the catalog state as it
+    // stands (`sys.templates`' `kept_forms`).
+    std::size_t TemplateFormsKept(const exec::KeptTemplate* kept) const;
     // **A statement's head, for what its end subtracts** (DF-Q6 (a),
     // DF-Q12 (a)): the session's cost sample, and whether the statement runs
     // inside a task of its own session - the only case in which the
@@ -2712,6 +2730,13 @@ public:
     // FQ-S3. On in every server.
     std::uint64_t template_parses_served() const noexcept { return template_parses_served_; }
     void set_template_parses_kept(bool kept) noexcept { template_parses_kept_ = kept; }
+    // **A call's body statements run from their kept compiled forms** (GB-S4,
+    // `template_forms.hpp`): how many times a statement was served one - a
+    // keyed `UPDATE`'s compile, a write's `RETURNING` list - and the switch
+    // the cells that compare the two paths turn: off, every statement
+    // compiles at every call, as before GB-S4. On in every server.
+    std::uint64_t template_forms_served() const noexcept { return template_forms_served_; }
+    void set_template_forms_kept(bool kept) noexcept { template_forms_kept_ = kept; }
     // Which table this dispatcher records its edges in, so an assembly cell
     // can name it (AO-S4b).
     const txn::LockTable* locks() const noexcept { return locks_; }
@@ -3886,6 +3911,12 @@ private:
     std::uint64_t write_walk_pauses_ = 0;  // DT; see `write_walk_pauses`
     std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
     std::uint64_t template_parses_served_ = 0;  // FQ-S3; see `template_parses_served`
+    // GB-S4: this core's kept forms, by the definition they are of. An entry
+    // holds its definition, so the address names one definition for the
+    // entry's life.
+    std::unordered_map<const exec::KeptTemplate*, std::shared_ptr<TemplateForms>> template_forms_;
+    std::uint64_t template_forms_served_ = 0;  // see `template_forms_served`
+    bool template_forms_kept_ = true;           // see `set_template_forms_kept`
     bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
 
     // **The refusal the borrow cap raised on this statement, and the wire

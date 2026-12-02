@@ -1191,8 +1191,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
     // relations it bound are all there), `registered` (a row from before
     // GB-S1: nothing of it was bound), or `invalid` - a row this build
     // cannot read, or one a bound relation of is gone (`problem` says which,
-    // NULL otherwise). Every body statement is compiled at each call; `kept` and `kept_parses` say what is not read or parsed
-    // again. An engine-state view: it reads no session view.
+    // NULL otherwise). `kept`, `kept_parses` and `kept_forms` say what a call
+    // does not read, parse or compile again. An engine-state view: it reads
+    // no session view.
     exec::CatalogView view;
     Define(view, {{"name", kStr},
                   {"namespace", kStr},
@@ -1202,6 +1203,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
                   {"problem", kStr},
                   {"kept", kInt},
                   {"kept_parses", kInt},
+                  {"kept_forms", kInt},
                   {"revision", kInt},
                   {"plans", kStr},
                   {"source", kStr}});
@@ -1216,6 +1218,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
     // `kept_parses` (FQ-S3): of its statements, how many that definition
     // holds a parse for - the rest parse their text at each call - and NULL
     // while no definition is kept.
+    // `kept_forms` (GB-S4, `template_forms.hpp`): the compiled forms the
+    // core answering this read holds for that definition under the catalog
+    // state as it stands - each core keeps its own - and NULL while no
+    // definition is kept.
     const std::uint64_t word = catalog_.schema_word_now();
     auto rows = exec::ListTemplates(catalog_, page_store_);
     if (!rows.ok()) return rows.status();
@@ -1258,6 +1264,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
              problem.empty() ? Null() : Str(problem),
              Int(held != nullptr ? 1 : 0),
              held != nullptr ? Int(held->kept_parses()) : Null(),
+             held != nullptr ? Int(TemplateFormsKept(held.get())) : Null(),
              row.binding.has_value() ? Int(row.binding->revision) : Null(),
              problem.empty() ? Str(plans) : Null(), Str(row.source)});
     }

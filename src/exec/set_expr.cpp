@@ -2090,6 +2090,29 @@ std::string SetTypeName(const SetType& t) {
     }
 }
 
+SetType::Kind SetLiteralKindOf(const parser::AstValue& value, bool bare_numeric) noexcept {
+    // `Typer::Literal`'s three kinds.
+    switch (value.type) {
+        case ValueType::kInt: return SetType::Kind::kInteger;
+        case ValueType::kStr:
+            return bare_numeric ? SetType::Kind::kNumeric : SetType::Kind::kString;
+        default: return SetType::Kind::kNull;
+    }
+}
+
+Status RetypeSetLiteral(TypedSetExpr& node, const parser::AstValue& value, SetType::Kind as,
+                        const SetType& want) {
+    node.literal = value;
+    node.type = Untyped(as);
+    // `Resolve` of a literal is `CoerceInto` and reads nothing of the typer.
+    // Read-only and shared by every core.
+    static const ExprScope none;
+    const Status s = Typer(none).Resolve(node, want);
+    // The slot's type is what the next retype resolves to.
+    if (!s.ok()) node.type = want;
+    return s;
+}
+
 StatusOr<std::unique_ptr<TypedSetExpr>> TypeSetExpression(const catalog::TableAccess& access,
                                                           const parser::Expr& expr,
                                                           const catalog::SysColumnRow& target,

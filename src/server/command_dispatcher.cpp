@@ -1,4 +1,5 @@
 #include "kds/server/command_dispatcher.hpp"
+#include "kds/server/template_forms.hpp"
 
 #include "kds/base/cycle_guard.hpp"
 #include "kds/sched/ash_sampler.hpp"
@@ -4584,6 +4585,10 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         const std::uint64_t word = catalog_.schema_word_now();
         std::shared_ptr<const exec::KeptTemplate> kept =
             templates_->Find(call.value().name, word);
+        // A definition the table holds is one every call of this word is
+        // handed, so forms kept under it are found again (GB-S4); one read
+        // from its row here may be this call's alone.
+        const bool from_table = kept != nullptr;
         if (kept == nullptr) {
             auto row = exec::FindTemplate(catalog_, page_store_, call.value().name);
             if (!row.ok()) return Refused(row.status());
@@ -4653,6 +4658,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         auto fresh = std::make_unique<Session::TemplateCallRun>();
         fresh->line = std::string(line);
         fresh->kept = std::move(kept);
+        if (from_table) fresh->forms = TemplateFormsOf(fresh->kept);
         fresh->arguments = std::move(call.value().arguments);
         // **A carried name stands as a `?` in every text** (GB-R4): its
         // value does not exist yet, and when it does it fills the
@@ -9965,6 +9971,65 @@ const parser::BoundStatement* CommandDispatcher::KeptFor(const Session* session,
     return bound.get();
 }
 
+std::shared_ptr<TemplateForms> CommandDispatcher::TemplateFormsOf(
+    const std::shared_ptr<const exec::KeptTemplate>& kept) {
+    if (!template_forms_kept_ || kept == nullptr) return nullptr;
+    const std::uint64_t version = catalog_.catalog_version();
+    if (const auto it = template_forms_.find(kept.get()); it != template_forms_.end()) {
+        if (it->second->catalog_version == version) return it->second;
+        template_forms_.erase(it);
+    }
+    // 1,024 definitions is the instance's table's whole size; past it, what
+    // no call can be served again goes first.
+    constexpr std::size_t kMaxTemplateForms = 1024;
+    if (template_forms_.size() >= kMaxTemplateForms) {
+        std::erase_if(template_forms_, [&](const auto& entry) {
+            return !TemplateFormsCurrent(*entry.second);
+        });
+        if (template_forms_.size() >= kMaxTemplateForms) return nullptr;
+    }
+    auto forms = std::make_shared<TemplateForms>();
+    forms->owner = kept;
+    forms->catalog_version = version;
+    forms->statements.resize(kept->def.statements.size());
+    template_forms_[kept.get()] = forms;
+    return forms;
+}
+
+TemplateStatementForms* CommandDispatcher::TemplateFormSlot(Session* session,
+                                                            std::string_view statement) {
+    if (session == nullptr) return nullptr;
+    Session::TemplateCallRun* const run = session->template_call();
+    if (run == nullptr || run->forms == nullptr || run->next >= run->forms->statements.size()) {
+        return nullptr;
+    }
+    // The session's bound parse is the statement at `next`'s for its dispatch
+    // (`HandleCall`), so a text that is its text is that statement.
+    if (KeptFor(session, statement) == nullptr) return nullptr;
+    return &run->forms->statements[run->next];
+}
+
+bool CommandDispatcher::TemplateFormsCurrent(const TemplateForms& forms) const noexcept {
+    return forms.owner->schema_word == catalog_.schema_word_now() &&
+           forms.catalog_version == catalog_.catalog_version();
+}
+
+void CommandDispatcher::DropTemplateForms(Session& session) {
+    Session::TemplateCallRun* const run = session.template_call();
+    if (run == nullptr || run->forms == nullptr) return;
+    if (const auto it = template_forms_.find(run->forms->owner.get());
+        it != template_forms_.end() && it->second == run->forms) {
+        template_forms_.erase(it);
+    }
+    run->forms.reset();
+}
+
+std::size_t CommandDispatcher::TemplateFormsKept(const exec::KeptTemplate* kept) const {
+    const auto it = template_forms_.find(kept);
+    return it != template_forms_.end() && TemplateFormsCurrent(*it->second) ? it->second->kept()
+                                                                           : 0;
+}
+
 void CommandDispatcher::NoteKeptParseServed(const Session* session) noexcept {
     // Only a call's body statement is counted: a named statement's kept
     // parse (EA) is the KWP session's and has its own evidence.
@@ -15063,107 +15128,157 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
     if (out.response.rfind("ERR", 0) == 0 || !ContainsWordIgnoringCase(line, "RETURNING")) {
         return out;
     }
-    // The statement's own parse again, or its kept parse (EA-S1).
-    auto parsed = ParseKeepingShape(line, &session);
-    if (!parsed.ok()) return out;
-    const parser::Returning* returning = nullptr;
-    std::string schema;
-    std::string table;
-    txn::TrailAction wrote = txn::TrailAction::kInsert;
-    // `ON CONFLICT DO UPDATE` writes rows of both kinds (CG-Q7 (a)).
-    bool also_overwrites = false;
-    if (const auto* ins = std::get_if<parser::InsertStmt>(&parsed.value())) {
-        returning = &ins->returning;
-        also_overwrites = ins->on_conflict_do_update;
-        schema = ins->schema;
-        table = ins->table_name;
-    } else if (const auto* upd = std::get_if<parser::UpdateStmt>(&parsed.value())) {
-        returning = &upd->returning;
-        schema = upd->schema;
-        table = upd->table_name;
-        wrote = txn::TrailAction::kOverwrite;
-    } else if (const auto* del = std::get_if<parser::DeleteStmt>(&parsed.value())) {
-        returning = &del->returning;
-        schema = del->schema;
-        table = del->table_name;
-        wrote = txn::TrailAction::kDeleteMark;
-    }
-    if (returning == nullptr || returning->items.empty()) return out;
-    // Asked before the write by every path that reaches here; kept because
-    // the trail read below dereferences the transaction.
-    if (auto refused = ReturningWithoutTransaction(*returning, scope.txn)) return Refused(*refused);
-    auto oid = ResolveNames(session, [&](const txn::ReadView* v) {
-        return catalog_.ResolveRelation(schema, table, session.default_namespace(), 0, v);
-    });
-    if (!oid.ok()) return Refused(oid.status());
-    auto access = catalog_.InitTableAccess(oid.value());
-    if (!access.ok()) return Refused(access.status());
-    const catalog::TableAccess& ta = *access.value();
+    // **A call's body statement answers its list from the form kept for it**
+    // (GB-S4, `template_forms.hpp`): the items typed over the relation's
+    // columns and their description, which hold no hole and so nothing of a
+    // call. Served under the catalog state the form was made under; the
+    // write this follows holds the relation's `IX`, so no DDL is between.
+    TemplateStatementForms* const slot = TemplateFormSlot(&session, line);
+    const KeptReturningForm* typed =
+        slot != nullptr && slot->returning != nullptr &&
+                TemplateFormsCurrent(*session.template_call()->forms)
+            ? slot->returning.get()
+            : nullptr;
+    KeptReturningForm typed_here;  // this execution's, where no form is served
+    const catalog::TableAccess* relation = nullptr;
+    if (typed != nullptr) {
+        if (scope.txn == nullptr) return out;  // asked before the write by every path
+        auto access = catalog_.InitTableAccess(typed->oid);
+        if (!access.ok()) return Refused(access.status());
+        relation = access.value();
+        ++template_forms_served_;
+    } else {
+        // The statement's own parse again, or its kept parse (EA-S1).
+        auto parsed = ParseKeepingShape(line, &session);
+        if (!parsed.ok()) return out;
+        const parser::Returning* returning = nullptr;
+        std::string schema;
+        std::string table;
+        if (const auto* ins = std::get_if<parser::InsertStmt>(&parsed.value())) {
+            returning = &ins->returning;
+            // `ON CONFLICT DO UPDATE` writes rows of both kinds (CG-Q7 (a)).
+            typed_here.also_overwrites = ins->on_conflict_do_update;
+            schema = ins->schema;
+            table = ins->table_name;
+        } else if (const auto* upd = std::get_if<parser::UpdateStmt>(&parsed.value())) {
+            returning = &upd->returning;
+            schema = upd->schema;
+            table = upd->table_name;
+            typed_here.wrote = txn::TrailAction::kOverwrite;
+        } else if (const auto* del = std::get_if<parser::DeleteStmt>(&parsed.value())) {
+            returning = &del->returning;
+            schema = del->schema;
+            table = del->table_name;
+            typed_here.wrote = txn::TrailAction::kDeleteMark;
+        }
+        if (returning == nullptr || returning->items.empty()) return out;
+        // Asked before the write by every path that reaches here; kept because
+        // the trail read below dereferences the transaction.
+        if (auto refused = ReturningWithoutTransaction(*returning, scope.txn)) {
+            return Refused(*refused);
+        }
+        bool unfiltered = true;
+        auto oid = ResolveNames(session, [&](const txn::ReadView* v) {
+            if (v != nullptr) unfiltered = false;
+            return catalog_.ResolveRelation(schema, table, session.default_namespace(), 0, v);
+        });
+        if (!oid.ok()) return Refused(oid.status());
+        auto access = catalog_.InitTableAccess(oid.value());
+        if (!access.ok()) return Refused(access.status());
+        const catalog::TableAccess& ta = *access.value();
+        relation = &ta;
+        typed_here.oid = oid.value();
 
-    // ---- The items, typed over the relation's live columns ---------------
-    // Under the statement's own context: `RETURNING ts, NOW()` after
-    // `SET ts = NOW()` answers one instant.
-    std::vector<std::unique_ptr<exec::TypedSetExpr>> items;
-    std::vector<wire::FieldDescription> fields;
-    std::vector<std::uint32_t> wire_types;
-    const auto add_field = [&](std::string name, const exec::SetType& type, bool key) {
-        wire::FieldDescription f;
-        f.name = std::move(name);
-        f.type_oid = type.type_val;
-        const std::uint32_t wire_type = key ? wire::WireValueType(type.type_val, 0) : type.type_val;
-        f.type_len = wire::WireTypeLen(wire_type);
-        f.type_mod = catalog::TypeModOf(type.type_val, type.len);
-        if (key) f.flags |= wire::kFieldFlagKeystone;
-        fields.push_back(std::move(f));
-        wire_types.push_back(wire_type);
-    };
-    const auto column_node = [&](std::size_t i) {
-        auto n = std::make_unique<exec::TypedSetExpr>();
-        n->kind = parser::Expr::Kind::kColumn;
-        n->column_no = i;
-        n->type = exec::SetType{exec::SetType::Kind::kConcrete, ta.schema.columns[i].type_val,
-                                ta.schema.columns[i].len};
-        return n;
-    };
-    exec::ExprScope scope_of;
-    scope_of.clause = "in RETURNING";
-    scope_of.resolve = [&](const parser::Expr& e) -> StatusOr<std::optional<exec::ResolvedColumn>> {
-        if (!e.qualifier.empty() && !IEquals(e.qualifier, table)) {
-            return Status::NotImplemented(
-                "RETURNING reads the written relation's columns only; '" + e.qualifier +
-                "' is not it (byte " + std::to_string(e.byte_offset) + ")");
-        }
-        auto col = ta.schema.FindColumn(e.column, e.byte_offset);
-        if (!col.ok()) return col.status();
-        if (col.value() == nullptr) return std::optional<exec::ResolvedColumn>();
-        const auto i = static_cast<std::size_t>(col.value() - ta.schema.columns.data());
-        return std::optional<exec::ResolvedColumn>(
-            exec::ResolvedColumn{i, column_node(i)->type});
-    };
-    for (const parser::OutputItem& item : returning->items) {
-        if (item.star) {
-            if (!item.star_qualifier.empty() && !IEquals(item.star_qualifier, table)) {
-                return Refused(Status::InvalidArgument(
-                    "'" + item.star_qualifier + "' names no relation of this statement (byte " +
-                    std::to_string(item.byte_offset) + ")"));
+        // ---- The items, typed over the relation's live columns -----------
+        // Under the statement's own context: `RETURNING ts, NOW()` after
+        // `SET ts = NOW()` answers one instant.
+        std::vector<std::unique_ptr<exec::TypedSetExpr>>& items = typed_here.items;
+        std::vector<wire::FieldDescription>& fields = typed_here.fields;
+        std::vector<std::uint32_t>& wire_types = typed_here.wire_types;
+        const auto add_field = [&](std::string name, const exec::SetType& type, bool key) {
+            wire::FieldDescription f;
+            f.name = std::move(name);
+            f.type_oid = type.type_val;
+            const std::uint32_t wire_type =
+                key ? wire::WireValueType(type.type_val, 0) : type.type_val;
+            f.type_len = wire::WireTypeLen(wire_type);
+            f.type_mod = catalog::TypeModOf(type.type_val, type.len);
+            if (key) f.flags |= wire::kFieldFlagKeystone;
+            fields.push_back(std::move(f));
+            wire_types.push_back(wire_type);
+        };
+        const auto column_node = [&](std::size_t i) {
+            auto n = std::make_unique<exec::TypedSetExpr>();
+            n->kind = parser::Expr::Kind::kColumn;
+            n->column_no = i;
+            n->type = exec::SetType{exec::SetType::Kind::kConcrete, ta.schema.columns[i].type_val,
+                                    ta.schema.columns[i].len};
+            return n;
+        };
+        exec::ExprScope scope_of;
+        scope_of.clause = "in RETURNING";
+        scope_of.resolve =
+            [&](const parser::Expr& e) -> StatusOr<std::optional<exec::ResolvedColumn>> {
+            if (!e.qualifier.empty() && !IEquals(e.qualifier, table)) {
+                return Status::NotImplemented(
+                    "RETURNING reads the written relation's columns only; '" + e.qualifier +
+                    "' is not it (byte " + std::to_string(e.byte_offset) + ")");
             }
-            for (std::size_t i = 0; i < ta.schema.columns.size(); ++i) {
-                if (!ta.schema.columns[i].visible()) continue;  // BW-R6, BZ-R3
-                auto n = column_node(i);
-                add_field(std::string(catalog::NameView(ta.schema.columns[i].name)), n->type, i == 0);
-                items.push_back(std::move(n));
+            auto col = ta.schema.FindColumn(e.column, e.byte_offset);
+            if (!col.ok()) return col.status();
+            if (col.value() == nullptr) return std::optional<exec::ResolvedColumn>();
+            const auto i = static_cast<std::size_t>(col.value() - ta.schema.columns.data());
+            return std::optional<exec::ResolvedColumn>(
+                exec::ResolvedColumn{i, column_node(i)->type});
+        };
+        for (const parser::OutputItem& item : returning->items) {
+            if (item.star) {
+                if (!item.star_qualifier.empty() && !IEquals(item.star_qualifier, table)) {
+                    return Refused(Status::InvalidArgument(
+                        "'" + item.star_qualifier +
+                        "' names no relation of this statement (byte " +
+                        std::to_string(item.byte_offset) + ")"));
+                }
+                for (std::size_t i = 0; i < ta.schema.columns.size(); ++i) {
+                    if (!ta.schema.columns[i].visible()) continue;  // BW-R6, BZ-R3
+                    auto n = column_node(i);
+                    add_field(std::string(catalog::NameView(ta.schema.columns[i].name)), n->type,
+                              i == 0);
+                    items.push_back(std::move(n));
+                }
+                continue;
             }
-            continue;
+            auto typed_item = exec::TypeQueryExpression(*item.expr, scope_of);
+            if (!typed_item.ok()) return Refused(typed_item.status());
+            const bool key = item.expr->kind == parser::Expr::Kind::kColumn &&
+                             typed_item.value()->column_no == 0;
+            // Headed as the query layer heads an item (parser-v2.md I19): the
+            // alias, else the item as written.
+            add_field(item.alias.empty() ? item.text : item.alias, typed_item.value()->type, key);
+            items.push_back(std::move(typed_item.value()));
         }
-        auto typed = exec::TypeQueryExpression(*item.expr, scope_of);
-        if (!typed.ok()) return Refused(typed.status());
-        const bool key = item.expr->kind == parser::Expr::Kind::kColumn &&
-                         typed.value()->column_no == 0;
-        // Headed as the query layer heads an item (parser-v2.md I19): the
-        // alias, else the item as written.
-        add_field(item.alias.empty() ? item.text : item.alias, typed.value()->type, key);
-        items.push_back(std::move(typed.value()));
+        typed = &typed_here;
+        // Kept where the statement is a call's and has none: resolved with
+        // no view minted, under the catalog state its forms were made under
+        // (GB-R9). The list is the kept parse's own text - a `?` in one keeps
+        // no parse (`parser/kept_parse.hpp`) - so nothing in it is a value.
+        if (slot != nullptr && slot->returning == nullptr && !slot->returning_declined) {
+            if (unfiltered && TemplateFormsCurrent(*session.template_call()->forms)) {
+                slot->returning = std::make_unique<KeptReturningForm>(std::move(typed_here));
+                typed = slot->returning.get();
+            } else {
+                slot->returning_declined = true;
+            }
+        }
     }
+    const catalog::TableAccess& ta = *relation;
+    const std::vector<std::unique_ptr<exec::TypedSetExpr>>& items = typed->items;
+    const std::vector<std::uint32_t>& wire_types = typed->wire_types;
+    const txn::TrailAction wrote = typed->wrote;
+    const bool also_overwrites = typed->also_overwrites;
+    // The description is the sink's to keep; a kept form's is copied.
+    std::vector<wire::FieldDescription> fields =
+        typed == &typed_here ? std::move(typed_here.fields) : typed->fields;
 
     // ---- The rows this statement wrote, in the order it wrote them -------
     std::vector<std::uint64_t> keys;
@@ -16616,20 +16731,58 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
                                                 std::optional<std::uint64_t> arm_target,
                                                 std::string_view statement) {
     if (auto refused = AnalyzeWithReturning(stmt.returning)) return Refused(*refused);
+    // **A call's body statement runs from its kept form where it has one**
+    // (GB-S4, `template_forms.hpp`): the relation's oid, the WHERE's step and
+    // the SET list's typed values, each hole given this call's value. Never
+    // an `ON CONFLICT` arm, which is an `INSERT`'s; never under a minted
+    // view; never a form this statement is already running beneath itself.
+    TemplateStatementForms* slot =
+        arm_target.has_value() ? nullptr : TemplateFormSlot(scope.session, statement);
+    const parser::BoundStatement* const bound_parse =
+        slot != nullptr ? KeptFor(scope.session, statement) : nullptr;
+    KeptUpdateForm* form = slot != nullptr && slot->update != nullptr && !slot->update->in_use &&
+                                   !ViewFor(*scope.session).has_value()
+                               ? slot->update.get()
+                               : nullptr;
+    // Whether every name this statement resolved was resolved with no view
+    // minted: what a form may be kept from.
+    bool unfiltered = true;
     // Resolved under the writing session's view (DT3c): a write to a
     // relation another transaction created and has not committed must not
     // find it.
-    auto oid = ResolveNames(scope.session, [&](const txn::ReadView* v) {
-        // The statement's namespace, carried across a park with its NOW().
-        return catalog_.ResolveRelation(stmt.schema, stmt.table_name, context.default_namespace,
-                                        stmt.table_byte_offset, v);
-    });
+    const auto resolve = [&] {
+        return ResolveNames(scope.session, [&](const txn::ReadView* v) {
+            if (v != nullptr) unfiltered = false;
+            // The statement's namespace, carried across a park with its NOW().
+            return catalog_.ResolveRelation(stmt.schema, stmt.table_name,
+                                            context.default_namespace, stmt.table_byte_offset, v);
+        });
+    };
+    const stats::StatementBinding::Mark bound_before = statement_binding_.mark();
+    StatusOr<catalog::Oid> oid = form != nullptr ? StatusOr<catalog::Oid>(form->oid) : resolve();
     if (!oid.ok()) {
         return Refused(oid.status());
     }
 
-    ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, &statement_binding_, oid.value(),
-                      stmt.schema.empty() ? context.default_namespace : 0);  // AT-R1
+    const catalog::Oid unqualified_in = stmt.schema.empty() ? context.default_namespace : 0;  // AT-R1
+    ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, &statement_binding_);
+    borrow.Position(oid.value(), unqualified_in);
+    // **The relation is declared, then the catalog's state is read** (EU-R2's
+    // order, GB-R9): a form made under another state names an oid this
+    // statement did not resolve. Its declaration is taken back, the core's
+    // forms of the template are dropped, and the statement resolves and
+    // compiles as it would have.
+    if (form != nullptr && !TemplateFormsCurrent(*scope.session->template_call()->forms)) {
+        form = nullptr;
+        slot = nullptr;
+        DropTemplateForms(*scope.session);
+        statement_binding_.Rewind(bound_before);
+        borrow.BeginRedo(0);
+        oid = resolve();
+        if (oid.ok()) borrow.Position(oid.value(), unqualified_in);
+        borrow.EndRedo();
+        if (!oid.ok()) return Refused(oid.status());
+    }
 
     auto access = catalog_.InitTableAccess(oid.value());
     if (!access.ok()) {
@@ -16649,6 +16802,36 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         return Refused(admitted);
     }
 
+    // This call's values into the form's slots. A value a slot does not take
+    // - one the compile would refuse, or of another kind than the form was
+    // typed with - sends this execution to its compile, whose answer it is.
+    if (form != nullptr && !PatchUpdateForm(*form, ta, *bound_parse)) form = nullptr;
+    // Where this execution's compile lands when no form is served: a form to
+    // keep, where the statement has none and has not been found to keep
+    // none, else the statement's own.
+    std::unique_ptr<KeptUpdateForm> fresh_form;
+    KeptUpdateForm own_products;
+    if (form == nullptr && slot != nullptr && slot->update == nullptr && !slot->update_declined) {
+        fresh_form = std::make_unique<KeptUpdateForm>();
+    }
+    KeptUpdateForm& products =
+        form != nullptr ? *form : fresh_form != nullptr ? *fresh_form : own_products;
+    // A form is one statement's at a time (`template_forms.hpp`).
+    struct FormInUse {
+        KeptUpdateForm* form = nullptr;
+        void Take(KeptUpdateForm* f) noexcept {
+            form = f;
+            f->in_use = true;
+        }
+        ~FormInUse() {
+            if (form != nullptr) form->in_use = false;
+        }
+    } in_use;
+    if (form != nullptr) {
+        in_use.Take(form);
+        ++template_forms_served_;
+    }
+
     // Resolve the SET list before touching storage, so a bad target fails
     // clean with no partial update. All three refusals - an unknown column,
     // a column named twice (BJ-R2), and the tuple key (K2, `Unsupported`) -
@@ -16658,7 +16841,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // write path can be written without.
     // BJ-S4: the typed expressions come back with it, and a column-reading
     // expression into a foreign-key column is refused here (BJ-Q10).
-    std::vector<exec::CompiledAssignment> compiled;
+    std::vector<exec::CompiledAssignment>& compiled = products.assignments;
     // Built only for a statement with an expression in it: a capture this wide
     // is a heap allocation, and most UPDATEs are literals.
     std::size_t subqueries_asked = 0;
@@ -16673,9 +16856,11 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
             return answer;
         };
     }
-    if (Status s = exec::CompileAssignments(ta, stmt.assignments, &compiled, &resolve_subquery);
-        !s.ok()) {
-        return Refused(s);
+    if (form == nullptr) {
+        if (Status s = exec::CompileAssignments(ta, stmt.assignments, &compiled, &resolve_subquery);
+            !s.ok()) {
+            return Refused(s);
+        }
     }
     // One value per assignment for the row in hand. A bare literal's slot is
     // filled once, here; an expression's is overwritten for every row. Owned
@@ -16695,12 +16880,33 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // step carries, and is evaluated by the same evaluator (V16). UPDATE
     // reads one relation, so the frame has one step. A subquery's relations
     // resolve under the session's view, as the written relation's did.
-    auto predicates = ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
-        return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, v, &borrow,
-                                  &context);
-    });
-    if (!predicates.ok()) {
-        return Refused(predicates.status());
+    if (form == nullptr) {
+        auto predicates = ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
+            if (v != nullptr) unfiltered = false;
+            return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, v, &borrow,
+                                      &context);
+        });
+        if (!predicates.ok()) {
+            return Refused(predicates.status());
+        }
+        products.where = std::move(predicates.value());
+    }
+    // **What was compiled is kept where it may be** (GB-R9, GB-R10): no view
+    // was minted for it, no subquery's answer is in it, the catalog stands as
+    // it stood when the call found its forms - so no DDL moved it under the
+    // compile - and every hole is in a place a later call's value can be put
+    // (`AdmitUpdateForm`). Asked once a definition: a shape that keeps none
+    // is not asked again.
+    if (fresh_form != nullptr) {
+        fresh_form->oid = oid.value();
+        if (unfiltered && subqueries_asked == 0 &&
+            TemplateFormsCurrent(*scope.session->template_call()->forms) &&
+            AdmitUpdateForm(*fresh_form, ta, stmt, *bound_parse)) {
+            slot->update = std::move(fresh_form);
+            in_use.Take(slot->update.get());
+        } else {
+            slot->update_declined = true;
+        }
     }
     // An `ON CONFLICT DO UPDATE` arm compiles this once a conflicting row,
     // inside an INSERT that compiles nothing of its own.
@@ -16708,7 +16914,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // The walk's first stage, its claim and its park are DELETE's too
     // (`WriteWalk`). `payload_copy` is the row in hand: its bytes, copied
     // out of the page.
-    WriteWalk walk(*this, scope, ta, snapshot, predicates.value(), resume_from.targets);
+    WriteWalk walk(*this, scope, ta, snapshot, products.where, resume_from.targets);
     // DT: an arm writes one row by its key and has nothing to pause in.
     if (!arm_target.has_value()) walk.slice = WriteSliceFor(scope, resume_from.active);
     const std::vector<std::byte>& payload_copy = walk.payload_copy;

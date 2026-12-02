@@ -118,6 +118,30 @@ StatusOr<std::unique_ptr<TypedSetExpr>> TypeSetExpression(const catalog::TableAc
                                                           const catalog::SysColumnRow& target,
                                                           const SubqueryResolver* subqueries = nullptr);
 
+// ---- One literal of a typed tree, given another value (GB-S4) ----------------
+//
+// A templated transaction's kept form (`server/template_forms.hpp`) holds a
+// SET value's typed tree across calls, and each call's argument stands where
+// a literal of the tree stood when it was typed. **A literal node's value is
+// what its context's type made of the literal as written** (`TypedSetExpr::
+// literal`), so the new value is taken through the same routine: the node is
+// made the untyped literal `value` is - `as`, the kind `SetLiteralKindOf`
+// names - and resolved to `want`, the type the typer gave the node. What the
+// typer would refuse of `value` is refused here with the typer's own status,
+// and the node is then not to be read: its tree is one no compile produced.
+//
+// The caller answers for the rest of the tree: that no other node's type or
+// content was read off the literal this node held (`template_forms.hpp` says
+// which trees that is true of).
+
+// The untyped kind the typer gives a literal: an integer, a bare number with
+// a point, a string; `kNull` for a NULL and for every value that is no
+// literal of an expression.
+SetType::Kind SetLiteralKindOf(const parser::AstValue& value, bool bare_numeric) noexcept;
+
+Status RetypeSetLiteral(TypedSetExpr& node, const parser::AstValue& value, SetType::Kind as,
+                        const SetType& want);
+
 // ---- The query layer's typing (BU-S4, BU-Q11) -------------------------------
 //
 // The same typer over a row the query layer assembles rather than one

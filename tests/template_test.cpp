@@ -2367,5 +2367,423 @@ TEST_F(TemplatePlanTest, AClauseGivenWithACommentIsStoredWithoutIt) {
               "2,1 admin PLAN (ACCESS x SCAN); 2 registration PLAN (ACCESS x TUPLE_KEY)");
 }
 
+// ---- GB-S4: a body statement's compile, kept --------------------------------
+//
+// A call's keyed `UPDATE` runs from the form its first call's compile left
+// (`server/template_forms.hpp`). GB-R10 is `[quiet-wrong]`: a form that put a
+// value where the compile would have typed it differently answers another
+// row, so every cell here compares the kept path with the compile's.
+
+class TemplateFormTest : public TemplateCarriageTest {
+protected:
+    std::uint64_t Served() const { return dispatcher_->template_forms_served(); }
+    // `kept_forms` of template `name` as `sys.templates` reads it.
+    std::string KeptForms(const std::string& name) {
+        const std::string listed = Local("SELECT name, kept_forms FROM sys.templates");
+        const std::string row = "\\n" + name + ",";
+        const std::size_t at = listed.find(row);
+        if (at == std::string::npos) return "absent: " + listed;
+        const std::size_t from = at + row.size();
+        const std::size_t end = listed.find("\\n", from);
+        return listed.substr(from, end == std::string::npos ? end : end - from);
+    }
+};
+
+TEST_F(TemplateFormTest, AKeyedUpdateAndItsReturningRunFromTheFormsTheFirstCallLeft) {
+    Ok(kGbTransfer);
+    EXPECT_EQ(KeptForms("gb_transfer"), "NULL");  // no definition kept before a call
+    const std::uint64_t before = Served();
+    // The call that reads the definition from its row keeps nothing: the
+    // forms are the definition's the instance's table hands every later call.
+    EXPECT_EQ(Do("CALL gb_transfer(1, 2, 10.00)").response,
+              "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+    EXPECT_EQ(KeptForms("gb_transfer"), "0");
+    // The next compiles each statement and keeps what it may: two updates
+    // and their two RETURNING lists.
+    EXPECT_EQ(Do("CALL gb_transfer(1, 2, 20.25)").response,
+              "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+    EXPECT_EQ(Served(), before);
+    EXPECT_EQ(KeptForms("gb_transfer"), "4");
+    // And the one after runs from them, on its own values.
+    EXPECT_EQ(Do("CALL gb_transfer(2, 1, 0.75)").response,
+              "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+    EXPECT_EQ(Served(), before + 4);
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "70.50");
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 2"), "79.50");
+    EXPECT_EQ(RowsOf("SELECT account, delta, balance_after FROM gb_ledger"),
+              "1,-10.00,90.00\\n2,10.00,60.00\\n1,-20.25,69.75\\n2,20.25,80.25\\n"
+              "2,-0.75,79.50\\n1,0.75,70.50");
+    // A guard that refuses undoes what the forms wrote, as it does a compile's.
+    const DispatchOutcome refused = Do("CALL gb_transfer(1, 2, 70.51)");
+    EXPECT_EQ(refused.status.code(), StatusCode::kCheckViolation) << refused.response;
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "70.50");
+    // Off, every statement compiles at every call.
+    dispatcher_->set_template_forms_kept(false);
+    const std::uint64_t off = Served();
+    EXPECT_EQ(Do("CALL gb_transfer(1, 2, 0.50)").response,
+              "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+    EXPECT_EQ(Served(), off);
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "70.00");
+    dispatcher_->set_template_forms_kept(true);
+}
+
+TEST_F(TemplateFormTest, AStatementRunFromItsKeptFormAnswersWhatItsCompileDoes) {
+    // `[quiet-wrong]` (GB-R10): the same bodies over two relations of one
+    // content, one compiled at every call and one run from kept forms, every
+    // reply and the relations' final rows compared byte for byte. The series
+    // gives each body values of each kind its holes take, values its slots
+    // refuse, and the shapes that keep no form.
+    const auto bodies = [](const std::string& x) {
+        const std::string f = "f_" + x;
+        const auto one = [&](const std::string& name, const std::string& parameters,
+                             const std::string& statement) {
+            return "CREATE TEMPLATE " + name + "_" + x + " (" + parameters + ") AS " + statement +
+                   "; END";
+        };
+        return std::vector<std::string>{
+            one("n", "k int64, a int64", "UPDATE " + f + " SET n = n + $a WHERE id = $k"),
+            one("neg", "k int64, a int64", "UPDATE " + f + " SET n = -$a + n WHERE id = $k"),
+            one("mul", "k int64, q int64, p int64",
+                "UPDATE " + f + " SET n = n - $q * $p, m = m + $q WHERE id = $k"),
+            one("mod", "k int64, a int64", "UPDATE " + f + " SET n = n % $a WHERE id = $k"),
+            one("d", "k int64, x decimal(18,2)", "UPDATE " + f + " SET d = d - $x WHERE id = $k"),
+            one("dx", "k int64, x decimal(18,2)",
+                "UPDATE " + f + " SET d = d * $x WHERE id = $k"),
+            one("dq", "k int64, x decimal(18,2)",
+                "UPDATE " + f + " SET d = CAST(d / $x AS decimal(18,2)) WHERE id = $k"),
+            one("di", "k int64, a int64", "UPDATE " + f + " SET d = d * $a + $a WHERE id = $k"),
+            // A CAST's operand is typed from its own digits.
+            one("castx", "k int64, x decimal(18,2)",
+                "UPDATE " + f + " SET e = e + CAST($x AS decimal(10,4)) WHERE id = $k"),
+            one("xy", "k int64, x decimal(18,2), y decimal(18,2)",
+                "UPDATE " + f + " SET e = $x + $y WHERE id = $k"),
+            one("e", "k int64, x decimal(10,4)", "UPDATE " + f + " SET e = e + $x WHERE id = $k"),
+            one("t", "k int64, a int64", "UPDATE " + f + " SET t = t + $a WHERE id = $k"),
+            one("bare", "k int64, a int64, s varchar(32)",
+                "UPDATE " + f + " SET n = $a, s = $s WHERE id = $k"),
+            one("bared", "k int64, x decimal(18,2)",
+                "UPDATE " + f + " SET d = $x, n = n + 1 WHERE id = $k"),
+            one("cat", "k int64, s varchar(32)",
+                "UPDATE " + f + " SET s = s || $s WHERE id = $k"),
+            // The places are the result's scale: registration typed it with
+            // 1, and a call's 2 is another type, which only a compile says.
+            one("round", "k int64, p int64",
+                "UPDATE " + f + " SET r = ROUND(d, $p) WHERE id = $k"),
+            one("cast", "k int64, a int64",
+                "UPDATE " + f + " SET d = CAST($a AS decimal(18,2)) + d WHERE id = $k"),
+            one("kase", "k int64, a int64",
+                "UPDATE " + f + " SET n = CASE WHEN n > $a THEN $a ELSE n END WHERE id = $k"),
+            one("great", "k int64, a int64",
+                "UPDATE " + f + " SET n = GREATEST(n, $a) + 1 WHERE id = $k"),
+            one("wh", "k int64, lo int64, s varchar(32)",
+                "UPDATE " + f + " SET n = n + 1 WHERE id = $k AND n >= $lo AND s = $s"),
+            one("walk", "v int64, a int64", "UPDATE " + f + " SET n = n + $a WHERE m = $v"),
+            one("wd", "x decimal(18,2)", "UPDATE " + f + " SET n = n + 1 WHERE d >= $x"),
+            one("wt", "w date", "UPDATE " + f + " SET n = n + 1 WHERE t = $w"),
+            one("like", "s varchar(32)", "UPDATE " + f + " SET n = n + 1 WHERE s LIKE $s"),
+            one("lst", "k int64, j int64",
+                "UPDATE " + f + " SET n = n + 1 WHERE id IN ($k, $j)"),
+            one("either", "k int64, j int64",
+                "UPDATE " + f + " SET n = n + 1 WHERE id = $k OR id = $j"),
+            one("fk", "k int64, a int64", "UPDATE " + f + " SET p = $a WHERE id = $k"),
+            one("m32", "k int64, a int64", "UPDATE " + f + " SET m = m + $a WHERE id = $k"),
+            one("ret", "k int64, a int64",
+                "UPDATE " + f + " SET n = n + $a WHERE id = $k RETURNING n, d INTO $n, $d; "
+                "UPDATE " + f + " SET n = $n + 1, d = $d + 1 WHERE id = $a"),
+            one("two", "k int64, j int64, a int64",
+                "UPDATE " + f + " SET n = n + $a WHERE id = $k; "
+                "UPDATE " + f + " SET n = n - $a WHERE id = $j; "
+                "SELECT id, n FROM " + f + " WHERE id = $k"),
+        };
+    };
+    const auto calls = [](const std::string& x) {
+        std::vector<std::string> out;
+        const auto call = [&](const std::string& name, const std::string& arguments) {
+            out.push_back("CALL " + name + "_" + x + "(" + arguments + ")");
+        };
+        for (const char* a : {"1, 5", "2, -7", "1, 0", "99, 1", "3, 9223372036854775807",
+                              "3, 1", "1, 40"}) {
+            call("n", a);
+            call("neg", a);
+        }
+        for (const char* a : {"1, 3, 100", "2, -2, 7", "1, 3000000000, 1", "3, 4, 0",
+                              "1, 4294967296, 4294967296", "2, 1, 1"}) {
+            call("mul", a);
+        }
+        for (const char* a : {"1, 7", "2, -3", "1, 0", "3, 1"}) call("mod", a);
+        // A decimal parameter takes an integer too: another kind of literal,
+        // and under `*` and `/` another type.
+        for (const char* a : {"1, 2.50", "2, 0.01", "1, 3", "2, -1.25", "3, 1.5",
+                              "1, 12345678901234567.89", "1, 2", "2, 1.005", "3, 0", "1, 0.00"}) {
+            call("d", a);
+            call("dx", a);
+            call("dq", a);
+        }
+        for (const char* a : {"1, 2", "2, -3", "1, 0", "3, 1000000000000"}) call("di", a);
+        for (const char* a : {"1, 0.5", "2, 0.5", "1, 0.25", "2, 0.3", "3, 12.75", "1, 2",
+                              "2, 0.125"}) {
+            call("castx", a);
+        }
+        for (const char* a : {"1, 1.25, 2.50", "2, 1, 2", "1, 1.5, 2", "2, 3, 0.25",
+                              "3, 999999.99, 0.01", "1, 0.10, 0.20"}) {
+            call("xy", a);
+        }
+        for (const char* a : {"1, 0.0001", "2, 1.5", "1, 3", "2, 999999.9999", "3, -0.5"}) {
+            call("e", a);
+        }
+        for (const char* a : {"1, 1", "2, -30", "1, 365", "3, 100000000"}) call("t", a);
+        for (const char* a : {"1, 7, 'seven'", "2, -1, ''", "1, 8, 'it''s'", "99, 1, 'none'"}) {
+            call("bare", a);
+        }
+        for (const char* a : {"1, 5.25", "2, 6", "1, 0.5"}) call("bared", a);
+        for (const char* a : {"1, 'a'", "1, 'b'", "2, ''", "2, 'a longer tail than fits here'"}) {
+            call("cat", a);
+        }
+        for (const char* a : {"1, 1", "2, 1", "1, 2", "2, 0", "3, 1", "1, 1"}) call("round", a);
+        for (const char* a : {"1, 2", "2, -3", "1, 4"}) call("cast", a);
+        for (const char* a : {"1, 2", "2, 100", "1, -5"}) {
+            call("kase", a);
+            call("great", a);
+        }
+        for (const char* a : {"1, -100, 'seven'", "1, 100000, 'seven'", "2, -100, ''",
+                              "1, -100, 'it''s'", "3, 0, 'three'"}) {
+            call("wh", a);
+        }
+        for (const char* a : {"0, 10", "1, -4", "2, 1", "7, 1", "3000000000, 1"}) call("walk", a);
+        for (const char* a : {"0.00", "10", "-5.5", "100000000000000000"}) call("wd", a);
+        for (const char* a : {"'2026-01-01'", "'2026-01-02'", "'2025-12-31'"}) call("wt", a);
+        for (const char* a : {"'s%'", "'%'", "'three'", "'_'"}) call("like", a);
+        for (const char* a : {"1, 2", "3, 3", "9, 1"}) {
+            call("lst", a);
+            call("either", a);
+        }
+        for (const char* a : {"1, 2", "2, 1", "1, 77", "3, 3"}) call("fk", a);
+        for (const char* a : {"1, 1", "2, 2147483647", "1, 3000000000", "3, -2147483648",
+                              "1, -1"}) {
+            call("m32", a);
+        }
+        for (const char* a : {"1, 2", "2, 3", "3, 1", "1, 4", "2, 99"}) call("ret", a);
+        for (const char* a : {"1, 2, 5", "2, 1, 5", "3, 3, 1", "1, 99, 2"}) call("two", a);
+        return out;
+    };
+    const auto normal = [](std::string reply, const std::string& x) {
+        for (std::size_t at = reply.find("_" + x); at != std::string::npos;
+             at = reply.find("_" + x, at)) {
+            reply.replace(at, 3, "_**");
+        }
+        return reply;
+    };
+    std::string rows_off;
+    std::string rows_on;
+    const auto run = [&](const std::string& x, bool kept, std::string& rows) {
+        dispatcher_->set_template_forms_kept(kept);
+        Ok("CREATE TABLE fp_" + x + " (id int64 PRIMARY KEY, v int64) BTREE");
+        Ok("INSERT INTO fp_" + x + " VALUES (1, 0), (2, 0), (3, 0)");
+        Ok("CREATE TABLE f_" + x +
+           " (id int64 PRIMARY KEY, n int64, m int32, d decimal(18,2), e decimal(10,4), "
+           "s varchar(32), t date, p int64 REFERENCES fp_" + x + ", r decimal(18,1)) BTREE");
+        Ok("INSERT INTO f_" + x +
+           " VALUES (1, 10, 0, 100.00, 1.0000, 'seven', '2026-01-01', 1, 0.0), "
+           "(2, 20, 1, 50.50, 2.5000, '', '2026-01-02', 2, 0.0), "
+           "(3, 30, 2, 0.05, 0.0001, 'three', '2026-01-01', 3, 0.0), "
+           "(4, 40, 0, -7.25, 9.9999, 'four', '2025-12-31', 1, 0.0)");
+        for (const std::string& body : bodies(x)) Ok(body);
+        std::vector<std::string> replies;
+        Session s;
+        for (const std::string& call : calls(x)) {
+            const DispatchOutcome out = Do(call, &s);
+            replies.push_back(normal(std::to_string(static_cast<int>(out.status.code())) + "|" +
+                                         out.response + "|" + out.status.message() + "|" +
+                                         std::to_string(out.rows_affected) + "|" +
+                                         std::to_string(out.rows_returned),
+                                     x));
+            EXPECT_FALSE(s.in_explicit_txn()) << call;
+        }
+        rows = Local("SELECT id, n, m, d, e, s, t, p, r FROM f_" + x + " ORDER BY id");
+        return replies;
+    };
+    const std::uint64_t before = Served();
+    const std::vector<std::string> compiled = run("of", false, rows_off);
+    EXPECT_EQ(Served(), before);
+    const std::vector<std::string> kept = run("on", true, rows_on);
+    const std::vector<std::string> asked = calls("**");
+    // A good part of the series is served: the shapes that keep a form, from
+    // their third call on, on values their slots take.
+    EXPECT_GT(Served(), before + asked.size() / 4);
+    ASSERT_EQ(compiled.size(), kept.size());
+    std::size_t refusals = 0;
+    for (std::size_t i = 0; i < compiled.size(); ++i) {
+        EXPECT_EQ(kept[i], compiled[i]) << asked[i];
+        if (compiled[i].rfind("0|", 0) != 0) ++refusals;
+    }
+    EXPECT_EQ(rows_on, rows_off);
+    // Not vacuous: the series wrote rows and was refused, and every body
+    // answered a call of its own.
+    EXPECT_GT(refusals, 10u);
+    EXPECT_LT(refusals, compiled.size() / 2);
+    EXPECT_NE(rows_off.find("\\n1,"), std::string::npos) << rows_off;
+    for (const std::string& body : bodies("of")) {
+        const std::size_t from = body.find("TEMPLATE ") + 9;
+        const std::string name = body.substr(from, body.find(' ', from) - from);
+        bool answered = false;
+        std::size_t at = 0;
+        for (const std::string& call : calls("of")) {
+            if (call.rfind("CALL " + name + "(", 0) == 0 && compiled[at].rfind("0|", 0) == 0) {
+                answered = true;
+            }
+            ++at;
+        }
+        EXPECT_TRUE(answered) << name << " answered no call";
+    }
+}
+
+TEST_F(TemplateFormTest, AFormIsKeptOnlyWhereEveryHoleIsInAPlaceItReads) {
+    Ok("CREATE TABLE fp (id int64 PRIMARY KEY, v int64) BTREE");
+    Ok("INSERT INTO fp VALUES (1, 0), (2, 0)");
+    Ok("CREATE TABLE f (id int64 PRIMARY KEY, n int64, d decimal(18,2), s varchar(32), "
+       "p int64 REFERENCES fp, r decimal(18,1)) BTREE");
+    Ok("INSERT INTO f VALUES (1, 10, 100.00, 'one', 1, 0.0), (2, 20, 50.00, 'two', 2, 0.0)");
+    struct Shape {
+        const char* name;
+        const char* parameters;
+        const char* statement;
+        const char* arguments;
+        const char* kept_forms;  // once a call has compiled it
+    };
+    const std::vector<Shape> shapes = {
+        // Kept: arithmetic over a hole, a hole behind a sign, a bare literal
+        // (read from the parse at each call), comparisons of a column.
+        {"k_sum", "k int64, a int64", "UPDATE f SET n = n + $a WHERE id = $k", "1, 2", "1"},
+        {"k_sign", "k int64, a int64", "UPDATE f SET n = n - -$a WHERE id = $k", "1, 2", "1"},
+        {"k_prod", "k int64, a int64, b int64", "UPDATE f SET n = n + $a * $b WHERE id = $k",
+         "1, 2, 3", "1"},
+        {"k_bare", "k int64, a int64", "UPDATE f SET n = $a WHERE id = $k", "1, 2", "1"},
+        {"k_where", "k int64, a int64, s varchar(8)",
+         "UPDATE f SET n = n + 1 WHERE id = $k AND n >= $a AND s = $s", "1, 2, 'one'", "1"},
+        {"k_walk", "a int64", "UPDATE f SET n = n + 1 WHERE n >= $a", "2", "1"},
+        {"k_ret", "k int64, a int64",
+         "UPDATE f SET n = n + $a WHERE id = $k RETURNING n INTO $n; CHECK ($n > 0)", "1, 2",
+         "2"},
+        // Not kept, each for the place its hole stands in.
+        {"x_concat", "k int64, s varchar(8)", "UPDATE f SET s = s || $s WHERE id = $k",
+         "1, 'x'", "0"},
+        {"x_call", "k int64, a int64", "UPDATE f SET n = GREATEST(n, $a) WHERE id = $k", "1, 2",
+         "0"},
+        {"x_places", "k int64, a int64", "UPDATE f SET r = ROUND(d, $a) WHERE id = $k", "1, 1",
+         "0"},
+        {"x_cast", "k int64, a int64",
+         "UPDATE f SET d = d + CAST($a AS decimal(18,2)) WHERE id = $k", "1, 2", "0"},
+        {"x_case", "k int64, a int64",
+         "UPDATE f SET n = CASE WHEN n > $a THEN 1 ELSE 2 END WHERE id = $k", "1, 2", "0"},
+        {"x_fk", "k int64, a int64", "UPDATE f SET p = $a WHERE id = $k", "1, 2", "0"},
+        {"x_like", "s varchar(8)", "UPDATE f SET n = n + 1 WHERE s LIKE $s", "'o%'", "0"},
+        {"x_list", "k int64, j int64", "UPDATE f SET n = n + 1 WHERE id IN ($k, $j)", "1, 2",
+         "0"},
+        {"x_or", "k int64, j int64", "UPDATE f SET n = n + 1 WHERE id = $k OR id = $j", "1, 2",
+         "0"},
+        {"x_left", "k int64", "UPDATE f SET n = n + 1 WHERE $k = id", "1", "0"},
+    };
+    Session s;
+    for (const Shape& shape : shapes) {
+        Ok(std::string("CREATE TEMPLATE ") + shape.name + " (" + shape.parameters + ") AS " +
+           shape.statement + "; END");
+    }
+    for (const Shape& shape : shapes) {
+        const std::string call = std::string("CALL ") + shape.name + "(" + shape.arguments + ")";
+        const bool kept = shape.kept_forms[0] != '0';
+        const std::uint64_t first = Served();
+        Ok(call, &s);  // reads the row
+        Ok(call, &s);  // compiles, and keeps what it may
+        EXPECT_EQ(Served(), first) << shape.name;
+        EXPECT_EQ(KeptForms(shape.name), shape.kept_forms) << shape.name;
+        Ok(call, &s);
+        EXPECT_EQ(Served() > first, kept) << shape.name;
+        EXPECT_EQ(KeptForms(shape.name), shape.kept_forms) << shape.name;
+    }
+}
+
+TEST_F(TemplateFormTest, AValueOfAnotherKindThanTheFormWasTypedWithIsCompiled) {
+    // Under `*` an integer beside a decimal is a scalar and a numeric is a
+    // decimal of its own scale's product: the literal's kind is the form's
+    // shape, so a call of the other kind compiles, and the form stays.
+    Ok("CREATE TABLE f (id int64 PRIMARY KEY, d decimal(18,4)) BTREE");
+    Ok("INSERT INTO f VALUES (1, 1.0000)");
+    Ok("CREATE TEMPLATE scale (k int64, x decimal(18,2)) AS "
+       "UPDATE f SET d = d * $x WHERE id = $k; END");
+    // The compile's own answer, from a statement no template holds.
+    Ok("CREATE TABLE g (id int64 PRIMARY KEY, d decimal(18,4)) BTREE");
+    Ok("INSERT INTO g VALUES (1, 6.0000)");
+    Session s;
+    Ok("CALL scale(1, 1)", &s);  // reads the row
+    Ok("CALL scale(1, 3)", &s);  // typed with an integer: decimal(18,4) * a scalar
+    EXPECT_EQ(RowsOf("SELECT d FROM f WHERE id = 1"), "3.0000");
+    const std::uint64_t before = Served();
+    Ok("CALL scale(1, 2)", &s);
+    EXPECT_EQ(Served(), before + 1);
+    EXPECT_EQ(RowsOf("SELECT d FROM f WHERE id = 1"), "6.0000");
+    // A numeric: decimal(18,4) * decimal(18,2) is no decimal(18,4), which
+    // the compile says and the form's slot could not.
+    const DispatchOutcome numeric = Do("CALL scale(1, 0.50)", &s);
+    EXPECT_EQ(Served(), before + 1);
+    const DispatchOutcome compiled = Do("UPDATE g SET d = d * 0.50 WHERE id = 1", &s);
+    EXPECT_EQ(numeric.status.code(), compiled.status.code())
+        << numeric.response << " / " << compiled.response;
+    EXPECT_EQ(RowsOf("SELECT d FROM f WHERE id = 1"), RowsOf("SELECT d FROM g WHERE id = 1"));
+    // The form is still the integer's.
+    Ok("CALL scale(1, 2)", &s);
+    EXPECT_EQ(Served(), before + 2);
+}
+
+TEST_F(TemplateFormTest, AFormMadeUnderAnotherCatalogStateIsNotServed) {
+    // GB-R9: a form is its definition's under one catalog state. Any DDL
+    // moves the state; the next call compiles and keeps again.
+    Ok("CREATE TEMPLATE move (src int64, dst int64, amt int64) AS "
+       "UPDATE accounts SET balance = balance - $amt WHERE id = $src; "
+       "UPDATE accounts SET balance = balance + $amt WHERE id = $dst; END");
+    Session s;
+    Ok("CALL move(1, 2, 1)", &s);  // reads the row
+    Ok("CALL move(1, 2, 1)", &s);
+    EXPECT_EQ(KeptForms("move"), "2");
+    Ok("CREATE TABLE elsewhere (id int64)");
+    EXPECT_EQ(KeptForms("move"), "0");
+    const std::uint64_t before = Served();
+    Ok("CALL move(1, 2, 1)", &s);
+    EXPECT_EQ(Served(), before);
+    EXPECT_EQ(KeptForms("move"), "2");
+    Ok("CALL move(1, 2, 1)", &s);
+    EXPECT_EQ(Served(), before + 2);
+    EXPECT_EQ(Balance(1), 96);
+    EXPECT_EQ(Balance(2), 54);
+
+    // **A DDL that lands inside a call** - while its second statement waits
+    // for a row - is seen by that statement after it has declared its
+    // relation (EU-R2's order): the form the call found at its head is not
+    // served, and the statement compiles.
+    Session holder;
+    Ok("BEGIN", &holder);
+    Ok("UPDATE accounts SET balance = balance + 0 WHERE id = 2", &holder);
+    Session caller;
+    const std::uint64_t head = Served();
+    Started call = Start("CALL move(1, 2, 7)", caller);
+    Pump(4);
+    ASSERT_FALSE(*call.done) << call.out->response;
+    // Its first statement, and its second's run up to the held row.
+    EXPECT_EQ(Served(), head + 2);
+    Ok("CREATE TABLE elsewhere_too (id int64)");
+    const DispatchOutcome rolled = RunAsync("ROLLBACK", holder);
+    EXPECT_EQ(rolled.response.rfind("ROLLBACK", 0), 0u) << rolled.response;
+    for (int i = 0; i < 64 && !*call.done; ++i) Pump(1);
+    ASSERT_TRUE(*call.done);
+    EXPECT_EQ(call.out->response, "CALLED move statements=2 rows=1,1");
+    EXPECT_EQ(Served(), head + 2);
+    EXPECT_EQ(Balance(1), 89);
+    EXPECT_EQ(Balance(2), 61);
+    // The call after it keeps again, and the one after that is served.
+    Ok("CALL move(1, 2, 1)", &s);
+    EXPECT_EQ(Served(), head + 2);
+    Ok("CALL move(1, 2, 1)", &s);
+    EXPECT_EQ(Served(), head + 4);
+}
+
 }  // namespace
 }  // namespace kds::server
