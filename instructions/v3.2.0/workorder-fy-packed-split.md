@@ -1,7 +1,6 @@
 # Work order FY - a split's pages packed in its record: `BTREE_SPLIT`'s whole-page volume measured page by page, then cut with the zero-byte pack the write fetch's image already uses
 
-Status: **OPENED 2026-12-02** in the milestone runner's run, on worktree `wf-fy`
-(§8); written 2026-12-01 (`raft-marks-2026-12-01.md` §8),
+Status: **CLOSED 2026-12-02** at FY-S3 (§8), merged to `dev`; **OPENED 2026-12-02** in the milestone runner's run, on worktree `wf-fy`; written 2026-12-01 (`raft-marks-2026-12-01.md` §8),
 on the operator's words *"Find the milestone related to shrinking the btree
 split WAL record"* - CLA's answer: no order owns it; FD measured the volume
 and left a packed split to "an order of its own, unwritten" (FD-Q4) - and
@@ -443,3 +442,49 @@ redo, naming it UNKNOWN), §11a and §13.
 - Suite: `ctest -LE bs-nightly -j4` on these build inputs, 5,803 of 5,803
   passed (5 disabled or skipped as at the base), 207 s.
 - Overhead not measured; measured at the milestone's close.
+
+### FY-S3 landed 2026-12-02 - FY closed
+
+On `wf-fy` at `933b34aa0` (`v3.5.3-289-g933b34aa0`) against the base
+`ff84c287d`. **The close's A/B** (`bench/v3.5.3/results-fy-close-v3.5.3-289-g933b34aa0.md`):
+two `build-release` servers pinned to CPUs 0-7, three passes interleaving
+the arms in every cell of S0's (`tools/fy_s0.py --bin-off`, tables
+`tools/fy_s3_report.py`), under one `mlock measure` that did not wait, 21 min
+22 s.
+
+- FY-R9, the whole log a row: 0.592 to 0.776 of the base in every cell and
+  pass (medians: the index build 0.669, the ascending insert 0.676 at
+  `strict` and 0.766 at `group`, the random insert 0.669-0.686, wide rows
+  0.596-0.661, scenario 5 0.730-0.745 at one and four cores); a split record
+  from about 24,660 bytes to medians of 4,188-10,193. The commit wait: median
+  ratios 0.753 to 1.087, in eight cells a cell's three ratios on both sides
+  of 1, in three all below it, in none all above - FY-R10: the saving is in
+  the log's bytes, and this A/B does not resolve one in the commit wait.
+- FY-R7, throughput and client p99: no cell's median regresses outside its
+  spread (the lowest median, AI `group`'s 0.922, has passes 0.727-1.133). The
+  spread is wide (0.38 to 2.66 on a host at load 5; a cell's three span 0.24
+  or more in every cell but RI `strict`'s 0.04), so outside that cell a
+  regression of a quarter or more could go unseen; S0's per-page pack time
+  is the finer bound.
+- Waits (ASH, every pass, the last quoted): the same classes in both arms
+  but single `sysio.checkpoint` samples; `group` loads wait in
+  `commit.wal_flush`; `strict` loads are on CPU to ASH, whose sampler runs
+  at reactor turn boundaries, while the wait statistics count the inline
+  sync as `commit.wal_flush`.
+- FY-R5's format event is `wal.md` §10 (S2). KG-032 rewritten. CLAUDE.md's
+  WAL row carries the packed split.
+- Suite: the close's build inputs are S2's (`933b34aa0`, 5,803 of 5,803);
+  S3 changed `tools/` and documents only.
+- Review (`critics-developer`): the A/B sound and every tabled figure
+  recomputed from the archive. Applied by the reviewer: the per-pass ratios
+  paired by pass index, not list position; the archive's `.gz` read; the
+  prose brought to the data (the lowest ratio 0.592, not 0.596; the commit
+  wait "not resolved", not "unchanged"; a `strict` sync is a
+  `commit.wal_flush` wait the 10 Hz ASH does not catch, not a missing
+  event; the spread's real width; IB's time ratio kept apart). Taken from
+  its proposals: FY-R9's commit-wait p50/p95/p99 and roll-blocked tallies
+  tabled; `arm_env`'s argument required; the budget's source named.
+  Declined: one `figures()` shared by the S0 and S3 reports (two one-off
+  tables), and alternating the arms' order a pass (disclosed instead; the
+  measurement is spent).
+- No superblock move (FY-Q2 (a)), so no `y` raised.
