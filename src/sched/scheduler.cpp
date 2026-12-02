@@ -2,6 +2,7 @@
 
 #include "kds/sched/checkpoint_census.hpp"
 #include "kds/sched/core_load.hpp"
+#include "kds/sched/wait_state.hpp"
 #include "kds/base/current_core.hpp"
 
 #include <atomic>
@@ -31,7 +32,14 @@ Scheduler::~Scheduler() {
 
 void Scheduler::Submit(TaskPtr task) {
     int idx = SchedulingGroupIndex(task->group());
-    ready_queues_[static_cast<std::size_t>(idx)].push_back(std::move(task));
+    auto& queue = ready_queues_[static_cast<std::size_t>(idx)];
+    // `sched.run_queue`'s parameters while the task waits (FZ-S1): its group,
+    // and the tasks queued ahead of it there, parked ones included.
+    if (TaskWaitState* w = task->wait_state_for_sampling()) {
+        w->p1 = static_cast<std::uint64_t>(idx);
+        w->p2 = static_cast<std::uint32_t>(queue.size());
+    }
+    queue.push_back(std::move(task));
     // Counted, not flagged: RunOnce compares the count across its whole
     // body, so a task queued by an io handler in phase 1 and one queued by
     // another task in phase 4 are both seen, and neither needs to know the
@@ -277,6 +285,7 @@ bool Scheduler::RunReadyTasks(bool& advanced) {
     }
     int polled = 0;
     bool ran_any = false;
+    WaitOnRoundBegin();  // FZ-S1's `resumed` is measured from here
     const auto poll_one = [&](std::size_t idx) {
         TaskPtr task = std::move(ready_queues_[idx].front());
         ready_queues_[idx].pop_front();
@@ -290,6 +299,7 @@ bool Scheduler::RunReadyTasks(bool& advanced) {
         polled_ns_total_[idx] += spent;
         ++polls_total_[idx];
         if (spent > longest_poll_ns_[idx]) longest_poll_ns_[idx] = spent;
+        RecordPoll(static_cast<SchedulingGroup>(idx), spent);  // FZ-S1's distribution
         if (spent > 10'000'000) ++polls_over_10ms_[idx];
         if (spent > 100'000'000) ++polls_over_100ms_[idx];
         iteration_polled_ns_ += spent;
@@ -304,6 +314,12 @@ bool Scheduler::RunReadyTasks(bool& advanced) {
         if (result == PollResult::kDone || task->advanced_in_last_poll()) advanced = true;
 
         if (result == PollResult::kSuspended) {
+            // A yield waits again: its parameters, as `Submit` sets them.
+            if (TaskWaitState* w = task->wait_state_for_sampling();
+                w != nullptr && w->state == TaskState::kRunnable && !w->scoped) {
+                w->p1 = idx;
+                w->p2 = static_cast<std::uint32_t>(ready_queues_[idx].size());
+            }
             ready_queues_[idx].push_back(std::move(task));
         }
         // kDone: task is dropped here (unique_ptr destructor runs).

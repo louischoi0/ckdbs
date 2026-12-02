@@ -3051,8 +3051,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " sched_wakes_received=" << scheduler_view_->wakes_received();
         // Indexed by the enum, not paired with it: a fourth group would
         // then fail to compile here rather than print as two.
-        static constexpr const char* kGroupNames[sched::kNumSchedulingGroups] = {
-            "foreground", "maintenance", "system"};
+        const auto& kGroupNames = sched::kSchedulingGroupNames;
         for (int i = 0; i < sched::kNumSchedulingGroups; ++i) {
             const auto group = static_cast<sched::SchedulingGroup>(i);
             os << " sched_" << kGroupNames[i]
@@ -3080,6 +3079,14 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         print_holds("out_run", scheduler_view_->holds_outside_run());
         os << " sched_longest_unpolled_us=" << scheduler_view_->longest_unpolled_ns() / 1000
            << " sched_unpolled_over_100ms=" << scheduler_view_->unpolled_over_100ms();
+        // FZ-S1: this core's `sys.run_queue_waits` parts - `sched.run_queue`
+        // cut at its cause, and a parked task's wait inside its round.
+        const sched::RunQueueTotals& rq = sched::WaitTotals().run_queue;
+        for (std::size_t i = 0; i < sched::kRunQueuePartCount; ++i) {
+            os << " sched_rq_" << sched::kRunQueuePartNames[i] << "_count=" << rq.parts[i].count.get()
+               << " sched_rq_" << sched::kRunQueuePartNames[i]
+               << "_us=" << rq.parts[i].total_ns.get() / 1000;
+        }
     }
 
     // BI-S1's run record for this core (`sched/checkpoint_census.hpp`): the

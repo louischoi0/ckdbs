@@ -1,6 +1,9 @@
 # Work order FZ - the run queue's wait: what a statement waits behind on its core while other cores idle, counted by cause, and each lever priced (exploratory)
 
-Status: **WRITTEN 2026-12-01, not opened** (`raft-marks-2026-12-01.md` §10),
+Status: **OPENED 2026-12-02** in workflow mode on worktree `wf-fz` from
+`142f66a87` (`v3.5.3-308-g142f66a87`, `origin/dev`), every item of §4 marked
+by CLA's proposal under auto gate (§4a). Written 2026-12-01
+(`raft-marks-2026-12-01.md` §10),
 on the operator's words *"The share of waiting in KDS's internal run queue
 is high as well, about 20 %. What is the cause?"* - CLA's answer: the
 figures the tree holds point at sessions bound to their cores with no work
@@ -194,9 +197,31 @@ None is measured apart. Each names the figure that could show it false.
 
 ## 4a. Marks
 
-None. No item carries the operator's word. That the order is exploratory is
+No item carries the operator's word. That the order is exploratory is
 the operator's ("an exploratory milestone"); that it builds statistics and
 no remedy (FZ-R1) is CLA's reading of that word.
+
+**Every item below is CLA's proposal, adopted under auto gate (runner run
+1796189566298)**, 2026-12-02; each is reversible by the operator's word.
+
+- **FZ-Q0 (a)**, with its condition read as met: FN-S0 to FN-S4 are on
+  `dev` (§7), so S1 onward runs with FN's harness as GC left it
+  (`bench/v3.5.3/archive/gc/cell.sh`). The whole order runs in this run.
+- **FZ-Q1 (a)**: `sched.run_queue` kept; two counters a core beside it.
+- **FZ-Q2 (a)**: a counter a core of a parked task's wake-to-resume.
+- **FZ-Q3 (a)**: S0 found the longest poll a group a core and the polls
+  over 10 and 100 ms, and no histogram (S0's log); so the fixed histogram.
+- **FZ-Q4 (a), cut to the budget**: the grid's 64 cells do not fit 25
+  minutes a stage (a cell is about 65 s); S2 runs the cut its results file
+  names.
+- **FZ-Q5 (a), cut to the budget**: PostgreSQL's backends read on the cells
+  S3's results file names.
+- **FZ-Q6 (a)**: priced, none built.
+
+**The `z` tags of this milestone** (`CLAUDE.md`, Version Management: six
+stages, a large milestone; the groups fixed here before the first stage
+lands, CLA's): group 1 is FZ-S0 and FZ-S1, tagged at FZ-S1's landing on
+`dev`; group 2 is FZ-S2 to FZ-S5, whose tag is the close's.
 
 ## 5. Stages
 
@@ -241,3 +266,141 @@ which reports what fewer statements an operation take off the queue.
 
 Written on worktree `fz-run-queue-wait` from `cccb421ad`, documents only.
 Nothing built, run or measured; no item marked.
+
+### FZ-S0 - what is already known (2026-12-02)
+
+[verified] On `wf-fz` at `142f66a87` (`v3.5.3-308-g142f66a87`), documents
+only: nothing built, run or measured. §1 re-read at this commit; every
+figure below is a results file's, or CLA's arithmetic over a results
+file's archived samples, named with it.
+
+**Where the event is booked and ended** `[source-read]`, at `142f66a87`:
+
+| what | site |
+|---|---|
+| a task is `RUNNABLE` from its construction | `include/kds/sched/coro.hpp:317` (`since_ns = WaitNow()`), `include/kds/sched/wait_state.hpp:198` |
+| a statement's task is made in the io handler and queued | `src/server/tcp_server.cpp:840-847` (`SubmitStatement`, from `DrainFrames` at `:764`); `BEGIN` and `COMMIT` frames dispatch as statements (`src/server/kwp_session.cpp:1202-1207`) |
+| the wait ends and is booked, core and session | `src/sched/wait_state.cpp:346-348` (`WaitOnPollEnter`); a scoped task books nothing there (`:344`) |
+| a poll that returns unparked and not done re-enters `RUNNABLE` | `src/sched/wait_state.cpp:395-398` |
+| the yields that do that | a walking `SELECT`'s slice boundary (`src/exec/step_vm.cpp:2831`); a walked write's pause (`src/server/command_dispatcher.cpp:958`); a refused statement's re-run (`:1271`); an unpaced build run's slice - an online index build, a declaration build, `PURGE INDEX`, `PURGE DROPPED COLUMNS`, a gather whose interval has passed (`BuildRun`, `:5312`); the checkpoint's four (`src/wal/checkpointer.cpp:610`, `:679`, `:745`, `:824`) |
+| a system task's queue wait | booked to the core's totals with no session (`wait_state.cpp:253-261`): **`sys.wait_stats`' rows by core carry the checkpoint's queue time beside the statements'** |
+| the loop | phase 1's read submits a statement, and phase 4 polls it in the same iteration (`src/sched/scheduler.cpp:275-277` counts the round at its start, after phase 1); a parked task stays in its queue and is re-polled every round (`:306-308`); the budget is 64 polls an iteration (`include/kds/sched/scheduler.hpp:57`) |
+
+Two findings the order did not name:
+
+- **The wait before the read is booked nowhere.** A statement's clock
+  starts when the io handler builds its task, so the time its bytes sit in
+  the socket while the reactor polls, drains or sleeps is in no row - the
+  client sees it and the server does not. It is the same kind of wait as
+  H1's and H4's; FZ-S1 cannot timestamp the kernel's arrival without
+  `SO_TIMESTAMP`, which is a socket option and not a statistics record
+  (FZ-R1), so it is not counted. FZ-S2 reads it as the client's latency
+  less the server's booked time.
+- **FZ-Q2 is half there for the commit.** GC-S1's `w5_resume`
+  (`sys.commit_wait_spans`) is a parked commit's wake to its resume:
+  70 µs a commit at 4 cores and 32 terminals, 20 at 8 terminals
+  (`bench/v3.5.3/results-gc-s2-commit-wait-by-span-v3.5.3-283-g2ea8e01b1.md`,
+  "The wait by span"). A lock wait's and every other park's wake-to-resume
+  is in no row. FZ-Q3's figures exist as maxima: `sched_<group>_longest_poll_us`,
+  `sched_<group>_polls_over_10ms` and `_over_100ms`,
+  `sched_longest_unpolled_us` (`src/server/command_dispatcher.cpp:3024-3082`);
+  no distribution.
+
+**The cells the tree holds, by core** - CLA's arithmetic over GC-S2's
+second pass, `bench/v3.5.3/archive/gc/s2b/<cell>/gcsamples.jsonl.gz`, the
+deltas of `sys.wait_stats` and `sys.meta`'s `load_c*` fields between the
+first and last 1 Hz sample inside each cell's 27 s mix window (from its
+`window.json`), and the server threads' `schedstat`. Scenario 5, 8
+warehouses, `group`, harness on CPUs 16-23, server on `0..cores-1`, one
+run a cell, at `2ea8e01b1` with frame pointers:
+
+| cell | tps | statements/s (`heads` + `inside`) | statements an operation | `sched.run_queue` waits/s | a wait, µs | an operation, µs | server threads' CPU, ms/s (of `cores` x 1,000) | server threads' OS run delay, ms/s | `commit.wal_flush` µs/op | commits a releasing sync (a core's) | `w5_resume` µs a commit |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| c1-t32 | 2,390 | 70,439 (the wait count: one core's `sys.meta` has no `load_c*`) | 29.5 | 70,439 | 38.3 | 1,130 | 511 | 72.2 (+ the writer's 496) | 10,383 | 14.23 | 89 |
+| c4-t8 | 2,452 | 69,887 | 28.5 | 69,925 | 0.5 | 13 | 797 | 39.6 | 2,525 | 1.20 | 20 |
+| c4-t32 | 2,268 | 70,181 | 30.9 | 70,217 | 22.5 | 696 | 829 | 38.8 | 11,505 | 2.12 | 70 |
+| c8-t32 | 2,990 | 84,511 | 28.3 | 84,546 | 12.4 | 352 | 1,686 | 33.8 | 8,156 | 1.64 | 55 |
+
+By core, `sched.run_queue` a wait (µs), with the core's sessions at the
+window's first and last sample and the placer's moves out of it in the
+window (the placer's `load_c*_busy_ppm` is its last 50 ms window at the
+sample's instant, not the window's mean, and is not read here):
+
+| cell | core 0 | core 1 | core 2 | core 3 | cores 4-7 |
+|---|---|---|---|---|---|
+| c4-t8 | 0.4 (3->3; 19) | 0.4 (3->3; 14) | 0.5 (2->2; 17) | 0.6 (3->3; 23) | - |
+| c4-t32 | 16.2 (6->8; 32) | **34.7** (10->12; 39) | 21.3 (9->8; 32) | 15.0 (10->7; 30) | - |
+| c8-t32 | 13.8 (4->4; 49) | 12.2 (4->3; 41) | 11.0 (4->2; 41) | 12.6 (5->4; 46) | 15.2, 9.6, 12.7, 12.1 (5->7, 5->8, 4->4, 4->3; 47, 32, 48, 38) |
+
+Statements an operation, from the driver `[source-read]`
+(`tools/eqbench/src/scenarios/s5_orderentry.rs:487-622`, `BEGIN` and
+`COMMIT` counted): new order 6 + 4 a line (5 to 15 lines) + 2, about 48;
+payment 9; order status 5; delivery up to 72; stock level 4; the mix's
+weights give 28.7, and the cells read 28.3 to 30.9 (the retries of a conflict add statements; the 1 % rollback takes some away).
+
+**What bears on each hypothesis today** (FZ-R2: a hypothesis is closed only
+by a figure that could have refuted it):
+
+| | what bears on it | verdict at S0 | the cell that would refute or close it |
+|---|---|---|---|
+| H1, a queue a core | c4-t8 against c4-t32: the same rate (2,452 and 2,268 tps), the same statements a second (69,887 and 70,181), the same server CPU (797 and 829 ms/s, a fifth of 4 CPUs), sessions a core 2-3 against 7-12 - and a statement's wait 0.5 against 22.5 µs, 45 times. The refuting figure (the wait not falling as sessions a core fall at the same utilisation) was there to be read and did not appear | **not refuted** by one confounded pair, one run a cell: 32 terminals also bring `app.lock_wait` (454 against 0 µs an operation) and more commits a releasing sync (2.12 against 1.20); S2 re-reads it. That the cause is the separation of the queues, rather than the burst H4 names, is not determined | S2: terminals 8, 16, 32 at `cores` 4 against `cores` 1 and 8 at the same terminals, sessions a core sampled every second |
+| H2, uneven sessions | c4-t32: core 1 held 10 to 12 sessions and waited 34.7 µs; the others held 6 to 10 and waited 15.0 to 21.3. The placer moved 30 to 39 sessions out of each core in 27 s. At 8 cores the cores held 2 to 8 and waited 9.6 to 15.2 | **not determined**: two samples of a core's sessions a window is not "the counts over the run" | S2: sessions and busy fraction a core every second, the wait a core a second |
+| H3, core 0 | core 0's wait is not the longest in any multi-core cell (16.2 against 15.0 to 34.7; 13.8 against 9.6 to 15.2; 0.4 against 0.4 to 0.6) | **not determined**: the refuting figure needs the session counts matched, and they are not sampled | S2's per-second sessions a core |
+| H4, bursts | commits a releasing sync, a core: 1.20 at 8 terminals, 2.12 at 32 (4 cores), 14.23 at one core where the wait is longest (38.3 µs). FN-S3a: an added round trip of 200 µs took `sched.run_queue` from 741 to 68 µs an operation (8 warehouses) and from 1,015 to 107 (32), while the server CPU an operation stayed 353 to 363 µs (`bench/v3.5.3/results-fn-s3a-round-trip-cores4-v3.5.3-174-ga110d5e0c.md`); a fixed delay keeps a burst's shape, so that fall is not H4's figure | **not determined**: no cell at `relaxed` exists, and nothing ties a queued statement to a sync's completion | S2: `group` against `relaxed` at the same rate and sessions a core |
+| H5, not a statement | the longest poll and unpolled stretch are maxima since the server's start; no cell's are in a results file with the queue beside them | **not determined** | S1's poll histogram, read in S2 |
+| H6, outside the engine | the server threads' OS run delay is 33.8 to 39.6 ms a second in every multi-core cell, the same at 8 terminals (39.6) as at 32 (38.8), while the engine's queue is 33 and 1,579 ms a second there: the OS delay does not follow the engine's wait. At one core the writer's thread waits 496 ms a second for the reactor's CPU (GC-S2's H7). FN-S1a: one session on a core, the harness on the server's CPUs, `sched.run_queue` 3.4 to 9.9 µs an operation against 0.1 to 8.4 apart (`bench/v3.5.3/results-fn-s1a-close-driver-placement-v3.5.3-174-ga110d5e0c.md`) | **not determined**: H6's refuting figure is a conjunction, and its second half fails - FN-S1a's wait moves with the harness's placement; the delay is the sum of every `kds_server` thread's, not a reactor's; and a reactor kept off its CPU delays every statement queued behind it, so its share of the booked wait grows with the queue's depth and a flat delay at 8 and 32 terminals does not refute it carrying part of the 32-terminal wait | S3: the run delay a reactor thread, harness apart against on the server's cores |
+| H7, two waits under one name | the count of `sched.run_queue` waits exceeds the statements dispatched by 0.05 % at c4-t8 and c4-t32 (69,925 against 69,887, 70,217 against 70,181 a second) and 0.04 % at c8-t32 (84,546 against 84,511), about 35 waits a second a cell; one core's `sys.meta` counts no statements, so c1-t32 has no comparison: in scenario 5 a statement is queued once, at its submission, and a yield is rare. How much of the time the yields carry is not booked apart | **not determined** by its own refuting figure (booking apart); the count says the second wait is at most a few in ten thousand of the waits | S1's two counters |
+
+So the order stands as written; the S0 reading adds that the wait is
+almost wholly a statement's submission-to-poll, that it grows 45 times with
+four times the sessions a core at the same rate and CPU, and that the
+server threads' OS run delay did not grow with it (which leaves H6 open). S1 builds the counters; S2 reads the grid with sessions
+sampled a second.
+
+FZ-S0's review (`critics-developer`): five factual errors found and fixed
+in this entry - the `:5312` yield is `BuildRun`'s shared slice loop (a
+gather parks, it does not yield); the statements a second were the wait
+counts in three cells; one core's `sys.meta` has no `load_c*` fields; the
+waits exceed the statements by 0.04 to 0.05 %, not "exactly"; H6's
+"refuted" claimed more than its figure (the delay summed over every thread,
+FN-S1a's placement moving the wait) and is "not determined". Its
+recommendation on H1 was applied (one confounded pair, "not refuted"). None
+rejected.
+
+### FZ-S1 - the statistics (2026-12-02)
+
+[implemented] On `wf-fz` at `0b38ddfda` and its review's commit after it:
+`sched.run_queue` cut at its cause - `submitted` (a submission to its first
+poll) and `yielded` (a yield to its resume), which sum to the event's core
+row - and `resumed`, a task parked inside a wait event's scope, from the
+start of the scheduler round that resumes it to its resume, booked beside
+the event it parked on (FZ-Q1 (a), FZ-Q2 (a)); every poll's length a
+distribution a group a core (FZ-Q3 (a)); `sched.run_queue`'s p1 (group) and
+p2 (tasks queued ahead, parked ones included) set while the task waits.
+`sys.run_queue_waits`, `sys.run_queue_histogram`, `sys.meta`'s
+`sched_rq_<part>_count`/`_us`; `wait-events.md`, `sys-views.md` §6.6b,
+`sched.md` §4, the manual. Cells: `tests/run_queue_parts_test.cpp` (6) and
+`command_dispatcher_test`'s meta cell. Overhead not measured; measured at
+the milestone's close (FZ-R1).
+
+**What `resumed` is not.** It is measured from the round's start, not from
+the wake: a task woken by an earlier poll of the same round reads the time
+before its wake too (a cell pins it), and a task woken while its reactor
+ran other polls waits for the next round, which no row holds. It is a
+reading of "a woken task waits behind its core's statements", not the
+wake-to-resume; the commit's whole is `w5_resume`.
+
+S1's review (`critics-developer`): no defect in the counting paths
+(`submitted + yielded` equals the event exactly; a synchronous scope books
+no `resumed`; a parked task's p1/p2 survive its re-queue; the
+instrumentation-off build holds). Applied: "a lower bound of the
+wake-to-resume" was false and is reworded in the header and §6.6b (the
+first commit's message repeats it; this entry corrects it); a sized
+name array would read a fourth group as a null name - the groups' names
+are now one unsized table in `sched/task.hpp` with a size assert, read by
+`sys.meta` and the view; the `round_start_ns` comment; four missing cells
+(a maintenance task's p1, a yield's re-queue parameters, a parked task's
+own parameters kept, a wake by an earlier poll of the round). Rejected:
+one array for parts and polls (they are indexed by two enums, and the split
+is what names them); one helper for the four log2-bucket row loops of
+`sys_views.cpp` (three of them predate FZ; out of FZ-R1's scope).

@@ -215,13 +215,13 @@ wait.
 - **Class:** Scheduler
 - **Kind:** timed
 - **In DB time:** yes
-- **p1:** scheduling_group — not filled yet.
-- **p2:** queue_length — not filled yet.
+- **p1:** scheduling_group — the group's index (0 `foreground`, 1 `maintenance`, 2 `system`), set when the task is queued.
+- **p2:** queue_length — the tasks queued ahead of it in its group when it was queued, parked ones included.
 - **p3:** (unused)
 - **Meaning:** A runnable task waited for its turn on the core. Also the RUNNABLE state of the ASH sampler.
 - **Usual causes:** More runnable tasks than the core can poll; a long step ahead in the queue.
 - **Remedies:** More cores; `SET PRIORITY` to place analytic work on batch cores.
-- **Sites:** The poll hook: the time from becoming runnable to the next poll.
+- **Sites:** The poll hook: the time from becoming runnable to the next poll. **Cut at its cause since FZ-S1** (`sys.run_queue_waits`, `sys-views.md` §6.6b): `submitted`, a task's submission to its first poll, and `yielded`, a yield to its resume, sum to the event's core row. A parked task's wait from the start of the round that resumes it, `resumed`, is booked beside the event it parked on and is not in this one.
 
 ### res.eviction_retry
 

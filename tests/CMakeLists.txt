@@ -303,6 +303,7 @@ add_executable(kds_tests
     ash_gate_test.cpp
     ash_panel_queries_test.cpp
     wait_state_test.cpp
+    run_queue_parts_test.cpp
     checkpoint_task_test.cpp
     checkpoint_log_park_test.cpp
     checkpoint_roll_park_test.cpp
