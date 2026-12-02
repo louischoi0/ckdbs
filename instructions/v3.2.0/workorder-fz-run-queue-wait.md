@@ -404,3 +404,73 @@ own parameters kept, a wake by an earlier poll of the round). Rejected:
 one array for parts and polls (they are indexed by two enums, and the split
 is what names them); one helper for the four log2-bucket row loops of
 `sys_views.cpp` (three of them predate FZ; out of FZ-R1's scope).
+
+### FZ-S2 - the grid (2026-12-02)
+
+[measured] On `wf-fz` at `ce67483ff` (`v3.5.3-312-gce67483ff`), 10 cells of
+scenario 5, one round each, 14 min 12 s, lock wait 0 s:
+`bench/v3.5.3/results-fz-s2-run-queue-grid-v3.5.3-312-gce67483ff.md`,
+samples in `bench/v3.5.3/archive/fz/s2/`. FZ-Q4 (a) was cut to that grid;
+the results file names what was not run.
+
+**What the cells show.**
+- At `group` the commit's sync is 71-90 % of an operation's latency in
+  every cell. `sched.run_queue` is 0-9 %.
+- At `relaxed` (one cell) the queue is 29 % and lock wait 23 %. Both come
+  from KG-040, a segment roll's sync under the stream latch: 1,263 ms/s of
+  roll-blocked waits summed over four cores. Statement polls fill 93 % of
+  a core's wall time with the thread on CPU 43-49 % of it.
+- ASH's `RUNNABLE` rows are the queue, sampled between polls, and they
+  read it larger than the event does.
+
+**Verdicts (FZ-R2).**
+- H1 not refuted: the wait a statement fell with sessions a core at 19-26 %
+  busy, 0.6 µs at 2.75 sessions to 42.5 µs at 16.75. Not separated from H4.
+- H2 refuted at 4 cores and 8 warehouses; not refuted at 32 warehouses
+  (one cell: core 1 held 12.1 sessions against 7-8 and waited 32 µs
+  against 21-24, inside the placer's margin) nor at 8 cores, 32 terminals
+  (waits -29 % to +24 % of the mean, not ordered by sessions).
+- H3 refuted.
+- H4 not determined: `relaxed` ran at twice the rate, and no counter
+  clusters submissions against syncs.
+- H5, time charged to nobody plus long polls against the core's queued
+  time, each taken over samples on one core (the placer moves the
+  sampling session too):
+  - refuted on `c4-t64`'s core 3 (5-6 %) and `c1-t32` (under 5 %);
+  - not refuted on `c4-t32`'s core 0: 169 ms/s charged to nobody against
+    406 ms/s queued, on the core with the cell's shortest queue;
+  - not refuted at `relaxed`, where KG-040 is the cause: 14 polls over
+    10 ms on the sampled core, one of 1.96 s, at least 10.4 % with the
+    59 ms/s charged to nobody.
+- H6 is FZ-S3's; at 8 terminals the server threads' OS run delay is
+  already not negligible beside the queue (`c8-t8`: 23 against 4 ms/s).
+- H7 settled by S1's booking: the yield's part is under 0.5 % of the event
+  but at `c8-t8` (1.05 %).
+
+S2's review (`critics-developer`), applied in full. It recomputed the
+figures from the samples, and the first draft's errors are fixed in the
+results file and above:
+- **The H5 figures mixed two cores' `sched_*` counters**: the placer moved
+  the sampling session in three of ten cells. They are now taken over one
+  core's samples, which moved `c4-t32`'s charged-to-nobody time from
+  288 ms/s to 169 ms/s and its loop from 92,818 to 9,038 iterations a
+  second.
+- **"No poll over 10 ms in the window" was false**: 1-14 a sampled core.
+  H5's verdict changed with it.
+- **H2's refuting set wrongly held `c8-t32`.**
+- **`resumed` is commit waits plus lock waits**, not commits alone.
+- **The `relaxed` roll syncs what was written since the writer's last
+  interval sync**, not the whole segment.
+- **`fzsumm.py`'s one-core fallback** counts submissions only.
+- Smaller ranges corrected; the full list is in the results file.
+
+Not changed:
+- §7's "the queue is fullest at phase 3.9", already marked a reading.
+- The session counts' surplus of about 3 a cell over the terminals:
+  plausibly the sampler's, the window reader's and the harness's own
+  sessions, not confirmed.
+
+Recommendation: pin or flag the sampling session's core in `fzsample.py`
+for any later per-core `sched_*` reading. Basis: three of ten cells moved.
+Trade-off: a pin the placer respects does not exist; reading every core's
+`sched_*` needs a view of them.
