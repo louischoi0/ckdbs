@@ -60,6 +60,7 @@ const CAT_TXN_CONFLICT: u32 = 10;
 const CAT_FK_VIOLATION: u32 = 16;
 const CAT_ASSERTION_VIOLATION: u32 = 17;
 const CAT_TRANSITION_VIOLATION: u32 = 18;
+const CAT_CHECK_VIOLATION: u32 = 21;
 
 const PORTAL: &str = "q";
 
@@ -149,7 +150,8 @@ fn error_of(payload: &[u8]) -> DbError {
     let class = match code >> 16 {
         CAT_TXN_CONFLICT => ErrClass::Conflict,
         CAT_ALREADY_EXISTS => ErrClass::Unique,
-        CAT_FK_VIOLATION | CAT_ASSERTION_VIOLATION | CAT_TRANSITION_VIOLATION => ErrClass::Constraint,
+        CAT_FK_VIOLATION | CAT_ASSERTION_VIOLATION | CAT_TRANSITION_VIOLATION
+        | CAT_CHECK_VIOLATION => ErrClass::Constraint,
         _ => ErrClass::Other,
     };
     DbError { class, msg: format!("KDS {}: {msg}", code >> 16) }

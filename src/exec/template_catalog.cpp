@@ -62,16 +62,13 @@ StatusOr<TemplateStatementKind> KindOf(const Token& first) {
                 At(first.byte_offset));
         }
     }
-    if (IsWord(first, "CHECK")) {
-        return Status::NotImplemented("CHECK in a template's body is not built" +
-                                      At(first.byte_offset));
-    }
+    if (IsWord(first, "CHECK")) return TemplateStatementKind::kCheck;
     if (IsWord(first, "WITH")) {
         return Status::NotImplemented("a WITH statement in a template's body is not built" +
                                       At(first.byte_offset));
     }
     return Status::InvalidArgument(
-        "a template's body statement is an INSERT, an UPDATE, a DELETE or a SELECT" +
+        "a template's body statement is an INSERT, an UPDATE, a DELETE, a SELECT or a CHECK" +
         At(first.byte_offset));
 }
 
@@ -150,7 +147,7 @@ TemplateRow ToRow(DeclarationRow&& row) {
 
 bool TemplateDef::writes() const noexcept {
     return std::any_of(statements.begin(), statements.end(), [](const TemplateStatement& s) {
-        return s.kind != TemplateStatementKind::kSelect || s.locking;
+        return s.row_write() || s.locking;
     });
 }
 
@@ -264,10 +261,12 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
         auto kind = KindOf(first);
         if (!kind.ok()) return kind.status();
         if (!def.statements.empty() &&
-            def.statements.back().kind == TemplateStatementKind::kSelect) {
+            def.statements.back().kind == TemplateStatementKind::kSelect &&
+            def.statements.back().into.empty()) {
             return Status::NotImplemented(
-                "a SELECT in a template's body is its last statement: the rows of any other "
-                "would reach nobody" + At(def.statements.back().byte_offset));
+                "a SELECT in a template's body is its last statement unless it carries its "
+                "row's values (INTO $name ... FOR UPDATE): the rows of any other would reach "
+                "nobody" + At(def.statements.back().byte_offset));
         }
         if (def.statements.size() == kMaxTemplateStatements) {
             return Status::InvalidArgument(
@@ -278,10 +277,26 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
         TemplateStatement statement;
         statement.kind = kind.value();
         statement.byte_offset = first.byte_offset;
+        const auto this_statement = static_cast<std::uint16_t>(def.statements.size());
+        const bool check = statement.kind == TemplateStatementKind::kCheck;
         std::uint32_t end = EndOf(first);
         bool after_for = false;
         std::uint32_t depth = 0;
-        for (tok = lexer.Next();; tok = lexer.Next()) {
+        // Where a carrying `INTO` may stand (GB-Q2): in a `SELECT`, after
+        // its list and before its `FROM`; in a write, after its `RETURNING`
+        // list, ending the statement. An `INSERT INTO t` is neither.
+        bool seen_from = false;
+        bool seen_returning = false;
+        // The `INTO` clause's bytes in the source, blanked out of `text`.
+        std::uint32_t into_begin = 0;
+        std::uint32_t into_end = 0;
+        // A `CHECK` is `CHECK ( <predicate> )` and nothing else: the tokens
+        // read, and how often the parentheses closed to the statement's level.
+        std::uint32_t tokens = 0;
+        std::uint32_t closed = 0;
+        bool last_closes = false;
+        tok = lexer.Next();
+        for (;;) {
             if (tok.type == TokenType::kEof) {
                 return Status::InvalidArgument(
                     "a template's body statement ends with ';', and the body with END" +
@@ -291,32 +306,139 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
                 return Status::InvalidArgument("unrecognized character" + At(tok.byte_offset));
             }
             if (tok.type == TokenType::kSemicolon && depth == 0) break;
+            if (check && tokens == 0 && tok.type != TokenType::kLParen) {
+                return Status::InvalidArgument(
+                    "CHECK takes one predicate in parentheses: CHECK (<predicate>)" +
+                    At(tok.byte_offset));
+            }
+            if (check && IsWord(tok, "SELECT")) {
+                // GB-R3: the predicate is over the call's own values.
+                return Status::Unsupported(
+                    "a CHECK reads no row, so its predicate holds no subquery" +
+                    At(tok.byte_offset));
+            }
+            ++tokens;
+            last_closes = false;
             if (tok.type == TokenType::kLParen) ++depth;
-            if (tok.type == TokenType::kRParen && depth > 0) --depth;
+            if (tok.type == TokenType::kRParen && depth > 0) {
+                --depth;
+                if (depth == 0) {
+                    ++closed;
+                    last_closes = true;
+                }
+            }
             if (tok.type == TokenType::kParam) {
                 return Status::InvalidArgument(
                     "a template's body names its parameters ($name); '?' is a client's bind" +
                     At(tok.byte_offset));
             }
             if (tok.type == TokenType::kNamedParam) {
-                const auto found =
-                    std::find_if(def.parameters.begin(), def.parameters.end(),
-                                 [&](const TemplateParameter& p) { return IEquals(p.name, tok.text); });
-                if (found == def.parameters.end()) {
-                    return Status::InvalidArgument("the template has no parameter named '" +
-                                                   std::string(tok.text) + "'" +
-                                                   At(tok.byte_offset));
+                // One name space (GB-Q2): the parameters, then the names
+                // earlier statements bound.
+                std::size_t index = def.names();
+                for (std::size_t i = 0; i < def.parameters.size(); ++i) {
+                    if (IEquals(def.parameters[i].name, tok.text)) index = i;
                 }
+                for (std::size_t i = 0; i < def.carried.size(); ++i) {
+                    if (!IEquals(def.carried[i].name, tok.text)) continue;
+                    if (def.carried[i].statement == this_statement) {
+                        return Status::InvalidArgument(
+                            "'" + std::string(tok.text) +
+                            "' is bound by this statement and is read by a later one only" +
+                            At(tok.byte_offset));
+                    }
+                    index = def.parameters.size() + i;
+                }
+                if (index == def.names()) {
+                    return Status::InvalidArgument(
+                        "the template has no parameter and no carried name named '" +
+                        std::string(tok.text) + "' before this statement" + At(tok.byte_offset));
+                }
+                statement.reads_carried = statement.reads_carried || index >= def.parameters.size();
                 statement.holes.push_back(TemplateStatement::Hole{
                     tok.byte_offset - statement.byte_offset, tok.length,
-                    static_cast<std::uint16_t>(found - def.parameters.begin())});
+                    static_cast<std::uint16_t>(index)});
+            }
+            if (depth == 0 && IsWord(tok, "FROM")) seen_from = true;
+            if (depth == 0 && IsWord(tok, "RETURNING")) seen_returning = true;
+            const bool carries =
+                depth == 0 && IsWord(tok, "INTO") &&
+                (statement.kind == TemplateStatementKind::kSelect ? !seen_from
+                                                                  : !check && seen_returning);
+            if (carries) {
+                if (statement.into_byte != 0) {
+                    return Status::InvalidArgument("a statement carries with one INTO" +
+                                                   At(tok.byte_offset));
+                }
+                statement.into_byte = tok.byte_offset;
+                into_begin = tok.byte_offset;
+                // `$a, $b, ...`: each a new name, bound here and nowhere else
+                // (GB-R3).
+                for (;;) {
+                    const Token name = lexer.Next();
+                    if (name.type != TokenType::kNamedParam) {
+                        return Status::InvalidArgument(
+                            "INTO takes the names it binds ($name, ...)" + At(name.byte_offset));
+                    }
+                    for (const TemplateParameter& parameter : def.parameters) {
+                        if (IEquals(parameter.name, name.text)) {
+                            return Status::InvalidArgument(
+                                "'" + std::string(name.text) +
+                                "' is a parameter of the template; a carried name is a new name" +
+                                At(name.byte_offset));
+                        }
+                    }
+                    for (const TemplateCarried& earlier : def.carried) {
+                        if (IEquals(earlier.name, name.text)) {
+                            return Status::InvalidArgument(
+                                "'" + std::string(name.text) +
+                                "' is bound already; a carried name is bound once" +
+                                At(name.byte_offset));
+                        }
+                    }
+                    if (def.carried.size() == kMaxTemplateCarried) {
+                        return Status::InvalidArgument(
+                            "a template's body binds at most " +
+                            std::to_string(kMaxTemplateCarried) + " carried names" +
+                            At(name.byte_offset));
+                    }
+                    statement.into.push_back(static_cast<std::uint16_t>(def.carried.size()));
+                    def.carried.push_back(TemplateCarried{std::string(name.text), this_statement});
+                    into_end = EndOf(name);
+                    tok = lexer.Next();
+                    if (tok.type != TokenType::kComma) break;
+                    into_end = EndOf(tok);
+                }
+                // What follows the list: a `SELECT`'s `FROM`, a write's end.
+                const bool placed = statement.kind == TemplateStatementKind::kSelect
+                                        ? IsWord(tok, "FROM")
+                                        : tok.type == TokenType::kSemicolon;
+                if (!placed) {
+                    return Status::InvalidArgument(
+                        statement.kind == TemplateStatementKind::kSelect
+                            ? "a SELECT's INTO list is followed by its FROM" + At(tok.byte_offset)
+                            : "RETURNING ... INTO ends its statement" + At(tok.byte_offset));
+                }
+                after_for = false;
+                continue;  // `tok` is the token after the list
             }
             if (depth == 0 && after_for && IsWord(tok, "UPDATE")) statement.locking = true;
             after_for = depth == 0 && IsWord(tok, "FOR");
             end = EndOf(tok);
+            tok = lexer.Next();
+        }
+        if (check && (tokens < 3 || closed != 1 || !last_closes)) {
+            return Status::InvalidArgument(
+                "CHECK takes one predicate in parentheses: CHECK (<predicate>)" +
+                At(statement.byte_offset));
         }
         statement.text =
             std::string(source.substr(statement.byte_offset, end - statement.byte_offset));
+        // The clause blanked, byte for byte: what is left is the statement
+        // its own grammar reads, each byte at its place in the source.
+        for (std::uint32_t at = into_begin; at < std::min(into_end, end); ++at) {
+            statement.text[at - statement.byte_offset] = ' ';
+        }
         def.statements.push_back(std::move(statement));
     }
     if (def.statements.empty()) {
@@ -429,10 +551,10 @@ std::string BindTemplateStatement(const TemplateStatement& statement,
     return out;
 }
 
-std::vector<TemplateArgument> TemplateHoleMarks(std::size_t parameters) {
+std::vector<TemplateArgument> TemplateHoleMarks(std::size_t names) {
     TemplateArgument mark;
     mark.text = "?";
-    return std::vector<TemplateArgument>(parameters, mark);
+    return std::vector<TemplateArgument>(names, mark);
 }
 
 std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
@@ -453,6 +575,20 @@ std::uint32_t TemplateSourceByte(const TemplateStatement& statement,
     const std::int64_t stored = static_cast<std::int64_t>(bound_byte) - shift;
     const std::int64_t last = static_cast<std::int64_t>(statement.text.size());
     return statement.byte_offset + static_cast<std::uint32_t>(std::clamp<std::int64_t>(stored, 0, last));
+}
+
+std::uint32_t TemplateBoundByte(const TemplateStatement& statement,
+                                std::span<const TemplateArgument> arguments,
+                                std::uint32_t source_byte) {
+    const std::int64_t stored =
+        static_cast<std::int64_t>(source_byte) - static_cast<std::int64_t>(statement.byte_offset);
+    std::int64_t shift = 0;
+    for (const TemplateStatement::Hole& hole : statement.holes) {
+        if (static_cast<std::int64_t>(hole.at) >= stored) break;
+        shift += static_cast<std::int64_t>(arguments[hole.parameter].text.size()) + 2 -
+                 static_cast<std::int64_t>(hole.length);
+    }
+    return static_cast<std::uint32_t>(std::max<std::int64_t>(stored + shift, 0));
 }
 
 std::string TemplateRefusalMessage(std::string_view message, const TemplateStatement& statement,

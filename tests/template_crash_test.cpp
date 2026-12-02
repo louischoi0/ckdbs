@@ -113,6 +113,60 @@ TEST(TemplateCrashTest, ACallCutAnywhereIsAllOfItOrNoneOfIt) {
     EXPECT_TRUE(whole_at_last) << "the whole log did not carry the call";
 }
 
+// GB-S2: a call that carries - a locking read's value, a guard over it, two
+// writes' `RETURNING` values written on into two more rows - cut after every
+// record it logs. A carried value is the call's memory and no record: a
+// mount holds every row the call wrote, each holding the value the call
+// carried into it, or none of them.
+TEST(TemplateCrashTest, ACarryingCallCutAnywhereIsAllOfItOrNoneOfIt) {
+    TempDir before;
+    TempDir after;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        CommandDispatcher& d0 = rig->core(0).dispatcher();
+        Schema(d0);
+        Ok(d0, "CREATE TABLE ledger (id int64 PRIMARY KEY, account int64, delta int64, "
+               "balance_after int64) HEAP");
+        Ok(d0, "CREATE TEMPLATE carry (src int64, dst int64, amt int64) AS "
+               "SELECT balance INTO $bal FROM accounts WHERE id = $src FOR UPDATE; "
+               "CHECK ($bal >= $amt); "
+               "UPDATE accounts SET balance = balance - $amt WHERE id = $src "
+               "RETURNING balance INTO $src_after; "
+               "UPDATE accounts SET balance = balance + $amt WHERE id = $dst "
+               "RETURNING balance INTO $dst_after; "
+               "INSERT INTO ledger (account, delta, balance_after) VALUES ($src, 0 - $amt, "
+               "$src_after); "
+               "INSERT INTO ledger (account, delta, balance_after) VALUES ($dst, $bal, "
+               "$dst_after); "
+               "END");
+        ASSERT_TRUE(rig->Snapshot(before.path).ok());
+        Ok(d0, "CALL carry(1, 2, 30)");
+        ASSERT_TRUE(rig->Snapshot(after.path).ok());
+    }
+    bool whole_at_last = false;
+    CutEverywhere(before.path, after.path, [&](Expeditor& db, bool committed,
+                                                const std::string& where) {
+        CurrentCoreGuard as(0);
+        CommandDispatcher& d = db.dispatcher();
+        const std::int64_t from = Balance(d, 1);
+        const std::int64_t to = Balance(d, 2);
+        const std::string ledger =
+            d.Dispatch("SELECT account, delta, balance_after FROM ledger ORDER BY account")
+                .response;
+        const std::size_t at = ledger.find("\\n");
+        const std::string rows = at == std::string::npos ? std::string() : ledger.substr(at + 2);
+        // The second ledger row's delta is the balance the read held: 100.
+        const bool whole = from == 70 && to == 80 && rows == "1,-30,70\\n2,100,80";
+        const bool none = from == 100 && to == 50 && rows.empty();
+        EXPECT_TRUE(whole || none) << where << ": " << from << ", " << to << ", " << ledger;
+        EXPECT_EQ(whole, committed) << where;
+        whole_at_last = whole;
+    });
+    EXPECT_TRUE(whole_at_last) << "the whole log did not carry the call";
+}
+
 TEST(TemplateCrashTest, ADropCutAnywhereMountsWithTheTemplateOrWithout) {
     TempDir before;
     TempDir after;

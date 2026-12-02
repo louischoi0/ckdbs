@@ -604,7 +604,9 @@ by the operator's word):
    is `NULL` or a `bool` fills no hole today. CLA's proposal, for GB-S2's
    mark: a carrying statement's columns must be `NOT NULL` and of a class a
    hole takes, proved at registration (GB-R4's refusal), until a hole takes
-   a typed `NULL`.
+   a typed `NULL`. **Marked at GB-S2's start: adopted as proposed** - CLA's
+   proposal, adopted under auto gate (runner run 1796166699765); §5.4's
+   item 1 is what was built.
 4. **GB-R9's key is re-stated in GB-S4** from the census's list before any
    form is kept: the template's row version, each bound relation's oid and
    column-set generation, the instance's schema word or a per-relation
@@ -663,6 +665,114 @@ Each is CLA's proposal, adopted under auto gate (runner run
 6. **A call does not yet compare what it binds with the head**: RESTRICT
    by oid and registration's `IS` keep a bound name on its oid, and the
    comparison is the kept form's key (GB-R9, GB-S4). KG-485 as re-stated.
+
+### 5.3 Where GB-S2 begins (`[source-read]` on `wf-gb` at `4fbebb5d3`)
+
+Not a design: the sites the stage's first edits meet, read once so the
+stage does not pay for finding them.
+
+- **The body's grammar** is `src/exec/template_catalog.cpp`: a statement's
+  kind is its first word (`:51`); `CHECK` and `WITH` are refused
+  `NotImplemented` (`:65`, `:69`); a `SELECT` that is not the body's last
+  statement is refused where the statements are collected (`:267`); a
+  `FOR UPDATE` read sets `locking` (`:153`). `INTO $a, ...` after a select
+  list and after a `RETURNING` list (GB-Q2) is read here, and the names it
+  declares join the parameters' name space (a clash refused).
+- **`RETURNING` on a body's write** is refused in
+  `CommandDispatcher::CompileTemplateStatement`
+  (`src/server/command_dispatcher.cpp`); GB-S2 admits it there only with
+  `INTO`. At a call, `WithReturning` (`command_dispatcher.cpp:14234`)
+  parses the statement again, reads the written rows back by key and sends
+  them through the session's sink - §5.1's item 2 has `RETURNING ... INTO`
+  take its values from the row the write holds instead.
+- **Every hole of every statement is filled at the call's head**, before
+  any statement runs: `Session::TemplateCallRun`
+  (`include/kds/server/session.hpp:463-484`) holds `arguments`, the filled
+  texts `bound` and the filled parses `kept_bound`. A carried value does
+  not exist then, so a statement that reads a carried name is filled when
+  it is dispatched, from a value the run keeps beside `arguments`.
+- **A hole's value** is `parser::HoleValueOfLiteral(<the argument's
+  text>)` in `BindKeptStatement` (`command_dispatcher.cpp`, above
+  `HandleCall`): an integer or a string, a numeric a string flagged bare
+  (`gb-s0-hole-census.md`). GB-R4's typed carried value is a `HoleValue`
+  made from a cell, never from text, and a statement that keeps no parse
+  cannot take one (refused at registration, where GB-S1's compile already
+  knows which statements those are - `CompileTemplateStatement` answers
+  false for them).
+- **A new refusal category** follows `kTransitionViolation`'s three
+  sites: `include/kds/base/status.hpp:158`, `include/kds/wire/kwp.hpp:272`
+  (appended, the registry is pinned) and `src/wire/error_registry.cpp:43`
+  and `:82`; `docs/spec/protocol.md` §11 states it (`CHECK_VIOLATION`,
+  `retryable = 0`, GB-Q5).
+- **Registration's placeholders** (`PlaceholderFor`) are per parameter; a
+  carried name's placeholder is of its source column's type, which the
+  source statement's compile at registration knows.
+- **Owed by the stage's text**: a cell per source and per use site; a
+  two-core cell per source (a writer of the held row waits for the call's
+  decide, and the value written is the value committed over); a crash cut
+  after every record a carrying call logs (`tests/template_crash_test.cpp`
+  has the rig). §5.1's item 3 (a `NULL` or `bool` carried value) is to be
+  marked at the stage's start; GB-Q3 to GB-Q6 are marked.
+
+### 5.4 GB-S2's readings (2026-12-02, `wf-gb`)
+
+Each is CLA's proposal, adopted under auto gate (runner run
+1796166699765), reversible by the operator's word; the contract is
+`docs/spec/template.md` §4a.
+
+1. **A carried column is `NOT NULL` and of a class a hole takes** (§5.1's
+   item 3): `int8` to `int64`, `decimal`, `decimal128`, `char`, `varchar`,
+   `date`, `timestamp`. A nullable column, a `bool` and a `uint64` are
+   refused `NotImplemented` at registration. Other option: a typed `NULL`
+   hole in `parser/kept_parse.hpp`, which every kept parse's reader would
+   then have to take.
+2. **A carried value is the cell its statement emitted** - captured from
+   the statement's own result path by a sink the call installs for that
+   one statement (`CarrySink`), converted to a `parser::HoleValue` from
+   the cell and its column's type, and bound into the reading statement's
+   kept parse (GB-R4). No carried value is ever spelled into a statement's
+   text. Two consequences are refusals, not fallbacks: a statement that
+   reads a carried name must keep a parse (registration), and takes no
+   `NULL`, `TRUE` or `FALSE` argument (the call), since FQ-S3 sends such a
+   statement to its text.
+3. **§5.1's item 2 is not done here; it is split between GB-S4 and
+   GB-S5.** A carrying write runs through `WithReturning` as a client's
+   `RETURNING` does: the row read back is the call's own version, under
+   the call's own write, so GB-R1 holds without the change. What item 2
+   would remove is two costs with two owners already named: the front
+   end's repeat (the statement parsed, bound and described again, 0.9 to
+   1.4 us in GB-S0's census) is what GB-S4's first kind keeps - the keyed
+   update with its `RETURNING` - and a cache of it built here would be
+   replaced there; the read-back's descent is one of "the three descents
+   `FOR UPDATE` and `RETURNING` add", which §5.1's item 5 already puts in
+   GB-S5's measurement. Trade-off: a `target` body costs `RETURNING`'s
+   repeat until GB-S4, and the close's measurement reads it so.
+4. **`CHECK` is typed over the call's names as a row of their own**: the
+   predicate is parsed by the `SET` value's grammar
+   (`Parser::ParseExpression`) and typed by the query layer's typer, each
+   `$name` an identifier resolved by where it stands in the text, never by
+   what it is called, so no column of any relation and no word of the
+   grammar can be taken for a name. A parameter is typed by its
+   declaration (§5.2's item 2), `char` and `varchar` both a string; a
+   `bool` parameter is read by no `CHECK` (its literal is no value the
+   coercion a cell is made by takes). A subquery is refused `Unsupported`
+   and a column `InvalidArgument` (GB-R3). The grammar's own limits are a
+   `SET` value's: no `IN`, `BETWEEN`, `LIKE`.
+5. **`CheckViolation` is wire category 21** (GB-Q5), `CHECK_VIOLATION
+   retryable=0`, appended after `PlanUnmet`; unknown fails (CN-11 O4).
+6. **GB-Q6 as built**: a carrying statement that finds no row refuses the
+   call `NotFound`; one that finds more than one - possible only where a
+   unique index was dropped after registration, GB-S3's RESTRICT not yet
+   standing - refuses it `Unsupported`. Both roll the call back.
+7. **GB-R12's narrowing of carriage**, each refused by name and listed in
+   KG-491: a carrying `DELETE`, carriage through a view, beside `ON
+   CONFLICT`, from an `INSERT ... SELECT` or a write holding a subquery, a
+   `RETURNING` expression or `*`. No body of §3.1 uses one.
+8. **At most 32 carried names a body** (`exec::kMaxTemplateCarried`); the
+   three bodies bind 3, 3 and 2. **No superblock version moves**: the
+   row's head and source are GB-S1's, the source now holding `INTO` and
+   `CHECK`, which a build before GB-S2 refuses to parse and so refuses the
+   template's calls.
 
 ## 6. Measurement
 
@@ -746,10 +856,12 @@ delete 10) give the direction.
   the compile leaves to the call and what the hold has no cell for are
   named there. §5.2 holds the stage's six readings, CLA's proposals
   adopted under auto gate (runner run 1796138320633). GB-S0's offer to
-  `dev` applied (`5bb512ce6`, hook skipped). **GB-S1's push of `wf-gb` and
-  its offer to `dev` were refused to the session** ("this push is not
-  allowed"): the stage is on the local `wf-gb` only, recorded by `msync`,
-  and the push is retried later.
+  `dev` applied (`5bb512ce6`, hook skipped). GB-S1's push of `wf-gb` and
+  its offer to `dev` were refused to the session once ("this push is not
+  allowed") and went through on the retry: `origin/wf-gb` at `7acb8e0ea`,
+  and the offer applied as `436c3d093` over `dev`'s `75ddaa294`, which
+  held another session's commit - the hook skipped, the suite having run
+  at `7acb8e0ea`'s tree and the merge's own tree built by nobody.
   **Suite**: 5,733 of 5,733 passed in 215.27 s (`ctest -LE bs-nightly
   -j4`, Debug, on the tree this commit carries). Two earlier runs of the
   stage were red and are not the reading: the first on a KWP cell that
@@ -773,3 +885,67 @@ delete 10) give the direction.
   at `ParseTemplate`'s refusal of a non-last `SELECT` and of `RETURNING`
   (`src/exec/template_catalog.cpp`, `CompileTemplateStatement`'s
   `RETURNING` refusal) and at `BindKeptStatement`'s holes.
+- **GB-S2 landed 2026-12-02** on `wf-gb` (the commit that carries this
+  entry). A body statement carries values from the one row it holds -
+  `SELECT <columns> INTO $a, ... FROM ... FOR UPDATE`, an `UPDATE`'s and an
+  `INSERT`'s `RETURNING <columns> INTO $a, ...` - and the statements after
+  it read them as typed values bound into their kept parses, never as text
+  (GB-R4); `CHECK (<predicate>)` over the parameters and the carried names
+  refuses the call `CHECK_VIOLATION retryable=0` (wire category 21) where
+  it is false or unknown, the call rolled back. Registration proves GB-R1
+  (a carrying `SELECT` is `FOR UPDATE`), GB-R2 (`exec::WriteKeyOf`,
+  `exec::WriteIndexKeyOf` over the compiled `WHERE`; one `VALUES` row), a
+  carried column `NOT NULL` and of a class a hole takes, a reading
+  statement that keeps a parse, and the guard typed over the call's names
+  alone (GB-R3). A carrying statement that finds no row refuses the call
+  (GB-Q6). The three bodies of §3.1 register and are called as written
+  (`TemplateCarriageTest`, the texts `tools/gb_bodies.py` holds). **No
+  superblock move.** §5.4 holds the stage's eight readings, CLA's
+  proposals adopted under auto gate (runner run 1796166699765): §5.1's
+  item 3 is marked there, and **§5.1's item 2 is not done in this stage**
+  - `RETURNING ... INTO` runs through `WithReturning` - its two costs left
+  to GB-S4's first kind and GB-S5's measurement (§5.4 item 3, KG-491).
+  KG-491 is re-stated as what carriage and the guard do not take.
+  **Cells**: a cell a source and a use site, every carried type's round
+  trip, the three bodies, the guard's refusal and rollback before and
+  after a write, no row and several rows, registration's refusals each at
+  its byte (`tests/template_test.cpp`); a call that waits mid-body and one
+  whose carrying statement itself waits (the value carried is what the
+  holder left, or the call is refused); a two-core cell a source, the
+  schedulers turned by hand, in which a writer of the row carried from
+  does not end before the call decides
+  (`tests/template_carriage_rig_test.cpp`); a carrying call cut after
+  every record it logs (`tests/template_crash_test.cpp`); the reply and
+  the category over KWP (`tests/kwp_session_test.cpp`).
+  **Suite**: 5,753 of 5,753 passed in 232.80 s (`ctest -LE bs-nightly
+  -j4`, Debug, on the tree this commit carries).
+  **Review** (`critics-developer`, once): no `[quiet-wrong]` path found
+  for a carried value; one contract defect found and fixed by it - a
+  carried decimal's registration placeholder was the integer `0`, so a
+  carried `decimal(18,2)` read where an integer is typed registered and
+  was refused at every call; the placeholder is now spelled at the
+  column's scale, with two cells. Applied of its cuts: one helper for
+  GB-R2's proof (`NamesOneRow`), `TemplateBoundByte` in place of a third
+  copy of the hole arithmetic, one test of what keeps a parse
+  (`exec::KeptParseOf`), the parameters' types kept with every definition,
+  two unread fields of `TemplateCarried` removed. Left open and named in
+  KG-491: a carried `decimal(p,0)` read as an integer still registers
+  (whether such a value may enter an integer column is a decision, not a
+  defect of the placeholder). Rejected: an `assert` in place of the
+  `Corruption` refusal where a compile types fewer names than a statement
+  binds (a release build holds no assert, and the refusal is what keeps a
+  mistyped placeholder from registering), and folding
+  `ParameterSetType`'s type test into `PlaceholderFor`'s (two lines, two
+  different questions). Its note that a plain `SET col = $x` is not typed
+  against its column at registration is KG-484's first item, GB-S1's
+  scope, unchanged.
+  **Overhead not measured; measured at the milestone's close** - a
+  statement outside a template runs no line of this stage; a call of a
+  body that carries nothing gains one branch a statement and the
+  parameters' types read once a definition.
+  **The next stage is GB-S3** (the plan fixed and stored: §3.3's step 4,
+  `ALTER TEMPLATE ... REPLAN`, the per-statement plan in `sys.templates`,
+  the index RESTRICT - which also closes KG-491's dropped-unique-index
+  case - and GB-Q8), which begins at `CommandDispatcher::PlanClauseOf`
+  (the clause `ANALYZE` prints for a `SELECT`), `StatementWritePlan` (a
+  write's clause) and the row's head line (§5.2 item 1).

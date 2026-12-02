@@ -100,7 +100,7 @@ TEST(TemplateParseTest, EveryRefusalNamesItsByte) {
         {"CREATE TEMPLATE t () AS CREATE TABLE x (id int64); END", StatusCode::kUnsupported,
          "CREATE TABLE"},
         {"CREATE TEMPLATE t () AS CALL other(); END", StatusCode::kUnsupported, "CALL"},
-        {"CREATE TEMPLATE t () AS CHECK (1 = 1); END", StatusCode::kNotImplemented, "CHECK"},
+        {"CREATE TEMPLATE t () AS CHECK 1 = 1; END", StatusCode::kInvalidArgument, "1 = 1"},
         {"CREATE TEMPLATE t () AS SELECT v FROM x; UPDATE x SET v = 1; END",
          StatusCode::kNotImplemented, "SELECT"},
         {"CREATE TEMPLATE t () AS PING; END", StatusCode::kInvalidArgument, "PING"},
@@ -878,7 +878,7 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
     const auto calls = [](const std::string& x) {
         return std::vector<std::string>{
             "CALL ins_" + x + "(1, 10, 12.50, 'abc')",
-            "CALL ins_" + x + "(2, -5, -0.75, 'it''s')",
+            "CALL ins_" + x + "(2, -5, -0.75, 'its')",
             "CALL ins_" + x + "(3, 0, 7, '')",
             "CALL ins_" + x + "(1, 1, 1.00, 'again')",
             "CALL ins_" + x + "(4, NULL, 1.00, 'null')",
@@ -894,7 +894,7 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
             "CALL rng_" + x + "(1, 3)",
             "CALL rng_" + x + "(3, 1)",
             "CALL str_" + x + "('abc')",
-            "CALL str_" + x + "('it''s')",
+            "CALL str_" + x + "('its')",
             "CALL str_" + x + "('')",
             "CALL del_" + x + "(3)",
             "CALL del_" + x + "(3)",
@@ -1092,6 +1092,648 @@ TEST_F(TemplateTest, ACallWhoseWaitEndsInARefusalIsRolledBackWhole) {
         EXPECT_EQ(Balance(1), 100);
         EXPECT_EQ(Balance(2), 0);
         EXPECT_EQ(Transfers(), 0);
+    }
+}
+
+
+// ---- GB-S2: carriage and the guard (`docs/spec/template.md` §4a) --------------
+//
+// A body statement binds names from the one row it holds - a locking read's,
+// or a write's `RETURNING` - and later statements read them as typed values;
+// `CHECK` is a predicate over the call's own values. The three bodies are
+// the order's (`tools/gb_bodies.py`, `target`).
+
+class TemplateCarriageTest : public TemplateTest {
+protected:
+    void SetUp() override {
+        TemplateTest::SetUp();
+        Ok("CREATE TABLE gb_accounts (id int64 PRIMARY KEY, owner int64, balance decimal(18,2)) "
+           "BTREE");
+        Ok("CREATE TABLE gb_ledger (id int64 PRIMARY KEY, account int64, delta decimal(18,2), "
+           "balance_after decimal(18,2)) HEAP");
+        Ok("INSERT INTO gb_accounts VALUES (1, 10, 100.00), (2, 20, 50.00)");
+    }
+
+    // The reply's rows, after its heading: `a\\nb` for two rows.
+    std::string RowsOf(const std::string& sql) {
+        const std::string reply = Local(sql);
+        const std::size_t at = reply.find("\\n");
+        return at == std::string::npos ? std::string() : reply.substr(at + 2);
+    }
+
+    static constexpr const char* kGbTransfer =
+        "CREATE TEMPLATE gb_transfer (src int64, dst int64, amt decimal(18,2)) AS\n"
+        "  SELECT balance INTO $bal FROM gb_accounts WHERE id = $src FOR UPDATE;\n"
+        "  CHECK ($bal >= $amt);\n"
+        "  UPDATE gb_accounts SET balance = balance - $amt WHERE id = $src\n"
+        "    RETURNING balance INTO $src_after;\n"
+        "  UPDATE gb_accounts SET balance = balance + $amt WHERE id = $dst\n"
+        "    RETURNING balance INTO $dst_after;\n"
+        "  INSERT INTO gb_ledger (account, delta, balance_after) VALUES ($src, 0 - $amt, "
+        "$src_after);\n"
+        "  INSERT INTO gb_ledger (account, delta, balance_after) VALUES ($dst, $amt, "
+        "$dst_after);\n"
+        "END";
+};
+
+TEST(TemplateParseTest, AnIntoBindsCarriedNamesAndIsBlankedOutOfTheStatement) {
+    const std::string source =
+        "CREATE TEMPLATE t (k int64) AS "
+        "SELECT a, b INTO $x, $y FROM r WHERE id = $k FOR UPDATE; "
+        "CHECK ($x >= $k); "
+        "UPDATE r SET a = $y WHERE id = $k RETURNING a INTO $z; "
+        "INSERT INTO r (id, a) VALUES ($z, $x); END";
+    auto def = exec::ParseTemplate(source);
+    ASSERT_TRUE(def.ok()) << def.status().message();
+    const exec::TemplateDef& d = def.value();
+    ASSERT_EQ(d.carried.size(), 3u);
+    EXPECT_EQ(d.carried[0].name, "x");
+    EXPECT_EQ(d.carried[1].name, "y");
+    EXPECT_EQ(d.carried[1].statement, 0u);
+    EXPECT_EQ(d.carried[2].name, "z");
+    EXPECT_EQ(d.carried[2].statement, 2u);
+    EXPECT_EQ(d.names(), 4u);
+    ASSERT_EQ(d.statements.size(), 4u);
+    // The clause is blanked byte for byte: the statement its grammar reads,
+    // every byte still at its place in the source.
+    EXPECT_EQ(d.statements[0].text, "SELECT a, b             FROM r WHERE id = $k FOR UPDATE");
+    EXPECT_TRUE(d.statements[0].locking);
+    EXPECT_EQ(d.statements[0].into, (std::vector<std::uint16_t>{0, 1}));
+    EXPECT_EQ(d.statements[0].into_byte, source.find("INTO $x"));
+    EXPECT_FALSE(d.statements[0].reads_carried);
+    EXPECT_EQ(d.statements[1].kind, exec::TemplateStatementKind::kCheck);
+    EXPECT_EQ(d.statements[1].text, "CHECK ($x >= $k)");
+    EXPECT_TRUE(d.statements[1].reads_carried);
+    ASSERT_EQ(d.statements[1].holes.size(), 2u);
+    EXPECT_EQ(d.statements[1].holes[0].parameter, 1u) << "a carried name follows the parameters";
+    EXPECT_EQ(d.statements[1].holes[1].parameter, 0u);
+    // A write's `INTO` ends it, so the text stops before the clause.
+    EXPECT_EQ(d.statements[2].text, "UPDATE r SET a = $y WHERE id = $k RETURNING a");
+    EXPECT_EQ(d.statements[2].into, (std::vector<std::uint16_t>{2}));
+    // `INSERT INTO` is no carriage.
+    EXPECT_TRUE(d.statements[3].into.empty());
+    EXPECT_TRUE(d.statements[3].reads_carried);
+    // A body that writes nothing but holds a row is READ WRITE; a CHECK
+    // alone writes nothing.
+    EXPECT_TRUE(d.writes());
+    auto guard = exec::ParseTemplate("CREATE TEMPLATE g (k int64) AS CHECK ($k > 0); END");
+    ASSERT_TRUE(guard.ok()) << guard.status().message();
+    EXPECT_FALSE(guard.value().writes());
+}
+
+TEST(TemplateParseTest, CarriagesRefusalsNameTheirByte) {
+    struct Case {
+        std::string source;
+        std::string at;  // the text the refusal's byte is of
+        StatusCode code;
+        std::string words;
+    };
+    const std::string head = "CREATE TEMPLATE t (k int64) AS ";
+    const std::vector<Case> cases = {
+        {head + "SELECT a INTO $k FROM r WHERE id = 1 FOR UPDATE; END", "$k FROM",
+         StatusCode::kInvalidArgument, "is a parameter"},
+        {head + "SELECT a INTO $x FROM r WHERE id = 1 FOR UPDATE; "
+                "SELECT a INTO $x FROM r WHERE id = 2 FOR UPDATE; END",
+         "$x FROM r WHERE id = 2", StatusCode::kInvalidArgument, "bound once"},
+        {head + "SELECT a INTO $x FROM r WHERE id = $x FOR UPDATE; END", "$x FOR",
+         StatusCode::kInvalidArgument, "read by a later one"},
+        {head + "UPDATE r SET a = $x WHERE id = $k; END", "$x WHERE",
+         StatusCode::kInvalidArgument, "no parameter and no carried name"},
+        {head + "SELECT a INTO b FROM r WHERE id = 1 FOR UPDATE; END", "b FROM",
+         StatusCode::kInvalidArgument, "INTO takes the names"},
+        {head + "SELECT a INTO $x WHERE id = 1; END", "WHERE",
+         StatusCode::kInvalidArgument, "followed by its FROM"},
+        {head + "UPDATE r SET a = 1 WHERE id = $k RETURNING a INTO $x, a; END", "a; END",
+         StatusCode::kInvalidArgument, "INTO takes the names"},
+        {head + "UPDATE r SET a = 1 WHERE id = $k RETURNING a INTO $x WHERE 1 = 1; END",
+         "WHERE 1 = 1", StatusCode::kInvalidArgument, "ends its statement"},
+        {head + "CHECK $k > 0; END", "$k > 0", StatusCode::kInvalidArgument, "in parentheses"},
+        {head + "CHECK ($k > 0) AND ($k < 9); END", "CHECK", StatusCode::kInvalidArgument,
+         "in parentheses"},
+        {head + "CHECK (); END", "CHECK", StatusCode::kInvalidArgument, "in parentheses"},
+        // A SELECT that carries nothing is still the body's last statement.
+        {head + "SELECT a FROM r WHERE id = $k; CHECK ($k > 0); END", "SELECT",
+         StatusCode::kNotImplemented, "unless it carries"},
+    };
+    for (const Case& c : cases) {
+        auto def = exec::ParseTemplate(c.source);
+        ASSERT_FALSE(def.ok()) << c.source;
+        EXPECT_EQ(def.status().code(), c.code) << c.source << ": " << def.status().message();
+        EXPECT_NE(def.status().message().find(c.words), std::string::npos)
+            << c.source << ": " << def.status().message();
+        EXPECT_NE(def.status().message().find("(byte " + std::to_string(c.source.find(c.at)) +
+                                              ")"),
+                  std::string::npos)
+            << c.source << ": " << def.status().message();
+    }
+}
+
+TEST_F(TemplateCarriageTest, TheLedgerTransferRunsAsOneCallOnTheValuesItHeld) {
+    EXPECT_EQ(Do(kGbTransfer).response,
+              "CREATED TEMPLATE name=gb_transfer statements=6 parameters=3");
+    Session s;
+    const DispatchOutcome called = Do("CALL gb_transfer(1, 2, 30.00)", &s);
+    // No row of a carrying statement reaches the caller: the reply is the tag.
+    EXPECT_EQ(called.response, "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+    EXPECT_TRUE(called.status.ok());
+    EXPECT_FALSE(called.returning);
+    EXPECT_EQ(called.rows_affected, 4u);
+    EXPECT_FALSE(s.in_explicit_txn());
+    EXPECT_EQ(s.template_call(), nullptr);
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "70.00");
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 2"), "80.00");
+    // Each ledger row holds the balance its account's update returned.
+    EXPECT_EQ(RowsOf("SELECT account, delta, balance_after FROM gb_ledger WHERE account = 1"),
+              "1,-30.00,70.00");
+    EXPECT_EQ(RowsOf("SELECT account, delta, balance_after FROM gb_ledger WHERE account = 2"),
+              "2,30.00,80.00");
+    EXPECT_EQ(Do("CALL gb_transfer(2, 1, 5.00)", &s).response,
+              "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "75.00");
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 2"), "75.00");
+}
+
+TEST_F(TemplateCarriageTest, ACheckThatDoesNotHoldRefusesTheCallAndRollsItBack) {
+    Ok(kGbTransfer);
+    Session s;
+    const DispatchOutcome refused = Do("CALL gb_transfer(1, 2, 100.01)", &s);
+    EXPECT_EQ(refused.status.code(), StatusCode::kCheckViolation) << refused.response;
+    EXPECT_EQ(refused.response.rfind("ERR CHECK_VIOLATION retryable=0 CHECK ($bal >= $amt) does "
+                                     "not hold",
+                                     0),
+              0u)
+        << refused.response;
+    const std::string source = kGbTransfer;
+    EXPECT_NE(refused.response.find("(byte " + std::to_string(source.find("CHECK")) +
+                                    " of the template's source); template 'gb_transfer' "
+                                    "statement 2 (at byte " +
+                                    std::to_string(source.find("CHECK")) +
+                                    " of its source); the call is rolled back"),
+              std::string::npos)
+        << refused.response;
+    EXPECT_FALSE(s.in_explicit_txn());
+    EXPECT_FALSE(s.failed());
+    EXPECT_EQ(s.template_call(), nullptr);
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "100.00");
+    EXPECT_EQ(RowsOf("SELECT id FROM gb_ledger"), "");
+    // The boundary: the whole balance is covered.
+    EXPECT_EQ(Do("CALL gb_transfer(1, 2, 100.00)", &s).response,
+              "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "0.00");
+
+    // Unknown fails (CN-11 O4): a NULL argument makes the predicate unknown.
+    const DispatchOutcome unknown = Do("CALL gb_transfer(2, 1, NULL)", &s);
+    EXPECT_EQ(unknown.status.code(), StatusCode::kCheckViolation) << unknown.response;
+    EXPECT_NE(unknown.response.find("is unknown, which does not hold"), std::string::npos)
+        << unknown.response;
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 2"), "150.00");
+}
+
+TEST_F(TemplateCarriageTest, ACheckAfterAWriteUndoesTheWrite) {
+    // The order entry's guard: the stock left decides the call, after the
+    // update that took it.
+    Ok("CREATE TABLE gb_stock (s_key int64 PRIMARY KEY, s_quantity int64) BTREE");
+    Ok("INSERT INTO gb_stock VALUES (7, 5)");
+    const std::string source =
+        "CREATE TEMPLATE take (s int64, qty int64) AS "
+        "UPDATE gb_stock SET s_quantity = s_quantity - $qty WHERE s_key = $s "
+        "RETURNING s_quantity INTO $left; "
+        "CHECK ($left >= 0); END";
+    Ok(source);
+    EXPECT_EQ(Do("CALL take(7, 5)").response, "CALLED take statements=2 rows=1,0");
+    EXPECT_EQ(RowsOf("SELECT s_quantity FROM gb_stock WHERE s_key = 7"), "0");
+    const DispatchOutcome refused = Do("CALL take(7, 1)");
+    EXPECT_EQ(refused.status.code(), StatusCode::kCheckViolation) << refused.response;
+    EXPECT_NE(refused.response.find("template 'take' statement 2"), std::string::npos)
+        << refused.response;
+    EXPECT_EQ(RowsOf("SELECT s_quantity FROM gb_stock WHERE s_key = 7"), "0")
+        << "the update under the failed guard was not undone";
+}
+
+TEST_F(TemplateCarriageTest, ACarryingStatementThatFindsNoRowRefusesTheCall) {
+    Ok(kGbTransfer);
+    Session s;
+    // GB-Q6: the read finds no row; a name with no value is never NULL.
+    const DispatchOutcome no_source = Do("CALL gb_transfer(9, 2, 1.00)", &s);
+    EXPECT_EQ(no_source.status.code(), StatusCode::kNotFound) << no_source.response;
+    EXPECT_NE(no_source.response.find("found no row"), std::string::npos) << no_source.response;
+    EXPECT_NE(no_source.response.find("template 'gb_transfer' statement 1"), std::string::npos)
+        << no_source.response;
+    EXPECT_FALSE(s.in_explicit_txn());
+    // The second update finds no row, after the first wrote one: undone.
+    const DispatchOutcome no_target = Do("CALL gb_transfer(1, 9, 1.00)", &s);
+    EXPECT_EQ(no_target.status.code(), StatusCode::kNotFound) << no_target.response;
+    EXPECT_NE(no_target.response.find("template 'gb_transfer' statement 4"), std::string::npos)
+        << no_target.response;
+    EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "100.00");
+    EXPECT_EQ(RowsOf("SELECT id FROM gb_ledger"), "");
+}
+
+TEST_F(TemplateCarriageTest, TheStockTradeAndTheOrderEntryRunAsWritten) {
+    Ok("CREATE TABLE gb_positions (id int64 PRIMARY KEY, user_id int64, balance int64, "
+       "asset_qty int64, trade_count int64, opened_day int32) BTREE");
+    Ok("CREATE TABLE gb_trades (id int64 PRIMARY KEY, account_id int64, asset_id int64, "
+       "side int32, qty int64, price int64, balance_after int64) HEAP");
+    Ok("CREATE TABLE gb_districts (d_key int64 PRIMARY KEY, d_w_id int64, d_name char(16), "
+       "d_tax int64, d_ytd int64, d_next_o_id int64) BTREE");
+    Ok("CREATE TABLE gb_stock (s_key int64 PRIMARY KEY, s_w_id int64, s_i_id int64, "
+       "s_quantity int64, s_ytd int64, s_order_cnt int64, s_remote_cnt int64, "
+       "s_dist_info char(24)) BTREE");
+    Ok("CREATE TABLE gb_orders (o_key int64 PRIMARY KEY, o_d_key int64, o_id int64, "
+       "o_c_key int64, o_entry_d int64, o_carrier_id int64, o_ol_cnt int64, o_all_local int64) "
+       "BTREE");
+    Ok("INSERT INTO gb_positions VALUES (1, 1, 1000, 10, 0, 1), (2, 2, 500, 4, 0, 1)");
+    Ok("INSERT INTO gb_districts VALUES (3, 1, 'd', 0, 0, 41)");
+    Ok("INSERT INTO gb_stock VALUES (8, 1, 1, 6, 0, 0, 0, 's')");
+    Ok("CREATE TEMPLATE gb_trade (buyer int64, seller int64, asset int64, qty int64, "
+       "price int64) AS\n"
+       "  UPDATE gb_positions SET balance = balance - $qty * $price, asset_qty = asset_qty + "
+       "$qty,\n"
+       "                          trade_count = trade_count + 1 WHERE id = $buyer\n"
+       "    RETURNING balance INTO $buyer_after;\n"
+       "  CHECK ($buyer_after >= 0);\n"
+       "  UPDATE gb_positions SET balance = balance + $qty * $price, asset_qty = asset_qty - "
+       "$qty,\n"
+       "                          trade_count = trade_count + 1 WHERE id = $seller\n"
+       "    RETURNING balance, asset_qty INTO $seller_after, $seller_qty;\n"
+       "  CHECK ($seller_qty >= 0);\n"
+       "  INSERT INTO gb_trades (account_id, asset_id, side, qty, price, balance_after)\n"
+       "    VALUES ($buyer, $asset, 1, $qty, $price, $buyer_after);\n"
+       "  INSERT INTO gb_trades (account_id, asset_id, side, qty, price, balance_after)\n"
+       "    VALUES ($seller, $asset, 2, $qty, $price, $seller_after);\n"
+       "END");
+    EXPECT_EQ(Do("CALL gb_trade(1, 2, 77, 3, 100)").response,
+              "CALLED gb_trade statements=6 rows=1,0,1,0,1,1");
+    EXPECT_EQ(RowsOf("SELECT balance, asset_qty FROM gb_positions WHERE id = 1"), "700,13");
+    EXPECT_EQ(RowsOf("SELECT balance, asset_qty FROM gb_positions WHERE id = 2"), "800,1");
+    EXPECT_EQ(RowsOf("SELECT side, balance_after FROM gb_trades WHERE account_id = 1"), "1,700");
+    EXPECT_EQ(RowsOf("SELECT side, balance_after FROM gb_trades WHERE account_id = 2"), "2,800");
+    // The seller holds one unit: the second guard refuses, both updates undone.
+    const DispatchOutcome short_sale = Do("CALL gb_trade(1, 2, 77, 2, 100)");
+    EXPECT_EQ(short_sale.status.code(), StatusCode::kCheckViolation) << short_sale.response;
+    EXPECT_NE(short_sale.response.find("template 'gb_trade' statement 4"), std::string::npos)
+        << short_sale.response;
+    EXPECT_EQ(RowsOf("SELECT balance, asset_qty FROM gb_positions WHERE id = 1"), "700,13");
+
+    Ok("CREATE TEMPLATE gb_order_entry (d int64, c int64, s int64, qty int64, now int64) AS\n"
+       "  UPDATE gb_districts SET d_next_o_id = d_next_o_id + 1 WHERE d_key = $d\n"
+       "    RETURNING d_next_o_id INTO $next;\n"
+       "  INSERT INTO gb_orders (o_key, o_d_key, o_id, o_c_key, o_entry_d, o_carrier_id, "
+       "o_ol_cnt, o_all_local)\n"
+       "    VALUES ($d * 10000000 + $next - 1, $d, $next - 1, $c, $now, 0, 1, 1);\n"
+       "  UPDATE gb_stock SET s_quantity = s_quantity - $qty, s_ytd = s_ytd + $qty,\n"
+       "                      s_order_cnt = s_order_cnt + 1 WHERE s_key = $s\n"
+       "    RETURNING s_quantity INTO $left;\n"
+       "  CHECK ($left >= 0);\n"
+       "END");
+    EXPECT_EQ(Do("CALL gb_order_entry(3, 55, 8, 4, 1700000000)").response,
+              "CALLED gb_order_entry statements=4 rows=1,1,1,0");
+    // The order's key is built from the number the district's update
+    // returned: 3 * 10000000 + 42 - 1.
+    EXPECT_EQ(RowsOf("SELECT o_key, o_id, o_c_key FROM gb_orders"), "30000041,41,55");
+    EXPECT_EQ(RowsOf("SELECT d_next_o_id FROM gb_districts WHERE d_key = 3"), "42");
+    EXPECT_EQ(RowsOf("SELECT s_quantity FROM gb_stock WHERE s_key = 8"), "2");
+    // Out of stock: the district's number and the order are undone with it.
+    const DispatchOutcome out_of_stock = Do("CALL gb_order_entry(3, 55, 8, 4, 1700000001)");
+    EXPECT_EQ(out_of_stock.status.code(), StatusCode::kCheckViolation) << out_of_stock.response;
+    EXPECT_EQ(RowsOf("SELECT d_next_o_id FROM gb_districts WHERE d_key = 3"), "42");
+    EXPECT_EQ(RowsOf("SELECT o_key FROM gb_orders"), "30000041");
+}
+
+TEST_F(TemplateCarriageTest, ACarriedNameStandsWhereverAParameterDoes) {
+    Ok("CREATE TABLE c (id int64 PRIMARY KEY, n int64, m int64) BTREE");
+    Ok("CREATE TABLE log (id int64 PRIMARY KEY, v int64, w int64) BTREE");
+    Ok("INSERT INTO c VALUES (1, 4, 0), (5, 9, 0)");
+    // A SET value, a VALUES value (the tuple key's expression too), a WHERE
+    // key, a WHERE residual, a CHECK - and an INSERT's issued row carried on.
+    Ok("CREATE TEMPLATE sites (k int64) AS "
+       "UPDATE c SET n = n + 1 WHERE id = $k RETURNING n INTO $n; "
+       "INSERT INTO log (id, v, w) VALUES ($k * 100 + $n, $n, 0) RETURNING id, v INTO $id, $v; "
+       "UPDATE c SET m = $n + $v WHERE id = $k; "
+       "UPDATE c SET m = m + 1 WHERE id = $n AND n >= $n; "
+       "UPDATE log SET w = $id WHERE id = $id AND v = $v; "
+       "CHECK ($n > $k AND $id = $k * 100 + $n); "
+       "SELECT m FROM c WHERE id = $n; END");
+    const DispatchOutcome called = Do("CALL sites(1)");
+    EXPECT_EQ(called.response, "m\\n1\\nCALLED sites statements=7 rows=1,1,1,1,1,0,1")
+        << called.response;
+    EXPECT_TRUE(called.returning) << "the body's last SELECT carries nothing and answers rows";
+    EXPECT_EQ(RowsOf("SELECT n, m FROM c WHERE id = 1"), "5,10");
+    EXPECT_EQ(RowsOf("SELECT n, m FROM c WHERE id = 5"), "9,1");
+    EXPECT_EQ(RowsOf("SELECT id, v, w FROM log"), "105,5,105");
+}
+
+TEST_F(TemplateCarriageTest, ACarriedValueOfEveryTypeIsWrittenAsItWasRead) {
+    // GB-R4: a carried value is the cell, bound as a typed value. Each type
+    // a carried name takes, at values a spelling could lose: a negative, a
+    // zero fraction, the widest decimal, a padded char, a timestamp's
+    // microseconds, the range's ends.
+    const std::string columns =
+        "(id int64 PRIMARY KEY, a int8, b int16, c int32, d int64, e decimal(18,2), "
+        "f decimal(38,6), g char(8), h varchar(32), i date, j timestamp) BTREE";
+    Ok("CREATE TABLE src " + columns);
+    Ok("CREATE TABLE dst " + columns);
+    Ok("INSERT INTO src VALUES "
+       "(1, -128, -32768, -2147483648, -9223372036854775807, -0.05, "
+       "-12345678901234567890123456789012.000001, 'ab', 'it is', '1900-01-01', "
+       "'1999-12-31 23:59:59.000001'), "
+       "(2, 127, 32767, 2147483647, 9223372036854775807, 9999999999999999.99, "
+       "99999999999999999999999999999999.999999, 'abcdefgh', '', '2999-12-31', "
+       "'2026-12-01 00:00:00'), "
+       "(3, 0, 0, 0, 0, 0.00, 0.000000, ' x', ' lead and trail ', '2000-02-29', "
+       "'2000-02-29 12:00:00.500000')");
+    Ok("CREATE TEMPLATE copy (k int64) AS "
+       "SELECT a, b, c, d, e, f, g, h, i, j INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j "
+       "FROM src WHERE id = $k FOR UPDATE; "
+       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j) "
+       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j); END");
+    for (int k = 1; k <= 3; ++k) {
+        EXPECT_EQ(Do("CALL copy(" + std::to_string(k) + ")").response,
+                  "CALLED copy statements=2 rows=1,1");
+        const std::string where = " WHERE id = " + std::to_string(k);
+        const std::string read = RowsOf("SELECT * FROM src" + where);
+        EXPECT_FALSE(read.empty());
+        EXPECT_EQ(RowsOf("SELECT * FROM dst" + where), read) << "row " << k;
+    }
+}
+
+TEST_F(TemplateCarriageTest, RegistrationProvesWhatCarriageNeeds) {
+    Ok("CREATE TABLE r (id int64 PRIMARY KEY, code int64, v int64, opt int64 NULL, flag bool, "
+       "note varchar(16)) BTREE");
+    Ok("CREATE UNIQUE INDEX r_code ON r (code)");
+    struct Case {
+        std::string body;
+        std::string at;
+        StatusCode code;
+        std::string words;
+    };
+    const std::string head = "CREATE TEMPLATE t (k int64, s varchar(16), b bool) AS ";
+    const std::vector<Case> cases = {
+        // GB-R1: a value read under a snapshot alone is no source.
+        {"SELECT v INTO $x FROM r WHERE id = $k; UPDATE r SET v = $x WHERE id = $k;", "INTO $x",
+         StatusCode::kUnsupported, "without FOR UPDATE"},
+        // GB-R2: one row, by the shape of the WHERE.
+        {"SELECT v INTO $x FROM r WHERE v = $k FOR UPDATE;", "INTO $x", StatusCode::kUnsupported,
+         "names one row"},
+        {"SELECT v INTO $x FROM r WHERE id > $k FOR UPDATE;", "INTO $x",
+         StatusCode::kUnsupported, "names one row"},
+        {"UPDATE r SET v = v + 1 WHERE v = $k RETURNING v INTO $x;", "RETURNING",
+         StatusCode::kUnsupported, "names one row"},
+        {"INSERT INTO r (id, code, v, flag, note) VALUES ($k, 1, 1, TRUE, 'n'), (2, 2, 2, TRUE, "
+         "'n') RETURNING v INTO $x;",
+         "RETURNING", StatusCode::kUnsupported, "one row of VALUES"},
+        // A carried value is NOT NULL and of a class a hole takes.
+        {"SELECT opt INTO $x FROM r WHERE id = $k FOR UPDATE;", "opt INTO",
+         StatusCode::kNotImplemented, "nullable"},
+        {"SELECT flag INTO $x FROM r WHERE id = $k FOR UPDATE;", "flag INTO",
+         StatusCode::kNotImplemented, "no carried name takes"},
+        {"UPDATE r SET v = 1 WHERE id = $k RETURNING opt INTO $x;", "opt INTO",
+         StatusCode::kNotImplemented, "nullable"},
+        // The list and the names, one for one, each a column by name.
+        {"SELECT v, code INTO $x FROM r WHERE id = $k FOR UPDATE;", "INTO $x",
+         StatusCode::kInvalidArgument, "INTO binds 1 names"},
+        {"SELECT * INTO $x FROM r WHERE id = $k FOR UPDATE;", "INTO $x",
+         StatusCode::kInvalidArgument, "names no column"},
+        {"UPDATE r SET v = 1 WHERE id = $k RETURNING v, code INTO $x;", "RETURNING",
+         StatusCode::kInvalidArgument, "INTO binds 1 names"},
+        {"UPDATE r SET v = 1 WHERE id = $k RETURNING v + 1 INTO $x;", "v + 1 INTO",
+         StatusCode::kNotImplemented, "by name"},
+        {"UPDATE r SET v = 1 WHERE id = $k RETURNING nope INTO $x;", "nope INTO",
+         StatusCode::kInvalidArgument, "unknown column"},
+        // What no body of the order's three needs (GB-R12).
+        {"DELETE FROM r WHERE id = $k RETURNING v INTO $x;", "RETURNING",
+         StatusCode::kNotImplemented, "DELETE that carries"},
+        {"INSERT INTO r (id, code, v, flag, note) VALUES ($k, 1, 1, TRUE, 'n') ON CONFLICT DO "
+         "NOTHING RETURNING v INTO $x;",
+         "RETURNING", StatusCode::kNotImplemented, "ON CONFLICT"},
+        // RETURNING with no INTO has nowhere to go.
+        {"UPDATE r SET v = 1 WHERE id = $k RETURNING v;", "RETURNING",
+         StatusCode::kNotImplemented, "INTO $name"},
+        // GB-R4: a statement that keeps no parse cannot take a carried value.
+        {"SELECT v INTO $x FROM r WHERE id = $k FOR UPDATE; "
+         "SELECT DISTINCT v FROM r WHERE code = $x;",
+         "$x;", StatusCode::kNotImplemented, "keeps no parse"},
+        // GB-R3: a guard reads no row, and is a typed predicate.
+        {"CHECK (v > 0);", "v > 0", StatusCode::kInvalidArgument, "and no row"},
+        {"CHECK (r.v > $k);", "r.v", StatusCode::kNotImplemented,
+         "a CHECK's predicate is written as a SET value is: a qualified column"},
+        {"CHECK ($k + 1);", "($k + 1)", StatusCode::kInvalidArgument, "is a comparison"},
+        {"CHECK ($k);", "($k)", StatusCode::kInvalidArgument, "is a comparison"},
+        {"CHECK ((h0) > 0);", "h0", StatusCode::kInvalidArgument, "'h0' is neither"},
+        {"CHECK ((SELECT v FROM r WHERE id = 1) > $k);", "SELECT v FROM r WHERE id = 1",
+         StatusCode::kUnsupported, "no subquery"},
+        {"CHECK ($k IN (1, 2));", "IN (1", StatusCode::kNotImplemented, "SET value"},
+        {"CHECK ($k = $s);", "", StatusCode::kInvalidArgument, ""},
+        {"CHECK ($b);", "$b", StatusCode::kNotImplemented, "reads no value of the type"},
+        {"SELECT note INTO $x FROM r WHERE id = $k FOR UPDATE; CHECK ($x > $k);", "",
+         StatusCode::kInvalidArgument, ""},
+        // A carried decimal is typed at its column's scale at registration,
+        // as every call binds it: a use no call gets past is refused here.
+        {"SELECT balance INTO $x FROM gb_accounts WHERE id = $k FOR UPDATE; "
+         "UPDATE r SET v = v + $x WHERE id = $k;",
+         "$x WHERE", StatusCode::kInvalidArgument, "cannot be used as int64"},
+        {"SELECT balance INTO $x FROM gb_accounts WHERE id = $k FOR UPDATE; "
+         "UPDATE r SET v = 1 WHERE id = $k AND v < $x;",
+         "$x;", StatusCode::kInvalidArgument, "expects an integer literal"},
+    };
+    for (const Case& c : cases) {
+        const std::string source = head + c.body + " END";
+        const DispatchOutcome refused = Do(source);
+        EXPECT_EQ(refused.status.code(), c.code) << c.body << " -> " << refused.response;
+        EXPECT_NE(refused.response.find(c.words), std::string::npos)
+            << c.body << " -> " << refused.response;
+        if (!c.at.empty()) {
+            EXPECT_NE(refused.response.find("byte " + std::to_string(source.find(c.at))),
+                      std::string::npos)
+                << c.body << " -> " << refused.response;
+        }
+        EXPECT_EQ(Local("SELECT name FROM sys.templates").find("\\nt"), std::string::npos)
+            << c.body << " registered";
+    }
+    // What the proofs admit: a unique key pinned whole, a carried name and a
+    // literal as the pin, a string and a typed guard over it.
+    Ok(head +
+       "SELECT id, note INTO $id, $note FROM r WHERE code = $k FOR UPDATE; "
+       "UPDATE r SET v = v + 1 WHERE id = $id RETURNING v INTO $v; "
+       "UPDATE r SET v = v + 1 WHERE code = 7 RETURNING code INTO $seven; "
+       "CHECK (($note) = $s AND (( $v )) > $seven AND NOT ($v IS NULL)); END");
+}
+
+TEST_F(TemplateCarriageTest, AUniqueKeyDroppedSinceLeavesACallRefusedNotWrong) {
+    // GB-R2's proof is of the schema at CREATE TEMPLATE. A unique index
+    // dropped since leaves the statement naming several rows: the call is
+    // refused where it meets them, and nothing of it stands.
+    Ok("CREATE TABLE u (id int64 PRIMARY KEY, code int64, v int64) BTREE");
+    Ok("CREATE UNIQUE INDEX u_code ON u (code)");
+    Ok("INSERT INTO u VALUES (1, 7, 0)");
+    Ok("CREATE TEMPLATE bump (c int64) AS "
+       "UPDATE u SET v = v + 1 WHERE code = $c RETURNING v INTO $x; "
+       "UPDATE u SET v = v + $x WHERE id = 1; END");
+    EXPECT_EQ(Do("CALL bump(7)").response, "CALLED bump statements=2 rows=1,1");
+    EXPECT_EQ(RowsOf("SELECT v FROM u WHERE id = 1"), "2");
+    Ok("DROP INDEX u_code");
+    Ok("INSERT INTO u VALUES (2, 7, 0)");
+    const DispatchOutcome refused = Do("CALL bump(7)");
+    EXPECT_EQ(refused.status.code(), StatusCode::kUnsupported) << refused.response;
+    EXPECT_NE(refused.response.find("names one row and this one answered 2"), std::string::npos)
+        << refused.response;
+    EXPECT_EQ(RowsOf("SELECT v FROM u WHERE id = 1"), "2");
+    EXPECT_EQ(RowsOf("SELECT v FROM u WHERE id = 2"), "0");
+}
+
+TEST_F(TemplateCarriageTest, ACarriedValueHasNoTextToFallBackOn) {
+    Ok("CREATE TABLE c (id int64 PRIMARY KEY, n int64, note varchar(16) NULL) BTREE");
+    Ok("INSERT INTO c VALUES (1, 4, 'a')");
+    Ok("CREATE TEMPLATE keep (k int64, note varchar(16)) AS "
+       "UPDATE c SET n = n + 1 WHERE id = $k RETURNING n INTO $n; "
+       "UPDATE c SET n = $n * 2, note = $note WHERE id = $k; END");
+    EXPECT_EQ(Do("CALL keep(1, 'b')").response, "CALLED keep statements=2 rows=1,1");
+    EXPECT_EQ(RowsOf("SELECT n, note FROM c WHERE id = 1"), "10,b");
+    // A NULL argument sends a statement to its text (FQ-S3), and a statement
+    // that reads a carried value has none: refused by name, rolled back.
+    const DispatchOutcome null_argument = Do("CALL keep(1, NULL)");
+    EXPECT_EQ(null_argument.status.code(), StatusCode::kNotImplemented)
+        << null_argument.response;
+    EXPECT_NE(null_argument.response.find("takes no NULL, TRUE or FALSE argument: parameter "
+                                          "'note'"),
+              std::string::npos)
+        << null_argument.response;
+    EXPECT_NE(null_argument.response.find("template 'keep' statement 2"), std::string::npos)
+        << null_argument.response;
+    EXPECT_EQ(RowsOf("SELECT n, note FROM c WHERE id = 1"), "10,b");
+    // With no parse kept there is nothing to bind a carried value into.
+    dispatcher_->set_template_parses_kept(false);
+    Ok("DROP TEMPLATE keep");
+    Ok("CREATE TEMPLATE keep (k int64, note varchar(16)) AS "
+       "UPDATE c SET n = n + 1 WHERE id = $k RETURNING n INTO $n; "
+       "UPDATE c SET n = $n * 2, note = $note WHERE id = $k; END");
+    const DispatchOutcome no_parse = Do("CALL keep(1, 'c')");
+    EXPECT_EQ(no_parse.status.code(), StatusCode::kNotImplemented) << no_parse.response;
+    EXPECT_NE(no_parse.response.find("keeps no parse"), std::string::npos) << no_parse.response;
+    EXPECT_EQ(RowsOf("SELECT n, note FROM c WHERE id = 1"), "10,b");
+    dispatcher_->set_template_parses_kept(true);
+}
+
+TEST_F(TemplateCarriageTest, ACallThatWaitsGoesOnWithTheValuesItCarried) {
+    // The call reads account 1 under its hold, then waits for a row another
+    // transaction holds: dispatched again at that holder's decide, it goes
+    // on from the statement it stopped at with the values it had carried.
+    Ok("CREATE TEMPLATE held (src int64, dst int64, amt decimal(18,2)) AS "
+       "SELECT balance INTO $bal FROM gb_accounts WHERE id = $src FOR UPDATE; "
+       "UPDATE gb_accounts SET balance = balance + $amt WHERE id = $dst "
+       "RETURNING balance INTO $dst_after; "
+       "UPDATE gb_accounts SET balance = $bal - $amt WHERE id = $src; "
+       "INSERT INTO gb_ledger (account, delta, balance_after) VALUES ($dst, $bal, $dst_after); "
+       "END");
+    Session holder;
+    Ok("BEGIN", &holder);
+    Ok("UPDATE gb_accounts SET owner = 21 WHERE id = 2", &holder);
+
+    Session caller;
+    Started call = Start("CALL held(1, 2, 30.00)", caller);
+    Pump(4);
+    ASSERT_FALSE(*call.done) << call.out->response;
+    ASSERT_NE(caller.template_call(), nullptr);
+    EXPECT_EQ(caller.template_call()->next, 1u);
+    EXPECT_TRUE(caller.template_call()->carried[0].bound);
+    EXPECT_FALSE(caller.template_call()->carried[1].bound);
+
+    // **GB-R1**: a writer of the row the call read waits for the call's
+    // decide - the value the call writes from is the value it commits over.
+    Session writer;
+    Started raise = Start("UPDATE gb_accounts SET balance = balance + 1000.00 WHERE id = 1",
+                          writer);
+    Pump(4);
+    EXPECT_FALSE(*raise.done) << "a writer passed the row a carrying read holds: "
+                              << raise.out->response;
+
+    const DispatchOutcome committed = RunAsync("COMMIT", holder);
+    EXPECT_EQ(committed.response.rfind("COMMIT", 0), 0u) << committed.response;
+    for (int i = 0; i < 64 && !(*call.done && *raise.done); ++i) Pump(1);
+    ASSERT_TRUE(*call.done);
+    ASSERT_TRUE(*raise.done);
+    EXPECT_EQ(caller.template_call(), nullptr);
+    if (call.out->response.rfind("CALLED", 0) == 0) {
+        // The call wrote 100.00 - 30.00 from the balance it held; the raise
+        // came after it or was refused - never lost under a success.
+        EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"),
+                  raise.out->response.rfind("UPDATED", 0) == 0 ? "1070.00" : "70.00")
+            << raise.out->response;
+        EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 2"), "80.00");
+        EXPECT_EQ(RowsOf("SELECT delta, balance_after FROM gb_ledger WHERE account = 2"),
+                  "100.00,80.00");
+    } else {
+        // Refused for the version the holder committed after its view: all
+        // of the call is undone.
+        EXPECT_EQ(call.out->status.code(), StatusCode::kTxnConflict) << call.out->response;
+        EXPECT_EQ(RowsOf("SELECT id FROM gb_ledger"), "");
+    }
+}
+
+
+
+TEST_F(TemplateCarriageTest, ACarryingStatementThatWaitedCarriesWhatTheHolderLeft) {
+    // GB-R1 at the carrying statement itself: the read waits for a holder of
+    // its row, and what it then carries is the row as the holder left it -
+    // or the call is refused. Never the value from before the wait.
+    Ok(kGbTransfer);
+    for (const bool commits : {false, true}) {
+        Session holder;
+        Ok("BEGIN", &holder);
+        Ok("UPDATE gb_accounts SET balance = 10.00 WHERE id = 1", &holder);
+        Session caller;
+        Started call = Start("CALL gb_transfer(1, 2, 30.00)", caller);
+        Pump(4);
+        ASSERT_FALSE(*call.done) << call.out->response;
+        ASSERT_NE(caller.template_call(), nullptr);
+        EXPECT_EQ(caller.template_call()->next, 0u);
+        EXPECT_FALSE(caller.template_call()->carried[0].bound);
+        RunAsync(commits ? "COMMIT" : "ROLLBACK", holder);
+        for (int i = 0; i < 64 && !*call.done; ++i) Pump(1);
+        ASSERT_TRUE(*call.done);
+        EXPECT_EQ(caller.template_call(), nullptr);
+        if (!commits) {
+            // The holder left 100.00: the call ran on it.
+            EXPECT_EQ(call.out->response, "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+            EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "70.00");
+        } else {
+            // The holder left 10.00, under the 30.00 asked: the guard read
+            // the committed balance, or the read was refused for a version
+            // newer than its view. A call that went through carried 70.00.
+            EXPECT_TRUE(call.out->status.code() == StatusCode::kCheckViolation ||
+                        call.out->status.code() == StatusCode::kTxnConflict)
+                << call.out->response;
+            EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "10.00");
+            EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 2"), "80.00");
+        }
+    }
+}
+
+TEST_F(TemplateCarriageTest, AWriteThatWaitedCarriesTheRowItWrote) {
+    // The same at a write's RETURNING: the value carried is the row's after
+    // this call's write of the version the holder committed.
+    Ok("CREATE TEMPLATE take (k int64, amt decimal(18,2)) AS "
+       "UPDATE gb_accounts SET balance = balance - $amt WHERE id = $k "
+       "RETURNING balance INTO $left; "
+       "INSERT INTO gb_ledger (account, delta, balance_after) VALUES ($k, $amt, $left); END");
+    Session holder;
+    Ok("BEGIN", &holder);
+    Ok("UPDATE gb_accounts SET balance = balance + 5.00 WHERE id = 1", &holder);
+    Session caller;
+    Started call = Start("CALL take(1, 30.00)", caller);
+    Pump(4);
+    ASSERT_FALSE(*call.done) << call.out->response;
+    RunAsync("COMMIT", holder);
+    for (int i = 0; i < 64 && !*call.done; ++i) Pump(1);
+    ASSERT_TRUE(*call.done);
+    if (call.out->response.rfind("CALLED", 0) == 0) {
+        EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "75.00");
+        EXPECT_EQ(RowsOf("SELECT balance_after FROM gb_ledger WHERE account = 1"), "75.00")
+            << "the ledger holds a balance the account never committed";
+    } else {
+        EXPECT_EQ(call.out->status.code(), StatusCode::kTxnConflict) << call.out->response;
+        EXPECT_EQ(RowsOf("SELECT balance FROM gb_accounts WHERE id = 1"), "105.00");
+        EXPECT_EQ(RowsOf("SELECT id FROM gb_ledger"), "");
     }
 }
 

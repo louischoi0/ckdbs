@@ -184,6 +184,14 @@ enum class StatusCode {
     // value) nor a feature (`NotImplemented`). Not retryable: the same
     // values meet the same clause.
     kPlanUnmet,
+    // **A templated transaction's `CHECK` that did not hold** (GB-S2, GB-Q5;
+    // `docs/spec/template.md` §4a): the guard's predicate over the call's
+    // parameters and carried values answered false or unknown. The fifth
+    // constraint code, for the reason of the other four: the same call over
+    // the same rows is refused the same way, so it is not retryable, and a
+    // client switches on it to tell "insufficient funds" from a statement
+    // being wrong.
+    kCheckViolation,
 };
 
 // True for a Status a caller may sensibly re-issue the same statement for.
@@ -257,6 +265,9 @@ public:
     static Status PlanUnmet(std::string msg) {
         return Status(StatusCode::kPlanUnmet, std::move(msg));
     }
+    static Status CheckViolation(std::string msg) {
+        return Status(StatusCode::kCheckViolation, std::move(msg));
+    }
     static Status NotResident(std::string msg) {
         return Status(StatusCode::kNotResident, std::move(msg));
     }
@@ -292,6 +303,7 @@ public:
             case StatusCode::kReadOnlyTransaction: return ReadOnlyTransaction(std::move(msg));
             case StatusCode::kNotResident: return NotResident(std::move(msg));
             case StatusCode::kPlanUnmet: return PlanUnmet(std::move(msg));
+            case StatusCode::kCheckViolation: return CheckViolation(std::move(msg));
         }
         return IoError(std::move(msg));
     }
