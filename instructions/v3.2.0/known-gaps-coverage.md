@@ -645,6 +645,9 @@ order, whose own text says what it does with it.
 | KG-477 | Backup and restore (BR) | What ED built and left unproven | - | - | - | *`docs/spec/backup.md`* | `a10563f14` | added at ED's close |
 | KG-501 | Statement scheduling | A reactor's time outside its polls is read on one core at a time | - | - | - | `docs/spec/sched.md` | `a097d6a5d` | added at FZ's close |
 | KG-502 | Statement scheduling | A statement's wait before its frame is read is booked nowhere | - | - | - | `docs/spec/wait-events.md` | `a097d6a5d` | added at FZ's close |
+| KG-503 | WAL | A log this build wrote is not one a pre-GA build can replay once it holds a row write | - | - | - | `docs/spec/wal.md` | `7e8e60776` | added at GA's close |
+| KG-504 | WAL | What a row write still logs beyond the bytes it changed: the parts GA left | - | - | - | `docs/spec/wal.md` | `7e8e60776` | added at GA's close |
+| KG-505 | WAL | The row pack is paid on the statement's path, under the page's hold, and the commit wait it was aimed at is not resolved in half the cells | - | - | - | `docs/spec/wal.md` | `7e8e60776` | added at GA's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

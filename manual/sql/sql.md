@@ -1097,7 +1097,14 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
   out of line in the var-heap rather than refused, and reads back
   identically either way. The only length refusal is 8144 bytes, one
   var-heap page. Choose `N` to keep your common values inline, not to
-  constrain what may be stored.
+  constrain what may be stored. **A wider `N` costs page space, and little
+  log**: the cell occupies `N` bytes in every row on its page, but a row's
+  log record leaves out its zero bytes wherever that makes the record
+  shorter (it did for every row record measured), so the unused part of a
+  cell is not logged. Measured with a 12-byte value in `varchar(16)`, `varchar(64)` and
+  `varchar(256)`: an `UPDATE` of another column logged 247, 249 and 254
+  bytes a row, and an `INSERT` 274, 303 and 440 - the insert's growth is
+  the leaf splits a wider row brings sooner, not the row's own record.
 - **`char(N)` pads with zeros, not spaces**, and compares byte-wise over the
   unpadded value — so `'ab'` and `'ab '` are different values. There is no
   `PAD SPACE` collation. A `char` value may not contain a NUL byte, because

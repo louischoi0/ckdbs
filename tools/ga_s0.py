@@ -198,7 +198,9 @@ def s5_cell(a, cores, dur):
     mix = next((ph for ph in eq.get("phases", []) if ph.get("name") == "mix"), {})
     res = {"cell": f"S5_{cores}", "arm": "spike", "dur": dur, "engine": "kds", "eq_rc": p.returncode,
            "load": load, "builders": bld,
-           "mix": {k: mix.get(k) for k in ("ops", "wall_s", "ops_per_s", "latency_us", "counts", "errors")
+           # eqbench's phase record (`stats.rs` `PhaseOut`): the client's latency, whole and by
+           # transaction kind, and its throughput. GA-S3 reads them; S0's runs kept `wall_s` only.
+           "mix": {k: mix.get(k) for k in ("wall_s", "throughput_ops", "latency", "kinds", "rows", "errors")
                    if k in mix},
            "checks": eq.get("checks"), "d": delta(s0, s1) if s0 and s1 else None}
     shutil.rmtree(run, ignore_errors=True)
