@@ -1,0 +1,22 @@
+# Raft marks - 2026-12-03
+
+The operator's words of 2026-12-03 (UTC), recorded in English; §2 also
+carries the words of 2026-12-02 that led to them.
+
+## 1. Document ids: `<CATEGORY>-<LL>-<NNN>`
+
+| | |
+|---|---|
+| **Word** | *"And the document management scheme changes. `$Category`, a two-letter code, a version. Example: `WAL-AA-001`. `001`, `002` state that an order is a follow-up milestone to the same milestone."*; then *"Leave this in Claude's development rules."* (both given in Korean in a claude.ai session, rendered here) |
+| **Mark** | **`docs/rules/rule-document-ids.md` written, and a Working Rule added to `CLAUDE.md` that points to it.** `[operator]`: the three parts, their order, the example, and that the number marks a follow-up to the same milestone. **`[design]`, CLA's reading, adopted with the file unless the operator says otherwise**: letters run per category from `AA` and are not reused; a category is a subsystem's short name with a row in the rule's table (`WAL` and `IO` so far); a new piece of work takes new letters at `001`; the file name and the item ids (`WAL-AA-001-S0`, short forms inside the order's own file); **no order written before today is renamed**; a follow-up to a two-letter order is a new id whose header names it; the register keeps one table |
+| **Does not settle** | whether letters run per category or across all; the category list and whether it is closed; whether AL to GF are ever renamed; whether a follow-up to a two-letter order may be numbered under the old id; whether the scheme reaches documents other than work orders and the files they produce (the rule's §5) |
+| **Recorded at** | this file; `docs/rules/rule-document-ids.md`; `CLAUDE.md` (Working Rules); `instructions/README.md`; `instructions/milestones.md` (its queries) |
+
+## 2. Four orders written: the log direct, a completion queue, the data file direct, a page written whole
+
+| | |
+|---|---|
+| **Word** | 2026-12-02: *"Compare and analyse direct writes on Linux, database by database"*; *"What value is Oracle usually run with?"*; *"What direction should kdbs take?"*. 2026-12-03, to CLA's answer, which proposed four steps: *"Write the milestones for steps 1 to 4, one milestone each."* (all given in Korean in a claude.ai session, rendered here) |
+| **Mark** | **Four orders written, not opened**, by CLA in a claude.ai session on `direct-io-orders-and-document-ids`, a branch of the session's clone, from `34c31605` (`origin/dev`), documents only; nothing built, run or measured: **`WAL-AA-001`** (`workorder-wal-aa-001-log-written-direct.md`), **`IO-AA-001`** (`workorder-io-aa-001-completion-queue.md`), **`IO-AB-001`** (`workorder-io-ab-001-data-file-direct.md`), **`IO-AC-001`** (`workorder-io-ac-001-page-written-whole.md`). `[operator]`: that there are four, one a step, and the four subjects as CLA's answer named them. **Everything inside each order - candidates, hypotheses, rules, stages - is CLA's**, `[design]`. The four steps were CLA's proposal in the session; the comparison of other databases that preceded it was made from the web and from CLA's general knowledge and is cited in no order |
+| **Does not settle** | any order's opening (each order's Q0) or the order among them and against GB, GD, DY and FZ; **`IO-AB-001`-Q2 and `WAL-AA-001`-Q6, `[quiet-wrong]`, each reserved for the operator's own mark on a proof**; **`IO-AC-001`-Q1, which asks DB-Q4 again - DB-Q4's mark (a), "the protection is always on", stands**; a kernel floor, a library dependency (`IO-AA-001`-Q2, Q3); a default open mode for the data file (`IO-AB-001`-Q6); a commit, a merge, a push, a tag or a version |
+| **Recorded at** | this file; the four orders; `index.md`; `instructions/milestones.md` |
