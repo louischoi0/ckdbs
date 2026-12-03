@@ -95,3 +95,13 @@ day's marks are kept, and so that none of these is later read as one.
 | **CLA's reading, not the operator's word** | "dev" is the hand-over's dev side merged into `dev` as it stands, not `dev` reset to `fc0305238`, which would have dropped GD-S3. **S2's format is in neither branch**: the word names the hand-over's sync, and `wal-ab-001-s2-wip` waits for a word of its own |
 | **Does not settle** | whether `dev` takes S2 (a format event: segment 3, superblock 44); a tag or a version; Q6 to Q8 |
 | **Recorded at** | this file; the order's status, its Q1 row and §9; `index.md` |
+
+## 10. WAL-AC-001 written: an update's redo as the bytes it changed, exploratory
+
+| | |
+|---|---|
+| **Words** | *"Is there a way to cut the size of the WAL files (redo, undo, operation and so on) by compression or by merging data?"*; *"The full page image as it is has parts that do not fit kdbs, does it not?"*; *"What about delta encoding?"*; then, to CLA's answer, which laid out two steps - `HEAP_OVERWRITE` logged as the byte ranges that changed, and the undo record kept as the changed ranges' old bytes - *"Write the exploratory milestone for step 1."* (all given in Korean in a claude.ai session, rendered here) |
+| **Mark** | **`workorder-wal-ac-001-update-redo-as-changed-bytes.md` written, not opened**, `[operator]`: that an exploratory order is written for step 1. `[design]`, CLA's: the id (`WAL`, the next letters, `001`, GA named as the order it follows by the rule's §3), its candidates, hypotheses, rules, items and stages |
+| **What CLA's answer did not say** | GA had measured step 1 as its V2 and not opened it (KG-504): 3.3 to 3.4 points of scenario 5's log, the redo half 8.1 to 9.5 % in the single-counter cells. The answer was given from the record layouts without GA's S0 re-read. The order is written after reading it and its §0 says so; the operator's word was given on the answer as it stood |
+| **Does not settle** | whether the order is opened (Q0); the cells, the bar, the form, the check, the format event (Q1 to Q5); step 2, which is GA's V3 and is in no order; whether the operator still wants step 1 once GA's figures are before them |
+| **Recorded at** | this file; the order; `index.md`; `milestones.md` |
