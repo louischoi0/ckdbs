@@ -1,0 +1,260 @@
+# Work order WAL-AB-001 - a retired segment's file as the next segment's body above one core: a seed in the segment's header that every record's checksum starts from, so that no old byte is read as the stream's
+
+Status: **WRITTEN 2026-12-03, not opened** (`raft-marks-2026-12-03.md` §3),
+on the operator's words, each given in Korean and rendered here: *"Then
+build GF and the throughput rises and the wait falls? Other than at one
+core"*; then *"Then, for now, allow the format change, and keep the
+existing behaviour at one core while GF is built at two cores and above -
+would that be worth doing?"*; then, to CLA's answer, which named a seed in
+the record's checksum, an instance identity in the segment header, the
+flush's wait-out (KG-511) taken in, and a close read on the tail and the
+sync spans and not on the rate, *"Write the work order."* Written by CLA in
+a claude.ai session on `wal-ab-001-recycled-segment-body`, a branch of the
+session's clone, from `6f99ea39` (itself from `34c31605`, `origin/dev`),
+documents only. **Nothing was built, run or measured.** §1 is read in the
+tree at `34c31605`; every figure is quoted from the file named beside it.
+
+**Follows GF** (`workorder-gf-segment-body-off-the-commits-sync.md`, closed
+narrow 2026-12-03, nothing built), under `docs/rules/rule-document-ids.md`
+§3: a follow-up to a two-letter order is a new id at `001`. **What GF left
+to it**: the pool's protocol P1 to P8 and lemmas (b) to (i) argued on
+paper (`gf-s2-proof.md` §2, §4); lemma (a2) not proved and its guard G1
+excluded by GF-R1 as a format event (§3.3, §3.4); the arm's wait-out of
+flushes at 4 and 8 cores (KG-511); the one-core fall, with no cause found
+(§8). The proof's own recommendation (§9) is this order's plan, less its
+third item, which the operator's word sets aside.
+
+Inside this file `S0`, `R1`, `Q1` are `WAL-AB-001-S0`, `-R1`, `-Q1`.
+
+**A proof first, then the format, then the pool.** Every lemma is
+`[quiet-wrong]`: a failure is a record no writer produced, replayed with no
+refusal.
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
+with `path:line` at `34c31605`; `[measured]` quoted, with its file;
+`[design]` CLA's, unbuilt; `[assumed]` unverified.
+
+Related: `instructions/v3.2.0/gf-s0-census.md`, `gf-s2-proof.md`;
+`docs/inflight/known-gaps.md` KG-506, KG-511, KG-512, KG-513, KG-499;
+`bench/v3.6.2/results-ge-s3-segment-body-arm-v3.6.2-18-g3ddad5856.md`;
+`bench/v3.6.2/results-gf-s1-one-core-strict-paced-body-v3.6.2-33-g8a5b2fb88.md`;
+`bench/v3.6.2/results-gf-s2-one-core-writer-placement-v3.6.2-35-ga87902f51.md`;
+`bench/v3.6.2/results-ge-close-layout-overhead-v3.6.2-22-ga20f3c1cc.md`;
+`docs/spec/wal.md` §4.1, §4.2, §11, §12; `docs/spec/backup.md`;
+`include/kds/wal/record.hpp`, `src/wal/record.cpp`,
+`src/wal/file_log_device.cpp`, `src/wal/stream.cpp`.
+
+## 0. What WAL-AB-001 is
+
+`[measured]` The log's preparer zeroes a 64 MiB body and `fsync`s it once a
+segment, on the log's device, and "a commit's sync of 262 ms and over goes
+with nearly every one": that class is 20 to 30 % of `w3_sync_wait` +
+`w4_sync` a commit at 4 and 8 cores, and the longest transaction is 0.4 to
+1.6 s (KG-506). An arm that wrote no body in the window took 80.7 % off the
+two spans at 4 cores and 56.8 % at 8, p99 from 68.17 to 54.41 ms and from
+72.25 to 34.88 ms, the longest transaction from about 1.5 s to 0.16 to
+0.29 s; the rate rose 56.1 % at 8 cores, 7.5 % at 4 (inside the spread),
+and **fell 26.0 % at one core** (GE-S3's file). GF-S1 ran the arm again:
+"at 4 and 8 cores the arm's rate stayed inside the A/A spread while it
+waited out 531 to 2,191 us of flushes a commit" (KG-511).
+
+`[source-read]` GF's proof found one lemma it could not hold. A recycled
+body holds bytes of the segments its file was before. A record those
+segments wrote as a record names an old LSN and is refused (a1). **Bytes
+inside a payload an earlier segment logged are not** (a2): the reader
+accepts a record on its length, a CRC32C "with no key and no seed that
+differs between segments", and `lsn == position`
+(`src/wal/record.cpp:215-218`; the CRC covers the header from the LSN on,
+`include/kds/wal/record.hpp:338-341`), and pages, spilled values and index
+entries are logged as a client's values hold them (`gf-s2-proof.md` §3.3).
+The proof's guard G1 - "the segment header carries a random 64-bit value
+drawn at the creation; every record's CRC of that segment starts from it"
+- proves (a2) "to 2^-32 a mount at which the end stands on a planted
+record: the value does not exist when the bytes are planted", and was "a
+format event ... which GF-R1 excludes" (§3.4).
+
+`[operator]` The format may move; one core keeps today's behaviour; the
+pool is built for two cores and above.
+
+**What WAL-AB-001 is for, in one line**: the 262 ms class and the
+second-long transaction gone at two cores and above, bought with one format
+event that is proved before it is built and that closes two other gaps on
+the way (Q3, Q4).
+
+**What it does not promise**: a higher rate. GF-S1's arm bought none at 4
+and 8 cores. S5 measures what the flush's wait-out takes back, and the
+close reads the spans and the tail (Q8).
+
+## 1. The tree as read `[source-read]`, at `34c31605`
+
+- **The record header** is 32 bytes: `total_len`, `crc32c`, `lsn`,
+  `txn_id`, `type`, `flags`, `reserved`, `page_id`
+  (`record.hpp:327-336`); the CRC covers from the LSN on (`:338-341`).
+- **The segment header** is one 4 KiB block: magic, format version,
+  `core_id`, `segment_no`, `start_lsn`, a CRC32C of the fields
+  (`src/wal/record.cpp:224-239`). "Format version is 2, and this build
+  reads version 2 only" (`wal.md` §4.1). It carries "nothing of the data
+  file it belongs to" (KG-512).
+- **A segment's body** is reserved, zeroed and synced under a temporary
+  name by a thread of the device's own, usually ahead of the roll
+  (`wal.md` §4.1, BA-S12; `include/kds/wal/file_log_device.hpp:27-33`).
+- **Retired segments** are detached under the stream's latch and their
+  files removed on core 0's WAL writer thread after that pass's sync
+  (`wal.md` §2, §11-4; `LogDevice::DetachBelow`, `ReclaimDetached`,
+  `include/kds/wal/log_device.hpp:216-221`).
+- **The flush's wait-out** is `WalStream::WaitOutFlushInFlight`, "a
+  `yield` loop behind `flush_in_flight_`, entered from `Flush`,
+  `FlushLocked` and `DetachBelow`"; "not seen at one core" (KG-511).
+- **Nothing names a core on disk and the core count is not pinned**
+  (`CLAUDE.md`, Core placement on disk): a volume written at four cores
+  mounts at one.
+- **Who reads a segment**: recovery's analysis and redo, the log scanner,
+  a backup's log check, a restore, the archive (`gf-s0-census.md`).
+  `[assumed]` complete; S0 re-reads it at the opening commit.
+
+## 2. The candidates `[design]`
+
+**C1 - the seed (G1).** The segment header gains a 64-bit value drawn at
+the segment's creation from the operating system's random source; every
+record's CRC32C in that segment is computed from an initial state derived
+from it. `kSegmentFormatVersion` becomes 3. A record carried from another
+segment, or bytes laid by a client before the seed existed, fail the CRC
+but for one chance in 2^32.
+
+**C2 - the identity.** The same header gains the volume's identity (a
+value the superblock holds or gains, S0 says which), and a mount refuses a
+segment whose identity is not the data file's. KG-512's case - "a fresh
+data file started on a log directory another instance left is recovered
+from that instance's log, and serves its rows with no refusal" - becomes a
+refusal by name.
+
+**C3 - the pool**, as `gf-s2-proof.md` §2 writes it: P1 to P8, with the
+seal's rule E1 (§4.5) and the two extent tests of P3. Unchanged by this
+order except that (a2) now rests on C1.
+
+**C4 - the policy.** The pool is used only where the instance runs two
+cores or more. At one core `ReclaimDetached` unlinks and the body is built
+as today; a pool file found at a one-core `Open` is removed by P1 as at any
+open. The format is the same at every core count.
+
+**C5 - the flush's wait-out**, measured under the pool and, if it is what
+holds the rate (Q6), the hand-over GC named as its candidate B: a thread
+that meets a flush in flight leaves its bytes to the flusher and parks,
+instead of yielding in a loop.
+
+**Not proposed**: G2 (zeros ahead of the stream), G3 (a sieve at the
+append), G4 (`FALLOC_FL_ZERO_RANGE`) - the proof prices each (§3.4), and
+the operator's word chose the format; a change to the segment's size; a
+body built on another device.
+
+## 3. The hypotheses `[design]`, and what would refute each
+
+| id | hypothesis | refuted if |
+|---|---|---|
+| H1 `[quiet-wrong]` | **Under C1, (a2) holds**: for every position a scan can stand on after any crash, a restore, a point-in-time recovery or an incremental chain, bytes not written by that segment's stream fail the reader's tests but for 2^-32 a mount at which the end stands on planted bytes, and a client cannot raise that chance | S1's proof finds a path by which the seed is known or chosen before the bytes are laid (a seed that is a function of the segment number; a header a client's read can reach; a seed reused when a pooled file is taken), or a reader that does not apply it |
+| H2 `[quiet-wrong]` | (a1), (b) to (i) of `gf-s2-proof.md` stand unchanged with C1 and C2 in the header, at every core count, and across a mount that changes the core count in either direction | any lemma's argument uses a line C1, C2 or C4 changes |
+| H3 | C1 costs a record's append nothing outside the floor: the seeded CRC is the unseeded one's time | S2's per-statement server CPU (DK's M1 rig) reads above the same-binary floor at `cores` 1 or 4 |
+| H4 | With the pool, at 4 and 8 cores and 32 terminals, no log sync of 262 ms and over is left in a 30 s window once the pool has filled, and `w3_sync_wait` + `w4_sync` falls outside the A/A spread | S4 reads a sync of that class with a taken body, or the spans inside the spread |
+| H5 | The pool fills from retirement alone at the scenario's log rate: after the first checkpoints, fewer than one body in ten is built | S4's counters (`pooled`, `built`) read more built |
+| H6 | The rate at 4 and 8 cores stays inside the spread because commits wait flushes out (KG-511), and C5 moves it | S5 finds the wait-out small under the pool, or the rate bound by something S5 names instead |
+| H7 | One core is today's, byte for byte in behaviour: no pool file is ever made, and every `cores = 1` cell reads inside the floor of the opening commit | any one-core cell moves, or a pool file exists after a one-core run |
+| H8 | KG-513's accident - a record torn across sectors accepted where the mix passes the CRC - is not made more likely by residue under C1 than by zeros today | S1 finds a mix of this segment's sectors and seeded-out residue that passes more often than the same mix over zeros |
+
+## 4. Rules
+
+- **R1. The proof before the format, the format before the pool.** S2
+  opens on S1's proof and the operator's mark (Q1); S3 on S2 landed with
+  the suite and the simulator green; no stage reorders them.
+- **R2. One format event, named.** `kSegmentFormatVersion` 2 to 3 and
+  whatever the superblock owes it (Q2) move once, in S2, with everything
+  this order adds to a header. A volume or a backup of the older format is
+  refused by name at mount and at restore, never mis-read (DH-R3's
+  standard); `backup.md` and the manual say which builds read which.
+- **R3. The seed is not a function of anything a client can know.** It is
+  drawn at each creation, a taken body's included, never derived from the
+  segment number, the LSN or the identity, and never returned by any
+  statement, view or error text.
+- **R4. Every reader applies it.** Recovery, the scanner, a backup's
+  check, a restore, the archive's verification and any tool under
+  `tools/` that decodes a record take the seed from the segment's header;
+  S0's list is the checklist and a reader found later reopens S1.
+- **R5. The pool is GF's, rule for rule.** P1 to P8 and E1 are built as
+  `gf-s2-proof.md` writes them; a departure is a change to the proof first.
+- **R6. One core keeps today's behaviour** `[operator]`. The policy is
+  read once at `Open`; nothing on disk records it (H2, H7).
+- **R7. Each lemma has a cell that fails without its guard**
+  (`gf-s2-proof.md` §6), run on the crashable device, before the pool is
+  switched on in any measured cell.
+- **R8. No constant without its measurement.** `kMaxPooledBodies` stays
+  `[provisional]` at GF's 4 until S4's counters set it.
+- **R9. C5 is built only on S5's reading** (Q6), and changes no durable
+  point: a commit is acknowledged at the sync that covers its record, as
+  today.
+- **R10. A failed log write or sync fail-stops the log**, as today; a
+  pool operation that fails leaves the file out of the pool and builds a
+  body as before.
+- **R11. The close reads the spans and the tail** (Q8); a rate is
+  reported with its spread and carries no claim inside it.
+
+## 5. Items for the operator (WAL-AB-001-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| Q0 | Is the order opened, and how far? | S0 and S1 - a census and the proof - then a stop for Q1 | (b) through S2, the format; (c) whole | |
+| Q1 `[quiet-wrong]` | H1 and H2: is the proof accepted? | the operator's own mark, on S1's proof; no session's proposal stands in for it | - | |
+| Q2 | The version the format event takes. | `kSegmentFormatVersion` 3; `kSuperBlockVersion` moved only if C2 needs a field the superblock lacks, and then `y` is raised at the close by the superblock rule | (b) the operator names another | |
+| Q3 | C2, the identity, in the same event. | in: one event instead of two, and KG-512 is `[quiet-wrong]` with no owner | (b) out: the seed only, KG-512 left | |
+| Q4 | KG-513 beside C1. | S1 states what the seed does and does not change for a torn record (H8), and builds nothing for it | (b) a guard for it designed here | |
+| Q5 | Older volumes. | refused by name; no converter (pre-1.0, `wal.md` §4.1's floor) | (b) a tool that rewrites a cleanly shut down volume's log | |
+| Q6 | The bar for C5. | built if S5 puts the wait-out at or above a quarter of a commit's wait in any pooled cell at 4 or 8 cores; otherwise KG-511 is restated with S5's figures and left | (b) built whatever S5 reads; (c) never in this order: a follow-up, `WAL-AB-002` | |
+| Q7 | The threshold. | two cores and above, as the operator said; S4 runs a two-core cell so the boundary is measured and not assumed | (b) a boot key | |
+| Q8 | The close's bar. | closed if H4 stands at 4 and 8 cores, H7 at one, and no cell's rate falls outside its spread; the pool stays off by a build option and the close is narrow otherwise | (b) a rate bar as well | |
+
+## 6. Stages
+
+| stage | what | lands |
+|---|---|---|
+| **S0** | the census, no engine code. Every reader and writer of a record's CRC and of a segment header, tools and tests included; where a volume's identity lives today; how the device learns the core count at `Open`; GF's census and proof re-read at the opening commit, each `path:line` restated | `instructions/v3.2.0/wal-ab-001-s0-census.md` |
+| **S1** | the proof: H1, H2 and H8 on paper, over GF's M1 to M3; the header's new fields and the CRC's rule written as they will be built; the cells of R7 listed with the guard each fails without. A stop for Q1 | `instructions/v3.2.0/wal-ab-001-s1-proof.md` |
+| **S2** | the format, no pool: C1 and C2, every reader (R4), the refusal of version 2 and of a foreign identity; cells: a record moved between segments is refused; a planted payload at the stream's end is refused; an older volume and an older backup are refused by name; KG-512's probe refused. M1's per-statement CPU, A against B. H3 answered | code; `wal.md` §4.1, §4.2, §12; `backup.md`; the manual |
+| **S3** | the pool behind a build option, off: P1 to P8, E1, the one-core policy; R7's cells on the crashable device, each with its guard's absence shown to fail; the simulation corpus with the pool on at two cores and above | code; `log_device.hpp`'s header; `wal.md` §4.1, §11 |
+| **S4** | the pool on: scenario 5, `group`, 32 terminals, `cores` 1, 2, 4, 8, interleaved A/B with A/A, the device probed before each group, the last run with ASH; `strict` and `relaxed` at 4 cores; the pool's counters. H4, H5, H7 answered | `bench/<version>/results-wal-ab-001-s4-<describe>.md` |
+| **S5** | the wait-out under the pool: its share of a commit's wait by cell, and what bounds the rate where the spans fell and the rate did not. H6 answered; a stop for Q6 | `bench/<version>/results-wal-ab-001-s5-<describe>.md` |
+| **S6** | on Q6: C5 - the hand-over, with its own cells (no commit acknowledged before its sync; no record lost at a fail-stop between the hand-over and the write) and S4's grid again | code; `wal.md` §6 |
+| **S7** | the close: Q8's bar read; the build option's default; KG-506, KG-511, KG-512 struck or restated; KG-499 restated as the one-core case this order leaves; the tag | specs, `known-gaps.md`, the close's results file |
+
+`[PROPOSED]` tag groups, fixed here before a stage lands: {S0, S1}, {S2},
+{S3, S4}, {S5, S6}, the close. S2's landing moves the format and is the
+event Q2 names.
+
+## 7. What WAL-AB-001 does not do
+
+- Find or cure the one-core fall (KG-499, `gf-s2-proof.md` §8): one core
+  is left as it is.
+- Change the segment's size, the body's zeroing where a body is still
+  built, or the device a body is built on.
+- Open the log direct (WAL-AA-001). The two orders both change
+  `file_log_device.cpp`; Q0 orders them, and neither's proof assumes the
+  other.
+- Change a durability class, the group commit's policy or who syncs.
+- Convert an older volume (Q5).
+
+## 8. What must be met first, and what waits for it
+
+- Nothing blocks S0 and S1.
+- DY is open on the roll's latch and is written against the same files;
+  S3 is taken at DY's head or DY at S3's, on Q0.
+- WAL-AA-001's S3 (the direct log) writes a segment's blocks whole; if it
+  lands first, S1's proof restates E1 and the head block's rewrite against
+  it.
+
+## 9. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-03
+
+Written on `wal-ab-001-recycled-segment-body` from `6f99ea39`, documents
+only. §1 read at `34c31605`; GF's census, proof and results files are
+quoted and were not re-run. **The operator's allowance of a format change
+was given inside a question** ("allow the format change ... would that be
+worth doing?") followed by "Write the work order": this order is written
+on it, and Q1 and Q2 are where it is marked.
