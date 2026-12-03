@@ -28,6 +28,15 @@ entry says where the work stands and what the next session does first.
 **The standing go-ahead of §6 was this session's**; the session that
 takes the order up is given its own word.
 
+**TAKEN UP 2026-12-03, on another host** (`raft-marks-2026-12-03.md` §9),
+in an interactive session on `wal-ab-001-s2-wip`, with no standing
+go-ahead. **Q1 is the operator's mark**: the proof is accepted. **S2 is
+built, reviewed and green, and stands on its branch**: the suite 5,883
+of 5,883, the simulation corpus 291 runs with no failure, H3 holding at
+`cores` 1 and 4. **It is offered to `dev` on the operator's word and not
+before** - it is the format event (segment 3, superblock 44), and no
+word of this session names it. §9's last entry carries the stage.
+
 **Written 2026-12-03** (`raft-marks-2026-12-03.md` §3), on the operator's
 words, each given in Korean and rendered here: *"Then
 build GF and the throughput rises and the wait falls? Other than at one
@@ -229,7 +238,7 @@ body built on another device.
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
 | Q0 | Is the order opened, and how far? | S0 and S1 - a census and the proof - then a stop for Q1 | (b) through S2, the format; (c) whole | **opened 2026-12-03**, `[operator]` (`raft-marks-2026-12-03.md` §5); **(c), the whole order**, `[operator]`, by the standing go-ahead of the same day (§6), which replaced (a) while S0 was being read |
-| Q1 `[quiet-wrong]` | H1 and H2: is the proof accepted? | the operator's own mark, on S1's proof; no session's proposal stands in for it | - | **not the operator's mark.** S2 opens on CLA's reading of `wal-ab-001-s1-proof.md` - H1 refuted for C1, held for C1' with E2; H2 held - adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1). The operator's own reading stays open and reopens S2 |
+| Q1 `[quiet-wrong]` | H1 and H2: is the proof accepted? | the operator's own mark, on S1's proof; no session's proposal stands in for it | - | **accepted, 2026-12-03**, `[operator]`: *"q1 okay"* (`raft-marks-2026-12-03.md` §9), given in the session that took the order up, on the proof as S1 landed it - H1 refuted for C1, held for C1' with E2; H2 held. Until then S2 had opened on CLA's reading, adopted on the standing go-ahead of the same day as CLA's proposal (§9, S1) |
 | Q2 | The version the format event takes. | `kSegmentFormatVersion` 3; `kSuperBlockVersion` moved only if C2 needs a field the superblock lacks, and then `y` is raised at the close by the superblock rule | (b) the operator names another | (a): segment 3, superblock 44; adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S0) |
 | Q3 | C2, the identity, in the same event. | in: one event instead of two, and KG-512 is `[quiet-wrong]` with no owner | (b) out: the seed only, KG-512 left | (a); adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S0) |
 | Q4 | KG-513 beside C1. | S1 states what the seed does and does not change for a torn record (H8), and builds nothing for it | (b) a guard for it designed here | (a), **after the premise was re-read: H8 does not hold by construction** (proof §6) - no guard for the torn record over residue is built, KG-513 is restated wider at S3, and the guards are named; adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1) |
@@ -506,3 +515,107 @@ cores cannot be read on four cores, and none was attempted here.
 **The offers to `dev`** (rule 2b) for S0 and S1 were not pushed as they
 landed - the session held no credential until the operator named one at
 this hand-over; they reach `dev` with this entry.
+
+### S2, taken up and built 2026-12-03
+
+On `wal-ab-001-s2-wip` from `dbe24949a`, in an interactive session on
+another host (24 logical CPUs, gcc 16.2.1), on the operator's words of
+`raft-marks-2026-12-03.md` §9. The hand-over's eight steps, in its order.
+
+| step | what | at |
+|---|---|---|
+| 1 | Debug build, whole: no error; none of the 80 call sites the script moved needed a change to compile | `760e35bd0` |
+| 2 | the proof's cells, run for the first time: `SipHashTest`, `WalRecordTagTest`, `WalSegmentHeaderTest`, `WalTaggedStreamTest`, 18 of 18 - F2, F13 and F14 among them | `760e35bd0` |
+| 3 | `kGoldenLogCrc` `0x93dd78e9` -> `0x1cd1b103`, the reason in its comment | `760e35bd0` |
+| 4 | the first full run: 88 red cells of 5,878, all of the class the hand-over named. 82 read a stream-written log under `RecordKey{}`; 15 readers in 12 files take the key from the segment's header (`tests/segment_key.hpp`). 6 others: a hand-made header without the device's identity, a backup's and a live log opened under the wrong one, an older header encoded by this build's CRC rule | `760e35bd0` |
+| 5 | the suite; the tools (`dh_image_census.py`'s text, and kind 41 it stopped at - a defect from before this order; the other three parse no segment); `known-gaps.md` KG-512 and KG-513 restated | `760e35bd0`, `cc122ae7e`, this entry's commit |
+| 6 | the review, of S2 and of the proof's §4.4 and §6.2 | `cc122ae7e` |
+| 7 | H3 | below |
+| 8 | the question carried from S1 | below |
+
+**Review** (`critics-developer`, at `760e35bd0`): seven findings and five
+cuts, no wrong answer among them.
+
+- **Applied.** (1) **A defect S2 brought**: the log was opened - its
+  first segment created and synced under the volume's identity - while a
+  volume the same start had bootstrapped was in the pool only; a start
+  that ended between the two left a segment no data file's identity
+  matched, refused as another volume's at every later start. A created
+  volume is synced before the log's directory is touched
+  (`VolumeIdentityTest.AFreshVolumeIsOnItsDeviceBeforeTheLogIsOpened`,
+  red before the change, green after; `wal.md` §4.1). (2) A restore's
+  data file is compared with the manifest's `volume` where it is laid
+  out. (3) `--verify-backup` asks `CheckBackupBuild` first, as the
+  restore does. (4) F12 added; F15's absent key and F6's third clause
+  run on the text the proof names. (7) The bootstrap refuses identity 0.
+  Cuts: one `KernelRandom` under both draws; a one-use constant inlined;
+  the scrub's comment without its history.
+- **Rejected.** (5) `LogDevice`'s defaults reaching a wrapper unsaid:
+  every wrapper is a cell's, over a device with the same defaults, and
+  `FileLogDevice` overrides both; `wal.md` §4.1 says whose default it
+  is. (6) `dh_image_census.py` reading without the key against R4's
+  letter: a census that validated no CRC and validates no tag, and says
+  so; **R4 stands for every reader that replays or verifies, and this
+  one tool is the exception this entry records.** Cut 2, SipHash's byte
+  form out of the header: a cell pins the tag's 16 bytes against it.
+- **The proof's §4.4 and §6.2 hold**, with one qualifier (fewer than 32
+  bytes before a segment's end are left as they are) and one paragraph's
+  premise replaced (below); the proof's §12 has it step by step.
+
+**The suite**: `scripts/test.sh`'s `ctest` range (`-LE bs-nightly`) at
+`-j4`, Debug, on `cc122ae7e`'s tree: **5,883 of 5,883 passed**; 3
+disabled and 2 skipped cells did not run. **The simulation corpus**
+(`scripts/sim.sh`, the release simulators of the same tree): **291 runs,
+0 failures**, the 6 committed seeds, 4 of the day and the multi-core
+smoke.
+
+**H3 holds at `cores` 1 and at `cores` 4**
+(`bench/v3.6.4/results-wal-ab-001-s2-h3-v3.6.4-27-gcc122ae7e.md`;
+`ck-tester`, `build-release`, B `cc122ae7e` against A `1c4edbfe8`,
+`tools/gd_s2_m1.py` unmodified, four arms a round - A, A's binary again,
+a byte copy of A, B - 20 rounds, 13 minutes with the build). Per-statement
+server CPU, B - A as a share of A, the mean of 15 cells' medians: **+0.43 %
+at one core** (the 12 write cells +0.58 %; cells -0.75 % to +1.80 %)
+against same-binary controls of -0.32 % and -0.02 % (cells -2.9 % to
++2.1 %); **+0.12 % at four** (write cells +0.32 %; cells -1.85 % to
++1.70 %) against +0.27 % and -0.47 % (cells -2.8 % to +1.4 %). **B - A is
+inside both controls' ranges in 30 cells of 30.** Not resolved below the
+floor's width, about 0.5 % of a statement, 35 ns: at one core the pooled
+paired mean is +0.51 % with a standard error of 0.23 %, about two
+errors, which no single cell and four cores do not show. The bound the
+run gives is under about 1 % of a statement. **Measured at `durability =
+relaxed`, one connection; `group` and `strict` and any saturating load
+were not executed** - S4's grid is where they are read. The milestone's
+overhead is not thereby measured; it is measured at the close.
+
+**The question carried from S1** - whether the assertion's scan at a
+mount reads the last segment while the writer writes it: **it does not**
+`[source-read]`. The writer thread reaches the stream through
+`SyncDevice` alone and writes no record's byte (`manager.cpp:145`,
+`writer.hpp:62-63`); the scan (`expeditor.cpp:1361`) and every append
+and flush before it are the mounting thread's; a peer handed the
+instance's registry does not scan (`core_runtime.cpp:337`). The proof's
+§4.4 says so in place of the paragraph that assumed the read concurrent.
+**Not settled, and not the format's**: a record appended after
+recovery's last flush and before that scan is in the ring and not on the
+device, so the scan ends below it; whether a record the assertion's pass
+needs can be appended there was not traced. No `known-gaps.md` entry is
+written on a reading that found no case.
+
+**`known-gaps.md`**: **KG-512 restated** - its first form (a fresh data
+file on a used log directory) is closed and pinned by a cell; what is
+left is a volume and a restore of it sharing an identity. **KG-513
+restated** - run for the first time, by the cell that pins it; the tag
+does not change it; the two wider forms through the header the scrub
+kept are closed by E2. S7 strikes or restates both at the close.
+
+**Q1**: the operator's mark, given in this session (`raft-marks-2026-12-03.md`
+§9). No item was adopted on a go-ahead: this session has none.
+
+**Not done, and waiting for a word**: the offer of S2 to `dev`
+(`rule-dev-branch.md` rule 2b) and the group's tag ({S2}, §6). S2 is
+the format event - a `dev` build then refuses every volume and backup of
+segment format 2 or superblock 43 by name, and there is no converter
+(Q5 (a)) - and the words of this session name the hand-over's sync and
+Q1, not this. `dev` and `main` took the hand-over's sync the same day
+(`aeb0b3701`, `d96ebd2b2`), without S2.
