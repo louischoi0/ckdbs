@@ -1,10 +1,10 @@
 # Work order GD - the statement's coroutine frames: every heap allocation a resident statement makes counted by site, the frames that need no suspension removed, and the frames that remain recycled per core through the promise's own allocation
 
-Status: **OPEN since 2026-12-02** on `wf-gd` from `b838f688d`
+Status: **CLOSED NARROW 2026-12-03** (§5a, §9: GD-S4), opened 2026-12-02 on `wf-gd` from `b838f688d`
 (`v3.6.2-23-gb838f688d`), in workflow mode under auto gate (runner run
 1796221502260): the whole milestone by the run's instruction, GD-Q0 to
 GD-Q7 the operator's marks, every later mark §5a's and CLA's proposal.
-**GD-S0 to GD-S3 landed; C2 is built (GD-S3), H4 holding at one core and not resolved at four; GD-S4, the close, is left** (§5a, §9). Written 2026-12-02 (`raft-marks-2026-12-02.md` §4),
+**GD-S0 to GD-S4 landed: two frames cut (GD-S1), C2 built (GD-S3), a frame priced at 46 ns recycled and 201 ns uncached on the measuring host (GD-S4). Narrow: the change's server CPU is unmeasured on that host (H5's clause met on a rig that cannot resolve it, KG-517), H4 is shown at one core and for three shapes of six at four (KG-515), and no suite ran in a cache-on tree (KG-516)** (§5a, §9). Written 2026-12-02 (`raft-marks-2026-12-02.md` §4),
 on the operator's words, each given in Korean and rendered here: *"Is there
 any part where kdbs cannot move forward because of a limit of the C++
 language?"*; then, to CLA's answer, which named the C++20 coroutine frame's
@@ -477,6 +477,85 @@ Recorded at GD-S3 (2026-12-03):
   over by 0.4, not lifted. Apart: two full suite runs (2,286 s red,
   2,285 s green) and the builds.
 
+Recorded at GD-S4, the close (2026-12-03):
+
+- **The close's status: closed narrow.** H5's refutation clause is met
+  on a rig that cannot resolve the change, so the change's CPU is
+  unmeasured, and H4 is not shown at four cores for three shapes of six; both are
+  `known-gaps.md` entries (KG-517, KG-515), with the cache-on suite
+  (KG-516). CLA's proposal, adopted under auto gate (runner run
+  1796278600532).
+- **H4's verdict at the close**: shown at one core (GD-S3); at four
+  cores shown for three shapes of six over their last three windows of
+  8,000 statements, and for the other three neither shown nor refuted (0
+  or 1 global frame allocation in a late window; by the code a class's
+  peak rising or a frame over 2,048 B, which one not read; no foreign
+  free). H4's clause names a steady-state global allocation, the order
+  does not define steady state, and whether those late windows are it is
+  not CLA's to decide by reading: if they are, the clause is met there.
+  Not read as "holds". CLA's
+  proposal, adopted under auto gate (runner run 1796278600532).
+- **H5: refuted by its own clause on this host, and not read as a
+  verdict.** "Refuted if M1's B-A is inside Acopy-A's range in either":
+  it is, in 20 cells of 20 at the close, as GD-S2's mark said it would be
+  whatever C2 did. §6's row says "H5 answered", and this is the only
+  sense in which it is: the change's server CPU is unmeasured (0.1 % of a
+  statement by the frame's price, under controls that differ by tens of
+  percent), and GD-R8 is neither broken nor shown.
+- **"The census at the close" is GD-S3's.** The server at the close is
+  GD-S3's binary byte for byte (sha256 `b5865809eab3f691...`; no source
+  of `libkds` changed after `85d92ba8e` but a comment), so
+  `tools/gd_census.py` was not run again and GD-S3's §B is cited. The
+  close's own reading of the cache is six consecutive windows at four
+  cores (`tools/gd_s3_h4.py --windows`), the longer window GD-S3's mark
+  left to this stage. CLA's proposal, adopted under auto gate (runner run
+  1796278600532).
+- **GD-Q6's figure and what it is set beside.** A frame is 46 ns recycled
+  and 201 ns from this host's allocator; a plain call 5 ns
+  (`bench/coro_frame_price_bench.cpp`, built under `KDS_BUILD_BENCH`).
+  The item says "beside the per-tuple costs DE quoted"; DE's order quotes
+  none in ns, so the results file sets it beside the two per-row costs the
+  tree has measured (a walk's 44 to 45 ns a row, a grouped fold's 64.4),
+  other hosts', for scale only. `sched.md` §3's rule is unchanged, as
+  marked. CLA's proposal, adopted under auto gate (runner run
+  1796278600532).
+- **`coro.hpp`'s header carries figures of one host**, named there as
+  such with the results file; the uncached figure is Bionic's allocator's.
+  The order asks for "the figure" in the header; a header that carried
+  only a pointer was the alternative. CLA's proposal, adopted under auto
+  gate (runner run 1796278600532).
+- **M1 at the close**: `tools/gd_s2_m1.py` as committed at GD-S2 (the
+  balanced order), 8 rounds, so each arm takes each place twice. The
+  rule's and GD-S2's mark; no decision.
+- **The close's tag**: GD moves no `kSuperBlockVersion` (43 at
+  `b838f688d` and at GD-S4's commit `670d78862`; the 44 of the closing
+  merge is WAL-AB-001-S2's, come in with `origin/dev`), so the close
+  raises `z`. GD has five stages, a large milestone by `CLAUDE.md`'s
+  rule, and its order fixed no tag groups before GD-S0 landed, so no
+  group tag was made and the close's is GD's one `z` move: the highest
+  `v*` tag with `z` + 1 (`v3.6.6` over `v3.6.5`, which WAL-AB-001-S2
+  took while GD-S4 ran), on the landing commit once its gates pass; CLA
+  moves it.
+- **The order's file moved** to `instructions/v3.6.0/` with dev's
+  re-filing by y-series, merged at the close; its earlier stages' records
+  cite `instructions/v3.2.0/` as they stood.
+- **Results under `bench/v3.6.4/`**, not §6's `bench/v3.5.3/`, and named
+  for the commit measured (`85d92ba8e`). The rule's, not a decision.
+- **The gaps' numbers**: KG-515 to KG-517, not KG-514 to KG-516 as first
+  written; WAL-AB-001-S5 took KG-514 on `dev` before GD landed, and a
+  number is never reused. The register's rule, not a decision; the row
+  added for WAL-AB-001-S5's KG-514 is CLA's proposal, adopted under auto
+  gate (runner run 1796290664000).
+- **The gate re-run for a moved `dev`**: a build input came in with
+  `origin/dev` at `4a70e87df` after the close's suite, so the suite was
+  run again on the merge rather than landing on the earlier reading. The
+  working rule's ("a change to a build input after the run voids it");
+  no decision.
+- **Left for the operator, unchanged**: whether a cache-on suite joins a
+  gate (KG-516); M1 on a host without PRoot (KG-517); whether
+  `wal_archive.cpp` drops `SIGKILL` and `SIGSTOP` from its default set in
+  the tree (GD-S0's mark).
+
 ## 6. Stages
 
 | stage | what | lands |
@@ -892,3 +971,86 @@ waited 1 s once and 0 s otherwise.
 
 **Overhead not measured; measured at the milestone's close.** GD-S4
 reads M1 over the whole change and a recycled frame's price in ns.
+
+**The stage's commits**: `85d92ba8e` (the code) and `b172d69e9`
+(`v3.6.4-20-gb172d69e9`: the readings, this record, the census report's
+correction and the keepalive cell's fix). The suite ran on `b172d69e9`'s
+build inputs.
+
+**The offer to `dev` (rule 2b) applied**: `b172d69e9` merged over
+`origin/dev` at `30855b2ae` as `e9247d540` and pushed with `--no-verify`,
+the hook skipped. `origin/dev` was an ancestor of the work branch, so the
+merge's tree is `b172d69e9`'s, whose build inputs the suite read green
+(0 failed of 5,862, with the host hunks in no commit). `main` untouched.
+
+STAGE GD-S3 landed
+
+### GD-S4, the close: the readings, 2026-12-03
+
+[measured] **The close's readings, on `wf-gd` at `670d78862`
+(`v3.6.4-23-g670d78862`)**:
+`bench/v3.6.4/results-gd-close-v3.6.4-19-g85d92ba8e.md`, archive
+`bench/v3.6.4/archive/gd/s4/` (A `b838f688d`, B `85d92ba8e`). A frame is
+46 ns recycled and 201 ns from the host's allocator, a plain call 5 ns;
+M1 inside both same-binary controls in 20 cells of 20 (H5's clause met,
+no verdict, KG-517); at four cores 0 or 1 global frame allocation in a
+late window for three shapes of six (KG-515); cells 35.3 minutes of 80.
+
+[verified] **Suite, twice, Debug, under `mlock build`, the host hunks in
+no commit.** On `670d78862`'s build inputs: 0 failed of 5,859 run (5,862
+listed, 3 disabled), 2,268 s. On the merge of `origin/dev` at `906f51c10`
+(`d20836379`, `v3.6.5-4-gd20836379`: WAL-AB-001-S2 and the re-filing,
+conflicts in three documents only): **0 failed of 5,890 run (5,893
+listed), 2,243 s**, after a rebuild of 2,664 s.
+
+**Review** (`critics-developer`, read only, two passes: the code pieces,
+then the record). Applied: `coro.hpp`'s sentence on when a frame reaches
+the heap; the bench's argument parsing and three comments; the driver's
+guards; H5 said refuted by its own clause; H4's steady-state clause
+stated; seven figures. Rejected: dropping a no-op line inside a timed
+loop of the bench (the committed loop stays the measured one); naming
+the results file by its full path in `coro.hpp` (a second rebuild of the
+tree for a spelling). **The corrections were not reviewed again.**
+
+### GD-S4, the close: landed 2026-12-03
+
+[verified] **Suite a third time, on the tree that lands.** `origin/dev`
+moved to `4a70e87df` with build inputs (WAL-AB-001-S3: the segment body
+pool behind `KDS_WAL_SEGMENT_POOL`, off) before the close was written,
+so `wf-gd` merged it at `ab8e32771` (`v3.6.5-12-gab8e32771`, no
+conflict; the host hunk in `CMakeLists.txt` re-placed by hand) and the
+gate was run again, Debug, under `mlock build` (waits 0 s and 1 s), the
+host hunks in no commit: **0 failed of 5,918 run (5,921 listed, 3
+disabled; 7 of the 5,918 skipped by their own guards, 4 of them
+WAL-AB-001-S3's extent cells on this host's file system), 2,550 s**,
+after a rebuild of 2,219 s. Not executed: a suite with the frame cache
+on (KG-516), any sanitizer build, the census again (§5a).
+
+**`origin/dev` moved once more, documents only**, to `65e663838`
+(WAL-AB-001-S4 and S5: results files, their archive, marks, the order,
+`known-gaps.md`); merged at `dcdea1dbd` with no conflict. No build input
+differs between `ab8e32771` and `dcdea1dbd`, so the suite above stands
+for the landing tree.
+
+**GD's three gaps are KG-515, KG-516 and KG-517.** They were written as
+KG-514 to KG-516; WAL-AB-001-S5 entered its own KG-514 on `dev` first
+(the pool's cold body), so GD's were renumbered by one in
+`known-gaps.md`, the register, the results file, the index, the
+milestone table and this order. The register had no row for
+WAL-AB-001-S5's KG-514; one is added here so the next number is read
+right. No source file names any of the numbers.
+
+**The close's tag**: `v3.6.6`, annotated on the landing merge on `dev` (§5a);
+GD moves no superblock version (the tree's 44 is WAL-AB-001-S2's).
+
+**Landing**: `wf-gd` merged into `dev` with `--no-ff` and `dev` pushed
+with `--no-verify` - **the pre-push hook is skipped**, the suite having
+run green on the landing tree's build inputs (`ab8e32771`, 0 failed of
+5,918). `main` untouched. The merge commit and the push's outcome are
+in the run's closing report, not here (this entry is inside the merge).
+
+**Budget**: the close's cells 35.3 minutes of 80; the third suite and its
+rebuild (79.5 minutes) are the gate re-run for a moved `dev`, stated
+apart.
+
+STAGE GD-S4 landed
