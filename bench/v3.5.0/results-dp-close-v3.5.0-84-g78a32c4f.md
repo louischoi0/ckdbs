@@ -7,7 +7,7 @@
 | date executed | 2026-11-22; builds 09:28-09:31 UTC; Q1 first pass 09:31-09:40 UTC; Q2-Q4 09:40:41-09:42:11 UTC; A/A2/B server-CPU pass 09:42:22-09:43:44 UTC; Q4 join chain 09:43:46-09:43:54 UTC; Q1 control pass 09:44:16-09:56:48 UTC |
 | branch | `worktree-dp-view` (worktree `sync-stale-records`), HEAD `78a32c4f`; **the checkout is dirty** (documents modified, `docs/spec/view.md` and `tools/dp_close.py` untracked) and that does not matter to the binaries: both were built from `git archive` exports of their commits (below), not from this tree |
 | commits | **B** = `78a32c4f`, `git describe --tags` = `v3.5.0-84-g78a32c4f` (DP-S1..S3 are the commits between; DP-S4 is this file); **A** = `30c47abf`, `v3.5.0-79-g30c47abf` (the commit DP opened from) |
-| work order | `instructions/v3.2.0/workorder-dp-view.md` section 5, DP-S4; DP-R10, DP-R11, DP-Q8, DP-Q18 |
+| work order | `instructions/v3.5.0/workorder-dp-view.md` section 5, DP-S4; DP-R10, DP-R11, DP-Q8, DP-Q18 |
 | build | Release (`CMAKE_BUILD_TYPE=Release` read from both `CMakeCache.txt`), `-DKDS_BUILD_TESTS=OFF -DKDS_BUILD_SIM=OFF`, target `kds_server`, each from a `git archive` export under `/home/louis/bench-runs/dp-close/src-{A,B}` (no VCS directory; the shared `build-release` was not used) |
 | **A** | copy `bin/kds_server_A`, sha256 `4d9e6c886986c662b91e16f4407c45010a77d09b684c7bda14eff97202f69be2`; source binary mtime 2026-11-22 09:30:48 UTC, after `30c47abf`'s commit time (01:46:45 UTC). **A2** is a second copy of the same bytes (same hash), started as a second server: the in-run floor |
 | **B** | copy `bin/kds_server_B`, sha256 `765992266f50b7f0d7c3564bec9de99d00ef3528674ea84c2438d71d0f64d93c`; source binary mtime 09:30:51 UTC, after `78a32c4f`'s commit time (09:27:29 UTC) |

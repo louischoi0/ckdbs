@@ -3,7 +3,7 @@
 the cheapest statement or schema that returns the same rows through an arm
 the engine already has.
 
-`instructions/v3.2.0/workorder-eb-key-forms-in-the-executor.md` section 5
+`instructions/v3.5.0/workorder-eb-key-forms-in-the-executor.md` section 5
 (EB-S0) and EB-Q1 (a): a family whose cost today is under 2x its proxy's is
 recorded and left. One binary (a copy, hashed), one server and a fresh data
 file per row count, `cores = 1`, `durability = relaxed`, one connection.

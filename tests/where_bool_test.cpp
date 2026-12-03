@@ -11,7 +11,7 @@
 #include "kds/storage/in_memory_page_store.hpp"
 
 // BU-S1: `OR`, `NOT` and parentheses in a WHERE
-// (instructions/v3.0.0/workorder-bu-basic-query-surface.md).
+// (instructions/v3.3.0/workorder-bu-basic-query-surface.md).
 //
 // Two groups matter most. **Three-valued logic** (BU-R4): a comparison
 // with a NULL operand is unknown inside the tree, and only the root's

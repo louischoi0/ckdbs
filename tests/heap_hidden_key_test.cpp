@@ -7,7 +7,7 @@
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
-// BZ's heap (`instructions/v3.2.0/workorder-bz-heap-hidden-key.md`): a btree
+// BZ's heap (`instructions/v3.4.0/workorder-bz-heap-hidden-key.md`): a btree
 // relation whose tuple key is the engine's hidden column 0. These cells pin
 // BZ-R3's surface - every place a user sees or counts columns sees and counts
 // the declared ones only - and BZ-R4/R7's refusals.

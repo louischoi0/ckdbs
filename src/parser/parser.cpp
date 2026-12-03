@@ -118,7 +118,7 @@ Status Parser::ExpectKeyword(std::string_view keyword) {
     Token tok = lexer_.Next();
     if (tok.type != TokenType::kIdent || !IEquals(tok.text, keyword)) {
         // The byte, as `ExpectToken` gives it (BW-Q12.2 of
-        // `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`).
+        // `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`).
         return Status::InvalidArgument("expected '" + std::string(keyword) + "', got '" +
                                         std::string(Describe(tok)) + "' at byte " +
                                         std::to_string(tok.byte_offset));
@@ -2687,7 +2687,7 @@ StatusOr<InsertStmt> Parser::ParseInsert() {
     }
 
     // `( <col> [, <col>]* )` (BW-S6, BW-Q12.1 of
-    // `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`): the
+    // `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): the
     // columns the rows' values are for, so no column change can shift them.
     // The paren decides it unambiguously - a positional statement has
     // `VALUES` here. Names are resolved by the dispatcher, under the

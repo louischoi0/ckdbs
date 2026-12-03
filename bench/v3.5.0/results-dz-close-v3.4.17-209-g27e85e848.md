@@ -1,6 +1,6 @@
 # DZ's close - what a cadence checkpoint holds its reactor for, before and after (`v3.4.17-209-g27e85e848` against `v3.4.17-202-g481d101aa`)
 
-Work order: `instructions/v3.2.0/workorder-dz-checkpoint-reactor-residue.md`
+Work order: `instructions/v3.5.0/workorder-dz-checkpoint-reactor-residue.md`
 DZ-S4. Measured 2026-11-27 17:17-17:41 UTC (the archive's `status` files:
 17:17:24-17:40:32) on the worktree
 `dz-checkpoint-reactor-residue`. **A** is `481d101aa`

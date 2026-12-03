@@ -90,7 +90,7 @@ struct Op {
         // autocommit only. `lo == hi` is the one-key form, which refuses a
         // live key; a wider window passes over one.
         kPurge,
-        // A column cycle step (CD, `instructions/v3.2.0/workorder-cd-dropped-
+        // A column cycle step (CD, `instructions/v3.4.0/workorder-cd-dropped-
         // column-cleaning.md` §2 S5) on the one slot every table reserves,
         // outside a transaction: ADD COLUMN x, a spilled value into x, DROP
         // COLUMN x, or PURGE DROPPED COLUMNS. The oracle reads `id, v, name`
@@ -98,7 +98,7 @@ struct Op {
         // for the state the stream left, never anything else.
         kAlterColumn,
         // **The query shapes F8 found missing** (BS-S6,
-        // `instructions/v3.0.0/workorder-bs-test-hardening.md`), each read
+        // `instructions/v3.4.0/workorder-bs-test-hardening.md`), each read
         // answered by the oracle from whole relations: a join of `table`
         // and `name` (the second relation's name) on `v`, `table`'s ids in
         // `[lo, hi]`; `table` grouped by `v`; `table` ordered by `v DESC,
@@ -299,7 +299,7 @@ private:
     Rng read_only_rng_;
     bool read_only_txn_ = false;
     Op ReadOnlyTxnOp();
-    // **A key list** (CU, `instructions/v3.2.0/workorder-cu-key-set-access.md`),
+    // **A key list** (CU, `instructions/v3.4.0/workorder-cu-key-set-access.md`),
     // with the shapes only: a range read's keys named one by one in an `IN`
     // list, shuffled, one of them twice. Still a `kSelectRange` with the
     // range's `lo` and `hi`, so the oracle's expectation is the range's and
@@ -321,7 +321,7 @@ private:
     // finds. Its own stream, so `write_list_rng_` draws what it drew.
     Rng write_conjunct_rng_;
     std::string KeyPredicate(std::uint64_t key);
-    // **A locking read** (DC, `instructions/v3.2.0/workorder-dc-select-for-
+    // **A locking read** (DC, `instructions/v3.4.0/workorder-dc-select-for-
     // update.md`), with the shapes only: inside a `READ WRITE` transaction,
     // 40 in 100 of the stream's reads by tuple key, by range and by `v`
     // carry `FOR UPDATE`. The op's kind and fields are unchanged, so the

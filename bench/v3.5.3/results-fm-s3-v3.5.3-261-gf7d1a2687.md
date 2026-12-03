@@ -53,7 +53,7 @@ are the first run.
 | worktree, branch | `wf-fm` at `f7d1a2687`, the driver's S3 cells and the delta-read `shape_cost` uncommitted at the run and committed with this file |
 | binary | the opening commit's (FM-S0: `5bb512ce6` with the host's Android diff, `Release`, sha256 `2482280d...5666`) |
 | arms | A, and C a byte copy of A; `cores = 1` (the race: one server of A's binary at `cores = 2`, reactors on CPUs 2 and 3); arms alternated and swapped between CPUs 2 and 3 a round; the shapes of a cell interleaved, their order reversed every other round; every block after a settle (0 blocks at its limit). **Defect in this run, fixed in the driver after it**: `paired()` pinned each arm only as its turn came, so from round 1 on the round's first arm ran on the CPU the idle other arm was still pinned to, its idle burn (FM-S1: 81-94 ms a second) able to preempt it inside the blocks and so inside `cpu_us`. Every shape of one arm and round shared that condition, so the within-round ratios were less exposed than the medians in us and the C-against-A null; the four cells were run again with the fix (§0) |
-| work order | `instructions/v3.2.0/workorder-fm-costs-never-located.md` §4, FM-S3 |
+| work order | `instructions/v3.6.0/workorder-fm-costs-never-located.md` §4, FM-S3 |
 | driver | `tools/fm_s0.py --rounds 8 --n 10000 --n-row 30000 --n-twin 1000 --k 200 --k-race 300 --cells heap_twin,walk_nomatch,onconflict,ukey_race` |
 | device | `$HOME/bench-runs/fm/s3/` (`/dev/block/dm-60`, f2fs) |
 | host | as FM-S0: aarch64 under PRoot, 4 CPUs in the affinity, no `perf`, no PMU, no valgrind |

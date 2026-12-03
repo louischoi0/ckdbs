@@ -5,7 +5,7 @@
 #include <gtest/gtest.h>
 
 // **The contract suites' column-cycle configuration** (CD-S4,
-// `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md` §9): a
+// `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md` §9): a
 // relation whose last column reached its slot through a dropped column's -
 // added, written with a spilled value, dropped, cleaned by `PURGE DROPPED
 // COLUMNS`, the slot taken again - must answer every query as one whose

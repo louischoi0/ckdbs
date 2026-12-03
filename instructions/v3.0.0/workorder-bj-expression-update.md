@@ -60,7 +60,7 @@ no file under `instructions/` uses BJ. BJ is the next free letter.
   the same trail test as the park (§1.5). BJ-R9 depends on that test being
   exact. The file overlap is `command_dispatcher.cpp`, so BJ-S4 starts
   after BA's code lands on `main` (§3's note).
-- **AQ** (`workorder-aq-expression-cabins.md`, opened 2026-10-06, no stage
+- **AQ** (`instructions/v3.3.0/workorder-aq-expression-cabins.md`, opened 2026-10-06, no stage
   started): an expression Cabin evaluates its function expression `F` at
   the two write sites, UPDATE's included, over the row the write hook is
   handed (AQ §1.4). `[design]` BJ's evaluator and AQ's `F` evaluate the

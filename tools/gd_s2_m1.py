@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """GD-S2's reading: DK's M1 over GD-S1's cuts, with both same-binary controls in the run.
 
-`instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md` section 6 (GD-S2).
+`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` section 6 (GD-S2).
 The shapes, the preload, the statements and the CPU reading are
 `tools/dk_close.py`'s, imported, not copied. What differs from its `m1`:
 

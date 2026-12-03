@@ -589,10 +589,10 @@ index_purge_driver = off
 # compare replies byte for byte across it. On by default.
 scan_kernel = on
 
-# ---- The join order (instructions/v3.2.0/workorder-cb-join-planner.md) -------
+# ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
 #
 # Who may change the order a SELECT's inner joins run in
-# (instructions/v3.2.0/workorder-cx-managed-plans.md, docs/spec/parser-v2.md
+# (instructions/v3.4.0/workorder-cx-managed-plans.md, docs/spec/parser-v2.md
 # I12). Three values:
 #
 #   fixed    The default. The engine chooses a statement shape's order once -

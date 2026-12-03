@@ -124,7 +124,7 @@ inline constexpr Oid kTypeDroppedTable = 34;
 // match the other's tombstones.
 inline constexpr Oid kTypeDroppedNamespace = 35;
 
-// A **view**'s sys.objects row (DP-Q3, `instructions/v3.2.0/workorder-dp-view.md`):
+// A **view**'s sys.objects row (DP-Q3, `instructions/v3.5.0/workorder-dp-view.md`):
 // a name in a namespace's one relation name space beside its tables (NS6),
 // so a table and a view never share a name; its text, columns and
 // dependencies are its sys.views rows. A dropped view is retyped to
@@ -268,7 +268,7 @@ inline constexpr Oid kSysCabinExprsColumnOidBase = 154;
 // path ever meets a row of it.
 inline constexpr Oid kSysStatisticsTable = 160;
 
-// sys.plans (instructions/v3.2.0/workorder-cx-managed-plans.md CX-S1,
+// sys.plans (instructions/v3.4.0/workorder-cx-managed-plans.md CX-S1,
 // docs/spec/parser-v2.md I12): one row per managed plan - at CX-S1a, the
 // join orders `join_order = fixed` captured, persisted off the statement by
 // core 0's `system` task and read back at a mount. The fourth declaration

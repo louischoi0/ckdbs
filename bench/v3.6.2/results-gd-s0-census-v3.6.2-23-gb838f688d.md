@@ -1,7 +1,7 @@
 # GD-S0: the census - a resident point `SELECT` over KWP makes 65 heap allocations, 6 of them coroutine frames (4,168 B); a one-row write makes 43 to 55, 2 of them frames; no frame is freed by a thread other than its maker
 
 [measured] Measured 2026-12-02, on `wf-gd` for
-`instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md` GD-S0, at
+`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` GD-S0, at
 `b838f688d` (`v3.6.2-23-gb838f688d`) with this stage's uncommitted census
 files and the host's local port patch (below). No engine source changed in
 this stage. Counts are exact; the one timed figure (§6) is this host's and

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DQ-S0's premise: what a join on a cabined inner column costs before its keys converge.
 
-`instructions/v3.2.0/workorder-dq-cabin-miss-build.md` section 5 (DQ-S0 (iii)).
+`instructions/v3.5.0/workorder-dq-cabin-miss-build.md` section 5 (DQ-S0 (iii)).
 One binary, `cores = 1`, `relaxed`, every page resident (the relations are
 made in a 65,536-frame pool and never leave it), `join_order = written` so the
 written outer side drives, and `join_build_max_rows` raised above the largest

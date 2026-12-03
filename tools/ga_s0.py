@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GA-S0's measurement (`instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md` §5).
+"""GA-S0's measurement (`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md` §5).
 
     ga_s0.py --bin BIN --eqbench EQ --workdir DIR --port P --out RUNS.jsonl
              [--cells S5_1,S5_4,W16,W64,W256,SP] [--durs group,strict] [--pg-port N]

@@ -79,7 +79,7 @@ was consistent was not checked. Until this is explained, an 8-core
 throughput figure from this harness is read with the failed run named.
 
 **FN-S0, 2026-12-01** (on `wf-fn` at `a25bdd434`, `v3.5.3-152-ga25bdd434`;
-`instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md` §5,
+`instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md` §5,
 `bench/v3.5.3/results-fn-s0-stop-loop-v3.5.3-152-ga25bdd434.md`).
 
 - **Not reproduced in 12.** The cell above, run 12 times in a loop on the

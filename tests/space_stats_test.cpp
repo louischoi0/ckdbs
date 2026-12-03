@@ -1,5 +1,5 @@
 // **How much of a relation is delete-marked, and how often its leaves
-// divide** (DF-S4, `instructions/v3.2.0/workorder-df-statistics-coverage.md`
+// divide** (DF-S4, `instructions/v3.4.0/workorder-df-statistics-coverage.md`
 // §2 part D, DF-Q9 (a)): `sys.relation_stats`' `est_delete_marked`,
 // `leaf_divisions` and `leaf_compactions`, and `sys.indexes`'
 // `leaf_divisions`. One dispatcher with a transaction manager - a `PURGE`

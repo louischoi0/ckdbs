@@ -14,7 +14,7 @@ a point read or a two-relation tuple key join nothing measurable; enabling a
 one-relation plan costs a point read about 0.1 to 0.2 µs of CPU (0.5 to
 1 %), at the edge of the floor and with the same sign in both runs.
 
-Work order: `instructions/v3.2.0/workorder-cx-managed-plans.md` §6 and the
+Work order: `instructions/v3.4.0/workorder-cx-managed-plans.md` §6 and the
 stage log §8 (no CX stage's overhead was measured before this file). Driver
 and raw output: `archive/cx-close-v3.4.12-115-ga32528a4/` (`cx_close.py` is the
 CB close driver `bench/v3.2.0/archive/cb-close-v3.2.0-176-g62adcf76/cb_close2.py`

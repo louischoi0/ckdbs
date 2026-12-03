@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DX's milestone-close overhead measurement: a pool that is not full pays nothing (DX-R5).
 
-`instructions/v3.2.0/workorder-dx-pool-under-pressure.md` section 3, DX-R5.
+`instructions/v3.5.0/workorder-dx-pool-under-pressure.md` section 3, DX-R5.
 
 Built on `tools/dw_close.py` (imported unmodified: its Server, kwp helpers, CPU
 read and quiet gate). Three arms, each a COPY of a binary, each on a fresh

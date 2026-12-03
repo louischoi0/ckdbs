@@ -18,7 +18,7 @@
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/manager.hpp"
 
-// BY-S1 (`instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`):
+// BY-S1 (`instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`):
 // an anchor slot can be removed (BY-R5), the mount's predicate finds the
 // trees a relation owes (BY-R1), and a live index whose slot is gone is
 // refused rather than read through its creation root (BY-R10).

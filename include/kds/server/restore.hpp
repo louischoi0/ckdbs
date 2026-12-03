@@ -81,7 +81,7 @@ class DevicePageStore;
 namespace kds::server {
 
 // **The stale directories' pages, taken back** (DV-S2, DV-Q4 (a),
-// `instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`). Before the
+// `instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`). Before the
 // renewal, every directory a pattern row names is walked; at that point no
 // live root names any Waystone page - every directory is about to be
 // replaced and nothing has recorded since the mount began - so:

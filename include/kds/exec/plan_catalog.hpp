@@ -17,7 +17,7 @@ class WalManager;
 }
 
 // **`sys.plans`: the plans a statement shape is held to, as catalog rows**
-// (CX-S1a, instructions/v3.2.0/workorder-cx-managed-plans.md CX-R8;
+// (CX-S1a, instructions/v3.4.0/workorder-cx-managed-plans.md CX-R8;
 // docs/spec/parser-v2.md I12). A row is one of three origins - the third, a
 // holder's (FR-S2), is an administrator's row with an owner, described
 // below - and first of two: a **captured**
@@ -218,7 +218,7 @@ bool PlanRowIsValid(catalog::Catalog& catalog, const PlanRow& row);
 
 // **Whether a plan can still match a statement, where the engine can
 // establish that it cannot** (DI-S4,
-// `instructions/v3.2.0/workorder-di-shape-identity.md` DI-Q5 (a), DI-Q10
+// `instructions/v3.4.0/workorder-di-shape-identity.md` DI-Q5 (a), DI-Q10
 // (a) as DI-S0 restated it). A plan is keyed by its statement's fetch id -
 // a hash of the text - and its relations' oids. A rename keeps the oids and
 // changes what a text must spell to reach them, so after one the plan's

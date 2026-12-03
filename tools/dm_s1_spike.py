@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DM-S1's ceiling: U1's memo against the base on M1's and M3's cells.
 
-`instructions/v3.2.0/workorder-dm-leaf-upper-bound.md` section 5 (DM-S1).
+`instructions/v3.4.0/workorder-dm-leaf-upper-bound.md` section 5 (DM-S1).
 Needs a server built from the spike (branch `worktree-dm-s0-spike`, never
 landed) whose memo `DM_MEMO_ENTRIES` sizes (0 is off: today's path). One
 binary serves every arm, so an arm differs from another by the memo alone.

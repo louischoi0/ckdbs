@@ -12,7 +12,7 @@ Related: `docs/inflight/known-gaps.md` (each finder was told to leave out
 what it records); `docs/inflight/README.md` (its rule - "verified against
 the code, at a named commit, or it does not go in" - is why the open
 findings are here and not under `docs/inflight/bugs/`);
-`instructions/v3.2.0/workorder-cr-read-committed-rerun.md` (written, not
+`instructions/v3.6.0/workorder-cr-read-committed-rerun.md` (written, not
 opened: it re-runs a writer refused on a decided newer version, which is
 beside F4 and does not cover it - F4's row is passed over before any
 refusal).
@@ -28,7 +28,7 @@ anything was changed:
 | F17, F23 | applied in part |
 | F26 to F28, F30 to F32 | applied - duplication folded into one copy each |
 | F29 | applied in part, with one stated change of behaviour |
-| F4 | found as described; **ruled (a) on 2026-11-15 and fixed** on `audit-f4-where-on-snapshot` (`instructions/v3.2.0/raft-marks-2026-11-15.md`) |
+| F4 | found as described; **ruled (a) on 2026-11-15 and fixed** on `audit-f4-where-on-snapshot` (`instructions/v3.4.0/raft-marks-2026-11-15.md`) |
 | F24 | not applied: the re-read is kept |
 
 **What bounds that.** Only F1's cell was run against the unfixed tree and
@@ -126,7 +126,7 @@ line; its text as the finder wrote it is at `f7c312cf`.
 
 #### F4. UPDATE/DELETE judge the WHERE on an invisible writer's head bytes and skip the row with no conflict (dirty read)
 
-**Ruled (a) by the operator on 2026-11-15 and fixed** (`instructions/v3.2.0/raft-marks-2026-11-15.md`): `WriteWalk::Qualify` resolves the snapshot's version when the page's fails the WHERE and its writer is undecided, or committed after the view under `REPEATABLE READ`; a match goes to `Claim`. The rule is `txn.md` §5's "Which version selects a row", and `MidWalkWaitTest`'s four `F4...` cells pin it. What follows is the finding as it stood.
+**Ruled (a) by the operator on 2026-11-15 and fixed** (`instructions/v3.4.0/raft-marks-2026-11-15.md`): `WriteWalk::Qualify` resolves the snapshot's version when the page's fails the WHERE and its writer is undecided, or committed after the view under `REPEATABLE READ`; a match goes to `Claim`. The rule is `txn.md` §5's "Which version selects a row", and `MidWalkWaitTest`'s four `F4...` cells pin it. What follows is the finding as it stood.
 
 **Read again and found as described; not fixed - the operator's to rule on.** `apply` and `qualifies` judge the WHERE on the page's current bytes whenever `Classify` answers anything but `kNoVersion`, so a row whose head an undecided writer changed is skipped before the conflict check. `tests/lock_family_test.cpp`'s `MidWalkWaitTest` fixture comment already states it ("`apply` evaluates the WHERE against the page's current bytes, not against the version the view would resolve"); `txn.md` §5 gives the verdict for a row the writer reaches and does not say which version selects the rows. A fix turns a statement that answers `UPDATED 0` today into one that waits or is refused, which is a change of contract, not a repair.
 

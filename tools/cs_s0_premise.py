@@ -2,7 +2,7 @@
 """CS-S0's premise cells: what `BEGIN; <k> tuple key SELECTs; COMMIT` costs a
 client over the same k SELECTs in autocommit.
 
-`instructions/v3.2.0/workorder-cs-read-only-transaction.md` section 5 (CS-S0)
+`instructions/v3.4.0/workorder-cs-read-only-transaction.md` section 5 (CS-S0)
 and CS-Q1. One binary (a copy, hashed), one server per (durability, cores)
 configuration with a fresh data file, one preloaded BTREE relation
 `cs_t (id int64, a int64, b int64)` of --rows rows, and per cell three arms:

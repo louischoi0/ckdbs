@@ -475,7 +475,7 @@ slightly more than a settled mark's one comparison.
 ### 5e. `CREATE INDEX` and `DROP INDEX` take the relation `X`
 
 **Except a plain `CREATE INDEX` in autocommit, which builds online since CI**
-(`index.md` §10.3, `instructions/v3.2.0/workorder-ci-online-index-build.md`).
+(`index.md` §10.3, `instructions/v3.4.0/workorder-ci-online-index-build.md`).
 It takes the relation `IS`, announces its row flagged building, waits for
 the writers granted `IX` before that announce, backfills while writers keep
 writing, and clears the flag before it decides. It is atomic as below - a

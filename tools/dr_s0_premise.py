@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DR-S0, DR-S0b and DR-S0c: what a primary key over an unchanged Keystone costs today.
 
-`instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md` section 5. One
+`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md` section 5. One
 binary, `cores = 1`, `relaxed`, every page resident, one fresh server a cell,
 the cells of a round in an order rotated per round. Nothing in the engine is
 changed: every cell runs statements the engine answers today.

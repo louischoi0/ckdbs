@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FX-S0's counts (`instructions/v3.2.0/workorder-fx-cures-that-are-quiet-wrong.md` §4).
+"""FX-S0's counts (`instructions/v3.6.0/workorder-fx-cures-that-are-quiet-wrong.md` §4).
 
 Three cells, each from a fresh server, `build-release`'s `kds_server`:
 

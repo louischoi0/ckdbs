@@ -1,0 +1,4 @@
+search: 254 length pairs tried in 0.2 s
+lengths (bytes): (2544, 40, 5520, 3288, 2496, 1312), candidate total_len 15200
+engineered lengths: accepted under 2000 of 2000 random seeds
+control (len2 + 8):  accepted under 0 of 2000 random seeds

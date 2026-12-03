@@ -4,7 +4,7 @@
 (`v3.5.0-36-ge9952d64`), whose source is `origin/main`'s `46ee8a6e`, with
 a measurement-only spike over it (`archive/dg-s0-premise-v3.5.0-36-ge9952d64/dg-s0-spike.patch`,
 `KDS_DG_SPIKE`). The spike is not landed and has no test or proof. The
-order is `instructions/v3.2.0/workorder-dg-wal-segment-body.md` §5, DG-S0,
+order is `instructions/v3.4.0/workorder-dg-wal-segment-body.md` §5, DG-S0,
 opened on the operator's standing go-ahead (`raft-marks-2026-11-21.md` §3).
 There are 54 cells, 18 shapes × 3 runs, all on ext4. **No bar is set
 (DG-Q1 (a)): V0 is the operator's reading of §1.**

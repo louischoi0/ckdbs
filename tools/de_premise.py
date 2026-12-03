@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DE-S0's premise cells: what a pool miss costs the sessions that did not miss.
 
-`instructions/v3.2.0/workorder-de-page-read-off-the-reactor.md` §5. One
+`instructions/v3.4.0/workorder-de-page-read-off-the-reactor.md` §5. One
 relation, `de_big`, of `--rows` wide rows is loaded once and every cell
 mounts the same data file read-only in effect (no cell writes a row). Hot
 sessions read tuple keys in `[1, --hot-keys]` open-loop, so their leaves stay

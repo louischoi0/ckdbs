@@ -181,7 +181,7 @@ Status LogBuiltTree(wal::WalManager* wal, storage::PageStore& store, std::uint64
 }
 
 // Gives back the pages of a tree a failed build filled (BX-Q6 (b),
-// `instructions/v3.2.0/workorder-bx-unique-index.md`). `FreePage`'s
+// `instructions/v3.3.0/workorder-bx-unique-index.md`). `FreePage`'s
 // precondition holds by the build's order: the tree is logged only after the
 // backfill succeeds (`LogBuiltTree`), and named only after that (the
 // `sys.indexes` row, its anchor slot), so no record that names a page can

@@ -99,7 +99,7 @@
 //
 // ---- Every user relation is a clustered B+ tree ----------------------------
 //
-// Since BZ (`instructions/v3.2.0/workorder-bz-heap-hidden-key.md`) a heap is
+// Since BZ (`instructions/v3.4.0/workorder-bz-heap-hidden-key.md`) a heap is
 // a btree whose tuple key is the engine's hidden column 0, so no handler
 // here branches on storage. A btree **leaf is a heap page**: the row codec,
 // `PageView` reads/overwrites and the `SHOW PAGE` dump work on it as on any
@@ -321,7 +321,7 @@ struct DispatchOutcome {
     WalkCursor walk_cursor = {};
 
     // **A write's walk gave its core back at a slice boundary** (DT,
-    // `instructions/v3.2.0/workorder-dt-write-path-yield.md` §2.3): beside
+    // `instructions/v3.5.0/workorder-dt-write-path-yield.md` §2.3): beside
     // `parked_mid_walk`, and it says the park waits for nothing - the
     // statement is resumed after one yield. Never beside `write_block`: a
     // pause is taken between two leaves and a held row inside one. The
@@ -427,7 +427,7 @@ struct DispatchOutcome {
     bool returning = false;
 
     // **What the statement's last run counted, for `sys.statement_stats`**
-    // (DF-S1, `instructions/v3.2.0/workorder-df-statistics-coverage.md` §2
+    // (DF-S1, `instructions/v3.4.0/workorder-df-statistics-coverage.md` §2
     // part A). Carried for `fetch_id`'s reason; a re-run's replaces the run
     // before it, and a refusal built over the outcome drops them.
     //
@@ -1379,7 +1379,7 @@ private:
     // `{CREATE | DROP} NAMESPACE <name>` (AF-T3). One handler for both, as
     // the parser has one production - see `NamespaceStmt` (ast.hpp).
     DispatchOutcome HandleNamespace(std::string_view line, Session& session);
-    // `CREATE VIEW` / `DROP VIEW` (instructions/v3.2.0/workorder-dp-view.md).
+    // `CREATE VIEW` / `DROP VIEW` (instructions/v3.5.0/workorder-dp-view.md).
     DispatchOutcome HandleView(std::string_view line, Session& session);
 
     // Both take the session so a `CREATE TABLE` inside an explicit
@@ -2300,7 +2300,7 @@ private:
     class WriteWalk;
 
     // **Where a write's walk gives its core back** (DT,
-    // `instructions/v3.2.0/workorder-dt-write-path-yield.md` §2.3): between
+    // `instructions/v3.5.0/workorder-dt-write-path-yield.md` §2.3): between
     // two leaves, the one place it holds no latch, no pin and no no-refuse
     // window (DT-R1). `leaves` is the slice: a walk that has visited that
     // many pauses before the next. A leaf whose read would wait is read
@@ -3073,7 +3073,7 @@ private:
     // for every reader, or a statement still on an older schema word, is
     // returned as `purge_wait`; the rows cleaned before it stay clean.
     DispatchOutcome HandlePurgeDroppedColumns(const parser::PurgeStmt& stmt, Session& session);
-    // `PURGE INDEX <name>` (DD, `instructions/v3.2.0/workorder-dd-index-entry-purge.md`):
+    // `PURGE INDEX <name>` (DD, `instructions/v3.5.0/workorder-dd-index-entry-purge.md`):
     // a `PurgeIndexRun`, one attempt a slice, yielding between them.
     DispatchOutcome HandlePurgeIndex(const parser::PurgeStmt& stmt, Session& session);
     // `resume_from` is where a parked walk of this statement stopped

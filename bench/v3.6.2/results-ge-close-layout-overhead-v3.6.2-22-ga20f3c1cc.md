@@ -1,7 +1,7 @@
 # GE close measurement, second A/B: the closing server (`high_lsn_` moved) against the opening commit - H9 not refuted at 4 cores, at a resolution of 16 %; with the cells' flush wait-out in a post-hoc model, -7.0 µs an operation (-18.6 to +4.7)
 
 [benchmark] Measured 2026-12-02, 23:12 to 23:35 (KST), on `wf-ge` for
-`instructions/v3.2.0/workorder-ge-commit-wait-two-syncs.md` GE-S6, on the
+`instructions/v3.6.0/workorder-ge-commit-wait-two-syncs.md` GE-S6, on the
 operator's word of 2026-12-02 (the order's §5a, option (a)). **A** is
 `5168f2ee3` (`v3.6.2-16-g5168f2ee3`), the commit GE opened from; **B'** is
 `a20f3c1cc` (`v3.6.2-22-ga20f3c1cc`), GE's closing server: GE-S1's counter

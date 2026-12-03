@@ -2,7 +2,7 @@
 
 Measured 2026-12-02 14:55 to 15:09 (KST) on `wf-fz` at `ce67483ff`
 (`v3.5.3-312-gce67483ff`, FZ-S1's review commit), for
-`instructions/v3.2.0/workorder-fz-run-queue-wait.md` FZ-S2. Raw samples,
+`instructions/v3.6.0/workorder-fz-run-queue-wait.md` FZ-S2. Raw samples,
 each cell's shape, client output and ASH window: `archive/fz/s2/`; the
 tables below are `archive/fz/fzsumm.py`'s output (`archive/fz/s2/summary.md`).
 

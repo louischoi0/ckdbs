@@ -2,7 +2,7 @@
 
 Measured 2026-11-30, 01:27 to 01:39 UTC, on worktree `fa-what-still-stops-a-core`
 at `eec5268ae` (`v3.5.2-6-geec5268ae`), for
-`instructions/v3.2.0/workorder-fa-what-still-stops-a-core.md` §4 (FA-S0).
+`instructions/v3.5.0/workorder-fa-what-still-stops-a-core.md` §4 (FA-S0).
 Driver `tools/fa_s0_census.py` (sha256 `ab145737aa0b1e03...`), tables by
 `tools/fa_s0_report.py`; raw records, server logs and the two in-process
 bench outputs are under `archive/fa-s0-census-v3.5.2-6-geec5268ae/`.

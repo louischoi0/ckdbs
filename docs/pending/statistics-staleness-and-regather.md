@@ -2,8 +2,8 @@
 
 **Status: PENDING.** Raised 2026-11-18. `[source-read]` claims read on
 worktree `cx-plan-change-option` at `d4bda61f`. Related:
-`instructions/v3.2.0/workorder-cy-managed-statistics.md` (CY, which leaves
-this out), `instructions/v3.2.0/workorder-cx-managed-plans.md` (CX),
+`instructions/v3.4.0/workorder-cy-managed-statistics.md` (CY, which leaves
+this out), `instructions/v3.4.0/workorder-cx-managed-plans.md` (CX),
 `docs/spec/plan-stats.md`, `docs/spec/sys-views.md` §6.2.
 
 ## What prompted it
@@ -11,7 +11,7 @@ this out), `instructions/v3.2.0/workorder-cx-managed-plans.md` (CX),
 `[operator]` CLA listed five gaps in the engine's statistics against
 commercial systems. The operator took four into a work order and deferred
 the fourth: *"leaving item 4 out for now ... Item 4 needs more thought"*
-(`instructions/v3.2.0/raft-marks-2026-11-18.md` §5). Item 4 was: the engine
+(`instructions/v3.4.0/raft-marks-2026-11-18.md` §5). Item 4 was: the engine
 has no rule for when a statistic should be gathered again. Commercial
 systems decide from a count of modified rows - SQL Server's auto-update
 threshold, PostgreSQL's autovacuum analyze threshold, Oracle's 10 % rule.
@@ -25,7 +25,7 @@ threshold, PostgreSQL's autovacuum analyze threshold, Oracle's 10 % rule.
   under a constant row count and nothing sees it.
 - `[source-read]` The write path feeds the planner nothing: "no
   commit-time deltas, no per-row counters and no change on the write path"
-  (`instructions/v3.2.0/workorder-cc-plan-statistics.md:280`).
+  (`instructions/v3.3.0/workorder-cc-plan-statistics.md:280`).
 - `[source-read]` A per-relation count of written rows does exist, for
   observability: `sys.relation_stats`' `inserts`, `updates`, `deletes` and
   `purged`, per core, memory-resident, counted when a statement answers and

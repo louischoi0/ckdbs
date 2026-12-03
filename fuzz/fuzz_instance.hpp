@@ -1,7 +1,7 @@
 #pragma once
 
 // A fresh in-memory instance per fuzz input (BS-S5,
-// instructions/v3.0.0/workorder-bs-test-hardening.md): one core, no log,
+// instructions/v3.4.0/workorder-bs-test-hardening.md): one core, no log,
 // a fixed schema - two relations, an index, a foreign key, a few rows -
 // built through the dispatcher as a client would; no Cabin store. Fresh per input so
 // a crash replays from its input alone (BS-R3); kwp_session_test.cpp's

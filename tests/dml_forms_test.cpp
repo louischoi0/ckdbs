@@ -10,7 +10,7 @@
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/manager.hpp"
 
-// BU-S8 (instructions/v3.0.0/workorder-bu-basic-query-surface.md): the DML
+// BU-S8 (instructions/v3.3.0/workorder-bu-basic-query-surface.md): the DML
 // forms - expressions in VALUES, INSERT ... SELECT, ON CONFLICT DO NOTHING
 // (BU-Q18), UPDATE ... FROM and DELETE ... USING (BU-Q16), RETURNING
 // (BU-Q17). The dataset is anti-kdbs F004's, `w` a copy of `cust` each test

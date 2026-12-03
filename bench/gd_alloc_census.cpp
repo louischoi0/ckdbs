@@ -1,5 +1,5 @@
 // bench/gd_alloc_census.cpp - GD-S0's counting allocator
-// (`instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md`, GD-Q1).
+// (`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md`, GD-Q1).
 //
 // Linked with `src/server/main.cpp` into `kds_alloc_census`: the server
 // itself, unchanged, with the global `operator new`/`operator delete`

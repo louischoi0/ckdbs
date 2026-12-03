@@ -232,7 +232,7 @@ note changes neither.
   **(CQ, 2026-11-12)** Explored as a declared column under an exception
   the operator granted for a spike only (CQ-Q1 (a)); closed narrow, not
   adopted. The findings are in
-  `instructions/v3.2.0/workorder-cq-column-reservation.md` §8 (CQ-S3) and
+  `instructions/v3.4.0/workorder-cq-column-reservation.md` §8 (CQ-S3) and
   §9. R1, R2 and R3 stand as ruled.
 - Sagas, compensation callbacks, at-most-once tokens (CN-5) and any
   cross-instance step. The inverse is defined here; who calls it is not.

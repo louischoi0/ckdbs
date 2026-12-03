@@ -1,6 +1,6 @@
 # DZ-S0 - what one cadence checkpoint run holds its own reactor for, piece by piece (`v3.4.17-202-g481d101aa`)
 
-Work order: `instructions/v3.2.0/workorder-dz-checkpoint-reactor-residue.md`
+Work order: `instructions/v3.5.0/workorder-dz-checkpoint-reactor-residue.md`
 DZ-S0, opened on the operator's standing go-ahead (`raft-marks-2026-11-27.md`
 §11). Measured 2026-11-27 15:38-15:43 UTC on the worktree
 `dz-checkpoint-reactor-residue` at `481d101aa` (`v3.4.17-202-g481d101aa`),

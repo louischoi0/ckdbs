@@ -2,7 +2,7 @@
 """DJ-S0's premise cells: what a connection costs, what a connect-and-close
 loop costs the sessions beside it, and where `Begin` refuses.
 
-`instructions/v3.2.0/workorder-dj-connections-sessions-cursors.md` section 5
+`instructions/v3.5.0/workorder-dj-connections-sessions-cursors.md` section 5
 (DJ-S0). One binary (hashed), `auth = off`, the server pinned to one CPU a
 core (its other threads to CPUs 4-7) and the driver to CPU 0. The timed
 arms of `beside` and `churn` hold for a quiet host - no compiler, linker or

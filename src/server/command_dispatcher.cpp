@@ -5848,7 +5848,7 @@ struct ReleaseAtScopeEnd {
 
 // ---- `PURGE INDEX <name>` (DD) ---------------------------------------------
 //
-// A `BuildRun` with no transaction (`instructions/v3.2.0/workorder-dd-index-entry-purge.md`,
+// A `BuildRun` with no transaction (`instructions/v3.5.0/workorder-dd-index-entry-purge.md`,
 // DD-S3's remedy): **each slice is one attempt** - the relation's `IX` and
 // every row unit it takes under one holder of its own, all given back when
 // the slice returns - **and the run yields between slices**, so a statement
@@ -6409,7 +6409,7 @@ DispatchOutcome CommandDispatcher::HandleIndex(std::string_view line,
         return Refused(s);
     }
 
-    // **CI: an online build** (`instructions/v3.2.0/workorder-ci-online-index-build.md`)
+    // **CI: an online build** (`instructions/v3.4.0/workorder-ci-online-index-build.md`)
     // for a plain `CREATE INDEX` in autocommit, where a drain can park: it
     // holds the relation `IS`, announces its row flagged building before the
     // walk, and lets writers run. A unique index (CI-Q6 (a)), `REINDEX`
@@ -7970,7 +7970,7 @@ StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAcces
 }
 
 // **A column-listed statement's rows in the physical shape** (BW-S6, BW-Q12
-// of `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`): each
+// of `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): each
 // value goes to the column its list position names, so no column change can
 // shift it (BW-Q11's gap does not reach a listed row). The tuple key comes
 // first when the list names it and the row's value is not `NULL`; a `NULL`
@@ -8067,7 +8067,7 @@ StatusOr<parser::InsertStmt> NormalizeListedInsertRows(const catalog::TableAcces
 // (BW-S6).
 //
 // **A heap's row is the short form, always** (BZ-R3 of
-// `instructions/v3.2.0/workorder-bz-heap-hidden-key.md`): it carries exactly
+// `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`): it carries exactly
 // the visible columns and its key is issued - no length names the hidden key,
 // so BW-Q9's ambiguity cannot arise and a changed heap takes the same rule.
 // `[quiet-wrong]`: a heap row one value longer must be refused, never read
@@ -10368,7 +10368,7 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
     }
 
     // **Positional `VALUES` name the live columns** (BW-R6, BW-Q9 of
-    // `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`), and a
+    // `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`), and a
     // column list names its own (BW-S6): a column-listed statement, a
     // relation whose column set changed, or a row whose tuple key is `NULL`,
     // takes its rows normalized here, once (`NormalizeInsertRows`), so
@@ -13815,7 +13815,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     const bool trailable = compiled.determinism != exec::DeterminismClass::kD2;
 
     // **The gate: only an opted pattern pays for Waystone** (CF-S1c,
-    // `instructions/v3.2.0/workorder-cf-waystone-premise.md` §8.3). With
+    // `instructions/v3.4.0/workorder-cf-waystone-premise.md` §8.3). With
     // nothing opted on the instance a `SELECT` pays one atomic load; with
     // something opted and not this shape, one hash miss in this core's
     // opted map, which is complete per generation and never scanned on a
@@ -15307,7 +15307,7 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
     return out;
 }
 
-// ---- CREATE VIEW / DROP VIEW (instructions/v3.2.0/workorder-dp-view.md) ---
+// ---- CREATE VIEW / DROP VIEW (instructions/v3.5.0/workorder-dp-view.md) ---
 //
 // One handler for both, `HandleNamespace`'s shape, under `InDdlStatement`:
 // the view's rows are placed or delete-marked under the DDL's transaction

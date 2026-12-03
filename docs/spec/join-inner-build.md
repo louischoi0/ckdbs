@@ -44,7 +44,7 @@ tuple key lookup (`step_vm.cpp`'s build probe, `exec::LocateRow`); a
 heap's entry is verified the same way, and its miss's lookup goes through
 its Keystone index (`heap-and-tuple.md` §3.1b).
 
-**The side it builds is chosen since CB-S2** (`instructions/v3.2.0/workorder-cb-join-planner.md`
+**The side it builds is chosen since CB-S2** (`instructions/v3.3.0/workorder-cb-join-planner.md`
 §3.3): the build hashes the inner step of the chain as before, and the join
 planner chooses which relation is the inner step - the one whose build its
 cost model prices cheapest, and a build it expects past `join_build_max_rows`
@@ -120,7 +120,7 @@ however few rows its own filter leaves: the tuple key arm ends the ladder for
 the step, and `BuildKeyOf` declines an equality on that column, so no plan's
 pin reaches a build for it either (`src/exec/step_compiler.cpp`). The rules
 examined for building such an inner, and what the descents cost on scenario 2,
-are `instructions/v3.2.0/workorder-ev-filtered-keyed-inner-build.md` §9. The correlated Cabin probe ranked above it carries the
+are `instructions/v3.5.0/workorder-ev-filtered-keyed-inner-build.md` §9. The correlated Cabin probe ranked above it carries the
 same annotation as its miss's fallback (§5a). No statistics, no cardinality estimate
 choose the annotation: the lazy form is what removes the need for one.
 Since CC-S3 the order that puts a relation on the inner side - and so

@@ -261,7 +261,7 @@ class ServerConnection:
         no field becomes a Python object.
 
         **The timed path of a driver whose PostgreSQL twin counts** (EF-S1,
-        `instructions/v3.2.0/workorder-ef-equal-client-scenario-drivers.md`):
+        `instructions/v3.5.0/workorder-ef-equal-client-scenario-drivers.md`):
         `send_command` decodes and renders every field, which on the EF-S0
         host is 16.6 us a statement and 1.4 to 1.7 us a returned row that the
         twin's client does not spend. Transaction control keeps its frames.

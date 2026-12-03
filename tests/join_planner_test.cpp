@@ -12,7 +12,7 @@
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 
-// The join planner (instructions/v3.2.0/workorder-cb-join-planner.md):
+// The join planner (instructions/v3.3.0/workorder-cb-join-planner.md):
 // range bounds through a join key (CB-S1) and the join order (CB-S2),
 // pinned on what a client sees - the reply's rows and ANALYZE's plan.
 //

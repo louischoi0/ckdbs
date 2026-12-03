@@ -28,7 +28,7 @@ the built arm.
 |---|---|
 | date executed | 2026-11-26, about 19:03-19:05 UTC |
 | branch / commit | `worktree-du-keyed-write` at `60dc593af`, `git describe --tags` = `v3.4.17-150-g60dc593af`; the tree clean but for the driver below |
-| work order | `instructions/v3.2.0/workorder-du-keyed-write.md` §5, DU-S0; DU-Q1 (a) |
+| work order | `instructions/v3.5.0/workorder-du-keyed-write.md` §5, DU-S0; DU-Q1 (a) |
 | build | Release (`cmake -DCMAKE_BUILD_TYPE=Release`, target `kds_server`), built in this worktree at the measured commit; the binary's mtime 19:03:30 UTC |
 | binary | a copy, `build-release/du-s0-run/kds_server.measured`, sha256 `d9e683d9b312c7e2f3aa4ddf26d81a1b215afc10ce840ae7abe8ac65c22da9cc` |
 | device | `/dev/mapper/fedora-root`, xfs (`df -T` at run time) |
