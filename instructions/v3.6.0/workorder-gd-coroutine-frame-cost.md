@@ -974,3 +974,33 @@ merge's tree is `b172d69e9`'s, whose build inputs the suite read green
 (0 failed of 5,862, with the host hunks in no commit). `main` untouched.
 
 STAGE GD-S3 landed
+
+### GD-S4, the close: in progress 2026-12-03 (not landed)
+
+[measured] **The close's readings, on `wf-gd` at `670d78862`
+(`v3.6.4-23-g670d78862`)**:
+`bench/v3.6.4/results-gd-close-v3.6.4-19-g85d92ba8e.md`, archive
+`bench/v3.6.4/archive/gd/s4/` (A `b838f688d`, B `85d92ba8e`). A frame is
+46 ns recycled and 201 ns from the host's allocator, a plain call 5 ns;
+M1 inside both same-binary controls in 20 cells of 20 (H5's clause met,
+no verdict, KG-516); at four cores 0 or 1 global frame allocation in a
+late window for three shapes of six (KG-514); cells 35.3 minutes of 80.
+
+[verified] **Suite, twice, Debug, under `mlock build`, the host hunks in
+no commit.** On `670d78862`'s build inputs: 0 failed of 5,859 run (5,862
+listed, 3 disabled), 2,268 s. On the merge of `origin/dev` at `906f51c10`
+(`d20836379`, `v3.6.5-4-gd20836379`: WAL-AB-001-S2 and the re-filing,
+conflicts in three documents only): **0 failed of 5,890 run (5,893
+listed), 2,243 s**, after a rebuild of 2,664 s.
+
+**Review** (`critics-developer`, read only, two passes: the code pieces,
+then the record). Applied: `coro.hpp`'s sentence on when a frame reaches
+the heap; the bench's argument parsing and three comments; the driver's
+guards; H5 said refuted by its own clause; H4's steady-state clause
+stated; seven figures. Rejected: dropping a no-op line inside a timed
+loop of the bench (the committed loop stays the measured one); naming
+the results file by its full path in `coro.hpp` (a second rebuild of the
+tree for a spelling). **The corrections were not reviewed again.**
+
+**Left for the close**: this entry's commit, the `z` tag (§5a), the merge
+into `dev` with `--no-ff` and its push, and the closing lines.
