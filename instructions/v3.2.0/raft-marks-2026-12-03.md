@@ -30,3 +30,12 @@ carries the words of 2026-12-02 that led to them.
 | **Does not settle** | the order's opening (Q0); **Q1, `[quiet-wrong]`, the proof's acceptance, the operator's own mark**; the version the format event takes (Q2) and whether older volumes get a converter (Q5); the identity's inclusion (Q3); the one-core fall (KG-499), which the order leaves; its order against DY and WAL-AA-001; a commit, a merge, a push, a tag or a version |
 | **Recorded at** | this file; the order; `index.md`; `instructions/milestones.md` |
 
+## 4. The format change allowed; the day's orders merged into `dev` and pushed
+
+| | |
+|---|---|
+| **Word** | *"I allow it, so just push."* (given in Korean in a claude.ai session, rendered here), to CLA's report that the allowance of a format change had been given inside a question and was recorded so |
+| **Mark** | **A format change is allowed for `WAL-AB-001`**, `[operator]`, stated outright: the segment's format may move for the seed (the order's C1). **The commits of §1 to §3 and this record merged into `dev` and pushed**, from a claude.ai session's clone: a merge commit made over `origin/dev`, documents only (`CLAUDE.md`, `docs/rules/`, `instructions/`). Pushed with `--no-verify` on the hook's own terms, documentation only: **no hook ran and the suite was not executed**; no build input changed. No `critics-developer` review was made of any of the five orders |
+| **Does not settle** | **`WAL-AB-001`-Q1, the proof's acceptance, `[quiet-wrong]`**: the allowance is of a format event, not of a proof not yet written; the version the event takes (Q2), a converter (Q5), the identity's inclusion (Q3); any order's opening; `main`, which the operator merges; a tag or a version |
+| **Recorded at** | this file; `workorder-wal-ab-001-recycled-segment-body.md` §9; `index.md` |
+

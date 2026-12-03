@@ -258,3 +258,11 @@ quoted and were not re-run. **The operator's allowance of a format change
 was given inside a question** ("allow the format change ... would that be
 worth doing?") followed by "Write the work order": this order is written
 on it, and Q1 and Q2 are where it is marked.
+
+### The format change allowed, 2026-12-03
+
+The operator's word, given in Korean and rendered here: *"I allow it, so
+just push."* (`raft-marks-2026-12-03.md` §4). The format event of C1 is
+allowed outright. Q1 - the proof's acceptance - is not thereby marked: no
+proof exists yet. Not opened.
+
