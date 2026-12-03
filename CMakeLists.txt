@@ -11,7 +11,7 @@ endif()
 
 add_compile_options(-Wall -Wextra)
 
-# BS-S1's sanitizer configurations (instructions/v3.0.0/workorder-bs-test-hardening.md):
+# BS-S1's sanitizer configurations (instructions/v3.4.0/workorder-bs-test-hardening.md):
 # `address` is ASan + UBSan, `thread` is TSan, each in a build directory of
 # its own and built with clang (BS-Q2 (a)) by scripts/bs/. Empty, the
 # default, is the build the push hook runs, which never sets it (§6.1).
@@ -280,7 +280,7 @@ else()
         "KDS_WITH_TLS=OFF: the TLS channel and its tests are excluded; `tls = on` will be refused at startup")
 endif()
 
-# DO-Q1 (a) (`instructions/v3.2.0/workorder-do-frame-table-long-holds.md`):
+# DO-Q1 (a) (`instructions/v3.5.0/workorder-do-frame-table-long-holds.md`):
 # a bench build that counts and times every hold of every `Latch`
 # (`base/latch.hpp`), printed in `sys.meta`'s contention section. Off by
 # default: two clock reads a hold are a cost on the path being measured.
@@ -351,7 +351,7 @@ if(KDS_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 
-    # GD-S0's census (instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md,
+    # GD-S0's census (instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md,
     # GD-Q1): the server with the global operator new/delete replaced by a
     # pair that counts every allocation by its call stack. Driven by
     # tools/gd_census.py; no test runs it, so no default build links it:

@@ -28,7 +28,7 @@
 #include "kds/wal/log_scanner.hpp"
 #include "kds/wal/memory_log_device.hpp"
 
-// CZ-S3 (`instructions/v3.2.0/workorder-cz-checkpoint-roll-wait.md` §8.8): the
+// CZ-S3 (`instructions/v3.4.0/workorder-cz-checkpoint-roll-wait.md` §8.8): the
 // cadence checkpoint task tries the stream latch at its begin record, its end
 // record and its log park's flush, and parks on a busy answer instead of
 // sleeping its reactor thread; its recycle is tried and skipped. The rig is

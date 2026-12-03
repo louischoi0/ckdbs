@@ -13,7 +13,7 @@
 #include "kds/parser/ast.hpp"
 
 // An expression or predicate Cabin's key function `F`, compiled
-// (instructions/v3.0.0/workorder-aq-expression-cabins.md AQ-R1, R2, R4, R6;
+// (instructions/v3.3.0/workorder-aq-expression-cabins.md AQ-R1, R2, R4, R6;
 // docs/spec/cabin.md §3).
 //
 // AR1-4 makes a Cabin a key function `F: tuple -> K`. The **column** shape is

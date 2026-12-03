@@ -1,5 +1,5 @@
 // **What a statement shape costs, recorded by two cores at once** (DF-S1,
-// `instructions/v3.2.0/workorder-df-statistics-coverage.md` §2 part A, §5).
+// `instructions/v3.4.0/workorder-df-statistics-coverage.md` §2 part A, §5).
 //
 // Two claims no single-dispatcher cell reaches, on the two-core rig's real
 // reactors over one log:

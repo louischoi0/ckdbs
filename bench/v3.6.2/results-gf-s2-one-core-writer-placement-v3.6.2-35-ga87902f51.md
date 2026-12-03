@@ -2,7 +2,7 @@
 
 [benchmark] Measured 2026-12-03, 00:54 to 01:09 (KST), on `wf-gf` at
 `a87902f51` (`v3.6.2-35-ga87902f51`) for
-`instructions/v3.2.0/workorder-gf-segment-body-off-the-commits-sync.md`
+`instructions/v3.6.0/workorder-gf-segment-body-off-the-commits-sync.md`
 GF-S2, its §5a's H1b. **A** is GF-S1's base binary, built at `8a5b2fb88`
 (`git diff 8a5b2fb88 a87902f51` outside `docs/`, `bench/` and
 `instructions/` is empty, so it is this commit's code). **The arm** is

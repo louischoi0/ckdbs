@@ -10,7 +10,7 @@ carried to `known-gaps.md`.
 
 **BQ takes BL-S4's ruling 3 out of BL as its subject and does not mark it.**
 The ruling is *whether a roll keeps the stream latch across its device I/O*
-(`workorder-bl-session-balancer-priority-affinity.md` §6). BQ answers it by
+(`instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md` §6). BQ answers it by
 measurement, and BL-S4 waits on that answer and on BL's ruling 2 as before.
 
 W0 and W1 were questions, answered in the session. Their answers are §0.2

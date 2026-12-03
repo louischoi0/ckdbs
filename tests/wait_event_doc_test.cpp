@@ -8,7 +8,7 @@
 
 #include "kds/stats/wait_event.hpp"
 
-// CJ's WE12 (`instructions/v3.2.0/workorder-cj-wait-events-ash.md`): the event
+// CJ's WE12 (`instructions/v3.4.0/workorder-cj-wait-events-ash.md`): the event
 // dictionary, `docs/spec/wait-events.md`, must say what the registry says.
 
 #ifndef KDS_SOURCE_DIR

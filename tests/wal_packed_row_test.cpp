@@ -23,7 +23,7 @@
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
 
-// GA-R3 (`instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`):
+// GA-R3 (`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`):
 // a packed row record rebuilds its row kind's payload byte for byte, for
 // every row shape the engine writes. The shapes here are not built by hand:
 // each cell runs the statement and reads the records the engine itself

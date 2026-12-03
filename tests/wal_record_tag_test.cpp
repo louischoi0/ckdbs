@@ -15,7 +15,7 @@
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/stream.hpp"
 
-// WAL-AB-001's format cells (`instructions/v3.2.0/wal-ab-001-s1-proof.md`
+// WAL-AB-001's format cells (`instructions/v3.6.0/wal-ab-001-s1-proof.md`
 // §8): a record is accepted on a tag under its segment's key, a segment's
 // header carries that key and its volume's identity, and the open's scrub
 // leaves a marker where a torn record's header stood. Each cell names the

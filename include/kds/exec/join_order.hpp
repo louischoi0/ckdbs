@@ -15,8 +15,8 @@
 #include "kds/parser/plan_clause.hpp"
 #include "kds/stats/plan_stats.hpp"
 
-// The join order's cost model (instructions/v3.2.0/workorder-cb-join-planner.md
-// §3.2; instructions/v3.2.0/workorder-cc-plan-statistics.md §3).
+// The join order's cost model (instructions/v3.3.0/workorder-cb-join-planner.md
+// §3.2; instructions/v3.3.0/workorder-cc-plan-statistics.md §3).
 //
 // A cost is a function of a compiled chain - its kinds, its residual's
 // literals (a range's span read as its half-octave band), its build
@@ -60,7 +60,7 @@ inline constexpr double kBuildInsertCost = 2.0;
 inline constexpr double kBuildProbeCost = 1.0;
 
 // **`join_order`, the instance's one switch over who may change a plan**
-// (CX-S0, instructions/v3.2.0/workorder-cx-managed-plans.md CX-R1, CX-R10):
+// (CX-S0, instructions/v3.4.0/workorder-cx-managed-plans.md CX-R1, CX-R10):
 //   - `written`: every block runs the order the statement wrote;
 //   - `fixed`: a shape's first priced search is captured and every later
 //     compile of the shape runs it, whatever the statistics do after

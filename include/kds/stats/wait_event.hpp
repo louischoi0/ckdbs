@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string_view>
 
-// **The wait-event registry** (`instructions/v3.2.0/workorder-cj-wait-events-ash.md`
+// **The wait-event registry** (`instructions/v3.4.0/workorder-cj-wait-events-ash.md`
 // §2.4, CJ's WE01, decision WD2).
 //
 // A compile-time table: one entry per event, its name `class.event` the only

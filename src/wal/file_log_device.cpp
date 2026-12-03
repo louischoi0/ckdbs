@@ -736,7 +736,7 @@ Status FileLogDevice::Sync() {
 
 Status FileLogDevice::SyncTimed(DeviceSyncTiming& out) {
     // **Every segment written since its last sync, and only those** (ET,
-    // `instructions/v3.2.0/workorder-et-sync-only-what-was-written.md`;
+    // `instructions/v3.5.0/workorder-et-sync-only-what-was-written.md`;
     // its ET-S0 is the proof). A segment whose `written` equals its
     // `synced` has had every write among them covered by a completed
     // `fdatasync` (`Segment`), so this one skips it. Never narrow this to

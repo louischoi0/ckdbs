@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FY-S3's close tables over several interleaved passes of `fy_s0.py --bin-off`
-(`instructions/v3.2.0/workorder-fy-packed-split.md` §5): per cell, durability
+(`instructions/v3.6.0/workorder-fy-packed-split.md` §5): per cell, durability
 and arm, the median over the passes and the pass range of FY-R7's figures
 (throughput - rows, or scenario 5's commits, in the fixed time, or the index
 build's seconds - and the

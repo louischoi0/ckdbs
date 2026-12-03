@@ -9,7 +9,7 @@
 #include "kds/parser/kept_parse.hpp"
 
 // **A prepared statement's key-descent chain, compiled once and rebound**
-// (EU P3-K, `instructions/v3.2.0/workorder-eu-prepared-chain-reuse.md`
+// (EU P3-K, `instructions/v3.5.0/workorder-eu-prepared-chain-reuse.md`
 // EU-Q10 (a)).
 //
 // A named statement's `SELECT` whose chain is tuple key descents alone -

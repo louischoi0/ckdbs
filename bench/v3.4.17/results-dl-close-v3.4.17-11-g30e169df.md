@@ -1,6 +1,6 @@
 # DL close: what moving the statistics off the statements' path costs, and buys
 
-`instructions/v3.2.0/workorder-dl-statistics-queue-no-statement.md` §5 DL-S6, DL-Q4, DL-Q9. Premise: `bench/v3.4.16/results-dl-s0-premise-v3.4.16-2-gb0a824db.md`.
+`instructions/v3.5.0/workorder-dl-statistics-queue-no-statement.md` §5 DL-S6, DL-Q4, DL-Q9. Premise: `bench/v3.4.16/results-dl-s0-premise-v3.4.16-2-gb0a824db.md`.
 
 **Finding.** DL regresses no cell. On six cells measured on a quiet host (`select1`, `select8`, `fk1`, `select8off`, `cabin8`, `join8i`) the closing
 commit B is never slower than A, the tree DL lands on: server CPU a statement is -0.2 to +1.2 us in A's disfavour against a within-arm spread of

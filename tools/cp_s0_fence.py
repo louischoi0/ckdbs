@@ -2,7 +2,7 @@
 """CP-S0 cell M5: what a standing range fence costs the point writers it does
 not cover (candidate C3's price, BP-H10's shape).
 
-`instructions/v3.2.0/workorder-cp-lock-model-exploration.md` §3 C3 and the
+`instructions/v3.4.0/workorder-cp-lock-model-exploration.md` §3 C3 and the
 CP-S0 row. Every `path:line` below is at cc54a296.
 
 ---- The cell ----------------------------------------------------------------

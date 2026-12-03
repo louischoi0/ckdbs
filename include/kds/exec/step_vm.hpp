@@ -349,7 +349,7 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
 // and again after it - and a taken flag ends the walk `Cancelled`.
 //
 // **The boundary is where a streamed reply leaves** (CE,
-// `instructions/v3.2.0/workorder-ce-streaming-reply.md`): `at_boundary`, when
+// `instructions/v3.4.0/workorder-ce-streaming-reply.md`): `at_boundary`, when
 // set, runs there before the yield - the rows emitted so far go to the
 // client with no page held - and `resume_when`, when set, replaces the yield
 // with a wait on it, which is how a client that is not reading parks the

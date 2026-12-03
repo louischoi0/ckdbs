@@ -1,6 +1,6 @@
 #pragma once
 
-// **The query layer** (BU-S4, `instructions/v3.0.0/workorder-bu-basic-query-surface.md`
+// **The query layer** (BU-S4, `instructions/v3.3.0/workorder-bu-basic-query-surface.md`
 // BU-Q8..Q12): the evaluator for every SELECT form a step chain cannot carry -
 // value expressions in the select list, `DISTINCT`, `ORDER BY` an expression,
 // an alias or an ordinal, `GROUP BY`/`HAVING` over expressions, every join

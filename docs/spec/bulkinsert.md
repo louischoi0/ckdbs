@@ -121,7 +121,7 @@ one per row count. The existing 1-row fingerprint bytes
 do not change; `tests/bulk_insert_test.cpp` pins it.
 
 **A column-listed statement** (BW-S6, BW-Q12.10 of
-`instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`) hashes by the
+`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`) hashes by the
 same rule with no change to the algorithm and no `kFingerprintVersion`
 move: the shape ends at the first parenthesised group, which is now the
 list, so the shape is `INSERT INTO t ( a , b )` and every `VALUES` row folds

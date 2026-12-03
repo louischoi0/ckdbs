@@ -53,7 +53,7 @@
 // last poll and its raising the flag was skipped, the destination sleeping
 // out a whole idle block (`max_idle_block_ms`: 10 ms in a server, 5 s in the
 // two-core rig) with its event already published -
-// `instructions/v3.2.0/workorder-en-two-core-cells.md` §1.1.
+// `instructions/v3.5.0/workorder-en-two-core-cells.md` §1.1.
 //
 // A kick to a busy reactor still writes nothing; it leaves `kIdlePending`,
 // which costs that reactor's next block at most two non-blocking turns: the

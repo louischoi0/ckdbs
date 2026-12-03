@@ -1,5 +1,5 @@
 // How long one cadence checkpoint run holds its own core's reactor, piece by
-// piece (DZ-S0, `instructions/v3.2.0/workorder-dz-checkpoint-reactor-residue.md`).
+// piece (DZ-S0, `instructions/v3.5.0/workorder-dz-checkpoint-reactor-residue.md`).
 //
 // ---- What is measured ------------------------------------------------------
 //

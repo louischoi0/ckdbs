@@ -11,7 +11,7 @@
 
 // BU-S2: `IN (v, ...)`, `NOT IN (v, ...)`, `NOT BETWEEN`, `LIKE`, and a
 // literal on the left of a comparison
-// (instructions/v3.0.0/workorder-bu-basic-query-surface.md).
+// (instructions/v3.3.0/workorder-bu-basic-query-surface.md).
 //
 // A value list is a disjunction of equalities and `NOT IN` a conjunction of
 // inequalities, so each is three-valued exactly as the standard says: a

@@ -1,5 +1,5 @@
 // What a templated transaction's kept form could remove, priced in-process
-// (FQ-S0, `instructions/v3.2.0/workorder-fq-templated-transaction.md` §6).
+// (FQ-S0, `instructions/v3.6.0/workorder-fq-templated-transaction.md` §6).
 //
 // For each statement kind of FQ's §3.3 table this times, per statement:
 //

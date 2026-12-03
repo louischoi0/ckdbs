@@ -3,7 +3,7 @@
 Measured 2026-12-02 15:21 to 15:28 (KST) on `wf-fz` at `ed6e4f231`
 (`v3.5.3-313-ged6e4f231`, FZ-S2's commit). That commit changed no build
 input since `ce67483ff`, so the binaries are FZ-S2's. This is for
-`instructions/v3.2.0/workorder-fz-run-queue-wait.md` FZ-S3 (H6, FZ-Q5).
+`instructions/v3.6.0/workorder-fz-run-queue-wait.md` FZ-S3 (H6, FZ-Q5).
 Raw data: `archive/fz/s3/`; tables: `archive/fz/fzsumm.py` over S2's
 `apart` cells and these (`archive/fz/s3/summary.md`).
 

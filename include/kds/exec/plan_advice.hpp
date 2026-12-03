@@ -9,7 +9,7 @@
 #include "kds/base/latch.hpp"
 #include "kds/exec/captured_plans.hpp"
 
-// **`sys.plan_advice`** (`instructions/v3.2.0/workorder-cx-managed-plans.md`
+// **`sys.plan_advice`** (`instructions/v3.4.0/workorder-cx-managed-plans.md`
 // CX-S7, CX-Q30 (a), CX-Q31 (a)): what `ADVISE PLAN` proposed, one row a
 // statement shape - its exact key, CX-R3's - the newest advice for a shape
 // replacing the older. **Never read by a compile**: the engine applies no

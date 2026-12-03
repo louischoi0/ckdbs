@@ -1,4 +1,4 @@
-// BX-S3 (`instructions/v3.2.0/workorder-bx-unique-index.md`): a unique
+// BX-S3 (`instructions/v3.3.0/workorder-bx-unique-index.md`): a unique
 // index across two cores. Every write on the two-core rig runs through
 // `DispatchAsync`, so a busy verdict is a real park on the holder's decide
 // (BX-Q3 (a)) rather than the retryable refusal a synchronous dispatch gives

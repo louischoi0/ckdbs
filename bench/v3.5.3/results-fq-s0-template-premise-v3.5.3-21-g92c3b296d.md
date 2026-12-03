@@ -2,7 +2,7 @@
 
 Measured 2026-11-30 at `v3.5.3-21-g92c3b296d` on `wf-fq`, the bench added in
 the same stage (`bench/template_premise_bench.cpp`). Work order:
-`instructions/v3.2.0/workorder-fq-templated-transaction.md` §6, FQ-S0.
+`instructions/v3.6.0/workorder-fq-templated-transaction.md` §6, FQ-S0.
 
 ## The cell
 

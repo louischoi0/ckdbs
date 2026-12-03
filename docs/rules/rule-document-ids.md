@@ -4,7 +4,7 @@
 English: *"The document management scheme changes. `$Category`, a two-letter
 code, a version. Example: `WAL-AA-001`. `001`, `002` state that an order is
 a follow-up milestone to the same milestone."*; then *"Leave this in
-Claude's development rules."* (`instructions/v3.2.0/raft-marks-2026-12-03.md`
+Claude's development rules."* (`instructions/v3.6.0/raft-marks-2026-12-03.md`
 §1.)
 
 Written by CLA in a claude.ai session on `direct-io-orders-and-document-ids`,

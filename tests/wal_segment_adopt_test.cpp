@@ -18,7 +18,7 @@
 #include "kds/wal/record.hpp"
 #include "kds/wal/stream.hpp"
 
-// DY's device half (`instructions/v3.2.0/workorder-dy-segment-roll-off-the-latch.md`
+// DY's device half (`instructions/v3.5.0/workorder-dy-segment-roll-off-the-latch.md`
 // §7, P0 and P3; DY-R5): a segment built ahead with its header is entered
 // into the run under no name a mount adopts, and the first sync after that
 // names it - after its `fdatasync`s, in ascending order, each name durable

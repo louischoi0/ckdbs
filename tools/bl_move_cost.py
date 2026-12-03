@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """BL §5.1's move-cost cell: what one move costs a transaction.
 
-`instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`.
+`instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`.
 One session runs a prepared pk point read in a closed loop against two
 servers of one binary: one where no session moves, and one started with
 `KDS_BL_PROBE_MOVES` set, which a measurement build (never committed: the

@@ -50,7 +50,7 @@ here was read at `481d101aa`.
 |---|---|
 | date executed | 2026-11-27: the baseline suite about 11:58-12:00 UTC; the probe suite 12:06-12:09 UTC; the dirty-pool cell 12:10:50-12:11:15 UTC |
 | branch / commit | `worktree-dx-pool-under-pressure` at `481d101aa`, `git describe --tags` = `v3.4.17-202-g481d101aa` |
-| work order | `instructions/v3.2.0/workorder-dx-pool-under-pressure.md` §5, DX-S0 |
+| work order | `instructions/v3.5.0/workorder-dx-pool-under-pressure.md` §5, DX-S0 |
 | probe build | Debug (`./build`), `481d101aa` plus `archive/.../probe.py.as-run` (stderr lines only), reverted after the run |
 | cell build | Release, `-DKDS_BUILD_TESTS=OFF -DKDS_BUILD_SIM=OFF`, from `git archive 481d101aa` |
 | binary | a copy at `build-dx-base/run/bin/kds_server`, sha256 `17cda4082ac1714e5ba146bf72b212f50593de24aead4a4a87b61fb736cce0c7` |

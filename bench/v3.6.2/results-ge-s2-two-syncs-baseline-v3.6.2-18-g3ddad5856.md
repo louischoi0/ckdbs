@@ -2,7 +2,7 @@
 
 Measured 2026-12-02, 19:31 to 19:58 (KST), on `wf-ge` at `3ddad5856`
 (`v3.6.2-18-g3ddad5856`, GE-S1's commit) for
-`instructions/v3.2.0/workorder-ge-commit-wait-two-syncs.md` GE-S2. The
+`instructions/v3.6.0/workorder-ge-commit-wait-two-syncs.md` GE-S2. The
 server is GE-S1's binary throughout; no engine source changed in this
 stage.
 

@@ -2,7 +2,7 @@
 """EB-S4's differential: the upsert shapes KDS and PostgreSQL 18 both accept,
 run on both and compared.
 
-`instructions/v3.2.0/workorder-eb-key-forms-in-the-executor.md` §5, EB-S4:
+`instructions/v3.5.0/workorder-eb-key-forms-in-the-executor.md` §5, EB-S4:
 "the differential against PostgreSQL 18 for the shapes both accept". A
 throwaway kds_server (one core, relaxed) spoken to over KWP, and a
 throwaway `postgres:18` container (podman) spoken to through `psql` in the

@@ -586,7 +586,7 @@ TEST_F(FileLogDeviceTest, AnInterruptedCreationLeavesNoSegmentAndIsReplaced) {
 
 // ---- ET: a sync covers the segments written since their last sync ------
 //
-// ET-R2's cells (`instructions/v3.2.0/workorder-et-sync-only-what-was-written.md`
+// ET-R2's cells (`instructions/v3.5.0/workorder-et-sync-only-what-was-written.md`
 // §3, ET-S0's proof): each forces one interleaving of P3 to P7 through the
 // device's sync seam, which runs after a sync loaded a dirty segment's
 // `written` and before its `fdatasync`, and reads what the sync visited by

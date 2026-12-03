@@ -2,7 +2,7 @@
 """FA-S0's census: how long each thing that does not give its reactor back
 holds it, one cell an entry, in one harness.
 
-`instructions/v3.2.0/workorder-fa-what-still-stops-a-core.md` §4 (FA-S0). One
+`instructions/v3.5.0/workorder-fa-what-still-stops-a-core.md` §4 (FA-S0). One
 template volume is loaded once; **every cell mounts its own copy**, and a cell
 that needs a state built first (a dropped column, a long catalog) builds it in
 a *setup* server that is stopped before the *measuring* server starts.

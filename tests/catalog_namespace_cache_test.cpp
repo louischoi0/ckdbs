@@ -17,7 +17,7 @@
 #include "armed_race.hpp"
 
 // **EM's C4: a qualified name's namespace from the catalog cache**
-// (`instructions/v3.2.0/workorder-em-front-end-reuse-without-quiet-wrong.md`,
+// (`instructions/v3.5.0/workorder-em-front-end-reuse-without-quiet-wrong.md`,
 // EM-Q9 (b), EM-Q12 (a)). `Catalog::ResolveNamespace` answers a statement's
 // qualifier from `CatalogCache`'s namespace map on the unfiltered route, and
 // only while the memo is the instance word's. These cells pin that a cached

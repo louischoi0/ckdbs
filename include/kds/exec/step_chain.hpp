@@ -210,7 +210,7 @@ constexpr bool EmitsTupleKeyOrder(AccessKind kind) noexcept {
 }
 
 // The order a driving step emits in when a statement's `ORDER BY` rests on
-// it (CV, `instructions/v3.2.0/workorder-cv-ordered-index-walk.md`). An
+// it (CV, `instructions/v3.4.0/workorder-cv-ordered-index-walk.md`). An
 // annotation, never a kind: the step keeps its kind, its residual and its
 // statistics, and a step left at `kAny` emits as it always did.
 //
@@ -571,7 +571,7 @@ void ForEachFunction(const BoolPredicate& pred, Fn&& fn) {
 // ---- The key set (CU) -----------------------------------------------------
 //
 // A value list served by one descent per value
-// (instructions/v3.2.0/workorder-cu-key-set-access.md): `id IN (1, 7, 42)`
+// (instructions/v3.4.0/workorder-cu-key-set-access.md): `id IN (1, 7, 42)`
 // or `id = 1 OR id = 7`, which is one boolean conjunct whose root is an `OR`
 // of `<column> = <literal>` leaves on one column of this step and nothing
 // else. The column is the tuple key, one column of a secondary index's
@@ -1245,7 +1245,7 @@ bool HasReplayableStep(const StepChain& chain) noexcept;
 //
 // False is a fact no index, Cabin or statistics change can move, which is
 // what lets `WAYSTONE ON` refuse such a shape `Unsupported` (invariant 9;
-// `instructions/v3.2.0/workorder-cf-waystone-premise.md` §8.3).
+// `instructions/v3.4.0/workorder-cf-waystone-premise.md` §8.3).
 bool ShapeAdmitsDescent(const StepChain& chain) noexcept;
 
 }  // namespace kds::exec

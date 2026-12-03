@@ -15,7 +15,7 @@
 #include "kds/storage/index/index_tree.hpp"
 #include "kds/txn/manager.hpp"
 
-// DD-S0's premise test (`instructions/v3.2.0/workorder-dd-index-entry-purge.md`
+// DD-S0's premise test (`instructions/v3.5.0/workorder-dd-index-entry-purge.md`
 // DD-R1): **for every version, the entry a rebuild owes it is byte-equal to
 // an entry the write path appended**, so a purge whose judge is the
 // rebuild's walk never takes out an entry some version still needs.

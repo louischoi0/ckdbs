@@ -21,7 +21,7 @@ cell reached 0.1 % restarts).
 |---|---|
 | date executed | 2026-11-21, run 1 00:53:39-00:54:57 UTC, run 2 00:55-00:57 UTC |
 | branch / commit | `worktree-dk-s0-spike` at `187ff9b1`, `git describe --tags` = `v3.5.0-13-g187ff9b1` |
-| work order | `instructions/v3.2.0/workorder-dk-descent-low-key.md` §5, DK-S0 |
+| work order | `instructions/v3.5.0/workorder-dk-descent-low-key.md` §5, DK-S0 |
 | build | Release, `-DKDS_BUILD_TESTS=OFF -DKDS_BUILD_SIM=OFF`, from `git archive 187ff9b1` |
 | binary | a copy at `/home/louis/dk-s0-run/kds_server_spike`, sha256 `d3593a70d405025ce4b6121ff18cd6bf0b55dd814fb1a7927546eb78d081386c` |
 | device | `/dev/nvme0n1p1`, ext4 (`df -T` at run time) |

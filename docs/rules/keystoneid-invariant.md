@@ -282,7 +282,7 @@ list names the tuple key:
   knowledge, so the parser-level test is a negative one.
 - **K2 is asked of the resolved column, never the written bytes**: a SET
   target resolves ignoring case, as every column name does
-  (`Schema::FindColumn`; `instructions/v3.2.0/raft-marks-2026-10-15.md` §1),
+  (`Schema::FindColumn`; `instructions/v3.3.0/raft-marks-2026-10-15.md` §1),
   so `SET ID = 99` against a tuple key named `id` is the tuple key and is
   refused `Unsupported` by K2. Column names are unique ignoring case
   (`catalog.md` CT7), so `ID` can name no other column of a relation

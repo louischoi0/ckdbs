@@ -595,7 +595,7 @@ TEST_F(KwpLoadServerTest, ATupleKeyOnlyRelationLoadsIssuedAndNamedKeys) {
 }
 
 // **A heap's hidden key is the load's field 0** (BZ-R3's exemption, BZ-R4,
-// W2 of `instructions/v3.2.0/workorder-bz-heap-hidden-key.md`): `S_LOAD_READY`
+// W2 of `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`): `S_LOAD_READY`
 // describes it and a NULL takes an issued id. **A named key below the mark -
 // 3 after 50 and 51 were placed - is refused** (DN-Q14 (a), marked
 // 2026-11-21): a hidden-Keystone heap names keys only above every key it

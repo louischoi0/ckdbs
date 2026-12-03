@@ -621,7 +621,7 @@ TEST(OptimizerSignalsTest, TheWaitSignalMovesNothingTheControllerReads) {
 
 // ---- DI-S2: a signal is the pattern's and its candidate's ---------------------
 //
-// `instructions/v3.2.0/workorder-di-shape-identity.md` DI-Q12 (a). A pattern
+// `instructions/v3.4.0/workorder-di-shape-identity.md` DI-Q12 (a). A pattern
 // id is a statement's text, which holds no namespace and no relation, so one
 // pattern is two statements wherever a name in it resolves to two relations.
 // Keyed by the pattern alone the two were one sum, credited to the candidate

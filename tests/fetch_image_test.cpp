@@ -1,5 +1,5 @@
 // DB-S1: the image a write fetch owes (`device_page_store.hpp`, "The write
-// fetch's image"; `instructions/v3.2.0/workorder-db-torn-page-healing.md`).
+// fetch's image"; `instructions/v3.4.0/workorder-db-torn-page-healing.md`).
 //
 // The store's half, against a gate that records what it is asked to log: a
 // frame owes an image from its fault-in and from every writeback copy, the

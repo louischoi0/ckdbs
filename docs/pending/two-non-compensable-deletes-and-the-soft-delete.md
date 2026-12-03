@@ -3,9 +3,9 @@
 Status: PENDING
 Raised: 2026-11-29, by the operator, closing EI
 Read at: `173690e01`
-Related: `instructions/v3.2.0/workorder-ei-atomic-commit-across-services.md`
+Related: `instructions/v3.5.0/workorder-ei-atomic-commit-across-services.md`
 (§7, the N table's two-delete row and the verdict);
-`instructions/v3.2.0/raft-marks-2026-11-29.md` §17;
+`instructions/v3.5.0/raft-marks-2026-11-29.md` §17;
 `docs/spec/transition.md`; `docs/spec/foreign-keys.md`;
 `docs/spec/client-manual.md` §3 (EL's token recipe).
 

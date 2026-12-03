@@ -13,7 +13,7 @@
 #include "kds/parser/lexer.hpp"
 
 // **A prepared statement's parse, kept and bound by value** (EA-S1,
-// `instructions/v3.2.0/workorder-ea-prepared-statement-reuse.md` §2).
+// `instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md` §2).
 //
 // `KeptParse::Of` parses a statement's text once with each `?` a typed hole
 // (`Parser::AdmitHoles`): a `kParam` value carrying the marker's byte and its

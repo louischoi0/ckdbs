@@ -29,7 +29,7 @@ class PageStore;
 }
 
 // **The join planner's statistics** (docs/spec/plan-stats.md; work order
-// instructions/v3.2.0/workorder-cc-plan-statistics.md). Memory-resident:
+// instructions/v3.3.0/workorder-cc-plan-statistics.md). Memory-resident:
 // a restart or a restore empties it, and nothing here is logged.
 //
 // ---- The latch protocol ------------------------------------------------

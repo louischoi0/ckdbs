@@ -9,7 +9,7 @@
 #include "kds/wal/payload.hpp"
 
 // **A checkpoint run's dirty table, taken in slices** (DZ-S1,
-// `instructions/v3.2.0/workorder-dz-checkpoint-reactor-residue.md`).
+// `instructions/v3.5.0/workorder-dz-checkpoint-reactor-residue.md`).
 //
 // DZ-S0 measured the run's start - one call of `DirtyPagesWithRecLsn` and
 // its projection - holding its core's reactor 28-73 ms at 1 Mi dirty frames,

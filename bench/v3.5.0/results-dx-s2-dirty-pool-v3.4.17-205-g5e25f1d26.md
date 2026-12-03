@@ -32,7 +32,7 @@
 |---|---|
 | date executed | 2026-11-27, 14:33:34-14:34:26 UTC |
 | branch / commit | `worktree-dx-pool-under-pressure` at `5e25f1d26` (`v3.4.17-205-g5e25f1d26`); base `481d101aa` (`v3.4.17-202-g481d101aa`) |
-| work order | `instructions/v3.2.0/workorder-dx-pool-under-pressure.md` §5, DX-S2 |
+| work order | `instructions/v3.5.0/workorder-dx-pool-under-pressure.md` §5, DX-S2 |
 | builds | Release, `-DKDS_BUILD_TESTS=OFF -DKDS_BUILD_SIM=OFF`, each from `git archive` of its commit (rule 1). DX-S2's: `build-dx-s2/rel`, 32 s. The base's: DX-S0's, reused |
 | binaries | copies (rule 3): base `build-dx-base/run/bin/kds_server`, sha256 `17cda4082ac1714e5ba146bf72b212f50593de24aead4a4a87b61fb736cce0c7` (DX-S0's); DX-S2 `build-dx-s2/run/bin/kds_server`, sha256 `926719225d557275ae56ddbfa83385eb5dd5b7a6634388cfa71f3a9bb35ec25e` |
 | device | `/dev/mapper/fedora-root`, xfs (rule 2); the data file opened without `O_DIRECT` |

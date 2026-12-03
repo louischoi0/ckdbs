@@ -1,7 +1,7 @@
 # FN-S0: the A8 cell in a loop, looking for the server stop mid-mix - not reproduced in 12
 
 Measured on `wf-fn` at `a25bdd434` (`v3.5.3-152-ga25bdd434`), 2026-12-01
-02:42 to 02:55 UTC, for `instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md`
+02:42 to 02:55 UTC, for `instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md`
 FN-S0. **This is a reproduction loop, not a throughput measurement**: its
 one reading is whether the server stops on its own, and the rates below are
 listed so that a reader can see the cells ran the mix. No delta is taken

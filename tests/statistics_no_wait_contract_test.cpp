@@ -1,5 +1,5 @@
 // **Statistics queue no statement** (`docs/rules/rules.md` §3a;
-// `instructions/v3.2.0/workorder-dl-statistics-queue-no-statement.md` DL-Q8):
+// `instructions/v3.5.0/workorder-dl-statistics-queue-no-statement.md` DL-Q8):
 // the contract suite. A store at a time, every latch the store owns is held
 // from the test's thread - the way a reader's copy or a collection task
 // holds it, and for as long as the test likes - while each record entry

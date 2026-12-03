@@ -8,7 +8,7 @@
 #include "kds/stats/oid_parts.hpp"
 
 // **`sys.relation_stats`' activity columns: the rows each relation's writes
-// reported** (`instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md`
+// reported** (`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md`
 // §3.2, BO-S6) **and the lock waits on it** (DF-S3). Memory-resident
 // (BO-Q5 (b)): emptied by a restart and by a restore, never a catalog page.
 // No switch (BO-Q8).

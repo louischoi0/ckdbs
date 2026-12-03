@@ -4,7 +4,7 @@
 `worktree-cz-s1-spike`, at `20d89234` (`v3.4.12-66-g20d89234`): the
 rung-3 probe's `levels` cell under a measurement-only spike, 5 interleaved
 runs of five arms. This is CZ-S1 of
-`instructions/v3.2.0/workorder-cz-checkpoint-roll-wait.md`. **The spike is
+`instructions/v3.4.0/workorder-cz-checkpoint-roll-wait.md`. **The spike is
 not landed, has no test and carries no proof**; what it shows is the most a
 checkpoint that does not block on the stream latch returned in this cell.
 
@@ -50,7 +50,7 @@ ruled out by the stall count and by the read cores' holds. C2 does not
 earn a place in CZ on this cell; its effect on the roll and on the bulk
 writer is large and is a different question from CZ's (§4, §8).
 
-- **Order**: `instructions/v3.2.0/workorder-cz-checkpoint-roll-wait.md`
+- **Order**: `instructions/v3.4.0/workorder-cz-checkpoint-roll-wait.md`
   §5 (CZ-S1); the operator's word, `raft-marks-2026-11-18.md` §41.
 - **The spike**: `archive/cz-s1-ceiling-v3.4.12-66-g20d89234/cz-s1-spike.patch`,
   the diff of branch `worktree-cz-s1-spike` (`455342ad`, `20d89234`)

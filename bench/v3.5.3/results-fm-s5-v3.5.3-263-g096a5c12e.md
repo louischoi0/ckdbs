@@ -21,7 +21,7 @@ two older binaries, and this run built one.
 | worktree, branch | `wf-fm` at `096a5c12e`; `tools/dw_close.py` given `--server-cpus` and `--writer-cpu-base` (defaults unchanged), uncommitted at the run and committed with this file |
 | binary | the opening commit's (FM-S0: `5bb512ce6` with the host's Android diff, `Release`, sha256 `2482280d...5666`), as DW's `B` arm; no `A` arm |
 | placement | the server on CPUs 2-3 at `cores = 2`, the two writers on CPUs 0 and 1 (DW's close: the server on 0-3, the writers on 9 and 10, a 24-CPU host) |
-| work order | `instructions/v3.2.0/workorder-fm-costs-never-located.md` §4, FM-S5 |
+| work order | `instructions/v3.6.0/workorder-fm-costs-never-located.md` §4, FM-S5 |
 | driver | `tools/dw_close.py part2 --bin-b <B> --mixes D-rec-2c --mix-seconds 120 --sample-s 10 --server-cpus 2-3 --writer-cpu-base 0` |
 | device | `$HOME/bench-runs/fm/s5/` (`/dev/block/dm-60`, f2fs) |
 | host | as FM-S0: aarch64 under PRoot, 4 CPUs in the affinity, no `perf`, no PMU |

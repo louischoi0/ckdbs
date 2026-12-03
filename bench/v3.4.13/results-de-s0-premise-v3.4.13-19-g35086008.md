@@ -1,7 +1,7 @@
 # DE-S0 premise: what a buffer-pool miss costs the sessions that did not miss
 
 Measured on `v3.4.13-19-g35086008` (Release), the premise stage of
-`instructions/v3.2.0/workorder-de-page-read-off-the-reactor.md` (§0, §1.4, §4
+`instructions/v3.4.0/workorder-de-page-read-off-the-reactor.md` (§0, §1.4, §4
 DE-Q1/DE-Q2, §5's DE-S0 row). **Finding, in one paragraph.** With the
 operating system's page cache kept from answering, a quarter-size pool and
 four sessions that never miss beside four that miss on 77 % of their reads,

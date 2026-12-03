@@ -11,7 +11,7 @@
 
 // **When the log's writes and syncs happened, kept for the commits that
 // waited on them** (GC-S1,
-// `instructions/v3.2.0/workorder-gc-commit-wait-outside-the-sync.md` GC-Q2;
+// `instructions/v3.6.0/workorder-gc-commit-wait-outside-the-sync.md` GC-Q2;
 // the spans are `stats/commit_span.hpp`'s).
 //
 // A parked commit's wait ends on events other threads make: the device write
@@ -69,7 +69,7 @@
 //     segment's header with their records, an LSN being a segment's number
 //     times its size plus an offset.
 //   - **The data file's syncs, on the same clock** (GE-S1,
-//     `instructions/v3.2.0/workorder-ge-commit-wait-two-syncs.md` H2): the
+//     `instructions/v3.6.0/workorder-ge-commit-wait-two-syncs.md` H2): the
 //     data syncer stamps each of its syncs' begin and end here
 //     (`BeginDataSync`, `EndDataSync`; one at a time under its own gate,
 //     `storage/data_syncer.hpp`), totalled as the log's are

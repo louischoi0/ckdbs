@@ -1,7 +1,7 @@
 # DT close: the write walk gives its core back, and the checkpoint walks in
 
 Measured on `v3.4.17-153-gd172085e8` (Release), the milestone-close A/B of
-`instructions/v3.2.0/workorder-dt-write-path-yield.md`: arm A is the commit DT
+`instructions/v3.5.0/workorder-dt-write-path-yield.md`: arm A is the commit DT
 opened from (`60dc593af`, `v3.4.17-150-g60dc593af`), arm B the closing code
 (`d172085e8`), `cores = 1`, `relaxed`.
 

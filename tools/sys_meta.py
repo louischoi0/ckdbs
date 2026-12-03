@@ -1,7 +1,7 @@
 """`sys` view replies read back as Python values; `sys.meta` as {field: value}.
 
 Since BO-S2 every `SHOW` is a `SELECT` over one `sys` view
-(`instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md` SV1), and
+(`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md` SV1), and
 `SHOW META` is `SELECT * FROM sys.meta`: one row per field,
 `(section, field, value)`, every value text. Over the newline protocol a reply
 is a header line of column names and one line per row, comma-joined, the

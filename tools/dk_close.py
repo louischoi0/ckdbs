@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DK-S4's close measurement: A/B (and A2, the same-binary control) over what DK built.
 
-`instructions/v3.2.0/workorder-dk-descent-low-key.md` section 5 (DK-S4).
+`instructions/v3.5.0/workorder-dk-descent-low-key.md` section 5 (DK-S4).
 A is the engine before DK (an export of the opening commit), B the engine
 after, A2 a second server started from A's binary - the noise floor from
 inside the run.

@@ -12,7 +12,7 @@
 #include "kds/txn/manager.hpp"
 #include "view_text.hpp"
 
-// BY-S3 (`instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`):
+// BY-S3 (`instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`):
 // `REINDEX INDEX <name>` drops the index and builds it again under a new oid
 // and the same name, in one autocommit statement (BY-R6, BY-Q4 (a)), with
 // the name rule that lets the new row take the old one's (BY-R8). The old
