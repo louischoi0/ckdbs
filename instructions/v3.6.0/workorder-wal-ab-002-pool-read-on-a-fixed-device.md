@@ -1,6 +1,6 @@
 # Work order WAL-AB-002 - the body pool read on a device whose state is set, not met: Q10's build, and WAL-AB-001's questions asked again under a named measurement method
 
-Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0; S0 LANDED NARROW 2026-12-03** - the rig verified, H1 not executed (Q12); **S1 LANDED 2026-12-03** - Q3 accepted under auto gate (§5); **S2 LANDED 2026-12-03** - Q10 built behind the option (§9); **S3 LANDED NARROW 2026-12-03** - `DEV-GATED` alone, a cut grid (§9). **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
+Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0; S0 LANDED NARROW 2026-12-03** - the rig verified, H1 not executed (Q12); **S1 LANDED 2026-12-03** - Q3 accepted under auto gate (§5); **S2 LANDED 2026-12-03** - Q10 built behind the option (§9); **S3 LANDED NARROW 2026-12-03** - `DEV-GATED` alone, a cut grid (§9). **CLOSED NARROW 2026-12-03** (S4) - the option's default stays off (Q6 (a)); KG-506, KG-511 and KG-514 restated, none struck; §2 moved to `bench/README.md` (Q7) (§9). **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
 given in Korean and rendered here: *"This milestone has to be judged on a
 device that never delays a write, independently of the device's writes. The
 device's state is an independent variable."*; then *"Write the follow-up
@@ -177,7 +177,7 @@ delay is a finding of S3, not an assumption of this order.
 | Q4 | `DEV-FIXED` needs root on the host (`modprobe null_blk`, configfs, `mkfs.xfs`, `mount`) and RAM for the device. | the operator runs a set-up script once a session; the device is 12 GiB of the host's 32 `[assumed]` | (b) a `sudoers` line for the rig's script | **revised, then adopted** (adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone)): (a)'s premise does not hold against R2 - a device made new for every cell needs root at every cell, not once a session. **Revised proposal**: the operator runs `install-devfixed.sh` once, which puts a root-owned copy of the rig's script at `/usr/local/sbin/kds-devfixed` and one `sudoers` line for that copy alone; the copy takes a level and a cache mode from closed lists and no path or size; the device is 8 GiB (`size`), memory-backed, its pages given back on removal (`discard`), mounted at the root-owned `/mnt/kds-devfixed`. The host reads 30 GiB, 19 available (`free -g`, 2026-12-03), not 32. **Constraint**: a passwordless root command on the host; **effect**: anyone running as `ukjin` can make, mount and remove that one device. Installing it is the operator's act (sudo asks a password): a stop |
 | Q5 | The threshold (WAL-AB-001's Q7). | two cores and above; a two-core cell in S3 | (b) a boot key | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
 | Q6 | The close's bar, restated without the tail. | the option's default turns on only if H3, H5, H7 and H8 hold at every level and H4 or H6 holds at `L0`; otherwise the pool stays off and the close is narrow | (b) the 262 ms class as a bar at a named level; (c) a rate bar | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
-| Q7 | Do the method names of §2 become the tree's? | at this order's close, §2 moves to `bench/README.md` as a rule, and every later order names its method | (b) this order's only | **the names are the tree's, 2026-12-03**, `[operator]`: saved in `CLAUDE.md` on `main` (`raft-marks-2026-12-03.md` §13); whether `bench/README.md` takes §2's table at the close is not marked |
+| Q7 | Do the method names of §2 become the tree's? | at this order's close, §2 moves to `bench/README.md` as a rule, and every later order names its method | (b) this order's only | **the names are the tree's, 2026-12-03**, `[operator]`: saved in `CLAUDE.md` on `main` (`raft-marks-2026-12-03.md` §13); whether `bench/README.md` takes §2's table at the close: **yes, (a)**, CLA's proposal, adopted under auto gate (runner run 1796340631473) - moved at S4 as the section "A measurement names its method" |
 | Q8 | (added at S0) `DEV-FIXED`'s cache mode: does the device carry a volatile cache, so that a sync sends it a flush? | **`wt`**, write-through (`cache_size = 0`): no flush is sent, and a sync waits on its writes' completions alone - one delay a sync, the level | (b) `wc`, a 1 GiB volatile cache and a flush the device completes; (c) both, a column | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone); S0's verification reads both modes, so (b) and (c) stay open to the operator with figures |
 | Q9 | (added at S1) Where is a taken body read? | by the preparer, in `BuildAhead`, before the header; an inline take is not read | (b) also inline; (c) `posix_fadvise(WILLNEED)` | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) (`wal-ab-002-s1-proof.md` §6) |
 | Q10 | (added at S1) What does a failed read do? | the body is dropped as a failed build is; the roll builds or takes inline | (b) the body is offered unread | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
@@ -654,3 +654,53 @@ archive beside it.
 - **Next**: S4, the close. Under Q6 (a) the pool's default stays off,
   because H3, H6 and H8 are unread and H7 is undecided. The close is
   narrow.
+
+### STAGE S4 landed - the milestone closed narrow, 2026-12-03 (runner run 1796340631473, auto gate on)
+
+[measured] On `wf-wal-ab-002` from `5bf86c886`, documents and a
+measurement only; no build input changed.
+
+- **Q6 (a) applied: the option's default stays off.** H3, H6 and H8 are
+  unread, H7 is undecided, and no `DEV-FIXED` level ran, so the bar is not
+  met. `CMakeLists.txt`'s `KDS_WAL_SEGMENT_POOL` stays OFF.
+- **KG-506, KG-511 and KG-514 restated**, each with its method
+  (`DEV-GATED`, no level) and S3's file; **none struck** (one cell an arm).
+- **Q7 (a)**, CLA's proposal, adopted under auto gate (runner run
+  1796340631473): §2's table is `bench/README.md`'s section "A measurement
+  names its method". **Q1** (WAL-AB-001's close) stays unmarked; it is
+  another milestone's close and tag, and nothing here depends on it.
+- **The close's overhead A/B**
+  (`bench/v3.6.5/results-wal-ab-002-close-v3.6.5-38-g5bf86c886.md`, method
+  `DEV-TMPFS`, chosen under auto gate because `DEV-FIXED` is refused and
+  `DEV-GATED`'s rests did not fit): the opening `4dae55e9e` against the
+  closing build inputs `7c5b194c4`, both pool off, at 4 cores, three cells
+  each, interleaved and with the order turned. Server CPU an operation was
+  348 to 351 µs at the opening and 346 to 353 µs at the close. The rate was
+  8,921 to 9,028 tps at the opening and 8,726 to 9,117 tps at the close.
+  **The ranges overlap, so no regression is read.** Cut: 1, 2 and 8 cores,
+  `strict` and `relaxed`.
+- **Review** (`critics-developer`): every figure matched `gesumm.md` and
+  S3's file. **Applied**:
+  - KG-514 no longer sets S3's `DEV-GATED` CPU beside WAL-AB-001's
+    `DEV-ASIS` figures (R6);
+  - the Lock row cites `progress`;
+  - KG-511 reads "no CPU cost", not "no wait-out cost";
+  - a cross-method "previous number" bullet was dropped;
+  - the budget figure now cites §9.
+
+  **Not applied**: shrinking `CLAUDE.md`'s method list to a pointer at
+  `bench/README.md`. `CLAUDE.md` is the operator's file and is left
+  unchanged.
+- **Suite not run again.** No build input changed: S3 and S4 touched
+  `bench/`, `docs/` and `instructions/` only. It ran 5,924 of 5,924 at
+  `7c5b194c4` (S2's entry).
+- **Time**: 23:30 to 23:40 UTC, about 10 minutes. That covers the opening
+  build (39 s), the six cells and the review. There was no lock wait.
+  The milestone spent about 76 of its 80 minutes.
+- **Tag**: `kSuperBlockVersion` did not move, so `y` is not raised. The
+  close takes `z`: `v3.6.6` on this entry's commit.
+- **Left for the operator**:
+  - the rig (`sudo -n kds-devfixed`), so that H1 and then S3's
+    `DEV-FIXED` levels can run;
+  - Q1;
+  - a longer cell for H7, one whose window opens after the pool fills.

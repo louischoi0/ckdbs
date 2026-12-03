@@ -705,6 +705,19 @@ re-read sixteen**; the others are as true as the commit each names.
   chose are in the threat model, and the guard that follows; what makes
   the arm wait flushes out (KG-511); the one-core cause (KG-499); only
   then cells and a build. Cost only as the tree stands.
+
+  **Restated at WAL-AB-002's close** (method `DEV-GATED`, the host's
+  NVMe, each cell after 90 s idle and a probe at or above 73,332 syncs in
+  6 s; `bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`;
+  scenario 5, `group`, 32 terminals): the default build (no pool) still
+  builds a body a segment, and its log syncs of 262 ms and over number 5
+  in each of two 4-core cells and in one 2-core cell, against 16 and 12
+  rolls. With `KDS_WAL_SEGMENT_POOL` on (newest-first take, the preparer's
+  read; WAL-AB-002-S2) one cell each read 1 at 4 cores and 0 at 2, and
+  an estimated 16.5 KiB a transaction to the device against 18.7 and 19.4
+  (the data file's syncs not separated). One cell an arm, no bar: **not
+  struck**. Whether the class exists on a device that does not delay
+  (`DEV-FIXED`) was not read. The option stays off by default.
 - **KG-507. 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of
   them in a mode of about 10 ms, and what brings that mode on is not
   established.** Same files and
@@ -845,8 +858,19 @@ re-read sixteen**; the others are as true as the commit each names.
   (`raft-marks-2026-12-03.md` §12) - the newest body taken, and a taken
   body read in by the preparer - **built at WAL-AB-002-S2** behind the
   same option (the preparer's read, `wal_pool_read`); whether it removes
-  the slow write is WAL-AB-002-S3's measurement (H3) and not read yet, and
-  a roll that meets the read in progress waits on it. Owner: `docs/spec/wal.md` §4.1;
+  the slow write is WAL-AB-002-S3's measurement (H3), and a roll that
+  meets the read in progress waits on it. **Restated at WAL-AB-002's
+  close, narrow** (method `DEV-GATED`, the host's NVMe, no level;
+  `bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`): the
+  option on, with the read, ran in Release at 2 and 4 cores (the smoke:
+  3 bodies taken, 3 read, every acknowledged row back after a kill); at
+  4 cores one B' cell read server CPU an operation 346 µs against A's 345
+  to 350 (this entry's `DEV-ASIS` figures above are another method and
+  are not set beside it, R6). **H3 - no slow second on a taken body -
+  was not executed**, `DEV-FIXED` was not run (its root command is refused
+  in the runner's session; H1 unrun), and H7 (the pool fills from
+  retirement) is not decided. Not struck. The option's default stays off
+  (the order's Q6 (a)). Owner: `docs/spec/wal.md` §4.1;
   `instructions/v3.6.0/workorder-wal-ab-002-pool-read-on-a-fixed-device.md`.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
@@ -2427,6 +2451,14 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   that binary
   wait flushes out is not read. At one core the wait-out is 0 µs in
   every cell of GF-S1 and in all twelve of GF-S2.
+
+  **Restated at WAL-AB-002's close** (method `DEV-GATED`, the host's
+  NVMe; `bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`,
+  one B' cell, two A cells, 4 cores): with the pool on and its taken body
+  read whole by the preparer, server CPU an operation is 346 µs against
+  A's 345 to 350 - no CPU cost is read there. The wait-out itself
+  was not tabled (H3 not executed). Not struck: one cell, one method, and
+  the spin is unchanged in the tree.
 
 - **KG-501. A reactor's time outside its polls is read on one core at a time.**
   `sys.meta`'s `sched_*` fields are the reading session's core's, and the
