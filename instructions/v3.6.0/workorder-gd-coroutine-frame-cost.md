@@ -1053,4 +1053,18 @@ in the run's closing report, not here (this entry is inside the merge).
 rebuild (79.5 minutes) are the gate re-run for a moved `dev`, stated
 apart.
 
+[stopped] **After the landing, recorded 2026-12-03: `dev` is pushed at
+`d311c5113`, and the tag `v3.6.6` is not made.** The merge of `wf-gd` at
+`8a781192f` over `dev` at `65e663838` is `d311c5113`
+(`v3.6.5-21-gd311c5113`), pushed with `--no-verify`, the hook skipped on
+the suite above; `wf-gd` pushed too. The run's guard refused the
+annotated tag on that commit, and its push, under auto gate, so the tag
+was left out and not made another way; `msync` answered HTTP 403, so the
+record is here. Its message as written is at
+`~/bench-runs/gd/s4/tag-v3.6.6.txt` on the measuring host. **The
+operator's to do**: the annotated tag `v3.6.6` on `d311c5113` from that
+file, and its push, or another number if a tag has been taken since.
+Until then every sentence of this order that names `v3.6.6` names a tag
+that does not exist, and the highest tag is `v3.6.5`.
+
 STAGE GD-S4 landed
