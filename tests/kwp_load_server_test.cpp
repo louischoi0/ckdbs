@@ -442,8 +442,11 @@ TEST_F(KwpLoadServerTest, ALoadConnectionCarriesTheConfiguredKeepalive) {
         socklen_t len = sizeof(mine);
         ASSERT_EQ(::getsockname(fd, reinterpret_cast<sockaddr*>(&mine), &len), 0);
 
+        // The server configures the socket after `accept` returns it, so a
+        // scan can meet the fd before its options are set (the host's
+        // default idle, 7200 here): polled until the configured value reads.
         int idle = -1;
-        for (int attempt = 0; attempt < 200 && idle < 0; ++attempt) {
+        for (int attempt = 0; attempt < 200 && idle != static_cast<int>(kIdle); ++attempt) {
             for (int other = 3; other < 4096; ++other) {
                 sockaddr_in local{};
                 sockaddr_in peer{};
@@ -459,7 +462,9 @@ TEST_F(KwpLoadServerTest, ALoadConnectionCarriesTheConfiguredKeepalive) {
                 ::getsockopt(other, IPPROTO_TCP, TCP_KEEPIDLE, &idle, &vlen);
                 break;
             }
-            if (idle < 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            if (idle != static_cast<int>(kIdle)) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
         }
         EXPECT_EQ(idle, static_cast<int>(kIdle)) << "the load endpoint's accepted socket";
         ::close(fd);

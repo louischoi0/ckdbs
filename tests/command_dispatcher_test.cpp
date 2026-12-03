@@ -273,6 +273,10 @@ TEST_F(CommandDispatcherTest, ShowMetaReportsGroupAccountingAgainstWallTime) {
         EXPECT_NE(field(std::string("sched_rq_") + part + "_count"), "<absent>") << meta;
         EXPECT_NE(field(std::string("sched_rq_") + part + "_us"), "<absent>") << meta;
     }
+    // GD-S3: the core's frame cache counters, zero or not by the build.
+    for (const char* counter : {"recycled", "global_allocs", "foreign_frees", "cached_bytes"}) {
+        EXPECT_NE(field(std::string("sched_coro_frame_") + counter), "<absent>") << meta;
+    }
     // 10 ms of wall against 3 ms of polls: the 7 ms difference is the time
     // sched.md §4 says is charged to no group, and this is the first build
     // in which a client can compute it.

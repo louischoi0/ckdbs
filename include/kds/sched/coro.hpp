@@ -1,6 +1,7 @@
 #pragma once
 
 #include <coroutine>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -27,7 +28,10 @@
 //     That is real, and it is why this is for *suspendable* work - a
 //     statement or a wait - and never for the
 //     per-tuple path. sched.md §2's "no allocation in steady state" applies
-//     to the reactor loop, which this does not touch.
+//     to the reactor loop, which this does not touch. In a build with
+//     `KDS_CORO_FRAME_CACHE` a frame's block is recycled on its thread
+//     (`CoroFrameCache` below); the frame is still made and destroyed per
+//     call, and the rule stands.
 //   - **A coroutine is not a task until it is submitted**, and the frame
 //     lives until the handle is destroyed. `CoroTask` owns it, so a dropped
 //     task destroys a suspended coroutine's frame rather than leaking it.
@@ -60,6 +64,95 @@ namespace kds::sched {
 // stderr and aborts the process. Called from inside the catch handler, which
 // is how it reaches the in-flight exception.
 [[noreturn]] void StopOnEscapedException() noexcept;
+
+// ---- The frame cache (GD-S3) ----------------------------------------------
+//
+// Where a `Coro` frame's memory comes from. `AllocateCoroFrame` and
+// `FreeCoroFrame` are what `Coro::promise_type`'s `operator new` and
+// `operator delete` call, and no other type's: in a build with
+// `KDS_CORO_FRAME_CACHE` (CMake's option of that name, by default on in a
+// `Release` build with no sanitizer and off in every other) they are
+// `CoroFrameCache`'s, and without it they are `::operator new` and
+// `::operator delete`, so that a sanitizer sees each frame's own lifetime.
+// `coro.cpp` refuses the option under ASan or TSan.
+//
+// **Protocol: one cache a thread, and no state any other thread reads.** No
+// lock and no atomic. A block is always one whole `::operator new`
+// allocation of its class's size plus a header naming the cache that made
+// it, so any thread may hand any block to `::operator delete`:
+//
+//   - `Allocate(n)`: `n` above `kMaxFrameBytes` is `::operator new(n)`, as
+//     before the cache. Otherwise the class is `n` rounded up to
+//     `kClassStepBytes`; a block on that class's free list is taken, else
+//     one is made by `::operator new` - under the process's new-handler, so
+//     an allocation failure stops the process as it always did
+//     (`fail_stop.hpp`).
+//   - `Free(p, n)`: a block made by this thread's cache goes on its class's
+//     list while the list is under `kMaxBlocksPerClass`, else to
+//     `::operator delete`. **A block another thread's cache made goes to
+//     `::operator delete` and is counted** (`foreign_frees`), never listed:
+//     the cache does not assume a frame is freed where it was made. The
+//     count is the freeing thread's, so `sys.meta` shows a core's and a
+//     thread that is no reactor counts where nothing reads.
+//   - A thread's lists are released when the thread ends. A frame made or
+//     freed on the thread after that (a static's destructor) is never
+//     kept: it goes to `::operator delete` when freed.
+//
+// The header's owner is compared, never followed, so a block that outlives
+// its thread is safe to free anywhere; were a later thread's cache to stand
+// at the dead one's address the block would be listed there, which is sound
+// because a block is a whole allocation of its class's size.
+//
+// **The bound**: a thread keeps at most `kMaxIdleBytes` idle, 1,130,496
+// bytes (`docs/spec/sched.md` §3). The cache holds no clock and no
+// randomness, and chooses no statement's path: a run with it and without it
+// is the same run.
+struct CoroFrameCacheStats {
+    std::uint64_t recycled = 0;       // allocations served from a list
+    std::uint64_t global_allocs = 0;  // allocations that reached ::operator new
+    std::uint64_t foreign_frees = 0;  // blocks freed here that another thread's cache made
+    std::uint64_t cached_blocks = 0;  // blocks idle on this thread's lists now
+    std::uint64_t cached_bytes = 0;   // their bytes, headers included
+};
+
+class CoroFrameCache {
+public:
+    // The classes are uniform steps so that a frame whose size moves with
+    // the compiler or a local variable stays in a class: at `165faba7f` the
+    // binary's coroutine frames run from 80 to 1,616 bytes and a point
+    // `SELECT`'s four are 376, 416, 1,304 and 1,552
+    // (`bench/v3.6.2/archive/gd/s1/frames.json`).
+    static constexpr std::size_t kClassStepBytes = 128;
+    static constexpr std::size_t kClassCount = 16;
+    static constexpr std::size_t kMaxFrameBytes = kClassStepBytes * kClassCount;  // 2,048
+    // What keeps the frame at the alignment `::operator new` gives.
+    static constexpr std::size_t kHeaderBytes = __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+    // 64 statements suspended at once on one core recycle whole. What the
+    // GD-S3 cells left idle on a core is in the stage's results file
+    // (`results-gd-s3-cache-*.md` under `bench/`).
+    static constexpr std::size_t kMaxBlocksPerClass = 64;
+    // Every list full: 64 * (128 + 256 + ... + 2,048 + 16 * 16).
+    static constexpr std::size_t kMaxIdleBytes =
+        kMaxBlocksPerClass *
+        (kClassStepBytes * (kClassCount * (kClassCount + 1) / 2) + kClassCount * kHeaderBytes);
+
+    static void* Allocate(std::size_t bytes);
+    static void Free(void* frame, std::size_t bytes) noexcept;
+
+    // This thread's counters.
+    static CoroFrameCacheStats StatsOfThisThread() noexcept;
+    // Returns this thread's idle blocks to the global allocator. What a
+    // thread's end runs; a test calls it to start from empty lists.
+    static void ReleaseIdleOnThisThread() noexcept;
+};
+
+// A `Coro` frame's memory: the cache's in a build with it, the global
+// allocator's without. Out of line so that no translation unit's promise
+// depends on the option.
+void* AllocateCoroFrame(std::size_t bytes);
+void FreeCoroFrame(void* frame, std::size_t bytes) noexcept;
+// Whether this build's `Coro` frames go through the cache.
+bool CoroFramesAreCached() noexcept;
 
 // A coroutine that runs on a reactor and finishes with a Status.
 //
@@ -100,6 +193,13 @@ public:
         // the parent's frame owns the child frame, and outlives every poll
         // that can see this handle by construction.
         std::coroutine_handle<promise_type> active_child{};
+
+        // The frame's memory (the frame cache above). Declared here and on
+        // no other type: only a `Coro` frame is recycled.
+        static void* operator new(std::size_t bytes) { return AllocateCoroFrame(bytes); }
+        static void operator delete(void* frame, std::size_t bytes) noexcept {
+            FreeCoroFrame(frame, bytes);
+        }
 
         Coro get_return_object() {
             return Coro(std::coroutine_handle<promise_type>::from_promise(*this));

@@ -3125,6 +3125,13 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
                << " sched_rq_" << sched::kRunQueuePartNames[i]
                << "_us=" << rq.parts[i].total_ns.get() / 1000;
         }
+        // GD-S3: this core's coroutine frame cache (`sched/coro.hpp`). All
+        // zero in a build without `KDS_CORO_FRAME_CACHE`.
+        const sched::CoroFrameCacheStats frames = sched::CoroFrameCache::StatsOfThisThread();
+        os << " sched_coro_frame_recycled=" << frames.recycled
+           << " sched_coro_frame_global_allocs=" << frames.global_allocs
+           << " sched_coro_frame_foreign_frees=" << frames.foreign_frees
+           << " sched_coro_frame_cached_bytes=" << frames.cached_bytes;
     }
 
     // BI-S1's run record for this core (`sched/checkpoint_census.hpp`): the
