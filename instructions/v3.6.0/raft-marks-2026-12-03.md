@@ -120,3 +120,17 @@ day's marks are kept, and so that none of these is later read as one.
 | **Does not settle** | Q6, Q7, Q8; whether `main` takes S2, S3 or S4 |
 | **Recorded at** | this file; the order's §9 |
 
+## 12. WAL-AB-001-S5: Q6 and Q10 marked as CLA recommended; S5 to `dev`
+
+| | |
+|---|---|
+| **Word** | *"merge into dev, mark additional works and recommendation"*, to CLA's completion report of S5 at `5b0891bc3`, which listed four matters for the operator: Q6 with a recommendation, Q10 (the cold body, a question CLA added at S5) with a recommendation, the tag of {S3, S4}, and S5's landing on `dev`, skipped for a conflict |
+| **Mark** | **S5 lands on `dev`**, `[operator]`: the conflict in `instructions/v3.6.0/index.md` is resolved as S3's was, both sides kept |
+| **Mark** | **Q6 is (a), read on S5's figures: C5, the hand-over, is not built in this order**, `[operator]`, as CLA recommended - the wait-out is 3.6 to 8.9 % of a commit's wait in every pooled cell at 4 and 8 cores, under the quarter (a) names; KG-511 is restated with S5's figures and left. S6 as the order wrote it (C5) is not run |
+| **Mark** | **Q10 is as CLA proposed it**, `[operator]`: the pool hands over its newest file and not its oldest, and the body preparer reads a taken body in before the roll needs it, **built and measured**; P5's "oldest" is re-read against the proof before the take's order is changed |
+| **CLA's reading, not the operator's word** | "The recommendation" is read as Q6's, the one item the report gave in the form of a recommendation, and "additional works" as Q10, the work the report added to the order; both are marked as proposed. **The word is not read as opening Q10's build**: it says mark, not proceed, and the stage is not opened until a word opens it. **It is not read as naming the tag** of {S3, S4}, which the report asked about and the word does not mention; none is raised. If either reading is wrong the operator's next word corrects it, and nothing built rests on it yet |
+| **CLA's proposal, unmarked** | Q10's work is a stage of this order in S6's place - **S6: the pool's take from the newest and the preparer's read of a taken body, with its own cells and S5's grid again** - in the tag group {S5, S6} as §6 fixed it; S7 and the close as written |
+| **What the marks were given on** | S5's results file and its review at `c7c27b20e`: two rounds, 16 cells, a rig's arm (W) and no engine build of Q10's form; the reclaim that empties the cache on the measuring host has no established cause |
+| **Does not settle** | Q7, Q8; the tag of {S3, S4}; whether Q10's stage is opened; whether `main` takes S2 to S5 |
+| **Recorded at** | this file; the order's §5 and §9; `docs/inflight/known-gaps.md` KG-511 and KG-514 |
+

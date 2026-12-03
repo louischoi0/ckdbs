@@ -42,8 +42,11 @@ word; `raft-marks-2026-12-03.md` §11): the body pool behind
 `6ed6e862f`): H4 refuted on one round, H5 not held, H6 refuted, H7 short
 of one clause; **with the pool on, a body it hands over is out of the
 page cache and the log's own write into it is 64 to 177 µs against 1**
-(KG-514). **STOPPED AT Q6, with Q10 beside it** (§5, §9's last entry).
-No tag for {S3, S4}: it is asked (`rule-dev-branch.md` rule 6).
+(KG-514). **S5 IS ON `dev`. Q6 IS MARKED (a): C5 IS NOT BUILT IN THIS
+ORDER; Q10 IS MARKED AS PROPOSED** - the pool's take from the newest and
+the preparer's read of a taken body (`raft-marks-2026-12-03.md` §12).
+**Q10's build is not opened**: no word opens it. No tag for {S3, S4}: it
+is asked (`rule-dev-branch.md` rule 6).
 
 **Written 2026-12-03** (`raft-marks-2026-12-03.md` §3), on the operator's
 words, each given in Korean and rendered here: *"Then
@@ -251,11 +254,11 @@ body built on another device.
 | Q3 | C2, the identity, in the same event. | in: one event instead of two, and KG-512 is `[quiet-wrong]` with no owner | (b) out: the seed only, KG-512 left | (a); adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S0) |
 | Q4 | KG-513 beside C1. | S1 states what the seed does and does not change for a torn record (H8), and builds nothing for it | (b) a guard for it designed here | (a), **after the premise was re-read: H8 does not hold by construction** (proof §6) - no guard for the torn record over residue is built, KG-513 is restated wider at S3, and the guards are named; adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1) |
 | Q5 | Older volumes. | refused by name; no converter (pre-1.0, `wal.md` §4.1's floor) | (b) a tool that rewrites a cleanly shut down volume's log | (a); adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1) |
-| Q6 | The bar for C5. | built if S5 puts the wait-out at or above a quarter of a commit's wait in any pooled cell at 4 or 8 cores; otherwise KG-511 is restated with S5's figures and left | (b) built whatever S5 reads; (c) never in this order: a follow-up, `WAL-AB-002` | |
+| Q6 | The bar for C5. | built if S5 puts the wait-out at or above a quarter of a commit's wait in any pooled cell at 4 or 8 cores; otherwise KG-511 is restated with S5's figures and left | (b) built whatever S5 reads; (c) never in this order: a follow-up, `WAL-AB-002` | **(a), read on S5's figures: C5 is not built in this order**, `[operator]`, 2026-12-03 (`raft-marks-2026-12-03.md` §12) - the wait-out is 3.6 to 8.9 % of a commit's wait in every pooled cell at 4 and 8 cores; KG-511 restated and left; S6 as written is not run |
 | Q7 | The threshold. | two cores and above, as the operator said; S4 runs a two-core cell so the boundary is measured and not assumed | (b) a boot key | |
 | Q8 | The close's bar. | closed if H4 stands at 4 and 8 cores, H7 at one, and no cell's rate falls outside its spread; the pool stays off by a build option and the close is narrow otherwise | (b) a rate bar as well | |
 | Q9 `[quiet-wrong]` | **E2, the scrub's marker** (written by S1, after its review): does the open's scrub write a marker over the 32 header bytes it keeps at the end? | built at S2, outside the pool's option: H1's bound rests on it (proof, lemma S), and without it a torn record's own header returns under a later run's bytes and is accepted on the unkeyed CRC - today, with no pool (proof §6.2) | (b) left out: H1 restated at two candidates a mount, §6.2 entered in `known-gaps.md` | (a); adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1) |
-| Q10 | **The cold body** (written at S5, after its review): a body the pool hands over is out of the page cache on the measuring host, and the log's write into it reads each page first. What does the pool do about it? | **(d) and (a) together, built and measured before S6 is considered**: the pool hands over its newest file, not its oldest, and the body preparer reads a taken body in before the roll needs it - at the one take made with the pool full the newest read 64 MiB of 64 in the cache and the oldest 7, and with the body cached the write is 1.2 to 3.0 µs (S5's W arm). P5's "oldest" is re-read against the proof first; the read is one of 64 MiB a cold take where A's build is a write of 64 MiB and an fsync | (b) a taken body rewritten whole; (c) a body that is not resident is not taken, and one is built; (e) nothing: the pool stays off, KG-514 stands, and the close is narrow; (f) a follow-up, `WAL-AB-002` | |
+| Q10 | **The cold body** (written at S5, after its review): a body the pool hands over is out of the page cache on the measuring host, and the log's write into it reads each page first. What does the pool do about it? | **(d) and (a) together, built and measured before S6 is considered**: the pool hands over its newest file, not its oldest, and the body preparer reads a taken body in before the roll needs it - at the one take made with the pool full the newest read 64 MiB of 64 in the cache and the oldest 7, and with the body cached the write is 1.2 to 3.0 µs (S5's W arm). P5's "oldest" is re-read against the proof first; the read is one of 64 MiB a cold take where A's build is a write of 64 MiB and an fsync | (b) a taken body rewritten whole; (c) a body that is not resident is not taken, and one is built; (e) nothing: the pool stays off, KG-514 stands, and the close is narrow; (f) a follow-up, `WAL-AB-002` | **as proposed**, `[operator]`, 2026-12-03 (`raft-marks-2026-12-03.md` §12); the word marks it and does not open its build (CLA's reading) |
 
 ## 6. Stages
 
@@ -1271,4 +1274,23 @@ conflict and was resolved on a word that named the landing; no word names
 this one. **The cause is standing**: the work branch does not take `dev`,
 so every edit of that row meets it. S5's commit is on `origin` on the
 work branch, pushed with the hook skipped.
+
+### Q6 and Q10 marked; S5 to `dev`, 2026-12-03
+
+- **The marks** (`raft-marks-2026-12-03.md` §12, `[operator]`): **Q6 is
+  (a) on S5's figures** - C5 is not built in this order, KG-511 is
+  restated with S5's figures and left, and S6 as §6 wrote it is not run;
+  **Q10 is as CLA proposed it** - the pool hands over its newest file,
+  the body preparer reads a taken body in before the roll needs it, both
+  built and measured, P5's "oldest" re-read against the proof first.
+- **CLA's reading**: the word marks and does not open Q10's build; it
+  does not name the tag of {S3, S4}. **CLA's proposal, unmarked**: Q10's
+  work runs as S6 in C5's place, in the group {S5, S6}.
+- **The landing**: the merge of the work branch over `dev` at
+  `6ed6e862f`, the conflict in `instructions/v3.6.0/index.md` resolved by
+  keeping this branch's row for this order and `dev`'s row for
+  WAL-AC-001; documents only, the hook skipped, the suite not run again
+  (no build input differs from `4a70e87df`, 5,918 of 5,918). The merge's
+  id is in `dev`'s log, not here: this entry is part of what it merges.
+- Q7 and Q8 are unmarked. No stage is open.
 

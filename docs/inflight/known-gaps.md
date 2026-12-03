@@ -830,8 +830,9 @@ re-read sixteen**; the others are as true as the commit each names.
   is 1.2 to 3.0 µs and the CPU is the unpooled build's. **Cost only; no
   result is wrong; a default build does not pool.** Not measured: an
   engine-side form of that reader; a host that keeps its file pages; 1
-  and 2 cores, `strict`. The order's Q10 carries CLA's proposal,
-  unmarked. Owner: `docs/spec/wal.md` §4.1;
+  and 2 cores, `strict`. The order's Q10 is marked as CLA proposed it
+  (`raft-marks-2026-12-03.md` §12) - the newest body taken, and a taken
+  body read in by the preparer - and is not built. Owner: `docs/spec/wal.md` §4.1;
   `instructions/v3.6.0/workorder-wal-ab-001-recycled-segment-body.md`.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
@@ -2391,7 +2392,8 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   1.01 µs of CPU a µs, and 3.6 to 8.9 % of `commit.wal_flush` (an upper
   bound: the tally includes wait-outs outside a commit); with the body
   cached it is 0.0 to 0.1 %. What slows the write there is KG-514's. The
-  order's Q6, whether the hand-over is built, is not marked.
+  order's Q6 is marked (a) on those figures (`raft-marks-2026-12-03.md`
+  §12): the hand-over is not built in WAL-AB-001, and this entry stands.
 
   **Restated by GF** on `wf-gf` at `65bc610ee`, 2026-12-03
   (`bench/v3.6.2/results-gf-s1-one-core-strict-paced-body-v3.6.2-33-g8a5b2fb88.md`;
