@@ -146,7 +146,7 @@ TEST_F(AnalysisTest, TheCheckpointSeedsBothTables) {
 }
 
 // **`ASSERT_PENDING` alone does not make a loser** (CL-R1,
-// `instructions/v3.2.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`).
+// `instructions/v3.4.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`).
 // A checkpoint lists a reservation the registry still holds, and the registry
 // drops a committing transaction's set only once its `TXN_COMMIT` is appended
 // (CL-R5) - so a checkpoint can name 42 whose commit lies just below the scan

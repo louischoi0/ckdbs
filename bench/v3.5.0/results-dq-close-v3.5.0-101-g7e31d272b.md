@@ -3,7 +3,7 @@
 Measured 2026-11-23 between 01:54 and 02:51 UTC on worktree
 `dq-cabin-miss-build` at `7e31d272b` (`v3.5.0-101-g7e31d272b`), against the
 commit DQ opened from, `68e5a69fd` (`v3.5.0-96-g68e5a69fd`). Order:
-`instructions/v3.2.0/workorder-dq-cabin-miss-build.md` §3 (DQ-R6), §4
+`instructions/v3.5.0/workorder-dq-cabin-miss-build.md` §3 (DQ-R6), §4
 (DQ-Q8), §5 (DQ-S5). Spec: `docs/spec/join-inner-build.md` §5a. Drivers:
 `tools/dq_close.py` (M1, new), `tools/dq_s0_premise.py` and
 `tools/dq_s0_report.py` (M2; `dq_s0_premise.py` ran M2 unchanged and gained

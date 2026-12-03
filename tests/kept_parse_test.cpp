@@ -11,7 +11,7 @@
 #include "kds/parser/kept_parse.hpp"
 #include "kds/parser/parser.hpp"
 
-// EA-S1 (`instructions/v3.2.0/workorder-ea-prepared-statement-reuse.md`):
+// EA-S1 (`instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md`):
 // a kept parse bound with a statement's own literals is that statement's
 // parse.
 //

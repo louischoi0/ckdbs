@@ -5,7 +5,7 @@
 Measured 2026-11-23 between 07:23 and 07:27 UTC on worktree
 `dq-cabin-miss-build`, branch `worktree-dr-primary-key`, at `bff54d524`
 (`v3.5.0-120-gbff54d524`), the commit DR closes at. Order:
-`instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md` §5a and §7.
+`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md` §5a and §7.
 Driver `tools/dr_close.py` (documented in its docstring), unchanged, raw
 output in `bench/v3.5.0/archive/dr-close-v3.5.0-120-gbff54d524/`. The
 premise this close is read against is

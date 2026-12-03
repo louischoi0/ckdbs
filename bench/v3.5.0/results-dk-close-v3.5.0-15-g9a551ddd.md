@@ -7,7 +7,7 @@
 | date executed | 2026-11-21, build 01:56:42-01:59:12 UTC; M2 and a first M1 pass 01:59:37-02:06:26 UTC; the M1 pass reported here 02:06:44-02:08:04 UTC |
 | branch | `worktree-dk-descent-low-key` (worktree `dk-descent-low-key`); tree clean at `9a551ddd` before this file and `tools/dk_close.py` were written (both untracked) |
 | commits | **B** = `9a551ddd`, `git describe --tags` = `v3.5.0-15-g9a551ddd`; **A** = `2c2639df`, `v3.5.0-12-g2c2639df` (DK's opening commit; DK-S0..S3 are the three between) |
-| work order | `instructions/v3.2.0/workorder-dk-descent-low-key.md` section 5, DK-S4 |
+| work order | `instructions/v3.5.0/workorder-dk-descent-low-key.md` section 5, DK-S4 |
 | build | Release (`CMAKE_BUILD_TYPE=Release` read from both `CMakeCache.txt`), `-DKDS_BUILD_TESTS=OFF -DKDS_BUILD_SIM=OFF`, target `kds_server`, each from an archive export of its commit extracted under `/home/louis/dk-close-run/{A,B}-src` (no VCS directory), not the shared `./build` |
 | **A**, **A2** | `kds_server_A`, sha256 `63dfe5835dc6e11ac3090bad3bf1fe2b521841b0f1c3a42cdd9562d84dbc2f56`; source binary mtime 2026-11-21 01:59:12 UTC, after `2c2639df`'s commit time (00:48:26 UTC). **A2 is the same file started as a second server** (M1: a third concurrent server; M2: a further fresh server per cell): the in-run noise floor. (That hash equals the A binary of DN-S0's file at `v3.4.18-9-g34958393`: the two source trees compile to the same bytes.) |
 | **B** | `kds_server_B`, sha256 `ababc74a67254cbb06d254082276ac51811e2920c0d67a28c2989254d0a914df`; source binary mtime 01:59:12 UTC, after `9a551ddd`'s commit time (01:55:58 UTC) |

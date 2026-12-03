@@ -2,7 +2,7 @@
 
 Measured 2026-12-02 (04:47-04:52 UTC) on `wf-ga` at `d5eb5e2e4`
 (`v3.5.3-298-gd5eb5e2e4`) plus GA-S0's spike, never committed, work order
-`instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md` §5. Driver
+`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md` §5. Driver
 `tools/ga_s0.py`, tables `tools/ga_s0_report.py`; ports 27631 (KDS) and 27632
 (PostgreSQL); data and WAL under `$HOME/bench-runs/ga/` (xfs on
 `/dev/mapper/fedora-root`, an NVMe block device); the server a copy of

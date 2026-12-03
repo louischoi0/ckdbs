@@ -16,7 +16,7 @@ failures, paired runs with the advisory features on and off.
 ## The multi-core harness - `ckdbs-sim-mc`
 
 `mc_instance.*`, `mc_loop.*`, `mc_main.cpp`
-(`instructions/v3.2.0/workorder-ec-multi-core-crash-harness.md`).
+(`instructions/v3.6.0/workorder-ec-multi-core-crash-harness.md`).
 
 **What it is.** N `CoreRuntime`s over one store, one WAL stream, one lock
 table, one visibility state, one assertion registry and one checkpoint

@@ -114,7 +114,7 @@ of added client work on one side and 0.8 µs on the other).
 
 ## What a relation is stored as — the kind its access asks for, since 2026-11-28 (EO)
 
-The operator's words of 2026-11-28 (`instructions/v3.2.0/raft-marks-2026-11-28.md`
+The operator's words of 2026-11-28 (`instructions/v3.5.0/raft-marks-2026-11-28.md`
 §18): *"in benchmarking lift the heap suspension, give every scenario the
 btree or heap tree type that suits it (no benchmark of KDS's internal
 difference by table type)"*. This replaces AS-Q6's BTREE-only rule of
@@ -194,7 +194,7 @@ later"*; and, asked where its results live, *"commit the drivers only"*.
 
 ## The last run of a repeated cell collects its waits - since 2026-12-01
 
-The operator's words of 2026-12-01 (`instructions/v3.2.0/raft-marks-2026-12-01.md`
+The operator's words of 2026-12-01 (`instructions/v3.6.0/raft-marks-2026-12-01.md`
 §4): *"When a scenario cell is run repeatedly, have the last run collect the
 wait statistics using ASH, and have the benchmark results file keep this
 information too. When an analysis or a summary is asked for, mention this

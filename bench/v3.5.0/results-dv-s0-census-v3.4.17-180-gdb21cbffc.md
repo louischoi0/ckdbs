@@ -7,7 +7,7 @@ commit's binaries: `ckdbs-sim` sha256 `de0ac0a3a7a63e4a...`, and
 before its review's fixes, which touched no counting path. That run gave
 the identical 240 verdicts and per-class counts.
 
-Work order: `instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`
+Work order: `instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`
 (DV-S0, DV-Q1 (a)). Measured on worktree `dv-unreachable-page-reclaim`.
 
 **What this measures is a count, not a time**: pages a volume holds

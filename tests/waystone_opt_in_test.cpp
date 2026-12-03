@@ -1,5 +1,5 @@
 // **`WAYSTONE ON` / `WAYSTONE OFF`** (CF-S1b,
-// `instructions/v3.2.0/workorder-cf-waystone-premise.md` §8.3, §8.5): the
+// `instructions/v3.4.0/workorder-cf-waystone-premise.md` §8.3, §8.5): the
 // opt-in by example, its refusal table, its durability, and the mount's
 // renewal of an opted pattern's directory.
 //

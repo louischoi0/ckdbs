@@ -1,5 +1,5 @@
 // **A plain `SELECT`'s rows leave while it runs** (CE,
-// `instructions/v3.2.0/workorder-ce-streaming-reply.md`).
+// `instructions/v3.4.0/workorder-ce-streaming-reply.md`).
 //
 // Each cell runs the whole engine on the two-core rig behind a real KWP
 // socket on core 0, over a relation of ~2 KB rows, so a walk crosses several

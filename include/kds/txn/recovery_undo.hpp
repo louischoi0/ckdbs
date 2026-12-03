@@ -106,7 +106,7 @@ public:
 
     // **A row insert the pass retired**, reported after its compensation
     // with the page's owner and the row's bytes as they stood (DV-S2,
-    // `instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`): the
+    // `instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`): the
     // mount learns from a retired `sys.tables` row which relation a crash
     // loser created, and so which pages no row will ever name. Heap and
     // catalog pages only - a B+ tree leaf's row is a user row. Unset, the

@@ -463,7 +463,7 @@ struct CreateTableStmt {
     std::string schema;
     std::uint32_t table_byte_offset = 0;
     std::vector<ColumnDef> columns;
-    // `HEAP` (BZ-R1 of `instructions/v3.2.0/workorder-bz-heap-hidden-key.md`):
+    // `HEAP` (BZ-R1 of `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`):
     // a btree relation whose tuple key the engine adds as a hidden column
     // 0, so every declared column is an ordinary one. `BTREE`, or no
     // storage word, is a relation whose first declared column is its tuple
@@ -472,7 +472,7 @@ struct CreateTableStmt {
     bool heap = false;
 
     // `SPARE <n>` (BW-R1 of
-    // `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`): the
+    // `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): the
     // relation's reserved 16-byte column slots, 0 when the word is absent.
     std::uint16_t spare_slots = 0;
 
@@ -507,7 +507,7 @@ struct IndexColumnRef {
 };
 
 // The relation and column shape a KWP load described at LOAD BEGIN (BW-Q10
-// of `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`): the
+// of `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): the
 // load's rows are positional against it, so a relation that is not that
 // relation in that shape when a chunk takes its `IX` refuses the chunk.
 // `column_set` is `catalog::ColumnSetDigest`. `oid == 0` - every SQL
@@ -519,7 +519,7 @@ struct DescribedShape {
 
 // `INSERT INTO <t> [(<col>, …)] VALUES (…) [, (…)]*` (docs/spec/bulkinsert.md
 // T1, BI3; the column list is BW-S6 of
-// `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`).
+// `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`).
 //
 // One or more rows; the single-row statement is a rows vector of size one,
 // and its parse is byte-identical in behavior to what it always was. The
@@ -1139,7 +1139,7 @@ struct DeleteStmt {
 // never a reserved word.
 //
 // `PURGE DROPPED COLUMNS FROM <t>` (CD-S2,
-// `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md` §1) is the
+// `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md` §1) is the
 // same head over the relation's dropped cells: `dropped_columns` set and
 // `where` empty. Both words are contextual, never reserved.
 struct PurgeStmt {
@@ -1157,7 +1157,7 @@ struct PurgeStmt {
 // `ALTER TABLE <t> RENAME TO <new>`, `ALTER TABLE <t> RENAME COLUMN <old>
 // TO <new>` (docs/spec/alter.md AL1), `ALTER TABLE <t> DROP [COLUMN] <name>`
 // and `ALTER TABLE <t> ADD [COLUMN] <column definition>` (BW-R1 of
-// `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`).
+// `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`).
 //
 // Every form changes catalog rows and no tuple byte: a rename a label, a
 // drop a flag on a column whose bytes stay in every row (BW-R6), an add a
@@ -1378,7 +1378,7 @@ struct TransitionStmt {
 };
 
 // `CREATE VIEW [<ns>.]<name> [(<column>, ...)] AS <select>` and `DROP VIEW
-// [<ns>.]<name>` (instructions/v3.2.0/workorder-dp-view.md). **Not a
+// [<ns>.]<name>` (instructions/v3.5.0/workorder-dp-view.md). **Not a
 // `Statement` alternative**: the dispatcher routes `VIEW` by its word and
 // asks `Parser::ParseView`, as the plan DDL is asked of its own parser, so no
 // visit over the variant gains an arm. `VIEW` is matched by text and reserves

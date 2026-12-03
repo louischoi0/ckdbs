@@ -1,7 +1,7 @@
 #pragma once
 
 // sim/view_diff.hpp - DP-R1's differential cell
-// (`instructions/v3.2.0/workorder-dp-view.md` DP-S3): **a statement through a
+// (`instructions/v3.5.0/workorder-dp-view.md` DP-S3): **a statement through a
 // view returns what the same statement with the view's body written as a
 // derived table returns.**
 //

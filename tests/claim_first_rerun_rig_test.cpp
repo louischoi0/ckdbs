@@ -1,6 +1,6 @@
 // **EN-S2: a READ COMMITTED writer that loses first-updater-wins to a
 // committed writer is re-run once, claiming the row before its view**
-// (`instructions/v3.2.0/workorder-en-two-core-cells.md` §2.2, `txn.md` §5).
+// (`instructions/v3.5.0/workorder-en-two-core-cells.md` §2.2, `txn.md` §5).
 //
 // The window is forced, not raced for: the rig is not started, core 0's
 // statement runs on its scheduler turned by hand from the test thread, and

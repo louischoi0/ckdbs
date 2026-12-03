@@ -10,7 +10,7 @@
 #include "kds/storage/page_store.hpp"
 #include "kds/txn/lock_table.hpp"
 
-// An index entry purge (DD, `instructions/v3.2.0/workorder-dd-index-entry-
+// An index entry purge (DD, `instructions/v3.5.0/workorder-dd-index-entry-
 // purge.md`): the entries of a live secondary index that no reader can
 // reach and no writer can need, taken out of the tree in place.
 //

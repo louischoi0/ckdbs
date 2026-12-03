@@ -62,7 +62,7 @@ link and the owner oid, and `DM_MEMO_ENTRIES` sizes it in one binary.
 |---|---|
 | date executed | 2026-11-22: the arms 13:31:32-13:37:57 UTC; the update check 13:39-13:40 UTC; the real-device cells 14:03-14:07 UTC |
 | branch / commit | `worktree-dm-s0-spike` at `c003e7fe`, `git describe --tags` = `v3.5.0-89-gc003e7fe` |
-| work order | `instructions/v3.2.0/workorder-dm-leaf-upper-bound.md` §5, DM-S1 |
+| work order | `instructions/v3.4.0/workorder-dm-leaf-upper-bound.md` §5, DM-S1 |
 | build | Release, `-DKDS_BUILD_TESTS=OFF -DKDS_BUILD_SIM=OFF`, from `git archive c003e7fe` |
 | binary | a copy at `/home/louis/dm-s0-run/kds_server_s1`, sha256 `5667019d0073558c66930e74031d818f8a649eade5b7a03e49ef774231d15db1`; one binary for every arm |
 | device | `/dev/nvme0n1p1`, ext4; the data file opened without `O_DIRECT` (`file_page_device.hpp:36`) |

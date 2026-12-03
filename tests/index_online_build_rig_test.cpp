@@ -1,4 +1,4 @@
-// **An online `CREATE INDEX`** (CI, `instructions/v3.2.0/workorder-ci-online-index-build.md`).
+// **An online `CREATE INDEX`** (CI, `instructions/v3.4.0/workorder-ci-online-index-build.md`).
 //
 // An autocommit `CREATE INDEX` holds the relation `IS`, not `X`, across its
 // backfill: it announces its row flagged building (H3), drains the writers

@@ -14,7 +14,7 @@
 #include "kds/storage/page_device.hpp"
 
 // **The data file's reads that leave a reactor** (DE-S1,
-// `instructions/v3.2.0/workorder-de-page-read-off-the-reactor.md` DE-Q5,
+// `instructions/v3.4.0/workorder-de-page-read-off-the-reactor.md` DE-Q5,
 // DE-Q9, DE-Q14; `docs/spec/page.md` §12).
 //
 // A statement whose fetch was refused because its page would have to be

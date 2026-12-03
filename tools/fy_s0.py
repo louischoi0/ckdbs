@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FY-S0's measurement (`instructions/v3.2.0/workorder-fy-packed-split.md` §5).
+"""FY-S0's measurement (`instructions/v3.6.0/workorder-fy-packed-split.md` §5).
 
     fy_s0.py --bin BIN --eqbench EQ --workdir DIR --port P --out RUNS.jsonl [--cells IB,AI,RI,WR,S5_1,S5_4]
 

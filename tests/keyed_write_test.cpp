@@ -1,5 +1,5 @@
 // DU: a write that finds its rows by a key
-// (`instructions/v3.2.0/workorder-du-keyed-write.md`).
+// (`instructions/v3.5.0/workorder-du-keyed-write.md`).
 //
 // Three families, one per claim the order makes of an `UPDATE` or a
 // `DELETE` whose WHERE bounds its tuple key or names an index:

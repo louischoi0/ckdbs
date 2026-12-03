@@ -2,7 +2,7 @@
 
 **Owns** SV1-SV5, the registry of `sys` views, each view's filter class and
 key, the four memory-resident statistics views and `sys.meta`. Built by BO
-(`instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md`, the work
+(`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md`, the work
 order that holds the reasoning and the stage logs). The registry is
 `include/kds/server/sys_views.hpp`; every builder is a `CommandDispatcher`
 member in `src/server/sys_views.cpp`; the `SHOW` rewrite is
@@ -628,7 +628,7 @@ A ring of 1024 per core; `checkpoints_recorded`, `_overwritten`,
 
 The mount's volume census, where the boot key `volume_census_at_mount`
 asked for one (default `off`; DV-S1,
-`instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`). The census
+`instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`). The census
 marks every page a root the catalog names reaches - each catalog chain and
 its var-heap chain, every live relation and every pending tombstone by the
 reclaim's own walk (`PageReclaimer::ReachFrom`), each assertion's Bound
@@ -677,7 +677,7 @@ pages - then one row per `page_class` (a page type's name, or
 ### 6.5 `sys.wait_event_names` (`stats/wait_event.hpp`)
 
 The wait-event registry, one row per event (CJ's WE01,
-`instructions/v3.2.0/workorder-cj-wait-events-ash.md`): `event_id`, `name`
+`instructions/v3.4.0/workorder-cj-wait-events-ash.md`): `event_id`, `name`
 (`class.event`, the only public contract), `class`, `kind` (`timed`,
 `counter`), `in_db_time` (0 for `idle.*` alone) and `p1`-`p3`, what the
 event's parameters mean, NULL where it has none. `event_id` is the table
@@ -809,7 +809,7 @@ clock, the wait events on the core's.
 ### 6.6b The run queue's wait by cause, and a poll's length (`sched/wait_state.hpp`'s `RunQueueTotals`)
 
 What `sched.run_queue` was, cut at its cause, and two figures beside it
-(FZ-S1, `instructions/v3.2.0/workorder-fz-run-queue-wait.md`;
+(FZ-S1, `instructions/v3.6.0/workorder-fz-run-queue-wait.md`;
 `docs/spec/wait-events.md`, `sched.run_queue`). Cumulative, always on,
 memory only, read with no latch as §6.6's views are; emptied by a restart.
 Booked on the core for every task, a background task's as well, as the
@@ -1026,7 +1026,7 @@ with no instance behind it.
 
 ## 7a. What a reading is, where it is loose (FE-S4, FE-S5)
 
-Stated at FE-S4 and FE-S5 (`instructions/v3.2.0/workorder-fe-what-the-views-do-not-say.md`);
+Stated at FE-S4 and FE-S5 (`instructions/v3.6.0/workorder-fe-what-the-views-do-not-say.md`);
 each is the engine as built.
 
 - **`sys.page_slots` (`SHOW PAGE`)** names a page by its type byte (FE-S4,

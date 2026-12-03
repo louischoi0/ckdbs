@@ -1,6 +1,6 @@
 # CS-S0 premise: what an explicit transaction costs a client that only reads
 
-An explicit transaction that issues only tuple-key SELECTs costs the client 15% to 91% of its group throughput against the same SELECTs in autocommit, and writes 64 WAL bytes and spends one transaction id per group where autocommit writes none and spends none. CS-Q1's bar (`instructions/v3.2.0/workorder-cs-read-only-transaction.md` section 4) is **met**: W is measurably costlier than A beyond the in-run spread in 23 of 36 cells, in every durability class, and at k = 1 and k = 4 nearly everywhere. At k = 16 most cells fall inside this run's noise. The noise floor here is wide (host load, below), so the cells that read "inside noise" are not a finding of equality: 35 of 36 have W's point estimate below A's.
+An explicit transaction that issues only tuple-key SELECTs costs the client 15% to 91% of its group throughput against the same SELECTs in autocommit, and writes 64 WAL bytes and spends one transaction id per group where autocommit writes none and spends none. CS-Q1's bar (`instructions/v3.4.0/workorder-cs-read-only-transaction.md` section 4) is **met**: W is measurably costlier than A beyond the in-run spread in 23 of 36 cells, in every durability class, and at k = 1 and k = 4 nearly everywhere. At k = 16 most cells fall inside this run's noise. The noise floor here is wide (host load, below), so the cells that read "inside noise" are not a finding of equality: 35 of 36 have W's point estimate below A's.
 
 | field | value |
 |---|---|

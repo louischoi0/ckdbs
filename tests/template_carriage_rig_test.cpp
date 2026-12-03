@@ -1,5 +1,5 @@
 // **GB-S2, GB-R1 (`[quiet-wrong]`): a carried value is of a row the call
-// holds** (`instructions/v3.2.0/workorder-gb-template-read-modify-write.md`
+// holds** (`instructions/v3.6.0/workorder-gb-template-read-modify-write.md`
 // §3.2, `docs/spec/template.md` §4a). One cell per source of a carried name
 // - a locking read, an `UPDATE`'s `RETURNING`, an `INSERT`'s - each on two
 // cores: the call runs on core 0 and stops, mid-body, on a row another

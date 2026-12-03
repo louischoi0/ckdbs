@@ -73,7 +73,7 @@ namespace kds::exec {
 // the statement has one `NOW()`.
 //
 // `plan`, when given, asks the join planner to choose the top-level block's
-// join order (CB-S2, instructions/v3.2.0/workorder-cb-join-planner.md §3.2);
+// join order (CB-S2, instructions/v3.3.0/workorder-cb-join-planner.md §3.2);
 // null keeps the written order. Only a client's SELECT asks
 // (`join_order = planned`); a compile that only checks a statement does not.
 

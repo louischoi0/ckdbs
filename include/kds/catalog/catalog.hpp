@@ -605,7 +605,7 @@ public:
     // exist" without the caller already knowing a name to look up.
     StatusOr<std::vector<SysObjectRow>> ListTables(const txn::ReadView* view = nullptr);
 
-    // ---- Views (instructions/v3.2.0/workorder-dp-view.md) -----------------
+    // ---- Views (instructions/v3.5.0/workorder-dp-view.md) -----------------
     //
     // A view is a `kTypeView` row in sys.objects - a name in its namespace's
     // relation name space (NS6) - and its sys.views rows (DP-Q3, DP-Q14).
@@ -663,7 +663,7 @@ public:
     Status RenameColumn(Oid table_oid, std::string_view old_name, std::string_view new_name);
 
     // `ALTER TABLE ... DROP COLUMN` (BW-R6, BW-R7 of
-    // `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`): the
+    // `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): the
     // live column at `pos` gets `kColumnDropped` on its `sys.columns` row and
     // nothing else moves - its `pos`, its bytes in every tuple, its bit. The
     // overwrite is `trx_id`'s, its prior image handed to the DDL undo hook
@@ -758,7 +758,7 @@ public:
     StatusOr<std::vector<PendingReclaim>> PendingReclaims();
 
     // ---- Owed index trees (BY-R1,
-    // `instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`) ----
+    // `instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`) ----
     //
     // Every anchor slot of a live user relation whose index oid names no
     // live `sys.indexes` row: a dropped index's tree, or a rolled-back or
@@ -857,7 +857,7 @@ public:
     // `instructions/v3.0.0/workorder-bd-sorted-leaf-named-keys.md`), so the
     // admission is advance-or-nothing: an id at or above the mark moves it to
     // `id + 1`, one below leaves it (W2 of
-    // `instructions/v3.2.0/workorder-bz-heap-hidden-key.md`). Called before
+    // `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`). Called before
     // the descent, under no page (BD-R6).
     //
     // ---- Why the high-water mark moves ------------------------------------
@@ -951,7 +951,7 @@ public:
     };
 
     // **`WAYSTONE ON` and `WAYSTONE OFF`'s one writer** (CF-S1b,
-    // `instructions/v3.2.0/workorder-cf-waystone-premise.md` §8.3): bit 0 of
+    // `instructions/v3.4.0/workorder-cf-waystone-premise.md` §8.3): bit 0 of
     // a pattern row's `flags` (`kPatternWaystone`), the opt-in that decides
     // whether `fetch_id`'s shape records and replays at all.
     //
@@ -1001,7 +1001,7 @@ public:
     // unreferenced page here is.
     //
     // **A row is a shape under one binding** (DI-S3,
-    // `instructions/v3.2.0/workorder-di-shape-identity.md` DI-Q13 (a)): the
+    // `instructions/v3.4.0/workorder-di-shape-identity.md` DI-Q13 (a)): the
     // row `on` finds or makes, and the rows `!on` clears, are `fetch_id`'s
     // under `binding` and no other binding's, so the same text opted under
     // two namespaces is two rows with two directories.
@@ -1413,7 +1413,7 @@ public:
                       CatalogRowChange* change = nullptr);
 
     // **An online build's R** (CI-Q7 (a),
-    // `instructions/v3.2.0/workorder-ci-online-index-build.md`): clears
+    // `instructions/v3.4.0/workorder-ci-online-index-build.md`): clears
     // `kIndexFlagBuilding` on the row `trx_id` created, in place and logged
     // (`HEAP_OVERWRITE`, RV3), then moves the schema word so every core's
     // compile may choose the index from its next task boundary. No undo: a

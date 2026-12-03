@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DP-S4's close measurement (Q2-Q4): what reading through a SQL view costs.
 
-`instructions/v3.2.0/workorder-dp-view.md` section 5 (DP-S4), DP-R10 and DP-R11.
+`instructions/v3.5.0/workorder-dp-view.md` section 5 (DP-S4), DP-R10 and DP-R11.
 Run against ONE binary (the DP build, B). The primary number is server CPU per
 statement (`/proc/<pid>/task/*/schedstat` over the timed block, all server
 threads, compile and run together), median of `--rounds` rounds; client wall

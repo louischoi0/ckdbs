@@ -209,7 +209,7 @@ TEST(ParserTest, InsertRequiresAtLeastOneValue) {
     EXPECT_FALSE(stmt.ok());
 }
 
-// BW-S6 (BW-Q12.1 of `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`):
+// BW-S6 (BW-Q12.1 of `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`):
 // a column list, each name with its byte, and the list's `(` byte. A
 // positional statement has none.
 TEST(ParserTest, InsertTakesAColumnListWithItsBytes) {

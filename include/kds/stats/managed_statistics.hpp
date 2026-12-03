@@ -14,7 +14,7 @@
 
 // **Managed statistics: a relation's statistics object** (CY-S1b, CY-S4;
 // `docs/spec/plan-stats.md` §9; work order
-// `instructions/v3.2.0/workorder-cy-managed-statistics.md`). What an
+// `instructions/v3.4.0/workorder-cy-managed-statistics.md`). What an
 // operator's `GATHER`, `IMPORT`, `RESTORE`, `PUBLISH`, `LOCK` and `DELETE
 // STATISTICS` act on: per relation, a published version the planner reads, a
 // pending one it does not, the replaced versions (the last

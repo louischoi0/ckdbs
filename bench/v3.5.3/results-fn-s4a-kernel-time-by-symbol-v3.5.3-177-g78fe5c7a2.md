@@ -2,7 +2,7 @@
 
 Measured on `wf-fn` at `78fe5c7a2` (`v3.5.3-177-g78fe5c7a2`), 2026-12-01
 05:15 to 05:17 UTC (2 minutes), for
-`instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md` FN-S4a: the
+`instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md` FN-S4a: the
 one reading FN-S4 asked - what the kernel time of rA16's cell is - which
 its `strace` counts
 (`bench/v3.5.3/results-fn-s4-kernel-time-16-cores-v3.5.3-155-g2646468ef.md`)

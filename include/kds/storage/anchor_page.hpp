@@ -89,7 +89,7 @@ Status SetAnchorIndexRoot(std::span<std::byte, kPageSize> page, std::uint64_t in
                           PageId root);
 
 // Removes `index_oid`'s entry and compacts the table (BY-R5,
-// `instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`):
+// `instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`):
 // `NotFound` when the anchor holds none. Written once a dropped or orphaned
 // index's tree is reclaimed and every free of it durable, by its own record
 // (`ANCHOR_SLOT_REMOVE`), so redo meets it after every `ANCHOR_UPDATE` that

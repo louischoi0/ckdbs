@@ -7,7 +7,7 @@
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
-// DR (`instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md`): a
+// DR (`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`): a
 // declared primary key that is not the Keystone is a name the engine
 // resolves to the row's identity. The row's identity is its Keystone
 // (DR-R2); the primary key is a unique key over it, of several types and

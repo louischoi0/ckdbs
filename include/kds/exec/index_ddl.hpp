@@ -112,7 +112,7 @@ StatusOr<catalog::Catalog::IndexDef> PrepareIndexDef(catalog::Catalog& catalog,
 // is logged leaves it owed in its anchor slot, seeded if the catalog refused
 // before writing it, and the next mount reclaims it (BY-R1, BY-R2).
 //
-// **An online build** (CI, `instructions/v3.2.0/workorder-ci-online-index-build.md`)
+// **An online build** (CI, `instructions/v3.4.0/workorder-ci-online-index-build.md`)
 // holds the relation `IS`, not `X`, across its walk, and writers keep
 // writing. It logs its root at `ForCreate` (H2) and writes its anchor slot
 // and its `sys.indexes` row flagged `kIndexFlagBuilding` at `Announce`
@@ -140,7 +140,7 @@ public:
         wal::WalManager* wal = nullptr);
 
     // **`REINDEX INDEX <name>`'s head** (BY-R6,
-    // `instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`): the
+    // `instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`): the
     // index named by `stmt` dropped as `DROP INDEX` drops it (`dropped`), and
     // a definition for `CREATE INDEX`'s build from the row's own key and
     // covered column positions, widths and unique flag, the same name, under a
@@ -283,7 +283,7 @@ StatusOr<catalog::Oid> DropIndex(catalog::Catalog& catalog, const parser::IndexS
                                   const txn::ReadView* view, std::uint64_t trx_id,
                                   catalog::CatalogRowChange* change);
 
-// **The judge of an index entry purge** (DD, `instructions/v3.2.0/
+// **The judge of an index entry purge** (DD, `instructions/v3.5.0/
 // workorder-dd-index-entry-purge.md` DD-R1): the entries `ix` owes the row
 // `tuple_key` now, sorted and distinct - exactly what `CREATE INDEX`'s
 // backfill would append for it, by the same walk (`IndexStagedRow`) given a

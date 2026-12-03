@@ -76,7 +76,7 @@ public:
 
     // **Forgets every row emitted so far** - before a statement is run again
     // from the top (BA-S14's re-run, CE-A1 of
-    // `instructions/v3.2.0/workorder-ce-streaming-reply.md`). A sink that
+    // `instructions/v3.4.0/workorder-ce-streaming-reply.md`). A sink that
     // outlives one run - the KWP portal's - would otherwise answer the first
     // attempt's rows and the re-run's, `[quiet-wrong]`. A sink built per run
     // has nothing to forget.

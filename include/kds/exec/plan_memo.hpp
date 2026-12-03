@@ -8,7 +8,7 @@
 
 #include "kds/stats/plan_key.hpp"
 
-// **The join planner's order memo** (CC-S4, instructions/v3.2.0/
+// **The join planner's order memo** (CC-S4, instructions/v3.3.0/
 // workorder-cc-plan-statistics.md CC-Q12 as revised): the order a searched
 // block chose, remembered by everything the choice read, so a statement
 // that repeats compiles its written order and its remembered one - two

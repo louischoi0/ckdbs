@@ -2,7 +2,7 @@
 """DT-S0's premise cells: what a write that never gives its core back costs the
 sessions that never miss.
 
-`instructions/v3.2.0/workorder-dt-write-path-yield.md` §5 (DT-S0). Adapted from
+`instructions/v3.5.0/workorder-dt-write-path-yield.md` §5 (DT-S0). Adapted from
 `tools/de_premise.py` (DE-S0), which stays as it was. One relation, `dt_big`,
 of `--rows` wide rows is loaded once into a template directory; **every cell
 mounts its own fresh copy of it** (these cells write rows). Hot sessions read

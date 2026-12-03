@@ -1,7 +1,7 @@
 # GC-S2: a parked commit's wait by span - scenario 5, `group`, 1 to 16 cores
 
 Measured 2026-12-02 on `wf-gc`, in two passes, for
-`instructions/v3.2.0/workorder-gc-commit-wait-outside-the-sync.md` GC-S2:
+`instructions/v3.6.0/workorder-gc-commit-wait-outside-the-sync.md` GC-S2:
 the first 12:14 to 12:27 (KST) at `2d51e0c86` (`v3.5.3-282-g2d51e0c86`,
 GC-S1's commit), the second 12:40 to 12:44 (KST) at `2ea8e01b1`
 (`v3.5.3-283-g2ea8e01b1`), which is the first pass's instrument corrected

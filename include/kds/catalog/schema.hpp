@@ -115,7 +115,7 @@ struct Schema {
 };
 
 // A heap's tuple key column (BZ-R1 of
-// `instructions/v3.2.0/workorder-bz-heap-hidden-key.md`): position 0,
+// `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`): position 0,
 // `int64 NOT NULL`, flagged hidden, named `kHiddenTupleKeyName` - `$` and an
 // identifier lex as a parameter, which every statement refuses, so no
 // statement spells it and no declared column can collide with it.

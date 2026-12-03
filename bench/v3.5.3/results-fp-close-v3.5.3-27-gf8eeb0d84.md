@@ -2,7 +2,7 @@
 
 Measured 2026-11-30 13:07-13:17 UTC (about 5 minutes of matrix, 18 rounds of 4 arms; the budget was 40 minutes, building none, holding none) on worktree `wf-fp`
 (branch `wf-fp`, HEAD `f8eeb0d84`, tracked tree clean; untracked: `tools/fp_close.py`, this file, its archive).
-The question is `instructions/v3.2.0/workorder-fp-extension-interface.md` FP-R1: **a statement that names no
+The question is `instructions/v3.6.0/workorder-fp-extension-interface.md` FP-R1: **a statement that names no
 extension pays nothing for the interface**, with the CPU the server spends on it as the evidence, plus FP-S1's one function
 catalog (a built-in's call) and the cost of a contributed function's row-form call. **No earlier number exists for this shape
 of measurement at this relation; the base arm A (`92c3b296d`, the commit FP opened from) is the baseline a later run is read

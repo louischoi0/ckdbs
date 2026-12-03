@@ -20,7 +20,7 @@
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
-// DD-S1 and DD-S2 (`instructions/v3.2.0/workorder-dd-index-entry-purge.md`):
+// DD-S1 and DD-S2 (`instructions/v3.5.0/workorder-dd-index-entry-purge.md`):
 // the leaf primitive, the judge and `PURGE INDEX <name>`. **A purge changes
 // no result**: every probe answers the same bytes before and after it, and
 // with it between a reader's `BEGIN` and its probe.

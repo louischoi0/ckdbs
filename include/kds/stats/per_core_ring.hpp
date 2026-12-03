@@ -13,7 +13,7 @@
 // **A memory-resident `sys` view's rows, one ring per core** - the shape
 // `sys.lock_waits` (`stats/lock_wait_log.hpp`, BO-S3) and `sys.checkpoints`
 // (`stats/checkpoint_log.hpp`, BO-S7) share
-// (`instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md` §3).
+// (`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md` §3).
 //
 // ---- The latch protocol ----------------------------------------------------
 //

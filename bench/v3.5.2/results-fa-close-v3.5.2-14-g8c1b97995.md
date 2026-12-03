@@ -3,7 +3,7 @@
 Measured 2026-11-30, 05:07 to 06:28 UTC (the matrix 05:07-05:25 on `8c1b97995`; sections 11 to 13 after), on worktree `fa-what-still-stops-a-core`
 (branch `worktree-fa-what-still-stops-a-core`, HEAD `a7e1b2b0b`, tree clean of
 tracked changes; untracked: this file, its archive and `tools/fa_close*.py`). The
-question is the one `instructions/v3.2.0/workorder-fa-what-still-stops-a-core.md`
+question is the one `instructions/v3.5.0/workorder-fa-what-still-stops-a-core.md`
 sets as FA-R3: a slice costs work that never waits nothing a same-binary control
 can show. FA's own stage files price the stalls it removed
 (`results-fa-s4-commit-and-carve-v3.5.2-10-ged0ffce03.md`,

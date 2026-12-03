@@ -29,7 +29,7 @@
 #include "kds/wire/row_codec.hpp"
 #include "view_text.hpp"
 
-// **The `show_sugar` contract suite** (`instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md`
+// **The `show_sugar` contract suite** (`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md`
 // BO-R2 SV1-SV4, BO-R3 SV5).
 //
 // Two claims, pinned against the real dispatcher and the real KWP session:
@@ -470,7 +470,7 @@ TEST_F(ShowSugarTest, AnUpdateWithASubqueryIsKeyedByItsOwnShape) {
 
 // ---- DF-S1: what a statement shape costs -------------------------------------
 //
-// `instructions/v3.2.0/workorder-df-statistics-coverage.md` §2 part A. The
+// `instructions/v3.4.0/workorder-df-statistics-coverage.md` §2 part A. The
 // fixture's dispatcher has no clock, so every elapsed time here is 0; the
 // timed cells install a wait clock of their own.
 

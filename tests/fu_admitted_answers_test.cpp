@@ -1,5 +1,5 @@
 // **The wrong answers the engine admits today, pinned** (work order FU,
-// FU-S3, `instructions/v3.2.0/workorder-fu-quiet-wrong-premises-no-cell-holds.md`).
+// FU-S3, `instructions/v3.6.0/workorder-fu-quiet-wrong-premises-no-cell-holds.md`).
 //
 // FU-R2: every cell here **pins what is**. Its comment names the
 // `known-gaps.md` entry and the answer that entry calls wrong, and it

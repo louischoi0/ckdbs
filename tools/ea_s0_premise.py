@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""EA-S0's premise (`instructions/v3.2.0/workorder-ea-prepared-statement-reuse.md`
+"""EA-S0's premise (`instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md`
 section 5): what the parse of a prepared statement costs the server.
 
 One server, `cores = 1`, `relaxed` durability. Per shape - a point `SELECT`, a

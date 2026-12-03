@@ -206,7 +206,7 @@ namespace kds::txn {
 // closed at CP-S2a and the units below it renumbered.
 //
 // **`kIndexKey` sits outside that nesting** (BX-R3,
-// `instructions/v3.2.0/workorder-bx-unique-index.md`): one value of one
+// `instructions/v3.3.0/workorder-bx-unique-index.md`): one value of one
 // unique index, taken `X` by a writer of that value from its check to its
 // append, so two writers of one key cannot both find it free. It is named
 // under its **relation's** oid - so the writer's `IX` on the relation is its
@@ -558,7 +558,7 @@ public:
     // Whether `key` is held at a mode that covers `mode` - a writer's first
     // relation `IX` is its first *covering* hold, so an `IS` taken earlier
     // by a foreign-key parent read does not make it a later one (CI-S1,
-    // `instructions/v3.2.0/workorder-ci-online-index-build.md` §3.5 A3).
+    // `instructions/v3.4.0/workorder-ci-online-index-build.md` §3.5 A3).
     bool HoldsCovering(const LockKey& key, LockMode mode) const noexcept {
         for (const Held& h : held_) {
             if (h.key == key && Covers(h.mode, mode)) return true;
@@ -694,7 +694,7 @@ public:
     void Release(std::uint64_t txn, LockHoldings& holdings);
 
     // **An online `CREATE INDEX`'s drain** (CI-Q3 (b),
-    // `instructions/v3.2.0/workorder-ci-online-index-build.md`): the
+    // `instructions/v3.4.0/workorder-ci-online-index-build.md`): the
     // transactions holding `relation` (a relation unit) at `IX`, other than
     // `self` and every read holder, read under the unit's partition latch -
     // so a grant either is in the answer or publishes after it. With

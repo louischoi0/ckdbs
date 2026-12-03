@@ -296,7 +296,7 @@ TEST(StrictParkRigTest, AParkedStrictCommitWhoseSyncFailsAbortsAndIsNeverVisible
     EXPECT_EQ(Response(observer, 0), "id") << "a strict commit the log never made durable was published";
 }
 
-// CL-S0 part 1 (`instructions/v3.2.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`
+// CL-S0 part 1 (`instructions/v3.4.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`
 // §4): a `Commit` that fails strands the transaction's reservations (P2), since
 // `CommitTxn` drops the pending set before the commit and the abort then finds
 // none. Every refusal of `Commit` stops the log (`WalManager::Append` fail-stops

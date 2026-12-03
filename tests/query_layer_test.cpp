@@ -11,7 +11,7 @@
 #include "kds/stats/trail_recorder.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 
-// The query layer (BU-S4..S7, instructions/v3.0.0/workorder-bu-basic-query-surface.md
+// The query layer (BU-S4..S7, instructions/v3.3.0/workorder-bu-basic-query-surface.md
 // BU-Q8..Q12): every SELECT form a step chain cannot carry, answered over
 // native walks. The dataset is anti-kdbs F004's, and each expected answer is
 // the one PostgreSQL gives (BU-R1).

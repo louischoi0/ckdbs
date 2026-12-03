@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DK-S0's premise cells: how a btree descent fetches, restarts and refuses.
 
-`instructions/v3.2.0/workorder-dk-descent-low-key.md` section 5 (DK-S0).
+`instructions/v3.5.0/workorder-dk-descent-low-key.md` section 5 (DK-S0).
 Needs a server built from the census spike (branch `worktree-dk-s0-spike`,
 never landed), whose `sys.meta` contention block carries the `dk_*` tallies:
 descents, write descents, page fetches inside a descent, the write descent's

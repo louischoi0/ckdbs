@@ -8,7 +8,7 @@
 #include "kds/catalog/schema.hpp"
 
 // A fold that reads a row where it lies (EH-S1,
-// `instructions/v3.2.0/workorder-eh-native-fold-per-row.md`).
+// `instructions/v3.5.0/workorder-eh-native-fold-per-row.md`).
 //
 // A statement's rows reach its fold through the row sink: the visible row's
 // payload is copied out from under the leaf's hold, decoded into the frame,

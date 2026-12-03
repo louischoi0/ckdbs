@@ -7,7 +7,7 @@
 #include "kds/catalog/oid.hpp"
 
 // **What a statement bound** (DI,
-// `instructions/v3.2.0/workorder-di-shape-identity.md` DI-Q3): the relations
+// `instructions/v3.4.0/workorder-di-shape-identity.md` DI-Q3): the relations
 // its names resolved to, and the namespace its unqualified names were
 // resolved in.
 //

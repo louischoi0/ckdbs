@@ -326,7 +326,7 @@ is free in any case (BW-R6) - once its drop is decided, for
 `RenameColumn`, whose rewrite is transactionless. `RenameColumn`
 resolves the name it is given as every statement does - ignoring case, the
 one live column it matches (`parser-v2.md`'s resolution rules;
-`instructions/v3.2.0/raft-marks-2026-10-15.md` §1) - and writes that column
+`instructions/v3.3.0/raft-marks-2026-10-15.md` §1) - and writes that column
 by its position. `DropColumn` resolves nothing: it takes the position the
 dispatcher resolved the name to and asked its RESTRICT of, and refuses
 `TxnConflict` a position no longer carrying the name ignoring case. A

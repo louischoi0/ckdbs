@@ -1,6 +1,6 @@
 #!/bin/bash
 # BS-S8: a mutation check on one subsystem, the suite's teeth rather than a
-# gate (instructions/v3.0.0/workorder-bs-test-hardening.md). This file's
+# gate (instructions/v3.4.0/workorder-bs-test-hardening.md). This file's
 # mutants are assertions' and foreign keys'; the next milestone's subsystem
 # replaces the list at the bottom.
 #

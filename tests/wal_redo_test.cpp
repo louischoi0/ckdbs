@@ -1041,7 +1041,7 @@ TEST_F(RedoHealTest, APackedSplitHealsATornPageAndASecondRecoveryLaysNothing) {
 
 // ---- GA: the packed row records -------------------------------------------
 //
-// `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`: a row
+// `instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`: a row
 // record or an undo append logged packed (kinds 38 to 41) is read as the row
 // kind it stands beside, by the row kind's applier, on the payload it would
 // have been handed verbatim (GA-R3); one that is not exactly one encoding

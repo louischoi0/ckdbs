@@ -2,7 +2,7 @@
 """What `AssertionEnforcer::CommitTxn`'s settle costs per commit, base binary
 against a spike binary, interleaved in one window (CK-S0 part 4, H3).
 
-`instructions/v3.2.0/workorder-ck-assertion-commit-settle.md` §1.2/§1.7: at
+`instructions/v3.4.0/workorder-ck-assertion-commit-settle.md` §1.2/§1.7: at
 commit the settle fetches each page a transaction's reservations landed on,
 appends one `ASSERT_COMMIT` per (assertion, page), clears the reserved bits
 and stamps the page, all before the commit record. The spike binary's

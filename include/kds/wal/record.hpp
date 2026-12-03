@@ -213,7 +213,7 @@ enum class RecordType : std::uint8_t {
     kBackupBegin = 31,
     kBackupEnd = 32,
     // **One anchor slot removed** (BY-R5,
-    // `instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`):
+    // `instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`):
     // a dropped or orphaned index's slot, written once its tree is reclaimed
     // and every free durable. The envelope names the anchor page, the payload
     // the index oid. Strict: a slot the page does not hold is `Corruption`,
@@ -221,7 +221,7 @@ enum class RecordType : std::uint8_t {
     // every ANCHOR_UPDATE for the oid precedes it. Since superblock 29.
     kAnchorSlotRemove = 33,
     // **One reservation an undecided transaction held at a checkpoint** (CL-R1,
-    // `instructions/v3.2.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`),
+    // `instructions/v3.4.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`),
     // written after that checkpoint's `ASSERT_SNAPSHOT` run, under the registry's
     // latch, for every reservation the registry still holds pending or is
     // unwinding. The snapshot's headers count it, and a page entry carries no
@@ -256,7 +256,7 @@ enum class RecordType : std::uint8_t {
     // for the kind, and would also refuse the reused slot's HEAP_INSERT.
     kSlotFree = 36,
     // **A B+ tree split, its pages packed** (FY,
-    // `instructions/v3.2.0/workorder-fy-packed-split.md`): kind 30's split -
+    // `instructions/v3.6.0/workorder-fy-packed-split.md`): kind 30's split -
     // every page one split wrote, in one record, replayed whole or not at all
     // (BD-R12) - with each page carried as a PACKED_PAGE_IMAGE payload where
     // it packs smaller and verbatim where it does not (`payload.hpp`). A
@@ -268,7 +268,7 @@ enum class RecordType : std::uint8_t {
     // for.
     kPackedBtreeSplit = 37,
     // **A row record, its payload packed** (GA,
-    // `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`): the
+    // `instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`): the
     // payload of HEAP_INSERT (38), HEAP_OVERWRITE (39), BTREE_INSERT (40) or
     // UNDO_WRITE (41) with its zero bytes left out (`payload.hpp`, "The
     // packed row records"). A row is a constant number of bytes whatever it

@@ -1,6 +1,6 @@
 # EE-S0 premise: a decide wait with no slot behind it ends at the core's 1 ms drain tick, 0.6-0.7 ms after a woken one; no wait on one hot row ends at the fault net; a standing fence costs about +1.8 us of server CPU a point write at eight cores
 
-EE-S0 (`instructions/v3.2.0/workorder-ee-decide-slot.md` §5) prices the two
+EE-S0 (`instructions/v3.5.0/workorder-ee-decide-slot.md` §5) prices the two
 behaviours EE-Q1 (a)'s bar names, and runs the eight-core cell EE-Q5 (a)
 asks for.
 

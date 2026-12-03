@@ -15,7 +15,7 @@
 #include "kds/exec/step_chain.hpp"
 
 // **The captured plans of `join_order = fixed`** (CX-S0, instructions/
-// v3.2.0/workorder-cx-managed-plans.md CX-R7): the join order the search
+// v3.4.0/workorder-cx-managed-plans.md CX-R7): the join order the search
 // chose for a statement shape the first time it priced the shape from
 // published statistics, kept for the life of the instance and run at every
 // later compile of the shape, whatever the statistics do after.

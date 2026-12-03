@@ -25,7 +25,7 @@ by the same key, and by a list of ten keys 2.03 and 2.16 times one point
 | worktree, branch | `wf-fm` at `2e1731e78`, the two cells uncommitted at the run and committed with this file |
 | binary | the opening commit's (FM-S0: `5bb512ce6` with the host's Android diff, `Release`, sha256 `2482280d...5666`) |
 | arms | A, and C a byte copy of A; `cores = 1`; both arms pinned at each round's head, CPUs 2 and 3 swapped a round; shapes interleaved, their order reversed every other round; 0 blocks unsettled |
-| work order | `instructions/v3.2.0/workorder-fm-costs-never-located.md` §4, FM-S4 |
+| work order | `instructions/v3.6.0/workorder-fm-costs-never-located.md` §4, FM-S4 |
 | driver | `tools/fm_s0.py --rounds 6 --n 10000 --k 100 --n-str 256 --cells str_key,delete_key`, then `--n-str 2048 --cells str_key` |
 | device | `$HOME/bench-runs/fm/s4/` (`/dev/block/dm-60`, f2fs) |
 | host | as FM-S0: aarch64 under PRoot, 4 CPUs in the affinity, no `perf`, no PMU, no valgrind |

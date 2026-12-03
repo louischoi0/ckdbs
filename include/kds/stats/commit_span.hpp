@@ -5,7 +5,7 @@
 #include <cstdint>
 
 // **The spans of a parked commit's wait** (GC-S1,
-// `instructions/v3.2.0/workorder-gc-commit-wait-outside-the-sync.md` §0;
+// `instructions/v3.6.0/workorder-gc-commit-wait-outside-the-sync.md` §0;
 // `docs/spec/wait-events.md`, `commit.wal_flush`). A commit that parks on its
 // durable point waits on five things in turn, and `commit.wal_flush` is their
 // sum. Each span ends at an instant some thread stamps where it happens:

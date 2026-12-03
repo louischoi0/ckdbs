@@ -1,7 +1,7 @@
 # DT close, after the remedy: a write walk looks before it writes
 
 Measured on `v3.4.17-154-g6e43ec8c0` (Release), the second milestone-close A/B
-of `instructions/v3.2.0/workorder-dt-write-path-yield.md`, three arms: **A**
+of `instructions/v3.5.0/workorder-dt-write-path-yield.md`, three arms: **A**
 `60dc593af` (the commit DT opened from), **B** `d172085e8` (the yield without
 the remedy) and **C** `6e43ec8c0` (HEAD: a write walk looks at each leaf under
 a shared hold first and takes for writing only a leaf holding a row it would

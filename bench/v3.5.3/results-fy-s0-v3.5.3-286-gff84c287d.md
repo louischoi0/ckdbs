@@ -2,7 +2,7 @@
 
 Measured 2026-12-02 (04:01-04:08 and 04:18-04:20 UTC) on `wf-fy` at
 `ff84c287d` (`v3.5.3-286-gff84c287d`) plus FY-S0's spike, never committed,
-work order `instructions/v3.2.0/workorder-fy-packed-split.md` §5. Driver
+work order `instructions/v3.6.0/workorder-fy-packed-split.md` §5. Driver
 `tools/fy_s0.py`, tables `tools/fy_s0_report.py`; port 27611; data and WAL
 under `$HOME/bench-runs/fy/` (xfs, a block device); the server a copy of
 `build-release` (`kds_server-fy-s0`, sha256 `b58ca432c2f450d3...`; the

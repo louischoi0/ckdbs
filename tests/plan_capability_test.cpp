@@ -16,7 +16,7 @@
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/manager.hpp"
 
-// **The `plan` capability** (FR, instructions/v3.2.0/workorder-fr-agent-role.md;
+// **The `plan` capability** (FR, instructions/v3.6.0/workorder-fr-agent-role.md;
 // docs/spec/protocol.md §10): a grant beside the rank that admits the plan
 // statements and nothing else. These cells are the order's §6 list - one
 // row per statement class, both sides of the capability - at the dispatcher,

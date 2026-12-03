@@ -3,7 +3,7 @@
 **Thesis.** Measured on worktree `cz-checkpoint-roll-wait` at `a4d2fb3b`
 (`v3.4.12-42-ga4d2fb3b`), the rung-3 probe's `levels` cell with the
 cadence checkpoint on and off, 5 interleaved runs. This is CZ-S0 of
-`instructions/v3.2.0/workorder-cz-checkpoint-roll-wait.md`: M1 to M4 and
+`instructions/v3.4.0/workorder-cz-checkpoint-roll-wait.md`: M1 to M4 and
 the census, with no engine code.
 
 - **V0, against CLA's proposed bar (CZ-Q1 (a), unmarked): passed.** With
@@ -77,7 +77,7 @@ covers the begin record's active-transaction snapshot today is that
 `Start` is one poll, and a park between the snapshot and the append
 removes exactly that. **No live defect was found** at `cores > 1`.
 
-- **Order**: `instructions/v3.2.0/workorder-cz-checkpoint-roll-wait.md`
+- **Order**: `instructions/v3.4.0/workorder-cz-checkpoint-roll-wait.md`
   §5 (CZ-S0, M1-M4); the operator's word, `raft-marks-2026-11-18.md`
   §31.
 - **Driver**: `tools/bl_mixed.py`, unmodified, at `a4d2fb3b`.
