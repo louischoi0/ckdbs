@@ -658,6 +658,9 @@ order, whose own text says what it does with it.
 | KG-511 | WAL | A thread that meets another's log write in flight spins until it ends, and where the log's writes are slow that is up to as much server CPU again as the statement's own | - | - | - | `docs/spec/wal.md` | `a20f3c1cc` | added at GE's close; restated at GF's close (`65bc610ee`) with GF-S1's arm cells |
 | KG-512 | WAL | A fresh data file started on a log directory another instance left is recovered from that instance's log, and serves its rows with no refusal (`[quiet-wrong]`) | - | - | - | `docs/spec/wal.md` | `ca4e8125a` (the binary of `3ddad5856`) | added at GF-S1, found at GF-S0 |
 | KG-513 | WAL | A record torn across device sectors is accepted where its mix of kept sectors and what lay beneath the others passes the CRC | - | - | - | `docs/spec/wal.md` | `a87902f51` | added at GF's close, read at GF-S2 (the proof's (a3)); argued, not run |
+| KG-514 | Statement scheduling | At four cores the frame cache's misses die away and are not shown to stop: 0 or 1 global frame allocation in a late window of 8,000 statements for three shapes of six | - | - | - | `docs/spec/sched.md` | `85d92ba8e` | added at GD's close |
+| KG-515 | Statement scheduling | No gate runs the suite in a build with the frame cache, and no sanitizer build was made on GD's host | - | - | - | `docs/spec/sched.md` | `85d92ba8e` | added at GD's close; whether a cache-on suite joins a gate is the operator's |
+| KG-516 | Statement scheduling | What GD's cuts and its frame cache do to a statement's server CPU is unmeasured: M1 inside its same-binary controls in 20 cells of 20, twice, on a host that cannot resolve it | - | - | - | `docs/spec/sched.md` | `85d92ba8e` | added at GD's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

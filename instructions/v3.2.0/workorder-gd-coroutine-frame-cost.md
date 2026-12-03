@@ -1,10 +1,10 @@
 # Work order GD - the statement's coroutine frames: every heap allocation a resident statement makes counted by site, the frames that need no suspension removed, and the frames that remain recycled per core through the promise's own allocation
 
-Status: **OPEN since 2026-12-02** on `wf-gd` from `b838f688d`
+Status: **CLOSED NARROW 2026-12-03** (§5a, §9: GD-S4), opened 2026-12-02 on `wf-gd` from `b838f688d`
 (`v3.6.2-23-gb838f688d`), in workflow mode under auto gate (runner run
 1796221502260): the whole milestone by the run's instruction, GD-Q0 to
 GD-Q7 the operator's marks, every later mark §5a's and CLA's proposal.
-**GD-S0 to GD-S3 landed; C2 is built (GD-S3), H4 holding at one core and not resolved at four; GD-S4, the close, is left** (§5a, §9). Written 2026-12-02 (`raft-marks-2026-12-02.md` §4),
+**GD-S0 to GD-S4 landed: two frames cut (GD-S1), C2 built (GD-S3), a frame priced at 46 ns recycled and 201 ns uncached on the measuring host (GD-S4). Narrow: the change's server CPU is unmeasured on that host (H5's clause met on a rig that cannot resolve it, KG-516), H4 is shown at one core and for three shapes of six at four (KG-514), and no suite ran in a cache-on tree (KG-515)** (§5a, §9). Written 2026-12-02 (`raft-marks-2026-12-02.md` §4),
 on the operator's words, each given in Korean and rendered here: *"Is there
 any part where kdbs cannot move forward because of a limit of the C++
 language?"*; then, to CLA's answer, which named the C++20 coroutine frame's
@@ -476,6 +476,70 @@ Recorded at GD-S3 (2026-12-03):
   counters 303 s, the census 573 s, the simulation comparison 650 s);
   over by 0.4, not lifted. Apart: two full suite runs (2,286 s red,
   2,285 s green) and the builds.
+
+Recorded at GD-S4, the close (2026-12-03):
+
+- **The close's status: closed narrow.** H5's refutation clause is met
+  on a rig that cannot resolve the change, so the change's CPU is
+  unmeasured, and H4 is not shown at four cores for three shapes of six; both are
+  `known-gaps.md` entries (KG-516, KG-514), with the cache-on suite
+  (KG-515). CLA's proposal, adopted under auto gate (runner run
+  1796278600532).
+- **H4's verdict at the close**: shown at one core (GD-S3); at four
+  cores shown for three shapes of six over their last three windows of
+  8,000 statements, and for the other three neither shown nor refuted (0
+  or 1 global frame allocation in a late window; by the code a class's
+  peak rising or a frame over 2,048 B, which one not read; no foreign
+  free). H4's clause names a steady-state global allocation, the order
+  does not define steady state, and whether those late windows are it is
+  not CLA's to decide by reading: if they are, the clause is met there.
+  Not read as "holds". CLA's
+  proposal, adopted under auto gate (runner run 1796278600532).
+- **H5: refuted by its own clause on this host, and not read as a
+  verdict.** "Refuted if M1's B-A is inside Acopy-A's range in either":
+  it is, in 20 cells of 20 at the close, as GD-S2's mark said it would be
+  whatever C2 did. §6's row says "H5 answered", and this is the only
+  sense in which it is: the change's server CPU is unmeasured (0.1 % of a
+  statement by the frame's price, under controls that differ by tens of
+  percent), and GD-R8 is neither broken nor shown.
+- **"The census at the close" is GD-S3's.** The server at the close is
+  GD-S3's binary byte for byte (sha256 `b5865809eab3f691...`; no source
+  of `libkds` changed after `85d92ba8e` but a comment), so
+  `tools/gd_census.py` was not run again and GD-S3's §B is cited. The
+  close's own reading of the cache is six consecutive windows at four
+  cores (`tools/gd_s3_h4.py --windows`), the longer window GD-S3's mark
+  left to this stage. CLA's proposal, adopted under auto gate (runner run
+  1796278600532).
+- **GD-Q6's figure and what it is set beside.** A frame is 46 ns recycled
+  and 201 ns from this host's allocator; a plain call 5 ns
+  (`bench/coro_frame_price_bench.cpp`, built under `KDS_BUILD_BENCH`).
+  The item says "beside the per-tuple costs DE quoted"; DE's order quotes
+  none in ns, so the results file sets it beside the two per-row costs the
+  tree has measured (a walk's 44 to 45 ns a row, a grouped fold's 64.4),
+  other hosts', for scale only. `sched.md` §3's rule is unchanged, as
+  marked. CLA's proposal, adopted under auto gate (runner run
+  1796278600532).
+- **`coro.hpp`'s header carries figures of one host**, named there as
+  such with the results file; the uncached figure is Bionic's allocator's.
+  The order asks for "the figure" in the header; a header that carried
+  only a pointer was the alternative. CLA's proposal, adopted under auto
+  gate (runner run 1796278600532).
+- **M1 at the close**: `tools/gd_s2_m1.py` as committed at GD-S2 (the
+  balanced order), 8 rounds, so each arm takes each place twice. The
+  rule's and GD-S2's mark; no decision.
+- **The close's tag**: `kSuperBlockVersion` is 43 at `b838f688d` and at
+  the closing commit, so the close raises `z`. GD has five stages, a
+  large milestone by `CLAUDE.md`'s rule, and its order fixed no tag
+  groups before GD-S0 landed, so no group tag was made and the close's
+  is GD's one `z` move: the highest `v*` tag with `z` + 1 (`v3.6.5` over
+  `v3.6.4` as read now), on the landing commit once its gates pass; CLA
+  moves it.
+- **Results under `bench/v3.6.4/`**, not §6's `bench/v3.5.3/`, and named
+  for the commit measured (`85d92ba8e`). The rule's, not a decision.
+- **Left for the operator, unchanged**: whether a cache-on suite joins a
+  gate (KG-515); M1 on a host without PRoot (KG-516); whether
+  `wal_archive.cpp` drops `SIGKILL` and `SIGSTOP` from its default set in
+  the tree (GD-S0's mark).
 
 ## 6. Stages
 

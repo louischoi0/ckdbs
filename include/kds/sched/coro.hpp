@@ -24,14 +24,26 @@
 //
 // What coroutines cost:
 //
-//   - **A frame is a heap allocation.** One per coroutine, at first call.
-//     That is real, and it is why this is for *suspendable* work - a
-//     statement or a wait - and never for the
-//     per-tuple path. sched.md §2's "no allocation in steady state" applies
-//     to the reactor loop, which this does not touch. In a build with
-//     `KDS_CORO_FRAME_CACHE` a frame's block is recycled on its thread
-//     (`CoroFrameCache` below); the frame is still made and destroyed per
-//     call, and the rule stands.
+//   - **A frame is a block of memory per coroutine, made at its call and
+//     freed at its destruction.** Without `KDS_CORO_FRAME_CACHE` the block
+//     is a heap allocation. With it, a frame of at most 2,048 bytes takes
+//     an idle block of its size class from its thread's list
+//     (`CoroFrameCache` below) and reaches the heap only when that list is
+//     empty - the class's first frames on the thread, frames past 64 of a
+//     class live at once, blocks freed on another thread - and a larger
+//     frame is always a heap allocation. Either way the frame is
+//     constructed, resumed and destroyed per call. **Priced at GD's close**
+//     on one host (aarch64, Bionic's allocator; `bench/coro_frame_price_bench.cpp`,
+//     one thread, a loop that is the allocator's best case; the commit and
+//     the rest are the results file's, `results-gd-close-*.md` under
+//     `bench/`): a frame that runs to its end at its first resume costs
+//     46 ns with the cache and 201 ns without, where the same body as a
+//     plain call costs 5 ns; its block alone 22 ns and 185 to 213 ns. So a
+//     recycled frame is still about ten calls, and that is why this is for
+//     *suspendable* work - a statement or a wait - and never for the
+//     per-tuple path (`sched.md` §3; the rule stands). sched.md §2's "no
+//     allocation in steady state" applies to the reactor loop, which this
+//     does not touch.
 //   - **A coroutine is not a task until it is submitted**, and the frame
 //     lives until the handle is destroyed. `CoroTask` owns it, so a dropped
 //     task destroys a suspended coroutine's frame rather than leaking it.

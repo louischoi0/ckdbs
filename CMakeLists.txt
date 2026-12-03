@@ -332,6 +332,10 @@ if(KDS_BUILD_BENCH)
     target_link_libraries(kds_frame_table_hold_bench PRIVATE kds)
     add_executable(kds_checkpoint_reactor_hold_bench bench/checkpoint_reactor_hold_bench.cpp)
     target_link_libraries(kds_checkpoint_reactor_hold_bench PRIVATE kds)
+    # GD-S4: a Coro frame's price, read against a library built with
+    # KDS_CORO_FRAME_CACHE and against one built without it.
+    add_executable(kds_coro_frame_price_bench bench/coro_frame_price_bench.cpp)
+    target_link_libraries(kds_coro_frame_price_bench PRIVATE kds)
 endif()
 
 # The simulation harness (bench/workplan-teststrategy SIM01-SIM14): the
