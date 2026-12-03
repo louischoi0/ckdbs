@@ -1,0 +1,131 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8f2918912..6dc3a85da 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -11,6 +11,16 @@ endif()
+ 
+ add_compile_options(-Wall -Wextra)
+ 
++# Android (Termux): `preadv2` is API 33 in Bionic, so the target names that
++# level; backtrace() is libandroid-execinfo's. Nothing here reaches another
++# platform's build.
++if(CMAKE_SYSTEM_NAME STREQUAL "Android")
++    set(KDS_ANDROID_API 33 CACHE STRING "Android API level the build targets")
++    set(KDS_ANDROID_TARGET "${CMAKE_SYSTEM_PROCESSOR}-unknown-linux-android${KDS_ANDROID_API}")
++    add_compile_options(--target=${KDS_ANDROID_TARGET})
++    add_link_options(--target=${KDS_ANDROID_TARGET})
++endif()
++
+ # BS-S1's sanitizer configurations (instructions/v3.0.0/workorder-bs-test-hardening.md):
+ # `address` is ASan + UBSan, `thread` is TSan, each in a build directory of
+ # its own and built with clang (BS-Q2 (a)) by scripts/bs/. Empty, the
+@@ -289,6 +299,10 @@ if(KDS_LATCH_HOLD_CENSUS)
+     target_compile_definitions(kds PUBLIC KDS_LATCH_HOLD_CENSUS=1)
+ endif()
+ 
++if(CMAKE_SYSTEM_NAME STREQUAL "Android")
++    target_link_libraries(kds PUBLIC android-execinfo)
++endif()
++
+ add_executable(kds_server src/server/main.cpp)
+ target_link_libraries(kds_server PRIVATE kds)
+ 
+diff --git a/include/kds/storage/page_latch.hpp b/include/kds/storage/page_latch.hpp
+index 8de775bfd..1b5a20fe8 100644
+--- a/include/kds/storage/page_latch.hpp
++++ b/include/kds/storage/page_latch.hpp
+@@ -190,6 +190,7 @@ public:
+         }
+     }
+ 
++#if !defined(__ANDROID__)
+     static bool IsHeld(const std::uint32_t& word) noexcept {
+         std::atomic_ref<const std::uint32_t> ref(word);
+         return ref.load(std::memory_order_acquire) != 0;
+@@ -215,6 +216,28 @@ public:
+         return std::atomic_ref<const std::uint32_t>(word).load(std::memory_order_acquire);
+     }
+ 
++#else
++    // Android's libc++ cannot `load` an `atomic_ref<const T>` (C++26); the
++    // cast only names the word for an atomic load, which never writes it.
++    static bool IsHeld(const std::uint32_t& word) noexcept { return Load(word) != 0; }
++
++    static bool IsHeldExclusiveBy(const std::uint32_t& word, std::uint32_t core) noexcept {
++        const PageLatchWord w = DecodePageLatch(Load(word));
++        return w.exclusive && w.owner_core == core;
++    }
++
++    static bool HasSharedHolders(const std::uint32_t& word) noexcept {
++        const PageLatchWord w = DecodePageLatch(Load(word));
++        return !w.exclusive && w.count != 0;
++    }
++
++    static std::uint32_t Load(const std::uint32_t& word) noexcept {
++        return std::atomic_ref<std::uint32_t>(const_cast<std::uint32_t&>(word))
++            .load(std::memory_order_acquire);
++    }
++
++#endif
++
+ private:
+     // The transition table. False means "no admissible next word for this
+     // request against `cur`" - the busy answer.
+diff --git a/src/server/expeditor.cpp b/src/server/expeditor.cpp
+index 0dbed2fc0..14214a120 100644
+--- a/src/server/expeditor.cpp
++++ b/src/server/expeditor.cpp
+@@ -8,6 +8,9 @@
+ 
+ #include <pthread.h>
+ #include <sched.h>
++#if defined(__ANDROID__)
++#include <cerrno>
++#endif
+ 
+ #include <algorithm>
+ #include <cassert>
+@@ -1665,7 +1668,12 @@ void PinToCpu(pthread_t thread, std::uint32_t core_id, std::uint32_t cpu, Logger
+     cpu_set_t set;
+     CPU_ZERO(&set);
+     CPU_SET(static_cast<int>(cpu), &set);
++#if defined(__ANDROID__)
++    // Bionic has no pthread_setaffinity_np; the thread's tid takes the mask.
++    const int rc = sched_setaffinity(pthread_gettid_np(thread), sizeof(set), &set) == 0 ? 0 : errno;
++#else
+     const int rc = pthread_setaffinity_np(thread, sizeof(set), &set);
++#endif
+     if (rc != 0 && log != nullptr && log->enabled(LogLevel::kWarn)) {
+         log->Warn("expeditor", "could not pin core " + std::to_string(core_id) + " to CPU " +
+                                    std::to_string(cpu) + " (errno " + std::to_string(rc) +
+diff --git a/src/server/wal_archive.cpp b/src/server/wal_archive.cpp
+index e421622d3..7bbad5f44 100644
+--- a/src/server/wal_archive.cpp
++++ b/src/server/wal_archive.cpp
+@@ -205,6 +205,10 @@ Status WalArchiver::ArchiveOne(std::uint64_t segment) {
+     sigset_t none, all;
+     sigemptyset(&none);
+     sigfillset(&all);
++    // HOST (Bionic, never committed): Bionic's `posix_spawn` exits the child
++    // 127 when the default set names a signal `sigaction` refuses.
++    sigdelset(&all, SIGKILL);
++    sigdelset(&all, SIGSTOP);
+     posix_spawnattr_setsigmask(&attr, &none);
+     posix_spawnattr_setsigdefault(&attr, &all);
+     // **A bounded command leads its own process group** (DS-S2): the bound
+diff --git a/src/storage/file_page_device.cpp b/src/storage/file_page_device.cpp
+index 8f76ba5f8..1cc1a73ca 100644
+--- a/src/storage/file_page_device.cpp
++++ b/src/storage/file_page_device.cpp
+@@ -6,6 +6,11 @@
+ #include <sys/uio.h>
+ #include <unistd.h>
+ 
++// Bionic's headers do not name the flag the kernel takes (linux/fs.h).
++#if defined(__ANDROID__) && !defined(RWF_NOWAIT)
++#define RWF_NOWAIT 0x00000008
++#endif
++
+ #include <atomic>
+ #include <cerrno>
+ #include <cstring>
