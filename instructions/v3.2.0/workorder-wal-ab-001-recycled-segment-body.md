@@ -4,9 +4,13 @@ Status: **OPEN 2026-12-03** (`raft-marks-2026-12-03.md` §5), on the
 operator's word, given in Korean and rendered here: *"Open the WAL-AB-001
 milestone."* Opened by CLA in an interactive session on
 `wal-ab-001-recycled-segment-body`, a worktree cut from `30855b2ae`
-(`origin/dev`, the only branch that holds this order). **The word names no
-extent**: Q0 (a) is taken as CLA's proposal - S0 and S1, then a stop for
-Q1 - and it is the head of (b) and (c) alike. No stage has landed.
+(`origin/dev`, the only branch that holds this order). **Under auto gate
+from the same day** (`raft-marks-2026-12-03.md` §6): the operator's
+standing go-ahead, *"adopt this milestone as the CLA system proposes and
+go straight on to the close without waiting"* - Q0 is (c), the whole
+order, and every item an order's stage reaches is adopted as CLA proposes
+it and recorded as that, never as the operator's own mark. **S0 landed
+2026-12-03** (`wal-ab-001-s0-census.md`), documents only.
 
 **Written 2026-12-03** (`raft-marks-2026-12-03.md` §3), on the operator's
 words, each given in Korean and rendered here: *"Then
@@ -208,7 +212,7 @@ body built on another device.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| Q0 | Is the order opened, and how far? | S0 and S1 - a census and the proof - then a stop for Q1 | (b) through S2, the format; (c) whole | **opened 2026-12-03**, `[operator]` (`raft-marks-2026-12-03.md` §5). **The extent is not the operator's**: (a) is run as CLA's proposal; (b) and (c) begin with the same two stages and R1 stops each of them at Q1 |
+| Q0 | Is the order opened, and how far? | S0 and S1 - a census and the proof - then a stop for Q1 | (b) through S2, the format; (c) whole | **opened 2026-12-03**, `[operator]` (`raft-marks-2026-12-03.md` §5); **(c), the whole order**, `[operator]`, by the standing go-ahead of the same day (§6), which replaced (a) while S0 was being read |
 | Q1 `[quiet-wrong]` | H1 and H2: is the proof accepted? | the operator's own mark, on S1's proof; no session's proposal stands in for it | - | |
 | Q2 | The version the format event takes. | `kSegmentFormatVersion` 3; `kSuperBlockVersion` moved only if C2 needs a field the superblock lacks, and then `y` is raised at the close by the superblock rule | (b) the operator names another | |
 | Q3 | C2, the identity, in the same event. | in: one event instead of two, and KG-512 is `[quiet-wrong]` with no owner | (b) out: the seed only, KG-512 left | |
@@ -298,3 +302,51 @@ never pushed, and its commits are in `30855b2ae` by `135c8a992`'s merge.
   are the same bytes at `30855b2ae` as at `34c31605`, the commit §1 was
   read at (`git diff 34c316050 30855b2ae -- src/wal include/kds/wal` is
   empty); S0 restates each `path:line` regardless.
+
+### Under auto gate, 2026-12-03
+
+The operator's word, given in Korean while S0 was being read and rendered
+here: *"In auto gate mode, adopt this milestone as the CLA system
+proposes and go straight on to the close without waiting."*
+(`raft-marks-2026-12-03.md` §6). Q0 is (c). From here an adoption reads
+"adopted on the operator's standing go-ahead of 2026-12-03" and is CLA's
+proposal, not the operator's mark on the item. The stops that remain are
+the skill's: a push or a merge to `main`, a tag, a version.
+
+### S0 landed 2026-12-03
+
+`wal-ab-001-s0-census.md`, on `wal-ab-001-recycled-segment-body`,
+documents only; **no build input changed, the suite was not executed, and
+nothing was measured** (overhead not measured; measured at the
+milestone's close).
+
+- **A record's checksum has two writers and one reader**
+  (`stream.cpp:402`, `:502`; `record.cpp:204`) and **a segment's header
+  one of each** (`stream.cpp:189`; `log_scanner.cpp:14`). Every reader of
+  records is one of `ScanLog`'s six callers, so R4's checklist is one
+  function; R4's "archive's verification" names no decoder.
+- **The superblock holds no value that is a volume's for life**: a
+  restore redraws `lineage_id` while it keeps the backup's segments. C2
+  needs a new field, `volume_id`, and **`kSuperBlockVersion` moves 43 to
+  44** - Q2's condition, met. R2's refusals of an older volume and an
+  older backup then ride the superblock's version, which the manifest
+  already carries.
+- **The device is told nothing of the core count**; C4 is one argument at
+  `Open`.
+- **`tests/wal_golden_log_test.cpp` pins every byte of a simulated log**.
+  The seed and the identity must therefore reach a simulation from its
+  own inputs: the device draws the seed, the bootstrap is handed the
+  identity. **That changes C1's and R3's words**, which S1 states.
+- **§1 of this order stands**, each line re-read; one line of GF's census
+  moved (`command_dispatcher.cpp:3241`).
+
+**Review** (`critics-developer`): 17 findings, all applied, none
+rejected; three of substance (the golden log's pin, a bootstrap-drawn
+identity against the simulator's determinism, `RAND_bytes` as a second
+random source). The census's §10 lists them.
+
+**Q2, adopted on the operator's standing go-ahead of 2026-12-03**: (a) -
+`kSegmentFormatVersion` 3, and `kSuperBlockVersion` 44 because C2 needs a
+field the superblock lacks; `y` is raised at the close by the superblock
+rule, and the tag itself waits for the operator's word.
+**Q3, adopted the same way**: (a), the identity in the same event.
