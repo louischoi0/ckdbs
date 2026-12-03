@@ -15,10 +15,10 @@ A bug entry `d83bd502` closed unreproduced is cited here as
 
 **Every entry carries a number, `KG-<n>`, at the head of its lead**, given
 at the census commit `a3e965e85` by EW
-(`instructions/v3.2.0/workorder-ew-known-gaps-census.md`). **The numbering
+(`instructions/v3.6.0/workorder-ew-known-gaps-census.md`). **The numbering
 rule**: a number is never reused. An entry struck, replaced or moved to a
 spec takes its number with it; a new entry takes the next number above the
-highest row of `instructions/v3.2.0/known-gaps-coverage.md` section 4,
+highest row of `instructions/v3.5.0/known-gaps-coverage.md` section 4,
 wherever in this file it is placed, and adds its row there in the same
 commit. That table is the register of numbers: which order covers each
 entry, where its verification stood at the census, and every retired
@@ -435,7 +435,7 @@ re-read sixteen**; the others are as true as the commit each names.
   `cabin_scope_ab_benchmark.py` (its `HEAP` relations were created with no
   storage word, so BTREE, since SUS-1) and of `scenario1_backtest.py`'s
   summary line still calls a relation a heap with no index; no measurement
-  reads that text. Owner: `instructions/v3.2.0/workorder-bz-heap-hidden-key.md`.
+  reads that text. Owner: `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`.
 
 - **KG-476. `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed
   once under `ctest -j4`** (on `wf-ed` at `fad0b5fb9`, ED-S2's suite; no
@@ -503,7 +503,7 @@ re-read sixteen**; the others are as true as the commit each names.
   `docs/spec/wal.md` §10.
 - **KG-032. Only the write fetch's image and a split's pages are packed;
   the other whole-page images are logged verbatim.** Re-read at FY's close on
-  `wf-fy` at `933b34aa0` (`instructions/v3.2.0/workorder-fy-packed-split.md`,
+  `wf-fy` at `933b34aa0` (`instructions/v3.6.0/workorder-fy-packed-split.md`,
   `bench/v3.5.3/results-fy-close-v3.5.3-289-g933b34aa0.md`). A split is one
   `PACKED_BTREE_SPLIT` (kind 37) carrying each page as DH's pack where it
   packs: about 24,660 bytes a split fall to 4,200-10,200 and the whole log a
@@ -517,7 +517,7 @@ re-read sixteen**; the others are as true as the commit each names.
   either record. Owner: `docs/spec/wal.md` §10.
 - **KG-503. A log this build wrote is not one a pre-GA build can replay
   once it holds a row write.** Verified at `7e8e60776` on `wf-ga`
-  (`instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`,
+  (`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`,
   GA-R4). Since GA-S2 every row record and undo append is logged under kinds
   38 to 41 (`PACKED_HEAP_INSERT`, `PACKED_HEAP_OVERWRITE`,
   `PACKED_BTREE_INSERT`, `PACKED_UNDO_WRITE`) wherever the packed record is
@@ -541,7 +541,7 @@ re-read sixteen**; the others are as true as the commit each names.
 - **KG-504. What a row write still logs beyond the bytes it changed: the
   parts GA left.** Verified at `7e8e60776` on `wf-ga`; the parts are §1's
   and the candidates §2's of
-  `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`. GA
+  `instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`. GA
   built V1, the record's payload packed whole: it takes the zero bytes (the
   tagged cell's padding and the high bytes of integers and ids, parts B and
   C) out of every row record and undo append, 26 to 28 % of scenario 5's
@@ -637,9 +637,9 @@ re-read sixteen**; the others are as true as the commit each names.
   §4.1.
 
   **Restated by GF** on `wf-gf` at `65bc610ee`, 2026-12-03
-  (`instructions/v3.2.0/workorder-gf-segment-body-off-the-commits-sync.md`,
-  closed narrow; `instructions/v3.2.0/gf-s0-census.md`, the code read at
-  `ca4e8125a`; `instructions/v3.2.0/gf-s2-proof.md`, read at `a87902f51`;
+  (`instructions/v3.6.0/workorder-gf-segment-body-off-the-commits-sync.md`,
+  closed narrow; `instructions/v3.6.0/gf-s0-census.md`, the code read at
+  `ca4e8125a`; `instructions/v3.6.0/gf-s2-proof.md`, read at `a87902f51`;
   `bench/v3.6.2/results-gf-s1-one-core-strict-paced-body-v3.6.2-33-g8a5b2fb88.md`,
   the base binary of `8a5b2fb88` and a spike binary of `36c60e45c`, never
   merged; no build input differs between `8a5b2fb88`, `a87902f51` and
@@ -703,7 +703,7 @@ re-read sixteen**; the others are as true as the commit each names.
   them in a mode of about 10 ms, and what brings that mode on is not
   established.** Same files and
   commit, on the host's one device (an NVMe SSD with a write-back cache,
-  under LVM and xfs; `instructions/v3.2.0/ge-s0-census.md` §2). The log
+  under LVM and xfs; `instructions/v3.6.0/ge-s0-census.md` §2). The log
   syncs of 8.2 to 16.4 ms are 38 to 48 % of `w3_sync_wait` + `w4_sync` a
   commit at 4 and 8 cores and 32 terminals - the largest of KG-498's
   three classes. A lone syncer on an idle host sees the same mode; taking
@@ -730,7 +730,7 @@ re-read sixteen**; the others are as true as the commit each names.
 - **KG-512. A fresh data file started on a log directory another instance
   left is recovered from that instance's log, and serves its rows with no
   refusal** `[quiet-wrong]`. Measured at GF-S0 with the binary of
-  `3ddad5856` (`instructions/v3.2.0/gf-s0-census.md` §6;
+  `3ddad5856` (`instructions/v3.6.0/gf-s0-census.md` §6;
   `bench/v3.6.2/archive/gf/s0/used_dir_probe.sh` and its `.progress`), the
   code read on `wf-gf` at `ca4e8125a`: a new data file whose `wal_dir`
   names a directory holding another instance's segments starts, prints
@@ -752,7 +752,7 @@ re-read sixteen**; the others are as true as the commit each names.
 - **KG-513. A record torn across device sectors is accepted where its mix
   of kept sectors and what lay beneath the others passes the CRC.** Read
   at GF-S2 on `wf-gf` at `a87902f51`
-  (`instructions/v3.2.0/gf-s2-proof.md` §3.1 and §3.3's (a3)); **argued
+  (`instructions/v3.6.0/gf-s2-proof.md` §3.1 and §3.3's (a3)); **argued
   from the source under an assumption about the device, not run.**
   `RecordReader::Next` accepts a record on a header that is not all
   zeros, its `total_len`, a CRC32C with no key and no seed that differs
@@ -812,7 +812,7 @@ re-read sixteen**; the others are as true as the commit each names.
   owed; nothing retries sooner. A cadence checkpoint that outlasts the
   period costs the turns its run spans: 1.2 periods halves the rate
   (`CheckpointGateCadenceTest`). **Measured at FD-S1**
-  (`wf-fd`, `edbfd3066`, five rounds of the same shape) (`instructions/v3.2.0/workorder-fd-log-volume-and-replay-range.md`, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`): the mount
+  (`wf-fd`, `edbfd3066`, five rounds of the same shape) (`instructions/v3.6.0/workorder-fd-log-volume-and-replay-range.md`, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`): the mount
   0.81 to 1.43 s (p50 0.98), 3.7 to 4.9 million records replayed, about 41
   to 47 s of load against `cores + 1` = 45 s (estimate, medium confidence),
   and the WAL directory 335 to 470 MB at the kill; the range was not shown
@@ -876,7 +876,7 @@ re-read sixteen**; the others are as true as the commit each names.
   every other session waits out each commit's sync** (EG-S0, recorded on
   `eg-one-client-durable-write` at `d50d304f8`; re-measured and narrowed
   by FA-S4 on `fa-what-still-stops-a-core`,
-  `instructions/v3.2.0/workorder-fa-what-still-stops-a-core.md` §7).
+  `instructions/v3.5.0/workorder-fa-what-still-stops-a-core.md` §7).
   `DefersCommit` (`src/server/command_dispatcher.cpp`) answers false there
   and `WalManager::Commit` calls `Sync()` on the statement's stack. **Kept
   so, and no longer for want of a kick**: since FA-S4 a one-core instance's
@@ -959,7 +959,7 @@ re-read sixteen**; the others are as true as the commit each names.
   most 74 us would stay under the latch; the body was ready at every one
   of 122 rolls. The proof of rung 4 closes on paper for a segment entered
   under its temporary name and named by the next sync
-  (`instructions/v3.2.0/workorder-dy-segment-roll-off-the-latch.md` §7),
+  (`instructions/v3.5.0/workorder-dy-segment-roll-off-the-latch.md` §7),
   at the price of a `relaxed` commit lost at a process kill. **DY was
   closed on 2026-11-29, abandoned with nothing built**: the operator
   licensed rung 4 (DY-Q0 (a)) and refused that price (DY-Q6 (b)), and the
@@ -1466,7 +1466,7 @@ re-read sixteen**; the others are as true as the commit each names.
   embedded primary key's id is not drawn from the cursor at all, so there
   a key mark orders nothing. Nothing in the engine gives a reader commit
   order; EJ's feed is the order that would
-  (`instructions/v3.2.0/workorder-ej-change-feed-and-standby.md`). Until
+  (`instructions/v3.5.0/workorder-ej-change-feed-and-standby.md`). Until
   then a relay claims rows by a state column, or deletes what it
   published, and never resumes from a key mark. **Pinned by FU-S3** (`wf-fu`,
   over `bc2884ea3`, one thread):
@@ -1493,7 +1493,7 @@ re-read sixteen**; the others are as true as the commit each names.
   locking read (it needs a sixth lock mode, since `S` admits an
   `UPDATE`'s `U`), and a level. The census and what each of the three
   would need are in
-  `instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md` §7.
+  `instructions/v3.6.0/workorder-ek-write-skew-outside-named-units.md` §7.
 
 ## Locks
 
@@ -1627,7 +1627,7 @@ pages and the cases it does not reach.
     best-effort seed itself failed, which leaves the tree no slot names.
     Verified on `reindex-drop-index-reclaim` at `4f55b8a2`;
   - a `CREATE TABLE` that did not stand, in two cases only since DV-S2
-    (`instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`): one
+    (`instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`): one
     that failed before its anchor existed (its root or var-heap page hangs
     from nothing), and one rolled back in the run whose queued reclaim a
     crash lost - the transaction is decided, so the next mount's undo does
@@ -1815,7 +1815,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   peer core**, and a same-binary control is owed beside any reading under
   about 4 %. Verified on `fa-what-still-stops-a-core` at `b9ccf671a`.
 - **KG-088. What a write's pause costs and what it can refuse** (DT, verified at
-  `6e43ec8c0`; `instructions/v3.2.0/workorder-dt-write-path-yield.md`
+  `6e43ec8c0`; `instructions/v3.5.0/workorder-dt-write-path-yield.md`
   §7):
   - **each resume parses and compiles the statement again**, resolves its
     foreign-key parents again and, on a btree, descends to its place and
@@ -2158,7 +2158,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   time. The reading that `w3_sync_wait` is the length-weighted rest of the
   sync in flight is refuted (4.3 to 13.6 times the measurement in GE-S2's
   cells; 8.5 to 19 times on GC-S2's archive,
-  `instructions/v3.2.0/ge-s0-census.md`). Still not
+  `instructions/v3.6.0/ge-s0-census.md`). Still not
   measured: a cell with nothing but the commit in it, `strict`,
   `relaxed`, 32 warehouses.
 - **KG-499. At one core confined to one CPU the WAL writer waits 2.9 ms a
@@ -2353,7 +2353,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   found it 3.5-4.9 % of the queued time on three sampled cores and 42 %
   on one, and FZ-S4 could not price L6, a loop that drains arrivals more
   often, for want of every core's figure
-  (`instructions/v3.2.0/workorder-fz-run-queue-wait.md` §8). Verified on
+  (`instructions/v3.6.0/workorder-fz-run-queue-wait.md` §8). Verified on
   `wf-fz` at `a097d6a5d`. Owner: `docs/spec/sched.md` §4.
 - **KG-502. A statement's wait before its frame is read is booked nowhere.**
   `sched.run_queue` starts at the task's submission, which the io handler
@@ -2375,7 +2375,7 @@ the first bullet re-measured and the second added on `bl-ruling2-remeasure` at `
 (2026-10-21, `bench/v3.4.0/results-bl-ruling2-remeasure-v3.4.0-22-g418670a3.md`).
 BL closed on 2026-10-22 (the order's §6, "BL closed 2026-10-22"), with
 ruling 2 marked (a): core 0 is the first batch core.
-Owned here since the close; the order (`instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`)
+Owned here since the close; the order (`instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`)
 holds the history, and the mechanisms are `docs/spec/crosscore.md` CC1 and
 `docs/spec/sched.md` §5.
 
@@ -2576,7 +2576,7 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
 Written at BM's close on `worktree-bm-scan-kernel-open`, verified at `952c67e5`; the first and
 last entries restated at BT's close, verified at `4274ed81`. Owned by
 `instructions/v3.0.0/workorder-bm-scan-row-kernel.md`,
-`instructions/v3.0.0/workorder-bt-accept-tuple-row.md` and `parser-v2.md` §7.
+`instructions/v3.2.0/workorder-bt-accept-tuple-row.md` and `parser-v2.md` §7.
 
 - **KG-119. A rejected scan row costs 27.4 ns after BT, and what is left of its
   fixed cost is what BT-R3 keeps**: `bn`'s net row at `4274ed81` is 27.4 ns
@@ -2710,7 +2710,7 @@ each saying so.
 
 Verified at DO-S3's commit on the worktree `dg-wal-segment-body` (the
 order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
-`instructions/v3.2.0/workorder-do-frame-table-long-holds.md`.
+`instructions/v3.5.0/workorder-do-frame-table-long-holds.md`.
 
 - **KG-130. A synchronous dirty-table walk stalls its caller for the whole walk**
   (`Flush`, `SYNC`, a mount's or shutdown's checkpoint): about 49 ms for H1
@@ -2885,7 +2885,7 @@ Verified on `cn4-transition-refresh` (BV's close). Owned by
   (`src/server/command_dispatcher.cpp:5716-5744`), so a retirement that
   fails with no crash leaves the same row, logged at `Warn`. A mount sweep
   is proposed and held behind KG-386's third tear
-  (`instructions/v3.2.0/workorder-ey-half-done-residue.md` §7, EY-S4).
+  (`instructions/v3.6.0/workorder-ey-half-done-residue.md` §7, EY-S4).
 - **KG-155. The sim harness has no Transition op.** BV-S3 replaced it with
   exhaustive cut-everywhere crash cells (`tests/transition_crash_test.cpp`)
   for `CREATE`, an `UPDATE` along an edge, and `DROP`. A seeded workload
@@ -2914,7 +2914,7 @@ Verified on `cn4-transition-refresh` (BV's close). Owned by
 ## Column slots and `ADD`/`DROP COLUMN` (BW)
 
 Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
-(`instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`).
+(`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`).
 
 - **KG-158. A positional `INSERT` written before a column change is caught by its
   count only in part** `[quiet-wrong]` (`alter.md` AL11, BW-Q9); a
@@ -3003,7 +3003,7 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
 ## Expression and predicate Cabins (AQ)
 
 Verified on `worktree-aq-expression-cabins` at AQ-S1
-(`instructions/v3.0.0/workorder-aq-expression-cabins.md`).
+(`instructions/v3.3.0/workorder-aq-expression-cabins.md`).
 
 - **KG-165. A `DROP TABLE` inside an explicit transaction leaves its expression
   Cabins' texts in `sys.cabin_exprs`** (AQ-Q11). The drop can still roll
@@ -3021,7 +3021,7 @@ Verified on `worktree-aq-expression-cabins` at AQ-S1
 ## Unique indexes (BX)
 
 Verified on `worktree-bx-unique-index` at BX-S2
-(`instructions/v3.2.0/workorder-bx-unique-index.md`).
+(`instructions/v3.3.0/workorder-bx-unique-index.md`).
 
 - **KG-167. A unique build over string keys sharing their 32-byte prefix costs
   O(n²) entry visits**: each row's check walks the whole run (BX-R7 as
@@ -3043,7 +3043,7 @@ Verified on `worktree-bx-unique-index` at BX-S2
   every one, and a multi-column or expression target is refused
   `NotImplemented`. A refusal, never a wrong row. Re-verified on
   `cg-on-conflict-do-update` at CG-S1 (`tests/dml_forms_test.cpp`).
-  Owner: CG (`instructions/v3.2.0/workorder-cg-on-conflict-do-update.md`).
+  Owner: CG (`instructions/v3.4.0/workorder-cg-on-conflict-do-update.md`).
 - **KG-171. `ON CONFLICT DO UPDATE`'s unique-index re-read has no forced-interleaving
   cell** (CG-S0 reading 1b): the arm reads its holder again under the
   holder's `X`, and a holder moved off the key between the check and the
@@ -3105,7 +3105,7 @@ Verified on `worktree-bx-unique-index` at BX-S2
 ## The query layer and the DML forms (BU)
 
 Verified on `worktree-bu-basic-query-surface-s4` at `a13ceb49`
-(`instructions/v3.0.0/workorder-bu-basic-query-surface.md` §6, the review
+(`instructions/v3.3.0/workorder-bu-basic-query-surface.md` §6, the review
 rows of BU-S4 to S8). Each is a refusal or a cost, never a wrong answer.
 
 - **KG-177. The query grammar's refusals by name reach no client** (BU-Q9): when it
@@ -3139,7 +3139,7 @@ rows of BU-S4 to S8). Each is a refusal or a cost, never a wrong answer.
 ## The advisory optimizer, in the background (CA)
 
 Verified on `worktree-bz-background-advisory-optimizer` at `954abc20`
-(`instructions/v3.2.0/workorder-ca-background-advisory-optimizer.md` §7).
+(`instructions/v3.4.0/workorder-ca-background-advisory-optimizer.md` §7).
 
 - **KG-185. The advisory work still runs on the statement.** Trail recording, replay's
   directory walk and the access statistics are written by the statement that
@@ -3164,7 +3164,7 @@ Verified on `worktree-bz-background-advisory-optimizer` at `954abc20`
 ## The Waystone opt-in (CF)
 
 Verified on `cf-waystone-premise` at `46c632aa`
-(`instructions/v3.2.0/workorder-cf-waystone-premise.md` §8.6; owner
+(`instructions/v3.4.0/workorder-cf-waystone-premise.md` §8.6; owner
 `docs/spec/waystone-concpets.md` §4a-§4e). What Branch O closed is restated
 in the entries above (the point-read recording cost, the registration scan,
 the claim's deepening trap, the leak per mount); these are what it leaves.
@@ -3651,7 +3651,7 @@ DI-S2's commit. Owned by `docs/spec/cabin-controller.md` PO7c.
 ## Wait events and ASH (CJ)
 
 Verified on `cj-wait-events-ash` at the milestone's close
-(`instructions/v3.2.0/workorder-cj-wait-events-ash.md` §8).
+(`instructions/v3.4.0/workorder-cj-wait-events-ash.md` §8).
 
 - **KG-255. `sys.ash` never shows ON_CPU** (CJ-Q12). The sampler runs between polls, so a
   task that is using CPU reads RUNNABLE; the exact figure is `sys.wait_stats`'
@@ -3694,7 +3694,7 @@ Verified on `ce-streaming-reply` at `9e568b44` (CE-S1..S4); the first
 bullet re-verified on `dj-connections-sessions-cursors` over `56855c48`
 (DJ-S4). Owned by
 `docs/spec/protocol.md` §7; the order is
-`instructions/v3.2.0/workorder-ce-streaming-reply.md`.
+`instructions/v3.4.0/workorder-ce-streaming-reply.md`.
 
 - **KG-265. A parked walk is bounded by the lifetime ceiling's value, 60 s by
   default** (DJ-S4; it was bounded only by its socket). Until then a client
@@ -3748,7 +3748,7 @@ bullet re-verified on `dj-connections-sessions-cursors` over `56855c48`
 
 Verified on `cs-read-only-transaction` at `adbea55b` (CS-S1, CS-S2). Owned
 by `docs/spec/txn.md` §1 ("The access mode"); the order is
-`instructions/v3.2.0/workorder-cs-read-only-transaction.md`.
+`instructions/v3.4.0/workorder-cs-read-only-transaction.md`.
 
 - **KG-270. A `READ ONLY` transaction holds a reader-lease slot for its whole
   life**, idle time included, and shares the core's 4,096 (256 before
@@ -3854,7 +3854,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   the only acts on it are `DROP PLAN` and a `CREATE PLAN` over its shape
   (`ALTER PLAN` on a captured row is refused `NotImplemented`). Verified
   at CX-S1b on `cx-plan-change-option`. Owned by
-  `instructions/v3.2.0/workorder-cx-managed-plans.md`.
+  `instructions/v3.4.0/workorder-cx-managed-plans.md`.
 
 - **KG-283. An administrator's plan is checked against one statement, once.**
   Verified at CX-S1b on `cx-plan-change-option`. `CREATE PLAN` compiles
@@ -3922,7 +3922,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   for every plain shape; against the server's own time every cell is over
   5 % (§8 of that file, a spike). Skipping the first compile is not built
   and is not free: the written order's refusal is the statement's. Owned
-  by `instructions/v3.2.0/workorder-cx-managed-plans.md`.
+  by `instructions/v3.4.0/workorder-cx-managed-plans.md`.
   **Re-read at EU-S0** (`fe3cc190f`,
   `bench/v3.5.1/results-eu-s0-premise-v3.5.1-128-gfe3cc190f.md`): the
   second compile is 0.4 % at most of any statement kind's server CPU, but
@@ -3947,7 +3947,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   delete 6.5 %, insert 5.9 %, select 4.4 %), a served P3-K chain included,
   since the dispatch still reads the statement. Not cut in EU (EU-Q9 (a)):
   a cut is EA's structure and its obligation EA-R1's (`[quiet-wrong]`).
-  Owned by `instructions/v3.2.0/workorder-ea-prepared-statement-reuse.md`.
+  Owned by `instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md`.
 
 - **KG-291. With the cabin controller on and no plan naming its Cabins, the
   controller accelerates nothing.** Verified at CX-S3b on
@@ -3996,7 +3996,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   `raft-marks-2026-11-19.md` §3): it enters at DF-S1 (`58d258a3..ee89842e`),
   CX-S0..S3a at zero, CX-S3b to the close and CY summing to nothing; DF-S1
   kept with its cost (`raft-marks-2026-11-19.md` §4). Owned by
-  `instructions/v3.2.0/workorder-cx-managed-plans.md`.
+  `instructions/v3.4.0/workorder-cx-managed-plans.md`.
 
 - **KG-294. A named Cabin pin is by the column's name, and its drop RESTRICT has
   a window.** Verified at CX-S3b on `cx-plan-change-option`. `ACCESS t
@@ -4017,7 +4017,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   cell: a pinned `CABIN` arm on an expression, predicate or cover Cabin;
   plan DDL racing a Cabin's drop; a one-relation plan under a streamed
   `SELECT` or across a restart. Owned by
-  `instructions/v3.2.0/workorder-cx-managed-plans.md`.
+  `instructions/v3.4.0/workorder-cx-managed-plans.md`.
 
 - **KG-295. A plan a rename put out of reach reads `invalid`, where the rename is
   established from its row** (DI-S4, `exec::PlanRowCanMatch`; verified on
@@ -4125,14 +4125,14 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
 - **KG-303. A shape running uncaptured is visible only in aggregate.** `SHOW
   META` counts deferred, unkeyed, over-ceiling and declined blocks for the
   instance and `ANALYZE` names the reason for one statement; no view lists
-  the shapes. Owned by `instructions/v3.2.0/workorder-cx-managed-plans.md`
+  the shapes. Owned by `instructions/v3.4.0/workorder-cx-managed-plans.md`
   CX-R11. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 
 ## Key sets (CU)
 
 Verified on `cu-key-set-access` at `04d9afe9` (CU-S3b); the measured
 numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10; the order is
-`instructions/v3.2.0/workorder-cu-key-set-access.md`.
+`instructions/v3.4.0/workorder-cu-key-set-access.md`.
 
 - **KG-304. A Cabin set is served only when every value is already observed, and
   a list observes nothing** (`cabin.md` §4e). `sym IN ('a', 'b')` walks
@@ -4277,7 +4277,7 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
 Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
 `main` by `5f9b6546`); the measured numbers at the same commit (DU-S4). Owned by `docs/spec/index.md`
 §9a and `docs/spec/parser-v2.md` I10; the order is
-`instructions/v3.2.0/workorder-du-keyed-write.md`.
+`instructions/v3.5.0/workorder-du-keyed-write.md`.
 
 - **KG-325. The arm is taken by rank and never by a count, and past a share of the
   relation the index arm costs more than the walk it replaced.**
@@ -4372,7 +4372,7 @@ Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
 
 Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
 `docs/spec/parser-v2.md` I11; the order is
-`instructions/v3.2.0/workorder-cv-ordered-index-walk.md`.
+`instructions/v3.4.0/workorder-cv-ordered-index-walk.md`.
 
 - **KG-339. A root growth on another core makes the rest of a reverse walk pay
   hops**: the statement's memo names the root it bound, so each later step
@@ -4432,7 +4432,7 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
 
 Verified on `dc-select-for-update` at `7e18598d` (DC's close). Owned by
 `docs/spec/txn.md` §5 ("A locking read") and `docs/spec/parser-v2.md` I11a;
-the order is `instructions/v3.2.0/workorder-dc-select-for-update.md`.
+the order is `instructions/v3.4.0/workorder-dc-select-for-update.md`.
 
 - **KG-347. `FOR UPDATE` takes `U`, which is PostgreSQL's `FOR NO KEY UPDATE`**
   (DC-Q1 (a), `[quiet-wrong]` for a client that assumes the other). A
@@ -4511,7 +4511,7 @@ the order is `instructions/v3.2.0/workorder-dc-select-for-update.md`.
 
 Verified on `worktree-online-index-build` at `614864c4` (CI-S1, CI-S2).
 Owned by `docs/spec/index.md` §10.3. The order is
-`instructions/v3.2.0/workorder-ci-online-index-build.md`.
+`instructions/v3.4.0/workorder-ci-online-index-build.md`.
 
 - **KG-358. The backfill's skip of a row `PURGE` retired under it has no test**
   (CI-S4's review): a delete-marked row whose deleter every reader sees,
@@ -4552,7 +4552,7 @@ Owned by `docs/spec/index.md` §10.3. The order is
 ## Access statistics in memory (DA)
 
 Verified on `da-access-stats-memory-resident` at DA-S1
-(`instructions/v3.2.0/workorder-da-access-stats-memory-resident.md`; owner
+(`instructions/v3.4.0/workorder-da-access-stats-memory-resident.md`; owner
 `docs/spec/sys-views.md` §6.2d, `docs/spec/heap-and-tuple.md` §7).
 
 - **KG-367. A forget orders the writes, not the statements** (DA-R5): a `SELECT`
@@ -4569,7 +4569,7 @@ Verified on `da-access-stats-memory-resident` at DA-S1
 
 Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
 `docs/spec/protocol.md` §10; the order is
-`instructions/v3.2.0/workorder-dj-connections-sessions-cursors.md`.
+`instructions/v3.5.0/workorder-dj-connections-sessions-cursors.md`.
 
 - **KG-370. `max_connections` bounds sessions, not sockets.** A connection that has
   not finished its handshake holds no seat - so that a `C_CANCEL` is never
@@ -4677,7 +4677,7 @@ a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
   are all marked by the operator (AR0-M8, AR0-M3, AR0-M4;
   `raft-marks-2026-09-29.md` §3). **Eight are unmarked: D4, D5, D6, D10,
   D12, D13, D14 and D16**, listed with what the tree does for each in
-  `instructions/v3.2.0/raft-marks-2026-11-30.md` §21 (EW-S4, re-read over
+  `instructions/v3.5.0/raft-marks-2026-11-30.md` §21 (EW-S4, re-read over
   `c74582497`; nothing marked there). Owner: `ar0-architecture-revision.md` §5.
 
 - **KG-385. AR0 §6's prerequisite is answered only for the engine AR0 replaces.**
@@ -4686,18 +4686,18 @@ a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
   `fdatasync`); the v3 number - AL-S8's `fdatasync`-share cell - was not
   run. Of the prerequisite's three parts, D6's is moot (its setting is
   deleted), D10's holds (weight 0 by D18) and the M0 baseline part is open
-  (`instructions/v3.2.0/raft-marks-2026-11-30.md` §21, EW-S4; re-read, not
+  (`instructions/v3.5.0/raft-marks-2026-11-30.md` §21, EW-S4; re-read, not
   re-measured). Owner: `instructions/v3.0.0/ar0-architecture-revision.md` §6
   and AR0-V1.
 
 ## Power cuts (BS-S4)
 
 Verified on `bs-test-hardening` from `5d58f3ca`
-(`instructions/v3.0.0/workorder-bs-test-hardening.md` BS-S4, BS-A8, BS-A9).
+(`instructions/v3.4.0/workorder-bs-test-hardening.md` BS-S4, BS-A8, BS-A9).
 
 - **KG-386. A torn page of a logged class is healed; four tears are still refused**
   (DB, verified on `db-torn-page-healing` at `c802fac9`,
-  `instructions/v3.2.0/workorder-db-torn-page-healing.md`). Since DB a page
+  `instructions/v3.4.0/workorder-db-torn-page-healing.md`). Since DB a page
   a power cut tore at a sector boundary is healed at the mount from the
   image its first write fetch after a fault-in or a writeback logged, or
   from its `PAGE_INIT` (`wal.md` §10), and the sim fails a run that refuses
@@ -5027,7 +5027,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 `e0d86ec6` for what DR built and what it costs
 (`bench/v3.5.0/results-dr-close-v3.5.0-124-ge0d86ec62.md`,
 `bench/v3.5.0/results-dr-close-v3.5.0-123-g824acfbed.md`). The contract is `docs/spec/heap-and-tuple.md` §3.1b; the order is
-`instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md`.
+`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`.
 
 - **KG-434. A relation whose key is one `int64` first column executes tests for
   the other key forms** (DR-R9, the operator's rule, says none; DR-Q25):
@@ -5174,7 +5174,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 
 ## Templated transactions (FQ)
 
-Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transaction.md`,
+Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transaction.md`,
 `docs/spec/template.md`).
 
 - **KG-483. A template's statements are compiled at every call.** The
@@ -5372,7 +5372,7 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.2.0/workorder-fq-templated-transa
 
 ## Extensions (FP)
 
-Verified on `wf-fp` at FP-S3 (`instructions/v3.2.0/workorder-fp-extension-interface.md`).
+Verified on `wf-fp` at FP-S3 (`instructions/v3.6.0/workorder-fp-extension-interface.md`).
 
 - **KG-467. A `DROP EXTENSION` racing a `CREATE VIEW` (or `CREATE PLAN`) that names
   the extension can both succeed.** The drop's RESTRICT scan of stored texts

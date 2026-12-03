@@ -3,7 +3,7 @@
 today, as one walked statement, against the same rows found through the
 index and written by tuple key.
 
-`instructions/v3.2.0/workorder-du-keyed-write.md` section 5 (DU-S0) and
+`instructions/v3.5.0/workorder-du-keyed-write.md` section 5 (DU-S0) and
 DU-Q1 (a): under a 5x saving DU stops at the bounded walk. One binary (a
 copy, hashed), one server, a fresh data file, `cores = 1`, `durability =
 relaxed`, one preloaded BTREE relation `du_t (id int64, owner int64, v

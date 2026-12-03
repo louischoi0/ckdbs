@@ -1,7 +1,7 @@
 # GD-S2: the reading - GD-S1's cuts move a statement's server CPU by nothing this host can resolve (B - A inside both same-binary controls in 20 cells of 20); the allocator is at least 1.7 % of a point `SELECT`'s server CPU and its 4 frames 0.1 %; GD-Q3's bar is met as marked and C2 goes to GD-S3
 
 [measured] Measured 2026-12-03, on `wf-gd` for
-`instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md` GD-S2. **A** is
+`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` GD-S2. **A** is
 an export of the opening commit `b838f688d` (`v3.6.2-23-gb838f688d`),
 **B** is GD-S1's head `165faba7f` (`v3.6.2-48-g165faba7f`). The previous
 number for the allocator's share is GD-S0's

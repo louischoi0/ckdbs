@@ -339,7 +339,7 @@ public:
     // ReadTupleIn()'s read and every check it makes, with no Status: `out`
     // is filled only on kRead. **Inline, because a walk reads every slot
     // through it** and a Status holds a std::string (BT-S2,
-    // `instructions/v3.0.0/workorder-bt-accept-tuple-row.md`); ReadTupleIn()
+    // `instructions/v3.2.0/workorder-bt-accept-tuple-row.md`); ReadTupleIn()
     // is this plus the wording of a refusal, so the checks have one body.
     TupleRead TryReadTupleIn(std::uint16_t slot, std::uint16_t nr_slots,
                              Tuple& out) const noexcept {

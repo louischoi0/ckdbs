@@ -4062,7 +4062,7 @@ StatusOr<std::optional<SysFkeyRow>> Catalog::FindForeignKeyOnColumn(
     return std::optional<SysFkeyRow>();
 }
 
-// ---- Views (instructions/v3.2.0/workorder-dp-view.md) ---------------------
+// ---- Views (instructions/v3.5.0/workorder-dp-view.md) ---------------------
 
 namespace {
 

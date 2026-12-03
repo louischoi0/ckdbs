@@ -10,7 +10,7 @@ Related: `bench/v3.0.0/results-multicore-scaling-census-v3.2.0-64-g9b7d53d7.md`
 `bench/v3.0.0/results-ba-s17-census-v2.7.0-736-ge5a7e1b7.md` (the first
 reading); `bench/v3.0.0/results-bp-bq-close-v2.7.0-924-g3e77e7d1.md`
 (`cores = 4` only); `instructions/v3.0.0/workorder-ba-parallelism.md`;
-`instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`
+`instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`
 (BL, closed 2026-10-22, `raft-marks-2026-10-21.md` §17); `docs/spec/crosscore.md`; `docs/spec/sched.md`.
 
 ## 1. What prompted it
@@ -87,7 +87,7 @@ run) and the binary's sha256.
 
 ## 6. What CW-S0 read for the read shapes (2026-11-22)
 
-`instructions/v3.2.0/workorder-cw-optimistic-page-read.md` CW-Q7 (a), adopted
+`instructions/v3.4.0/workorder-cw-optimistic-page-read.md` CW-Q7 (a), adopted
 on the operator's standing go-ahead: CW-S0 used §4's options 1 and 2 for
 `point` and wrote this here. It decides nothing, and the entry stays the
 operator's. Measured at `6ddcae43` (`v3.5.0-91-g6ddcae43`,

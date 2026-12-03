@@ -18,7 +18,7 @@ struct ExecStats;
 
 // **`sys.access_stats`' rows: what a statement's steps actually did, per
 // access *shape*** (`docs/spec/heap-and-tuple.md` §7). Memory-resident since
-// DA (`instructions/v3.2.0/workorder-da-access-stats-memory-resident.md`):
+// DA (`instructions/v3.4.0/workorder-da-access-stats-memory-resident.md`):
 // emptied by a restart and by a restore, as the catalog relation it replaced
 // was emptied at every mount. Read by `SHOW ACCESS` and CREATE CABIN's
 // no-filter warning, and by nothing else (DA-R7).

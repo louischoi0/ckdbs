@@ -2,7 +2,7 @@
 
 Measured 2026-11-20 at `v3.4.15-1-gf4138860` (`f4138860`, worktree
 `cv-ordered-index-walk`, before any CV code), for
-`instructions/v3.2.0/workorder-cv-ordered-index-walk.md` §5 (CV-S0) and
+`instructions/v3.4.0/workorder-cv-ordered-index-walk.md` §5 (CV-S0) and
 CV-Q0's bar.
 
 ## Setup

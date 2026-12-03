@@ -2676,7 +2676,7 @@ do, and the condition both checked can be false afterwards. `READ
 COMMITTED` admits the same. No statement is refused and nothing is
 reported. Four shapes of it, each shape run on the engine at both levels
 (`tests/write_skew_census_test.cpp`; work order EK,
-`instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md` §7):
+`instructions/v3.6.0/workorder-ek-write-skew-outside-named-units.md` §7):
 
 | Shape | Example | What closes it today |
 |---|---|---|

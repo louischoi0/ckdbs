@@ -26,7 +26,7 @@
 
 // CU-S1 and CU-S2: a value list on the tuple key, on a column of an index's
 // equality prefix or on a cabined column is a key set - one descent per
-// value (instructions/v3.2.0/workorder-cu-key-set-access.md). CU-S3: an
+// value (instructions/v3.4.0/workorder-cu-key-set-access.md). CU-S3: an
 // UPDATE or a DELETE whose WHERE is a list on the tuple key writes by one
 // descent per value. CU-S3b: beside any conjunct but a subquery, as a
 // single tuple key does.
@@ -1298,7 +1298,7 @@ TEST_F(KeySetTxnTest, ARepeatableReadSnapshotKeepsTheVersionsItBeganWith) {
 // ---- DT: a declined descent, then a walk that gives its core back -----------
 //
 // A walk pauses between two leaves and its statement is dispatched again
-// (`instructions/v3.2.0/workorder-dt-write-path-yield.md` §2.3). **The
+// (`instructions/v3.5.0/workorder-dt-write-path-yield.md` §2.3). **The
 // resumed run is past its single-key arm** (DT-R3): the arm's descent
 // declined, the walk took the statement from the head and wrote the key's row
 // in its first slice, and a run that offered the key again would find the

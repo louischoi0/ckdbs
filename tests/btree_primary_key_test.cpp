@@ -13,7 +13,7 @@
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
-// DR-S3d and DR-S3e (`instructions/v3.2.0/workorder-dr-primary-key-over-
+// DR-S3d and DR-S3e (`instructions/v3.5.0/workorder-dr-primary-key-over-
 // keystone.md` §2a): a btree carries a declared primary key in one of three
 // forms, fixed at `CREATE TABLE` from the declaration alone.
 //

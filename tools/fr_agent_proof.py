@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FR-S5's proof: the agent's loop run as `readonly+plan`, with no model in it.
 
-instructions/v3.2.0/workorder-fr-agent-role.md §5 (FR-S5). FO-S4's scripted
+instructions/v3.6.0/workorder-fr-agent-role.md §5 (FR-S5). FO-S4's scripted
 loop (tools/fo_plan_loop.py) - read a plan, ask for advice, try clauses -
 run over an authenticated connection whose user holds the `plan` capability
 and the `readonly` rank, then the one step FO-S4 left to an administrator:

@@ -1,7 +1,7 @@
 # DT-S0 premise: what a write that never gives its core back costs the sessions that never miss
 
 Measured on `v3.4.17-150-g60dc593af` (Release), the premise stage of
-`instructions/v3.2.0/workorder-dt-write-path-yield.md` (§0-§2, DT-Q1, §5's
+`instructions/v3.5.0/workorder-dt-write-path-yield.md` (§0-§2, DT-Q1, §5's
 DT-S0 row). **Finding, in one paragraph.** Two mechanisms were measured as
 the effect on four hot sessions that never miss (1,000 point reads/s, keys
 1..700, one core). (a) **Cold point `UPDATE`s** (4 sessions, 2,000/s in all,

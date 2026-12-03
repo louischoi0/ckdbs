@@ -5,7 +5,7 @@
              --plan PLAN.txt [--warm 3] [--secs 15] [--resume]
     dh_s0.py ... --snapshot-only        (build the snapshots the plan names, then exit)
 
-`instructions/v3.2.0/workorder-dh-page-image-volume.md` section 5 (DH-S0).
+`instructions/v3.4.0/workorder-dh-page-image-volume.md` section 5 (DH-S0).
 The binary carries a measurement-only switch (`KDS_DH_NO_IMAGES`, read once at
 mount; the patch is archived beside the results). Arms:
 

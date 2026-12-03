@@ -1,4 +1,4 @@
-// BS-S5 target 1: SQL text (instructions/v3.0.0/workorder-bs-test-hardening.md).
+// BS-S5 target 1: SQL text (instructions/v3.4.0/workorder-bs-test-hardening.md).
 //
 // Every input through the lexer, both grammars and the fingerprint, then
 // dispatched on a fresh instance (fuzz_instance.hpp) - the commands the

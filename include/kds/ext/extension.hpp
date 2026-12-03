@@ -7,7 +7,7 @@
 #include "kds/exec/functions.hpp"
 #include "kds/parser/ast.hpp"
 
-// The extension interface (FP-S2, `instructions/v3.2.0/workorder-fp-
+// The extension interface (FP-S2, `instructions/v3.6.0/workorder-fp-
 // extension-interface.md`, `docs/spec/extension.md`): the one header an
 // extension module includes. A module is C++ under `contrib/<id>/`, linked
 // into the binary by the build's `KDS_EXTENSIONS`, inactive until an

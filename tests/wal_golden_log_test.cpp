@@ -73,18 +73,18 @@ namespace {
 // after `sys.assertions'`, and every later record's LSN moves with them. No
 // record's format changes.
 // **Re-pinned at BW-S1** (on `worktree-bw-instant-add-drop-column`,
-// `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md` BW-R9): a
+// `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md` BW-R9): a
 // `sys.columns` row carries a flags byte and a `sys.tables` row a spare-slot
 // count, so every catalog row image the stream logs is one or two bytes
 // longer and every later LSN moves. No record kind's framing changes.
 // **Re-pinned at AQ-S1** (on `worktree-aq-expression-cabins`,
-// `instructions/v3.0.0/workorder-aq-expression-cabins.md` AQ-Q9): bootstrap
+// `instructions/v3.3.0/workorder-aq-expression-cabins.md` AQ-Q9): bootstrap
 // creates `sys.cabin_exprs`, so its `sys.objects`, `sys.tables` and six
 // `sys.columns` rows join the stream after `sys.transitions'`, and every later
 // record's LSN moves with them. The script declares no Cabin, so no record's
 // format changes.
 // **Re-pinned at BZ-S1** (on `worktree-by-heap-redefine`,
-// `instructions/v3.2.0/workorder-bz-heap-hidden-key.md` BZ-R1): `golden_heap`
+// `instructions/v3.4.0/workorder-bz-heap-hidden-key.md` BZ-R1): `golden_heap`
 // is a heap, which is now a btree whose column 0 is a hidden tuple key - its
 // `sys.columns` gains that row, its root is a leaf, and its rows log
 // `BTREE_INSERT` where they logged `HEAP_INSERT` behind a chain. Every later
@@ -96,38 +96,38 @@ namespace {
 // The row's size is unchanged, so no LSN moves; only those bytes and their
 // records' CRCs do.
 // **Re-pinned at CD-S3** (on `worktree-cd-column-slot-cleaning`,
-// `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md` CD-OI-5 (a)):
+// `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md` CD-OI-5 (a)):
 // a `sys.columns` row carries a `generation` word, so every column row image
 // the stream logs is four bytes longer and every later LSN moves. No record
 // kind's framing changes. Pinned again where the two met, on the merge.
 // **Re-pinned at CY-S1** (on `cx-plan-change-option`,
-// `instructions/v3.2.0/workorder-cy-managed-statistics.md`): bootstrap
+// `instructions/v3.4.0/workorder-cy-managed-statistics.md`): bootstrap
 // creates `sys.statistics`, so its `sys.objects` and `sys.tables` rows -
 // logged through `InsertRow` - join the stream after `sys.fkeys'`, and every
 // later record's LSN moves with them. The relation's own rows are unlogged
 // (CR6), so no other record joins and
 // no record's format changes.
 // **Re-pinned at CX-S1a** (on `cx-plan-change-option`,
-// `instructions/v3.2.0/workorder-cx-managed-plans.md`): bootstrap creates
+// `instructions/v3.4.0/workorder-cx-managed-plans.md`): bootstrap creates
 // `sys.plans`, the fourth declaration relation, so its `sys.objects`,
 // `sys.tables` and six `sys.columns` rows join the stream and every later
 // record's LSN moves with them; its var-heap root takes a page id, so every
 // user page named after it is one higher. The script captures no plan, so
 // no row of the relation is logged, and no record's format changes.
 // **Re-pinned at DB-S1** (on `db-torn-page-healing`,
-// `instructions/v3.2.0/workorder-db-torn-page-healing.md` DB-R1): a write
+// `instructions/v3.4.0/workorder-db-torn-page-healing.md` DB-R1): a write
 // fetch of a page the device holds logs that page's FULL_PAGE_IMAGE first,
 // so the script's stream gains one image of every bootstrap page it writes
 // after the boot's flush, each at `kNoTxnId`, and every later LSN moves. No
 // record kind is added and none changes its framing (DB-R5).
 // **Re-pinned at DH-S1b** (on `dh-page-image-volume`,
-// `instructions/v3.2.0/workorder-dh-page-image-volume.md` DH-Q11 (a)): the
+// `instructions/v3.4.0/workorder-dh-page-image-volume.md` DH-Q11 (a)): the
 // write fetch's image of a page that shrinks is a PACKED_PAGE_IMAGE, record
 // kind 35, so each image the script's stream gained at DB-S1 is a shorter
 // record of the new kind and every later LSN moves. FULL_PAGE_IMAGE's
 // framing is unchanged; the script images no page that fails to pack.
 // **Re-pinned at DA-S3** (on `di-shape-identity`,
-// `instructions/v3.2.0/workorder-da-access-stats-memory-resident.md` DA-Q1
+// `instructions/v3.4.0/workorder-da-access-stats-memory-resident.md` DA-Q1
 // (a), superblock 38): bootstrap no longer creates `sys.access_stats`, so
 // its two logged rows - `sys.objects`' and `sys.tables`' - leave the
 // stream, every later record's LSN moves, and every later row on those two
@@ -136,7 +136,7 @@ namespace {
 // **The value is the two together**: each re-pin above moved the stream, and
 // this is the stream with both, pinned at the merge that joined them.
 // **Re-pinned at DN-S2** (on `dn-dd-s4-into-dn-s2`,
-// `instructions/v3.2.0/workorder-dn-heap-rowid.md`, superblock 39):
+// `instructions/v3.5.0/workorder-dn-heap-rowid.md`, superblock 39):
 // `golden_heap` is a heap of data pages now - its root is a `kHeapData`
 // page's PAGE_INIT with `min_key` 1, its Keystone index is created with it
 // (an image of the index root, a `sys.indexes` row, an anchor slot), each
@@ -144,13 +144,13 @@ namespace {
 // Keystone index, and every later LSN moves. No record kind changes its
 // framing.
 // **Re-pinned at DP-S1** (on `worktree-dp-view`,
-// `instructions/v3.2.0/workorder-dp-view.md` DP-R8, superblock 40):
+// `instructions/v3.5.0/workorder-dp-view.md` DP-R8, superblock 40):
 // bootstrap creates `sys.views` (page 19), so its `sys.objects` and
 // `sys.tables` rows join the stream, every later LSN moves, and every later
 // row on those two pages lands one slot later. No record kind changes its
 // framing.
 // **Re-pinned at DX-S2** (on `dx-pool-under-pressure`,
-// `instructions/v3.2.0/workorder-dx-pool-under-pressure.md` §2.4): a
+// `instructions/v3.5.0/workorder-dx-pool-under-pressure.md` §2.4): a
 // writeback stamps the checksum into its copy, never the frame, so a page
 // image logged from a frame after a writeback carries the frame's checksum
 // field as its load or format left it, not the last write's CRC. Those four
@@ -160,7 +160,7 @@ namespace {
 // checksum, and an image reaches the device only through a writeback, which
 // stamps it.
 // **Re-pinned at FP-S2** (on `wf-fp`,
-// `instructions/v3.2.0/workorder-fp-extension-interface.md`): bootstrap
+// `instructions/v3.6.0/workorder-fp-extension-interface.md`): bootstrap
 // creates `sys.extensions`, the fifth declaration relation (page 20, oid
 // 169), so its `sys.objects`, `sys.tables` and six `sys.columns` rows join
 // the stream and every later record's LSN moves with them; its var-heap root
@@ -168,14 +168,14 @@ namespace {
 // script creates no extension, so no row of the relation is logged, and no
 // record's format changes.
 // **Re-pinned at ED-S1** (on `wf-ed`,
-// `instructions/v3.2.0/workorder-ed-backup-second-pass.md` ED-Q1 (a)):
+// `instructions/v3.6.0/workorder-ed-backup-second-pass.md` ED-Q1 (a)):
 // every CHECKPOINT_END carries a trailing 8-byte wall-clock mark, so each of
 // the script's ends is 8 bytes longer and every later LSN moves. The
 // simulation's checkpoints read a fixed clock (`SimWallTimeUs`), so the
 // bytes stay deterministic. No record kind changes and no decoder reads
 // less than before.
 // **Re-pinned at FQ-S1** (on `wf-fq`,
-// `instructions/v3.2.0/workorder-fq-templated-transaction.md`): bootstrap
+// `instructions/v3.6.0/workorder-fq-templated-transaction.md`): bootstrap
 // creates `sys.templates`, the sixth declaration relation (page 21, oid 176),
 // so its `sys.objects`, `sys.tables` and six `sys.columns` rows join the
 // stream and every later record's LSN moves with them; its var-heap root
@@ -183,7 +183,7 @@ namespace {
 // script registers no template, so no row of the relation is logged, and no
 // record's format changes.
 // **Re-pinned at GA-S2** (on `wf-ga`,
-// `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md` GA-Q3
+// `instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md` GA-Q3
 // (a)): every row record and undo append - a catalog row's and a user row's,
 // `HEAP_INSERT`, `HEAP_OVERWRITE`, `BTREE_INSERT`, `UNDO_WRITE` - is logged
 // through `WalManager::AppendRow`, packed under the kind that stands beside

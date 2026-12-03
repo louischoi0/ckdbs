@@ -8,7 +8,7 @@
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
-// DN-S3 (`instructions/v3.2.0/workorder-dn-heap-rowid.md` §5): the paths
+// DN-S3 (`instructions/v3.5.0/workorder-dn-heap-rowid.md` §5): the paths
 // that find a heap's row by its Keystone - a foreign key to a heap whose
 // Keystone is its declared primary key (DN-Q5 (a)), `PURGE` by that Keystone
 // (DN-Q6 (a)), the ordered index walk resolved at an entry's rowid, and a

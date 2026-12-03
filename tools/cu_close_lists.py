@@ -15,7 +15,7 @@ Original docstring follows.
 CU-S0's premise cells: what a value list costs today, as one walked
 statement, against the same values served by single-value descents.
 
-`instructions/v3.2.0/workorder-cu-key-set-access.md` section 5 (CU-S0) and
+`instructions/v3.4.0/workorder-cu-key-set-access.md` section 5 (CU-S0) and
 CU-Q0. One binary (a copy, hashed), one server per relation size with a fresh
 data file, `cores = 1`, one preloaded BTREE relation
 `cu_t (id int64, k int64, a int64, b int64)` with `k = 3 * id + 1` and a

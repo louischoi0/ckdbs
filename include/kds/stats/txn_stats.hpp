@@ -9,7 +9,7 @@
 #include "kds/stats/per_core_ring.hpp"
 
 // **How transactions end, and how long explicit ones live**
-// (`instructions/v3.2.0/workorder-df-statistics-coverage.md` §2 part B,
+// (`instructions/v3.4.0/workorder-df-statistics-coverage.md` §2 part B,
 // DF-Q13 (a)): `sys.meta`'s `txn` counts and `sys.txn_histogram`'s rows.
 // Memory-resident (DF-R1): emptied by a restart and by a restore. No switch
 // (DF-R9).

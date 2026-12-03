@@ -3,7 +3,7 @@
 Measured at `v3.4.14-6-g1942cb9a` (arm B, DE-S2, the milestone's closing code
 commit) against `v3.4.14` = `35086008` (arm A, the commit DE opened from),
 interleaved. This is the milestone-close measurement of
-`instructions/v3.2.0/workorder-de-page-read-off-the-reactor.md` (§3 DE-R1,
+`instructions/v3.4.0/workorder-de-page-read-off-the-reactor.md` (§3 DE-R1,
 DE-R4, DE-R9; §4 DE-Q1's bar at the close and DE-Q14; §7's DE-S0, DE-S1 and
 DE-S2 entries) and the "after" of
 `bench/v3.4.13/results-de-s0-premise-v3.4.13-19-g35086008.md`.

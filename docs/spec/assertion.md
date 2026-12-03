@@ -524,7 +524,7 @@ use since AO-S6e-c is the family's **wait**, and §6.1 and §6.2 say where.
 - Recovery: replay restores group headers and entries exactly. A
   reservation of an explicit `ROLLBACK` is compensated by `ASSERT_ROLLBACK`.
   **A reservation undecided at a crash is given back at the mount since CL**
-  (`instructions/v3.2.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`):
+  (`instructions/v3.4.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`):
   the mount hands the assertion pass the analysis phase's non-winners - losers
   and aborted alike, less `kBootstrapXid`, which writes no `TXN_COMMIT` and is
   treated as committed (`known-gaps.md`) - and the pass keeps what each owes: the base

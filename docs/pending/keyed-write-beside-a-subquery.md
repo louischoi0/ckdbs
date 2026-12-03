@@ -1,11 +1,11 @@
 # A write whose `WHERE` holds a subquery walks its relation twice, whatever key the clause names
 
 Status: **PENDING.** Raised 2026-11-17 on the operator's word
-(`instructions/v3.2.0/raft-marks-2026-11-17.md` §3), which took the keyed
+(`instructions/v3.4.0/raft-marks-2026-11-17.md` §3), which took the keyed
 write beside other conjuncts into work order CU as CU-S3b and left this
 case out of it. Every `[source-read]` line number is on worktree
 `cu-key-set-access` at `04d9afe9` (CU-S3b). Related:
-`instructions/v3.2.0/workorder-cu-key-set-access.md` §4 (CU-Q14), §7
+`instructions/v3.4.0/workorder-cu-key-set-access.md` §4 (CU-Q14), §7
 (CU-S3b); `docs/spec/parser-v2.md` I10, R2; `docs/rules/rules.md` §3 (the
 page latch row); `docs/inflight/known-gaps.md`, "Key sets (CU)".
 

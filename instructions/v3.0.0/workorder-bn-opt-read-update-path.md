@@ -6,7 +6,7 @@ on the operator's word of 2026-10-11, landed 2026-10-12**
 by `workorder-bm-scan-row-kernel.md` on `main` in between), when three
 orders of the day were found to carry BK:
 `workorder-bk-keystone-48.md`, written first, keeps the letter;
-`workorder-bo-sys-statistics-show-sugar.md` is BO. Every BK of this order -
+`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md` is BO. Every BK of this order -
 its items, its marks file, its tools, its results files - reads BN now;
 its commit messages and the worktree `worktree-bk-read-update-paths` keep
 the letter they had. BN-Q10's (a) is superseded by that word.
@@ -16,7 +16,7 @@ Written 2026-10-11 on `worktree-bk-read-update-paths` from `e623fb5`
 reach `v2.7.0`). It follows the operator's words of 2026-10-11, recorded in
 English (`raft-marks-2026-10-11-bn-paths.md` §1). The day's
 `raft-marks-2026-10-11.md` is two files that will meet: `main`'s, written at
-`ab2c46d0` for `workorder-bo-sys-statistics-show-sugar.md` and BL and merged
+`ab2c46d0` for `instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md` and BL and merged
 into this branch at `8679367e`, and `worktree-bk-keystone-48`'s, for
 `workorder-bk-keystone-48.md` - the two other orders of that day carrying the
 letter BN (BN-Q10):
@@ -55,7 +55,7 @@ S7 not built, each with its number (§2's BN-R1, BN-R5, BN-R6, §4's BN-Q13,
 branch on `origin` uses BN. W1 named it. **A second BN exists off `main`**:
 `workorder-bk-keystone-48.md`, the 48-bit Keystone id, written and opened the
 same day on the local branch `worktree-bk-keystone-48`, and - found when
-`origin/main` was merged at BN's close - `workorder-bo-sys-statistics-show-sugar.md`
+`origin/main` was merged at BN's close - `instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md`
 (statistics relations and `SHOW` as sugar), written the same day and on
 `main`. Item numbers collided while three orders shared the letter BK (this one
 is BN since 2026-10-11, `raft-marks-2026-10-11-keystone-48.md` §4), so this
@@ -686,7 +686,7 @@ release rule, the tail hint), `rule-fixed-length-tuple.md`, `types.md` §3.2b
 (one write per pipelined statement), `known-gaps.md`'s BN section, `CLAUDE.md`'s
 var-heap and wire rows, `index.md`'s row. The manual's SQL surface did not
 change. **Synced**: `origin/main` merged at `8679367e` (one conflict, `index.md`,
-three rows kept side by side - this order's, `workorder-bo-sys-statistics-show-sugar.md`'s
+three rows kept side by side - this order's, `instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md`'s
 and BL's), the full Debug suite green after it (3521/3521).
 
 ### BN-S2, BN-S6, BN-S7 — not built, 2026-10-11

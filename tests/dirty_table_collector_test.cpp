@@ -1,4 +1,4 @@
-// DZ-S1 (`instructions/v3.2.0/workorder-dz-checkpoint-reactor-residue.md`):
+// DZ-S1 (`instructions/v3.5.0/workorder-dz-checkpoint-reactor-residue.md`):
 // a checkpoint run's dirty table is collected in slices it yields between.
 // These cells pin that the sliced collection is the whole walk's table, and
 // that a run task really gives its reactor back inside its walk:

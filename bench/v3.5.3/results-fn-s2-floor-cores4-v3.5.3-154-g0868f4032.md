@@ -2,7 +2,7 @@
 
 Measured on `wf-fn` at `0868f4032` (`v3.5.3-154-g0868f4032`), 2026-12-01
 03:19 to 03:37 UTC (18 minutes), for
-`instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md` FN-S2. The
+`instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md` FN-S2. The
 engine is `a25bdd434`'s: `0868f4032` adds the harness change and the driver
 and no engine source. **Its own series** (FN-R3): eqbench's hash moved at
 FN-S1, so no delta is taken against EO's `cores = 1` cells or against the

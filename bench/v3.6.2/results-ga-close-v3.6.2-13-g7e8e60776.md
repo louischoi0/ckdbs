@@ -5,7 +5,7 @@ Measured 2026-12-02 09:03:15-09:29:26 UTC on `wf-ga`: the base `e71412f32`
 against the close `7e8e60776` (`v3.6.2-13-g7e8e60776`; its engine tree is
 GA-S2's `6869aaf9e`, the merge beside it carrying `CLAUDE.md` and
 `README.md` only), work order
-`instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md` §5 (GA-S3,
+`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md` §5 (GA-S3,
 GA-R2, GA-R4, GA-R7). Driver `tools/ga_s3.py` (arm `A` the base build, arm
 `B` the close's, no spike and no environment switch on either), tables
 `tools/ga_s3_report.py`; the runs and the full report, every unit of every

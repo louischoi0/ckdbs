@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DQ-S5's close measurement, M1 (DQ-R6): what DQ costs where it adds nothing.
 
-`instructions/v3.2.0/workorder-dq-cabin-miss-build.md` section 5 (DQ-S5), DQ-R6.
+`instructions/v3.5.0/workorder-dq-cabin-miss-build.md` section 5 (DQ-S5), DQ-R6.
 A is the engine DQ opened from, B the closing commit, A2 a second server of
 A's binary (the in-run floor). `cores = 1`, `relaxed`, `join_order = written`,
 every page resident (`buffer_pool_frames = 65536`, relations made in the pool).

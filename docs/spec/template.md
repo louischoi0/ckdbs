@@ -1,8 +1,8 @@
 # Templated transactions
 
 Current contract only (`CLAUDE.md`). The work orders are
-`instructions/v3.2.0/workorder-fq-templated-transaction.md` and
-`instructions/v3.2.0/workorder-gb-template-read-modify-write.md`; the concept is
+`instructions/v3.6.0/workorder-fq-templated-transaction.md` and
+`instructions/v3.6.0/workorder-gb-template-read-modify-write.md`; the concept is
 `docs/conceptnotes/cn11-templated-transaction.md`; the SQL is
 `manual/sql/sql.md`.
 

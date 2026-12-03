@@ -32,7 +32,7 @@
 
 // **The connection cap and the idle-session timeout, over a real socket**
 // (DJ-S1, `docs/spec/protocol.md` §10;
-// `instructions/v3.2.0/workorder-dj-connections-sessions-cursors.md` §5).
+// `instructions/v3.5.0/workorder-dj-connections-sessions-cursors.md` §5).
 //
 // One listener on one reactor, which is where the seat is taken and the
 // sweep runs; the instance-level halves - one count above one core, a

@@ -43,7 +43,7 @@ The operator's words, and a rule that restates them, are decisions rather
 than claims, so they carry no tag.
 
 **The letter.** `[source-read]` BL is the last letter on `main`
-(`workorder-bl-session-balancer-priority-affinity.md`); no file under
+(`instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`); no file under
 `instructions/` or `docs/` uses BM, and no remote branch carries it. The
 operator named no letter; BM is CLA's choice and BM-Q11 puts it to the
 operator.

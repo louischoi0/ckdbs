@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BS-S6's differential query test (instructions/v3.0.0/workorder-bs-test-hardening.md;
+"""BS-S6's differential query test (instructions/v3.4.0/workorder-bs-test-hardening.md;
 BS-Q3 (a): the PostgreSQL 18 twin is the reference).
 
     scripts/bs/difftest.py KDS_SERVER [--seeds 1,2,...] [--queries N] [--pg-port 15434]

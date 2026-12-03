@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// **The ASH sample record** (`instructions/v3.2.0/workorder-cj-wait-events-ash.md`
+// **The ASH sample record** (`instructions/v3.4.0/workorder-cj-wait-events-ash.md`
 // §2.7, CJ's WE06; decisions WD7, WD8): 64 bytes, little-endian, written and
 // read field by field at fixed offsets. No struct is laid over the bytes
 // (`reinterpret_cast` is forbidden for a persisted-shaped format, invariant 6),

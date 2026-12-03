@@ -13,7 +13,7 @@ finding under `#### G31.`, its two verdicts in §11.1, and §12, which fixed
 the audit's other logic defects and left this one);
 `docs/spec/backup.md` B11 and B13; `manual/server/backup-restore.md` §3-§4;
 `instructions/v3.0.0/workorder-br-backup-restore.md` (BR-Q2 (a), BR-R8);
-`instructions/v3.2.0/raft-marks-2026-11-17.md` §9.
+`instructions/v3.4.0/raft-marks-2026-11-17.md` §9.
 
 ## 1. What prompted it
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DR's close: what the milestone built, measured.
 
-`instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md` section 5,
+`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md` section 5,
 DR-S4. `cores = 1`, `relaxed`, every page resident, one fresh server a cell.
 
 `--part ab` - **the recommended key is today's relation** (DR-R9), and what

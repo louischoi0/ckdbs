@@ -7,7 +7,7 @@
 #include "kds/stats/per_core_ring.hpp"
 
 // **`sys.checkpoints`' rows: the recent checkpoint runs, one row each**
-// (`instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md` §3.4,
+// (`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md` §3.4,
 // BO-S7). Memory-resident (BO-Q5 (b)): the runs before a crash or a restore
 // are gone with the process, and the mount's recovery block stays in
 // `sys.meta`. A ring of 1024 per core (BO-Q7 (a)), `PerCoreRing`'s protocol.

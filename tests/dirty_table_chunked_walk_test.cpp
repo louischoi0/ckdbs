@@ -1,4 +1,4 @@
-// DO's E2 (`instructions/v3.2.0/workorder-do-frame-table-long-holds.md`
+// DO's E2 (`instructions/v3.5.0/workorder-do-frame-table-long-holds.md`
 // §5a, DO-R1): an armed store walks the checkpoint's dirty table a slot
 // chunk per structure-latch hold, so the table is each frame's as of its
 // chunk's hold and not one instant's. These cells pin what §5a's proof

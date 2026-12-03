@@ -357,7 +357,7 @@ TEST(InRunReclaimTest, ABindPastAGateDefectIsRefusedByTheRootCheck) {
     EXPECT_NE(reply.find("was reclaimed"), std::string::npos) << reply;
 }
 
-// DV-S2 (`instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`): a
+// DV-S2 (`instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`): a
 // `CREATE TABLE` rolled back owes its pages - anchor, root, var-heap and what
 // its rows grew - which no row will ever name. Queued at the rollback and
 // freed in the run, as a committed drop's are.

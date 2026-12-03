@@ -16,7 +16,7 @@ statement, the `SHOW META` deltas db_s0_premise reads plus `pool_fetch_images`
 (absent from a binary that predates DB), `sys.checkpoints` rows finished in
 the window, `sys.wait_stats` deltas, and `/proc/loadavg`.
 
-Placement (FN-R7, `instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md`):
+Placement (FN-R7, `instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md`):
 `--server-cpus` starts every server under `taskset -c LIST` and `--client-cpus`
 pins this process, its client threads with it, to LIST; absent, the driver
 pins nothing and behaves as before (a server started with `--client-cpus`

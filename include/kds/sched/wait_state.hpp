@@ -15,7 +15,7 @@
 #include "kds/stats/wait_event.hpp"
 
 // **A task's wait state and the `WaitScope` that sets it**
-// (`instructions/v3.2.0/workorder-cj-wait-events-ash.md` §2.1-§2.5, CJ's WE02;
+// (`instructions/v3.4.0/workorder-cj-wait-events-ash.md` §2.1-§2.5, CJ's WE02;
 // decisions WD3, WD9).
 //
 // ---- The protocol --------------------------------------------------------
@@ -154,7 +154,7 @@ struct SessionWaitStats {
 };
 
 // **A session's statistics folded to what one statement's cost is read
-// from** (DF-Q6 (a), `instructions/v3.2.0/workorder-df-statistics-coverage.md`
+// from** (DF-Q6 (a), `instructions/v3.4.0/workorder-df-statistics-coverage.md`
 // §7): its CPU time, its wait time by class, its blocking page reads and the
 // log it appended. Taken on the session's own task at a statement's head and
 // again at its end, each after a `FlushOnCpu`; the difference is the
@@ -215,7 +215,7 @@ struct TaskWaitState {
 };
 
 // **The run queue's wait by cause, and the length of a poll** (FZ-S1,
-// `instructions/v3.2.0/workorder-fz-run-queue-wait.md` FZ-Q1 to FZ-Q3;
+// `instructions/v3.6.0/workorder-fz-run-queue-wait.md` FZ-Q1 to FZ-Q3;
 // `wait-events.md`, `sched.run_queue`; `sys.run_queue_waits`). Booked on the
 // core, every task's - a background task's too, as the event's core row is.
 enum class RunQueuePart : std::uint8_t {

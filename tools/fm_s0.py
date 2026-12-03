@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FM-S0's re-measurement: the cells FM's entries name, at one commit, against a same-bytes null.
 
-`instructions/v3.2.0/workorder-fm-costs-never-located.md` section 4 (FM-S0).
+`instructions/v3.6.0/workorder-fm-costs-never-located.md` section 4 (FM-S0).
 The host has no counters (no `perf`, no PMU device, no valgrind), so nothing here
 attributes a cost to a function: a cell either shows a figure above the null band
 or it does not. Two servers run the same binary from two files - A and C, C a

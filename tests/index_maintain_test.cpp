@@ -224,7 +224,7 @@ TEST_F(IndexMaintainTest, ManyRowsSplitTheTreeAndRepublishItsRootWithoutFailing)
     EXPECT_EQ(Entries("by_owner"), 2 * kRows - 1);
 }
 
-// CI-Q11 (b), `instructions/v3.2.0/workorder-ci-online-index-build.md`: an
+// CI-Q11 (b), `instructions/v3.4.0/workorder-ci-online-index-build.md`: an
 // append from a root another writer has grown past - an online build's
 // backfill, or a writer on another core - is refused by the stale root's
 // descent with nothing written, and retried from the root the anchor slot

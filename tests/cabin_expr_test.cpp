@@ -18,7 +18,7 @@
 #include "view_text.hpp"
 
 // AQ-S1: the expression and predicate Cabin's catalog and grammar
-// (instructions/v3.0.0/workorder-aq-expression-cabins.md AQ-R1..R3). A
+// (instructions/v3.3.0/workorder-aq-expression-cabins.md AQ-R1..R3). A
 // Cabin's key function `F` is compiled, stored as its canonical text in
 // sys.cabin_exprs, recompiled at load, and identified by that text - never
 // by its `expr_id` alone (AQ-R2, `[quiet-wrong]`).

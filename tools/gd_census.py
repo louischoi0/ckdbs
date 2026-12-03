@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """GD-S0's census driver: heap allocations a resident statement makes, by site.
 
-`instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md` (GD-S0, GD-Q1, GD-Q2).
+`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` (GD-S0, GD-Q1, GD-Q2).
 Runs `kds_alloc_census` (the server linked with `bench/gd_alloc_census.cpp`)
 and, per shape: creates and preloads the shape's relation, runs a warm-up of
 the same statements, opens a counting window (`reset`), runs K statements

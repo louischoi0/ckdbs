@@ -11,7 +11,7 @@
 #include "kds/catalog/schema.hpp"
 #include "kds/exec/plan_rule.hpp"
 
-// **The plan DDL's grammar** (CX-S1b, instructions/v3.2.0/
+// **The plan DDL's grammar** (CX-S1b, instructions/v3.4.0/
 // workorder-cx-managed-plans.md CX-S1). Routed on the statement's first two
 // words, before the parser, as every declaration's DDL is; this reads the
 // rest.

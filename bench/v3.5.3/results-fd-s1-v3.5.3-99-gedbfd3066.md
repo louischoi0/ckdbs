@@ -1,7 +1,7 @@
 # FD-S1 - the replay range at eight cores, the whole-page kinds' volume, a sync's live-run walk, the id window and the in-flight table under skew
 
 Measured 2026-11-30 on `wf-fd` at `edbfd3066` (`v3.5.3-99-gedbfd3066`),
-work order `instructions/v3.2.0/workorder-fd-log-volume-and-replay-range.md`.
+work order `instructions/v3.6.0/workorder-fd-log-volume-and-replay-range.md`.
 Driver `tools/fd_s1.py` (on `tools/dh_s0.py`, `tools/db_s0_premise.py`,
 `tools/db_close.py`), port 27531, data and WAL under
 `$HOME/bench-runs/fd/` (xfs, a block device), the binary a copy

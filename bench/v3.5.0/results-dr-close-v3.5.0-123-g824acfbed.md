@@ -5,7 +5,7 @@
 Measured 2026-11-23 between 09:08 and 09:14 UTC on worktree
 `dq-cabin-miss-build`, branch `worktree-dr-primary-key`, at `824acfbed`
 (`v3.5.0-123-g824acfbed`), the commit DR closes at. Order:
-`instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md` §5a, §7
+`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md` §5a, §7
 ("DR-S3f, the hashed home" and "The landing of DR-S3f open, and its
 review"); the form's contract is `docs/spec/heap-and-tuple.md` §3.1c. Driver
 `tools/dr_close.py` (documented in its docstring), unchanged, raw output in

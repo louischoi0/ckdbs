@@ -1,6 +1,6 @@
 # Work order AL — AR0 M0: the single WAL stream
 
-**CLOSED 2026-10-20 on paper, on the operator's word** (`instructions/v3.2.0/raft-marks-2026-10-20.md` §7).
+**CLOSED 2026-10-20 on paper, on the operator's word** (`instructions/v3.4.0/raft-marks-2026-10-20.md` §7).
 
 Drafted 2026-09-02 by CLA on `worktree-v3.0.0-arch-revision` at `d15b5ac`
 (`v2.7.0-134-gd15b5ac`). Enacts AR0 §8 step 3 under the operator's

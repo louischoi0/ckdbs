@@ -5,7 +5,7 @@
 #include <cstdint>
 
 // **Each core's load, readable from every core** (BL-S1,
-// `instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`).
+// `instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`).
 //
 // BL places a session's next transaction by load (BL-R4), so a core has to
 // read another core's load. Everything a scheduler counts is reactor-thread

@@ -21,7 +21,7 @@
 #include "kds/storage/device_page_store.hpp"
 #include "kds/wal/record.hpp"
 
-// BY-S2 (`instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`):
+// BY-S2 (`instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`):
 // a dropped index's tree, and a rolled-back create's, go back to the
 // allocator once nothing can replay or read them - BF's reclaim aimed at one
 // tree (BY-R2, BY-R4) - and the slot that owed it is removed (BY-R5). The

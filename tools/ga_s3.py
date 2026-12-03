@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GA-S3's close measurement (`instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md` §5):
+"""GA-S3's close measurement (`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md` §5):
 the interleaved A/B of GA's whole change on GA-S0's cells.
 
     ga_s3.py --bin-a BASE --bin-b CLOSE --eqbench EQ --workdir DIR --port P --out RUNS.jsonl

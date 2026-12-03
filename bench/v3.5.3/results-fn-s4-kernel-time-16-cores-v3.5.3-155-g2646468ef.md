@@ -2,7 +2,7 @@
 
 Measured on `wf-fn` at `2646468ef` (`v3.5.3-155-g2646468ef`), 2026-12-01
 03:56 to 04:01 UTC (5 minutes), for
-`instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md` FN-S4. The
+`instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md` FN-S4. The
 engine is `a25bdd434`'s. **A diagnostic**: no comparison, no bar, and no
 rate here is a throughput figure - `strace` slows every syscall it counts.
 The one reading asked: what the 44 % of kernel time the sync split found

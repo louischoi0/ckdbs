@@ -1,6 +1,6 @@
 # Work order BV — Transition: a column's allowed state changes as a row-local constraint
 
-**CLOSED 2026-10-20 on the operator's word** (`instructions/v3.2.0/raft-marks-2026-10-20.md` §3).
+**CLOSED 2026-10-20 on the operator's word** (`instructions/v3.4.0/raft-marks-2026-10-20.md` §3).
 
 Written 2026-10-14 on `worktree-cn4-transition-refresh` from `b0bc959c`
 (`v3.1.0-31-gb0bc959c`). It follows the operator's words of 2026-10-14,
@@ -229,7 +229,7 @@ The row's history restarts under its old identity
 - **BU-S8, planned.** It will add `INSERT` with a column list,
   `INSERT ... SELECT`, expressions in `VALUES`, `ON CONFLICT DO NOTHING`,
   `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING`
-  (`instructions/v3.0.0/workorder-bu-basic-query-surface.md:168`). Each is
+  (`instructions/v3.3.0/workorder-bu-basic-query-surface.md:168`). Each is
   a new write path BV-R2 binds.
 
 ## 2. Rulings

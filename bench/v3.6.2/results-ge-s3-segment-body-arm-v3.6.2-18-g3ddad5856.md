@@ -1,7 +1,7 @@
 # GE-S3: the next segment's body kept out of a cell's window - the commit's two spans fall 57 to 81 % at 4 and 8 cores, the one-core rate falls 26 %, and the bar is not shown cleared
 
 [benchmark] Measured 2026-12-02, 20:34 to 21:26 (KST), on `wf-ge` for
-`instructions/v3.2.0/workorder-ge-commit-wait-two-syncs.md` GE-S3. **A** is
+`instructions/v3.6.0/workorder-ge-commit-wait-two-syncs.md` GE-S3. **A** is
 GE-S1's binary at `3ddad5856` (`v3.6.2-18-g3ddad5856`); **B** is a
 measurement arm on the branch `ge-s3-arm-no-body-in-window`, cut from
 `3ddad5856` and never merged (GE-R5): `7b5b8b8f9`

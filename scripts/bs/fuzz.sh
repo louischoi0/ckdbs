@@ -1,6 +1,6 @@
 #!/bin/sh
 # BS-S5: build the three libFuzzer targets and run each for a fixed budget
-# (instructions/v3.0.0/workorder-bs-test-hardening.md).
+# (instructions/v3.4.0/workorder-bs-test-hardening.md).
 #
 #   scripts/bs/fuzz.sh [seconds per target]      default 600 (BS_FUZZ_SECONDS)
 #

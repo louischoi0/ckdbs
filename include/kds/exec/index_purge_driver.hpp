@@ -11,7 +11,7 @@
 #include "kds/storage/page_store.hpp"
 #include "kds/txn/lock_table.hpp"
 
-// **The unasked index purge** (DW, `instructions/v3.2.0/workorder-dw-btree-
+// **The unasked index purge** (DW, `instructions/v3.5.0/workorder-dw-btree-
 // purge-driver.md`): what runs `PURGE INDEX`'s own pass over a relation's
 // indexes with no statement asking. It adds the choice of what to run and
 // when, and nothing else: the judge, the fence, the slices and the record are

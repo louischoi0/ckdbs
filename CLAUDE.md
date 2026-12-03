@@ -35,7 +35,7 @@ where correctness is declared and the engine enforces it:
    shapes an operator opts in, which are advisory (invariants 8 and 9).
 
 This purpose was settled as CF-Q6 (b)
-(`instructions/v3.2.0/raft-marks-2026-10-21.md` §10).
+(`instructions/v3.4.0/raft-marks-2026-10-21.md` §10).
 
 Feature scope is deliberately narrow; do not add general-purpose DBMS
 features unasked. **KDS is userspace software** — no kernel-module code,
@@ -101,7 +101,9 @@ it moved: `instructions/milestones.md` and the order it names.
 
 `bench/`, `instructions/` and `docs/inflight/` were emptied on 2026-09-02
 and have since reopened; **a citation to one of those paths resolves
-against `1769487` unless the path exists in the working tree**. Closed
+against `1769487` unless the path exists in the working tree** (an
+`instructions/` path the 2026-12-03 re-filing moved resolves at
+`34c316050`, `instructions/README.md`). Closed
 workplans and superseded parser documents are at `925f483` or `1769487`.
 Work orders are `instructions/<version>/`, listed in each version's
 `index.md` and indexed by `instructions/milestones.md`. `bench/README.md`
