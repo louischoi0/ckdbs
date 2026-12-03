@@ -8,7 +8,7 @@ was typed in Korean.
 **Why a file of its own.** `raft-marks-2026-10-11.md` belongs to the other
 orders of that day that carry the letter BN - `workorder-bk-keystone-48.md`,
 written and opened on `worktree-bk-keystone-48` and not yet on `main`, and
-`workorder-bo-sys-statistics-show-sugar.md`, written on `main` at `ab2c46d0`
+`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md`, written on `main` at `ab2c46d0`
 and reaching this branch through the merge at `8679367e`. Sessions writing one marks file collide when they land;
 this file holds this order's marks, as `raft-marks-2026-09-08-as-q6.md` held
 one order's beside `raft-marks-2026-09-08.md`. **Cite the file, never the

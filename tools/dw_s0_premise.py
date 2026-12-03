@@ -3,7 +3,7 @@
 delete-heavy or a key-moving mix nothing purges, and what a point read by that
 index pays for it against a rebuilt one.
 
-`instructions/v3.2.0/workorder-dw-btree-purge-driver.md` section 5 (DW-S0),
+`instructions/v3.5.0/workorder-dw-btree-purge-driver.md` section 5 (DW-S0),
 method of `bench/v3.4.17/dd-s0-premise-v3.4.17-1-g054dbc5e.md`.
 
 Four cells, one server each (`cores = 1`, `durability = relaxed`, a fresh data

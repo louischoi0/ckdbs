@@ -10,7 +10,7 @@
 
 // **One core's counts keyed by a 64-bit id, with no latch** - the shape of
 // `docs/rules/rules.md` §3a for a row of fixed counters (DL's W1,
-// `instructions/v3.2.0/workorder-dl-statistics-queue-no-statement.md` §2):
+// `instructions/v3.5.0/workorder-dl-statistics-queue-no-statement.md` §2):
 // a record takes nothing and waits for nothing, and a reader reads the
 // words as they stand.
 //

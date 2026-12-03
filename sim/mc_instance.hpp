@@ -1,7 +1,7 @@
 #pragma once
 
 // sim/mc_instance.hpp - one simulated **multi-core** instance (EC,
-// `instructions/v3.2.0/workorder-ec-multi-core-crash-harness.md`).
+// `instructions/v3.6.0/workorder-ec-multi-core-crash-harness.md`).
 //
 // `SimInstance` (`sim/instance.hpp`) is one dispatcher and one session; this
 // is N `CoreRuntime`s over one store, one WAL stream, one lock table, one

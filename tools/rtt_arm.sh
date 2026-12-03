@@ -2,7 +2,7 @@
 # rtt_arm.sh <added-us>|off [port] [nomeasure]
 #
 # The round-trip arm of a measurement (FN-R8,
-# instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md): sets the
+# instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md): sets the
 # `lo` qdisc to `netem delay <added-us>/2` - one-way delay d adds 2d to a
 # request-reply - or clears it (`off`, or 0), then prints one line: the
 # setting and the round trip a one-byte ping-pong over 127.0.0.1:<port>

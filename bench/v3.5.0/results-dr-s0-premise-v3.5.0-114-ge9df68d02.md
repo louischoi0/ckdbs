@@ -3,7 +3,7 @@
 Measured 2026-11-23 between 05:19 and 05:32 UTC on worktree
 `dq-cabin-miss-build`, branch `worktree-dr-primary-key`, at `e9df68d02`
 (`v3.5.0-114-ge9df68d02`), the commit DR opened from. Order:
-`instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md` §5. Driver
+`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md` §5. Driver
 `tools/dr_s0_premise.py`, tables and the first section's figures by
 `tools/dr_s0_report.py`, raw output in
 `bench/v3.5.0/archive/dr-s0-premise-v3.5.0-114-ge9df68d02/`. Nothing in the

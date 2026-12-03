@@ -2,7 +2,7 @@
 
 Measured on `wf-fn` at `a110d5e0c` (`v3.5.3-174-ga110d5e0c`), 2026-12-01
 04:37 to 04:49 UTC (12 minutes), for
-`instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md`, FN-S1's
+`instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md`, FN-S1's
 close-driver arm (FN-R7, FN-Q7, FN-Q9). The engine is `a25bdd434`'s:
 `a110d5e0c` adds the driver change and no engine source. **No delta is
 taken**: A and B are one binary, and what is read is the spread a later

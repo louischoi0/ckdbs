@@ -1,6 +1,6 @@
 # DO-S0 - the frame table's holds, counted and timed (`v3.5.0-55-g48a3276c` + DO-S0's instrument)
 
-Work order: `instructions/v3.2.0/workorder-do-frame-table-long-holds.md`
+Work order: `instructions/v3.5.0/workorder-do-frame-table-long-holds.md`
 DO-S0. Measured 2026-11-21 on the worktree `dg-wal-segment-body` (branch
 `worktree-do-frame-table-long-holds`), on `48a3276c` with DO-S0's
 instrument applied and nothing else changed: the instrument adds two clock

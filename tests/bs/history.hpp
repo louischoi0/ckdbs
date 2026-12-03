@@ -1,6 +1,6 @@
 #pragma once
 
-// BS-S7's history checker (instructions/v3.0.0/workorder-bs-test-hardening.md):
+// BS-S7's history checker (instructions/v3.4.0/workorder-bs-test-hardening.md):
 // Elle's list-append inference, over a history this file's cells record.
 //
 // Every write appends a value unique to its key to a list; every read
@@ -34,7 +34,7 @@
 // two adjacent rw edges (Cerone and Gotsman), so G-single and G-nonadjacent
 // are its, and READ COMMITTED allows both. G2 with adjacent rw edges - write
 // skew - both levels allow (no SERIALIZABLE), so it is never an anomaly. It is
-// counted (EK-Q2 (a), instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md):
+// counted (EK-Q2 (a), instructions/v3.6.0/workorder-ek-write-skew-outside-named-units.md):
 // `g2_pivots` is the transactions an rw edge enters and an rw edge leaves on
 // one cycle, `g2_pairs` the pairs with an rw edge each way - the two-
 // transaction write skew. Neither fails anything. A

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FO-S4's scripted client: the agent's loop over SQL, with no model in it.
 
-instructions/v3.2.0/workorder-fo-plan-clause-templated-transaction.md §4.4,
+instructions/v3.6.0/workorder-fo-plan-clause-templated-transaction.md §4.4,
 FO-Q11 (a). Everything this script does an agent session does the same way,
 through statements a user has (FO-R5): read a statement's plan as a clause,
 ask the engine for advice, try the statement under each candidate clause,

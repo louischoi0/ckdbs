@@ -13,7 +13,7 @@
 #include "kds/wal/record.hpp"
 
 // **A row write whose records are packed, cut at every record** (GA-S2,
-// `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md`): an
+// `instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`): an
 // insert, an update and a rollback each log their row records and undo
 // appends packed (kinds 38 to 41, `WalManager::AppendRow`), and a log cut
 // after any one of them mounts through production's recovery with the row

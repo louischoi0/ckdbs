@@ -1,6 +1,6 @@
 # Plan statistics (spec)
 
-Status: **built since CC-S2** (`instructions/v3.2.0/workorder-cc-plan-statistics.md`),
+Status: **built since CC-S2** (`instructions/v3.3.0/workorder-cc-plan-statistics.md`),
 **read by the join planner since CC-S3** (`exec::EstimateChain`). Related: `docs/spec/parser-v2.md` I12
 (the planner and its contract), `include/kds/exec/join_order.hpp` (the cost
 model that reads these facts), `include/kds/stats/statement_stats.hpp` (the
@@ -46,7 +46,7 @@ rows, read by a steward step from the clustered tree's own pages:
   a measured height-3 tree at 0.38x by averaging it in.
 
 **A heap's prior is its Keystone index's entries** (ER-S1,
-`instructions/v3.2.0/workorder-er-grouped-join-over-a-walked-heap.md`): a
+`instructions/v3.5.0/workorder-er-grouped-join-over-a-walked-heap.md`): a
 heap's data pages are a chain in no order that no bounded descent samples,
 so the same stratified descent reads its Keystone index - the root its
 anchor's slot names, the index's own pages (`owner_oid` the index's) - and
@@ -274,7 +274,7 @@ core's `plan_memo_hits` and `plan_memo_misses`.
 
 ## 8. Across a clean shutdown (CY-S1)
 
-`instructions/v3.2.0/workorder-cy-managed-statistics.md`, on the operator's
+`instructions/v3.4.0/workorder-cy-managed-statistics.md`, on the operator's
 words of 2026-11-18 (`raft-marks-2026-11-18.md` §16): the statistics are
 unlogged, and kept across a clean shutdown only.
 
@@ -353,7 +353,7 @@ a statistic, and no SQL statement reads the relation yet.
 
 ## 9. Managed statistics (CY-S1b, CY-S4)
 
-`instructions/v3.2.0/workorder-cy-managed-statistics.md`, CY-Q24..Q30 adopted
+`instructions/v3.4.0/workorder-cy-managed-statistics.md`, CY-Q24..Q30 adopted
 on the operator's standing go-ahead of 2026-11-18. **A relation's statistics
 object**: what an operator - a DBA or an agent, by the same statements -
 gathers, locks, publishes, restores, exports and imports. Column and

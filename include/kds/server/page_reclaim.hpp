@@ -41,7 +41,7 @@
 // reached the schema word the commit moved to (`statement_epoch.hpp`). A
 // crash loses that queue; the next mount finds the tombstone pending.
 //
-// **An index tree's** (BY, `instructions/v3.2.0/workorder-by-reindex-drop-
+// **An index tree's** (BY, `instructions/v3.4.0/workorder-by-reindex-drop-
 // index-reclaim.md`): a live relation's slot whose index no live row names -
 // a committed `DROP INDEX`, a rolled-back or failed `CREATE INDEX` - found
 // at mount (BY-R1) or queued at its decide (BY-R2), gated the same way. Its
@@ -111,7 +111,7 @@ public:
     // reaching `gate_lsn` - the end of the mount's recovery scan.
     //
     // **And every create the mount's undo retired** (`undone`; DV-S2,
-    // `instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`): a
+    // `instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`): a
     // crash loser's relation, whose `sys.tables` row is gone, so nothing
     // else names its pages. Gated on `undone_gate`, the log's end after
     // undo: unlike a drop's, a loser's own rows were compensated on the
@@ -146,14 +146,14 @@ public:
                               wal::Lsn commit_lsn, std::uint64_t word);
 
     // **An index tree its DDL orphaned during the run** (BY-R2,
-    // `instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`): a
+    // `instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`): a
     // committed `DROP INDEX`, or a rolled-back `CREATE INDEX` whose tree was
     // logged. Gated as a relation's drop is, until the redo start reaches
     // `gate` and every statement epoch `word`; the root is read from the slot when the job
     // walks, and the job ends by removing the slot (BY-R4, BY-R5).
     //
     // **`regate`: a rolled-back create whose tree peers wrote into** (CI §3.5
-    // A5, `instructions/v3.2.0/workorder-ci-online-index-build.md`). An
+    // A5, `instructions/v3.4.0/workorder-ci-online-index-build.md`). An
     // online build's index is maintained by writers on other cores, and one
     // whose statement began before the rollback keeps logging into the tree
     // above `gate` until it ends. So once the epochs pass - every such

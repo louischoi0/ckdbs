@@ -1,5 +1,5 @@
 // **How often each index served a read** (DF-S3,
-// `instructions/v3.2.0/workorder-df-statistics-coverage.md` §2 part C):
+// `instructions/v3.4.0/workorder-df-statistics-coverage.md` §2 part C):
 // `sys.indexes`' five usage columns, on the two-core rig so a count is seen
 // to be the sum of both cores' reads, folded into the one store the
 // instance hands every core (`stats/index_stats.hpp`).

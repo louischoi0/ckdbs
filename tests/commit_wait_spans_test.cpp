@@ -1,4 +1,4 @@
-// GC-S1 (`instructions/v3.2.0/workorder-gc-commit-wait-outside-the-sync.md`):
+// GC-S1 (`instructions/v3.6.0/workorder-gc-commit-wait-outside-the-sync.md`):
 // a parked commit's wait, cut into its five spans (`stats/commit_span.hpp`).
 //
 // The span log's cells note events by hand and read them back. The manager's

@@ -1,6 +1,6 @@
 # DO close - the frame table's per-fetch holds, interleaved A/B (`v3.5.0-61-g7116b668`)
 
-Work order: `instructions/v3.2.0/workorder-do-frame-table-long-holds.md`
+Work order: `instructions/v3.5.0/workorder-do-frame-table-long-holds.md`
 DO-Q6 (a) (E4's clause: no regression in throughput or p99 beyond the
 host's floor at `cores = 1, 2, 4`) under DO-Q7 (a) (throughput as a
 regression check only). Driver: `tools/ba_census.py`, unmodified; its
@@ -145,7 +145,7 @@ which is why section 2 reads level and section 4 reads clearly.
 
 ## 5. DO's own exact counts, from the earlier stages (not re-measured here)
 
-These are `instructions/v3.2.0/workorder-do-frame-table-long-holds.md` §7's
+These are `instructions/v3.5.0/workorder-do-frame-table-long-holds.md` §7's
 numbers, counts on any host and times from `build-census` or the
 microbenchmark on this host; they are context for sections 2-4.
 
@@ -193,7 +193,7 @@ visible only where the arms' ranges separate (`pkmix` at `cores = 2`,
 `insert1` at `cores = 4`). DO-Q7 (a) said DO cannot price E4 in throughput
 on this host; the data agrees. The per-statement wait counter is the
 measure that does carry E4, and CW's C1 (the frame descriptor array,
-`instructions/v3.2.0/workorder-cw-optimistic-page-read.md`) is to be priced
+`instructions/v3.4.0/workorder-cw-optimistic-page-read.md`) is to be priced
 against a tree whose per-statement frame-table wait is 0.08-0.9 us, not
 against the 0.15-1.3 holds-waited a statement of `48a3276c`. `insert1` is
 the shape where it matters most (a wait 4 times a `point` statement's, a

@@ -134,7 +134,7 @@ LEVEL ...`) — the same three-level precedence chain `durability` already uses.
 ### The access mode: `READ ONLY` (CS)
 
 **An explicit transaction is one of two kinds, chosen at `BEGIN`**
-(`instructions/v3.2.0/workorder-cs-read-only-transaction.md`, built
+(`instructions/v3.4.0/workorder-cs-read-only-transaction.md`, built
 2026-11-15): `BEGIN [TRANSACTION|WORK] [ISOLATION LEVEL <l>] [DURABILITY
 <c>] [READ ONLY | READ WRITE]`, the clauses order-free, `START TRANSACTION`
 the same. Unwritten, the mode is `READ WRITE` - except on a `readonly`
@@ -222,7 +222,7 @@ is no session default and no `SET TRANSACTION` spelling (CS-Q2 (a)); KWP's
 ### The end of a transaction that wrote nothing (EQ)
 
 **A `READ WRITE` transaction that wrote nothing ends with no commit record
-and no sync of its own** (`instructions/v3.2.0/workorder-eq-commit-that-wrote-nothing.md`,
+and no sync of its own** (`instructions/v3.5.0/workorder-eq-commit-that-wrote-nothing.md`,
 S1). Its `BEGIN` is unchanged - the id, `TXN_BEGIN`, the in-flight slot -
 because what it will do is not known there.
 
@@ -273,7 +273,7 @@ is the *read* side and only that: nothing tracks which rows a reader read.
 never which rows they read.)
 
 **What the two levels therefore admit is write skew, and four shapes of
-it are pinned** (EK, `instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md`
+it are pinned** (EK, `instructions/v3.6.0/workorder-ek-write-skew-outside-named-units.md`
 §7; `tests/write_skew_census_test.cpp`, each cell at both levels): two
 transactions that each read a condition and write different rows both
 commit, where the condition is a lower bound on a group, spans two
@@ -936,7 +936,7 @@ one latched window lookup. `Classify()` is not `constexpr` for that last
 reason; it fetches no page, which is the property the span rule needs.
 
 **A chain runner asks the window once per writer, not once per row**
-(CA, `instructions/v3.2.0/workorder-ca-background-advisory-optimizer.md`
+(CA, `instructions/v3.4.0/workorder-ca-background-advisory-optimizer.md`
 §7). `AcceptTupleAt` classifies through a `txn::VisibilityMemo`, four
 writers' answers held per runner for its one `snapshot_`. That is sound
 because a view's answer for a writer never changes in the direction a
@@ -1040,14 +1040,14 @@ claiming the row first; inside an explicit `READ COMMITTED` transaction a
 statement that has written nothing is run again at its first such loss**,
 the transaction holding the row's claim already and not failed by it
 (EN-S2 and EN-S4's remedy,
-`instructions/v3.2.0/workorder-en-two-core-cells.md` §2.2, §7): a loser
+`instructions/v3.5.0/workorder-en-two-core-cells.md` §2.2, §7): a loser
 that retries at once barges into the row, which at eight writers on one row
 outran a lock-table handoff by more than a quarter, so the re-run is kept
 for a session that is starving; the count is zeroed by a write that ends
 well and by a re-run that claimed first. At the re-run its claim on the
 row was granted and the row's writer has decided, so no lock is waited for;
 **the re-run waits only for the snapshot ceiling to cover that writer's
-commit** (CR-S1, `instructions/v3.2.0/workorder-cr-read-committed-rerun.md`):
+commit** (CR-S1, `instructions/v3.6.0/workorder-cr-read-committed-rerun.md`):
 another core's open commit marker can cap every mint below a commit already
 acknowledged (BA-R1c, `instance_visibility.hpp`), and a view minted under it
 could not see the commit the statement lost to, so the re-run would be
@@ -1071,7 +1071,7 @@ leave one of them losing 200 retries running (`SetExprTwoCoreRigTest`). A lockin
 the same arm ("A locking read", below).
 
 **Which version selects a row** (F4, the operator's ruling `$!a` of
-2026-11-15, `instructions/v3.2.0/raft-marks-2026-11-15.md` §1;
+2026-11-15, `instructions/v3.4.0/raft-marks-2026-11-15.md` §1;
 `WriteWalk::Qualify`). The table above decides a row an `UPDATE` or a
 `DELETE` wants, and the WHERE decides which rows it wants. A row whose
 writer the statement's view can see is judged on the page's version, which
@@ -1106,7 +1106,7 @@ rows and parks on the holder, which then commits. A statement that has
 written nothing is re-run whole and skips the row.
 
 **Five modes since CP-S2b** (CP-Q2 (a), `raft-marks-2026-11-08.md` §1;
-`instructions/v3.2.0/workorder-cp-lock-model-exploration.md` §8.3): `IS`,
+`instructions/v3.4.0/workorder-cp-lock-model-exploration.md` §8.3): `IS`,
 `IX`, `S`, `U`, `X`. **`U` is a version claim**: its holder may write a
 new version of the row - or of every row of its window - under the same
 key and nothing else; the row keeps its existence and its key whichever
@@ -1265,7 +1265,7 @@ That is PostgreSQL's shape, and it is the intended one: what the wait buys
 is the case where the holder never touches the row, which is every fence
 declared over a window wider than what it wrote.
 
-**A locking read** (DC, `instructions/v3.2.0/workorder-dc-select-for-update.md`;
+**A locking read** (DC, `instructions/v3.4.0/workorder-dc-select-for-update.md`;
 the grammar and its refusals are `parser-v2.md` I11a). `SELECT ... FOR
 UPDATE`, inside an explicit `READ WRITE` transaction, returns the rows an
 `UPDATE` with the same `WHERE` would write, each under the claim that
@@ -1567,7 +1567,7 @@ durability wait, so a stream whose `TXN_COMMIT` bytes reached the device
 while the compensations and the abort record did not replays the
 transaction as a winner and redoes writes its client was told had failed.
 **So such a commit is answered `UNKNOWN_OUTCOME retryable=0`, not the
-device's error** (EL-S1, `instructions/v3.2.0/workorder-el-commit-outcome-and-at-most-once.md`):
+device's error** (EL-S1, `instructions/v3.5.0/workorder-el-commit-outcome-and-at-most-once.md`):
 every commit whose record was appended and whose durability the log then
 refused - a `strict` commit synced on its own stack (`WalManager::Commit`),
 a `strict` commit deferred to the writer's sync and a `group` commit parked
@@ -1622,7 +1622,7 @@ rollback (§6). Lock-based waiting is built (§5).
 **Write skew** is §1's. Not built, and not open here: a lower bound on an
 assertion's group, a share-strength locking read (the lock table's `S`
 would not serve one: it admits an `UPDATE`'s `U`), and a level
-(`instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md` §7).
+(`instructions/v3.6.0/workorder-ek-write-skew-outside-named-units.md` §7).
 
 **A transaction commits or rolls back whole, and every other spelling is
 refused** (operator, 2026-10-13). `COMMIT`, `ROLLBACK` and `ABORT` take one

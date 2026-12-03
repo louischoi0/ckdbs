@@ -1,7 +1,7 @@
 #pragma once
 
 // sim/mc_loop.hpp - one seed of the multi-core harness (EC-S1,
-// `instructions/v3.2.0/workorder-ec-multi-core-crash-harness.md`).
+// `instructions/v3.6.0/workorder-ec-multi-core-crash-harness.md`).
 //
 // A seed is a run (EC-R1): sessions spread over the cores of one
 // `McInstance` run explicit transactions - list appends and reads over `kv`,

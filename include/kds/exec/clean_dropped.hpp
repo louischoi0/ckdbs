@@ -11,7 +11,7 @@
 #include "kds/wal/manager.hpp"
 
 // **The clean of one row's dropped cells** (CD-S2,
-// `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md` §2-§3).
+// `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md` §2-§3).
 //
 // Protocol, in order, and the order is the correctness:
 //

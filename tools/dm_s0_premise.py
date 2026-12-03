@@ -2,7 +2,7 @@
 """DM-S0's premise cells: how often a leaf's coverage check fetches the right
 sibling, what the fetch costs, and how often the sibling is not resident.
 
-`instructions/v3.2.0/workorder-dm-leaf-upper-bound.md` section 5 (DM-S0).
+`instructions/v3.4.0/workorder-dm-leaf-upper-bound.md` section 5 (DM-S0).
 Needs a server built from the census spike (branch `worktree-dm-s0-spike`,
 never landed), whose `sys.meta` contention block carries the `dm_*` tallies:
 sibling fetches by site (the clustered tree's write descent, read-lookup miss

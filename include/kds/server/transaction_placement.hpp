@@ -7,7 +7,7 @@ namespace kds::server {
 class Session;
 
 // **Where a session's next transaction runs** (BL-R1, BL-R4,
-// `instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`).
+// `instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`).
 //
 // A session is placed per transaction, not for its life. A listener asks
 // its placer each time a session with no transaction open asks for a

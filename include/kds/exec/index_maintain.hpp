@@ -170,7 +170,7 @@ Status MaintainIndexes(catalog::Catalog& catalog, storage::PageStore& store,
 // reported; the backfill passes neither, and its growth pins nothing.
 //
 // **A refusal from a root another core grew past is retried from the slot**
-// (CI-Q11 (b), `instructions/v3.2.0/workorder-ci-online-index-build.md`):
+// (CI-Q11 (b), `instructions/v3.4.0/workorder-ci-online-index-build.md`):
 // with `log` or `publish`, an insert refused `TxnConflict` - which wrote
 // nothing - reads the index's anchor slot, and when it names another root
 // asks again from there, a few times at most. A moved slot proves a level
@@ -251,7 +251,7 @@ Status AppendIndexRangeTupleKeys(storage::PageStore& store,
                                  std::vector<std::uint64_t>& named,
                                  std::size_t limit = static_cast<std::size_t>(-1));
 
-// ---- Unique indexes (BX, `instructions/v3.2.0/workorder-bx-unique-index.md`)
+// ---- Unique indexes (BX, `instructions/v3.3.0/workorder-bx-unique-index.md`)
 //
 // A unique index refuses a write that would give two live rows one key
 // value. Its entries are still a superset (IX1, IX2): a key's run names rows

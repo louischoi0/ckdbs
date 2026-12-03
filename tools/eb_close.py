@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """EB's milestone-close measurement: the whole code change, base against close.
 
-`instructions/v3.2.0/workorder-eb-key-forms-in-the-executor.md` section 5 (EB-S6).
+`instructions/v3.5.0/workorder-eb-key-forms-in-the-executor.md` section 5 (EB-S6).
 Arms are `LABEL=BINARY`: the commit EB opened from (`base`), EB's closing commit
 (`close`), and `ctl`, a second server started from the base binary (the
 in-run noise floor). Each arm is a copy of its binary (hashed) serving a fresh

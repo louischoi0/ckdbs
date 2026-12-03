@@ -126,7 +126,7 @@ void ArmFault(const ScheduledFault& fault, storage::MemoryPageDevice& pages,
               wal::MemoryLogDevice& log);
 
 // **One fault at a chosen device operation** (BS-S3's I/O sweep,
-// `instructions/v3.0.0/workorder-bs-test-hardening.md`): the `n`th operation
+// `instructions/v3.4.0/workorder-bs-test-hardening.md`): the `n`th operation
 // of `kind` the devices see from the iteration's first op on fails, once,
 // and nothing else is injected. The sweep raises `n` until the fault no
 // longer fires; F5's obligation is asserted at every point, as for a

@@ -28,7 +28,7 @@
 // it anything would be authorization theater.
 //
 // **A capability beside the rank** (FR-S1, FR-Q1 (a);
-// instructions/v3.2.0/workorder-fr-agent-role.md): a user's grant is a rank
+// instructions/v3.6.0/workorder-fr-agent-role.md): a user's grant is a rank
 // and, optionally, capabilities. A capability admits a closed list of
 // statements whatever the rank and nothing else, so a session may hold the
 // plan surface without holding what destroys - `readonly+plan` adopts a

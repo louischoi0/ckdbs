@@ -1,7 +1,7 @@
 # Pending: the whole-engine audit's second run - twelve slices read, fifteen findings verified, the verification left short
 
 Status: **PENDING** - G1-G15 are fixed or applied since 2026-11-14 on the
-operator's word (section 8, `instructions/v3.2.0/raft-marks-2026-11-14.md`);
+operator's word (section 8, `instructions/v3.4.0/raft-marks-2026-11-14.md`);
 G16-G20 survived a verification resumed on 2026-11-14 and are fixed since
 (section 9); G21 and G23-G26 survived its next pass on 2026-11-15 and are
 fixed since (section 10), whose review raised two questions for the
@@ -989,7 +989,7 @@ Symbols: `MarkRestoreOwed`, `MarkRestoreOwedOn`, `ForgetUnwrittenPages`, `DataFi
 
 #### G56. Every armed page hit re-proves allocation under the instance-wide free-map latch
 
-**Taken by DO's E4b** (`instructions/v3.2.0/workorder-do-frame-table-long-holds.md`
+**Taken by DO's E4b** (`instructions/v3.5.0/workorder-do-frame-table-long-holds.md`
 §7, 2026-11-21, on the operator's standing go-ahead): the armed hit asks no
 bit, the unarmed `Resolve` is unchanged (DO-R2), and `page.md` and
 `rules.md` are reworded. The entry below is the audit's as it stood.
@@ -1143,7 +1143,7 @@ up, not a proof that the code is right.
 ## 8. What became of G1-G15
 
 `[source-read]` and `[measured]` as marked. Taken up on 2026-11-14 on the
-operator's word (`instructions/v3.2.0/raft-marks-2026-11-14.md` §1), on
+operator's word (`instructions/v3.4.0/raft-marks-2026-11-14.md` §1), on
 worktree `audit-g1-g15-fixes` from `2789a457`; the decisions the verifiers
 left open were adopted on the standing go-ahead (that file's §2), never
 marked by the operator. Each step was reviewed by `critics-developer`; no
@@ -1204,7 +1204,7 @@ evidence and fixes, are in this session's workflow journal (run
 `wf_a6a8d1d7-ddb`), not copied here beyond the table.
 
 **What became of them**, on the operator's word of 2026-11-14 (W5,
-`instructions/v3.2.0/raft-marks-2026-11-14.md` §4): all five fixed on
+`instructions/v3.4.0/raft-marks-2026-11-14.md` §4): all five fixed on
 worktree `audit-g1-g15-fixes`, branch `worktree-audit-g16-g20-fixes`, from
 `63fec9d6` - `f9014108`, then the review round. Each cell named here fails
 on `63fec9d6` and passes on the fix `[measured]`.
@@ -1259,7 +1259,7 @@ session's workflow journal (run `wf_62ea49b0-3c0`), not copied here beyond
 the table.
 
 **What became of them**, on the operator's word of 2026-11-15 (W8,
-`instructions/v3.2.0/raft-marks-2026-11-15.md` §8-§9): all five fixed on
+`instructions/v3.4.0/raft-marks-2026-11-15.md` §8-§9): all five fixed on
 worktree `audit-g1-g15-fixes`, branch `worktree-audit-g21-g26-fixes`, from
 `f63c6023` (build inputs `61917b0f`'s, `origin/main` with F4) - `0304a822`,
 then two review rounds, `6c26ee45` and `f2b8aa09`. Each cell named here
@@ -1331,7 +1331,7 @@ a quiet host.
 
 `[source-read]` On 2026-11-17 the operator asked for what the audit left
 unverified to be verified to its end (W7 of that day, given in Korean;
-recorded in English; `instructions/v3.2.0/raft-marks-2026-11-17.md` §7).
+recorded in English; `instructions/v3.4.0/raft-marks-2026-11-17.md` §7).
 That is the 37 findings this entry still carried as unjudged. The method is
 section 2's: a logic defect read by two verifiers, one tracing the code path
 and one asking whether the behaviour is intended or known; dead code by one
@@ -1454,7 +1454,7 @@ stands, and a survivor is a candidate, not a work order.
 `[source-read]` and `[measured]` as marked. On 2026-11-17 the operator had
 section 11's fifteen logic defects taken up, in the order it proposed (W10,
 given in Korean; recorded in English:
-`instructions/v3.2.0/raft-marks-2026-11-17.md` §8). **Thirteen are fixed;
+`instructions/v3.4.0/raft-marks-2026-11-17.md` §8). **Thirteen are fixed;
 G31 and G39 wait for the rulings section 11 asks**, and nothing was built
 for either. The work is on worktree `cw-optimistic-page-read` (its
 directory; a worktree-isolated session cannot make a second), branch
@@ -1526,7 +1526,7 @@ hand, the only way the defect is reached.
 
 `[source-read]` and `[measured]` as marked. On 2026-11-20 the operator had
 the nine dead-code survivors that need no ruling taken up (given in Korean;
-recorded in English: `instructions/v3.2.0/raft-marks-2026-11-20.md` §11).
+recorded in English: `instructions/v3.4.0/raft-marks-2026-11-20.md` §11).
 **All nine are removed, each as section 11.2's verifier refined it; G44 and
 G47 wait for the rulings section 11 asks**, and nothing was changed for
 either. The work is on worktree `audit-dead-code-g43-g55`, branch

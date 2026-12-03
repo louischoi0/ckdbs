@@ -16,7 +16,7 @@
 #include "kds/txn/manager.hpp"
 #include "view_text.hpp"
 
-// BW-S6 (`instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`,
+// BW-S6 (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`,
 // BW-R13, BW-Q12): `INSERT INTO t (c1, c2, ...) VALUES (...)` names its
 // columns, so no column change can shift its values (BW-Q11's gap closes for
 // a listed row). Each cell names the BW-Q12 item it pins.

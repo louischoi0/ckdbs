@@ -1,6 +1,6 @@
 #!/bin/sh
 # BS-S1: one BS configuration, built in a directory of its own and run there
-# (instructions/v3.0.0/workorder-bs-test-hardening.md).
+# (instructions/v3.4.0/workorder-bs-test-hardening.md).
 #
 #   scripts/bs/config.sh <config> <step>...     steps: build, suite, sim, bs-cells
 #

@@ -12,7 +12,7 @@
 #include "kds/txn/manager.hpp"
 #include "lock_family_fixture.hpp"
 
-// DP - VIEW (instructions/v3.2.0/workorder-dp-view.md).
+// DP - VIEW (instructions/v3.5.0/workorder-dp-view.md).
 //
 // DP-S1, the object: a view is a name in its namespace's relation name space
 // (NS6) with its text, columns and dependencies in `sys.views`; created and

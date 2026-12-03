@@ -13,7 +13,7 @@ Related: `docs/pending/whole-engine-audit-second-run-twelve-slices.md` (the
 findings under `#### G39.` and `#### G53.`, their verdicts in §11.1 and
 §11.2, and §12, which fixed the audit's other logic defects and left this
 one); `docs/spec/namespace.md` NS7; `docs/spec/catalog.md` CT7;
-`instructions/v3.2.0/raft-marks-2026-11-17.md` §9.
+`instructions/v3.4.0/raft-marks-2026-11-17.md` §9.
 
 ## 1. What prompted it
 

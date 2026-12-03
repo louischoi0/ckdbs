@@ -232,7 +232,7 @@ data-file sync.
 - **p2:** queue_length — the tasks queued ahead of it in its group when it was queued, parked ones included.
 - **p3:** (unused)
 - **Meaning:** A runnable task waited for its turn on the core. Also the RUNNABLE state of the ASH sampler.
-- **Usual causes:** More runnable tasks than the core can poll; a long step ahead in the queue. **What FZ measured** (`instructions/v3.2.0/workorder-fz-run-queue-wait.md` §8, scenario 5, 1 to 8 cores):
+- **Usual causes:** More runnable tasks than the core can poll; a long step ahead in the queue. **What FZ measured** (`instructions/v3.6.0/workorder-fz-run-queue-wait.md` §8, scenario 5, 1 to 8 cores):
   - The wait a statement grows with the sessions on its core at a like busy fraction (H1, not refuted). It is even across cores at 4 cores and 8 warehouses, where the sessions are even (H2 refuted there; not at 32 warehouses or 8 cores, where the cores' waits spread -29 % to +24 %), and not longer on core 0 (H3 refuted).
   - At `group` it is 0-9 % of an operation's latency, beside the commit's sync at 71-90 %.
   - At `relaxed` it rose to 29 %, because a segment roll's hold on the stream latch (KG-040) blocks every core's polls off CPU.
@@ -364,7 +364,7 @@ data-file sync.
 
 ## What the events do not cover
 
-Stated at FE-S2 (`instructions/v3.2.0/workorder-fe-what-the-views-do-not-say.md`);
+Stated at FE-S2 (`instructions/v3.6.0/workorder-fe-what-the-views-do-not-say.md`);
 each is how the engine behaves, not a plan.
 
 - **Fields no site fills** (KG-257): a record's `trx_id`, `step_id`,

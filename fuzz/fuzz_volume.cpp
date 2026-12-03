@@ -1,4 +1,4 @@
-// BS-S5 target 3: volume and log images (instructions/v3.0.0/workorder-bs-test-hardening.md).
+// BS-S5 target 3: volume and log images (instructions/v3.4.0/workorder-bs-test-hardening.md).
 //
 // A small volume is made once - a relation, rows, an index, what a crash
 // leaves on its data file and log - and every input is a list of byte edits

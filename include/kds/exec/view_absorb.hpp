@@ -10,7 +10,7 @@
 #include "kds/parser/ast.hpp"
 #include "kds/txn/read_view.hpp"
 
-// **Absorption** (instructions/v3.2.0/workorder-dp-view.md §2, DP-S2): a
+// **Absorption** (instructions/v3.5.0/workorder-dp-view.md §2, DP-S2): a
 // view the block's `FROM` names is replaced by its body - its relations at
 // the view's position, its conjuncts appended to the block's, its columns
 // read through the view's binding - so the block that leaves here is the

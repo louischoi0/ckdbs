@@ -1,6 +1,6 @@
 """GB's three business bodies: one source for every GB driver and results file.
 
-instructions/v3.2.0/workorder-gb-template-read-modify-write.md §3.1, §5.1.
+instructions/v3.6.0/workorder-gb-template-read-modify-write.md §3.1, §5.1.
 
 Each body is held in three forms:
 

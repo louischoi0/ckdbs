@@ -1,5 +1,5 @@
 // **How transactions end, how long they live and who holds the read
-// horizon** (DF-S2, `instructions/v3.2.0/workorder-df-statistics-coverage.md`
+// horizon** (DF-S2, `instructions/v3.4.0/workorder-df-statistics-coverage.md`
 // §2 part B, DF-Q8 (a), DF-Q13 (a)): `sys.meta`'s `txn` fields,
 // `sys.txn_histogram` and `sys.session_state`'s two ages, on the two-core rig
 // so a count is seen to be its core's and the horizon another core's.

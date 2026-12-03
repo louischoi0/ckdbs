@@ -1,5 +1,5 @@
 // ckdbs-sim-mc - the multi-core harness's corpus runner (EC,
-// `instructions/v3.2.0/workorder-ec-multi-core-crash-harness.md`).
+// `instructions/v3.6.0/workorder-ec-multi-core-crash-harness.md`).
 //
 //   ckdbs-sim-mc --seed N [--seeds COUNT] [--cores N] [--mount-cores N]
 //                [--sessions N] [--txns N] [--mode crash|clean|between-runs]

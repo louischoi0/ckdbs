@@ -45,7 +45,7 @@
 # CREATE is not a patternable leading word, so every line here is "-".
 #
 # **The two HEAP lines read ok again since BZ-S1**
-# (instructions/v3.2.0/workorder-bz-heap-hidden-key.md, which lifted SUS-1):
+# (instructions/v3.4.0/workorder-bz-heap-hidden-key.md, which lifted SUS-1):
 # `HEAP` asks for a hidden tuple key, and the parse accepts it.
 ok	-	-	-	CREATE TABLE t (id int)
 ok	-	-	-	CREATE TABLE t (id int, name varchar)
@@ -124,7 +124,7 @@ InvalidArgument	a2266ff85c0a8df6	cbf29ce484222325	a2266ff85c0a8df6	INSERT INTO t
 # column-list form's first group is `(a, b)`, so its VALUES row became
 # args. The grammar still refuses the first.
 # [BW-S6] The column-list form parses since BW-S6 (BW-Q12.10 of
-# instructions/v3.2.0/workorder-bw-instant-add-drop-column.md): the verdict
+# instructions/v3.3.0/workorder-bw-instant-add-drop-column.md): the verdict
 # flips to ok with every hash unchanged - the list is the first group, so
 # the shape covers `INSERT INTO t ( a , b )` and every VALUES row folds into
 # arg_hash. No kFingerprintVersion move.
@@ -307,7 +307,7 @@ ok	61193a3cf78e857f	cbf29ce484222325	bb8d52fd15f1001c	SELECT b, COUNT(*) FROM t 
 # ALTER is not a patternable leading word, so every line is "-". Every
 # admitted form changes catalog rows and no tuple byte; `DROP COLUMN` flipped
 # to ok at BW-S2 and `ADD COLUMN` at BW-S3
-# (`instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`); the parse
+# (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`); the parse
 # admits `x int`, and the dispatcher refuses it for not saying NULL (BW-R5).
 ok	-	-	-	ALTER TABLE t RENAME TO u
 ok	-	-	-	ALTER TABLE t RENAME COLUMN a TO b
@@ -479,7 +479,7 @@ InvalidArgument	-	-	-	SELECTX * FROM t
 # [txn T10] DELETE became a statement head - the transaction work needed it
 # (docs/spec/txn.md section 10 tests it), so the flip is owned by that task
 # rather than by a parser one. [DF-Q11 (a)] made `delete` a patternable
-# leading word (instructions/v3.2.0/workorder-df-statistics-coverage.md §7),
+# leading word (instructions/v3.4.0/workorder-df-statistics-coverage.md §7),
 # so the three hashes went from "-" to these: the third permitted
 # transition above, which moves no hash already stored.
 ok	80188c821b5657bf	b5d414774c8002cc	80188c821b5657bf	DELETE FROM t WHERE id = 1

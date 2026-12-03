@@ -1,4 +1,4 @@
-// EC-S0 (`instructions/v3.2.0/workorder-ec-multi-core-crash-harness.md`): the
+// EC-S0 (`instructions/v3.6.0/workorder-ec-multi-core-crash-harness.md`): the
 // spike. Two `CoreRuntime`s of one rig, **never started**, turned from this
 // thread in a fixed order - `BeginTurns`, `Turn` per core, `EndTurns` - with
 // each reactor's idle block set to 0 so a turn never waits.

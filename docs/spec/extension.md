@@ -1,7 +1,7 @@
 # Extensions
 
 Current contract only (`CLAUDE.md`). The work order is
-`instructions/v3.2.0/workorder-fp-extension-interface.md`; a supplier's rules
+`instructions/v3.6.0/workorder-fp-extension-interface.md`; a supplier's rules
 are `contrib/README.md`; the SQL is `manual/sql/sql.md`.
 
 ## 1. What an extension is

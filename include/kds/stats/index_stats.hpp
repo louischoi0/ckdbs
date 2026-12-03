@@ -8,7 +8,7 @@
 #include "kds/stats/oid_parts.hpp"
 
 // **`sys.indexes`' usage columns: how often each secondary index served a
-// read** (`instructions/v3.2.0/workorder-df-statistics-coverage.md` §2 part
+// read** (`instructions/v3.4.0/workorder-df-statistics-coverage.md` §2 part
 // C). Memory-resident (DF-R1). No switch (DF-R9). Nothing in the engine
 // reads a count (DF-R3): no advisor, no automatic drop.
 //

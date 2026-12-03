@@ -118,7 +118,7 @@ Cabin. An ordinary index refuses no write for a reason of its own; a
 
 `PURGE INDEX <name>` (admin, autocommit) takes out of a live tree the
 entries no reader can reach and no writer can need
-(`exec/index_purge.hpp`, `instructions/v3.2.0/workorder-dd-index-entry-purge.md`).
+(`exec/index_purge.hpp`, `instructions/v3.5.0/workorder-dd-index-entry-purge.md`).
 
 > **IX2a - what is removed is what a rebuild would not append, and more
 > only for a deleted row.** For a row, the entries it is owed are the ones
@@ -180,7 +180,7 @@ gets its `X` only in the gap between a slice's release and the next one's
 
 `index_purge_driver` (a boot key, **off by default**) runs §2.2's pass
 with no statement asking (`exec/index_purge_driver.hpp`,
-`instructions/v3.2.0/workorder-dw-btree-purge-driver.md`): for a btree
+`instructions/v3.5.0/workorder-dw-btree-purge-driver.md`): for a btree
 relation, what a heap has from its slot release; and for both kinds, the
 entry of a key a row moved off, which no retired slot ever queues.
 
@@ -723,7 +723,7 @@ keep the choice a function of the shape and no worse than it was:
   set.
 
 CU-Q10, CU-Q11 and CU-Q13 are each (a), the operator's marks of
-2026-11-16 (`instructions/v3.2.0/workorder-cu-key-set-access.md` §4,
+2026-11-16 (`instructions/v3.4.0/workorder-cu-key-set-access.md` §4,
 `raft-marks-2026-11-16.md` §4).
 
 Deterministic and stable is not a preference here: a recorded pattern must
@@ -1038,7 +1038,7 @@ the build.
 ## 10.2 Unique indexes
 
 > **IX11 — a unique index refuses a write that would give two live rows one
-> key value** (BX, `instructions/v3.2.0/workorder-bx-unique-index.md`).
+> key value** (BX, `instructions/v3.3.0/workorder-bx-unique-index.md`).
 > `CREATE UNIQUE INDEX` writes `kIndexFlagUnique` (superblock 27).
 
 It makes the index a **constraint**, and the four questions that made it one
@@ -1102,7 +1102,7 @@ unique when it committed. The read path does not move (§8, BX-R10).
 
 > **IX15 — a plain autocommit `CREATE INDEX` holds the relation `IS`, not
 > `X`, across its backfill** (CI,
-> `instructions/v3.2.0/workorder-ci-online-index-build.md`). Writers of the
+> `instructions/v3.4.0/workorder-ci-online-index-build.md`). Writers of the
 > relation keep writing and maintain the index themselves; no read chooses
 > it until its backfill has finished.
 
@@ -1251,7 +1251,7 @@ an autocommit statement's implicit one included - which a rollback clears;
 it **retires** the row only at the bootstrap id (no transaction manager).
 
 **A dropped index's tree is reclaimed since BY** (BF-Q8 reversed,
-`instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`). The
+`instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`). The
 anchor slot outlives the row and names the current root, so it is the
 durable record of what is owed (BY-R1): a slot of a live relation whose
 index no live row names. A committed `DROP INDEX`, a rolled-back

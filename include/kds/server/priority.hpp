@@ -6,7 +6,7 @@
 #include "kds/base/status.hpp"
 
 // **A session's priority: the work it declares it does** (BL-R2, BL-R8,
-// `instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`).
+// `instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`).
 //
 // Four context levels, declared by `SET PRIORITY <level>` after the
 // handshake, `normal` until one is. v0 serves a level by where its

@@ -1,6 +1,6 @@
 # DA-S0 premise: the price of today's `sys.access_stats` write
 
-`instructions/v3.2.0/workorder-da-access-stats-memory-resident.md` §1.1, DA-Q7 (a), §5 DA-S0.
+`instructions/v3.4.0/workorder-da-access-stats-memory-resident.md` §1.1, DA-Q7 (a), §5 DA-S0.
 
 **Finding.** At `cores = 1` the write costs +0.60 us of server CPU a point `SELECT` (2.7 %), which is at
 the edge of the same-binary spread (within-arm range 0.75-0.78 us) and not outside it. At `cores = 8`

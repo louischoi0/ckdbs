@@ -1,4 +1,4 @@
-// BS-S7: the multi-session history checker (instructions/v3.0.0/workorder-bs-test-hardening.md).
+// BS-S7: the multi-session history checker (instructions/v3.4.0/workorder-bs-test-hardening.md).
 //
 // Two halves. The checker's own cells feed it histories with one known
 // anomaly each, so a checker that cannot fail is caught (a gate that cannot
@@ -557,7 +557,7 @@ TEST(BsHistory, ReadCommittedHistoriesShowNoDirtyOrCircularRead) {
     EXPECT_GT(g_read_skew_seen, 0u) << "four READ COMMITTED histories and no read skew in any";
 }
 
-// DC (`instructions/v3.2.0/workorder-dc-select-for-update.md`): a value
+// DC (`instructions/v3.4.0/workorder-dc-select-for-update.md`): a value
 // computed from a read and written in the next statement.
 TEST(BsHistory, ReadModifyWriteThroughALockingReadLosesNoAppend) {
     // The control first. Under READ COMMITTED the cycle by a plain read

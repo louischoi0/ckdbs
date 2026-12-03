@@ -6,7 +6,7 @@
 #include "kds/stats/ash_record.hpp"
 #include "kds/stats/ash_ring.hpp"
 
-// CJ's WE06 (`instructions/v3.2.0/workorder-cj-wait-events-ash.md` §2.7): the
+// CJ's WE06 (`instructions/v3.4.0/workorder-cj-wait-events-ash.md` §2.7): the
 // 64-byte record's round trip and offsets, and the ring's wrap-around.
 
 namespace kds::stats {

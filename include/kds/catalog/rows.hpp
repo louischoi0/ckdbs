@@ -152,7 +152,7 @@ struct SysTableRow {
     PageId anchor_page_id;
 
     // The relation's reserved 16-byte column slots (BW-R2 of
-    // `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`):
+    // `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`):
     // `CREATE TABLE ... SPARE n` fixes `n`, and it never changes, so the
     // row size never does (invariant 13). `ALTER TABLE ADD COLUMN` places a
     // column in the lowest slot no column holds. 0 for a relation that
@@ -278,7 +278,7 @@ struct SysColumnRow {
     std::uint8_t flags = 0;
 
     // How many times an `ADD COLUMN` has taken this row's slot (CD-OI-5 (a),
-    // `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md`): a
+    // `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`): a
     // reuse keeps the row's oid and position, so only this tells the column
     // that holds the slot now from the one dropped out of it. 0 at creation.
     std::uint32_t generation = 0;
@@ -503,7 +503,7 @@ inline constexpr std::size_t kMaxIndexCoveredColumns = 8;
 inline constexpr std::uint8_t kIndexFlagUnique = 0x1;
 
 // An online `CREATE INDEX` that has not finished (CI,
-// `instructions/v3.2.0/workorder-ci-online-index-build.md`): every write
+// `instructions/v3.4.0/workorder-ci-online-index-build.md`): every write
 // maintains the index, and no read chooses it, because its backfill has
 // not finished. Cleared in place before the create decides. Written since
 // superblock 34, so no binary that reads it as an ordinary index can mount
@@ -777,7 +777,7 @@ inline void SetBinding(SysPatternRow& row, const stats::StatementBinding& bindin
 }
 
 // `flags` bit 0: **the shape is opted in to Waystone** (CF-S1b,
-// `instructions/v3.2.0/workorder-cf-waystone-premise.md` §8.3). Set by
+// `instructions/v3.4.0/workorder-cf-waystone-premise.md` §8.3). Set by
 // `WAYSTONE ON`, cleared by `WAYSTONE OFF`, and read by the trail recorder,
 // which records only for a row carrying it. Re-scoped from `kPatternPinned`,
 // which had no writer since 2026-08-31; superblock 33 is what keeps a
@@ -1112,7 +1112,7 @@ constexpr bool IsCurrentOptIn(const SysPatternRow& row) noexcept {
 
 // ---- sys.views ------------------------------------------------------------
 //
-// A view (`instructions/v3.2.0/workorder-dp-view.md`, DP-Q3, DP-Q14): its
+// A view (`instructions/v3.5.0/workorder-dp-view.md`, DP-Q3, DP-Q14): its
 // name is a `kTypeView` row in sys.objects, and everything else is rows of
 // this one shape - a header, the text in chunks, one row a column name, one
 // row a dependency - all keyed by `view_oid`. **Fixed-width, so the catalog's

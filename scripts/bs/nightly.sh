@@ -1,5 +1,5 @@
 #!/bin/bash
-# BS's unattended runner (instructions/v3.0.0/workorder-bs-test-hardening.md
+# BS's unattended runner (instructions/v3.4.0/workorder-bs-test-hardening.md
 # BS-S1, BS-Q1 (b)): the methods BS adds, run against `main` once a night on
 # this host and reported into a file the operator reads. Nothing here runs
 # from scripts/githooks/pre-push (the order's §6.1).

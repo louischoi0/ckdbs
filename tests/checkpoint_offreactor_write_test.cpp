@@ -1,4 +1,4 @@
-// DZ-S2 (`instructions/v3.2.0/workorder-dz-checkpoint-reactor-residue.md`):
+// DZ-S2 (`instructions/v3.5.0/workorder-dz-checkpoint-reactor-residue.md`):
 // a cadence checkpoint run's page writes leave its reactor. The step's and
 // the publish's batches are staged - gate, claims and copies on the reactor -
 // written by the data-sync writer thread, and cleaned where DZ-S2 says (that

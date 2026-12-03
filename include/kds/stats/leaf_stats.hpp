@@ -8,7 +8,7 @@
 #include "kds/stats/oid_parts.hpp"
 
 // **How often a tree's leaves divide, and how often one is compacted in
-// place** (`instructions/v3.2.0/workorder-df-statistics-coverage.md` §2 part
+// place** (`instructions/v3.4.0/workorder-df-statistics-coverage.md` §2 part
 // D, DF-Q9 (a)): `sys.relation_stats`' `leaf_divisions` and
 // `leaf_compactions`, `sys.indexes`' `leaf_divisions`. Memory-resident
 // (DF-R1): since the process started. No switch (DF-R9). Nothing in the

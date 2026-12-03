@@ -1,7 +1,7 @@
 # View - a named, stored SELECT a statement's block absorbs by text
 
 Owning spec for `CREATE VIEW`, `DROP VIEW` and reading a view
-(`instructions/v3.2.0/workorder-dp-view.md`, DP). It states what is built.
+(`instructions/v3.5.0/workorder-dp-view.md`, DP). It states what is built.
 The work order carries the items (DP-Q0..Q23), the rules (DP-R1..R11), the
 census and the stage log.
 

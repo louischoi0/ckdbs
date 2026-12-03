@@ -1,7 +1,7 @@
 # GE close measurement: GE-S1's counter against the opening commit - at 4 cores server CPU an operation is 2.3 to 4.5 % higher in three plain pairs of four, the rule written before the run reads a cost, and the pairs added after it do not clear it; one core shows none
 
 [benchmark] Measured 2026-12-02, 21:37 to 21:56 (KST), on `wf-ge` for
-`instructions/v3.2.0/workorder-ge-commit-wait-two-syncs.md` GE-S6. **A** is
+`instructions/v3.6.0/workorder-ge-commit-wait-two-syncs.md` GE-S6. **A** is
 `5168f2ee3` (`v3.6.2-16-g5168f2ee3`), the commit GE opened from; **B** is
 `3ddad5856` (`v3.6.2-18-g3ddad5856`), GE-S1's commit and the last of GE
 that changes a build input - what GE committed after it is `bench/`,

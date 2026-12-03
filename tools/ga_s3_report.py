@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """GA-S3's close tables over the interleaved passes of `ga_s3.py`
-(`instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md` §5): per
+(`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md` §5): per
 unit (scenario 5 at a core count, or a phase of a width or spill cell),
 durability and arm, the median over the passes and the pass range of GA-R7's
 figures (throughput, the client's p99, the server's CPU a row) and GA-R2's

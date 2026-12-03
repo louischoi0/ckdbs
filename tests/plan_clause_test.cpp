@@ -1,5 +1,5 @@
 // FO-S1: a statement's own `PLAN [STRICT] (...)` clause
-// (instructions/v3.2.0/workorder-fo-plan-clause-templated-transaction.md §3):
+// (instructions/v3.6.0/workorder-fo-plan-clause-templated-transaction.md §3):
 // the production, the fingerprint's window, the clause as the first plan
 // source, its refusals at their bytes, its decline, and `ANALYZE`'s
 // `plan_clause=` read back.

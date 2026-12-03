@@ -2,7 +2,7 @@
 
 Measured 2026-11-20 at `v3.4.17-1-g054dbc5e` (`054dbc5e`, worktree
 `dj-connections-sessions-cursors`, before any DJ code), for
-`instructions/v3.2.0/workorder-dj-connections-sessions-cursors.md` §5
+`instructions/v3.5.0/workorder-dj-connections-sessions-cursors.md` §5
 (DJ-S0). No bar is applied: the stage prices the parts, and the order's
 items are restated against the prices in its §7.
 

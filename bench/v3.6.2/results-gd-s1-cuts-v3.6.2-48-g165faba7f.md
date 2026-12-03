@@ -1,7 +1,7 @@
 # GD-S1: the cuts - a resident point `SELECT` over KWP makes 4 coroutine frames where it made 6 (3,648 B where 4,168), a one-row write 1 where 2, a three-relation point join 4 where 8; a walked `SELECT` keeps its 8
 
 [measured] Measured 2026-12-02, on `wf-gd` for
-`instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md` GD-S1, at
+`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` GD-S1, at
 `165faba7f` (`v3.6.2-48-g165faba7f`), with one cell group at `6df38c0f0`
 (cut (a) alone). Counts are exact and are of this host's toolchain; no
 time is read in this file. The previous number for every cell is GD-S0's

@@ -1,5 +1,5 @@
 // **A `group` commit's borrows are released before its sync lands** (CP-S0's
-// M6 cell: `instructions/v3.2.0/workorder-cp-lock-model-exploration.md`, §1.1's
+// M6 cell: `instructions/v3.4.0/workorder-cp-lock-model-exploration.md`, §1.1's
 // last bullet and the CP-S0 row of §5), on the two-core rig.
 //
 // The claim, as the tree states it: under `group`, `WalManager::Commit`
