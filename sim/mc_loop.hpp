@@ -51,6 +51,8 @@ struct McConfig {
     // writing nothing, across several checkpoint runs - the shape whose
     // records fall below a later run's redo start. 0: no session does.
     std::uint32_t holder_think = 0;
+    // The log's body pool (`McOptions::pool_bodies`).
+    bool pool_bodies = false;
 };
 
 struct McResult {
@@ -71,6 +73,7 @@ struct McResult {
     // within two periods (`CheckpointGate::kRecentAskPeriods`), and a
     // schedule that starves a core of turns makes that happen.
     bool runs_rotated = true;
+    std::uint64_t bodies_taken = 0;  // by the log's body pool, both phases
 };
 
 McResult RunMc(const McConfig& config);

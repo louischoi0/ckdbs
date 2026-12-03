@@ -124,7 +124,7 @@ Set one of these in `kds.conf`:
 
 ```
 archive_dir = /archive/kds          # copy, fsync the file, fsync the directory
-archive_command = cp %p /archive/kds/%f   # exit 0 means durable; %p path, %f name
+archive_command = cp --reflink=never %p /archive/kds/%f   # exit 0 means durable; %p path, %f name
 ```
 
 Archiving is on when either is set; setting both is refused at startup.
@@ -144,6 +144,19 @@ destination; nothing else is needed.
 `archive_dir` never overwrites: a name already present with the same bytes
 is skipped (a restart), and with different bytes stops archiving with
 `wal_archive_last_error`. An `archive_command` must be idempotent.
+
+**An `archive_command` copies the bytes and lets go of the file.** A server
+built with `-DKDS_WAL_SEGMENT_POOL=ON` (off by default) and run at two cores
+or more reuses a retired segment's file as a later segment's body, so
+nothing may hard-link, copy by reference (`cp --reflink=always`, a
+snapshotting copy) or keep open a file of `wal_dir` once the command has
+exited 0: what it holds would then be read, or written, as another
+segment. A link or a shared copy that exists when the segment is retired is
+detected and the file is deleted instead of reused; one made later is not
+detected. On such a server an archived segment, or a backup's, can hold
+bytes of earlier segments after its last record; they are never read as
+records, and `recovery_torn_tail=1` in `SHOW META` after a clean stop means
+the log's last segment was a reused file, not that a write was lost.
 
 **A command that never exits holds the archive**, and with it every segment
 after its own. Bound it:
