@@ -18,6 +18,7 @@
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
 #include "row_records.hpp"
+#include "segment_key.hpp"
 
 // docs/spec/txn.md section 10-1 (the log half) and 10-4: appends chain pages
 // when one fills, a walk is bounded rather than hanging, the UNDO_WRITE
@@ -92,7 +93,8 @@ protected:
             storage.emplace_back(kSegmentSize - wal::kSegmentHeaderSize);
             std::vector<std::byte>& body = storage.back();
             EXPECT_TRUE(log_device_->ReadAt(seg, wal::kSegmentHeaderSize, body).ok());
-            wal::RecordReader reader(kds::wal::RecordKey{}, body, seg * kSegmentSize + wal::kSegmentHeaderSize);
+            wal::RecordReader reader(kds::wal::test_keys::SegmentKey(*log_device_, seg), body,
+                                     seg * kSegmentSize + wal::kSegmentHeaderSize);
             while (std::optional<wal::DecodedRecord> record = reader.Next()) {
                 if (record->type() == wal::RecordType::kPad) break;
                 found.push_back(*record);

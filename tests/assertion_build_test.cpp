@@ -25,6 +25,7 @@
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
 #include "view_text.hpp"
+#include "segment_key.hpp"
 
 // The CREATE-time builder and its cutover (docs/spec/assertion.md §8.1,
 // workplan AST06), tested through the statement surface: what a client sees
@@ -282,7 +283,8 @@ TEST_F(AssertionBuildWalTest, TheEmittedRecordsRebuildTheDirectoryTheBuildProduc
     for (std::uint64_t seg = 0; seg < device_->end_segment(); ++seg) {
         std::vector<std::byte> body(kSegmentBytes - wal::kSegmentHeaderSize);
         ASSERT_TRUE(device_->ReadAt(seg, wal::kSegmentHeaderSize, body).ok());
-        wal::RecordReader reader(kds::wal::RecordKey{}, body, seg * kSegmentBytes + wal::kSegmentHeaderSize);
+        wal::RecordReader reader(kds::wal::test_keys::SegmentKey(*device_, seg), body,
+                                 seg * kSegmentBytes + wal::kSegmentHeaderSize);
         while (std::optional<wal::DecodedRecord> record = reader.Next()) {
             if (record->type() == wal::RecordType::kPad) break;
             // PAGE_INIT with the Bound Cabin page type is the page's birth;

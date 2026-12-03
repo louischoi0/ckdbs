@@ -146,7 +146,8 @@ inline std::optional<Segment> ReadSegment(const std::filesystem::path& wal_dir) 
     // Each record carries its own stream offset, and the reader ends at one
     // that disagrees with where it sits: the base is the segment's own.
     const wal::Lsn base = header.value().start_lsn + wal::kSegmentHeaderSize;
-    wal::RecordReader reader(kds::wal::RecordKey{}, bytes.subspan(wal::kSegmentHeaderSize), base);
+    wal::RecordReader reader(header.value().record_key, bytes.subspan(wal::kSegmentHeaderSize),
+                             base);
     for (;;) {
         const std::uint64_t at = reader.end_lsn() - base;
         const std::optional<wal::DecodedRecord> record = reader.Next();

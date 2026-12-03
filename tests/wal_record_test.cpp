@@ -1,5 +1,7 @@
 #include "kds/wal/record.hpp"
 
+#include "kds/storage/crc32c.hpp"
+
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -249,6 +251,13 @@ TEST(WalSegmentTest, AStreamOlderThanTheRecordLayoutIsRefusedNotMisparsed) {
     SegmentHeaderFields fields{};
     fields.format_version = kMinReadableSegmentFormatVersion - 1;
     ASSERT_TRUE(EncodeSegmentHeader(block, fields).ok());
+    // The encoder writes this build's CRC, over the key and the identity too
+    // (WAL-AB-001); a header older than 3 is tested by its own rule, bytes
+    // [0, 32) alone, so that is the CRC an older stream's header carries -
+    // without it the header reads as damage, never as its version.
+    const std::uint32_t older_crc =
+        storage::Crc32c(std::span<const std::byte>(block).first(kSegmentCrcOffset));
+    std::memcpy(block.data() + kSegmentCrcOffset, &older_crc, sizeof(older_crc));
 
     auto decoded = DecodeSegmentHeader(block);
     EXPECT_EQ(decoded.status().code(), StatusCode::kCorruption);

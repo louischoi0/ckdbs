@@ -23,6 +23,7 @@
 #include "kds/wal/record.hpp"
 
 #include "tree_structure.hpp"
+#include "segment_key.hpp"
 
 // **A crash across sorted placement and a split** (BD-S1,
 // `instructions/v3.0.0/workorder-bd-sorted-leaf-named-keys.md` §1.2, §1.8,
@@ -98,7 +99,7 @@ std::size_t WidestSplit(const fs::path& wal_dir) {
     std::size_t widest = 0;
     for (std::size_t k = 0; k < seg->starts.size(); ++k) {
         if (!wal::IsBtreeSplitRecord(seg->types[k])) continue;
-        auto record = wal::DecodeRecord(kds::wal::RecordKey{}, bytes.subspan(seg->starts[k]));
+        auto record = wal::DecodeRecord(kds::wal::test_keys::SegmentKeyIn(bytes), bytes.subspan(seg->starts[k]));
         if (!record.ok()) continue;
         std::vector<std::byte> unpacked;
         auto images = wal::DecodeSplitPages(seg->types[k], record.value().payload, unpacked);

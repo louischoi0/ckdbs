@@ -12,6 +12,7 @@
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
+#include "segment_key.hpp"
 
 // The stream's two jobs: put a record exactly where the LSN it returned
 // says it is, and never claim more is durable than the device has synced.
@@ -58,7 +59,7 @@ protected:
         std::vector<std::byte> bytes(kSegmentSize - offset);
         EXPECT_TRUE(device_->ReadAt(segment_no, offset, bytes).ok());
 
-        auto decoded = DecodeRecord(kds::wal::RecordKey{}, bytes);
+        auto decoded = DecodeRecord(kds::wal::test_keys::SegmentKey(*device_, segment_no), bytes);
         EXPECT_TRUE(decoded.ok()) << decoded.status().message();
         if (!decoded.ok()) {
             return {};
@@ -598,7 +599,7 @@ TEST_F(WalStreamTest, ATransactionsRecordsReadBackInOrder) {
 
     std::vector<std::byte> body(kSegmentSize - kSegmentHeaderSize);
     ASSERT_TRUE(device_->ReadAt(0, kSegmentHeaderSize, body).ok());
-    RecordReader reader(kds::wal::RecordKey{}, body, kSegmentHeaderSize);
+    RecordReader reader(kds::wal::test_keys::SegmentKey(*device_, 0), body, kSegmentHeaderSize);
 
     auto begin = reader.Next();
     ASSERT_TRUE(begin.has_value());

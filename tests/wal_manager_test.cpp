@@ -18,6 +18,7 @@
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
+#include "segment_key.hpp"
 
 // The manager's job is *when*, not *where* (the stream owns where). So
 // these tests are about the durability classes: what is on the platter
@@ -71,7 +72,8 @@ protected:
         for (std::uint64_t seg = 0; seg < device_->end_segment(); ++seg) {
             std::vector<std::byte> body(kSegmentSize - kSegmentHeaderSize);
             EXPECT_TRUE(device_->ReadAt(seg, kSegmentHeaderSize, body).ok());
-            RecordReader reader(kds::wal::RecordKey{}, body, seg * kSegmentSize + kSegmentHeaderSize);
+            RecordReader reader(kds::wal::test_keys::SegmentKey(*device_, seg), body,
+                                seg * kSegmentSize + kSegmentHeaderSize);
             while (std::optional<DecodedRecord> record = reader.Next()) {
                 if (record->type() == RecordType::kPad) {
                     break;
@@ -559,7 +561,7 @@ struct LoggedImage {
 std::optional<LoggedImage> OnlyImage(MemoryLogDevice& device) {
     std::vector<std::byte> body(kSegmentSize - kSegmentHeaderSize);
     EXPECT_TRUE(device.ReadAt(0, kSegmentHeaderSize, body).ok());
-    RecordReader reader(kds::wal::RecordKey{}, body, kSegmentHeaderSize);
+    RecordReader reader(kds::wal::test_keys::SegmentKey(device, 0), body, kSegmentHeaderSize);
     std::optional<LoggedImage> found;
     while (std::optional<DecodedRecord> record = reader.Next()) {
         if (record->type() != RecordType::kFullPageImage &&

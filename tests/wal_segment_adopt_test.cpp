@@ -48,6 +48,11 @@ std::vector<std::byte> Header(std::uint64_t segment_no, std::uint64_t segment_si
     fields.core_id = 0;
     fields.segment_no = segment_no;
     fields.start_lsn = segment_no * segment_size;
+    // A header made by hand is still this device's: it carries the identity a
+    // `MemoryLogDevice` reports, or a mount refuses it as another volume's.
+    // Its key is the empty one, which `FirstRecordOf` and the pad are tagged
+    // under.
+    fields.volume_id = kds::kUnnamedVolumeId;
     std::vector<std::byte> block(kSegmentHeaderSize);
     EXPECT_TRUE(EncodeSegmentHeader(block, fields).ok());
     return block;

@@ -6,12 +6,16 @@
 
 Walks every segment file `wal-<core>-<segno>.log` of DIR (format:
 `include/kds/wal/record.hpp` - a 4,096-byte segment header, then records of
-`total_len | crc32c | lsn | txn_id | type | flags | reserved | page_id`, 32
-bytes, 8-byte aligned, no record spans a segment, a PAD record seals one).
-A record ends the walk of its segment when its length is impossible, its type
-unknown, its LSN is not `segment_base + offset` (the segment's first record
-fixes the base) or it is a PAD; the walker validates no CRC (a stale tail of a
-recycled segment fails the LSN test) and says so in its output.
+`total_len | tag | lsn | txn_id | type | flags | reserved | page_id`, 32
+bytes, 8-byte aligned, no record spans a segment, a PAD record seals one;
+since segment format 3 bytes 4 to 7 are a tag under the key the segment's
+header carries, where a CRC32C stood, and the layout is otherwise version
+2's). A record ends the walk of its segment when its length is impossible,
+its type unknown, its LSN is not `segment_base + offset` (the segment's first
+record fixes the base) or it is a PAD; the walker validates no tag and no CRC
+(a stale tail of a recycled segment fails the LSN test) and says so in its
+output - so it reads a version-2 and a version-3 directory alike, and what it
+counts past a torn end is not what the engine would replay.
 
 For every FULL_PAGE_IMAGE (type 10, payload = the page, 8,192 bytes) with
 lsn >= --from-lsn it groups by the page's type byte
@@ -85,13 +89,13 @@ def census(a):
         off, base, why = SEG_HDR, None, "end of file"
         n = len(buf)
         while off + HDR <= n:
-            tl, crc, lsn, txn, typ, fl, rsv, pid = struct.unpack_from("<IIQQBBHI", buf, off)
+            tl, tag, lsn, txn, typ, fl, rsv, pid = struct.unpack_from("<IIQQBBHI", buf, off)
             if tl < HDR or tl % 8 or off + tl > n:
                 why = "impossible total_len %d at %d" % (tl, off)
                 if tl == 0:
                     why = "zero tail"
                 break
-            if typ == 0 or typ > 40:
+            if typ == 0 or typ > 41:
                 why = "unknown type %d" % typ
                 break
             if base is None:

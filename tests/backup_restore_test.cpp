@@ -417,7 +417,8 @@ TEST(BackupControlTest, AStoppedBackupCarriesItsWindowAndRestoresToItsStop) {
 
     int ends = 0;
     {
-        auto log = wal::FileLogDevice::Open(kds::kUnnamedVolumeId, (dir / kBackupWalDirName).string(), 0,
+        auto log = wal::FileLogDevice::Open(manifest.value().volume_id,
+                                            (dir / kBackupWalDirName).string(), 0,
                                             wal::kDefaultSegmentSize,
                                             manifest.value().start_segment);
         ASSERT_TRUE(log.ok()) << log.status().message();
