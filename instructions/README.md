@@ -8,6 +8,10 @@
   with BV, and holds every work order written since - BV through DQ -
   whatever tag it landed under (`v3.2.0/index.md`). These two are the only
   version directories.
+- **An order written from 2026-12-03 on is named `<CATEGORY>-<LL>-<NNN>`**
+  (`docs/rules/rule-document-ids.md`), its file
+  `workorder-<category>-<ll>-<nnn>-<slug>.md`, in `v3.2.0/` beside the
+  two-letter orders, which keep their names.
 - **`milestones.md`** is the register across both: one row a milestone,
   sorted newest first, with the queries that read it by id, status and
   date. A row moves in the commit that changes its order's status.
