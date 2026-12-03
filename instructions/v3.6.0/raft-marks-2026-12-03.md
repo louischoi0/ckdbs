@@ -101,3 +101,19 @@ day's marks are kept, and so that none of these is later read as one.
 | **Mark** | S3 stops where it stands - read, nothing built - and the order's stage log carries the hand-over, `[operator]`. The work branch is pushed with it, the hook skipped: documents only |
 | **Does not settle** | whether `main` takes S2; S3's design, which is CLA's proposal in the hand-over and marked by no one; Q6 to Q8 |
 | **Recorded at** | this file; the order's status, its Q1 row and §9; `index.md` |
+
+## 11. WAL-AB-001-S3: CLA's proposals marked as proposed; S3 to `dev`; S4 opened
+
+(§10 is WAL-AC-001's, written on `dev` from another branch.)
+
+| | |
+|---|---|
+| **Word** | *"Mark them as proposed, put it on dev, then go on with S4."* (given in Korean in the Claude Code session that built S3, rendered here), to CLA's completion report of S3 at `2b16ad552`, which listed six proposals as built and unmarked and recommended that E1's placement be marked before any offer to `dev` |
+| **Mark** | **Each of the six is marked as CLA proposed it**, `[operator]`: (1) **E1's write is the seal's own `WriteAt`, before the seal's flush, through no LSN** - GF §4.5's "in the flush it already makes" is replaced by this, the change to the proof that R5 asks for; (2) E1 runs at every seal, pooled or not, and H7's "byte for byte" is of the bytes, not of the write count; (3) a taken body is a count beside `BodyOutcome`'s three values (`wal_pool_taken`), not a fourth; (4) `kMaxPooledBodies` is 4 and stays `[provisional]` until S4's counters (R8); (5) `ckdbs-sim --pool` runs the device's pool at one core, outside C4, as C13's vehicle; (6) a clean shutdown leaves its pool files for the next open's P1 |
+| **Mark** | **S3 lands on `dev`**, `[operator]`. **S4 is opened**, `[operator]` |
+| **CLA's reading, not the operator's word** | The mark is of the six items the report put to the operator. **It is not read as a mark of Q6, Q7 or Q8**, which the report named as open at their stages; S4 runs Q7 (a)'s two-core cell either way, and nothing S4 builds depends on Q6 or Q8. The other items of the hand-over that S3 built as proposed (1, 6 and 7 of its list: the option gating the mount's argument only, the extents' seam, no hard-link fall-back) were stated in the same report's stage record and are read as covered by "as proposed" |
+| **What the mark was given on** | the stage's record at `2b16ad552` and the report: the suite 5,911 of 5,911 at `c93ee5bab`, R7's runs, one review. **Not on a cell for E1's placement**: none exists, and the record says so |
+| **`dev` had moved** | `origin/dev` was `906f51c10` (WAL-AC-001 written, §10), and the merge of the work branch conflicts with it in three files, each two additions side by side. Rule 2b of `docs/rules/rule-dev-branch.md` skips an offer that conflicts; **the word names the landing, so the conflicts are resolved by keeping both sides**, and the order's stage log says which files and what tree the suite read |
+| **Does not settle** | Q6, Q7, Q8; the group's tag, which is {S3, S4}'s and is given when S4 lands; whether `main` takes S2 or S3 |
+| **Recorded at** | this file; the order's §9 |
+
