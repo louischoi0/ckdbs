@@ -4,10 +4,11 @@
 
 #include <cstring>
 #include <random>
-#include <sys/random.h>
 #include <cerrno>
+#include <span>
 #include <string>
 
+#include "kds/base/kernel_random.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/storage/page_header.hpp"
 #include "kds/storage/tagged_cell.hpp"
@@ -30,14 +31,10 @@ Status CheckCoreCount(std::uint32_t cores) {
 StatusOr<std::uint64_t> DrawVolumeId() {
     for (;;) {
         std::uint64_t id = 0;
-        ssize_t got;
-        do {
-            got = ::getrandom(&id, sizeof(id), 0);
-        } while (got < 0 && errno == EINTR);
-        if (got != static_cast<ssize_t>(sizeof(id))) {
-            return Status::IoError(std::string("superblock: no random bytes for a volume's "
-                                               "identity: ") +
-                                   (got < 0 ? std::strerror(errno) : "short read"));
+        if (Status s = KernelRandom(std::as_writable_bytes(std::span(&id, 1)),
+                                    "a volume's identity");
+            !s.ok()) {
+            return s;
         }
         if (id != 0 && id != kUnnamedVolumeId) return id;
     }

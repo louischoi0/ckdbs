@@ -98,8 +98,7 @@ std::uint32_t SegmentHeaderCrc(std::span<const std::byte> block) noexcept {
     const std::uint32_t first =
         storage::Crc32cExtend(storage::kCrc32cInit, block.subspan(0, kSegmentCrcOffset));
     return storage::Crc32cExtend(
-        first, block.subspan(kSegmentCrcSecondRunOffset,
-                             kSegmentUsedSize - kSegmentCrcSecondRunOffset));
+        first, block.subspan(kSegmentReservedOffset, kSegmentUsedSize - kSegmentReservedOffset));
 }
 
 }  // namespace

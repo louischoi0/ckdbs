@@ -323,6 +323,62 @@ TEST(WalSegmentHeaderTest, AVersionTwoHeaderIsRefusedByItsVersionNotAsDamage) {
         << decoded.status().message();
 }
 
+// ---- What the tag does not close (H8, KG-513) ---------------------------------
+
+TEST(WalRecordTagTest, ATornRecordWhoseMixLiesInTheCrcsKernelIsStillAccepted) {
+    // F12 (proof §6.1; `known-gaps.md` KG-513). **This cell pins a gap, not
+    // a guard**: a record torn across sectors that keeps its first - so its
+    // own length, tag and LSN - is accepted when the kept bytes and what
+    // lies in the lost sectors carry the record's CRC. The tag is over the
+    // CRC, and the CRC has no key, so the tag changes nothing here. The day
+    // a guard for KG-513 lands this cell fails, and is rewritten with the
+    // entry.
+    constexpr std::size_t kKept = 512;  // the first sector
+    const RecordKey key = KeyNo(4);
+    const Lsn lsn = kSegmentHeaderSize;
+    const std::size_t payload_size = 2000;  // 2,032 bytes with the header: no padding
+    const std::size_t len = EncodedRecordSize(payload_size);
+    ASSERT_EQ(len, kRecordHeaderSize + payload_size);
+    const std::size_t free_at = len - 4;  // in the sectors the cut loses
+    ASSERT_GT(free_at, kKept);
+
+    // Over zeroes, by the record's own writer: its last four bytes aimed
+    // so that the record's CRC is that of its first sector over zeroes.
+    std::vector<std::byte> payload = Pattern(payload_size, 21);
+    std::vector<std::byte> record(len);
+    ASSERT_TRUE(EncodeRecord(key, record, HeapInsert(5), lsn, payload).ok());
+    std::vector<std::byte> over_zeroes = record;
+    std::memset(over_zeroes.data() + kKept, 0, len - kKept);
+    AimCrc(record, free_at, CrcOfRecordBytes(over_zeroes));
+    std::memcpy(payload.data() + payload_size - 4, record.data() + free_at, 4);
+    ASSERT_TRUE(EncodeRecord(key, record, HeapInsert(5), lsn, payload).ok());
+    std::memcpy(over_zeroes.data(), record.data(), kKept);
+    ASSERT_NE(over_zeroes, record);
+    auto zeroed = DecodeRecord(key, over_zeroes);
+    ASSERT_TRUE(zeroed.ok()) << "a guard for KG-513 landed: " << zeroed.status().message();
+    EXPECT_NE(std::vector<std::byte>(zeroed.value().payload.begin(), zeroed.value().payload.end()),
+              payload)
+        << "the record read is not the record written";
+
+    // Over residue, by whoever laid the lost sectors' bytes and knew the
+    // record's: any bytes, four of them aimed at the record's CRC.
+    std::vector<std::byte> over_residue = record;
+    const std::vector<std::byte> residue = Pattern(len - kKept, 77);
+    std::memcpy(over_residue.data() + kKept, residue.data(), residue.size());
+    AimCrc(over_residue, free_at, CrcOfRecordBytes(record));
+    ASSERT_NE(over_residue, record);
+    auto planted = DecodeRecord(key, over_residue);
+    ASSERT_TRUE(planted.ok()) << "a guard for KG-513 landed: " << planted.status().message();
+    EXPECT_NE(std::vector<std::byte>(planted.value().payload.begin(),
+                                     planted.value().payload.end()),
+              payload);
+
+    // The same mixes under another key are refused: what is accepted is
+    // the stream's own header, never a foreign one (lemma F).
+    EXPECT_FALSE(DecodeRecord(KeyNo(5), over_zeroes).ok());
+    EXPECT_FALSE(DecodeRecord(KeyNo(5), over_residue).ok());
+}
+
 // ---- The stream: a key a segment, an identity a volume ------------------------
 
 class WalTaggedStreamTest : public ::testing::Test {

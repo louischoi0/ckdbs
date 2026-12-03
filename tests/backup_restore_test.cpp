@@ -29,6 +29,7 @@
 #include "kds/server/expeditor.hpp"
 #include "kds/server/restore.hpp"
 #include "kds/server/superblock.hpp"
+#include "kds/storage/crc32c.hpp"
 #include "kds/storage/file_page_device.hpp"
 #include "kds/storage/memory_page_device.hpp"
 #include "kds/storage/page_header.hpp"
@@ -688,6 +689,32 @@ void TakeBackup(const fs::path& live, const fs::path& dir, const std::string& la
     db.backup().WaitIdle();
 }
 
+// `dir`'s manifest with the line of `key` taken out and the closing checksum
+// redone over what is left: the text a build that did not know `key` wrote.
+// `WriteManifest` cannot write it - it writes every key it has a field for.
+void DropManifestKey(const fs::path& dir, const std::string& key) {
+    const fs::path path = dir / kBackupManifestName;
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good());
+    std::string body;
+    bool dropped = false;
+    for (std::string line; std::getline(in, line);) {
+        if (line.rfind("end ", 0) == 0) continue;
+        if (line.rfind(key + " ", 0) == 0) {
+            dropped = true;
+            continue;
+        }
+        body += line + "\n";
+    }
+    in.close();
+    ASSERT_TRUE(dropped) << "the manifest has no `" << key << "` line";
+    const std::uint32_t crc = storage::Crc32c(std::span<const std::byte>(
+        reinterpret_cast<const std::byte*>(body.data()), body.size()));
+    char end[16];
+    std::snprintf(end, sizeof(end), "end %08x\n", crc);
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << body << end;
+}
+
 // KG-512's probe (proof cell F7): a data file that was deleted and created
 // again, on the log directory the first one left. The segments are of the
 // right core at the right positions, and before the identity recovery read
@@ -732,6 +759,47 @@ TEST(VolumeIdentityTest, AFreshDataFileOnAUsedLogDirectoryDoesNotMount) {
     EXPECT_GT(scanned.value().records, 0u);
 }
 
+// The order the refusal above depends on: **a volume created by a start is on
+// its device before that start touches the log's directory.** A start that
+// ends between the two - here the log's open fails; a crash does the same -
+// leaves a data file that holds its identity, so the next start mounts it. In
+// the other order the first segment would carry an identity no data file
+// holds, the next start would draw another, and that segment would be
+// "another volume's" at every start until the directory was emptied.
+TEST(VolumeIdentityTest, AFreshVolumeIsOnItsDeviceBeforeTheLogIsOpened) {
+    TempDir live;
+    const std::string data = (live.path / "kds.db").string();
+    // A regular file where the log's directory goes: the open of the log
+    // fails, after the bootstrap.
+    { std::ofstream(live.path / "wal") << "x"; }
+    {
+        auto opened = Mount(live.path);
+        ASSERT_FALSE(opened.ok()) << "the log's directory is a regular file";
+    }
+    auto sb = SuperBlockOf(data);
+    ASSERT_TRUE(sb.ok()) << "the start that ended at the log's open left no volume: "
+                         << sb.status().message();
+    const std::uint64_t id = sb.value().volume_id();
+    EXPECT_NE(id, 0u);
+
+    ASSERT_TRUE(fs::remove(live.path / "wal"));
+    {
+        auto opened = Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Insert(db, 1, 3);
+        ASSERT_TRUE(db.Sync().ok());
+    }
+    sb = SuperBlockOf(data);
+    ASSERT_TRUE(sb.ok()) << sb.status().message();
+    EXPECT_EQ(sb.value().volume_id(), id);
+    // And the volume it made mounts again, on the log it wrote.
+    auto opened = Mount(live.path);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+}
+
 // Two volumes created by the server do not share an identity, and a mount
 // of an existing one keeps the one it has.
 TEST(VolumeIdentityTest, AVolumeKeepsTheIdentityItWasCreatedWith) {
@@ -766,6 +834,85 @@ TEST(VolumeIdentityTest, ARestoreKeepsTheIdentityAndRedrawsTheLineage) {
     EXPECT_NE(after.value().lineage_id(), before.value().lineage_id());
 }
 
+// Proof cell F6's third clause, and the order `--verify-backup` asks in: a
+// backup of the superblock before this one - whose manifest has no `volume`,
+// that build having none - is refused **as another build's, by both
+// versions**, by the restore and by the check alike, and never for the key
+// it could not have carried.
+TEST(VolumeIdentityTest, ABackupOfTheSuperblockBeforeIsRefusedByItsVersionNotItsMissingKey) {
+    TempDir live, backup, target;
+    const fs::path dir = backup.path / "b";
+    TakeBackup(live.path, dir, "before");
+    auto manifest = ReadManifest(dir.string());
+    ASSERT_TRUE(manifest.ok()) << manifest.status().message();
+    BackupManifest before = manifest.value();
+    before.superblock_version = kSuperBlockVersion - 1;
+    ASSERT_TRUE(WriteManifest(dir.string(), before).ok());
+    DropManifestKey(dir, "volume");
+    auto read = ReadManifest(dir.string());
+    ASSERT_TRUE(read.ok()) << read.status().message();
+    ASSERT_EQ(read.value().volume_id, 0u);
+
+    const auto names_both = [](const Status& s) {
+        EXPECT_EQ(s.code(), StatusCode::kUnsupported) << s.message();
+        for (const std::uint32_t named : {kSuperBlockVersion - 1, kSuperBlockVersion}) {
+            EXPECT_NE(s.message().find("superblock " + std::to_string(named)),
+                      std::string::npos)
+                << s.message();
+        }
+        EXPECT_EQ(s.message().find("volume"), std::string::npos) << s.message();
+    };
+    // The check a backup's verification asks first.
+    names_both(CheckBackupBuild(read.value()));
+    // The restore.
+    RestoreRequest request;
+    request.backup_dir = dir.string();
+    request.data_file = (target.path / "kds.db").string();
+    request.wal_dir = (target.path / "wal").string();
+    names_both(LayOutRestore(request));
+    EXPECT_FALSE(fs::exists(target.path / "kds.db")) << "a refused restore laid out a file";
+    // This build's own passes the same check.
+    EXPECT_TRUE(CheckBackupBuild(manifest.value()).ok());
+}
+
+// The review's finding at S2: a restore that names a data file beside the
+// backup (path D's snapshot) names the backup's own volume. Another volume's
+// is refused where it is laid out - by name, with neither identity - and not
+// at the restored volume's first mount, as its log directory's fault.
+TEST(VolumeIdentityTest, ARestoreOntoAnotherVolumesDataFileIsRefusedAtTheLayout) {
+    TempDir live, other, backup, target;
+    const fs::path dir = backup.path / "b";
+    TakeBackup(live.path, dir, "mine");
+    { auto opened = Mount(other.path); ASSERT_TRUE(opened.ok()) << opened.status().message(); }
+    auto mine = SuperBlockOf((live.path / "kds.db").string());
+    auto theirs = SuperBlockOf((other.path / "kds.db").string());
+    ASSERT_TRUE(mine.ok() && theirs.ok());
+    ASSERT_NE(mine.value().volume_id(), theirs.value().volume_id());
+
+    RestoreRequest request;
+    request.backup_dir = dir.string();
+    request.data_file = (target.path / "kds.db").string();
+    request.wal_dir = (target.path / "wal").string();
+    request.data_file_from = (other.path / "kds.db").string();
+    Status laid = LayOutRestore(request);
+    ASSERT_FALSE(laid.ok()) << "another volume's data file was laid out under this backup's log";
+    EXPECT_EQ(laid.code(), StatusCode::kInvalidArgument) << laid.message();
+    EXPECT_NE(laid.message().find("another volume's"), std::string::npos) << laid.message();
+    EXPECT_NE(laid.message().find(request.data_file_from), std::string::npos) << laid.message();
+    for (const std::uint64_t id : {mine.value().volume_id(), theirs.value().volume_id()}) {
+        EXPECT_EQ(laid.message().find(std::to_string(id)), std::string::npos) << laid.message();
+    }
+    EXPECT_FALSE(fs::exists(target.path / "kds.db")) << "a refused restore laid out a file";
+    EXPECT_FALSE(fs::exists(target.path / "kds.db.restoring"));
+
+    // The backup's own volume, named the same way, is laid out and mounts.
+    request.data_file_from = (dir / kBackupDataFileName).string();
+    laid = LayOutRestore(request);
+    ASSERT_TRUE(laid.ok()) << laid.message();
+    auto restored = Mount(target.path);
+    ASSERT_TRUE(restored.ok()) << restored.status().message();
+}
+
 // The manifest carries the identity, and a backup's log is opened under it.
 TEST(VolumeIdentityTest, ABackupsManifestNamesItsVolumeAndOneThatDoesNotIsRefused) {
     TempDir live, backup, target;
@@ -789,6 +936,19 @@ TEST(VolumeIdentityTest, ABackupsManifestNamesItsVolumeAndOneThatDoesNotIsRefuse
     Status laid = LayOutRestore(request);
     ASSERT_FALSE(laid.ok());
     EXPECT_NE(laid.message().find("names no `volume`"), std::string::npos) << laid.message();
+
+    // And with no `volume` line at all (proof cell F15) - the text itself,
+    // which `WriteManifest` above cannot produce: read as no identity and
+    // refused by the same name.
+    ASSERT_TRUE(WriteManifest(dir.string(), manifest.value()).ok());
+    DropManifestKey(dir, "volume");
+    auto keyless = ReadManifest(dir.string());
+    ASSERT_TRUE(keyless.ok()) << keyless.status().message();
+    EXPECT_EQ(keyless.value().volume_id, 0u);
+    laid = LayOutRestore(request);
+    ASSERT_FALSE(laid.ok());
+    EXPECT_NE(laid.message().find("names no `volume`"), std::string::npos) << laid.message();
+    EXPECT_FALSE(fs::exists(target.path / "kds.db")) << "a refused restore laid out a file";
 
     // Another volume's: the backup's segments are not that volume's.
     BackupManifest other = manifest.value();

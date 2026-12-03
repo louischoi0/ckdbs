@@ -485,9 +485,6 @@ inline constexpr std::size_t kSegmentRecordKeyOffset = 40;
 inline constexpr std::size_t kSegmentVolumeIdOffset = 56;
 // 40 bytes of version 2's header, a 16-byte key and an 8-byte identity.
 inline constexpr std::size_t kSegmentUsedSize = 64;
-// What version 2's header CRC covered, and where version 3's second run of
-// covered bytes starts: the CRC field itself is skipped, nothing else is.
-inline constexpr std::size_t kSegmentCrcSecondRunOffset = kSegmentReservedOffset;
 
 static_assert(offsetof(SegmentHeaderFields, magic) == kSegmentMagicOffset);
 static_assert(offsetof(SegmentHeaderFields, format_version) == kSegmentFormatVersionOffset);

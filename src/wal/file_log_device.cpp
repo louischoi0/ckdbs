@@ -2,7 +2,6 @@
 
 #include <fcntl.h>
 #include <stdio.h>
-#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -15,12 +14,14 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <system_error>
 #include <utility>
 #include <vector>
 
 #include "kds/base/contention.hpp"
+#include "kds/base/kernel_random.hpp"
 
 namespace kds::wal {
 namespace {
@@ -214,22 +215,13 @@ StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenReadOnly(
 }
 
 StatusOr<RecordKey> FileLogDevice::DrawRecordKey() {
-    // 16 bytes never block once the pool is initialised and are returned
-    // whole (getrandom(2): reads of up to 256 bytes are not interrupted);
-    // anything else is a failure, never a shorter key.
-    unsigned char bytes[2 * sizeof(std::uint64_t)];
-    ssize_t got;
-    do {
-        got = ::getrandom(bytes, sizeof(bytes), 0);
-    } while (got < 0 && errno == EINTR);
-    if (got != static_cast<ssize_t>(sizeof(bytes))) {
-        return Status::IoError(std::string("FileLogDevice: no random bytes for a segment's key: ") +
-                               (got < 0 ? std::strerror(errno) : "short read"));
+    // Whole or not at all (`KernelRandom`): a failure is never a shorter key.
+    std::uint64_t words[2] = {0, 0};
+    if (Status s = KernelRandom(std::as_writable_bytes(std::span(words)), "a segment's key");
+        !s.ok()) {
+        return s;
     }
-    RecordKey key;
-    std::memcpy(&key.k0, bytes, sizeof(key.k0));
-    std::memcpy(&key.k1, bytes + sizeof(key.k0), sizeof(key.k1));
-    return key;
+    return RecordKey{words[0], words[1]};
 }
 
 StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(std::uint64_t volume_id,

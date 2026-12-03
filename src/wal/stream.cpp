@@ -251,22 +251,23 @@ Status WalStream::ScanTail(std::uint64_t segment_no) {
 Status WalStream::ScrubTail(std::uint64_t segment_no, std::uint64_t offset,
                             std::span<const std::byte> past_end) {
     // **What lies past the end is zeroed before anything is appended there**
-    // (wal.md §4.2). A record is accepted on its CRC and `lsn == position`
-    // alone, so a lost run's intact record above a hole - a power cut that
-    // kept a later block of buffered writes and lost an earlier one - would
-    // become part of the stream again the moment new appends end exactly at
-    // its start.
+    // (wal.md §4.2). A record is accepted on its length, its tag and
+    // `lsn == position` alone, so a lost run's intact record above a hole -
+    // a power cut that kept a later block of buffered writes and lost an
+    // earlier one - would become part of the stream again the moment new
+    // appends end exactly at its start.
     //
     // **The record header at the end itself is replaced by a marker**
-    // (`kTornMarkerTotalLen`, WAL-AB-001's E2) when it is not zero. Not
-    // zeroed: a non-zero header that does not decode is what makes the torn
-    // tail torn to the scans after this one (`recovery_torn_tail`). Not
-    // kept, as it was: a torn record's own header carries a true tag under
-    // this segment's key, which the reopened stream goes on using - kept, it
-    // stood over zeroes for the mount's later scans, and came back under a
-    // later run's bytes at any power cut that lost its sector. No record
-    // boundary can fall inside it (every record is at least a header long),
-    // and the first append overwrites it.
+    // (`kTornMarkerTotalLen`) when it is not zero. Not zeroed: a non-zero
+    // header that does not decode is what makes the torn tail torn to the
+    // scans after this one (`recovery_torn_tail`). Not kept: a torn record's
+    // own header carries a true tag under this segment's key, which the
+    // reopened stream goes on using, so a kept header is accepted wherever
+    // the bytes under it carry its record's CRC - over these zeroes by the
+    // mount's later scans, or under a later run's bytes after a power cut
+    // that loses this sector. No record boundary can fall inside it (every
+    // record is at least a header long), and the first append overwrites
+    // it.
     //
     // **The bytes are the scan's**, never read a second time, and tested a
     // 4 KiB block at a time with `memcmp` rather than byte by byte: a
@@ -276,7 +277,8 @@ Status WalStream::ScrubTail(std::uint64_t segment_no, std::uint64_t offset,
     // that holds a non-zero byte to the last are written as zeroes, and
     // `Open`'s sync makes that durable before the first append can be.
     if (past_end.size() < kRecordHeaderSize) {
-        // Fewer bytes than a header decode as nothing, under any key.
+        // Fewer bytes than a header decode as nothing, under any key, and
+        // no append fits there: they are left as they are, zero or not.
         return Status::OK();
     }
     static const std::array<std::byte, kRecordHeaderSize> kZeroHeader{};

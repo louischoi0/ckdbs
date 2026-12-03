@@ -960,6 +960,18 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                              ", opening only past the stop lsn " +
                              std::to_string(mount_anchor.durable_lsn));
     }
+    // **A volume created by this start is on its device before the log's
+    // directory is touched** (wal.md §4.1). The bootstrap leaves it in the
+    // pool, and the stream's open below creates and syncs a first segment
+    // that carries its identity: a start that ended between that and the
+    // volume's first writeback would leave a segment whose identity no data
+    // file holds - the next start draws another, and refuses that segment as
+    // another volume's at every start until the directory is emptied. No
+    // gate is set yet, and nothing of a fresh volume is logged (the
+    // bootstrap is unlogged), so this sync waits on no log.
+    if (expeditor->database_->created) {
+        if (Status s = expeditor->store_->Sync(); !s.ok()) return s;
+    }
     // **Under the volume's identity**: a segment in `wal_dir` that carries
     // another is refused by the stream's open below, before recovery reads a
     // record of it (KG-512's case, a fresh data file on a used directory).

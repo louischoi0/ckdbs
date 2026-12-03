@@ -397,7 +397,10 @@ nothing of the value at another. ∎
 **Lemma S.** After an open's sync returns, the durable bytes from the end
 `e` it found to the segment's end are a marker or zeros at `e` and zeros
 above it: **no header that stood at or above `e` before the open is on
-the device, then or later.**
+the device, then or later.** *Where fewer than 32 bytes lie between `e`
+and the segment's end the scrub writes nothing and they stay as they
+are (added at S2's review): no candidate fits in fewer than a header's
+bytes, so none is a header.*
 
 **Proof.** The open's scan ends at `e` in an unsealed last segment and
 hands the bytes past it to the scrub (`stream.cpp:213-232`). The scrub
@@ -435,17 +438,28 @@ The first scan of a mount is the stream's open, and it alone reads at
 foreign-headed (lemma F). Before any other scan runs, the open has
 scrubbed and synced (lemma S), so analysis, redo and the assertion's
 scan find at `e` the marker, which no key accepts, or - once recovery
-has appended - this run's own record. **A scan that reads while the
-writer writes** - the assertion's scan runs after recovery's undo has
-appended and with the writer thread started (`expeditor.cpp:1011`,
-`:1341`), and no flush was found between them - sees at `e` the page
-before the write, which is the marker, or the page after it, which is an
-own-headed header: no third foreign-headed candidate. What such a read
-does to an own-headed one is not this order's (§10).
+has appended - this run's own record. **No scan of a mount reads while
+another thread writes the segment's bytes** (re-read at S2, lines as S2
+lands them): the assertion's scan (`expeditor.cpp:1361`) runs after
+recovery's undo has appended and with the writer thread started
+(`:1031`), but that thread reaches the stream only through `SyncDevice`
+(`manager.cpp:145`; `writer.hpp:62-63`) and writes no record's byte;
+every append and every flush between the open and that scan is the
+mounting thread's own, as the scan is, and a peer core handed the
+instance's registry does not scan (`core_runtime.cpp:337`). So at `e`
+such a scan finds the marker, or a record this run flushed whole: no
+third foreign-headed candidate. *As S1 wrote it this paragraph took the
+read to be concurrent and rested on an unstated premise - that a read
+beside a write sees the eight bytes at `e` all old or all new; a mix of a
+new `total_len` over the marker's zero tag would be a foreign-headed
+candidate at 2^-32. The premise is not needed on this path. It is
+`[assumed]`, and needed, for any scan a later stage runs beside a
+writer; a cell's fixture with a registry of its own is the one such
+reader today and is no mount.*
 
 A restore's scans read segments a backup or the archive copied whole.
 Those are sealed (§4.2), so a scan of them ends on a `PAD`, or on the
-restore's own cut, below which `CutLogAt` has written zeros
+restore's own cut, from which on `CutLogAt` has written zeros
 (`restore.cpp:95-121`); the restored volume's first open then runs as
 any open does. ∎
 
@@ -708,7 +722,13 @@ CLA's proposal, recorded as that:
   the assertion's scan at a mount can do so is the review's reading of
   the mount's order and was not confirmed here, nor what a torn read of
   an own-headed record would cost it. It is today's tree's question, not
-  the format's; S2 reads it and files what it finds.
+  the format's; S2 reads it and files what it finds. **Read at S2: it
+  cannot, on a mount** - the writer thread syncs and writes no record's
+  byte, and the scan and every write before it are one thread's (§4.4,
+  as corrected). Not read: a record appended after recovery's last flush
+  and before that scan is in the ring and not on the device, so the scan
+  ends below it; whether any record the assertion's pass needs can be
+  appended there is the order's stage log's to carry.
 - The host's kernel was not read (M1 to M4).
 
 ## 11. The review
@@ -730,3 +750,34 @@ lemma K, §5 and every citation, and found no defect in those. Applied:
 
 Rejected: none.
 
+
+## 12. S2's review of §4.4 and §6.2 (2026-12-03)
+
+§4.4's lemma S and its count, and §6.2, were written after §11's review
+and had none. S2's review (`critics-developer`, on `wal-ab-001-s2-wip`
+at `760e35bd0`) read both against the code as built, and ran three
+probes of its own on the scrub beside the stage's cells.
+
+| | reading | what moved |
+|---|---|---|
+| lemma S, each step | holds as built: the scan hands an unsealed last segment's tail to the scrub; the marker unless the 32 bytes are zero, zeros above; the open's sync before the first append; nothing else writes the last segment | the qualifier for fewer than 32 bytes before the segment's end (§4.4), which the proof did not state; `wal.md` §4.2 states it |
+| the count | holds: the open's is the first scan of a mount; earlier segments end on a `PAD` or by exhaustion | "a scan that reads while the writer writes" rested on an unstated premise about a read beside a write; replaced by the mount's order as read (§4.4, §10) |
+| the restore's paragraph | holds | "below which" was wrong: `CutLogAt` zeroes from the cut on |
+| §6.2, form 1 | holds; F13 runs it, and is red with the marker left out | - |
+| §6.2, form 2 | holds under M1; F14 runs it, and is red with the marker left out | F14's second cut is a write of the kept sector and a sync, not a second power cut on the device: the same bytes under M1, and said here |
+
+Probes, each passed: an end 24 bytes before the segment's end with
+non-zero bytes there (left as they are, nothing read); a marker left by
+an earlier open, then three opens with nothing appended (the marker
+stands, the first append replaces it); a zero header at the end with
+non-zero bytes above (no marker, the bytes zeroed).
+
+**§8's cells, as S2 lands them**: F1 to F11, F13 and F14 as the hand-over
+left them; **F12 added** (`ATornRecordWhoseMixLiesInTheCrcsKernelIsStillAccepted`);
+**F15's absent key** now run on a manifest whose text has no `volume`
+line, where it was run only on `volume 0`; **F6's third clause** now run
+on a manifest of the superblock before this one, where it was run only
+on 32.
+
+The line numbers of §4.4 and §6.2 are `1d57650ef`'s, the commit this
+proof was read at, except where a paragraph says it was re-read at S2.

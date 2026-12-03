@@ -28,6 +28,11 @@ namespace kds::bootstrap {
 struct BootstrapResult {
     server::SuperBlock superblock;
     catalog::Catalog catalog;
+    // Whether this call made the volume (the fresh path below) rather than
+    // found it. A created volume is in the pool only: nothing here writes
+    // it back, and the caller that opens a log beside it makes it durable
+    // first (`Expeditor::Open`, wal.md §4.1).
+    bool created = false;
 };
 
 // Brings a database up on `store`:

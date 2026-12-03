@@ -403,9 +403,11 @@ int main(int argc, char** argv) {
     // it names against its size and checksum. Nothing runs.
     if (!mode.verify_backup.empty()) {
         auto manifest = kds::server::ReadManifest(mode.verify_backup);
-        kds::Status s = manifest.ok()
-                            ? kds::server::VerifyBackupFiles(mode.verify_backup, manifest.value())
-                            : manifest.status();
+        // Another build's backup is refused as that, before a file of it is
+        // read (B9): an older manifest lacks what this build's check needs.
+        kds::Status s = manifest.ok() ? kds::server::CheckBackupBuild(manifest.value())
+                                      : manifest.status();
+        if (s.ok()) s = kds::server::VerifyBackupFiles(mode.verify_backup, manifest.value());
         // ED-S2 (B9b): the pages the log rebuilds whole, which the data
         // file's check passes torn as STOP's and the layout's do.
         std::vector<kds::PageId> whole_in_log;

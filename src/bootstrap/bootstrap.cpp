@@ -92,7 +92,7 @@ StatusOr<BootstrapResult> BootstrapDatabase(storage::PageStore& store,
         // again would be destructive.
         catalog::Catalog catalog(store, sb.inline_cell_width());
         catalog.SetLogger(log);
-        return BootstrapResult{sb, std::move(catalog)};
+        return BootstrapResult{sb, std::move(catalog), /*created=*/false};
     }
 
     if (existing.status().code() != StatusCode::kNotFound) {
@@ -103,6 +103,12 @@ StatusOr<BootstrapResult> BootstrapDatabase(storage::PageStore& store,
     // bootstrap the catalog's fixed pages on top of the same store. This is
     // the one moment the cell width is chosen; every mount after this one
     // validates against it.
+    // 0 is no identity: the superblock's decode refuses it, so a volume made
+    // under it would be written and then never mount.
+    if (volume_id == 0) {
+        return Status::InvalidArgument(
+            "bootstrap: a fresh database needs a volume identity, and 0 is none");
+    }
     auto created = store.CreateAt(server::kSuperBlockPageId);
     if (!created.ok()) return created.status();
 
@@ -129,7 +135,7 @@ StatusOr<BootstrapResult> BootstrapDatabase(storage::PageStore& store,
         return s;
     }
 
-    return BootstrapResult{sb, std::move(catalog)};
+    return BootstrapResult{sb, std::move(catalog), /*created=*/true};
 }
 
 }  // namespace kds::bootstrap

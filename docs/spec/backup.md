@@ -99,13 +99,20 @@ volume's identity** (`volume`, the superblock's `volume_id`, which the
 backup's segments carry in their headers; `wal.md` §4.1), start and stop LSN
 and segments, and every file with its size and CRC32C, closed by a CRC32C of
 the text. An unknown format, another build's superblock or a mismatching
-file is refused by name - **the file's name and sizes, never a checksum's
-value**: a log segment's whole-file CRC32C is a function of its record key
+file is refused by name - **another build's superblock first**
+(`CheckBackupBuild`), by a restore and by `--verify-backup` alike and before
+a file is read, so a backup of an older superblock is refused as that and
+not for the `volume` its manifest could not carry; and a mismatching file by
+**its name and sizes, never a checksum's value**: a log segment's whole-file CRC32C is a function of its record key
 and tags, which no text the server returns carries (`wal.md` §4.1). **A
 backup's log is read under the manifest's identity**, there being no page 0
 beside it to ask: a manifest that names no `volume` is refused by name, and
-one that names another volume's finds every segment refused as that. A
-restore keeps the identity where it redraws the lineage (B12), because the
+one that names another volume's finds every segment refused as that. **The
+data file a restore lays out carries that identity too**: page 0 of the
+backup's own data file, or of the snapshot named beside it (path D), is
+compared with the manifest's `volume` before the restore is marked owed, and
+another volume's is refused there, by the file's name, with nothing laid
+out. A restore keeps the identity where it redraws the lineage (B12), because the
 restored volume goes on reading the backup's own segments.
 
 **B9a - Every page and every record a backup carries is checked by its own
