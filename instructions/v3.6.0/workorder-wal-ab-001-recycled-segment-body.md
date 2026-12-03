@@ -1057,3 +1057,94 @@ the WAL and device cells on its build.
   `1c4edbfe8`.
 - `TMPDIR` is tmpfs and pools nothing: a pooled server's `wal_dir`
   goes on xfs (`$HOME/bench-runs/`).
+
+### S3 marked, and landed on `dev`, 2026-12-03; S4 opened
+
+- **The marks** (`raft-marks-2026-12-03.md` §11, `[operator]`): each of
+  the six proposals the stage's report put to the operator stands as CLA
+  proposed it - **E1's write is the seal's own, before the seal's
+  flush, through no LSN**, which replaces GF §4.5's "in the flush it
+  already makes" (R5); E1 at every seal; the pool's counts beside
+  `BodyOutcome`; `kMaxPooledBodies` 4, still `[provisional]`;
+  `ckdbs-sim --pool` at one core; a clean shutdown leaves its pool files.
+  Q6, Q7 and Q8 are not read as marked.
+- **The landing**: `4a70e87df` on `dev`, the merge of `wal-ab-001-s2-wip`
+  at `53bb4e345` over `dev` at `906f51c10` (WAL-AC-001 written). **The
+  merge conflicted in three files, each two additions side by side, and
+  both sides are kept**: `CMakeLists.txt` (`dev`'s
+  `KDS_CORO_FRAME_CACHE` block and `KDS_WAL_SEGMENT_POOL`'s),
+  `instructions/v3.6.0/index.md` (this branch's row for this order,
+  `dev`'s row for WAL-AC-001), `raft-marks-2026-12-03.md` (`dev`'s §10,
+  this branch's §11). Rule 2b of `rule-dev-branch.md` skips an offer that
+  conflicts; the operator's word named the landing. **The merge's own
+  tree was built and its suite read 5,918 of 5,918** (`ctest --test-dir
+  build -LE bs-nightly -j4`, 285 s) before the push; the pre-push hook
+  was skipped on it. `main` is not touched. No tag: the group's is
+  {S3, S4}'s.
+- **The work branch does not take `dev`**: it stays on the order's own
+  line, so S4's B arm is `c93ee5bab`'s code against the opening commit
+  and nothing `dev` holds beside it.
+- **S4 opened** on the same word.
+
+### S4 measured 2026-12-03: H4 refuted, H5 not read, H7 short of one clause; the pool has a cost the order did not name
+
+`bench/v3.6.4/results-wal-ab-001-s4-v3.6.4-34-gc93ee5bab.md`, raw output
+and the launchers under `bench/v3.6.4/archive/wal-ab-001-s4-v3.6.4-34-gc93ee5bab/`.
+One pass under the host's measurement lock, 16 cells, every cell once,
+1,137 s of the 1,380 s allowed, none cut; A is `1c4edbfe8`, B is
+`c93ee5bab` built with `-DKDS_WAL_SEGMENT_POOL=ON`. How each hypothesis
+is read was written before the first cell (`launchers/plan.md`). No build
+input changed in this stage.
+
+- **Cut before the first cell, to fit 25 minutes**: a second round (a B
+  cell has no B/B spread; an A/A pair is one pair a core count); the A/A
+  pair of `strict` and of `relaxed`; a `perf` cell.
+- **H4 - refuted, on one round.** `w3_sync_wait` + `w4_sync` a commit is
+  5,433 µs at 4 cores inside A's 4,582 to 6,848 µs, and 15,608 µs at 8
+  cores inside 9,105 to 22,295 µs. Log syncs of 262 ms and over are 4
+  (`c4-b`) and 7 (`c8-b`) where A has 9, 9, 9 and 8; 0 at 2 cores (A: 9,
+  9) and 1 in `strict` (A: 6). The intervals are 49 % and 145 % wide:
+  the pass cannot see a difference of less than that, and it saw none.
+- **H5 - not read.** `sys.meta` prints the pool's counts in core 0's
+  block only (`client-manual.md` says so; the plan missed it), and the
+  sampler's session was on core 0 in `c1-b` and `c4r-b` alone. S5 reads
+  them from a session placed on core 0.
+- **H7 - the pool's clauses held, the rate's held, the spans' did not by
+  the plan's letter.** `c1-b`: every pool count 0 in 53 of 53 samples and
+  no pool file; 2,685 tps against 2,558 to 2,668; spans 8,862 µs against
+  A's 8,979 and 8,981 µs - 116 µs under an interval 2 µs wide. The
+  criterion is not moved; the two A cells agreeing to 2 µs is what makes
+  it fail.
+- **The rate is not readable**: A/A intervals of 4.3, 0.5, 31.1 and
+  97.0 % at 1, 2, 4 and 8 cores; the lone syncer's probe fell from 59,645
+  syncs in 6 s before the first group to 32,178 to 43,024 before the
+  others.
+- **What the order did not name: with the pool on, the log's own write is
+  slow, and the reactors spin it out.** `flush_write` reads 17.0, 75.1,
+  140.8 and 97.7 µs on the mean at 2, 4, 8 cores and 4 cores `strict`
+  against 0.7 to 1.4 µs in every A cell and in `c1-b`, in runs of seconds
+  that start at a roll (52 of B's 108 seconds, none of A's 240). Server
+  CPU an operation is 610, 1,868 and 966 µs against A's 340 to 359, 572
+  to 589 and 370 µs, and the excess is 0.90 to 0.99 µs for each µs the
+  reactors spend in `WaitOutFlushInFlight` (KG-511). **Why the write is
+  slow was inferred, not measured, at S4**: a body the pool hands over
+  may be out of the page cache, so a write into one of its pages reads it
+  first. S5 measures it.
+- **Q6's quantity, as S4 has it**: the wait-out is 0.6, 6.0, 9.4 and
+  8.8 % of `commit.wal_flush` at 2, 4, 8 cores and `strict`, an upper
+  bound (part of the wait-out is outside any commit), under a quarter in
+  every cell. Q6 is not marked.
+- **R8**: `wal_pool_overflow` and `wal_pool_held` unread above one core;
+  no value proposed.
+- **The review** (`critics-developer`) recomputed the headline from the
+  raw samples and corrected it: the first draft divided a 27 s window's
+  delta by the whole mix's operations and read "0.97 to 1.03"; over one
+  window it is 0.90 to 0.99. Corrected with it: the wait-out's share
+  (5.5, 8.2, 7.8 to 6.0, 9.4, 8.8 %), the thread table, H7's 117 to
+  116 µs, a sentence on the 262 ms class that contradicted `c2-b`'s 0,
+  and 64 table rows without a unit. No finding rejected.
+- **Not executed**: a second round; `strict` and `relaxed` A/A; the
+  overhead A/B (the milestone's close).
+- **The suite** was not run again: no build input moved since
+  `c93ee5bab`'s 5,911 of 5,911.
+

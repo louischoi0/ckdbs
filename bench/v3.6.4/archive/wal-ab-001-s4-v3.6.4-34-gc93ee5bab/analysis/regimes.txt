@@ -1,0 +1,16 @@
+c1-a1   secs 27 slow  0 fast 27 | commits/s slow      0 fast   2609 | write mean slow    0.0 fast  0.74 us | reactor CPU s/s slow  0.00 fast  0.55 | max 1-s write mean 1 us
+c1-b    secs 27 slow  0 fast 27 | commits/s slow      0 fast   2582 | write mean slow    0.0 fast  0.72 us | reactor CPU s/s slow  0.00 fast  0.55 | max 1-s write mean 1 us
+c1-a2   secs 27 slow  0 fast 27 | commits/s slow      0 fast   2592 | write mean slow    0.0 fast  0.69 us | reactor CPU s/s slow  0.00 fast  0.55 | max 1-s write mean 1 us
+c2-a1   secs 27 slow  0 fast 27 | commits/s slow      0 fast   3173 | write mean slow    0.0 fast  1.11 us | reactor CPU s/s slow  0.00 fast  0.86 | max 1-s write mean 1 us
+c2-b    secs 27 slow  8 fast 19 | commits/s slow   3332 fast   3685 | write mean slow   58.0 fast  1.12 us | reactor CPU s/s slow  1.19 fast  0.99 | max 1-s write mean 135 us
+c2-a2   secs 27 slow  0 fast 27 | commits/s slow      0 fast   3091 | write mean slow    0.0 fast  1.08 us | reactor CPU s/s slow  0.00 fast  0.82 | max 1-s write mean 3 us
+c4-a1   secs 27 slow  0 fast 27 | commits/s slow      0 fast   4146 | write mean slow    0.0 fast  1.36 us | reactor CPU s/s slow  0.00 fast  1.50 | max 1-s write mean 2 us
+c4-b    secs 27 slow 16 fast 11 | commits/s slow   3106 fast   2333 | write mean slow  109.9 fast  1.25 us | reactor CPU s/s slow  2.70 fast  0.86 | max 1-s write mean 487 us
+c4-a2   secs 27 slow  0 fast 27 | commits/s slow      0 fast   3262 | write mean slow    0.0 fast  1.28 us | reactor CPU s/s slow  0.00 fast  1.25 | max 1-s write mean 2 us
+c8-a1   secs 27 slow  0 fast 27 | commits/s slow      0 fast   2666 | write mean slow    0.0 fast  1.39 us | reactor CPU s/s slow  0.00 fast  1.68 | max 1-s write mean 2 us
+c8-b    secs 27 slow 14 fast 13 | commits/s slow   1341 fast   1425 | write mean slow  253.3 fast  1.07 us | reactor CPU s/s slow  4.71 fast  0.86 | max 1-s write mean 593 us
+c8-a2   secs 27 slow  0 fast 24 | commits/s slow      0 fast   1454 | write mean slow    0.0 fast  1.18 us | reactor CPU s/s slow  0.00 fast  0.87 | max 1-s write mean 1 us
+c4s-a   secs 27 slow  0 fast 27 | commits/s slow      0 fast   1892 | write mean slow    0.0 fast  1.20 us | reactor CPU s/s slow  0.00 fast  0.76 | max 1-s write mean 2 us
+c4s-b   secs 27 slow 14 fast 13 | commits/s slow   1092 fast   1672 | write mean slow  234.8 fast  1.21 us | reactor CPU s/s slow  2.35 fast  0.67 | max 1-s write mean 1219 us
+c4r-a no flush_write rows
+c4r-b no flush_write rows

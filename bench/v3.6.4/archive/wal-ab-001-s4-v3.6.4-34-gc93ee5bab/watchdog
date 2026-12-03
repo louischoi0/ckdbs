@@ -1,0 +1,18 @@
+08:49:54 progress age 54s: 08:49:00 cell c1-a1
+08:50:54 progress age 54s: 08:50:00 cell c1-b
+08:51:54 progress age 2s: 08:51:52 cell c1-a2 rc 0 56s  max_pool_files=0 polls_with_wal_dir=56
+08:52:54 progress age 55s: 08:51:59 cell c2-a1
+08:53:54 progress age 54s: 08:53:00 cell c2-b
+08:54:54 progress age 55s: 08:53:59 cell c2-a2
+08:55:55 progress age 48s: 08:55:07 probe before c4: 32178 syncs in 6 s
+08:56:55 progress age 25s: 08:56:30 cell c4-a1
+08:57:55 progress age 30s: 08:57:25 cell c4-b
+08:58:55 progress age 34s: 08:58:21 cell c4-a2
+08:59:55 progress age 27s: 08:59:28 cell c8-a1
+09:00:55 progress age 22s: 09:00:33 cell c8-b
+09:01:55 progress age 4s: 09:01:51 cell c8-a2
+09:02:55 progress age 64s: 09:01:51 cell c8-a2
+09:03:55 progress age 37s: 09:03:18 cell c4s-a
+09:04:55 progress age 27s: 09:04:28 cell c4s-b
+09:05:55 progress age 19s: 09:05:36 cell c4r-a
+09:06:55 progress age 16s: 09:06:39 cell c4r-b
