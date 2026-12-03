@@ -213,6 +213,24 @@ The operator's words and dates behind each rule: `git show e71412f32:CLAUDE.md`.
   90 % of a fresh probe reading rather than 33,000, and skip fstrim. Cell
   tps did not follow the probe (6,395 to 7,690); whether a cell fills the
   cache within itself is unverified.
+- **A measurement names its method, and the operator names the method.**
+  The device's state is an independent variable (operator, 2026-12-03):
+  a results file's Stamp carries a row **Method**, a figure is compared
+  only with figures of the same method and level, and which method a
+  measuring stage runs under is asked of the operator when the stage
+  opens. The names (`dev`:
+  `instructions/v3.6.0/workorder-wal-ab-002-pool-read-on-a-fixed-device.md`
+  §2):
+  - **`DEV-FIXED`** - a memory-backed `null_blk` device with XFS, made
+    new for every cell, its completion delay set to a level (`L0` none,
+    `L100` 100 µs, `L1000` 1 ms). Reads the engine's own cost with the
+    device held. Not durability across a power cut, and not a real
+    drive. The rig is unverified on the host until WAL-AB-002-S0.
+  - **`DEV-GATED`** - the host's NVMe, a cell started only on a probe at
+    or above 90 % of the rested reading, after 90 s idle.
+  - **`DEV-ASIS`** - the host's NVMe run whatever the probe reads
+    (WAL-AB-001's S4 and S5). Nothing is read across its cells.
+  - **`DEV-TMPFS`** - the log on tmpfs: a floor with no device.
 - **A running measurement is watched every minute** by a 60 s watchdog
   polling a file it writes; an orphaned one is resumed at once.
 - **A measurement has a time budget**: 25 minutes a stage, 80 minutes a
