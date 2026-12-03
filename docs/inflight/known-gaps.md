@@ -787,11 +787,17 @@ re-read sixteen**; the others are as true as the commit each names.
   `WalTaggedStreamTest.ATornRecordAimedAtItsHeaderOverZeroesIsNotReadAfterTheOpen`
   and `...ATornRecordsHeaderDoesNotComeBackUnderALaterRunsBytes`, each
   red with the marker left out).
-  **What a recycled segment body would add** (WAL-AB-001-S3, unbuilt):
-  the lost sectors would hold an earlier segment's bytes and not zeros,
-  so a client other than the record's writer, given exact knowledge of
-  the record's bytes there, could lay the bytes that make the mix pass
-  (the proof's §6.1). It qualifies `wal.md` §5.2's "The record's CRC
+  **What a pooled segment body adds** (WAL-AB-001-S3; built behind
+  `KDS_WAL_SEGMENT_POOL`, a build option that is off, and then only at two
+  cores and above - `docs/spec/wal.md` §4.1): on a pooled body the lost
+  sectors hold an earlier segment's bytes and not zeros, so **the gap is
+  wider there than over zeros** - a client other than the record's
+  writer, given exact knowledge of the record's bytes there, can have
+  laid the bytes that make the mix pass (the proof's §6.1), and the
+  by-accident rate no longer rests on the lost sectors being zeros. In a
+  default build no body is pooled and the entry stands as written above.
+  No cell runs the wider form: the simulated cut is a suffix of the
+  unsynced bytes and tears no record by sector. It qualifies `wal.md` §5.2's "The record's CRC
   makes the split atomic", which holds to the CRC's strength. The guard
   the proof names and does not design is a digest of the record's bytes
   whose collisions depend on the key (its §6.3, Q4 (b), not taken). No

@@ -31,7 +31,11 @@
 //     torn tail: the writer was interrupted mid-record, so the bytes after
 //     it were never acknowledged to anyone (section 4.2). `stopped_early()`
 //     reports it because it is worth metering, not because it is a fault.
-//   - the last created segment running out of records. A clean stop.
+//   - the last created segment running out of records. A clean stop -
+//     on zeroes. Where the segment's body is a pooled file
+//     (`log_device.hpp`) the stream's end stands on an earlier segment's
+//     bytes instead, which read as the first case: `stopped_early()` then
+//     says what lay at the end, not that a writer was interrupted.
 //
 // A PAD marker is neither: it seals a segment, so the walk continues at the
 // next one if that segment exists, and stops if it does not. Reading past a

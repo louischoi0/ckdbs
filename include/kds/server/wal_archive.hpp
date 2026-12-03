@@ -46,7 +46,9 @@
 // **Fail-closed** (BR-Q2 (a)): while archiving is failing and the WAL
 // directory's filesystem has less than `kReserveSegments` segments free,
 // `blocking()` is true and every statement that writes the log is refused
-// by name (the dispatcher's gate), until archiving recovers.
+// by name (the dispatcher's gate), until archiving recovers. A body the log
+// device's pool holds is a segment's space that the next roll takes instead
+// of the filesystem's, and counts as free.
 namespace kds::server {
 
 // **A command may be bounded** (DS-S2): with `archive_command_timeout_s`
@@ -91,6 +93,14 @@ public:
     WalArchiver(const WalArchiver&) = delete;
     WalArchiver& operator=(const WalArchiver&) = delete;
 
+    // **The files the log device's body pool holds now**
+    // (`LogDevice::body_pool`): each is a segment's space already in hand,
+    // and the reserve's test counts it as free. Set before `Start`, or
+    // never: with none, nothing is counted.
+    void CountPooledBodies(std::function<std::uint64_t()> pooled) {
+        pooled_bodies_ = std::move(pooled);
+    }
+
     void Start();
     void Stop();
     // Wakes the thread to look again (a seal, a test).
@@ -122,6 +132,7 @@ private:
     void UpdateBlocking(bool failing);
 
     const Wiring wiring_;
+    std::function<std::uint64_t()> pooled_bodies_;  // set before `Start`
     std::atomic<std::uint64_t> next_;
     std::atomic<bool> blocking_{false};
     std::atomic<std::uint64_t> archived_{0};

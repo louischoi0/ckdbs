@@ -446,10 +446,45 @@ Status WalStream::SealLocked() {
         ring_used_.store(used + written.value(), std::memory_order_relaxed);
         append_lsn_.store(lsn + written.value(), std::memory_order_relaxed);
     }
-    // A tail too short to hold even a record header is left as the zeroes the
-    // segment was created with. **This is a seal**, and `log_scanner.cpp`
-    // tells it from a torn tail by this same `kRecordHeaderSize` bound
-    // (2026-08-12); read as torn, it would drop every later segment.
+    // A tail too short to hold even a record header takes no marker. **This
+    // is a seal**, and `log_scanner.cpp` tells it from a torn tail by this
+    // same `kRecordHeaderSize` bound (2026-08-12); read as torn, it would
+    // drop every later segment.
+    if (remaining > 0 && remaining < kRecordHeaderSize) {
+        // **Its 8, 16 or 24 bytes are written as zeroes** (wal.md §4.1, E1).
+        // A segment's body can be a retired segment's file, whose bytes lie
+        // wherever this stream has not written, and a short tail that is
+        // not zero reads as damage to a scan that ends in this segment (a
+        // restore's, of a backup's stop segment). At every seal, whatever
+        // built the body: the open's scrub leaves a tail this short as it
+        // finds it, so the run that seals a segment is not always the run
+        // that took its body.
+        //
+        // **Before the seal's flush, and through no LSN.** Before: a sync
+        // claims a record only after it read a flushed LSN at or above that
+        // record's end. Where the seal's own record is staged - a backup's
+        // stop (`AppendAndSeal`), a roll's last record - the flush below
+        // stores that LSN after this write returned, so whichever sync makes
+        // the record durable began after these bytes were the device's, and
+        // covers them. Where nothing is staged the flush stores nothing and
+        // that argument is not available: the roll's own sync, which is
+        // unconditional, covers the tail, and a bare `Seal()` on an empty
+        // ring - no engine path - leaves it to the next sync. Through no LSN: the
+        // tail's end is the next segment's first position, which the
+        // stream's arithmetic reads as that segment's.
+        //
+        // A flush in flight is inside the device's `WriteAt`; it is waited
+        // out, and none can be claimed under this latch.
+        WaitOutFlushInFlight();
+        if (stopped()) return StoppedStatus();
+        static const std::array<std::byte, kRecordHeaderSize> kZeroTail{};
+        const Lsn at = append_lsn();
+        if (Status s = device_->WriteAt(SegmentOf(at), OffsetOf(at),
+                                        std::span(kZeroTail).first(remaining));
+            !s.ok()) {
+            return FailStop(s);
+        }
+    }
 
     if (Status s = FlushLocked(); !s.ok()) {
         return s;

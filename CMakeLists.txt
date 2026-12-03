@@ -289,6 +289,17 @@ if(KDS_LATCH_HOLD_CENSUS)
     target_compile_definitions(kds PUBLIC KDS_LATCH_HOLD_CENSUS=1)
 endif()
 
+# WAL-AB-001-S3: the mount opens the log's device to pool retired segments'
+# files as later segments' bodies, at two cores and above
+# (`include/kds/wal/log_device.hpp`, P1 to P8; `docs/spec/wal.md` §4.1). Off
+# by default until its measurement closes (WAL-AB-001-Q8). The option gates
+# the mount's argument alone: the pool's code is in every build, and every
+# build's open removes the pool files a build with it on left.
+option(KDS_WAL_SEGMENT_POOL "Recycle retired WAL segment files as segment bodies above one core" OFF)
+if(KDS_WAL_SEGMENT_POOL)
+    target_compile_definitions(kds PUBLIC KDS_WAL_SEGMENT_POOL=1)
+endif()
+
 add_executable(kds_server src/server/main.cpp)
 target_link_libraries(kds_server PRIVATE kds)
 
