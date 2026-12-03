@@ -1,0 +1,92 @@
+# Document ids — `<CATEGORY>-<LL>-<NNN>`
+
+**Operator decision, 2026-12-03**, verbal, given in Korean and recorded in
+English: *"The document management scheme changes. `$Category`, a two-letter
+code, a version. Example: `WAL-AA-001`. `001`, `002` state that an order is
+a follow-up milestone to the same milestone."*; then *"Leave this in
+Claude's development rules."* (`instructions/v3.2.0/raft-marks-2026-12-03.md`
+§1.)
+
+Written by CLA in a claude.ai session on `direct-io-orders-and-document-ids`,
+a branch of the session's clone, from `34c31605` (`origin/dev`), documents
+only.
+
+Tags: `[operator]` the operator's word; `[design]` CLA's reading of it,
+adopted with this file unless the operator says otherwise (§5 lists each).
+
+## 1. The id `[operator]`
+
+A milestone work order written from 2026-12-03 on is named
+
+    <CATEGORY>-<LL>-<NNN>        e.g. WAL-AA-001
+
+- **`CATEGORY`** - what the milestone is about.
+- **`LL`** - two capital letters: which milestone of that category.
+- **`NNN`** - three digits: `001` is the milestone's first order; `002`,
+  `003`, ... are **follow-up orders to the same milestone**, and the number
+  is how a reader knows it.
+
+## 2. How each part is given `[design]`
+
+1. **A category is a subsystem's short name in capitals, 2 to 5 letters**,
+   one per row of §4's table. A category is added by the commit that first
+   uses it, with its row; an order is never filed under a category that
+   has no row.
+2. **Letters run `AA`, `AB`, ... `AZ`, `BA`, ... inside one category**, in
+   the order the milestones are written, and are never reused: an
+   abandoned milestone keeps its letters.
+3. **A new piece of work takes new letters at `001`.** `NNN` rises only
+   for an order that continues one milestone - what its close left open,
+   its next step on the same hypothesis, its exploratory order's build. An
+   order that depends on another, or comes after it, is not thereby its
+   follow-up.
+4. **A follow-up's status header names the order it follows** and says in
+   one sentence what that order left to it. `001` names none.
+5. **The file is `workorder-<category>-<ll>-<nnn>-<slug>.md`**, lower
+   case, in the version directory work orders are written in
+   (`instructions/README.md`). A census, a proof or a results file an
+   order produces carries the id the same way (`wal-aa-001-s0-census.md`,
+   `results-wal-aa-001-s1-<describe>.md`).
+6. **An order's items carry its id**: stage `WAL-AA-001-S0`, rule
+   `WAL-AA-001-R1`, operator item `WAL-AA-001-Q1`. **Inside its own order
+   an item may be written by its suffix alone** (`S0`, `R1`, `Q1`);
+   everywhere else - another order, a spec, a results file, a commit
+   message, a source comment - it is written whole. Hypotheses (`H1`) are
+   an order's own and are cited as `WAL-AA-001`'s `H1`.
+
+## 3. What does not change `[design]`
+
+- **Nothing is renamed.** Every order written before 2026-12-03 - AL
+  through GF - keeps its two-letter id, its file and every citation of it;
+  the rule "nothing is back-filled" (`CLAUDE.md`, Version Management)
+  holds for names as for numbers.
+- **A follow-up to a two-letter order is a new id at `001`** in its
+  category, and its header names the old order (rule 2.4's sentence). The
+  old order gains no number.
+- **The register** (`instructions/milestones.md`) keeps one table: a new
+  id goes in the `id` column as written, and the file's queries say how
+  each form is matched.
+- Raft marks keep their date names; specs, rules and `docs/inflight/`
+  files keep theirs.
+- A new id never collides with an old one: an old id is two letters alone,
+  a new one always carries its category and its number.
+
+## 4. Categories
+
+| category | covers | first used |
+|---|---|---|
+| `WAL` | the log: its device, its flush, its sync, its segments, recovery's reading of it (`docs/spec/wal.md`) | `WAL-AA-001`, 2026-12-03 |
+| `IO` | how the engine reaches a device: the reactor's I/O backend, the data file's open mode, its reads and write-out as I/O (`docs/spec/sched.md`, `docs/spec/page.md` §4, §9, §12, §13) | `IO-AA-001`, 2026-12-03 |
+
+## 5. What the operator has not said `[design]`
+
+Each is CLA's reading above and is the operator's to change:
+
+- whether letters run per category (rule 2.2) or in one sequence across
+  categories;
+- the category list, and whether it is closed;
+- whether old orders are ever renamed (§3 says never);
+- whether a follow-up to a two-letter order may instead be numbered under
+  the old id;
+- whether the scheme reaches documents other than work orders and the
+  files they produce.
