@@ -56,8 +56,9 @@ MemoryLogDevice::Segment MemoryLogDevice::TakeBody(std::span<const std::byte> he
         ++pool_counts_.built;
         return Segment{};
     }
-    Segment body = std::move(pool_.front());
-    pool_.pop_front();
+    // The newest, as `FileLogDevice::TakePooled` takes (P5).
+    Segment body = std::move(pool_.back());
+    pool_.pop_back();
     ++pool_counts_.taken;
     return body;
 }

@@ -103,7 +103,7 @@ public:
     // a run pools, `ReclaimDetached` keeps the durable bytes of a retired
     // segment **this run created or adopted** (P2), up to
     // `kMaxPooledBodies` of them (P3), and a creation or an adoption that
-    // carries a whole header block takes the oldest as the new segment's
+    // carries a whole header block takes the newest as the new segment's
     // durable base and writes the header over its first block (P5, P6): the
     // segment then reads an earlier segment's bytes wherever its own stream
     // has not written, and a crash that drops an unsynced write brings them
@@ -257,13 +257,15 @@ private:
     // both crashes do first. Under mutex_.
     void DropUnnamed();
 
-    // The pool (`BeginRun`): retired segments' durable bytes, oldest first.
+    // The pool (`BeginRun`): retired segments' durable bytes in the order
+    // they were pooled; a take pops the back. No page cache is modelled, so
+    // the preparer's read (`BodyPoolCounts::read`) is never counted here.
     // Segments below `poolable_from_` were not built by this run (P2).
     bool pool_on_ = false;
     std::deque<Segment> pool_;
     std::uint64_t poolable_from_ = 0;
     BodyPoolCounts pool_counts_;
-    // The new segment's durable base: the pool's oldest where this run
+    // The new segment's durable base: the pool's newest where this run
     // pools and `header` is a whole block, otherwise empty. Under mutex_.
     Segment TakeBody(std::span<const std::byte> header);
     // P1 and P2 at a run's start, the pool's switch left as it is. Under

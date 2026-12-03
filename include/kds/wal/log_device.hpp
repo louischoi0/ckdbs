@@ -96,9 +96,14 @@
 //       failed one leaves it out of the pool for the run.
 //   P5  A body is taken only inside the body's build, after the leftover
 //       temporary file of the number being built has been unlinked: the
-//       pool's oldest file is renamed to that temporary name, never over a
-//       file already there. An empty pool, or a take that fails at any
-//       step, is the build as it always was (reserve, zero, fsync).
+//       pool's **newest** file - the one pooled last - is renamed to that
+//       temporary name, never over a file already there. An empty pool, or
+//       a take that fails at any step, is the build as it always was
+//       (reserve, zero, fsync). A body built ahead that was taken is read
+//       whole before it is offered (WAL-AB-002, Q9), so its pages are in
+//       the page cache when the log reaches them; a failed read drops it
+//       as a failed build is dropped. The order is argued in
+//       `instructions/v3.6.0/wal-ab-002-s1-proof.md`: no lemma uses it.
 //   P6  A taken body is the creation's from there on exactly as a built
 //       one: the header over its first block, whole, and that write's
 //       `fdatasync` before the name; the name never over a file already
@@ -176,6 +181,7 @@ enum class BodyPool : std::uint8_t { kOff, kOn };
 struct BodyPoolCounts {
     std::uint64_t pooled = 0;    // retired segments whose files entered the pool (P4)
     std::uint64_t taken = 0;     // bodies a build took from it (P5)
+    std::uint64_t read = 0;      // taken bodies the preparer read whole and then offered
     std::uint64_t built = 0;     // bodies reserved, zeroed and synced instead
     std::uint64_t refused = 0;   // poolable segments P3's tests or P4's rename turned away
     std::uint64_t overflow = 0;  // poolable segments retired while the pool was full

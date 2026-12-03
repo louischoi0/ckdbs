@@ -1,6 +1,6 @@
 # Work order WAL-AB-002 - the body pool read on a device whose state is set, not met: Q10's build, and WAL-AB-001's questions asked again under a named measurement method
 
-Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0; S0 LANDED NARROW 2026-12-03** - the rig verified, H1 not executed (Q12); **S1 LANDED 2026-12-03** - Q3 accepted under auto gate (§5). **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
+Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0; S0 LANDED NARROW 2026-12-03** - the rig verified, H1 not executed (Q12); **S1 LANDED 2026-12-03** - Q3 accepted under auto gate (§5); **S2 LANDED 2026-12-03** - Q10 built behind the option (§9). **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
 given in Korean and rendered here: *"This milestone has to be judged on a
 device that never delays a write, independently of the device's writes. The
 device's state is an independent variable."*; then *"Write the follow-up
@@ -477,3 +477,124 @@ it, and its verdict under C1' is lemma F's, which does not.
   not fixed before the first stage landed, as `CLAUDE.md` requires).
 - **Next**: S2, the build of Q10 behind `KDS_WAL_SEGMENT_POOL` per §6 and
   the proof's §1 and §5. H1 still gates any `DEV-FIXED` cell (Q12).
+
+### STAGE S2 landed, 2026-12-03 (runner run 1796310939264, auto gate on)
+
+[implemented] On `wf-wal-ab-002` from `219f9c6b4`. Q10 is built behind
+`KDS_WAL_SEGMENT_POOL` as the proof's §1 writes it. It is off by
+default, and on only at two cores and above.
+
+- **The take is the newest** (P5'). `FileLogDevice::TakePooled` and
+  `MemoryLogDevice::TakeBody` pop `pool_.back()`. P5's text is updated
+  in `log_device.hpp`, `file_log_device.hpp`, `memory_log_device.hpp`
+  and `wal.md` §4.1, which also names `wal-ab-002-s1-proof.md` as the
+  argument for the order.
+- **The preparer's read** (Q9 (a)). `BuildBody` reports whether it took
+  a pooled body or built one (`bool* taken`). `BuildAhead` reads a taken
+  body whole under `prepare_mutex_` before the header is written
+  (`ReadWhole`, 1 MiB `pread`s into one buffer that is discarded, EINTR
+  retried, a short file refused). An inline take by the creating roll is
+  not read.
+- **A failed read** (Q10 (a)) drops the body the way a failed header
+  write does: the temporary name is unlinked and nothing is prepared,
+  and the roll then takes or builds inline.
+- **The count** (Q11 (a)). `BodyPoolCounts::read` counts taken bodies
+  that were read whole and then offered. It stays 0 on the memory
+  device, which models no page cache.
+- **R7** is met by printing `SHOW META`'s pool block, with
+  `wal_pool_read` added, **on every core**. It used to print on core 0
+  only. There is one device for the instance; a peer's attached manager
+  reaches it through the shared stream, and `body_pool()` takes the
+  device's own lock. So the instance's count is one number and is read
+  whole wherever a session lands: there is nothing to sum.
+  `client-manual.md` is updated to match.
+- **KG-513** gets the newest-first line the proof's §3 asked for, and
+  **KG-514** now names the build, with H3 left to S3.
+- **The guards** (proof §5), in `tests/wal_body_pool_test.cpp`, are 33
+  cells, 6 of them new:
+  - `ThePoolIsBoundedAndHandsOutItsNewestFirst`, the cell that pinned
+    the oldest, now turned to the newest;
+  - `TheMemoryDeviceTakesTheSameSegmentsBytesAsTheFileDevice`, one
+    retire sequence with a batch over the bound, run on both devices;
+  - `ABodyTakenAheadIsReadWholeAndABuiltOneIsNot`;
+  - `ATakenBodyIsNotOfferedWhileThePreparerReadsIt`, where a creating
+    roll on a second thread waits out the read and enters the body that
+    was read;
+  - `ABodyReadAheadIsTheOneTheAdoptionEnters`;
+  - `ATakenBodyWhoseReadFailsIsDroppedAndTheRollBuilds`, through a new
+    seam `SetReadSeamForTest`;
+  - `ATakenAndReadBodyLeftByACrashIsNeverAdopted`, which pins a state
+    and is not a guard.
+
+  `AnAdoptedSegmentWithATakenBodyIsNamedAsABuiltOneIs` is turned to the
+  newest-first inodes.
+- **Each guard taken out alone turns its cells red**, run on the
+  reviewed tree (`~/bench-runs/wal-ab-002/s2/guards2.log`):
+  - the file take from the front: 3 cells;
+  - the memory take from the front: 1 cell;
+  - the read skipped: 3 cells;
+  - a failed read offered: 1 cell.
+
+  WAL-AB-001's R7 cells (C1 to C16) are in the same file and passed in
+  every run.
+  **Correction**: the first run of that script copied the mutated memory
+  device over its own backup and left the source taking the front. The
+  later green reading (33 of 33) is from after the fix, and the guard
+  table above is from the run after it.
+- **Review** (`critics-developer`, report-only while the suite ran). It
+  found no correctness bug: the lock order `prepare_mutex_` →
+  `segments_mutex_` holds everywhere, the failed path cleans up, and the
+  peer-core claim is verified. **Applied**:
+  - `ReadGate` is declared before the device in the seam cells, so a
+    failed assertion cannot leave the preparer waiting on a destroyed
+    condition variable;
+  - `read` is counted only for a body that was offered, so a read body
+    whose header write failed no longer counts;
+  - a stale assertion message is fixed;
+  - the hold cell's comment overclaimed, so a discriminating roll was
+    added and the original flow kept as its own cell;
+  - the read and header failures share one cleanup;
+  - `BuildBody`'s flag became an optional pointer, which drops a dummy
+    local;
+  - the read's error text is built once;
+  - `ReadWhole` says that a shutdown waits out a cold read;
+  - the crash-leftover cell says it pins a state.
+
+  **Not applied**: `readahead(2)` in place of the read loop, because it
+  only starts the I/O and Q9 asks for a whole read.
+- **Suite** (`scripts/test.sh`'s range, Debug, `ctest -LE bs-nightly
+  -j4`, under `mlock build`):
+  - Before the review: 5,923 of 5,923, 281 s, 15:24 to 15:29 UTC.
+  - On the reviewed tree: 5,923 of 5,924. The failure was
+    `ExpeditorTest.OnConflictDoUpdateRefusesARowItsViewCannotSee`,
+    `bind() failed: Address already in use`. That is KG-022's
+    probe-and-release port window, now shown rather than suspected and
+    recorded in the entry. The cell is one-core and pool-free.
+  - Re-run on the same tree: **5,924 of 5,924 passed, 0 failed**, 281 s,
+    15:50 to 15:55 UTC.
+  - 3 cells are disabled and 2 skipped by their own guards.
+- **Corpus** (`scripts/sim.sh` with `SIM_BIN=build/ckdbs-sim`, the Debug
+  simulators of the reviewed tree): **299 runs, 0 failures**. Bodies
+  taken:
+  - one-core pooled backup: 4, 1, 5, 0, 3 and 2 on the six committed
+    seeds;
+  - multi-core pooled, 8 seeds twice: 64 at two cores and 68 at four.
+- **Cut for the time budget, and owed to S3**: the end-to-end smoke with
+  the option on, in a Release `-DKDS_WAL_SEGMENT_POOL=ON` server, at two
+  cores and four. It is the only run of the `#ifdef` and of the read
+  against a real server. Its script is ready at
+  `~/bench-runs/wal-ab-002/s2/smoke/smoke.py` (WAL-AB-001-S3's, adapted):
+  it checks `wal_pool_read` > 0 and ≤ `taken`, and that every one of 32
+  sessions prints the pool block. S3 builds that binary as arm B' and
+  runs the smoke before its first cell. The corpus does not stand in for
+  it, because the simulators run `MemoryLogDevice`. The suite was also
+  not run in an option-on build; the option changes only
+  `expeditor.cpp`'s choice of `BodyPool`.
+- **Time**: builds and tests ran 15:18 to 15:55 UTC, 37 minutes against
+  the 25-minute stage budget. The overrun is the suite re-run after the
+  review and the re-run after KG-022's failure, both of which gate the
+  stage. No time was spent waiting for the lock.
+- Overhead not measured; it is measured at the milestone's close.
+- **Next**: S3. Q2, the method, is CLA's proposal under auto gate when S3
+  opens. H1 still gates any `DEV-FIXED` cell (Q12), and the rig's
+  `sudo -n` is refused under auto gate.

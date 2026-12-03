@@ -2934,15 +2934,22 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
             os << " wal_first_segment=" << wal_->stream()->device()->first_segment()
                << " wal_segments_removed=" << wal_->stream()->device()->segments_removed()
                << " wal_remove_failures=" << wal_->recycle_failures();
-            // **The body pool's** (WAL-AB-001; `LogDevice::body_pool`): the
-            // retired segments it kept, the bodies builds took from it and
-            // the ones they built instead, what its tests turned away, what
-            // was retired while it was full, and what it holds now. All but
-            // `built` stay 0 where the device does not pool.
+        }
+        // **The body pool's** (WAL-AB-001; `LogDevice::body_pool`): the
+        // retired segments it kept, the bodies builds took from it, those
+        // the preparer read whole before offering them (WAL-AB-002), the
+        // ones built instead, what its tests turned away, what was retired
+        // while it was full, and what it holds now. All but `built` stay 0
+        // where the device does not pool. **On every core** (WAL-AB-002-R7):
+        // the device is the instance's one, its counts are kept under its
+        // own lock and readable from any thread, so a sampler whose session
+        // moves cores reads the whole count wherever it lands.
+        {
             const wal::BodyPoolCounts pool = wal_->stream()->device()->body_pool();
             os << " wal_pool_pooled=" << pool.pooled << " wal_pool_taken=" << pool.taken
-               << " wal_pool_built=" << pool.built << " wal_pool_refused=" << pool.refused
-               << " wal_pool_overflow=" << pool.overflow << " wal_pool_held=" << pool.held;
+               << " wal_pool_read=" << pool.read << " wal_pool_built=" << pool.built
+               << " wal_pool_refused=" << pool.refused << " wal_pool_overflow=" << pool.overflow
+               << " wal_pool_held=" << pool.held;
         }
 
         // **How many commits this core's fsyncs are amortised over** (AF-T5):
