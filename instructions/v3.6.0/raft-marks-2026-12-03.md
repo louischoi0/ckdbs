@@ -68,3 +68,14 @@ day's marks are kept, and so that none of these is later read as one.
 | **Not the operator's** | every line above. In particular **the proof has not been read by the operator**, and the order's Q1 asked for exactly that |
 | **Within the allowance of §4** | C1' is still one format event - one header field and one rule for a record's bytes 4 to 7 - at the versions Q2 named |
 | **Recorded at** | the order's status, items table and §9; `wal-ab-001-s1-proof.md` §9; `index.md` |
+
+## 8. WAL-AB-001 handed to another host at S2; dev and main synced and pushed with the hook skipped
+
+| | |
+|---|---|
+| **Word** | *"Then the measurements and the implementation after this will be done on another host. Mark the milestone so the work can be taken up on the other host, sync dev and main, and push, no verify."* (given in Korean in the Claude Code session that ran WAL-AB-001 under §6, after CLA reported that nothing of the engine had landed and that this host - four cores, a rotational virtual disk, no toolchain of its own - cannot read the order's cells at 4 and 8 cores; rendered here). Before it: *"End the current build."* |
+| **Mark** | **The session stops at S2, in progress**, `[operator]`: the order's status and §9 say where the work stands and what the next session does first. **`dev` and `main` receive the branch** - S0, S1, the merge of `main`'s re-filing, and this mark - **pushed with the pre-push hook skipped**, `[operator]`. **`main` thereby also receives what `dev` held and `main` did not**: the sixteen commits to `30855b2ae`, GD-S1's engine change among them |
+| **What was skipped, said plainly** | **the hook, and with it the suite: this session ran no suite on anything that is pushed** - not at the opening commit, not on the merge of the re-filing, which was not built either. What GD's stages ran on `dev` is in GD's own records and was not re-run or read here |
+| **CLA's reading, not the operator's word** | S2's written and unbuilt code is **not** in `dev` or `main`: it is on its own branch, `wal-ab-001-s2-wip`, pushed beside them. The word asked for the milestone to be marked and the branches synced; it did not ask for an unbuilt format event - superblock 44, segment format 3 - on `main`, and one word puts it there if that was meant |
+| **Does not settle** | Q1, the operator's own reading of the proof; who takes the order up, and under which word - §6's standing go-ahead was the session's and ends with it; a tag or a version |
+| **Recorded at** | this file; the order's status and §9; `index.md`; `milestones.md` is unchanged, the order being open still |

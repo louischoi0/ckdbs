@@ -19,6 +19,15 @@ records - **and C1 is revised to C1'**, a keyed tag over the record's CRC;
 added (Q9). S2 builds C1', C2 and E2. Where §2 to §4 below say "seed",
 the proof's §2 is what is built.
 
+**HANDED TO ANOTHER HOST 2026-12-03, at S2, in progress**
+(`raft-marks-2026-12-03.md` §8): on the operator's word the measurements
+and the rest of the build are done on another host. **Nothing of the
+engine has landed**: S0 and S1 are documents, and S2 is written and
+neither built whole nor run, on the branch `wal-ab-001-s2-wip`. §9's last
+entry says where the work stands and what the next session does first.
+**The standing go-ahead of §6 was this session's**; the session that
+takes the order up is given its own word.
+
 **Written 2026-12-03** (`raft-marks-2026-12-03.md` §3), on the operator's
 words, each given in Korean and rendered here: *"Then
 build GF and the throughput rises and the wait falls? Other than at one
@@ -419,3 +428,81 @@ written by this stage.
 **Carried to S2 as a question of today's tree, not the format's**: the
 assertion's scan at a mount may read the last segment while the writer
 writes it (proof §4.4, §10) - read and filed there.
+
+### Handed to another host 2026-12-03, at S2
+
+On the operator's words, given in Korean and rendered here: *"Then the
+measurements and the implementation after this will be done on another
+host. Mark the milestone so the work can be taken up on the other host,
+sync dev and main, and push, no verify."* (`raft-marks-2026-12-03.md` §8.)
+
+**Where the work stands.**
+
+| | state | where |
+|---|---|---|
+| S0, the census | landed, documents | `1d57650ef` |
+| S1, the proof | landed, documents and one script | `5dd7ac3b4` |
+| the re-filing by y-series | merged from `main`: this order and its census and proof are in `v3.6.0/` | `147866f94` |
+| **S2, the format** | **written; not built whole; no cell run; not reviewed; not landed** | branch `wal-ab-001-s2-wip`, the commit titled "WIP WAL-AB-001-S2", and the merge of this branch above it |
+| S3 to S7 | not started | - |
+
+**S2 as it stands on `wal-ab-001-s2-wip`** (the WIP commit's message lists
+the files): the record's tag and the version-3 header (`record.hpp`,
+`record.cpp`), the device's key draw and identity (`log_device`,
+`file_log_device`), the scan's key and identity test (`log_scanner`), the
+stream's key and E2's marker (`stream.cpp`), superblock 44 with
+`volume_id`, the bootstrap and the server's draw, the manifest's `volume`
+key and the backup refusal without a checksum, the cells
+(`tests/wal_record_tag_test.cpp`, `tests/siphash_test.cpp`, additions to
+`backup_restore_test.cpp` and `superblock_test.cpp`), and `wal.md` §4.1
+and §4.2, `backup.md` B9 and the manual.
+
+**What was and was not checked on this host** (Debug, gcc 13.3 in a
+container; the host has no toolchain of its own, four cores and a
+rotational virtual disk): `libkds`, `kds_server`, both simulators and
+`kds_bs_tests` compiled and linked with S2's change, no error.
+`kds_tests` had compiled 105 of its files when the build was stopped, and
+**none of the cells S2 adds or edits was among them**. That build was of
+the tree before `main`'s re-filing was merged in. **No cell, no suite and
+no measurement was run, at the opening commit or after it.**
+
+**What the next session does first, in order.**
+
+1. Check out `wal-ab-001-s2-wip`; build Debug; fix what does not compile
+   in `kds_tests` (the call sites were moved by a script: `RecordKey{}`
+   and `kds::kUnnamedVolumeId` were inserted at 80 places in 27 files).
+2. Run `tests/wal_record_tag_test.cpp` and `tests/siphash_test.cpp`
+   before anything else. **If `ASeedInTheCrcCancelsOutOfAMixedCandidate`,
+   `TheSameCandidateIsRefusedUnderEveryKey`,
+   `ATornRecordAimedAtItsHeaderOverZeroesIsNotReadAfterTheOpen` or
+   `ATornRecordsHeaderDoesNotComeBackUnderALaterRunsBytes` is red, the
+   proof or the build is wrong and S2 does not land** - those are the
+   proof's cells F2, F13 and F14, never run.
+3. Re-pin `kGoldenLogCrc` (`tests/wal_golden_log_test.cpp`): the log's
+   bytes moved, and the test prints the value. Say why in its comment.
+4. Expect red cells that write a hand-made record or segment header into
+   a device and then scan it: they were given `RecordKey{}` and a header
+   with no key and identity 0, and must take the segment's key from its
+   header and stamp the device's `volume_id()`.
+5. The full suite; the tools that parse a segment
+   (`tools/dh_image_census.py`, `tools/br_drill.py`, `tools/dh_close.py`,
+   `tools/kds_backup.py`); `known-gaps.md` - KG-512 closed but for a
+   volume and its restore sharing an identity, KG-513 narrowed by E2.
+6. A `critics-developer` review of S2 **and of the proof's §4.4 (lemma S)
+   and §6.2**, which were written after the proof's one review and have
+   had none.
+7. H3: the tag's cost a statement, interleaved A/B in `build-release`
+   against `1c4edbfe8`.
+8. The question carried from S1: whether the assertion's scan at a mount
+   can read the last segment while the writer writes it
+   (`expeditor.cpp`, `StartWriter` to `ResumeAssertionsAfterRecovery`).
+   Read here only as far as this: no flush call lies between them in
+   `expeditor.cpp`, and `mount_recovery.cpp` flushes pages at its end,
+   which the WAL gate turns into a log sync. Not settled.
+
+**The measurements are the other host's**: S4's and S5's cells at 4 and 8
+cores cannot be read on four cores, and none was attempted here.
+
+**The offers to `dev`** (rule 2b) for S0 and S1 were not pushed as they
+landed - the session held no credential until the operator named one at
+this hand-over; they reach `dev` with this entry.
