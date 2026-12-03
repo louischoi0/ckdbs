@@ -18,6 +18,11 @@ go-ahead does not reach it: Q3's own proposal is "the operator's own mark
 on S1's document", and that is what the order adopts. S2 does not open
 until the operator marks it.
 
+**Marked 2026-12-03**: Q3 is accepted as CLA's proposal, adopted under
+auto gate (runner run 1796310693298) - the runner's prompt for that run
+reaches a `[quiet-wrong]` item; it is not the operator's own mark, and the
+operator may reverse it (the order's §5, Q3).
+
 ## 0. The result in five lines
 
 1. **H2 holds** for every lemma of the two proofs: none uses the order in
@@ -64,8 +69,9 @@ until the operator marks it.
 - `TakePooled` pops `pool_.back()` (`src/wal/file_log_device.cpp:493-494`
   today pops the front); `MemoryLogDevice::TakeBody` the same
   (`src/wal/memory_log_device.cpp:59-60`), so the simulation's device and
-  the file device agree. `tests/wal_body_pool_test.cpp:248-261` pins the
-  oldest today and is turned to the newest.
+  the file device agree. `tests/wal_body_pool_test.cpp:243-263`
+  (`ThePoolIsBoundedAndHandsOutItsOldestFirst`) pins the oldest today and
+  is turned to the newest.
 - **The read** (Q9 (a)): in `BuildAhead`, after `BuildBody` returns a
   body that `TakePooled` handed over, and before the header is written
   over its first block, the preparer reads the file whole - 1 MiB `pread`s
@@ -76,8 +82,11 @@ until the operator marks it.
   read would be the roll's own wait, which is what Q10 of WAL-AB-001 was
   written to take off it.
 - **A failed read** (Q10 (a)): the taken body is closed and its temporary
-  name unlinked, and nothing is prepared - as a failed build is dropped
-  today (`:577-578`); the creating roll then builds or takes inline.
+  name unlinked, and nothing is prepared - as a failed header write drops
+  a built or taken body today (`:584-588`; a failed `BuildBody` removes
+  its own file, `:529-533`, and `:577-578` returns); the creating roll
+  then builds or takes inline. `BuildBody` does not report whether it
+  took or built: S2 has it say so.
 - **A count**: `BodyPoolCounts` gains `read` (bodies the preparer read
   whole) beside `taken` (Q11 (a)); `held` stays derived. The counts are
   summed over cores where they are reported (the order's R7), which is
@@ -99,7 +108,7 @@ taken, or rests on a property that one pooled file has and another lacks.
 | GF §4.4, Z10 and Z11 | a pool file's every byte synced before its detach; its extents durable from its first build's `fsync` (M3) | no: of every member |
 | GF (e), §4.5, E1 | the seal and the tail; E1 at every seal, pooled or not (`raft-marks-2026-12-03.md` §11, item 2) | no |
 | GF (f), (g), (h), (i) | whole-file copies; the link count and extents; `named_end_` | no |
-| WAL-AB-001 lemma K, §4.1 | "every pooled or poolable `m` is at most `n - 2`" when `StartSegment(n)` runs, because a detach takes only segments below the last (`stream.cpp:378` in that proof, at `1d57650ef`; `stream.cpp:416-420` here) | no: a bound on every member. With the newest taken, `m = n - 2` is the common case rather than only that of a pool holding one file; K's argument covers it - `m`'s last write, its seal's flush, precedes `StartSegment(m + 1)` and so `StartSegment(n)` |
+| WAL-AB-001 lemma K, §4.1 | "every pooled or poolable `m` is at most `n - 2`" when `StartSegment(n)` runs, because a detach takes only segments below the last (`stream.cpp:378` in that proof, at `1d57650ef`; `stream.cpp:416-420` here) | no: a bound on every member. With the newest taken, `m = n - 2` can be met whenever the last batch pooled `n - 2` (the detach's bound follows the durable redo start, so how often is not read here); K's argument covers it - `m`'s last write, its seal's flush, precedes `StartSegment(m + 1)` and so `StartSegment(n)` |
 | WAL-AB-001 lemma L, §4.2 | what of a key or a tag leaves the engine | no; the read (§4) returns nothing to anyone |
 | WAL-AB-001 lemma F, §4.3 | the four bytes at `p + 4` are residue fixed before the key (K), zeros, or the stream's non-tag bytes; M5 | no: F holds for residue of any segment; it does not use which |
 | WAL-AB-001 lemma S and the count, §4.4 | the open's scrub over the last segment | no |
@@ -119,7 +128,11 @@ age: (a1) and K need only `m < n` and `m <= n - 2`, (b) only "this run",
 F only "fixed before the key", §4.4's Z10 and Z11 only "synced before its
 detach". Under the oldest-first take a pooled file is taken within
 `kMaxPooledBodies` takes; that bound is what GF's (a2) step 3 states and
-what this order gives up, and nothing but that step reads it.
+what this order gives up, and no lemma but that step reads it. One stated
+exposure lengthens without changing its statement: GF §4.7's constraint (a
+link or a reference copy made after P3's test) now has a front file's
+whole stay in the pool, up to the run, to be met in before the file is
+taken.
 
 **DY's adoption** (`AdoptPrepared`, `:595-622`) compares a prepared
 header byte for byte and enters the body clean; with a taken body that
@@ -196,18 +209,20 @@ makes it easier to predict in practice is a reading, not shown here.
   roll builds or takes inline. An unlink that does not reach the disk
   leaves a temporary file, the case above.
 - **Its cost, not its correctness**: the read holds `prepare_mutex_` for
-  as long as a cold 64 MiB read takes, in place of a build's 64 MiB write
-  and `fsync`. A roll that meets it waits as it would have waited for the
-  build (`SegmentCreateTiming::body_wait_ns`). S3 reads that wait.
+  as long as a cold 64 MiB read takes, where a take holds it today for a
+  rename, an open and the header's write and sync only. A creating roll
+  that meets it blocks on the mutex (`:662-667`) for the rest of the read
+  (`SegmentCreateTiming::body_wait_ns`) - the roll's wait §1 keeps off the
+  inline take, here met when the preparer is late. S3 reads that wait.
 
 ## 5. The guards, each with the cell whose absence fails it (S2)
 
 | guard | cell | fails if |
 |---|---|---|
 | P5' (newest) | `wal_body_pool_test`: pool two retired files, roll once; the new segment's inode is the second's | the take is the front |
-| the memory device agrees | `MemoryLogDevice` with the pool on: the body taken carries the bytes of the segment retired last | `TakeBody` takes the front |
+| the memory device agrees | `MemoryLogDevice` with the pool on: the body taken carries the bytes of the segment pooled last (not retired last: a batch over the bound pools its lowest numbers, `memory_log_device.cpp:269-270` as `file_log_device.cpp:1061-1062`) - the same retire sequence, overflow included, run on both devices takes the same segment's bytes | `TakeBody` takes the front |
 | the read happens | a pool of one, a body asked for ahead: after `BuildAhead`, `body_pool().read == 1` and `taken == 1` | the read is skipped |
-| the read precedes the offer | `AdoptPrepared` of `n` answers `kNotReady` until `BuildAhead` of a taken body returns (`prepare_mutex_` held across the read) | the body is published before the read |
+| the read precedes the offer | `AdoptPrepared` of `n` answers `kNotReady` until `BuildAhead` of a taken body returns (`prepare_mutex_` held across the read; the cell asks with a header, since the stream's ask is headerless, `stream.cpp:591`, and blocks the read in a seam) | the read runs after `prepare_mutex_` is released - a cost guard, not a correctness one: a `pread` beside the log's appends changes no byte |
 | a failed read drops the body | the read made to fail (a seam S2 adds, as `SetDirSyncSeamForTest` fails the directory sync today, `wal_body_pool_test.cpp:427-441`): no prepared body, the temporary name gone, the roll builds | a failed body is offered |
 | (c) after the read | `FileLogDevice` only (`MemoryLogDevice` has no temporary name): the state a crash after the take and the read leaves - `<n>.log.tmp` holding an earlier segment's bytes, laid as `ALeftoverTemporaryFileIsRemovedBeforeTheTake` lays it (`:400-416`) after a take - then a reopen: it adopts nothing of `n`, and the next build of `n` unlinks the leftover | a leftover is adopted |
 

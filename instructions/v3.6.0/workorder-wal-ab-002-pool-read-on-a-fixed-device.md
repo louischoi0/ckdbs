@@ -1,6 +1,6 @@
 # Work order WAL-AB-002 - the body pool read on a device whose state is set, not met: Q10's build, and WAL-AB-001's questions asked again under a named measurement method
 
-Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0; S0 LANDED NARROW 2026-12-03** - the rig verified, H1 not executed (Q12); S1 written, waiting for Q3. **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
+Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0; S0 LANDED NARROW 2026-12-03** - the rig verified, H1 not executed (Q12); **S1 LANDED 2026-12-03** - Q3 accepted under auto gate (§5). **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
 given in Korean and rendered here: *"This milestone has to be judged on a
 device that never delays a write, independently of the device's writes. The
 device's state is an independent variable."*; then *"Write the follow-up
@@ -173,7 +173,7 @@ delay is a finding of S3, not an assumption of this order.
 | Q0 | Is the order opened, and how far? | S0 and S1, documents and a rig, then a stop | (b) whole | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone); the opening itself is the operator's invocation (`raft-marks-2026-12-03.md` §14) |
 | Q1 | What becomes of WAL-AB-001? | it closes narrow on what is on `dev` - the format, the pool behind an option that is off - with Q7 and Q8 carried here as Q5 and Q6, and the tag of {S3, S4} raised at that close | (b) it stays open and this order's stages are entered in its log | **not adopted**: closing WAL-AB-001 and raising its tag is another milestone's close and a tag, outside this milestone's standing word; left to the operator |
 | Q2 | **The method of each measuring stage**, asked at the stage's opening. | S3 under `DEV-FIXED` at `L0`, `L100`, `L1000`; one `DEV-GATED` pass at the close, reported beside it and deciding nothing | (b) `DEV-GATED` alone; (c) another set of levels; (d) both as bars | **not adopted**: `CLAUDE.md` gives a measuring stage's method to the operator at the stage's opening; asked when S3 opens |
-| Q3 `[quiet-wrong]` | H2: is the proof of "newest" accepted? | the operator's own mark on S1's document | - | **open, the operator's**: S1's document is written (`wal-ab-002-s1-proof.md`, H2 holds, §3 lists the one route possibly made easier); S2 waits for this mark |
+| Q3 `[quiet-wrong]` | H2: is the proof of "newest" accepted? | the operator's own mark on S1's document | - | **accepted**, CLA's proposal, adopted under auto gate (runner run 1796310693298) - not the operator's own mark that R3 names; the authority is the runner's prompt for that run, which reaches a `[quiet-wrong]` item. S1's document (`wal-ab-002-s1-proof.md`): H2 holds, §3 lists the one route possibly made easier (KG-513). The operator may reverse it: S2's take from the newest is then turned back to the oldest, and the preparer's read (Q9) stands alone |
 | Q4 | `DEV-FIXED` needs root on the host (`modprobe null_blk`, configfs, `mkfs.xfs`, `mount`) and RAM for the device. | the operator runs a set-up script once a session; the device is 12 GiB of the host's 32 `[assumed]` | (b) a `sudoers` line for the rig's script | **revised, then adopted** (adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone)): (a)'s premise does not hold against R2 - a device made new for every cell needs root at every cell, not once a session. **Revised proposal**: the operator runs `install-devfixed.sh` once, which puts a root-owned copy of the rig's script at `/usr/local/sbin/kds-devfixed` and one `sudoers` line for that copy alone; the copy takes a level and a cache mode from closed lists and no path or size; the device is 8 GiB (`size`), memory-backed, its pages given back on removal (`discard`), mounted at the root-owned `/mnt/kds-devfixed`. The host reads 30 GiB, 19 available (`free -g`, 2026-12-03), not 32. **Constraint**: a passwordless root command on the host; **effect**: anyone running as `ukjin` can make, mount and remove that one device. Installing it is the operator's act (sudo asks a password): a stop |
 | Q5 | The threshold (WAL-AB-001's Q7). | two cores and above; a two-core cell in S3 | (b) a boot key | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
 | Q6 | The close's bar, restated without the tail. | the option's default turns on only if H3, H5, H7 and H8 hold at every level and H4 or H6 holds at `L0`; otherwise the pool stays off and the close is narrow | (b) the 262 ms class as a bar at a named level; (c) a rate bar | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
@@ -433,3 +433,47 @@ device, and the method is **not proved: H1 was not executed**
 outside the tree, on purpose: `scratch.sh` in the main checkout's root, and
 `~/bench-runs/wal-ab-002/` (the probe's smoke directory and `s0/verify/`,
 whose files are copied into the archive).
+
+### STAGE S1 landed, 2026-12-03 (runner run 1796310693298, auto gate on)
+
+[verified] On `wf-wal-ab-002` from `e3e0e3b7b`, documents only. H2
+holds: no lemma of GF's proof or WAL-AB-001's uses the order in which the
+pool hands over its files; GF (a2) step 3 is the one argument that names
+it, and its verdict under C1' is lemma F's, which does not.
+
+- **Q3 accepted**, CLA's proposal, adopted under auto gate (runner run
+  1796310693298) - `[quiet-wrong]`, and not the operator's own mark that
+  R3 names; the authority is the runner's prompt. Marked in §5 and in the
+  proof's preamble. The operator may reverse it; S2's take then stays the
+  oldest.
+- **Review** (`critics-developer`, an independent read of the proof
+  against the tree; `src`, `include` and `tests` are unchanged from
+  `0d2b49daf`, so every cited line was checked as it stands). Verdict: H2
+  holds as written. **Applied** in `wal-ab-002-s1-proof.md`: the pinning
+  test's range `:243-263` for `:248-261`; the failed read's precedent is
+  the failed header write (`file_log_device.cpp:584-588`), not `:577-578`,
+  and `BuildBody` does not report whether it took or built - S2 adds it;
+  lemma K's `m = n - 2` "can be met", not "the common case"; GF §4.7's
+  exposure window lengthens for a file left at the pool's front (its
+  statement unchanged); §4's cost line corrected - a take holds
+  `prepare_mutex_` today for a rename, an open and the header only, so a
+  creating roll that meets a cold read blocks on it (`:662-667`); §5's
+  memory-device guard names the segment pooled last (a batch over the
+  bound pools its lowest numbers, `memory_log_device.cpp:269-270`,
+  `file_log_device.cpp:1061-1062`) and runs one retire sequence on both
+  devices; §5's "read precedes the offer" guard restated as a cost guard,
+  asked with a header (the stream's ask is headerless, `stream.cpp:591`).
+  CLA re-read `:525-535`, `:574-590`, `:660-668` and
+  `memory_log_device.cpp:266-271`: the new citations hold. **Not
+  applied**: the `read` count proves the code path, not that pages are
+  cached - left to Q11 (b), a `mincore` cell; §0 item 2 and §2's age
+  paragraph restate §3 and the table - kept, as a summary for the mark.
+- **Suite not run again**: no build input changed in this stage, and the
+  suite ran 5,918 of 5,918 on the same build inputs at `7e0999216`
+  (S0's entry; `git diff 7e0999216 e3e0e3b7b` is empty). Overhead not
+  measured; it is measured at the milestone's close.
+- **Tag group** {S0, S1} closes here under §6's `[PROPOSED]` groups, which
+  no mark fixed; no tag is raised for it in this stage (the groups were
+  not fixed before the first stage landed, as `CLAUDE.md` requires).
+- **Next**: S2, the build of Q10 behind `KDS_WAL_SEGMENT_POOL` per §6 and
+  the proof's §1 and §5. H1 still gates any `DEV-FIXED` cell (Q12).
