@@ -1,6 +1,6 @@
 # Work order WAL-AB-002 - the body pool read on a device whose state is set, not met: Q10's build, and WAL-AB-001's questions asked again under a named measurement method
 
-Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0; S0 LANDED NARROW 2026-12-03** - the rig verified, H1 not executed (Q12); **S1 LANDED 2026-12-03** - Q3 accepted under auto gate (§5); **S2 LANDED 2026-12-03** - Q10 built behind the option (§9). **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
+Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0; S0 LANDED NARROW 2026-12-03** - the rig verified, H1 not executed (Q12); **S1 LANDED 2026-12-03** - Q3 accepted under auto gate (§5); **S2 LANDED 2026-12-03** - Q10 built behind the option (§9); **S3 LANDED NARROW 2026-12-03** - `DEV-GATED` alone, a cut grid (§9). **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
 given in Korean and rendered here: *"This milestone has to be judged on a
 device that never delays a write, independently of the device's writes. The
 device's state is an independent variable."*; then *"Write the follow-up
@@ -172,7 +172,7 @@ delay is a finding of S3, not an assumption of this order.
 |---|---|---|---|---|
 | Q0 | Is the order opened, and how far? | S0 and S1, documents and a rig, then a stop | (b) whole | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone); the opening itself is the operator's invocation (`raft-marks-2026-12-03.md` §14) |
 | Q1 | What becomes of WAL-AB-001? | it closes narrow on what is on `dev` - the format, the pool behind an option that is off - with Q7 and Q8 carried here as Q5 and Q6, and the tag of {S3, S4} raised at that close | (b) it stays open and this order's stages are entered in its log | **not adopted**: closing WAL-AB-001 and raising its tag is another milestone's close and a tag, outside this milestone's standing word; left to the operator |
-| Q2 | **The method of each measuring stage**, asked at the stage's opening. | S3 under `DEV-FIXED` at `L0`, `L100`, `L1000`; one `DEV-GATED` pass at the close, reported beside it and deciding nothing | (b) `DEV-GATED` alone; (c) another set of levels; (d) both as bars | **not adopted**: `CLAUDE.md` gives a measuring stage's method to the operator at the stage's opening; asked when S3 opens |
+| Q2 | **The method of each measuring stage**, asked at the stage's opening. | S3 under `DEV-FIXED` at `L0`, `L100`, `L1000`; one `DEV-GATED` pass at the close, reported beside it and deciding nothing | (b) `DEV-GATED` alone; (c) another set of levels; (d) both as bars | **(b) `DEV-GATED` alone, on a grid cut to the stage budget**, CLA's proposal, adopted under auto gate (runner run 1796339225596) - not an operator mark. (a) cannot run: `DEV-FIXED`'s `sudo -n /usr/local/sbin/kds-devfixed` is refused in the runner's session (read again 2026-12-03 23:07 UTC), and H1, which gates it (R1, Q12), is unrun. The operator may reverse it: S3's `DEV-FIXED` levels then run in a session that may use the rig, after H1 |
 | Q3 `[quiet-wrong]` | H2: is the proof of "newest" accepted? | the operator's own mark on S1's document | - | **accepted**, CLA's proposal, adopted under auto gate (runner run 1796310693298) - not the operator's own mark that R3 names; the authority is the runner's prompt for that run, which reaches a `[quiet-wrong]` item. S1's document (`wal-ab-002-s1-proof.md`): H2 holds, §3 lists the one route possibly made easier (KG-513). The operator may reverse it: S2's take from the newest is then turned back to the oldest, and the preparer's read (Q9) stands alone |
 | Q4 | `DEV-FIXED` needs root on the host (`modprobe null_blk`, configfs, `mkfs.xfs`, `mount`) and RAM for the device. | the operator runs a set-up script once a session; the device is 12 GiB of the host's 32 `[assumed]` | (b) a `sudoers` line for the rig's script | **revised, then adopted** (adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone)): (a)'s premise does not hold against R2 - a device made new for every cell needs root at every cell, not once a session. **Revised proposal**: the operator runs `install-devfixed.sh` once, which puts a root-owned copy of the rig's script at `/usr/local/sbin/kds-devfixed` and one `sudoers` line for that copy alone; the copy takes a level and a cache mode from closed lists and no path or size; the device is 8 GiB (`size`), memory-backed, its pages given back on removal (`discard`), mounted at the root-owned `/mnt/kds-devfixed`. The host reads 30 GiB, 19 available (`free -g`, 2026-12-03), not 32. **Constraint**: a passwordless root command on the host; **effect**: anyone running as `ukjin` can make, mount and remove that one device. Installing it is the operator's act (sudo asks a password): a stop |
 | Q5 | The threshold (WAL-AB-001's Q7). | two cores and above; a two-core cell in S3 | (b) a boot key | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
@@ -598,3 +598,59 @@ default, and on only at two cores and above.
 - **Next**: S3. Q2, the method, is CLA's proposal under auto gate when S3
   opens. H1 still gates any `DEV-FIXED` cell (Q12), and the rig's
   `sudo -n` is refused under auto gate.
+
+### STAGE S3 landed narrow, 2026-12-03 (runner run 1796339225596, auto gate on)
+
+[measured] On `wf-wal-ab-002` at `7c5b194c4` (`v3.6.5-36-g7c5b194c4`),
+under **`DEV-GATED`**, on a grid cut to the stage budget. Results file:
+`bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`, and its
+archive beside it.
+
+- **Q2 (b)**, CLA's proposal, adopted under auto gate (§5). `DEV-FIXED`
+  cannot run in the runner's session: `sudo -n
+  /usr/local/sbin/kds-devfixed status` was refused again at 23:07 UTC.
+  H1 is still unrun, and it still gates every `DEV-FIXED` cell (R1, Q12).
+- **S2's owed smoke ran**: B' in Release at 2 and 4 cores, both
+  `ok: true`. `wal_pool_taken` and `wal_pool_read` were 3 = 3, 32 of 32
+  sessions printed the pool block, and every acknowledged row was
+  present after a `SIGKILL`.
+- **Cells.** A (the pool off) and B' (on) were built from this one commit
+  in 45 s. There were five cells, each started after 90 s idle and a
+  probe at or above 73,332 syncs: c4 A, B', A, then c2 B', A. Every cell
+  was gated, and c2-bp needed a second probe. **Cut**: 1 and 8 cores,
+  arm B, rounds 2 and 3, and every `DEV-FIXED` level.
+- **Readings.**
+  - At 4 cores, **H4 holds** with one B' cell: 16.49 KiB a transaction
+    (an estimate) against A's [18.66, 19.44]. The data file's syncs are a
+    confound that was not separated.
+  - **H5 holds** at 4 cores: 346 µs against A's [345, 350].
+  - **H7 is not decided**: the 28 s window opens before the pool fills.
+  - **H3, H6 and H8 were not executed.**
+  - B''s rate at 4 cores was 6,088 tps against A's [6,295, 6,319]. Q6 has
+    no rate bar, and the default arm is unchanged.
+  - Log syncs of 262 ms and over: 1 (B') against 5 in each A cell at
+    4 cores, and 0 against 5 at 2 cores. This is reported with no bar
+    (§3).
+- **Review** (`critics-developer`, over the file and its archive): every
+  figure matched the raw files. **Applied**:
+  - H7 was turned from "refuted" to "not decided" (the fill phase);
+  - `s3_summ.py` now reads the gzip side files and the pool's counts in
+    the window, so the table is regenerated from the archive;
+  - KiB a transaction is labelled an estimate, with its span stated;
+  - H4 gets the data-file confound, the one-cell caveat and the share
+    check (512 MiB of bodies against 450 and 592 MiB fewer bytes);
+  - the probe note is corrected from "four cells" to three plus the
+    smokes;
+  - the rate paragraph no longer calls the rate a bar.
+
+  Nothing was rejected.
+- **Suite not run again**: this stage changed no build input. Its
+  changes are `bench/` and `instructions/` only, and the suite ran 5,924
+  of 5,924 on the same build inputs at `7c5b194c4` (S2's entry).
+  Overhead not measured; it is measured at the milestone's close.
+- **Time**: 23:07 to about 23:33 UTC, which is 26 minutes against the
+  25-minute budget. That covers 45 s of builds, the 822 s pass and the
+  analysis. There was no lock wait.
+- **Next**: S4, the close. Under Q6 (a) the pool's default stays off,
+  because H3, H6 and H8 are unread and H7 is undecided. The close is
+  narrow.

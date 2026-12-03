@@ -1,0 +1,13 @@
+23:10:36 progress age 42s: 23:09:54 smoke B' at 4 cores rc=0
+23:11:36 progress age 6s: 23:11:30 cell c4-a1 gated=yes
+23:12:36 progress age 12s: 23:12:24 cell c4-a1 rc 0 54s  side=54 lines
+23:13:36 progress age 72s: 23:12:24 cell c4-a1 rc 0 54s  side=54 lines
+23:14:36 progress age 36s: 23:14:00 cell c4-bp gated=yes
+23:15:36 progress age 44s: 23:14:52 cell c4-bp rc 0 52s  side=52 lines
+23:16:36 progress age 7s: 23:16:29 cell c4-a2 gated=yes
+23:17:36 progress age 17s: 23:17:19 cell c4-a2 rc 0 49s  side=50 lines
+23:18:36 progress age 77s: 23:17:19 cell c4-a2 rc 0 49s  side=50 lines
+23:19:36 progress age 41s: 23:18:55 probe before c2-bp after 90 s idle: 54230 syncs in 6 s (gate 73332)
+23:20:36 progress age 35s: 23:20:01 cell c2-bp gated=yes
+23:21:36 progress age 45s: 23:20:51 cell c2-bp rc 0 50s  side=50 lines
+23:22:37 progress age 10s: 23:22:27 cell c2-a gated=yes

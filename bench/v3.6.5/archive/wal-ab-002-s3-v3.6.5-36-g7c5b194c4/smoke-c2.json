@@ -1,0 +1,122 @@
+{
+ "binary": "/home/ukjin/bench-runs/wal-ab-002/s3/bin-bp/kds_server",
+ "cores": 2,
+ "run1": {
+  "rows_acknowledged": 1800000,
+  "meta": {
+   "wal_first_segment": "4",
+   "wal_segments_removed": "4",
+   "wal_remove_failures": "0",
+   "wal_pool_pooled": "4",
+   "wal_pool_taken": "3",
+   "wal_pool_read": "3",
+   "wal_pool_built": "4",
+   "wal_pool_refused": "0",
+   "wal_pool_overflow": "0",
+   "wal_pool_held": "1"
+  },
+  "pool_files": [
+   "pool-0-2.body"
+  ],
+  "every_core": {
+   "sessions": 32,
+   "printed_pool": 32,
+   "taken_values": [
+    "3"
+   ]
+  }
+ },
+ "after_kill": {
+  "pool_files": [
+   "pool-0-2.body"
+  ]
+ },
+ "run2": {
+  "pool_files_after_open": [],
+  "rows": 1800000,
+  "recovery": {
+   "recovery_records": "1546881",
+   "recovery_committed": "1028",
+   "recovery_rolled_back": "0",
+   "recovery_compensations": "0",
+   "recovery_redo_applied": "344003",
+   "recovery_pages_healed": "0",
+   "recovery_torn_tail": "1",
+   "recovery_analysis_us": "97731",
+   "recovery_redo_us": "207617",
+   "recovery_high_water_us": "0",
+   "recovery_undo_us": "0",
+   "recovery_checkpoint_us": "18319",
+   "recovery_relations_checked": "1",
+   "recovery_relations_missing_pages": "0",
+   "recovery_assertions_enforcing": "0",
+   "recovery_assertions_unrecovered": "0"
+  },
+  "meta": {
+   "wal_first_segment": "5",
+   "wal_segments_removed": "1",
+   "wal_remove_failures": "0",
+   "wal_pool_pooled": "0",
+   "wal_pool_taken": "0",
+   "wal_pool_read": "0",
+   "wal_pool_built": "1",
+   "wal_pool_refused": "0",
+   "wal_pool_overflow": "0",
+   "wal_pool_held": "0"
+  },
+  "meta_after_load": {
+   "wal_first_segment": "7",
+   "wal_segments_removed": "3",
+   "wal_remove_failures": "0",
+   "wal_pool_pooled": "1",
+   "wal_pool_taken": "1",
+   "wal_pool_read": "1",
+   "wal_pool_built": "3",
+   "wal_pool_refused": "0",
+   "wal_pool_overflow": "0",
+   "wal_pool_held": "0"
+  }
+ },
+ "after_clean_stop": {
+  "pool_files": [
+   "pool-0-1.body"
+  ]
+ },
+ "run3": {
+  "pool_files_after_open": [],
+  "rows": 2700000,
+  "rows_before_stop": 2700000,
+  "recovery": {
+   "recovery_records": "4",
+   "recovery_committed": "0",
+   "recovery_rolled_back": "0",
+   "recovery_compensations": "0",
+   "recovery_redo_applied": "0",
+   "recovery_pages_healed": "0",
+   "recovery_torn_tail": "0",
+   "recovery_analysis_us": "7547",
+   "recovery_redo_us": "3",
+   "recovery_high_water_us": "2",
+   "recovery_undo_us": "0",
+   "recovery_checkpoint_us": "1338",
+   "recovery_relations_checked": "1",
+   "recovery_relations_missing_pages": "0",
+   "recovery_assertions_enforcing": "0",
+   "recovery_assertions_unrecovered": "0"
+  },
+  "meta": {
+   "wal_first_segment": "8",
+   "wal_segments_removed": "0",
+   "wal_remove_failures": "0",
+   "wal_pool_pooled": "0",
+   "wal_pool_taken": "0",
+   "wal_pool_read": "0",
+   "wal_pool_built": "0",
+   "wal_pool_refused": "0",
+   "wal_pool_overflow": "0",
+   "wal_pool_held": "0"
+  }
+ },
+ "sessions_without_pool_block": 0,
+ "ok": true
+}
