@@ -144,3 +144,13 @@ day's marks are kept, and so that none of these is later read as one.
 | **Does not settle** | Q7, Q8; the tag of {S3, S4}; whether Q10's stage is opened; whether `main` takes S2 to S5 |
 | **Recorded at** | this file; the order's §5 and §9; `docs/inflight/known-gaps.md` KG-511 and KG-514 |
 
+## 13. WAL-AB-002 written; the measurement methods named
+
+| | |
+|---|---|
+| **Word** | To CLA's reading of S5's device figures: *"This milestone has to be judged on a device that never delays a write, independently of the device's writes. The device's state is an independent variable."*; then *"Write the follow-up milestone's work order that carries the milestone on with this measurement method applied. And give the method a name, so that the operator decides the method each time."*; then *"Save the measurement methods' names in CLAUDE.md and push"* and *"Push the milestone too"* (all given in Korean in a claude.ai session, rendered here) |
+| **Mark** | **The device's state is an independent variable of a measurement**, `[operator]`. **`WAL-AB-002` written, not opened** (`workorder-wal-ab-002-pool-read-on-a-fixed-device.md`), documents only, pushed to `dev`. **Four method names saved in `CLAUDE.md`, pushed to `main`**: `DEV-FIXED`, `DEV-GATED`, `DEV-ASIS`, `DEV-TMPFS`; **the operator names a measuring stage's method when the stage opens** |
+| **CLA's, not the operator's word** | The four names, their definitions and `DEV-FIXED`'s levels (`L0`, `L100`, `L1000`); the rig (`null_blk`, memory-backed), `[assumed]` and unverified on the host; the order's restated purpose, its hypotheses and every proposal in its §5 |
+| **Does not settle** | the order's opening (Q0); what becomes of WAL-AB-001 (Q1), its Q7 and Q8 and the tag of {S3, S4}; which method any stage runs under (Q2); whether `dev` takes `CLAUDE.md`'s paragraph before `main` is next merged |
+| **Recorded at** | this file; the order; `index.md`; `instructions/milestones.md`; `CLAUDE.md` on `main` |
+

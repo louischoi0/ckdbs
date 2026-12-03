@@ -1,0 +1,210 @@
+# Work order WAL-AB-002 - the body pool read on a device whose state is set, not met: Q10's build, and WAL-AB-001's questions asked again under a named measurement method
+
+Status: **WRITTEN 2026-12-03, not opened**, on the operator's words, each
+given in Korean and rendered here: *"This milestone has to be judged on a
+device that never delays a write, independently of the device's writes. The
+device's state is an independent variable."*; then *"Write the follow-up
+milestone's work order that carries the milestone on with this measurement
+method applied. And give the method a name, so that the operator decides
+the method each time."* Written by CLA in a claude.ai session on a clone of
+`origin/dev` at `9cdf7698`, documents only. **Nothing was built, run or
+measured.** Then, the same day: *"Save the measurement methods' names in
+CLAUDE.md and push"*, and *"Push the milestone too"* - §2's names are in
+`CLAUDE.md` on `main`, and this order is on `dev`
+(`raft-marks-2026-12-03.md` §13).
+
+**Follows WAL-AB-001** (`workorder-wal-ab-001-recycled-segment-body.md`,
+open, no stage open, S5 on `dev`), under `docs/rules/rule-document-ids.md`
+§2.4: WAL-AB-001 left to this order **Q10's build** (marked as proposed,
+not opened, `raft-marks-2026-12-03.md` §12) and **every reading of S4 and
+S5 that depends on the device**, which the operator's word above sets
+aside. Inside this file `S0`, `R1`, `Q1`, `H1` are this order's.
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree at
+`9cdf7698`; `[measured]` quoted, with its file; `[recomputed]` CLA's
+arithmetic in this session over an archive's raw samples, not reviewed;
+`[design]` CLA's, unbuilt; `[assumed]` unverified; `[quiet-wrong]` where a
+wrong choice turns a correct answer into a wrong one with no error.
+
+Related: `bench/v3.6.4/results-wal-ab-001-s4-v3.6.4-34-gc93ee5bab.md`,
+`-s5-`; `docs/inflight/known-gaps.md` KG-506, KG-511, KG-514; `CLAUDE.md`
+on `main` at `12263787` ("The ukjin host's NVMe slows after back-to-back
+writes"); `instructions/v3.2.0/gf-s2-proof.md` (P1 to P8);
+`instructions/v3.6.0/wal-ab-001-s1-proof.md`; `bench/README.md`.
+
+## 0. What WAL-AB-002 is
+
+`[measured]` S4 and S5 were run on a device that was not one device. The
+ukjin host's NVMe reads 81,480 syncs in 6 s after a rest and 55 to 66 % of
+that after 3 to 5 cells run back to back; idle alone returns it in 67 s; it
+is not TRIM and not heat (`CLAUDE.md`, `main`). S5's probes read 53,549,
+35,915, 35,878 and 11,158: **no cell of S5 began on a rested device**. The
+same binary ranged 2,181 to 4,129 tps at 4 cores and 1,353 to 3,109 at 8,
+and the rate's rank correlation with the device's mean flush was -0.96
+(S5's file).
+
+`[operator]` The device's state is an independent variable. The milestone
+is judged on a device that never delays a write on its own account.
+
+`[design]` What that sets aside, and what it leaves:
+
+| WAL-AB-001's reading | depends on the device's state | stands |
+|---|---|---|
+| H1, H2, H8 (the proofs) | no | yes |
+| H3 (the tag's CPU) | no | yes |
+| W's server CPU an operation is A's | no | yes |
+| the pool hands over its oldest file (KG-514's cause in the engine) | no | yes |
+| KG-514's size (64 to 177 µs a write) | yes: the device's read | as this host's only |
+| H4 (the 262 ms class), H6, the rate, the slowest transaction | yes | **no: asked again here** |
+| H5, H7 | not by the device; by the sampler and one round | asked again here |
+
+`[design]` **The purpose is restated.** WAL-AB-001's one line - "the 262 ms
+class and the second-long transaction gone at two cores and above" - names
+an effect of the body's 64 MiB write and `fsync` contending with a commit's
+sync on one device. On a device that never delays, that contention may not
+exist, and then the line has nothing to read. What the pool takes away that
+is the engine's own, whatever the device:
+
+1. the bytes: `[recomputed]` in S5's `r1c4-a1` the log rolled 22 segments,
+   1.4 GiB of bodies zeroed beside 1.4 GiB of log, of 3.96 GiB the device
+   took in the cell - a built body writes every log byte twice;
+2. the zeroing's CPU and its `fsync`, once a segment;
+3. what a roll costs the commits that meet it.
+
+**What WAL-AB-002 is for, in one line**: Q10 built, and the pool read as
+bytes, CPU and the roll's cost at each level of a device whose delay is
+set - with the device's level a column of every table and never a cause
+found afterwards.
+
+**What it does not promise**: that the pool pays. A fixed device may show
+that it does not, and the close is then narrow with the option off.
+
+## 1. The tree as read `[source-read]`, at `9cdf7698`
+
+- A built body is reserved, zeroed in chunks and `fsync`ed
+  (`src/wal/file_log_device.cpp:196-226`); a log write is a buffered
+  `pwrite` and the sync an `fdatasync` (`:816`, `:936-957`).
+- `TakePooled` hands over `pool_.front()`, the oldest
+  (`src/wal/file_log_device.cpp:493`); P5's "oldest" is at
+  `include/kds/wal/file_log_device.hpp:320` (S5's file).
+- The pool's counts print on core 0 only; a sampler's session moves cores
+  (S4 and S5: 13 of 26 lines read at best).
+- The checkpoint's cadence is 5 s by default
+  (`include/kds/server/expeditor.hpp:204`).
+
+## 2. Measurement methods, named `[design]`
+
+A results file's Stamp carries a row **Method** with one of these names
+and, for `DEV-FIXED`, its level. **A figure is compared only with figures
+of the same method and level.** Which method a measuring stage runs under
+is the operator's, asked when the stage opens (Q2); no stage picks its own.
+
+| name | the device | the device's state is | reads | cannot read |
+|---|---|---|---|---|
+| **`DEV-FIXED`** | a memory-backed `null_blk` device with XFS on it, made new for every cell, its completion delay set (`completion_nsec`, `irqmode=2`) `[assumed]` | set by the rig: a level `L0` (no delay), `L100` (100 µs), `L1000` (1 ms) | the engine's own cost at a known device cost; A against B with the device held | what a real drive's cache, queue and flush do; durability across a power cut |
+| **`DEV-GATED`** | the host's NVMe | admitted: a cell starts only on a probe at or above 90 % of the rested reading, after 90 s idle (`CLAUDE.md`'s proposal) | the engine on a real drive that began rested | a drive that fills its cache inside a cell (`CLAUDE.md`: unverified) |
+| **`DEV-ASIS`** | the host's NVMe, probed and run whatever it reads (S4, S5: gate at 33,000) | met, and reported | nothing across cells; kept as the name of what S4 and S5 were | - |
+| **`DEV-TMPFS`** | the log on tmpfs (GE-Q1's floor, `bench/v3.6.2/archive/ge/cell.sh`'s `[wal-dir]`) | absent | a floor with no device | a sync's cost, a body's write |
+
+`DEV-FIXED`'s levels are the independent variable: every claim is made at
+a level, and a claim "at every level" needs every level run.
+
+## 3. The hypotheses `[design]`, and what would refute each
+
+B is `c93ee5bab`'s pool as built; **B'** is B with Q10. A is the pool off
+on the same commit as B' (one binary's source, the option off), so the
+arms differ by the pool alone - S5's 17-commit confound is not repeated.
+
+| id | hypothesis | refuted if |
+|---|---|---|
+| H1 | `DEV-FIXED` is a method: at each level two A cells of one group agree within 5 % in rate and server CPU an operation, and a probe before each of 12 cells run back to back reads within 5 % of the first | either is wider - then S0 stops and no stage measures under it |
+| H2 `[quiet-wrong]` | The pool may hand over its newest file: every lemma of `gf-s2-proof.md` and `wal-ab-001-s1-proof.md` that names the take's order holds with "newest" for "oldest" | a lemma's argument uses the order (a body's age bounding what residue it holds; E1's placement) |
+| H3 | With Q10, a taken body is in the page cache when the log reaches it: no second whose tail is a taken body has a `flush_write` mean over 10 µs, at any level | one such second in B' beyond A's own count |
+| H4 | B' writes fewer bytes to the device a commit than A, by the built bodies' share | B' is inside A's A/A interval at any level |
+| H5 | B' costs no CPU: server CPU an operation inside A's interval at every level and core count | above it at any |
+| H6 | A roll costs a commit less in B' than in A: `w3_sync_wait` + `w4_sync` a commit in a roll's second against the other seconds | the two arms' roll seconds read the same at every level - then the pool buys bytes only |
+| H7 | The pool fills from retirement: fewer than one body in ten is built after the first checkpoints, read on every core's counts | more are built |
+| H8 | One core is A's: no pool file after a one-core run, every `cores = 1` cell inside the interval (WAL-AB-001's H7, short of its span clause by 116 µs at S4) | any one-core cell moves |
+
+WAL-AB-001's H4 and the slowest transaction are **reported at every level,
+with no bar**: whether the 262 ms class exists on a device that does not
+delay is a finding of S3, not an assumption of this order.
+
+## 4. Rules
+
+- **R1. The method is proved before it measures** (H1), and the rig is
+  kept in the archive with its verification's output.
+- **R2. The device's level is set, recorded and tabled**; a cell whose
+  device was not made new, or whose level was not read back from the
+  device, is not a cell.
+- **R3. A proof before the take's order changes** (H2); the operator's own
+  mark (Q3), as WAL-AB-001's Q1 was.
+- **R4. WAL-AB-001's R3, R5 to R7 and R10 hold here unchanged**; R7's
+  cells run again with Q10 in, each red with its guard out.
+- **R5. Correctness is not read on `DEV-FIXED`.** The suite, the
+  simulation corpus and the crashable device's cells are where it is
+  read, as today; a `DEV-FIXED` cell's own checks ("5 of 5") are reported
+  and prove nothing about a power cut (§7).
+- **R6. No claim across methods or levels**, and none inside an A/A
+  interval.
+- **R7. The counts are read whole**: the pool's counts are summed over
+  cores before any cell that answers H7.
+- **R8. `bench/README.md`'s five rules and the host's time budget hold**;
+  a level is cut before a round is.
+
+## 5. Items for the operator (WAL-AB-002-Q), CLA's proposals
+
+| item | question | CLA proposes (a) | other options | mark |
+|---|---|---|---|---|
+| Q0 | Is the order opened, and how far? | S0 and S1, documents and a rig, then a stop | (b) whole | |
+| Q1 | What becomes of WAL-AB-001? | it closes narrow on what is on `dev` - the format, the pool behind an option that is off - with Q7 and Q8 carried here as Q5 and Q6, and the tag of {S3, S4} raised at that close | (b) it stays open and this order's stages are entered in its log | |
+| Q2 | **The method of each measuring stage**, asked at the stage's opening. | S3 under `DEV-FIXED` at `L0`, `L100`, `L1000`; one `DEV-GATED` pass at the close, reported beside it and deciding nothing | (b) `DEV-GATED` alone; (c) another set of levels; (d) both as bars | |
+| Q3 `[quiet-wrong]` | H2: is the proof of "newest" accepted? | the operator's own mark on S1's document | - | |
+| Q4 | `DEV-FIXED` needs root on the host (`modprobe null_blk`, configfs, `mkfs.xfs`, `mount`) and RAM for the device. | the operator runs a set-up script once a session; the device is 12 GiB of the host's 32 `[assumed]` | (b) a `sudoers` line for the rig's script | |
+| Q5 | The threshold (WAL-AB-001's Q7). | two cores and above; a two-core cell in S3 | (b) a boot key | |
+| Q6 | The close's bar, restated without the tail. | the option's default turns on only if H3, H5, H7 and H8 hold at every level and H4 or H6 holds at `L0`; otherwise the pool stays off and the close is narrow | (b) the 262 ms class as a bar at a named level; (c) a rate bar | |
+| Q7 | Do the method names of §2 become the tree's? | at this order's close, §2 moves to `bench/README.md` as a rule, and every later order names its method | (b) this order's only | **the names are the tree's, 2026-12-03**, `[operator]`: saved in `CLAUDE.md` on `main` (`raft-marks-2026-12-03.md` §13); whether `bench/README.md` takes §2's table at the close is not marked |
+
+## 6. Stages
+
+| stage | what | lands |
+|---|---|---|
+| **S0** | the rig, no engine code. `DEV-FIXED` set up and verified on the host's kernel: data written is read back after a remount; the delay applies to a write **and to a flush** (if a flush is not delayed, the fallback is `dm-delay` over a RAM disk, and §2 is corrected); the device's memory beside `MemFree` and what it does to `kswapd`'s reclaim (KG-514's unknown); H1's two tests. `cell.sh` takes the device as an argument. A stop for Q2 and Q4 | `bench/<version>/results-wal-ab-002-s0-<describe>.md`; the rig under its archive |
+| **S1** | the proof: H2, over P5 and every lemma that names the take; the preparer's read of a taken body written as it will be built, and what a crash between the take and the read leaves. A stop for Q3 | `instructions/v3.6.0/wal-ab-002-s1-proof.md` |
+| **S2** | Q10 built behind `KDS_WAL_SEGMENT_POOL`: the take from the newest, the preparer's read; the counts summed over cores (R7); R7's cells of WAL-AB-001 again; the suite and the corpus with the option on at two cores and four | code; `wal.md` §4.1, §11 |
+| **S3** | the measurement under Q2's method: scenario 5, `group`, 32 terminals, `cores` 1, 2, 4, 8; arms A, B, B' and A again in a group, the order turned each round, three rounds; every level. H3 to H8; the 262 ms class and the slowest transaction reported by level | `bench/<version>/results-wal-ab-002-s3-<describe>.md` |
+| **S4** | the close: Q6's bar; the option's default; KG-506, KG-511 and KG-514 struck or restated, each with its method and level; Q7; the tag | specs, `known-gaps.md`, the close's results file |
+
+`[PROPOSED]` tag groups: {S0, S1}, {S2, S3}, the close.
+
+## 7. What WAL-AB-002 does not do
+
+- **Test durability on `DEV-FIXED`.** A memory-backed device keeps what is
+  written while it exists - a server killed and started again recovers
+  from it, and a cell's checks run - and loses all of it with the device
+  or the power. Whether an acknowledged commit survives a power cut, and
+  what a torn write leaves, are read where they are read today.
+- Move a format: no header, record or superblock field changes.
+- Build C5 (WAL-AB-001's Q6, marked (a)).
+- Explain the host's reclaim, or change a `vm.` setting: S0 records what
+  the rig does to it and no more.
+- Speak for a real drive: `DEV-GATED`'s pass is reported, not a bar,
+  unless Q2 says otherwise.
+
+## 8. What must be met first, and what waits for it
+
+- Nothing blocks S0 and S1 but Q0 and Q4.
+- WAL-AC-001's build is a format event and "waits for WAL-AB-001's
+  close"; by Q1 (a) that close no longer waits for this order.
+- WAL-AA-001 (the log written direct) removes the page cache from the
+  log's write and with it KG-514's mechanism; if it opens first, H3 is
+  restated against it.
+
+## 9. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-03
+
+Written from `9cdf7698` on the operator's words above. `[recomputed]`
+figures are from `bench/v3.6.4/archive/wal-ab-001-s5-v3.6.4-34-gc93ee5bab/`
+(`r1c4-a1.dev.jsonl`, `.side.jsonl.gz`). `null_blk`'s attributes and its
+treatment of a flush are `[assumed]` and are S0's first test. Not opened.
