@@ -1,6 +1,6 @@
 # Work order WAL-AB-002 - the body pool read on a device whose state is set, not met: Q10's build, and WAL-AB-001's questions asked again under a named measurement method
 
-Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0** - the rig installed and verified, H1 not run; S1 written, waiting for Q3. **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
+Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0; S0 LANDED NARROW 2026-12-03** - the rig verified, H1 not executed (Q12); S1 written, waiting for Q3. **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
 given in Korean and rendered here: *"This milestone has to be judged on a
 device that never delays a write, independently of the device's writes. The
 device's state is an independent variable."*; then *"Write the follow-up
@@ -182,6 +182,7 @@ delay is a finding of S3, not an assumption of this order.
 | Q9 | (added at S1) Where is a taken body read? | by the preparer, in `BuildAhead`, before the header; an inline take is not read | (b) also inline; (c) `posix_fadvise(WILLNEED)` | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) (`wal-ab-002-s1-proof.md` §6) |
 | Q10 | (added at S1) What does a failed read do? | the body is dropped as a failed build is; the roll builds or takes inline | (b) the body is offered unread | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
 | Q11 | (added at S1) How is the read shown? | a count `read` in `BodyPoolCounts`, beside `taken` | (b) no count; a cell's `mincore` | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
+| Q12 | (added at S0's landing) The runner's session refuses the rig's root command under auto gate, so H1 cannot run there. Does S0 land without H1? | S0 lands **narrow**: the verification's results file and the rig; H1 not executed and carried as a gate that S3 cannot open under `DEV-FIXED` without (R1 unchanged); S1 is written and S2 still waits for Q3; neither needs a `DEV-FIXED` cell | (b) S0 stays open and the run stops until a session may run the rig | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796309004180) - the authority is the runner's prompt for that run, not an operator mark; the operator may reverse it to (b) |
 
 ## 6. Stages
 
@@ -384,7 +385,51 @@ session may adopt is what its own prompt says.
 6. **Then stop**: S2 waits for Q3, S3 for Q2. Q1 is the operator's.
    Nothing is tagged, nothing goes to `main`.
 
-**Nothing is uncommitted** in the worktree after this entry's commit. Left
+**Nothing is uncommitted** in the worktree after this entry's commit.
+
+### STAGE S0 landed narrow, 2026-12-03 (runner run 1796309004180, auto gate on)
+
+[verified] On `wf-wal-ab-002` from `4dae55e9e`. The rig is verified as a
+device, and the method is **not proved: H1 was not executed**
+(Q12, CLA's proposal, adopted under auto gate).
+
+- **Results file**: `bench/v3.6.5/results-wal-ab-002-s0-v3.6.5-27-g016be785b.md`
+  (method `DEV-FIXED`, `wt` and `wc` at `L0`, `L100`, `L1000`). It reads the
+  verification above from its raw files. Two corrections to the handoff
+  entry are in it, with their evidence. First, after `down` the
+  `MemFree` reading was short twice, by 212 MiB and by 25 MiB, not once.
+  Second, the device's name is shown only by `/sys/block/kdsfixed`; the
+  absence of `nullb*` was not recorded.
+- **H1 not executed.** Each cell runs `sudo -n
+  /usr/local/sbin/kds-devfixed`, and the runner's session refuses it as a
+  privileged command held under auto gate. No cell was run on any other
+  device (R2). Arm A was not built, since nothing would run it. H1 stays
+  §9's handoff steps 2 and 3. It is a gate: no stage measures under
+  `DEV-FIXED` until it is run and holds.
+- **Review** (`critics-developer`, over the results file and Q12). Every
+  figure matches `verify.jsonl`. **Applied**: rounding of six cells;
+  units in bare cells; the `wc` `L0` spread no longer put on the driver,
+  since `/proc/diskstats` accounts about 4 µs a request against a 77 µs
+  p50; the `wc` writes-per-sync overlap stated as unexplained; queue
+  depth 64 tagged `[assumed]`; the memory gain after `down` traced to the
+  host's page cache (`Cached`) falling, and not to "other processes";
+  kswapd's `wt`/`wc` difference stated as confounded with run order; the
+  Stamp's checkout `8548683d1`, whose tree is identical to `016be785b`'s;
+  §5 of the results file pointing at this section instead of restating it;
+  the `up` memory read's label; Q12's wording, so that S2 still waits for
+  Q3 and the authority is named as the runner's prompt. **Not applied**:
+  per-row host load in `s0_verify.sh`, left for its next run (a rig
+  change with no run to test it); renaming the results file to the run's
+  describe (`-30-g8548683d1`), since the Stamp explains the name and the
+  trees are identical; a line on why `wc` is tabled (Q8's options (b) and
+  (c) are named in §5 Q8 already).
+- **Suite**: `scripts/test.sh`'s range (Debug build, `ctest -LE
+  bs-nightly -j4`) on this tree. **5,918 of 5,918 passed, 0 failed**;
+  3 disabled and 2 skipped by their own guards; 294 s; 14:44:20 to
+  14:50:55 UTC under `mlock build`. No build input changed in this stage.
+  Overhead not measured; it is measured at the milestone's close.
+- **Next**: S1 is written; under the run's auto gate its stop is Q3,
+  which the next session adopts or holds as its prompt says. Left
 outside the tree, on purpose: `scratch.sh` in the main checkout's root, and
 `~/bench-runs/wal-ab-002/` (the probe's smoke directory and `s0/verify/`,
 whose files are copied into the archive).
