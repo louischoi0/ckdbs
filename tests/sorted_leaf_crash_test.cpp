@@ -98,7 +98,7 @@ std::size_t WidestSplit(const fs::path& wal_dir) {
     std::size_t widest = 0;
     for (std::size_t k = 0; k < seg->starts.size(); ++k) {
         if (!wal::IsBtreeSplitRecord(seg->types[k])) continue;
-        auto record = wal::DecodeRecord(bytes.subspan(seg->starts[k]));
+        auto record = wal::DecodeRecord(kds::wal::RecordKey{}, bytes.subspan(seg->starts[k]));
         if (!record.ok()) continue;
         std::vector<std::byte> unpacked;
         auto images = wal::DecodeSplitPages(seg->types[k], record.value().payload, unpacked);

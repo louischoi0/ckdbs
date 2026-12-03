@@ -71,7 +71,7 @@ protected:
         for (std::uint64_t seg = 0; seg < device_->end_segment(); ++seg) {
             std::vector<std::byte> body(kSegmentSize - kSegmentHeaderSize);
             EXPECT_TRUE(device_->ReadAt(seg, kSegmentHeaderSize, body).ok());
-            RecordReader reader(body, seg * kSegmentSize + kSegmentHeaderSize);
+            RecordReader reader(kds::wal::RecordKey{}, body, seg * kSegmentSize + kSegmentHeaderSize);
             while (std::optional<DecodedRecord> record = reader.Next()) {
                 if (record->type() == RecordType::kPad) {
                     break;
@@ -559,7 +559,7 @@ struct LoggedImage {
 std::optional<LoggedImage> OnlyImage(MemoryLogDevice& device) {
     std::vector<std::byte> body(kSegmentSize - kSegmentHeaderSize);
     EXPECT_TRUE(device.ReadAt(0, kSegmentHeaderSize, body).ok());
-    RecordReader reader(body, kSegmentHeaderSize);
+    RecordReader reader(kds::wal::RecordKey{}, body, kSegmentHeaderSize);
     std::optional<LoggedImage> found;
     while (std::optional<DecodedRecord> record = reader.Next()) {
         if (record->type() != RecordType::kFullPageImage &&

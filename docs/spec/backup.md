@@ -94,10 +94,19 @@ such a backup on an older build: the refusal is redo's.
 
 **B9 - A backup is a directory with a manifest** (`server/backup_manifest.hpp`):
 format version, backup id, label, path (B or D), `git describe` of the
-writing build, superblock version, page and segment size, lineage, start
-and stop LSN and segments, and every file with its size and CRC32C, closed
-by a CRC32C of the text. An unknown format, another build's superblock or a
-mismatching file is refused by name.
+writing build, superblock version, page and segment size, lineage, **the
+volume's identity** (`volume`, the superblock's `volume_id`, which the
+backup's segments carry in their headers; `wal.md` §4.1), start and stop LSN
+and segments, and every file with its size and CRC32C, closed by a CRC32C of
+the text. An unknown format, another build's superblock or a mismatching
+file is refused by name - **the file's name and sizes, never a checksum's
+value**: a log segment's whole-file CRC32C is a function of its record key
+and tags, which no text the server returns carries (`wal.md` §4.1). **A
+backup's log is read under the manifest's identity**, there being no page 0
+beside it to ask: a manifest that names no `volume` is refused by name, and
+one that names another volume's finds every segment refused as that. A
+restore keeps the identity where it redraws the lineage (B12), because the
+restored volume goes on reading the backup's own segments.
 
 **B9a - Every page and every record a backup carries is checked by its own
 CRC32C** (`restore.hpp`). The data file - path B's copy, or a snapshot's,
@@ -107,7 +116,8 @@ unless it is headerless or all zeros (never written). STOP's worker runs it
 before the manifest, so a backup holding a torn or damaged page fails and is
 no backup; `--verify-backup` and the restore's layout run it again, the
 layout before it marks anything. The log is scanned from the start: every
-record's CRC32C must decode to at least the stop. The manifest's per-file
+record must decode - its tag, under its segment's key, over its CRC32C
+(`wal.md` §4.2) - to at least the stop. The manifest's per-file
 CRC32C says the files are the ones written; these say what was written is
 whole.
 

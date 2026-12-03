@@ -421,7 +421,7 @@ std::vector<std::pair<wal::Lsn, wal::RecordType>> RecordsBetween(const fs::path&
     file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     EXPECT_TRUE(file.good());
     std::vector<std::pair<wal::Lsn, wal::RecordType>> out;
-    wal::RecordReader reader(bytes, from);
+    wal::RecordReader reader(kds::wal::RecordKey{}, bytes, from);
     for (wal::Lsn at = from; auto record = reader.Next(); at = reader.end_lsn()) {
         out.emplace_back(at, record->type());
     }

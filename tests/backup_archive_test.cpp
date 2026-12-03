@@ -615,7 +615,7 @@ TEST(WalArchiverTest, AFailingArchiveWithRoomDoesNotBlock) {
 template <typename Pred>
 std::size_t RecordsInLog(const fs::path& wal_dir, wal::Lsn from, Pred counts) {
     // Read-only: the PITR cell reads its source's live log.
-    auto log = wal::FileLogDevice::OpenReadOnly(wal_dir.string(), 0, wal::kDefaultSegmentSize,
+    auto log = wal::FileLogDevice::OpenReadOnly(kds::kUnnamedVolumeId, wal_dir.string(), 0, wal::kDefaultSegmentSize,
                                                 from / wal::kDefaultSegmentSize);
     EXPECT_TRUE(log.ok()) << log.status().message();
     if (!log.ok()) return 0;

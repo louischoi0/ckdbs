@@ -347,7 +347,7 @@ TEST(SuperBlockTest, AVersion33VolumeDoesNotMount) {
 // binary refuses the record kind or leaves the loser's departure counted.
 TEST(SuperBlockTest, AVersion34VolumeDoesNotMount) {
     ExpectRefusedNamingBoth(34);
-    EXPECT_EQ(kSuperBlockVersion, 43u);
+    EXPECT_EQ(kSuperBlockVersion, 44u);
 }
 
 // FQ-S1: a version-42 volume has no `sys.templates` root (page 21) and no
@@ -462,6 +462,48 @@ TEST(SuperBlockTest, TheCoreCountDoesNotDisturbTheAnchorTable) {
     EXPECT_EQ(decoded.value().wal_anchor(0).durable_lsn, 33u);
     EXPECT_EQ(decoded.value().wal_anchor(0).segment_no, 44u);
     EXPECT_EQ(decoded.value().next_trx_id(), sb.next_trx_id());
+}
+
+// WAL-AB-001-S2: a version-43 volume carries no identity and its log's
+// records no tag, so this build would refuse every segment of it anyway;
+// it is refused here, by the version, naming the event.
+TEST(SuperBlockTest, AVersion43VolumeDoesNotMount) {
+    ExpectRefusedNamingBoth(43);
+}
+
+TEST(SuperBlockTest, TheVolumesIdentityRoundTripsAndZeroIsRefused) {
+    SuperBlock sb = SuperBlock::CreateFresh(1000);
+    // What a volume is given when its creator names none: known, shared,
+    // and not 0.
+    EXPECT_EQ(sb.volume_id(), kUnnamedVolumeId);
+    sb.SetVolumeId(0x0123456789ABCDEFULL);
+
+    PageBuf page{};
+    sb.Encode(AsSpan(page));
+    auto decoded = SuperBlock::Decode(AsConstSpan(page));
+    ASSERT_TRUE(decoded.ok()) << decoded.status().message();
+    EXPECT_EQ(decoded.value().volume_id(), 0x0123456789ABCDEFULL);
+
+    // 0 is no identity: every segment header nobody stamped carries it.
+    sb.SetVolumeId(0);
+    sb.Encode(AsSpan(page));
+    auto none = SuperBlock::Decode(AsConstSpan(page));
+    ASSERT_FALSE(none.ok());
+    EXPECT_EQ(none.status().code(), StatusCode::kCorruption);
+    EXPECT_NE(none.status().message().find("no identity"), std::string::npos)
+        << none.status().message();
+}
+
+TEST(SuperBlockTest, ADrawnVolumeIdentityIsNeitherZeroNorTheUnnamedOne) {
+    std::uint64_t last = 0;
+    for (int i = 0; i < 64; ++i) {
+        auto drawn = DrawVolumeId();
+        ASSERT_TRUE(drawn.ok()) << drawn.status().message();
+        EXPECT_NE(drawn.value(), 0u);
+        EXPECT_NE(drawn.value(), kUnnamedVolumeId);
+        EXPECT_NE(drawn.value(), last);
+        last = drawn.value();
+    }
 }
 
 }  // namespace

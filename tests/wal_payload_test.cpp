@@ -43,14 +43,14 @@ std::vector<std::byte> ThroughEnvelope(RecordType type, EncodeFn encode) {
 
     std::vector<std::byte> record(EncodedRecordSize(payload_size.value()));
     const RecordSpec spec{type, 42, 7, 0};
-    auto written = EncodeRecord(record, spec, kSegmentHeaderSize,
+    auto written = EncodeRecord(kds::wal::RecordKey{}, record, spec, kSegmentHeaderSize,
                                 std::span(payload_buffer).first(payload_size.value()));
     EXPECT_TRUE(written.ok()) << written.status().message();
     return record;
 }
 
 std::span<const std::byte> PayloadOf(const std::vector<std::byte>& record) {
-    auto decoded = DecodeRecord(record);
+    auto decoded = DecodeRecord(kds::wal::RecordKey{}, record);
     EXPECT_TRUE(decoded.ok()) << decoded.status().message();
     return decoded.ok() ? decoded.value().payload : std::span<const std::byte>{};
 }
@@ -989,7 +989,7 @@ TEST(WalPayloadTest, PackedBtreeSplitRoundTripsEveryPageTypeASplitWrites) {
     EXPECT_EQ(out.payload.size() % kRecordAlignment, 0u);
 
     std::vector<std::byte> record(EncodedRecordSize(out.payload.size()));
-    ASSERT_TRUE(EncodeRecord(record, RecordSpec{RecordType::kPackedBtreeSplit, 42, 100, 0},
+    ASSERT_TRUE(EncodeRecord(kds::wal::RecordKey{}, record, RecordSpec{RecordType::kPackedBtreeSplit, 42, 100, 0},
                              kSegmentHeaderSize, out.payload)
                     .ok());
     std::vector<std::byte> storage;

@@ -312,7 +312,7 @@ protected:
         for (std::uint64_t seg = 0; seg < log_device_->end_segment(); ++seg) {
             std::vector<std::byte> body(kSegmentSize - wal::kSegmentHeaderSize);
             EXPECT_TRUE(log_device_->ReadAt(seg, wal::kSegmentHeaderSize, body).ok());
-            wal::RecordReader reader(body, seg * kSegmentSize + wal::kSegmentHeaderSize);
+            wal::RecordReader reader(kds::wal::RecordKey{}, body, seg * kSegmentSize + wal::kSegmentHeaderSize);
             std::vector<std::byte> rebuilt;
             while (std::optional<wal::DecodedRecord> record = reader.Next()) {
                 if (record->type() == wal::RecordType::kPad) break;

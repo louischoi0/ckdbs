@@ -9,6 +9,7 @@
 // stop and copies the window's log under a manifest.
 
 #include <array>
+#include <cstdio>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -416,7 +417,7 @@ TEST(BackupControlTest, AStoppedBackupCarriesItsWindowAndRestoresToItsStop) {
 
     int ends = 0;
     {
-        auto log = wal::FileLogDevice::Open((dir / kBackupWalDirName).string(), 0,
+        auto log = wal::FileLogDevice::Open(kds::kUnnamedVolumeId, (dir / kBackupWalDirName).string(), 0,
                                             wal::kDefaultSegmentSize,
                                             manifest.value().start_segment);
         ASSERT_TRUE(log.ok()) << log.status().message();
@@ -655,6 +656,192 @@ void RolledBackDropOverPagesFromBeforeIt(bool as_restore) {
 TEST(BackupRestoreTest, ARolledBackDropSurvivesAReplayOverPagesFromBeforeIt) {
     RolledBackDropOverPagesFromBeforeIt(/*as_restore=*/false);  // a crash
     RolledBackDropOverPagesFromBeforeIt(/*as_restore=*/true);
+}
+
+// ---- The volume's identity (WAL-AB-001, wal.md §4.1) ------------------------
+
+// Page 0 of the data file at `data_file`, decoded.
+StatusOr<SuperBlock> SuperBlockOf(const std::string& data_file) {
+    auto device = storage::FilePageDevice::Open(data_file);
+    if (!device.ok()) return device.status();
+    alignas(8) std::array<std::byte, kPageSize> page{};
+    const std::span<std::byte, kPageSize> bytes(page);
+    if (Status s = device.value()->ReadPage(kSuperBlockPageId, bytes); !s.ok()) return s;
+    return SuperBlock::Decode(bytes);
+}
+
+// A stopped path-B backup of a small volume, in `dir`.
+void TakeBackup(const fs::path& live, const fs::path& dir, const std::string& label) {
+    auto opened = Mount(live);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    CurrentCoreGuard as(0);
+    Ok(db, "CREATE TABLE t (id int64, v int64)");
+    Insert(db, 1, 3);
+    CleanCheckpoint(db);
+    ASSERT_TRUE(StartsWith(Reply(db, "BACKUP START '" + label + "'"), "OK "));
+    ASSERT_TRUE(db.Sync().ok());
+    fs::create_directories(dir);
+    fs::copy_file(live / "kds.db", dir / kBackupDataFileName);
+    ASSERT_TRUE(StartsWith(Reply(db, "BACKUP STOP TO '" + dir.string() + "'"), "OK "));
+    db.backup().WaitIdle();
+}
+
+// KG-512's probe (proof cell F7): a data file that was deleted and created
+// again, on the log directory the first one left. The segments are of the
+// right core at the right positions, and before the identity recovery read
+// them as this volume's. The mount stops at the first header and says why,
+// printing neither identity.
+TEST(VolumeIdentityTest, AFreshDataFileOnAUsedLogDirectoryDoesNotMount) {
+    TempDir live;
+    std::uint64_t first = 0;
+    {
+        auto opened = Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Insert(db, 1, 3);
+        ASSERT_TRUE(db.Sync().ok());
+    }
+    {
+        auto sb = SuperBlockOf((live.path / "kds.db").string());
+        ASSERT_TRUE(sb.ok()) << sb.status().message();
+        first = sb.value().volume_id();
+        // The server's own draw, never the identity a cell gets by default.
+        EXPECT_NE(first, 0u);
+        EXPECT_NE(first, kUnnamedVolumeId);
+    }
+    ASSERT_TRUE(fs::remove(live.path / "kds.db"));
+
+    auto opened = Mount(live.path);
+    ASSERT_FALSE(opened.ok()) << "a fresh data file mounted on another volume's log";
+    EXPECT_EQ(opened.status().code(), StatusCode::kCorruption) << opened.status().message();
+    const std::string& message = opened.status().message();
+    EXPECT_NE(message.find("another volume"), std::string::npos) << message;
+    EXPECT_EQ(message.find(std::to_string(first)), std::string::npos) << message;
+
+    // The first volume's log is whole: nothing of it was replayed, scrubbed
+    // or removed by the refused mount.
+    auto device = wal::FileLogDevice::OpenReadOnly(first, (live.path / "wal").string(), 0,
+                                                   wal::kDefaultSegmentSize, 0);
+    ASSERT_TRUE(device.ok()) << device.status().message();
+    auto scanned = wal::ScanLogToEnd(*device.value(), 0, 0);
+    ASSERT_TRUE(scanned.ok()) << scanned.status().message();
+    EXPECT_GT(scanned.value().records, 0u);
+}
+
+// Two volumes created by the server do not share an identity, and a mount
+// of an existing one keeps the one it has.
+TEST(VolumeIdentityTest, AVolumeKeepsTheIdentityItWasCreatedWith) {
+    TempDir a, b;
+    std::uint64_t id_a = 0;
+    for (int mount = 0; mount < 2; ++mount) {
+        { auto opened = Mount(a.path); ASSERT_TRUE(opened.ok()) << opened.status().message(); }
+        auto sb = SuperBlockOf((a.path / "kds.db").string());
+        ASSERT_TRUE(sb.ok());
+        if (mount == 0) id_a = sb.value().volume_id();
+        EXPECT_EQ(sb.value().volume_id(), id_a);
+    }
+    { auto opened = Mount(b.path); ASSERT_TRUE(opened.ok()) << opened.status().message(); }
+    auto sb = SuperBlockOf((b.path / "kds.db").string());
+    ASSERT_TRUE(sb.ok());
+    EXPECT_NE(sb.value().volume_id(), id_a);
+}
+
+// Proof cell F8: a restore redraws the lineage and keeps the identity - the
+// restored volume goes on reading the backup's own segments.
+TEST(VolumeIdentityTest, ARestoreKeepsTheIdentityAndRedrawsTheLineage) {
+    TempDir live;
+    { auto opened = Mount(live.path); ASSERT_TRUE(opened.ok()) << opened.status().message(); }
+    const std::string data = (live.path / "kds.db").string();
+    auto before = SuperBlockOf(data);
+    ASSERT_TRUE(before.ok());
+    ASSERT_TRUE(MarkRestoreOwed(data, {wal::kSegmentHeaderSize, wal::kSegmentHeaderSize + 64, 9})
+                    .ok());
+    auto after = SuperBlockOf(data);
+    ASSERT_TRUE(after.ok());
+    EXPECT_EQ(after.value().volume_id(), before.value().volume_id());
+    EXPECT_NE(after.value().lineage_id(), before.value().lineage_id());
+}
+
+// The manifest carries the identity, and a backup's log is opened under it.
+TEST(VolumeIdentityTest, ABackupsManifestNamesItsVolumeAndOneThatDoesNotIsRefused) {
+    TempDir live, backup, target;
+    const fs::path dir = backup.path / "b";
+    TakeBackup(live.path, dir, "ident");
+    auto sb = SuperBlockOf((live.path / "kds.db").string());
+    ASSERT_TRUE(sb.ok());
+    auto manifest = ReadManifest(dir.string());
+    ASSERT_TRUE(manifest.ok()) << manifest.status().message();
+    EXPECT_EQ(manifest.value().volume_id, sb.value().volume_id());
+
+    RestoreRequest request;
+    request.backup_dir = dir.string();
+    request.data_file = (target.path / "kds.db").string();
+    request.wal_dir = (target.path / "wal").string();
+
+    // No `volume`: refused by name, and never opened as identity 0.
+    BackupManifest none = manifest.value();
+    none.volume_id = 0;
+    ASSERT_TRUE(WriteManifest(dir.string(), none).ok());
+    Status laid = LayOutRestore(request);
+    ASSERT_FALSE(laid.ok());
+    EXPECT_NE(laid.message().find("names no `volume`"), std::string::npos) << laid.message();
+
+    // Another volume's: the backup's segments are not that volume's.
+    BackupManifest other = manifest.value();
+    other.volume_id ^= 1;
+    ASSERT_TRUE(WriteManifest(dir.string(), other).ok());
+    laid = LayOutRestore(request);
+    ASSERT_FALSE(laid.ok());
+    EXPECT_NE(laid.message().find("another volume"), std::string::npos) << laid.message();
+    EXPECT_FALSE(fs::exists(target.path / "kds.db")) << "a refused restore laid out a file";
+
+    // Its own: laid out, and the restored volume mounts on the backup's log.
+    ASSERT_TRUE(WriteManifest(dir.string(), manifest.value()).ok());
+    laid = LayOutRestore(request);
+    ASSERT_TRUE(laid.ok()) << laid.message();
+    auto restored = Mount(target.path);
+    ASSERT_TRUE(restored.ok()) << restored.status().message();
+}
+
+// Proof cell F10: a backup file that differs from its manifest is refused
+// without either checksum - a log segment's whole-file CRC32C is a function
+// of its key and of every tag in it, and this text reaches a client.
+TEST(VolumeIdentityTest, ABackupFileThatDiffersIsRefusedWithoutAChecksumInTheText) {
+    TempDir live, backup, target;
+    const fs::path dir = backup.path / "b";
+    TakeBackup(live.path, dir, "sum");
+    auto manifest = ReadManifest(dir.string());
+    ASSERT_TRUE(manifest.ok()) << manifest.status().message();
+    const BackupFile* segment = nullptr;
+    for (const BackupFile& f : manifest.value().files) {
+        if (f.name.rfind(kBackupWalDirName, 0) == 0) segment = &f;
+    }
+    ASSERT_NE(segment, nullptr) << "the backup holds no log segment";
+    {
+        std::fstream file(dir / segment->name, std::ios::in | std::ios::out | std::ios::binary);
+        ASSERT_TRUE(file.good());
+        file.seekp(wal::kSegmentHeaderSize + 40);
+        const char flipped = '\x5a';
+        file.write(&flipped, 1);
+    }
+    RestoreRequest request;
+    request.backup_dir = dir.string();
+    request.data_file = (target.path / "kds.db").string();
+    request.wal_dir = (target.path / "wal").string();
+    const Status laid = LayOutRestore(request);
+    ASSERT_FALSE(laid.ok());
+    const std::string& message = laid.message();
+    EXPECT_NE(message.find(segment->name), std::string::npos) << message;
+    EXPECT_NE(message.find("checksum is not the manifest's"), std::string::npos) << message;
+    EXPECT_EQ(message.find("crc"), std::string::npos) << message;
+    char hex[16];
+    for (const char* format : {"%08x", "%08X", "%x", "%X"}) {
+        std::snprintf(hex, sizeof(hex), format, segment->crc32c);
+        EXPECT_EQ(message.find(hex), std::string::npos) << message;
+    }
 }
 
 }  // namespace

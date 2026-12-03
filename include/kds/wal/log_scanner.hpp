@@ -64,10 +64,16 @@ namespace kds::wal {
 // question with one answer: WalStream::Open reaches it through this
 // scanner, never through a second walk. The messages are WalStream's
 // originals, since it asked first.
+//
+// **And whose**: a header stamped with another volume's identity is refused
+// (WAL-AB-001, wal.md §4.1) - a log directory another instance left, which
+// carries the right core and the right positions. The refusal says that the
+// identities differ and prints neither.
 StatusOr<SegmentHeaderFields> ValidateSegmentHeader(std::span<const std::byte> header_block,
                                                     std::uint32_t core_id,
                                                     std::uint64_t segment_no,
-                                                    std::uint64_t segment_size);
+                                                    std::uint64_t segment_size,
+                                                    std::uint64_t volume_id);
 
 // What a scan reports about where it ended.
 struct ScanOutcome {
@@ -79,6 +85,10 @@ struct ScanOutcome {
     // marker. WalStream resumes appending from exactly this pair.
     std::uint64_t last_segment = 0;
     bool sealed = false;
+
+    // The key of `last_segment`, from its header: what a stream that resumes
+    // in that segment tags its next records under.
+    RecordKey last_key;
 
     // A record failed to decode before the bytes ran out: the torn tail of
     // section 4.2. Metered rather than raised - see the header comment.

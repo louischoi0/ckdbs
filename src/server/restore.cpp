@@ -307,8 +307,16 @@ Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& mani
     // Every record of the window decodes - its CRC32C included - from the
     // start to the stop: a scan ends at the first record that does not.
     // Read-only: a backup on read-only media is scanned, never written.
+    //
+    // **Under the manifest's identity**: the backup's segments carry their
+    // volume's, and there is no page 0 here to read it from.
+    if (manifest.volume_id == 0) {
+        return Status::Corruption("backup " + std::to_string(manifest.backup_id) +
+                                  ": the manifest names no `volume`, so its log cannot be told "
+                                  "from another volume's");
+    }
     auto device = wal::FileLogDevice::OpenReadOnly(
-        (std::filesystem::path(backup_dir) / kBackupWalDirName).string(), 0,
+        manifest.volume_id, (std::filesystem::path(backup_dir) / kBackupWalDirName).string(), 0,
         manifest.segment_size, manifest.start_segment);
     if (!device.ok()) return device.status();
     std::vector<PageId> whole;
@@ -685,8 +693,8 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             last_segment = seg;
         }
         // The first record at or past the target is where the log is cut.
-        auto device = wal::FileLogDevice::Open(request.wal_dir, 0, manifest.segment_size,
-                                               manifest.start_segment);
+        auto device = wal::FileLogDevice::Open(manifest.volume_id, request.wal_dir, 0,
+                                               manifest.segment_size, manifest.start_segment);
         if (!device.ok()) return device.status();
         wal::Lsn first_past = 0;
         TimeMarks marks;

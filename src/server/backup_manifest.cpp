@@ -80,6 +80,7 @@ std::string Render(const BackupManifest& m) {
        << "page_size " << m.page_size << "\n"
        << "segment_size " << m.segment_size << "\n"
        << "lineage " << m.lineage_id << "\n"
+       << "volume " << m.volume_id << "\n"
        << "start_lsn " << m.start_lsn << "\n"
        << "stop_lsn " << m.stop_lsn << "\n"
        << "start_segment " << m.start_segment << "\n"
@@ -310,6 +311,9 @@ StatusOr<BackupManifest> ReadManifest(const std::string& dir) {
     m.page_size = static_cast<std::uint32_t>(u64("page_size"));
     m.segment_size = u64("segment_size");
     m.lineage_id = u64("lineage");
+    // Optional to the parser, so that a manifest an older build wrote still
+    // parses and is refused by its superblock version, by name.
+    if (fields.find("volume") != fields.end()) m.volume_id = u64("volume");
     m.start_lsn = u64("start_lsn");
     m.stop_lsn = u64("stop_lsn");
     m.start_segment = u64("start_segment");
@@ -357,11 +361,14 @@ Status VerifyBackupFiles(const std::string& dir, const BackupManifest& manifest)
                                  f.name + " cannot be read: " + s.message());
         }
         if (size != f.size || crc != f.crc32c) {
-            return Status::Corruption("backup " + std::to_string(manifest.backup_id) + ": " +
-                                      f.name + " is " + std::to_string(size) + " bytes, crc " +
-                                      Hex32(crc) + "; the manifest says " +
-                                      std::to_string(f.size) + " bytes, crc " +
-                                      Hex32(f.crc32c));
+            // **Neither checksum is printed** (wal.md §4.2): a log segment's
+            // whole-file CRC32C is a function of its key and of every tag in
+            // it, and this text reaches a client. The manifest holds the one
+            // and `kds_backup.py verify` computes the other.
+            return Status::Corruption(
+                "backup " + std::to_string(manifest.backup_id) + ": " + f.name + " is " +
+                std::to_string(size) + " bytes and the manifest says " + std::to_string(f.size) +
+                (size == f.size ? "; its checksum is not the manifest's" : ""));
         }
     }
     return Status::OK();

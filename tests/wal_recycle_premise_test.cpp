@@ -325,7 +325,7 @@ StatusOr<std::vector<char>> RecoverCopy(const fs::path& image, const fs::path& c
 // start fell below the anchor - the case the floor changes.
 void ExpectFlooredRecoveryAgrees(const fs::path& image, const server::WalAnchorFields& anchor,
                                  bool& below) {
-    auto log = FileLogDevice::Open((image / "wal").string(), 0, kRigSegmentSize);
+    auto log = FileLogDevice::Open(kds::kUnnamedVolumeId, (image / "wal").string(), 0, kRigSegmentSize);
     ASSERT_TRUE(log.ok()) << log.status().message();
     const Lsn d = anchor.redo_start_lsn;
     ASSERT_NE(d, 0u);
@@ -535,7 +535,7 @@ TEST(WalRecyclePremiseRigTest, AfterRecyclingTheMountRecoversBecauseRedoIsFloore
             << "segment " << s << " is below the anchor and was recycled";
     }
 
-    auto log = FileLogDevice::Open((image / "wal").string(), 0, kRigSegmentSize,
+    auto log = FileLogDevice::Open(kds::kUnnamedVolumeId, (image / "wal").string(), 0, kRigSegmentSize,
                                    /*first_needed=*/anchor.segment_no);
     ASSERT_TRUE(log.ok()) << log.status().message();
     const AnalysisStart start{anchor.redo_start_lsn, anchor.durable_lsn};

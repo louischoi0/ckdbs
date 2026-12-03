@@ -418,7 +418,7 @@ private:
 
         // The instance's one stream, its writer, and the gate (AR0 M0).
         std::filesystem::create_directories(dir_ / "wal");
-        auto log_device = wal::FileLogDevice::Open((dir_ / "wal").string(), /*core_id=*/0,
+        auto log_device = wal::FileLogDevice::Open(kds::kUnnamedVolumeId, (dir_ / "wal").string(), /*core_id=*/0,
                                                    options_.wal_segment_bytes);
         if (!log_device.ok()) return log_device.status();
         log_device_ = std::move(log_device.value());

@@ -62,7 +62,7 @@ protected:
         for (std::uint64_t seg = 0; seg < device_->end_segment(); ++seg) {
             std::vector<std::byte> body(kSegmentSize - kSegmentHeaderSize);
             EXPECT_TRUE(device_->ReadAt(seg, kSegmentHeaderSize, body).ok());
-            RecordReader reader(body, seg * kSegmentSize + kSegmentHeaderSize);
+            RecordReader reader(kds::wal::RecordKey{}, body, seg * kSegmentSize + kSegmentHeaderSize);
             while (std::optional<DecodedRecord> record = reader.Next()) {
                 if (record->type() == RecordType::kPad) break;
                 found.push_back(record->header);
@@ -381,7 +381,7 @@ TEST(SharedStreamRecyclingTest, ADetachBesideAppendsUnderTheLatchLosesNoRecord) 
                                 .string();
     std::filesystem::remove_all(dir);
     constexpr std::uint64_t kSegment = kMinSegmentSize;
-    auto device = FileLogDevice::Open(dir, 0, kSegment);
+    auto device = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
     ASSERT_TRUE(device.ok()) << device.status().message();
     auto opened = WalStream::Open(device.value().get(), 0, kMinRingCapacity, /*shared=*/true);
     ASSERT_TRUE(opened.ok()) << opened.status().message();

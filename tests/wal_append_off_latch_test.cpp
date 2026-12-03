@@ -67,7 +67,7 @@ TEST(WalAppendOffLatchTest, PastHalfASegmentTheNextOneIsBuiltAheadAndTheRollAdop
     const std::string dir = TempDir("prepare");
     std::filesystem::remove_all(dir);
     {
-        auto device = FileLogDevice::Open(dir, 0, kSegment);
+        auto device = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
         ASSERT_TRUE(device.ok()) << device.status().message();
         auto stream = WalStream::Open(device.value().get(), 0, kDefaultRingCapacity, /*shared=*/true);
         ASSERT_TRUE(stream.ok()) << stream.status().message();
@@ -95,7 +95,7 @@ TEST(WalAppendOffLatchTest, PastHalfASegmentTheNextOneIsBuiltAheadAndTheRollAdop
         ASSERT_TRUE(stream.value()->Sync().ok());
     }
     // Reopened: the adopted segment scans, its header the real one.
-    auto reopened = FileLogDevice::Open(dir, 0, kSegment);
+    auto reopened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
     ASSERT_TRUE(reopened.ok()) << reopened.status().message();
     const std::vector<Lsn> lsns = ScanLsns(*reopened.value());
     ASSERT_FALSE(lsns.empty());
@@ -107,14 +107,14 @@ TEST(WalAppendOffLatchTest, ASegmentBuiltAheadAndNeverAdoptedIsNotPartOfTheLog) 
     const std::string dir = TempDir("leftover");
     std::filesystem::remove_all(dir);
     {
-        auto device = FileLogDevice::Open(dir, 0, kSegment);
+        auto device = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
         ASSERT_TRUE(device.ok());
         ASSERT_TRUE(device.value()->CreateSegment(0).ok());
         device.value()->PrepareSegment(1);
         ASSERT_TRUE(Eventually([&] { return device.value()->PreparedSegmentForTest() == 1; }));
         // The process ends with the body built and no roll: a crash.
     }
-    auto reopened = FileLogDevice::Open(dir, 0, kSegment);
+    auto reopened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
     ASSERT_TRUE(reopened.ok()) << reopened.status().message();
     EXPECT_EQ(reopened.value()->end_segment(), 1u) << "a body built ahead was adopted at open";
     // And the next creation of that number removes the leftover and builds.

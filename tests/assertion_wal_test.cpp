@@ -82,7 +82,7 @@ std::vector<std::byte> WholeRecord(wal::RecordType type, std::uint64_t txn_id, P
     spec.txn_id = txn_id;
     spec.page_id = page_id;
     spec.flags = flags;
-    auto used = wal::EncodeRecord(buf, spec, /*lsn=*/4096, payload);
+    auto used = wal::EncodeRecord(kds::wal::RecordKey{}, buf, spec, /*lsn=*/4096, payload);
     EXPECT_TRUE(used.ok()) << used.status().message();
     return buf;
 }
@@ -155,7 +155,7 @@ private:
 Status Fold(const std::vector<std::vector<std::byte>>& log, storage::PageStore& store,
             AssertionReplayContext& context) {
     for (const std::vector<std::byte>& buf : log) {
-        auto record = wal::DecodeRecord(buf);
+        auto record = wal::DecodeRecord(kds::wal::RecordKey{}, buf);
         if (!record.ok()) return record.status();
         if (Status s = ReplayAssertionRecord(record.value(), store, context); !s.ok()) return s;
     }

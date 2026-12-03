@@ -59,7 +59,7 @@ std::vector<std::byte> FirstRecordOf(std::uint64_t segment_no, std::uint8_t seed
     std::vector<std::byte> out(EncodedRecordSize(payload.size()));
     const RecordSpec spec{RecordType::kHeapInsert, /*txn_id=*/7, /*page_id=*/11, 0};
     EXPECT_TRUE(
-        EncodeRecord(out, spec, segment_no * kSegment + kSegmentHeaderSize, payload).ok());
+        EncodeRecord(kds::wal::RecordKey{}, out, spec, segment_no * kSegment + kSegmentHeaderSize, payload).ok());
     return out;
 }
 
@@ -294,7 +294,7 @@ protected:
     void TearDown() override { std::filesystem::remove_all(dir_); }
 
     std::unique_ptr<FileLogDevice> Open() {
-        auto opened = FileLogDevice::Open(dir_, 0, kSegment);
+        auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, kSegment);
         EXPECT_TRUE(opened.ok()) << opened.status().message();
         return opened.ok() ? std::move(opened.value()) : nullptr;
     }
@@ -774,7 +774,7 @@ TEST_F(SegmentAdoptMountTest, ACutBetweenTwoNamesIsTheFirstRowOneSegmentOn) {
     const Lsn pad_lsn = kSegment + kSegmentHeaderSize + FirstRecordOf(1, 0x33).size();
     std::vector<std::byte> pad(EncodedRecordSize(0));
     ASSERT_TRUE(
-        EncodeRecord(pad, RecordSpec{RecordType::kPad, kNoTxnId, kInvalidPageId, 0}, pad_lsn, {})
+        EncodeRecord(kds::wal::RecordKey{}, pad, RecordSpec{RecordType::kPad, kNoTxnId, kInvalidPageId, 0}, pad_lsn, {})
             .ok());
     ASSERT_TRUE(device_->WriteAt(1, pad_lsn - kSegment, pad).ok());
     Enter(2);

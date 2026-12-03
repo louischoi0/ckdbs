@@ -4,6 +4,8 @@
 
 #include <cstring>
 #include <random>
+#include <sys/random.h>
+#include <cerrno>
 #include <string>
 
 #include "kds/catalog/well_known.hpp"
@@ -23,6 +25,22 @@ Status CheckCoreCount(std::uint32_t cores) {
                                        "), the most cores an instance runs");
     }
     return Status::OK();
+}
+
+StatusOr<std::uint64_t> DrawVolumeId() {
+    for (;;) {
+        std::uint64_t id = 0;
+        ssize_t got;
+        do {
+            got = ::getrandom(&id, sizeof(id), 0);
+        } while (got < 0 && errno == EINTR);
+        if (got != static_cast<ssize_t>(sizeof(id))) {
+            return Status::IoError(std::string("superblock: no random bytes for a volume's "
+                                               "identity: ") +
+                                   (got < 0 ? std::strerror(errno) : "short read"));
+        }
+        if (id != 0 && id != kUnnamedVolumeId) return id;
+    }
 }
 
 std::uint64_t DrawLineageId() {
@@ -53,6 +71,7 @@ SuperBlock SuperBlock::CreateFresh(std::uint64_t now_unix_seconds,
     // the caller has already run CheckCoreCount before deciding to create a
     // database at all. Exactly the arrangement inline_cell_width uses.
     f.core_count = core_count;
+    f.volume_id = kUnnamedVolumeId;  // superblock.hpp's `volume_id()`
     // The anchor table is left zeroed by the member initializer: a fresh
     // database has no checkpoint on any core, which is what an all-zero
     // anchor means (superblock.hpp).
@@ -78,9 +97,9 @@ StatusOr<SuperBlock> SuperBlock::Decode(std::span<const std::byte, kPageSize> pa
             "superblock version " + std::to_string(f.version) + " is not this build's (" +
             std::to_string(kSuperBlockVersion) + ")" +
             (f.version < kSuperBlockVersion
-                 ? "; since version 41 a btree may carry a primary key that is not its first "
-                   "column, its sys.tables row saying how the Keystone id is chosen (DR), which "
-                   "an older binary reads as reserved bytes"
+                 ? "; since version 44 a volume carries an identity that every WAL segment's "
+                   "header repeats, and a WAL record a tag under its segment's key "
+                   "(WAL-AB-001), which an older volume and its log do not have"
                  : ""));
     }
     std::memcpy(&f.log_topology, base + kLogTopologyOffset, sizeof(f.log_topology));
@@ -129,6 +148,12 @@ StatusOr<SuperBlock> SuperBlock::Decode(std::span<const std::byte, kPageSize> pa
     std::memcpy(&f.lineage_id, base + kLineageIdOffset, sizeof(f.lineage_id));
     std::memcpy(&f.restore_backup_id, base + kRestoreBackupIdOffset,
                 sizeof(f.restore_backup_id));
+    std::memcpy(&f.volume_id, base + kVolumeIdOffset, sizeof(f.volume_id));
+    if (f.volume_id == 0) {
+        // No identity. Every segment header is compared with this value, and
+        // 0 is what a header nobody stamped carries.
+        return Status::Corruption("superblock: the volume carries no identity (volume_id 0)");
+    }
 
     SuperBlock sb(f);
     for (std::uint32_t core = 0; core < kMaxCores; ++core) {
@@ -178,6 +203,7 @@ void SuperBlock::Encode(std::span<std::byte, kPageSize> page) const {
     std::memcpy(base + kLineageIdOffset, &fields_.lineage_id, sizeof(fields_.lineage_id));
     std::memcpy(base + kRestoreBackupIdOffset, &fields_.restore_backup_id,
                 sizeof(fields_.restore_backup_id));
+    std::memcpy(base + kVolumeIdOffset, &fields_.volume_id, sizeof(fields_.volume_id));
 
     // The whole table is written, not just the slots in use: an unpublished
     // slot's zeroes are meaningful (superblock.hpp), and writing only the

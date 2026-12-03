@@ -32,7 +32,7 @@ struct Stream {
         const Lsn lsn = base_lsn + bytes.size();
         const std::size_t at = bytes.size();
         bytes.resize(at + EncodedRecordSize(payload.size()));
-        auto written = EncodeRecord(std::span<std::byte>(bytes).subspan(at), spec, lsn, payload);
+        auto written = EncodeRecord(kds::wal::RecordKey{}, std::span<std::byte>(bytes).subspan(at), spec, lsn, payload);
         EXPECT_TRUE(written.ok()) << written.status().message();
         return lsn;
     }
@@ -42,11 +42,11 @@ TEST(WalRecordTest, RoundTripsHeaderAndPayload) {
     std::vector<std::byte> buf(EncodedRecordSize(5));
     const RecordSpec spec{RecordType::kHeapInsert, /*txn_id=*/42, /*page_id=*/128, /*flags=*/0x7};
 
-    auto written = EncodeRecord(buf, spec, /*lsn=*/4096, BytesOf("hello"));
+    auto written = EncodeRecord(kds::wal::RecordKey{}, buf, spec, /*lsn=*/4096, BytesOf("hello"));
     ASSERT_TRUE(written.ok()) << written.status().message();
     EXPECT_EQ(written.value(), 40u);  // 32 header + 5 payload, padded to 8
 
-    auto decoded = DecodeRecord(buf);
+    auto decoded = DecodeRecord(kds::wal::RecordKey{}, buf);
     ASSERT_TRUE(decoded.ok()) << decoded.status().message();
     EXPECT_EQ(decoded.value().type(), RecordType::kHeapInsert);
     EXPECT_EQ(decoded.value().header.txn_id, 42u);
@@ -66,7 +66,7 @@ TEST(WalRecordTest, EveryRecordIsEightByteAlignedAndPaddingIsZeroed) {
 
         std::vector<std::byte> buf(size, std::byte{0xEE});
         const std::vector<std::byte> payload(payload_size, std::byte{0x5A});
-        ASSERT_TRUE(EncodeRecord(buf, {RecordType::kPad}, 4096, payload).ok());
+        ASSERT_TRUE(EncodeRecord(kds::wal::RecordKey{}, buf, {RecordType::kPad}, 4096, payload).ok());
 
         for (std::size_t i = kRecordHeaderSize + payload_size; i < size; ++i) {
             EXPECT_EQ(buf[i], std::byte{0}) << "padding byte " << i;
@@ -77,18 +77,18 @@ TEST(WalRecordTest, EveryRecordIsEightByteAlignedAndPaddingIsZeroed) {
 TEST(WalRecordTest, RejectsUnassignedTypeAndOversizedTxnId) {
     std::vector<std::byte> buf(kRecordHeaderSize);
 
-    EXPECT_EQ(EncodeRecord(buf, {RecordType::kInvalid}, 4096, {}).status().code(),
+    EXPECT_EQ(EncodeRecord(kds::wal::RecordKey{}, buf, {RecordType::kInvalid}, 4096, {}).status().code(),
               StatusCode::kInvalidArgument);
-    EXPECT_EQ(EncodeRecord(buf, {static_cast<RecordType>(kMaxAssignedRecordType + 1)}, 4096, {})
+    EXPECT_EQ(EncodeRecord(kds::wal::RecordKey{}, buf, {static_cast<RecordType>(kMaxAssignedRecordType + 1)}, 4096, {})
                   .status()
                   .code(),
               StatusCode::kInvalidArgument);
-    EXPECT_EQ(EncodeRecord(buf, {RecordType::kTxnCommit, kMaxTxnId + 1}, 4096, {}).status().code(),
+    EXPECT_EQ(EncodeRecord(kds::wal::RecordKey{}, buf, {RecordType::kTxnCommit, kMaxTxnId + 1}, 4096, {}).status().code(),
               StatusCode::kInvalidArgument);
-    EXPECT_TRUE(EncodeRecord(buf, {RecordType::kTxnCommit, kMaxTxnId}, 4096, {}).ok());
+    EXPECT_TRUE(EncodeRecord(kds::wal::RecordKey{}, buf, {RecordType::kTxnCommit, kMaxTxnId}, 4096, {}).ok());
 
     std::vector<std::byte> too_small(kRecordHeaderSize - 1);
-    EXPECT_EQ(EncodeRecord(too_small, {RecordType::kTxnCommit}, 4096, {}).status().code(),
+    EXPECT_EQ(EncodeRecord(kds::wal::RecordKey{}, too_small, {RecordType::kTxnCommit}, 4096, {}).status().code(),
               StatusCode::kInvalidArgument);
 }
 
@@ -96,33 +96,33 @@ TEST(WalRecordTest, RejectsUnassignedTypeAndOversizedTxnId) {
 // covers is caught. Recovery reads that as the end of the stream.
 TEST(WalRecordTest, AnyFlippedBitFailsTheCrc) {
     std::vector<std::byte> buf(EncodedRecordSize(16));
-    ASSERT_TRUE(EncodeRecord(buf, {RecordType::kHeapOverwrite, 9, 5},
+    ASSERT_TRUE(EncodeRecord(kds::wal::RecordKey{}, buf, {RecordType::kHeapOverwrite, 9, 5},
                              4096, std::vector<std::byte>(16, std::byte{0x33}))
                     .ok());
-    ASSERT_TRUE(DecodeRecord(buf).ok());
+    ASSERT_TRUE(DecodeRecord(kds::wal::RecordKey{}, buf).ok());
 
     for (std::size_t i = kRecordCrcCoverageOffset; i < buf.size(); ++i) {
         std::vector<std::byte> corrupted = buf;
         corrupted[i] ^= std::byte{0x01};
-        EXPECT_EQ(DecodeRecord(corrupted).status().code(), StatusCode::kCorruption)
+        EXPECT_EQ(DecodeRecord(kds::wal::RecordKey{}, corrupted).status().code(), StatusCode::kCorruption)
             << "flipped byte " << i;
     }
 }
 
 TEST(WalRecordTest, ImpossibleLengthIsCorruption) {
     std::vector<std::byte> buf(EncodedRecordSize(8));
-    ASSERT_TRUE(EncodeRecord(buf, {RecordType::kTxnBegin, 1}, 4096, BytesOf("abcdefgh")).ok());
+    ASSERT_TRUE(EncodeRecord(kds::wal::RecordKey{}, buf, {RecordType::kTxnBegin, 1}, 4096, BytesOf("abcdefgh")).ok());
 
     const auto with_total_len = [&](std::uint32_t value) {
         std::vector<std::byte> copy = buf;
         std::memcpy(copy.data() + kRecordTotalLenOffset, &value, sizeof(value));
-        return DecodeRecord(copy).status().code();
+        return DecodeRecord(kds::wal::RecordKey{}, copy).status().code();
     };
 
     EXPECT_EQ(with_total_len(kRecordHeaderSize - 8), StatusCode::kCorruption);  // too small
     EXPECT_EQ(with_total_len(41), StatusCode::kCorruption);                     // unaligned
     EXPECT_EQ(with_total_len(4096), StatusCode::kCorruption);                   // past the buffer
-    EXPECT_EQ(DecodeRecord(std::span<const std::byte>(buf).subspan(0, 8)).status().code(),
+    EXPECT_EQ(DecodeRecord(kds::wal::RecordKey{}, std::span<const std::byte>(buf).subspan(0, 8)).status().code(),
               StatusCode::kCorruption);  // fewer bytes than a header
 }
 
@@ -132,7 +132,7 @@ TEST(WalRecordTest, ReaderWalksEveryRecordInOrder) {
     const Lsn second = stream.Append({RecordType::kHeapInsert, 7, 128}, BytesOf("row-bytes"));
     const Lsn third = stream.Append({RecordType::kTxnCommit, 7}, {});
 
-    RecordReader reader(stream.bytes, stream.base_lsn);
+    RecordReader reader(kds::wal::RecordKey{}, stream.bytes, stream.base_lsn);
 
     auto r1 = reader.Next();
     ASSERT_TRUE(r1.has_value());
@@ -165,7 +165,7 @@ TEST(WalRecordTest, TornTailStopsAtTheLastWholeRecord) {
 
     for (std::size_t cut = 1; cut < stream.bytes.size() - whole_prefix; ++cut) {
         std::span<const std::byte> truncated(stream.bytes.data(), whole_prefix + cut);
-        RecordReader reader(truncated, stream.base_lsn);
+        RecordReader reader(kds::wal::RecordKey{}, truncated, stream.base_lsn);
 
         std::size_t seen = 0;
         while (reader.Next().has_value()) ++seen;
@@ -184,11 +184,11 @@ TEST(WalRecordTest, RecordWhoseLsnDisagreesWithItsPositionEndsTheStream) {
 
     const std::size_t at = stream.bytes.size();
     stream.bytes.resize(at + EncodedRecordSize(0));
-    ASSERT_TRUE(EncodeRecord(std::span<std::byte>(stream.bytes).subspan(at), {RecordType::kTxnCommit, 1},
+    ASSERT_TRUE(EncodeRecord(kds::wal::RecordKey{}, std::span<std::byte>(stream.bytes).subspan(at), {RecordType::kTxnCommit, 1},
                              /*lsn=*/999999, {})
                     .ok());
 
-    RecordReader reader(stream.bytes, stream.base_lsn);
+    RecordReader reader(kds::wal::RecordKey{}, stream.bytes, stream.base_lsn);
     EXPECT_TRUE(reader.Next().has_value());
     EXPECT_FALSE(reader.Next().has_value());
     EXPECT_TRUE(reader.stopped_early());
@@ -290,7 +290,7 @@ TEST(WalRecordTest, EveryNamedTypeIsWritable) {
             << ") has a name but is above kMaxAssignedRecordType, so EncodeRecord refuses it";
 
         std::array<std::byte, 128> buf{};
-        EXPECT_TRUE(EncodeRecord(buf, {type, /*txn_id=*/7, /*page_id=*/100}, /*lsn=*/4096, {}).ok())
+        EXPECT_TRUE(EncodeRecord(kds::wal::RecordKey{}, buf, {type, /*txn_id=*/7, /*page_id=*/100}, /*lsn=*/4096, {}).ok())
             << RecordTypeName(type) << " cannot be encoded";
     }
 }

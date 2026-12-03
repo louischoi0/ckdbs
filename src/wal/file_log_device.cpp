@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <stdio.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -182,9 +183,10 @@ StatusOr<FileDescriptor> OpenSegmentFile(const std::string& path, bool create_ex
 
 }  // namespace
 
-FileLogDevice::FileLogDevice(std::string dir, std::uint32_t core_id, std::uint64_t segment_size,
-                             FileDescriptor dir_fd) noexcept
-    : dir_(std::move(dir)),
+FileLogDevice::FileLogDevice(std::uint64_t volume_id, std::string dir, std::uint32_t core_id,
+                             std::uint64_t segment_size, FileDescriptor dir_fd) noexcept
+    : volume_id_(volume_id),
+      dir_(std::move(dir)),
       core_id_(core_id),
       segment_size_(segment_size),
       dir_fd_(std::move(dir_fd)) {}
@@ -197,20 +199,41 @@ std::string FileLogDevice::SegmentPath(std::uint64_t segment_no) const {
     return dir_ + "/" + SegmentFileName(core_id_, segment_no);
 }
 
-StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::Open(const std::string& dir,
+StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::Open(std::uint64_t volume_id,
+                                                             const std::string& dir,
                                                              std::uint32_t core_id,
                                                              std::uint64_t segment_size,
                                                              std::uint64_t first_needed) {
-    return OpenImpl(dir, core_id, segment_size, first_needed, /*read_only=*/false);
+    return OpenImpl(volume_id, dir, core_id, segment_size, first_needed, /*read_only=*/false);
 }
 
 StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenReadOnly(
-    const std::string& dir, std::uint32_t core_id, std::uint64_t segment_size,
-    std::uint64_t first_needed) {
-    return OpenImpl(dir, core_id, segment_size, first_needed, /*read_only=*/true);
+    std::uint64_t volume_id, const std::string& dir, std::uint32_t core_id,
+    std::uint64_t segment_size, std::uint64_t first_needed) {
+    return OpenImpl(volume_id, dir, core_id, segment_size, first_needed, /*read_only=*/true);
 }
 
-StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(const std::string& dir,
+StatusOr<RecordKey> FileLogDevice::DrawRecordKey() {
+    // 16 bytes never block once the pool is initialised and are returned
+    // whole (getrandom(2): reads of up to 256 bytes are not interrupted);
+    // anything else is a failure, never a shorter key.
+    unsigned char bytes[2 * sizeof(std::uint64_t)];
+    ssize_t got;
+    do {
+        got = ::getrandom(bytes, sizeof(bytes), 0);
+    } while (got < 0 && errno == EINTR);
+    if (got != static_cast<ssize_t>(sizeof(bytes))) {
+        return Status::IoError(std::string("FileLogDevice: no random bytes for a segment's key: ") +
+                               (got < 0 ? std::strerror(errno) : "short read"));
+    }
+    RecordKey key;
+    std::memcpy(&key.k0, bytes, sizeof(key.k0));
+    std::memcpy(&key.k1, bytes + sizeof(key.k0), sizeof(key.k1));
+    return key;
+}
+
+StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(std::uint64_t volume_id,
+                                                             const std::string& dir,
                                                              std::uint32_t core_id,
                                                              std::uint64_t segment_size,
                                                              std::uint64_t first_needed,
@@ -274,7 +297,7 @@ StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(const std::stri
     }
 
     auto device = std::unique_ptr<FileLogDevice>(
-        new FileLogDevice(dir, core_id, segment_size, FileDescriptor(raw_dir_fd)));
+        new FileLogDevice(volume_id, dir, core_id, segment_size, FileDescriptor(raw_dir_fd)));
     device->read_only_ = read_only;
     device->first_.store(first_needed, std::memory_order_relaxed);
 

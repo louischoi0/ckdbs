@@ -92,7 +92,7 @@ protected:
             storage.emplace_back(kSegmentSize - wal::kSegmentHeaderSize);
             std::vector<std::byte>& body = storage.back();
             EXPECT_TRUE(log_device_->ReadAt(seg, wal::kSegmentHeaderSize, body).ok());
-            wal::RecordReader reader(body, seg * kSegmentSize + wal::kSegmentHeaderSize);
+            wal::RecordReader reader(kds::wal::RecordKey{}, body, seg * kSegmentSize + wal::kSegmentHeaderSize);
             while (std::optional<wal::DecodedRecord> record = reader.Next()) {
                 if (record->type() == wal::RecordType::kPad) break;
                 found.push_back(*record);
