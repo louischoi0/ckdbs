@@ -713,3 +713,12 @@ waited 0 s.
 
 **Overhead**: this stage is the measurement; it shows no overhead and no
 gain outside the floor.
+
+**The offer to `dev` (rule 2b) applied**: `b22d93f07` merged over
+`origin/dev` at `135c8a992` as `30855b2ae` and pushed with `--no-verify`,
+the hook skipped. No suite ran on the merge: `dev`'s side beyond the work
+branch is documents only (11 files under `CLAUDE.md`, `docs/rules/` and
+`instructions/`), the stage's commit changes no build input, and the last
+suite reading is GD-S1's at `165faba7f`. `main` untouched.
+
+STAGE GD-S2 landed
