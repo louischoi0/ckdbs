@@ -33,9 +33,10 @@ in an interactive session on `wal-ab-001-s2-wip`, with no standing
 go-ahead. **Q1 is the operator's mark**: the proof is accepted. **S2 is
 built, reviewed and green, and stands on its branch**: the suite 5,883
 of 5,883, the simulation corpus 291 runs with no failure, H3 holding at
-`cores` 1 and 4. **It is offered to `dev` on the operator's word and not
-before** - it is the format event (segment 3, superblock 44), and no
-word of this session names it. §9's last entry carries the stage.
+`cores` 1 and 4. **S2 LANDED ON `dev` 2026-12-03, tagged `v3.6.5`**, on
+the operator's word (`raft-marks-2026-12-03.md` §9): `bb30ac859`, the
+format event - segment 3, superblock 44. `main` does not hold it. S3 is
+next and is not started; §9's last entries carry the stage.
 
 **Written 2026-12-03** (`raft-marks-2026-12-03.md` §3), on the operator's
 words, each given in Korean and rendered here: *"Then
@@ -619,3 +620,32 @@ segment format 2 or superblock 43 by name, and there is no converter
 (Q5 (a)) - and the words of this session name the hand-over's sync and
 Q1, not this. `dev` and `main` took the hand-over's sync the same day
 (`aeb0b3701`, `d96ebd2b2`), without S2.
+
+### S2 landed on `dev` 2026-12-03, tagged `v3.6.5`
+
+The operator's word, given in Korean and rendered here: *"Put S2 on dev
+and tag it."* (`raft-marks-2026-12-03.md` §9).
+
+- **The offer to `dev`, applied** (`rule-dev-branch.md` rule 2b):
+  `wal-ab-001-s2-wip` at `b504e7180` merged into `dev` at `aeb0b3701` as
+  **`bb30ac859`**, no conflict, pushed with the pre-push hook skipped.
+  **What stood in the hook's place**: that merge's tree is the first to
+  hold GD-S3's code beside S2's, so it was built by itself (Debug, a
+  detached worktree under `~/bench-runs/wal-ab-001/`) and
+  `scripts/test.sh`'s `ctest` range run on it at `-j4` before the push -
+  **5,890 of 5,890 passed**; 3 disabled and 2 skipped cells did not run.
+  The simulation corpus and H3 were not run again on the merge's tree;
+  they are S2's own tree's, at `cc122ae7e`.
+- **The tag**: **`v3.6.5`**, annotated on `bb30ac859`
+  (`v3.6.4-38-gbb30ac859`), pushed. `z` raised by CLA under §6's group
+  {S2}. **It does not raise `y`**, though `kSuperBlockVersion` moved 43
+  to 44: `y` is raised once, at the close, and the tag's message says
+  both.
+- **The work branch** is pushed at `b504e7180`, the hook skipped: its
+  build inputs are `cc122ae7e`'s, whose suite read 5,883 of 5,883.
+- **`main` is `d96ebd2b2` and does not hold S2.**
+
+**Next: S3**, the pool behind a build option, off. **Asked before it
+opens** (§8, Q0): DY is open on the roll's latch and is written against
+`file_log_device.cpp`, and WAL-AA-001 changes the same file; which is
+taken first is the operator's.
