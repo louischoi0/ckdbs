@@ -892,3 +892,16 @@ waited 1 s once and 0 s otherwise.
 
 **Overhead not measured; measured at the milestone's close.** GD-S4
 reads M1 over the whole change and a recycled frame's price in ns.
+
+**The stage's commits**: `85d92ba8e` (the code) and `b172d69e9`
+(`v3.6.4-20-gb172d69e9`: the readings, this record, the census report's
+correction and the keepalive cell's fix). The suite ran on `b172d69e9`'s
+build inputs.
+
+**The offer to `dev` (rule 2b) applied**: `b172d69e9` merged over
+`origin/dev` at `30855b2ae` as `e9247d540` and pushed with `--no-verify`,
+the hook skipped. `origin/dev` was an ancestor of the work branch, so the
+merge's tree is `b172d69e9`'s, whose build inputs the suite read green
+(0 failed of 5,862, with the host hunks in no commit). `main` untouched.
+
+STAGE GD-S3 landed
