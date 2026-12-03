@@ -803,6 +803,36 @@ re-read sixteen**; the others are as true as the commit each names.
   the proof names and does not design is a digest of the record's bytes
   whose collisions depend on the key (its §6.3, Q4 (b), not taken). No
   order takes it. Owner: `docs/spec/wal.md` §4.2.
+- **KG-514. With `KDS_WAL_SEGMENT_POOL` on, a body the pool hands over can
+  be out of the page cache, and the log's own write into it then reads
+  each page before it writes it: 64 to 177 µs a write against 1.**
+  Measured on `wal-ab-001-s2-wip` with `c93ee5bab`'s code, 2026-12-03
+  (`bench/v3.6.4/results-wal-ab-001-s4-v3.6.4-34-gc93ee5bab.md`,
+  `bench/v3.6.4/results-wal-ab-001-s5-v3.6.4-34-gc93ee5bab.md`; scenario
+  5, `group`, 32 terminals, 4 and 8 cores, two rounds at S5). A log write
+  is a buffered `pwrite` of about 1 to 2 KiB; into a page that is in the
+  file and not in the cache it is a read first. A built body's pages were
+  written seconds before the log reaches them; a pooled body is a retired
+  segment's file, 5 to 13 segments behind the tail when it enters the
+  pool, and the pool hands over its oldest (`FileLogDevice::TakePooled`).
+  On the measuring host the kernel's `kswapd` took 91 to 889 MiB of file
+  pages in every cell's 26 s window with about 14 GiB free - why is not
+  established, and no call in the engine drops a page - and the 11
+  bodies taken read 0 to 7 MiB of 64 in the cache. Every second whose
+  tail segment was a taken body was slow (41 of 41; a second is slow over
+  10 µs a write), 44 of 105 seconds with the pool on against 1 of 207
+  without; the device read 14,339 sectors a second in those seconds
+  against 503. What it costs: a reactor that meets the slow write in
+  flight spins it out (KG-511), so server CPU an operation is 559 to
+  1,338 µs against 348 to 615; no effect on the rate is read inside an
+  A/A range of 89 % and 130 %. With the pool's bodies and the two newest
+  segments kept in the cache by a reader outside the server, the write
+  is 1.2 to 3.0 µs and the CPU is the unpooled build's. **Cost only; no
+  result is wrong; a default build does not pool.** Not measured: an
+  engine-side form of that reader; a host that keeps its file pages; 1
+  and 2 cores, `strict`. The order's Q10 carries CLA's proposal,
+  unmarked. Owner: `docs/spec/wal.md` §4.1;
+  `instructions/v3.6.0/workorder-wal-ab-001-recycled-segment-body.md`.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
@@ -2353,6 +2383,15 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   GC-R1: under a tenth of the wait); that reading is of the wait, not of
   the CPU, and of cells with fast writes. Cost only; no result is wrong.
   Owner: `docs/spec/wal.md` §6.
+
+  **Read again at WAL-AB-001-S4 and S5** on `wal-ab-001-s2-wip` with
+  `c93ee5bab`'s code, 2026-12-03 (the two results files KG-514 names):
+  with the body pool on and a taken body out of the page cache, the
+  wait-out is 11.6 to 36.1 % of the reactors' wall time at 0.92 to
+  1.01 µs of CPU a µs, and 3.6 to 8.9 % of `commit.wal_flush` (an upper
+  bound: the tally includes wait-outs outside a commit); with the body
+  cached it is 0.0 to 0.1 %. What slows the write there is KG-514's. The
+  order's Q6, whether the hand-over is built, is not marked.
 
   **Restated by GF** on `wf-gf` at `65bc610ee`, 2026-12-03
   (`bench/v3.6.2/results-gf-s1-one-core-strict-paced-body-v3.6.2-33-g8a5b2fb88.md`;

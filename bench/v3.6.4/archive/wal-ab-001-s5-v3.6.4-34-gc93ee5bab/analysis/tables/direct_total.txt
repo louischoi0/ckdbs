@@ -1,0 +1,1 @@
+B and W cells, 8 cells: slow & taken 41, slow & not taken 4, other & taken 47, other & not taken 120

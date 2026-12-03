@@ -36,11 +36,14 @@ of 5,883, the simulation corpus 291 runs with no failure, H3 holding at
 `cores` 1 and 4. **S2 LANDED ON `dev` 2026-12-03, tagged `v3.6.5`**, on
 the operator's word (`raft-marks-2026-12-03.md` §9): `bb30ac859`, the
 format event - segment 3, superblock 44. `main` does not hold it.
-**S3 IS OPENED, 2026-12-03, AND HANDED TO A NEW SESSION WITH NOTHING OF
-IT BUILT**: the operator's word opened it, the sources were read, and
-§9's last entry carries what was read, the design as far as it was
-taken, and what is still to ask. No file under `src`, `include`, `sim`
-or `tests` differs from S2's.
+**S3 IS BUILT AND ON `dev`** (`4a70e87df`, 2026-12-03, on the operator's
+word; `raft-marks-2026-12-03.md` §11): the body pool behind
+`KDS_WAL_SEGMENT_POOL`, off. **S4 AND S5 ARE MEASURED** (S4 on `dev` at
+`6ed6e862f`): H4 refuted on one round, H5 not held, H6 refuted, H7 short
+of one clause; **with the pool on, a body it hands over is out of the
+page cache and the log's own write into it is 64 to 177 µs against 1**
+(KG-514). **STOPPED AT Q6, with Q10 beside it** (§5, §9's last entry).
+No tag for {S3, S4}: it is asked (`rule-dev-branch.md` rule 6).
 
 **Written 2026-12-03** (`raft-marks-2026-12-03.md` §3), on the operator's
 words, each given in Korean and rendered here: *"Then
@@ -252,6 +255,7 @@ body built on another device.
 | Q7 | The threshold. | two cores and above, as the operator said; S4 runs a two-core cell so the boundary is measured and not assumed | (b) a boot key | |
 | Q8 | The close's bar. | closed if H4 stands at 4 and 8 cores, H7 at one, and no cell's rate falls outside its spread; the pool stays off by a build option and the close is narrow otherwise | (b) a rate bar as well | |
 | Q9 `[quiet-wrong]` | **E2, the scrub's marker** (written by S1, after its review): does the open's scrub write a marker over the 32 header bytes it keeps at the end? | built at S2, outside the pool's option: H1's bound rests on it (proof, lemma S), and without it a torn record's own header returns under a later run's bytes and is accepted on the unkeyed CRC - today, with no pool (proof §6.2) | (b) left out: H1 restated at two candidates a mount, §6.2 entered in `known-gaps.md` | (a); adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1) |
+| Q10 | **The cold body** (written at S5, after its review): a body the pool hands over is out of the page cache on the measuring host, and the log's write into it reads each page first. What does the pool do about it? | **(d) and (a) together, built and measured before S6 is considered**: the pool hands over its newest file, not its oldest, and the body preparer reads a taken body in before the roll needs it - at the one take made with the pool full the newest read 64 MiB of 64 in the cache and the oldest 7, and with the body cached the write is 1.2 to 3.0 µs (S5's W arm). P5's "oldest" is re-read against the proof first; the read is one of 64 MiB a cold take where A's build is a write of 64 MiB and an fsync | (b) a taken body rewritten whole; (c) a body that is not resident is not taken, and one is built; (e) nothing: the pool stays off, KG-514 stands, and the close is narrow; (f) a follow-up, `WAL-AB-002` | |
 
 ## 6. Stages
 
@@ -1147,4 +1151,112 @@ input changed in this stage.
   overhead A/B (the milestone's close).
 - **The suite** was not run again: no build input moved since
   `c93ee5bab`'s 5,911 of 5,911.
+
+### S4 on `dev`, 2026-12-03
+
+`6ed6e862f`, the merge of `wal-ab-001-s2-wip` at `115604c5a` over `dev` at
+`4a70e87df`, no conflict, documents only (`bench/`, `instructions/`). The
+pre-push hook was skipped; the suite was not run again - no build input
+differs from `4a70e87df`, whose own tree read 5,918 of 5,918. `main` is
+not touched. **No tag**: `rule-dev-branch.md` rule 6 keeps tags off `dev`,
+S2's `v3.6.5` was placed there on a word that named it, and no word names
+this one; the group {S3, S4}'s tag is asked. The work branch was pushed to
+`origin` at `115604c5a` on the operator's word, the hook skipped.
+
+### S5 measured 2026-12-03: the slow write is a cold body; H6 refuted; a stop for Q6, and Q10 beside it
+
+`bench/v3.6.4/results-wal-ab-001-s5-v3.6.4-34-gc93ee5bab.md`, raw output,
+the launchers and the analysis under
+`bench/v3.6.4/archive/wal-ab-001-s5-v3.6.4-34-gc93ee5bab/`. One pass under
+the host's measurement lock: 16 cells, `group`, 4 and 8 cores, two rounds,
+1,158 s of the 1,380 s allowed, none cut, after two smoke cells of the
+stage's reader (60 s): 1,218 s of the stage's 1,500. Arms: A `1c4edbfe8`;
+B `c93ee5bab` with the pool on; **W, a rig's arm and not a build** - B's
+binary with a reader on the harness's CPUs keeping the pool's bodies and
+the two newest segments in the page cache. How each question is read was
+written before the first cell (`launchers/plan.md`). No build input
+changed in this stage.
+
+- **Cut before the first cell**: 1 and 2 cores, `strict`, `relaxed`; a
+  third round; a trace of the slow writes; a `perf` cell.
+- **The cold body - held.** A second is slow when its `flush_write` mean
+  is over 10 µs: B 44 of 105 seconds, W 1 of 107, A 1 of 207. **Every
+  second of B whose tail segment was a file the pool had handed over was
+  slow, 41 of 41** (37 to 40 of 39 to 43 with the two samplers shifted a
+  second either way; the rule that names a taken tail was written after
+  the cells). The 11 bodies B took read 0 to 7 MiB of 64 in the page
+  cache at their last sighting in the pool. The device read 14,339
+  sectors a second in B's slow seconds against 503 in its others. W's
+  `flush_write` is 1.2 to 3.0 µs over the window against B's 64.4 to
+  176.5 µs, and W's server CPU an operation is 350 to 619 µs against A's
+  348 to 615 and B's 559 to 1,338. The write itself was not traced.
+- **What empties the cache is the kernel, and why is not established**:
+  `kswapd` took 91 to 889 MiB of file pages in a 26 s window of every
+  cell, A's too, with 13.5 to 14.1 GiB of the host's memory free and no
+  direct reclaim. No call in the engine drops a page; no memory limit was
+  seen above the server; a 64 MiB file written and synced beside the
+  cells, idle, kept every page for 15 s. `vm.watermark_boost_factor`
+  reads 15000 and is a candidate, unverified. **The finding is this
+  host's as far as the reclaim goes; that a pooled body is as old as the
+  log's retention and A's built body is seconds old is the engine's.**
+- **The pool hands over its oldest file** (`TakePooled`, first in, first
+  out): a segment enters the pool 5 to 13 segments behind the tail and is
+  taken 1 to 6 s later. At the one take made while the pool held four,
+  the oldest (taken) read 7 MiB in the cache and the newest 64.
+- **Q6's quantity**: the wait-out is 4.9, 3.6, 8.9 and 4.0 % of
+  `commit.wal_flush` in the four B cells and 0.0 to 0.1 % in W, under a
+  quarter in every cell (the plan's upper bound; S4 read 6.0 and 9.4 %).
+  It is also 11.6 to 36.1 % of the reactors' wall time in B, at 0.92 to
+  1.01 µs of CPU a µs. **Q6 is not marked.** Read by its (a), C5 is not
+  built and KG-511 is restated; that reading is CLA's, and nothing was
+  restated or built on it.
+- **H6 - refuted** by its first clause (the share is under a quarter in
+  every B and W cell). W's rate is inside its group's A interval in 2 of
+  4 groups and above it in 2, never in both rounds at one core count.
+  **What orders the rate is the device**: the rank correlation of the
+  device's mean cache flush with the rate is -0.96 over the 16 cells - an
+  association on one device, and the two are not independent (the
+  engine's own syncs are among the flushes). A's own range is 2,181 to
+  4,129 tps at 4 cores and 1,353 to 3,109 at 8; no arm's effect on the
+  rate is read.
+- **H5 - not held where it can be read**: bodies built are 30, 80, 67 and
+  40 % of built and taken in the four cells whose counts cover the
+  window (13 of 26). The other four cells have 2 to 10 lines of counts: a
+  session moves cores, and the block prints on core 0 only.
+- **R8**: the pool reached its cap of 4 and overflowed once, in one cell
+  of the four the counts cover; `wal_pool_refused` 0 everywhere. No value
+  proposed.
+- **The order's one-line purpose** ("the second-long transaction gone at
+  two cores and above") **is not shown**: the slowest transaction is over
+  1 s in every B cell of S5 (1,093 to 1,513 ms) and in W at 8 cores, and
+  in S4's B cell at 8 cores (1,448 ms; 950 ms at 4); A's `group` cells at 4 and 8 cores read 415
+  to 1,733 ms over the two stages.
+- **The review** (`critics-developer`) recomputed the slow seconds, the
+  41 of 41, the Q6 shares, the CPU ratio and the rank correlation from
+  the raw samples and found them as written; it corrected wording that
+  claimed more than the data shows - "51 to 66 % of what kswapd took was
+  the log's" (a lower bound from the files' cached bytes), "a body is
+  cold by its age at retirement" (contradicted by one cell's three
+  newest bodies), "W over B by amounts the A/A spread covers" (not in
+  `r2c4`), candidate (d)'s "little to gain", R8's coverage - one median
+  (8.5, not 9) and one stamp line. **Applied beside it**: the three
+  one-off scripts that rebuilt the file from a template, and one script
+  nothing ran, are out of the archive. **Left, the review's own
+  proposals**: an unused field in `common.py`, a dead loop in
+  `t3_cold.py`, and H5 and R8 stated in three places of the file.
+- **Entered**: `known-gaps.md` KG-514, and a line under KG-511.
+- **CLA's proposals, none of them marked**: Q10 (§5) - the pool hands
+  over its newest file and the preparer reads a taken body in, built and
+  measured before C5 is considered; **Recommendation**: Q6 by its (a),
+  C5 not built in this order. **Basis**: the wait-out is under a tenth of
+  a commit's wait in every pooled cell, and with the body cached it is
+  under 0.1 %; the spin's CPU goes with the slow write, not with the
+  hand-over C5 would add. **Trade-off**: KG-511's spin stays wherever a
+  log write is slow for another reason.
+- **Not executed**: 1 and 2 cores, `strict` and `relaxed` under W; a
+  third round; an engine-side form of W; the cause of the reclaim; the
+  overhead A/B (the milestone's close).
+- **The suite** was not run again: no build input moved since
+  `c93ee5bab`'s 5,911 of 5,911.
+- **Stopped here**, at the order's stop for Q6. S6 is not opened.
 

@@ -1,0 +1,30 @@
+# r1c4-b: sec = seconds into the window (end of the second); fw = log writes, mean us; tail = highest-numbered wal-*.log in the side line of that second;
+# res/written/ahead in MiB (ahead = cached bytes less bytes written into the segment); T = tail inode seen under a pool-*.body name; reads = device reads completed, sect_MiB = MiB read
+sec   fw_n  fw_mean_us  slow  commits  tail            res  written  ahead  T  reads  read_MiB
+   1    927        1.2          1125  wal-0-8.log      64     37.0   27.0  -      1     0.00
+   2   3978        1.4          4657  wal-0-9.log      64     -1.5   65.5  -      2     0.01
+   3   4602        1.4          5407  wal-0-9.log      64     30.8   33.2  -      0     0.00
+   4   4395       18.9  SLOW    5001  wal-0-9.log      64     59.3    4.7  -   1311     5.28
+   5   3076      111.2  SLOW    3271  wal-0-10.log     18     17.6    0.6  T   2689    10.73
+   6    488      327.5  SLOW     559  wal-0-10.log     32     30.4    2.2  T   2255     8.81
+   7   3741       84.8  SLOW    4134  wal-0-10.log     52     54.5   -2.1  T   2172     8.48
+   8   3260        1.3          3999  wal-0-11.log     64     20.5   43.5  -   1028     4.02
+   9    113        1.2           130  wal-0-11.log     64     31.8   32.2  -      4     0.04
+  10   2351        1.2          2947  wal-0-11.log     64     42.2   21.8  -     40     0.47
+  11    621        0.8           762  wal-0-11.log     64     55.0    9.0  -     48     0.58
+  12    869        1.1          1076  wal-0-12.log     64      3.5   60.5  -      1     0.01
+  13   2811        1.2          3519  wal-0-12.log     64     24.7   39.3  -      1     0.00
+  14   2440        1.2          2972  wal-0-12.log     64     46.6   17.4  -    781     3.05
+  15   4607       78.6  SLOW    5146  wal-0-13.log     11      8.7    2.5  T   2271     8.87
+  16   1791      229.9  SLOW    1961  wal-0-13.log     32     37.0   -4.5  T   3193    12.48
+  17   3077      149.6  SLOW    3333  wal-0-13.log     62     61.3    1.1  T   3585    14.00
+  18   3137       93.2  SLOW    3439  wal-0-14.log     19     18.6    0.4  T   3405    13.30
+  19   3079      106.6  SLOW    3354  wal-0-14.log     39     38.7    0.5  T   3364    13.14
+  20   3000      157.6  SLOW    3272  wal-0-14.log     58     58.1    0.3  T   2772    10.83
+  21    763      437.2  SLOW     842  wal-0-15.log     11      9.9    1.3  T   2152     8.41
+  22   1395      139.9  SLOW    1468  wal-0-15.log     32     25.3    7.1  T   2085     8.15
+  23   2285      141.2  SLOW    2466  wal-0-15.log     43     42.4    1.0  T   2340     9.14
+  24   3403       43.3  SLOW    3828  wal-0-15.log     64     63.8    0.2  T   1928     7.53
+  25   3085        1.8          3653  wal-0-16.log     64     23.3   40.7  -      0     0.00
+  26    604        1.0           771  wal-0-16.log     64     38.2   25.8  -     26     0.44
+  27   2362        1.3          2939  wal-0-16.log     64     61.1    2.9  -     37     0.63
