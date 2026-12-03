@@ -2433,7 +2433,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   this share (`bench/v3.5.3/results-fz-s3-outside-the-engine-v3.5.3-313-ged6e4f231.md`
   §3). Verified on `wf-fz` at `a097d6a5d`. Owner: `docs/spec/wait-events.md`.
 
-- **KG-514. At four cores the frame cache's misses die away and are not shown to stop.**
+- **KG-515. At four cores the frame cache's misses die away and are not shown to stop.**
   H4 of GD ("C2 makes a resident statement's frame allocations zero global
   allocations in steady state on every core") holds at one core in nine
   shapes of nine (GD-S3). At four cores,
@@ -2451,7 +2451,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   §C). The counter is a reactor thread's, so a frame freed by a thread that
   is no core is seen by no reading. Verified on `wf-gd` at `85d92ba8e`.
   Owner: `docs/spec/sched.md` §3.
-- **KG-515. No gate runs the suite in a build with the frame cache.**
+- **KG-516. No gate runs the suite in a build with the frame cache.**
   `KDS_CORO_FRAME_CACHE` is on in a `Release` build and off in the Debug
   tree the push gate runs, and under every sanitizer. What ran with it on:
   `tests/coro_test.cpp` against the `Release` library (25 cells of 25), the
@@ -2463,7 +2463,7 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   suite joins a gate is the operator's
   (`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` §5a).
   Verified on `wf-gd` at `85d92ba8e`. Owner: `docs/spec/sched.md` §3.
-- **KG-516. What GD's cuts and its frame cache do to a statement's server CPU is unmeasured.**
+- **KG-517. What GD's cuts and its frame cache do to a statement's server CPU is unmeasured.**
   M1 over the whole change read B - A inside both same-binary controls in
   20 cells of 20 at GD-S2 and again at the close, on a host (Android under
   PRoot) whose controls' median differences run -16.9 % to +41.0 % of A and

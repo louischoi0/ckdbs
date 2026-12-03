@@ -83,7 +83,7 @@ frame's price has no previous number.
   can see. So H5 is refuted as written and unmeasured in fact: GD-R8 (no
   cell at one core above A beyond the floor) is neither broken nor shown.
   The reading that would answer it is M1 on a host without PRoot
-  (`known-gaps.md` KG-516).
+  (`known-gaps.md` KG-517).
 - **A frame's price (GD-Q6)**, one thread, the allocator's best case (§B):
 
   | | with the cache | without (Bionic's allocator) |
@@ -133,7 +133,7 @@ frame's price has no previous number.
   frame"; the order does not define steady state, and whether windows 3
   to 5 at four cores are steady state is not CLA's to decide by reading -
   if they are, the 1s in `point`'s w3 and w5, `update1`'s w4 and w5 and
-  `update1_group`'s w4 meet it (KG-514).
+  `update1_group`'s w4 meet it (KG-515).
 - **Idle memory**: 14,720 B at most on a core here (15,856 B at GD-S3),
   1.3 % of the bound.
 - **Waits (last run)**, through ASH at 10 Hz on B (§A's driver, each cell
