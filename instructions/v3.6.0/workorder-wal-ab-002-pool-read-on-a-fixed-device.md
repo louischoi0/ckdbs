@@ -1,6 +1,6 @@
 # Work order WAL-AB-002 - the body pool read on a device whose state is set, not met: Q10's build, and WAL-AB-001's questions asked again under a named measurement method
 
-Status: **WRITTEN 2026-12-03; OPENED 2026-12-03, S0's rig written and S1 written, stopped at Q3 and Q4** (below). Written on the operator's words, each
+Status: **WRITTEN 2026-12-03; OPENED 2026-12-03; HANDED OVER 2026-12-03 inside S0** - the rig installed and verified, H1 not run; S1 written, waiting for Q3. **§9's last entry says where the work stands and what the next session does first.** Written on the operator's words, each
 given in Korean and rendered here: *"This milestone has to be judged on a
 device that never delays a write, independently of the device's writes. The
 device's state is an independent variable."*; then *"Write the follow-up
@@ -19,7 +19,7 @@ word is *"go ahead until achieving milestone, I will follow CLA proposal
 if decision needed, keep going in this session"*; worked by CLA in an
 interactive session on the worktree `wal-ab-002-pool-read-fixed-device`,
 cut from `0d2b49daf` (`origin/dev`). **Q0 (a), Q5 (a), Q6 (a) and Q8 to
-Q11 are adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone); Q4 is adopted as revised against R2** (§5).
+Q11 are adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone); Q4 is adopted as revised against R2** (§5), **and the operator installed the rig the same day** (§9).
 **Q1, Q2 and Q3 are not adopted**: Q1 closes another milestone, Q2 is the
 operator's by `CLAUDE.md` ("the operator names the method"), and Q3's own
 proposal is the operator's mark. **S0's rig is written and not run**: it
@@ -291,3 +291,100 @@ is claimed; overhead not measured (measured at the milestone's close).
   the operator's act) and **Q3** (the proof, the operator's own mark). S2
   opens on Q3; S0's verification and H1 run on Q4's install. Q1 and Q2 are
   left to the operator.
+
+### Handed over 2026-12-03, inside S0: the rig installed and verified; H1 not run
+
+On the operator's word, given in Korean and rendered here: *"Do not go on
+directly; write the handoff, and write what it starts from into the
+milestone document"*, then *"I will resume the session with the milestone
+runner."* Written by CLA on `wal-ab-002-pool-read-fixed-device`; this entry
+and the archive beside it are the commit that follows `8548683d1` (the merge
+of `origin/main`, which brought no change). **The standing go-ahead
+(go-ahead-achieving-milestone) was this session's word**; what the next
+session may adopt is what its own prompt says.
+
+**Where the work stands**
+
+| stage | state |
+|---|---|
+| S0 | **in progress, not landed.** The rig is written (`016be785b`), **installed by the operator** and **verified** (below). **H1 is not run**, and S0's results file is not written |
+| S1 | written (`wal-ab-002-s1-proof.md`, `016be785b`); **waits for Q3**, the operator's own mark; nothing of S2 starts before it |
+| S2 to S4 | not opened. S3 also waits for Q2, the method, asked of the operator when it opens |
+
+- **Q4's install, done by the operator** 2026-12-03 14:35:59 UTC: a
+  self-contained `scratch.sh` CLA wrote in the main checkout's root
+  (untracked, not in the tree), carrying `devfixed.sh` as it stands at
+  `016be785b`. `/usr/local/sbin/kds-devfixed` reads sha256 `29da8034...`,
+  equal to the rig's `devfixed.sh`
+  (`bench/v3.6.5/archive/wal-ab-002-s0/verify/rig-sha256.txt`). `sudo -n
+  /usr/local/sbin/kds-devfixed ...` runs without a password as `ukjin`.
+- **The device's name on this kernel (7.3.6-300.fc45) is `/dev/kdsfixed`**
+  (`/sys/block/kdsfixed`; no `nullb*`): the review's open question, settled.
+- **S0's verification, run** (`s0_verify.sh` under `mlock measure`,
+  14:36:26 to 14:37:01 UTC, 35 s of S0's 25-minute budget; raw output in
+  `bench/v3.6.5/archive/wal-ab-002-s0/verify/`, method `DEV-FIXED`, the rig
+  at `016be785b`, the tree `v3.6.5-27-g016be785b`). `[measured]`, 2,000
+  syncs of a 4 KiB `pwrite` + `fdatasync` a row:
+
+  | mode | level | sync p50 (p0 - p99), µs | flushes a sync | 64 MiB body, ms | read back after a remount |
+  |---|---|---|---|---|---|
+  | `wt` | L0 | 1.9 (1.8 - 2.2) | 0.0 | 15.4 | same |
+  | `wt` | L100 | 104.1 (102.7 - 108.6) | 0.0 | 16.1 | same |
+  | `wt` | L1000 | 1,014.1 (1,004.5 - 1,023.2) | 0.0 | 31.5 | same |
+  | `wc` | L0 | 77.0 (6.1 - 216.0) | 1.0 | 23.8 | same |
+  | `wc` | L100 | 207.5 (206.8 - 222.1) | 1.0 | 24.9 | same |
+  | `wc` | L1000 | 2,048.7 (2,013.7 - 2,285.8) | 1.0 | 38.1 | same |
+
+  **The delay applies to a write and to a flush**: write-through sends no
+  flush and a sync is one level; with the cache a sync is a write and a
+  flush, two levels. `dm-delay` is not needed and §2 stands. **Memory**:
+  4 GiB written took 4.6 to 7.6 GiB of `MemFree` (the device's pages and
+  the file's page cache together), and every `down` gave it back (`MemFree`
+  after each `down` above the reading before its `up`, or 25 MiB short of
+  it once); kswapd scanned
+  0.4 to 0.9 M pages during a `wt` fill and 0 to 0.1 M during a `wc` one,
+  `pgscan_direct` moved by 41 pages once. The "after-remove" reading follows
+  XFS's asynchronous discard by 2 s and is not the device's memory given
+  back; "after-down" is.
+
+**What the next session does first, in order**
+
+1. `EnterWorktree` with `path` =
+   `/home/ukjin/workspaces/ckdbs/.claude/worktrees/wal-ab-002-pool-read-fixed-device`
+   (branch `wal-ab-002-pool-read-fixed-device`); `git fetch origin`, and
+   `git merge origin/dev` if `dev` moved. Check `sudo -n
+   /usr/local/sbin/kds-devfixed status` reads `devfixed: none` (a device
+   left up is taken down with `down`).
+2. **Build arm A** (the pool off, the default) in `build-release` under the
+   lock: `mlock build -- cmake -S . -B build-release
+   -DCMAKE_BUILD_TYPE=Release` then `cmake --build build-release --target
+   kds_server`; `eqbench` by `cargo build --release` in `tools/eqbench`.
+   Copy both to `~/bench-runs/wal-ab-002/s0/bin-a/` (`bench/README.md`
+   rule 3). `KDS_WAL_SEGMENT_POOL` is off unless set
+   (`CMakeLists.txt:318`); state it in the results file, since `s0_h1.sh`
+   cannot see it.
+3. **Run H1** in the background with the 60 s watchdog watched:
+   `/home/ukjin/workspaces/orchestration/bin/mlock measure --
+   bench/v3.6.5/archive/wal-ab-002-s0/rig/s0_h1.sh
+   ~/bench-runs/wal-ab-002/s0/h1 ~/bench-runs/wal-ab-002/s0/bin-a 1500`
+   (cache mode `wt`, Q8): 12 cells of A at 4 cores, 4 a level, about 18
+   minutes; the build counts against S0's budget (25 minutes, 35 s spent).
+4. **Write S0's results file**,
+   `bench/v3.6.5/results-wal-ab-002-s0-<git describe>.md`: the Stamp's
+   Method row `DEV-FIXED`, by level; the verification above; H1's two
+   tests (the cells within 5 % in rate and in server CPU an operation at
+   each level; each probe within 5 % of its level's first p50) with the
+   full percentile table and waits (`bench/README.md`); the three notes
+   carried from the review (`completion_nsec` is a latency and not a rate;
+   the "after-remove" reading; A's build flag). Archive the run's raw
+   output under `bench/v3.6.5/archive/wal-ab-002-s0/`.
+5. `critics-developer` over the results file; commit; offer to `dev`
+   (`rule-dev-branch.md` rule 2b). **S0 lands there** - or, if H1 is
+   refuted, S0 stops and nothing measures under `DEV-FIXED` (R1).
+6. **Then stop**: S2 waits for Q3, S3 for Q2. Q1 is the operator's.
+   Nothing is tagged, nothing goes to `main`.
+
+**Nothing is uncommitted** in the worktree after this entry's commit. Left
+outside the tree, on purpose: `scratch.sh` in the main checkout's root, and
+`~/bench-runs/wal-ab-002/` (the probe's smoke directory and `s0/verify/`,
+whose files are copied into the archive).

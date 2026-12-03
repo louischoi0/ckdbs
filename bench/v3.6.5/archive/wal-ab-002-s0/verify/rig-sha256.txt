@@ -1,0 +1,2 @@
+29da8034f733e2d66f0c0548dec8e3b0bbf05b93218126175bfc9a4f3c21e6be  /usr/local/sbin/kds-devfixed
+29da8034f733e2d66f0c0548dec8e3b0bbf05b93218126175bfc9a4f3c21e6be  bench/v3.6.5/archive/wal-ab-002-s0/rig/devfixed.sh

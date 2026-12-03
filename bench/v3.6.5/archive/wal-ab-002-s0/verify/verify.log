@@ -1,0 +1,25 @@
+2026-12-03T14:36:26Z == wt L0
+2026-12-03T14:36:26Z devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=0 completion_nsec=0 cache_size_mb=0 discard=1 write_cache=write_through fua=0 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=0 completion_nsec=0 cache_size_mb=0 discard=1 write_cache=write_through fua=0 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: down
+2026-12-03T14:36:30Z == wt L100
+2026-12-03T14:36:30Z devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=2 completion_nsec=100000 cache_size_mb=0 discard=1 write_cache=write_through fua=0 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=2 completion_nsec=100000 cache_size_mb=0 discard=1 write_cache=write_through fua=0 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: down
+2026-12-03T14:36:34Z == wt L1000
+2026-12-03T14:36:35Z devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=2 completion_nsec=1000000 cache_size_mb=0 discard=1 write_cache=write_through fua=0 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=2 completion_nsec=1000000 cache_size_mb=0 discard=1 write_cache=write_through fua=0 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: down
+2026-12-03T14:36:42Z == wc L0
+2026-12-03T14:36:42Z devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=0 completion_nsec=0 cache_size_mb=1024 discard=1 write_cache=write_back fua=1 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=0 completion_nsec=0 cache_size_mb=1024 discard=1 write_cache=write_back fua=1 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: down
+2026-12-03T14:36:46Z == wc L100
+2026-12-03T14:36:47Z devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=2 completion_nsec=100000 cache_size_mb=1024 discard=1 write_cache=write_back fua=1 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=2 completion_nsec=100000 cache_size_mb=1024 discard=1 write_cache=write_back fua=1 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: down
+2026-12-03T14:36:51Z == wc L1000
+2026-12-03T14:36:52Z devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=2 completion_nsec=1000000 cache_size_mb=1024 discard=1 write_cache=write_back fua=1 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: dev=/dev/kdsfixed power=1 size_mb=8192 memory_backed=1 blocksize=4096 irqmode=2 completion_nsec=1000000 cache_size_mb=1024 discard=1 write_cache=write_back fua=1 mounted=yes fs=xfs,rw,noatime,seclabel,discard,inode64,logbufs=8,logbsize=32k,noquota
+devfixed: down
+2026-12-03T14:37:01Z finished
