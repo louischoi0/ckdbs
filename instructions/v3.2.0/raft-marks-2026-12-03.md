@@ -39,3 +39,11 @@ carries the words of 2026-12-02 that led to them.
 | **Does not settle** | **`WAL-AB-001`-Q1, the proof's acceptance, `[quiet-wrong]`**: the allowance is of a format event, not of a proof not yet written; the version the event takes (Q2), a converter (Q5), the identity's inclusion (Q3); any order's opening; `main`, which the operator merges; a tag or a version |
 | **Recorded at** | this file; `workorder-wal-ab-001-recycled-segment-body.md` §9; `index.md` |
 
+## 5. WAL-AB-001 opened; the session's commits under a named identity
+
+| | |
+|---|---|
+| **Word** | *"Open the WAL-AB-001 milestone."*; then, while the worktree was being made, *"Every git commit in this session must be written as `louischoi0`"* with the mail address the operator gave (both given in Korean in a Claude Code session, rendered here; the address is the one `origin/dev`'s operator commits already carry and is not repeated in this file) |
+| **Mark** | **`WAL-AB-001` is open** (`workorder-wal-ab-001-recycled-segment-body.md`, its status and §9), `[operator]`, in an interactive session and not workflow mode, on the worktree `wal-ab-001-recycled-segment-body` cut from `30855b2ae` (`origin/dev`), the order being on `dev` only. **CLA's, `[design]`**: the extent is Q0 (a), CLA's own proposal - S0 (the census) and S1 (the proof), then a stop for Q1 - which every option begins with; the branch's base and name. **Every commit of the session, a merge commit made for `dev` included, carries the operator's named identity as author and committer**, `[operator]`; it is given to each commit and written to no configuration file |
+| **Does not settle** | **the extent** (Q0 (a), (b) or (c)); **Q1, `[quiet-wrong]`, the proof's acceptance, the operator's own mark**; Q2 to Q8; the order against DY and WAL-AA-001, asked again before S3; whether the named identity outlives the session; `main`, a tag or a version |
+| **Recorded at** | this file; the order's status, Q0 row and §9; `index.md`; `instructions/milestones.md` |

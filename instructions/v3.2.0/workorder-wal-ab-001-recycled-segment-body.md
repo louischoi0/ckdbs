@@ -1,7 +1,15 @@
 # Work order WAL-AB-001 - a retired segment's file as the next segment's body above one core: a seed in the segment's header that every record's checksum starts from, so that no old byte is read as the stream's
 
-Status: **WRITTEN 2026-12-03, not opened** (`raft-marks-2026-12-03.md` §3),
-on the operator's words, each given in Korean and rendered here: *"Then
+Status: **OPEN 2026-12-03** (`raft-marks-2026-12-03.md` §5), on the
+operator's word, given in Korean and rendered here: *"Open the WAL-AB-001
+milestone."* Opened by CLA in an interactive session on
+`wal-ab-001-recycled-segment-body`, a worktree cut from `30855b2ae`
+(`origin/dev`, the only branch that holds this order). **The word names no
+extent**: Q0 (a) is taken as CLA's proposal - S0 and S1, then a stop for
+Q1 - and it is the head of (b) and (c) alike. No stage has landed.
+
+**Written 2026-12-03** (`raft-marks-2026-12-03.md` §3), on the operator's
+words, each given in Korean and rendered here: *"Then
 build GF and the throughput rises and the wait falls? Other than at one
 core"*; then *"Then, for now, allow the format change, and keep the
 existing behaviour at one core while GF is built at two cores and above -
@@ -200,7 +208,7 @@ body built on another device.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| Q0 | Is the order opened, and how far? | S0 and S1 - a census and the proof - then a stop for Q1 | (b) through S2, the format; (c) whole | |
+| Q0 | Is the order opened, and how far? | S0 and S1 - a census and the proof - then a stop for Q1 | (b) through S2, the format; (c) whole | **opened 2026-12-03**, `[operator]` (`raft-marks-2026-12-03.md` §5). **The extent is not the operator's**: (a) is run as CLA's proposal; (b) and (c) begin with the same two stages and R1 stops each of them at Q1 |
 | Q1 `[quiet-wrong]` | H1 and H2: is the proof accepted? | the operator's own mark, on S1's proof; no session's proposal stands in for it | - | |
 | Q2 | The version the format event takes. | `kSegmentFormatVersion` 3; `kSuperBlockVersion` moved only if C2 needs a field the superblock lacks, and then `y` is raised at the close by the superblock rule | (b) the operator names another | |
 | Q3 | C2, the identity, in the same event. | in: one event instead of two, and KG-512 is `[quiet-wrong]` with no owner | (b) out: the seed only, KG-512 left | |
@@ -266,3 +274,27 @@ just push."* (`raft-marks-2026-12-03.md` §4). The format event of C1 is
 allowed outright. Q1 - the proof's acceptance - is not thereby marked: no
 proof exists yet. Not opened.
 
+### Opened 2026-12-03
+
+The operator's word, given in Korean and rendered here: *"Open the
+WAL-AB-001 milestone."* (`raft-marks-2026-12-03.md` §5), in an interactive
+session, not workflow mode. The worktree
+`wal-ab-001-recycled-segment-body` is cut from `30855b2ae` (`origin/dev`):
+the order is on `dev` only, `main` standing at `34c316050` without it, so
+the session's base is `dev` and not `main`. The branch carries the name of
+the claude.ai session's branch the order was written on; that branch was
+never pushed, and its commits are in `30855b2ae` by `135c8a992`'s merge.
+
+- **Q0**: opened. The word names no extent; (a) is CLA's proposal and is
+  run as that. Nothing in S0 or S1 is a build input.
+- **Q1 to Q8**: unmarked. The format event's allowance (§4 of the marks)
+  stands and marks neither Q1 nor Q2.
+- **§6's tag groups** stand as written: {S0, S1}, {S2}, {S3, S4},
+  {S5, S6}, the close.
+- **§8**: nothing blocks S0 and S1. DY and WAL-AA-001 are not open against
+  `file_log_device.cpp` in this session; the order between them is asked
+  again before S3.
+- The record's and the segment's sources (`include/kds/wal/`, `src/wal/`)
+  are the same bytes at `30855b2ae` as at `34c31605`, the commit §1 was
+  read at (`git diff 34c316050 30855b2ae -- src/wal include/kds/wal` is
+  empty); S0 restates each `path:line` regardless.
