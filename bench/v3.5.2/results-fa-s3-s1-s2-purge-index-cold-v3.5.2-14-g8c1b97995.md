@@ -1,7 +1,7 @@
 # FA-S3, FA-S1 and FA-S2 - the purge, the index step and the cold walks: an interleaved A/B on the census's cells
 
 Measured 2026-11-30 on worktree `fa-what-still-stops-a-core`, for
-`instructions/v3.2.0/workorder-fa-what-still-stops-a-core.md` §4. Arm **A**
+`instructions/v3.5.0/workorder-fa-what-still-stops-a-core.md` §4. Arm **A**
 is the base, `eec5268ae` (`v3.5.2-6-geec5268ae`); arm **B** is `8c1b97995`
 (`v3.5.2-14-g8c1b97995`), which holds FA-S4, FA-S3 (`4cb5287d3`) and FA-S1
 with FA-S2 (`8c1b97995`). Driver `tools/fa_s0_census.py`, tables by

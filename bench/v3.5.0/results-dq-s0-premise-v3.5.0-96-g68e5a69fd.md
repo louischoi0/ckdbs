@@ -2,7 +2,7 @@
 
 Measured 2026-11-23 between 00:20 and 00:28 UTC and at 00:50 UTC, on worktree
 `dq-cabin-miss-build` at `68e5a69fd` (`v3.5.0-96-g68e5a69fd`), the commit DQ
-opened from. Order: `instructions/v3.2.0/workorder-dq-cabin-miss-build.md`
+opened from. Order: `instructions/v3.5.0/workorder-dq-cabin-miss-build.md`
 §5, DQ-S0 (iii). Driver `tools/dq_s0_premise.py`, tables by
 `tools/dq_s0_report.py`, raw output in
 `bench/v3.5.0/archive/dq-s0-premise-v3.5.0-96-g68e5a69fd/`. Corrected after

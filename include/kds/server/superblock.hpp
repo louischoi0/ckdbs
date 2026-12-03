@@ -149,20 +149,20 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // declared nor read on it; refused with no migration, the standing order
 // of 2026-10-07.
 //
-// 25 (BW-S1, `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`
+// 25 (BW-S1, `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`
 // BW-R9): `sys.columns` rows gained a flags byte (a dropped column, a column
 // in a slot) and `sys.tables` rows the relation's spare-slot count, so a
 // version-24 catalog page's rows are the wrong size; refused with no
 // migration, the standing order of 2026-10-07.
 //
-// 26 (AQ-S1, `instructions/v3.0.0/workorder-aq-expression-cabins.md`
+// 26 (AQ-S1, `instructions/v3.3.0/workorder-aq-expression-cabins.md`
 // AQ-R1 as revised): `sys.cabins` rows gained the Cabin's shape and its
 // `expr_id`, so a version-25 catalog page's rows are the wrong size, and
 // bootstrap gained `sys.cabin_exprs` on fixed page 15. Refused with no
 // migration, the standing order of 2026-10-07, which supersedes the order's
 // read-a-28-byte-row-by-length mechanism.
 //
-// 27 (BX-S2, `instructions/v3.2.0/workorder-bx-unique-index.md` BX-R8):
+// 27 (BX-S2, `instructions/v3.3.0/workorder-bx-unique-index.md` BX-R8):
 // `sys.indexes` rows may carry `kIndexFlagUnique`, which a version-26 binary
 // would read past and so admit duplicates into a volume that promises none.
 // The row's size does not change. Refused with no migration, the standing
@@ -174,12 +174,12 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // index's internal nodes and its leaves' order are both wrong. Refused with
 // no migration, the standing order of 2026-10-07.
 //
-// 29 (BY-S1, `instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`
+// 29 (BY-S1, `instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`
 // BY-R5): the log may carry ANCHOR_SLOT_REMOVE (kind 33), which a version-28
 // binary's redo does not know and could not replay. Refused with no
 // migration, the standing order of 2026-10-07.
 //
-// 30 (BZ-S1, `instructions/v3.2.0/workorder-bz-heap-hidden-key.md` BZ-R6):
+// 30 (BZ-S1, `instructions/v3.4.0/workorder-bz-heap-hidden-key.md` BZ-R6):
 // a heap is a btree whose column 0 carries `kColumnHidden`, which a
 // version-29 binary would show and count; and a version-29 volume may hold
 // a pre-SUS-1 chain relation, whose code BZ deletes. Refused with no
@@ -194,7 +194,7 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // this build's `sys.access_stats` discard cuts at. Refused with no
 // migration, the standing order of 2026-10-07.
 //
-// 32 (CD-S3, `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md`
+// 32 (CD-S3, `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`
 // CD-OI-5, CD-OI-6): `sys.columns` rows gained a `generation` word (95 ->
 // 99 bytes) and may carry `kColumnSlotClean`, the promise that a dropped
 // slot's cell is zero with its bit set in every reachable version. A
@@ -202,7 +202,7 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // volume a later reuse would read them as a present value. Refused with no
 // migration, the standing order of 2026-10-07.
 //
-// 33 (CF-S1b, `instructions/v3.2.0/workorder-cf-waystone-premise.md` §8.3):
+// 33 (CF-S1b, `instructions/v3.4.0/workorder-cf-waystone-premise.md` §8.3):
 // `sys.patterns` bit 0 of `flags` is `kPatternWaystone`, the opt-in `WAYSTONE
 // ON` sets, where it was `kPatternPinned`, and `origin` is a reserved byte;
 // every row on a version-33 volume was written by `WAYSTONE ON`, since
@@ -211,14 +211,14 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // auto-register into this one. Row bytes, offsets and record kinds do not
 // change. Refused with no migration, the standing order of 2026-10-07.
 //
-// 34 (CI-S1, `instructions/v3.2.0/workorder-ci-online-index-build.md`
+// 34 (CI-S1, `instructions/v3.4.0/workorder-ci-online-index-build.md`
 // CI-Q5 (a)): `sys.indexes` rows may carry `kIndexFlagBuilding`, an online
 // build whose entries are not yet complete, which a version-33 binary would
 // read as an ordinary index and choose for a read - a probe missing rows.
 // The row's size does not change. Refused with no migration, the standing
 // order of 2026-10-07.
 //
-// 35 (CL-S1, `instructions/v3.2.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`
+// 35 (CL-S1, `instructions/v3.4.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`
 // CL-Q6 (a)): the log may carry `ASSERT_PENDING` (34), a checkpoint's list of
 // the reservations an undecided transaction holds, which a mount compensates
 // for a transaction that never committed. A version-34 binary refuses the
@@ -228,7 +228,7 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // not compensate a loser its base counts. Refused with no migration, the
 // standing order of 2026-10-07.
 //
-// 36 (CY-S1, `instructions/v3.2.0/workorder-cy-managed-statistics.md`):
+// 36 (CY-S1, `instructions/v3.4.0/workorder-cy-managed-statistics.md`):
 // `sys.statistics`, an unlogged catalog relation with a fixed root at page
 // 17, which a completed shutdown writes the join planner's relation priors
 // to and a mount reads and empties. A version-35 volume has no page 17 and
@@ -238,7 +238,7 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // hand page 17 to nobody, so nothing breaks there - the refusal is this
 // build's. Refused with no migration, the standing order of 2026-10-07.
 //
-// 37 (CX-S1a, `instructions/v3.2.0/workorder-cx-managed-plans.md`):
+// 37 (CX-S1a, `instructions/v3.4.0/workorder-cx-managed-plans.md`):
 // `sys.plans`, a logged declaration relation with a fixed root at page 18,
 // which core 0's `system` task writes the captured join orders of
 // `join_order = fixed` to and a mount reads back. A version-36 volume has
@@ -246,9 +246,9 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // relation, so this build's mount would open a relation that is not there.
 // Refused with no migration, the standing order of 2026-10-07.
 //
-// 38 (DI-S3, `instructions/v3.2.0/workorder-di-shape-identity.md` DI-Q11
+// 38 (DI-S3, `instructions/v3.4.0/workorder-di-shape-identity.md` DI-Q11
 // (a), DI-Q13 (a); with it DA-S3,
-// `instructions/v3.2.0/workorder-da-access-stats-memory-resident.md` DA-Q1
+// `instructions/v3.4.0/workorder-da-access-stats-memory-resident.md` DA-Q1
 // (a)). Two things. **A `sys.patterns` row names its shape under what the
 // opted statement bound**: the row grew from 41 to 178 bytes for the
 // binding's namespace and up to 16 relations (`catalog/rows.hpp`), and a
@@ -260,7 +260,7 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // and its `sys.tables` names a relation this build has no root and no row
 // codec for. Refused with no migration, the standing order of 2026-10-07.
 //
-// 39 (DN-S2, `instructions/v3.2.0/workorder-dn-heap-rowid.md` DN-Q9 (a)):
+// 39 (DN-S2, `instructions/v3.5.0/workorder-dn-heap-rowid.md` DN-Q9 (a)):
 // **a heap is data pages addressed by rowid**, not a btree with a hidden
 // key. A heap relation's `sys.tables.clustered_type` is `kHeap` (2), its
 // rows are on `kHeapData` pages (15) in no key order, each of its index
@@ -272,7 +272,7 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // version, naming DN's format event, with no migration, the standing order
 // of 2026-10-07.
 //
-// 40 (DP-S1, `instructions/v3.2.0/workorder-dp-view.md` DP-R8): **a view is
+// 40 (DP-S1, `instructions/v3.5.0/workorder-dp-view.md` DP-R8): **a view is
 // a catalog object**. `sys.objects` may carry `kTypeView` (36) and its
 // tombstone `kTypeDroppedView` (37), and `sys.views` (oid 168, root page 19)
 // holds each view's text, columns and dependencies. A version-39 volume has
@@ -281,7 +281,7 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // relations a view reads with no RESTRICT. Refused by the version, naming
 // DP's format event, with no migration, the standing order of 2026-10-07.
 //
-// 41 (DR-S3d, `instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md`
+// 41 (DR-S3d, `instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`
 // DR-Q22): **a btree may carry a primary key that is not its first
 // column.** A btree relation's column 0 may be the engine's hidden Keystone
 // (`kColumnHidden`, until now a heap's alone), and its `sys.tables` row
@@ -295,7 +295,7 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // meaning - and it is refused all the same, by the version, naming DR's
 // format event, with no migration, the standing order of 2026-10-07.
 //
-// 42 (FP-S2, `instructions/v3.2.0/workorder-fp-extension-interface.md`
+// 42 (FP-S2, `instructions/v3.6.0/workorder-fp-extension-interface.md`
 // FP-R6): `sys.extensions`, a logged declaration relation (oid 169, fixed
 // root at page 20) holding each extension an administrator created. A
 // version-41 volume has no page 20 and no `sys.objects`, `sys.tables` or
@@ -303,14 +303,23 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // relation that is not there. Refused by the version, naming FP's format
 // event, with no migration, the standing order of 2026-10-07.
 //
-// 43 (FQ-S1, `instructions/v3.2.0/workorder-fq-templated-transaction.md`
+// 43 (FQ-S1, `instructions/v3.6.0/workorder-fq-templated-transaction.md`
 // FQ-R6): `sys.templates`, a logged declaration relation (oid 176, fixed
 // root at page 21) holding each templated transaction an administrator
 // registered. A version-42 volume has no page 21 and no `sys.objects`,
 // `sys.tables` or `sys.columns` row for the relation, so this build's mount
 // would open a relation that is not there. Refused by the version, naming
 // FQ's format event, with no migration, the standing order of 2026-10-07.
-inline constexpr std::uint32_t kSuperBlockVersion = 43;
+//
+// 44 (WAL-AB-001-S2, `instructions/v3.6.0/wal-ab-001-s1-proof.md` §2):
+// `volume_id`, the volume's identity for life, appended past
+// `restore_backup_id`; every WAL segment's header carries it, and a
+// segment's records are tagged under a key in that header
+// (`kSegmentFormatVersion` 3). A version-43 volume has no identity - it
+// would decode as 0, which is refused - and its log is version 2, whose
+// records fail every tag. Refused by the version, naming this event, with
+// no migration, the standing order of 2026-10-07.
+inline constexpr std::uint32_t kSuperBlockVersion = 44;
 
 // ---- How many WAL streams this database's log is (AR0 M0) --------------
 //
@@ -415,6 +424,19 @@ struct SuperBlockFields {
     // first anchor published after the mount clears this in the same page
     // image, so a crash before it mounts the restore again from the start.
     std::uint64_t restore_backup_id;
+
+    // ---- The volume's identity (WAL-AB-001, wal.md §4.1) -----------------
+    //
+    // **This volume's, for its life**: drawn once when the volume is
+    // created and never redrawn - a restore keeps it, where it redraws
+    // `lineage_id`, because the restored volume goes on reading the
+    // backup's own segments. Every WAL segment's header carries it and a
+    // scan refuses a segment that carries another, so a log directory
+    // another data file left is refused at its first header instead of
+    // replayed. **Never 0** in a legal image: `Decode` refuses it.
+    //
+    // What it does not tell apart: a volume and a restore of it.
+    std::uint64_t volume_id;
 };
 
 inline constexpr std::size_t kMagicOffset = 0;
@@ -495,6 +517,11 @@ static_assert(sizeof(WalAnchorFields) == kWalAnchorEntrySize);
 // configuration, it is a typo.
 Status CheckCoreCount(std::uint32_t cores);
 
+// A fresh volume identity (`SuperBlockFields::volume_id`): from the kernel's
+// random source, never 0 and never `kUnnamedVolumeId`. `IoError` when the
+// source gives none - a volume is not created under a guessable identity.
+StatusOr<std::uint64_t> DrawVolumeId();
+
 // A fresh archive lineage id (BR-R10): random, never 0. Drawn when a volume
 // is created and when a restore lays one out, so two histories that share
 // segment numbers never share archive names.
@@ -522,7 +549,11 @@ inline constexpr std::size_t kLineageIdOffset = kCoreCountOffset + 8;
 inline constexpr std::size_t kRestoreBackupIdOffset = kLineageIdOffset + 8;
 static_assert(kLineageIdOffset % alignof(std::uint64_t) == 0);
 
-inline constexpr std::size_t kSuperBlockUsedSize = kRestoreBackupIdOffset + sizeof(std::uint64_t);
+// Appended past restore_backup_id (v44, WAL-AB-001): no existing offset moves.
+inline constexpr std::size_t kVolumeIdOffset = kRestoreBackupIdOffset + sizeof(std::uint64_t);
+static_assert(kVolumeIdOffset % alignof(std::uint64_t) == 0);
+
+inline constexpr std::size_t kSuperBlockUsedSize = kVolumeIdOffset + sizeof(std::uint64_t);
 
 static_assert(kSuperBlockBodyOffset + kSuperBlockUsedSize <= kPageSize);
 
@@ -643,6 +674,13 @@ public:
     // with no image.
 
     // ---- Backup and restore (BR) -----------------------------------------
+
+    // The volume's identity. `CreateFresh` leaves `kUnnamedVolumeId`;
+    // whoever creates a volume that will hold a real log sets a drawn one
+    // before the first encode (`BootstrapDatabase`), and nothing sets it
+    // again.
+    std::uint64_t volume_id() const noexcept { return fields_.volume_id; }
+    void SetVolumeId(std::uint64_t volume) noexcept { fields_.volume_id = volume; }
 
     std::uint64_t lineage_id() const noexcept { return fields_.lineage_id; }
     void SetLineageId(std::uint64_t lineage) noexcept { fields_.lineage_id = lineage; }

@@ -9,7 +9,7 @@
 #include "kds/stats/per_core_ring.hpp"
 
 // **`sys.refusal_stats`' rows: how statements were refused, by code**
-// (`instructions/v3.2.0/workorder-df-statistics-coverage.md` §2 part A,
+// (`instructions/v3.4.0/workorder-df-statistics-coverage.md` §2 part A,
 // DF-Q3 (a)). Memory-resident (DF-R1): emptied by a restart and by a
 // restore. No switch (DF-R9).
 //

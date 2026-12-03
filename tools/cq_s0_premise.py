@@ -3,7 +3,7 @@
 its other writers, and how much of that a transaction that writes the row
 last gets back.
 
-`instructions/v3.2.0/workorder-cq-column-reservation.md` section 6, CQ-S0.
+`instructions/v3.4.0/workorder-cq-column-reservation.md` section 6, CQ-S0.
 No engine code is measured against another here: one server, one binary,
 and the arms differ only in what the client sends.
 

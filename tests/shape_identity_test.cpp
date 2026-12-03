@@ -1,5 +1,5 @@
 // **A statement shape's statistics, and what the statement bound** (DI,
-// `instructions/v3.2.0/workorder-di-shape-identity.md`).
+// `instructions/v3.4.0/workorder-di-shape-identity.md`).
 //
 // A fetch id is a hash of a statement's text: it holds no namespace and no
 // relation oid. One text therefore names two statements wherever its names

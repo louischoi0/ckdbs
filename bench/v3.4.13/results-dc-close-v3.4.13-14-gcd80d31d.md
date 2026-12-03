@@ -4,7 +4,7 @@ Measured again at `7e18598d` after a remedy: `results-dc-close-v3.4.13-16-g7e185
 
 On worktree `dc-select-for-update` (branch `worktree-dc-select-for-update`) the
 milestone's close measurement of DC-Q10 (a)
-(`instructions/v3.2.0/workorder-dc-select-for-update.md` §4) was run between
+(`instructions/v3.4.0/workorder-dc-select-for-update.md` §4) was run between
 A = `8e7c820f` (`v3.4.13-10-g8e7c820f`, where DC opened) and B = `cd80d31d`
 (`v3.4.13-14-gcd80d31d`, the closing commit; its server sources are
 `f6a12f5d`'s). Three findings:

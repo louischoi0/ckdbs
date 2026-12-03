@@ -30,7 +30,7 @@ the control is not an `INSERT` (section 4).
 | branch / commit | `worktree-ds-known-gaps-contained` at `cc46c0d85` (close); base `8274c951e` |
 | `git describe --tags` | `v3.4.17-151-gcc46c0d85` (this clone has no `v3.5.0` tag, so the describe reads `v3.4.17-...`) |
 | tree | the ordering session edits documents (`docs/`, `instructions/`, `manual/`, `CLAUDE.md`) in the worktree during the run and changes no source or build file; `git status --short` at the moment B was built (23:06:42 UTC): ` M CLAUDE.md`, ` M docs/inflight/known-gaps.md`, nothing else, and the same two lines after the runs |
-| work order | `instructions/v3.2.0/workorder-ds-contained-known-gaps.md` section 4, DS-Q7 |
+| work order | `instructions/v3.5.0/workorder-ds-contained-known-gaps.md` section 4, DS-Q7 |
 | arm A (base) | `build-release/ds-close-bin/kds_server.base`, built from `git archive 8274c951e` in its own Release tree (`build-release/ds-close-build-a`), sha256 `9f90e618a7847c1f1f514ff7bcaf78f2044457bbba5c126973990d25642a1714`, source mtime 2026-11-26 18:03:49 -0500 (HEAD's commit date is 09:22 -0500 that day, so the binary is newer than HEAD) |
 | arm A2 (control) | the driver's `.control` copy of A, another inode, the same engine (driver hash `9f90e618a7847c1f` for A and A2) |
 | arm B (close) | `build-release/ds-close-bin/kds_server.close`, built from the worktree at `cc46c0d85` (Release, `build-release`), sha256 `9c428743437fe565e8ebb621761e6ec64261a3efed62257f45b707a1e280d6f0`, source mtime 2026-11-26 18:03:48 -0500 |

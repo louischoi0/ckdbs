@@ -22,7 +22,7 @@
 #include "reclaim_census.hpp"
 
 // **Managed statistics** (CY-S1b, CY-S4; docs/spec/plan-stats.md §9; work
-// order instructions/v3.2.0/workorder-cy-managed-statistics.md). What this
+// order instructions/v3.4.0/workorder-cy-managed-statistics.md). What this
 // file pins: a relation object changes only by an operator's act (CY-R3); it
 // outranks the steward's sampled prior while it is published (CY-Q16 (a));
 // versions only grow (CY-R6) and the last 8 replaced are kept (CY-Q12 (a));

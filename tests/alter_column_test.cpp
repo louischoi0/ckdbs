@@ -24,7 +24,7 @@
 #include "kds/wire/row_codec.hpp"
 #include "sim/instance.hpp"
 
-// BW (`instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`):
+// BW (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`):
 // `ALTER TABLE ... DROP COLUMN` flags the column's catalog row and touches no
 // tuple (BW-R6). The column leaves every SQL surface, every other column
 // reads what it read, the dependants that name it refuse the drop (BW-R8),
@@ -384,7 +384,7 @@ TEST_F(AlterColumnTest, AnOpenDropFencesAnotherWriterBeforeItCountsValues) {
 
 // ---- CD-S2: PURGE DROPPED COLUMNS cleans dropped cells in place ------------
 //
-// `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md` §2-§3. The
+// `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md` §2-§3. The
 // waits on the asynchronous path are `lock_family_test.cpp`'s
 // `CleanDroppedWaitTest`; here the synchronous path answers a wait with its
 // refusal at once.

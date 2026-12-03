@@ -3,7 +3,7 @@
 Measured 2026-12-02 05:03:35-05:24:57 UTC on `wf-fy`: the base `ff84c287d`
 (`v3.5.3-286-gff84c287d`, the commit FY opened from) against the close
 `933b34aa0` (`v3.5.3-289-g933b34aa0`, FY-S2), work order
-`instructions/v3.2.0/workorder-fy-packed-split.md` §5 (FY-S3, FY-R7, FY-R9,
+`instructions/v3.6.0/workorder-fy-packed-split.md` §5 (FY-S3, FY-R7, FY-R9,
 FY-R10). Driver `tools/fy_s0.py --bin-off` (the `off` arm is the base build,
 the `pack` arm the close's, no environment switch on either, so every
 `strict` run is as clean as a `group` one, unlike S0's), tables

@@ -1,6 +1,6 @@
 # CV close (CV-S4) - the overhead off the shape, and the gain on it
 
-Measured 2026-11-20, 03:57 to 04:01 UTC, for `instructions/v3.2.0/workorder-cv-ordered-index-walk.md` §3 (CV-R5) and §5 (CV-S4). Worktree `cv-ordered-index-walk`.
+Measured 2026-11-20, 03:57 to 04:01 UTC, for `instructions/v3.4.0/workorder-cv-ordered-index-walk.md` §3 (CV-R5) and §5 (CV-S4). Worktree `cv-ordered-index-walk`.
 
 **Findings.** (1) Off the CV shapes, B (`7d11ba44`) is not slower than A (`f4138860`) beyond the noise floor in any of the 21 off-shape cells: the server CPU per statement differs by -3.3 % to +4.1 %, and every difference is inside the floor. (2) On the CV shapes the elided statement is 2x (a user of 100 rows) to 1,367x cheaper in server CPU than it was; "latest 20 of a user with 10,000 rows" went from 7,565 µs to 58.5 µs of server CPU and `ORDER BY id DESC LIMIT 20` from 39,223 µs to 28.7 µs. The CV-R5 cost is nil as far as this host can resolve it, which is about 1 % to 5 % per cell (see "The floor").
 

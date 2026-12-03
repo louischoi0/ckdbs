@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """GD-S3's reading of H4: the frame cache's own counters around each shape.
 
-`instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md` (GD-S3, H4, GD-R4).
+`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` (GD-S3, H4, GD-R4).
 Runs a `Release` `kds_server` built with `KDS_CORO_FRAME_CACHE` and, per
 shape of GD-Q2 (`tools/gd_census.py`'s, by import): preloads, warms every
 session, reads `sys.meta`'s `sched_coro_frame_*` fields on every connection, runs

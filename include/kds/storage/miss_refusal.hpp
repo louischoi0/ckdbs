@@ -3,7 +3,7 @@
 #include "kds/base/common.hpp"
 
 // **A statement that gives its core back at a read that would wait** (DE,
-// `instructions/v3.2.0/workorder-de-page-read-off-the-reactor.md` DE-Q9,
+// `instructions/v3.4.0/workorder-de-page-read-off-the-reactor.md` DE-Q9,
 // DE-Q10; `docs/spec/page.md` §12).
 //
 // A pool miss is a blocking read on the reactor's thread, and every other

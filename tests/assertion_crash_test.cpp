@@ -89,7 +89,7 @@ TEST(AssertionCrashTest, AnUnderflowingDepartureLeavesNoRecordAndTheMountStaysEn
     EXPECT_TRUE(StartsWith(d.Dispatch("INSERT INTO t VALUES (6, 1, 99)").response, "INSERTED"));
 }
 
-// CK-S0 part 3 (`instructions/v3.2.0/workorder-ck-assertion-commit-settle.md`
+// CK-S0 part 3 (`instructions/v3.4.0/workorder-ck-assertion-commit-settle.md`
 // §5): what a mount makes of a group total when a reservation is committed and
 // when it is undecided at the crash, as an arrival and as a departure.
 
@@ -155,7 +155,7 @@ TEST(AssertionCrashTest, ACommitLogsNoAssertCommitAndTheMountKeepsItsTotals) {
     EXPECT_EQ(Probe(d, 4, 2), "INSERTED");
 }
 
-// CL-S1 (`instructions/v3.2.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`):
+// CL-S1 (`instructions/v3.4.0/workorder-cl-assertion-reservations-of-an-undecided-transaction.md`):
 // a transaction no commit decided at the crash gives its reservations back at
 // the mount, whether it reserved after the last checkpoint's base (the log's
 // `ASSERT_RESERVE`) or before it (the base counts it, and the checkpoint's

@@ -133,7 +133,7 @@ public:
     // accident.
     //
     // **Complete per generation, or absent** (CF-S1c,
-    // `instructions/v3.2.0/workorder-cf-waystone-premise.md` §8.3): the map
+    // `instructions/v3.4.0/workorder-cf-waystone-premise.md` §8.3): the map
     // is filled whole, from one scan, with **every current-version row that
     // has `kPatternWaystone` set** and no other row, at the first ask after
     // a drop while the instance's opted count is non-zero; nothing is ever

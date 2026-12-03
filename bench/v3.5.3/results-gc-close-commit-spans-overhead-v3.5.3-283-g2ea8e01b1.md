@@ -2,7 +2,7 @@
 
 Measured 2026-12-02 13:09 to 13:17 (KST), and a reversed pair 13:21 to
 13:23 (KST), on `wf-gc`, for
-`instructions/v3.2.0/workorder-gc-commit-wait-outside-the-sync.md` GC-S6.
+`instructions/v3.6.0/workorder-gc-commit-wait-outside-the-sync.md` GC-S6.
 **A** is `e6205c898` (`v3.5.3-280-ge6205c898`, the commit GC opened from),
 **B** is `2ea8e01b1` (`v3.5.3-283-g2ea8e01b1`), the last commit of GC that
 changes the server; what GC committed after it is comments, tests and

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """BL-S1's mixed cell: the priority premise (BL §5.1).
 
-`instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`.
+`instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`.
 One core is shared by a walker (an unindexed one-row SELECT over
 `--walk-rows` wide rows, so the walk spans hundreds of pages and reaches its
 slice boundary), an inserter (a `--batch`-row multi-row INSERT, which does not
@@ -47,12 +47,12 @@ copied to `--out` as `<tag>.s.log` before the run's directory is removed;
 `--log-level info` is what keeps Info-level lines in it.
 
 `--insert-rate R` holds the inserter to R statements a second, a late one
-sent at once (DG-S0, `instructions/v3.2.0/workorder-dg-wal-segment-body.md`
+sent at once (DG-S0, `instructions/v3.4.0/workorder-dg-wal-segment-body.md`
 DG-Q8): with `--batch`, it sets the log's rate and a commit's size together.
 The default, 0, is the closed loop as before.
 
 `--normal-walkers N` adds N walkers at `normal` (BL §5.2's rung-3 probe,
-`instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`
+`instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`
 BL-R7): the walker's statement, declaring nothing unless `--levels` names
 `nwalker`, placed like a reader, so under the partition it shares the
 interactive cores with the readers. `--meta-cores` reads SHOW META on every

@@ -4,7 +4,7 @@ Status: CONCEPT, not a work order, not a CIP. Nothing here opens a stage.
 **No work starts on this note until the operator rules on §7.**
 Author: CLA, 2026-11-20, against `15cc1c0a` (worktree
 `dj-connections-sessions-cursors`)
-Origin: `instructions/v3.2.0/workorder-dj-connections-sessions-cursors.md`
+Origin: `instructions/v3.5.0/workorder-dj-connections-sessions-cursors.md`
 §2 (P5b) and DJ-Q11, whose (a) - adopted on the operator's standing
 go-ahead of 2026-11-20, not the operator's own mark - reads: "a byte bound
 on a portal's buffer ...; the resumable read written up as a concept note,

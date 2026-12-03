@@ -3,7 +3,7 @@
 Status: CONCEPT, not a work order, not a CIP. Nothing here opens a stage.
 **No work starts on this note until the operator rules on §8.** Ordering
 relative to CN-1 to CN-4 is not fixed.
-**Taken up by EL** (`instructions/v3.2.0/workorder-el-commit-outcome-and-at-most-once.md`,
+**Taken up by EL** (`instructions/v3.5.0/workorder-el-commit-outcome-and-at-most-once.md`,
 opened 2026-11-29 on the operator's standing go-ahead; EL-Q0 (a) adopted
 as CLA proposed). **Taken**: the at-most-once answers of §3's first three
 rows, as a token row the client writes (`client-manual.md` §3), and the

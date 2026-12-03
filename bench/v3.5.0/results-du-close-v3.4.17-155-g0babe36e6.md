@@ -7,7 +7,7 @@
 | executed | 1,000,000-row run: 2026-11-26 20:29-20:31 UTC; 100,000-row run: 20:34-20:36 UTC (about 2 minutes of driver time each; the quiet gate held 0 minutes both times) |
 | branch / commit | `worktree-du-keyed-write` at `0babe36e6`, the binaries were built at `0babe36e6` from a clean tree before the run; documents under `docs/`, `manual/`, `instructions/` and `CLAUDE.md` were being edited in the worktree by the session that ordered the run, during it; no source or build file changed |
 | `git describe --tags` | `v3.4.17-155-g0babe36e6` |
-| work order | `instructions/v3.2.0/workorder-du-keyed-write.md` section 5 (DU-S4) |
+| work order | `instructions/v3.5.0/workorder-du-keyed-write.md` section 5 (DU-S4) |
 | base arm | `build-release/du-close-bin/kds_server.base`, built at `60dc593af` (the commit DU opened from), sha256 `d9e683d9b312c7e2f3aa4ddf26d81a1b215afc10ce840ae7abe8ac65c22da9cc` (verified before the run; the driver's workdir copy hashed the same), source mtime 2026-11-26 15:28:10 -0500 |
 | close arm | `build-release/du-close-bin/kds_server.close`, built at `0babe36e6`, sha256 `559262fbf6b4a16e3cf23769409df7a98bf103c1c400988d6acbd4ba452e4391` (verified; copy hashed the same), source mtime 2026-11-26 15:28:35 -0500 |
 | build | Release (`build-release`); Debug not measured |

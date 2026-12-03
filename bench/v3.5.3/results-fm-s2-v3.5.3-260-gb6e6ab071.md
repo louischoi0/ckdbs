@@ -39,7 +39,7 @@ process's CPU it reads +6.8 % and +10.3 %, which FM-S0's per-statement null
 | worktree, branch | `wf-fm` at `b6e6ab071`, the driver's `shape_cost` uncommitted at the run and committed with this file |
 | binary | the opening commit's (FM-S0: `5bb512ce6` with the host's Android diff, `Release`, sha256 `2482280d...5666`) |
 | arms | A, and C a byte copy of A; `cores = 1`; reactors on CPUs 2 and 3 swapped every round; arm order alternated; driver on CPUs 0-1; every block started once the server's CPU moved less than 15 ms in 100 ms (0 of 68 waits at the 5 s limit, the 4 last-run servers' included; the idle burn is 8-9 ms in 100 ms, so the wait passes at its first look and screens out only residue above about 6 ms in 100 ms) |
-| work order | `instructions/v3.2.0/workorder-fm-costs-never-located.md` §4, FM-S2 |
+| work order | `instructions/v3.6.0/workorder-fm-costs-never-located.md` §4, FM-S2 |
 | driver | `tools/fm_s0.py --rounds 8 --n 10000 --k 400 --k-point 2000 --cells point,insert1,hinsert1,update1` |
 | device | `$HOME/bench-runs/fm/s2/` (`/dev/block/dm-60`, f2fs) |
 | host | as FM-S0: aarch64 under PRoot, 4 CPUs in the affinity, no `perf`, no PMU, no valgrind |

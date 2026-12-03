@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DW's milestone-close measurement: what the unasked index purge costs and buys.
 
-`instructions/v3.2.0/workorder-dw-btree-purge-driver.md` section 5. Premise run:
+`instructions/v3.5.0/workorder-dw-btree-purge-driver.md` section 5. Premise run:
 `tools/dw_s0_premise.py`, `bench/v3.5.0/results-dw-s0-premise-v3.4.17-178-g630ecc359.md`.
 
 Three arms, each a COPY of a binary (the driver hashes it), each cell on a fresh

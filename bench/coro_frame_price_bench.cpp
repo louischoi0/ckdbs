@@ -1,6 +1,6 @@
 // A `Coro` frame's price, in-process (GD-S4, GD-Q6).
 //
-// `instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md` GD-Q6 asks for
+// `instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` GD-Q6 asks for
 // one figure at the milestone's close: **what a frame costs - allocate,
 // first resume, destroy - in ns**, with the frame cache and without, so
 // that a later order that wants a coroutine on a per-tuple path can ask the

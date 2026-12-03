@@ -20,8 +20,9 @@
 #include "kds/storage/anchor_page.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/wal/record.hpp"
+#include "segment_key.hpp"
 
-// BY-S2 (`instructions/v3.2.0/workorder-by-reindex-drop-index-reclaim.md`):
+// BY-S2 (`instructions/v3.4.0/workorder-by-reindex-drop-index-reclaim.md`):
 // a dropped index's tree, and a rolled-back create's, go back to the
 // allocator once nothing can replay or read them - BF's reclaim aimed at one
 // tree (BY-R2, BY-R4) - and the slot that owed it is removed (BY-R5). The
@@ -421,7 +422,8 @@ std::vector<std::pair<wal::Lsn, wal::RecordType>> RecordsBetween(const fs::path&
     file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     EXPECT_TRUE(file.good());
     std::vector<std::pair<wal::Lsn, wal::RecordType>> out;
-    wal::RecordReader reader(bytes, from);
+    wal::RecordReader reader(kds::wal::test_keys::SegmentKeyOfFile(SegmentOf(image, segment_size, from)), bytes,
+                             from);
     for (wal::Lsn at = from; auto record = reader.Next(); at = reader.end_lsn()) {
         out.emplace_back(at, record->type());
     }

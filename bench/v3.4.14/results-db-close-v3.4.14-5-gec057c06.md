@@ -1,6 +1,6 @@
 # DB close: what the first-write page image costs a statement
 
-DB (`instructions/v3.2.0/workorder-db-torn-page-healing.md`) logs one 8,192-byte
+DB (`instructions/v3.4.0/workorder-db-torn-page-healing.md`) logs one 8,192-byte
 `FULL_PAGE_IMAGE` at the first write fetch of a page after its fault-in or after
 each writeback copy, so a torn page heals at mount. DB-Q5 asks for the close as
 an interleaved A/B over the DB-S0 cells and sets **no throughput bar**: this

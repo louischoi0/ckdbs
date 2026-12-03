@@ -17,14 +17,14 @@
 #include "kds/stats/wait_event.hpp"
 
 // **`sys.statement_stats`' rows: what a statement shape costs**
-// (`instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md` §3.1,
+// (`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md` §3.1,
 // BO-S5). Memory-resident (BO-Q5 (b)): emptied by a restart and by a
 // restore, never a catalog page. No switch (BO-Q8): always on.
 //
 // ---- The key ---------------------------------------------------------------
 //
 // `(fetch_id, kind, binding)` (BO-Q6 (a) as revised; the binding since DI-S1,
-// `instructions/v3.2.0/workorder-di-shape-identity.md` DI-R2). `kind` is the
+// `instructions/v3.4.0/workorder-di-shape-identity.md` DI-R2). `kind` is the
 // statement's first keyword; only `SELECT`, `INSERT`, `UPDATE` and `DELETE`
 // carry a fingerprint (`parser/fingerprint.cpp`), so every other kind is one
 // row at `fetch_id = 0`. A first word that is no statement verb is `OTHER`,
@@ -69,7 +69,7 @@
 // ---- What a shape costs (DF-S1) --------------------------------------------
 //
 // Beside how often a shape ran and how long
-// (`instructions/v3.2.0/workorder-df-statistics-coverage.md` §2, part A): the
+// (`instructions/v3.4.0/workorder-df-statistics-coverage.md` §2, part A): the
 // rows it answered, what its chain examined, the log it appended, where its
 // time went, how its latency is distributed and how often it lost a race.
 // **A number the engine could not take for a call is left out of the sum

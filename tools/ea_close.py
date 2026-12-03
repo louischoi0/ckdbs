@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""EA's close measurement (`instructions/v3.2.0/workorder-ea-prepared-statement-reuse.md`
+"""EA's close measurement (`instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md`
 section 5, EA-S4): what EA costs a statement that is not prepared (EA-R4) and
 what it saves one that is.
 

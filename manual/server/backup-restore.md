@@ -200,7 +200,7 @@ segments into one directory under their own names, for
   to garbage anyway, the restore still refuses it: a backup's files before
   it writes anything - every file is checked against the manifest's size
   and CRC32C, and the manifest against its own - and an archived segment,
-  which no manifest lists, by its records' CRC32C as it is laid out, the
+  which no manifest lists, by its records' checks as it is laid out, the
   layout then taken back.
 - **Keep the key out of the command line and the server**: a key file or a
   recipient list, as above; `kds_server` never sees it, so no log line,
@@ -219,7 +219,7 @@ tools/kds_backup.py expire /backups --keep-since 1760000000 --archive /archive/k
 
 `verify` checks the manifest and every file's size and CRC32C, that every
 segment from the start to the stop is present and that the log decodes -
-every record's CRC32C - from the start to the stop, and **every data page by
+every record's tag and CRC32C - from the start to the stop, and **every data page by
 its own CRC32C** (allocated pages against the file's own maps; headerless
 pages carry none and never-written pages are zeros). For a snapshot kept
 outside the backup, name its data file: `kds_backup verify DIR

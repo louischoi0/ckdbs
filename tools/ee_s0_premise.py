@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """EE-S0's premise: does a wait for a transaction's decide that has no slot
 behind it cost the poll's interval, and does a wait on one hot row end at the
-fault net? (`instructions/v3.2.0/workorder-ee-decide-slot.md` §4 EE-Q1, §5.)
+fault net? (`instructions/v3.5.0/workorder-ee-decide-slot.md` §4 EE-Q1, §5.)
 
 ---- Cell `wake` ------------------------------------------------------------
 

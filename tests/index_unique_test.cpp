@@ -13,7 +13,7 @@
 #include "kds/txn/manager.hpp"
 #include "view_text.hpp"
 
-// BX-S1 (`instructions/v3.2.0/workorder-bx-unique-index.md`): the key unit
+// BX-S1 (`instructions/v3.3.0/workorder-bx-unique-index.md`): the key unit
 // and the latest-state check, below any SQL surface. The index under test is
 // an ordinary one - `CREATE UNIQUE INDEX` arrives in BX-S2 - because the
 // check reads only the tree and the rows, never the flag.

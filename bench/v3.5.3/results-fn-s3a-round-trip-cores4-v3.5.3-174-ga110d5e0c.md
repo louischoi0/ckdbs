@@ -2,7 +2,7 @@
 
 Measured on `wf-fn` with the drivers of `a110d5e0c`
 (`v3.5.3-174-ga110d5e0c`), 2026-12-01 04:55 to 05:11 UTC (15 minutes), for
-`instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md` FN-S3a
+`instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md` FN-S3a
 (FN-R8, FN-Q8). The engine is `a25bdd434`'s. **A series of its own**: every
 cell runs inside a private network namespace, with `ash_interval_ms = 100`
 and a reader beside the client, so a cell here is compared with the cells

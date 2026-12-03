@@ -86,16 +86,28 @@ public:
     //
     // A segment file whose size is not exactly `segment_size` is Corruption
     // rather than silently accepted.
+    //
+    // **`volume_id` is whose log this is** (`LogDevice::volume_id`): the
+    // superblock's at a mount, the manifest's where a backup is read. First
+    // and without a default, so that no caller opens a real log under no
+    // identity by leaving it out.
     static StatusOr<std::unique_ptr<FileLogDevice>> Open(
-        const std::string& dir, std::uint32_t core_id = 0,
+        std::uint64_t volume_id, const std::string& dir, std::uint32_t core_id = 0,
         std::uint64_t segment_size = kDefaultSegmentSize, std::uint64_t first_needed = 0);
 
     // The same run, **for reading only** (BR's backup check): no directory is
     // created, every segment is opened `O_RDONLY`, and a creation or a write
     // is refused - so a backup on read-only media can be scanned.
     static StatusOr<std::unique_ptr<FileLogDevice>> OpenReadOnly(
-        const std::string& dir, std::uint32_t core_id, std::uint64_t segment_size,
-        std::uint64_t first_needed);
+        std::uint64_t volume_id, const std::string& dir, std::uint32_t core_id,
+        std::uint64_t segment_size, std::uint64_t first_needed);
+
+    std::uint64_t volume_id() const noexcept override { return volume_id_; }
+
+    // **From the kernel** (`getrandom`), never the default's sequence: the
+    // key of a real log is a function of nothing a client can know (wal.md
+    // §4.2). A failed or short read is `IoError` and no key.
+    StatusOr<RecordKey> DrawRecordKey() override;
 
     std::uint64_t segment_size() const noexcept override { return segment_size_; }
     std::uint64_t first_segment() const noexcept override {
@@ -222,8 +234,8 @@ public:
     std::uint64_t segments_removed() const noexcept override;
 
 private:
-    FileLogDevice(std::string dir, std::uint32_t core_id, std::uint64_t segment_size,
-                  FileDescriptor dir_fd) noexcept;
+    FileLogDevice(std::uint64_t volume_id, std::string dir, std::uint32_t core_id,
+                  std::uint64_t segment_size, FileDescriptor dir_fd) noexcept;
 
     // **One at a time, and a failure is sticky** (fsync's fail-stop): a roll
     // and a reclaim both sync the directory, from two threads, and two
@@ -237,6 +249,7 @@ private:
     // file exists, never stranding a headerless segment (BC-S2, `19e1dc1f`).
     Status SyncDirectory();
 
+    std::uint64_t volume_id_;
     std::string dir_;
     std::uint32_t core_id_;
     std::uint64_t segment_size_;
@@ -350,7 +363,8 @@ private:
     void* name_seam_context_ = nullptr;
     SyncSeam dir_sync_seam_ = nullptr;  // likewise
     void* dir_sync_seam_context_ = nullptr;
-    static StatusOr<std::unique_ptr<FileLogDevice>> OpenImpl(const std::string& dir,
+    static StatusOr<std::unique_ptr<FileLogDevice>> OpenImpl(std::uint64_t volume_id,
+                                                             const std::string& dir,
                                                              std::uint32_t core_id,
                                                              std::uint64_t segment_size,
                                                              std::uint64_t first_needed,

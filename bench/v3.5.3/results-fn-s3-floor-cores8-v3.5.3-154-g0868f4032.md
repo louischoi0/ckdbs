@@ -2,7 +2,7 @@
 
 Measured on `wf-fn` at `0868f4032` (`v3.5.3-154-g0868f4032`), 2026-12-01
 03:37 to 03:56 UTC (19 minutes), for
-`instructions/v3.2.0/workorder-fn-scenario-5-above-one-core.md` FN-S3. The
+`instructions/v3.6.0/workorder-fn-scenario-5-above-one-core.md` FN-S3. The
 engine is `a25bdd434`'s and the harness and driver `0868f4032`'s; the
 branch's head moved to `2646468ef` while the stage ran, by FN-S2's
 documents and no build input. **FN's own series** (FN-R3): set beside

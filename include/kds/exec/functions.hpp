@@ -19,7 +19,7 @@
 //
 // ---- What is built, and what is not -------------------------------------
 //
-// **One catalog** (FP-S1, `instructions/v3.2.0/workorder-fp-extension-
+// **One catalog** (FP-S1, `instructions/v3.6.0/workorder-fp-extension-
 // interface.md` FP-R9): every scalar function a WHERE comparison, a SET
 // value, a query-layer expression or a Cabin's key names is one entry here,
 // found by one `FindFunction`. An entry has up to two forms:

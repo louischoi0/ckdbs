@@ -7,7 +7,7 @@
 #include "kds/server/transaction_placement.hpp"
 
 // **BL's balancer: a transaction placed on a less-busy core** (BL-R4,
-// `instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`).
+// `instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`).
 //
 // A decision each core takes at a transaction's head, on its own reactor -
 // no balancer thread and no coordinator (W3). It reads each core's slot in

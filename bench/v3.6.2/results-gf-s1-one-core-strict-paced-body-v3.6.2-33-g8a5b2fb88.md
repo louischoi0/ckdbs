@@ -1,7 +1,7 @@
 # GF-S1: a paced body build takes nothing off the commit's wait in four cells, the arm's one-core cell has its whole signature with 26 inline syncs (H1 not determined), and at 4 and 8 cores the arm's rate follows the flushes it waits out
 
 [benchmark] Measured 2026-12-03, 00:04 to 00:30 (KST), on `wf-gf` for
-`instructions/v3.2.0/workorder-gf-segment-body-off-the-commits-sync.md`
+`instructions/v3.6.0/workorder-gf-segment-body-off-the-commits-sync.md`
 GF-S1. **A** is the stage's base binary at `8a5b2fb88`
 (`v3.6.2-33-g8a5b2fb88`; its build inputs do not differ from
 `a20f3c1cc`, GE's closing code). **S** is one spike binary on the branch

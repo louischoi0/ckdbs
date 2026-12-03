@@ -1,6 +1,6 @@
 # DA close: the memory-resident `sys.access_stats` against the page-resident one
 
-`instructions/v3.2.0/workorder-da-access-stats-memory-resident.md` DA-S2, DA-Q7 (a): no cell slower outside its own spread.
+`instructions/v3.4.0/workorder-da-access-stats-memory-resident.md` DA-S2, DA-Q7 (a): no cell slower outside its own spread.
 
 **Finding.** The bar is met. With `access_statistics = on`, DA-S1 is not slower in any cell: `select1` and `fk1` move by less than their within-arm spread (-0.22 and -0.45 us of server CPU a statement, 3 of 6 and 2 of 6 lifetimes slower), and the `cores = 8` point read, the one cell where S0 found a cost, is **8.32 us (19 %) cheaper and 13.5 % faster in 6 of 6 paired lifetimes**, about six times its within-arm range. The control (both binaries, `access_statistics = off`, `cores = 8`) differs by 0.06 us and +0.4 %, inside its spread, so the code path that is skipped is equal on both.
 

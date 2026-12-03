@@ -27,7 +27,7 @@ entry.
 | worktree, branch | `wf-fm`, branch `wf-fm`, opening commit `5bb512ce6` |
 | binary | `git archive 5bb512ce6` with the host's Android portability diff (`archive/fm-s0-v3.5.3-258-g5bb512ce6/android-host.patch`: `#if __ANDROID__` branches in `page_latch.hpp`, `expeditor.cpp`, `file_page_device.cpp`, the API-33 target and `android-execinfo` in `CMakeLists.txt`; no engine logic), `Release`, `KDS_BUILD_TESTS=OFF`, `KDS_BUILD_SIM=OFF`, Termux clang; sha256 `2482280d5d4d6bb6...5666`; it reports its version as `unknown` (built outside a git tree) |
 | arms | A, and C a byte copy of A in a second file (FM-R3's null); `cores = 1` each, reactors on CPUs 2 and 3 swapped every round, the arm order alternated every round (so the arm run first is always on CPU 2, and with 5 rounds A ran first 3 times), the driver on CPUs 0-1 (not pinned by `fm_s0.py` itself). A and the last-run server start from the build tree's own binary, not a copy (`bench/README.md` rule 3); the tree is this work's alone and the binary's mtime, 16:00:09, precedes the run |
-| work order | `instructions/v3.2.0/workorder-fm-costs-never-located.md` §4, FM-S0 |
+| work order | `instructions/v3.6.0/workorder-fm-costs-never-located.md` §4, FM-S0 |
 | driver | `tools/fm_s0.py --rounds 5 --n 10000 --n-row 30000 --uniq-sizes 500,2000 --k 400 --k-point 2000` |
 | device | `$HOME/bench-runs/fm/s0/` (the container's root filesystem, `/dev/block/dm-60`, f2fs, by `df -T` at review) |
 | host | aarch64, 10 CPUs of which 4 (0-3) in the session's affinity; Fedora 45 container under PRoot on Termux; `uptime` read load average 20 before the build, `/proc/loadavg` 0.12 during the run (PRoot's view; neither is trusted); `perf_event_paranoid` -1 but no `perf` binary and no `/sys/bus/event_source` |

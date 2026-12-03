@@ -45,7 +45,7 @@ one commit in sixteen about a millisecond. Extents that are written and
 were never filled - a recycled segment - would owe neither, by these
 numbers (inferred). The order is exploratory.
 
-- **Order**: `instructions/v3.2.0/workorder-cz-checkpoint-roll-wait.md`
+- **Order**: `instructions/v3.4.0/workorder-cz-checkpoint-roll-wait.md`
   §7, "CZ-S1b"; the operator's word, `raft-marks-2026-11-18.md` §42.
 - **The spike**: CZ-S1's, unchanged
   (`archive/cz-s1-ceiling-v3.4.12-66-g20d89234/cz-s1-spike.patch`).

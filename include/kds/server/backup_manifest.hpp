@@ -47,6 +47,13 @@ struct BackupManifest {
     std::uint32_t page_size = 0;
     std::uint64_t segment_size = 0;
     std::uint64_t lineage_id = 0;
+    // **The volume's identity** (`SuperBlock::volume_id`, WAL-AB-001): what
+    // the backup's segments carry in their headers, and what a reader of
+    // the backup's log opens it under. The key `volume`; 0 here is "the
+    // manifest has none", which a manifest of this build's superblock
+    // version never is - a reader refuses it by name and never opens a log
+    // under 0.
+    std::uint64_t volume_id = 0;
     std::uint64_t start_lsn = 0;
     std::uint64_t stop_lsn = 0;
     std::uint64_t start_segment = 0;

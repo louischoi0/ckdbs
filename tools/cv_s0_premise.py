@@ -2,7 +2,7 @@
 """CV-S0's premise cells: what `ORDER BY ... LIMIT` costs today, against a
 statement the engine already runs that does the work an ordered walk would.
 
-`instructions/v3.2.0/workorder-cv-ordered-index-walk.md` section 5 (CV-S0)
+`instructions/v3.4.0/workorder-cv-ordered-index-walk.md` section 5 (CV-S0)
 and CV-Q0. One binary (a copy, hashed), one server, `cores = 1`, one
 preloaded BTREE relation `cv_t (id int64, user_id int64, created_at int64,
 a int64)` with an index on `(user_id, created_at)`. User 1 owns 100 rows,

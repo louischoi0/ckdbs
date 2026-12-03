@@ -30,6 +30,7 @@
 #include "catalog_chain_pages.hpp"
 #include "row_records.hpp"
 #include "view_text.hpp"
+#include "segment_key.hpp"
 
 // INSERT as a *logged* statement (command_dispatcher.hpp's WAL section,
 // wal.md sections 1, 5.2, 8-1). Three questions, and nothing else here:
@@ -113,7 +114,8 @@ protected:
             storage.emplace_back(kSegmentSize - wal::kSegmentHeaderSize);
             std::vector<std::byte>& body = storage.back();
             EXPECT_TRUE(log_device_->ReadAt(seg, wal::kSegmentHeaderSize, body).ok());
-            wal::RecordReader reader(body, seg * kSegmentSize + wal::kSegmentHeaderSize);
+            wal::RecordReader reader(kds::wal::test_keys::SegmentKey(*log_device_, seg), body,
+                                     seg * kSegmentSize + wal::kSegmentHeaderSize);
             while (std::optional<wal::DecodedRecord> record = reader.Next()) {
                 if (record->type() == wal::RecordType::kPad) break;
                 found.push_back(*record);

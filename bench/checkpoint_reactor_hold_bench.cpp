@@ -1,5 +1,5 @@
 // How long one cadence checkpoint run holds its own core's reactor, piece by
-// piece (DZ-S0, `instructions/v3.2.0/workorder-dz-checkpoint-reactor-residue.md`).
+// piece (DZ-S0, `instructions/v3.5.0/workorder-dz-checkpoint-reactor-residue.md`).
 //
 // ---- What is measured ------------------------------------------------------
 //
@@ -221,7 +221,7 @@ int main(int argc, char** argv) {
     kds::sched::Scheduler reactor(clock, io);
     // The log on the device beside the data file, its writer thread syncing
     // as a server's does - so a park on the log costs the reactor nothing.
-    auto log = kds::wal::FileLogDevice::Open(path + ".wal");
+    auto log = kds::wal::FileLogDevice::Open(kds::kUnnamedVolumeId, path + ".wal");
     if (!log.ok()) return Fail(log.status().message());
     auto wal = kds::wal::WalManager::Open(log.value().get(), clock, 0);
     if (!wal.ok()) return Fail(wal.status().message());

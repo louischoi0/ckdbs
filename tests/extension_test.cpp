@@ -22,7 +22,7 @@
 #include "kds/txn/manager.hpp"
 #include "reclaim_census.hpp"
 
-// FP-S2 (`instructions/v3.2.0/workorder-fp-extension-interface.md`,
+// FP-S2 (`instructions/v3.6.0/workorder-fp-extension-interface.md`,
 // `docs/spec/extension.md`): the extension interface, the registry of linked
 // modules, `CREATE EXTENSION` / `DROP EXTENSION`, qualified calls in a WHERE
 // comparison, and `sys.extensions` / `sys.functions`.
@@ -353,7 +353,7 @@ TEST_F(ExtensionDispatchTest, APlanNamingAnUnavailableExtensionReadsInvalid) {
     }
 }
 
-// FR-R5 (instructions/v3.2.0/workorder-fr-agent-role.md): a plan made under
+// FR-R5 (instructions/v3.6.0/workorder-fr-agent-role.md): a plan made under
 // the `plan` capability RESTRICTs nothing, an extension's drop included; an
 // administrator's plan naming the extension still does.
 TEST_F(ExtensionDispatchTest, AHoldersPlanDoesNotRestrictDropExtension) {

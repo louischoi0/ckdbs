@@ -4,7 +4,7 @@
 `include/kds/ext/extension.hpp`, linked into the `kds` library by the build's
 `KDS_EXTENSIONS` (default `bucket`), and inactive until an administrator runs
 `CREATE EXTENSION <name>`. The contract is `docs/spec/extension.md`; the
-work order is `instructions/v3.2.0/workorder-fp-extension-interface.md`.
+work order is `instructions/v3.6.0/workorder-fp-extension-interface.md`.
 
 ## Who supplies a module (FP-R10)
 

@@ -1,5 +1,5 @@
 // `SELECT ... FOR UPDATE`, the locking read (work order DC,
-// `instructions/v3.2.0/workorder-dc-select-for-update.md`; `docs/spec/txn.md`
+// `instructions/v3.4.0/workorder-dc-select-for-update.md`; `docs/spec/txn.md`
 // §5, `docs/spec/parser-v2.md` I11a).
 //
 // On the lock family's one-core fixture, driven through the dispatcher's

@@ -14,12 +14,14 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <system_error>
 #include <utility>
 #include <vector>
 
 #include "kds/base/contention.hpp"
+#include "kds/base/kernel_random.hpp"
 
 namespace kds::wal {
 namespace {
@@ -182,9 +184,10 @@ StatusOr<FileDescriptor> OpenSegmentFile(const std::string& path, bool create_ex
 
 }  // namespace
 
-FileLogDevice::FileLogDevice(std::string dir, std::uint32_t core_id, std::uint64_t segment_size,
-                             FileDescriptor dir_fd) noexcept
-    : dir_(std::move(dir)),
+FileLogDevice::FileLogDevice(std::uint64_t volume_id, std::string dir, std::uint32_t core_id,
+                             std::uint64_t segment_size, FileDescriptor dir_fd) noexcept
+    : volume_id_(volume_id),
+      dir_(std::move(dir)),
       core_id_(core_id),
       segment_size_(segment_size),
       dir_fd_(std::move(dir_fd)) {}
@@ -197,20 +200,32 @@ std::string FileLogDevice::SegmentPath(std::uint64_t segment_no) const {
     return dir_ + "/" + SegmentFileName(core_id_, segment_no);
 }
 
-StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::Open(const std::string& dir,
+StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::Open(std::uint64_t volume_id,
+                                                             const std::string& dir,
                                                              std::uint32_t core_id,
                                                              std::uint64_t segment_size,
                                                              std::uint64_t first_needed) {
-    return OpenImpl(dir, core_id, segment_size, first_needed, /*read_only=*/false);
+    return OpenImpl(volume_id, dir, core_id, segment_size, first_needed, /*read_only=*/false);
 }
 
 StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenReadOnly(
-    const std::string& dir, std::uint32_t core_id, std::uint64_t segment_size,
-    std::uint64_t first_needed) {
-    return OpenImpl(dir, core_id, segment_size, first_needed, /*read_only=*/true);
+    std::uint64_t volume_id, const std::string& dir, std::uint32_t core_id,
+    std::uint64_t segment_size, std::uint64_t first_needed) {
+    return OpenImpl(volume_id, dir, core_id, segment_size, first_needed, /*read_only=*/true);
 }
 
-StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(const std::string& dir,
+StatusOr<RecordKey> FileLogDevice::DrawRecordKey() {
+    // Whole or not at all (`KernelRandom`): a failure is never a shorter key.
+    std::uint64_t words[2] = {0, 0};
+    if (Status s = KernelRandom(std::as_writable_bytes(std::span(words)), "a segment's key");
+        !s.ok()) {
+        return s;
+    }
+    return RecordKey{words[0], words[1]};
+}
+
+StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(std::uint64_t volume_id,
+                                                             const std::string& dir,
                                                              std::uint32_t core_id,
                                                              std::uint64_t segment_size,
                                                              std::uint64_t first_needed,
@@ -274,7 +289,7 @@ StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(const std::stri
     }
 
     auto device = std::unique_ptr<FileLogDevice>(
-        new FileLogDevice(dir, core_id, segment_size, FileDescriptor(raw_dir_fd)));
+        new FileLogDevice(volume_id, dir, core_id, segment_size, FileDescriptor(raw_dir_fd)));
     device->read_only_ = read_only;
     device->first_.store(first_needed, std::memory_order_relaxed);
 
@@ -713,7 +728,7 @@ Status FileLogDevice::Sync() {
 
 Status FileLogDevice::SyncTimed(DeviceSyncTiming& out) {
     // **Every segment written since its last sync, and only those** (ET,
-    // `instructions/v3.2.0/workorder-et-sync-only-what-was-written.md`;
+    // `instructions/v3.5.0/workorder-et-sync-only-what-was-written.md`;
     // its ET-S0 is the proof). A segment whose `written` equals its
     // `synced` has had every write among them covered by a completed
     // `fdatasync` (`Segment`), so this one skips it. Never narrow this to

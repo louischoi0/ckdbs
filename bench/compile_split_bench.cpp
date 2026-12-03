@@ -1,6 +1,6 @@
 // What a compiled-chain cache could remove, priced in-process (CX-S6).
 //
-// `instructions/v3.2.0/workorder-cx-managed-plans.md` CX-S6 builds a cache
+// `instructions/v3.4.0/workorder-cx-managed-plans.md` CX-S6 builds a cache
 // keyed `(fetch_id, oids, plan, variant, cache_built_at, catalog_version)`
 // only if the compile is a material share of a repeated statement's latency
 // (CX-Q10: 5 % of p50 at `cores = 1`). `sys.statement_stats`' `compile_us`

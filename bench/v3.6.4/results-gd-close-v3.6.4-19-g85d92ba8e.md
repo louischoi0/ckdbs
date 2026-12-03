@@ -1,7 +1,7 @@
 # GD close: a `Coro` frame costs 46 ns recycled and 201 ns from this host's allocator, a plain call 5 ns; M1 over GD's whole change is inside both same-binary controls in 20 cells of 20, so H5's refutation clause is met, on a rig that cannot resolve the change; at four cores a late window of 8,000 statements still makes 0 or 1 global frame allocation
 
 [measured] Measured 2026-12-03, on `wf-gd` for
-`instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md` GD-S4, the
+`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` GD-S4, the
 milestone's close. **A** is an export of the opening commit `b838f688d`
 (`v3.6.2-23-gb838f688d`), **B** is `85d92ba8e` (`v3.6.4-19-g85d92ba8e`),
 GD-S3's code commit: no source of `libkds` changed between it and the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""EM-S1's G1 measurement (`instructions/v3.2.0/workorder-em-front-end-reuse-without-quiet-wrong.md`
+"""EM-S1's G1 measurement (`instructions/v3.5.0/workorder-em-front-end-reuse-without-quiet-wrong.md`
 section 4): the spike's saving, interleaved A/B with an A2 floor.
 
 Every arm given - A (the base), A2 (a byte copy of A, the floor) and the

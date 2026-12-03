@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """EG-S0: what one client's autocommit insert costs beside the log's live run.
 
-The premise (`instructions/v3.2.0/workorder-eg-one-client-durable-write.md`):
+The premise (`instructions/v3.5.0/workorder-eg-one-client-durable-write.md`):
 scenario 1's `result-insert` is behind PostgreSQL at 60,480 bars and not at
 the three smaller sizes, and its statement follows a bulk load. The engine
 syncs every live WAL segment at each durable point (`known-gaps.md`, "Every

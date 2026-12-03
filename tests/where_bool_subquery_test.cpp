@@ -13,7 +13,7 @@
 #include "kds/storage/in_memory_page_store.hpp"
 
 // BU-S3: a subquery predicate under `OR` or `NOT`
-// (instructions/v3.0.0/workorder-bu-basic-query-surface.md).
+// (instructions/v3.3.0/workorder-bu-basic-query-surface.md).
 //
 // Each one becomes a leaf of its boolean conjunct and a sub-chain of the step
 // the conjunct is placed at, marked `in_tree` (step_chain.hpp). Three things

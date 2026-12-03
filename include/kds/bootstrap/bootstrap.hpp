@@ -28,6 +28,11 @@ namespace kds::bootstrap {
 struct BootstrapResult {
     server::SuperBlock superblock;
     catalog::Catalog catalog;
+    // Whether this call made the volume (the fresh path below) rather than
+    // found it. A created volume is in the pool only: nothing here writes
+    // it back, and the caller that opens a log beside it makes it durable
+    // first (`Expeditor::Open`, wal.md §4.1).
+    bool created = false;
 };
 
 // Brings a database up on `store`:
@@ -80,9 +85,16 @@ struct BootstrapResult {
 //
 // `kPerCoreStreams` survives as a *value* `Decode` still names, because a
 // field it cannot read is a field it must refuse rather than assume.
+//
+// **`volume_id` is the identity a volume created here carries for life**
+// (`SuperBlock::volume_id`); an existing volume keeps its own and the
+// argument is not read. It is the caller's to supply, never drawn here: the
+// server draws one (`server::DrawVolumeId`), and a simulation or a cell
+// leaves the default, so that what it writes is a function of its inputs.
 StatusOr<BootstrapResult> BootstrapDatabase(
     storage::PageStore& store, std::uint64_t now_unix_seconds,
     std::uint32_t inline_cell_width = storage::kDefaultInlineCellWidth,
-    std::uint32_t cores = 1, Logger* log = nullptr);
+    std::uint32_t cores = 1, Logger* log = nullptr,
+    std::uint64_t volume_id = kUnnamedVolumeId);
 
 }  // namespace kds::bootstrap

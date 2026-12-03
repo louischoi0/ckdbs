@@ -22,7 +22,7 @@
 #include "two_core_rig.hpp"
 #include "view_text.hpp"
 
-// DW-S1 (`instructions/v3.2.0/workorder-dw-btree-purge-driver.md`): the
+// DW-S1 (`instructions/v3.5.0/workorder-dw-btree-purge-driver.md`): the
 // unasked index purge. The driver chooses what `PURGE INDEX`'s pass runs on
 // and when; **what a pass removes is the statement's own judge's to say**
 // (DW-R1, `index_purge_test.cpp`), so these cells pin the choosing, the

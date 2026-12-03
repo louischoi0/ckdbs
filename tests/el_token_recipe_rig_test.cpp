@@ -1,4 +1,4 @@
-// EL-S0 (`instructions/v3.2.0/workorder-el-commit-outcome-and-at-most-once.md`
+// EL-S0 (`instructions/v3.5.0/workorder-el-commit-outcome-and-at-most-once.md`
 // §2.1, §5): **a retry that cannot run twice, as a row the client writes**.
 // No engine code: each cell runs the recipe's three statements against the
 // tree as it stands and pins what the tree answers.

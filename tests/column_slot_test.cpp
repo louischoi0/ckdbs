@@ -18,7 +18,7 @@
 #include "kds/storage/tagged_cell.hpp"
 #include "kds/txn/manager.hpp"
 
-// BW-S1 (`instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`):
+// BW-S1 (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`):
 // a relation's reserved 16-byte column slots. `CREATE TABLE ... SPARE n`
 // fixes the row size with them (BW-R2), a vacant slot is NULL in every row
 // (BW-R3), and a relation with none lays out exactly as before.

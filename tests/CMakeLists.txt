@@ -31,6 +31,7 @@ add_executable(kds_tests
     cycle_guard_test.cpp
     leaf_cursor_test.cpp
     crc32c_test.cpp
+    siphash_test.cpp
     page_header_test.cpp
     anchor_page_test.cpp
     file_page_device_test.cpp
@@ -283,6 +284,7 @@ add_executable(kds_tests
     wal_packed_row_test.cpp
     wal_payload_test.cpp
     wal_stream_test.cpp
+    wal_record_tag_test.cpp
     wal_log_scanner_test.cpp
     wal_analysis_test.cpp
     wal_redo_test.cpp
@@ -380,7 +382,7 @@ include(GoogleTest)
 
 gtest_discover_tests(kds_tests)
 
-# BS's cells (instructions/v3.0.0/workorder-bs-test-hardening.md §6.1) carry
+# BS's cells (instructions/v3.4.0/workorder-bs-test-hardening.md §6.1) carry
 # the ctest label `bs-nightly`: scripts/test.sh excludes it, so the push hook
 # never runs one, and scripts/bs/nightly.sh runs them. A binary of their own,
 # so a BS cell's operator new replacement or fork never reaches kds_tests.

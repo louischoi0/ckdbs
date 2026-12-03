@@ -168,7 +168,7 @@ public:
 
     void Reset();
 
-    // ---- Streaming (CE, `instructions/v3.2.0/workorder-ce-streaming-reply.md`)
+    // ---- Streaming (CE, `instructions/v3.4.0/workorder-ce-streaming-reply.md`)
     //
     // What the connection gives the sink so a running walk's rows can leave
     // before it ends. Owned by the connection, which outlives the statement,

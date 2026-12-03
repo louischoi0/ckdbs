@@ -1,6 +1,6 @@
 # DO-S3 - E2: the checkpoint's dirty table walked a slot chunk per hold (`v3.5.0-62-g1cfe6c0f` against E2)
 
-Work order: `instructions/v3.2.0/workorder-do-frame-table-long-holds.md`
+Work order: `instructions/v3.5.0/workorder-do-frame-table-long-holds.md`
 DO-S3 and §5a, built on the operator's mark (`raft-marks-2026-11-22.md`
 §1). Measured 2026-11-22 on the worktree `dg-wal-segment-body` (branch
 `worktree-do-frame-table-long-holds`). **A** is `1cfe6c0f`

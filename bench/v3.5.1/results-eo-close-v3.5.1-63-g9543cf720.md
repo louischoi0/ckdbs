@@ -6,7 +6,7 @@
 > at `21dc920b4`: a stale link into a recycled undo page was asked of the
 > cycle guard before the walk's verdict on it. No wrong version could
 > result from them, and **no figure in this file is withdrawn or in doubt**
-> (`instructions/v3.2.0/workorder-ep-undo-chain-revisit.md` §7).
+> (`instructions/v3.5.0/workorder-ep-undo-chain-revisit.md` §7).
 
 **One line.** At `9543cf720` (`v3.5.1-63-g9543cf720`), through one Rust
 client that does the same work against both engines, **KDS is ahead of
@@ -59,7 +59,7 @@ spawned.
 |---|---|
 | Version, commit | `v3.5.1-63-g9543cf720`. The engine is the Release `kds_server` built from the engine source of `e571ae574`; no engine build input changed between `e571ae574` and `9543cf720` (`git diff` over `src`, `include`, `CMakeLists.txt`, `tests`, `scripts`, `cmake`, `sim` is empty). Hashes are in `archive/eo-close-v3.5.1-63-g9543cf720/binaries.sha256`: `kds_server` `e961b65c1852fe50…`, `eqbench` `c7c754196708d35a…` |
 | Harness | `tools/eqbench` at `9543cf720`, with KDS over the harness's own KWP/1 client and PostgreSQL over `postgres` 0.19. Every statement is prepared once per connection and executed with bound values, and every value is decoded to a Rust value (`tools/eqbench/README.md`, "What is equal, and what is not") |
-| Date and time | 2026-11-28, 08:54:44 to 10:11:45 UTC: the timed pass (3 rounds) and PostgreSQL's profile pass (1 round). **About 77 minutes, over the one-hour milestone budget**, which the operator's word for this session lifted (`instructions/v3.2.0/raft-marks-2026-11-28.md` §17, Word 3) |
+| Date and time | 2026-11-28, 08:54:44 to 10:11:45 UTC: the timed pass (3 rounds) and PostgreSQL's profile pass (1 round). **About 77 minutes, over the one-hour milestone budget**, which the operator's word for this session lifted (`instructions/v3.5.0/raft-marks-2026-11-28.md` §17, Word 3) |
 | KDS | `cores = 1`, `buffer_pool_frames = 65536`, `durability = group` (and `strict` where a row says so). A fresh server and data file for every cell, on CPUs 0 to 7 |
 | PostgreSQL | 18.7 (Debian 18.7-1.pgdg13+5), `docker.io/library/postgres:18`, host network, at its defaults (`synchronous_commit = on`). A fresh container for every cell, with every process in its cgroup pinned to CPUs 0 to 7. The profile pass adds `pg_stat_statements` (with `track_planning`), `track_io_timing` and a 1 ms `pg_stat_activity` sampler, and only the breakdown columns come from it |
 | Procedure | Every cell of `tools/eqbench/matrix.py`'s `CELLS` (17 cells, 57 runs a round), 3 rounds. The engine order rotates each round. The harness runs on CPUs 8 to 23, seed 1 |

@@ -111,7 +111,7 @@ protected:
         // now: D14 refuses any image that is not `kSuperBlockVersion` and nothing can
         // write a per-core-stream one, so the skip that guarded this
         // attachment has no arm to guard against.
-        auto log_device = wal::FileLogDevice::Open(dir_.string(), /*core_id=*/0);
+        auto log_device = wal::FileLogDevice::Open(kds::kUnnamedVolumeId, dir_.string(), /*core_id=*/0);
         ASSERT_TRUE(log_device.ok()) << log_device.status().message();
         core0_log_device_ = std::move(log_device.value());
 

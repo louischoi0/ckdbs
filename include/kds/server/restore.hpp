@@ -81,7 +81,7 @@ class DevicePageStore;
 namespace kds::server {
 
 // **The stale directories' pages, taken back** (DV-S2, DV-Q4 (a),
-// `instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`). Before the
+// `instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`). Before the
 // renewal, every directory a pattern row names is walked; at that point no
 // live root names any Waystone page - every directory is about to be
 // replaced and nothing has recorded since the mount began - so:
@@ -109,6 +109,14 @@ Status DiscardAdvisoryState(catalog::Catalog& catalog, bool waystone_recording,
                             AdvisoryDiscard* out = nullptr);
 
 // A backup's window: where its replay starts and the stop it must reach.
+// **A backup another build wrote is refused, not read** (BR-R7, backup.md
+// B9): `Unsupported`, naming the build and the superblock, page and segment
+// sizes the manifest carries and the superblock this build reads. Asked
+// before anything of the backup is opened, by the restore's layout and by a
+// backup's check alike - so a backup of an older superblock is refused as
+// that, and never for a key its manifest could not have carried.
+Status CheckBackupBuild(const BackupManifest& manifest);
+
 struct RestoreWindow {
     std::uint64_t start_lsn = 0;
     std::uint64_t stop_lsn = 0;

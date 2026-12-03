@@ -5,7 +5,7 @@
 
 #include "kds/stats/wait_event.hpp"
 
-// CJ's WE01 (`instructions/v3.2.0/workorder-cj-wait-events-ash.md` §2.4): the
+// CJ's WE01 (`instructions/v3.4.0/workorder-cj-wait-events-ash.md` §2.4): the
 // registry's shape. Its compile-time checks are `static_assert`s in the header;
 // these pin what a build cannot say about the table's content.
 

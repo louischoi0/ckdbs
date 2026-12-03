@@ -8,7 +8,7 @@
 4. **The only cost DD removes that is not about entries is real, and measured on a busy host:** a `REINDEX INDEX` at n = 100,000 held two single-row writers off the relation for **156-178 ms** (the whole build), no writer was refused (0 `TxnConflict` of 27,672 writer statements).
 5. **Pages alone do not separate the twins at one level of surplus.** The churned tree is 2.0x the rebuilt one where the surplus arrives as appends (cells 2-4: new entries sort after the old, leaves divide), and **1.0x-1.05x where the surplus is inserted into leaves a `CREATE INDEX` left half full** (cells 1 and 5).
 
-DD-Q0's rule as written (`instructions/v3.2.0/workorder-dd-index-entry-purge.md` section 4) gives **build**: cells 1 and 5 each cost at least 10 % more than the rebuilt twin beyond the control's spread. Section 6 states what that verdict rests on.
+DD-Q0's rule as written (`instructions/v3.5.0/workorder-dd-index-entry-purge.md` section 4) gives **build**: cells 1 and 5 each cost at least 10 % more than the rebuilt twin beyond the control's spread. Section 6 states what that verdict rests on.
 
 | Item | Value |
 |---|---|

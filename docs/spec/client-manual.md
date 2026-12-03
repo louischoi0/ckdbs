@@ -363,7 +363,7 @@ A reply lost on the network leaves the client one safe move, to send the
 request again, and this engine issues tuple keys, so a resent `INSERT`
 inserts twice. **The client makes the work at-most-once with a row of its
 own**, committed in the same transaction as the work. The engine keeps no
-token of its own (`instructions/v3.2.0/workorder-el-commit-outcome-and-at-most-once.md`,
+token of its own (`instructions/v3.5.0/workorder-el-commit-outcome-and-at-most-once.md`,
 EL-Q2 (a)); the recipe's tests are the cells of
 `tests/el_token_recipe_rig_test.cpp`.
 

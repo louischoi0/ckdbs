@@ -78,9 +78,9 @@ declared; every arm ran 5 times.
     there either.
   - `cores = 1`, `group` durability and the readers-at-`normal` arm.
 
-- **Order**: `instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`
+- **Order**: `instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`
   §5.2 and BL-R7; the close's cut, `bench/v3.4.0/results-bl-close-v3.4.1-10-gf4bad273.md`
-  §1; the operator's word, `instructions/v3.2.0/raft-marks-2026-11-18.md` §11.
+  §1; the operator's word, `instructions/v3.4.0/raft-marks-2026-11-18.md` §11.
 - **Driver**: `tools/bl_mixed.py` at `67973ebc`. It adds `--normal-walkers`
   (the probe's walker, placed like a reader) and `--meta-cores` (every
   interactive core's own SHOW META keys over the window). It was reviewed

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BS-S3's I/O sweep (instructions/v3.0.0/workorder-bs-test-hardening.md).
+"""BS-S3's I/O sweep (instructions/v3.4.0/workorder-bs-test-hardening.md).
 
 For every committed sim seed, mode, phase and device kind, fail the 1st,
 2nd, ... operation of that kind, one `ckdbs-sim --fail-nth KIND:N[@mount]`

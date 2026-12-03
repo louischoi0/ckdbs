@@ -23,7 +23,7 @@
 #include "kds/txn/manager.hpp"
 #include "reclaim_census.hpp"
 
-// `sys.plans` (CX-S1a, instructions/v3.2.0/workorder-cx-managed-plans.md;
+// `sys.plans` (CX-S1a, instructions/v3.4.0/workorder-cx-managed-plans.md;
 // exec/plan_catalog.hpp): the join orders `join_order = fixed` captured,
 // written off the statement by a `system` step and read back at a mount.
 // What this file pins: a statement writes nothing; what a step wrote is in

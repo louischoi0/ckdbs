@@ -7,7 +7,7 @@
 #include <vector>
 
 // **The `sys` views' registry** (`docs/spec/sys-views.md`;
-// `instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md` SV1-SV5).
+// `instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md` SV1-SV5).
 //
 // Every `sys.<name>` a `SELECT` can read is one entry here, and every
 // `SHOW` target is one `SELECT` over one of them (SV1): the entry is the

@@ -1,7 +1,7 @@
 # Lazy id assignment for an undeclared transaction: the census a later order needs
 
 Status: **PENDING.** Raised 2026-11-15 by work order CS
-(`instructions/v3.2.0/workorder-cs-read-only-transaction.md` §0.2 and
+(`instructions/v3.4.0/workorder-cs-read-only-transaction.md` §0.2 and
 CS-Q9 (a), adopted on the operator's standing go-ahead of 2026-11-15 -
 go-ahead-achieving-milestone - not the operator's own mark). Every
 `[source-read]` line number is at `bbaff33a` (`v3.4.11-3-gbbaff33a`),

@@ -9,7 +9,7 @@
 #include "kds/server/expeditor.hpp"
 
 // A templated transaction across a crash, and across two cores - FQ-S1
-// (`instructions/v3.2.0/workorder-fq-templated-transaction.md`,
+// (`instructions/v3.6.0/workorder-fq-templated-transaction.md`,
 // `docs/spec/template.md`). A template is its `sys.templates` row, logged
 // at `kNoTxnId` and replayed by redo, so a mount comes up with the template
 // or without it, never half; and a call is one transaction, so a mount comes

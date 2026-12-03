@@ -1,5 +1,5 @@
 // **A statement refused a buffer-pool frame runs again** (DX-S2,
-// `instructions/v3.2.0/workorder-dx-pool-under-pressure.md`).
+// `instructions/v3.5.0/workorder-dx-pool-under-pressure.md`).
 //
 // The whole engine on the two-core rig, a pool far smaller than the
 // relation, and no writeback tick (the rig runs none, `Expeditor` does): a
