@@ -195,6 +195,24 @@ The operator's words and dates behind each rule: `git show e71412f32:CLAUDE.md`.
 - **The last run of a repeated scenario cell collects its waits through
   ASH**; the results file keeps them and every analysis states them
   (`bench/README.md`).
+- **The ukjin host's NVMe slows after back-to-back writes and recovers in
+  a minute** (measured 2026-12-03; raw output in
+  `~/bench-runs/ssd-state/2026-12-03/`, outside the tree). The drive is
+  `nvme0n1` under `/`, a Sandisk Optimus 5100 500GB. The lone-syncer probe
+  (`~/bench-runs/gf/bin/s1_probe.sh`) read:
+  - 81,480 syncs / 6 s fresh;
+  - 44,868 to 53,526 (55 to 66 %) after 3 to 5 back-to-back `ge/cell.sh`
+    cells of about 6 GB each, with the device's write time going from
+    76 µs to 5.2 to 6.3 ms;
+  - with idle alone, 87 % after 7 s and 100 % after 67 s.
+
+  It is not TRIM: the drive read 96 % before fstrim ran. It is not heat:
+  the peak was 43 °C against a WCTEMP of 89.85 °C, and the SMART throttle
+  counters stayed 0. It reads as the drive's internal write cache.
+  **Proposed, not adopted:** rest 90 s between disk-heavy cells, gate on
+  90 % of a fresh probe reading rather than 33,000, and skip fstrim. Cell
+  tps did not follow the probe (6,395 to 7,690); whether a cell fills the
+  cache within itself is unverified.
 - **A running measurement is watched every minute** by a 60 s watchdog
   polling a file it writes; an orphaned one is resumed at once.
 - **A measurement has a time budget**: 25 minutes a stage, 80 minutes a
