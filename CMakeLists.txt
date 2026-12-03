@@ -28,6 +28,22 @@ elseif(NOT KDS_SANITIZE STREQUAL "")
     message(FATAL_ERROR "KDS_SANITIZE='${KDS_SANITIZE}': expected address, thread or empty")
 endif()
 
+# GD-S3's coroutine frame cache (include/kds/sched/coro.hpp): a Release
+# build with no sanitizer recycles a `sched::Coro` frame's block on its
+# thread. Off by default everywhere else, so that a Debug or sanitizer build
+# sees every frame as an allocation of its own (GD-R5); coro.cpp refuses the
+# option under a sanitizer. The default is read when a tree is first
+# configured.
+if(CMAKE_BUILD_TYPE STREQUAL "Release" AND KDS_SANITIZE STREQUAL "")
+    set(KDS_CORO_FRAME_CACHE_DEFAULT ON)
+else()
+    set(KDS_CORO_FRAME_CACHE_DEFAULT OFF)
+endif()
+option(KDS_CORO_FRAME_CACHE "Recycle coroutine frames per thread" ${KDS_CORO_FRAME_CACHE_DEFAULT})
+if(KDS_CORO_FRAME_CACHE AND NOT KDS_SANITIZE STREQUAL "")
+    message(FATAL_ERROR "KDS_CORO_FRAME_CACHE cannot be built with KDS_SANITIZE='${KDS_SANITIZE}'")
+endif()
+
 # BS-S2's coverage configuration: clang's source-based coverage, read by
 # llvm-cov (BS-Q2 (a)); scripts/bs/coverage.sh builds and reports it.
 option(KDS_COVERAGE "Instrument for llvm-cov source-based coverage (clang only)" OFF)
@@ -287,6 +303,10 @@ endif()
 option(KDS_LATCH_HOLD_CENSUS "Count and time every latch hold (a bench build)" OFF)
 if(KDS_LATCH_HOLD_CENSUS)
     target_compile_definitions(kds PUBLIC KDS_LATCH_HOLD_CENSUS=1)
+endif()
+
+if(KDS_CORO_FRAME_CACHE)
+    target_compile_definitions(kds PRIVATE KDS_CORO_FRAME_CACHE=1)
 endif()
 
 add_executable(kds_server src/server/main.cpp)
