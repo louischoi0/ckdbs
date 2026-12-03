@@ -344,7 +344,13 @@ re-read sixteen**; the others are as true as the commit each names.
   `Start()` assertions print the status through `Started`, this cell's
   included (`tests/expeditor_test.cpp:533`); one in another cell,
   `TheTickRetiresADropsMarksWithNoFurtherDdl` (`:403`), is a bare `.ok()`. Re-verified at
-  `7dd9b789` by reading. Owner: none.
+  `7dd9b789` by reading. **Seen a second time, with the cause printed**,
+  on `wf-wal-ab-002` over `219f9c6b4` (WAL-AB-002-S2's tree, 2026-12-03,
+  `-j4`, another session's work on the host): `ExpeditorTest.OnConflictDoUpdateRefusesARowItsViewCannotSee`
+  (`tests/expeditor_test.cpp:2141`), `Start() failed: code 7: bind()
+  failed: Address already in use` - the probe-and-release window above,
+  now read rather than suspected; the full suite re-run on the same tree
+  passed it. Owner: none.
 
 - **KG-023. AX-S2b's release-kick cell failed once under `-j8` and did not
   reproduce.** Seen once, on `worktree-ay-s0-order` at `14cfdfa`, in
@@ -802,7 +808,12 @@ re-read sixteen**; the others are as true as the commit each names.
   makes the split atomic", which holds to the CRC's strength. The guard
   the proof names and does not design is a digest of the record's bytes
   whose collisions depend on the key (its §6.3, Q4 (b), not taken). No
-  order takes it. Owner: `docs/spec/wal.md` §4.2.
+  order takes it. **Since WAL-AB-002-S2 the pool hands over its newest
+  file** (`instructions/v3.6.0/wal-ab-002-s1-proof.md` §3): the segment
+  whose bytes lie under a later one is, in the common case, the one
+  pooled last, which needs no count of the pool to name, so the wider
+  form's condition may be easier to meet, by an amount not quantified;
+  its statement and every bound stand. Owner: `docs/spec/wal.md` §4.2.
 - **KG-514. With `KDS_WAL_SEGMENT_POOL` on, a body the pool hands over can
   be out of the page cache, and the log's own write into it then reads
   each page before it writes it: 64 to 177 µs a write against 1.**
@@ -832,8 +843,11 @@ re-read sixteen**; the others are as true as the commit each names.
   engine-side form of that reader; a host that keeps its file pages; 1
   and 2 cores, `strict`. The order's Q10 is marked as CLA proposed it
   (`raft-marks-2026-12-03.md` §12) - the newest body taken, and a taken
-  body read in by the preparer - and is not built. Owner: `docs/spec/wal.md` §4.1;
-  `instructions/v3.6.0/workorder-wal-ab-001-recycled-segment-body.md`.
+  body read in by the preparer - **built at WAL-AB-002-S2** behind the
+  same option (the preparer's read, `wal_pool_read`); whether it removes
+  the slow write is WAL-AB-002-S3's measurement (H3) and not read yet, and
+  a roll that meets the read in progress waits on it. Owner: `docs/spec/wal.md` §4.1;
+  `instructions/v3.6.0/workorder-wal-ab-002-pool-read-on-a-fixed-device.md`.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).

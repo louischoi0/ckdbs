@@ -237,6 +237,16 @@ public:
         extent_seam_ = seam;
         extent_seam_context_ = context;
     }
+    // **The preparer's read's seam** (WAL-AB-002-S2): called by
+    // `BuildAhead` before it reads a taken body, with the number being
+    // built, under `prepare_mutex_`. A non-zero return is taken as the
+    // read's errno, and the body is dropped (Q10). A seam that blocks holds
+    // the build where the read would, which is how a cell sees what a roll
+    // meets while a cold body is read. Null on every engine path.
+    void SetReadSeamForTest(SyncSeam seam, void* context) noexcept {
+        read_seam_ = seam;
+        read_seam_context_ = context;
+    }
     Status WriteAt(std::uint64_t segment_no, std::uint64_t offset,
                    std::span<const std::byte> in) override;
     Status ReadAt(std::uint64_t segment_no, std::uint64_t offset,
@@ -312,12 +322,19 @@ private:
     // creation then builds the segment itself, as it did before BA-S12.
     void BuildAhead(std::uint64_t segment_no, std::span<const std::byte> header);
     // A segment body under the temporary name `temp`: the leftover removed,
-    // then **the pool's oldest file under that name** (P5) or, where the
+    // then **the pool's newest file under that name** (P5) or, where the
     // pool is empty or the take fails, the reservation, the zeroing and
-    // their fsync. The header is the creation's (`CreateSegment`). Under
-    // `prepare_mutex_`.
-    StatusOr<FileDescriptor> BuildBody(const std::string& temp);
-    // P5's take: the descriptor of the pool's oldest file, renamed to
+    // their fsync. `*taken`, where given, says which: true for a pooled
+    // file, whose pages the build did not write (`BuildAhead` reads them).
+    // The header is the creation's (`CreateSegment`). Under `prepare_mutex_`.
+    StatusOr<FileDescriptor> BuildBody(const std::string& temp, bool* taken = nullptr);
+    // WAL-AB-002's read (Q9): every byte of a taken body, 1 MiB `pread`s
+    // into one buffer that is discarded, so the log's writes into it meet
+    // cached pages. Writes nothing. Under `prepare_mutex_`. It does not look
+    // at `stopping_`: a shutdown that meets a cold read waits for it in the
+    // preparer's join, as it waits for a build's zeroing.
+    Status ReadWhole(int fd, std::uint64_t segment_no);
+    // P5's take: the descriptor of the pool's newest file, renamed to
     // `temp` and opened by that name (P7), or none - an empty pool, or a
     // step that failed, after which the file is in no pool and under no
     // name a build meets.
@@ -417,9 +434,10 @@ private:
     // thread reclaims under `BackupControl`'s latch), and none is taken
     // under this one.
     std::mutex reclaim_mutex_;
-    // P1 to P8. `pool_` holds the pooled files' names, oldest first; a name
-    // enters after the directory sync that made its rename durable (P4) and
-    // leaves when a build pops it (P5). All three under `segments_mutex_`.
+    // P1 to P8. `pool_` holds the pooled files' names in the order they
+    // were pooled; a name enters at the back after the directory sync that
+    // made its rename durable (P4) and leaves from the back when a build
+    // pops it (P5, newest first). All three under `segments_mutex_`.
     bool pool_on_ = false;  // `Open`'s `BodyPool`; never changes
     std::deque<std::string> pool_;
     std::uint64_t pool_serial_ = 0;
@@ -434,6 +452,8 @@ private:
     void* dir_sync_seam_context_ = nullptr;
     SyncSeam extent_seam_ = nullptr;  // set before the reclaims it answers
     void* extent_seam_context_ = nullptr;
+    SyncSeam read_seam_ = nullptr;  // set before the builds it observes
+    void* read_seam_context_ = nullptr;
     static StatusOr<std::unique_ptr<FileLogDevice>> OpenImpl(std::uint64_t volume_id,
                                                              const std::string& dir,
                                                              std::uint32_t core_id,

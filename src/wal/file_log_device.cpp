@@ -488,10 +488,12 @@ FileDescriptor FileLogDevice::TakePooled(const std::string& temp) {
     {
         std::lock_guard<std::mutex> guard(segments_mutex_);
         if (pool_.empty()) return FileDescriptor();
-        // Popped before the rename and never put back: whatever happens
-        // below, no later take names this file.
-        name = std::move(pool_.front());
-        pool_.pop_front();
+        // **The newest** (P5, WAL-AB-002-Q3): the file pooled last, whose
+        // pages a reclaim touched most recently. Popped before the rename
+        // and never put back: whatever happens below, no later take names
+        // this file.
+        name = std::move(pool_.back());
+        pool_.pop_back();
     }
     const std::string temp_name = std::filesystem::path(temp).filename().string();
     // Never over a file already there (P5): the leftover of this number was
@@ -515,7 +517,8 @@ FileDescriptor FileLogDevice::TakePooled(const std::string& temp) {
     return std::move(fd.value());
 }
 
-StatusOr<FileDescriptor> FileLogDevice::BuildBody(const std::string& temp) {
+StatusOr<FileDescriptor> FileLogDevice::BuildBody(const std::string& temp, bool* taken) {
+    if (taken != nullptr) *taken = false;
     if (::unlink(temp.c_str()) != 0 && errno != ENOENT) {
         return ErrnoStatus("FileLogDevice: remove leftover " + temp, errno);
     }
@@ -523,7 +526,10 @@ StatusOr<FileDescriptor> FileLogDevice::BuildBody(const std::string& temp) {
     // the removal above and never before it, so a leftover temporary file
     // is never what a take meets, and never what a creation enters. A take
     // that fails at any step is the build below.
-    if (FileDescriptor taken = TakePooled(temp); taken.valid()) return taken;
+    if (FileDescriptor pooled = TakePooled(temp); pooled.valid()) {
+        if (taken != nullptr) *taken = true;
+        return pooled;
+    }
     auto fd = OpenSegmentFile(temp, /*create_exclusive=*/true);
     if (!fd.ok()) return fd.status();
     const auto abandon = [&temp](Status s) {
@@ -574,22 +580,63 @@ void FileLogDevice::BuildAhead(std::uint64_t segment_no, std::span<const std::by
     }
     // A failed build is dropped: the creation then builds the body itself.
     const std::string temp = SegmentPath(segment_no) + kTempSuffix;
-    auto fd = BuildBody(temp);
+    bool taken = false;
+    auto fd = BuildBody(temp, &taken);
     if (!fd.ok()) return;
-    // **The header with the body** (DY, P0.1): written and synced here, off
-    // every append path, so the roll that enters this segment has no I/O
-    // left to do for it and the descriptor's counts can start clean (ET's
-    // P9: nothing in the file is unsynced).
-    if (!header.empty()) {
-        if (Status s = WriteHeaderAndSync(fd.value().get(), header); !s.ok()) {
-            std::error_code remove_ec;
-            std::filesystem::remove(temp, remove_ec);
-            return;
-        }
+    // **A taken body is read whole before it is offered** (WAL-AB-002, Q9):
+    // its pages were last touched as a retired segment's and may have left
+    // the page cache, and a log write into an uncached page waits on the
+    // device's read (KG-514). A body built here was just written and is not
+    // read. **The header with the body** (DY, P0.1): written and synced
+    // here, off every append path, so the roll that enters this segment has
+    // no I/O left to do for it and the descriptor's counts can start clean
+    // (ET's P9: nothing in the file is unsynced). **A failed read or header
+    // write drops the body** (Q10): the creation then takes or builds inline.
+    Status s = taken ? ReadWhole(fd.value().get(), segment_no) : Status::OK();
+    if (s.ok() && !header.empty()) s = WriteHeaderAndSync(fd.value().get(), header);
+    if (!s.ok()) {
+        std::error_code remove_ec;
+        std::filesystem::remove(temp, remove_ec);
+        return;
+    }
+    if (taken) {
+        std::lock_guard<std::mutex> table(segments_mutex_);
+        ++pool_counts_.read;
     }
     prepared_fd_ = std::move(fd.value());
     prepared_header_.assign(header.begin(), header.end());
     prepared_no_ = segment_no;
+}
+
+Status FileLogDevice::ReadWhole(int fd, std::uint64_t segment_no) {
+    // 1 MiB a call: large enough that a 64 MiB body is 64 calls, small
+    // enough that the buffer is no allocation worth pooling.
+    constexpr std::size_t kReadChunk = std::size_t{1} << 20;
+    const auto failed = [segment_no](int err) {
+        return ErrnoStatus("FileLogDevice: read taken body " + std::to_string(segment_no), err);
+    };
+    if (read_seam_ != nullptr) {
+        if (const int err = read_seam_(read_seam_context_, segment_no); err != 0) {
+            return failed(err);
+        }
+    }
+    std::vector<std::byte> chunk(kReadChunk);
+    for (std::uint64_t at = 0; at < segment_size_;) {
+        const std::size_t want =
+            static_cast<std::size_t>(std::min<std::uint64_t>(kReadChunk, segment_size_ - at));
+        const ::ssize_t got = ::pread(fd, chunk.data(), want, static_cast<::off_t>(at));
+        if (got < 0) {
+            if (errno == EINTR) continue;
+            return failed(errno);
+        }
+        // A short file is P3's to refuse; met here, it is not a body.
+        if (got == 0) {
+            return Status::IoError("FileLogDevice: taken body " + std::to_string(segment_no) +
+                                   " ends at byte " + std::to_string(at));
+        }
+        at += static_cast<std::uint64_t>(got);
+    }
+    return Status::OK();
 }
 
 Adoption FileLogDevice::AdoptPrepared(std::uint64_t segment_no,
@@ -708,7 +755,7 @@ Status FileLogDevice::CreateSegmentTimed(std::uint64_t segment_no,
         out.body = out.body_wait_ns > 0 ? BodyOutcome::kWaited : BodyOutcome::kHit;
     } else {
         const auto body_start = std::chrono::steady_clock::now();
-        fd = BuildBody(temp);
+        fd = BuildBody(temp);  // an inline take is not read (Q9)
         out.body_ns = NsSince(body_start);
         out.body = BodyOutcome::kInline;
         if (!fd.ok()) return fd.status();

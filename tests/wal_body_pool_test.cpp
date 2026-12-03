@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -15,6 +16,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -239,14 +241,16 @@ TEST_F(BodyPoolFileTest, ARetiredSegmentsFileIsTheNextSegmentsBody) {
     EXPECT_EQ(Read(*device, 3, kSegmentHeaderSize, 4096), Bytes(4096, Fill(0)));
 }
 
-// P3's bound and P5's order.
-TEST_F(BodyPoolFileTest, ThePoolIsBoundedAndHandsOutItsOldestFirst) {
+// P3's bound and P5's order (WAL-AB-002-S1 §5, P5'): a batch over the bound
+// pools its lowest numbers, and the take hands out the file pooled last, then
+// the one pooled before it. Fails if the take is the front.
+TEST_F(BodyPoolFileTest, ThePoolIsBoundedAndHandsOutItsNewestFirst) {
     auto device = Open();
     ASSERT_NE(device, nullptr);
     const std::uint64_t built = kMaxPooledBodies + 3;
     Build(*device, 0, built);
-    const ::ino_t oldest = Inode(SegmentName(0));
-    const ::ino_t second = Inode(SegmentName(1));
+    const ::ino_t newest = Inode(SegmentName(kMaxPooledBodies - 1));
+    const ::ino_t before_it = Inode(SegmentName(kMaxPooledBodies - 2));
 
     Retire(*device, built - 1);
     BodyPoolCounts counts = device->body_pool();
@@ -258,8 +262,8 @@ TEST_F(BodyPoolFileTest, ThePoolIsBoundedAndHandsOutItsOldestFirst) {
 
     ASSERT_TRUE(device->CreateSegment(built, Header(built)).ok());
     ASSERT_TRUE(device->CreateSegment(built + 1, Header(built + 1)).ok());
-    EXPECT_EQ(Inode(SegmentName(built)), oldest);
-    EXPECT_EQ(Inode(SegmentName(built + 1)), second);
+    EXPECT_EQ(Inode(SegmentName(built)), newest);
+    EXPECT_EQ(Inode(SegmentName(built + 1)), before_it);
 }
 
 // WAL-AB-001-H7: where the device was not opened to pool, no pool file is
@@ -568,14 +572,15 @@ TEST_F(BodyPoolFileTest, AnAdoptedSegmentWithATakenBodyIsNamedAsABuiltOneIs) {
     auto device = Open();
     ASSERT_NE(device, nullptr);
     Build(*device, 0, 4);
-    const ::ino_t first = Inode(SegmentName(0));
     const ::ino_t second = Inode(SegmentName(1));
+    const ::ino_t third = Inode(SegmentName(2));
     Retire(*device, 3);
     ASSERT_EQ(device->body_pool().held, 3u);
 
     Adopt(*device, 4);
     Adopt(*device, 5);
     EXPECT_EQ(device->body_pool().taken, 2u);
+    EXPECT_EQ(device->body_pool().read, 2u) << "each body built ahead was a taken one";
     EXPECT_TRUE(Exists(SegmentName(4) + ".tmp"));
     EXPECT_FALSE(Exists(SegmentName(4)));
     EXPECT_EQ(device->named_end(), 4u);
@@ -590,7 +595,7 @@ TEST_F(BodyPoolFileTest, AnAdoptedSegmentWithATakenBodyIsNamedAsABuiltOneIs) {
     EXPECT_EQ(order.dir_syncs_at_name, (std::vector<std::uint64_t>{0, 1}))
         << "segment 4's directory sync returned before segment 5's rename";
     EXPECT_EQ(device->named_end(), 6u);
-    EXPECT_EQ(Inode(SegmentName(4)), first);
+    EXPECT_EQ(Inode(SegmentName(4)), third);
     EXPECT_EQ(Inode(SegmentName(5)), second);
     EXPECT_EQ(Read(*device, 4, 0, kSegmentHeaderSize), Header(4));
     EXPECT_EQ(Read(*device, 5, 0, kSegmentHeaderSize), Header(5));
@@ -616,6 +621,206 @@ TEST_F(BodyPoolFileTest, ADetachNeverPassesAnUnnamedSegmentWithATakenBody) {
     // a second time.
     EXPECT_EQ(device->body_pool().pooled, 4u);
     EXPECT_EQ(device->body_pool().held, 2u);
+}
+
+// ---- WAL-AB-002-S2: the newest file, and the preparer's read -----------------
+//
+// `instructions/v3.6.0/wal-ab-002-s1-proof.md` §5's guards, each named for
+// what it fails without.
+
+// The memory device agrees: one retire sequence, its batch over the bound,
+// run on both devices takes the same segment's bytes - the one pooled last,
+// not the one retired last. Fails if `MemoryLogDevice::TakeBody` takes the
+// front.
+TEST_F(BodyPoolFileTest, TheMemoryDeviceTakesTheSameSegmentsBytesAsTheFileDevice) {
+    const std::uint64_t built = kMaxPooledBodies + 3;
+    const std::uint64_t retired = built - 1;  // two over the bound
+    const std::uint64_t pooled_last = kMaxPooledBodies - 1;
+
+    auto file = Open();
+    ASSERT_NE(file, nullptr);
+    Build(*file, 0, built);
+    Retire(*file, retired);
+    ASSERT_TRUE(file->CreateSegment(built, Header(built)).ok());
+
+    auto created = MemoryLogDevice::Create(kSegment);
+    ASSERT_TRUE(created.ok());
+    MemoryLogDevice& memory = *created.value();
+    memory.BeginRun(BodyPool::kOn);
+    for (std::uint64_t n = 0; n < built; ++n) {
+        ASSERT_TRUE(memory.CreateSegment(n, Header(n)).ok()) << n;
+        ASSERT_TRUE(memory.WriteAt(n, kSegmentHeaderSize, Bytes(4096, Fill(n))).ok());
+    }
+    ASSERT_TRUE(memory.Sync().ok());
+    ASSERT_TRUE(memory.DetachBelow(retired).ok());
+    ASSERT_TRUE(memory.ReclaimDetached().ok());
+    ASSERT_TRUE(memory.CreateSegment(built, Header(built)).ok());
+
+    EXPECT_EQ(file->body_pool().overflow, 2u);
+    EXPECT_EQ(memory.body_pool().overflow, 2u);
+    std::vector<std::byte> in_memory(4096);
+    ASSERT_TRUE(memory.ReadAt(built, kSegmentHeaderSize, in_memory).ok());
+    EXPECT_EQ(Read(*file, built, kSegmentHeaderSize, 4096), Bytes(4096, Fill(pooled_last)));
+    EXPECT_EQ(in_memory, Bytes(4096, Fill(pooled_last)));
+}
+
+// The read happens: a body built ahead from a pool of one is read whole, and
+// a body built ahead with nothing pooled is not. Fails if the read is skipped.
+TEST_F(BodyPoolFileTest, ABodyTakenAheadIsReadWholeAndABuiltOneIsNot) {
+    auto device = Open();
+    ASSERT_NE(device, nullptr);
+    Build(*device, 0, 3);
+    Adopt(*device, 3);
+    EXPECT_EQ(device->body_pool().read, 0u) << "segment 3's body was built: nothing was pooled";
+    ASSERT_TRUE(device->Sync().ok());
+
+    Retire(*device, 1);
+    ASSERT_EQ(device->body_pool().held, 1u);
+    Adopt(*device, 4);
+    const BodyPoolCounts counts = device->body_pool();
+    EXPECT_EQ(counts.taken, 1u);
+    EXPECT_EQ(counts.read, 1u);
+    // An inline take - a roll that met no body ahead - is not read (Q9).
+    ASSERT_TRUE(device->Sync().ok());
+    Retire(*device, 2);
+    ASSERT_TRUE(device->CreateSegment(5, Header(5)).ok());
+    EXPECT_EQ(device->body_pool().taken, 2u);
+    EXPECT_EQ(device->body_pool().read, 1u);
+}
+
+// The read precedes the offer: while the preparer reads a taken body, it is
+// not offered - an adoption of its number answers `kNotReady` - and the build
+// ahead still holds `prepare_mutex_`, so a creating roll would wait. A cost
+// guard, not a correctness one: a read beside the log's appends changes no
+// byte. Asked with a header, as `PrepareSegment`'s
+// cells are; the stream's own ask is headerless (`stream.cpp`).
+struct ReadGate {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool entered = false;
+    bool released = false;
+    int answer = 0;
+};
+int HoldTheRead(void* context, std::uint64_t) {
+    auto& gate = *static_cast<ReadGate*>(context);
+    std::unique_lock<std::mutex> guard(gate.mutex);
+    gate.entered = true;
+    gate.cv.notify_all();
+    gate.cv.wait(guard, [&] { return gate.released; });
+    return gate.answer;
+}
+TEST_F(BodyPoolFileTest, ATakenBodyIsNotOfferedWhileThePreparerReadsIt) {
+    // Before the device: the preparer may still be in the seam when an
+    // assertion returns, and the device's destructor joins it.
+    ReadGate gate;
+    auto device = Open();
+    ASSERT_NE(device, nullptr);
+    Build(*device, 0, 3);
+    Retire(*device, 1);
+    device->SetReadSeamForTest(&HoldTheRead, &gate);
+    device->PrepareSegment(3, Header(3));
+    {
+        std::unique_lock<std::mutex> guard(gate.mutex);
+        ASSERT_TRUE(gate.cv.wait_for(guard, std::chrono::seconds(20), [&] { return gate.entered; }));
+    }
+    EXPECT_EQ(device->AdoptPrepared(3, Header(3)), Adoption::kNotReady);
+    {
+        std::thread roll([&] { EXPECT_TRUE(device->CreateSegment(3, Header(3)).ok()); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        EXPECT_EQ(device->end_segment(), 3u) << "a creating roll waits out the read";
+        {
+            std::lock_guard<std::mutex> guard(gate.mutex);
+            gate.released = true;
+        }
+        gate.cv.notify_all();
+        roll.join();
+    }
+    EXPECT_EQ(device->end_segment(), 4u);
+    EXPECT_EQ(device->body_pool().read, 1u) << "the roll entered the body read ahead";
+    EXPECT_EQ(Read(*device, 3, kSegmentHeaderSize, 4096), Bytes(4096, Fill(0)));
+}
+
+// The read's count moves only for a body that was offered, and the body read
+// ahead is the one a later adoption enters.
+TEST_F(BodyPoolFileTest, ABodyReadAheadIsTheOneTheAdoptionEnters) {
+    ReadGate gate;
+    auto device = Open();
+    ASSERT_NE(device, nullptr);
+    Build(*device, 0, 3);
+    Retire(*device, 1);
+    device->SetReadSeamForTest(&HoldTheRead, &gate);
+    device->PrepareSegment(3, Header(3));
+    {
+        std::unique_lock<std::mutex> guard(gate.mutex);
+        ASSERT_TRUE(gate.cv.wait_for(guard, std::chrono::seconds(20), [&] { return gate.entered; }));
+    }
+    EXPECT_EQ(device->body_pool().read, 0u);
+    {
+        std::lock_guard<std::mutex> guard(gate.mutex);
+        gate.released = true;
+    }
+    gate.cv.notify_all();
+    ASSERT_TRUE(Eventually([&] { return device->PreparedSegmentForTest() == 3u; }));
+    EXPECT_EQ(device->AdoptPrepared(3, Header(3)), Adoption::kEntered);
+    EXPECT_EQ(device->body_pool().read, 1u);
+}
+
+// A failed read drops the body (Q10): nothing is prepared, the temporary
+// name is gone, and the creation builds its own. Fails if a body whose read
+// failed is offered.
+TEST_F(BodyPoolFileTest, ATakenBodyWhoseReadFailsIsDroppedAndTheRollBuilds) {
+    ReadGate gate;  // before the device, whose destructor joins the preparer
+    auto device = Open();
+    ASSERT_NE(device, nullptr);
+    Build(*device, 0, 3);
+    Retire(*device, 1);
+    gate.released = true;
+    gate.answer = EIO;
+    device->SetReadSeamForTest(&HoldTheRead, &gate);
+    device->PrepareSegment(3, Header(3));
+    {
+        std::unique_lock<std::mutex> guard(gate.mutex);
+        ASSERT_TRUE(gate.cv.wait_for(guard, std::chrono::seconds(20), [&] { return gate.entered; }));
+    }
+    // Under `prepare_mutex_`: answers once the build ahead has returned.
+    EXPECT_NE(device->PreparedSegmentForTest(), 3u);
+    EXPECT_FALSE(Exists(SegmentName(3) + ".tmp"));
+    EXPECT_EQ(device->AdoptPrepared(3, Header(3)), Adoption::kNotReady);
+    BodyPoolCounts counts = device->body_pool();
+    EXPECT_EQ(counts.taken, 1u);
+    EXPECT_EQ(counts.read, 0u);
+    EXPECT_EQ(counts.held, 0u) << "the dropped file is in no pool";
+
+    ASSERT_TRUE(device->CreateSegment(3, Header(3)).ok());
+    EXPECT_EQ(device->body_pool().built, 4u);
+    EXPECT_EQ(Read(*device, 3, kSegmentHeaderSize, 4096), Bytes(4096, 0));
+}
+
+// Lemma (c) after the read: what a crash after the take and the read leaves -
+// `<n>.log.tmp` holding an earlier segment's bytes under the new header - is
+// adopted by no open, and the next build of `n` removes it before it takes or
+// builds. Pins the state; no change S2 made can fail it, since an open adopts
+// `<n>.log` names only.
+TEST_F(BodyPoolFileTest, ATakenAndReadBodyLeftByACrashIsNeverAdopted) {
+    {
+        auto device = Open();
+        ASSERT_NE(device, nullptr);
+        Build(*device, 0, 3);
+        Retire(*device, 1);
+        device->PrepareSegment(3, Header(3));
+        ASSERT_TRUE(Eventually([&] { return device->PreparedSegmentForTest() == 3u; }));
+        ASSERT_EQ(device->body_pool().read, 1u);
+        ASSERT_TRUE(Exists(SegmentName(3) + ".tmp"));
+        ASSERT_EQ(FileBytes(SegmentName(3) + ".tmp", kSegmentHeaderSize, 4096),
+                  Bytes(4096, Fill(0)));
+    }
+    auto device = Open(BodyPool::kOn, /*first_needed=*/1);
+    ASSERT_NE(device, nullptr);
+    EXPECT_EQ(device->end_segment(), 3u) << "the open adopts nothing of segment 3";
+    ASSERT_TRUE(device->CreateSegment(3, Header(3)).ok());
+    EXPECT_FALSE(Exists(SegmentName(3) + ".tmp"));
+    EXPECT_EQ(device->body_pool().taken, 0u);
+    EXPECT_EQ(Read(*device, 3, kSegmentHeaderSize, 4096), Bytes(4096, 0));
 }
 
 // ---- The file system's own answer -------------------------------------------
@@ -1074,7 +1279,8 @@ TEST_F(BodyPoolReaderTest, ACleanStopOverOldBytesMountsAndReportsItsTail) {
 // C13, lemma (f); no guard - it pins that no reader refuses an earlier
 // segment's bytes in a copy. A backup's log range and an archived segment are
 // whole files, copied with whatever lies behind the stream's end: segment 3
-// full, segment 4 ending inside segment 1's records. Laid onto a fresh
+// full, segment 4 ending inside segment 0's records (the pool's newest, 1,
+// went to segment 3). Laid onto a fresh
 // device, as a restore lays them, they open at the stream's end and hold the
 // stream's records and no other.
 TEST_F(BodyPoolReaderTest, ACopyOfRecycledSegmentsIsReadAsTheStreamItHolds) {
@@ -1089,7 +1295,7 @@ TEST_F(BodyPoolReaderTest, ACopyOfRecycledSegmentsIsReadAsTheStreamItHolds) {
     ASSERT_EQ(device_->body_pool().taken, 2u);
     stream_.reset();
     ASSERT_NE(Read(4, end % kSegment, kRecordHeaderSize), Bytes(kRecordHeaderSize, 0))
-        << "segment 1's sixth record lies at the end";
+        << "segment 0's sixth record lies at the end";
 
     auto created = MemoryLogDevice::Create(kSegment);
     ASSERT_TRUE(created.ok());

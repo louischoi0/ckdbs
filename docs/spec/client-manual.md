@@ -448,9 +448,12 @@ them, every device sync's live segments and the ones it `fdatasync`ed,
 totalled, `wal_sync_segments` and `wal_sync_synced` (a segment is synced
 only where it was written since its last sync, ET). A failed
 removal refuses nothing; the log is only larger than it needs to be.
-**The body pool's counts** (`docs/spec/wal.md` §4.1), in the same block:
-`wal_pool_pooled` (retired segment files kept as bodies),
-`wal_pool_taken` (bodies a creation took from the pool), `wal_pool_built`
+**The body pool's counts** (`docs/spec/wal.md` §4.1), beside that block
+and **on every core** - the device is the instance's one, so every core
+prints the same counts: `wal_pool_pooled` (retired segment files kept as
+bodies), `wal_pool_taken` (bodies a creation took from the pool, the one
+pooled last first), `wal_pool_read` (taken bodies the preparer read whole
+and then offered to a roll; an inline take is not read), `wal_pool_built`
 (bodies built new), `wal_pool_refused` (files a test or a rename kept out
 of the pool: a second link, a shared or unwritten extent, a file system
 that does not answer for its extents, a short file), `wal_pool_overflow`
