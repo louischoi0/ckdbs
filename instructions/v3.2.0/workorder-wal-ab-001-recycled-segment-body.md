@@ -10,7 +10,14 @@ standing go-ahead, *"adopt this milestone as the CLA system proposes and
 go straight on to the close without waiting"* - Q0 is (c), the whole
 order, and every item an order's stage reaches is adopted as CLA proposes
 it and recorded as that, never as the operator's own mark. **S0 landed
-2026-12-03** (`wal-ab-001-s0-census.md`), documents only.
+2026-12-03** (`wal-ab-001-s0-census.md`), documents only. **S1 landed
+2026-12-03** (`wal-ab-001-s1-proof.md`), documents and one script:
+**H1 is refuted for C1 as §2 writes it** - a seed in the CRC's initial
+state cancels out of a candidate that mixes residue with the stream's own
+records - **and C1 is revised to C1'**, a keyed tag over the record's CRC;
+**E2**, a marker the open's scrub writes over the header it keeps, is
+added (Q9). S2 builds C1', C2 and E2. Where §2 to §4 below say "seed",
+the proof's §2 is what is built.
 
 **Written 2026-12-03** (`raft-marks-2026-12-03.md` §3), on the operator's
 words, each given in Korean and rendered here: *"Then
@@ -213,14 +220,15 @@ body built on another device.
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
 | Q0 | Is the order opened, and how far? | S0 and S1 - a census and the proof - then a stop for Q1 | (b) through S2, the format; (c) whole | **opened 2026-12-03**, `[operator]` (`raft-marks-2026-12-03.md` §5); **(c), the whole order**, `[operator]`, by the standing go-ahead of the same day (§6), which replaced (a) while S0 was being read |
-| Q1 `[quiet-wrong]` | H1 and H2: is the proof accepted? | the operator's own mark, on S1's proof; no session's proposal stands in for it | - | |
-| Q2 | The version the format event takes. | `kSegmentFormatVersion` 3; `kSuperBlockVersion` moved only if C2 needs a field the superblock lacks, and then `y` is raised at the close by the superblock rule | (b) the operator names another | |
-| Q3 | C2, the identity, in the same event. | in: one event instead of two, and KG-512 is `[quiet-wrong]` with no owner | (b) out: the seed only, KG-512 left | |
-| Q4 | KG-513 beside C1. | S1 states what the seed does and does not change for a torn record (H8), and builds nothing for it | (b) a guard for it designed here | |
-| Q5 | Older volumes. | refused by name; no converter (pre-1.0, `wal.md` §4.1's floor) | (b) a tool that rewrites a cleanly shut down volume's log | |
+| Q1 `[quiet-wrong]` | H1 and H2: is the proof accepted? | the operator's own mark, on S1's proof; no session's proposal stands in for it | - | **not the operator's mark.** S2 opens on CLA's reading of `wal-ab-001-s1-proof.md` - H1 refuted for C1, held for C1' with E2; H2 held - adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1). The operator's own reading stays open and reopens S2 |
+| Q2 | The version the format event takes. | `kSegmentFormatVersion` 3; `kSuperBlockVersion` moved only if C2 needs a field the superblock lacks, and then `y` is raised at the close by the superblock rule | (b) the operator names another | (a): segment 3, superblock 44; adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S0) |
+| Q3 | C2, the identity, in the same event. | in: one event instead of two, and KG-512 is `[quiet-wrong]` with no owner | (b) out: the seed only, KG-512 left | (a); adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S0) |
+| Q4 | KG-513 beside C1. | S1 states what the seed does and does not change for a torn record (H8), and builds nothing for it | (b) a guard for it designed here | (a), **after the premise was re-read: H8 does not hold by construction** (proof §6) - no guard for the torn record over residue is built, KG-513 is restated wider at S3, and the guards are named; adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1) |
+| Q5 | Older volumes. | refused by name; no converter (pre-1.0, `wal.md` §4.1's floor) | (b) a tool that rewrites a cleanly shut down volume's log | (a); adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1) |
 | Q6 | The bar for C5. | built if S5 puts the wait-out at or above a quarter of a commit's wait in any pooled cell at 4 or 8 cores; otherwise KG-511 is restated with S5's figures and left | (b) built whatever S5 reads; (c) never in this order: a follow-up, `WAL-AB-002` | |
 | Q7 | The threshold. | two cores and above, as the operator said; S4 runs a two-core cell so the boundary is measured and not assumed | (b) a boot key | |
 | Q8 | The close's bar. | closed if H4 stands at 4 and 8 cores, H7 at one, and no cell's rate falls outside its spread; the pool stays off by a build option and the close is narrow otherwise | (b) a rate bar as well | |
+| Q9 `[quiet-wrong]` | **E2, the scrub's marker** (written by S1, after its review): does the open's scrub write a marker over the 32 header bytes it keeps at the end? | built at S2, outside the pool's option: H1's bound rests on it (proof, lemma S), and without it a torn record's own header returns under a later run's bytes and is accepted on the unkeyed CRC - today, with no pool (proof §6.2) | (b) left out: H1 restated at two candidates a mount, §6.2 entered in `known-gaps.md` | (a); adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposal (§9, S1) |
 
 ## 6. Stages
 
@@ -350,3 +358,64 @@ random source). The census's §10 lists them.
 field the superblock lacks; `y` is raised at the close by the superblock
 rule, and the tag itself waits for the operator's word.
 **Q3, adopted the same way**: (a), the identity in the same event.
+
+**The offer to `dev` was not pushed** (`rule-dev-branch.md` rule 2b). The
+merge of `1d57650ef` into `origin/dev` applied clean and was committed
+locally (`c2c34851d`, on no branch); `git push` then failed - *"could not
+read Username for 'https://github.com'"* - and the session holds no other
+credential. Recorded as skipped for want of a credential, not for a
+conflict; the same holds for every later stage of this session unless
+the operator pushes or supplies one.
+
+### S1 landed 2026-12-03
+
+`wal-ab-001-s1-proof.md` and
+`bench/v3.6.4/archive/wal-ab-001/s1/seed_cancel.py` with its output, on
+`wal-ab-001-recycled-segment-body`; **no build input changed, the suite
+was not executed, and nothing of the engine was measured** (overhead not
+measured; measured at the milestone's close).
+
+- **H1 is refuted for C1 as §2 writes it** `[run]`. A CRC that starts
+  from a seed is affine in it, and so is every record's stored CRC. A
+  candidate whose first sector is residue and whose later sectors are the
+  stream's own records carries those records' CRC fields inside what its
+  own CRC covers, and for six records of lengths a writer can choose the
+  seed's terms cancel: the planted header is accepted under 2,000 of
+  2,000 random seeds by a CRC computed with no seed, and under 0 of 2,000
+  with one length 8 bytes longer.
+- **C1 is revised to C1'**: the header carries a 128-bit key drawn by the
+  device at the creation, and a record's bytes 4 to 7 are the low 32 bits
+  of SipHash-2-4, under that key, of the record's LSN, its unkeyed CRC32C
+  and its length. The record's layout does not move. H3's wording moves
+  with it: the tag's fixed cost, not "the seeded CRC is the unseeded
+  one's time".
+- **H1 for C1' holds only with E2** (Q9): the review showed that the
+  header the scrub keeps at the end is a true tag under a key the
+  reopened stream keeps, and returns under a later run's bytes. With the
+  marker, a mount tests one foreign-headed candidate, at 2^-32.
+- **H2 holds**; the version-3 decoder reads the version before the CRC so
+  that a version-2 segment is refused by name.
+- **H8 does not hold by construction**: over residue a planter who knows
+  another writer's bytes in the sectors a cut loses can make that record
+  pass with chosen bytes. No key over the CRC changes it. **Two wider
+  forms exist today with no pool**, through the kept header; E2 ends
+  both.
+- **C2** holds within its bound: a volume and a restore of it are one
+  identity. `volume_id` 0 is refused; a manifest with no `volume` is
+  refused by name.
+- **R3 reaches a backup's refusal**, which prints a segment file's
+  CRC32C today; S2 takes the values out.
+
+**Review** (`critics-developer`): 12 findings, 8 of them defects, all
+applied, none rejected; one broke the proof as first written (the kept
+header) and is why E2 exists. The proof's §11 lists them.
+
+**Adopted on the operator's standing go-ahead of 2026-12-03, each CLA's
+proposal**: C1 revised to C1'; **Q1** - S2 opens on CLA's reading, which
+is not the operator's mark on the proof; **Q4** (a), after its premise
+was re-read and found not to hold as worded; **Q5** (a); **Q9** (a),
+written by this stage.
+
+**Carried to S2 as a question of today's tree, not the format's**: the
+assertion's scan at a mount may read the last segment while the writer
+writes it (proof §4.4, §10) - read and filed there.

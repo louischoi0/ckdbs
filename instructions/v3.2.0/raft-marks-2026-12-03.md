@@ -56,3 +56,15 @@ carries the words of 2026-12-02 that led to them.
 | **Mark** | **The operator's standing go-ahead for `WAL-AB-001`**, `[operator]`: every stage through the close is run in the session, and an item the order leaves open is adopted as CLA proposes it (`.claude/skills/go-ahead-achieving-milestone`). **Q0 is thereby (c), the whole order**, `[operator]`, replacing §5's (a). **Each later adoption is recorded as "adopted on the operator's standing go-ahead of 2026-12-03", never as the operator's own mark on the item**, in the order's items table and stage log as its stage reaches it. **Q1, `[quiet-wrong]`, is adopted the same way and is not thereby the operator's mark on a proof**: the order wrote Q1's proposal as "the operator's own mark ... no session's proposal stands in for it", and the word given after it says to go on without waiting, so S1's reading of H1 and H2 is what S2 opens on, CLA's and named as CLA's; where S1 does not prove them the order closes narrow at S1, as GF did |
 | **Does not settle** | **the operator's own reading of S1's proof** (H1, H2), which stays open to the operator at any time and reopens S2 on a different reading; a push or a merge to `main`; a tag or a version, which the session proposes at the close and does not take; the order against DY and WAL-AA-001 beyond this order's own stages |
 | **Recorded at** | this file; the order's status, items table and §9; `index.md` |
+
+## 7. WAL-AB-001-S1: what was adopted under the standing go-ahead
+
+No word of the operator's; recorded here because this file is where the
+day's marks are kept, and so that none of these is later read as one.
+
+| | |
+|---|---|
+| **Adopted, CLA's proposal each** | **C1 revised to C1'** - a keyed tag over the record's CRC in place of a seeded CRC, because a run refuted H1 for the seed (`wal-ab-001-s1-proof.md` §3); **Q1, `[quiet-wrong]`** - S2 opens on CLA's reading of the proof; **Q4 (a)**, after its premise was re-read (H8 does not hold by construction); **Q5 (a)**; **Q9 (a), `[quiet-wrong]`**, an item S1 wrote: the open's scrub writes a marker over the header it keeps (E2) |
+| **Not the operator's** | every line above. In particular **the proof has not been read by the operator**, and the order's Q1 asked for exactly that |
+| **Within the allowance of §4** | C1' is still one format event - one header field and one rule for a record's bytes 4 to 7 - at the versions Q2 named |
+| **Recorded at** | the order's status, items table and §9; `wal-ab-001-s1-proof.md` §9; `index.md` |
