@@ -65,6 +65,7 @@ public:
         std::string wal_dir;
         std::uint64_t segment_size = 0;
         std::uint64_t lineage_id = 0;
+        std::uint64_t volume_id = 0;  // the superblock's, into the manifest
         std::uint32_t superblock_version = 0;
         // The data file's device, read through its write fence.
         storage::PageDevice* data_device = nullptr;

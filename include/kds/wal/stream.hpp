@@ -546,6 +546,11 @@ private:
 
     // Preallocated so writing a segment header never allocates.
     std::vector<std::byte> header_block_;
+    // **The key of the segment the append point is in** (`RecordKey`): drawn
+    // from the device by the roll that creates the segment, or read from the
+    // last segment's header by `Open`'s scan. Written and read under the
+    // stream's latch, like the append point.
+    RecordKey record_key_;
 
     // The segment whose body `Append` last asked the device to build ahead
     // (BA-S12). Under the latch.

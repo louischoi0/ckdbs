@@ -727,55 +727,75 @@ re-read sixteen**; the others are as true as the commit each names.
   syncs (16.4 to 262 ms; 67 to 90 % of its log syncs begin beside one) is
   16 to 21 % of the two spans. To determine D: the grid of GE-Q3 on a
   host with a second device. Cost only.
-- **KG-512. A fresh data file started on a log directory another instance
-  left is recovered from that instance's log, and serves its rows with no
-  refusal** `[quiet-wrong]`. Measured at GF-S0 with the binary of
-  `3ddad5856` (`instructions/v3.6.0/gf-s0-census.md` §6;
-  `bench/v3.6.2/archive/gf/s0/used_dir_probe.sh` and its `.progress`), the
-  code read on `wf-gf` at `ca4e8125a`: a new data file whose `wal_dir`
-  names a directory holding another instance's segments starts, prints
-  "12128 records scanned ... redo applied 12087", and answers
-  `SELECT COUNT(*)` on the other instance's table with its 4,000 rows. A
-  fresh mount adopts every segment from 0 (`src/server/expeditor.cpp:958-960`),
-  its anchor is 0 so recovery scans from the head with the durable-point
-  test off (`src/server/mount_recovery.cpp:20-25`), and a segment's header
-  carries a magic, a version, `core_id`, `segment_no` and `start_lsn`
-  (`src/wal/record.cpp:224-239`) and nothing of the data file it belongs
-  to. It takes an operator's configuration that points a new instance at a
-  used directory; nothing in the engine refuses it. Not tried: a used
-  directory under an existing data file of another lineage, and a restore
-  (which lays out onto an empty or absent directory,
-  `src/server/restore.cpp:533-536`). GF does not close it: a stamp in the
-  segment header or the superblock is a format event (GF-R1), and a
-  refusal of a non-empty log directory at a fresh mount is a contract no
-  spec states. Owner: `docs/spec/wal.md` §4.1; no order takes it.
+- **KG-512. A volume and a restore of it carry one identity, so nothing
+  refuses an operator who points both at one log directory.** Restated at
+  WAL-AB-001-S2 on `wal-ab-001-s2-wip` at `cc122ae7e`, which closed the
+  entry's first form: a fresh data file started on a log directory another
+  instance left was recovered from that instance's log and served its rows
+  (GF-S0, `instructions/v3.6.0/gf-s0-census.md` §6). Every segment header
+  now carries the superblock's `volume_id`, the server draws one for each
+  volume it creates, and every scan refuses a segment that carries another
+  before it reads a record of it (`src/wal/log_scanner.cpp`,
+  `ValidateSegmentHeader`; `docs/spec/wal.md` §4.1); the probe's case does
+  not mount and the first volume's log is left whole
+  (`VolumeIdentityTest.AFreshDataFileOnAUsedLogDirectoryDoesNotMount`).
+  **What is left**: a restore keeps the backup's identity, by design - the
+  restored volume goes on reading the backup's own segments
+  (`VolumeIdentityTest.ARestoreKeepsTheIdentityAndRedrawsTheLineage`) - so
+  the identity does not tell a volume from a restore of it. The engine
+  lays a restore out onto an empty or absent directory only
+  (`src/server/restore.cpp`, `LayOutRestore`), so it never puts the two on
+  one log; an operator's configuration that does is not refused, and what
+  a mount then replays was not traced. The lineage, which a restore
+  redraws, is in the superblock and in no segment. Not run. Owner:
+  `docs/spec/wal.md` §4.1; WAL-AB-001's close (S7) strikes or restates it.
 - **KG-513. A record torn across device sectors is accepted where its mix
-  of kept sectors and what lay beneath the others passes the CRC.** Read
-  at GF-S2 on `wf-gf` at `a87902f51`
-  (`instructions/v3.6.0/gf-s2-proof.md` §3.1 and §3.3's (a3)); **argued
-  from the source under an assumption about the device, not run.**
-  `RecordReader::Next` accepts a record on a header that is not all
-  zeros, its `total_len`, a CRC32C with no key and no seed that differs
-  between segments, and `lsn == position` (`src/wal/record.cpp`).
-  `[assumed]` (the proof's M1, the model `wal.md` §4.2's hole rests on):
-  after a power cut a write no returned sync covered can be on the
-  device in any subset of its sectors, the others holding what was
-  durable there before - zeros, on a fresh body. Where such a mix of a
-  record of more than one sector passes the CRC, the scan reads a record
-  no writer produced. Estimate, CLA's (the proof gives none for (a3)):
-  once in 2^32 such torn records by accident (basis: zeroing whole
-  sectors is an error pattern that does not depend on the CRC, which a
-  32-bit CRC misses about once in 2^32; the header's sector must be
-  kept; confidence: medium). A writer who chooses a record's payload can
-  make such a mix pass, CRC32C being linear and unkeyed; that a client
-  can shape a logged record so through SQL is `[assumed]`, as in
-  KG-506's restatement, and which sectors a cut keeps is not the
-  client's to choose. **What analysis and redo then do with such a
-  record was not traced, and whether a result can be wrong is not
-  established.** A seed in the CRC does not change it (the proof's
-  §3.3). It qualifies `wal.md` §5.2's "The record's CRC makes the split
-  atomic", which holds to the CRC's strength. GF does not close it, and
-  no order takes it. Owner: `docs/spec/wal.md` §4.2.
+  of kept sectors and what lay beneath the others carries the record's
+  CRC.** Read at GF-S2 on `wf-gf` at `a87902f51`
+  (`instructions/v3.6.0/gf-s2-proof.md` §3.1 and §3.3's (a3)); **restated
+  and, for the first time, run at WAL-AB-001-S2** on `wal-ab-001-s2-wip`
+  at `cc122ae7e` (`instructions/v3.6.0/wal-ab-001-s1-proof.md` §6).
+  Since segment format 3 a record's bytes 4 to 7 are a tag, under its
+  segment's key, of its LSN, its length and the CRC32C of its bytes from
+  8 on (`src/wal/record.cpp`, `DecodeRecord`). A torn record that keeps
+  its first sector keeps its own length, tag and LSN, so what is left to
+  test is that CRC, which has no key: the mix is accepted exactly when
+  the bytes in the lost sectors differ from the record's by a member of a
+  fixed, public set, 2^-32 of all values. **The tag changes none of it,
+  and no key over the CRC can.** The cell
+  `WalRecordTagTest.ATornRecordWhoseMixLiesInTheCrcsKernelIsStillAccepted`
+  pins the gap on the codec, over zeroes and over other bytes, and fails
+  the day a guard lands. `[assumed]` (the proof's M1): after a power cut a
+  write no returned sync covered can be on the device in any subset of
+  its sectors, the others holding what was durable there before - zeros,
+  on a fresh body. By accident: once in 2^32 such torn records (Estimate,
+  CLA's; basis: zeroing whole sectors is an error pattern that does not
+  depend on the CRC; confidence: medium). By construction: the record's
+  own writer can aim its payload so that the mix passes; that a client
+  can shape a logged record so through SQL is `[assumed]`, and which
+  sectors a cut keeps is not the client's to choose. **What analysis and
+  redo then do with such a record was not traced, and whether a result
+  can be wrong is not established.**
+  **Two wider forms S2 closed** (the proof's §6.2; neither was an entry
+  here): the open's scrub kept a torn record's 32 header bytes over the
+  zeroes it wrote, so (1) the same mount's later scans tested that header
+  over zeroes, and (2) after the reopened stream wrote there, a second
+  cut that lost that sector put the old header back under the new run's
+  bytes - a true tag either way, and in (2) another writer's record. The
+  scrub now leaves a marker no key accepts
+  (`src/wal/stream.cpp`, `ScrubTail`; `docs/spec/wal.md` §4.2;
+  `WalTaggedStreamTest.ATornRecordAimedAtItsHeaderOverZeroesIsNotReadAfterTheOpen`
+  and `...ATornRecordsHeaderDoesNotComeBackUnderALaterRunsBytes`, each
+  red with the marker left out).
+  **What a recycled segment body would add** (WAL-AB-001-S3, unbuilt):
+  the lost sectors would hold an earlier segment's bytes and not zeros,
+  so a client other than the record's writer, given exact knowledge of
+  the record's bytes there, could lay the bytes that make the mix pass
+  (the proof's §6.1). It qualifies `wal.md` §5.2's "The record's CRC
+  makes the split atomic", which holds to the CRC's strength. The guard
+  the proof names and does not design is a digest of the record's bytes
+  whose collisions depend on the key (its §6.3, Q4 (b), not taken). No
+  order takes it. Owner: `docs/spec/wal.md` §4.2.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).

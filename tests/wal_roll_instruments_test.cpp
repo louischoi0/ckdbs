@@ -183,7 +183,7 @@ TEST(WalRollInstrumentsTest, ARollBehindAHeldSyncIsTimedAndChargesTheDrainItBloc
     const std::string dir = TempDir("held");
     std::filesystem::remove_all(dir);
     {
-        auto file = FileLogDevice::Open(dir, 0, kSegment);
+        auto file = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
         ASSERT_TRUE(file.ok()) << file.status().message();
         HeldSyncDevice device(*file.value());
         sched::ManualClock clock;
@@ -319,7 +319,7 @@ TEST(WalRollInstrumentsTest, AtOneCoreRollsAreTimedAndLoggedAndNoLatchWaitIsChar
     const std::string dir = TempDir("one");
     std::filesystem::remove_all(dir);
     {
-        auto file = FileLogDevice::Open(dir, 0, kSegment);
+        auto file = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
         ASSERT_TRUE(file.ok()) << file.status().message();
         sched::ManualClock clock;
         auto manager = WalManager::Open(file.value().get(), clock, /*core_id=*/0);
@@ -402,7 +402,7 @@ TEST(WalRollInstrumentsTest, AStrictCommitSyncsOnlyTheSegmentItWrote) {
     const std::string dir = TempDir("strict");
     std::filesystem::remove_all(dir);
     {
-        auto file = FileLogDevice::Open(dir, 0, kSegment);
+        auto file = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
         ASSERT_TRUE(file.ok()) << file.status().message();
         sched::ManualClock clock;
         auto manager = WalManager::Open(file.value().get(), clock, /*core_id=*/0);
@@ -434,7 +434,7 @@ TEST(WalRollInstrumentsTest, ARollWithNoBodyBuiltAheadBuildsItInline) {
     const std::string dir = TempDir("inline");
     std::filesystem::remove_all(dir);
     {
-        auto file = FileLogDevice::Open(dir, 0, kSegment);
+        auto file = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
         ASSERT_TRUE(file.ok()) << file.status().message();
         HeldSyncDevice device(*file.value());
         device.SkipPrepare();
@@ -459,7 +459,7 @@ TEST(WalRollInstrumentsTest, ARollThatMeetsABuildInProgressWaitsForItAndSaysSo) 
     const std::string dir = TempDir("waited");
     std::filesystem::remove_all(dir);
     {
-        auto file = FileLogDevice::Open(dir, 0, kSegment);
+        auto file = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
         ASSERT_TRUE(file.ok()) << file.status().message();
         auto stream = WalStream::Open(file.value().get(), 0);
         ASSERT_TRUE(stream.ok()) << stream.status().message();

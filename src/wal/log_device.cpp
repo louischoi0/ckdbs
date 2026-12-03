@@ -4,6 +4,21 @@
 
 namespace kds::wal {
 
+StatusOr<RecordKey> LogDevice::DrawRecordKey() {
+    // splitmix64 over a counter: distinct keys in a fixed order. Known by
+    // design (log_device.hpp); the stream serializes the call.
+    const auto next = [this] {
+        std::uint64_t z = (default_keys_drawn_ += 0x9E3779B97F4A7C15ULL);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    };
+    RecordKey key;
+    key.k0 = next();
+    key.k1 = next();
+    return key;
+}
+
 Status CheckSegmentRange(std::uint64_t segment_no, std::uint64_t offset, std::size_t length,
                          std::uint64_t first, std::uint64_t end, std::uint64_t segment_size) {
     if (segment_no < first || segment_no >= end) {

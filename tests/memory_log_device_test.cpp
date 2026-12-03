@@ -352,9 +352,9 @@ TEST(MemoryLogDeviceTest, TornRecordIsWhatTheReaderCallsTheEndOfTheStream) {
     const std::vector<std::byte> payload = Pattern(24, 4);
     std::array<std::byte, 256> buffer{};
     const RecordSpec spec{RecordType::kHeapInsert, 7, 42, 0};
-    auto first = EncodeRecord(buffer, spec, kSegmentHeaderSize, payload);
+    auto first = EncodeRecord(kds::wal::RecordKey{}, buffer, spec, kSegmentHeaderSize, payload);
     ASSERT_TRUE(first.ok()) << first.status().message();
-    auto second = EncodeRecord(std::span(buffer).subspan(first.value()), spec,
+    auto second = EncodeRecord(kds::wal::RecordKey{}, std::span(buffer).subspan(first.value()), spec,
                                kSegmentHeaderSize + first.value(), payload);
     ASSERT_TRUE(second.ok()) << second.status().message();
     const std::size_t total = first.value() + second.value();
@@ -369,7 +369,7 @@ TEST(MemoryLogDeviceTest, TornRecordIsWhatTheReaderCallsTheEndOfTheStream) {
     std::vector<std::byte> read(total);
     ASSERT_TRUE(device->ReadAt(0, kSegmentHeaderSize, read).ok());
 
-    RecordReader reader(read, kSegmentHeaderSize);
+    RecordReader reader(kds::wal::RecordKey{}, read, kSegmentHeaderSize);
     ASSERT_TRUE(reader.Next().has_value());
     EXPECT_FALSE(reader.Next().has_value());
     EXPECT_TRUE(reader.stopped_early());

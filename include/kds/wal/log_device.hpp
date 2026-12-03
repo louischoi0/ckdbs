@@ -4,6 +4,7 @@
 #include <span>
 
 #include "kds/base/status.hpp"
+#include "kds/wal/record.hpp"
 
 // The log's block-device seam, and the append-only counterpart to
 // storage::PageDevice. WAL segments are streams, not randomly-addressed
@@ -125,6 +126,23 @@ class LogDevice {
 public:
     virtual ~LogDevice() = default;
 
+    // **Whose log this is** (wal.md §4.1): the superblock's `volume_id`, as
+    // the device was opened with it. The stream stamps it into every segment
+    // header and every scan refuses a header that carries another -
+    // equality, and no value means "any".
+    virtual std::uint64_t volume_id() const noexcept { return kUnnamedVolumeId; }
+
+    // **The key a segment about to be created tags its records under**
+    // (`RecordKey`). Called by the stream once a creating roll, before it
+    // encodes the header; a failure refuses the creation.
+    //
+    // **A device that stores a real log overrides this with the kernel's
+    // random source** (`FileLogDevice`): its keys must be a function of
+    // nothing a client can know. The default is a test double's and a
+    // simulation's - a fixed sequence, the same for every device, so a
+    // simulated log is a function of the simulation's inputs alone.
+    virtual StatusOr<RecordKey> DrawRecordKey();
+
     // Fixed for the life of the device; every segment is exactly this big.
     virtual std::uint64_t segment_size() const noexcept = 0;
 
@@ -223,6 +241,9 @@ public:
     // Segments `ReclaimDetached` has durably removed, over the device's life
     // (`SHOW META`'s `wal_segments_removed`, BC-R6). Any thread.
     virtual std::uint64_t segments_removed() const noexcept = 0;
+
+private:
+    std::uint64_t default_keys_drawn_ = 0;  // `DrawRecordKey`'s default only
 };
 
 // ---- Shared argument validation -----------------------------------------

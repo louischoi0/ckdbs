@@ -192,7 +192,16 @@ namespace {
 // payload each rebuilds is the payload the row kind carried, byte for byte
 // (`wal_packed_row_test.cpp`, `wal_redo_test.cpp`), and no other record's
 // format changes.
-constexpr std::uint32_t kGoldenLogCrc = 0x93dd78e9u;
+// **Re-pinned at WAL-AB-001-S2** (on `wal-ab-001-s2-wip`,
+// `instructions/v3.6.0/workorder-wal-ab-001-recycled-segment-body.md` Q2
+// (a), segment format 3): every segment's header carries its `RecordKey` and
+// the volume's identity under its CRC, and every record's bytes 4 to 7 are
+// the tag under that key where the record's CRC32C stood. No record's
+// length, LSN, kind or payload moves. The log stays a function of the
+// script alone: a simulated device draws its keys from
+// `LogDevice::DrawRecordKey`'s fixed sequence and is bootstrapped under
+// `kUnnamedVolumeId` - which `TheSingleCoreScriptIsDeterministic` reads.
+constexpr std::uint32_t kGoldenLogCrc = 0x1cd1b103u;
 
 const char* const kScript[] = {
     "CREATE TABLE golden_heap (id int64, v int64, name varchar) HEAP",

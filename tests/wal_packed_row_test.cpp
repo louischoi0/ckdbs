@@ -22,6 +22,7 @@
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
+#include "segment_key.hpp"
 
 // GA-R3 (`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`):
 // a packed row record rebuilds its row kind's payload byte for byte, for
@@ -113,7 +114,8 @@ protected:
             storage.emplace_back(kSegmentSize - wal::kSegmentHeaderSize);
             std::vector<std::byte>& body = storage.back();
             EXPECT_TRUE(log_device_->ReadAt(seg, wal::kSegmentHeaderSize, body).ok());
-            wal::RecordReader reader(body, seg * kSegmentSize + wal::kSegmentHeaderSize);
+            wal::RecordReader reader(kds::wal::test_keys::SegmentKey(*log_device_, seg), body,
+                                     seg * kSegmentSize + wal::kSegmentHeaderSize);
             while (std::optional<wal::DecodedRecord> record = reader.Next()) {
                 if (record->type() == wal::RecordType::kPad) break;
                 found.push_back(*record);
