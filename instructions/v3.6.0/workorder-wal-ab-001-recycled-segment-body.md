@@ -35,8 +35,12 @@ built, reviewed and green, and stands on its branch**: the suite 5,883
 of 5,883, the simulation corpus 291 runs with no failure, H3 holding at
 `cores` 1 and 4. **S2 LANDED ON `dev` 2026-12-03, tagged `v3.6.5`**, on
 the operator's word (`raft-marks-2026-12-03.md` §9): `bb30ac859`, the
-format event - segment 3, superblock 44. `main` does not hold it. S3 is
-next and is not started; §9's last entries carry the stage.
+format event - segment 3, superblock 44. `main` does not hold it.
+**S3 IS OPENED, 2026-12-03, AND HANDED TO A NEW SESSION WITH NOTHING OF
+IT BUILT**: the operator's word opened it, the sources were read, and
+§9's last entry carries what was read, the design as far as it was
+taken, and what is still to ask. No file under `src`, `include`, `sim`
+or `tests` differs from S2's.
 
 **Written 2026-12-03** (`raft-marks-2026-12-03.md` §3), on the operator's
 words, each given in Korean and rendered here: *"Then
@@ -649,3 +653,202 @@ and tag it."* (`raft-marks-2026-12-03.md` §9).
 opens** (§8, Q0): DY is open on the roll's latch and is written against
 `file_log_device.cpp`, and WAL-AA-001 changes the same file; which is
 taken first is the operator's.
+
+### S3 opened, and handed to a new session, 2026-12-03
+
+The operator's words, given in Korean and rendered here: *"Start S3."*,
+then, while the sources were being read: *"Before the work goes on,
+prepare a hand-over; the work will be done in a new session."*
+(`raft-marks-2026-12-03.md` §9.)
+
+**Where the work stands.**
+
+| | state | where |
+|---|---|---|
+| S0, S1 | landed | `1d57650ef`, `5dd7ac3b4` |
+| S2, the format | landed on `dev`, tagged `v3.6.5` | `bb30ac859`; the entries above |
+| **S3, the pool** | **opened; read; nothing built, no cell written, no document of the contract changed** | branch `wal-ab-001-s2-wip`, this entry's commit |
+| S4 to S7 | not started | - |
+| `main` | `d96ebd2b2`, without S2 | - |
+
+**The branch is the milestone's on this host and keeps S2's name.** A new
+session works on it or on a worktree named for S3 made from it; nothing
+rests on the name.
+
+**The order between S3, DY and WAL-AA-001** (§8) - **CLA's reading, not
+a mark**: "Start S3" puts S3 at DY's head. DY is open
+(`instructions/milestones.md`) and WAL-AA-001 is written and not opened;
+neither has a commit on this branch that S3 would meet. The operator was
+told the order is theirs before the word was given.
+
+#### What was read `[source-read]`, on this branch at S2's tree
+
+- **The stream asks for a body with no header** (`src/wal/stream.cpp:556`)
+  and `AdoptPrepared` has no caller in `src`: every roll is a creating
+  one, so a taken body's header is written by `CreateSegmentTimed`
+  (`src/wal/file_log_device.cpp:567-571`) after the key was drawn
+  (`stream.cpp:188`). Lemma K's order needs nothing new for the pool.
+- **The take's place** is `FileLogDevice::BuildBody`
+  (`file_log_device.cpp:394-411`), called under `prepare_mutex_` by both
+  the preparer (`:444`) and the inline creation (`:562`); its first line
+  is the unlink of the leftover temporary file, which is P5's "after".
+- **The reclaim** (`:848-897`) holds numbers only (`detached_`,
+  `file_log_device.hpp:357`): P2 needs each queued entry to say whether
+  this object created or adopted it, and a leftover `Open` queued
+  (`:305-308`) to say it did not.
+- **`Open` scans one directory pass** (`:256-281`) and takes names that
+  parse as a segment's; a pool name does not (`:63-94`). P1's unlink is a
+  second test in that pass; the directory sync at `:353-355` runs only
+  where a segment was found and P1 needs it wherever a pool file was.
+- **The scanner does not read a short tail's bytes where a later segment
+  exists** (`src/wal/log_scanner.cpp:190-191`, `sealed_by_exhaustion`),
+  and reads them where the segment is the scan's last
+  (`src/wal/record.cpp:206-241`: fewer than 32 bytes, not all zero, is
+  `stopped_early`). That is C10's reader, as GF's proof §4.5 says.
+- **The open's scrub leaves fewer than 32 bytes before a segment's end as
+  they are** (`stream.cpp:279-283`, S2's review).
+- **B13's free space** is one `statvfs` of `wal_dir`
+  (`src/server/wal_archive.cpp:328-335`) against `kReserveSegments`; it
+  knows nothing of the device. GF-Q4 (a)'s "a pool file counts as a free
+  segment" needs the pool's size handed to it.
+- **The simulators** own a `MemoryLogDevice` each and open the log on it
+  at `sim/instance.cpp:41` and `sim/mc_instance.cpp:47`; a crash is the
+  device's `Crash()` (`sim/instance.cpp:346-350`,
+  `sim/mc_instance.cpp:233`, `:244`). A created or adopted segment is an
+  empty map (`src/wal/memory_log_device.cpp:39-40`, `:72-73`) and a
+  reclaim clears one (`:232-234`), as GF's census §7 says.
+  `ckdbs-sim-mc` takes `--cores` and has no switch for a pool
+  (`sim/mc_main.cpp:4-7`).
+- **`SHOW META` reads the device through one virtual**
+  (`segments_removed`, `src/server/command_dispatcher.cpp:2935`); the
+  roll's three body outcomes are `include/kds/wal/stream.hpp:249`.
+
+#### Measured on this host `[measured]`
+
+`fiemap_probe.py` (a scratch script, not in the tree: one 64 KiB file,
+`FS_IOC_FIEMAP`, then `cp --reflink=always`):
+
+| directory | file system | `FIEMAP` | reflink |
+|---|---|---|---|
+| the session's scratchpad under `/tmp` | tmpfs | **refused, `EOPNOTSUPP`** | refused |
+| `build/` of the worktree | xfs | answers | works |
+
+**So under P3 nothing is ever pooled in the suite's temporary
+directories on this host**: `TMPDIR` is tmpfs, and "a file system that
+does not answer `FIEMAP` pools nothing". The device's cells cannot run
+there as written.
+
+#### The design as far as it was taken `[design]` - CLA's proposals, none built, none marked
+
+1. **The build option gates the mount's argument, not the code.**
+   `KDS_WAL_SEGMENT_POOL` (`OFF`), a compile definition as
+   `KDS_LATCH_HOLD_CENSUS` is (`CMakeLists.txt:287-290`).
+   `FileLogDevice::Open` takes the policy as one more argument, off by
+   default (census §4); the mount passes "on" only where the option is
+   defined and `core_count() > 1` (`src/server/expeditor.cpp:978`, beside
+   the stream's own predicate). The pool's code is compiled in every
+   build, so its cells run in the suite whatever the option says, and
+   **P1 runs at every read-write open in every build** - which is what
+   lets a build with the option off remove what a build with it on left
+   (H2, H7). Trade-off: an option-off build carries code it never
+   enters.
+2. **E1 is built outside the policy, at every seal.** Basis, found in
+   this reading: a body taken in a pooling run and left unsealed with its
+   end inside the last 32 bytes keeps residue there across the open
+   (the scrub's rule above); the run that seals it may be a one-core or
+   option-off run, and a seal that wrote no zeros would leave C10's case
+   in a sealed segment. On a built body E1 writes zeros over zeros: no
+   byte on disk differs, and the seal makes one more write of at most 24
+   bytes where the tail is short. **H7's "byte for byte in behaviour"
+   is then true of the bytes and not of the write count**; the entry that
+   lands S3 says so.
+3. **E1's write is the seal's own, after its flush, with the LSNs
+   unmoved** - a `WriteAt` of the tail under the latch once `FlushLocked`
+   has returned (no flush is in flight and none can be claimed), a
+   failure fail-stopping the log. **A departure from the proof's letter**
+   ("in the flush it already makes", GF §4.5): through the ring the
+   flushed LSN would reach `n × S`, which `SegmentOf` reads as the next
+   segment's, and a detach's bound and the durable point both take that
+   value (`stream.cpp:418-420`, `:174-181`). R5 makes this a change to
+   the proof first: the roll's sync (`:174-181`) covers the write as it
+   covers the flush; **the backup's stop** (`AppendAndSeal`,
+   `src/server/backup.cpp:332`) is the case to re-read - whether a sync
+   follows that seal before the segment is copied, since a sync that
+   finds the flushed LSN unmoved may be skipped by its caller.
+4. **P2**: the reclaim's queue carries, a segment, whether this object
+   created or adopted it.
+5. **P3**: the file opened by its name for the test and closed (P7):
+   size, one link, then `FIEMAP` over the whole file - no hole, no
+   extent `SHARED`, `UNWRITTEN` or `DELALLOC`; any refusal of the
+   `ioctl` is "not pooled".
+6. **The cells' place.** A seam for the extents' answer, as the device
+   has for a sync and a name (`file_log_device.hpp:186-208`), so the
+   protocol's cells (C2, C4 to C8, C14, C16) run on tmpfs; **the real
+   test's cells (C15, and "no `FIEMAP`, no pool") run in a directory
+   under the build tree and skip by name where the file system does not
+   answer** - a skipped cell is reported as not run.
+7. **P4**: `renameat2` with `RENAME_NOREPLACE` and **no hard-link
+   fall-back** (`MoveToOwnName`'s, `:607-612`, would raise the link
+   count); a file system that refuses it pools nothing. The file enters
+   the pool's list only after the batch's directory sync returned; a
+   pooled segment counts in `segments_removed`, its name being durably
+   gone.
+8. **P5, P6**: the pool's list under `segments_mutex_`, popped before
+   the rename and never held across it; any failure of a take falls
+   back to the build (R10).
+9. **Counters** (S4's H5): pooled, taken, built, and refused by P3's
+   tests, through one more virtual of `LogDevice`. **Not decided**:
+   whether a taken body is a fourth value of `BodyOutcome` (GF §7's
+   sentence) or a count beside the three, which say who paid for the
+   body and stay true of a taken one. CLA's proposal is the count.
+10. **`MemoryLogDevice`**: a switch; the reclaim keeps a retired
+    segment's base in a list of at most `kMaxPooledBodies`; a creation
+    and an adoption take the first as the new segment's base and write
+    the header over it; `Crash()` and a new call for an open empty the
+    list and make every segment then present unpoolable (P1, P2). The
+    simulators call it where they open the log.
+11. **The simulation corpus**: a switch on `ckdbs-sim-mc`, used by
+    `scripts/sim.sh` for a second pass at two cores and above, the
+    existing pass unchanged; **the run prints how many bodies were
+    taken**, since a pass in which none was proves nothing.
+12. **`kMaxPooledBodies` 4**, `[provisional]` (R8).
+
+#### Owed by S3, from the order and the two proofs
+
+- R7's cells, GF §6's C1 to C16, each run once with its guard taken out;
+  C3 is S2's F2 and its guard is the tag.
+- `log_device.hpp`'s contract (GF §2's last paragraph, Z8), the
+  comments of Z1, Z2 and Z9 to Z11, and `wal.md` §4.1, §4.2 and §11 by
+  GF §7's table, written when the code stands and not before.
+- `backup.md` B11 and the manual: GF §4.7's constraint and
+  `cp --reflink=never` in the example; B8 and `wal.md` §4.1: GF-Q5 (a)'s
+  sentence.
+- `known-gaps.md`: **KG-513 restated wider** (Q4 (a), proof §6.1: a torn
+  record over residue is not the case over zeros).
+- `recovery_torn_tail` reads 1 after a clean stop on a recycled body
+  (GF-Q9 (a)): `sys-views.md` and the manual where they define it.
+- The review, the suite and the corpus; then the stop before any offer
+  to `dev`. The group's tag is {S3, S4}'s and is S4's.
+
+#### Not asked yet, and the operator's
+
+- Items 1, 2, 3, 6 and 9 above are proposals of this session, read by no
+  one. Item 3 changes the proof's words and item 2 changes what H7 can
+  claim; a session that builds them says so where it lands them.
+- Q6, Q7 and Q8 at their stages. No go-ahead stands.
+
+#### This host, for the session that takes it up
+
+- The worktree: `.claude/worktrees/wal-ab-001-s2-wip`; `build/` (Debug)
+  and `build-release/` there are S2's tree at `cc122ae7e`, and no build
+  input has changed since.
+- The suite: `ctest --test-dir build -LE bs-nightly -j4`, about 280 s;
+  `-j8` and above fails crash rigs on `/tmp`'s quota. The corpus:
+  `scripts/sim.sh` with `build-release/ckdbs-sim` and `ckdbs-sim-mc`
+  built.
+- H3's A arm is a git worktree at `1c4edbfe8`,
+  `~/bench-runs/wal-ab-001/srcA`, kept for S4's A/B, which measures
+  against the order's opening commit; `git worktree remove` takes it
+  away.
+- The worktree's shell refuses a compound git command: a multi-step
+  change goes in a script file.

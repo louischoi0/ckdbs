@@ -95,5 +95,9 @@ day's marks are kept, and so that none of these is later read as one.
 | **CLA's reading, not the operator's word** | "dev" is the hand-over's dev side merged into `dev` as it stands, not `dev` reset to `fc0305238`, which would have dropped GD-S3. **S2's format is in neither branch**: the word names the hand-over's sync, and `wal-ab-001-s2-wip` waits for a word of its own |
 | **Word, last** | *"Put S2 on dev and tag it."* (given in Korean, rendered here), to CLA's statement that S2 is a format event with no converter and that a `dev` build would then refuse every older volume and backup by name |
 | **Mark** | **S2 lands on `dev` and takes its group's tag**, `[operator]`: `bb30ac859`, the merge of `wal-ab-001-s2-wip` at `b504e7180` over `dev` at `aeb0b3701`; **`v3.6.5`** annotated on it and pushed, `z` raised by CLA under the order's group {S2}, `y` not raised (the superblock rule raises it at the close). The hook was skipped on the push; the merge's own tree was built and its suite read 5,890 of 5,890 before it |
-| **Does not settle** | whether `main` takes S2; Q0's order between S3, DY and WAL-AA-001; Q6 to Q8 |
+| **Word, after the landing** | *"Start S3."* (given in Korean, rendered here), to CLA's statement that S3's order against DY and WAL-AA-001 is the operator's (the order's §8) |
+| **Mark** | **S3 is opened**, `[operator]`. **CLA's reading, not a mark**: the word takes S3 before DY and WAL-AA-001 |
+| **Word, while S3's sources were being read** | *"Before the work goes on, prepare a hand-over; the work will be done in a new session."* (given in Korean, rendered here) |
+| **Mark** | S3 stops where it stands - read, nothing built - and the order's stage log carries the hand-over, `[operator]`. The work branch is pushed with it, the hook skipped: documents only |
+| **Does not settle** | whether `main` takes S2; S3's design, which is CLA's proposal in the hand-over and marked by no one; Q6 to Q8 |
 | **Recorded at** | this file; the order's status, its Q1 row and §9; `index.md` |
