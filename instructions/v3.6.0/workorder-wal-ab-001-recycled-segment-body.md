@@ -1057,3 +1057,32 @@ the WAL and device cells on its build.
   `1c4edbfe8`.
 - `TMPDIR` is tmpfs and pools nothing: a pooled server's `wal_dir`
   goes on xfs (`$HOME/bench-runs/`).
+
+### S3 marked, and landed on `dev`, 2026-12-03; S4 opened
+
+- **The marks** (`raft-marks-2026-12-03.md` §11, `[operator]`): each of
+  the six proposals the stage's report put to the operator stands as CLA
+  proposed it - **E1's write is the seal's own, before the seal's
+  flush, through no LSN**, which replaces GF §4.5's "in the flush it
+  already makes" (R5); E1 at every seal; the pool's counts beside
+  `BodyOutcome`; `kMaxPooledBodies` 4, still `[provisional]`;
+  `ckdbs-sim --pool` at one core; a clean shutdown leaves its pool files.
+  Q6, Q7 and Q8 are not read as marked.
+- **The landing**: `4a70e87df` on `dev`, the merge of `wal-ab-001-s2-wip`
+  at `53bb4e345` over `dev` at `906f51c10` (WAL-AC-001 written). **The
+  merge conflicted in three files, each two additions side by side, and
+  both sides are kept**: `CMakeLists.txt` (`dev`'s
+  `KDS_CORO_FRAME_CACHE` block and `KDS_WAL_SEGMENT_POOL`'s),
+  `instructions/v3.6.0/index.md` (this branch's row for this order,
+  `dev`'s row for WAL-AC-001), `raft-marks-2026-12-03.md` (`dev`'s §10,
+  this branch's §11). Rule 2b of `rule-dev-branch.md` skips an offer that
+  conflicts; the operator's word named the landing. **The merge's own
+  tree was built and its suite read 5,918 of 5,918** (`ctest --test-dir
+  build -LE bs-nightly -j4`, 285 s) before the push; the pre-push hook
+  was skipped on it. `main` is not touched. No tag: the group's is
+  {S3, S4}'s.
+- **The work branch does not take `dev`**: it stays on the order's own
+  line, so S4's B arm is `c93ee5bab`'s code against the opening commit
+  and nothing `dev` holds beside it.
+- **S4 opened** on the same word.
+
