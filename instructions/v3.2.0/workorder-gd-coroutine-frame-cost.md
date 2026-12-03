@@ -552,3 +552,12 @@ M1 for these two cuts.
 **H31 and H46** are recorded answered in
 `docs/pending/v3-4-and-architecture-audit.md`'s header and the pending
 index (§5a).
+
+**The offer to `dev` (rule 2b) applied**: `b1821de07` merged over
+`origin/dev` at `34c316050` as `251568792` and pushed with `--no-verify`,
+the hook skipped. It carries GD-S0's commits, whose own offer was skipped.
+The suite ran at `165faba7f`; `b1821de07` adds documents only, `dev`'s two
+commits beyond the work branch (the operator's merges into `main`) change
+no file, and the merge's tree is `b1821de07`'s. `main` untouched.
+
+STAGE GD-S1 landed
