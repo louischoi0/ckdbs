@@ -1,0 +1,85 @@
+diff --git a/src/server/wal_archive.cpp b/src/server/wal_archive.cpp
+index e421622d3..7bbad5f44 100644
+--- a/src/server/wal_archive.cpp
++++ b/src/server/wal_archive.cpp
+@@ -205,6 +205,10 @@ Status WalArchiver::ArchiveOne(std::uint64_t segment) {
+     sigset_t none, all;
+     sigemptyset(&none);
+     sigfillset(&all);
++    // HOST (Bionic, never committed): Bionic's `posix_spawn` exits the child
++    // 127 when the default set names a signal `sigaction` refuses.
++    sigdelset(&all, SIGKILL);
++    sigdelset(&all, SIGSTOP);
+     posix_spawnattr_setsigmask(&attr, &none);
+     posix_spawnattr_setsigdefault(&attr, &all);
+     // **A bounded command leads its own process group** (DS-S2): the bound
+diff --git a/tests/ddl_fence_rig_test.cpp b/tests/ddl_fence_rig_test.cpp
+index 94ebe2f49..a02033b9e 100644
+--- a/tests/ddl_fence_rig_test.cpp
++++ b/tests/ddl_fence_rig_test.cpp
+@@ -466,7 +466,8 @@ TEST(DdlFenceRigTest, AReindexOnCoreZeroWaitsForAWriterOnAPeerAndTheNewTreeHolds
+ // that walk being the quicker per row.
+ void ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(const std::string& build_sql,
+                                                        const std::string& reply,
+-                                                       bool zero_rows = false) {
++                                                       bool zero_rows = false,
++                                                       sched::MonoTimeNs net_ns = 20'000'000) {
+     // **The net measures a build's silence, not its length**
+     // (`holder_progress.hpp`). An autocommit `CREATE UNIQUE INDEX` holds the
+     // relation `X` for its whole backfill - a unique index is not built
+@@ -494,7 +495,9 @@ void ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(const std::string& buil
+     // 20 ms (FB-S1): at 50 ms the transition build over its 50,000 rows
+     // ended inside the net in 1 run of 10 on `wf-fb`, and the cell's
+     // non-vacuity check failed with nothing wrong.
+-    constexpr sched::MonoTimeNs kNetNs = 20'000'000;
++    // HOST (Android under PRoot, never committed): the net is a parameter;
++    // the assertion cell's build tail is silent 20 to 40 ms here.
++    const sched::MonoTimeNs kNetNs = net_ns;
+     d1.set_lock_wait_fault_net_ns(kNetNs);
+     for (int batch = 0; batch < (zero_rows ? 100 : 20); ++batch) {
+         std::string values;
+@@ -562,7 +565,8 @@ TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOn
+ // net while the build advances and must be granted, not refused.
+ TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindACreateAssertionOnCoreZero) {
+     ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(
+-        "CREATE ASSERTION bcap ON built_ix GROUP BY (v) CHECK COUNT(*) <= 1", "CREATED");
++        "CREATE ASSERTION bcap ON built_ix GROUP BY (v) CHECK COUNT(*) <= 1", "CREATED",
++        /*zero_rows=*/false, /*net_ns=*/100'000'000);
+ }
+ 
+ // EZ-S4, KG-096: `CREATE TRANSITION`'s walk checks every row's state under
+diff --git a/tests/stop_signal_test.cpp b/tests/stop_signal_test.cpp
+index d84dd4049..2445cf988 100644
+--- a/tests/stop_signal_test.cpp
++++ b/tests/stop_signal_test.cpp
+@@ -5,6 +5,7 @@
+ #include <signal.h>
+ #include <unistd.h>
+ 
++#include <fstream>
+ #include <string>
+ 
+ #include <gtest/gtest.h>
+@@ -56,7 +57,21 @@ TEST(StopSignalTest, ADeliveredSigtermBecomesAReadableFd) {
+     const StopDelivery got = stop.value().Consume();
+     EXPECT_EQ(got.signo, static_cast<std::uint32_t>(SIGTERM));
+     EXPECT_EQ(got.sender_pid, static_cast<std::uint32_t>(::getpid()));
+-    EXPECT_EQ(got.sender_uid, static_cast<std::uint32_t>(::getuid()));
++    // HOST (Android under PRoot, never committed): PRoot answers `getuid`
++    // with the guest's id while the kernel's signalfd names the real one,
++    // so the real uid is read from `/proc/self/status`.
++    {
++        std::ifstream status("/proc/self/status");
++        std::string word;
++        std::uint32_t real_uid = ~0u;
++        while (status >> word) {
++            if (word == "Uid:") {
++                status >> real_uid;
++                break;
++            }
++        }
++        EXPECT_EQ(got.sender_uid, real_uid);
++    }
+     const std::string self = DescribeSender(got.sender_pid);
+     EXPECT_FALSE(self.empty());
+     EXPECT_NE(self, "(exited)") << "this process is running";

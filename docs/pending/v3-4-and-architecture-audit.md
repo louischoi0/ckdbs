@@ -4,11 +4,18 @@ Status: **PENDING** - recorded 2026-11-20. It decides nothing, opens no stage
 and licenses no code; each finding waits for the operator's word to be taken
 up, deferred or dropped. **The contained defects and dead code were applied
 on 2026-11-20** (section 10; on `main` at `d436b7b1`), and later milestones
-closed three more: **H33** by DL-S2 (`f511df53`, merged at `f0c95a09`: the
-session registry takes no latch) and **H36** and **H39** by DO-S2's E4a
+closed five more: **H33** by DL-S2 (`f511df53`, merged at `f0c95a09`: the
+session registry takes no latch), **H36** and **H39** by DO-S2's E4a
 (`a97bd952`, merged at `bf289a82`: the write fetch's image debt taken in
-the exclusive grant's own hold). The rest of section 6 is not re-read
-against DK, DL, DN or DO.
+the exclusive grant's own hold), and **H31** and **H46** by GD-S1 on
+`wf-gd` (`instructions/v3.2.0/workorder-gd-coroutine-frame-cost.md`):
+H31 and H46's cut (2) at `95b13920f` (`AwaitStatementWaits` is entered only
+behind `StatementWaitsPending`, and the comment above the call is true),
+H46's cut (1) at `6df38c0f0` (`RunPointStep` is a plain function). H46's
+cut (3) is not built: GD-S0 counted no allocation for `visit`'s
+`std::function` on libc++, and libstdc++ was not read; its larger step (a
+non-coroutine driver, `SelectRun` from a pool) is taken by no order. The
+rest of section 6 is not re-read against DK, DL, DN or DO.
 Raised: 2026-11-20, in conversation with the operator.
 Read at: `fba5529f` (`v3.4.17`), on worktree `audit-v3-4-and-architecture`.
 Every `path:line` below is at that commit.

@@ -738,9 +738,21 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
     co_return Status::OK();
 }
 
+bool CommandDispatcher::StatementWaitsPending(const Session* session,
+                                              const DispatchOutcome& out) const noexcept {
+    // Every test `AwaitStatementWaits` makes: the four waits of its loop,
+    // the stranded park, the handed-on walk and build.
+    return out.page_wait.has_value() || out.walk_pause || out.write_block.has_value() ||
+           out.lock_wait.has_value() ||
+           (session != nullptr ? *session : autocommit_session_).parked_write().has_value() ||
+           out.select_run != nullptr || out.build_run != nullptr;
+}
+
 sched::Coro CommandDispatcher::AwaitStatementWaits(std::string_view line, Session* session,
                                                    DispatchOutcome* out,
                                                    sched::MonoTimeNs* statement_deadline_ns) {
+    // **A test added here is added to `StatementWaitsPending`**: every
+    // caller enters this function only where that predicate holds.
     // **One loop over both waits** (AO-S6e-a): each re-run is a fresh
     // statement and can meet what the other waits for, so two sequential
     // arms would refuse what a wait could get past (item 16). Both waits
@@ -782,8 +794,9 @@ sched::Coro CommandDispatcher::AwaitStatementWaits(std::string_view line, Sessio
     //
     // After the waits, which re-run a statement whole and so may replace a
     // head's reply - a reply carrying a walk carries no wait - and before
-    // anything after a dispatch reads the outcome: every dispatch
-    // `DispatchAsync` makes is followed by this function.
+    // anything after a dispatch reads the outcome: a dispatch of
+    // `DispatchAsync` whose outcome carries a walk always enters this
+    // function (`StatementWaitsPending`).
     if (out->select_run != nullptr) co_await CompleteSelect(line, out);
     // ---- A1 stage 2: a relation-X build's walk, sliced, then its tail ---
     //
@@ -1199,13 +1212,15 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     //
     // `AwaitWriteBlock` is the whole of it, reached through
     // `AwaitStatementWaits` over what the statement's own dispatch
-    // produced. The frame is allocated only where there is something to
-    // wait for.
+    // produced. Neither frame is made unless the outcome carries something
+    // to wait for (`StatementWaitsPending`, GD-S1).
     //
     // **The deadline is the statement's** and is threaded through both
     // callers for the reason the function states.
     sched::MonoTimeNs statement_deadline_ns = 0;
-    co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
+    if (StatementWaitsPending(session, *out)) {
+        co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
+    }
 
     // ---- DJ-S3: a transaction's head waits for an in-flight slot ---------
     //
@@ -1237,7 +1252,9 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
                 const MayParkScope parking(*this, /*allowed=*/true, statement);
                 *out = DispatchAndStage(line, session);
             }
-            co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
+            if (StatementWaitsPending(session, *out)) {
+                co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
+            }
         }
         out->slot_wait = false;
     }
@@ -1274,7 +1291,9 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
             const MayParkScope parking(*this, /*allowed=*/true, statement);
             *out = DispatchAndStage(line, session);
         }
-        co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
+        if (StatementWaitsPending(session, *out)) {
+            co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
+        }
     }
     // The poison `EndWrite` withheld for a re-run is owed by whatever ends
     // the re-runs as a refusal - the deadline, or a last run whose outcome
@@ -1316,7 +1335,9 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
             // meets - a DDL that took the relation's `X` during the wait -
             // so its own waits are waited out here, and their registrations
             // dropped, before the purge's is asked again (BH-S3's review, C1).
-            co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
+            if (StatementWaitsPending(session, *out)) {
+                co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
+            }
         }
         out->purge_wait.reset();
     }

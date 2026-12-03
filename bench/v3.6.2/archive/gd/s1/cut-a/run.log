@@ -1,0 +1,17 @@
+17:53:55 cores=1 n=1000 point done
+17:53:58 cores=1 n=1000 insert1 done
+17:54:00 cores=1 n=1000 named done
+17:54:04 cores=1 n=1000 ixinsert done
+17:54:08 cores=1 n=1000 update1 done
+17:54:11 cores=1 n=1000 named_point done
+17:54:17 cores=1 n=1000 join_point done
+17:54:31 cores=1 n=1000 range201 done
+17:54:34 cores=1 n=10000 point done
+17:54:38 cores=1 n=10000 insert1 done
+17:54:41 cores=1 n=10000 named done
+17:54:45 cores=1 n=10000 ixinsert done
+17:54:49 cores=1 n=10000 update1 done
+17:54:52 cores=1 n=10000 named_point done
+17:54:59 cores=1 n=10000 join_point done
+17:55:12 cores=1 n=10000 range201 done
+17:55:17 cores=1 update1_group done
