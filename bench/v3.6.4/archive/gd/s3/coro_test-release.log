@@ -1,0 +1,68 @@
+Running main() from /home/builder/.termux-build/googletest/src/googletest/src/gtest_main.cc
+[==========] Running 25 tests from 4 test suites.
+[----------] Global test environment set-up.
+[----------] 10 tests from CoroTest
+[ RUN      ] CoroTest.ACoroutineDoesNotRunUntilItIsPolled
+[       OK ] CoroTest.ACoroutineDoesNotRunUntilItIsPolled (0 ms)
+[ RUN      ] CoroTest.AYieldSuspendsAndResumesWhereItLeftOff
+[       OK ] CoroTest.AYieldSuspendsAndResumesWhereItLeftOff (0 ms)
+[ RUN      ] CoroTest.TheReturnedStatusReachesTheCompletionCallback
+[       OK ] CoroTest.TheReturnedStatusReachesTheCompletionCallback (0 ms)
+[ RUN      ] CoroTest.AWaitDoesNotResumeUntilItsFlagIsSet
+[       OK ] CoroTest.AWaitDoesNotResumeUntilItsFlagIsSet (0 ms)
+[ RUN      ] CoroTest.AWaitOnAnAlreadySetFlagNeverSuspends
+[       OK ] CoroTest.AWaitOnAnAlreadySetFlagNeverSuspends (0 ms)
+[ RUN      ] CoroTest.WaitingCostsNoResumes
+[       OK ] CoroTest.WaitingCostsNoResumes (0 ms)
+[ RUN      ] CoroTest.DroppingASuspendedTaskDestroysItsFrame
+[       OK ] CoroTest.DroppingASuspendedTaskDestroysItsFrame (0 ms)
+[ RUN      ] CoroTest.ACoroutineNeverPolledIsStillCleanedUp
+[       OK ] CoroTest.ACoroutineNeverPolledIsStillCleanedUp (0 ms)
+[ RUN      ] CoroTest.TheSchedulerRunsACoroutineToCompletionAcrossIterations
+[       OK ] CoroTest.TheSchedulerRunsACoroutineToCompletionAcrossIterations (0 ms)
+[ RUN      ] CoroTest.AWaitingCoroutineDoesNotBlockTheCore
+[       OK ] CoroTest.AWaitingCoroutineDoesNotBlockTheCore (0 ms)
+[----------] 10 tests from CoroTest (0 ms total)
+
+[----------] 3 tests from CoroSuspendAuditTest
+[ RUN      ] CoroSuspendAuditTest.NoAuditInstalledMeansNothingIsReported
+[       OK ] CoroSuspendAuditTest.NoAuditInstalledMeansNothingIsReported (0 ms)
+[ RUN      ] CoroSuspendAuditTest.ASuspensionUnderAnUnsafeConditionIsReported
+[       OK ] CoroSuspendAuditTest.ASuspensionUnderAnUnsafeConditionIsReported (0 ms)
+[ RUN      ] CoroSuspendAuditTest.ACompletedCoroutineIsNeverAudited
+[       OK ] CoroSuspendAuditTest.ACompletedCoroutineIsNeverAudited (0 ms)
+[----------] 3 tests from CoroSuspendAuditTest (0 ms total)
+
+[----------] 5 tests from CoroNestedTest
+[ RUN      ] CoroNestedTest.AThreeDeepChainCompletesAndStatusesPropagate
+[       OK ] CoroNestedTest.AThreeDeepChainCompletesAndStatusesPropagate (0 ms)
+[ RUN      ] CoroNestedTest.AChildParkedOnAFlagParksTheWholeChain
+[       OK ] CoroNestedTest.AChildParkedOnAFlagParksTheWholeChain (0 ms)
+[ RUN      ] CoroNestedTest.DroppingATaskMidAwaitDestroysTheWholeChain
+[       OK ] CoroNestedTest.DroppingATaskMidAwaitDestroysTheWholeChain (0 ms)
+[ RUN      ] CoroNestedTest.TryResumeDeepestRefusesAnUnsatisfiedWait
+[       OK ] CoroNestedTest.TryResumeDeepestRefusesAnUnsatisfiedWait (0 ms)
+[ RUN      ] CoroNestedTest.TryResumeDeepestRefusesAnUnsatisfiedPredicateToo
+[       OK ] CoroNestedTest.TryResumeDeepestRefusesAnUnsatisfiedPredicateToo (0 ms)
+[----------] 5 tests from CoroNestedTest (0 ms total)
+
+[----------] 7 tests from CoroFrameCacheTest
+[ RUN      ] CoroFrameCacheTest.ABlockFreedOnItsThreadIsTheNextOneOfItsClass
+[       OK ] CoroFrameCacheTest.ABlockFreedOnItsThreadIsTheNextOneOfItsClass (0 ms)
+[ RUN      ] CoroFrameCacheTest.ASteadyRunOfFramesReachesTheGlobalAllocatorOnceAClass
+[       OK ] CoroFrameCacheTest.ASteadyRunOfFramesReachesTheGlobalAllocatorOnceAClass (0 ms)
+[ RUN      ] CoroFrameCacheTest.ABlockFreedOnAnotherThreadIsCountedAndNotKept
+[       OK ] CoroFrameCacheTest.ABlockFreedOnAnotherThreadIsCountedAndNotKept (1 ms)
+[ RUN      ] CoroFrameCacheTest.IdleMemoryNeverExceedsItsStatedBound
+[       OK ] CoroFrameCacheTest.IdleMemoryNeverExceedsItsStatedBound (4 ms)
+[ RUN      ] CoroFrameCacheTest.AFrameAboveTheLargestClassIsAPlainAllocation
+[       OK ] CoroFrameCacheTest.AFrameAboveTheLargestClassIsAPlainAllocation (0 ms)
+[ RUN      ] CoroFrameCacheTest.AThreadThatEndsReleasesWhatItKept
+[       OK ] CoroFrameCacheTest.AThreadThatEndsReleasesWhatItKept (1 ms)
+[ RUN      ] CoroFrameCacheTest.ACoroFrameIsRecycledOnlyInABuildWithTheCache
+[       OK ] CoroFrameCacheTest.ACoroFrameIsRecycledOnlyInABuildWithTheCache (0 ms)
+[----------] 7 tests from CoroFrameCacheTest (8 ms total)
+
+[----------] Global test environment tear-down
+[==========] 25 tests from 4 test suites ran. (9 ms total)
+[  PASSED  ] 25 tests.
