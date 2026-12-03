@@ -852,3 +852,208 @@ there as written.
   away.
 - The worktree's shell refuses a compound git command: a multi-step
   change goes in a script file.
+
+### S3 built 2026-12-03, and stopped before any offer to `dev`
+
+On `wal-ab-001-s2-wip` at `c93ee5bab` (`v3.6.4-34-gc93ee5bab`), from the
+hand-over above at `18e33b0ee`, in an interactive session on the same
+host. **Nothing is offered to `dev`, nothing is pushed and nothing is
+tagged**: the group's tag is {S3, S4}'s and S4's. No word of the operator
+was given in this session; every choice below is CLA's proposal and
+none is a mark.
+
+#### What is built `[source-read]` at `c93ee5bab`
+
+- **The pool, P1 to P8**, in `FileLogDevice` (`src/wal/file_log_device.cpp`,
+  the contract in `include/kds/wal/log_device.hpp`), and its model in
+  `MemoryLogDevice` (`BeginRun`).
+- **E1** in `WalStream::SealLocked`.
+- **The policy** (C4): `KDS_WAL_SEGMENT_POOL`, a build option, off; with
+  it on, `Expeditor` hands `BodyPool::kOn` to the device's open only at
+  two cores and above.
+- B13's reserve counts a pool file as a free segment; `SHOW META`
+  prints `wal_pool_pooled`, `_taken`, `_built`, `_refused`, `_overflow`
+  and `_held` on core 0.
+- `ckdbs-sim-mc --pool`, `ckdbs-sim --pool`, and three pooled passes in
+  `scripts/sim.sh`.
+- `docs/spec/wal.md` §4.1, §4.2, §11-4 by GF §7's table; `backup.md` B8
+  (GF-Q5 (a)'s sentence), B11 (GF §4.7's constraint), B13;
+  `manual/server/backup-restore.md` (`cp --reflink=never`, the
+  constraint, `recovery_torn_tail`); `docs/spec/client-manual.md` (the
+  counts; `recovery_torn_tail`, which no document had defined);
+  `known-gaps.md` KG-513 restated wider; the comments of Z1, Z2 and Z8
+  to Z11.
+
+#### CLA's proposals that were built, none marked
+
+| the hand-over's item | as built |
+|---|---|
+| 1, the option gates the mount's argument only | so. An option-off build carries the device's code and never reaches it |
+| 2, E1 at every seal | so. **H7's "byte for byte in behaviour" is true of the bytes and not of the write count**: on a built body the seal writes zeroes over zeroes, one more `WriteAt` of 8, 16 or 24 bytes where the tail is short |
+| 3, E1's write is the seal's own | **changed from the hand-over's "after its flush" to before it**, below |
+| 6, the extents' seam | so; the real answer's cells run under the build tree |
+| 7, no hard-link fall-back in P4 | so |
+| 9, the counts beside `BodyOutcome` | so: `wal_roll_body_hit`, `_waited` and `_inline` keep three values, and a taken body is counted in `wal_pool_taken` whichever of the three paid for it |
+| 12, `kMaxPooledBodies` 4 | so, `[provisional]` (R8); no measurement was made |
+
+**Proposals of this session, beyond the hand-over's.**
+
+- **`ckdbs-sim --pool` runs the device's pool at one core**, where no
+  mount pools (C4). The lemmas do not depend on the core count (H2), and
+  the one-core harness is where the corpus's backups and restores are;
+  it is C13's vehicle and says so where it is declared
+  (`sim/instance.hpp`).
+- **A pooled segment counts in `wal_segments_removed`** and a pool file
+  counts as a free segment in B13's test.
+- **A clean shutdown leaves its pool files** (up to four segments'
+  space) for the next open's P1; nothing removes them at the stop.
+
+#### The change to the proof's words (R5), E1's placement
+
+GF §4.5 writes E1 as part of "the flush it already makes". Built: **a
+`WriteAt` of the tail by the seal itself, under the latch, after a flush
+in flight is waited out and before the seal's own flush, through no
+LSN.** Two reasons.
+
+- Through the ring the flushed LSN would reach `n × S`, which
+  `SegmentOf` reads as the next segment's; a detach's bound and the
+  durable point both take that value (the hand-over's item 3).
+- **Before the flush, not after it**: the hand-over left open whether a
+  sync follows a backup's stop seal. Read at `18e33b0ee`: `BackupControl`
+  calls `SyncAll` after `AppendAndSeal`, and on an attached manager that
+  is `EnsureDurable(flushed LSN)`, which a sync that began earlier can
+  satisfy. A write made after the flush could then be covered by no
+  sync before the segment is copied. Made before it, the flushed LSN
+  that any such sync read was stored after the tail's write returned.
+  **The argument needs the seal's record to be in that flush**, which
+  `AppendAndSeal` gives; a roll's own sync is unconditional; a bare
+  `Seal()` on an empty ring - no engine path - leaves the tail to the
+  next sync (the review's finding 3; `SealLocked`'s comment and
+  `wal.md` §4.1 say so).
+
+**No cell pins the placement**: C10 passes with the write moved after
+the flush, since only a sync racing the seal tells the two apart (the
+review's finding 4, left).
+
+#### R7: each cell, and its run with the guard taken out `[measured]`
+
+Source mutations of the Debug tree, one at a time, each restored before
+the next; the restored tree read 27 of 27 green and none skipped
+(`KDS_BINARY_DIR` is xfs with reflink, `TMPDIR` is tmpfs). Cells are in
+`tests/wal_body_pool_test.cpp` unless named.
+
+| # | the cell | the guard taken out | read |
+|---|---|---|---|
+| C1 | `BodyPoolReaderTest.NoScanReadsAnEarlierSegmentsRecordUnderALaterOneAcrossCrashes` | the reader's `lsn` test | **green** |
+| | | the tag | **green** |
+| | | both | the process aborts in the decode (exit -6) |
+| C2 | `BodyPoolFileTest.ASegmentTheOpenFoundIsNeverABody` | P2 | red |
+| C3 | `BodyPoolReaderTest.ARecordPlantedInAnOldPayloadIsNotReadAtTheStreamsEnd` | the tag | red: the stream resumes past the planted record |
+| C4 | `BodyPoolFileTest.EveryReadWriteOpenRemovesThePoolFilesAnotherRunLeft` | P1 | red, on the directory's contents |
+| C5 | `BodyPoolFileTest.AShortAndASparseFileFoundAtTheOpenAreNeverBodies` | P2 | red |
+| C6 | `BodyPoolFileTest.ALeftoverTemporaryFileIsRemovedBeforeTheTake` | the unlink before the take | red: the creation is refused |
+| C7 | `BodyPoolFileTest.AFileIsPooledOnlyAfterTheDirectorySyncThatCoversItsRename` | P4's sync before the file counts | red |
+| C8 | `BodyPoolFileTest.ASyncHoldingARetiredSegmentMovesNoCountOfTheSegmentThatTakesItsFile` | none | - |
+| C9 | `BodyPoolReaderTest.NothingBehindASealIsReadWhateverLiesThere` | the scanner's `PAD` rule | red: the scan ends in the sealed segment |
+| C10 | `BodyPoolReaderTest.ASealWithNoMarkerLeavesItsShortTailZero` | E1 | red: `stopped_early` |
+| C11 | `BodyPoolReaderTest.AnIntactRecordAboveAHoleOverOldBytesIsNeverReadBack` | the open's scrub | red |
+| C12 | `BodyPoolReaderTest.ACleanStopOverOldBytesMountsAndReportsItsTail` | none | - |
+| C13 | `BodyPoolReaderTest.ACopyOfRecycledSegmentsIsReadAsTheStreamItHolds`; `SimLoop.ABackupAcrossRecycledSegmentBodiesRestoresToItsStopOnEveryCommittedSeed` | none | - |
+| C14 | `BodyPoolFileTest.ASegmentWithASecondLinkIsUnlinkedNotPooled` | the link count's test | red |
+| C15 | `BodyPoolExtentTest.ASegmentCopiedByReferenceIsUnlinkedNotPooled` | the extents' `SHARED` flag | red |
+| | `BodyPoolExtentRefusalTest.ASegmentWithAHoleIsUnlinkedNotPooled` (the review's) | the hole test | red |
+| | `BodyPoolExtentRefusalTest.ASegmentWithAnUnwrittenRangeIsUnlinkedNotPooled` (the review's) | the `UNWRITTEN` flag | red |
+| C16 | `BodyPoolFileTest.AnAdoptedSegmentWithATakenBodyIsNamedAsABuiltOneIs`, `...ADetachNeverPassesAnUnnamedSegmentWithATakenBody` | none | - |
+
+**What the runs say beyond red and green.**
+
+- **C1 has no single guard since S2.** An earlier segment's record at a
+  record position fails the `lsn` test and, under another key, the tag;
+  the cell goes red only with both out. The `lsn` test taken alone is
+  S2's F3.
+- **C4's red is the directory's, not a body's.** The pool's membership
+  is the run's memory, so a pool file another run left is never taken
+  even with P1 out; P1 is what frees its space and keeps a later
+  rename's name free.
+- **C7 is the sync's failure through the seam, not a process crash**:
+  it shows that a file whose rename no directory sync covered is in no
+  pool and still holds its own header.
+- **A hole at a file's end is refused three times over** (the map's
+  `LAST` flag, an empty answer, an answer that does not advance) and no
+  one of them alone turns the cell.
+- **C13 is the server copy's log range**, through the one-core
+  harness; a snapshot's differs in the data file's copy. The cell
+  requires that the clean runs took bodies, not that each backup's own
+  range held one; the copied-segment cell reads that case directly.
+  `src/server/restore.cpp` was not run over a pooled file.
+
+#### The review (`critics-developer`, on the uncommitted tree over `18e33b0ee`)
+
+No wrong result, crash or leak found in the engine code; 325 of 325 of
+the WAL and device cells on its build.
+
+- **Applied.** (1) Two cells for the extents' hole and unwritten tests,
+  which no cell held: each red with its test out. (2) `reclaim_mutex_`'s
+  comment said "never under any lock"; `WalManager::RecycleBelow` with
+  no writer thread reclaims under `BackupControl`'s latch (the
+  reviewer's edit, comment only). (3) E1's comment and `wal.md` name the
+  condition the placement's argument needs. (5) "A refused open leaves
+  the directory as it found it" narrowed to an open refused before its
+  removals. (7) The extents' loop refuses an answer that does not
+  advance. (8) A test comment.
+- **Rejected.** (6) "A directory named as a pool file refuses the
+  mount": the open's pass skips what is not a regular file before it
+  reads a name (`file_log_device.cpp`, `OpenImpl`). (4) A cell for E1's
+  placement: it needs a seam inside the seal for a property no engine
+  path can break silently - the outcome is a `stopped_early` report,
+  never an accepted record; the cell's comment now says what it does
+  not pin.
+- **Not reviewed**, by its own report: the simulators' logic, the
+  documents' wording, and the build against `gf-s2-proof.md` §4 line by
+  line.
+
+#### The suite, the corpus and the option-on build `[measured]`
+
+- **The suite**: `ctest --test-dir build -LE bs-nightly -j4`, 5,911 of
+  5,911, 286 s, on the tree `c93ee5bab` commits; the two
+  `CatalogPageCeilingTest` cells skip as before. The 27 pool cells and
+  the pooled backup cell ran; none skipped.
+- **The corpus**: `scripts/sim.sh` on `build-release`, 299 runs, 0
+  failures. Bodies taken: one-core pooled backup 4, 1, 5, 0, 3 and 2 on
+  the six committed seeds; multi-core pooled, 8 seeds twice, 64 at two
+  cores and 68 at four. At the default `--txns` a multi-core run
+  retires no segment, so the pooled passes run 200 a session.
+- **The option on, end to end** - the `#ifdef`'s only run. A third tree,
+  `build-pool/` (`-DKDS_WAL_SEGMENT_POOL=ON`, Release), and
+  `~/bench-runs/wal-ab-001/s3-smoke/smoke.py`, on xfs, `group`. Not a
+  measurement: no timing in it is a result.
+  - Two cores: 1,800,000 rows acknowledged with `wal_pool_pooled` 4,
+    `_taken` 3, `_refused` 0; `SIGKILL`; one pool file on disk; the next
+    start removed it, held 1,800,000 rows, `recovery_torn_tail` 1; a
+    further load took a body; a clean stop left one pool file, which the
+    third start removed, 2,700,000 rows before and after.
+  - One core: three segments removed, every pool count but
+    `wal_pool_built` 0, no pool file.
+- **Overhead not measured; measured at the milestone's close** (S4, Q6
+  to Q8).
+
+#### Not executed, and what stays open
+
+- The full suite on the option-on tree: `build-pool/` was built without
+  tests.
+- H4 (what the open's scrub writes on a pooled tail): unmeasured;
+  `wal.md` §4.2 says so.
+- KG-513's wider form over a pooled body has no cell: the simulated cut
+  is a suffix and tears no record by sector.
+- `scripts/bs/nightly.sh` was not given a pooled step.
+- **The operator's**: a mark on each proposal above, the placement of
+  E1 among them; Q6, Q7 and Q8 at S4. No go-ahead stands for the offer
+  to `dev`.
+
+#### This host, for S4
+
+- `build/`, `build-release/` and `build-pool/` in the worktree are this
+  entry's tree. H3's A arm is still `~/bench-runs/wal-ab-001/srcA` at
+  `1c4edbfe8`.
+- `TMPDIR` is tmpfs and pools nothing: a pooled server's `wal_dir`
+  goes on xfs (`$HOME/bench-runs/`).

@@ -787,7 +787,8 @@ re-read sixteen**; the others are as true as the commit each names.
   `WalTaggedStreamTest.ATornRecordAimedAtItsHeaderOverZeroesIsNotReadAfterTheOpen`
   and `...ATornRecordsHeaderDoesNotComeBackUnderALaterRunsBytes`, each
   red with the marker left out).
-  **What a pooled segment body adds** (WAL-AB-001-S3; built behind
+  **What a pooled segment body adds** (WAL-AB-001-S3, on
+  `wal-ab-001-s2-wip` at `c93ee5bab`; built behind
   `KDS_WAL_SEGMENT_POOL`, a build option that is off, and then only at two
   cores and above - `docs/spec/wal.md` §4.1): on a pooled body the lost
   sectors hold an earlier segment's bytes and not zeros, so **the gap is
