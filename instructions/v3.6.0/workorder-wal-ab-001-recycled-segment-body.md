@@ -1260,3 +1260,15 @@ changed in this stage.
   `c93ee5bab`'s 5,911 of 5,911.
 - **Stopped here**, at the order's stop for Q6. S6 is not opened.
 
+### S5's offer to `dev` skipped, 2026-12-03
+
+The merge of `wal-ab-001-s2-wip` at `c7c27b20e` over `dev` at `6ed6e862f`
+conflicted in `instructions/v3.6.0/index.md` - this order's row, rewritten
+at S5, beside `dev`'s row for WAL-AC-001 - and by rule 2b of
+`rule-dev-branch.md` the offer is skipped for this stage: the merge was
+aborted and nothing was pushed to `dev`. S3's landing met the same
+conflict and was resolved on a word that named the landing; no word names
+this one. **The cause is standing**: the work branch does not take `dev`,
+so every edit of that row meets it. S5's commit is on `origin` on the
+work branch, pushed with the hook skipped.
+
