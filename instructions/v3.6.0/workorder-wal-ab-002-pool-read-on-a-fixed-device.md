@@ -648,7 +648,7 @@ archive beside it.
   changes are `bench/` and `instructions/` only, and the suite ran 5,924
   of 5,924 on the same build inputs at `7c5b194c4` (S2's entry).
   Overhead not measured; it is measured at the milestone's close.
-- **Time**: 23:07 to about 23:33 UTC, which is 26 minutes against the
+- **Time**: 23:07 to 23:29 UTC, which is 22 minutes against the
   25-minute budget. That covers 45 s of builds, the 822 s pass and the
   analysis. There was no lock wait.
 - **Next**: S4, the close. Under Q6 (a) the pool's default stays off,
