@@ -1,6 +1,6 @@
 # CW-S0 - what a read of a resident page pays for its latches, counted and timed (`v3.5.0-91-g6ddcae43`)
 
-Work order: `instructions/v3.2.0/workorder-cw-optimistic-page-read.md`
+Work order: `instructions/v3.4.0/workorder-cw-optimistic-page-read.md`
 CW-S0 (M1-M5, the census), judged against V0 (CW-Q1 (a), adopted on the
 operator's standing go-ahead of 2026-11-22). Driver: `tools/ba_census.py`
 with three additions made for this stage (a `pointN` shape, the server's

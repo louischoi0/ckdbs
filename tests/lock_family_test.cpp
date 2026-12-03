@@ -737,7 +737,7 @@ TEST_F(LockDeadlockTest, AChildWhoseParentIsUnderARangeFenceWaitsForTheFence) {
 
 // ---- CP-S2b: the `U` mode, a version claim ---------------------------------
 //
-// `instructions/v3.2.0/workorder-cp-lock-model-exploration.md` §8.3 (CP-Q2
+// `instructions/v3.4.0/workorder-cp-lock-model-exploration.md` §8.3 (CP-Q2
 // (a)); `txn.md` §5 owns the rule. An `UPDATE` asks `U` on its row or its
 // window, `DELETE` and every `INSERT` ask `X`. `U` admits a foreign key's
 // `S` and `IS`, refuses `IX`, `U` and `X`; `U` covers `S`, `IS` and itself,
@@ -3795,7 +3795,7 @@ TEST_F(PurgeWaitTest, ARerunThatMeetsADdlWaitsForItAndThenPurges) {
 
 // ---- BO-S3: `sys.lock_waits`, one row per wait ----------------------------
 //
-// `instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md` §3.3. The
+// `instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md` §3.3. The
 // store is the process's, so each cell empties it first.
 
 class LockWaitsViewTest : public LockDeadlockTest {
@@ -4071,7 +4071,7 @@ TEST_F(LockWaitsViewTest, ADropHeldByAPositionedReaderIsARelationRowWithNoTransa
 
 // ---- CD-S2: PURGE DROPPED COLUMNS waits as PURGE does, and for an epoch ----
 //
-// `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md` §2 steps 3
+// `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md` §2 steps 3
 // and 6: a row whose writer is undecided or unseen by an older reader, and a
 // statement still on a schema word below the clean's, are each waited on in
 // the PurgeWait loop, polled, and refused `TxnConflict` at

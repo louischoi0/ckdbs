@@ -2,7 +2,7 @@
 """CP-S0 M6, the scripted half: does a `group` commit release its row `X`
 before its sync lands, with only the acknowledgement waiting?
 
-The cell (`instructions/v3.2.0/workorder-cp-lock-model-exploration.md`, the
+The cell (`instructions/v3.4.0/workorder-cp-lock-model-exploration.md`, the
 CP-S0 row of section 5, "M6"; section 1.1's last bullet; CP-Q5 (a)) is run
 against a real `kds_server`: two sessions on the newline debug surface, the
 first committing an `UPDATE` of one row, the second writing the same row the

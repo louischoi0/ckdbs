@@ -1317,7 +1317,7 @@ TEST_F(KwpSessionTest, APreparedStatementKeepsItsTextsPatternIdAndStatementKey) 
     EXPECT_EQ(text[0].payload, held[0].payload) << "one pattern_id";
 }
 
-// BW-S6 (BW-Q12.11 of `instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`):
+// BW-S6 (BW-Q12.11 of `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`):
 // a prepared column-listed INSERT takes its `?` in VALUES through the same
 // substitution as every other statement, and each value lands in its named
 // column.

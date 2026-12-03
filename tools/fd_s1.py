@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FD-S1's measurement (`instructions/v3.2.0/workorder-fd-log-volume-and-replay-range.md`).
+"""FD-S1's measurement (`instructions/v3.6.0/workorder-fd-log-volume-and-replay-range.md`).
 
     fd_s1.py --bin BUILD/kds_server --workdir DIR --port P --out RUNS.jsonl [--rounds 5] [--cells R,V,S]
 

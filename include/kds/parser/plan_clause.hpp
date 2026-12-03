@@ -9,7 +9,7 @@
 #include "kds/base/status.hpp"
 
 // **The plan's items, one production for both surfaces** (FO-R4,
-// instructions/v3.2.0/workorder-fo-plan-clause-templated-transaction.md §3.2):
+// instructions/v3.6.0/workorder-fo-plan-clause-templated-transaction.md §3.2):
 // a statement's own `PLAN [STRICT] ( <items> )` clause (FO-S1) and a stored
 // plan's variant body (`CREATE PLAN ... VARIANT <name> WHEN | ELSE <items>`,
 // `exec/plan_ddl.cpp`) are read by `ParsePlanItems` and nothing else.

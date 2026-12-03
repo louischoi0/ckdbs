@@ -9,7 +9,7 @@
 #include "kds/txn/lock_table.hpp"
 
 // **`sys.lock_waits`' rows: every lock wait that parked, one row each**
-// (`instructions/v3.0.0/workorder-bo-sys-statistics-show-sugar.md` §3.3,
+// (`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md` §3.3,
 // BO-S3). Memory-resident (BO-Q5 (b)): emptied by a restart and by a
 // restore, never a catalog page.
 //

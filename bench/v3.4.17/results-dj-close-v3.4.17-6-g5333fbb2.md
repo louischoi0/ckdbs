@@ -3,7 +3,7 @@
 Measured 2026-11-20 at `v3.4.17-6-g5333fbb2` (`5333fbb2`, worktree
 `dj-connections-sessions-cursors`, the code DJ closes with) against
 `v3.4.17-1-g054dbc5e` (`054dbc5e`, the commit DJ opened from), for
-`instructions/v3.2.0/workorder-dj-connections-sessions-cursors.md` §5
+`instructions/v3.5.0/workorder-dj-connections-sessions-cursors.md` §5
 (DJ-S5), DJ-R1, DJ-R6 and DJ-R7. **No delta of DJ's is resolved on this
 host: no arm's difference from A keeps its sign across the two runs, and
 every one sits inside the A-to-A2 spread of one run or the other.**

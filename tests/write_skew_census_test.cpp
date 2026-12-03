@@ -1,4 +1,4 @@
-// EK-S0's census (instructions/v3.2.0/workorder-ek-write-skew-outside-named-units.md
+// EK-S0's census (instructions/v3.6.0/workorder-ek-write-skew-outside-named-units.md
 // §2, §7): the write skews the named units of `docs/spec/txn.md` §5 do not
 // close, each as two transactions on the two-core rig - one session a core -
 // at `REPEATABLE READ` and at `READ COMMITTED`.

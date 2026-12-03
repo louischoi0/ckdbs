@@ -35,7 +35,7 @@ outer side).
 |---|---|
 | date executed | 2026-11-27, part 1 21:51:47-21:58:36 UTC, part 2 about 21:58:50-21:59:47 UTC |
 | branch / commit | `worktree-eb-key-forms-in-the-executor` at `b761306e0`, `git describe --tags` = `v3.4.17-225-gb761306e0`. The build inputs are `9e7597d5d`'s; `b761306e0` adds only the driver |
-| work order | `instructions/v3.2.0/workorder-eb-key-forms-in-the-executor.md` §5, EB-S0; EB-Q1 (a) |
+| work order | `instructions/v3.5.0/workorder-eb-key-forms-in-the-executor.md` §5, EB-S0; EB-Q1 (a) |
 | build | Release (`cmake -DCMAKE_BUILD_TYPE=Release`), built in this worktree at 21:49:44 UTC before any EB code was written |
 | binary | a copy, `build-release/eb-s0-run/kds_server.measured`, sha256 `c4ad5c210a12130abd264a5e7efa8750056be9a207a595377a60f76d48a34c84`; one binary for both parts |
 | server | `cores = 1`, `durability = relaxed`, `buffer_pool_frames = 262144`, `join_order = planned`, pinned to CPU 2 (`taskset`), port 31993; one fresh server and data file per row count |

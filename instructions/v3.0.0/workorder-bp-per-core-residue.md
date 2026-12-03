@@ -50,7 +50,7 @@ The operator's words, and a rule that restates them, are decisions rather
 than claims, so they carry no tag.
 
 **The letter.** `[source-read]` BO is the last letter under
-`instructions/v3.0.0/` (`workorder-bo-sys-statistics-show-sugar.md`). No file
+`instructions/v3.0.0/` (`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md`). No file
 under `instructions/`, `docs/`, `src/` or `include/` uses BP. The operator
 named no letter, so BP is CLA's choice, and BP-Q12 puts it to the operator.
 
@@ -783,7 +783,7 @@ measurement, and `R` the re-exploration or rejection.
   - `InFlight` calls and misses, and the slots read per miss, by counter;
   - the `PURGE` cell and the named-key cell at `cores = 1, 4`;
   - for the cap: whether any §6.1 cell, or BL's session-skew premise
-    (`workorder-bl-session-balancer-priority-affinity.md` §5.1), reaches
+    (`instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md` §5.1), reaches
     1,024 concurrent transactions on one core.
 - **C.** None in BP. BP-Q7's options:
   - (a) keep;

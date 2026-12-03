@@ -5,7 +5,7 @@
                      [--durability group] [--clients 4] [--secs 25] [--warm 4]
                      [--cells select-pk:10000,update-lit:200,...] --out OUT.json
 
-`instructions/v3.2.0/workorder-db-torn-page-healing.md` §5 (DB-S0) and DB-Q5 (a).
+`instructions/v3.4.0/workorder-db-torn-page-healing.md` §5 (DB-S0) and DB-Q5 (a).
 Per cell a fresh server and a fresh data file (`cores`, `durability`, the
 default `checkpoint_interval_ms`, `buffer_pool_frames = 65536` unless the cell
 names its own), the cell's relation loaded, `--warm` seconds of the workload,

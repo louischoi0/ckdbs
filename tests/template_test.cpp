@@ -10,7 +10,7 @@
 #include "kds/server/session.hpp"
 #include "lock_family_fixture.hpp"
 
-// FQ-S1 (`instructions/v3.2.0/workorder-fq-templated-transaction.md`,
+// FQ-S1 (`instructions/v3.6.0/workorder-fq-templated-transaction.md`,
 // `docs/spec/template.md`): a templated transaction is registered once, as a
 // `sys.templates` row, and called as one statement that is one transaction.
 // Nothing is kept compiled: every call binds its arguments into the stored

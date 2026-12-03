@@ -380,7 +380,7 @@ include(GoogleTest)
 
 gtest_discover_tests(kds_tests)
 
-# BS's cells (instructions/v3.0.0/workorder-bs-test-hardening.md §6.1) carry
+# BS's cells (instructions/v3.4.0/workorder-bs-test-hardening.md §6.1) carry
 # the ctest label `bs-nightly`: scripts/test.sh excludes it, so the push hook
 # never runs one, and scripts/bs/nightly.sh runs them. A binary of their own,
 # so a BS cell's operator new replacement or fork never reaches kds_tests.

@@ -32,7 +32,7 @@ pressure. It is met here by pool misses the page cache answered (49.4 % and
 |---|---|
 | date executed | 2026-11-22, 13:27:13-13:28:20 UTC (run 2; run 1 lost its JSON to an M3 load failure, below) |
 | branch / commit | `worktree-dm-s0-spike` at `1b3a4583`, `git describe --tags` = `v3.5.0-88-g1b3a4583` |
-| work order | `instructions/v3.2.0/workorder-dm-leaf-upper-bound.md` §5, DM-S0 |
+| work order | `instructions/v3.4.0/workorder-dm-leaf-upper-bound.md` §5, DM-S0 |
 | build | Release, `-DKDS_BUILD_TESTS=OFF -DKDS_BUILD_SIM=OFF`, from `git archive 1b3a4583` |
 | binary | a copy at `/home/louis/dm-s0-run/kds_server_spike`, sha256 `dd9467f485b5f404a28af0d4af66131e93b329c639e1a7d8a52fa0366bd536fe` |
 | device | `/dev/nvme0n1p1`, ext4 (`df -T` at run time) |

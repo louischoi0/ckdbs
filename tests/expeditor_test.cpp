@@ -1187,7 +1187,7 @@ TEST_F(ExpeditorTest, APeerThatOwnsAnAssertionMountsAndComesUpEnforcingIt) {
 
 // ---- BL-S2: a session placed per transaction ------------------------------
 //
-// `instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`
+// `instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`
 // BL-R1, BL-R6. A listener asks its placer at each transaction's head, and
 // a core other than its own takes the whole connection. The placer here is
 // the test's: it names the core outright, so every cell decides the move

@@ -1,7 +1,7 @@
 # FA-S4 - the commit, the carve and the checkpoint's residue: an interleaved A/B on the census's cells
 
 Measured 2026-11-30 on worktree `fa-what-still-stops-a-core`, for
-`instructions/v3.2.0/workorder-fa-what-still-stops-a-core.md` §4 (FA-S4).
+`instructions/v3.5.0/workorder-fa-what-still-stops-a-core.md` §4 (FA-S4).
 Arm **A** is the base, `eec5268ae` (`v3.5.2-6-geec5268ae`); arm **B** is the
 stage's closing commit, `ed0ffce03` (`v3.5.2-10-ged0ffce03`). Driver
 `tools/fa_s0_census.py`, tables by `tools/fa_ab_report.py`; records under

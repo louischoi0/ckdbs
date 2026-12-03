@@ -2,7 +2,7 @@
 """DU's close: the milestone's whole code change, base against closing commit,
 on the writes DU serves and on the writes it does not.
 
-`instructions/v3.2.0/workorder-du-keyed-write.md` section 5 (DU-S4). Arms are
+`instructions/v3.5.0/workorder-du-keyed-write.md` section 5 (DU-S4). Arms are
 `LABEL=BINARY`, two of them: the commit DU opened from and the commit that
 closes it. Each arm is one server (a copy of its binary, hashed) on a fresh
 data file, `cores = 1`, `durability = relaxed`, both pinned to one CPU and

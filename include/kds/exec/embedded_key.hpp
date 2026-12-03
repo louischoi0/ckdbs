@@ -10,7 +10,7 @@
 
 // ---- The embedded primary key (DR-S3e, F1) ----------------------------------
 //
-// `instructions/v3.2.0/workorder-dr-primary-key-over-keystone.md` §2a. A
+// `instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md` §2a. A
 // btree relation whose declared primary key is made of columns whose
 // order-preserving codes total 48 bits or less carries no index for it: the
 // key *is* the Keystone id. The Keystone is left as it is (DR-R1) - a

@@ -122,7 +122,7 @@ struct CandidateRef {
 
 // **What an execution signal is keyed by: the pattern and the candidate it
 // targeted, together** (DI-S2,
-// `instructions/v3.2.0/workorder-di-shape-identity.md` DI-Q12 (a)). A
+// `instructions/v3.4.0/workorder-di-shape-identity.md` DI-Q12 (a)). A
 // pattern id is a hash of the statement's text and holds no namespace and
 // no relation oid, so one pattern is two statements wherever a name in it
 // resolves to two relations - under two namespaces, or over a relation

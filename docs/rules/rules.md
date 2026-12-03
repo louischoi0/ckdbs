@@ -54,7 +54,7 @@ Normative coding rules for the KDS storage engine. Rules only: design rationale 
 
 ## 3a. Statistics
 
-- **Statistics queue no statement** (the operator's rule, 2026-11-20; `instructions/v3.2.0/raft-marks-2026-11-20.md` §9): *"statistics must not, in any case, line up a write or a read (query execution)."* A statistic is a count, a sum, a sample or a timing the engine keeps about what ran, whose loss changes no statement's answer. Recording one, gathering one and consulting one never make a statement wait:
+- **Statistics queue no statement** (the operator's rule, 2026-11-20; `instructions/v3.4.0/raft-marks-2026-11-20.md` §9): *"statistics must not, in any case, line up a write or a read (query execution)."* A statistic is a count, a sum, a sample or a timing the engine keeps about what ran, whose loss changes no statement's answer. Recording one, gathering one and consulting one never make a statement wait:
   - (a) a record on a statement's path writes its own core's state and takes nothing a statement on another core can hold - no latch shared across cores or instance-wide, no page hold, no lock unit;
   - (b) a record waits for no reader of the statistic - a view's builder, a steward, a controller's tick. A record that would wait is dropped and counted instead: the count is what may be lost, never the statement's time;
   - (c) what a record does under anything it holds is bounded by a constant: no scan of a table, and no allocation but a stated first sight;
@@ -63,7 +63,7 @@ Normative coding rules for the KDS storage engine. Rules only: design rationale 
 
 - **A switched-off consumer collects nothing** (the operator's rule, 2026-11-20; the same file, §10). Where a setting turns off the only consumer of a statistic, a statement's path records nothing for it: what the statement pays is the read of the switch, and nothing is built, noted or kept on its behalf. Turning the consumer on starts it from no evidence - a performance event, never a fabricated count. The rule adds no switch: a statistic a `sys` view reports is consumed by whoever reads the view.
 
-  **Both rules are binding on every statistics path, and the tree meets them** since DL (`instructions/v3.2.0/workorder-dl-statistics-queue-no-statement.md`, whose §1.3 is the census of every path and §4 the readings below, each with who decided it). The shapes a statistics path takes:
+  **Both rules are binding on every statistics path, and the tree meets them** since DL (`instructions/v3.5.0/workorder-dl-statistics-queue-no-statement.md`, whose §1.3 is the census of every path and §4 the readings below, each with who decided it). The shapes a statistics path takes:
   - **a row of fixed counters takes no latch**: relaxed single-writer words in its core's part - a table that is never moved (`stats/counter_table.hpp`), a block of words (`CabinStore`), a slot table whose state is an atomic word (`stats/access_stats.hpp`) - which a reader reads as they stand. A row's columns may differ by an event in flight;
   - **a row that is more than counters is under its part's latch, which a record takes by the try form** (`LatchGuard(Latch*, std::try_to_lock)`): a record that meets a reader's copy is dropped and counted in a `sys.meta` field of its store, apart from the store's bound drops;
   - **a reader copies and lets go**: room made before the hold, nothing merged, sorted, decoded or allocated under it;

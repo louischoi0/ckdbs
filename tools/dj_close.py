@@ -2,7 +2,7 @@
 """DJ-S5's close: what DJ costs the paths it touched, the commit DJ opened
 from (A) against the closing code (B), with DJ's keys unset and set.
 
-`instructions/v3.2.0/workorder-dj-connections-sessions-cursors.md` §5
+`instructions/v3.5.0/workorder-dj-connections-sessions-cursors.md` §5
 (DJ-S5), DJ-R1, DJ-R6, DJ-R7. Four arms, each a server of its own, started
 afresh in every lifetime:
 

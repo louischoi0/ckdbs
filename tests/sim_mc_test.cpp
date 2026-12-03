@@ -1,4 +1,4 @@
-// EC-S1 (`instructions/v3.2.0/workorder-ec-multi-core-crash-harness.md`): the
+// EC-S1 (`instructions/v3.6.0/workorder-ec-multi-core-crash-harness.md`): the
 // multi-core harness's cells in the suite. The corpus is `ckdbs-sim-mc`'s
 // (`scripts/sim.sh`'s smoke, `scripts/bs/nightly.sh`'s `mc-sim`); these pin
 // what the corpus stands on.

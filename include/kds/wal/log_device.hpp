@@ -51,7 +51,7 @@
 // of them behind; the next open skips them (`FileLogDevice::Open`).
 //
 // **A segment enters the run in one of two ways** (DY,
-// `instructions/v3.2.0/workorder-dy-segment-roll-off-the-latch.md` §7, P0):
+// `instructions/v3.5.0/workorder-dy-segment-roll-off-the-latch.md` §7, P0):
 //
 //   - `CreateSegment` makes it, its header and its name durable before it
 //     returns - the roll that holds its caller for that I/O;

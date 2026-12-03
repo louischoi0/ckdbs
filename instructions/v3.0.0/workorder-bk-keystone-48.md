@@ -34,7 +34,7 @@ same day were lettered BK too, found when `main` was merged again for the
 push; on the operator's word of 2026-10-11 (W5,
 `raft-marks-2026-10-11-keystone-48.md` §4) they are BN
 (`workorder-bn-opt-read-update-path.md`) and BO
-(`workorder-bo-sys-statistics-show-sugar.md`) - BM, the first choice for
+(`instructions/v3.4.0/workorder-bo-sys-statistics-show-sugar.md`) - BM, the first choice for
 the read/update order, was taken on `main` by
 `workorder-bm-scan-row-kernel.md` before the relettering landed on
 2026-10-12 - and this order, written first that day (02:11 UTC), keeps BK. Every reference followed the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""EM-S0's premise (`instructions/v3.2.0/workorder-em-front-end-reuse-without-quiet-wrong.md`
+"""EM-S0's premise (`instructions/v3.5.0/workorder-em-front-end-reuse-without-quiet-wrong.md`
 section 6, EM-S0 (iii)): what the statement front end's repeated work costs.
 
 One server, `cores = 1`, `relaxed` durability, the server pinned to one CPU and

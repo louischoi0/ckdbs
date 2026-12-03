@@ -61,7 +61,7 @@ idempotent (BF-R7). A freed id comes back through the store's free list
 - a `CREATE TABLE` that failed before its anchor existed, and one rolled
   back in the run whose queued job a crash lost (DV-Q8). A create that does
   not stand is otherwise reclaimed as a dropped relation is (DV-S2,
-  `instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`): one
+  `instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`): one
   rolled back or failed in the run is queued at its transaction's end with
   the roots its anchor names, gated as a rolled-back `CREATE INDEX`'s tree
   is (BY-R2), and a crash loser's is found by the mount's undo, which hands

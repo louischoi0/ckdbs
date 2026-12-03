@@ -1,6 +1,6 @@
 # DO-S1 - E1 and E3: the sorts out of the checkpoint's holds, the frame table sized once (`v3.5.0-56-g47f7016c` against S1)
 
-Work order: `instructions/v3.2.0/workorder-do-frame-table-long-holds.md`
+Work order: `instructions/v3.5.0/workorder-do-frame-table-long-holds.md`
 DO-S1. Measured 2026-11-21 on the worktree `dg-wal-segment-body` (branch
 `worktree-do-frame-table-long-holds`). **A** is DO-S0's tree, `47f7016c`
 (`v3.5.0-56-g47f7016c`); **B** is A plus E1 and E3, the tree the DO-S1

@@ -236,7 +236,7 @@ Two scalar functions, in a WHERE comparison only (`parser-v2.md` I10;
 Both sides of a comparison must be of one type: `v = NOW()` over an
 `int64` column is refused `InvalidArgument` at the call's byte.
 
-**One catalog** (FP-S1, `instructions/v3.2.0/workorder-fp-extension-interface.md`
+**One catalog** (FP-S1, `instructions/v3.6.0/workorder-fp-extension-interface.md`
 FP-R9, FP-M1): every scalar function - these two and §3.2b's - is one
 `FunctionEntry`, found by one `FindFunction`, declaring its purity. An entry
 has a **row form** (an evaluator over the column's value: `DATE`, `NOW`) or a

@@ -9,7 +9,7 @@
 #include "kds/base/status.hpp"
 #include "kds/parser/lexer.hpp"
 
-// **A managed plan's `WHEN` rule** (CX-S1b, instructions/v3.2.0/
+// **A managed plan's `WHEN` rule** (CX-S1b, instructions/v3.4.0/
 // workorder-cx-managed-plans.md CX-R4, CX-Q5): what chooses one of an
 // administrator's plan's variants for a statement, from the statement's
 // arguments alone.

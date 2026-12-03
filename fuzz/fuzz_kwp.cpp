@@ -1,4 +1,4 @@
-// BS-S5 target 2: KWP/1 (instructions/v3.0.0/workorder-bs-test-hardening.md).
+// BS-S5 target 2: KWP/1 (instructions/v3.4.0/workorder-bs-test-hardening.md).
 //
 // The bytes a client sends - frame decode, the handshake and, behind it,
 // SCRAM or the statement frames - into one `KwpSession` over a fresh

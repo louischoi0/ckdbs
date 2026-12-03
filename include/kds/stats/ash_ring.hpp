@@ -9,7 +9,7 @@
 #include "kds/base/latch.hpp"
 #include "kds/stats/ash_record.hpp"
 
-// **One core's ASH ring** (`instructions/v3.2.0/workorder-cj-wait-events-ash.md`
+// **One core's ASH ring** (`instructions/v3.4.0/workorder-cj-wait-events-ash.md`
 // §2.7, CJ's WE06; decisions WD7, WD8): a fixed circular buffer of 64-byte
 // records, sized in bytes at construction (`kds.ash.ring_bytes_per_core`, 4 MiB
 // by default) and overwriting its oldest record when full. Memory only.

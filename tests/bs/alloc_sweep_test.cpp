@@ -1,4 +1,4 @@
-// BS-S3's allocation sweep (instructions/v3.0.0/workorder-bs-test-hardening.md).
+// BS-S3's allocation sweep (instructions/v3.4.0/workorder-bs-test-hardening.md).
 //
 // For each statement kind: fail its Nth allocation in a forked child, for a
 // fixed budget of N (BS-A5: the first and last few and an even spread), and

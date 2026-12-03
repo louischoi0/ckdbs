@@ -44,7 +44,7 @@
 // ---- A live connection (BL-S2) ------------------------------------------
 //
 // **The same inbox carries a connection between transactions** (BL-R6,
-// `instructions/v3.0.0/workorder-bl-session-balancer-priority-affinity.md`):
+// `instructions/v3.4.0/workorder-bl-session-balancer-priority-affinity.md`):
 // a session is placed on a core per transaction, not for its life, so a
 // listener hands a whole connection - its socket, its protocol state, its
 // session - to the core its next transaction runs on. The carrier is this

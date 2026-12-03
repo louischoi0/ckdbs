@@ -1,6 +1,6 @@
 # eqbench - one client for three engines
 
-EO's harness (`instructions/v3.2.0/workorder-eo-three-engine-equal-client.md`,
+EO's harness (`instructions/v3.5.0/workorder-eo-three-engine-equal-client.md`,
 `bench/README.md` "Three engines on one client"): one Rust binary drives KDS
 (KWP/1), PostgreSQL and Oracle Database Free through the same scenario code,
 the same seeded parameter sequence and the same statements, and writes one

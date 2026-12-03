@@ -1,6 +1,6 @@
 # DB-S0 premise census: page writes against log bytes
 
-What DB (`instructions/v3.2.0/workorder-db-torn-page-healing.md`) will log
+What DB (`instructions/v3.4.0/workorder-db-torn-page-healing.md`) will log
 is one 8,192-byte `FULL_PAGE_IMAGE` per logged page at its first exclusive
 fetch after the page was copied for a device write (or loaded). This census
 measures the quantity that sets that volume - **pages written per second** -

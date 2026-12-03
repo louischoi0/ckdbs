@@ -10,7 +10,7 @@
 #include "kds/sched/wait_state.hpp"
 #include "kds/stats/ash_ring.hpp"
 
-// **The ASH sampler** (`instructions/v3.2.0/workorder-cj-wait-events-ash.md`
+// **The ASH sampler** (`instructions/v3.4.0/workorder-cj-wait-events-ash.md`
 // §2.7, CJ's WE07; decisions WD6, WD11, WD13, CJ-Q6, CJ-Q11): one per core,
 // driven by the reactor's turn, not by a thread or a timer (I1: it reads only
 // its own core's tasks).

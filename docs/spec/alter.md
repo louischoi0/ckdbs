@@ -3,9 +3,9 @@
 Decisions AL1-AL11. `ALTER TABLE` changes catalog facts and no tuple bytes;
 a form outside that class is refused at the earliest layer that knows the
 byte. AL11 (`ADD`/`DROP COLUMN`) is BW's
-(`instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`); cleaning a
+(`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`); cleaning a
 dropped column and reusing its slot are CD's
-(`instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md`), and the one data rewrite
+(`instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`), and the one data rewrite
 here is that clean, of bytes no statement can read. `DROP TABLE` is its own feature (`docs/spec/drop-table.md`) and shares
 AL4's RESTRICT predicate.
 
@@ -332,10 +332,10 @@ value read as the key; and after a `DROP` and an `ADD` of one column each,
 an old full row has the new full form's length. Positional SQL text carries no
 shape to check, so a positional statement written before a change is the
 writer's to re-read. **A column list closes it** (BW-S6, BW-R13 of
-`instructions/v3.2.0/workorder-bw-instant-add-drop-column.md`): `INSERT
+`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): `INSERT
 INTO t (c1, c2, ...) VALUES (...)` names its columns, so no column change
 can shift its values. Names match ignoring case, as every column name does
-(`parser-v2.md`; `instructions/v3.2.0/raft-marks-2026-10-15.md` §1); an unknown
+(`parser-v2.md`; `instructions/v3.3.0/raft-marks-2026-10-15.md` §1); an unknown
 or dropped name and a repeated one are refused at their byte; a nullable
 column the list leaves out is NULL - every added column is nullable, so a
 list written before an `ADD` stays valid after it - and a NOT NULL one left
@@ -364,7 +364,7 @@ NULL - before the decide; no value it shows is wrong. This is the
 contract (EZ-Q4 (a)): isolating readers from an open column change is a
 catalog-MVCC item of its own, and no order builds it.
 
-**`PURGE DROPPED COLUMNS FROM <t>`** (CD, `instructions/v3.2.0/workorder-cd-dropped-column-cleaning.md`)
+**`PURGE DROPPED COLUMNS FROM <t>`** (CD, `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`)
 cleans every dropped column of the relation in place and flags it.
 - Autocommit, admin, under the relation's `IX`: readers and writers go on;
   a column DDL waits. **It is a run** (FA-S3,

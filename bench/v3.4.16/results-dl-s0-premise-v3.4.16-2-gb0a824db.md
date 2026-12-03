@@ -1,6 +1,6 @@
 # DL-S0 premise: what a statistic costs the statements it describes
 
-`instructions/v3.2.0/workorder-dl-statistics-queue-no-statement.md` §5 "DL-S0's cells" M1-M4, DL-Q4.
+`instructions/v3.5.0/workorder-dl-statistics-queue-no-statement.md` §5 "DL-S0's cells" M1-M4, DL-Q4.
 
 **Finding.** The run was not quiet and only one effect is large enough to read through the noise: **the
 collector's eviction scan.** Once more than 4,096 statement shapes are live, a statement costs **202.8 us of

@@ -134,7 +134,7 @@ engine's sync is not re-timed untraced beyond the close's figure.
 
 ## Is it DY's segment roll? No.
 
-DY (`instructions/v3.2.0/workorder-dy-segment-roll-off-the-latch.md`) is the
+DY (`instructions/v3.5.0/workorder-dy-segment-roll-off-the-latch.md`) is the
 roll: the sync of the segment it leaves, taken under the stream latch.
 
 | evidence | reading |

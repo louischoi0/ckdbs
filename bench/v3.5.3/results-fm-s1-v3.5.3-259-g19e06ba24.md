@@ -34,7 +34,7 @@ entry's own arm, was not run.
 | worktree, branch | `wf-fm`, branch `wf-fm` at `19e06ba24`, the driver's S1 cells uncommitted at the run and committed with this file |
 | binary | the opening commit's, built for FM-S0 (`results-fm-s0-v3.5.3-258-g5bb512ce6.md`: `5bb512ce6` with the host's Android diff, `Release`) |
 | arms | A, and C a byte copy of A in a second file; `cores = 1`; reactors on CPUs 2 and 3 swapped every round; arm order alternated; driver on CPUs 0-1 |
-| work order | `instructions/v3.2.0/workorder-fm-costs-never-located.md` §4, FM-S1 |
+| work order | `instructions/v3.6.0/workorder-fm-costs-never-located.md` §4, FM-S1 |
 | driver | `tools/fm_s0.py --rounds 5 --n 10000 --n-row 100000 --k-join 10 --cells reject,updall,fwdf,revf,join_restart`; then `--n-row 100000 --k-analyze 30 --cells analyze_walk`; the committed driver carries the review's fixes, made after the run (`join_restart` pins both phases of a round to one CPU; `analyze_walk` settles after its load, refuses a missing DB time and keeps the last `ANALYZE` text) |
 | device | `$HOME/bench-runs/fm/s1/`, `s1b/` (`/dev/block/dm-60`, f2fs) |
 | host | as FM-S0: aarch64 under PRoot, 4 CPUs in the affinity, no `perf`, no PMU, no valgrind |

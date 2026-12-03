@@ -11,7 +11,7 @@
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
-// DN's heap (`instructions/v3.2.0/workorder-dn-heap-rowid.md`): data pages
+// DN's heap (`instructions/v3.5.0/workorder-dn-heap-rowid.md`): data pages
 // addressed by rowid, every key access through an index naming the rowid,
 // a full scan that reads the data pages. These cells pin the surface DN-S2
 // built - the primary key forms (DN-D3, DN-D5, DN-Q13 (c)), `keyidentity`

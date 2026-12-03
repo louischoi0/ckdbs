@@ -1,6 +1,6 @@
 #!/bin/sh
 # BS-S2: line and branch coverage of src/, per subsystem, against the
-# recorded floor (instructions/v3.0.0/workorder-bs-test-hardening.md;
+# recorded floor (instructions/v3.4.0/workorder-bs-test-hardening.md;
 # BS-Q2 (a) clang's source-based coverage, BS-Q4 (b) a drop below the floor
 # fails the nightly and never a push).
 #

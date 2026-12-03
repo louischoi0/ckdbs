@@ -22,7 +22,7 @@
 #include "reclaim_census.hpp"
 #include "view_text.hpp"
 
-// DV (`instructions/v3.2.0/workorder-dv-unreachable-page-reclaim.md`): the
+// DV (`instructions/v3.5.0/workorder-dv-unreachable-page-reclaim.md`): the
 // volume census over volumes each leak class of the order's §1 produces.
 // DV-S0 measures: each cell prints what the census found, and asserts only
 // that the mark was whole (DV-R1) and that a clean volume reads zero.

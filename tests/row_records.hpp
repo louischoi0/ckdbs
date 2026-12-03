@@ -1,7 +1,7 @@
 #pragma once
 
 // **A log read as redo reads it** (GA,
-// `instructions/v3.2.0/workorder-ga-fixed-length-row-in-the-log.md` GA-R6):
+// `instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md` GA-R6):
 // every row record and undo append the engine logs is packed where it packs
 // (`WalManager::AppendRow`, kinds 38 to 41), and a test that asks a log what
 // rows it wrote - their order, their tuples, their undo links - reads each

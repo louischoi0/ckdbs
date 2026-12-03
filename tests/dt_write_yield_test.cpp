@@ -9,7 +9,7 @@
 #include "kds/server/session.hpp"
 #include "lock_family_fixture.hpp"
 
-// DT (`instructions/v3.2.0/workorder-dt-write-path-yield.md`): a write's walk
+// DT (`instructions/v3.5.0/workorder-dt-write-path-yield.md`): a write's walk
 // gives its core back between two leaves, and a key loop between two
 // descents - a slice boundary's yield, on one reactor.
 //
@@ -490,7 +490,7 @@ TEST_F(WriteYieldTest, TheSynchronousPathTakesACancelAtAPauseToo) {
 
 // ---- Beside DU: a write that finds its rows by a key -------------------------
 //
-// `instructions/v3.2.0/workorder-du-keyed-write.md`: a write's rows are found
+// `instructions/v3.5.0/workorder-du-keyed-write.md`: a write's rows are found
 // through an index its WHERE enters, a heap's tuple key window through its
 // Keystone index, a btree's by a walk of the window. Each is a loop of
 // descents or a walk, and each gives its core back as the list's loop and

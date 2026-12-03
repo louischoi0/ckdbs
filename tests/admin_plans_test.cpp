@@ -30,7 +30,7 @@
 #include "kds/txn/manager.hpp"
 #include "reclaim_census.hpp"
 
-// The administrator's plan (CX-S1b, instructions/v3.2.0/
+// The administrator's plan (CX-S1b, instructions/v3.4.0/
 // workorder-cx-managed-plans.md CX-R1, CX-R4, CX-R9; exec/admin_plans.hpp,
 // exec/plan_rule.hpp, exec/plan_ddl.hpp). What this file pins: a `WHEN`
 // rule is total and reads arguments alone; the DDL's grammar and its
@@ -1778,7 +1778,7 @@ TEST_F(AdminPlanTest, AnEnabledPlanRestrictsItsRelationsDropAndADisabledOneReads
 
 // ---- DI-S4: a plan that can match no statement says so ------------------------
 //
-// `instructions/v3.2.0/workorder-di-shape-identity.md` DI-Q5 (a), DI-Q10 (a).
+// `instructions/v3.4.0/workorder-di-shape-identity.md` DI-Q5 (a), DI-Q10 (a).
 // A plan's key is its statement's fetch id - a hash of the text - and its
 // relations' oids. A rename keeps the oids and changes the spelling that
 // reaches them: the old text no longer resolves, the new one is another

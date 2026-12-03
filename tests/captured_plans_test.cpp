@@ -17,7 +17,7 @@
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/manager.hpp"
 
-// `join_order = fixed` (CX-S0, instructions/v3.2.0/workorder-cx-managed-plans.md):
+// `join_order = fixed` (CX-S0, instructions/v3.4.0/workorder-cx-managed-plans.md):
 // a shape's first priced search is captured, and every later compile of the
 // shape runs the captured order whatever the statistics do after. Pinned on
 // the compile's chain and on what a client sees - ANALYZE's plan line,

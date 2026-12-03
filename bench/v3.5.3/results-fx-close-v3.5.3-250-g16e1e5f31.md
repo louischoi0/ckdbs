@@ -19,7 +19,7 @@ regression is attributed to FX; none is claimed absent below about 0.3 us.
 | worktree, branch | `wf-fx`, branch `wf-fx` |
 | A | `74aa16870`, an archive export built `Release`, `KDS_BUILD_TESTS=OFF`, `KDS_BUILD_SIM=OFF`; `kds_server_A` sha256 `7610e50b...2b76` |
 | B binaries | `B`: worktree `build-release` at `16e1e5f31` (sha256 `56bd0b71...21b5`), used for M2 and the purge's first B cell; `B3`: A's archive with FX's three engine files overlaid, A's flags; `B4`: A plus the first btree change only; `B5`: A plus the final btree change only (the restart's re-read moved out of the loop, below); `B2`, `B6`: worktree builds with the purge's deferral to a waiter, B6 the final one (woken waiters only); `Acopy`: a byte copy of A |
-| work order | `instructions/v3.2.0/workorder-fx-cures-that-are-quiet-wrong.md` §4, FX-S4 |
+| work order | `instructions/v3.6.0/workorder-fx-cures-that-are-quiet-wrong.md` §4, FX-S4 |
 | driver | `tools/dk_close.py` (DK's M1: three servers A, A2 = A's file again, B, `cores = 1`, reactors pinned to CPUs 4-6 rotated a round; M2: `cores` 2 and 4, 4 sessions a core); `tools/fx_s0_census.py` (`purgefence`, `append8`) |
 | device | `$HOME/bench-runs/fx/close/` (ext4) |
 | host | 24 CPUs shared; load average 5.4 at the start |

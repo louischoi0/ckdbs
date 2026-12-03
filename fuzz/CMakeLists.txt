@@ -1,4 +1,4 @@
-# BS-S5's coverage-guided fuzz targets (instructions/v3.0.0/workorder-bs-test-hardening.md):
+# BS-S5's coverage-guided fuzz targets (instructions/v3.4.0/workorder-bs-test-hardening.md):
 # libFuzzer binaries, clang only (BS-Q2 (a)), built when KDS_FUZZ is on - in a
 # build directory of their own, by scripts/bs/fuzz.sh, never by the push hook
 # (§6.1). Each target's corpus is fuzz/corpus/<target>/, committed (BS-R3).

@@ -16,7 +16,7 @@
 #include "kds/storage/in_memory_page_store.hpp"
 
 // An `ORDER BY` served by the order a structure already holds (CV,
-// `instructions/v3.2.0/workorder-cv-ordered-index-walk.md`).
+// `instructions/v3.4.0/workorder-cv-ordered-index-walk.md`).
 //
 // **CV-R1: the reply under `ORDER BY` is the sort's reply.** Every case
 // here compares a statement the compiler elides against the same statement
@@ -515,7 +515,7 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
 
 // ---- EB-S1: a bound with an open or a strict end ----------------------------
 //
-// `instructions/v3.2.0/workorder-eb-key-forms-in-the-executor.md` S1,
+// `instructions/v3.5.0/workorder-eb-key-forms-in-the-executor.md` S1,
 // EB-Q2 (b) as adopted: an open or strict end ranks where a strict tuple key
 // range ranks - it replaces a bare walk and nothing else - and an index
 // takes one where its walk in key order seeds an elided `ORDER BY ...
@@ -716,7 +716,7 @@ TEST_F(KeyBoundTest, AHeapsKeystoneIsWalkedInKeyOrderFromItsBound) {
 
 // ---- EB-S2: a join by a whole key ------------------------------------------
 //
-// `instructions/v3.2.0/workorder-eb-key-forms-in-the-executor.md` S2: a
+// `instructions/v3.5.0/workorder-eb-key-forms-in-the-executor.md` S2: a
 // correlated index probe descends by every prefix column an equality pins -
 // a literal's or an outer row's - and a join on every column of an embedded
 // primary key descends by the id the outer row's values encode to (EB-R3).
@@ -865,7 +865,7 @@ TEST(EmbeddedProbeTrailTest, AnEmbeddedKeyProbeIsNoTrailsStep) {
 
 // ---- EB-S3: an order an embedded key already holds --------------------------
 //
-// `instructions/v3.2.0/workorder-eb-key-forms-in-the-executor.md` S3: the
+// `instructions/v3.5.0/workorder-eb-key-forms-in-the-executor.md` S3: the
 // rows of a relation whose primary key is embedded are in key order, so an
 // ascending `ORDER BY` of the key's columns - whole or a prefix - and the
 // whole key descending under a LIMIT are not sorted. Every reply is checked

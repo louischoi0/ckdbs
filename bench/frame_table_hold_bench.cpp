@@ -1,5 +1,5 @@
 // How long the frame table's structure latch is held, and what a hold costs
-// the fetches on other cores (DO-S0, `instructions/v3.2.0/workorder-do-frame-table-long-holds.md`).
+// the fetches on other cores (DO-S0, `instructions/v3.5.0/workorder-do-frame-table-long-holds.md`).
 //
 // ---- What is measured ------------------------------------------------------
 //

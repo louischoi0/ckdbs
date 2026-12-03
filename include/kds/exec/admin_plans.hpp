@@ -18,7 +18,7 @@
 #include "kds/exec/plan_rule.hpp"
 #include "kds/parser/plan_clause.hpp"
 
-// **The administrator's plans** (CX-S1b, instructions/v3.2.0/
+// **The administrator's plans** (CX-S1b, instructions/v3.4.0/
 // workorder-cx-managed-plans.md CX-R1, CX-R9): the plan a DBA or an agent
 // attached to a statement shape with `CREATE PLAN`. An enabled one is the
 // first source of a matching statement's join order under every value of
@@ -223,7 +223,7 @@ struct PlanVariant {
 };
 
 // **Whose a plan made by the plan DDL is** (FR-S2,
-// instructions/v3.2.0/workorder-fr-agent-role.md FR-R3, FR-R4): an
+// instructions/v3.6.0/workorder-fr-agent-role.md FR-R3, FR-R4): an
 // administrator's, or a **holder's** - made by a session the `plan`
 // capability admitted (`server/role.hpp`). A shape holds at most one of
 // each. The administrator's stands over the holder's: a shape with an

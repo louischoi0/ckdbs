@@ -18,7 +18,7 @@ names is paid, and larger on this host than it was priced.
 | date executed | 2026-12-01 09:59:08 - 10:07:29 UTC (18:59 - 19:07 KST) |
 | worktree, branch | `wf-fx`, branch `wf-fx`, tree clean but for the driver at `74aa16870` |
 | commit | `74aa16870`, `git describe --tags` = `v3.5.3-246-g74aa16870` |
-| work order | `instructions/v3.2.0/workorder-fx-cures-that-are-quiet-wrong.md` §4, FX-S0 |
+| work order | `instructions/v3.6.0/workorder-fx-cures-that-are-quiet-wrong.md` §4, FX-S0 |
 | build | `build-release` (`CMAKE_BUILD_TYPE=Release`), target `kds_server`, copied to `$HOME/bench-runs/fx/kds_server_s0` and run from the copy |
 | device | data file and WAL under `$HOME/bench-runs/fx/s0/run/` (ext4 on `/dev/mapper/fedora-root`), each server's directory removed at its stop |
 | server | `buffer_pool_frames` 131,072, `log_level = warn`, `reactor_cpus` 0..cores-1; `append8` `cores = 8` `relaxed`; `purgefence` `cores = 2` `relaxed`; `roll` `cores = 1` at `relaxed`, `group`, `strict` |

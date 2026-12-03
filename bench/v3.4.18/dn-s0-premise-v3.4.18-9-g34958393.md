@@ -6,7 +6,7 @@
 |---|---|
 | date executed | 2026-11-20, 15:10-15:32 UTC (four runs, section 1) |
 | branch / commit | `worktree-dn-heap-rowid` at `34958393`, `git describe --tags` = `v3.4.18-9-g34958393`; tree clean (`git status` empty before this file was written) |
-| work order | `instructions/v3.2.0/workorder-dn-heap-rowid.md` section 5, DN-S0's measurement leg |
+| work order | `instructions/v3.5.0/workorder-dn-heap-rowid.md` section 5, DN-S0's measurement leg |
 | build | Release, `-DKDS_BUILD_TESTS=OFF -DKDS_BUILD_SIM=OFF` (`CMAKE_BUILD_TYPE=Release` read from both `CMakeCache.txt`) |
 | **A**, **A2** | `kds_server_A`, built from `git archive 34958393` (no `.git` in that tree); sha256 `63dfe5835dc6e11ac3090bad3bf1fe2b521841b0f1c3a42cdd9562d84dbc2f56`; source binary mtime 2026-11-20 15:10:05 UTC, after the commit's 15:03:54 UTC. **A2 is the same file started as a second server**: the in-run control |
 | **B** | `kds_server_B`, the spike, sha256 `f435a0c97c1e00c2d318cd22788af56e40934bf5427f8565ca0ee2a0bde7ac63`; source binary mtime 15:06:43 UTC. One uncommitted change to `src/exec/step_vm.cpp`'s `RunIndexStep` phase 2: a `static thread_local std::unordered_map` from `(relation oid << 48) ^ tuple key` to `page << 16 \| slot`, filled by a key's first resolve; a later resolve of the key does `GetForRead(page)` and `AcceptTupleAt` instead of `BtreeLookup`. It covers `RunIndexStep`'s resolve only (a probe, a range and an IN-list key set through a secondary index); CV's ordered walks are not spiked. Never committed |
