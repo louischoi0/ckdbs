@@ -1,0 +1,2 @@
+Spearman rank correlation of rate with: cache-flush mean (16 cells) -0.96 ; (4-core cells, 8) -0.93 ; (8-core cells, 8) -0.93 ; A cells only (8) -0.95 ; B and W cells only (8) -0.90
+  device write mean -0.94 ; device MiB/s written 0.88 ; cache flushes/s 0.99

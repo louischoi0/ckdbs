@@ -1,0 +1,37 @@
+| cell | arm | body (inode) | last sighting: MiB of 64 in the cache | outcome | the first segment name it took |
+|---|---|---|---|---|---|
+| r1c4-b | B | pool-0-0.body (784344274) | 0 MiB | taken | wal-0-10.log.tmp |
+| r1c4-b | B | pool-0-1.body (784344275) | 0 MiB | taken | wal-0-13.log.tmp |
+| r1c4-b | B | pool-0-2.body (784344276) | 0 MiB | taken | wal-0-14.log.tmp |
+| r1c4-b | B | pool-0-3.body (784344277) | 3 MiB | taken | wal-0-15.log.tmp |
+| r1c4-w | W | pool-0-1.body (48250203) | 1 MiB | taken | wal-0-10.log.tmp |
+| r1c4-w | W | pool-0-2.body (48250204) | 64 MiB | taken | wal-0-12.log.tmp |
+| r1c4-w | W | pool-0-3.body (48250205) | 5 MiB | taken | wal-0-14.log.tmp |
+| r1c4-w | W | pool-0-4.body (48250207) | 64 MiB | taken | wal-0-15.log.tmp |
+| r1c4-w | W | pool-0-5.body (48250208) | 64 MiB | taken | wal-0-16.log.tmp |
+| r1c4-w | W | pool-0-6.body (48250209) | 6 MiB | taken | wal-0-18.log |
+| r1c4-w | W | pool-0-7.body (48250210) | 64 MiB | taken | wal-0-19.log.tmp |
+| r1c4-w | W | pool-0-8.body (48247670) | 64 MiB | gone | - |
+| r1c8-b | B | pool-0-0.body (85988516) | 0 MiB | taken | wal-0-12.log.tmp |
+| r1c8-w | W | pool-0-0.body (444639483) | 64 MiB | taken | wal-0-13.log.tmp |
+| r1c8-w | W | pool-0-1.body (444639484) | 1 MiB | taken | wal-0-14.log.tmp |
+| r2c4-w | W | pool-0-0.body (633357040) | 64 MiB | taken | wal-0-8.log.tmp |
+| r2c4-w | W | pool-0-1.body (633357041) | 1 MiB | taken | wal-0-9.log.tmp |
+| r2c4-w | W | pool-0-2.body (633357042) | 64 MiB | taken | wal-0-11.log.tmp |
+| r2c4-w | W | pool-0-3.body (633357043) | 64 MiB | taken | wal-0-12.log.tmp |
+| r2c4-w | W | pool-0-4.body (633357044) | 64 MiB | taken | wal-0-13.log.tmp |
+| r2c4-w | W | pool-0-5.body (633357045) | 64 MiB | taken | wal-0-14.log.tmp |
+| r2c4-w | W | pool-0-6.body (633357046) | 9 MiB | taken | wal-0-15.log.tmp |
+| r2c4-w | W | pool-0-7.body (633357047) | 64 MiB | taken | wal-0-16.log.tmp |
+| r2c4-b | B | pool-0-0.body (991977383) | 0 MiB | taken | wal-0-8.log.tmp |
+| r2c4-b | B | pool-0-1.body (991977384) | 0 MiB | taken | wal-0-9.log.tmp |
+| r2c4-b | B | pool-0-2.body (991977385) | 0 MiB | taken | wal-0-10.log.tmp |
+| r2c4-b | B | pool-0-3.body (991977386) | 7 MiB | taken | wal-0-13.log.tmp |
+| r2c4-b | B | pool-0-4.body (991977387) | 62 MiB | gone | - |
+| r2c4-b | B | pool-0-5.body (991977388) | 64 MiB | gone | - |
+| r2c4-b | B | pool-0-6.body (991977389) | 64 MiB | gone | - |
+| r2c8-w | W | pool-0-0.body (402675561) | 64 MiB | taken | wal-0-15.log.tmp |
+| r2c8-w | W | pool-0-1.body (402675565) | 64 MiB | gone | - |
+| r2c8-w | W | pool-0-2.body (402675566) | 64 MiB | gone | - |
+| r2c8-b | B | pool-0-0.body (702558404) | 0 MiB | taken | wal-0-13.log.tmp |
+| r2c8-b | B | pool-0-1.body (702558405) | 0 MiB | taken | wal-0-14.log.tmp |

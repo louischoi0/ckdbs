@@ -1,0 +1,39 @@
+09:39:21 start (s5_run.sh, 1380s allowed)
+09:39:27 probe before r1c4: 53549 syncs in 6 s
+09:39:27 cell r1c4-a1
+09:40:24 cell r1c4-a1 rc 0 56s  side=56 lines
+09:40:24 cell r1c4-b
+09:41:21 cell r1c4-b rc 0 57s  side=57 lines
+09:41:21 cell r1c4-w
+09:42:22 cell r1c4-w rc 0 61s  side=61 lines
+09:42:22 cell r1c4-a2
+09:43:21 cell r1c4-a2 rc 0 59s  side=59 lines
+09:43:29 probe before r1c8: 35915 syncs in 6 s
+09:43:29 cell r1c8-a1
+09:44:39 cell r1c8-a1 rc 0 69s  side=70 lines
+09:44:39 cell r1c8-b
+09:45:41 cell r1c8-b rc 0 61s  side=62 lines
+09:45:41 cell r1c8-w
+09:46:50 cell r1c8-w rc 0 69s  side=69 lines
+09:46:50 cell r1c8-a2
+09:48:08 cell r1c8-a2 rc 0 77s  side=78 lines
+09:48:16 probe before r2c4: 35878 syncs in 6 s
+09:48:16 cell r2c4-a1
+09:49:34 cell r2c4-a1 rc 0 78s  side=78 lines
+09:49:34 cell r2c4-w
+09:50:38 cell r2c4-w rc 0 64s  side=64 lines
+09:50:38 cell r2c4-b
+09:51:41 cell r2c4-b rc 0 63s  side=63 lines
+09:51:41 cell r2c4-a2
+09:52:45 cell r2c4-a2 rc 0 64s  side=64 lines
+09:52:57 probe before r2c8: 11158 syncs in 6 s
+09:54:19 probe before r2c8: 45305 syncs in 6 s
+09:54:19 cell r2c8-a1
+09:55:15 cell r2c8-a1 rc 0 55s  side=55 lines
+09:55:15 cell r2c8-w
+09:56:14 cell r2c8-w rc 0 58s  side=58 lines
+09:56:14 cell r2c8-b
+09:57:22 cell r2c8-b rc 0 68s  side=68 lines
+09:57:22 cell r2c8-a2
+09:58:39 cell r2c8-a2 rc 0 77s  side=77 lines
+09:58:39 end (1158s)

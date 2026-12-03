@@ -1,0 +1,41 @@
+08:48:54 start (s4_run.sh, 1380s allowed)
+08:49:00 probe before c1: 59645 syncs in 6 s
+08:49:00 cell c1-a1
+08:50:00 cell c1-a1 rc 0 60s  max_pool_files=0 polls_with_wal_dir=59
+08:50:00 cell c1-b
+08:50:54 cell c1-b rc 0 54s  max_pool_files=0 polls_with_wal_dir=53
+08:50:54 cell c1-a2
+08:51:52 cell c1-a2 rc 0 56s  max_pool_files=0 polls_with_wal_dir=56
+08:51:59 probe before c2: 36391 syncs in 6 s
+08:51:59 cell c2-a1
+08:53:00 cell c2-a1 rc 0 60s  max_pool_files=0 polls_with_wal_dir=59
+08:53:00 cell c2-b
+08:53:59 cell c2-b rc 0 58s  max_pool_files=2 polls_with_wal_dir=57
+08:53:59 cell c2-a2
+08:54:59 cell c2-a2 rc 0 59s  max_pool_files=0 polls_with_wal_dir=58
+08:55:07 probe before c4: 32178 syncs in 6 s
+08:56:30 probe before c4: 43024 syncs in 6 s
+08:56:30 cell c4-a1
+08:57:25 cell c4-a1 rc 0 55s  max_pool_files=0 polls_with_wal_dir=54
+08:57:25 cell c4-b
+08:58:21 cell c4-b rc 0 55s  max_pool_files=4 polls_with_wal_dir=55
+08:58:21 cell c4-a2
+08:59:20 cell c4-a2 rc 0 58s  max_pool_files=0 polls_with_wal_dir=57
+08:59:28 probe before c8: 37322 syncs in 6 s
+08:59:28 cell c8-a1
+09:00:33 cell c8-a1 rc 0 63s  max_pool_files=0 polls_with_wal_dir=63
+09:00:33 cell c8-b
+09:01:51 cell c8-b rc 0 77s  max_pool_files=3 polls_with_wal_dir=76
+09:01:51 cell c8-a2
+09:03:08 cell c8-a2 rc 0 76s  max_pool_files=0 polls_with_wal_dir=76
+09:03:18 probe before c4s: 34976 syncs in 6 s
+09:03:18 cell c4s-a
+09:04:28 cell c4s-a rc 0 69s  max_pool_files=0 polls_with_wal_dir=68
+09:04:28 cell c4s-b
+09:05:28 cell c4s-b rc 0 60s  max_pool_files=3 polls_with_wal_dir=59
+09:05:36 probe before c4r: 33674 syncs in 6 s
+09:05:36 cell c4r-a
+09:06:39 cell c4r-a rc 0 62s  max_pool_files=0 polls_with_wal_dir=61
+09:06:39 cell c4r-b
+09:07:51 cell c4r-b rc 0 71s  max_pool_files=4 polls_with_wal_dir=71
+09:07:51 end (1137s)
