@@ -154,3 +154,13 @@ day's marks are kept, and so that none of these is later read as one.
 | **Does not settle** | the order's opening (Q0); what becomes of WAL-AB-001 (Q1), its Q7 and Q8 and the tag of {S3, S4}; which method any stage runs under (Q2); whether `dev` takes `CLAUDE.md`'s paragraph before `main` is next merged |
 | **Recorded at** | this file; the order; `index.md`; `instructions/milestones.md`; `CLAUDE.md` on `main` |
 
+## 14. WAL-AB-002 opened under the standing go-ahead; S0's rig and S1's proof written
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone WAL-AB-002`, whose standing word is *"go ahead until achieving milestone, I will follow CLA proposal if decision needed, keep going in this session."* |
+| **Mark** | **WAL-AB-002 is opened**, `[operator]`, by the invocation that names it |
+| **Adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposals and not the operator's per-item marks** | **Q0 (a)**: S0 and S1, then a stop; **Q4 as revised**: (a)'s premise - a set-up once a session - fails R2's device made new for every cell, so the operator installs once a root-owned copy of the rig's script and one `sudoers` line for it (`bench/v3.6.5/archive/wal-ab-002-s0/rig/install-devfixed.sh`); **Q5 (a)**; **Q6 (a)**; **Q8 (a)**, added at S0: `DEV-FIXED` write-through; **Q9 (a), Q10 (a), Q11 (a)**, added at S1: the preparer reads a taken body, a failed read drops it, a count `read` |
+| **Not adopted, and why** | **Q1**: it closes WAL-AB-001 and raises that milestone's tag - another milestone, and a tag, which the standing word does not reach. **Q2**: `CLAUDE.md` gives a measuring stage's method to the operator at the stage's opening. **Q3** `[quiet-wrong]`: its own proposal is the operator's mark on S1's document |
+| **Does not settle** | Q1, Q2, Q3; whether the operator installs the rig (Q4's act); Q7's move of §2 to `bench/README.md` |
+| **Recorded at** | this file; the order's header, §5 and §9; `index.md`; `instructions/milestones.md` |

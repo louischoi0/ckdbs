@@ -1,6 +1,6 @@
 # Work order WAL-AB-002 - the body pool read on a device whose state is set, not met: Q10's build, and WAL-AB-001's questions asked again under a named measurement method
 
-Status: **WRITTEN 2026-12-03, not opened**, on the operator's words, each
+Status: **WRITTEN 2026-12-03; OPENED 2026-12-03, S0's rig written and S1 written, stopped at Q3 and Q4** (below). Written on the operator's words, each
 given in Korean and rendered here: *"This milestone has to be judged on a
 device that never delays a write, independently of the device's writes. The
 device's state is an independent variable."*; then *"Write the follow-up
@@ -12,6 +12,20 @@ measured.** Then, the same day: *"Save the measurement methods' names in
 CLAUDE.md and push"*, and *"Push the milestone too"* - §2's names are in
 `CLAUDE.md` on `main`, and this order is on `dev`
 (`raft-marks-2026-12-03.md` §13).
+
+**OPENED 2026-12-03** (`raft-marks-2026-12-03.md` §14), on the operator's
+invocation of `/go-ahead-achieving-milestone WAL-AB-002`, whose standing
+word is *"go ahead until achieving milestone, I will follow CLA proposal
+if decision needed, keep going in this session"*; worked by CLA in an
+interactive session on the worktree `wal-ab-002-pool-read-fixed-device`,
+cut from `0d2b49daf` (`origin/dev`). **Q0 (a), Q5 (a), Q6 (a) and Q8 to
+Q11 are adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone); Q4 is adopted as revised against R2** (§5).
+**Q1, Q2 and Q3 are not adopted**: Q1 closes another milestone, Q2 is the
+operator's by `CLAUDE.md` ("the operator names the method"), and Q3's own
+proposal is the operator's mark. **S0's rig is written and not run**: it
+needs root, which this session does not hold (§9). **S1 is written**
+(`wal-ab-002-s1-proof.md`): H2 holds on paper, for the operator's mark.
+**Stopped at Q3 and Q4** - the order's own stops after S1.
 
 **Follows WAL-AB-001** (`workorder-wal-ab-001-recycled-segment-body.md`,
 open, no stage open, S5 on `dev`), under `docs/rules/rule-document-ids.md`
@@ -29,7 +43,7 @@ wrong choice turns a correct answer into a wrong one with no error.
 Related: `bench/v3.6.4/results-wal-ab-001-s4-v3.6.4-34-gc93ee5bab.md`,
 `-s5-`; `docs/inflight/known-gaps.md` KG-506, KG-511, KG-514; `CLAUDE.md`
 on `main` at `12263787` ("The ukjin host's NVMe slows after back-to-back
-writes"); `instructions/v3.2.0/gf-s2-proof.md` (P1 to P8);
+writes"); `instructions/v3.6.0/gf-s2-proof.md` (P1 to P8);
 `instructions/v3.6.0/wal-ab-001-s1-proof.md`; `bench/README.md`.
 
 ## 0. What WAL-AB-002 is
@@ -156,14 +170,18 @@ delay is a finding of S3, not an assumption of this order.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| Q0 | Is the order opened, and how far? | S0 and S1, documents and a rig, then a stop | (b) whole | |
-| Q1 | What becomes of WAL-AB-001? | it closes narrow on what is on `dev` - the format, the pool behind an option that is off - with Q7 and Q8 carried here as Q5 and Q6, and the tag of {S3, S4} raised at that close | (b) it stays open and this order's stages are entered in its log | |
-| Q2 | **The method of each measuring stage**, asked at the stage's opening. | S3 under `DEV-FIXED` at `L0`, `L100`, `L1000`; one `DEV-GATED` pass at the close, reported beside it and deciding nothing | (b) `DEV-GATED` alone; (c) another set of levels; (d) both as bars | |
-| Q3 `[quiet-wrong]` | H2: is the proof of "newest" accepted? | the operator's own mark on S1's document | - | |
-| Q4 | `DEV-FIXED` needs root on the host (`modprobe null_blk`, configfs, `mkfs.xfs`, `mount`) and RAM for the device. | the operator runs a set-up script once a session; the device is 12 GiB of the host's 32 `[assumed]` | (b) a `sudoers` line for the rig's script | |
-| Q5 | The threshold (WAL-AB-001's Q7). | two cores and above; a two-core cell in S3 | (b) a boot key | |
-| Q6 | The close's bar, restated without the tail. | the option's default turns on only if H3, H5, H7 and H8 hold at every level and H4 or H6 holds at `L0`; otherwise the pool stays off and the close is narrow | (b) the 262 ms class as a bar at a named level; (c) a rate bar | |
+| Q0 | Is the order opened, and how far? | S0 and S1, documents and a rig, then a stop | (b) whole | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone); the opening itself is the operator's invocation (`raft-marks-2026-12-03.md` §14) |
+| Q1 | What becomes of WAL-AB-001? | it closes narrow on what is on `dev` - the format, the pool behind an option that is off - with Q7 and Q8 carried here as Q5 and Q6, and the tag of {S3, S4} raised at that close | (b) it stays open and this order's stages are entered in its log | **not adopted**: closing WAL-AB-001 and raising its tag is another milestone's close and a tag, outside this milestone's standing word; left to the operator |
+| Q2 | **The method of each measuring stage**, asked at the stage's opening. | S3 under `DEV-FIXED` at `L0`, `L100`, `L1000`; one `DEV-GATED` pass at the close, reported beside it and deciding nothing | (b) `DEV-GATED` alone; (c) another set of levels; (d) both as bars | **not adopted**: `CLAUDE.md` gives a measuring stage's method to the operator at the stage's opening; asked when S3 opens |
+| Q3 `[quiet-wrong]` | H2: is the proof of "newest" accepted? | the operator's own mark on S1's document | - | **open, the operator's**: S1's document is written (`wal-ab-002-s1-proof.md`, H2 holds, §3 lists the one route possibly made easier); S2 waits for this mark |
+| Q4 | `DEV-FIXED` needs root on the host (`modprobe null_blk`, configfs, `mkfs.xfs`, `mount`) and RAM for the device. | the operator runs a set-up script once a session; the device is 12 GiB of the host's 32 `[assumed]` | (b) a `sudoers` line for the rig's script | **revised, then adopted** (adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone)): (a)'s premise does not hold against R2 - a device made new for every cell needs root at every cell, not once a session. **Revised proposal**: the operator runs `install-devfixed.sh` once, which puts a root-owned copy of the rig's script at `/usr/local/sbin/kds-devfixed` and one `sudoers` line for that copy alone; the copy takes a level and a cache mode from closed lists and no path or size; the device is 8 GiB (`size`), memory-backed, its pages given back on removal (`discard`), mounted at the root-owned `/mnt/kds-devfixed`. The host reads 30 GiB, 19 available (`free -g`, 2026-12-03), not 32. **Constraint**: a passwordless root command on the host; **effect**: anyone running as `ukjin` can make, mount and remove that one device. Installing it is the operator's act (sudo asks a password): a stop |
+| Q5 | The threshold (WAL-AB-001's Q7). | two cores and above; a two-core cell in S3 | (b) a boot key | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
+| Q6 | The close's bar, restated without the tail. | the option's default turns on only if H3, H5, H7 and H8 hold at every level and H4 or H6 holds at `L0`; otherwise the pool stays off and the close is narrow | (b) the 262 ms class as a bar at a named level; (c) a rate bar | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
 | Q7 | Do the method names of §2 become the tree's? | at this order's close, §2 moves to `bench/README.md` as a rule, and every later order names its method | (b) this order's only | **the names are the tree's, 2026-12-03**, `[operator]`: saved in `CLAUDE.md` on `main` (`raft-marks-2026-12-03.md` §13); whether `bench/README.md` takes §2's table at the close is not marked |
+| Q8 | (added at S0) `DEV-FIXED`'s cache mode: does the device carry a volatile cache, so that a sync sends it a flush? | **`wt`**, write-through (`cache_size = 0`): no flush is sent, and a sync waits on its writes' completions alone - one delay a sync, the level | (b) `wc`, a 1 GiB volatile cache and a flush the device completes; (c) both, a column | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone); S0's verification reads both modes, so (b) and (c) stay open to the operator with figures |
+| Q9 | (added at S1) Where is a taken body read? | by the preparer, in `BuildAhead`, before the header; an inline take is not read | (b) also inline; (c) `posix_fadvise(WILLNEED)` | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) (`wal-ab-002-s1-proof.md` §6) |
+| Q10 | (added at S1) What does a failed read do? | the body is dropped as a failed build is; the roll builds or takes inline | (b) the body is offered unread | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
+| Q11 | (added at S1) How is the read shown? | a count `read` in `BodyPoolCounts`, beside `taken` | (b) no count; a cell's `mincore` | **(a)**, adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone) |
 
 ## 6. Stages
 
@@ -208,3 +226,68 @@ Written from `9cdf7698` on the operator's words above. `[recomputed]`
 figures are from `bench/v3.6.4/archive/wal-ab-001-s5-v3.6.4-34-gc93ee5bab/`
 (`r1c4-a1.dev.jsonl`, `.side.jsonl.gz`). `null_blk`'s attributes and its
 treatment of a flush are `[assumed]` and are S0's first test. Not opened.
+
+### Opened 2026-12-03; S0's rig written, not run; S1 written; stopped at Q3 and Q4
+
+On `wal-ab-002-pool-read-fixed-device`, from `0d2b49daf`
+(`v3.6.5-26-g0d2b49daf`), under the operator's standing go-ahead
+(go-ahead-achieving-milestone). Documents and the rig's scripts only: **no
+build input changed**, so the suite was not run again and no reading of it
+is claimed; overhead not measured (measured at the milestone's close).
+
+- **S0 - the rig, written; its verification not executed.**
+  `bench/v3.6.5/archive/wal-ab-002-s0/rig/`: `devfixed.sh` (the device
+  made new - `null_blk` through configfs, memory-backed, 8 GiB, 4 KiB
+  blocks, `irqmode=2` with `completion_nsec` at `L100` and `L1000`,
+  `irqmode=0` at `L0`; XFS with `discard`; a read-back line of every
+  attribute and the queue's `write_cache`), `install-devfixed.sh` and
+  `remove-devfixed.sh` (Q4 as revised), `flushprobe.py` (a sync's latency
+  with the device's flushes and writes a sync from `/proc/diskstats`, and a
+  64 MiB body's cost), `s0_verify.sh` (each mode and level: read-back, the
+  delay on a write and on a flush, data read back after a remount, the
+  device's memory and the reclaim counters around 4 GiB written and
+  removed) and `s0_h1.sh` (H1: 12 A cells back to back, 4 a level, each on
+  a device made new with a probe before it, GE's `cell.sh` unmodified -
+  it already takes `[wal-dir]` and `[data-dir]`, which `s0_h1.sh` puts on
+  the device). **Run here**: `flushprobe.py` against the host's NVMe as a
+  smoke of the script (200 syncs: p50 110.7 to 110.8 µs, 1.0 flush and
+  2.0 writes a sync on `nvme0n1`, 0 flushes seen on the LVM volume above
+  it) - not a `DEV-FIXED` figure and not a measurement of anything this
+  order asks. **Not run**: every line of S0's verification and H1. `sudo
+  -n` asks a password on this host, and `null_blk` is not loaded
+  (`modinfo` finds it at `kernel/drivers/block/null_blk/`, with
+  `memory_backed`, `cache_size`, `completion_nsec`, `irqmode` and
+  `discard`). **What runs once the operator installs the rig**:
+  `s0_verify.sh <dir>`, then a release build of this tree's A copied to a
+  binary directory, then `mlock measure -- s0_h1.sh <run-dir> <bin-dir>
+  1500` - about 18 minutes of cells inside S0's 25-minute budget, the
+  build outside it.
+- **S1 - written** (`instructions/v3.6.0/wal-ab-002-s1-proof.md`): H2
+  holds - no lemma of GF's proof or WAL-AB-001's uses the take's order; one
+  route, KG-513's case (WAL-AB-001's H8), may be made easier to meet with no
+  bound moving, `[quiet-wrong]`, listed for Q3; the preparer's read adds no
+  state a crash can leave. Q9 to Q11 added and adopted. Its §5 names S2's
+  guards.
+- **The review** (`critics-developer`, over S0's scripts and S1's
+  document): **applied** - the device's name read from sysfs
+  (`/dev/kdsfixed` where the kernel names a configfs disk after its
+  directory, else `/dev/nullb<index>`; which one 7.3 uses is unverified and
+  is the first thing the install reads); the device name's extraction no
+  longer passes an unmatched line through; `down` retries a busy unmount
+  for 5 s after a killed server; in S1, the body's age under a stack-like
+  take (no lemma bounds it; up to `kMaxPooledBodies - 1` files stay until
+  the next open), lemma K's `m = n - 2` and its line at this tree
+  (`stream.cpp:416-420`), "pooled last" for "retired last", "easier to
+  name" softened to "may be, not shown", the H8 condition stated exactly,
+  and §5's guards pointed at fixtures that exist or a seam S2 adds; this
+  order's "Related" path to GF's proof. **Not changed, carried to S0's
+  results file**: `completion_nsec` is a latency, not a rate - up to the
+  queue depth (64) is in flight, so a 64 MiB body at `L1000` is not 1 ms a
+  request; the "after-remove" memory read follows XFS's asynchronous
+  discard by 2 s, and "after-down" is the one that reads the device's
+  memory given back; `s0_h1.sh` cannot see that `<bin-dir>` was built
+  with the pool off, which the build step states. Nothing rejected.
+- **Stopped** at the order's stops after S1: **Q4** (the rig's install,
+  the operator's act) and **Q3** (the proof, the operator's own mark). S2
+  opens on Q3; S0's verification and H1 run on Q4's install. Q1 and Q2 are
+  left to the operator.
