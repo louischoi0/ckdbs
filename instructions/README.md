@@ -39,6 +39,10 @@ No `v3.5.0` or `v3.6.0` tag exists either; a directory names its series.
    tag's. **A new order is written in the current series' directory**; if
    its work is first tagged in another series, its close moves it, with
    every citation to it, in the same commit.
+6. **An order written from 2026-12-03 on is named
+   `<CATEGORY>-<LL>-<NNN>`** (`docs/rules/rule-document-ids.md`), its file
+   `workorder-<category>-<ll>-<nnn>-<slug>.md`; the two-letter orders keep
+   their names.
 
 The re-filing of 2026-12-03 applied these rules to every document in
 `v3.0.0/` and `v3.2.0/` at `34c316050` (`v3.6.4`), which had held every order

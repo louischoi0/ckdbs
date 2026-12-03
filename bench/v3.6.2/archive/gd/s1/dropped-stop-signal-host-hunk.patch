@@ -1,0 +1,35 @@
+diff --git a/tests/stop_signal_test.cpp b/tests/stop_signal_test.cpp
+index d84dd4049..2445cf988 100644
+--- a/tests/stop_signal_test.cpp
++++ b/tests/stop_signal_test.cpp
+@@ -5,6 +5,7 @@
+ #include <signal.h>
+ #include <unistd.h>
+ 
++#include <fstream>
+ #include <string>
+ 
+ #include <gtest/gtest.h>
+@@ -56,7 +57,21 @@ TEST(StopSignalTest, ADeliveredSigtermBecomesAReadableFd) {
+     const StopDelivery got = stop.value().Consume();
+     EXPECT_EQ(got.signo, static_cast<std::uint32_t>(SIGTERM));
+     EXPECT_EQ(got.sender_pid, static_cast<std::uint32_t>(::getpid()));
+-    EXPECT_EQ(got.sender_uid, static_cast<std::uint32_t>(::getuid()));
++    // HOST (Android under PRoot, never committed): PRoot answers `getuid`
++    // with the guest's id while the kernel's signalfd names the real one,
++    // so the real uid is read from `/proc/self/status`.
++    {
++        std::ifstream status("/proc/self/status");
++        std::string word;
++        std::uint32_t real_uid = ~0u;
++        while (status >> word) {
++            if (word == "Uid:") {
++                status >> real_uid;
++                break;
++            }
++        }
++        EXPECT_EQ(got.sender_uid, real_uid);
++    }
+     const std::string self = DescribeSender(got.sender_pid);
+     EXPECT_FALSE(self.empty());
+     EXPECT_NE(self, "(exited)") << "this process is running";

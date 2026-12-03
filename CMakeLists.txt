@@ -350,6 +350,15 @@ option(KDS_BUILD_TESTS "Build ckdbs unit tests" ON)
 if(KDS_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+
+    # GD-S0's census (instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md,
+    # GD-Q1): the server with the global operator new/delete replaced by a
+    # pair that counts every allocation by its call stack. Driven by
+    # tools/gd_census.py; no test runs it, so no default build links it:
+    # `cmake --build <tree> --target kds_alloc_census`.
+    add_executable(kds_alloc_census EXCLUDE_FROM_ALL
+                   src/server/main.cpp bench/gd_alloc_census.cpp)
+    target_link_libraries(kds_alloc_census PRIVATE kds)
 endif()
 
 if(KDS_FUZZ)

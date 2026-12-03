@@ -209,6 +209,12 @@ The operator's words and dates behind each rule: `git show e71412f32:CLAUDE.md`.
 - **Every document is synced in English** — specs, work orders, rules,
   `docs/inflight/` entries, bench files, commit messages and code comments —
   quotations included; no Korean text enters the tree. A Korean instruction still gets a Korean reply.
+- **A milestone work order written from 2026-12-03 on is named
+  `<CATEGORY>-<LL>-<NNN>`** (`WAL-AA-001`): the category, two letters for
+  the milestone, and a number that is `001` for its first order and
+  `002`, `003` for **follow-up orders to the same milestone**. Earlier
+  orders keep their two-letter ids. How each part is given, the categories
+  and the file and item names: `docs/rules/rule-document-ids.md`.
 - Nothing new is reserved lightly: keywords hash as identifiers, and
   `kFingerprintVersion` moves only per `fingerprint.hpp`'s bump rule.
 - Never add a second name for a quantity an existing setting expresses;

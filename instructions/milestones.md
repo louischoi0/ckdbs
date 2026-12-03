@@ -40,6 +40,14 @@ grep -E '^\| [A-Z]{2} \| (open|written|paused|branch-only) ' instructions/milest
 grep -E '^\| [A-Z]{2} \| [a-z-]+ \| 2026-10-' instructions/milestones.md
 grep -E '^\| [A-Z]{2} \| [a-z-]+ \| 2026-11-21 ' instructions/milestones.md
 
+# an order named <CATEGORY>-<LL>-<NNN> (docs/rules/rule-document-ids.md,
+# from 2026-12-03): the patterns above match two-letter ids only
+grep '^| WAL-AA-001 ' instructions/milestones.md
+grep -E '^\| [A-Z]{2,5}-[A-Z]{2}-[0-9]{3} ' instructions/milestones.md          # every such order
+grep -E '^\| IO-[A-Z]{2}-[0-9]{3} ' instructions/milestones.md                  # one category
+grep -E '^\| WAL-AA-[0-9]{3} ' instructions/milestones.md                       # a milestone and its follow-ups
+grep -E '^\| ([A-Z]{2}|[A-Z]{2,5}-[A-Z]{2}-[0-9]{3}) \| (open|written|paused|branch-only) ' instructions/milestones.md   # not yet closed, both forms
+
 # alphabetical by id
 grep -E '^\| [A-Z]{2} ' instructions/milestones.md | sort
 
@@ -72,11 +80,16 @@ awk -F' *[|] *' '$2 ~ /^[A-Z][A-Z]$/ && $7 ~ /^2026-11-/ {print $7, $2, $3}' ins
 
 | id | status | last | written | opened | closed | landed | tag | title | order |
 |---|---|---|---|---|---|---|---|---|---|
+| WAL-AB-001 | open | 2026-12-03 | 2026-12-03 | 2026-12-03 | - | n/a | - | a retired segment's file as the next segment's body above one core: a seed in the segment's header that every record's checksum starts from, so that no old byte is read as the stream's (follows GF; a format event; KG-506, KG-511, KG-512) | v3.6.0/workorder-wal-ab-001-recycled-segment-body.md |
+| IO-AC-001 | written | 2026-12-03 | 2026-12-03 | - | - | n/a | - | a page written whole or not at all: the device's atomic write read where it exists, and what the page image costs set beside what would have to be true to stop owing it (re-opens DB-Q4, whose mark stands) | v3.6.0/workorder-io-ac-001-page-written-whole.md |
+| IO-AB-001 | written | 2026-12-03 | 2026-12-03 | - | - | n/a | - | the data file opened direct: the pool the one cache of a page, a miss priced at the device's time before anything is built, and a read that lands in memory the engine owns | v3.6.0/workorder-io-ab-001-data-file-direct.md |
+| IO-AA-001 | written | 2026-12-03 | 2026-12-03 | - | - | n/a | - | a completion queue in the reactor: a disk request submitted from a core and completed on it, behind one seam with a backend that needs no kernel interface the host may lack | v3.6.0/workorder-io-aa-001-completion-queue.md |
+| WAL-AA-001 | written | 2026-12-03 | 2026-12-03 | - | - | n/a | - | the log written direct and write-through: a flush that is durable when its write returns, with no cache flush behind it (exploratory first) | v3.6.0/workorder-wal-aa-001-log-written-direct.md |
 | GF | closed-narrow | 2026-12-03 | 2026-12-02 | 2026-12-02 | 2026-12-03 | - | - | the next segment's body off the commit's sync (KG-506): a retired segment's file taken as the next body, proved at recovery, a restore and a point-in-time recovery before it is built, with the one-core row, `strict` and `relaxed` and the paced build measured first (ended at the proof: nothing built) | v3.6.0/workorder-gf-segment-body-off-the-commits-sync.md |
 | GE | closed-narrow | 2026-12-02 | 2026-12-02 | 2026-12-02 | 2026-12-02 | - | - | the commit's two syncs: the wait for the sync in flight (W3) and the sync itself (W4), each long sync's cause found, and three changes tried as spikes - the log on a device of its own, a second sync in flight, a write durable when it returns (exploratory) | v3.6.0/workorder-ge-commit-wait-two-syncs.md |
 | GC | closed-narrow | 2026-12-02 | 2026-12-02 | 2026-12-02 | 2026-12-02 | - | - | the commit's wait outside its sync: the wait cut into its spans, and three changes to the log's flush tried as spikes - a flush handed over instead of waited out, a flush at the park, flushes side by side under a contiguous watermark (exploratory; closed narrow: the spans built and read on a cut grid, the wait found to be two device syncs with 0.7 to 1.1 % outside them, so no candidate spiked, proved or built - KG-498, KG-499, KG-500; the close A/B has no A/A floor, no 8-core, `strict` or `relaxed` cell, and its 4-core rate difference is unexplained) | v3.6.0/workorder-gc-commit-wait-outside-the-sync.md |
 | DY | open | 2026-12-02 | 2026-11-26 | 2026-12-02 | - | 033e377d | v3.5.2 | a WAL segment roll that does not hold the append latch across its I/O, a proof before any code; reopened 2026-12-02 on the operator's re-mark of DY-Q6 (a) | v3.5.0/workorder-dy-segment-roll-off-the-latch.md |
-| GD | written | 2026-12-02 | 2026-12-02 | - | - | n/a | - | the statement's coroutine frames: every heap allocation a resident statement makes counted by site, the frames that need no suspension removed, and the frames that remain recycled per core through the promise's own allocation | v3.6.0/workorder-gd-coroutine-frame-cost.md |
+| GD | open | 2026-12-02 | 2026-12-02 | 2026-12-02 | - | n/a | - | the statement's coroutine frames: every heap allocation a resident statement makes counted by site, the frames that need no suspension removed, and the frames that remain recycled per core through the promise's own allocation | v3.6.0/workorder-gd-coroutine-frame-cost.md |
 | FR | open | 2026-12-01 | 2026-11-30 | 2026-12-01 | - | - | - | the agent's session: a lever set that holds the plan surface and nothing that destroys, with ownership, budgets and a record | v3.6.0/workorder-fr-agent-role.md |
 | FM | closed-narrow | 2026-12-01 | 2026-11-29 | 2026-12-01 | 2026-12-01 | - | - | costs measured and never located: the 44 entries re-measured on a host with no counters, nothing built (closed narrow: KG-346, KG-321 measured, KG-442's answers checked, KG-090 owned, KG-395, 441, 167 reproduced, KG-207, 425 not reproduced, no inter-commit entry resolvable) | v3.6.0/workorder-fm-costs-never-located.md |
 | GB | open | 2026-12-01 | 2026-12-01 | 2026-12-01 | - | - | - | the templated transaction a business writes: one row read under a hold and its values carried into the writes, a body bound and planned at registration and kept compiled, and tuned statement by statement by an agent through an extension package | v3.6.0/workorder-gb-template-read-modify-write.md |

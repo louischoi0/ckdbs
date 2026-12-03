@@ -2026,6 +2026,14 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   (`DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreate{Assertion,Transition}OnCoreZero`);
   the window above - a build its own core leaves silent past the net -
   is what stands.
+  **The assertion cell's 20 ms net is a statement about the host's
+  speed**: on an Android host under PRoot (Debug, verified at
+  `b838f688d`) `CREATE ASSERTION`'s build is silent longer than the net
+  with nothing co-located, and the cell's writer is refused 11 runs of 11
+  at a 20 or 30 ms net, granted at 40 to 320 ms run alone, and refused
+  again at 40 ms beside another process's load. Where in the build the
+  silence lies (its walk reports per leaf and per row; what follows the
+  last row reports nothing) was not located.
   Not covered: an assertion adopted after a real
   yield with a checkpoint between its slices: `AssertionPublishRigTest`'s
   relations fit one slice, so its publish seam runs in a tail that never

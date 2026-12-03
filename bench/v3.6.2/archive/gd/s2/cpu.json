@@ -1,0 +1,69 @@
+{
+ "bin": "/home/ukjin/bench-runs/gd/s2/kds_server.B.165faba7f",
+ "started": "2026-12-03 01:44:28 UTC",
+ "args": {
+  "cmd": "cpu",
+  "bin": "/home/ukjin/bench-runs/gd/s2/kds_server.B.165faba7f",
+  "workdir": "/home/ukjin/bench-runs/gd/s2/cpu",
+  "out": "/home/ukjin/bench-runs/gd/s2/cpu.json",
+  "shapes": "point,named_point,insert1,update1",
+  "n": 1000,
+  "k": 5000,
+  "warm": 500,
+  "rounds": 5
+ },
+ "host_before": {
+  "loadavg": "0.12 0.07 0.02",
+  "cc1plus": "0"
+ },
+ "shapes": {
+  "point": {
+   "n": 1000,
+   "k": 5000,
+   "server_cpu_us_per_statement": [
+    709.866,
+    686.269,
+    658.682,
+    711.891,
+    799.053
+   ]
+  },
+  "named_point": {
+   "n": 1000,
+   "k": 5000,
+   "server_cpu_us_per_statement": [
+    554.603,
+    581.224,
+    701.794,
+    480.797,
+    702.325
+   ]
+  },
+  "insert1": {
+   "n": 1000,
+   "k": 5000,
+   "server_cpu_us_per_statement": [
+    1250.268,
+    1128.865,
+    1235.493,
+    1099.352,
+    1124.676
+   ]
+  },
+  "update1": {
+   "n": 1000,
+   "k": 5000,
+   "server_cpu_us_per_statement": [
+    1172.509,
+    1231.804,
+    1209.609,
+    1174.806,
+    1254.267
+   ]
+  }
+ },
+ "host_after": {
+  "loadavg": "0.12 0.07 0.02",
+  "cc1plus": "0"
+ }
+}
