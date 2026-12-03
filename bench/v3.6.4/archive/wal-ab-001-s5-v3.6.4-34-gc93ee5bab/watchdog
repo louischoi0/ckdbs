@@ -1,0 +1,19 @@
+09:40:21 progress age 54s: 09:39:27 cell r1c4-a1
+09:41:21 progress age 57s: 09:40:24 cell r1c4-b
+09:42:21 progress age 60s: 09:41:21 cell r1c4-w
+09:43:21 progress age 59s: 09:42:22 cell r1c4-a2
+09:44:21 progress age 52s: 09:43:29 cell r1c8-a1
+09:45:21 progress age 42s: 09:44:39 cell r1c8-b
+09:46:21 progress age 40s: 09:45:41 cell r1c8-w
+09:47:21 progress age 31s: 09:46:50 cell r1c8-a2
+09:48:21 progress age 5s: 09:48:16 cell r2c4-a1
+09:49:21 progress age 65s: 09:48:16 cell r2c4-a1
+09:50:21 progress age 47s: 09:49:34 cell r2c4-w
+09:51:22 progress age 44s: 09:50:38 cell r2c4-b
+09:52:22 progress age 41s: 09:51:41 cell r2c4-a2
+09:53:22 progress age 25s: 09:52:57 probe before r2c8: 11158 syncs in 6 s
+09:54:22 progress age 3s: 09:54:19 cell r2c8-a1
+09:55:22 progress age 7s: 09:55:15 cell r2c8-w
+09:56:22 progress age 8s: 09:56:14 cell r2c8-b
+09:57:22 progress age 68s: 09:56:14 cell r2c8-b
+09:58:22 progress age 60s: 09:57:22 cell r2c8-a2

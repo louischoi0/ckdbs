@@ -1,0 +1,4 @@
+09:37:35 start (s5_run.sh, 200s allowed, smoke)
+09:37:35 cell smoke-w
+09:38:06 cell smoke-w rc 0 30s  side=31 lines
+09:38:06 end (31s)

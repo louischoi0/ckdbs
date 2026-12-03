@@ -1,0 +1,31 @@
+2026-12-03 10:06 UTC
+/user.slice/user-1000.slice/user@1000.service/tmux-spawn-ca636af4-2b9c-40b8-947d-69707b6c3b9f.scope memory.max=max memory.high=max memory.low=0 memory.min=0
+/user.slice/user-1000.slice/user@1000.service memory.max=max memory.high=max memory.low=0 memory.min=0
+/user.slice/user-1000.slice memory.max=max memory.high=max memory.low=0 memory.min=0
+/user.slice memory.max=max memory.high=max memory.low=0 memory.min=0
+root memory.max: cat: /sys/fs/cgroup/memory.max: No such file or directory
+vm.watermark_boost_factor=15000
+vm.min_free_kbytes=67584
+vm.watermark_scale_factor=10
+vm.swappiness=60
+vm.vfs_cache_pressure=100
+vm.dirty_background_ratio=10
+vm.dirty_ratio=20
+vm.zone_reclaim_mode=0
+THP enabled: always [madvise] never
+lru_gen: 0x0007 min_ttl_ms=0
+MemTotal:       32199704 kB
+MemFree:        15747576 kB
+MemAvailable:   23852016 kB
+Cached:          8895336 kB
+SwapTotal:       8388604 kB
+pgsteal_kswapd 383805145
+pgscan_kswapd 402297033
+allocstall_normal 97
+kswapd_inodesteal 764608
+kswapd_low_wmark_hit_quickly 19218
+kswapd_high_wmark_hit_quickly 99
+pageoutrun 32331
+compact_stall 9146
+compact_success 5470
+thp_fault_alloc 17630

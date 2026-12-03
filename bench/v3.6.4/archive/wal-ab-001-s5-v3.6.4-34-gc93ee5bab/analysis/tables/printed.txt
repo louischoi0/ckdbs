@@ -1,0 +1,496 @@
+=================== t1_rate.py
+Spearman rank correlation of rate with: cache-flush mean (16 cells) -0.96 ; (4-core cells, 8) -0.93 ; (8-core cells, 8) -0.93 ; A cells only (8) -0.95 ; B and W cells only (8) -0.90
+  device write mean -0.94 ; device MiB/s written 0.88 ; cache flushes/s 0.99
+
+## latency
+| cell | arm | cores | rate | p0 | p25 | p50 | p95 | p99 | max | server CPU an operation | operations (whole mix) | failed | checks |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 4 cores | 4,129 tps | 0.10 ms | 1.68 ms | 3.90 ms | 16.58 ms | 37.44 ms | 594.78 ms | 348 µs | 125,760 operations | 0 failed | 5 of 5 checks |
+| r1c4-b | B | 4 cores | 3,377 tps | 0.11 ms | 1.81 ms | 4.63 ms | 21.45 ms | 64.74 ms | 1092.56 ms | 559 µs | 101,338 operations | 0 failed | 5 of 5 checks |
+| r1c4-w | W | 4 cores | 3,899 tps | 0.10 ms | 1.73 ms | 4.01 ms | 19.72 ms | 41.67 ms | 611.10 ms | 350 µs | 117,007 operations | 0 failed | 5 of 5 checks |
+| r1c4-a2 | A | 4 cores | 2,553 tps | 0.09 ms | 1.88 ms | 4.90 ms | 24.92 ms | 84.92 ms | 1410.81 ms | 348 µs | 76,606 operations | 0 failed | 5 of 5 checks |
+| r1c8-a1 | A | 8 cores | 1,353 tps | 0.12 ms | 8.33 ms | 14.60 ms | 54.39 ms | 190.14 ms | 1716.65 ms | 584 µs | 40,616 operations | 0 failed | 5 of 5 checks |
+| r1c8-b | B | 8 cores | 1,438 tps | 0.10 ms | 8.05 ms | 14.12 ms | 54.77 ms | 158.23 ms | 1513.15 ms | 1,338 µs | 43,170 operations | 0 failed | 5 of 5 checks |
+| r1c8-w | W | 8 cores | 1,942 tps | 0.09 ms | 2.69 ms | 10.59 ms | 43.93 ms | 158.64 ms | 1383.23 ms | 618 µs | 58,256 operations | 0 failed | 5 of 5 checks |
+| r1c8-a2 | A | 8 cores | 1,411 tps | 0.09 ms | 6.50 ms | 14.52 ms | 46.79 ms | 118.81 ms | 1732.50 ms | 592 µs | 42,361 operations | 0 failed | 5 of 5 checks |
+| r2c4-a1 | A | 4 cores | 2,181 tps | 0.10 ms | 1.95 ms | 8.05 ms | 31.67 ms | 97.37 ms | 1423.30 ms | 353 µs | 65,429 operations | 0 failed | 5 of 5 checks |
+| r2c4-w | W | 4 cores | 2,975 tps | 0.11 ms | 2.00 ms | 5.37 ms | 26.78 ms | 74.84 ms | 549.11 ms | 364 µs | 89,294 operations | 0 failed | 5 of 5 checks |
+| r2c4-b | B | 4 cores | 1,524 tps | 0.10 ms | 4.45 ms | 14.43 ms | 56.24 ms | 175.70 ms | 1354.92 ms | 1,276 µs | 45,741 operations | 0 failed | 5 of 5 checks |
+| r2c4-a2 | A | 4 cores | 2,187 tps | 0.10 ms | 2.11 ms | 5.90 ms | 33.44 ms | 105.30 ms | 1439.08 ms | 355 µs | 65,622 operations | 0 failed | 5 of 5 checks |
+| r2c8-a1 | A | 8 cores | 3,109 tps | 0.11 ms | 1.85 ms | 4.46 ms | 20.95 ms | 78.86 ms | 1104.81 ms | 615 µs | 93,318 operations | 0 failed | 5 of 5 checks |
+| r2c8-w | W | 8 cores | 2,339 tps | 0.10 ms | 1.97 ms | 5.47 ms | 34.70 ms | 94.54 ms | 1473.92 ms | 619 µs | 70,180 operations | 0 failed | 5 of 5 checks |
+| r2c8-b | B | 8 cores | 1,881 tps | 0.09 ms | 3.40 ms | 9.14 ms | 44.49 ms | 123.68 ms | 1494.74 ms | 1,216 µs | 56,481 operations | 0 failed | 5 of 5 checks |
+| r2c8-a2 | A | 8 cores | 1,372 tps | 0.12 ms | 3.96 ms | 14.47 ms | 50.75 ms | 287.50 ms | 1726.33 ms | 598 µs | 41,180 operations | 0 failed | 5 of 5 checks |
+
+## aa
+| group | cores | A (first) | A (last) | A/A interval | width, of the lower | B | B against the interval | W | W against the interval | W against B |
+|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4 | 4 cores | 4,129 tps | 2,553 tps | 2,553 to 4,129 tps | 62 % | 3,377 tps | inside | 3,899 tps | inside | +15 % |
+| r1c8 | 8 cores | 1,353 tps | 1,411 tps | 1,353 to 1,411 tps | 4 % | 1,438 tps | above by 27 tps (2 % over the high end) | 1,942 tps | above by 530 tps (38 % over the high end) | +35 % |
+| r2c4 | 4 cores | 2,181 tps | 2,187 tps | 2,181 to 2,187 tps | 0 % | 1,524 tps | below by 657 tps (30 % under the low end) | 2,975 tps | above by 789 tps (36 % over the high end) | +95 % |
+| r2c8 | 8 cores | 3,109 tps | 1,372 tps | 1,372 to 3,109 tps | 127 % | 1,881 tps | inside | 2,339 tps | inside | +24 % |
+
+## aacores
+| cores | A rates (in cell order) | lowest | highest | spread, of the lowest | B cells | W cells |
+|---|---|---|---|---|---|---|
+| 4 cores | r1c4-a1 4,129, r1c4-a2 2,553, r2c4-a1 2,181, r2c4-a2 2,187 | 2,181 tps | 4,129 tps | 89 % | r1c4-b 3,377 tps, r2c4-b 1,524 tps | r1c4-w 3,899 tps, r2c4-w 2,975 tps |
+| 8 cores | r1c8-a1 1,353, r1c8-a2 1,411, r2c8-a1 3,109, r2c8-a2 1,372 | 1,353 tps | 3,109 tps | 130 % | r1c8-b 1,438 tps, r2c8-b 1,881 tps | r1c8-w 1,942 tps, r2c8-w 2,339 tps |
+
+## dev
+| cell | arm | device writes | bytes the device wrote | a device write, mean | cache flushes | a cache flush, mean | the device flushing | the device with I/O in flight | device reads (side reader, same window) | bytes the device read | a device read, mean |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 4,898 writes/s | 87.2 MiB/s | 8,019 µs | 1,747 flushes/s | 372 µs | 65.0 % of the time | 90.6 % of the time | 14 reads/s | 0.2 MiB/s | 830 µs |
+| r1c4-b | B | 4,197 writes/s | 55.2 MiB/s | 6,203 µs | 1,539 flushes/s | 494 µs | 76.1 % of the time | 93.7 % of the time | 1,442 reads/s | 5.7 MiB/s | 241 µs |
+| r1c4-w | W | 4,292 writes/s | 61.7 MiB/s | 7,425 µs | 1,487 flushes/s | 513 µs | 76.3 % of the time | 91.3 % of the time | 45 reads/s | 16.1 MiB/s | 726 µs |
+| r1c4-a2 | A | 2,684 writes/s | 59.3 MiB/s | 15,120 µs | 784 flushes/s | 807 µs | 63.2 % of the time | 95.1 % of the time | 10 reads/s | 0.2 MiB/s | 1,588 µs |
+| r1c8-a1 | A | 1,421 writes/s | 37.8 MiB/s | 47,936 µs | 223 flushes/s | 2,980 µs | 66.5 % of the time | 98.6 % of the time | 11 reads/s | 0.1 MiB/s | 1,089 µs |
+| r1c8-b | B | 1,638 writes/s | 36.3 MiB/s | 38,017 µs | 300 flushes/s | 2,358 µs | 70.8 % of the time | 98.4 % of the time | 226 reads/s | 0.9 MiB/s | 673 µs |
+| r1c8-w | W | 1,953 writes/s | 39.9 MiB/s | 28,142 µs | 471 flushes/s | 1,513 µs | 71.3 % of the time | 97.8 % of the time | 21 reads/s | 5.1 MiB/s | 1,442 µs |
+| r1c8-a2 | A | 1,482 writes/s | 37.6 MiB/s | 48,621 µs | 256 flushes/s | 2,605 µs | 66.8 % of the time | 98.4 % of the time | 11 reads/s | 0.1 MiB/s | 1,649 µs |
+| r2c4-a1 | A | 2,396 writes/s | 49.9 MiB/s | 23,084 µs | 658 flushes/s | 970 µs | 63.8 % of the time | 95.8 % of the time | 13 reads/s | 0.1 MiB/s | 2,020 µs |
+| r2c4-w | W | 2,958 writes/s | 46.9 MiB/s | 12,705 µs | 914 flushes/s | 846 µs | 77.3 % of the time | 94.1 % of the time | 30 reads/s | 13.2 MiB/s | 1,280 µs |
+| r2c4-b | B | 2,008 writes/s | 31.6 MiB/s | 16,915 µs | 547 flushes/s | 1,502 µs | 82.1 % of the time | 98.1 % of the time | 1,144 reads/s | 4.5 MiB/s | 467 µs |
+| r2c4-a2 | A | 2,230 writes/s | 47.4 MiB/s | 22,891 µs | 659 flushes/s | 980 µs | 64.6 % of the time | 95.7 % of the time | 7 reads/s | 0.1 MiB/s | 4,080 µs |
+| r2c8-a1 | A | 3,495 writes/s | 70.0 MiB/s | 11,825 µs | 1,113 flushes/s | 631 µs | 70.2 % of the time | 95.6 % of the time | 12 reads/s | 0.2 MiB/s | 1,804 µs |
+| r2c8-w | W | 2,572 writes/s | 48.9 MiB/s | 15,474 µs | 735 flushes/s | 998 µs | 73.4 % of the time | 96.6 % of the time | 27 reads/s | 7.5 MiB/s | 1,826 µs |
+| r2c8-b | B | 1,796 writes/s | 40.6 MiB/s | 27,826 µs | 388 flushes/s | 1,932 µs | 75.0 % of the time | 98.2 % of the time | 243 reads/s | 1.0 MiB/s | 614 µs |
+| r2c8-a2 | A | 1,479 writes/s | 37.7 MiB/s | 37,666 µs | 294 flushes/s | 2,106 µs | 62.0 % of the time | 98.3 % of the time | 6 reads/s | 0.1 MiB/s | 1,946 µs |
+
+## rank
+| rank by rate | cell | arm | cores | rate | the device's cache flush, mean | device writes a second | the device flushing | log sync, mean (device time) | probe before the group, syncs in 6 s |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | r1c4-a1 | A | 4 cores | 4,129 tps | 372 µs | 4,898 writes/s | 65.0 % | 565 µs | 53,549 syncs |
+| 2 | r1c4-w | W | 4 cores | 3,899 tps | 513 µs | 4,292 writes/s | 76.3 % | 678 µs | 53,549 syncs |
+| 3 | r1c4-b | B | 4 cores | 3,377 tps | 494 µs | 4,197 writes/s | 76.1 % | 647 µs | 53,549 syncs |
+| 4 | r2c8-a1 | A | 8 cores | 3,109 tps | 631 µs | 3,495 writes/s | 70.2 % | 869 µs | 45,305 syncs |
+| 5 | r2c4-w | W | 4 cores | 2,975 tps | 846 µs | 2,958 writes/s | 77.3 % | 1,068 µs | 35,878 syncs |
+| 6 | r1c4-a2 | A | 4 cores | 2,553 tps | 807 µs | 2,684 writes/s | 63.2 % | 1,255 µs | 53,549 syncs |
+| 7 | r2c8-w | W | 8 cores | 2,339 tps | 998 µs | 2,572 writes/s | 73.4 % | 1,348 µs | 45,305 syncs |
+| 8 | r2c4-a2 | A | 4 cores | 2,187 tps | 980 µs | 2,230 writes/s | 64.6 % | 1,539 µs | 35,878 syncs |
+| 9 | r2c4-a1 | A | 4 cores | 2,181 tps | 970 µs | 2,396 writes/s | 63.8 % | 1,521 µs | 35,878 syncs |
+| 10 | r1c8-w | W | 8 cores | 1,942 tps | 1,513 µs | 1,953 writes/s | 71.3 % | 2,070 µs | 35,915 syncs |
+| 11 | r2c8-b | B | 8 cores | 1,881 tps | 1,932 µs | 1,796 writes/s | 75.0 % | 2,670 µs | 45,305 syncs |
+| 12 | r2c4-b | B | 4 cores | 1,524 tps | 1,502 µs | 2,008 writes/s | 82.1 % | 1,927 µs | 35,878 syncs |
+| 13 | r1c8-b | B | 8 cores | 1,438 tps | 2,358 µs | 1,638 writes/s | 70.8 % | 3,474 µs | 35,915 syncs |
+| 14 | r1c8-a2 | A | 8 cores | 1,411 tps | 2,605 µs | 1,482 writes/s | 66.8 % | 4,154 µs | 35,915 syncs |
+| 15 | r2c8-a2 | A | 8 cores | 1,372 tps | 2,106 µs | 1,479 writes/s | 62.0 % | 3,605 µs | 45,305 syncs |
+| 16 | r1c8-a1 | A | 8 cores | 1,353 tps | 2,980 µs | 1,421 writes/s | 66.5 % | 4,779 µs | 35,915 syncs |
+
+## probes
+| before | at (UTC) | syncs in 6 s | of 8.2 ms and over | the device's cache flush, mean | the device's write, mean |
+|---|---|---|---|---|---|
+| r1c4 | 09:39:27 | 53,549 syncs | 164 syncs | 106 µs | 1,297 µs |
+| r1c8 | 09:43:29 | 35,915 syncs | 243 syncs | 161 µs | 8,611 µs |
+| r2c4 | 09:48:16 | 35,878 syncs | 241 syncs | 162 µs | 11,421 µs |
+| r2c8 (first) | 09:52:57 | 11,158 syncs | 263 syncs | 534 µs | 81,773 µs |
+| r2c8 (after the 75 s wait) | 09:54:19 | 45,305 syncs | 233 syncs | 127 µs | 3,223 µs |
+
+## host
+| cell | began (UTC) | load average at the start (1, 5, 15 min) | at the end | build or test process listed |
+|---|---|---|---|---|
+| r1c4-a1 | 09:39:27 | 0.65, 0.51, 0.77 | 2.74, 1.09, 0.96 | no build or test process / no build or test process |
+| r1c4-b | 09:40:24 | 2.74, 1.09, 0.96 | 3.34, 1.50, 1.10 | no build or test process / no build or test process |
+| r1c4-w | 09:41:21 | 3.34, 1.50, 1.10 | 2.90, 1.73, 1.21 | no build or test process / no build or test process |
+| r1c4-a2 | 09:42:22 | 2.90, 1.73, 1.21 | 3.16, 1.98, 1.33 | no build or test process / no build or test process |
+| r1c8-a1 | 09:43:29 | 2.76, 1.93, 1.32 | 2.55, 2.04, 1.40 | no build or test process / no build or test process |
+| r1c8-b | 09:44:39 | 2.55, 2.04, 1.40 | 2.81, 2.17, 1.49 | no build or test process / no build or test process |
+| r1c8-w | 09:45:41 | 2.81, 2.17, 1.49 | 2.64, 2.22, 1.55 | no build or test process / no build or test process |
+| r1c8-a2 | 09:46:50 | 2.64, 2.22, 1.55 | 2.58, 2.31, 1.64 | no build or test process / no build or test process |
+| r2c4-a1 | 09:48:16 | 2.53, 2.31, 1.64 | 2.40, 2.27, 1.68 | no build or test process / no build or test process |
+| r2c4-w | 09:49:34 | 2.40, 2.27, 1.68 | 2.10, 2.19, 1.70 | no build or test process / no build or test process |
+| r2c4-b | 09:50:38 | 2.10, 2.19, 1.70 | 2.92, 2.35, 1.78 | no build or test process / no build or test process |
+| r2c4-a2 | 09:51:41 | 2.92, 2.35, 1.78 | 2.94, 2.42, 1.84 | no build or test process / no build or test process |
+| r2c8-a1 | 09:54:19 | 0.98, 1.88, 1.70 | 2.65, 2.14, 1.80 | no build or test process / no build or test process |
+| r2c8-w | 09:55:15 | 2.65, 2.14, 1.80 | 2.53, 2.17, 1.84 | no build or test process / no build or test process |
+| r2c8-b | 09:56:14 | 2.53, 2.17, 1.84 | 3.12, 2.37, 1.93 | no build or test process / no build or test process |
+| r2c8-a2 | 09:57:22 | 3.12, 2.37, 1.93 | 2.79, 2.41, 1.98 | no build or test process / no build or test process |
+
+=================== t2_waitout.py
+check total row vs per-core sum (commit.wal_flush): {'r1c4-a1': (557049186, 557049186), 'r1c4-b': (445058384, 445058383), 'r1c4-w': (592333884, 592333884)}
+## waitout
+| cell | arm | cores | commits in the window | flush wait-outs (instance) | time in the wait-outs | a wait-out, mean | wait-out a commit | `commit.wal_flush` time (per-core rows summed) | **wait-out share of `commit.wal_flush`** | wait-out share of the reactors' wall time (cores x window) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 4 cores | 101,902 commits | 34,120 wait-outs | 0.08 s | 2 µs | 1 µs | 557.0 s | **0.0 %** | 0.1 % |
+| r1c4-b | B | 4 cores | 76,031 commits | 78,578 wait-outs | 21.70 s | 276 µs | 285 µs | 445.1 s | **4.9 %** | 20.1 % |
+| r1c4-w | W | 4 cores | 97,698 commits | 37,425 wait-outs | 0.08 s | 2 µs | 1 µs | 592.3 s | **0.0 %** | 0.1 % |
+| r1c4-a2 | A | 4 cores | 66,943 commits | 31,550 wait-outs | 0.15 s | 5 µs | 2 µs | 686.5 s | **0.0 %** | 0.1 % |
+| r1c8-a1 | A | 8 cores | 32,241 commits | 57,644 wait-outs | 0.05 s | 1 µs | 2 µs | 787.7 s | **0.0 %** | 0.0 % |
+| r1c8-b | B | 8 cores | 35,014 commits | 81,942 wait-outs | 25.12 s | 307 µs | 717 µs | 700.9 s | **3.6 %** | 11.6 % |
+| r1c8-w | W | 8 cores | 47,016 commits | 72,939 wait-outs | 0.07 s | 1 µs | 1 µs | 737.6 s | **0.0 %** | 0.0 % |
+| r1c8-a2 | A | 8 cores | 34,702 commits | 59,335 wait-outs | 0.05 s | 1 µs | 2 µs | 781.1 s | **0.0 %** | 0.0 % |
+| r2c4-a1 | A | 4 cores | 52,953 commits | 24,858 wait-outs | 0.06 s | 2 µs | 1 µs | 719.7 s | **0.0 %** | 0.1 % |
+| r2c4-w | W | 4 cores | 76,179 commits | 35,515 wait-outs | 0.07 s | 2 µs | 1 µs | 654.0 s | **0.0 %** | 0.1 % |
+| r2c4-b | B | 4 cores | 39,414 commits | 77,069 wait-outs | 39.00 s | 506 µs | 989 µs | 436.9 s | **8.9 %** | 36.1 % |
+| r2c4-a2 | A | 4 cores | 52,272 commits | 23,871 wait-outs | 0.05 s | 2 µs | 1 µs | 719.7 s | **0.0 %** | 0.0 % |
+| r2c8-a1 | A | 8 cores | 79,256 commits | 98,044 wait-outs | 0.30 s | 3 µs | 4 µs | 636.5 s | **0.0 %** | 0.1 % |
+| r2c8-w | W | 8 cores | 57,030 commits | 68,953 wait-outs | 0.51 s | 7 µs | 9 µs | 706.4 s | **0.1 %** | 0.2 % |
+| r2c8-b | B | 8 cores | 45,087 commits | 107,049 wait-outs | 26.66 s | 249 µs | 591 µs | 673.4 s | **4.0 %** | 12.3 % |
+| r2c8-a2 | A | 8 cores | 34,800 commits | 56,470 wait-outs | 0.04 s | 1 µs | 1 µs | 776.6 s | **0.0 %** | 0.0 % |
+
+## cpu
+| cell | arm | server CPU an operation (harness, whole mix) | the group's A mean | excess over it | log writes (`flush_write`, window) | a log write, mean | thread CPU a commit (window, every thread) | excess thread CPU a commit over the group's A mean | wait-out a commit (window) | excess CPU per µs of wait-out |
+|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 348 µs | 348 µs | -0 µs | 85,873 writes | 1.3 µs | 369 µs | +2 µs | 1 µs | wait-out under 10 µs a commit: no ratio |
+| r1c4-b | B | 559 µs | 348 µs | +212 µs | 66,260 writes | 64.4 µs | 652 µs | +285 µs | 285 µs | 1.00 µs/µs |
+| r1c4-w | W | 350 µs | 348 µs | +2 µs | 80,756 writes | 1.3 µs | 371 µs | +3 µs | 1 µs | wait-out under 10 µs a commit: no ratio |
+| r1c4-a2 | A | 348 µs | 348 µs | +0 µs | 54,231 writes | 1.1 µs | 366 µs | -2 µs | 2 µs | wait-out under 10 µs a commit: no ratio |
+| r1c8-a1 | A | 584 µs | 588 µs | -4 µs | 21,328 writes | 1.1 µs | 613 µs | -4 µs | 2 µs | wait-out under 10 µs a commit: no ratio |
+| r1c8-b | B | 1,338 µs | 588 µs | +750 µs | 23,772 writes | 70.9 µs | 1,342 µs | +725 µs | 717 µs | 1.01 µs/µs |
+| r1c8-w | W | 618 µs | 588 µs | +30 µs | 31,716 writes | 1.2 µs | 653 µs | +36 µs | 1 µs | wait-out under 10 µs a commit: no ratio |
+| r1c8-a2 | A | 592 µs | 588 µs | +4 µs | 23,125 writes | 1.1 µs | 620 µs | +4 µs | 2 µs | wait-out under 10 µs a commit: no ratio |
+| r2c4-a1 | A | 353 µs | 354 µs | -1 µs | 43,114 writes | 1.3 µs | 374 µs | -1 µs | 1 µs | wait-out under 10 µs a commit: no ratio |
+| r2c4-w | W | 364 µs | 354 µs | +10 µs | 61,951 writes | 1.2 µs | 368 µs | -8 µs | 1 µs | wait-out under 10 µs a commit: no ratio |
+| r2c4-b | B | 1,276 µs | 354 µs | +922 µs | 33,000 writes | 176.5 µs | 1,353 µs | +977 µs | 989 µs | 0.99 µs/µs |
+| r2c4-a2 | A | 355 µs | 354 µs | +1 µs | 42,694 writes | 1.2 µs | 377 µs | +1 µs | 1 µs | wait-out under 10 µs a commit: no ratio |
+| r2c8-a1 | A | 615 µs | 607 µs | +8 µs | 56,304 writes | 1.9 µs | 650 µs | +9 µs | 4 µs | wait-out under 10 µs a commit: no ratio |
+| r2c8-w | W | 619 µs | 607 µs | +12 µs | 40,171 writes | 3.0 µs | 660 µs | +19 µs | 9 µs | wait-out under 10 µs a commit: no ratio |
+| r2c8-b | B | 1,216 µs | 607 µs | +609 µs | 30,307 writes | 84.6 µs | 1,187 µs | +546 µs | 591 µs | 0.92 µs/µs |
+| r2c8-a2 | A | 598 µs | 607 µs | -8 µs | 23,218 writes | 1.2 µs | 632 µs | -9 µs | 1 µs | wait-out under 10 µs a commit: no ratio |
+
+## spans
+| cell | arm | commits | `w3_sync_wait` + `w4_sync` a commit | `w1_drain` + `w2_flush` + `w5_resume` a commit | log writes a commit |
+|---|---|---|---|---|---|
+| r1c4-a1 | A | 101,902 commits | 5,401 µs (`w3` 3,476 µs, `w4` 1,925 µs) | 66 µs | 0.84 |
+| r1c4-b | B | 76,031 commits | 5,644 µs (`w3` 3,738 µs, `w4` 1,906 µs) | 210 µs | 0.87 |
+| r1c4-w | W | 97,698 commits | 5,986 µs (`w3` 4,285 µs, `w4` 1,701 µs) | 77 µs | 0.83 |
+| r1c4-a2 | A | 66,943 commits | 10,179 µs (`w3` 5,312 µs, `w4` 4,867 µs) | 76 µs | 0.81 |
+| r1c8-a1 | A | 32,241 commits | 24,306 µs (`w3` 11,760 µs, `w4` 12,546 µs) | 108 µs | 0.66 |
+| r1c8-b | B | 35,014 commits | 19,761 µs (`w3` 11,302 µs, `w4` 8,460 µs) | 256 µs | 0.68 |
+| r1c8-w | W | 47,016 commits | 15,615 µs (`w3` 8,138 µs, `w4` 7,477 µs) | 62 µs | 0.67 |
+| r1c8-a2 | A | 34,702 commits | 22,431 µs (`w3` 10,627 µs, `w4` 11,804 µs) | 78 µs | 0.67 |
+| r2c4-a1 | A | 52,953 commits | 13,505 µs (`w3` 7,373 µs, `w4` 6,132 µs) | 86 µs | 0.81 |
+| r2c4-w | W | 76,179 commits | 8,489 µs (`w3` 5,878 µs, `w4` 2,611 µs) | 96 µs | 0.81 |
+| r2c4-b | B | 39,414 commits | 10,591 µs (`w3` 5,640 µs, `w4` 4,952 µs) | 492 µs | 0.84 |
+| r2c4-a2 | A | 52,272 commits | 13,684 µs (`w3` 7,125 µs, `w4` 6,559 µs) | 85 µs | 0.82 |
+| r2c8-a1 | A | 79,256 commits | 7,977 µs (`w3` 4,888 µs, `w4` 3,089 µs) | 54 µs | 0.71 |
+| r2c8-w | W | 57,030 commits | 12,308 µs (`w3` 8,038 µs, `w4` 4,270 µs) | 78 µs | 0.70 |
+| r2c8-b | B | 45,087 commits | 14,641 µs (`w3` 7,816 µs, `w4` 6,825 µs) | 294 µs | 0.67 |
+| r2c8-a2 | A | 34,800 commits | 22,252 µs (`w3` 10,139 µs, `w4` 12,113 µs) | 65 µs | 0.67 |
+
+## syncs
+| cell | arm | log syncs | under 512 µs | 512 µs to 8.2 ms | 8.2 to 16.4 ms | 16.4 to 262 ms | **262 ms and over** | a log sync, mean (device time) | slowest transaction (max) |
+|---|---|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 45,944 syncs | 44,055 syncs | 898 syncs | 899 syncs | 82 syncs | **10 syncs** | 565 µs | 595 ms |
+| r1c4-b | B | 40,325 syncs | 38,241 syncs | 1,021 syncs | 940 syncs | 119 syncs | **4 syncs** | 647 µs | 1093 ms |
+| r1c4-w | W | 39,046 syncs | 36,595 syncs | 1,441 syncs | 880 syncs | 127 syncs | **3 syncs** | 678 µs | 611 ms |
+| r1c4-a2 | A | 21,079 syncs | 18,998 syncs | 1,204 syncs | 756 syncs | 113 syncs | **8 syncs** | 1,255 µs | 1411 ms |
+| r1c8-a1 | A | 5,609 syncs | 4,279 syncs | 430 syncs | 665 syncs | 226 syncs | **9 syncs** | 4,779 µs | 1717 ms |
+| r1c8-b | B | 7,642 syncs | 6,225 syncs | 388 syncs | 829 syncs | 194 syncs | **6 syncs** | 3,474 µs | 1513 ms |
+| r1c8-w | W | 12,910 syncs | 11,109 syncs | 842 syncs | 752 syncs | 196 syncs | **11 syncs** | 2,070 µs | 1383 ms |
+| r1c8-a2 | A | 6,428 syncs | 5,019 syncs | 503 syncs | 736 syncs | 163 syncs | **7 syncs** | 4,154 µs | 1732 ms |
+| r2c4-a1 | A | 17,469 syncs | 15,949 syncs | 628 syncs | 709 syncs | 174 syncs | **9 syncs** | 1,521 µs | 1423 ms |
+| r2c4-w | W | 24,544 syncs | 22,080 syncs | 1,447 syncs | 812 syncs | 200 syncs | **5 syncs** | 1,068 µs | 549 ms |
+| r2c4-b | B | 13,896 syncs | 11,371 syncs | 1,452 syncs | 882 syncs | 186 syncs | **5 syncs** | 1,927 µs | 1355 ms |
+| r2c4-a2 | A | 17,204 syncs | 15,781 syncs | 521 syncs | 769 syncs | 124 syncs | **9 syncs** | 1,539 µs | 1439 ms |
+| r2c8-a1 | A | 30,120 syncs | 27,520 syncs | 1,690 syncs | 799 syncs | 103 syncs | **8 syncs** | 869 µs | 1105 ms |
+| r2c8-w | W | 19,839 syncs | 18,118 syncs | 687 syncs | 847 syncs | 178 syncs | **9 syncs** | 1,348 µs | 1474 ms |
+| r2c8-b | B | 9,986 syncs | 7,890 syncs | 1,148 syncs | 734 syncs | 209 syncs | **5 syncs** | 2,670 µs | 1495 ms |
+| r2c8-a2 | A | 7,397 syncs | 6,108 syncs | 408 syncs | 718 syncs | 153 syncs | **10 syncs** | 3,605 µs | 1726 ms |
+
+## ash
+| cell | arm | ASH samples | by class | `commit.wal_flush` an operation (exact, whole mix) | `sched.run_queue` an operation | `app.lock_wait` an operation | top events |
+|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 8,565 samples (dropped 0) | Commit 68 %, CPU 24 %, Application 7 %, System I/O 1 % | 4,958 µs | 715 µs | 507 µs | commit.wal_flush 68.5 %, cpu.on_cpu 24.3 %, app.lock_wait 6.5 %, sysio.wal_write 0.6 % |
+| r1c4-b | B | 8,672 samples (dropped 0) | Commit 51 %, CPU 37 %, Application 10 %, System I/O 1 % | 4,774 µs | 864 µs | 889 µs | commit.wal_flush 51.3 %, cpu.on_cpu 37.5 %, app.lock_wait 10.4 %, sysio.wal_write 0.7 % |
+| r1c4-w | W | 8,499 samples (dropped 0) | Commit 68 %, CPU 24 %, Application 7 %, System I/O 1 % | 5,424 µs | 708 µs | 497 µs | commit.wal_flush 68.4 %, cpu.on_cpu 23.7 %, app.lock_wait 6.9 %, sysio.wal_write 0.7 % |
+| r1c4-a2 | A | 8,719 samples (dropped 0) | Commit 81 %, CPU 14 %, Application 4 %, System I/O 1 % | 9,994 µs | 621 µs | 441 µs | commit.wal_flush 81.5 %, cpu.on_cpu 13.8 %, app.lock_wait 3.8 %, sysio.wal_write 0.7 % |
+| r1c8-a1 | A | 8,877 samples (dropped 0) | Commit 92 %, CPU 5 %, System I/O 2 %, Application 2 % | 21,351 µs | 283 µs | 377 µs | commit.wal_flush 91.9 %, cpu.on_cpu 5.0 %, app.lock_wait 1.6 %, sysio.wal_write 1.3 % |
+| r1c8-b | B | 8,776 samples (dropped 0) | Commit 80 %, CPU 14 %, Application 4 %, System I/O 2 % | 17,739 µs | 397 µs | 811 µs | commit.wal_flush 80.2 %, cpu.on_cpu 14.4 %, app.lock_wait 3.9 %, sysio.wal_write 1.1 % |
+| r1c8-w | W | 8,636 samples (dropped 0) | Commit 86 %, CPU 9 %, Application 3 %, System I/O 2 % | 13,909 µs | 334 µs | 432 µs | commit.wal_flush 85.6 %, cpu.on_cpu 9.5 %, app.lock_wait 3.2 %, sysio.wal_write 1.5 % |
+| r1c8-a2 | A | 8,837 samples (dropped 0) | Commit 92 %, CPU 5 %, System I/O 2 %, Application 2 % | 20,370 µs | 281 µs | 375 µs | commit.wal_flush 92.2 %, cpu.on_cpu 4.8 %, app.lock_wait 1.5 %, sysio.wal_write 1.2 % |
+| r2c4-a1 | A | 8,816 samples (dropped 0) | Commit 85 %, CPU 10 %, Application 3 %, System I/O 1 % | 12,090 µs | 626 µs | 468 µs | commit.wal_flush 85.2 %, cpu.on_cpu 10.5 %, app.lock_wait 3.1 %, sysio.wal_write 1.0 % |
+| r2c4-w | W | 8,692 samples (dropped 0) | Commit 78 %, CPU 17 %, Application 4 %, System I/O 1 % | 7,990 µs | 667 µs | 472 µs | commit.wal_flush 77.9 %, cpu.on_cpu 16.6 %, app.lock_wait 4.3 %, sysio.wal_write 0.9 % |
+| r2c4-b | B | 8,913 samples (dropped 0) | Commit 52 %, CPU 36 %, Application 10 %, System I/O 1 % | 10,668 µs | 1,143 µs | 2,026 µs | commit.wal_flush 52.2 %, cpu.on_cpu 36.4 %, app.lock_wait 9.9 %, sysio.wal_write 1.1 % |
+| r2c4-a2 | A | 8,760 samples (dropped 0) | Commit 84 %, CPU 11 %, Application 4 %, System I/O 1 % | 12,044 µs | 634 µs | 451 µs | commit.wal_flush 84.4 %, cpu.on_cpu 11.1 %, app.lock_wait 3.5 %, sysio.wal_write 0.8 % |
+| r2c8-a1 | A | 8,452 samples (dropped 0) | Commit 79 %, CPU 15 %, Application 5 %, System I/O 1 % | 7,555 µs | 386 µs | 489 µs | commit.wal_flush 79.4 %, cpu.on_cpu 14.7 %, app.lock_wait 4.6 %, sysio.wal_write 1.0 % |
+| r2c8-w | W | 8,665 samples (dropped 0) | Commit 85 %, CPU 10 %, Application 3 %, System I/O 1 % | 10,921 µs | 390 µs | 485 µs | commit.wal_flush 85.2 %, cpu.on_cpu 10.1 %, app.lock_wait 3.3 %, sysio.wal_write 1.2 % |
+| r2c8-b | B | 8,748 samples (dropped 0) | Commit 78 %, CPU 16 %, Application 4 %, System I/O 2 % | 12,706 µs | 409 µs | 748 µs | commit.wal_flush 77.7 %, cpu.on_cpu 16.2 %, app.lock_wait 4.3 %, sysio.wal_write 1.4 % |
+| r2c8-a2 | A | 8,887 samples (dropped 0) | Commit 91 %, CPU 6 %, Application 2 %, System I/O 2 % | 20,940 µs | 301 µs | 392 µs | commit.wal_flush 90.9 %, cpu.on_cpu 5.7 %, app.lock_wait 1.8 %, sysio.wal_write 1.3 % |
+
+## pool
+| cell | arm | window's side lines (of) | lines with the pool counts | first / last such line (s into the window) | `built` first -> last | `taken` first -> last | `pooled` first -> last | `refused` | `overflow` first -> last | `held` max (first -> last) | built / (built + taken), the window | rolls (`wal_rolls`) in the window | first_segment first -> last |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-b | B | 27 | 5 | 1 / 5 | 10 -> 10 | 0 -> 1 | 0 -> 1 | 0 -> 0 | 0 -> 0 | 1 (0 -> 0) | 0 % (0 of 1) | 9 | 0 -> 1 |
+| r1c4-w | W | 27 | 27 | 0 / 26 | 9 -> 12 | 1 -> 8 | 1 -> 9 | 0 -> 0 | 0 -> 0 | 3 (0 -> 1) | 30 % (3 of 10) | 11 | 1 -> 9 |
+| r1c8-b | B | 27 | 27 | 0 / 26 | 9 -> 13 | 0 -> 1 | 0 -> 1 | 0 -> 0 | 0 -> 0 | 1 (0 -> 0) | 80 % (4 of 5) | 4 | 0 -> 1 |
+| r1c8-w | W | 27 | 27 | 1 / 27 | 9 -> 13 | 0 -> 2 | 0 -> 2 | 0 -> 0 | 0 -> 0 | 1 (0 -> 0) | 67 % (4 of 6) | 6 | 0 -> 2 |
+| r2c4-w | W | 27 | 5 | 0 / 4 | 8 -> 8 | 1 -> 2 | 1 -> 2 | 0 -> 0 | 0 -> 0 | 1 (0 -> 0) | 0 % (0 of 1) | 9 | 1 -> 2 |
+| r2c4-b | B | 27 | 27 | 1 / 27 | 8 -> 10 | 1 -> 4 | 1 -> 7 | 0 -> 0 | 0 -> 1 | 4 (0 -> 3) | 40 % (2 of 5) | 5 | 1 -> 8 |
+| r2c8-w | W | 27 | 10 | 0 / 9 | 10 -> 12 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 (0 -> 0) | 100 % (2 of 2) | 7 | 0 -> 0 |
+| r2c8-b | B | 27 | 2 | 0 / 1 | 9 -> 9 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 (0 -> 0) | no body built or taken | 5 | 0 -> 0 |
+
+=================== t3_cold.py
+arm B {'st': 41, 'sn': 3, 'ot': 0, 'on': 61}
+arm W {'st': 0, 'sn': 1, 'ot': 47, 'on': 59}
+arm A {'st': 0, 'sn': 1, 'ot': 0, 'on': 206}
+arm B sectors read a second: slow seconds n=44 mean 14339 (7.00 MiB/s) | other seconds n=61 mean 503 (0.25 MiB/s)
+arm W sectors read a second: slow seconds n=1 mean 50810 (24.81 MiB/s) | other seconds n=106 mean 21809 (10.65 MiB/s)
+pool bodies, arm B n 14 full 2 partial 3 zero 9 mean MiB 14.3
+pool bodies, arm W n 21 full 15 partial 6 zero 0 mean MiB 46.8
+## slow
+| cell | arm | seconds in the window | seconds with a log write | **slow seconds (mean over 10 µs)** | window `flush_write` mean | mean in the slow seconds | mean in the other seconds | device reads a second, slow seconds | device reads a second, other seconds | MiB read a second, slow seconds | MiB read a second, other seconds |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 27 s | 27 s | **0 s** | 1.3 µs | - | 1.34 µs | - | 14 reads/s | - | 0.21 MiB/s |
+| r1c4-b | B | 27 s | 27 s | **14 s** | 64.4 µs | 110.6 µs | 1.33 µs | 2,538 reads/s | 152 reads/s | 9.94 MiB/s | 0.71 MiB/s |
+| r1c4-w | W | 27 s | 27 s | **0 s** | 1.3 µs | - | 1.32 µs | - | 46 reads/s | - | 16.90 MiB/s |
+| r1c4-a2 | A | 27 s | 26 s | **0 s** | 1.1 µs | - | 1.15 µs | - | 9 reads/s | - | 0.14 MiB/s |
+| r1c8-a1 | A | 27 s | 25 s | **0 s** | 1.1 µs | - | 1.11 µs | - | 11 reads/s | - | 0.12 MiB/s |
+| r1c8-b | B | 27 s | 25 s | **6 s** | 70.9 µs | 354.2 µs | 1.12 µs | 1,056 reads/s | 7 reads/s | 4.17 MiB/s | 0.08 MiB/s |
+| r1c8-w | W | 27 s | 26 s | **0 s** | 1.2 µs | - | 1.18 µs | - | 23 reads/s | - | 6.07 MiB/s |
+| r1c8-a2 | A | 27 s | 25 s | **0 s** | 1.1 µs | - | 1.13 µs | - | 12 reads/s | - | 0.11 MiB/s |
+| r2c4-a1 | A | 27 s | 25 s | **0 s** | 1.3 µs | - | 1.27 µs | - | 14 reads/s | - | 0.15 MiB/s |
+| r2c4-w | W | 27 s | 27 s | **0 s** | 1.2 µs | - | 1.22 µs | - | 30 reads/s | - | 12.73 MiB/s |
+| r2c4-b | B | 27 s | 27 s | **19 s** | 176.5 µs | 254.0 µs | 0.91 µs | 1,568 reads/s | 48 reads/s | 6.13 MiB/s | 0.22 MiB/s |
+| r2c4-a2 | A | 27 s | 26 s | **0 s** | 1.2 µs | - | 1.23 µs | - | 7 reads/s | - | 0.10 MiB/s |
+| r2c8-a1 | A | 27 s | 27 s | **1 s** | 1.9 µs | 11.3 µs | 1.34 µs | 0 reads/s | 12 reads/s | 0.00 MiB/s | 0.22 MiB/s |
+| r2c8-w | W | 27 s | 27 s | **1 s** | 3.0 µs | 42.6 µs | 1.37 µs | 50 reads/s | 25 reads/s | 24.81 MiB/s | 6.57 MiB/s |
+| r2c8-b | B | 27 s | 26 s | **5 s** | 84.6 µs | 481.0 µs | 1.09 µs | 1,407 reads/s | 12 reads/s | 5.49 MiB/s | 0.12 MiB/s |
+| r2c8-a2 | A | 27 s | 26 s | **0 s** | 1.2 µs | - | 1.17 µs | - | 7 reads/s | - | 0.09 MiB/s |
+
+## slowgroup
+| group | cores | B slow seconds | W slow seconds | W under a quarter of B's | B window `flush_write` mean | W window `flush_write` mean (under 10 µs) | A cells' slow seconds (first, last) |
+|---|---|---|---|---|---|---|---|
+| r1c4 | 4 cores | 14 s | 0 s | yes | 64.4 µs | 1.3 µs | 0 s, 0 s |
+| r1c8 | 8 cores | 6 s | 0 s | yes | 70.9 µs | 1.2 µs | 0 s, 0 s |
+| r2c4 | 4 cores | 19 s | 0 s | yes | 176.5 µs | 1.2 µs | 0 s, 0 s |
+| r2c8 | 8 cores | 5 s | 1 s | yes | 84.6 µs | 3.0 µs | 1 s, 0 s |
+
+## direct
+| cell | arm | seconds with a tail line | slow, tail a taken inode | slow, tail not taken | other, tail a taken inode | other, tail not taken | slow seconds, tail short of 64 MiB in cache | other seconds, tail short of 64 MiB in cache | cached ahead of the write head, median (MiB): slow seconds | : other seconds, tail taken | : other seconds, tail not taken |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 27 s | 0 s | 0 s | 0 s | 27 s | 0 of 0 s | 0 of 27 s | - | - | 32 MiB |
+| r1c4-b | B | 27 s | 13 s | 1 s | 0 s | 13 s | 12 of 14 s | 0 of 13 s | 1 MiB | - | 32 MiB |
+| r1c4-w | W | 27 s | 0 s | 0 s | 18 s | 9 s | 0 of 0 s | 0 of 27 s | - | 30 MiB | 34 MiB |
+| r1c4-a2 | A | 26 s | 0 s | 0 s | 0 s | 26 s | 0 of 0 s | 0 of 26 s | - | - | 29 MiB |
+| r1c8-a1 | A | 25 s | 0 s | 0 s | 0 s | 25 s | 0 of 0 s | 0 of 25 s | - | - | 32 MiB |
+| r1c8-b | B | 25 s | 5 s | 1 s | 0 s | 19 s | 5 of 6 s | 0 of 19 s | -1 MiB | - | 32 MiB |
+| r1c8-w | W | 26 s | 0 s | 0 s | 6 s | 20 s | 0 of 0 s | 0 of 26 s | - | 23 MiB | 30 MiB |
+| r1c8-a2 | A | 25 s | 0 s | 0 s | 0 s | 25 s | 0 of 0 s | 0 of 25 s | - | - | 35 MiB |
+| r2c4-a1 | A | 25 s | 0 s | 0 s | 0 s | 25 s | 0 of 0 s | 0 of 25 s | - | - | 36 MiB |
+| r2c4-w | W | 27 s | 0 s | 0 s | 22 s | 5 s | 0 of 0 s | 0 of 27 s | - | 38 MiB | 20 MiB |
+| r2c4-b | B | 27 s | 18 s | 1 s | 0 s | 8 s | 18 of 19 s | 0 of 8 s | -0 MiB | - | 29 MiB |
+| r2c4-a2 | A | 26 s | 0 s | 0 s | 0 s | 26 s | 0 of 0 s | 0 of 26 s | - | - | 32 MiB |
+| r2c8-a1 | A | 27 s | 0 s | 1 s | 0 s | 26 s | 0 of 1 s | 0 of 26 s | 36 MiB | - | 35 MiB |
+| r2c8-w | W | 27 s | 0 s | 1 s | 1 s | 25 s | 0 of 1 s | 0 of 26 s | 14 MiB | 54 MiB | 31 MiB |
+| r2c8-b | B | 26 s | 5 s | 0 s | 0 s | 21 s | 5 of 5 s | 0 of 21 s | 0 MiB | - | 32 MiB |
+| r2c8-a2 | A | 26 s | 0 s | 0 s | 0 s | 26 s | 0 of 0 s | 0 of 26 s | - | - | 31 MiB |
+
+## bodies
+| cell | arm | pool bodies seen | cached at the last sighting: 64 MiB (full) | 1 to 63 MiB | 0 MiB | seen once only | last-sighting MiB, in order | taken after (inode seen again as a segment) | gone (not seen again) |
+|---|---|---|---|---|---|---|---|---|---|
+| r1c4-b | B | 4 bodies | 0 bodies | 1 bodies | 3 bodies | 1 bodies | 0 0 0 3 MiB | 4 bodies | 0 bodies |
+| r1c4-w | W | 8 bodies | 5 bodies | 3 bodies | 0 bodies | 3 bodies | 1 64 5 64 64 6 64 64 MiB | 7 bodies | 1 bodies |
+| r1c8-b | B | 1 bodies | 0 bodies | 0 bodies | 1 bodies | 0 bodies | 0 MiB | 1 bodies | 0 bodies |
+| r1c8-w | W | 2 bodies | 1 bodies | 1 bodies | 0 bodies | 1 bodies | 64 1 MiB | 2 bodies | 0 bodies |
+| r2c4-w | W | 8 bodies | 6 bodies | 2 bodies | 0 bodies | 2 bodies | 64 1 64 64 64 64 9 64 MiB | 8 bodies | 0 bodies |
+| r2c4-b | B | 7 bodies | 2 bodies | 2 bodies | 3 bodies | 0 bodies | 0 0 0 7 62 64 64 MiB | 4 bodies | 3 bodies |
+| r2c8-w | W | 3 bodies | 3 bodies | 0 bodies | 0 bodies | 0 bodies | 64 64 64 MiB | 1 bodies | 2 bodies |
+| r2c8-b | B | 2 bodies | 0 bodies | 0 bodies | 2 bodies | 1 bodies | 0 0 MiB | 2 bodies | 0 bodies |
+
+## age
+| age since the segment stopped being the highest-numbered `wal-*.log` | A: mean share of its 64 MiB in the page cache (segment-seconds) | B | W |
+|---|---|---|---|
+| 0 to 3 s | 100 % (166) | 100 % (74) | 100 % (95) |
+| 3 to 6 s | 100 % (160) | 100 % (75) | 99 % (98) |
+| 6 to 9 s | 91 % (161) | 100 % (77) | 90 % (95) |
+| 9 to 12 s | 75 % (152) | 98 % (76) | 65 % (99) |
+| 12 to 18 s | 57 % (309) | 80 % (164) | 38 % (192) |
+| 18 to 40 s | 26 % (653) | 39 % (447) | 18 % (381) |
+
+B and W cells, 8 cells: slow & taken 41, slow & not taken 4, other & taken 47, other & not taken 120
+
+=================== t4_kswapd.py
+arm A pages stolen 1,228,253 = 4798 MiB over 208 s = 23.1 MiB/s; segment-file cache dropped 2734 MiB (57 %)
+arm B pages stolen 296,775 = 1159 MiB over 104 s = 11.1 MiB/s; segment-file cache dropped 658 MiB (57 %)
+arm W pages stolen 696,284 = 2720 MiB over 104 s = 26.1 MiB/s; segment-file cache dropped 1684 MiB (62 %)
+arm A segments first seen as .log in the side window: 55 over 208 s = one every 3.8 s; kswapd took 4798 MiB = 87 MiB a roll
+arm B segments first seen as .log in the side window: 24 over 104 s = one every 4.3 s; kswapd took 1159 MiB = 48 MiB a roll
+arm W segments first seen as .log in the side window: 31 over 104 s = one every 3.4 s; kswapd took 2720 MiB = 88 MiB a roll
+## kswapd
+| cell | arm | side lines in the window | window (s) | pages kswapd took (`pgsteal_kswapd`) | = bytes | pages kswapd scanned | direct reclaim (pages stolen) | file pages refaulted | MemFree at the first line | at the last line | lowest MemFree in the window | segment files' cache dropped (bytes, files present in two successive lines) | that, as a share of what kswapd took |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 27 lines | 26 s | 227,676 pages | 889 MiB | 227,895 pages | 0 pages | 43 pages | 13.97 GiB | 13.79 GiB | 13.79 GiB | 547 MiB | 62 % |
+| r1c4-b | B | 27 lines | 26 s | 94,075 pages | 367 MiB | 94,103 pages | 0 pages | 0 pages | 13.99 GiB | 13.52 GiB | 13.52 GiB | 198 MiB | 54 % |
+| r1c4-w | W | 27 lines | 26 s | 202,995 pages | 793 MiB | 203,191 pages | 0 pages | 105,728 pages | 14.07 GiB | 13.81 GiB | 13.81 GiB | 521 MiB | 66 % |
+| r1c4-a2 | A | 27 lines | 26 s | 177,692 pages | 694 MiB | 178,111 pages | 0 pages | 6 pages | 13.98 GiB | 13.94 GiB | 13.92 GiB | 400 MiB | 58 % |
+| r1c8-a1 | A | 27 lines | 26 s | 133,927 pages | 523 MiB | 134,102 pages | 0 pages | 0 pages | 13.96 GiB | 13.98 GiB | 13.89 GiB | 294 MiB | 56 % |
+| r1c8-b | B | 27 lines | 26 s | 112,585 pages | 440 MiB | 112,591 pages | 0 pages | 0 pages | 13.95 GiB | 13.93 GiB | 13.91 GiB | 243 MiB | 55 % |
+| r1c8-w | W | 27 lines | 26 s | 133,980 pages | 523 MiB | 134,446 pages | 0 pages | 32,768 pages | 13.99 GiB | 13.92 GiB | 13.88 GiB | 318 MiB | 61 % |
+| r1c8-a2 | A | 27 lines | 26 s | 111,111 pages | 434 MiB | 111,264 pages | 0 pages | 0 pages | 14.05 GiB | 14.02 GiB | 13.98 GiB | 232 MiB | 53 % |
+| r2c4-a1 | A | 27 lines | 26 s | 131,480 pages | 514 MiB | 131,784 pages | 0 pages | 0 pages | 14.10 GiB | 14.06 GiB | 13.98 GiB | 280 MiB | 55 % |
+| r2c4-w | W | 27 lines | 26 s | 157,227 pages | 614 MiB | 157,492 pages | 0 pages | 87,042 pages | 14.00 GiB | 13.89 GiB | 13.86 GiB | 354 MiB | 58 % |
+| r2c4-b | B | 27 lines | 26 s | 23,224 pages | 91 MiB | 23,368 pages | 0 pages | 0 pages | 14.03 GiB | 13.74 GiB | 13.68 GiB | 58 MiB | 64 % |
+| r2c4-a2 | A | 27 lines | 26 s | 111,120 pages | 434 MiB | 111,269 pages | 0 pages | 0 pages | 13.99 GiB | 13.97 GiB | 13.89 GiB | 228 MiB | 53 % |
+| r2c8-a1 | A | 27 lines | 26 s | 224,067 pages | 875 MiB | 224,714 pages | 0 pages | 0 pages | 13.98 GiB | 13.89 GiB | 13.85 GiB | 532 MiB | 61 % |
+| r2c8-w | W | 27 lines | 26 s | 202,082 pages | 789 MiB | 202,312 pages | 0 pages | 49,152 pages | 13.96 GiB | 13.96 GiB | 13.88 GiB | 491 MiB | 62 % |
+| r2c8-b | B | 27 lines | 26 s | 66,891 pages | 261 MiB | 66,935 pages | 0 pages | 0 pages | 14.08 GiB | 13.82 GiB | 13.82 GiB | 158 MiB | 60 % |
+| r2c8-a2 | A | 27 lines | 26 s | 111,180 pages | 434 MiB | 111,322 pages | 0 pages | 0 pages | 14.06 GiB | 14.01 GiB | 13.93 GiB | 221 MiB | 51 % |
+
+## depth
+| segments behind the tail (0 = the highest-numbered `wal-*.log`) | A: mean share in cache (segment-seconds) | B | W |
+|---|---|---|---|
+| 0 segments | 100 % (216) | 81 % (108) | 100 % (108) |
+| 1 segments | 100 % (216) | 100 % (108) | 100 % (108) |
+| 2 segments | 100 % (216) | 100 % (108) | 99 % (108) |
+| 3 segments | 89 % (216) | 97 % (108) | 84 % (108) |
+| 4 segments | 57 % (216) | 82 % (107) | 55 % (108) |
+| 5 segments | 33 % (200) | 69 % (103) | 36 % (108) |
+| 6 segments | 27 % (175) | 48 % (102) | 26 % (107) |
+| 7 segments | 19 % (157) | 38 % (92) | 18 % (99) |
+
+=================== t5_taken.py
+| cell | arm | rolls in the window (`wal_rolls`) | segments first seen in the window (files) | of them taken (inode seen under a `pool-*.body` name) | not taken | share taken | window: every body taken? | log syncs of 262 ms and over | the group's A cells (262 ms and over) | slowest transaction | the group's A cells (max) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 11 rolls | 11 segments | 0 bodies | 11 bodies | 0 % | (no pool) | 10 syncs | 10 syncs, 8 syncs | 595 ms | 595 ms, 1411 ms |
+| r1c4-b | B | 9 rolls | 8 segments | 4 bodies | 4 bodies | 50 % | no | 4 syncs | 10 syncs, 8 syncs | 1093 ms | 595 ms, 1411 ms |
+| r1c4-w | W | 11 rolls | 10 segments | 6 bodies | 4 bodies | 60 % | no | 3 syncs | 10 syncs, 8 syncs | 611 ms | 595 ms, 1411 ms |
+| r1c4-a2 | A | 7 rolls | 7 segments | 0 bodies | 7 bodies | 0 % | (no pool) | 8 syncs | 10 syncs, 8 syncs | 1411 ms | 595 ms, 1411 ms |
+| r1c8-a1 | A | 4 rolls | 4 segments | 0 bodies | 4 bodies | 0 % | (no pool) | 9 syncs | 9 syncs, 7 syncs | 1717 ms | 1717 ms, 1732 ms |
+| r1c8-b | B | 4 rolls | 5 segments | 1 bodies | 4 bodies | 20 % | no | 6 syncs | 9 syncs, 7 syncs | 1513 ms | 1717 ms, 1732 ms |
+| r1c8-w | W | 6 rolls | 5 segments | 1 bodies | 4 bodies | 20 % | no | 11 syncs | 9 syncs, 7 syncs | 1383 ms | 1717 ms, 1732 ms |
+| r1c8-a2 | A | 4 rolls | 5 segments | 0 bodies | 5 bodies | 0 % | (no pool) | 7 syncs | 9 syncs, 7 syncs | 1732 ms | 1717 ms, 1732 ms |
+| r2c4-a1 | A | 6 rolls | 7 segments | 0 bodies | 7 bodies | 0 % | (no pool) | 9 syncs | 9 syncs, 9 syncs | 1423 ms | 1423 ms, 1439 ms |
+| r2c4-w | W | 9 rolls | 9 segments | 8 bodies | 1 bodies | 89 % | no | 5 syncs | 9 syncs, 9 syncs | 549 ms | 1423 ms, 1439 ms |
+| r2c4-b | B | 5 rolls | 5 segments | 3 bodies | 2 bodies | 60 % | no | 5 syncs | 9 syncs, 9 syncs | 1355 ms | 1423 ms, 1439 ms |
+| r2c4-a2 | A | 6 rolls | 6 segments | 0 bodies | 6 bodies | 0 % | (no pool) | 9 syncs | 9 syncs, 9 syncs | 1439 ms | 1423 ms, 1439 ms |
+| r2c8-a1 | A | 9 rolls | 10 segments | 0 bodies | 10 bodies | 0 % | (no pool) | 8 syncs | 8 syncs, 10 syncs | 1105 ms | 1105 ms, 1726 ms |
+| r2c8-w | W | 7 rolls | 7 segments | 1 bodies | 6 bodies | 14 % | no | 9 syncs | 8 syncs, 10 syncs | 1474 ms | 1105 ms, 1726 ms |
+| r2c8-b | B | 5 rolls | 6 segments | 1 bodies | 5 bodies | 17 % | no | 5 syncs | 8 syncs, 10 syncs | 1495 ms | 1105 ms, 1726 ms |
+| r2c8-a2 | A | 4 rolls | 5 segments | 0 bodies | 5 bodies | 0 % | (no pool) | 10 syncs | 8 syncs, 10 syncs | 1726 ms | 1105 ms, 1726 ms |
+
+r1c4-b whole cell, lines with counters 28: max held 1, max overflow 0, max refused 0
+r1c4-w whole cell, lines with counters 57: max held 3, max overflow 0, max refused 0
+r1c8-b whole cell, lines with counters 57: max held 1, max overflow 0, max refused 0
+r1c8-w whole cell, lines with counters 62: max held 2, max overflow 0, max refused 0
+r2c4-w whole cell, lines with counters 33: max held 1, max overflow 0, max refused 0
+r2c4-b whole cell, lines with counters 60: max held 4, max overflow 1, max refused 0
+r2c8-w whole cell, lines with counters 35: max held 0, max overflow 0, max refused 0
+r2c8-b whole cell, lines with counters 28: max held 0, max overflow 0, max refused 0
+| cell | arm | window lines with the counters (of 27) | window `built` / `taken` (counters, those lines only) | built share (counters) | the cell's last line with counters (whole cell): `built`, `taken`, `pooled`, `refused`, `overflow`, `held` | files' reading: segments first seen in the window / taken | verdict by plan.md |
+|---|---|---|---|---|---|---|---|
+| r1c4-b | B | 5 lines | 0 built / 1 taken | 0 % | built 10, taken 1, pooled 1, refused 0, overflow 0, held 0 | 8 segments / 4 taken | coverage too thin: 5 lines, 1 body(ies) counted |
+| r1c4-w | W | 27 lines | 3 built / 7 taken | 30 % | built 12, taken 9, pooled 10, refused 0, overflow 0, held 1 | 10 segments / 6 taken | not held: built is 30 % of built + taken (3 of 10) |
+| r1c8-b | B | 27 lines | 4 built / 1 taken | 80 % | built 13, taken 1, pooled 1, refused 0, overflow 0, held 0 | 5 segments / 1 taken | not held: built is 80 % of built + taken (4 of 5) |
+| r1c8-w | W | 27 lines | 4 built / 2 taken | 67 % | built 13, taken 2, pooled 4, refused 0, overflow 0, held 2 | 5 segments / 1 taken | not held: built is 67 % of built + taken (4 of 6) |
+| r2c4-w | W | 5 lines | 0 built / 1 taken | 0 % | built 8, taken 2, pooled 2, refused 0, overflow 0, held 0 | 9 segments / 8 taken | coverage too thin: 5 lines, 1 body(ies) counted |
+| r2c4-b | B | 27 lines | 2 built / 3 taken | 40 % | built 10, taken 4, pooled 7, refused 0, overflow 1, held 3 | 5 segments / 3 taken | not held: built is 40 % of built + taken (2 of 5) |
+| r2c8-w | W | 10 lines | 2 built / 0 taken | 100 % | built 12, taken 0, pooled 0, refused 0, overflow 0, held 0 | 7 segments / 1 taken | coverage too thin: 10 lines, 2 body(ies) counted |
+| r2c8-b | B | 2 lines | 0 built / 0 taken | - | built 9, taken 0, pooled 0, refused 0, overflow 0, held 0 | 6 segments / 1 taken | coverage too thin: 2 lines, 0 body(ies) counted |
+
+r1c4-b Counter({'3': 22, '0': 5})
+r1c4-w Counter({'0': 27})
+r1c8-b Counter({'0': 27})
+r1c8-w Counter({'0': 27})
+r2c4-w Counter({'3': 22, '0': 5})
+r2c4-b Counter({'0': 27})
+r2c8-w Counter({'4': 17, '0': 10})
+r2c8-b Counter({'5': 25, '0': 2})
+=================== t6_q6.py
+| cell | arm | cores | wait-out time (window, instance) | `commit.wal_flush` time (window, per-core rows) | **share A: wait-out / `commit.wal_flush`** | the commit's spans a commit, `w1`..`w5` summed | wait-out a commit | **share B: wait-out a commit / the commit's spans a commit** | the commit's own `w1`+`w2`+`w5` over the wait-out (the most of the wait-out a commit's own path can hold) | wait-out share of the reactors' wall time | Q6 bar |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| r1c4-b | B | 4 cores | 21.70 s | 445.1 s | **4.9 %** | 5,854 µs | 285 µs | **4.9 %** | 73 % | 20.1 % | under a quarter |
+| r1c4-w | W | 4 cores | 0.08 s | 592.3 s | **0.0 %** | 6,063 µs | 1 µs | **0.0 %** | wait-out under 1 s | 0.1 % | under a quarter |
+| r1c8-b | B | 8 cores | 25.12 s | 700.9 s | **3.6 %** | 20,017 µs | 717 µs | **3.6 %** | 36 % | 11.6 % | under a quarter |
+| r1c8-w | W | 8 cores | 0.07 s | 737.6 s | **0.0 %** | 15,677 µs | 1 µs | **0.0 %** | wait-out under 1 s | 0.0 % | under a quarter |
+| r2c4-w | W | 4 cores | 0.07 s | 654.0 s | **0.0 %** | 8,585 µs | 1 µs | **0.0 %** | wait-out under 1 s | 0.1 % | under a quarter |
+| r2c4-b | B | 4 cores | 39.00 s | 436.9 s | **8.9 %** | 11,084 µs | 989 µs | **8.9 %** | 50 % | 36.1 % | under a quarter |
+| r2c8-w | W | 8 cores | 0.51 s | 706.4 s | **0.1 %** | 12,386 µs | 9 µs | **0.1 %** | wait-out under 1 s | 0.2 % | under a quarter |
+| r2c8-b | B | 8 cores | 26.66 s | 673.4 s | **4.0 %** | 14,935 µs | 591 µs | **4.0 %** | 50 % | 12.3 % | under a quarter |
+
+B taken n=11 MiB: 0 0 0 3 0 0 0 0 7 0 0 | mean 0.9
+B gone n=3 MiB: 62 64 64 | mean 63.5
+W taken n=18 MiB: 1 64 5 64 64 6 64 64 1 64 1 64 64 64 64 9 64 64 | mean 43.9
+W gone n=3 MiB: 64 64 64 | mean 64.0
+=================== t7_readsperwrite.py
+| cell | slow seconds | log writes in them | device reads in them | reads per log write | MiB read in them | a read, mean (device time, `/proc/diskstats`) | a log write, mean in them | other seconds: reads per log write |
+|---|---|---|---|---|---|---|---|---|
+| r1c4-b | 14 s | 38,237 | 35,530 | 0.93 | 139.2 MiB | 238 µs | 110.6 µs | 0.070 |
+| r1c8-b | 6 s | 4,697 | 6,333 | 1.35 | 25.0 MiB | 639 µs | 354.2 µs | 0.007 |
+| r2c4-b | 19 s | 22,899 | 29,797 | 1.30 | 116.4 MiB | 470 µs | 254.0 µs | 0.038 |
+| r2c8-b | 5 s | 5,274 | 7,034 | 1.33 | 27.5 MiB | 582 µs | 481.0 µs | 0.010 |
+=================== t8_side3.py
+| second | r2c4-a1: log write, mean | tail, MiB in cache | tail taken | device reads | r2c4-b: log write, mean | tail, MiB in cache | tail taken | device reads | r2c4-w: log write, mean | tail, MiB in cache | tail taken | device reads |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0.8 µs | 64 MiB (segment 8) | no | 0 reads | 683.2 µs (slow) | 2 MiB (segment 8) | yes | 789 reads | 0.9 µs | 64 MiB (segment 8) | yes | 0 reads |
+| 2 | 1.0 µs | 64 MiB (segment 8) | no | 39 reads | 398.0 µs (slow) | 13 MiB (segment 8) | yes | 1677 reads | 1.0 µs | 64 MiB (segment 8) | yes | 80 reads |
+| 3 | 1.0 µs | 64 MiB (segment 8) | no | 25 reads | 277.4 µs (slow) | 24 MiB (segment 8) | yes | 1850 reads | 1.1 µs | 64 MiB (segment 8) | yes | 47 reads |
+| 4 | no log write | 64 MiB (segment 8) | no | 0 reads | 120.2 µs (slow) | 35 MiB (segment 8) | yes | 2124 reads | 1.0 µs | 64 MiB (segment 8) | yes | 0 reads |
+=================== t9_depth_at_pool.py
+| cell | arm | bodies first seen under a pool name | segments behind the tail at the first sighting | seconds from the first sighting to the first line showing it as a segment (taken) |
+|---|---|---|---|---|
+| r1c4-b | B | 4 bodies | 9, 9, 10, 11 | 1 s, 2 s, 3 s, 6 s |
+| r1c4-w | W | 8 bodies | 6, 8, 9, 9, 10, 10, 10, 11 | 1 s, 1 s, 1 s, 2 s, 2 s, 2 s, 2 s, 4 s |
+| r1c8-b | B | 1 bodies | 11 | 2 s |
+| r1c8-w | W | 2 bodies | 12, 12 | 1 s, 2 s |
+| r2c4-w | W | 8 bodies | 6, 7, 7, 7, 7, 7, 7, 8 | 1 s, 1 s, 2 s, 2 s, 2 s, 3 s, 3 s, 4 s |
+| r2c4-b | B | 7 bodies | 5, 6, 6, 6, 7, 7, 8 | 2 s, 2 s, 3 s, 3 s |
+| r2c8-w | W | 3 bodies | 12, 13, 13 | 4 s |
+| r2c8-b | B | 2 bodies | 12, 12 | 1 s, 3 s |
+B depth at first sighting: n=14 min 5 median 8.5 max 12 | wait to take: n=11 mean 2.5 s
+W depth at first sighting: n=21 min 6 median 9 max 13 | wait to take: n=19 mean 2.1 s
+=================== explore_inodes.py
+r1c4-a1 segments first seen: fresh 14 recycled-inode 8 recycled keys [10, 12, 13, 14, 16, 17, 18, 19]
+r1c4-b segments first seen: fresh 14 recycled-inode 5 recycled keys [10, 13, 14, 15, 18]
+r1c4-w segments first seen: fresh 12 recycled-inode 9 recycled keys [8, 10, 12, 14, 15, 16, 18, 19, 20]
+r1c4-a2 segments first seen: fresh 10 recycled-inode 7 recycled keys [8, 10, 12, 13, 14, 15, 16]
+r1c8-a1 segments first seen: fresh 10 recycled-inode 4 recycled keys [10, 11, 12, 13]
+r1c8-b segments first seen: fresh 13 recycled-inode 1 recycled keys [12]
+r1c8-w segments first seen: fresh 13 recycled-inode 2 recycled keys [13, 14]
+r1c8-a2 segments first seen: fresh 10 recycled-inode 4 recycled keys [10, 11, 12, 13]
+r2c4-a1 segments first seen: fresh 8 recycled-inode 8 recycled keys [5, 7, 8, 9, 10, 11, 14, 15]
+r2c4-w segments first seen: fresh 9 recycled-inode 9 recycled keys [8, 9, 11, 12, 13, 14, 15, 16, 17]
+r2c4-b segments first seen: fresh 10 recycled-inode 4 recycled keys [8, 9, 10, 13]
+r2c4-a2 segments first seen: fresh 8 recycled-inode 8 recycled keys [8, 9, 10, 11, 12, 13, 14, 15]
+r2c8-a1 segments first seen: fresh 18 recycled-inode 1 recycled keys [18]
+r2c8-w segments first seen: fresh 15 recycled-inode 1 recycled keys [15]
+r2c8-b segments first seen: fresh 13 recycled-inode 2 recycled keys [13, 14]
+r2c8-a2 segments first seen: fresh 10 recycled-inode 4 recycled keys [10, 11, 12, 13]
+=================== explore2.py
+r1c4-a1 rule1 (seen under pool-*.body earlier) 0 [] | rule2 (same inode under another name one line earlier) 1 [16] | segments 22
+r1c4-b rule1 (seen under pool-*.body earlier) 4 [10, 13, 14, 15] | rule2 (same inode under another name one line earlier) 5 [10, 13, 14, 15, 18] | segments 19
+r1c4-w rule1 (seen under pool-*.body earlier) 9 [8, 10, 12, 14, 15, 16, 18, 19, 20] | rule2 (same inode under another name one line earlier) 9 [8, 10, 12, 14, 15, 16, 18, 19, 20] | segments 21
+r1c4-a2 rule1 (seen under pool-*.body earlier) 0 [] | rule2 (same inode under another name one line earlier) 1 [10] | segments 17
+r1c8-a1 rule1 (seen under pool-*.body earlier) 0 [] | rule2 (same inode under another name one line earlier) 2 [10, 11] | segments 14
+r1c8-b rule1 (seen under pool-*.body earlier) 1 [12] | rule2 (same inode under another name one line earlier) 1 [12] | segments 14
+r1c8-w rule1 (seen under pool-*.body earlier) 2 [13, 14] | rule2 (same inode under another name one line earlier) 2 [13, 14] | segments 15
+r1c8-a2 rule1 (seen under pool-*.body earlier) 0 [] | rule2 (same inode under another name one line earlier) 0 [] | segments 14
+r2c4-a1 rule1 (seen under pool-*.body earlier) 0 [] | rule2 (same inode under another name one line earlier) 2 [5, 9] | segments 16
+r2c4-w rule1 (seen under pool-*.body earlier) 9 [8, 9, 11, 12, 13, 14, 15, 16, 17] | rule2 (same inode under another name one line earlier) 9 [8, 9, 11, 12, 13, 14, 15, 16, 17] | segments 18
+r2c4-b rule1 (seen under pool-*.body earlier) 4 [8, 9, 10, 13] | rule2 (same inode under another name one line earlier) 4 [8, 9, 10, 13] | segments 14
+r2c4-a2 rule1 (seen under pool-*.body earlier) 0 [] | rule2 (same inode under another name one line earlier) 1 [10] | segments 16
+r2c8-a1 rule1 (seen under pool-*.body earlier) 0 [] | rule2 (same inode under another name one line earlier) 0 [] | segments 19
+r2c8-w rule1 (seen under pool-*.body earlier) 1 [15] | rule2 (same inode under another name one line earlier) 1 [15] | segments 16
+r2c8-b rule1 (seen under pool-*.body earlier) 2 [13, 14] | rule2 (same inode under another name one line earlier) 2 [13, 14] | segments 15
+r2c8-a2 rule1 (seen under pool-*.body earlier) 0 [] | rule2 (same inode under another name one line earlier) 0 [] | segments 14
+=================== cgroup_read.sh
+2026-12-03 10:16 UTC
+/user.slice/user-1000.slice/user@1000.service/tmux-spawn-ca636af4-2b9c-40b8-947d-69707b6c3b9f.scope memory.max=max memory.high=max memory.low=0 memory.min=0
+/user.slice/user-1000.slice/user@1000.service memory.max=max memory.high=max memory.low=0 memory.min=0
+/user.slice/user-1000.slice memory.max=max memory.high=max memory.low=0 memory.min=0
+/user.slice memory.max=max memory.high=max memory.low=0 memory.min=0
+root memory.max: cat: /sys/fs/cgroup/memory.max: No such file or directory
+vm.watermark_boost_factor=15000
+vm.min_free_kbytes=67584
+vm.watermark_scale_factor=10
+vm.swappiness=60
+vm.vfs_cache_pressure=100
+vm.dirty_background_ratio=10
+vm.dirty_ratio=20
+vm.zone_reclaim_mode=0
+THP enabled: always [madvise] never
+lru_gen: 0x0007 min_ttl_ms=0
+MemTotal:       32199704 kB
+MemFree:        15664084 kB
+MemAvailable:   23775384 kB
+Cached:          8902220 kB
+SwapTotal:       8388604 kB
+pgsteal_kswapd 383805145
+pgscan_kswapd 402297033
+allocstall_normal 97
+kswapd_inodesteal 764608
+kswapd_low_wmark_hit_quickly 19218
+kswapd_high_wmark_hit_quickly 99
+pageoutrun 32331
+compact_stall 9146
+compact_success 5470
+thp_fault_alloc 17630
