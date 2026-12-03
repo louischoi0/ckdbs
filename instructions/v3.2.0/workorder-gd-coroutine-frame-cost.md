@@ -4,7 +4,7 @@ Status: **OPEN since 2026-12-02** on `wf-gd` from `b838f688d`
 (`v3.6.2-23-gb838f688d`), in workflow mode under auto gate (runner run
 1796221502260): the whole milestone by the run's instruction, GD-Q0 to
 GD-Q7 the operator's marks, every later mark §5a's and CLA's proposal.
-**GD-S0 landed** (§9). Written 2026-12-02 (`raft-marks-2026-12-02.md` §4),
+**GD-S0 and GD-S1 landed** (§9). Written 2026-12-02 (`raft-marks-2026-12-02.md` §4),
 on the operator's words, each given in Korean and rendered here: *"Is there
 any part where kdbs cannot move forward because of a limit of the C++
 language?"*; then, to CLA's answer, which named the C++20 coroutine frame's
@@ -307,6 +307,44 @@ Recorded at GD-S0 (2026-12-02):
   credentials for the runner's store (`msync` answered HTTP 403 and was
   bypassed), so the plan is this order's §6 and the record is §9.
 
+Recorded at GD-S1 (2026-12-03):
+
+- **C1 (a) reaches three functions, not one.** The order's (a) converts
+  "every other `RunStep` arm that S0 finds never suspends"; GD-S0 listed
+  four coroutines with no `co_await`, and the stage's review pointed at the
+  three beside `RunPointStep`. `ProbeBuild` and `ServeFromCabin` are
+  converted; the base `BuildRun::Drain` is not (virtual, its override
+  suspends). The order's text, read; no decision.
+- **H46 is recorded answered with its third cut unbuilt.** The order moves
+  H31 and H46 out of `docs/pending/` "with the commit that answers each";
+  the audit's own precedent (H33, H36, H39) is a line in its header and in
+  the pending index, the entry left in place, and that is what was done.
+  H46's cut (3) is C1 (c), not built by GD-S0's mark; its "larger step" (a
+  non-coroutine driver, `SelectRun` from a pool) is taken by no order and
+  is named in the audit's header. CLA's proposal, adopted under auto gate
+  (runner run 1796233392925).
+- **"Each with the census re-run for its shape", as carried out.** Cut (a)
+  alone was counted at one core (17 cells); cut (b) and the two further
+  functions were counted together at the head (34 cells), each frame
+  attributed to its coroutine by site. Cut to fit the stage's 25 minutes.
+  CLA's proposal, adopted under auto gate (runner run 1796233392925).
+- **C2's largest class.** GD-S0's mark sized it at `DispatchAsync`'s 1,536
+  bytes; the frame is 1,552 bytes at `165faba7f`. The mark stands as "holds
+  `DispatchAsync`'s frame", the size read again at GD-S2. CLA's proposal,
+  adopted under auto gate (runner run 1796256628265).
+- **The suite gate's host hunks are two, not three, from this stage.** The
+  `stop_signal_test.cpp` hunk failed its own cell in this stage's first
+  run: the kernel's signalfd now names the uid `getuid` answers (10355),
+  where at GD-S0 it named 10354. The cell passes as committed, the hunk is
+  dropped (kept at `~/bench-runs/gd/s1/stop-signal-host-hunk.patch`), and
+  the gate was re-run whole. Why the host's answer changed between two
+  sessions was not found. CLA's proposal, adopted under auto gate (runner
+  run 1796256628265).
+- **The runner's lock.** The census runs and the three `Release` builds of
+  this stage were made before the lock's instruction reached the session
+  and ran without it; the Debug builds and every suite run after it ran
+  under `mlock build`. `msync` was not called (HTTP 403 at GD-S0).
+
 ## 6. Stages
 
 | stage | what | lands |
@@ -443,3 +481,74 @@ before its build and reads its suite on the synced tree; its offer
 carries this stage's commit.
 
 STAGE GD-S0 landed
+
+### GD-S1 landed 2026-12-03
+
+[implemented] **C1 (a) and (b), on `wf-gd` at `165faba7f`
+(`v3.6.2-48-g165faba7f`)**, over a merge of `origin/dev` at `d13862686`
+(`70b53a39c`; `index.md` keeps every milestone's row). Four commits:
+
+- `6df38c0f0`, C1 (a): `ChainRunner::RunPointStep` is a plain `Status`
+  function, called as `RunKeySetStep` is.
+- `95b13920f`, C1 (b): `CommandDispatcher::StatementWaitsPending` stands
+  before all four `co_await AwaitStatementWaits(...)` in `DispatchAsync` -
+  the four waits of the function's loop, a park left on the session, a
+  walk or a build handed on. The comment above the first call is true.
+- `bd556e3c2`, C1 (a)'s other arms: `ProbeBuild` and `ServeFromCabin` plain
+  functions (§5a).
+- `165faba7f`: the review's comment findings, comments only.
+
+C1 (c) is not built (GD-S0's mark).
+
+[verified] **H2 holds as GD-S0 restated it**
+(`bench/v3.6.2/results-gd-s1-cuts-v3.6.2-48-g165faba7f.md`, archive
+`bench/v3.6.2/archive/gd/s1/`), in all 34 cells: a point `SELECT` makes 4
+frames where it made 6 (3,648 B where 4,168 B), a one-row write 1 where 2,
+the three-relation point join 4 where 8; the 201-row range keeps its 8, its
+walk being handed on. At `6df38c0f0` alone, one core: a point `SELECT` 5,
+the join 5. A read's other allocations are unchanged (its total falls by
+2.00, the join's by 4.00); a write's read up to 0.45 a statement higher
+than at GD-S0, not attributed (the results file says why). 0 frames freed
+off their maker's thread. The binary holds 41 coroutine ramps where it
+held 44. **`DispatchAsync`'s frame grew from 1,536 B to 1,552 B.** No time
+or CPU was read: that is GD-S2's.
+
+**GD-R2.** Each converted function had no `co_await` (GD-S0's list, and the
+compiler: a `co_await` in a plain function does not build). The suspension
+audit's cells ran in the Debug suite below. **No test was added**: the
+change removes frames and moves no answer, and what it removes is what the
+census counts; a frame count is asserted by no cell of the suite.
+
+**Review** (`critics-developer`, on `6df38c0f0` and `95b13920f`, read only).
+No correctness finding: the predicate equals the function's body when it
+is false (no counter, deadline, wait event or session state touched), the
+session it reads is the one `EndStrandedPark` reads, no caller is missed,
+and skipping the child changes nothing a scheduler's reader sees but
+`CoroTask::resumes()`, read by `coro_test.cpp` on its own coroutines only.
+Applied: the walk's note inside `AwaitStatementWaits` no longer says every
+dispatch is followed by the function; the header's "both waits" names the
+four and the tail; the predicate's contract is said once; H31 and H46 are
+recorded in the audit; `ProbeBuild` and `ServeFromCabin` converted.
+Rejected: a `SessionOf(Session*)` helper for the dispatcher's repeated
+`session != nullptr ? *session : autocommit_session_` - it predates the
+diff and is outside GD. `bd556e3c2` and `165faba7f` were made on the
+review's findings and were not themselves reviewed again; the first is
+compiler-checked and suite-run, the second is comments. Aspects: no
+on-disk format, log record or recovery path is touched; concurrency is
+the review's point 2; the overhead is below.
+
+**Suite.** `ctest --test-dir build -LE bs-nightly -j4`, Debug, under `mlock build`, on `165faba7f` with the host port patch (`~/bench-runs/fm/android-host.patch`) **and two host-only hunks in no commit** (`wal_archive.cpp`, `ddl_fence_rig_test.cpp`; GD-S0's `host-suite.patch` less its `stop_signal_test.cpp` hunk): **0 failed of 5,852, 2,239 s** (3 `DISABLED_` cells listed `Not Run`, 3 skipped). **The run before it read 1 failed of 5,852** (2,240 s), with all three hunks: `StopSignalTest.ADeliveredSigtermBecomesAReadableFd`, failed by its own host hunk (§5a) - the engine and the committed test were not at fault, the hunk was dropped, the test file rebuilt and the suite run again whole. **Not read**: the two hunks' twelve cells without them (GD-S0 read 11 of them failing for the host's reasons), and the committed tree on a glibc host.
+
+**Budget.** Cells 18.6 minutes (the census at cut (a) 98 s, at the head
+975 s and its report 45 s), inside 25. Building, apart: `Release` three
+times (362 s, 265 s, 245 s), the Debug tree twice cut off by a session's
+end and resumed (the last leg 219 s), 126 s after the hunk's revert; the
+suite three times (2,240 s red, one cut off at its fifth cell, the green
+run).
+
+**Overhead not measured; measured at the milestone's close.** GD-S2 reads
+M1 for these two cuts.
+
+**H31 and H46** are recorded answered in
+`docs/pending/v3-4-and-architecture-audit.md`'s header and the pending
+index (§5a).
