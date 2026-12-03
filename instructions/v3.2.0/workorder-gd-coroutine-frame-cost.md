@@ -4,7 +4,7 @@ Status: **OPEN since 2026-12-02** on `wf-gd` from `b838f688d`
 (`v3.6.2-23-gb838f688d`), in workflow mode under auto gate (runner run
 1796221502260): the whole milestone by the run's instruction, GD-Q0 to
 GD-Q7 the operator's marks, every later mark §5a's and CLA's proposal.
-**GD-S0 and GD-S1 landed** (§9). Written 2026-12-02 (`raft-marks-2026-12-02.md` §4),
+**GD-S0, GD-S1 and GD-S2 landed; GD-Q3's bar is met as marked, so C2 is built at GD-S3** (§5a, §9). Written 2026-12-02 (`raft-marks-2026-12-02.md` §4),
 on the operator's words, each given in Korean and rendered here: *"Is there
 any part where kdbs cannot move forward because of a limit of the C++
 language?"*; then, to CLA's answer, which named the C++20 coroutine frame's
@@ -345,6 +345,72 @@ Recorded at GD-S1 (2026-12-03):
   and ran without it; the Debug builds and every suite run after it ran
   under `mlock build`. `msync` was not called (HTTP 403 at GD-S0).
 
+Recorded at GD-S2 (2026-12-03):
+
+- **GD-Q3's bar: met as marked; C2 is built at GD-S3.** The bar is the
+  operator's mark: built if, after S1, a point `SELECT` still makes at
+  least 3 frames **and** S0's samples put `malloc`+`free` at or above 3 %
+  of its server CPU. The first clause holds (4 frames at `165faba7f`).
+  The second holds by the reading the mark names: GD-S0's stand-in for
+  the samples this host cannot take is a floor of 3.6 %, and a floor
+  above the bar is a share above it. The stop GD-Q0 (a) and §6's GD-S2
+  row keep "for the operator's word on C2" was resolved at GD-S0 under
+  auto gate - built if the bar is met - and that stands: CLA's proposal,
+  adopted under auto gate (runner run 1796259070620).
+- **A reading CLA first proposed and the review refused.** The same floor
+  read again at GD-S1's head is 1.7 % (the replay 12.0 us where 12.5 us,
+  the host's server CPU a statement 710 us where 348 us, A and B alike),
+  and CLA's first record computed the bar on it and left C2 unbuilt. The
+  stage's review found that wrong on three counts, each accepted: the
+  mark names S0's reading, not the head's; a floor under 3 % does not
+  show a share under 3 %, and the engine's own `cpu.on_cpu` as
+  denominator gives 4.1 %; and re-basing the clause reverses the
+  operator's mark, which is not CLA's to do by reading. Recorded so that
+  the 1.7 % is not later taken for the bar's verdict.
+- **What GD-S3 and GD-S4 can show on this host, said before they run.**
+  C2 recycles the frames alone: 0.86 us of the 12.0 us the replay gives
+  the allocator a point `SELECT`, 0.1 % of the statement here. M1 on this
+  host could not have caught a move under +12 % to +91 % of A at one core, so H5's test
+  will read "inside the floor" at the close whatever C2 does, and the
+  close says so rather than reading it as a verdict on C2. What can be
+  read here: H4 by the census (frames that reach the global allocator in
+  steady state, foreign frees) and a frame's price in ns with and without
+  the cache (GD-Q6). **Left for the operator**: M1 on a host without
+  PRoot, where a point statement is 2.4 to 7.0 us, is the reading that
+  answers H5.
+- **C2's largest class** holds `DispatchAsync`'s frame, 1,552 B at
+  `165faba7f` (GD-S1's frame table, cited; the binary measured at GD-S2
+  is that commit's).
+- **A, as built.** The opening commit's export, as the order says; `wf-gd`
+  merged `origin/dev` between it and the cuts (`70b53a39c`: GE-S6's move
+  of `high_lsn_` in `commit_span_log.hpp`, on the commit path), so B - A
+  holds that change too. Not measured apart: the floor is far above
+  either. The order's text, read; no decision.
+- **M1's rig on this host.** `tools/dk_close.py`'s M1 keeps its servers up
+  together and pins them to CPUs 4 to 6; this host has four CPUs, an idle
+  server is on CPU, and `SIGSTOP` does not hold a process under PRoot. M1
+  was run by `tools/gd_s2_m1.py` - `dk_close.py`'s shapes and reading,
+  one server alive at a time (so an arm's block for a cell is a turn from
+  the next arm's, not interleaved), Acopy an arm of the same run, a
+  `cores` argument. GD-S4 uses it. A change to how the order's named rig
+  is run: CLA's proposal, adopted under auto gate (runner run
+  1796259070620).
+- **C3.** Counted and left, as marked (GD-Q4). One cut is proposed in the
+  results file and not built: `SelectRun`'s `make_shared` (2,448 B, one
+  file, larger than any frame). The `CoroTask` (160 B) is under the
+  smallest frame (376 B) and is left.
+- **The time budget, as read.** `CLAUDE.md`'s rule gives 25 minutes a
+  stage and 80 minutes a milestone's close; GD-S0's mark and GD-S1's
+  handoff spoke of "the milestone's 80 minutes" as if the stages drew on
+  it. The stages have read 81.6 minutes of cells between them (42.3,
+  18.6, 20.7); the close's 80 are its own. The rule's text, read; no
+  decision.
+- **The suite at this stage: not executed.** The stage commits one Python
+  driver that no build or test target reads, and documents; the build
+  inputs are GD-S1's, whose suite read green at `165faba7f`
+  (`CLAUDE.md`, "A suite already run green on the build inputs being
+  pushed is not run again").
+
 ## 6. Stages
 
 | stage | what | lands |
@@ -561,3 +627,89 @@ commits beyond the work branch (the operator's merges into `main`) change
 no file, and the merge's tree is `b1821de07`'s. `main` untouched.
 
 STAGE GD-S1 landed
+
+### GD-S2 landed 2026-12-03
+
+[measured] **The reading, on `wf-gd`: A = an export of `b838f688d`
+(`v3.6.2-23-gb838f688d`), B = `165faba7f` (`v3.6.2-48-g165faba7f`)**:
+`bench/v3.6.2/results-gd-s2-reading-v3.6.2-48-g165faba7f.md`, archive
+`bench/v3.6.2/archive/gd/s2/`, driver `tools/gd_s2_m1.py`. No source of
+`libkds` or of a test changed.
+
+- **M1** (A, A2, Acopy, B; `cores` 1 and 4; 1,000 and 10,000 rows; 10
+  rounds): **B - A's median is inside both same-binary controls' ranges in
+  20 cells of 20.** At one core B - A's medians run -8.9 % to +29.7 % of A
+  and A2 - A's -39.6 us to +195.6 us on statements of 341 to 895 us. The
+  cuts' effect on server CPU is **not resolved on this host**; GD-R8 is
+  neither broken nor shown: the run could not have caught a move under
+  +12 % to +91 % of A at one core. The arm order was not balanced (B
+  never first or third; the driver as committed is corrected).
+- **The allocator's floor at GD-S1's head**: 12.0 us of a point
+  `SELECT`'s 709.9 us of server CPU, **1.7 %**; its 4 frames 0.86 us,
+  **0.1 %**. GD-S0 read 3.6 % and 0.4 %: the replay moved 12.5 us to
+  12.0 us, the host's denominator 348 us to 710 us.
+- **GD-Q3's bar: met as marked** - 4 frames a point `SELECT` after
+  GD-S1, and GD-S0's floor of 3.6 %, the reading the mark names. **C2 is
+  built at GD-S3** (§5a). [refuted] CLA's first record computed the bar
+  on the head's 1.7 % and left C2 unbuilt; the review refused it (a floor
+  under the bar shows nothing, and the mark names S0's reading).
+- **`DispatchAsync`'s frame**: 1,552 B at `165faba7f`.
+- **The 59 other allocations of a point `SELECT`** are named by file in
+  the results file's §E (30 the wire's, 13 the parse and compile);
+  `SelectRun`'s 2,448 B is proposed as a cut for a later order.
+- **Waits (last run)**, through ASH at 10 Hz on B: every sample RUNNABLE
+  `cpu.on_cpu`, no wait event sampled in any cell; `sys.wait_stats` books
+  one `sched.run_queue` wait a statement (14 to 71 us) and nothing else of
+  the statement's.
+- [error] **The rig**: five servers alive together read a staircase by
+  start order (1,682 to 6,340 us on one shape's cell, three of the four servers one
+  binary), and `SIGSTOP` does
+  not hold a process under PRoot; the driver keeps one server alive at a
+  time. An idle server uses 113 to 131 ms of CPU a second at one core and
+  679 to 886 ms at four, here.
+- **Not done**: GD-Q2's four further shapes in M1; `perf` samples; the
+  merge `70b53a39c` measured apart from the cuts.
+
+**Review** (`critics-developer`, read only, on the driver, the results
+file recomputed from its archive, and the order's marks). **It failed the
+stage's first record on its main point, and the record was rewritten**:
+C2 "not built" did not follow - the bar as the operator marked it is met
+(§5a). Every table recomputed equal to the archive (§A's 20 cells at both
+core counts, §B, §D's wait rows, §E). Applied, the prose: the run-queue
+wait is 14 to 71 us, not 22 to 69; 13 parse-and-compile allocations, not
+14, their rows named; what a named point `SELECT` skips and copies,
+restated from the census; the last run at four cores is between the two
+modes at 10,000 rows; "the replay repeats to 4 %" restated (the untouched
+allocations within 2 %, the total down by the frames removed); the
+doubled denominator's cause "not found", PRoot a candidate and not a
+finding; idle CPU is in the one-core figures too; how large a move the
+test could have caught; the merge's one engine change named and
+`CMakeLists.txt`'s attributed to GD-S0; the frame size "cited", not "read
+again"; five departures from `dk_close.py`, not two; the smoke runs said
+unarchived. Applied, the driver: the arm order no longer reversed on odd
+rounds (with four arms it kept each arm on places of one parity - **the
+run stands as made, with the imbalance stated**); the `sys.ash` column
+named cumulative; the window's clock stopped before the reads; the
+pinning's docstring; two dead lines. Rejected: nesting the cells under one
+key to drop three filters in the report - it would change the archived
+JSON's shape for a tidier loop. **The run was not made again** with the
+balanced order: 15 minutes for a place effect expected far under the
+floor, and the stage's 25 minutes would not hold it. **A second pass on the rewritten record** found the
+decision's record accurate against GD-Q3 and GD-Q0 and every new figure
+right but four, applied: B's places in the run (second or fourth, 5 times
+each), the untouched allocations' replay (within 2 %, not 1 %), whose the
+waits beyond one a statement are, and a named point `SELECT`'s 57.08; and
+one sentence of §5a reworded ("could not have caught"). With those the
+record passes.
+
+**Suite.** Not executed at this stage: no build input changed (§5a). The
+last reading is GD-S1's, 0 failed of 5,852 at `165faba7f`, with its two
+host hunks.
+
+**Budget.** Cells 20.7 minutes (M1 920 s, the share's reading 321 s),
+inside 25. Apart, and over 25 with them: the driver's four smoke runs and
+diagnosis (about 1,246 s) and A's `Release` build (689 s). Each `mlock`
+waited 0 s.
+
+**Overhead**: this stage is the measurement; it shows no overhead and no
+gain outside the floor.
