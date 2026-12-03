@@ -1,0 +1,6 @@
+2026-12-03T08:51:59Z
+2.35 3.46 3.79 2/1295 2469516
+2464606 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796278160100-ax3sbi.sh 2>/dev/null || tru
+2026-12-03T08:52:59Z
+2.00 3.14 3.65 1/1298 2470926
+2464606 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796278160100-ax3sbi.sh 2>/dev/null || tru

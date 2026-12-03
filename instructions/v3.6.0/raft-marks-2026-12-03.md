@@ -116,7 +116,7 @@ day's marks are kept, and so that none of these is later read as one.
 | **`dev` had moved** | `origin/dev` was `906f51c10` (WAL-AC-001 written, §10), and the merge of the work branch conflicts with it in three files, each two additions side by side. Rule 2b of `docs/rules/rule-dev-branch.md` skips an offer that conflicts; **the word names the landing, so the conflicts are resolved by keeping both sides**, and the order's stage log says which files and what tree the suite read |
 | **The landing** | `4a70e87df` on `dev`, over `906f51c10`, the merge's own tree built and its suite 5,918 of 5,918 before the push, the pre-push hook skipped (the order's §9) |
 | **Word, while S4's pass was running** | *"When S4's results are out, go on through S5."* (given in Korean, rendered here) |
-| **Mark** | **S5 is opened behind S4**, `[operator]`: S4's results file, its review and its landing are not waited on by a word. **CLA's reading, not the operator's word**: S5 ends at the order's own stop for Q6, which the word does not mark; the tag of the group {S3, S4} is raised by CLA when S4 lands, as the order fixed it |
+| **Mark** | **S5 is opened behind S4**, `[operator]`: S4's results file, its review and its landing are not waited on by a word. **CLA's reading, not the operator's word**: S5 ends at the order's own stop for Q6, which the word does not mark; the tag of the group {S3, S4} is **not** raised from `dev` on this word - `rule-dev-branch.md` rule 6 keeps tags off `dev`, and S2's `v3.6.5` was placed there on a word that named it (§9 above); it is asked |
 | **Does not settle** | Q6, Q7, Q8; whether `main` takes S2, S3 or S4 |
 | **Recorded at** | this file; the order's §9 |
 
