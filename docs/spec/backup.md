@@ -90,7 +90,11 @@ second snapshot. **The log is the writing build's**: since DH it can hold
 refuses at redo as a record type it has no applier for (`UNKNOWN`), so a backup restores on the build that wrote it or
 a later one. The manifest's superblock version does not tell the two
 apart - no superblock moved for the record kind - and B9's checks pass
-such a backup on an older build: the refusal is redo's.
+such a backup on an older build: the refusal is redo's. **A copied
+segment's bytes past its seal or the backup's stop are not always
+zeroes**: where the log's body pool is on (`wal.md` §4.1) they can be an
+earlier segment's of the same run. They are copied and checked as the
+file's bytes and taken up by no reader, a restore's among them.
 
 **B9 - A backup is a directory with a manifest** (`server/backup_manifest.hpp`):
 format version, backup id, label, path (B or D), `git describe` of the
@@ -201,7 +205,8 @@ past its stop as for one backup.
 ## 3. The WAL archive
 
 **B11 - Every sealed segment is archived before it can be removed**
-(`server/wal_archive.hpp`). On when `archive_dir` or `archive_command` is
+(`server/wal_archive.hpp`), or, where the log's body pool is on
+(`wal.md` §4.1), before its file can become a later segment's body. On when `archive_dir` or `archive_command` is
 set (one, never both). A thread archives in order every segment below the
 durable LSN's; its floor joins the recycler's bound. `archive_dir` never
 writes a different body under one name. **A command counts as having
@@ -221,6 +226,18 @@ counted and retried under the backoff, and its segment stays owed
 command the same way and waits the grace at most. An unbounded command is
 spawned and waited for as before the key. `archive_dir`'s copy is not
 bounded.
+**Constraint** (where the body pool is on): nothing outside the engine may
+link, copy by reference or keep open a file of `wal_dir` after the engine
+was told its archiving is done - an `archive_command` that exits 0 while a
+process it started still reads `%p`, a tool run by hand in `wal_dir`.
+**Effect**: a later reader of such a descriptor reads another segment's
+bytes; a link or a shared extent made after the reclaim's test leaves a
+later segment written through it, and a commit's sync into a shared extent
+allocates and can fail for space, which fail-stops the log. What exists when
+the segment is retired is seen - a second link by the link count, a copy by
+reference by the extents' flag - and that segment is unlinked, not pooled;
+no test closes what is made afterwards. A command that copies should copy
+the bytes (`cp --reflink=never`). `archive_dir`'s own copy shares nothing.
 
 **B12 - Every archived name carries the lineage**:
 `kds-<lineage>-<segment>.log`. A fresh lineage is drawn at creation and by
@@ -232,7 +249,8 @@ filesystem has fewer than 4 segments free, `INSERT`, `UPDATE`, `DELETE`,
 `CREATE`, `DROP`, `ALTER`, `PURGE`, `REINDEX` and `WAYSTONE` are refused
 by name, `ResourceExhausted` at byte 0. `WAYSTONE` is on the list because
 `ON` and `OFF` write a `sys.patterns` row (CF-S1b); no `SELECT` writes the
-log, so reads go on.
+log, so reads go on. A file the log's body pool holds counts as a free
+segment in that test: it is a segment's space already in hand.
 
 ## 4. Point-in-time recovery
 

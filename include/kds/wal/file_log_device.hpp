@@ -31,6 +31,11 @@
 // is a journal transaction inside the commit's fsync (measured ~950us
 // against ~2,100us per flush). Creation therefore costs one sequential
 // segment-sized write, and every commit-path Sync() is data-only fdatasync.
+// **Or it costs a rename**: a device opened to pool (`BodyPool`) keeps up to
+// `kMaxPooledBodies` retired segments' files and hands one to the next
+// body's build, full size, every extent written and none shared - the same
+// two promises, with an earlier segment's bytes where the zeroes were
+// (`log_device.hpp`, P1 to P8).
 //
 // pwrite/pread rather than seek+write: no shared file offset means no
 // hidden state between calls, matching FilePageDevice.
@@ -58,6 +63,11 @@
 // reads.
 // Concurrent `pwrite` and `fdatasync` on one descriptor need no lock at all
 // (the note beside the mutex below).
+// **The pool's list, its serial and its counts are under `segments_mutex_`**;
+// a reclaim's renames and a take's rename are made outside it, a reclaim's
+// under `reclaim_mutex_` and a take's under `prepare_mutex_`. A file is on
+// the list only between the directory sync that pooled it and the take that
+// pops it, so no two threads ever name one pool file.
 //
 // **A descriptor outlives every `Sync` that copied it** (BC-R4). The table
 // holds each one by `shared_ptr`, and so does a `Sync`'s copy, so a segment
@@ -91,13 +101,19 @@ public:
     // superblock's at a mount, the manifest's where a backup is read. First
     // and without a default, so that no caller opens a real log under no
     // identity by leaving it out.
+    //
+    // **Every pool file found is unlinked, and the directory synced, before
+    // a successful open returns** (P1), whatever `pool` says; an open
+    // refused before those removals leaves the directory as it found it.
     static StatusOr<std::unique_ptr<FileLogDevice>> Open(
         std::uint64_t volume_id, const std::string& dir, std::uint32_t core_id = 0,
-        std::uint64_t segment_size = kDefaultSegmentSize, std::uint64_t first_needed = 0);
+        std::uint64_t segment_size = kDefaultSegmentSize, std::uint64_t first_needed = 0,
+        BodyPool pool = BodyPool::kOff);
 
     // The same run, **for reading only** (BR's backup check): no directory is
     // created, every segment is opened `O_RDONLY`, and a creation or a write
-    // is refused - so a backup on read-only media can be scanned.
+    // is refused - so a backup on read-only media can be scanned. A pool
+    // file found is left where it is.
     static StatusOr<std::unique_ptr<FileLogDevice>> OpenReadOnly(
         std::uint64_t volume_id, const std::string& dir, std::uint32_t core_id,
         std::uint64_t segment_size, std::uint64_t first_needed);
@@ -136,6 +152,9 @@ public:
     // `wal-<core_id>-<segment_no>.log`: the one spelling, which a backup's
     // log copy and a restore's layout use too (BR).
     static std::string SegmentFileName(std::uint32_t core_id, std::uint64_t segment_no);
+    // `pool-<core_id>-<serial>.body`: a pooled body's name (P4). Neither a
+    // segment's name nor a temporary one.
+    static std::string PoolFileName(std::uint32_t core_id, std::uint64_t serial);
 
     Status CreateSegment(std::uint64_t segment_no,
                          std::span<const std::byte> header = {}) override;
@@ -206,6 +225,18 @@ public:
         dir_sync_seam_ = seam;
         dir_sync_seam_context_ = context;
     }
+    // **The extents' seam** (P3): called by a reclaim for each poolable
+    // segment that passed the size and the link count, with its number, **in
+    // place of** the file system's answer for its extents. Zero is "no hole,
+    // nothing shared, unwritten or unallocated"; a non-zero return is taken
+    // as the question's errno, and the segment is unlinked. It exists
+    // because the suite's temporary directories are tmpfs, which does not
+    // answer: with it the protocol's cells run there, and the cells of the
+    // real test run on a file system that does. Null on every engine path.
+    void SetExtentSeamForTest(SyncSeam seam, void* context) noexcept {
+        extent_seam_ = seam;
+        extent_seam_context_ = context;
+    }
     Status WriteAt(std::uint64_t segment_no, std::uint64_t offset,
                    std::span<const std::byte> in) override;
     Status ReadAt(std::uint64_t segment_no, std::uint64_t offset,
@@ -226,12 +257,17 @@ public:
     Status DetachBelow(std::uint64_t segment_no) override;
 
     // Unlinks every detached segment and every leftover `Open` skipped -
-    // a name already gone counts as removed - then fsyncs the directory
-    // once. A failed unlink or a failed directory sync requeues what it
-    // covered, so the next call repeats it.
+    // a name already gone counts as removed - **or, on a device that pools,
+    // renames a poolable one into the pool** (P3, P4), then fsyncs the
+    // directory once. A failed unlink or a failed directory sync requeues
+    // what it covered, so the next call repeats it; a segment renamed under
+    // a directory sync that failed is requeued too, as one never to pool.
+    // One call at a time (`reclaim_mutex_`).
     Status ReclaimDetached() override;
 
+    // Segments whose own names are durably gone: unlinked, or pooled.
     std::uint64_t segments_removed() const noexcept override;
+    BodyPoolCounts body_pool() const noexcept override;
 
 private:
     FileLogDevice(std::uint64_t volume_id, std::string dir, std::uint32_t core_id,
@@ -276,9 +312,18 @@ private:
     // creation then builds the segment itself, as it did before BA-S12.
     void BuildAhead(std::uint64_t segment_no, std::span<const std::byte> header);
     // A segment body under the temporary name `temp`: the leftover removed,
-    // the reservation, the zeroing and their fsync. The header is the
-    // creation's (`CreateSegment`).
+    // then **the pool's oldest file under that name** (P5) or, where the
+    // pool is empty or the take fails, the reservation, the zeroing and
+    // their fsync. The header is the creation's (`CreateSegment`). Under
+    // `prepare_mutex_`.
     StatusOr<FileDescriptor> BuildBody(const std::string& temp);
+    // P5's take: the descriptor of the pool's oldest file, renamed to
+    // `temp` and opened by that name (P7), or none - an empty pool, or a
+    // step that failed, after which the file is in no pool and under no
+    // name a build meets.
+    FileDescriptor TakePooled(const std::string& temp);
+    // P3's tests of one segment's file, opened by its name and closed.
+    bool WholeAndUnshared(std::uint64_t segment_no, const std::string& path);
     void RunPreparer();
     std::mutex request_mutex_;
     std::condition_variable request_cv_;
@@ -293,7 +338,8 @@ private:
     // ---- The one lock in the log device (rules.md §3's justification) ---
     //
     // **What it protects:** `segments_` and `first_` - the live run - and
-    // `detached_` and `removed_`, the reclaim queue and its count.
+    // `detached_` and `removed_`, the reclaim queue and its count, and the
+    // pool's list, serial and counts.
     // **`named_end_` too** (DY): the segments `[named_end_, end)` were
     // adopted and still carry their temporary names; it moves up only, by a
     // creation (to the new end) and by a sync's naming (one at a time).
@@ -326,11 +372,15 @@ private:
     // each stored value satisfies (I) by itself, and a smaller one stored
     // late only reads dirty, since `written` only grows. An adopted segment
     // starts at `kNeverSynced`, so the open's sync covers the whole run.
+    // **`built_here`** is P2's fact: this object created or adopted the
+    // segment, so every byte of its file is this run's. False for a segment
+    // the open found.
     struct Segment {
         static constexpr std::uint64_t kNeverSynced = std::numeric_limits<std::uint64_t>::max();
-        Segment(FileDescriptor descriptor, std::uint64_t synced_from) noexcept
-            : fd(std::move(descriptor)), synced(synced_from) {}
+        Segment(FileDescriptor descriptor, std::uint64_t synced_from, bool built) noexcept
+            : fd(std::move(descriptor)), built_here(built), synced(synced_from) {}
         FileDescriptor fd;
+        const bool built_here;
         std::atomic<std::uint64_t> written{0};
         std::atomic<std::uint64_t> synced;
     };
@@ -353,8 +403,27 @@ private:
     Status NameAdopted(std::uint64_t upto, DeviceSyncTiming& out);
     // `<temp>` to its own name, never over a file already there.
     Status MoveToOwnName(std::uint64_t segment_no);
-    // Segment numbers to unlink: detached, or skipped below `first_needed`.
-    std::vector<std::uint64_t> detached_;
+    // Segments to remove: detached, or skipped below `first_needed`. Each
+    // says whether this object built it (P2); a leftover never was.
+    struct Detached {
+        std::uint64_t segment_no;
+        bool built_here;
+    };
+    std::vector<Detached> detached_;
+    // **One reclaim at a time**: the pool's bound and its serial are read
+    // and spent across a batch's I/O. Taken before `segments_mutex_` and
+    // `dir_sync_mutex_`, and never under another lock of this object; a
+    // caller's own may be held (`WalManager::RecycleBelow` with no writer
+    // thread reclaims under `BackupControl`'s latch), and none is taken
+    // under this one.
+    std::mutex reclaim_mutex_;
+    // P1 to P8. `pool_` holds the pooled files' names, oldest first; a name
+    // enters after the directory sync that made its rename durable (P4) and
+    // leaves when a build pops it (P5). All three under `segments_mutex_`.
+    bool pool_on_ = false;  // `Open`'s `BodyPool`; never changes
+    std::deque<std::string> pool_;
+    std::uint64_t pool_serial_ = 0;
+    BodyPoolCounts pool_counts_;  // `held` is `pool_.size()`, filled when read
     std::atomic<std::uint64_t> hold_from_{kNoHold};
     bool read_only_ = false;  // OpenReadOnly's: nothing created or written
     SyncSeam sync_seam_ = nullptr;  // set before the syncs it observes
@@ -363,12 +432,14 @@ private:
     void* name_seam_context_ = nullptr;
     SyncSeam dir_sync_seam_ = nullptr;  // likewise
     void* dir_sync_seam_context_ = nullptr;
+    SyncSeam extent_seam_ = nullptr;  // set before the reclaims it answers
+    void* extent_seam_context_ = nullptr;
     static StatusOr<std::unique_ptr<FileLogDevice>> OpenImpl(std::uint64_t volume_id,
                                                              const std::string& dir,
                                                              std::uint32_t core_id,
                                                              std::uint64_t segment_size,
                                                              std::uint64_t first_needed,
-                                                             bool read_only);
+                                                             bool read_only, BodyPool pool);
     std::uint64_t removed_ = 0;
 };
 

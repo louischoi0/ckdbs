@@ -210,7 +210,7 @@ std::optional<DecodedRecord> RecordReader::Next() {
 
     // ---- Slack is an end; damage is a torn tail -------------------------
     //
-    // A segment's never-written bytes read as zeroes, and a zeroed header
+    // A built segment's never-written bytes read as zeroes, and a zeroed header
     // decodes as `total_len == 0` - which is "impossible total_len", the
     // same failure a torn record gives. Telling them apart matters because
     // `stopped_early` is what a caller reads to decide whether the stream
@@ -220,7 +220,10 @@ std::optional<DecodedRecord> RecordReader::Next() {
     // Zeroes mean nothing was durably written here, so there is nothing that
     // could have been torn. Only a header with content that fails to decode
     // is a real torn tail - which is still reported, because it means bytes
-    // reached the device and did not survive.
+    // reached the device and did not survive. **On a pooled body it means
+    // less** (`log_device.hpp`): the bytes past the stream's end are an
+    // earlier segment's, they fail the tag or the `lsn` test below, and the
+    // same report is made of a stream that lost nothing.
     const std::size_t remaining = buffer_.size() - cursor_;
     const std::size_t header_span = remaining < kRecordHeaderSize ? remaining : kRecordHeaderSize;
     bool all_zero = true;
