@@ -1,0 +1,22 @@
+23:09:36 start (s3_run.sh, 1300s allowed)
+23:09:36 smoke B' at 2 cores
+23:09:43 smoke B' at 2 cores rc=0
+23:09:43 smoke B' at 4 cores
+23:09:54 smoke B' at 4 cores rc=0
+23:11:30 probe before c4-a1 after 90 s idle: 79778 syncs in 6 s (gate 73332)
+23:11:30 cell c4-a1 gated=yes
+23:12:24 cell c4-a1 rc 0 54s  side=54 lines
+23:14:00 probe before c4-bp after 90 s idle: 78552 syncs in 6 s (gate 73332)
+23:14:00 cell c4-bp gated=yes
+23:14:52 cell c4-bp rc 0 52s  side=52 lines
+23:16:29 probe before c4-a2 after 90 s idle: 78529 syncs in 6 s (gate 73332)
+23:16:29 cell c4-a2 gated=yes
+23:17:19 cell c4-a2 rc 0 49s  side=50 lines
+23:18:55 probe before c2-bp after 90 s idle: 54230 syncs in 6 s (gate 73332)
+23:20:01 re-probe before c2-bp after 60 s more: 77494
+23:20:01 cell c2-bp gated=yes
+23:20:51 cell c2-bp rc 0 50s  side=50 lines
+23:22:27 probe before c2-a after 90 s idle: 79985 syncs in 6 s (gate 73332)
+23:22:27 cell c2-a gated=yes
+23:23:18 cell c2-a rc 0 50s  side=51 lines
+23:23:18 end (822s)
