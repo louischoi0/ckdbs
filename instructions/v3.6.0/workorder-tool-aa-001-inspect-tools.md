@@ -1,6 +1,11 @@
 # Work order TOOL-AA-001 - `kds-inspect`: a read-only tool set that shows what the host and the volume's devices report, behind one interface that IO-AD-001's and HOST-AA-001's profiles are later built on
 
-Status: **WRITTEN 2026-12-04 (UTC), not opened** (`raft-marks-2026-12-04.md`
+Status: **OPENED 2026-12-04 in workflow mode** (runner run 1796385736234,
+auto gate on) on worktree `wf-tool-aa-001` from `1ae3c4bb7`; Q0 is (a) by
+the operator's run word, Q1 to Q5 are CLA's proposals adopted under auto
+gate (§5a). Stages landed: see §9.
+
+Written 2026-12-04 (UTC) (`raft-marks-2026-12-04.md`
 §3), on the operator's word, given in Korean and rendered here: *"So write
 a small milestone too for a set of look-up tools that only check all these
 values - for a developer, a tuner or a DBA - made an interface, as a
@@ -145,12 +150,30 @@ a ring and closes it, writes nothing, and is listed so (Q3).
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| Q0 | Is the order opened? | yes, whole: S0 to S2, small | (b) after IO-AD-001's and HOST-AA-001's S0 | |
-| Q1 | The category. | `TOOL` - what an operator runs beside the server | (b) under `IO` as `IO-AE-001`, the host half then read across categories | |
-| Q2 | Where the library lives. | `src/platform/inspect/`, a new directory of the platform layer | (b) inside `src/base/` | |
-| Q3 | The `io_uring` setup (§3). | kept, listed as the one non-read call, off with `--no-setup` | (b) left to IO-AA-001's probe | |
-| Q4 | The hosts S2 runs it on. | the ukjin host; a container under podman's default profile; one VM the operator names | (b) the host only | |
-| Q5 | The order of the three. | this first; IO-AD-001's and HOST-AA-001's S0 read through its tool, their S2 build on its library | (b) the profiles first, this after | |
+| Q0 | Is the order opened? | yes, whole: S0 to S2, small | (b) after IO-AD-001's and HOST-AA-001's S0 | **(a)** `[operator]`, runner run 1796385736234 (§5a) |
+| Q1 | The category. | `TOOL` - what an operator runs beside the server | (b) under `IO` as `IO-AE-001`, the host half then read across categories | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736234) (§5a) |
+| Q2 | Where the library lives. | `src/platform/inspect/`, a new directory of the platform layer | (b) inside `src/base/` | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736234) (§5a) |
+| Q3 | The `io_uring` setup (§3). | kept, listed as the one non-read call, off with `--no-setup` | (b) left to IO-AA-001's probe | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736234) (§5a) |
+| Q4 | The hosts S2 runs it on. | the ukjin host; a container under podman's default profile; one VM the operator names | (b) the host only | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736234) (§5a) |
+| Q5 | The order of the three. | this first; IO-AD-001's and HOST-AA-001's S0 read through its tool, their S2 build on its library | (b) the profiles first, this after | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736234) (§5a) |
+
+## 5a. Marks
+
+- **Q0 - (a), opened whole.** `[operator]` The runner run 1796385736234
+  asks for the whole milestone, every stage in the order's written order.
+- **Q1 - `TOOL`.** CLA's proposal, adopted under auto gate (runner run 1796385736234).
+- **Q2 - `src/platform/inspect/`.** CLA's proposal, adopted under auto gate (runner run 1796385736234). S0 found no `src/platform/`
+  directory in the tree (`tool-aa-001-s0-census.md` §0.9): the platform
+  layer is a role today, and this order makes it a directory for the
+  first time.
+- **Q3 - the `io_uring` setup kept, off with `--no-setup`.** CLA's proposal, adopted under auto gate (runner run 1796385736234).
+- **Q4 - the ukjin host, a container under podman's default profile, one
+  VM.** CLA's proposal, adopted under auto gate (runner run 1796385736234). **Contradiction reported** `[measured]`: this run's session
+  host is an aarch64 Android device under PRoot, not the ukjin x86-64
+  host (census §0.1). S2 runs the tool on whichever of Q4's hosts the
+  session reaches, plus this one, and names each host it did not reach.
+  It does not substitute one host for another.
+- **Q5 - (a), this order first.** CLA's proposal, adopted under auto gate (runner run 1796385736234).
 
 ## 6. Stages
 
@@ -181,3 +204,47 @@ a ring and closes it, writes nothing, and is listed so (Q3).
 Written from `72b0610f`, documents only. §0's `path:line` were read at
 `72b0610f`; §3's paths and calls were not read on any host and are
 `[assumed]` until S0. Not opened.
+
+### Opened 2026-12-04 in workflow mode; S0 landed
+
+- [opened] On worktree `wf-tool-aa-001` from `1ae3c4bb7`
+  (`v3.6.10-11-g1ae3c4bb7`). The runner run 1796385736234 has auto gate on.
+  Q0 is (a) by the run's word. Q1 to Q5 are CLA's proposals adopted under
+  auto gate (§5a). `msync` refused every record (HTTP 403, bypass on); this
+  log is the record.
+- [measured] S0, the census: 206 readings, one line each, taken on the session's host as
+  its user. That host is an aarch64 Android device under PRoot, not the
+  order's x86-64 NVMe host (§5a Q4). Per-device `queue/`, `slaves/` and
+  `mq/` are refused `EACCES`. `io_uring_setup` is refused `ENOSYS`. The
+  CPUs are hybrid: three `CPU part`s against four `cpu_capacity` classes.
+  Record: `tool-aa-001-s0-census.md`. Fixture:
+  `tests/fixtures/inspect/aarch64-hybrid-proot/` (85 files and a
+  manifest), with its capture script `tests/fixtures/inspect/capture.py`.
+- [hypothesis] F1: a file under a refused directory reads `ENOENT`, so
+  `absent` is reported only when the parent lists; S1's readers keep it
+  and its test reads it on the fixture (census §4).
+- [verified] §3's rows stand; `host.tracer`, the per-CPU `part`,
+  `capacity` and `cluster`, `device.fs.super_options` and the second
+  sources are added; pid 1's environment is dropped as a source (census
+  §4 F7). §0's `expeditor.cpp:863` is `:874` at `1ae3c4bb7`.
+- No engine code changed, and the fixture is not a build input
+  (`tests/CMakeLists.txt` globs none of it), so no suite applies. Overhead
+  not measured; measured at the milestone's close.
+- [verified] S0's `critics-developer` review re-ran the capture and
+  matched every row's status. It fixed four defects in `capture.py`:
+  - the manifest's dedup dropped three of the four `statx` fields;
+  - the fixture lacked the refused ancestor directories, so F1 could not
+    be reproduced from it (a `dir ... refused` row is now written for
+    each);
+  - the device name was taken from the mount source rather than the
+    resolved `/sys/dev/block` node, which is wrong on LVM;
+  - a `TracerPid` pid survived the scrub.
+
+  It also corrected four census rows that contradicted F1
+  (`host.numa.nodes`, the `hugepages` second source,
+  `host.dmi.sys_vendor`, `device.numa_node`). It added F6's case of a set
+  `STATX_DIOALIGN` bit with zero alignments ("direct I/O not supported").
+  The fixture was recaptured at 12:14 UTC: 85 files, 226 manifest lines.
+  Not applied: merging `rd`/`ls` and reading one sysfs base instead of
+  three. The script is a capture tool, not the S1 library, and reading
+  three bases shows the refusal is not one path's.
