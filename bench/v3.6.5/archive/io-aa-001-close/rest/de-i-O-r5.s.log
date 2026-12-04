@@ -1,0 +1,2 @@
+1796349731 WARN [expeditor] stopping on signal 15 from pid 3852539 uid 1000 [python3]; the shutdown sync and checkpoint follow
+1796350247 WARN [expeditor] stopping on signal 15 from pid 3866476 uid 1000 [python3]; the shutdown sync and checkpoint follow

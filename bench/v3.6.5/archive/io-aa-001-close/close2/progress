@@ -1,0 +1,10 @@
+02:18:07 start
+02:18:07 cell c4
+02:18:57 cell c4 rc=rc 0 50s 
+02:18:57 cell o4
+02:19:46 cell o4 rc=rc 0 49s 
+02:19:46 cell o5
+02:20:35 cell o5 rc=rc 0 49s 
+02:20:35 cell c5
+02:21:25 cell c5 rc=rc 0 50s 
+02:21:25 end
