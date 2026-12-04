@@ -78,3 +78,13 @@ in English.
 | **Mark** | **IO-AC-001-Q0 (a)**: S0 and S1 - a census and a paper, no engine code - then a stop; CLA's proposal, adopted under auto gate (runner run 1796357029877), not the operator's word. **S0's "one fresh scenario cell"** is met by WAL-AD-001-S0's and -S1's cells, measured 2026-12-04 at `906f9f021`, whose build inputs are S0's `324066468`'s; no new cell run. CLA's substitution, adopted under auto gate. DB-Q4's mark (a) stands (IO-AC-001-R1). Recorded by CLA on `wf-io-ac-001` at IO-AC-001-S0, documents and a standalone probe only |
 | **Does not settle** | Q1 to Q5; DB-Q4 |
 | **Recorded at** | this file; IO-AC-001 §0 status, §5, §9; `instructions/v3.6.0/io-ac-001-s0-census.md` §4; `index.md`; `milestones.md` |
+
+## 9. IO-AC-001-Q1 answered "not now" under auto gate; DB-Q4 (a) stands
+
+| | |
+|---|---|
+| **Words** | None given for Q1. The runner's standing auto gate (runner run 1796357914789): where an order reserves a decision for the operator, CLA's proposal is adopted and recorded as such |
+| **Mark** | **IO-AC-001-Q1: not now** - the image stays owed on every write-out; DB-Q4's mark (a) stands unchanged. CLA's proposal, adopted under auto gate (runner run 1796357914789), not the operator's word and not a re-mark of DB-Q4 (IO-AC-001-R1, §7). Basis: S1's paper (`instructions/v3.6.0/io-ac-001-s1-paper.md` §8): C1's whole cost is a broken guarantee turning a heal into a refused mount; C1 cannot be built before IO-AB-001's S4. Recorded by CLA on `wf-io-ac-001` at IO-AC-001-S1, documents only |
+| **Does not settle** | Q2, Q3 (not reached), Q4, Q5; DB-Q4. The operator's own word on Q1 re-opens C1 |
+| **Recorded at** | this file; IO-AC-001 status, §5, §9; the S1 paper §8 |
+
