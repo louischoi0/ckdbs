@@ -96,7 +96,7 @@ public:
 
     // **A wake written whatever the destination's word says** (DE-Q14).
     // Built while `Kick` could be skipped for one idle block, for the page
-    // reader (`storage/page_reader.hpp`), whose waiter's whole wait is a
+    // reader (`storage/thread_disk_queue.hpp`), whose waiter's whole wait is a
     // fraction of a block; since EN-S1 `Kick` loses nothing and this costs
     // that path one eventfd write a call where `Kick` would have written
     // none to a busy core. A registry with no stronger wake than `Kick`

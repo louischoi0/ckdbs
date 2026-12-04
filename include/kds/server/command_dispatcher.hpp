@@ -67,7 +67,7 @@
 #include "kds/server/superblock.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_chain.hpp"
-#include "kds/storage/page_reader.hpp"
+#include "kds/sched/disk_queue.hpp"
 #include "kds/storage/page_store.hpp"
 #include "kds/wal/manager.hpp"
 #include "kds/wire/error_registry.hpp"
@@ -304,7 +304,7 @@ struct DispatchOutcome {
     // **DE: a fetch of this statement's body would have had to wait for the
     // device, and the body was discarded** (`storage/miss_refusal.hpp`,
     // DE-Q10). The page it was refused. `DispatchAsync` hands the page to
-    // the page reader, parks until it is read and runs the statement again;
+    // the disk queue, parks until it is read and runs the statement again;
     // `Dispatch` does the same with nowhere to park. Set only where
     // `StageStatement` found the thread's note, and then the reply beside it
     // is the refusal, never what the body answered: a caller that recovered
@@ -2665,14 +2665,15 @@ public:
     // cycle can form without a detector.
     void set_locks(txn::LockTable* locks) noexcept { locks_ = locks; }
 
-    // **DE: where a page read leaves this core** (`storage/page_reader.hpp`).
-    // With one, a top-level `SELECT` whose head is run inline is refused a
-    // page that would have to be waited for, and is run again once the
-    // reader has read it (`AwaitPageRead`). Null - the default, and every
+    // **DE: where a page read leaves this core** - the disk seam
+    // (`sched/disk_queue.hpp`, IO-AA-001-S2). With one, a top-level `SELECT`
+    // whose head is run inline is refused a page that would have to be
+    // waited for, and is run again once the queue has read it
+    // (`AwaitPageRead`). Null - the default, and every
     // dispatcher a test or a tool builds without one - reads every page
     // synchronously, as before DE.
-    void set_page_reader(storage::PageReader* reader) noexcept { page_reader_ = reader; }
-    const storage::PageReader* page_reader() const noexcept { return page_reader_; }
+    void set_disk_queue(sched::DiskQueue* queue) noexcept { disk_queue_ = queue; }
+    const sched::DiskQueue* disk_queue() const noexcept { return disk_queue_; }
     // **How many runs of one statement may be refused a page** (DE-Q11): the
     // run after the last reads synchronously. Eight covers a clustered
     // descent and an index descent missed at every level.
@@ -3404,7 +3405,7 @@ private:
     // statements re-run at all is `EndWrite`'s call, made by clearing
     // `storage::StructuralRefusalNoted()` for any it ends otherwise.
     bool structural_poison_withheld_ = false;
-    storage::PageReader* page_reader_ = nullptr;  // DE; see `set_page_reader`
+    sched::DiskQueue* disk_queue_ = nullptr;  // DE; see `set_disk_queue`
 
     // **`strict` commits parked before their publish** (BA-S7 part 2,
     // BA-Q3 (b)). A commit that may park stages its record for the writer
@@ -3495,11 +3496,11 @@ private:
     // it (CE-A1); declines one whose rows a client may already have read
     // (CE-R4).
     // **DE: the park for `out->page_wait`, and the run after it.** Rewinds
-    // the session's sink, hands the page to the reader, parks under
+    // the session's sink, hands the page to the disk queue, parks under
     // `io.page_read` until the read is made - or the statement's deadline
     // passes, or its cancel flag is raised, after either of which no later
     // run of this statement is refused a page - and runs `line` again.
-    // Called only where `page_reader_` is set and the statement may park.
+    // Called only where `disk_queue_` is set and the statement may park.
     sched::Coro AwaitPageRead(std::string_view line, Session* session, DispatchOutcome* out,
                               sched::MonoTimeNs* statement_deadline_ns);
     // The bookkeeping both entry points share before a statement is run

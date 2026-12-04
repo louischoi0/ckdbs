@@ -157,11 +157,11 @@ miss leaves behind.
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
 | Q0 | Is the order opened, and how far? | S0 and S1 - a census and a standalone spike, no engine code - then a stop | (b) through S2, the seam with no kernel backend; (c) whole | **(c)** `[operator]`, the runner's prompt of run 1796341217451 (2026-12-04 (KST)): "the whole milestone, every stage ... in the order's written order"; Q6 is unmarked, so S3 waits on whatever Q6 is marked when S1 lands |
-| Q1 | The seam's place. | a disk-request interface of its own beside `IoBackend`, polled in the reactor's I/O phase | (b) `IoBackend` widened to carry requests | |
+| Q1 | The seam's place. | a disk-request interface of its own beside `IoBackend`, polled in the reactor's I/O phase | (b) `IoBackend` widened to carry requests | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796343331853), at S2's opening: `sched::DiskQueue` (`include/kds/sched/disk_queue.hpp`); its two S2 backends complete off the reactor or at the driver's word, so neither polls in phase 1 - the I/O-phase drain is B-ring's (S3) |
 | Q2 | B-ring's dependency. | `liburing` as an optional system package: found, B-ring is built; absent, the build has B-thread only and says so | (b) raw system calls, no library; (c) the library vendored | |
 | Q3 | The kernel B-ring needs. | probed at start by what the queue reports it supports, falling to B-thread; no version is assumed and the platform's floor is not set by this order | (b) this order sets the floor | |
-| Q4 | The first consumer. | DE's three callers' miss, and nothing else | (b) also the write-out's reads; (c) also the checkpoint's write-out | |
-| Q5 `[quiet-wrong]` | Where a read's bytes land under this order. | unchanged from DE: read and dropped, the operating system's cache keeping the page. Landing in a frame is IO-AB-001's item, on its own proof | (b) decided here | |
+| Q4 | The first consumer. | DE's three callers' miss, and nothing else | (b) also the write-out's reads; (c) also the checkpoint's write-out | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796343331853), at S2's opening |
+| Q5 `[quiet-wrong]` | Where a read's bytes land under this order. | unchanged from DE: read and dropped, the operating system's cache keeping the page. Landing in a frame is IO-AB-001's item, on its own proof | (b) decided here | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796343331853), at S2's opening: the seam's one request is a page's warm read, its bytes dropped in a buffer the backend owns |
 | Q6 | The bar for B-ring (S3). | built if S1 shows H2 standing at depth 8 or above; otherwise the order closes after S2 with the seam, B-sim and B-thread, and B-ring left to a follow-up (`IO-AA-002`) | (b) built whatever S1 shows; (c) the order closes after S1 with nothing built | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796342147896), at S1's landing: the bar is met - H2 stands at depth 8, 16 and 32 by 1.74x to 3.85x (`bench/v3.6.5/results-io-aa-001-s1-v3.6.5-44-gecd79c56b.md`), so S3 is built |
 | Q7 | The queue's options. | one queue a core; no kernel submission thread, no registered buffers or files | (b) each priced in S1 | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796342147896), at S1's opening: the spike's ring has none of the three |
 | Q8 | S1's measurement method (`bench/README.md`, "A measurement names its method"). | `DEV-GATED`: H2 is about the host's device, which `DEV-FIXED`'s `null_blk` is not, and `DEV-FIXED` is not yet a method (`workorder-wal-ab-002-pool-read-on-a-fixed-device.md`'s H1 unrun) | (b) `DEV-ASIS` | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796342147896), at S1's opening; the gate is read once, after the file's fill and a 90 s rest - a cell writes nothing; a departure from `bench/README.md`'s per-cell gate |
@@ -285,4 +285,57 @@ spike: `bench/io_aa_001_s1_spike.cpp`; raw:
 - **Time**: measurement 10 min (fill 260 s, rest 90 s, gate 6 s, 60 cells
   240 s) under `mlock measure`, no wait for the lock; build under `mlock
   build`. Within the 25-minute stage budget.
+- Overhead not measured; measured at the milestone's close.
+
+### IO-AA-001-S2 - the seam, B-sim, B-thread (landed 2026-12-04 (KST))
+
+[implemented] The seam and its two backends, no behaviour changed. On
+`wf-io-aa-001` from `b8d7998dd`, runner run 1796343331853 (auto gate);
+Q1 (a), Q4 (a), Q5 (a) marked at the opening. `sched::DiskQueue`
+(`include/kds/sched/disk_queue.hpp`) carries one request, a page's warm read
+whose bytes are dropped (Q5 (a)), and a ticket its core polls. **S2 decides
+`PageReader` is replaced**: it is B-thread, `storage::ThreadDiskQueue`
+(`storage/thread_disk_queue.hpp`, the files moved), unchanged but for the
+seam's names - `threaded()` is `completes_later()`, `Submit` is
+`SubmitWarm`. B-sim, `storage::SimDiskQueue` (`storage/sim_disk_queue.hpp`):
+inline, the read made at the request (the single-core simulator's shape), or
+deferred, completed by the driver in an order a splitmix64 draw of the seed
+chooses, each completion waking the submitter's core. The dispatcher's three
+DE call sites, the expeditor and `sim/instance` hold the seam; the expeditor
+says the backend at `info` (R4's half). `sched.md` §2 restates the I/O
+phases (neither backend uses phase 1 or 5; B-ring's drain is S3's),
+`io_backend.hpp:8-16`, `page.md` §12, `rules.md` §3's lock table (a B-sim
+row added) and `known-gaps.md` restated.
+
+- **H5 stands**: 180 of 180 `ckdbs-sim` runs byte-identical, the base
+  binary (`b8d7998dd`) against S2's - 10 seeds (the 6 committed and 101,
+  202, 303, 404), modes `clean`/`sync-crash`/`crash`, toggles seeded,
+  `offreactor` and `on`, faults `io` (rate 40) and `none`, 1,500 ops, 2
+  iterations. Scripts and per-run output hashes:
+  `bench/v3.6.5/archive/io-aa-001-s2/`. Not run: `ckdbs-sim-mc`, which
+  wires no disk queue before or after S2.
+- **H6 stands** for the suite: 5927/5927 (the 5924 before S2 and three new
+  cells); DE's cells were not re-measured (S4's).
+- **R5**: the new rig cell
+  `DePageReadRigTest.UnderBSimAParkEndsOnlyWhenTheDriverCompletesItsRead`
+  runs both cores' DE parks (point reads and a walk) under a deferred B-sim
+  driven from the test thread; `SimDiskQueueTest` pins the seed's order.
+- **Review** (`critics-developer`): one bug fixed - an inline B-sim queued
+  its request before draining, so a driver on another thread could take it
+  and leave the submitter a done ticket before the read (now made at the
+  request, unqueued); a determinism comment corrected. Applied: the stale
+  `page_reader.hpp` references in `rules.md`, `sched.md`, `page.md`,
+  `known-gaps.md`; a B-sim lock row; the seam's "abandoned at a backend's
+  stop" narrowed to B-thread's; `<atomic>` restored; a test's index guarded;
+  an unexplained teardown `Drain` removed. Rejected: an inline-only
+  constructor for B-sim (cosmetic; `sim/instance` passes seed 0, which an
+  inline queue never draws).
+- **Not done**: R4's `sys` view of the backend in force - left to S3, where
+  a second server backend exists to name; a seed for `sim/instance`'s queue
+  (inline draws nothing).
+- **Suite**: 5927/5927 under `mlock build`, `-j4`, 295 s, Debug.
+- **Time**: building and suite about 10 minutes, the H5 grid 2 minutes; no
+  wait for the lock. Within the 25-minute stage budget.
+- **Carried from S1**: S1 was merged into `dev` as `bd715dc8b` and pushed;
+  its group tag `v3.6.6` was refused under auto gate and is not made.
 - Overhead not measured; measured at the milestone's close.

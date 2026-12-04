@@ -99,9 +99,9 @@ public:
     // for the device as long as that takes, and returns nothing: the caller
     // that wants the page reads it, and reads the failure with it. The
     // bytes go nowhere a caller can see - no second image of a page leaves
-    // this seam. Called by the page reader's threads
-    // (`storage/page_reader.hpp`), concurrently with every other operation
-    // here; the default, for a device whose `ReadPageNoWait` never waits,
+    // this seam. Called by the disk queue's backends
+    // (`storage/thread_disk_queue.hpp`, `storage/sim_disk_queue.hpp`),
+    // concurrently with every other operation here; the default, for a device whose `ReadPageNoWait` never waits,
     // does nothing.
     virtual void WarmPage(PageId /*page_id*/) noexcept {}
 

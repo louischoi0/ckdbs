@@ -2067,7 +2067,8 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   - on a file system whose `RWF_NOWAIT` can answer "would wait" for a lock
     rather than for the device (XFS's inode lock), a statement is parked
     that need not have been. ext4 is what was measured;
-  - `PageReader::kPageReadThreads` is 4, `[provisional]`: no cell has
+  - `ThreadDiskQueue::kPageReadThreads` (B-thread, IO-AA-001-S2) is 4,
+    `[provisional]`: no cell has
     priced another number, and reads past four in flight queue behind
     them;
   - at `cores = 1` the instance now runs the reader's threads and core 0
