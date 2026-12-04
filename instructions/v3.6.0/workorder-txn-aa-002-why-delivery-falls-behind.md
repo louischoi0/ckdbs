@@ -286,10 +286,10 @@ should state Delivery's figures beside the terminals'.
 |---|---|---|---|---|
 | Q0 | Whether the order is opened, and how far | (a) S0 and S1, the readings; (b) through the close | (a): what is built depends on S1 | **(b)** `[operator]`, runner run 1796380875204 (§5a) |
 | Q1 | The method S1 runs under | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | `DEV-GATED`: the deficit appeared on a quick device, and a slow one hides it | **`DEV-GATED`**, CLA's proposal, adopted under auto gate (runner run 1796380875204), at S0's opening (§5a) |
-| Q2 | What "Delivery keeps up" is | (a) completed / queued >= 0.98 and p90 <= 80 s; (b) the benchmark's 80 s alone | (a) | open |
-| Q3 `[quiet-wrong]` | What the engine does for a queue relation's delete-marked rows (taken over from TXN-AA-001-Q3) | (a) nothing new: `PURGE` on the operator's schedule, the cost documented; (b) C3, a leaf passed whole; (c) C4, rows retired unasked | read S1 first; (b) and (c) are the operator's own (R6) | open until S2 |
-| Q4 | The delivery workers' shape in the judging cell | (a) as it is: 4 workers, one warehouse, districts in order; (b) one worker a warehouse; (c) districts in a per-worker order | (a): the shape is the same for PostgreSQL, which holds it; `only` is read beside it, not in its place | open |
-| Q5 | C5, a locking read that passes a held row | (a) not built; (b) written as its own order | (a) | open |
+| Q2 | What "Delivery keeps up" is | (a) completed / queued >= 0.98 and p90 <= 80 s; (b) the benchmark's 80 s alone | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
+| Q3 `[quiet-wrong]` | What the engine does for a queue relation's delete-marked rows (taken over from TXN-AA-001-Q3) | (a) nothing new: `PURGE` on the operator's schedule, the cost documented; (b) C3, a leaf passed whole; (c) C4, rows retired unasked | read S1 first; (b) and (c) are the operator's own (R6) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
+| Q4 | The delivery workers' shape in the judging cell | (a) as it is: 4 workers, one warehouse, districts in order; (b) one worker a warehouse; (c) districts in a per-worker order | (a): the shape is the same for PostgreSQL, which holds it; `only` is read beside it, not in its place | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
+| Q5 | C5, a locking read that passes a held row | (a) not built; (b) written as its own order | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
 | Q6 | TXN-AA-001's S3 | (a) withdrawn in favour of this order, its H5 and Q3 read here; (b) kept, this order waiting for it | (a) | open |
 
 ## 5a. Marks
@@ -323,6 +323,18 @@ should state Delivery's figures beside the terminals'.
   serves nothing after the window, and the C2 side session is the
   driver's opt-in `OLTPC_PURGE_EVERY_S` (archive `c574a7a`; R4, R7). CLA's
   proposal, adopted under auto gate (runner run 1796383716238).
+- **Q3 - (a), nothing new in the engine** (`txn-aa-002-s2-decision.md`
+  §0, §4). S1's walk costs about 2 µs a leaf whether its slots are
+  delete-marked or retired, so retiring rows does not bound it. C3 and a
+  variant that unlinks a leaf `PURGE` emptied are priced there as
+  candidates for their own orders, both `[quiet-wrong]`, the unlink
+  reopening DK-R5 by name. **Auto gate against R6**: (a) adopts no
+  `[quiet-wrong]` behaviour, so the run's word and R6 do not meet. (b)
+  and (c) still wait for the operator's own mark. CLA's proposal, adopted
+  under auto gate (runner run 1796385736053).
+- **Q2 (a), Q4 (a), Q5 (a)** (S2 record §4). CLA's proposals, adopted
+  under auto gate (runner run 1796385736053). Q6 is left to S4, where
+  TXN-AA-001's order receives its pointer.
 
 ## 6. Stages
 
@@ -446,3 +458,55 @@ was run on a documents-only step.
   helper for the oldest-order query written twice, the process-wide
   `OnceLock`, and the analyzer's fixed oid. The driver is a diagnostic
   branch, and each is one site.
+
+### S2 landed 2026-12-04
+
+- [verified] S2, documents only, on `wf-txn-aa-002` from `fb73a0412`.
+  Record: `txn-aa-002-s2-decision.md`. Nothing built, run or measured; no
+  suite applies (§6). Overhead not measured; measured at the milestone's
+  close.
+- [verified] The walk is paid in leaves: S1's per-page figures read 2.04 µs
+  (M, delete-marked slots) and 1.88 µs (P, mostly retired slots), CPU
+  1.73 and 1.64 µs. Retiring rows does not bound the walk; skipping or
+  removing leaves does (record §1.2).
+- [verified] The 64 to 80 rows a `LIMIT 1` call examines are the previous
+  district's newest live orders. They sit on the leaf the head seek lands
+  on for `o_key(dk, 0)`, examined and rejected below `low`
+  (`step_vm.cpp:2504-2506`, `:3167`, `:3228`). How that leaf fills
+  (append or median division) and its capacity are assumed, not read
+  (record §1.3).
+- [hypothesis] The walk sets the hold: from M to P, a Delivery's walk fell
+  by 1.6 ms and its `DELETE` by 4.2 ms. One rep an arm (record §1.4).
+- [discarded] C4, which is dominated: P retires rows on a schedule and its
+  walk still grows. C3 and a leaf-unlink variant are priced and left to
+  their own orders. Both are `[quiet-wrong]`; the unlink reopens DK-R5
+  (`heap-and-tuple.md:338`).
+- [verified] Q3 (a), Q2 (a), Q4 (a), Q5 (a): CLA's proposals, adopted under
+  auto gate (runner run 1796385736053), §5a. Q6 is left to S4. S3 builds
+  nothing. The close's measurement is proposed as P and M over the 600 s
+  window (record §5).
+- [verified] S2's `critics-developer` review. Fixed, 10 document defects:
+  - the boundary leaf's fill was stated as `[source-read]`, as an append
+    split. In M and O the next district's delete-marked keys can share the
+    leaf, so it divides at the median. Both shapes are now stated and the
+    shape is `[assumed]`;
+  - rows below `low` are decoded or kernel-rejected, and counted at either
+    `:3167` or `:3228`;
+  - the slice-resume citation is now `step_vm.cpp:2796-2810`;
+  - §1.4's deltas are now -1.6 and -4.2 ms;
+  - the per-leaf gap is 9 % (5 % CPU);
+  - 7 to 9 leaves a district;
+  - the wait share is 48.9 %;
+  - the DK-R5 scope is split from the seek's `[derived]` claim;
+  - "its own order" now reads "candidate";
+  - "first row emitted".
+
+  Applied: §0's restatement of §4, cut to one line each. Not applied:
+  - cutting §5a's R6 text to a pointer (the order carries each mark in
+    full);
+  - moving §1.3's decode-skip recommendation (it is written in the
+    recommendation form and stays beside its evidence).
+
+  Left to S3: §6's S3 gate reads "review, full suite", and S3 builds
+  nothing under Q3 (a). The review's proposal is "full suite only if a
+  build input moves" (CLAUDE.md: a docs-only change voids no run).
