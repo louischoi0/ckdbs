@@ -50,6 +50,7 @@ import json
 import mmap
 import os
 import random
+import re
 import shutil
 import socket
 import subprocess
@@ -71,6 +72,9 @@ CELLS = {
     "v":     (True,  False, "all",     "warm", False, 1),
     "vscan": (False, True,  "all",     "warm", False, 1),
     "iii4":  (True,  False, "quarter", "drop", True,  4),
+    # IO-AA-001-S4: i at `cores = 4`, the hot sessions on cores 1..3 - a
+    # resident reactor set with nothing submitted (IO-AA-001-H4).
+    "i4":    (False, False, "quarter", "warm", False, 4),
 }
 OPEN_LOOP = ("hot", "cold")
 
@@ -205,6 +209,10 @@ def start_server(args, wd, tag, cores, frames, scoped):
         cpus = args.server_cpus4 if cores > 1 else args.server_cpu
         if cpus:
             f.write(f"reactor_cpus = {cpus}\n")
+        for line in args.conf:
+            f.write(line + "\n")
+        if args.ash:
+            f.write("ash_interval_ms = 100\n")
     with socket.socket() as s:
         if s.connect_ex(("127.0.0.1", args.port)) == 0:
             raise SystemExit(f"port {args.port} is already in use; choose another with --port")
@@ -317,6 +325,54 @@ def client(args):
 
 # ---- one cell ---------------------------------------------------------------
 
+def thread_cpu(pid):
+    """{thread name: CPU seconds} over the server's threads (utime + stime),
+    io_uring's `iou-wrk-*` workers among them (IO-AA-001-S4)."""
+    tick = os.sysconf("SC_CLK_TCK")
+    out = {}
+    for t in os.listdir(f"/proc/{pid}/task"):
+        try:
+            with open(f"/proc/{pid}/task/{t}/stat") as f:
+                st = f.read()
+        except OSError:
+            continue
+        name = st[st.index("(") + 1:st.rindex(")")]
+        name = re.sub(r"[0-9]+$", "", name)
+        f_ = st[st.rindex(")") + 2:].split()
+        out[name] = out.get(name, 0.0) + (int(f_[11]) + int(f_[12])) / tick
+        out.setdefault("#threads:" + name, 0)
+        out["#threads:" + name] += 1
+        # schedstat's first field: on-CPU nanoseconds, finer than the tick.
+        try:
+            with open(f"/proc/{pid}/task/{t}/schedstat") as f:
+                ns = int(f.read().split()[0])
+        except OSError:
+            continue
+        out["ns:all"] = out.get("ns:all", 0) + ns
+        # The main thread is core 0's reactor (`--server-cpu`'s at cores = 1).
+        if t == str(pid):
+            out["ns:core0"] = ns
+    return out
+
+
+def ash_window(ctl, since_us):
+    """`sys.ash` over the window grouped by core, state, event and class
+    (`bench/README.md`, waits of the last run)."""
+    g, late, n = {}, 0, 0
+    for r in query(ctl, f"SELECT core, state, event, class, late FROM sys.ash "
+                        f"WHERE sample_ts_us >= {since_us}"):
+        k = f"{r['core']}|{r['state']}|{r['event']}|{r['class']}"
+        g[k] = g.get(k, 0) + 1
+        late += int(r["late"])
+        n += 1
+    return {"samples": n, "late": late, "groups": g}
+
+
+def newest_ash(ctl):
+    r = query(ctl, "SELECT sample_ts_us FROM sys.ash ORDER BY sample_ts_us DESC LIMIT 1")
+    return int(r[0]["sample_ts_us"]) if r else 0
+
+
 def snapshot(ctl, pid):
     waits = {r["event"]: {"count": int(r["count"]), "total_us": int(r["total_us"]),
                           "max_us": int(r["max_us"])}
@@ -328,7 +384,7 @@ def snapshot(ctl, pid):
             key = (r["event"], int(r["bucket"]))
             hist[key] = hist.get(key, 0) + int(r["count"])
     return {"t": time.time(), "meta": meta_all(ctl.conn), "waits": waits, "hist": hist,
-            "io": proc_io(pid), "rss_anon_kb": rss_anon_kb(pid)}
+            "io": proc_io(pid), "rss_anon_kb": rss_anon_kb(pid), "cpu": thread_cpu(pid)}
 
 
 def run_cell(args, cell, run, cold_rate, wd):
@@ -384,8 +440,11 @@ def run_cell(args, cell, run, cold_rate, wd):
             procs.append(subprocess.Popen(cl, stdout=subprocess.PIPE, text=True, env=env))
         time.sleep(max(0.0, start_at + args.warmup - time.time()))
         s0 = snapshot(ctl, pid)
+        ash0 = newest_ash(ctl) if args.ash else 0
         time.sleep(max(0.0, stop_at - time.time()))
         s1 = snapshot(ctl, pid)
+        ash = ash_window(ctl, ash0 + 1) if args.ash else None
+        lw = query(ctl, "SELECT * FROM sys.lock_waits") if args.ash else None
         # Every client is still connected (`--linger`): each session's own
         # blocking reads, the hot sessions' among them.
         sess = {}
@@ -468,7 +527,18 @@ def run_cell(args, cell, run, cold_rate, wd):
             "device_bytes_per_read": round(io["read_bytes"] / reads, 1) if reads else None,
             "rss_anon_kb_end": s1["rss_anon_kb"],
             "session_waits_end": sess,
-            "meta_delta": {k: s1["meta"][k] - s0["meta"].get(k, 0) for k in s1["meta"]},
+            "meta_delta": {k: s1["meta"][k] - s0["meta"].get(k, 0) for k in s1["meta"]
+                           if isinstance(s1["meta"][k], (int, float))},
+            "meta_end": s1["meta"],
+            "conf_extra": args.conf, "ash": ash, "lock_waits": lw,
+            # IO-AA-001-S4: the server's CPU over the window, by thread name.
+            "cpu_s_by_thread": {k: round(v - s0["cpu"].get(k, 0), 4)
+                                for k, v in s1["cpu"].items() if not k.startswith(("#", "ns:"))},
+            "threads_end": {k[9:]: v for k, v in s1["cpu"].items() if k.startswith("#")},
+            "on_cpu_ns": {k[3:]: s1["cpu"].get(k, 0) - s0["cpu"].get(k, 0)
+                          for k in s1["cpu"] if k.startswith("ns:")},
+            "cpu_s_total": round(sum(v - s0["cpu"].get(k, 0) for k, v in s1["cpu"].items()
+                                     if not k.startswith(("#", "ns:"))), 4),
             "bin_sha256": args.bin_sha256, "data_device": data_device(args.data),
         }
         os.makedirs(args.out, exist_ok=True)
@@ -525,6 +595,10 @@ def main():
     p.add_argument("--client-cpus", default="2,3,6,7")
     p.add_argument("--client-cpus4", default="4,5,6,7",
                    help="the clients' CPUs in a `cores = 4` cell (DE-S0 ran it on --client-cpus)")
+    p.add_argument("--conf", action="append", default=[],
+                   help="a config line added to every cell's server (IO-AA-001-S4: disk_queue = ring)")
+    p.add_argument("--ash", action="store_true",
+                   help="ash_interval_ms = 100 and sys.ash over the window: a cell's last run")
     p.add_argument("--bin")
     p.add_argument("--port", type=int)
     p.add_argument("--workdir", default=os.path.expanduser("~/bench-runs/de/work"))

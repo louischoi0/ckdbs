@@ -1,0 +1,28 @@
+01:27:09 start
+01:27:48 loaded rc=0
+01:29:24 gate 01:29:24 lone syncer: 74315 syncs in 6.0 s, 8.2 ms and over 5; device: 74349 flu
+01:29:24 r0 i O
+01:29:42 r0 i T
+01:30:00 r0 i R
+01:30:17 r0 iii O
+01:30:36 r0 iii T
+01:30:54 r0 iii R
+01:31:13 r0 i4 O
+01:31:33 r0 i4 T
+01:31:53 r0 i4 R
+01:32:13 r0 iii4 O
+01:32:36 r0 iii4 T
+01:32:59 r0 iii4 R
+01:33:23 r1 i R
+01:33:40 r1 i T
+01:33:58 r1 i O
+01:34:16 r1 iii R
+01:34:34 r1 iii T
+01:34:52 r1 iii O
+01:35:11 r1 i4 R
+01:35:31 r1 i4 T
+01:35:51 r1 i4 O
+01:36:11 r1 iii4 R
+01:36:34 r1 iii4 T
+01:36:57 r1 iii4 O
+01:37:21 exit files=24
