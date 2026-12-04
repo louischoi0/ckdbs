@@ -62,6 +62,7 @@ public:
     }
 
     bool completes_later() const noexcept override { return deferred_; }
+    const char* backend() const noexcept override { return "sim"; }
 
     // Completes the pending request the seed picks: its read is made, its
     // ticket is done, its core woken. False with nothing pending.

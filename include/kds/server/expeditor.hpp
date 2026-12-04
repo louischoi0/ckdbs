@@ -41,6 +41,7 @@
 #include "kds/server/tcp_server.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/page_device.hpp"
+#include "kds/storage/ring_disk_queue.hpp"
 #include "kds/storage/thread_disk_queue.hpp"
 #include "kds/storage/page_store_checkpoint_target.hpp"
 #include "kds/wal/checkpointer.hpp"
@@ -481,6 +482,16 @@ public:
         // statement wrote. `SET JOIN_ORDER` changes it for the run.
         exec::JoinOrder join_order = exec::JoinOrder::kFixed;
 
+        // **`disk_queue`** (IO-AA-001-S3, R4): the disk seam's backend,
+        // chosen once at `Start`. `thread` (the default) is B-thread;
+        // `ring` is B-ring where the kernel admits it, and B-thread, said at
+        // `info`, where it does not. `sys.meta`'s `disk_queue` section names
+        // the one in force.
+        bool disk_queue_ring = false;
+        // B-ring's slots a core. Not a file key: the tests' handle on a full
+        // queue and on a queue the kernel refuses to create.
+        unsigned disk_queue_ring_depth = storage::RingDiskQueue::kRingDepth;
+
         // **How long a statement may wait before the engine calls it a
         // fault** (AO-R8, the retired in-doubt ceiling's quantity,
         // re-scoped at AT-S6). Milliseconds in the file,
@@ -784,9 +795,7 @@ public:
     // `Start`. Exposed as the two above are: that its threads run at every
     // core count, and that every dispatcher was handed it, are wiring facts
     // whose failure is a read that stops its core, not a wrong answer.
-    const storage::ThreadDiskQueue* disk_queue() const noexcept {
-        return disk_queue_.has_value() ? &*disk_queue_ : nullptr;
-    }
+    const sched::DiskQueue* disk_queue() const noexcept { return ActiveDiskQueue(); }
 
     // The `SIGTERM`/`SIGINT` descriptor the platform layer installed
     // (`server/stop_signal.hpp`). `Serve()` registers it with its reactor, so a
@@ -1036,6 +1045,17 @@ private:
     // first.
     std::optional<sched::WakerTable> one_core_wakers_;
     std::optional<storage::ThreadDiskQueue> disk_queue_;
+    // B-ring (IO-AA-001-S3), built in its place under `disk_queue = ring`
+    // where the kernel admits it; stopped at the same two exits.
+    std::unique_ptr<storage::RingDiskQueue> ring_disk_queue_;
+    sched::DiskQueue* ActiveDiskQueue() const noexcept {
+        if (ring_disk_queue_ != nullptr) return ring_disk_queue_.get();
+        return disk_queue_.has_value() ? const_cast<storage::ThreadDiskQueue*>(&*disk_queue_)
+                                       : nullptr;
+    }
+    // Registers B-ring's descriptor of `core` in `scheduler`'s readiness set
+    // (phase 1's drain) and its submission as the scheduler's phase 5.
+    Status AttachRing(sched::Scheduler& scheduler, std::uint32_t core);
     // **The instance's connection cap and its count of seats** (DJ-S1,
     // `connection_limits.hpp`): one object every core's listener seats its
     // sessions in. A member, not `ServeRuntime`'s, so it outlives every

@@ -2094,7 +2094,11 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     them;
   - at `cores = 1` the instance now runs the reader's threads and core 0
     has a wake descriptor in its readiness set, the two departures from
-    "build nothing at one core" DE-Q14 names.
+    "build nothing at one core" DE-Q14 names;
+  - B-ring (`disk_queue = ring`, IO-AA-001-S3) is off by default and
+    unmeasured inside the engine: `RingDiskQueue::kRingDepth` is 32 a core,
+    `[PROPOSED]` from S1's spike; what it costs a miss against B-thread
+    (H3) and at rest (H4) is S4's. Verified at `wf-io-aa-001` S3.
 
 - **KG-094. What DE costs work that never misses** (measured at the close and its
   spike, `bench/v3.4.14/results-de-close-v3.4.14-6-g1942cb9a.md`; A is

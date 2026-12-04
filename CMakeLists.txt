@@ -95,6 +95,7 @@ add_library(kds
     src/storage/cabin_bound_page.cpp
     src/storage/data_syncer.cpp
     src/storage/thread_disk_queue.cpp
+    src/storage/ring_disk_queue.cpp
     src/storage/device_page_store.cpp
     src/storage/dirty_table_collector.cpp
     src/storage/page_mgr/page_mgr.cpp
