@@ -335,6 +335,12 @@ should state Delivery's figures beside the terminals'.
 - **Q2 (a), Q4 (a), Q5 (a)** (S2 record §4). CLA's proposals, adopted
   under auto gate (runner run 1796385736053). Q6 is left to S4, where
   TXN-AA-001's order receives its pointer.
+- **S3's gate under Q3 (a): the review, and the full suite only if a
+  build input moves.** §6 reads "review, full suite" for a stage that
+  builds what Q3 adopts; under (a) S3 builds nothing (S2 record §5), and
+  no build input has moved since the order's base `b1f140d00`, so the
+  close's suite (S4) reads the same build inputs a suite here would. CLA's
+  proposal, adopted under auto gate (runner run 1796386305695).
 
 ## 6. Stages
 
@@ -510,3 +516,23 @@ was run on a documents-only step.
   Left to S3: §6's S3 gate reads "review, full suite", and S3 builds
   nothing under Q3 (a). The review's proposal is "full suite only if a
   build input moves" (CLAUDE.md: a docs-only change voids no run).
+
+### S3 landed 2026-12-04
+
+- [implemented] S3, documents only, on `wf-txn-aa-002` from `d0a679207`:
+  the §5a mark on S3's gate and the register rows. Q3 is (a), so S3 adds
+  no setting, no code and no test.
+- [verified] No build input moved: `git diff --stat d0a679207` names this
+  order and the two register rows only. No suite was run, and none is
+  reported as a pass (§5a). Overhead not measured; measured at the
+  milestone's close. What S3 leaves to S4 is the S2 record's §5,
+  unchanged.
+- [verified] S3's `critics-developer` review: no factual error; no build
+  input moved since `b1f140d00`. Fixed: §5a's reason (the rule on a
+  docs-only change keeps an existing run, and no run exists on this
+  branch; the reason is now that nothing is built and no build input
+  moved), one note carrying four facts split in two, a note repeating the
+  S2 record's §5 cut to a pointer, and the register rows trimmed. Not
+  applied: §6's "S0 to S2 land no build input" (a statement of the plan),
+  and checking the runner run id against the runner's store (it is the
+  run's own prompt).
