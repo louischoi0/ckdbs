@@ -1,0 +1,6 @@
+5:freezer:/
+4:cpuset:/moderate
+3:cpuacct:/
+2:cpu:/
+1:blkio:/low
+0::/apps/uid_10354/pid_0

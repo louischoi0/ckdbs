@@ -81,6 +81,7 @@ A milestone work order written from 2026-12-03 on is named
 | `HOST` | the machine the server runs on, outside its devices: the CPUs it may use, their topology, its memory and the limits set on it (`docs/spec/sched.md`) | `HOST-AA-001`, 2026-12-04 |
 | `TOOL` | tools an operator, a tuner or a DBA runs beside the server, and the platform-layer interfaces they share with it (`tools/`, `manual/server/`) | `TOOL-AA-001`, 2026-12-04 |
 | `TXN` | a transaction among others: the lock family and its waits and wakes, the visibility window, the latches a statement takes while it holds a row, and what a hot row's hold is made of (`docs/spec/txn.md`, `docs/rules/rules.md` §3) | `TXN-AA-001`, 2026-12-04 |
+| `KEY` | what a tuple key is: the Keystone's binding to a row, its release and its update (K1, K2), the delete-marked row and what retires it (`docs/rules/keystoneid-invariant.md`, `docs/spec/heap-and-tuple.md` §3.1b, §3.1c, §4.1, §4.1c) | `KEY-AA-001`, 2026-12-04 |
 
 ## 5. What the operator has not said `[design]`
 
