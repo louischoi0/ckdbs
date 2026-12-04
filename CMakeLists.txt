@@ -28,6 +28,22 @@ elseif(NOT KDS_SANITIZE STREQUAL "")
     message(FATAL_ERROR "KDS_SANITIZE='${KDS_SANITIZE}': expected address, thread or empty")
 endif()
 
+# GD-S3's coroutine frame cache (include/kds/sched/coro.hpp): a Release
+# build with no sanitizer recycles a `sched::Coro` frame's block on its
+# thread. Off by default everywhere else, so that a Debug or sanitizer build
+# sees every frame as an allocation of its own (GD-R5); coro.cpp refuses the
+# option under a sanitizer. The default is read when a tree is first
+# configured.
+if(CMAKE_BUILD_TYPE STREQUAL "Release" AND KDS_SANITIZE STREQUAL "")
+    set(KDS_CORO_FRAME_CACHE_DEFAULT ON)
+else()
+    set(KDS_CORO_FRAME_CACHE_DEFAULT OFF)
+endif()
+option(KDS_CORO_FRAME_CACHE "Recycle coroutine frames per thread" ${KDS_CORO_FRAME_CACHE_DEFAULT})
+if(KDS_CORO_FRAME_CACHE AND NOT KDS_SANITIZE STREQUAL "")
+    message(FATAL_ERROR "KDS_CORO_FRAME_CACHE cannot be built with KDS_SANITIZE='${KDS_SANITIZE}'")
+endif()
+
 # BS-S2's coverage configuration: clang's source-based coverage, read by
 # llvm-cov (BS-Q2 (a)); scripts/bs/coverage.sh builds and reports it.
 option(KDS_COVERAGE "Instrument for llvm-cov source-based coverage (clang only)" OFF)
@@ -289,6 +305,21 @@ if(KDS_LATCH_HOLD_CENSUS)
     target_compile_definitions(kds PUBLIC KDS_LATCH_HOLD_CENSUS=1)
 endif()
 
+if(KDS_CORO_FRAME_CACHE)
+    target_compile_definitions(kds PRIVATE KDS_CORO_FRAME_CACHE=1)
+endif()
+
+# WAL-AB-001-S3: the mount opens the log's device to pool retired segments'
+# files as later segments' bodies, at two cores and above
+# (`include/kds/wal/log_device.hpp`, P1 to P8; `docs/spec/wal.md` §4.1). Off
+# by default until its measurement closes (WAL-AB-001-Q8). The option gates
+# the mount's argument alone: the pool's code is in every build, and every
+# build's open removes the pool files a build with it on left.
+option(KDS_WAL_SEGMENT_POOL "Recycle retired WAL segment files as segment bodies above one core" OFF)
+if(KDS_WAL_SEGMENT_POOL)
+    target_compile_definitions(kds PUBLIC KDS_WAL_SEGMENT_POOL=1)
+endif()
+
 add_executable(kds_server src/server/main.cpp)
 target_link_libraries(kds_server PRIVATE kds)
 
@@ -312,6 +343,10 @@ if(KDS_BUILD_BENCH)
     target_link_libraries(kds_frame_table_hold_bench PRIVATE kds)
     add_executable(kds_checkpoint_reactor_hold_bench bench/checkpoint_reactor_hold_bench.cpp)
     target_link_libraries(kds_checkpoint_reactor_hold_bench PRIVATE kds)
+    # GD-S4: a Coro frame's price, read against a library built with
+    # KDS_CORO_FRAME_CACHE and against one built without it.
+    add_executable(kds_coro_frame_price_bench bench/coro_frame_price_bench.cpp)
+    target_link_libraries(kds_coro_frame_price_bench PRIVATE kds)
 endif()
 
 # The simulation harness (bench/workplan-teststrategy SIM01-SIM14): the

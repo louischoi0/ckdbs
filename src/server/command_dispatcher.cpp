@@ -2935,6 +2935,22 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
                << " wal_segments_removed=" << wal_->stream()->device()->segments_removed()
                << " wal_remove_failures=" << wal_->recycle_failures();
         }
+        // **The body pool's** (WAL-AB-001; `LogDevice::body_pool`): the
+        // retired segments it kept, the bodies builds took from it, those
+        // the preparer read whole before offering them (WAL-AB-002), the
+        // ones built instead, what its tests turned away, what was retired
+        // while it was full, and what it holds now. All but `built` stay 0
+        // where the device does not pool. **On every core** (WAL-AB-002-R7):
+        // the device is the instance's one, its counts are kept under its
+        // own lock and readable from any thread, so a sampler whose session
+        // moves cores reads the whole count wherever it lands.
+        {
+            const wal::BodyPoolCounts pool = wal_->stream()->device()->body_pool();
+            os << " wal_pool_pooled=" << pool.pooled << " wal_pool_taken=" << pool.taken
+               << " wal_pool_read=" << pool.read << " wal_pool_built=" << pool.built
+               << " wal_pool_refused=" << pool.refused << " wal_pool_overflow=" << pool.overflow
+               << " wal_pool_held=" << pool.held;
+        }
 
         // **How many commits this core's fsyncs are amortised over** (AF-T5):
         // one sync resolves a batch, and a core with one committing session
@@ -3125,6 +3141,13 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
                << " sched_rq_" << sched::kRunQueuePartNames[i]
                << "_us=" << rq.parts[i].total_ns.get() / 1000;
         }
+        // GD-S3: this core's coroutine frame cache (`sched/coro.hpp`). All
+        // zero in a build without `KDS_CORO_FRAME_CACHE`.
+        const sched::CoroFrameCacheStats frames = sched::CoroFrameCache::StatsOfThisThread();
+        os << " sched_coro_frame_recycled=" << frames.recycled
+           << " sched_coro_frame_global_allocs=" << frames.global_allocs
+           << " sched_coro_frame_foreign_frees=" << frames.foreign_frees
+           << " sched_coro_frame_cached_bytes=" << frames.cached_bytes;
     }
 
     // BI-S1's run record for this core (`sched/checkpoint_census.hpp`): the

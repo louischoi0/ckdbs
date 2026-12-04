@@ -47,7 +47,16 @@ coroutine's frame size. Line tables name an inlined function unqualified, so
 a function that shares a coroutine's short name and calls `operator new`
 directly for exactly its frame size would be taken for it; a coroutine whose
 frame size could not be read is recognised only where its ramp is out of
-line.
+line. From GD-S3's commit on a ramp reaches its frame through the promise's
+`operator new` (`coro.hpp`) and `sched::AllocateCoroFrame`, and a frame is
+recognised by that `operator new` instead; its size is then not read from
+the ramp. In a binary built with `KDS_CORO_FRAME_CACHE` only a miss reaches
+`operator new`: such a site is a frame labelled `[cache miss, block]`, its
+size the class's block and not the frame's, "frames not freed in the window"
+are then blocks the cache keeps, and **a recycled frame is no allocation and
+is not in the census** - nor is its free, so the census says nothing of
+which thread freed a recycled frame. `share`'s frame columns are not to be
+read on such a binary. A frame site is listed however rare.
 """
 import argparse, bisect, collections, hashlib, itertools, json, os, random, re, shutil
 import subprocess, sys, threading, time
@@ -497,6 +506,12 @@ def strip_args(name):
     return "".join(out).replace(" const", "").replace("::::", "::").strip()
 
 
+CORO_FRAME_MISS = "_ZN3kds5sched17AllocateCoroFrameEm"
+# sched::CoroFrameCache's kHeaderBytes, kClassStepBytes and its largest block.
+CORO_BLOCK_HEADER, CORO_CLASS_STEP = 16, 128
+CORO_BLOCK_MAX = CORO_BLOCK_HEADER + 16 * CORO_CLASS_STEP
+
+
 def classify(sym, exe_base, exe_end, stack, size):
     """Returns (kind, site label, frames) for one stack of return addresses."""
     frames = []
@@ -525,6 +540,26 @@ def classify(sym, exe_base, exe_end, stack, size):
         out_of_line = elf == row["mangled"]
         if row["frame_bytes"] == size or (row["frame_bytes"] is None and out_of_line):
             return "frame", row["name"] + ("" if out_of_line else " [ramp inlined]"), rest
+    # From GD-S3 on, a ramp reaches its frame through the promise's own
+    # `operator new` (coro.hpp), which calls `sched::AllocateCoroFrame`.
+    # Without KDS_CORO_FRAME_CACHE that is a tail jump to `operator new` and
+    # the caller seen here is the ramp; with it, `AllocateCoroFrame` stands
+    # between them and reaches `operator new` only on a miss, for the class's
+    # block (the frame rounded up to 128 B, plus its 16 B header) - or, above
+    # the largest class, for the frame itself. The maker is the function the
+    # promise's `operator new` is inlined into: the coroutine, whether or
+    # not its ramp is in turn inlined into its caller.
+    through_cache = elf == CORO_FRAME_MISS
+    ramp = rest[1] if through_cache and len(rest) > 1 else caller
+    names = [i for i in ramp["inl"]]
+    for at, (fn, file, _line) in enumerate(names):
+        if fn == "operator new" and file == "coro.hpp" and at + 1 < len(names):
+            maker = strip_args(names[at + 1][0])
+            if not through_cache:
+                return "frame", maker, rest
+            is_block = size <= CORO_BLOCK_MAX and (size - CORO_BLOCK_HEADER) % CORO_CLASS_STEP == 0
+            return "frame", maker + (" [cache miss, block]" if is_block
+                                     else " [above the largest class]"), rest
     # Any other allocation: named by the first frame that is the engine's own.
     label = None
     for fr in rest:
@@ -590,7 +625,8 @@ def do_report(a):
                          {"dropped": dropped, "threads": threads, "sites": rows})
     def listed(c, s):
         """A site a statement meets at least once in fifty (every site of an idle window)."""
-        return c["shape"] == "idle" or s["allocs"] * 50 >= max(c["statements"], 1)
+        return (c["shape"] == "idle" or s["kind"] == "frame" or
+                s["allocs"] * 50 >= max(c["statements"], 1))
 
     for c in out_cells:  # every site, listed or not
         S = c["sites"]

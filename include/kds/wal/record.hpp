@@ -313,9 +313,15 @@ const char* RecordTypeName(RecordType type) noexcept;
 
 // ---- Record header -------------------------------------------------------
 
+// **Bytes 4 to 7 are a keyed tag, not a checksum** (WAL-AB-001, wal.md
+// §4.2): the low 32 bits of SipHash-2-4, under the segment's `RecordKey`,
+// of the record's LSN, the CRC32C of bytes [8, total_len) and `total_len`.
+// The CRC is what covers the bytes; the tag is what a party without the
+// segment's key cannot compute, so bytes the stream did not write - an
+// earlier segment's, in a recycled body, or a client's - are refused.
 struct RecordHeaderFields {
     std::uint32_t total_len;  // header + payload + padding to 8 bytes
-    std::uint32_t crc32c;     // over bytes [8, total_len)
+    std::uint32_t tag;        // RecordTag(key, lsn, crc32c of [8, total_len), total_len)
     Lsn lsn;                  // this record's stream offset
     std::uint64_t txn_id;     // 48-bit, zero-extended; 0 = non-transactional
     std::uint8_t type;        // RecordType
@@ -325,7 +331,7 @@ struct RecordHeaderFields {
 };
 
 inline constexpr std::size_t kRecordTotalLenOffset = 0;
-inline constexpr std::size_t kRecordCrcOffset = 4;
+inline constexpr std::size_t kRecordTagOffset = 4;
 inline constexpr std::size_t kRecordLsnOffset = 8;
 inline constexpr std::size_t kRecordTxnIdOffset = 16;
 inline constexpr std::size_t kRecordTypeOffset = 24;
@@ -335,13 +341,12 @@ inline constexpr std::size_t kRecordPageIdOffset = 28;
 // 4+4+8+8+1+1+2+4 = 32, every field naturally aligned, no tail padding.
 inline constexpr std::size_t kRecordHeaderSize = 32;
 
-// Where the CRC starts covering: everything from the LSN onward, so the
-// length and the checksum itself are outside their own protection. A
-// wrong `total_len` is caught by the length checks instead.
+// Where the CRC starts covering: everything from the LSN onward. The
+// length is covered by the tag, which takes it as an input.
 inline constexpr std::size_t kRecordCrcCoverageOffset = 8;
 
 static_assert(offsetof(RecordHeaderFields, total_len) == kRecordTotalLenOffset);
-static_assert(offsetof(RecordHeaderFields, crc32c) == kRecordCrcOffset);
+static_assert(offsetof(RecordHeaderFields, tag) == kRecordTagOffset);
 static_assert(offsetof(RecordHeaderFields, lsn) == kRecordLsnOffset);
 static_assert(offsetof(RecordHeaderFields, txn_id) == kRecordTxnIdOffset);
 static_assert(offsetof(RecordHeaderFields, type) == kRecordTypeOffset);
@@ -363,9 +368,37 @@ inline constexpr std::uint64_t kMaxTxnId = (std::uint64_t{1} << 48) - 1;
 // Non-transactional records (checkpoint, pad) use this in `txn_id`.
 inline constexpr std::uint64_t kNoTxnId = 0;
 
+// ---- The segment's key ---------------------------------------------------
+
+// **The 128-bit key every record of one segment is tagged under**, drawn by
+// the device when the segment is created (`LogDevice::DrawRecordKey`) and
+// carried by the segment's header. A reader takes it from the header it
+// validated, never from a caller (`ScanLog`), so no reader can apply a wrong
+// one. **Never printed**: no refusal, view or log line carries a key or a
+// tag (wal.md §4.2).
+struct RecordKey {
+    std::uint64_t k0 = 0;
+    std::uint64_t k1 = 0;
+
+    friend constexpr bool operator==(const RecordKey&, const RecordKey&) = default;
+};
+
+// A record's tag: the low 32 bits of SipHash-2-4 under `key` of the 16
+// bytes `lsn || crc32c || total_len`, each little-endian.
+std::uint32_t RecordTag(const RecordKey& key, Lsn lsn, std::uint32_t crc32c,
+                        std::uint32_t total_len) noexcept;
+
+// **What the open's scrub leaves at a torn end** (wal.md §4.2): a
+// `total_len` of 1 and zeroes, in place of the record header that stood
+// there. Not zero, so every later scan still reads the tail as torn;
+// refused by the length's test before a tag is looked at, whatever the key.
+// A header left there would be a true tag under a key the reopened stream
+// keeps, and could stand again under a later run's bytes.
+inline constexpr std::uint32_t kTornMarkerTotalLen = 1;
+
 // ---- Encoding ------------------------------------------------------------
 
-// What a caller supplies; `lsn`, `total_len`, and `crc32c` are the codec's
+// What a caller supplies; `lsn`, `total_len`, and the tag are the codec's
 // to compute or take as a parameter.
 struct RecordSpec {
     RecordType type = RecordType::kInvalid;
@@ -378,12 +411,13 @@ struct RecordSpec {
 // size buffers and check segment fit with this.
 std::size_t EncodedRecordSize(std::size_t payload_size) noexcept;
 
-// Writes one record at the front of `out`, stamped with `lsn`, and returns
-// how many bytes it used. Padding bytes are zeroed so an encoded record is
+// Writes one record at the front of `out`, stamped with `lsn` and tagged
+// under `key`, and returns how many bytes it used. Padding bytes are zeroed so an encoded record is
 // a pure function of its inputs (the deterministic simulator compares
 // streams byte for byte). Fails with InvalidArgument for an unassigned
 // type, a txn_id above kMaxTxnId, or an `out` too small.
-StatusOr<std::size_t> EncodeRecord(std::span<std::byte> out, const RecordSpec& spec, Lsn lsn,
+StatusOr<std::size_t> EncodeRecord(const RecordKey& key, std::span<std::byte> out,
+                                   const RecordSpec& spec, Lsn lsn,
                                    std::span<const std::byte> payload);
 
 // ---- Decoding ------------------------------------------------------------
@@ -397,9 +431,10 @@ struct DecodedRecord {
 
 // Reads the record at the front of `in`. Fails with Corruption for a
 // length that cannot be right (too small, unaligned, past the buffer) or a
-// CRC mismatch - both of which recovery reads as "the stream ends here",
-// and neither of which is distinguishable from the other in a torn tail.
-StatusOr<DecodedRecord> DecodeRecord(std::span<const std::byte> in);
+// tag that is not `key`'s for these bytes - both of which recovery reads as
+// "the stream ends here", and neither of which is distinguishable from the
+// other in a torn tail.
+StatusOr<DecodedRecord> DecodeRecord(const RecordKey& key, std::span<const std::byte> in);
 
 // Walks the records in a buffer that starts at `base_lsn`. Next() returns
 // nullopt at the durable end: no more bytes, or a record that does not
@@ -407,8 +442,8 @@ StatusOr<DecodedRecord> DecodeRecord(std::span<const std::byte> in);
 // callers that want to meter it; neither is an error.
 class RecordReader {
 public:
-    RecordReader(std::span<const std::byte> buffer, Lsn base_lsn) noexcept
-        : buffer_(buffer), base_lsn_(base_lsn) {}
+    RecordReader(const RecordKey& key, std::span<const std::byte> buffer, Lsn base_lsn) noexcept
+        : key_(key), buffer_(buffer), base_lsn_(base_lsn) {}
 
     std::optional<DecodedRecord> Next();
 
@@ -418,6 +453,7 @@ public:
     bool stopped_early() const noexcept { return stopped_early_; }
 
 private:
+    RecordKey key_;
     std::span<const std::byte> buffer_;
     Lsn base_lsn_;
     std::size_t cursor_ = 0;
@@ -432,8 +468,10 @@ struct SegmentHeaderFields {
     std::uint32_t core_id;
     std::uint64_t segment_no;
     Lsn start_lsn;         // stream offset of this segment's first byte
-    std::uint32_t crc32c;  // over bytes [0, kSegmentCrcOffset)
+    std::uint32_t crc32c;  // over bytes [0, 32) and [36, kSegmentUsedSize)
     std::uint32_t reserved;
+    RecordKey record_key;     // every record of this segment is tagged under it
+    std::uint64_t volume_id;  // the superblock's: whose log this segment is
 };
 
 inline constexpr std::size_t kSegmentMagicOffset = 0;
@@ -443,7 +481,10 @@ inline constexpr std::size_t kSegmentNoOffset = 16;
 inline constexpr std::size_t kSegmentStartLsnOffset = 24;
 inline constexpr std::size_t kSegmentCrcOffset = 32;
 inline constexpr std::size_t kSegmentReservedOffset = 36;
-inline constexpr std::size_t kSegmentUsedSize = 40;
+inline constexpr std::size_t kSegmentRecordKeyOffset = 40;
+inline constexpr std::size_t kSegmentVolumeIdOffset = 56;
+// 40 bytes of version 2's header, a 16-byte key and an 8-byte identity.
+inline constexpr std::size_t kSegmentUsedSize = 64;
 
 static_assert(offsetof(SegmentHeaderFields, magic) == kSegmentMagicOffset);
 static_assert(offsetof(SegmentHeaderFields, format_version) == kSegmentFormatVersionOffset);
@@ -451,6 +492,9 @@ static_assert(offsetof(SegmentHeaderFields, core_id) == kSegmentCoreIdOffset);
 static_assert(offsetof(SegmentHeaderFields, segment_no) == kSegmentNoOffset);
 static_assert(offsetof(SegmentHeaderFields, start_lsn) == kSegmentStartLsnOffset);
 static_assert(offsetof(SegmentHeaderFields, crc32c) == kSegmentCrcOffset);
+static_assert(offsetof(SegmentHeaderFields, record_key) == kSegmentRecordKeyOffset);
+static_assert(offsetof(SegmentHeaderFields, volume_id) == kSegmentVolumeIdOffset);
+static_assert(sizeof(SegmentHeaderFields) == kSegmentUsedSize);
 
 // One 4 KiB block, so the first record starts at a device-friendly
 // boundary and no record ever shares a block with the header.
@@ -461,12 +505,17 @@ inline constexpr std::uint64_t kSegmentMagic = 0x314C41575344584BULL;  // "KXDSW
 // 2 since 2026-08-12: AS6a's `group_id` (AssertEntryPayload 16 -> 20 bytes)
 // and RC03's UNDO_WRITE correction moved payload offsets, so a version-1
 // stream cannot be decoded.
-inline constexpr std::uint32_t kSegmentFormatVersion = 2;
+//
+// 3 (WAL-AB-001): the header carries the segment's `RecordKey` and the
+// volume's identity, its CRC covers them, and a record's bytes 4 to 7 are a
+// tag under that key instead of a CRC32C. A version-2 stream's records all
+// fail the tag, so it is refused by its version at the header.
+inline constexpr std::uint32_t kSegmentFormatVersion = 3;
 
 // The oldest stream this build reads, raised with kSegmentFormatVersion while
-// no compatibility promise exists: without the floor a v1 segment would be
-// accepted and its ASSERT_* records decoded at the wrong offsets.
-inline constexpr std::uint32_t kMinReadableSegmentFormatVersion = 2;
+// no compatibility promise exists: without the floor an older segment would
+// be accepted and its records misread.
+inline constexpr std::uint32_t kMinReadableSegmentFormatVersion = 3;
 static_assert(kMinReadableSegmentFormatVersion <= kSegmentFormatVersion);
 
 // Zeroes the block and writes the header into it. `out` must be at least
@@ -475,7 +524,9 @@ Status EncodeSegmentHeader(std::span<std::byte> out, const SegmentHeaderFields& 
 
 // Fails with Corruption on a bad magic, a CRC mismatch, or a
 // format_version outside [kMinReadableSegmentFormatVersion,
-// kSegmentFormatVersion] - refused rather than misparsed.
+// kSegmentFormatVersion] - refused rather than misparsed. **The version is
+// read before the CRC is tested**: an older header's CRC covers fewer bytes,
+// so it is tested by its own rule and then refused by its version, by name.
 StatusOr<SegmentHeaderFields> DecodeSegmentHeader(std::span<const std::byte> in);
 
 }  // namespace kds::wal

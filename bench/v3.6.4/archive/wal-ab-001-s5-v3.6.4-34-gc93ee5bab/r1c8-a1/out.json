@@ -1,0 +1,542 @@
+{
+  "checks": [
+    {
+      "detail": "",
+      "name": "warehouse-ytd",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "district-next-order",
+      "ok": true
+    },
+    {
+      "detail": "982252 lines, 982252 declared",
+      "name": "order-line-count",
+      "ok": true
+    },
+    {
+      "detail": "ytd 1005256 vs ordered 1005256; count 182836 vs lines 182836",
+      "name": "stock-ytd",
+      "ok": true
+    },
+    {
+      "detail": "93933617121 vs 98499513995 - 4565896874",
+      "name": "customer-balance",
+      "ok": true
+    }
+  ],
+  "ended_unix": 1796291077,
+  "engine": "kds",
+  "harness": "eqbench",
+  "meta": {
+    "load_seconds": 35.945737955,
+    "mix": {
+      "new_order_business_rollbacks": 179,
+      "new_orders_committed": 17826,
+      "new_orders_per_minute": 35635.85929463976,
+      "note": "not tpmC: not TPC-C, not audited",
+      "transactions_failed": 0
+    },
+    "scale": {
+      "alone_ops": 50,
+      "customers_per_district": 1000,
+      "districts_per_warehouse": 10,
+      "initial_orders_per_district": 1000,
+      "items": 10000,
+      "seconds": 30.0,
+      "terminals": 32,
+      "warehouses": 8,
+      "warmup_per_kind": 10
+    }
+  },
+  "options": {
+    "alone": "50",
+    "seconds": "30",
+    "terminals": "32",
+    "warehouses": "8",
+    "warmup": "10"
+  },
+  "phases": [
+    {
+      "breakdown": {
+        "commit": 941.6,
+        "disk_read": 0.0,
+        "execution": 175.06,
+        "formatting_client": 1.86608,
+        "lock": 0.0,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 48.5
+      },
+      "client_cpu_us_per_op": 133.58916,
+      "client_decode_us_per_op": 1.86608,
+      "errors": {},
+      "events": [
+        {
+          "class": "Commit",
+          "count": 50.0,
+          "name": "commit.wal_flush",
+          "total_us": 47080.0
+        },
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 10995.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 2512.0,
+          "name": "sched.run_queue",
+          "total_us": 183.0
+        }
+      ],
+      "kinds": {
+        "new-order": {
+          "max_us": 14267.952,
+          "mean_us": 1723.0239199999999,
+          "ops": 50,
+          "p0_us": 564.936,
+          "p25_us": 767.766,
+          "p50_us": 969.986,
+          "p95_us": 13548.789,
+          "p99_us": 14267.952
+        }
+      },
+      "latency": {
+        "max_us": 14267.952,
+        "mean_us": 1723.0239199999999,
+        "ops": 50,
+        "p0_us": 564.936,
+        "p25_us": 767.766,
+        "p50_us": 969.986,
+        "p95_us": 13548.789,
+        "p99_us": 14267.952
+      },
+      "name": "new-order",
+      "raw": {
+        "compile_us": 2425.0,
+        "page_reads": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 537.13846,
+      "terminals": 1,
+      "throughput_ops": 579.9162253020928,
+      "wall_s": 0.08621935
+    },
+    {
+      "breakdown": {
+        "commit": 918.8,
+        "disk_read": 0.0,
+        "execution": 42.2,
+        "formatting_client": 0.2293,
+        "lock": 0.0,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 9.28
+      },
+      "client_cpu_us_per_op": 25.89338,
+      "client_decode_us_per_op": 0.2293,
+      "errors": {},
+      "events": [
+        {
+          "class": "Commit",
+          "count": 50.0,
+          "name": "commit.wal_flush",
+          "total_us": 45940.0
+        },
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 2535.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 450.0,
+          "name": "sched.run_queue",
+          "total_us": 39.0
+        }
+      ],
+      "kinds": {
+        "payment": {
+          "max_us": 14059.069,
+          "mean_us": 1088.92126,
+          "ops": 50,
+          "p0_us": 233.947,
+          "p25_us": 241.337,
+          "p50_us": 250.634,
+          "p95_us": 13496.721,
+          "p99_us": 14059.069
+        }
+      },
+      "latency": {
+        "max_us": 14059.069,
+        "mean_us": 1088.92126,
+        "ops": 50,
+        "p0_us": 233.947,
+        "p25_us": 241.337,
+        "p50_us": 250.634,
+        "p95_us": 13496.721,
+        "p99_us": 14059.069
+      },
+      "name": "payment",
+      "raw": {
+        "compile_us": 464.0,
+        "page_reads": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 138.316,
+      "terminals": 1,
+      "throughput_ops": 917.184983187082,
+      "wall_s": 0.05451463
+    },
+    {
+      "breakdown": {
+        "commit": 0.0,
+        "disk_read": 0.0,
+        "execution": 13.48,
+        "formatting_client": 0.47586,
+        "lock": 0.0,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 3.62
+      },
+      "client_cpu_us_per_op": 12.9169,
+      "client_decode_us_per_op": 0.47586,
+      "errors": {},
+      "events": [
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 838.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 250.0,
+          "name": "sched.run_queue",
+          "total_us": 17.0
+        }
+      ],
+      "kinds": {
+        "order-status": {
+          "max_us": 117.178,
+          "mean_us": 65.78628,
+          "ops": 50,
+          "p0_us": 60.7,
+          "p25_us": 64.078,
+          "p50_us": 64.479,
+          "p95_us": 69.562,
+          "p99_us": 117.178
+        }
+      },
+      "latency": {
+        "max_us": 117.178,
+        "mean_us": 65.78628,
+        "ops": 50,
+        "p0_us": 60.7,
+        "p25_us": 64.078,
+        "p50_us": 64.479,
+        "p95_us": 69.562,
+        "p99_us": 117.178
+      },
+      "name": "order-status",
+      "raw": {
+        "compile_us": 181.0,
+        "page_reads": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 36.02012,
+      "terminals": 1,
+      "throughput_ops": 14974.54327643007,
+      "wall_s": 0.003339
+    },
+    {
+      "breakdown": {
+        "commit": 1497.66,
+        "disk_read": 0.0,
+        "execution": 359.94,
+        "formatting_client": 1.4678200000000001,
+        "lock": 0.0,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 75.66
+      },
+      "client_cpu_us_per_op": 195.042,
+      "client_decode_us_per_op": 1.4678200000000001,
+      "errors": {},
+      "events": [
+        {
+          "class": "Commit",
+          "count": 50.0,
+          "name": "commit.wal_flush",
+          "total_us": 74883.0
+        },
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 21506.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 3600.0,
+          "name": "sched.run_queue",
+          "total_us": 274.0
+        }
+      ],
+      "kinds": {
+        "delivery": {
+          "max_us": 14967.056,
+          "mean_us": 2798.9227,
+          "ops": 50,
+          "p0_us": 1231.541,
+          "p25_us": 1281.627,
+          "p50_us": 1311.141,
+          "p95_us": 14883.13,
+          "p99_us": 14967.056
+        }
+      },
+      "latency": {
+        "max_us": 14967.056,
+        "mean_us": 2798.9227,
+        "ops": 50,
+        "p0_us": 1231.541,
+        "p25_us": 1281.627,
+        "p50_us": 1311.141,
+        "p95_us": 14883.13,
+        "p99_us": 14967.056
+      },
+      "name": "delivery",
+      "raw": {
+        "compile_us": 3783.0,
+        "page_reads": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 872.2826,
+      "terminals": 1,
+      "throughput_ops": 357.14170918736335,
+      "wall_s": 0.14000045
+    },
+    {
+      "breakdown": {
+        "commit": 0.0,
+        "disk_read": 0.0,
+        "execution": 80.44,
+        "formatting_client": 0.12416,
+        "lock": 0.0,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 3.68
+      },
+      "client_cpu_us_per_op": 11.553420000000001,
+      "client_decode_us_per_op": 0.12416,
+      "errors": {},
+      "events": [
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 4192.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 200.0,
+          "name": "sched.run_queue",
+          "total_us": 14.0
+        }
+      ],
+      "kinds": {
+        "stock-level": {
+          "max_us": 718.07,
+          "mean_us": 134.47224,
+          "ops": 50,
+          "p0_us": 111.308,
+          "p25_us": 116.432,
+          "p50_us": 121.354,
+          "p95_us": 140.346,
+          "p99_us": 718.07
+        }
+      },
+      "latency": {
+        "max_us": 718.07,
+        "mean_us": 134.47224,
+        "ops": 50,
+        "p0_us": 111.308,
+        "p25_us": 116.432,
+        "p50_us": 121.354,
+        "p95_us": 140.346,
+        "p99_us": 718.07
+      },
+      "name": "stock-level",
+      "raw": {
+        "compile_us": 184.0,
+        "page_reads": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 104.50038,
+      "terminals": 1,
+      "throughput_ops": 7273.562013153219,
+      "wall_s": 0.006874211
+    },
+    {
+      "breakdown": {
+        "commit": 21350.731485129014,
+        "disk_read": 0.0,
+        "execution": 758.3829032893441,
+        "formatting_client": 1.422337847153831,
+        "lock": 377.14248079574554,
+        "network": 0.0,
+        "optimise": null,
+        "parse": null,
+        "parse_optimise": 36.68194800078787
+      },
+      "client_cpu_us_per_op": 93.2736106952925,
+      "client_decode_us_per_op": 1.422337847153831,
+      "errors": {},
+      "events": [
+        {
+          "class": "Application",
+          "count": 13932.0,
+          "name": "app.lock_conflict",
+          "total_us": 0.0
+        },
+        {
+          "class": "Application",
+          "count": 13932.0,
+          "name": "app.lock_wait",
+          "total_us": 15318019.0
+        },
+        {
+          "class": "Commit",
+          "count": 1.0,
+          "name": "commit.ceiling_wait",
+          "total_us": 49.0
+        },
+        {
+          "class": "Commit",
+          "count": 38677.0,
+          "name": "commit.wal_flush",
+          "total_us": 867181261.0
+        },
+        {
+          "class": "CPU",
+          "count": 0.0,
+          "name": "cpu.on_cpu",
+          "total_us": 20803994.0
+        },
+        {
+          "class": "Lock",
+          "count": 13738.0,
+          "name": "lock tuple U granted",
+          "total_us": 14782925.0
+        },
+        {
+          "class": "Lock",
+          "count": 138.0,
+          "name": "lock tuple X granted",
+          "total_us": 529455.0
+        },
+        {
+          "class": "Scheduler",
+          "count": 1159171.0,
+          "name": "sched.run_queue",
+          "total_us": 11488360.0
+        }
+      ],
+      "kinds": {
+        "delivery": {
+          "max_us": 1561081.848,
+          "mean_us": 26761.019331521737,
+          "ops": 1656,
+          "p0_us": 2493.484,
+          "p25_us": 14239.052,
+          "p50_us": 15175.736,
+          "p95_us": 55894.995,
+          "p99_us": 171155.013
+        },
+        "new-order": {
+          "max_us": 1561248.574,
+          "mean_us": 27893.30683316504,
+          "ops": 17826,
+          "p0_us": 1076.893,
+          "p25_us": 14086.22,
+          "p50_us": 15090.074,
+          "p95_us": 55649.893,
+          "p99_us": 258962.633
+        },
+        "new-order-rollback": {
+          "max_us": 5948.539,
+          "mean_us": 2863.3603854748603,
+          "ops": 179,
+          "p0_us": 417.715,
+          "p25_us": 2032.281,
+          "p50_us": 2911.49,
+          "p95_us": 4625.234,
+          "p99_us": 5432.264
+        },
+        "order-status": {
+          "max_us": 1460244.011,
+          "mean_us": 12736.613504232164,
+          "ops": 1654,
+          "p0_us": 116.173,
+          "p25_us": 365.698,
+          "p50_us": 682.587,
+          "p95_us": 34091.348,
+          "p99_us": 102062.763
+        },
+        "payment": {
+          "max_us": 1716647.252,
+          "mean_us": 21603.0218634044,
+          "ops": 17636,
+          "p0_us": 329.102,
+          "p25_us": 1533.047,
+          "p50_us": 14039.598,
+          "p95_us": 55069.434,
+          "p99_us": 175571.364
+        },
+        "stock-level": {
+          "max_us": 1446589.772,
+          "mean_us": 9779.687401801802,
+          "ops": 1665,
+          "p0_us": 218.158,
+          "p25_us": 1435.677,
+          "p50_us": 1943.116,
+          "p95_us": 33238.944,
+          "p99_us": 84559.057
+        }
+      },
+      "latency": {
+        "max_us": 1716647.252,
+        "mean_us": 23645.738353678353,
+        "ops": 40616,
+        "p0_us": 116.173,
+        "p25_us": 8328.32,
+        "p50_us": 14599.188,
+        "p95_us": 54386.266,
+        "p99_us": 190143.168
+      },
+      "name": "mix",
+      "raw": {
+        "compile_us": 1489874.0,
+        "page_reads": 0.0
+      },
+      "rows": 0,
+      "server_cpu_us_per_op": 583.5021359562734,
+      "terminals": 32,
+      "throughput_ops": 1353.25373154483,
+      "wall_s": 30.013588031
+    }
+  ],
+  "profile": true,
+  "scenario": "s5",
+  "seed": 1,
+  "started_unix": 1796291010
+}

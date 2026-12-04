@@ -371,6 +371,7 @@ StatusOr<std::string> BackupControl::Stop(const std::string& dir, wal::WalManage
     manifest.page_size = static_cast<std::uint32_t>(kPageSize);
     manifest.segment_size = wiring_.segment_size;
     manifest.lineage_id = wiring_.lineage_id;
+    manifest.volume_id = wiring_.volume_id;
     manifest.stop_lsn = stop;
     manifest.start_segment = manifest.start_lsn / wiring_.segment_size;
     manifest.stop_segment = stop_segment;

@@ -54,7 +54,7 @@ protected:
 
     std::unique_ptr<FileLogDevice> OpenDevice(std::uint32_t core_id = 0,
                                               std::uint64_t segment_size = kSmallSegment) {
-        auto opened = FileLogDevice::Open(dir_, core_id, segment_size);
+        auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, core_id, segment_size);
         EXPECT_TRUE(opened.ok()) << opened.status().message();
         return opened.ok() ? std::move(opened.value()) : nullptr;
     }
@@ -72,7 +72,7 @@ TEST_F(FileLogDeviceTest, OpenCreatesTheDirectoryAndAdoptsNothing) {
 }
 
 TEST_F(FileLogDeviceTest, OpenRejectsZeroSegmentSize) {
-    auto opened = FileLogDevice::Open(dir_, 0, 0);
+    auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, 0);
     ASSERT_FALSE(opened.ok());
     EXPECT_EQ(opened.status().code(), StatusCode::kInvalidArgument);
 }
@@ -219,7 +219,7 @@ TEST_F(FileLogDeviceTest, GapInTheNumberingIsCorruption) {
     }
     std::filesystem::remove(dir_ + "/wal-0-1.log");
 
-    auto opened = FileLogDevice::Open(dir_, 0, kSmallSegment);
+    auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, kSmallSegment);
     ASSERT_FALSE(opened.ok());
     EXPECT_EQ(opened.status().code(), StatusCode::kCorruption);
 }
@@ -234,11 +234,11 @@ TEST_F(FileLogDeviceTest, WrongSizedSegmentIsCorruption) {
 
     // Truncated, or written under a different segment_size - either way the
     // LSN-to-offset arithmetic no longer holds.
-    auto opened = FileLogDevice::Open(dir_, 0, kSmallSegment);
+    auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, kSmallSegment);
     ASSERT_FALSE(opened.ok());
     EXPECT_EQ(opened.status().code(), StatusCode::kCorruption);
 
-    auto mismatched = FileLogDevice::Open(dir_, 0, kSmallSegment * 2);
+    auto mismatched = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, kSmallSegment * 2);
     ASSERT_FALSE(mismatched.ok());
     EXPECT_EQ(mismatched.status().code(), StatusCode::kCorruption);
 }
@@ -278,7 +278,7 @@ TEST_F(FileLogDeviceTest, StreamWrittenThroughTheDeviceReadsBackAsRecords) {
     std::size_t used = 0;
     for (std::uint64_t txn = 1; txn <= 3; ++txn) {
         const RecordSpec spec{RecordType::kHeapInsert, txn, static_cast<PageId>(txn), 0};
-        auto encoded = EncodeRecord(std::span(records).subspan(used), spec, lsn, payload);
+        auto encoded = EncodeRecord(kds::wal::RecordKey{}, std::span(records).subspan(used), spec, lsn, payload);
         ASSERT_TRUE(encoded.ok()) << encoded.status().message();
         used += encoded.value();
         lsn += encoded.value();
@@ -299,7 +299,7 @@ TEST_F(FileLogDeviceTest, StreamWrittenThroughTheDeviceReadsBackAsRecords) {
 
     std::vector<std::byte> body(used);
     ASSERT_TRUE(reopened->ReadAt(0, kSegmentHeaderSize, body).ok());
-    RecordReader reader(body, kSegmentHeaderSize);
+    RecordReader reader(kds::wal::RecordKey{}, body, kSegmentHeaderSize);
     for (std::uint64_t txn = 1; txn <= 3; ++txn) {
         auto record = reader.Next();
         ASSERT_TRUE(record.has_value()) << "record " << txn;
@@ -322,7 +322,7 @@ TEST_F(FileLogDeviceTest, UnwrittenTailOfASegmentEndsTheStreamCleanly) {
 
     const std::vector<std::byte> payload = Pattern(8, 1);
     std::vector<std::byte> encoded(64);
-    auto size = EncodeRecord(encoded, {RecordType::kTxnCommit, 9, kInvalidPageId, 0},
+    auto size = EncodeRecord(kds::wal::RecordKey{}, encoded, {RecordType::kTxnCommit, 9, kInvalidPageId, 0},
                              kSegmentHeaderSize, payload);
     ASSERT_TRUE(size.ok()) << size.status().message();
     ASSERT_TRUE(device->WriteAt(0, kSegmentHeaderSize, std::span(encoded).first(size.value())).ok());
@@ -330,7 +330,7 @@ TEST_F(FileLogDeviceTest, UnwrittenTailOfASegmentEndsTheStreamCleanly) {
     std::vector<std::byte> body(kSmallSegment - kSegmentHeaderSize);
     ASSERT_TRUE(device->ReadAt(0, kSegmentHeaderSize, body).ok());
 
-    RecordReader reader(body, kSegmentHeaderSize);
+    RecordReader reader(kds::wal::RecordKey{}, body, kSegmentHeaderSize);
     ASSERT_TRUE(reader.Next().has_value());
     EXPECT_FALSE(reader.Next().has_value());
     EXPECT_EQ(reader.end_lsn(), kSegmentHeaderSize + size.value());
@@ -352,7 +352,7 @@ std::vector<std::uint64_t> SegmentsOnDisk(const std::string& dir) {
 
 // Creates segments 0..n-1 through a device, then lets it go.
 void MakeSegments(const std::string& dir, std::uint64_t n) {
-    auto opened = FileLogDevice::Open(dir, 0, kSmallSegment);
+    auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSmallSegment);
     ASSERT_TRUE(opened.ok()) << opened.status().message();
     for (std::uint64_t s = 0; s < n; ++s) ASSERT_TRUE(opened.value()->CreateSegment(s).ok());
 }
@@ -402,7 +402,7 @@ TEST_F(FileLogDeviceTest, OpenSkipsLeftoversBelowTheAnchorAndDeletesNone) {
     std::filesystem::remove(dir_ + "/wal-0-1.log");
     std::filesystem::remove(dir_ + "/wal-0-3.log");
 
-    auto opened = FileLogDevice::Open(dir_, 0, kSmallSegment, /*first_needed=*/4);
+    auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, kSmallSegment, /*first_needed=*/4);
     ASSERT_TRUE(opened.ok()) << opened.status().message();
     FileLogDevice& device = *opened.value();
     EXPECT_EQ(device.first_segment(), 4u);
@@ -418,7 +418,7 @@ TEST_F(FileLogDeviceTest, OpenSkipsLeftoversBelowTheAnchorAndDeletesNone) {
 TEST_F(FileLogDeviceTest, AGapAboveTheAnchorIsCorruption) {
     MakeSegments(dir_, 6);
     std::filesystem::remove(dir_ + "/wal-0-4.log");
-    auto opened = FileLogDevice::Open(dir_, 0, kSmallSegment, /*first_needed=*/3);
+    auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, kSmallSegment, /*first_needed=*/3);
     ASSERT_FALSE(opened.ok());
     EXPECT_EQ(opened.status().code(), StatusCode::kCorruption);
     EXPECT_NE(opened.status().message().find("segment 4 is missing"), std::string::npos)
@@ -428,20 +428,20 @@ TEST_F(FileLogDeviceTest, AGapAboveTheAnchorIsCorruption) {
 TEST_F(FileLogDeviceTest, TheAnchorsSegmentMissingIsCorruption) {
     MakeSegments(dir_, 6);
     std::filesystem::remove(dir_ + "/wal-0-3.log");
-    auto opened = FileLogDevice::Open(dir_, 0, kSmallSegment, /*first_needed=*/3);
+    auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, kSmallSegment, /*first_needed=*/3);
     ASSERT_FALSE(opened.ok());
     EXPECT_EQ(opened.status().code(), StatusCode::kCorruption);
 }
 
 TEST_F(FileLogDeviceTest, NoSegmentAtOrAboveTheAnchorIsCorruptionAndDeletesNothing) {
     MakeSegments(dir_, 2);
-    auto below = FileLogDevice::Open(dir_, 0, kSmallSegment, /*first_needed=*/3);
+    auto below = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, kSmallSegment, /*first_needed=*/3);
     ASSERT_FALSE(below.ok());
     EXPECT_EQ(below.status().code(), StatusCode::kCorruption);
     EXPECT_EQ(SegmentsOnDisk(dir_), (std::vector<std::uint64_t>{0, 1}));
 
     std::filesystem::remove_all(dir_);
-    auto empty = FileLogDevice::Open(dir_, 0, kSmallSegment, /*first_needed=*/3);
+    auto empty = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, kSmallSegment, /*first_needed=*/3);
     ASSERT_FALSE(empty.ok());
     EXPECT_EQ(empty.status().code(), StatusCode::kCorruption);
 }

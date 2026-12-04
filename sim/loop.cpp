@@ -150,6 +150,7 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
         out += " fail_stops=" + std::to_string(fail_stops);
     }
     if (backups_restored != 0) out += " backups_restored=" + std::to_string(backups_restored);
+    if (config.pool_bodies) out += " bodies_taken=" + std::to_string(bodies_taken);
     if (assertion_totals_checked != 0) {
         out += " assertion_totals_checked=" + std::to_string(assertion_totals_checked);
     }
@@ -1500,6 +1501,7 @@ private:
 SimInstance::Options InstanceOptions(const SimConfig& config, const FeatureToggles& toggles) {
     SimInstance::Options options;
     options.skip_recovery = config.skip_recovery;
+    options.pool_bodies = config.pool_bodies;
     options.waystone = toggles.waystone;
     options.cabins = toggles.cabins;
     options.access_statistics = toggles.access_statistics;
@@ -1829,6 +1831,7 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
         verdict.recycles = it.instance.recycles();
         verdict.unasked_purged_entries = it.instance.unasked_purged_entries();
         verdict.segments_recycled = it.instance.segments_recycled();
+        verdict.bodies_taken = it.instance.bodies_taken();
         verdict.crashes_reviving_segments = it.instance.crashes_reviving_segments();
     };
     record_recycling();
@@ -1948,6 +1951,7 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
         }
     }
     if (verdict.ok) CountUnreached(restore_it, *restored.value());
+    verdict.bodies_taken += restored.value()->bodies_taken();
     if (verdict.ok) ++verdict.backups_restored;
     return verdict.ok;
 }
@@ -1982,6 +1986,7 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     segments_recycled += other.segments_recycled;
     crashes_reviving_segments += other.crashes_reviving_segments;
     backups_restored += other.backups_restored;
+    bodies_taken += other.bodies_taken;
     assertion_totals_checked += other.assertion_totals_checked;
     assertion_unenforcing += other.assertion_unenforcing;
     assertion_lost += other.assertion_lost;

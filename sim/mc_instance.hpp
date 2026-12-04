@@ -73,6 +73,11 @@ struct McOptions {
     // it, as `Expeditor::Start` rotates it.
     sched::MonoTimeNs checkpoint_interval_ns = 0;
     sched::MonoTimeNs wal_drain_interval_ns = 1'000'000;
+    // **The log's body pool** (WAL-AB-001; `MemoryLogDevice::BeginRun`): a
+    // retired segment's bytes lie under a later segment, as the server's
+    // device leaves them in a build that pools. The mount's own policy: on
+    // only at two cores and above, whatever this says.
+    bool pool_bodies = false;
 };
 
 // The instance's checkpoint anchor with its runs counted: every run of any
@@ -130,6 +135,9 @@ public:
     // (`MemoryPageDevice::CrashPersisting`), else none of them.
     void CrashCut(std::uint64_t keep_log_bytes, bool persist_pages, std::uint64_t page_seed);
     std::uint64_t UnsyncedLogBytes() const noexcept { return log_device_->UnsyncedBytes(); }
+    // The bodies the log device's pool handed to creations, over every run
+    // of this instance: a pooled pass in which it is 0 exercised nothing.
+    std::uint64_t BodiesTaken() const noexcept { return log_device_->body_pool().taken; }
     // A new stack over what the devices hold, at `cores`. Legal only after a
     // crash.
     Status Mount(std::uint32_t cores);

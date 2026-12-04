@@ -302,13 +302,34 @@ Status CheckTornPagesHealed(const std::string& data_file, const std::vector<Page
     return Status::OK();
 }
 
+Status CheckBackupBuild(const BackupManifest& manifest) {
+    if (manifest.superblock_version != kSuperBlockVersion || manifest.page_size != kPageSize ||
+        manifest.segment_size != wal::kDefaultSegmentSize) {
+        return Status::Unsupported(
+            "backup " + std::to_string(manifest.backup_id) + " was written by " +
+            manifest.engine + " (superblock " + std::to_string(manifest.superblock_version) +
+            ", page " + std::to_string(manifest.page_size) + ", segment " +
+            std::to_string(manifest.segment_size) + "); this build reads superblock " +
+            std::to_string(kSuperBlockVersion) + " only");
+    }
+    return Status::OK();
+}
+
 Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& manifest,
                        std::vector<PageId>* whole_in_log) {
     // Every record of the window decodes - its CRC32C included - from the
     // start to the stop: a scan ends at the first record that does not.
     // Read-only: a backup on read-only media is scanned, never written.
+    //
+    // **Under the manifest's identity**: the backup's segments carry their
+    // volume's, and there is no page 0 here to read it from.
+    if (manifest.volume_id == 0) {
+        return Status::Corruption("backup " + std::to_string(manifest.backup_id) +
+                                  ": the manifest names no `volume`, so its log cannot be told "
+                                  "from another volume's");
+    }
     auto device = wal::FileLogDevice::OpenReadOnly(
-        (std::filesystem::path(backup_dir) / kBackupWalDirName).string(), 0,
+        manifest.volume_id, (std::filesystem::path(backup_dir) / kBackupWalDirName).string(), 0,
         manifest.segment_size, manifest.start_segment);
     if (!device.ok()) return device.status();
     std::vector<PageId> whole;
@@ -351,6 +372,32 @@ Status VerifyBackupLog(const std::string& backup_dir, const BackupManifest& mani
     }
     return Status::OK();
 }
+
+namespace {
+
+// **The data file a restore lays out is the volume its backup's log is**
+// (backup.md B9): page 0 of `device` carries the manifest's `volume`. A
+// snapshot named beside the backup (path D) is the operator's to name, and
+// another volume's would be laid out whole and then refused at its first
+// mount, by a message about the log's directory. Neither identity is
+// printed.
+Status CheckDataFileIsTheBackupsVolume(storage::PageDevice& device,
+                                       const BackupManifest& manifest) {
+    alignas(8) std::array<std::byte, kPageSize> page{};
+    const std::span<std::byte, kPageSize> bytes(page);
+    if (Status s = device.ReadPage(kSuperBlockPageId, bytes); !s.ok()) return s;
+    auto decoded = SuperBlock::Decode(bytes);
+    if (!decoded.ok()) return decoded.status();
+    if (decoded.value().volume_id() != manifest.volume_id) {
+        return Status::InvalidArgument(
+            "the data file is another volume's: its superblock carries an identity that "
+            "is not the `volume` backup " + std::to_string(manifest.backup_id) +
+            "'s manifest names, so the backup's log is not this data file's");
+    }
+    return Status::OK();
+}
+
+}  // namespace
 
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
                              std::uint64_t* lineage, const std::vector<PageId>* whole_in_log,
@@ -496,14 +543,8 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     const std::string& log_dir = members.empty() ? request.backup_dir : members.back().dir;
     const BackupManifest& manifest = members.empty() ? base.manifest : members.back().manifest;
     // A backup another build wrote is refused, not read (BR-R7).
-    if (manifest.superblock_version != kSuperBlockVersion || manifest.page_size != kPageSize ||
-        manifest.segment_size != wal::kDefaultSegmentSize) {
-        return Status::Unsupported(
-            "restore: backup " + std::to_string(manifest.backup_id) + " was written by " +
-            manifest.engine + " (superblock " + std::to_string(manifest.superblock_version) +
-            ", page " + std::to_string(manifest.page_size) + ", segment " +
-            std::to_string(manifest.segment_size) + "); this build reads superblock " +
-            std::to_string(kSuperBlockVersion) + " only");
+    if (Status s = CheckBackupBuild(manifest); !s.ok()) {
+        return s.WithMessage("restore: " + s.message());
     }
     if (Status s = VerifyBackupFiles(request.backup_dir, base.manifest); !s.ok()) return s;
     std::vector<PageId> whole_in_log;  // ED-S2: what the log rebuilds whole
@@ -631,10 +672,13 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     {
         auto device = storage::FilePageDevice::Open(preparing);
         if (!device.ok()) return device.status();
-        if (Status s = PrepareRestoredVolume(
+        Status s = CheckDataFileIsTheBackupsVolume(*device.value(), manifest);
+        if (s.ok()) {
+            s = PrepareRestoredVolume(
                 *device.value(), {manifest.start_lsn, manifest.stop_lsn, manifest.backup_id},
                 &lineage, &whole_in_log, &torn_pages);
-            !s.ok()) {
+        }
+        if (!s.ok()) {
             fs::remove(preparing, ec);
             // Named for the file the operator gave, not the temporary one.
             return s.WithMessage("restore: " + data_from + ": " + s.message());
@@ -685,8 +729,8 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             last_segment = seg;
         }
         // The first record at or past the target is where the log is cut.
-        auto device = wal::FileLogDevice::Open(request.wal_dir, 0, manifest.segment_size,
-                                               manifest.start_segment);
+        auto device = wal::FileLogDevice::Open(manifest.volume_id, request.wal_dir, 0,
+                                               manifest.segment_size, manifest.start_segment);
         if (!device.ok()) return device.status();
         wal::Lsn first_past = 0;
         TimeMarks marks;

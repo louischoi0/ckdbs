@@ -4,6 +4,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -445,6 +446,146 @@ TEST(CoroNestedTest, TryResumeDeepestRefusesAnUnsatisfiedPredicateToo) {
     }
     EXPECT_EQ(entries, 2);
     EXPECT_TRUE(coro.result().ok());
+}
+
+// ---- The frame cache (GD-S3, coro.hpp's CoroFrameCache) -------------------
+//
+// The cache is compiled in every build and called by a `Coro` frame only
+// under KDS_CORO_FRAME_CACHE, so these cells run it directly; the last one
+// reads which of the two this build is.
+
+class CoroFrameCacheTest : public ::testing::Test {
+protected:
+    void SetUp() override { CoroFrameCache::ReleaseIdleOnThisThread(); }
+    void TearDown() override { CoroFrameCache::ReleaseIdleOnThisThread(); }
+};
+
+TEST_F(CoroFrameCacheTest, ABlockFreedOnItsThreadIsTheNextOneOfItsClass) {
+    const CoroFrameCacheStats before = CoroFrameCache::StatsOfThisThread();
+    void* first = CoroFrameCache::Allocate(376);
+    std::memset(first, 0xAB, 376);
+    CoroFrameCache::Free(first, 376);
+    CoroFrameCacheStats mid = CoroFrameCache::StatsOfThisThread();
+    EXPECT_EQ(mid.cached_blocks, 1u);
+    EXPECT_EQ(mid.cached_bytes, 384u + CoroFrameCache::kHeaderBytes);
+
+    // 380 bytes is 376's class (257 to 384); 385 is the next one.
+    void* second = CoroFrameCache::Allocate(380);
+    EXPECT_EQ(second, first);
+    void* other = CoroFrameCache::Allocate(385);
+    EXPECT_NE(other, first);
+    const CoroFrameCacheStats after = CoroFrameCache::StatsOfThisThread();
+    EXPECT_EQ(after.recycled - before.recycled, 1u);
+    EXPECT_EQ(after.global_allocs - before.global_allocs, 2u);
+    EXPECT_EQ(after.cached_blocks, 0u);
+    EXPECT_EQ(after.cached_bytes, 0u);
+    EXPECT_EQ(after.foreign_frees, before.foreign_frees);
+    CoroFrameCache::Free(second, 380);
+    CoroFrameCache::Free(other, 385);
+}
+
+TEST_F(CoroFrameCacheTest, ASteadyRunOfFramesReachesTheGlobalAllocatorOnceAClass) {
+    // A statement's four frames, made nested and freed in reverse, 1,000
+    // times: the first round makes each block and no later round makes one.
+    const std::size_t sizes[] = {1552, 1304, 416, 376};
+    const CoroFrameCacheStats before = CoroFrameCache::StatsOfThisThread();
+    for (int round = 0; round < 1000; ++round) {
+        void* frames[4];
+        for (int i = 0; i < 4; ++i) frames[i] = CoroFrameCache::Allocate(sizes[i]);
+        for (int i = 3; i >= 0; --i) CoroFrameCache::Free(frames[i], sizes[i]);
+    }
+    const CoroFrameCacheStats after = CoroFrameCache::StatsOfThisThread();
+    EXPECT_EQ(after.global_allocs - before.global_allocs, 4u);
+    EXPECT_EQ(after.recycled - before.recycled, 3996u);
+    EXPECT_EQ(after.cached_blocks, 4u);
+}
+
+TEST_F(CoroFrameCacheTest, ABlockFreedOnAnotherThreadIsCountedAndNotKept) {
+    void* frame = CoroFrameCache::Allocate(1552);
+    CoroFrameCacheStats theirs;
+    std::thread other([&] {
+        const CoroFrameCacheStats before = CoroFrameCache::StatsOfThisThread();
+        CoroFrameCache::Free(frame, 1552);
+        theirs = CoroFrameCache::StatsOfThisThread();
+        EXPECT_EQ(theirs.foreign_frees - before.foreign_frees, 1u);
+    });
+    other.join();
+    EXPECT_EQ(theirs.cached_blocks, 0u) << "a foreign block was put on a list";
+}
+
+TEST_F(CoroFrameCacheTest, IdleMemoryNeverExceedsItsStatedBound) {
+    // Every class filled eight blocks past its cap, then all freed.
+    std::vector<std::pair<void*, std::size_t>> blocks;
+    for (std::size_t cls = 0; cls < CoroFrameCache::kClassCount; ++cls) {
+        const std::size_t bytes = (cls + 1) * CoroFrameCache::kClassStepBytes;
+        for (std::size_t i = 0; i < CoroFrameCache::kMaxBlocksPerClass + 8; ++i) {
+            blocks.emplace_back(CoroFrameCache::Allocate(bytes), bytes);
+        }
+    }
+    for (const auto& [frame, bytes] : blocks) {
+        CoroFrameCache::Free(frame, bytes);
+        EXPECT_LE(CoroFrameCache::StatsOfThisThread().cached_bytes, CoroFrameCache::kMaxIdleBytes);
+    }
+    const CoroFrameCacheStats full = CoroFrameCache::StatsOfThisThread();
+    EXPECT_EQ(full.cached_bytes, CoroFrameCache::kMaxIdleBytes);
+    EXPECT_EQ(full.cached_blocks, CoroFrameCache::kClassCount * CoroFrameCache::kMaxBlocksPerClass);
+
+    CoroFrameCache::ReleaseIdleOnThisThread();
+    EXPECT_EQ(CoroFrameCache::StatsOfThisThread().cached_bytes, 0u);
+}
+
+TEST_F(CoroFrameCacheTest, AFrameAboveTheLargestClassIsAPlainAllocation) {
+    const CoroFrameCacheStats before = CoroFrameCache::StatsOfThisThread();
+    void* big = CoroFrameCache::Allocate(CoroFrameCache::kMaxFrameBytes + 1);
+    std::memset(big, 0, CoroFrameCache::kMaxFrameBytes + 1);
+    CoroFrameCache::Free(big, CoroFrameCache::kMaxFrameBytes + 1);
+    const CoroFrameCacheStats after = CoroFrameCache::StatsOfThisThread();
+    EXPECT_EQ(after.global_allocs - before.global_allocs, 1u);
+    EXPECT_EQ(after.cached_blocks, 0u);
+    EXPECT_EQ(after.recycled, before.recycled);
+}
+
+TEST_F(CoroFrameCacheTest, AThreadThatEndsReleasesWhatItKept) {
+    // Nothing to read from outside but the counters the thread saw before
+    // it ended: the release itself is read by the sanitizer builds' leak
+    // checker, which this cell exists to give a kept block to.
+    std::thread worker([] {
+        void* frame = CoroFrameCache::Allocate(416);
+        CoroFrameCache::Free(frame, 416);
+        EXPECT_EQ(CoroFrameCache::StatsOfThisThread().cached_blocks, 1u);
+    });
+    worker.join();
+}
+
+Coro FrameCacheProbe(int* ran) {
+    ++*ran;
+    co_return Status::OK();
+}
+
+TEST_F(CoroFrameCacheTest, ACoroFrameIsRecycledOnlyInABuildWithTheCache) {
+    // The first frame makes the block (made as the others are: a frame
+    // whose owner the compiler can see whole may be elided and make none).
+    int ran = 0;
+    const auto run_one = [&ran] {
+        auto task = MakeCoroTask(SchedulingGroup::kForeground, FrameCacheProbe(&ran));
+        EXPECT_EQ(task->Poll(), PollResult::kDone);
+    };
+    run_one();
+    const CoroFrameCacheStats before = CoroFrameCache::StatsOfThisThread();
+    for (int i = 0; i < 100; ++i) run_one();
+    const CoroFrameCacheStats after = CoroFrameCache::StatsOfThisThread();
+    EXPECT_EQ(ran, 101);
+    EXPECT_EQ(after.global_allocs, before.global_allocs);
+    EXPECT_EQ(after.foreign_frees, before.foreign_frees);
+    if (CoroFramesAreCached()) {
+        EXPECT_EQ(after.recycled - before.recycled, 100u);
+        EXPECT_EQ(after.cached_blocks, 1u);
+    } else {
+        // GD-R5: a Debug or sanitizer build's frame is a global allocation
+        // of its own, which the sanitizer tracks; the cache sees none.
+        EXPECT_EQ(after.recycled, before.recycled);
+        EXPECT_EQ(after.cached_blocks, 0u);
+    }
 }
 
 }  // namespace

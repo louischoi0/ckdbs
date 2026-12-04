@@ -180,12 +180,24 @@ Status WalStream::StartSegment(std::uint64_t segment_no, RollRecord* roll) {
         PublishDurable(flushed);
     }
 
+    // **The segment's key is drawn here and nowhere earlier** (wal.md
+    // §4.2): after the segment this roll leaves was sealed and synced, so
+    // every byte a recycled body can hold was written before the key
+    // existed. A device that cannot draw one creates no segment, and a roll
+    // that cannot create one stops the log.
+    auto key = device_->DrawRecordKey();
+    if (!key.ok()) {
+        return FailStop(key.status());
+    }
+
     SegmentHeaderFields fields{};
     fields.magic = kSegmentMagic;
     fields.format_version = kSegmentFormatVersion;
     fields.core_id = core_id_;
     fields.segment_no = segment_no;
     fields.start_lsn = segment_no * segment_size_;
+    fields.record_key = key.value();
+    fields.volume_id = device_->volume_id();
     if (Status s = EncodeSegmentHeader(header_block_, fields); !s.ok()) {
         return s;
     }
@@ -202,6 +214,7 @@ Status WalStream::StartSegment(std::uint64_t segment_no, RollRecord* roll) {
         roll->create = create;
     }
 
+    record_key_ = key.value();
     const Lsn first = fields.start_lsn + kSegmentHeaderSize;
     append_lsn_.store(first, std::memory_order_relaxed);
     flushed_lsn_.store(first, std::memory_order_relaxed);
@@ -223,6 +236,10 @@ Status WalStream::ScanTail(std::uint64_t segment_no) {
     if (!scanned.ok()) {
         return scanned.status();
     }
+    // The scan read only the last segment, so `last_key` is its header's.
+    // A sealed last segment takes no more records: the next append rolls
+    // and draws its own.
+    record_key_ = scanned.value().last_key;
     const Lsn resume = scanned.value().end_lsn;
     append_lsn_.store(resume, std::memory_order_relaxed);
     flushed_lsn_.store(resume, std::memory_order_relaxed);
@@ -234,14 +251,23 @@ Status WalStream::ScanTail(std::uint64_t segment_no) {
 Status WalStream::ScrubTail(std::uint64_t segment_no, std::uint64_t offset,
                             std::span<const std::byte> past_end) {
     // **What lies past the end is zeroed before anything is appended there**
-    // (wal.md §4.2). A record is accepted on its CRC and `lsn == position`
-    // alone, so a lost run's intact record above a hole - a power cut that
-    // kept a later block of buffered writes and lost an earlier one - would
-    // become part of the stream again the moment new appends end exactly at
-    // its start. The record header at the end itself is kept: it is what
-    // makes the torn tail torn to the scans after this one
-    // (`recovery_torn_tail`), no record boundary can fall inside it (every
-    // record is at least a header long), and the first append overwrites it.
+    // (wal.md §4.2). A record is accepted on its length, its tag and
+    // `lsn == position` alone, so a lost run's intact record above a hole -
+    // a power cut that kept a later block of buffered writes and lost an
+    // earlier one - would become part of the stream again the moment new
+    // appends end exactly at its start.
+    //
+    // **The record header at the end itself is replaced by a marker**
+    // (`kTornMarkerTotalLen`) when it is not zero. Not zeroed: a non-zero
+    // header that does not decode is what makes the torn tail torn to the
+    // scans after this one (`recovery_torn_tail`). Not kept: a torn record's
+    // own header carries a true tag under this segment's key, which the
+    // reopened stream goes on using, so a kept header is accepted wherever
+    // the bytes under it carry its record's CRC - over these zeroes by the
+    // mount's later scans, or under a later run's bytes after a power cut
+    // that loses this sector. No record boundary can fall inside it (every
+    // record is at least a header long), and the first append overwrites
+    // it.
     //
     // **The bytes are the scan's**, never read a second time, and tested a
     // 4 KiB block at a time with `memcmp` rather than byte by byte: a
@@ -250,7 +276,21 @@ Status WalStream::ScrubTail(std::uint64_t segment_no, std::uint64_t offset,
     // tail is that test and no write; otherwise the blocks from the first
     // that holds a non-zero byte to the last are written as zeroes, and
     // `Open`'s sync makes that durable before the first append can be.
-    if (past_end.size() <= kRecordHeaderSize) {
+    if (past_end.size() < kRecordHeaderSize) {
+        // Fewer bytes than a header decode as nothing, under any key, and
+        // no append fits there: they are left as they are, zero or not.
+        return Status::OK();
+    }
+    static const std::array<std::byte, kRecordHeaderSize> kZeroHeader{};
+    if (std::memcmp(past_end.data(), kZeroHeader.data(), kRecordHeaderSize) != 0) {
+        std::array<std::byte, kRecordHeaderSize> marker{};
+        const std::uint32_t torn = kTornMarkerTotalLen;
+        std::memcpy(marker.data() + kRecordTotalLenOffset, &torn, sizeof(torn));
+        if (Status s = device_->WriteAt(segment_no, offset, marker); !s.ok()) {
+            return s;
+        }
+    }
+    if (past_end.size() == kRecordHeaderSize) {
         return Status::OK();
     }
     const std::span<const std::byte> scrub = past_end.subspan(kRecordHeaderSize);
@@ -399,17 +439,52 @@ Status WalStream::SealLocked() {
         const RecordSpec spec{RecordType::kPad, kNoTxnId, kInvalidPageId, 0};
         const std::size_t used = ring_used();
         const Lsn lsn = append_lsn();
-        auto written = EncodeRecord(std::span(ring_).subspan(used), spec, lsn, {});
+        auto written = EncodeRecord(record_key_, std::span(ring_).subspan(used), spec, lsn, {});
         if (!written.ok()) {
             return written.status();
         }
         ring_used_.store(used + written.value(), std::memory_order_relaxed);
         append_lsn_.store(lsn + written.value(), std::memory_order_relaxed);
     }
-    // A tail too short to hold even a record header is left as the zeroes the
-    // segment was created with. **This is a seal**, and `log_scanner.cpp`
-    // tells it from a torn tail by this same `kRecordHeaderSize` bound
-    // (2026-08-12); read as torn, it would drop every later segment.
+    // A tail too short to hold even a record header takes no marker. **This
+    // is a seal**, and `log_scanner.cpp` tells it from a torn tail by this
+    // same `kRecordHeaderSize` bound (2026-08-12); read as torn, it would
+    // drop every later segment.
+    if (remaining > 0 && remaining < kRecordHeaderSize) {
+        // **Its 8, 16 or 24 bytes are written as zeroes** (wal.md §4.1, E1).
+        // A segment's body can be a retired segment's file, whose bytes lie
+        // wherever this stream has not written, and a short tail that is
+        // not zero reads as damage to a scan that ends in this segment (a
+        // restore's, of a backup's stop segment). At every seal, whatever
+        // built the body: the open's scrub leaves a tail this short as it
+        // finds it, so the run that seals a segment is not always the run
+        // that took its body.
+        //
+        // **Before the seal's flush, and through no LSN.** Before: a sync
+        // claims a record only after it read a flushed LSN at or above that
+        // record's end. Where the seal's own record is staged - a backup's
+        // stop (`AppendAndSeal`), a roll's last record - the flush below
+        // stores that LSN after this write returned, so whichever sync makes
+        // the record durable began after these bytes were the device's, and
+        // covers them. Where nothing is staged the flush stores nothing and
+        // that argument is not available: the roll's own sync, which is
+        // unconditional, covers the tail, and a bare `Seal()` on an empty
+        // ring - no engine path - leaves it to the next sync. Through no LSN: the
+        // tail's end is the next segment's first position, which the
+        // stream's arithmetic reads as that segment's.
+        //
+        // A flush in flight is inside the device's `WriteAt`; it is waited
+        // out, and none can be claimed under this latch.
+        WaitOutFlushInFlight();
+        if (stopped()) return StoppedStatus();
+        static const std::array<std::byte, kRecordHeaderSize> kZeroTail{};
+        const Lsn at = append_lsn();
+        if (Status s = device_->WriteAt(SegmentOf(at), OffsetOf(at),
+                                        std::span(kZeroTail).first(remaining));
+            !s.ok()) {
+            return FailStop(s);
+        }
+    }
 
     if (Status s = FlushLocked(); !s.ok()) {
         return s;
@@ -499,7 +574,8 @@ StatusOr<Lsn> WalStream::AppendLocked(const RecordSpec& spec, std::span<const st
     }
 
     const Lsn lsn = append_lsn();
-    auto written = EncodeRecord(std::span(ring_).subspan(used), spec, lsn, payload);
+    auto written =
+        EncodeRecord(record_key_, std::span(ring_).subspan(used), spec, lsn, payload);
     if (!written.ok()) {
         return written.status();
     }

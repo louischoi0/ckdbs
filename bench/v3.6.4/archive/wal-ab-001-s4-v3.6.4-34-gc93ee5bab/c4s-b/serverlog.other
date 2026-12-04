@@ -1,0 +1,12 @@
+1796288669 WARN [query] "DROP TABLE s5_history" -> ERR no relation named 's5_history' (byte 11) in 883us
+1796288669 WARN [query] "DROP TABLE s5_new_orders" -> ERR no relation named 's5_new_orders' (byte 11) in 7us
+1796288669 WARN [query] "DROP TABLE s5_order_lines" -> ERR no relation named 's5_order_lines' (byte 11) in 4us
+1796288669 WARN [query] "DROP TABLE s5_orders" -> ERR no relation named 's5_orders' (byte 11) in 3us
+1796288669 WARN [query] "DROP TABLE s5_stock" -> ERR no relation named 's5_stock' (byte 11) in 3us
+1796288669 WARN [query] "DROP TABLE s5_items" -> ERR no relation named 's5_items' (byte 11) in 3us
+1796288669 WARN [query] "DROP TABLE s5_customers" -> ERR no relation named 's5_customers' (byte 11) in 3us
+1796288669 WARN [query] "DROP TABLE s5_districts" -> ERR no relation named 's5_districts' (byte 11) in 1us
+1796288669 WARN [query] "DROP TABLE s5_warehouses" -> ERR no relation named 's5_warehouses' (byte 11) in 1us
+1796288716 WARN [lock] row id=6 is held by transaction 27154, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1796288716 WARN [lock] row id=3 was written by transaction 37373, whose commit no new snapshot covers after 1000 ms; the write hit the lock-wait fault net and was refused. Another commit has held the snapshot ceiling below that commit for that long, so reaching the net means a commit's sync is slow or stuck - not that the row was busy
+1796288728 WARN [expeditor] stopping on signal 15 from pid 2487564 uid 1000 [cell.sh]; the shutdown sync and checkpoint follow

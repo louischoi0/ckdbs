@@ -12,6 +12,15 @@ namespace kds {
 using PageId = std::uint32_t;
 inline constexpr PageId kInvalidPageId = 0xFFFFFFFFu;
 
+// **The identity of a volume that was given none** (`SuperBlock::volume_id`,
+// `wal::LogDevice::volume_id`): what a simulation, a cell or a bench
+// bootstraps and opens its log under when it names no other. Known by
+// design and shared by every such image, so it tells none of them apart -
+// which is the server's reason to draw one per volume (`DrawVolumeId`) and
+// never use this. Not 0: 0 is no identity, and a superblock that carries it
+// is refused.
+inline constexpr std::uint64_t kUnnamedVolumeId = 0x4B44535F54455354ULL;
+
 inline constexpr std::size_t kPageSize = 8192;
 
 // Whether `v` fits a two's-complement integer `width` bytes wide (1..8).

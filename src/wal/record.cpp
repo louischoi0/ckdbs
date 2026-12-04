@@ -1,5 +1,7 @@
 #include "kds/wal/record.hpp"
 
+#include "kds/base/siphash.hpp"
+
 #include <string>
 #include <cstring>
 
@@ -85,11 +87,37 @@ const char* RecordTypeName(RecordType type) noexcept {
     return "UNKNOWN";
 }
 
+namespace {
+
+// The first version whose header CRC covers the key and the identity.
+constexpr std::uint32_t kHeaderCrcCoversKeyFrom = 3;
+
+// A version-3 header's CRC: bytes [0, 32) and [36, kSegmentUsedSize) - every
+// used byte but the CRC field itself.
+std::uint32_t SegmentHeaderCrc(std::span<const std::byte> block) noexcept {
+    const std::uint32_t first =
+        storage::Crc32cExtend(storage::kCrc32cInit, block.subspan(0, kSegmentCrcOffset));
+    return storage::Crc32cExtend(
+        first, block.subspan(kSegmentReservedOffset, kSegmentUsedSize - kSegmentReservedOffset));
+}
+
+}  // namespace
+
 std::size_t EncodedRecordSize(std::size_t payload_size) noexcept {
     return AlignToRecord(kRecordHeaderSize + payload_size);
 }
 
-StatusOr<std::size_t> EncodeRecord(std::span<std::byte> out, const RecordSpec& spec, Lsn lsn,
+std::uint32_t RecordTag(const RecordKey& key, Lsn lsn, std::uint32_t crc32c,
+                        std::uint32_t total_len) noexcept {
+    // The 16 bytes `lsn || crc32c || total_len`, little-endian, as the two
+    // words they are.
+    const std::uint64_t words[2] = {
+        lsn, static_cast<std::uint64_t>(crc32c) | (static_cast<std::uint64_t>(total_len) << 32)};
+    return static_cast<std::uint32_t>(SipHash24Words(key.k0, key.k1, words, 2));
+}
+
+StatusOr<std::size_t> EncodeRecord(const RecordKey& key, std::span<std::byte> out,
+                                   const RecordSpec& spec, Lsn lsn,
                                    std::span<const std::byte> payload) {
     if (!IsAssignedRecordType(static_cast<std::uint8_t>(spec.type))) {
         return Status::InvalidArgument("wal record: unassigned record type");
@@ -124,15 +152,17 @@ StatusOr<std::size_t> EncodeRecord(std::span<std::byte> out, const RecordSpec& s
         std::memset(out.data() + kRecordHeaderSize + payload.size(), 0, padding);
     }
 
-    // Last, over everything the CRC covers - which is now final.
+    // Last, over everything the CRC covers - which is now final - and the
+    // tag over that.
     const std::uint32_t crc = storage::Crc32c(
         out.subspan(kRecordCrcCoverageOffset, total_len - kRecordCrcCoverageOffset));
-    Store<std::uint32_t>(out, kRecordCrcOffset, crc);
+    Store<std::uint32_t>(out, kRecordTagOffset,
+                         RecordTag(key, lsn, crc, static_cast<std::uint32_t>(total_len)));
 
     return total_len;
 }
 
-StatusOr<DecodedRecord> DecodeRecord(std::span<const std::byte> in) {
+StatusOr<DecodedRecord> DecodeRecord(const RecordKey& key, std::span<const std::byte> in) {
     if (in.size() < kRecordHeaderSize) {
         return Status::Corruption("wal record: fewer bytes than a header");
     }
@@ -143,17 +173,20 @@ StatusOr<DecodedRecord> DecodeRecord(std::span<const std::byte> in) {
         return Status::Corruption("wal record: impossible total_len");
     }
 
-    const std::uint32_t stored_crc = Load<std::uint32_t>(in, kRecordCrcOffset);
-    const std::uint32_t computed_crc = storage::Crc32c(
+    // **The text names neither value** (wal.md §4.2): a tag is a function
+    // of the segment's key.
+    const std::uint32_t stored_tag = Load<std::uint32_t>(in, kRecordTagOffset);
+    const Lsn lsn = Load<Lsn>(in, kRecordLsnOffset);
+    const std::uint32_t crc = storage::Crc32c(
         in.subspan(kRecordCrcCoverageOffset, total_len - kRecordCrcCoverageOffset));
-    if (stored_crc != computed_crc) {
-        return Status::Corruption("wal record: crc mismatch");
+    if (stored_tag != RecordTag(key, lsn, crc, total_len)) {
+        return Status::Corruption("wal record: tag mismatch");
     }
 
     DecodedRecord record{};
     record.header.total_len = total_len;
-    record.header.crc32c = stored_crc;
-    record.header.lsn = Load<Lsn>(in, kRecordLsnOffset);
+    record.header.tag = stored_tag;
+    record.header.lsn = lsn;
     record.header.txn_id = Load<std::uint64_t>(in, kRecordTxnIdOffset);
     record.header.type = Load<std::uint8_t>(in, kRecordTypeOffset);
     record.header.flags = Load<std::uint8_t>(in, kRecordFlagsOffset);
@@ -177,7 +210,7 @@ std::optional<DecodedRecord> RecordReader::Next() {
 
     // ---- Slack is an end; damage is a torn tail -------------------------
     //
-    // A segment's never-written bytes read as zeroes, and a zeroed header
+    // A built segment's never-written bytes read as zeroes, and a zeroed header
     // decodes as `total_len == 0` - which is "impossible total_len", the
     // same failure a torn record gives. Telling them apart matters because
     // `stopped_early` is what a caller reads to decide whether the stream
@@ -187,7 +220,10 @@ std::optional<DecodedRecord> RecordReader::Next() {
     // Zeroes mean nothing was durably written here, so there is nothing that
     // could have been torn. Only a header with content that fails to decode
     // is a real torn tail - which is still reported, because it means bytes
-    // reached the device and did not survive.
+    // reached the device and did not survive. **On a pooled body it means
+    // less** (`log_device.hpp`): the bytes past the stream's end are an
+    // earlier segment's, they fail the tag or the `lsn` test below, and the
+    // same report is made of a stream that lost nothing.
     const std::size_t remaining = buffer_.size() - cursor_;
     const std::size_t header_span = remaining < kRecordHeaderSize ? remaining : kRecordHeaderSize;
     bool all_zero = true;
@@ -201,9 +237,9 @@ std::optional<DecodedRecord> RecordReader::Next() {
         return std::nullopt;  // the writer stopped here
     }
 
-    auto decoded = DecodeRecord(buffer_.subspan(cursor_));
+    auto decoded = DecodeRecord(key_, buffer_.subspan(cursor_));
     if (!decoded.ok()) {
-        // A bad length or CRC is the durable end of the stream, not an
+        // A bad length or tag is the durable end of the stream, not an
         // error (wal.md section 4.2) - a torn tail looks exactly like this.
         stopped_early_ = true;
         return std::nullopt;
@@ -226,15 +262,20 @@ Status EncodeSegmentHeader(std::span<std::byte> out, const SegmentHeaderFields& 
         return Status::InvalidArgument("wal segment: output buffer smaller than the header block");
     }
 
+    // **The whole block is zeroed first**, so no byte of what `out` held
+    // survives past the fields: a recycled body's first block is this one,
+    // and its old bytes must not (wal.md §4.1).
     std::memset(out.data(), 0, kSegmentHeaderSize);
     Store<std::uint64_t>(out, kSegmentMagicOffset, kSegmentMagic);
     Store<std::uint32_t>(out, kSegmentFormatVersionOffset, fields.format_version);
     Store<std::uint32_t>(out, kSegmentCoreIdOffset, fields.core_id);
     Store<std::uint64_t>(out, kSegmentNoOffset, fields.segment_no);
     Store<Lsn>(out, kSegmentStartLsnOffset, fields.start_lsn);
+    Store<std::uint64_t>(out, kSegmentRecordKeyOffset, fields.record_key.k0);
+    Store<std::uint64_t>(out, kSegmentRecordKeyOffset + 8, fields.record_key.k1);
+    Store<std::uint64_t>(out, kSegmentVolumeIdOffset, fields.volume_id);
 
-    const std::uint32_t crc = storage::Crc32c(out.subspan(0, kSegmentCrcOffset));
-    Store<std::uint32_t>(out, kSegmentCrcOffset, crc);
+    Store<std::uint32_t>(out, kSegmentCrcOffset, SegmentHeaderCrc(out));
     return Status::OK();
 }
 
@@ -249,12 +290,19 @@ StatusOr<SegmentHeaderFields> DecodeSegmentHeader(std::span<const std::byte> in)
         return Status::Corruption("wal segment: magic mismatch");
     }
 
+    // **The version first, then the CRC by that version's rule**: a header
+    // older than 3 covers bytes [0, 32) alone, and tested by this build's
+    // rule it would read as damage instead of as what it is.
+    f.format_version = Load<std::uint32_t>(in, kSegmentFormatVersionOffset);
     const std::uint32_t stored_crc = Load<std::uint32_t>(in, kSegmentCrcOffset);
-    if (stored_crc != storage::Crc32c(in.subspan(0, kSegmentCrcOffset))) {
+    const std::uint32_t expected_crc =
+        f.format_version != 0 && f.format_version < kHeaderCrcCoversKeyFrom
+            ? storage::Crc32c(in.subspan(0, kSegmentCrcOffset))
+            : SegmentHeaderCrc(in);
+    if (stored_crc != expected_crc) {
         return Status::Corruption("wal segment: header crc mismatch");
     }
 
-    f.format_version = Load<std::uint32_t>(in, kSegmentFormatVersionOffset);
     if (f.format_version == 0 || f.format_version > kSegmentFormatVersion) {
         return Status::Corruption("wal segment: format_version " +
                                   std::to_string(f.format_version) +
@@ -269,13 +317,18 @@ StatusOr<SegmentHeaderFields> DecodeSegmentHeader(std::span<const std::byte> in)
         return Status::Corruption(
             "wal segment: format_version " + std::to_string(f.format_version) +
             " predates this build's record layout and cannot be read; the oldest readable is " +
-            std::to_string(kMinReadableSegmentFormatVersion));
+            std::to_string(kMinReadableSegmentFormatVersion) +
+            " (since version 3 a record carries a tag under its segment's key, and the header "
+            "the key and the volume's identity)");
     }
 
     f.core_id = Load<std::uint32_t>(in, kSegmentCoreIdOffset);
     f.segment_no = Load<std::uint64_t>(in, kSegmentNoOffset);
     f.start_lsn = Load<Lsn>(in, kSegmentStartLsnOffset);
     f.crc32c = stored_crc;
+    f.record_key.k0 = Load<std::uint64_t>(in, kSegmentRecordKeyOffset);
+    f.record_key.k1 = Load<std::uint64_t>(in, kSegmentRecordKeyOffset + 8);
+    f.volume_id = Load<std::uint64_t>(in, kSegmentVolumeIdOffset);
     return f;
 }
 

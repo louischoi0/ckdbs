@@ -16,6 +16,7 @@
 #include "kds/storage/page_mgr/page_mgr.hpp"
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/record.hpp"
+#include "segment_key.hpp"
 
 // A checkpoint's product is one number - the redo start - and one promise:
 // that number is never published over pages that are not on disk (wal.md
@@ -93,7 +94,7 @@ protected:
     std::vector<DecodedRecord> DurableRecords() {
         body_.assign(kSegmentSize - kSegmentHeaderSize, std::byte{0});
         EXPECT_TRUE(device_->ReadAt(0, kSegmentHeaderSize, body_).ok());
-        RecordReader reader(body_, kSegmentHeaderSize);
+        RecordReader reader(kds::wal::test_keys::SegmentKey(*device_, 0), body_, kSegmentHeaderSize);
         std::vector<DecodedRecord> records;
         while (std::optional<DecodedRecord> record = reader.Next()) {
             if (record->type() == RecordType::kPad) {
@@ -438,7 +439,8 @@ std::vector<RecordHeaderFields> RecordsOn(MemoryLogDevice& device) {
     for (std::uint64_t seg = 0; seg < device.end_segment(); ++seg) {
         std::vector<std::byte> body(kSegmentSize - kSegmentHeaderSize);
         EXPECT_TRUE(device.ReadAt(seg, kSegmentHeaderSize, body).ok());
-        RecordReader reader(body, seg * kSegmentSize + kSegmentHeaderSize);
+        RecordReader reader(kds::wal::test_keys::SegmentKey(device, seg), body,
+                            seg * kSegmentSize + kSegmentHeaderSize);
         while (std::optional<DecodedRecord> record = reader.Next()) {
             if (record->type() == RecordType::kPad) break;
             found.push_back(record->header);

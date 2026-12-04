@@ -79,3 +79,88 @@ day's marks are kept, and so that none of these is later read as one.
 | **CLA's reading, not the operator's word** | S2's written and unbuilt code is **not** in `dev` or `main`: it is on its own branch, `wal-ab-001-s2-wip`, pushed beside them. The word asked for the milestone to be marked and the branches synced; it did not ask for an unbuilt format event - superblock 44, segment format 3 - on `main`, and one word puts it there if that was meant |
 | **Does not settle** | Q1, the operator's own reading of the proof; who takes the order up, and under which word - §6's standing go-ahead was the session's and ends with it; a tag or a version |
 | **Recorded at** | this file; the order's status and §9; `index.md`; `milestones.md` is unchanged, the order being open still |
+
+## 9. WAL-AB-001 taken up on another host at S2; Q1 marked
+
+| | |
+|---|---|
+| **Words** | A table of the three hand-over branches and their commits, pasted; then *"Look at the code above and carry on with the WAL-AB-001 milestone."*; then, after CLA reported that `wal-ab-001-handover-sync` was not on `origin`, *"I pushed the handover sync branch again, look once more."*; then, to CLA's statement that R1 opens S2 on the operator's mark of the proof and that the earlier session had adopted Q1 as its own proposal, **"q1 okay"** (the first three given in Korean in the Claude Code session that took the order up, rendered here; the last as given) |
+| **Mark** | **The order is taken up in an interactive session**, `[operator]`: on `wal-ab-001-s2-wip`, a worktree of the branch of that name, from `dbe24949a`. **Q1 is the operator's mark**, `[operator]`: the proof of `wal-ab-001-s1-proof.md` is accepted - H1 refuted for C1 and held for C1' with E2, H2 held - and R1's condition for S2 is met by the operator and no longer by a session's proposal |
+| **What the mark was given on** | the proof as S1 landed it and as §8 handed it over. It was given before S2's review had read §4.4 and §6.2, which no review had read; that review found both to hold, with one qualifier and one paragraph's premise replaced (the proof's §12). Nothing in H1's or H2's reading moved |
+| **What this session is not given** | the standing go-ahead of §6: it was the earlier session's and ended with it (§8). An item a later stage reaches - Q6, Q7, Q8 - is asked, not adopted |
+| **The hand-over's sync, as found** | `wal-ab-001-handover-sync` is `d96ebd2b2` on `origin` (the merge of `dev` into `main` that §8 describes, its tree the tree of `f0c410df7`); **`origin/dev` was `30855b2ae` and `origin/main` `8b03d9b2e`, neither moved by §8's push** - what §8 records as pushed to `dev` and `main` had reached `origin` as that branch only |
+| **Word, later the same session** | *"Reflect the handover sync in dev and main."* (given in Korean, rendered here) |
+| **Mark** | **`main` and `dev` take the hand-over's sync**, `[operator]`. `origin/main` `8b03d9b2e` -> `d96ebd2b2`, a fast-forward, the commit as the other host made it. `dev` had taken GD-S3 meanwhile (`e9247d540`), so the hand-over's dev side `fc0305238` no longer fast-forwarded: it is merged into `dev` as `aeb0b3701`, **a commit this session made**, with one conflict - `instructions/v3.2.0/index.md`, whose GD row the re-filing had moved to `v3.6.0/index.md` and GD-S3 had rewritten in the old file - resolved by putting GD-S3's row in the new file (the moved row was the row GD-S3 started from, byte for byte) |
+| **What was skipped, said plainly** | **the pre-push hook on both pushes, and with it any suite: this session built and ran neither `d96ebd2b2` nor `aeb0b3701`.** `main` thereby holds `dev`'s sixteen commits to `30855b2ae` - GD-S1's engine change among them - as §8 said it would, unbuilt by this session and by §8's. `aeb0b3701`'s build inputs differ from `e9247d540`'s, which GD-S3's own stage ran, by 299 lines replaced one for one in 194 files, each a path under `instructions/` in a comment or a string (`git diff e9247d540 aeb0b3701 -- src include tests sim contrib CMakeLists.txt`); that is a reading of the diff, not a build. The hook tests the worktree it is run from, which was S2's and neither of these trees, and would have run a build and a suite beside H3's measurement |
+| **CLA's reading, not the operator's word** | "dev" is the hand-over's dev side merged into `dev` as it stands, not `dev` reset to `fc0305238`, which would have dropped GD-S3. **S2's format is in neither branch**: the word names the hand-over's sync, and `wal-ab-001-s2-wip` waits for a word of its own |
+| **Word, last** | *"Put S2 on dev and tag it."* (given in Korean, rendered here), to CLA's statement that S2 is a format event with no converter and that a `dev` build would then refuse every older volume and backup by name |
+| **Mark** | **S2 lands on `dev` and takes its group's tag**, `[operator]`: `bb30ac859`, the merge of `wal-ab-001-s2-wip` at `b504e7180` over `dev` at `aeb0b3701`; **`v3.6.5`** annotated on it and pushed, `z` raised by CLA under the order's group {S2}, `y` not raised (the superblock rule raises it at the close). The hook was skipped on the push; the merge's own tree was built and its suite read 5,890 of 5,890 before it |
+| **Word, after the landing** | *"Start S3."* (given in Korean, rendered here), to CLA's statement that S3's order against DY and WAL-AA-001 is the operator's (the order's §8) |
+| **Mark** | **S3 is opened**, `[operator]`. **CLA's reading, not a mark**: the word takes S3 before DY and WAL-AA-001 |
+| **Word, while S3's sources were being read** | *"Before the work goes on, prepare a hand-over; the work will be done in a new session."* (given in Korean, rendered here) |
+| **Mark** | S3 stops where it stands - read, nothing built - and the order's stage log carries the hand-over, `[operator]`. The work branch is pushed with it, the hook skipped: documents only |
+| **Does not settle** | whether `main` takes S2; S3's design, which is CLA's proposal in the hand-over and marked by no one; Q6 to Q8 |
+| **Recorded at** | this file; the order's status, its Q1 row and §9; `index.md` |
+
+## 10. WAL-AC-001 written: an update's redo as the bytes it changed, exploratory
+
+| | |
+|---|---|
+| **Words** | *"Is there a way to cut the size of the WAL files (redo, undo, operation and so on) by compression or by merging data?"*; *"The full page image as it is has parts that do not fit kdbs, does it not?"*; *"What about delta encoding?"*; then, to CLA's answer, which laid out two steps - `HEAP_OVERWRITE` logged as the byte ranges that changed, and the undo record kept as the changed ranges' old bytes - *"Write the exploratory milestone for step 1."* (all given in Korean in a claude.ai session, rendered here) |
+| **Mark** | **`workorder-wal-ac-001-update-redo-as-changed-bytes.md` written, not opened**, `[operator]`: that an exploratory order is written for step 1. `[design]`, CLA's: the id (`WAL`, the next letters, `001`, GA named as the order it follows by the rule's §3), its candidates, hypotheses, rules, items and stages |
+| **What CLA's answer did not say** | GA had measured step 1 as its V2 and not opened it (KG-504): 3.3 to 3.4 points of scenario 5's log, the redo half 8.1 to 9.5 % in the single-counter cells. The answer was given from the record layouts without GA's S0 re-read. The order is written after reading it and its §0 says so; the operator's word was given on the answer as it stood |
+| **Does not settle** | whether the order is opened (Q0); the cells, the bar, the form, the check, the format event (Q1 to Q5); step 2, which is GA's V3 and is in no order; whether the operator still wants step 1 once GA's figures are before them |
+| **Recorded at** | this file; the order; `index.md`; `milestones.md` |
+
+## 11. WAL-AB-001-S3: CLA's proposals marked as proposed; S3 to `dev`; S4 opened
+
+(§10 is WAL-AC-001's, written on `dev` from another branch.)
+
+| | |
+|---|---|
+| **Word** | *"Mark them as proposed, put it on dev, then go on with S4."* (given in Korean in the Claude Code session that built S3, rendered here), to CLA's completion report of S3 at `2b16ad552`, which listed six proposals as built and unmarked and recommended that E1's placement be marked before any offer to `dev` |
+| **Mark** | **Each of the six is marked as CLA proposed it**, `[operator]`: (1) **E1's write is the seal's own `WriteAt`, before the seal's flush, through no LSN** - GF §4.5's "in the flush it already makes" is replaced by this, the change to the proof that R5 asks for; (2) E1 runs at every seal, pooled or not, and H7's "byte for byte" is of the bytes, not of the write count; (3) a taken body is a count beside `BodyOutcome`'s three values (`wal_pool_taken`), not a fourth; (4) `kMaxPooledBodies` is 4 and stays `[provisional]` until S4's counters (R8); (5) `ckdbs-sim --pool` runs the device's pool at one core, outside C4, as C13's vehicle; (6) a clean shutdown leaves its pool files for the next open's P1 |
+| **Mark** | **S3 lands on `dev`**, `[operator]`. **S4 is opened**, `[operator]` |
+| **CLA's reading, not the operator's word** | The mark is of the six items the report put to the operator. **It is not read as a mark of Q6, Q7 or Q8**, which the report named as open at their stages; S4 runs Q7 (a)'s two-core cell either way, and nothing S4 builds depends on Q6 or Q8. The other items of the hand-over that S3 built as proposed (1, 6 and 7 of its list: the option gating the mount's argument only, the extents' seam, no hard-link fall-back) were stated in the same report's stage record and are read as covered by "as proposed" |
+| **What the mark was given on** | the stage's record at `2b16ad552` and the report: the suite 5,911 of 5,911 at `c93ee5bab`, R7's runs, one review. **Not on a cell for E1's placement**: none exists, and the record says so |
+| **`dev` had moved** | `origin/dev` was `906f51c10` (WAL-AC-001 written, §10), and the merge of the work branch conflicts with it in three files, each two additions side by side. Rule 2b of `docs/rules/rule-dev-branch.md` skips an offer that conflicts; **the word names the landing, so the conflicts are resolved by keeping both sides**, and the order's stage log says which files and what tree the suite read |
+| **The landing** | `4a70e87df` on `dev`, over `906f51c10`, the merge's own tree built and its suite 5,918 of 5,918 before the push, the pre-push hook skipped (the order's §9) |
+| **Word, while S4's pass was running** | *"When S4's results are out, go on through S5."* (given in Korean, rendered here) |
+| **Mark** | **S5 is opened behind S4**, `[operator]`: S4's results file, its review and its landing are not waited on by a word. **CLA's reading, not the operator's word**: S5 ends at the order's own stop for Q6, which the word does not mark; the tag of the group {S3, S4} is **not** raised from `dev` on this word - `rule-dev-branch.md` rule 6 keeps tags off `dev`, and S2's `v3.6.5` was placed there on a word that named it (§9 above); it is asked |
+| **Does not settle** | Q6, Q7, Q8; whether `main` takes S2, S3 or S4 |
+| **Recorded at** | this file; the order's §9 |
+
+## 12. WAL-AB-001-S5: Q6 and Q10 marked as CLA recommended; S5 to `dev`
+
+| | |
+|---|---|
+| **Word** | *"merge into dev, mark additional works and recommendation"*, to CLA's completion report of S5 at `5b0891bc3`, which listed four matters for the operator: Q6 with a recommendation, Q10 (the cold body, a question CLA added at S5) with a recommendation, the tag of {S3, S4}, and S5's landing on `dev`, skipped for a conflict |
+| **Mark** | **S5 lands on `dev`**, `[operator]`: the conflict in `instructions/v3.6.0/index.md` is resolved as S3's was, both sides kept |
+| **Mark** | **Q6 is (a), read on S5's figures: C5, the hand-over, is not built in this order**, `[operator]`, as CLA recommended - the wait-out is 3.6 to 8.9 % of a commit's wait in every pooled cell at 4 and 8 cores, under the quarter (a) names; KG-511 is restated with S5's figures and left. S6 as the order wrote it (C5) is not run |
+| **Mark** | **Q10 is as CLA proposed it**, `[operator]`: the pool hands over its newest file and not its oldest, and the body preparer reads a taken body in before the roll needs it, **built and measured**; P5's "oldest" is re-read against the proof before the take's order is changed |
+| **CLA's reading, not the operator's word** | "The recommendation" is read as Q6's, the one item the report gave in the form of a recommendation, and "additional works" as Q10, the work the report added to the order; both are marked as proposed. **The word is not read as opening Q10's build**: it says mark, not proceed, and the stage is not opened until a word opens it. **It is not read as naming the tag** of {S3, S4}, which the report asked about and the word does not mention; none is raised. If either reading is wrong the operator's next word corrects it, and nothing built rests on it yet |
+| **CLA's proposal, unmarked** | Q10's work is a stage of this order in S6's place - **S6: the pool's take from the newest and the preparer's read of a taken body, with its own cells and S5's grid again** - in the tag group {S5, S6} as §6 fixed it; S7 and the close as written |
+| **What the marks were given on** | S5's results file and its review at `c7c27b20e`: two rounds, 16 cells, a rig's arm (W) and no engine build of Q10's form; the reclaim that empties the cache on the measuring host has no established cause |
+| **Does not settle** | Q7, Q8; the tag of {S3, S4}; whether Q10's stage is opened; whether `main` takes S2 to S5 |
+| **Recorded at** | this file; the order's §5 and §9; `docs/inflight/known-gaps.md` KG-511 and KG-514 |
+
+## 13. WAL-AB-002 written; the measurement methods named
+
+| | |
+|---|---|
+| **Word** | To CLA's reading of S5's device figures: *"This milestone has to be judged on a device that never delays a write, independently of the device's writes. The device's state is an independent variable."*; then *"Write the follow-up milestone's work order that carries the milestone on with this measurement method applied. And give the method a name, so that the operator decides the method each time."*; then *"Save the measurement methods' names in CLAUDE.md and push"* and *"Push the milestone too"* (all given in Korean in a claude.ai session, rendered here) |
+| **Mark** | **The device's state is an independent variable of a measurement**, `[operator]`. **`WAL-AB-002` written, not opened** (`workorder-wal-ab-002-pool-read-on-a-fixed-device.md`), documents only, pushed to `dev`. **Four method names saved in `CLAUDE.md`, pushed to `main`**: `DEV-FIXED`, `DEV-GATED`, `DEV-ASIS`, `DEV-TMPFS`; **the operator names a measuring stage's method when the stage opens** |
+| **CLA's, not the operator's word** | The four names, their definitions and `DEV-FIXED`'s levels (`L0`, `L100`, `L1000`); the rig (`null_blk`, memory-backed), `[assumed]` and unverified on the host; the order's restated purpose, its hypotheses and every proposal in its §5 |
+| **Does not settle** | the order's opening (Q0); what becomes of WAL-AB-001 (Q1), its Q7 and Q8 and the tag of {S3, S4}; which method any stage runs under (Q2); whether `dev` takes `CLAUDE.md`'s paragraph before `main` is next merged |
+| **Recorded at** | this file; the order; `index.md`; `instructions/milestones.md`; `CLAUDE.md` on `main` |
+
+## 14. WAL-AB-002 opened under the standing go-ahead; S0's rig and S1's proof written
+
+| | |
+|---|---|
+| **Word** | `/go-ahead-achieving-milestone WAL-AB-002`, whose standing word is *"go ahead until achieving milestone, I will follow CLA proposal if decision needed, keep going in this session."* |
+| **Mark** | **WAL-AB-002 is opened**, `[operator]`, by the invocation that names it |
+| **Adopted on the operator's standing go-ahead of 2026-12-03 (go-ahead-achieving-milestone), CLA's proposals and not the operator's per-item marks** | **Q0 (a)**: S0 and S1, then a stop; **Q4 as revised**: (a)'s premise - a set-up once a session - fails R2's device made new for every cell, so the operator installs once a root-owned copy of the rig's script and one `sudoers` line for it (`bench/v3.6.5/archive/wal-ab-002-s0/rig/install-devfixed.sh`); **Q5 (a)**; **Q6 (a)**; **Q8 (a)**, added at S0: `DEV-FIXED` write-through; **Q9 (a), Q10 (a), Q11 (a)**, added at S1: the preparer reads a taken body, a failed read drops it, a count `read` |
+| **Not adopted, and why** | **Q1**: it closes WAL-AB-001 and raises that milestone's tag - another milestone, and a tag, which the standing word does not reach. **Q2**: `CLAUDE.md` gives a measuring stage's method to the operator at the stage's opening. **Q3** `[quiet-wrong]`: its own proposal is the operator's mark on S1's document |
+| **Does not settle** | Q1, Q2, Q3; whether the operator installs the rig (Q4's act); Q7's move of §2 to `bench/README.md` |
+| **Recorded at** | this file; the order's header, §5 and §9; `index.md`; `instructions/milestones.md` |

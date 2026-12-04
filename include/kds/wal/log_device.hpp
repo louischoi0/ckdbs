@@ -4,6 +4,7 @@
 #include <span>
 
 #include "kds/base/status.hpp"
+#include "kds/wal/record.hpp"
 
 // The log's block-device seam, and the append-only counterpart to
 // storage::PageDevice. WAL segments are streams, not randomly-addressed
@@ -67,6 +68,56 @@
 // power cut and at a process kill alike, since the mount reads no temporary
 // name. A caller therefore claims nothing in an adopted segment durable
 // before a sync that began after the adoption returned OK.
+//
+// **A retired segment's file may become a later segment's body**
+// (WAL-AB-001; the protocol is `instructions/v3.6.0/gf-s2-proof.md` §2, the
+// tag that makes it safe `wal.md` §4.2). The pool is a set of files in the
+// log's directory under names of their own, `pool-<core>-<k>.body`: not a
+// segment's name and not a temporary one, so an open adopts none and no
+// creation removes one as a leftover. A device that pools is one opened to
+// (`FileLogDevice::Open`'s `BodyPool`), and it keeps these rules:
+//
+//   P1  A read-write open unlinks every pool file it finds and syncs the
+//       directory before it returns, **whether or not it was opened to
+//       pool**: the pool is empty at every such open, a fresh instance's
+//       included, so no file crosses a mount. A read-only open removes
+//       nothing and pools nothing.
+//   P2  A segment is poolable only if this object created it
+//       (`CreateSegment`) or adopted it (`AdoptPrepared`): a segment found
+//       by the open, at, above or below the anchor's, never is.
+//   P3  `ReclaimDetached` pools a poolable segment only if the pool is
+//       below `kMaxPooledBodies`, the file is exactly `segment_size()`
+//       long, has one link, and none of its extents is a hole, shared,
+//       unwritten or not yet allocated; a file system that does not answer
+//       for its extents pools nothing. Any other segment is unlinked.
+//   P4  Pooling is a rename of the segment's own name to a pool name, never
+//       over a file already there. The file is in the pool only once the
+//       directory sync that follows the batch's renames has returned OK; a
+//       failed one leaves it out of the pool for the run.
+//   P5  A body is taken only inside the body's build, after the leftover
+//       temporary file of the number being built has been unlinked: the
+//       pool's **newest** file - the one pooled last - is renamed to that
+//       temporary name, never over a file already there. An empty pool, or
+//       a take that fails at any step, is the build as it always was
+//       (reserve, zero, fsync). A body built ahead that was taken is read
+//       whole before it is offered (WAL-AB-002, Q9), so its pages are in
+//       the page cache when the log reaches them; a failed read drops it
+//       as a failed build is dropped. The order is argued in
+//       `instructions/v3.6.0/wal-ab-002-s1-proof.md`: no lemma uses it.
+//   P6  A taken body is the creation's from there on exactly as a built
+//       one: the header over its first block, whole, and that write's
+//       `fdatasync` before the name; the name never over a file already
+//       there; the directory synced after it.
+//   P7  No descriptor of a pooled file is kept by the pool. The take opens
+//       the file by its temporary name.
+//   P8  A segment at or above the archiver's hold is not reclaimed, and one
+//       a backup pins is not detached; neither is pooled.
+//
+// **So a segment's bytes that its own stream has not written are zeroes or
+// an earlier segment's of the same run** - whole records of lower LSNs, and
+// the insides of their payloads. No reader takes one up: a record is
+// accepted on its length, its tag under the segment's own key, which was
+// drawn after every such byte was written, and `lsn == position`.
 
 namespace kds::wal {
 
@@ -112,6 +163,31 @@ struct DeviceSyncTiming {
 // what a crash between a switch and its sync can take: two segments of log.
 inline constexpr std::uint64_t kMaxUnnamedSegments = 2;
 
+// **How many retired bodies the pool keeps** (P3). `[provisional]`
+// (WAL-AB-001-R8): one more than the largest step of
+// `wal_segments_removed` a second that GF-S1's cells read (1 to 3 segments,
+// against 5 to 12 rolls a 30 s window); the pool's counters under scenario 5
+// set it. What is retired above it is unlinked.
+inline constexpr std::size_t kMaxPooledBodies = 4;
+
+// Whether a device keeps retired segments' files as later segments' bodies
+// (P1 to P8). Read once where a run opens its device, kept in the object
+// and written nowhere: what is on the medium is the same either way, and P1
+// runs at every read-write open whatever this says.
+enum class BodyPool : std::uint8_t { kOff, kOn };
+
+// **What the pool did over the device's life** (`LogDevice::body_pool`):
+// all zero on a device that does not pool, but `built`.
+struct BodyPoolCounts {
+    std::uint64_t pooled = 0;    // retired segments whose files entered the pool (P4)
+    std::uint64_t taken = 0;     // bodies a build took from it (P5)
+    std::uint64_t read = 0;      // taken bodies the preparer read whole and then offered
+    std::uint64_t built = 0;     // bodies reserved, zeroed and synced instead
+    std::uint64_t refused = 0;   // poolable segments P3's tests or P4's rename turned away
+    std::uint64_t overflow = 0;  // poolable segments retired while the pool was full
+    std::uint64_t held = 0;      // files in the pool now
+};
+
 // What `AdoptPrepared` answers. Anything but `kEntered` changed nothing and
 // leaves the caller the creating roll; the two refusals are told apart so a
 // caller can count the rolls the bound cost it (DY-Q7's price).
@@ -125,6 +201,23 @@ class LogDevice {
 public:
     virtual ~LogDevice() = default;
 
+    // **Whose log this is** (wal.md §4.1): the superblock's `volume_id`, as
+    // the device was opened with it. The stream stamps it into every segment
+    // header and every scan refuses a header that carries another -
+    // equality, and no value means "any".
+    virtual std::uint64_t volume_id() const noexcept { return kUnnamedVolumeId; }
+
+    // **The key a segment about to be created tags its records under**
+    // (`RecordKey`). Called by the stream once a creating roll, before it
+    // encodes the header; a failure refuses the creation.
+    //
+    // **A device that stores a real log overrides this with the kernel's
+    // random source** (`FileLogDevice`): its keys must be a function of
+    // nothing a client can know. The default is a test double's and a
+    // simulation's - a fixed sequence, the same for every device, so a
+    // simulated log is a function of the simulation's inputs alone.
+    virtual StatusOr<RecordKey> DrawRecordKey();
+
     // Fixed for the life of the device; every segment is exactly this big.
     virtual std::uint64_t segment_size() const noexcept = 0;
 
@@ -137,7 +230,10 @@ public:
     // Creates the next segment (segment_no must equal end_segment()),
     // sized at segment_size() and readable as zeroes but for `header`, which
     // is written at offset 0 **as part of the creation**: on success the
-    // segment's name and its header are both durable. A failure, or a crash
+    // segment's name and its header are both durable. **On a device that
+    // pools, "zeroes" is "zeroes or an earlier segment's bytes"** (the
+    // pool's paragraph above), and `header` is a whole header block, so that
+    // nothing of an earlier header is left under it. A failure, or a crash
     // during the call, leaves no segment of that number in the live run.
     // Fails with InvalidArgument for any other number - segments are created
     // in order, never sparsely - **and while an adopted segment waits for
@@ -191,7 +287,9 @@ public:
     virtual Status WriteAt(std::uint64_t segment_no, std::uint64_t offset,
                            std::span<const std::byte> in) = 0;
 
-    // Reads back. Bytes never written read as zeroes. Same failure modes.
+    // Reads back. Bytes this segment's stream never wrote read as zeroes -
+    // or, on a device that pools, as an earlier segment's. Same failure
+    // modes.
     virtual Status ReadAt(std::uint64_t segment_no, std::uint64_t offset,
                           std::span<std::byte> out) = 0;
 
@@ -215,14 +313,24 @@ public:
     // InvalidArgument otherwise.
     virtual Status DetachBelow(std::uint64_t segment_no) = 0;
 
-    // Removes every detached segment from the medium and makes the removal
-    // durable. A segment that could not be removed stays queued for the next
-    // call, and the call reports the first failure. Never touches the live run.
+    // Takes every detached segment's name from the medium and makes that
+    // durable: the segment is removed, or, on a device that pools, kept
+    // under a pool name as a later segment's body (P2 to P4, P8). A segment
+    // whose name could not be taken stays queued for the next call, and the
+    // call reports the first failure. Never touches the live run.
     virtual Status ReclaimDetached() = 0;
 
-    // Segments `ReclaimDetached` has durably removed, over the device's life
+    // Segments whose names `ReclaimDetached` has durably taken, over the
+    // device's life, the pooled ones with the removed
     // (`SHOW META`'s `wal_segments_removed`, BC-R6). Any thread.
     virtual std::uint64_t segments_removed() const noexcept = 0;
+
+    // The pool's counts (`BodyPoolCounts`). Any thread. The default is a
+    // device that neither pools nor reports what it built.
+    virtual BodyPoolCounts body_pool() const noexcept { return {}; }
+
+private:
+    std::uint64_t default_keys_drawn_ = 0;  // `DrawRecordKey`'s default only
 };
 
 // ---- Shared argument validation -----------------------------------------

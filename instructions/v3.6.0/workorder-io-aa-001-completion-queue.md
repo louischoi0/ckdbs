@@ -1,6 +1,8 @@
 # Work order IO-AA-001 - a completion queue in the reactor: a disk request submitted from a core and completed on it, behind one seam with a backend that needs no kernel interface the host may lack
 
-Status: **WRITTEN 2026-12-03, not opened** (`raft-marks-2026-12-03.md` §2),
+Status: **OPENED 2026-12-04 (KST)** at `4377c407e` on `wf-io-aa-001`,
+runner run 1796341217451 (auto gate), Q0 (c). Written 2026-12-03
+(`raft-marks-2026-12-03.md` §2),
 on the operator's words, each given in Korean and rendered here: *"What
 direction should kdbs take?"*; then, to CLA's answer, which proposed four
 steps - the log written direct, a completion queue in the reactor, the data
@@ -154,7 +156,7 @@ miss leaves behind.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| Q0 | Is the order opened, and how far? | S0 and S1 - a census and a standalone spike, no engine code - then a stop | (b) through S2, the seam with no kernel backend; (c) whole | |
+| Q0 | Is the order opened, and how far? | S0 and S1 - a census and a standalone spike, no engine code - then a stop | (b) through S2, the seam with no kernel backend; (c) whole | **(c)** `[operator]`, the runner's prompt of run 1796341217451 (2026-12-04 (KST)): "the whole milestone, every stage ... in the order's written order"; Q6 is unmarked, so S3 waits on whatever Q6 is marked when S1 lands |
 | Q1 | The seam's place. | a disk-request interface of its own beside `IoBackend`, polled in the reactor's I/O phase | (b) `IoBackend` widened to carry requests | |
 | Q2 | B-ring's dependency. | `liburing` as an optional system package: found, B-ring is built; absent, the build has B-thread only and says so | (b) raw system calls, no library; (c) the library vendored | |
 | Q3 | The kernel B-ring needs. | probed at start by what the queue reports it supports, falling to B-thread; no version is assumed and the platform's floor is not set by this order | (b) this order sets the floor | |
@@ -167,7 +169,7 @@ miss leaves behind.
 
 | stage | what | lands |
 |---|---|---|
-| **S0** | the census, no engine code. Every call that reaches the data file or the log, its thread and what it holds (FA's census, re-read at the opening commit). Whether the kernel queue can be created: on the measuring host, in the project's image, under a container's default policy, and what each reports as supported. `liburing`'s presence in the image and the host. H1 answered | `instructions/v3.2.0/io-aa-001-s0-census.md` |
+| **S0** | the census, no engine code. Every call that reaches the data file or the log, its thread and what it holds (FA's census, re-read at the opening commit). Whether the kernel queue can be created: on the measuring host, in the project's image, under a container's default policy, and what each reports as supported. `liburing`'s presence in the image and the host. H1 answered | `instructions/v3.6.0/io-aa-001-s0-census.md` (named `v3.2.0/` before the 2026-12-03 re-filing) |
 | **S1** | the spike, standalone: 8 KiB reads of a file larger than memory on the data file's device, at queue depths 1, 4, 8, 16, 32, through four threads and through one ring, buffered-cold and direct. H2 answered; a stop | `bench/<version>/results-io-aa-001-s1-<describe>.md`; the spike under `bench/` |
 | **S2** | the seam, B-sim and B-thread; `PageReader`'s service moved behind it with no behaviour changed; the suite and the sim corpus. H5, H6 answered | code; `sched.md` (the I/O phase), `io_backend.hpp:8-16` restated |
 | **S3** | B-ring, past Q6's bar: the queue per core, its descriptor in the readiness set, submission at phase 5, the probe and the fall to B-thread; cells: a cancelled asker's buffer outlives its request (R3); a queue that cannot be created falls back and says so; a full queue | code; `sched.md` |
@@ -198,3 +200,49 @@ miss leaves behind.
 
 Written on `direct-io-orders-and-document-ids` from `34c31605`, documents
 only. §1 read at `34c31605`; no host, kernel or timing was read.
+
+### IO-AA-001-S0 - the census (landed 2026-12-04 (KST))
+
+[verified] H1 stands. On `wf-io-aa-001` from `4377c407e`, runner run
+1796341217451 (auto gate), opened under Q0 (c). `io_uring_setup` succeeds
+on the host (kernel `7.3.6-300.fc45`, 65 operations, an 8 KiB read
+completed through the queue buffered and `O_DIRECT`, the `O_DIRECT` one
+waking a `poll()` blocked on the queue's descriptor - the buffered one was
+posted before `poll()` was called); the project's image refuses it under
+podman's default policy (`ENOSYS`, seccomp), under seccomp lifted
+(`EACCES`, inferred to be SELinux's container label, no AVC read) and
+under Docker's default seccomp profile run by podman (`EPERM`; no Docker
+daemon tried). `liburing` is absent from the image and the build; the
+probe needs none. The census of calls reaching the data file and the log
+names the page reader's `WarmPage` as the one read a thread makes for a
+core, and finds a reactor blocked by a segment roll's syncs, creation and
+renames and by a wait on the data file's sync thread.
+Record: `io-aa-001-s0-census.md`; probe: `bench/io_aa_001_uring_probe.cpp`.
+
+- **Review** (`critics-developer`, two passes): first pass fixed three
+  probe bugs - one `user_data` for both reads (a late completion read as
+  the other's, its buffer freed in flight), `res > 0` passing a short
+  read, a build comment claiming libc alone - and two census overclaims
+  (a Docker daemon implied, the build line); applied its recommendations:
+  `pre_poll_ready` recorded (it showed only the `O_DIRECT` read woke a
+  blocked `poll()`), every cell re-run raw (results unchanged), errno names
+  by `strerrorname_np`, a stop after a refused submit, `-fno-exceptions`,
+  the SELinux attribution marked inferred, the order's Q0 mark, §6 path and
+  index row corrected. Second pass fixed three census errors - the segment
+  roll and the wait on the data file's sync thread, both blocking a core,
+  were missing from §4.2; backup, archive and restore reach the log's
+  files by path outside the two device classes - and the WAL writer's
+  reclaim, the preparer's unlinks and `NameAdopted`'s unreachable path;
+  its two notes (`FlushPages`' callers, `DeviceHoldsNoPage`'s read)
+  applied. Rejected: none. Aspects: no on-disk format, recovery,
+  concurrency or overhead aspect is touched - no engine code.
+- **Suite**: not re-run - no build input changed: `4377c407e` differs from
+  `7c5b194c4` only under `docs/`, `bench/`, `instructions/`, and S0 adds a
+  probe outside `CMakeLists.txt`; the full suite read 5924/5924 at
+  `7c5b194c4` (WAL-AB-002-S2).
+- **Time**: about 20 minutes of probing and reading, no measurement lock
+  needed (no timing taken); the build lock held for the probe's compile.
+- **Not done**: Docker's daemon itself (not installed), a kernel with
+  `io_uring_disabled` set (root), an AVC record for the `EACCES` (root),
+  the callers of `Flush` and `PersistPage` (§4.2).
+- Overhead not measured; measured at the milestone's close.

@@ -31,7 +31,11 @@
 //     torn tail: the writer was interrupted mid-record, so the bytes after
 //     it were never acknowledged to anyone (section 4.2). `stopped_early()`
 //     reports it because it is worth metering, not because it is a fault.
-//   - the last created segment running out of records. A clean stop.
+//   - the last created segment running out of records. A clean stop -
+//     on zeroes. Where the segment's body is a pooled file
+//     (`log_device.hpp`) the stream's end stands on an earlier segment's
+//     bytes instead, which read as the first case: `stopped_early()` then
+//     says what lay at the end, not that a writer was interrupted.
 //
 // A PAD marker is neither: it seals a segment, so the walk continues at the
 // next one if that segment exists, and stops if it does not. Reading past a
@@ -64,10 +68,16 @@ namespace kds::wal {
 // question with one answer: WalStream::Open reaches it through this
 // scanner, never through a second walk. The messages are WalStream's
 // originals, since it asked first.
+//
+// **And whose**: a header stamped with another volume's identity is refused
+// (WAL-AB-001, wal.md §4.1) - a log directory another instance left, which
+// carries the right core and the right positions. The refusal says that the
+// identities differ and prints neither.
 StatusOr<SegmentHeaderFields> ValidateSegmentHeader(std::span<const std::byte> header_block,
                                                     std::uint32_t core_id,
                                                     std::uint64_t segment_no,
-                                                    std::uint64_t segment_size);
+                                                    std::uint64_t segment_size,
+                                                    std::uint64_t volume_id);
 
 // What a scan reports about where it ended.
 struct ScanOutcome {
@@ -79,6 +89,10 @@ struct ScanOutcome {
     // marker. WalStream resumes appending from exactly this pair.
     std::uint64_t last_segment = 0;
     bool sealed = false;
+
+    // The key of `last_segment`, from its header: what a stream that resumes
+    // in that segment tags its next records under.
+    RecordKey last_key;
 
     // A record failed to decode before the bytes ran out: the torn tail of
     // section 4.2. Metered rather than raised - see the header comment.

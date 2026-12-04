@@ -1,0 +1,34 @@
+04:32:29 cores=1 n=1000 point done
+04:32:32 cores=1 n=1000 insert1 done
+04:32:35 cores=1 n=1000 named done
+04:32:38 cores=1 n=1000 ixinsert done
+04:32:42 cores=1 n=1000 update1 done
+04:32:46 cores=1 n=1000 named_point done
+04:32:52 cores=1 n=1000 join_point done
+04:33:06 cores=1 n=1000 range201 done
+04:33:10 cores=1 n=10000 point done
+04:33:13 cores=1 n=10000 insert1 done
+04:33:17 cores=1 n=10000 named done
+04:33:21 cores=1 n=10000 ixinsert done
+04:33:25 cores=1 n=10000 update1 done
+04:33:29 cores=1 n=10000 named_point done
+04:33:35 cores=1 n=10000 join_point done
+04:33:49 cores=1 n=10000 range201 done
+04:33:54 cores=1 update1_group done
+04:34:18 cores=4 n=1000 point done
+04:34:36 cores=4 n=1000 insert1 done
+04:34:38 cores=4 n=1000 named done
+04:34:58 cores=4 n=1000 ixinsert done
+04:35:16 cores=4 n=1000 update1 done
+04:35:37 cores=4 n=1000 named_point done
+04:36:14 cores=4 n=1000 join_point done
+04:37:36 cores=4 n=1000 range201 done
+04:37:57 cores=4 n=10000 point done
+04:38:15 cores=4 n=10000 insert1 done
+04:38:32 cores=4 n=10000 named done
+04:38:50 cores=4 n=10000 ixinsert done
+04:39:10 cores=4 n=10000 update1 done
+04:39:32 cores=4 n=10000 named_point done
+04:40:09 cores=4 n=10000 join_point done
+04:41:31 cores=4 n=10000 range201 done
+04:41:54 cores=4 update1_group done

@@ -124,7 +124,7 @@ Set one of these in `kds.conf`:
 
 ```
 archive_dir = /archive/kds          # copy, fsync the file, fsync the directory
-archive_command = cp %p /archive/kds/%f   # exit 0 means durable; %p path, %f name
+archive_command = cp --reflink=never %p /archive/kds/%f   # exit 0 means durable; %p path, %f name
 ```
 
 Archiving is on when either is set; setting both is refused at startup.
@@ -144,6 +144,19 @@ destination; nothing else is needed.
 `archive_dir` never overwrites: a name already present with the same bytes
 is skipped (a restart), and with different bytes stops archiving with
 `wal_archive_last_error`. An `archive_command` must be idempotent.
+
+**An `archive_command` copies the bytes and lets go of the file.** A server
+built with `-DKDS_WAL_SEGMENT_POOL=ON` (off by default) and run at two cores
+or more reuses a retired segment's file as a later segment's body, so
+nothing may hard-link, copy by reference (`cp --reflink=always`, a
+snapshotting copy) or keep open a file of `wal_dir` once the command has
+exited 0: what it holds would then be read, or written, as another
+segment. A link or a shared copy that exists when the segment is retired is
+detected and the file is deleted instead of reused; one made later is not
+detected. On such a server an archived segment, or a backup's, can hold
+bytes of earlier segments after its last record; they are never read as
+records, and `recovery_torn_tail=1` in `SHOW META` after a clean stop means
+the log's last segment was a reused file, not that a write was lost.
 
 **A command that never exits holds the archive**, and with it every segment
 after its own. Bound it:
@@ -200,7 +213,7 @@ segments into one directory under their own names, for
   to garbage anyway, the restore still refuses it: a backup's files before
   it writes anything - every file is checked against the manifest's size
   and CRC32C, and the manifest against its own - and an archived segment,
-  which no manifest lists, by its records' CRC32C as it is laid out, the
+  which no manifest lists, by its records' checks as it is laid out, the
   layout then taken back.
 - **Keep the key out of the command line and the server**: a key file or a
   recipient list, as above; `kds_server` never sees it, so no log line,
@@ -219,7 +232,7 @@ tools/kds_backup.py expire /backups --keep-since 1760000000 --archive /archive/k
 
 `verify` checks the manifest and every file's size and CRC32C, that every
 segment from the start to the stop is present and that the log decodes -
-every record's CRC32C - from the start to the stop, and **every data page by
+every record's tag and CRC32C - from the start to the stop, and **every data page by
 its own CRC32C** (allocated pages against the file's own maps; headerless
 pages carry none and never-written pages are zeros). For a snapshot kept
 outside the backup, name its data file: `kds_backup verify DIR

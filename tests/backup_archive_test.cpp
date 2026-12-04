@@ -611,11 +611,16 @@ TEST(WalArchiverTest, AFailingArchiveWithRoomDoesNotBlock) {
 
 // ---- Path B, restore, PITR (BR-S5..S7) ---------------------------------------
 
-// The records a log directory holds from `from` on that `counts` admits.
+// The records the log directory of volume `volume` holds from `from` on that
+// `counts` admits. The identity is the caller's to name - the manifest's for
+// a backup's log, the superblock's for a live one - since a scan refuses a
+// segment of any other (wal.md §4.1).
 template <typename Pred>
-std::size_t RecordsInLog(const fs::path& wal_dir, wal::Lsn from, Pred counts) {
+std::size_t RecordsInLog(std::uint64_t volume, const fs::path& wal_dir, wal::Lsn from,
+                         Pred counts) {
     // Read-only: the PITR cell reads its source's live log.
-    auto log = wal::FileLogDevice::OpenReadOnly(wal_dir.string(), 0, wal::kDefaultSegmentSize,
+    auto log = wal::FileLogDevice::OpenReadOnly(volume, wal_dir.string(), 0,
+                                                wal::kDefaultSegmentSize,
                                                 from / wal::kDefaultSegmentSize);
     EXPECT_TRUE(log.ok()) << log.status().message();
     if (!log.ok()) return 0;
@@ -629,15 +634,16 @@ std::size_t RecordsInLog(const fs::path& wal_dir, wal::Lsn from, Pred counts) {
 }
 
 // The PACKED_BTREE_SPLITs (FY).
-std::size_t PackedSplitsInLog(const fs::path& wal_dir, wal::Lsn from) {
-    return RecordsInLog(wal_dir, from, [](wal::RecordType t) {
+std::size_t PackedSplitsInLog(std::uint64_t volume, const fs::path& wal_dir, wal::Lsn from) {
+    return RecordsInLog(volume, wal_dir, from, [](wal::RecordType t) {
         return t == wal::RecordType::kPackedBtreeSplit;
     });
 }
 
 // The packed row records and undo appends, kinds 38 to 41 (GA).
-std::size_t PackedRowRecordsInLog(const fs::path& wal_dir, wal::Lsn from) {
-    return RecordsInLog(wal_dir, from, wal::IsPackedRowRecord);
+std::size_t PackedRowRecordsInLog(std::uint64_t volume, const fs::path& wal_dir,
+                                  wal::Lsn from) {
+    return RecordsInLog(volume, wal_dir, from, wal::IsPackedRowRecord);
 }
 
 struct BaseBackup {
@@ -701,10 +707,11 @@ TEST(BaseBackupTest, ABaseBackupTakenUnderWritesRestoresToItsStop) {
     EXPECT_EQ(manifest.value().lineage_id, source_lineage);
     // FY: rows 201 to 400 split leaves inside the window, each a
     // PACKED_BTREE_SPLIT the backup's own log carries and the restore reads.
-    EXPECT_GT(PackedSplitsInLog(dir / kBackupWalDirName, b.start), 0u);
+    const std::uint64_t volume = manifest.value().volume_id;
+    EXPECT_GT(PackedSplitsInLog(volume, dir / kBackupWalDirName, b.start), 0u);
     // GA: and every row between two splits is a packed row record with its
     // packed undo append, which the restore's redo and analysis read.
-    EXPECT_GT(PackedRowRecordsInLog(dir / kBackupWalDirName, b.start), 0u);
+    EXPECT_GT(PackedRowRecordsInLog(volume, dir / kBackupWalDirName, b.start), 0u);
 
     RestoreLayout layout;
     ASSERT_TRUE(LayOutRestore({dir.string(), (target.path / "kds.db").string(),
@@ -806,8 +813,9 @@ TEST(PointInTimeTest, ARestoreToAnLsnPastTheStopEndsJustBeforeIt) {
         Insert(db, "t", 21, 430);
         ASSERT_TRUE(db.Sync().ok());
         target_lsn = db.wal().durable_lsn();
-        EXPECT_GT(PackedSplitsInLog(live.path / "wal", b.stop), 0u);
-        EXPECT_GT(PackedRowRecordsInLog(live.path / "wal", b.stop), 0u);  // GA
+        const std::uint64_t volume = db.superblock().volume_id();
+        EXPECT_GT(PackedSplitsInLog(volume, live.path / "wal", b.stop), 0u);
+        EXPECT_GT(PackedRowRecordsInLog(volume, live.path / "wal", b.stop), 0u);  // GA
         Ok(db, "DROP TABLE t");
         Insert(db, "u", 1, 5);
         // A second backup's STOP seals this segment, and one more write past

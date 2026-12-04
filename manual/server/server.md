@@ -107,7 +107,12 @@ Waystone opt-in under the relations its example bound, and 39
 (2026-11-21) stores a heap as data pages addressed by rowid, found by key
 through a Keystone index. **A version-38 volume does not mount under this
 build, and a backup taken from one is refused by its restore**: recreate
-the database, or keep the build that wrote it.
+the database, or keep the build that wrote it. **The same holds at
+version 44** (2026-12-03): a volume carries an identity that every WAL
+segment repeats, and each WAL record a tag under its segment's key, so a
+version-43 volume and its log do not mount, and **a log directory that
+another data file left is refused at startup** - the refusal says the
+segment is another volume's - instead of being replayed.
 
 The listener is **loopback only** (`127.0.0.1`) unless `listen_address`
 says otherwise, and by default plain TCP with no authentication: TLS 1.3

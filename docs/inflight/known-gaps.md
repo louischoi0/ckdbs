@@ -344,7 +344,13 @@ re-read sixteen**; the others are as true as the commit each names.
   `Start()` assertions print the status through `Started`, this cell's
   included (`tests/expeditor_test.cpp:533`); one in another cell,
   `TheTickRetiresADropsMarksWithNoFurtherDdl` (`:403`), is a bare `.ok()`. Re-verified at
-  `7dd9b789` by reading. Owner: none.
+  `7dd9b789` by reading. **Seen a second time, with the cause printed**,
+  on `wf-wal-ab-002` over `219f9c6b4` (WAL-AB-002-S2's tree, 2026-12-03,
+  `-j4`, another session's work on the host): `ExpeditorTest.OnConflictDoUpdateRefusesARowItsViewCannotSee`
+  (`tests/expeditor_test.cpp:2141`), `Start() failed: code 7: bind()
+  failed: Address already in use` - the probe-and-release window above,
+  now read rather than suspected; the full suite re-run on the same tree
+  passed it. Owner: none.
 
 - **KG-023. AX-S2b's release-kick cell failed once under `-j8` and did not
   reproduce.** Seen once, on `worktree-ay-s0-order` at `14cfdfa`, in
@@ -699,6 +705,19 @@ re-read sixteen**; the others are as true as the commit each names.
   chose are in the threat model, and the guard that follows; what makes
   the arm wait flushes out (KG-511); the one-core cause (KG-499); only
   then cells and a build. Cost only as the tree stands.
+
+  **Restated at WAL-AB-002's close** (method `DEV-GATED`, the host's
+  NVMe, each cell after 90 s idle and a probe at or above 73,332 syncs in
+  6 s; `bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`;
+  scenario 5, `group`, 32 terminals): the default build (no pool) still
+  builds a body a segment, and its log syncs of 262 ms and over number 5
+  in each of two 4-core cells and in one 2-core cell, against 16 and 12
+  rolls. With `KDS_WAL_SEGMENT_POOL` on (newest-first take, the preparer's
+  read; WAL-AB-002-S2) one cell each read 1 at 4 cores and 0 at 2, and
+  an estimated 16.5 KiB a transaction to the device against 18.7 and 19.4
+  (the data file's syncs not separated). One cell an arm, no bar: **not
+  struck**. Whether the class exists on a device that does not delay
+  (`DEV-FIXED`) was not read. The option stays off by default.
 - **KG-507. 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of
   them in a mode of about 10 ms, and what brings that mode on is not
   established.** Same files and
@@ -727,55 +746,132 @@ re-read sixteen**; the others are as true as the commit each names.
   syncs (16.4 to 262 ms; 67 to 90 % of its log syncs begin beside one) is
   16 to 21 % of the two spans. To determine D: the grid of GE-Q3 on a
   host with a second device. Cost only.
-- **KG-512. A fresh data file started on a log directory another instance
-  left is recovered from that instance's log, and serves its rows with no
-  refusal** `[quiet-wrong]`. Measured at GF-S0 with the binary of
-  `3ddad5856` (`instructions/v3.6.0/gf-s0-census.md` §6;
-  `bench/v3.6.2/archive/gf/s0/used_dir_probe.sh` and its `.progress`), the
-  code read on `wf-gf` at `ca4e8125a`: a new data file whose `wal_dir`
-  names a directory holding another instance's segments starts, prints
-  "12128 records scanned ... redo applied 12087", and answers
-  `SELECT COUNT(*)` on the other instance's table with its 4,000 rows. A
-  fresh mount adopts every segment from 0 (`src/server/expeditor.cpp:958-960`),
-  its anchor is 0 so recovery scans from the head with the durable-point
-  test off (`src/server/mount_recovery.cpp:20-25`), and a segment's header
-  carries a magic, a version, `core_id`, `segment_no` and `start_lsn`
-  (`src/wal/record.cpp:224-239`) and nothing of the data file it belongs
-  to. It takes an operator's configuration that points a new instance at a
-  used directory; nothing in the engine refuses it. Not tried: a used
-  directory under an existing data file of another lineage, and a restore
-  (which lays out onto an empty or absent directory,
-  `src/server/restore.cpp:533-536`). GF does not close it: a stamp in the
-  segment header or the superblock is a format event (GF-R1), and a
-  refusal of a non-empty log directory at a fresh mount is a contract no
-  spec states. Owner: `docs/spec/wal.md` §4.1; no order takes it.
+- **KG-512. A volume and a restore of it carry one identity, so nothing
+  refuses an operator who points both at one log directory.** Restated at
+  WAL-AB-001-S2 on `wal-ab-001-s2-wip` at `cc122ae7e`, which closed the
+  entry's first form: a fresh data file started on a log directory another
+  instance left was recovered from that instance's log and served its rows
+  (GF-S0, `instructions/v3.6.0/gf-s0-census.md` §6). Every segment header
+  now carries the superblock's `volume_id`, the server draws one for each
+  volume it creates, and every scan refuses a segment that carries another
+  before it reads a record of it (`src/wal/log_scanner.cpp`,
+  `ValidateSegmentHeader`; `docs/spec/wal.md` §4.1); the probe's case does
+  not mount and the first volume's log is left whole
+  (`VolumeIdentityTest.AFreshDataFileOnAUsedLogDirectoryDoesNotMount`).
+  **What is left**: a restore keeps the backup's identity, by design - the
+  restored volume goes on reading the backup's own segments
+  (`VolumeIdentityTest.ARestoreKeepsTheIdentityAndRedrawsTheLineage`) - so
+  the identity does not tell a volume from a restore of it. The engine
+  lays a restore out onto an empty or absent directory only
+  (`src/server/restore.cpp`, `LayOutRestore`), so it never puts the two on
+  one log; an operator's configuration that does is not refused, and what
+  a mount then replays was not traced. The lineage, which a restore
+  redraws, is in the superblock and in no segment. Not run. Owner:
+  `docs/spec/wal.md` §4.1; WAL-AB-001's close (S7) strikes or restates it.
 - **KG-513. A record torn across device sectors is accepted where its mix
-  of kept sectors and what lay beneath the others passes the CRC.** Read
-  at GF-S2 on `wf-gf` at `a87902f51`
-  (`instructions/v3.6.0/gf-s2-proof.md` §3.1 and §3.3's (a3)); **argued
-  from the source under an assumption about the device, not run.**
-  `RecordReader::Next` accepts a record on a header that is not all
-  zeros, its `total_len`, a CRC32C with no key and no seed that differs
-  between segments, and `lsn == position` (`src/wal/record.cpp`).
-  `[assumed]` (the proof's M1, the model `wal.md` §4.2's hole rests on):
-  after a power cut a write no returned sync covered can be on the
-  device in any subset of its sectors, the others holding what was
-  durable there before - zeros, on a fresh body. Where such a mix of a
-  record of more than one sector passes the CRC, the scan reads a record
-  no writer produced. Estimate, CLA's (the proof gives none for (a3)):
-  once in 2^32 such torn records by accident (basis: zeroing whole
-  sectors is an error pattern that does not depend on the CRC, which a
-  32-bit CRC misses about once in 2^32; the header's sector must be
-  kept; confidence: medium). A writer who chooses a record's payload can
-  make such a mix pass, CRC32C being linear and unkeyed; that a client
-  can shape a logged record so through SQL is `[assumed]`, as in
-  KG-506's restatement, and which sectors a cut keeps is not the
-  client's to choose. **What analysis and redo then do with such a
-  record was not traced, and whether a result can be wrong is not
-  established.** A seed in the CRC does not change it (the proof's
-  §3.3). It qualifies `wal.md` §5.2's "The record's CRC makes the split
-  atomic", which holds to the CRC's strength. GF does not close it, and
-  no order takes it. Owner: `docs/spec/wal.md` §4.2.
+  of kept sectors and what lay beneath the others carries the record's
+  CRC.** Read at GF-S2 on `wf-gf` at `a87902f51`
+  (`instructions/v3.6.0/gf-s2-proof.md` §3.1 and §3.3's (a3)); **restated
+  and, for the first time, run at WAL-AB-001-S2** on `wal-ab-001-s2-wip`
+  at `cc122ae7e` (`instructions/v3.6.0/wal-ab-001-s1-proof.md` §6).
+  Since segment format 3 a record's bytes 4 to 7 are a tag, under its
+  segment's key, of its LSN, its length and the CRC32C of its bytes from
+  8 on (`src/wal/record.cpp`, `DecodeRecord`). A torn record that keeps
+  its first sector keeps its own length, tag and LSN, so what is left to
+  test is that CRC, which has no key: the mix is accepted exactly when
+  the bytes in the lost sectors differ from the record's by a member of a
+  fixed, public set, 2^-32 of all values. **The tag changes none of it,
+  and no key over the CRC can.** The cell
+  `WalRecordTagTest.ATornRecordWhoseMixLiesInTheCrcsKernelIsStillAccepted`
+  pins the gap on the codec, over zeroes and over other bytes, and fails
+  the day a guard lands. `[assumed]` (the proof's M1): after a power cut a
+  write no returned sync covered can be on the device in any subset of
+  its sectors, the others holding what was durable there before - zeros,
+  on a fresh body. By accident: once in 2^32 such torn records (Estimate,
+  CLA's; basis: zeroing whole sectors is an error pattern that does not
+  depend on the CRC; confidence: medium). By construction: the record's
+  own writer can aim its payload so that the mix passes; that a client
+  can shape a logged record so through SQL is `[assumed]`, and which
+  sectors a cut keeps is not the client's to choose. **What analysis and
+  redo then do with such a record was not traced, and whether a result
+  can be wrong is not established.**
+  **Two wider forms S2 closed** (the proof's §6.2; neither was an entry
+  here): the open's scrub kept a torn record's 32 header bytes over the
+  zeroes it wrote, so (1) the same mount's later scans tested that header
+  over zeroes, and (2) after the reopened stream wrote there, a second
+  cut that lost that sector put the old header back under the new run's
+  bytes - a true tag either way, and in (2) another writer's record. The
+  scrub now leaves a marker no key accepts
+  (`src/wal/stream.cpp`, `ScrubTail`; `docs/spec/wal.md` §4.2;
+  `WalTaggedStreamTest.ATornRecordAimedAtItsHeaderOverZeroesIsNotReadAfterTheOpen`
+  and `...ATornRecordsHeaderDoesNotComeBackUnderALaterRunsBytes`, each
+  red with the marker left out).
+  **What a pooled segment body adds** (WAL-AB-001-S3, on
+  `wal-ab-001-s2-wip` at `c93ee5bab`; built behind
+  `KDS_WAL_SEGMENT_POOL`, a build option that is off, and then only at two
+  cores and above - `docs/spec/wal.md` §4.1): on a pooled body the lost
+  sectors hold an earlier segment's bytes and not zeros, so **the gap is
+  wider there than over zeros** - a client other than the record's
+  writer, given exact knowledge of the record's bytes there, can have
+  laid the bytes that make the mix pass (the proof's §6.1), and the
+  by-accident rate no longer rests on the lost sectors being zeros. In a
+  default build no body is pooled and the entry stands as written above.
+  No cell runs the wider form: the simulated cut is a suffix of the
+  unsynced bytes and tears no record by sector. It qualifies `wal.md` §5.2's "The record's CRC
+  makes the split atomic", which holds to the CRC's strength. The guard
+  the proof names and does not design is a digest of the record's bytes
+  whose collisions depend on the key (its §6.3, Q4 (b), not taken). No
+  order takes it. **Since WAL-AB-002-S2 the pool hands over its newest
+  file** (`instructions/v3.6.0/wal-ab-002-s1-proof.md` §3): the segment
+  whose bytes lie under a later one is, in the common case, the one
+  pooled last, which needs no count of the pool to name, so the wider
+  form's condition may be easier to meet, by an amount not quantified;
+  its statement and every bound stand. Owner: `docs/spec/wal.md` §4.2.
+- **KG-514. With `KDS_WAL_SEGMENT_POOL` on, a body the pool hands over can
+  be out of the page cache, and the log's own write into it then reads
+  each page before it writes it: 64 to 177 µs a write against 1.**
+  Measured on `wal-ab-001-s2-wip` with `c93ee5bab`'s code, 2026-12-03
+  (`bench/v3.6.4/results-wal-ab-001-s4-v3.6.4-34-gc93ee5bab.md`,
+  `bench/v3.6.4/results-wal-ab-001-s5-v3.6.4-34-gc93ee5bab.md`; scenario
+  5, `group`, 32 terminals, 4 and 8 cores, two rounds at S5). A log write
+  is a buffered `pwrite` of about 1 to 2 KiB; into a page that is in the
+  file and not in the cache it is a read first. A built body's pages were
+  written seconds before the log reaches them; a pooled body is a retired
+  segment's file, 5 to 13 segments behind the tail when it enters the
+  pool, and the pool hands over its oldest (`FileLogDevice::TakePooled`).
+  On the measuring host the kernel's `kswapd` took 91 to 889 MiB of file
+  pages in every cell's 26 s window with about 14 GiB free - why is not
+  established, and no call in the engine drops a page - and the 11
+  bodies taken read 0 to 7 MiB of 64 in the cache. Every second whose
+  tail segment was a taken body was slow (41 of 41; a second is slow over
+  10 µs a write), 44 of 105 seconds with the pool on against 1 of 207
+  without; the device read 14,339 sectors a second in those seconds
+  against 503. What it costs: a reactor that meets the slow write in
+  flight spins it out (KG-511), so server CPU an operation is 559 to
+  1,338 µs against 348 to 615; no effect on the rate is read inside an
+  A/A range of 89 % and 130 %. With the pool's bodies and the two newest
+  segments kept in the cache by a reader outside the server, the write
+  is 1.2 to 3.0 µs and the CPU is the unpooled build's. **Cost only; no
+  result is wrong; a default build does not pool.** Not measured: an
+  engine-side form of that reader; a host that keeps its file pages; 1
+  and 2 cores, `strict`. The order's Q10 is marked as CLA proposed it
+  (`raft-marks-2026-12-03.md` §12) - the newest body taken, and a taken
+  body read in by the preparer - **built at WAL-AB-002-S2** behind the
+  same option (the preparer's read, `wal_pool_read`); whether it removes
+  the slow write is WAL-AB-002-S3's measurement (H3), and a roll that
+  meets the read in progress waits on it. **Restated at WAL-AB-002's
+  close, narrow** (method `DEV-GATED`, the host's NVMe, no level;
+  `bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`): the
+  option on, with the read, ran in Release at 2 and 4 cores (the smoke:
+  3 bodies taken, 3 read, every acknowledged row back after a kill); at
+  4 cores one B' cell read server CPU an operation 346 µs against A's 345
+  to 350 (this entry's `DEV-ASIS` figures above are another method and
+  are not set beside it, R6). **H3 - no slow second on a taken body -
+  was not executed**, `DEV-FIXED` was not run (its root command is refused
+  in the runner's session; H1 unrun), and H7 (the pool fills from
+  retirement) is not decided. Not struck. The option's default stays off
+  (the order's Q6 (a)). Owner: `docs/spec/wal.md` §4.1;
+  `instructions/v3.6.0/workorder-wal-ab-002-pool-read-on-a-fixed-device.md`.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
@@ -2327,6 +2423,16 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   the CPU, and of cells with fast writes. Cost only; no result is wrong.
   Owner: `docs/spec/wal.md` §6.
 
+  **Read again at WAL-AB-001-S4 and S5** on `wal-ab-001-s2-wip` with
+  `c93ee5bab`'s code, 2026-12-03 (the two results files KG-514 names):
+  with the body pool on and a taken body out of the page cache, the
+  wait-out is 11.6 to 36.1 % of the reactors' wall time at 0.92 to
+  1.01 µs of CPU a µs, and 3.6 to 8.9 % of `commit.wal_flush` (an upper
+  bound: the tally includes wait-outs outside a commit); with the body
+  cached it is 0.0 to 0.1 %. What slows the write there is KG-514's. The
+  order's Q6 is marked (a) on those figures (`raft-marks-2026-12-03.md`
+  §12): the hand-over is not built in WAL-AB-001, and this entry stands.
+
   **Restated by GF** on `wf-gf` at `65bc610ee`, 2026-12-03
   (`bench/v3.6.2/results-gf-s1-one-core-strict-paced-body-v3.6.2-33-g8a5b2fb88.md`;
   one pass, one run an arm a group): **in GF-S1's three cells above one
@@ -2346,6 +2452,14 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   wait flushes out is not read. At one core the wait-out is 0 µs in
   every cell of GF-S1 and in all twelve of GF-S2.
 
+  **Restated at WAL-AB-002's close** (method `DEV-GATED`, the host's
+  NVMe; `bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`,
+  one B' cell, two A cells, 4 cores): with the pool on and its taken body
+  read whole by the preparer, server CPU an operation is 346 µs against
+  A's 345 to 350 - no CPU cost is read there. The wait-out itself
+  was not tabled (H3 not executed). Not struck: one cell, one method, and
+  the spin is unchanged in the tree.
+
 - **KG-501. A reactor's time outside its polls is read on one core at a time.**
   `sys.meta`'s `sched_*` fields are the reading session's core's, and the
   placer moves that session, so a sampler reads the loop's time charged to
@@ -2364,6 +2478,50 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   apart, the WAL writer's included) and could not separate
   this share (`bench/v3.5.3/results-fz-s3-outside-the-engine-v3.5.3-313-ged6e4f231.md`
   §3). Verified on `wf-fz` at `a097d6a5d`. Owner: `docs/spec/wait-events.md`.
+
+- **KG-515. At four cores the frame cache's misses die away and are not shown to stop.**
+  H4 of GD ("C2 makes a resident statement's frame allocations zero global
+  allocations in steady state on every core") holds at one core in nine
+  shapes of nine (GD-S3). At four cores,
+  six consecutive windows of 8,000 statements on the same eight sessions
+  made 0 global frame allocations in every window for two shapes, 0 in the
+  last three for a third, and still 0 or 1 a window for three others (at
+  least 5 in the last 144,000 statements, two windows with a core unread,
+  against about 528,000 frames recycled over the cores read). By the code a
+  late miss is a size class's peak of live frames rising on a core, as
+  sessions that move between cores meet there, which is bounded, or a frame
+  over 2,048 B, which is always a heap allocation; which one was not read
+  (the counter carries no class). No run was long enough to show the bound
+  reached for every shape, whether those windows are the steady state H4's
+  refutation clause names is undecided, and none counted a foreign free (`bench/v3.6.4/results-gd-close-v3.6.4-19-g85d92ba8e.md`
+  §C). The counter is a reactor thread's, so a frame freed by a thread that
+  is no core is seen by no reading. Verified on `wf-gd` at `85d92ba8e`.
+  Owner: `docs/spec/sched.md` §3.
+- **KG-516. No gate runs the suite in a build with the frame cache.**
+  `KDS_CORO_FRAME_CACHE` is on in a `Release` build and off in the Debug
+  tree the push gate runs, and under every sanitizer. What ran with it on:
+  `tests/coro_test.cpp` against the `Release` library (25 cells of 25), the
+  simulation corpus (175 runs byte-identical with it and without) and the
+  bench servers. The full suite in a cache-on tree was never executed
+  (`scripts/bs/config.sh noassert` would be its runner), and no ASan or
+  TSan build was made on GD's host: that the option is off under them is
+  CMake's default and `coro.cpp`'s `#error`, by reading. Whether a cache-on
+  suite joins a gate is the operator's
+  (`instructions/v3.6.0/workorder-gd-coroutine-frame-cost.md` §5a).
+  Verified on `wf-gd` at `85d92ba8e`. Owner: `docs/spec/sched.md` §3.
+- **KG-517. What GD's cuts and its frame cache do to a statement's server CPU is unmeasured.**
+  M1 over the whole change read B - A inside both same-binary controls in
+  20 cells of 20 at GD-S2 and again at the close, on a host (Android under
+  PRoot) whose controls' median differences run -16.9 % to +41.0 % of A and
+  where a point statement reads 570 to 850 us; the cache's effect there is 0.74 us a
+  point `SELECT` by the frame's price (46 ns recycled against 201 ns from
+  that host's allocator). H5's refutation clause (B - A inside Acopy - A's
+  range) is met on that host and is not read as a verdict, for the rig's
+  floor; GD-R8 (nothing above A at one core) is neither broken nor shown. M1 on a host
+  without PRoot, where a point statement is 2.4 to 7.0 us, is the reading
+  that answers it; the uncached price is that host's allocator's and is not
+  a server host's (`bench/v3.6.4/results-gd-close-v3.6.4-19-g85d92ba8e.md`).
+  Verified on `wf-gd` at `85d92ba8e`. Owner: `docs/spec/sched.md` §3.
 
 ## Placement per transaction (BL)
 

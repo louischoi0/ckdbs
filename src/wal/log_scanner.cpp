@@ -10,10 +10,20 @@ namespace kds::wal {
 StatusOr<SegmentHeaderFields> ValidateSegmentHeader(std::span<const std::byte> header_block,
                                                     std::uint32_t core_id,
                                                     std::uint64_t segment_no,
-                                                    std::uint64_t segment_size) {
+                                                    std::uint64_t segment_size,
+                                                    std::uint64_t volume_id) {
     auto header = DecodeSegmentHeader(header_block);
     if (!header.ok()) {
         return header.status();
+    }
+    // **Whose log, before which stream**: the directory another volume left
+    // holds segments of the right core at the right positions. Neither
+    // identity is printed.
+    if (header.value().volume_id != volume_id) {
+        return Status::Corruption("WalStream: segment " + std::to_string(segment_no) +
+                                  " is another volume's: its header carries an identity that is "
+                                  "not this volume's, so this log directory was written by a "
+                                  "different data file");
     }
     // The header says which stream and which position these bytes belong
     // to; reading past one that disagrees would interleave two streams.
@@ -120,10 +130,12 @@ StatusOr<ScanOutcome> ScanLog(LogDevice& device, std::uint32_t core_id, Lsn from
         if (Status s = device.ReadAt(segment_no, 0, header_block); !s.ok()) {
             return s;
         }
-        auto header = ValidateSegmentHeader(header_block, core_id, segment_no, segment_size);
+        auto header = ValidateSegmentHeader(header_block, core_id, segment_no, segment_size,
+                                            device.volume_id());
         if (!header.ok()) {
             return header.status();
         }
+        out.last_key = header.value().record_key;
 
         const std::uint64_t body_offset =
             (segment_no == start_segment) ? start_offset : kSegmentHeaderSize;
@@ -141,7 +153,9 @@ StatusOr<ScanOutcome> ScanLog(LogDevice& device, std::uint32_t core_id, Lsn from
         out.sealed = false;
         out.end_lsn = start_lsn + body_offset;
 
-        RecordReader reader(body, start_lsn + body_offset);
+        // **The key is the header's**, the one this function just validated:
+        // no caller hands one in, so none can hand in a wrong one.
+        RecordReader reader(header.value().record_key, body, start_lsn + body_offset);
         bool sealed = false;
         while (std::optional<DecodedRecord> record = reader.Next()) {
             if (record->type() == RecordType::kPad) {
@@ -162,7 +176,7 @@ StatusOr<ScanOutcome> ScanLog(LogDevice& device, std::uint32_t core_id, Lsn from
         if (!sealed) {
             // **A segment can be sealed without a PAD.** `WalStream::Seal`
             // writes the marker only when the tail can hold a record header;
-            // a shorter tail is left zeroed (stream.cpp), and the stream
+            // a shorter tail is written as zeroes (`SealLocked`, E1), and the stream
             // continues in the next segment. Read as a torn tail, every record
             // in every later segment would be silently dropped (found by the
             // simulator's crash loop, 2026-08-12).

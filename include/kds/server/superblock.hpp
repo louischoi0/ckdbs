@@ -310,7 +310,16 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // `sys.tables` or `sys.columns` row for the relation, so this build's mount
 // would open a relation that is not there. Refused by the version, naming
 // FQ's format event, with no migration, the standing order of 2026-10-07.
-inline constexpr std::uint32_t kSuperBlockVersion = 43;
+//
+// 44 (WAL-AB-001-S2, `instructions/v3.6.0/wal-ab-001-s1-proof.md` §2):
+// `volume_id`, the volume's identity for life, appended past
+// `restore_backup_id`; every WAL segment's header carries it, and a
+// segment's records are tagged under a key in that header
+// (`kSegmentFormatVersion` 3). A version-43 volume has no identity - it
+// would decode as 0, which is refused - and its log is version 2, whose
+// records fail every tag. Refused by the version, naming this event, with
+// no migration, the standing order of 2026-10-07.
+inline constexpr std::uint32_t kSuperBlockVersion = 44;
 
 // ---- How many WAL streams this database's log is (AR0 M0) --------------
 //
@@ -415,6 +424,19 @@ struct SuperBlockFields {
     // first anchor published after the mount clears this in the same page
     // image, so a crash before it mounts the restore again from the start.
     std::uint64_t restore_backup_id;
+
+    // ---- The volume's identity (WAL-AB-001, wal.md §4.1) -----------------
+    //
+    // **This volume's, for its life**: drawn once when the volume is
+    // created and never redrawn - a restore keeps it, where it redraws
+    // `lineage_id`, because the restored volume goes on reading the
+    // backup's own segments. Every WAL segment's header carries it and a
+    // scan refuses a segment that carries another, so a log directory
+    // another data file left is refused at its first header instead of
+    // replayed. **Never 0** in a legal image: `Decode` refuses it.
+    //
+    // What it does not tell apart: a volume and a restore of it.
+    std::uint64_t volume_id;
 };
 
 inline constexpr std::size_t kMagicOffset = 0;
@@ -495,6 +517,11 @@ static_assert(sizeof(WalAnchorFields) == kWalAnchorEntrySize);
 // configuration, it is a typo.
 Status CheckCoreCount(std::uint32_t cores);
 
+// A fresh volume identity (`SuperBlockFields::volume_id`): from the kernel's
+// random source, never 0 and never `kUnnamedVolumeId`. `IoError` when the
+// source gives none - a volume is not created under a guessable identity.
+StatusOr<std::uint64_t> DrawVolumeId();
+
 // A fresh archive lineage id (BR-R10): random, never 0. Drawn when a volume
 // is created and when a restore lays one out, so two histories that share
 // segment numbers never share archive names.
@@ -522,7 +549,11 @@ inline constexpr std::size_t kLineageIdOffset = kCoreCountOffset + 8;
 inline constexpr std::size_t kRestoreBackupIdOffset = kLineageIdOffset + 8;
 static_assert(kLineageIdOffset % alignof(std::uint64_t) == 0);
 
-inline constexpr std::size_t kSuperBlockUsedSize = kRestoreBackupIdOffset + sizeof(std::uint64_t);
+// Appended past restore_backup_id (v44, WAL-AB-001): no existing offset moves.
+inline constexpr std::size_t kVolumeIdOffset = kRestoreBackupIdOffset + sizeof(std::uint64_t);
+static_assert(kVolumeIdOffset % alignof(std::uint64_t) == 0);
+
+inline constexpr std::size_t kSuperBlockUsedSize = kVolumeIdOffset + sizeof(std::uint64_t);
 
 static_assert(kSuperBlockBodyOffset + kSuperBlockUsedSize <= kPageSize);
 
@@ -643,6 +674,13 @@ public:
     // with no image.
 
     // ---- Backup and restore (BR) -----------------------------------------
+
+    // The volume's identity. `CreateFresh` leaves `kUnnamedVolumeId`;
+    // whoever creates a volume that will hold a real log sets a drawn one
+    // before the first encode (`BootstrapDatabase`), and nothing sets it
+    // again.
+    std::uint64_t volume_id() const noexcept { return fields_.volume_id; }
+    void SetVolumeId(std::uint64_t volume) noexcept { fields_.volume_id = volume; }
 
     std::uint64_t lineage_id() const noexcept { return fields_.lineage_id; }
     void SetLineageId(std::uint64_t lineage) noexcept { fields_.lineage_id = lineage; }

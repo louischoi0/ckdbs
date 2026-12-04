@@ -1,0 +1,2796 @@
+{
+ "bin": "/home/ukjin/bench-runs/gd/s4/kds_server.B.85d92ba8e",
+ "seconds": 1234.3,
+ "args": {
+  "bin": "/home/ukjin/bench-runs/gd/s4/kds_server.B.85d92ba8e",
+  "workdir": "/home/ukjin/bench-runs/gd/s4/h4work",
+  "out": "/home/ukjin/bench-runs/gd/s4/h4.json",
+  "cores": "4",
+  "n": 1000,
+  "k": 1000,
+  "warm": 200,
+  "sessions_per_core": 2,
+  "windows": 6,
+  "shapes": "point,update1,named_point,join_point,range201,update1_group"
+ },
+ "cells": [
+  {
+   "shape": "point",
+   "n": 1000,
+   "cores": 4,
+   "sessions": 8,
+   "statements": 48000,
+   "per_core": {
+    "0": {
+     "recycled": 34220,
+     "global_allocs": 9,
+     "foreign_frees": 0,
+     "cached_bytes_after": 13120,
+     "foreign_frees_total": 0,
+     "readings": [
+      1,
+      1
+     ],
+     "vacuous": false
+    },
+    "1": {
+     "recycled": 44091,
+     "global_allocs": 8,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      2
+     ],
+     "vacuous": false
+    },
+    "2": {
+     "recycled": 51744,
+     "global_allocs": 7,
+     "foreign_frees": 0,
+     "cached_bytes_after": 9760,
+     "foreign_frees_total": 0,
+     "readings": [
+      3,
+      2
+     ],
+     "vacuous": false
+    },
+    "3": {
+     "recycled": 62589,
+     "global_allocs": 7,
+     "foreign_frees": 0,
+     "cached_bytes_after": 9760,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      3
+     ],
+     "vacuous": false
+    }
+   },
+   "before": [
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 769,
+     "sched_coro_frame_global_allocs": 8,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 2352
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 1597,
+     "sched_coro_frame_global_allocs": 4,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 2352
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 2397,
+     "sched_coro_frame_global_allocs": 4,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 2352
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 1598,
+     "sched_coro_frame_global_allocs": 4,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 2352
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 1628,
+     "sched_coro_frame_global_allocs": 4,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 2352
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 2398,
+     "sched_coro_frame_global_allocs": 4,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 2352
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 1629,
+     "sched_coro_frame_global_allocs": 4,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 2352
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 2399,
+     "sched_coro_frame_global_allocs": 4,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 2352
+    }
+   ],
+   "after": [
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 64218,
+     "sched_coro_frame_global_allocs": 11,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9760
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 45689,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 64219,
+     "sched_coro_frame_global_allocs": 11,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9760
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 34989,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 64220,
+     "sched_coro_frame_global_allocs": 11,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9760
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 54143,
+     "sched_coro_frame_global_allocs": 11,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9760
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 45690,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 54144,
+     "sched_coro_frame_global_allocs": 11,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9760
+    }
+   ],
+   "windows": [
+    {
+     "0": {
+      "recycled": 6308,
+      "global_allocs": 7,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 8127,
+      "global_allocs": 8,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8150,
+      "global_allocs": 6,
+      "foreign_frees": 0,
+      "cached_bytes_after": 8080,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 9530,
+      "global_allocs": 6,
+      "foreign_frees": 0,
+      "cached_bytes_after": 8080,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 6115,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 6975,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 9167,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       1
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 9830,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       5
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 4833,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 7349,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8516,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 11408,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       5,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 5475,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 7568,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8569,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10493,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       4
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 5877,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 7201,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8572,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10456,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       4,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 5611,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 6868,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8765,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10861,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       3
+      ],
+      "vacuous": false
+     }
+    }
+   ]
+  },
+  {
+   "shape": "update1",
+   "n": 1000,
+   "cores": 4,
+   "sessions": 8,
+   "statements": 48000,
+   "per_core": {
+    "0": {
+     "readings": "one side only"
+    },
+    "1": {
+     "recycled": 11821,
+     "global_allocs": 0,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      3
+     ],
+     "vacuous": false
+    },
+    "2": {
+     "recycled": 13650,
+     "global_allocs": 1,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      2
+     ],
+     "vacuous": false
+    },
+    "3": {
+     "recycled": 16862,
+     "global_allocs": 1,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      1,
+      3
+     ],
+     "vacuous": false
+    }
+   },
+   "before": [
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 46154,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 46155,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 54286,
+     "sched_coro_frame_global_allocs": 11,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9760
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 35826,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 64422,
+     "sched_coro_frame_global_allocs": 11,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9760
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 35827,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 35828,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 54287,
+     "sched_coro_frame_global_allocs": 11,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9760
+    }
+   ],
+   "after": [
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 67937,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 81284,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 81285,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 57976,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 81286,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 67938,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 57977,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 57978,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    }
+   ],
+   "windows": [
+    {
+     "0": {
+      "readings": "one side only"
+     },
+     "1": {
+      "recycled": 1931,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2444,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2834,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       4
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "readings": "one side only"
+     },
+     "1": {
+      "recycled": 1803,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2274,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2976,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       4,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 1069,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 2023,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2388,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       5
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2792,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       1
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 1281,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 2164,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       4
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2084,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       5,
+       1
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2745,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 1309,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 1889,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       4,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2273,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9760,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2789,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "readings": "one side only"
+     },
+     "1": {
+      "recycled": 2004,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2181,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2718,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       3
+      ],
+      "vacuous": false
+     }
+    }
+   ]
+  },
+  {
+   "shape": "named_point",
+   "n": 1000,
+   "cores": 4,
+   "sessions": 8,
+   "statements": 48000,
+   "per_core": {
+    "0": {
+     "recycled": 34837,
+     "global_allocs": 0,
+     "foreign_frees": 0,
+     "cached_bytes_after": 13120,
+     "foreign_frees_total": 0,
+     "readings": [
+      1,
+      1
+     ],
+     "vacuous": false
+    },
+    "1": {
+     "recycled": 41300,
+     "global_allocs": 0,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      3,
+      2
+     ],
+     "vacuous": false
+    },
+    "2": {
+     "recycled": 52903,
+     "global_allocs": 0,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      3
+     ],
+     "vacuous": false
+    },
+    "3": {
+     "recycled": 63533,
+     "global_allocs": 0,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      2
+     ],
+     "vacuous": false
+    }
+   },
+   "before": [
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 82887,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 69403,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 60515,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 43843,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 82888,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 60516,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 69404,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 60517,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    }
+   ],
+   "after": [
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 122307,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 146421,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 101817,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 101818,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 122308,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 146422,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 122309,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 78680,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    }
+   ],
+   "windows": [
+    {
+     "0": {
+      "recycled": 5457,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 6487,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8823,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 11323,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 5691,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 7128,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8339,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10931,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       4
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 5908,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       3
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 7148,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8625,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10425,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       4,
+       2
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 6060,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 6636,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8995,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10399,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 6680,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 6365,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8800,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10261,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 5038,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 7534,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 9314,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10186,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     }
+    }
+   ]
+  },
+  {
+   "shape": "join_point",
+   "n": 1000,
+   "cores": 4,
+   "sessions": 8,
+   "statements": 48000,
+   "per_core": {
+    "0": {
+     "recycled": 34121,
+     "global_allocs": 0,
+     "foreign_frees": 0,
+     "cached_bytes_after": 13120,
+     "foreign_frees_total": 0,
+     "readings": [
+      1,
+      3
+     ],
+     "vacuous": false
+    },
+    "1": {
+     "recycled": 44268,
+     "global_allocs": 0,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      1
+     ],
+     "vacuous": false
+    },
+    "2": {
+     "recycled": 52543,
+     "global_allocs": 0,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      2
+     ],
+     "vacuous": false
+    },
+    "3": {
+     "recycled": 61709,
+     "global_allocs": 0,
+     "foreign_frees": 0,
+     "cached_bytes_after": 11440,
+     "foreign_frees_total": 0,
+     "readings": [
+      3,
+      2
+     ],
+     "vacuous": false
+    }
+   },
+   "before": [
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 148868,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 79489,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 123925,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 148869,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 103376,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 123926,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 148870,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 103377,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    }
+   ],
+   "after": [
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 147645,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 176469,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 113610,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 210579,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 210580,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 113611,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 176470,
+     "sched_coro_frame_global_allocs": 12,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 11440
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 113612,
+     "sched_coro_frame_global_allocs": 17,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13120
+    }
+   ],
+   "windows": [
+    {
+     "0": {
+      "recycled": 5846,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 7186,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8825,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10266,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 5670,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 8074,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8218,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10110,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 6054,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       3
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 7326,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8930,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       1
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 9813,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 6064,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 6604,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       3
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8929,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10509,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       1
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 5665,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 7029,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8884,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10528,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 4819,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13120,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       3
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 8044,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 8752,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 10476,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 11440,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     }
+    }
+   ]
+  },
+  {
+   "shape": "range201",
+   "n": 1000,
+   "cores": 4,
+   "sessions": 8,
+   "statements": 48000,
+   "per_core": {
+    "0": {
+     "recycled": 71205,
+     "global_allocs": 3,
+     "foreign_frees": 0,
+     "cached_bytes_after": 14720,
+     "foreign_frees_total": 0,
+     "readings": [
+      1,
+      1
+     ],
+     "vacuous": false
+    },
+    "1": {
+     "recycled": 88808,
+     "global_allocs": 3,
+     "foreign_frees": 0,
+     "cached_bytes_after": 13040,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      2
+     ],
+     "vacuous": false
+    },
+    "2": {
+     "recycled": 101074,
+     "global_allocs": 3,
+     "foreign_frees": 0,
+     "cached_bytes_after": 13040,
+     "foreign_frees_total": 0,
+     "readings": [
+      3,
+      3
+     ],
+     "vacuous": false
+    },
+    "3": {
+     "recycled": 124071,
+     "global_allocs": 3,
+     "foreign_frees": 0,
+     "cached_bytes_after": 13040,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      2
+     ],
+     "vacuous": false
+    }
+   },
+   "before": [
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 150894,
+     "sched_coro_frame_global_allocs": 13,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 12096
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 215333,
+     "sched_coro_frame_global_allocs": 13,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 12096
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 179685,
+     "sched_coro_frame_global_allocs": 13,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 12096
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 115216,
+     "sched_coro_frame_global_allocs": 18,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13776
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 150895,
+     "sched_coro_frame_global_allocs": 13,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 12096
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 179686,
+     "sched_coro_frame_global_allocs": 13,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 12096
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 179687,
+     "sched_coro_frame_global_allocs": 13,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 12096
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 215334,
+     "sched_coro_frame_global_allocs": 13,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 12096
+    }
+   ],
+   "after": [
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 239703,
+     "sched_coro_frame_global_allocs": 16,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13040
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 339405,
+     "sched_coro_frame_global_allocs": 16,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13040
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 186421,
+     "sched_coro_frame_global_allocs": 21,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 14720
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 280761,
+     "sched_coro_frame_global_allocs": 16,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13040
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 339406,
+     "sched_coro_frame_global_allocs": 16,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13040
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 280762,
+     "sched_coro_frame_global_allocs": 16,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13040
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 239704,
+     "sched_coro_frame_global_allocs": 16,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13040
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 280763,
+     "sched_coro_frame_global_allocs": 16,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 13040
+    }
+   ],
+   "windows": [
+    {
+     "0": {
+      "recycled": 11473,
+      "global_allocs": 3,
+      "foreign_frees": 0,
+      "cached_bytes_after": 14720,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 14827,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 12496,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 16491,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 12496,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 21410,
+      "global_allocs": 3,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 11282,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 14720,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 14290,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 12768,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 17723,
+      "global_allocs": 2,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 20877,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       4
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 13339,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 14720,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 15205,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 16604,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 19043,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       4,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 11046,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 14720,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 14907,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 16739,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 21499,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 12092,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 14720,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 14604,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 16796,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 20717,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 11970,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 14720,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 14970,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 16717,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 20517,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 13040,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     }
+    }
+   ]
+  },
+  {
+   "shape": "update1_group",
+   "n": 1000,
+   "cores": 4,
+   "sessions": 8,
+   "statements": 48000,
+   "per_core": {
+    "0": {
+     "readings": "one side only"
+    },
+    "1": {
+     "recycled": 12204,
+     "global_allocs": 9,
+     "foreign_frees": 0,
+     "cached_bytes_after": 10768,
+     "foreign_frees_total": 0,
+     "readings": [
+      2,
+      2
+     ],
+     "vacuous": false
+    },
+    "2": {
+     "recycled": 13897,
+     "global_allocs": 8,
+     "foreign_frees": 0,
+     "cached_bytes_after": 9088,
+     "foreign_frees_total": 0,
+     "readings": [
+      3,
+      2
+     ],
+     "vacuous": false
+    },
+    "3": {
+     "recycled": 14716,
+     "global_allocs": 8,
+     "foreign_frees": 0,
+     "cached_bytes_after": 9088,
+     "foreign_frees_total": 0,
+     "readings": [
+      1,
+      4
+     ],
+     "vacuous": false
+    }
+   },
+   "before": [
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 600,
+     "sched_coro_frame_global_allocs": 1,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 0
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 436,
+     "sched_coro_frame_global_allocs": 1,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 0
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 164,
+     "sched_coro_frame_global_allocs": 1,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 0
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 403,
+     "sched_coro_frame_global_allocs": 5,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 0
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 601,
+     "sched_coro_frame_global_allocs": 1,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 0
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 437,
+     "sched_coro_frame_global_allocs": 1,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 0
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 602,
+     "sched_coro_frame_global_allocs": 1,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 0
+    },
+    {
+     "core": 0,
+     "sched_coro_frame_recycled": 404,
+     "sched_coro_frame_global_allocs": 5,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 0
+    }
+   ],
+   "after": [
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 14499,
+     "sched_coro_frame_global_allocs": 9,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9088
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 12641,
+     "sched_coro_frame_global_allocs": 10,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 10768
+    },
+    {
+     "core": 1,
+     "sched_coro_frame_recycled": 12642,
+     "sched_coro_frame_global_allocs": 10,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 10768
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 14880,
+     "sched_coro_frame_global_allocs": 9,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9088
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 14881,
+     "sched_coro_frame_global_allocs": 9,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9088
+    },
+    {
+     "core": 2,
+     "sched_coro_frame_recycled": 14500,
+     "sched_coro_frame_global_allocs": 9,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9088
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 14882,
+     "sched_coro_frame_global_allocs": 9,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9088
+    },
+    {
+     "core": 3,
+     "sched_coro_frame_recycled": 14883,
+     "sched_coro_frame_global_allocs": 9,
+     "sched_coro_frame_foreign_frees": 0,
+     "sched_coro_frame_cached_bytes": 9088
+    }
+   ],
+   "windows": [
+    {
+     "0": {
+      "recycled": 1314,
+      "global_allocs": 8,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 1936,
+      "global_allocs": 7,
+      "foreign_frees": 0,
+      "cached_bytes_after": 7408,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2203,
+      "global_allocs": 8,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       4
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2707,
+      "global_allocs": 8,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "readings": "one side only"
+     },
+     "1": {
+      "recycled": 2104,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 7408,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       3
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2384,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       4,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2308,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "readings": "one side only"
+     },
+     "1": {
+      "recycled": 2065,
+      "global_allocs": 2,
+      "foreign_frees": 0,
+      "cached_bytes_after": 10768,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2385,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2442,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       3
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 1335,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 10768,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 2110,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 10768,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       1
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2306,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       4
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2407,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       1
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "recycled": 1377,
+      "global_allocs": 1,
+      "foreign_frees": 0,
+      "cached_bytes_after": 12448,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       1
+      ],
+      "vacuous": false
+     },
+     "1": {
+      "recycled": 1971,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 10768,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2274,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       4,
+       3
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2508,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       1,
+       2
+      ],
+      "vacuous": false
+     }
+    },
+    {
+     "0": {
+      "readings": "one side only"
+     },
+     "1": {
+      "recycled": 2015,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 10768,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       2
+      ],
+      "vacuous": false
+     },
+     "2": {
+      "recycled": 2334,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       3,
+       2
+      ],
+      "vacuous": false
+     },
+     "3": {
+      "recycled": 2339,
+      "global_allocs": 0,
+      "foreign_frees": 0,
+      "cached_bytes_after": 9088,
+      "foreign_frees_total": 0,
+      "readings": [
+       2,
+       4
+      ],
+      "vacuous": false
+     }
+    }
+   ]
+  }
+ ]
+}

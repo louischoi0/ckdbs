@@ -1,0 +1,17 @@
+23:31:13 start
+23:31:52 built opening
+23:31:52 cell o1
+23:32:42 cell o1 rc=rc 0 50s 
+23:32:42 cell c1
+23:33:31 cell c1 rc=rc 0 49s 
+23:33:31 cell o2
+23:34:20 cell o2 rc=rc 0 49s 
+23:34:20 cell c2
+23:35:11 cell c2 rc=rc 0 50s 
+23:35:11 end
+23:35:23 start
+23:35:23 cell c3
+23:36:12 cell c3 rc=rc 0 49s 
+23:36:12 cell o3
+23:37:01 cell o3 rc=rc 0 49s 
+23:37:01 end

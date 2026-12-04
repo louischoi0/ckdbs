@@ -1,0 +1,30 @@
+# r1c4-a1: sec = seconds into the window (end of the second); fw = log writes, mean us; tail = highest-numbered wal-*.log in the side line of that second;
+# res/written/ahead in MiB (ahead = cached bytes less bytes written into the segment); T = tail inode seen under a pool-*.body name; reads = device reads completed, sect_MiB = MiB read
+sec   fw_n  fw_mean_us  slow  commits  tail            res  written  ahead  T  reads  read_MiB
+   1   1095        1.1          1357  wal-0-8.log      64     32.3   31.7  -     13     0.23
+   2   4142        1.5          4806  wal-0-8.log      64     58.5    5.5  -     17     0.31
+   3   3566        1.4          4141  wal-0-9.log      64     22.1   41.9  -      0     0.00
+   4   3754        1.4          4439  wal-0-9.log      64     46.2   17.8  -      0     0.00
+   5   4413        1.3          5277  wal-0-10.log     64      9.7   54.3  -      0     0.00
+   6   1454        1.0          1901  wal-0-10.log     64     35.8   28.2  -     17     0.41
+   7   5191        1.0          6617  wal-0-11.log     64      7.1   56.9  -     24     0.57
+   8   2978        1.4          3473  wal-0-11.log     64     37.9   26.1  -      1     0.01
+   9   4375        1.5          5032  wal-0-11.log     64     63.6    0.4  -      0     0.00
+  10   3159        1.3          3662  wal-0-12.log     64     23.8   40.2  -      5     0.02
+  11    818        0.9          1038  wal-0-12.log     64     39.2   24.8  -      6     0.03
+  12   3488        1.4          4099  wal-0-13.log     64      2.3   61.7  -     48     0.71
+  13   2899        1.6          3418  wal-0-13.log     64     31.2   32.8  -     68     0.98
+  14   4557        1.4          5250  wal-0-13.log     64     58.5    5.5  -      0     0.00
+  15   3847        1.3          4492  wal-0-14.log     64     22.0   42.0  -      0     0.00
+  16    456        1.1           559  wal-0-14.log     64     36.6   27.4  -      0     0.00
+  17   3677        1.2          4524  wal-0-14.log     64     66.1   -2.1  -     44     0.76
+  18   3136        1.0          4012  wal-0-15.log     64     35.2   28.8  -     62     1.06
+  19   4620        1.3          5386  wal-0-16.log     64      0.2   63.8  -      0     0.00
+  20   2780        1.4          3203  wal-0-16.log     64     24.6   39.4  -      0     0.00
+  21   1993        1.3          2432  wal-0-16.log     64     51.3   12.7  -      0     0.00
+  22   3860        1.4          4510  wal-0-17.log     64     19.2   44.8  -      0     0.00
+  23   3327        1.4          3835  wal-0-17.log     64     45.7   18.3  -     21     0.22
+  24   4421        1.5          5166  wal-0-18.log     64      8.4   55.6  -     30     0.32
+  25   2345        1.3          2764  wal-0-18.log     64     29.5   34.5  -      0     0.00
+  26   1936        1.3          2319  wal-0-18.log     64     53.8   10.2  -      0     0.00
+  27   3586        1.5          4190  wal-0-19.log     64     20.0   44.0  -      0     0.00

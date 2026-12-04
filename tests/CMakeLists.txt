@@ -31,6 +31,7 @@ add_executable(kds_tests
     cycle_guard_test.cpp
     leaf_cursor_test.cpp
     crc32c_test.cpp
+    siphash_test.cpp
     page_header_test.cpp
     anchor_page_test.cpp
     file_page_device_test.cpp
@@ -283,6 +284,7 @@ add_executable(kds_tests
     wal_packed_row_test.cpp
     wal_payload_test.cpp
     wal_stream_test.cpp
+    wal_record_tag_test.cpp
     wal_log_scanner_test.cpp
     wal_analysis_test.cpp
     wal_redo_test.cpp
@@ -318,6 +320,7 @@ add_executable(kds_tests
     memory_log_device_test.cpp
     file_log_device_test.cpp
     wal_segment_adopt_test.cpp
+    wal_body_pool_test.cpp
     wal_append_off_latch_test.cpp
     wal_roll_instruments_test.cpp
     commit_wait_spans_test.cpp

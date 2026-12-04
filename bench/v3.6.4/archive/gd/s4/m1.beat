@@ -1,0 +1,20 @@
+06:18:03 start
+06:19:06 cores=1 round 0 done A=430.4 A2=839.7 Acopy=864.2 B=820.5
+06:19:50 cores=1 round 1 done A=826.1 A2=657.4 Acopy=681.4 B=878.4
+06:20:36 cores=1 round 2 done A=894.3 A2=829.6 Acopy=789.3 B=835.2
+06:21:22 cores=1 round 3 done A=498.8 A2=917.3 Acopy=938.7 B=869.4
+06:22:07 cores=1 round 4 done A=779.2 A2=909.1 Acopy=700.7 B=644.4
+06:22:53 cores=1 round 5 done A=946.5 A2=402.4 Acopy=601.9 B=868.4
+06:23:38 cores=1 round 6 done A=770.7 A2=657.7 Acopy=950.6 B=836.2
+06:24:26 cores=1 round 7 done A=748.9 A2=908.5 Acopy=920.8 B=904.1
+06:24:38 cores=1 last run done
+06:25:18 cores=4 round 0 done A=664.5 A2=779.4 Acopy=2631.2 B=564.1
+06:25:54 cores=4 round 1 done A=724.1 A2=652.8 Acopy=712.2 B=780.0
+06:26:28 cores=4 round 2 done A=660.1 A2=675.7 Acopy=650.6 B=725.2
+06:27:15 cores=4 round 3 done A=2815.7 A2=760.2 Acopy=804.3 B=2020.1
+06:27:59 cores=4 round 4 done A=1691.3 A2=707.5 Acopy=2697.1 B=709.5
+06:28:45 cores=4 round 5 done A=1720.3 A2=739.9 Acopy=1525.0 B=719.0
+06:29:26 cores=4 round 6 done A=744.4 A2=751.2 Acopy=646.8 B=2828.0
+06:30:16 cores=4 round 7 done A=760.2 A2=2054.4 Acopy=2046.4 B=2119.9
+06:30:25 cores=4 last run done
+06:30:25 end

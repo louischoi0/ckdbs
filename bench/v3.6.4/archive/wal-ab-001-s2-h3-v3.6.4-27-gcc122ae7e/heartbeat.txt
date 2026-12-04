@@ -1,0 +1,44 @@
+06:53:59 start
+06:54:13 cores=1 round 0 done A=7.2 A2=7.0 Acopy=6.9 B=7.0
+06:54:26 cores=1 round 1 done A=6.9 A2=6.9 Acopy=6.9 B=6.8
+06:54:41 cores=1 round 2 done A=6.8 A2=6.6 Acopy=6.7 B=6.7
+06:54:56 cores=1 round 3 done A=7.0 A2=6.8 Acopy=6.9 B=7.0
+06:55:11 cores=1 round 4 done A=6.7 A2=6.9 Acopy=6.8 B=6.7
+06:55:28 cores=1 round 5 done A=6.7 A2=6.7 Acopy=6.8 B=6.8
+06:55:42 cores=1 round 6 done A=6.7 A2=6.8 Acopy=7.0 B=6.7
+06:55:57 cores=1 round 7 done A=6.8 A2=6.7 Acopy=7.2 B=6.9
+06:56:12 cores=1 round 8 done A=7.1 A2=6.9 Acopy=7.0 B=6.7
+06:56:26 cores=1 round 9 done A=6.7 A2=6.7 Acopy=6.8 B=7.0
+06:56:41 cores=1 round 10 done A=6.8 A2=7.0 Acopy=6.9 B=6.8
+06:56:59 cores=1 round 11 done A=7.1 A2=6.9 Acopy=6.6 B=6.7
+06:57:14 cores=1 round 12 done A=6.7 A2=7.0 Acopy=7.0 B=7.2
+06:57:29 cores=1 round 13 done A=7.1 A2=6.9 Acopy=6.7 B=6.8
+06:57:44 cores=1 round 14 done A=7.2 A2=6.8 Acopy=6.9 B=6.7
+06:57:59 cores=1 round 15 done A=6.8 A2=6.8 Acopy=6.7 B=7.0
+06:58:13 cores=1 round 16 done A=6.9 A2=6.7 Acopy=7.1 B=6.9
+06:58:28 cores=1 round 17 done A=7.0 A2=6.9 Acopy=7.1 B=6.9
+06:58:43 cores=1 round 18 done A=7.3 A2=7.1 Acopy=6.8 B=6.8
+06:58:57 cores=1 round 19 done A=6.9 A2=6.9 Acopy=7.1 B=6.8
+06:59:01 cores=1 last run done
+06:59:16 cores=4 round 0 done A=7.7 A2=7.4 Acopy=7.7 B=7.5
+06:59:31 cores=4 round 1 done A=8.1 A2=7.9 Acopy=7.8 B=7.6
+06:59:46 cores=4 round 2 done A=7.5 A2=7.7 Acopy=7.3 B=7.6
+07:00:00 cores=4 round 3 done A=7.6 A2=7.4 Acopy=7.5 B=7.3
+07:00:16 cores=4 round 4 done A=7.3 A2=7.6 Acopy=7.8 B=7.2
+07:00:31 cores=4 round 5 done A=7.7 A2=7.6 Acopy=7.3 B=7.5
+07:00:46 cores=4 round 6 done A=7.6 A2=7.4 Acopy=7.8 B=7.5
+07:01:01 cores=4 round 7 done A=7.9 A2=7.5 Acopy=7.6 B=7.3
+07:01:17 cores=4 round 8 done A=7.8 A2=7.5 Acopy=7.4 B=7.4
+07:01:32 cores=4 round 9 done A=7.6 A2=7.5 Acopy=7.7 B=7.4
+07:01:47 cores=4 round 10 done A=7.6 A2=7.8 Acopy=7.5 B=7.5
+07:02:02 cores=4 round 11 done A=8.0 A2=7.6 Acopy=7.4 B=7.3
+07:02:18 cores=4 round 12 done A=7.4 A2=7.4 Acopy=7.7 B=7.3
+07:02:34 cores=4 round 13 done A=7.7 A2=7.6 Acopy=7.8 B=7.6
+07:02:49 cores=4 round 14 done A=7.9 A2=7.6 Acopy=7.7 B=7.7
+07:03:06 cores=4 round 15 done A=7.6 A2=7.5 Acopy=7.6 B=7.6
+07:03:21 cores=4 round 16 done A=7.5 A2=7.5 Acopy=7.8 B=7.4
+07:03:36 cores=4 round 17 done A=7.9 A2=7.6 Acopy=7.4 B=7.4
+07:03:52 cores=4 round 18 done A=7.7 A2=7.8 Acopy=7.7 B=7.9
+07:04:07 cores=4 round 19 done A=7.2 A2=7.5 Acopy=7.5 B=7.5
+07:04:11 cores=4 last run done
+07:04:11 end

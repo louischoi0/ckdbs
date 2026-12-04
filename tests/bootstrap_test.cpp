@@ -22,6 +22,25 @@ TEST(BootstrapTest, FreshDatabaseCreatesSuperBlockAndCatalog) {
     EXPECT_EQ(tables_oid.value(), catalog::kSysTablesTable);
 }
 
+// 0 is no identity (WAL-AB-001): a superblock that carries it is refused at
+// its decode, so a fresh database is not made under it - and nothing is.
+TEST(BootstrapTest, AFreshDatabaseIsNotMadeUnderNoIdentity) {
+    storage::InMemoryPageStore store(server::kFirstUserPageId);
+    auto result = BootstrapDatabase(store, 1000, storage::kDefaultInlineCellWidth, 1, nullptr,
+                                    /*volume_id=*/0);
+    ASSERT_FALSE(result.ok());
+    EXPECT_EQ(result.status().code(), StatusCode::kInvalidArgument) << result.status().message();
+    EXPECT_EQ(store.Get(server::kSuperBlockPageId).status().code(), StatusCode::kNotFound);
+
+    auto named = BootstrapDatabase(store, 1000);
+    ASSERT_TRUE(named.ok()) << named.status().message();
+    EXPECT_EQ(named.value().superblock.volume_id(), kUnnamedVolumeId);
+    EXPECT_TRUE(named.value().created);
+    auto again = BootstrapDatabase(store, 2000);
+    ASSERT_TRUE(again.ok()) << again.status().message();
+    EXPECT_FALSE(again.value().created);
+}
+
 TEST(BootstrapTest, SecondBootstrapLoadsExistingSuperBlockWithoutReRunningCatalog) {
     storage::InMemoryPageStore store(server::kFirstUserPageId);
 

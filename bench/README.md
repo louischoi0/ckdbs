@@ -226,6 +226,27 @@ too"* (given in Korean, rendered here).
   by CLA or a subagent, states the cell's waits beside its throughput, and
   says so where a file has none.
 
+## A measurement names its method - since 2026-12-03 (WAL-AB-002)
+
+The device's state is an independent variable (operator, 2026-12-03;
+`CLAUDE.md`). A results file's Stamp carries a row **Method** with one of
+these names and, for `DEV-FIXED`, its level. **A figure is compared only
+with figures of the same method and level.** Which method a measuring
+stage runs under is the operator's, asked when the stage opens. Source:
+`instructions/v3.6.0/workorder-wal-ab-002-pool-read-on-a-fixed-device.md`
+§2, moved here at that order's close (its Q7).
+
+| name | the device | its state | reads | cannot read |
+|---|---|---|---|---|
+| **`DEV-FIXED`** | a memory-backed `null_blk` device with XFS, made new for every cell, its completion delay set (`bench/v3.6.5/archive/wal-ab-002-s0/rig/`) | set: `L0` (none), `L100` (100 µs), `L1000` (1 ms) | the engine's own cost at a known device cost | a real drive's cache, queue and flush; durability across a power cut |
+| **`DEV-GATED`** | the host's NVMe | admitted: a cell starts only on a probe at or above 90 % of the rested reading, after 90 s idle | the engine on a real drive that began rested | a drive that fills its cache inside a cell |
+| **`DEV-ASIS`** | the host's NVMe, run whatever the probe reads | met, and reported | nothing across cells | - |
+| **`DEV-TMPFS`** | the log on tmpfs | absent | a floor with no device; CPU an operation | a sync's cost, a body's write |
+
+`DEV-FIXED` is not yet proved a method on this host: its H1 (two A cells
+of a level within 5 %) is unrun, and no figure is taken under it until it
+is (that order's R1).
+
 ## What was deleted, and where it is held
 
 Each deletion was on the operator's word. The last commit holding the files

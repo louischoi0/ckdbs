@@ -1,0 +1,18 @@
+| cell | arm | ASH samples | by class | `commit.wal_flush` an operation (exact, whole mix) | `sched.run_queue` an operation | `app.lock_wait` an operation | top events |
+|---|---|---|---|---|---|---|---|
+| r1c4-a1 | A | 8,565 samples (dropped 0) | Commit 68 %, CPU 24 %, Application 7 %, System I/O 1 % | 4,958 µs | 715 µs | 507 µs | commit.wal_flush 68.5 %, cpu.on_cpu 24.3 %, app.lock_wait 6.5 %, sysio.wal_write 0.6 % |
+| r1c4-b | B | 8,672 samples (dropped 0) | Commit 51 %, CPU 37 %, Application 10 %, System I/O 1 % | 4,774 µs | 864 µs | 889 µs | commit.wal_flush 51.3 %, cpu.on_cpu 37.5 %, app.lock_wait 10.4 %, sysio.wal_write 0.7 % |
+| r1c4-w | W | 8,499 samples (dropped 0) | Commit 68 %, CPU 24 %, Application 7 %, System I/O 1 % | 5,424 µs | 708 µs | 497 µs | commit.wal_flush 68.4 %, cpu.on_cpu 23.7 %, app.lock_wait 6.9 %, sysio.wal_write 0.7 % |
+| r1c4-a2 | A | 8,719 samples (dropped 0) | Commit 81 %, CPU 14 %, Application 4 %, System I/O 1 % | 9,994 µs | 621 µs | 441 µs | commit.wal_flush 81.5 %, cpu.on_cpu 13.8 %, app.lock_wait 3.8 %, sysio.wal_write 0.7 % |
+| r1c8-a1 | A | 8,877 samples (dropped 0) | Commit 92 %, CPU 5 %, System I/O 2 %, Application 2 % | 21,351 µs | 283 µs | 377 µs | commit.wal_flush 91.9 %, cpu.on_cpu 5.0 %, app.lock_wait 1.6 %, sysio.wal_write 1.3 % |
+| r1c8-b | B | 8,776 samples (dropped 0) | Commit 80 %, CPU 14 %, Application 4 %, System I/O 2 % | 17,739 µs | 397 µs | 811 µs | commit.wal_flush 80.2 %, cpu.on_cpu 14.4 %, app.lock_wait 3.9 %, sysio.wal_write 1.1 % |
+| r1c8-w | W | 8,636 samples (dropped 0) | Commit 86 %, CPU 9 %, Application 3 %, System I/O 2 % | 13,909 µs | 334 µs | 432 µs | commit.wal_flush 85.6 %, cpu.on_cpu 9.5 %, app.lock_wait 3.2 %, sysio.wal_write 1.5 % |
+| r1c8-a2 | A | 8,837 samples (dropped 0) | Commit 92 %, CPU 5 %, System I/O 2 %, Application 2 % | 20,370 µs | 281 µs | 375 µs | commit.wal_flush 92.2 %, cpu.on_cpu 4.8 %, app.lock_wait 1.5 %, sysio.wal_write 1.2 % |
+| r2c4-a1 | A | 8,816 samples (dropped 0) | Commit 85 %, CPU 10 %, Application 3 %, System I/O 1 % | 12,090 µs | 626 µs | 468 µs | commit.wal_flush 85.2 %, cpu.on_cpu 10.5 %, app.lock_wait 3.1 %, sysio.wal_write 1.0 % |
+| r2c4-w | W | 8,692 samples (dropped 0) | Commit 78 %, CPU 17 %, Application 4 %, System I/O 1 % | 7,990 µs | 667 µs | 472 µs | commit.wal_flush 77.9 %, cpu.on_cpu 16.6 %, app.lock_wait 4.3 %, sysio.wal_write 0.9 % |
+| r2c4-b | B | 8,913 samples (dropped 0) | Commit 52 %, CPU 36 %, Application 10 %, System I/O 1 % | 10,668 µs | 1,143 µs | 2,026 µs | commit.wal_flush 52.2 %, cpu.on_cpu 36.4 %, app.lock_wait 9.9 %, sysio.wal_write 1.1 % |
+| r2c4-a2 | A | 8,760 samples (dropped 0) | Commit 84 %, CPU 11 %, Application 4 %, System I/O 1 % | 12,044 µs | 634 µs | 451 µs | commit.wal_flush 84.4 %, cpu.on_cpu 11.1 %, app.lock_wait 3.5 %, sysio.wal_write 0.8 % |
+| r2c8-a1 | A | 8,452 samples (dropped 0) | Commit 79 %, CPU 15 %, Application 5 %, System I/O 1 % | 7,555 µs | 386 µs | 489 µs | commit.wal_flush 79.4 %, cpu.on_cpu 14.7 %, app.lock_wait 4.6 %, sysio.wal_write 1.0 % |
+| r2c8-w | W | 8,665 samples (dropped 0) | Commit 85 %, CPU 10 %, Application 3 %, System I/O 1 % | 10,921 µs | 390 µs | 485 µs | commit.wal_flush 85.2 %, cpu.on_cpu 10.1 %, app.lock_wait 3.3 %, sysio.wal_write 1.2 % |
+| r2c8-b | B | 8,748 samples (dropped 0) | Commit 78 %, CPU 16 %, Application 4 %, System I/O 2 % | 12,706 µs | 409 µs | 748 µs | commit.wal_flush 77.7 %, cpu.on_cpu 16.2 %, app.lock_wait 4.3 %, sysio.wal_write 1.4 % |
+| r2c8-a2 | A | 8,887 samples (dropped 0) | Commit 91 %, CPU 6 %, Application 2 %, System I/O 2 % | 20,940 µs | 301 µs | 392 µs | commit.wal_flush 90.9 %, cpu.on_cpu 5.7 %, app.lock_wait 1.8 %, sysio.wal_write 1.3 % |

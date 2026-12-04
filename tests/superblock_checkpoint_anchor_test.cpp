@@ -646,7 +646,7 @@ TEST_F(SuperBlockAnchorTest, LeftoversBelowTheMountAnchorGoWithTheFirstPublishNo
     std::filesystem::remove_all(dir);
     constexpr std::uint64_t kSegment = wal::kMinSegmentSize;
     {
-        auto device = wal::FileLogDevice::Open(dir, 0, kSegment);
+        auto device = wal::FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment);
         ASSERT_TRUE(device.ok());
         auto wal = wal::WalManager::Open(device.value().get(), clock_, /*core_id=*/0);
         ASSERT_TRUE(wal.ok());
@@ -661,7 +661,7 @@ TEST_F(SuperBlockAnchorTest, LeftoversBelowTheMountAnchorGoWithTheFirstPublishNo
     };
 
     // The mount: the anchor names segment 2.
-    auto device = wal::FileLogDevice::Open(dir, 0, kSegment, /*first_needed=*/2);
+    auto device = wal::FileLogDevice::Open(kds::kUnnamedVolumeId, dir, 0, kSegment, /*first_needed=*/2);
     ASSERT_TRUE(device.ok()) << device.status().message();
     EXPECT_TRUE(present(0) && present(1)) << "Open deletes nothing";
     auto wal = wal::WalManager::Open(device.value().get(), clock_, /*core_id=*/0);
