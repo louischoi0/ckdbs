@@ -6,13 +6,15 @@
 
 #include <gtest/gtest.h>
 
+#include "retire_keys.hpp"
+
 #include "kds/base/current_core.hpp"
 #include "kds/exec/catalog_spills.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/varheap.hpp"
 
-// **A carried spill through a crash and through `PURGE`** (BN-S5,
+// **A carried spill through a crash and through the retire** (BN-S5,
 // `instructions/v3.0.0/workorder-bn-opt-read-update-path.md` BN-R3, BN-Q4
 // (a)): an UPDATE that does not assign a spilled column carries its cell, so
 // the new version names the old version's var-heap slot. The live rollback's
@@ -23,7 +25,7 @@
 //     left undecided, mounts with the value still live and readable - its
 //     undo restores a version that names the same slot and releases nothing,
 //     because the carry appended nothing;
-//   - `PURGE` of a row whose older versions carried the value releases that
+//   - the retire of a row whose older versions carried the value releases that
 //     one slot, and no other row's (a second release of it would not show:
 //     `varheap::PageRelease` is idempotent).
 
@@ -154,16 +156,16 @@ TEST(VarHeapCarryCrashTest, APurgeOfARowWhoseVersionsCarriedAValueReleasesIt) {
         Ok(d, "DELETE FROM t WHERE id = 5");
         EXPECT_EQ(LiveValues(rig->store(), five[0].first), live)
             << "an update or the delete released a value";
-        ASSERT_EQ(d.Dispatch("PURGE FROM t WHERE id = 5").response, "PURGED 1");
+        ASSERT_EQ(testing_retire::RetireKeys(d.catalog(), rig->store(), &rig->wal(), "t", 5, 5), 1u);
         EXPECT_EQ(LiveValues(rig->store(), five[0].first), live - 1)
-            << "the purge did not release the shared value";
+            << "the retire did not release the shared value";
         ASSERT_TRUE(rig->Snapshot(image.path).ok());
     }
     auto mounted = Mount(image.path);
     ASSERT_TRUE(mounted.ok()) << mounted.status().message();
     CurrentCoreGuard as(0);
     EXPECT_NE(Row(*mounted.value(), 9).find(kLong + ",1"), std::string::npos)
-        << "the purge released another row's value";
+        << "the retire released another row's value";
     Ok(mounted.value()->dispatcher(), "INSERT INTO t VALUES (5, 'back', 7)");
 }
 

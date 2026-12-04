@@ -302,13 +302,13 @@ data-file sync.
 - **Class:** Application
 - **Kind:** timed
 - **In DB time:** yes
-- **p1:** waited_trx — the undecided writer, or the deleter every reader must pass, that the `PURGE` waits out; 0 when it waits for older statements' epochs.
+- **p1:** waited_trx — the undecided writer, or the deleter every reader must pass, that the statement waits out; 0 when it waits for older statements' epochs.
 - **p2:** (unused)
 - **p3:** (unused)
-- **Meaning:** A `PURGE` waits for a writer's decide or for the read horizon to pass a deleter it would retire; a `PURGE DROPPED COLUMNS` waits for every statement older than the drop to end. Polled, bounded by the purge's 1 s horizon wait.
-- **Usual causes:** A long-lived reader or open transaction; an undecided writer of a row in the window.
-- **Remedies:** End the old transaction; retry the `PURGE`.
-- **Sites:** The `PURGE` wait in the dispatcher.
+- **Meaning:** An autocommit `INSERT` naming a declared-Keystone heap's deleted key waits for the read horizon to pass the deleter of the tombstone it would retire; a `PURGE DROPPED COLUMNS` waits for a writer's decide, for the read horizon, and for every statement older than the drop to end. Polled, bounded by the 1 s horizon wait (`exec::kPurgeHorizonWaitNs`).
+- **Usual causes:** A long-lived reader or open transaction; an undecided writer of a row the statement must write.
+- **Remedies:** End the old transaction; retry the statement.
+- **Sites:** The horizon wait in the dispatcher (`DispatchAsync`'s `purge_wait` loop).
 
 ### app.lock_conflict
 

@@ -7,7 +7,8 @@ Stages landed: S0, the census (`key-aa-001-s0-census.md`); S1, the proof
 (`key-aa-001-s1-proof.md`), with Q1 to Q4 and Q11 to Q16 adopted under
 auto gate (§5a); S2, K1 in the engine; S3, the retire (the engine retires
 a delete-marked row unasked; H4's A/B not executed, owed to the close);
-see §9.
+S4, `PURGE FROM` removed (Q5 (a) adopted under auto gate; no statement
+retires a deleted row); see §9.
 
 Written 2026-12-04 by CLA in a claude.ai session on
 `key-aa-001-key-rebound-and-updated`, a branch of the session's clone, from
@@ -398,7 +399,7 @@ statement meets, at byte 0.
 | Q2 `[quiet-wrong]` | Who retires a tombstone nobody names again | (a) C2a, a driver; (b) C2b, the driver and the write path; (c) C2c, the undo recycle | (b); (c) read in S0 and taken instead if the record finds its leaf | **(b)**, under the proof's RT1 to RT6, the write path's retire at an `INSERT`'s full leaf only (R3); CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §2). S0: (c) is not taken - the recycle reads no record and forgets its chain at a restart (census §6) |
 | Q3 | A key `UPDATE` of a row a child references | (a) refused as a parent `DELETE` is; (b) the children follow | (a): CASCADE is refused today (`foreign-keys.md`) | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §5.2, K-5) |
 | Q4 `[quiet-wrong]` | A relation carrying a Transition | (a) a deleted key is free and a key updates: a row placed at a freed key is a new row and must start at an initial state, as every insert must; (b) a deleted key is free, a key `UPDATE` is refused; (c) neither: its tombstones are kept | (a): an insert is already held to an initial state, and (c) keeps every tombstone for the relation's life | **(a)**, a key `UPDATE` continuing its row and freeing its old key only from a deletable state (KU-7, corrected at S1's review); CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §6). "A key on a governed relation is bound for life" is given up |
-| Q5 | What "the PURGE statement" covers | (a) `PURGE FROM` alone; (b) `PURGE INDEX` too, its driver on by default | (a); the index's unasked purge is `index_purge_driver`'s own question | open |
+| Q5 | What "the PURGE statement" covers | (a) `PURGE FROM` alone; (b) `PURGE INDEX` too, its driver on by default | (a); the index's unasked purge is `index_purge_driver`'s own question | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796400780186), at S4. `PURGE INDEX` and `PURGE DROPPED COLUMNS` stand as they are |
 | Q6 | "The PK's fixation to an integer", outside a btree | (a) nothing is built: a heap already declares a key of any indexable type over a hidden Keystone (DN, `heap-and-tuple.md` §3.1b); (b) something the operator names | (a), as CLA's reading of the second word; asked | open |
 | Q7 | A leaf every slot of which is retired | (a) its removal is a `BTREE` order of its own, written when S0 lands; (b) a stage of this order | (a): it reopens DK-R5 by name and is larger than any stage here | open |
 | Q8 | The method of S3's, S5's and the close's cells | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | asked when each opens (R9) | open |
@@ -520,6 +521,63 @@ statement meets, at byte 0.
     (§9); Q8's method for S3 is therefore not named, and both go to the
     milestone's close.
 - **Not marked at S3**: Q5 (S4), Q8, Q9.
+- **Q5 - (a).** CLA's proposal, adopted under auto gate
+  (runner run 1796400780186). "The PURGE statement" is `PURGE FROM`
+  alone; `PURGE INDEX`, its driver off by default, and `PURGE DROPPED
+  COLUMNS` are untouched (R8).
+- **S4 - what was left to the build**, each CLA's proposal, adopted
+  under auto gate (runner run 1796400780186), none the operator's own
+  word, each reversible while S5 and S6 are open:
+  - what `PURGE FROM` answers: `InvalidArgument`, "unknown statement
+    'PURGE <the next token>'", naming what the head is followed by and
+    that a deleted row is retired by the engine, at the head token's
+    byte (§2.4's "at byte 0" for a statement that opens with it). The
+    refusal is the parser's, so it is the same inside a `READ WRITE`
+    transaction, which it does not end, and for every spelling that is
+    neither `PURGE INDEX` nor `PURGE DROPPED`. The gates that read the
+    head before the parse answer first, as they do for the two
+    statements that stand: a `READ ONLY` transaction, the archive gate,
+    a template's body;
+  - `HandlePurge` parses before it refuses a statement inside a
+    transaction, so a spelling that is no statement is answered as one
+    and not as "not implemented"; the two statements that stand are
+    refused inside a transaction as before, a malformed one now by its
+    parse refusal first;
+  - **kept**: `exec::PurgeKey`, the primitive, whose engine caller is an
+    `INSERT` naming a declared-Keystone heap's deleted key
+    (`FreeHeapTombstone`, Q12 (a)); `DispatchOutcome::purge_wait` and
+    `exec::kPurgeHorizonWaitNs`, which `PURGE DROPPED COLUMNS` and that
+    heap rebind still set; `stats::RelationWrite::kPurge` and
+    `sys.relation_stats.purged`, now the engine's retires alone (§2.4:
+    no second name); the statement kind `PURGE`, the template's refusal
+    of the head and the archive gate, which the two statements that
+    stand still meet;
+  - **nothing takes the statement's place for a tombstone whose note
+    was lost** (`known-gaps.md` KG-522): until S4 an administrator could
+    retire it by `PURGE FROM`; now it stands until an `INSERT` fills its
+    leaf or names its key. The whole pass, at mount or on a cadence, is
+    not built and stays the operator's to choose;
+  - the sim: the `PURGE` operation and the oracle's model of it are
+    gone, the `DELETE` that drew beside it runs in its place, and the
+    harness tick (`SimInstance::ReclaimStep`) steps the retire driver, so
+    every committed seed's reads are checked with the engine's retires
+    under way (`SimVerdict::unasked_retired_rows`). A seed's operations
+    at the positions that drew a `PURGE` are other operations now; no
+    seed left or joined the corpus;
+  - the suites: a cell whose subject was the statement is deleted, a
+    cell that used the statement to reach a state is ported - to the
+    driver's step where its fixture has a lock table, to an `INSERT`
+    naming the key, or to `tests/retire_keys.hpp`'s `RetireKeys` (the
+    primitive, key by key, for a test with no transaction open). §9
+    names each;
+  - issuers outside the suites: `scripts/bs/fuzz_seeds.py`'s seed is
+    `PURGE INDEX tv` (the corpus file swapped with it);
+    `tools/fr_agent_proof.py`'s outside-the-capability list names `PURGE
+    DROPPED COLUMNS FROM models`; `tools/dm_s0_premise.py` loses its
+    `purge_pk` shape and `tools/ee_s0_premise.py` its `purge` arm. None
+    of the three tools was run after the edit (each needs a served
+    instance); they compile.
+- **Not marked at S4**: Q8, Q9.
 
 ## 6. Stages
 
@@ -1076,3 +1134,148 @@ The contract is `docs/spec/heap-and-tuple.md` §4.1e, written in this stage
   inputs, 5,957 of 5,957 run passed, and nothing after it is a build
   input. `main` is untouched. This line is a later commit on the work
   branch, carried by S4's offer.
+
+### S4 landed 2026-12-04, `PURGE FROM` removed
+
+`PURGE FROM` is no statement (R5, Q5 (a)): the parser refuses it as an
+unknown statement, the dispatcher's row purge is gone, and a deleted row
+is retired by the engine alone (§4.1e of `docs/spec/heap-and-tuple.md`).
+`PURGE INDEX` and `PURGE DROPPED COLUMNS` stand as they were (R8).
+
+- [opened] S4 on `wf-key-aa-001` at `59936a176`
+  (`v3.6.11-40-g59936a176`), runner run 1796400780186, auto gate on.
+- [implemented] The parser: `ParsePurge` reads `INDEX` or `DROPPED
+  COLUMNS FROM <t>` and refuses every other continuation, the end of
+  input included, `InvalidArgument` "unknown statement 'PURGE <token>'
+  (PURGE is followed by INDEX or DROPPED COLUMNS; a deleted row is
+  retired by the engine, and no statement asks for it)" at the head
+  token's byte. `PurgeStmt` carries no `WHERE`.
+- [implemented] The dispatcher: `HandlePurge` parses, then refuses a
+  statement inside a transaction, then routes to the two statements that
+  stand. Gone, about 420 lines: the row purge's three phases,
+  `EmbeddedPurgeWindow`, `PurgeConjunctRefusal`, `TupleKeyWindow::
+  unfolded`, `SetPurgeSeamForTest`. Kept, each with a caller that
+  stands (§5a): `exec::PurgeKey`, `purge_wait` and
+  `kPurgeHorizonWaitNs`, `RelationWrite::kPurge`, the statement kind
+  `PURGE`. No format event; `kSuperBlockVersion` unmoved at 44.
+- [implemented] The sim: the `PURGE` operation, the oracle's model of it
+  (`ExpectPurge`, `ApplyPurge`, `NotePurgeUnknown`, `MaybeFreed`) and
+  the loop's `CheckPurge` are gone; a roll that drew a `PURGE` runs the
+  `DELETE` beside it. `SimInstance::ReclaimStep` steps the retire driver
+  (`StepTombstoneRetire(16)`) on the harness tick and the verdict
+  carries `unasked_retired_rows`; `SimLoop.
+  CleanRunsHoldOnEveryCommittedSeed` asserts the corpus retired a row,
+  so its reads are checked against the oracle with the engine's retires
+  under way.
+- [implemented] The suites, 26 files that ran the statement. **Deleted,
+  each with its reason:**
+  `tests/purge_key_rig_test.cpp` whole (4 cells: the statement's races
+  between its phases on two cores; the retire's are
+  `TombstoneRetireRigTest`'s); `PurgeWaitTest` (7 cells of
+  `lock_family_test.cpp`: the statement's horizon wait and its re-run;
+  the wait that stands is `KeyRebindWaitTest`'s and
+  `CleanDroppedWaitTest`'s); the statement's own cells of
+  `purge_key_test.cpp` (its grammar, refusals, counts, windows); one
+  cell each of `column_name_case_test.cpp`, `key_set_test.cpp`,
+  `in_run_reclaim_test.cpp` (the statement's refusal of an ambiguous
+  name, its refusal of a key list, a purge in flight holding the
+  in-run reclaim) and `transition_test.cpp` (the
+  refusal on a governed relation, which Q4 (a) gave up); the ranged
+  purge's crash cell of `purge_key_crash_test.cpp`. **Two claims are
+  pinned nowhere now, because nothing promises them**: a ranged purge's
+  key-order prefix under a crash, and the purge wait's re-run meeting a
+  DDL.
+  **Ported:** `purge_key_test.cpp` is `key_rebind_consumers_test.cpp`:
+  Census B's six consumer cells run twice, the tombstone retired first
+  and placed over (`KeyRebindConsumersTest`, each cell asserting its
+  arm by `sys.relation_stats.purged`), beside the leaf shapes a retire
+  leaves, a release refused after its retire (RT3: the `INSERT` answers
+  the refusal, the slot stays retired, the re-run is placed) and the
+  refusal `PURGE FROM` meets. `purge_key_crash_test.cpp` keeps the
+  primitive's six storage cells and crashes the retire at an `INSERT`
+  naming the key and at a full leaf, after every record. A cell that
+  used the statement to reach a state now steps the driver (fixtures
+  with a lock table), names the key again, or calls
+  `tests/retire_keys.hpp`'s `RetireKeys` (10 files).
+  `TombstoneRetireTest` gains `ATombstoneAReadOnlyTransactionStillNeeds
+  IsKeptAcrossItsStatements`. Net: 5,957 cells at S3, 5,942 now.
+- [implemented] Issuers outside the suites: the fuzz seed and its corpus
+  file, and three tools (§5a). The generator's other 18 seeds the
+  committed corpus lacks were not added: not S4's.
+- [implemented] The contract sentences, in this stage (R10):
+  `heap-and-tuple.md` §4.1c rewritten as the retire of one tombstone and
+  what it leaves (PU4, PU5, PU6, PU8, PU9, PU11, PU12 kept, each still
+  cited by code; PU1, PU2, PU3, PU7, PU10, the statement's alone, gone)
+  with sentences of §3.1b, §3.1c, §4.1d, §4.1e and §8;
+  `transition.md` §5 (Q4 (a): a Transition governs a row, a governed
+  relation's rows are retired as any relation's, nothing is refused for
+  the Transition; the key `UPDATE` half is S5's);
+  `keystoneid-invariant.md`; `parser-v2.md` (and `ON CONFLICT DO
+  NOTHING` at a delete-marked key, stale since S2); `sys-views.md`,
+  `wait-events.md`, `txn.md`, `cabin.md`, `namespace.md`,
+  `foreign-keys.md`, `assertion.md`, `plan-stats.md`, `view.md`,
+  `extension.md`; `manual/sql/sql.md` (the statement's section is "A
+  deleted row's retire"; the queue paragraph no longer schedules a
+  `PURGE`); `sim/README.md`; `CLAUDE.md`'s Keystone and Transitions
+  rows. `known-gaps.md`: KG-333, KG-402 and KG-451 (the statement's
+  alone) and KG-422 (closed by S3's retire) struck, each row marked
+  retired in `instructions/v3.5.0/known-gaps-coverage.md`; KG-522,
+  KG-060, KG-520, KG-314, KG-358, KG-397, KG-404, KG-407, KG-445, KG-452
+  and KG-274 reworded.
+- [error] The first run of the ported cells, 642 of 645: three cells
+  expected a retire at an `INSERT` on fixtures with no lock table, where
+  the retire-first gate is off (RT4) and the row is placed over. The
+  finding under it: `KeyRebindConsumersTest`'s two arms had both run
+  placed over. The fixture carries a lock table now and each cell
+  asserts its arm; `ShowSugarTest`'s cell, whose instance has none, pins
+  that a row placed over counts no retire.
+- [verified] S4's review: `critics-developer`, one pass over the code,
+  sim, tests and tools, reading only. **No blocking defect.** Applied:
+  each `KeyRebindConsumersTest` cell asserts its arm (a declined retire
+  falls to the other arm without a sign); the fixture's `SlotOf` is
+  `retire_keys.hpp`'s; four comments (a cell's header in
+  `tombstone_retire_test.cpp`, `TupleKeyWindow`'s users, two that still
+  said the statement's name). Read and found sound: no reference left to
+  what was removed; every helper kept still has a caller; a seed replays
+  as it did (`Rng::Fork` is `const`, so removing the purge stream shifts
+  nothing); the driver in the sim judges RT1 itself and retires only
+  rows the oracle already holds deleted; every `RetireKeys` caller is
+  quiescent.
+- [discarded] Three of the review's proposals, each with its reason: the
+  sim reading its retires from the driver instead of a
+  `RelationStats` delta (it needs an engine return value for a harness
+  counter; the delta cannot go backwards, and its under-count needs
+  4,096 relations on a core, which no seed makes); the refusal echoing
+  a string literal's quotes (it echoes the token as the general
+  unknown-statement refusal does); `RetireKeys` looping for good at `hi
+  = 2^64 - 1` (a Keystone id ends at 2^48 - 1 and every caller passes a
+  bounded range).
+- [verified] S4's gate, the full suite: the hook's range (`ctest -LE
+  bs-nightly`) at `-j4` on the tree this stage commits, built over
+  `59936a176`, the review's edits in - **5,942 of 5,942 not failed, 0
+  failed**, 275.69 s (2026-12-05 01:50 to 01:54 (KST)). Two of the
+  5,942 are `CatalogPageCeilingTest` cells that skip themselves without
+  `KDS_TEST_LARGE_CATALOG`, and three more are `DISABLED_` in source and
+  were not run: neither is S4's and neither is a pass; S3's run had the
+  same five. No build input changed after the run; the edits after it
+  are this order, the index rows and the register.
+- [measured] The stage's time budget (25 minutes for tests and builds),
+  timed run by run: 6 builds, 3 min 51 s; 4 cell runs, 3 min 56 s; one
+  suite pass, 4 min 36 s - **12 min 23 s**. Nothing was cut. No run
+  waited on the build lock for a time the logs show.
+- [paused] **Overhead not measured; measured at the milestone's close.**
+  S4 removes a statement and adds nothing to another statement's path.
+- [paused] Not verified, named: the three tools were not run after their
+  edit (they compile); KG-358's premise that a retire can run under an
+  online backfill is read from `IX` against the build's `IS`, not
+  tested; whether the role gate answers `PURGE FROM` before the parse
+  was not read, and no document claims it.
+- [paused] `README.md`'s "Issue-once identity" line still says "unless
+  an explicit `PURGE` frees it": Q9, the operator's own wording, S6.
+  `docs/conceptnotes/` (three notes) and `docs/pending/` (four) name
+  `PURGE` as a statement and were left: a note and a deferred question
+  decide nothing.
+- [paused] The S2 to S4 group's `z` tag is due with this stage and is
+  not made: `rule-dev-branch.md` rule 6 makes no version tag from
+  `dev`, and the highest tag, `v3.6.11`, is on `main`. With the S0 to S1
+  group's it is the operator's to settle.

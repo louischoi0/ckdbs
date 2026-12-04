@@ -120,9 +120,9 @@ TEST_F(VarHeapLifetimeTest, AnUpdateOfAnotherColumnCarriesTheSpilledValue) {
     // versions now share one value, which is what binds every release of a
     // superseded value: only once the newest version naming it is reclaimed
     // (`heap-and-tuple.md` §3.4). The releasers that exist honour that by
-    // construction - rollback releases only its own appends, `PURGE` only
+    // construction - rollback releases only its own appends, a retire only
     // the tombstone's cells: the rollback cells are below, the recovery and
-    // `PURGE` cells `varheap_carry_crash_test.cpp`.
+    // retire cells `varheap_carry_crash_test.cpp`.
     Session s;
     ASSERT_EQ(Run(s, "CREATE TABLE t (id int64, note varchar, n int64)").substr(0, 7), "CREATED");
     ASSERT_EQ(Run(s, "INSERT INTO t VALUES ('" + Spilling('a') + "', 1)").substr(0, 8),

@@ -3,8 +3,8 @@
 Status: **built and enforcing** (BV, v3.2.0,
 `instructions/v3.2.0/workorder-bv-transition-constraints.md`; concept:
 `docs/conceptnotes/cn4-transition-constraints.md`, CN-4, now history).
-Depends on: `docs/rules/keystoneid-invariant.md` K1/K2 and its `PURGE`
-exception, the dispatcher's write paths (`InsertOneRow`, `UpdateInner`,
+Depends on: `docs/rules/keystoneid-invariant.md` K1/K2, the dispatcher's
+write paths (`InsertOneRow`, `UpdateInner`,
 `DeleteInner`), the catalog memo and schema word (`docs/spec/catalog.md`),
 first-updater-wins (`docs/spec/txn.md` §5).
 
@@ -163,13 +163,14 @@ by `>`: two adjacent tokens, so the lexer and the fingerprint do not move.
 - **T10 — `ON INSERT` and `ON UPDATE` are required.** `ON DELETE FROM` is
   optional, and permissive when omitted.
 
-## 5. `PURGE`
+## 5. A deleted row's retire
 
-`PURGE` on a relation carrying a Transition is refused `Unsupported` at the
-relation's byte, naming the Transition. The refusal was built to keep a
-key bound for life; a deleted key is free without a `PURGE` now (§2), so
-it guards nothing and stands only while the statement does. `DROP
-TRANSITION` lifts it.
+A Transition governs a row, not a key (§2, KEY-AA-001 Q4 (a)): a key is
+freed only from a deletable state, by a `DELETE`, and the row that takes it
+is an `INSERT` held to the initial states. A governed relation's
+delete-marked rows are retired by the engine as any relation's are
+(`heap-and-tuple.md` §4.1e); no statement retires one, and nothing about a
+retire is refused for the Transition.
 
 ## 6. Storage
 

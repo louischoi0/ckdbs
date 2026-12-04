@@ -85,11 +85,6 @@ struct Op {
         // so the relation count holds and the next mount's reclaim has pages
         // a later creation can reuse.
         kDropTable,
-        // PURGE (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`): frees
-        // the deleted keys of `[lo, hi]`, inclusive, on a btree, in
-        // autocommit only. `lo == hi` is the one-key form, which refuses a
-        // live key; a wider window passes over one.
-        kPurge,
         // A column cycle step (CD, `instructions/v3.4.0/workorder-cd-dropped-
         // column-cleaning.md` §2 S5) on the one slot every table reserves,
         // outside a transaction: ADD COLUMN x, a spilled value into x, DROP
@@ -134,9 +129,9 @@ struct Op {
     // kSelectTupleKey, kInsertNamed, kInsertKeyed; kMoveKey's old key;
     // kUpdate/kDelete when by_tuple_key
     std::uint64_t key = 0;
-    // kSelectRange, kPurge; kSelectOrdered's order (0..2); kMoveKey's new key
+    // kSelectRange; kSelectOrdered's order (0..2); kMoveKey's new key
     std::uint64_t lo = 0;
-    std::uint64_t hi = 0;        // kSelectRange, kPurge
+    std::uint64_t hi = 0;        // kSelectRange
     std::int64_t v = 0;          // kInsert(Named), kFilterScan; kUpdate's new v
     std::string name;            // kInsert(Named); kUpdate's new name
 
@@ -206,9 +201,6 @@ private:
         // key since KEY-AA-001-S2, a rolled-back one by W12).
         std::vector<std::uint64_t> deleted;
         std::vector<std::uint64_t> rolled_back;
-        // Keys a PURGE named, which a named INSERT names again (BH-R11): free
-        // either way since KEY-AA-001-S2 - the oracle decides.
-        std::vector<std::uint64_t> purged;
         // Inside a transaction a named key is drawn from here, descending:
         // below 2^39 no issue reaches (issues start low and jump above the
         // first such key), so it is always free there - a refusal inside a
@@ -243,9 +235,6 @@ private:
     // DROP TABLE of a live relation, never the last one. Drawn from its own
     // stream (`drop_rng_`), so a seed's other ops are the ops it always drew.
     Op Drop();
-    // PURGE of a btree relation's deleted keys, outside a transaction, in a
-    // DELETE's place. Drawn from its own stream (`purge_rng_`).
-    Op Purge(Table& table);
     // One column cycle step (`Op::Kind::kAlterColumn`), outside a
     // transaction. Drawn from its own stream (`column_rng_`).
     Op AlterColumn();
@@ -286,7 +275,6 @@ private:
     // The drops (BF-R12): their own stream, a budget of two an iteration,
     // and the ones the open transaction made, which a rollback undoes.
     Rng drop_rng_;
-    Rng purge_rng_;
     Rng column_rng_;
     bool shapes_ = false;
     Rng query_rng_;

@@ -1473,7 +1473,8 @@ re-read sixteen**; the others are as true as the commit each names.
 
 - **KG-522. A tombstone whose retire note is lost waits for a write to its
   leaf.** Verified at KEY-AA-001-S3's commit on `wf-key-aa-001`, by reading
-  and by `tests/tombstone_retire_test.cpp`'s queue cells; no workload was
+  and by `tests/tombstone_retire_test.cpp`'s queue cells, and read again at
+  KEY-AA-001-S4 (`wf-key-aa-001`, over `59936a176`); no workload was
   measured against it. The btree retire's driver visits only the leaves a
   `DELETE` noted (`exec::RetireQueue`, memory only), and no pass walks a
   relation whole. A note is lost by a restart; by a queue at its bound of
@@ -1489,58 +1490,59 @@ re-read sixteen**; the others are as true as the commit each names.
   fill the queue. **Not built, the operator's to choose**: a whole pass of
   each btree at mount, as a heap's release makes (its cost is a read of
   every leaf of every relation after every restart), or a pass of a
-  relation on its first `DELETE` after a mount. Once `PURGE FROM` is
-  removed (KEY-AA-001-S4) no statement retires such a tombstone. Owner:
+  relation on its first `DELETE` after a mount. No statement retires such
+  a tombstone: none retires a deleted row at all (`heap-and-tuple.md`
+  §4.1c). Owner:
   `heap-and-tuple.md` §4.1e.
 
-- **KG-060. What bounds `PURGE`** (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`
-  §0), verified at `469e0b92` (BH-S4):
-  - **One open older snapshot blocks every `PURGE` of a key deleted after
-    it.** An idle REPEATABLE READ session refuses each such `PURGE` at
-    `exec::kPurgeHorizonWaitNs` (1 s), `TxnConflict retryable=1`.
-  - **Nothing wakes its wait.** Neither a horizon advance nor a deleter's
-    decide kicks the waiting core: the wait polls, one of "what still
-    polls" (Locks, below), and a wide window is re-walked from its low key
-    on every attempt.
-  - **A refusal or a crash in the middle of a window leaves it partly
-    purged**, up to some key in key order (each key whole); the refusal's
-    text says how many, and a re-run finishes the window
-    (`PurgeKeySqlCrashTest`, `PurgeKeyTest.ARefusalWhileWriting...`).
+- **KG-060. What bounds the retire of a tombstone** (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`
+  §0), verified at `469e0b92` (BH-S4) and restated for the engine's retire
+  at KEY-AA-001-S4 (`wf-key-aa-001`, over `59936a176`), by reading:
+  - **One open older snapshot keeps every tombstone deleted after it.**
+    Under an idle REPEATABLE READ session the driver leaves each such
+    tombstone and asks again 1 s later (`heap-and-tuple.md` §4.1e), and an
+    autocommit `INSERT` naming such a key on a declared-Keystone heap is
+    refused at `exec::kPurgeHorizonWaitNs` (1 s), `TxnConflict retryable=1`.
+  - **Nothing wakes that `INSERT`'s wait.** Neither a horizon advance nor a
+    deleter's decide kicks the waiting core: the wait polls, one of "what
+    still polls" (Locks, below).
   - **A crash or a refusal between a key's retire and its spill release
     leaks that row's spills**, which no sweep reclaims (the mount sweep
     covers `sys.assertions` only). Spills of versions older than the
     tombstone, in the undo chain's keeping, were already leaked before BH.
-  - **The leaf space a purge frees comes back only when the leaf fills**:
+  - **The leaf space a retire frees comes back only when the leaf fills**:
     a retired slot keeps its directory entry until a full leaf is compacted
     before it would split (`btree::CompactLeafAndInsert`, BH-S5) or
     divided, so a thinned leaf holds its slots until an insert needs them.
-  - **A wide window collects every target before it writes**, so its
-    target list grows with the window.
-  - **A row `PURGE` removes no secondary-index entry** (BH-Q8 (a)); a key
+  - **A retire removes no secondary-index entry** (BH-Q8 (a)); a key
     placed again appends beside them (`index.md` IX4b), and `PURGE INDEX`
-    (`index.md` §2.2) takes the purged version's out.
-  - **The audit claim carries the exception**: a key is never reissued
-    except by an explicit, logged `PURGE`, and an external system that
-    captured a Keystone id must treat a purged key as a new identity.
+    (`index.md` §2.2) takes the retired version's out.
+  - **The audit claim carries the exception**: a deleted key may be named
+    again by an `INSERT` (`heap-and-tuple.md` §4.1d), and an external
+    system that captured a Keystone id must treat a deleted key inserted
+    again as a new identity.
   - **Every future read view inherits the horizon obligation**: a view kind
     that can read a superseded user row must be registered with the horizon,
-    read latest state only, or be excluded by a relation `X` - or a `PURGE`
-    may retire a row it is entitled to read, a wrong answer with no error
+    read latest state only, or be excluded by a relation `X` - or a retire
+    may remove a row it is entitled to read, a wrong answer with no error
     (`heap-and-tuple.md` §4.1c; BH-S1's Census A).
   Owner: `heap-and-tuple.md` §4.1c.
 
-- **KG-520. A leaf a `PURGE` emptied stays in the leaf chain, and a range
-  walk pays for it.** Verified at `52d6f4f6f` (TXN-AA-002-S1, S2 and S4; the
-  engine's `src/` and `include/` those of `d6b8084df`). A retired slot
+- **KG-520. A leaf whose rows were all retired stays in the leaf chain, and a range
+  walk pays for it.** Measured at `52d6f4f6f` (TXN-AA-002-S1, S2 and S4; the
+  engine's `src/` and `include/` those of `d6b8084df`), where a `PURGE
+  FROM` statement that build had did the retiring; the engine's own retire
+  leaves the same leaf (`heap-and-tuple.md` §4.1e, read at
+  KEY-AA-001-S4 (`wf-key-aa-001`, over `59936a176`)). A retired slot
   keeps its directory entry, and a leaf is rebuilt only when an insert
-  fills it (KG-060; `heap-and-tuple.md` §4.1c, "A purged leaf takes its
-  keys back"); where keys only ascend, as in a relation used as a queue,
+  fills it (KG-060; `heap-and-tuple.md` §4.1c, "A leaf of retired slots
+  takes its keys back"); where keys only ascend, as in a relation used as a queue,
   no insert reaches a leaf below the insert point, so it stays linked with
   no live row. A walk over it still fetches and classifies it: in C02
   (`instructions/v3.6.0/txn-aa-002-s2-decision.md` §1.2) about 2 µs a
   leaf whether its slots are delete-marked (2.04 µs) or retired (1.88 µs),
   and the oldest-order read still grew 0.208 to 0.476 ms (client mean,
-  first and last 30 s) inside a 210 s window with a `PURGE` every 10 s
+  first and last 30 s) inside a 210 s window with that purge every 10 s
   (`txn-aa-002-s1-switches.md` §0). Over a 600 s window with the same
   purge (`txn-aa-002-s4-close.md` §0, one rep the archive's guard
   discarded) the relation's leaves grew 700 to 5,902 while its
@@ -1548,10 +1550,10 @@ re-read sixteen**; the others are as true as the commit each names.
   245.6 pages a call, and Delivery fell to 0.801 completed a queued
   request. `[assumed]` That the pages a call are those leaves: the leaf
   chain was not dumped. A walk passing such a
-  leaf whole (TXN-AA-002's C3), or a `PURGE` unlinking it (which reopens
+  leaf whole (TXN-AA-002's C3), or a retire unlinking it (which reopens
   DK-R5, `heap-and-tuple.md` §5), is `[quiet-wrong]` and a candidate for
   its own order (`txn-aa-002-s2-decision.md` §3.1, §3.2). What the user can do: `manual/sql/sql.md`
-  §3 PURGE, "A relation used as a queue". Owner: `heap-and-tuple.md`
+  §3 "A deleted row's retire", "A relation used as a queue". Owner: `heap-and-tuple.md`
   §4.1c.
 
 - **KG-062. The whole-relation walk is 1.2-1.8 % slower at 48 bits between fair
@@ -1683,8 +1685,10 @@ re-read sixteen**; the others are as true as the commit each names.
     sustained contention the waiter ends at the 1 s fault net naming the
     last holder.
   - **What still polls** has no slot behind it: no lock table, a holder only
-    the header names, an assertion's group, and a `PURGE` waiting on a
-    deleter's decide or the read horizon (`heap-and-tuple.md` §4.1c). The
+    the header names, an assertion's group, and a statement waiting on a
+    writer's decide or the read horizon - `PURGE DROPPED COLUMNS`, and an
+    `INSERT` naming a declared-Keystone heap's deleted key
+    (`heap-and-tuple.md` §4.1c). The
     unique check's busy holder left this list at `f1ce9953`: its busy arm
     probes the named row in `U` (`WaitForRowWriter`, the reverse foreign-key
     walk's probe), so it parks on the wake of the unit the holder writes the
@@ -1704,8 +1708,9 @@ re-read sixteen**; the others are as true as the commit each names.
     polled wait ends at the waiter core's next drain tick, every core
     arming the WAL drain at `wal_drain_interval_us` (1 ms by default), so
     cross-core it answers 0.6-0.7 ms later at p50 than a slot-woken wait -
-    +630 us for an assertion group's reserver, +573 us for a `PURGE`'s
-    deleter. With the drain off (`wal_drain_interval_us = 0`) the idle
+    +630 us for an assertion group's reserver, +573 us for a horizon wait
+    on a deleter (that build's row purge; the wait is `heap-and-tuple.md`
+    §4.1c's). With the drain off (`wal_drain_interval_us = 0`) the idle
     block's 10 ms ceiling bounds it, and 15 and 11 of 30 of those waits
     ran past 2 ms toward it (4 and 3 past 9 ms). Of the polled arms only those two are reachable with a
     lock table by any writer known. **Neither opens a `sys.lock_waits` row
@@ -4025,7 +4030,8 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   session move. None can happen: the placer moves only a session with no
   transaction. Also uncovered: `C_CANCEL` of a walk inside one, and a
   `READ COMMITTED` read-only transaction whose lease is re-pointed while
-  another core's undo purge runs. The purge cells cover `PURGE`'s horizon
+  another core's undo purge runs. The retire cells
+  (`tests/tombstone_retire_test.cpp`) cover the tombstone retire's horizon
   gate, not the undo purge's.
 
 ## Plan statistics (CY)
@@ -4441,7 +4447,6 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   a heap's window is a range of its Keystone index.
 - **KG-314. A list on a relation the write only reads** (`UPDATE ... FROM`,
   `DELETE ... USING`, a subquery, `INSERT ... SELECT`) is keyed.
-  `PURGE` by list is refused `NotImplemented` and is in no stage.
 - **KG-315. A write finds its rows through an index since DU-S2, and through no
   Cabin**: `UPDATE ... WHERE owner IN (1, 9)` reads `owner`'s index for
   its rows ("A write found by a key (DU)", below). A Cabin set is
@@ -4596,8 +4601,6 @@ Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
 - **KG-332. A write whose `WHERE` holds a subquery takes no arm and no bound**
   (DU-Q5 (a)), as before: its collection pass and its write walk visit the
   whole relation (`docs/pending/keyed-write-beside-a-subquery.md`).
-- **KG-333. `PURGE` takes no list and no index** (DU-Q6 (a)), and still requires a
-  window on the tuple key.
 - **KG-334. A one-sided or strict range on an indexed column is no index range**,
   read or write (`BoundsOnColumn` reads `>=` and `<=`): `owner > 5` walks.
 - **KG-335. A write's plan is narrower than a read's**: no `AS SEARCHED`, no
@@ -4766,9 +4769,9 @@ Verified on `worktree-online-index-build` at `614864c4` (CI-S1, CI-S2).
 Owned by `docs/spec/index.md` §10.3. The order is
 `instructions/v3.4.0/workorder-ci-online-index-build.md`.
 
-- **KG-358. The backfill's skip of a row `PURGE` retired under it has no test**
+- **KG-358. The backfill's skip of a row retired under it has no test**
   (CI-S4's review): a delete-marked row whose deleter every reader sees,
-  copied before a `PURGE` released its spilled values, fails its decode, and
+  copied before its retire released its spilled values, fails its decode, and
   is skipped as one no reader reaches - or read again, if its deleter was in
   flight at the copy. Without the skip the build was refused, never wrong.
   Showing it needs the same seam CI-R7 does. **Neither has the re-read of a
@@ -5051,7 +5054,7 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   released** (ER-S1, verified on `er-grouped-join-over-a-walked-heap` over
   `96b22d48f`): the prior is its Keystone index's entries
   (`plan-stats.md` PS1), and a deleted row keeps its entry until its slot
-  is released - or, on a declared primary key, until `PURGE`. A heap that
+  is released. A heap that
   deletes most of what it inserts is priced high until the release catches
   up; `GATHER STATISTICS` counts a heap exactly and its published object is
   used.
@@ -5074,14 +5077,11 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   slots long after a delete; its candidate set is uncapped; a slot pinned by
   a leaf's first entry (DD-Q3 (a)) is collected, purged and verified again by
   every job, forever (DM's U2b would lift it).
-- **KG-402. `PURGE` on a heap walks the whole heap**, even for one key: the Keystone
-  index holds the window in key order, which a judge over it would cost the
-  window alone.
 - **KG-403. A placement hint declined for its `min_key` is fetched again per
   insert.** On a declared-Keystone heap with low named keys, `HeapInsert`
   fetches every free-slot hint exclusive and puts it back, O(hints) an
   insert.
-- **KG-404. `PURGE`'s `[quiet-wrong]` horizon premise is load-bearing on every heap
+- **KG-404. The retire's `[quiet-wrong]` horizon premise is load-bearing on every heap
   `DELETE`**: the release retires a hidden-Keystone heap's tombstone once
   `ResolvedForEveryReader` passes its deleter, unasked and on any core's
   rows - every view that can see a superseded row must stay registered with
@@ -5118,11 +5118,11 @@ Verified on worktree `dd-index-entry-purge` at `b8880f9b` (DD-S2,
   unasked by its slot release for the rows it deleted (DD-S4 option (b),
   `raft-marks-2026-11-21.md` §6; built in DN-S2, verified at `bc8c9d97`,
   `heap-and-tuple.md` §3.1b).
-- **KG-407. A purge of a row `PURGE`'s window is about eight times dearer an
+- **KG-407. An index purge of a retired row's entry is about eight times dearer an
   entry** (DD's close, `bench/v3.4.17/dd-close-v3.4.17-3-gb8880f9b.md`:
-  about 20 us against 2.4 us): the judge's lookup of a purged key lands
+  about 20 us against 2.4 us): the judge's lookup of a retired key lands
   on a leaf whose retired slots keep their directory entries until the
-  leaf is compacted or divided (above, PURGE). Not isolated; a slice is
+  leaf is compacted or divided (KG-060). Not isolated; a slice is
   16 leaves, so the most a writer on its core waits is one slice.
 - **KG-408. A leaf's first entry is never removed** (`index.md` IX2c), so a dead
   first entry survives every purge; on a DN heap that would be one slot a
@@ -5209,11 +5209,6 @@ host other tenants shared, each comparison interleaved with its control.
 - **KG-421. A heap's first pass may be bought by its deletes**, which its slot
   release purges for anyway: the driver reads a relation's kind at that
   pass and counts no heap delete after it.
-- **KG-422. The row is not purged** (DW-Q4 (a)): a btree's delete-marked row
-  stays in its leaf, its Keystone id bound, until an operator's `PURGE`
-  ("Keystone ids", above). The next proposal, not built: a delete-marked
-  row's spilled values released once every reader is past its deleter,
-  the tombstone kept.
 - **KG-423. A leaf's first entry stays** (`index.md` IX2c, DW-Q5 (a)): one dead
   entry a leaf survives every pass, so a tree a churn widened keeps more
   of them than its rebuild would have leaves.
@@ -5367,11 +5362,11 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 - **KG-444. Not tested on the hashed form**: the index contract suite's
   byte-for-byte comparison with `indexes = off`.
 - **KG-445. A row off its home stays off it.** A row whose key moved, a row whose
-  key was inserted again while its deleted row was unpurged, and a row
+  key was inserted again before its deleted row was retired, and a row
   whose home another key took are read by two descents for their lives:
   nothing moves a row to a home that has since come free (K1: an id is
-  not rebound). A workload that deletes and re-inserts its keys without
-  `PURGE` drifts to the indexed cost.
+  not rebound). A workload that deletes a key and inserts it again before
+  the engine has retired the deleted row drifts to the indexed cost.
 - **KG-446. A hashed relation's `SHOW BUDGET` reads half its ids as issued**: its
   issue mark starts at `2^47`, above every home, and the budget is read
   off the mark. The ids left to issue are `2^47` less what was issued. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
@@ -5401,16 +5396,13 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   range of the literal prefix still ranks ahead of a correlated index probe
   and the statement-local build, and is walked once per outer row; answers
   are right, the cost is not measured.
-- **KG-451. `PURGE` on an embedded key names a live key by its id**: the refusal
-  of a one-key window over a live row says `tuple key N is live`, not the
-  key the statement wrote.
-- **KG-452. A btree's indexed key keeps its dead entries until a purge, and its
-  delete-marked rows until a statement.** A heap's slot release purges its
+- **KG-452. A btree's indexed key keeps its dead entries until a purge.**
+  A heap's slot release purges its
   indexes; nothing releases a btree's slots, so `$pkey_<oid>`'s entries of
   deleted and moved rows wait for `PURGE INDEX $pkey_<oid>` - or for the
-  unasked driver where `index_purge_driver` is on (DW, off by default) -
-  and its delete-marked rows for `PURGE FROM t WHERE keyidentity ...`,
-  which nothing runs unasked (DW-Q4 (a)).
+  unasked driver where `index_purge_driver` is on (DW, off by default).
+  Its delete-marked rows are retired by the engine as any btree's are
+  (`heap-and-tuple.md` §4.1e; read at KEY-AA-001-S4 (`wf-key-aa-001`, over `59936a176`)).
 - **KG-453. An embedded relation's `next_id` is its highest key's id plus one**,
   and `SHOW BUDGET` reads it as ids issued: a named key moves the mark, as
   on any btree, and here every row names its key. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*

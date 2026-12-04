@@ -6,6 +6,8 @@
 
 #include <gtest/gtest.h>
 
+#include "retire_keys.hpp"
+
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/exec/index_maintain.hpp"
 #include "kds/server/command_dispatcher.hpp"
@@ -131,8 +133,10 @@ protected:
 
 // A churned history over every column kind an entry carries: an integer key,
 // a string key, a composite key, inline covered columns and a spilled one.
+// `retire(lo, hi)` retires the delete-marked rows keyed in `[lo, hi]`.
 void Churn(const std::function<void(const std::string&)>& ok,
-           const std::function<void(const std::string&, Session*)>& ok_in) {
+           const std::function<void(const std::string&, Session*)>& ok_in,
+           const std::function<void(std::uint64_t, std::uint64_t)>& retire) {
     const std::string longa(40, 'a');
     const std::string longb(40, 'b');
     for (int i = 1; i <= 60; ++i) {
@@ -148,7 +152,7 @@ void Churn(const std::function<void(const std::string&)>& ok,
     ok("UPDATE t SET s = 's9' WHERE id > 35 AND id <= 40");   // the string key
     ok("UPDATE t SET d = 1.50 WHERE id > 40 AND id <= 45");  // a decimal, spelled again
     ok("DELETE FROM t WHERE id > 55");
-    ok("PURGE FROM t WHERE id > 58");
+    retire(59, 60);
     Session s;
     ok_in("BEGIN", &s);
     ok_in("INSERT INTO t VALUES (100, 1, 1, 'x', '" + longb + "', 2.0)", &s);
@@ -167,7 +171,12 @@ TEST_F(PurgePremiseTest, ARebuiltTwinHoldsNoEntryTheWriteMaintainedIndexLacks) {
     Ok("CREATE INDEX m_kd ON t (k) COVERING (d)");
     Churn(
         [&](const std::string& q) { Ok(q); },
-        [&](const std::string& q, Session* s) { Ok(q, s); });
+        [&](const std::string& q, Session* s) { Ok(q, s); },
+        [&](std::uint64_t lo, std::uint64_t hi) {
+            EXPECT_EQ(testing_retire::RetireKeys(boot_->catalog, store_, /*wal=*/nullptr, "t", lo,
+                                                 hi),
+                      hi - lo + 1);
+        });
     Ok("CREATE INDEX r_k ON t (k)");
     Ok("CREATE INDEX r_kc ON t (k) COVERING (c)");
     Ok("CREATE INDEX r_ks ON t (k, s)");

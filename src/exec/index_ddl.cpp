@@ -355,7 +355,7 @@ Status IndexStagedRow(const Backfill& cx, catalog::TableAccess::IndexRef& ix,
                                    std::move(latest.value()));
         }
         if (!stale && !latest.ok()) {
-            // **Online, a `PURGE` can retire the row under the walk** (CI-S4's
+            // **Online, the retire can take the row under the walk** (CI-S4's
             // review): it takes `IX`, not `X`, and releases a delete-marked
             // row's spilled values once its deleter is resolved for every
             // reader - between the copy and the decode that resolves them. No

@@ -51,8 +51,8 @@ heap's data pages are a chain in no order that no bounded descent samples,
 so the same stratified descent reads its Keystone index - the root its
 anchor's slot names, the index's own pages (`owner_oid` the index's) - and
 counts a leaf's entries, one a row, since a row's Keystone never moves. A
-deleted row's entry is counted until its slot is released or its key
-`PURGE`d (`index.md` §2.3), so a heap's prior is high by those; an index
+deleted row's entry is counted until its slot is released
+(`index.md` §2.3), so a heap's prior is high by those; an index
 entry carries no delete mark, so a heap has no delete-marked estimate. A
 heap whose index leaves no read reached has no prior, rather than a leaf
 capacity priced at a row's width.

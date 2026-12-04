@@ -18,8 +18,8 @@
 // unknown is false - so `NOT (n = 1)` keeps no row whose `n` is NULL. And
 // **the readers** (BU-R5): a comparison under an `OR` is optional, so a
 // reader that took it for a conjunct - a tuple key lookup, an index or Cabin
-// probe, a join key, equality propagation, a write's point target, PURGE's
-// window - would return or write the wrong rows. Each reader cell puts an
+// probe, a join key, equality propagation, a write's point target - would
+// return or write the wrong rows. Each reader cell puts an
 // `OR` where that reader looks and pins the exact reply.
 
 namespace kds::server {
@@ -226,11 +226,6 @@ TEST_F(WhereBoolTest, WhatIsRefusedAndWhere) {
     EXPECT_EQ(Run("SELECT name FROM sys.tables WHERE oid = 1 OR oid = 2"),
               "ERR NOT_IMPLEMENTED retryable=0 a boolean conjunct (OR, NOT, an IN list, LIKE) over a "
               "catalog view (byte 34)");
-    // PURGE's window is a conjunction of tuple key comparisons, OR included.
-    EXPECT_EQ(Run("PURGE FROM t WHERE id = 1 OR id = 9"),
-              "ERR NOT_IMPLEMENTED retryable=0 PURGE admits only comparisons of the tuple key "
-              "with an integer literal (=, <, <=, >, >=, BETWEEN); this conjunct is not one "
-              "(byte 19)");
     // An unclosed group.
     EXPECT_EQ(Run("SELECT id FROM t WHERE (id = 1 OR id = 2").rfind("ERR", 0), 0u);
 }

@@ -91,8 +91,8 @@ struct NodeFacts {
 
 // The tree a prior samples: a btree's clustered tree, or a heap's Keystone
 // index, whose one entry a row (the Keystone never moves) is counted as the
-// row - a deleted row's entry too, until its slot is released or its key
-// `PURGE`d (`index.md` §2.3), so a heap's prior is high by those.
+// row - a deleted row's entry too, until its slot is released
+// (`index.md` §2.3), so a heap's prior is high by those.
 struct PriorTree {
     PageId root = kInvalidPageId;
     catalog::Oid owner = 0;  // the pages' `owner_oid`: the relation's, or the index's

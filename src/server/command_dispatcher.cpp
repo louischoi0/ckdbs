@@ -163,8 +163,7 @@ bool IEquals(std::string_view a, std::string_view b) {
 // (`catalog::Schema::FindColumn`). A name that also matches another live
 // column ignoring case - possible only on a relation created before names
 // were unique ignoring case - is not the tuple key's: the fast paths decline
-// it and the compiler - or, for PURGE, which has none, `PurgeConjunctRefusal`
-// - refuses it as ambiguous, rather than probing the key
+// it and the compiler refuses it as ambiguous, rather than probing the key
 // for a name the statement may have meant as another column.
 bool NamesTupleKey(const catalog::Schema& schema, std::string_view name) {
     auto found = schema.FindColumn(name, 0);
@@ -1239,10 +1238,10 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     // this core decides, which runs on this reactor, so the level-triggered
     // poll sees it at the next turn and nothing needs a kick. No move to
     // another core: the statement is past its head, and the placer reads no
-    // slot count (DJ-S0). **Before the structural re-run and the PURGE
-    // wait**, so the run a slot admits still has both: placed after them,
-    // an admitted write's stale descent reached the client and an admitted
-    // PURGE answered its horizon refusal unwaited.
+    // slot count (DJ-S0). **Before the structural re-run and the horizon
+    // wait** (`purge_wait`), so the run a slot admits still has both: placed
+    // after them, an admitted write's stale descent reached the client and an
+    // admitted statement answered its horizon refusal unwaited.
     if (out->slot_wait && txn_ != nullptr && clock_ != nullptr) {
         const sched::MonoTimeNs deadline_ns = NowNs() + lock_wait_fault_net_ns_;
         while (out->slot_wait && NowNs() < deadline_ns) {
@@ -1306,15 +1305,17 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     // member: another statement of this core may have run since (BA-S15).
     if (out->poison_withheld) (session != nullptr ? *session : autocommit_session_).Poison();
 
-    // ---- BH: a `PURGE` waits out a key it may not free yet (PU4, PU5) ----
+    // ---- A statement waits out a row it may not write yet (`purge_wait`) ----
     //
-    // **Polled, and bounded by `kPurgeHorizonWaitNs`, not the fault net**
-    // (BH-Q3): an open older snapshot is the ordinary case, and nothing
-    // kicks this core when the horizon advances (`known-gaps.md`, "what
-    // still polls"). Each re-run is a whole attempt with a fresh owned
-    // transaction, so the attempt that finally writes judged under a view
-    // minted after the wait (BH-R5). At the bound the last attempt's
-    // refusal stands - the `TxnConflict` naming the key.
+    // `PURGE DROPPED COLUMNS` and an autocommit `INSERT` naming a heap's
+    // deleted key (`FreeHeapTombstone`). **Polled, and bounded by
+    // `kPurgeHorizonWaitNs`, not the fault net** (BH-Q3): an open older
+    // snapshot is the ordinary case, and nothing kicks this core when the
+    // horizon advances (`known-gaps.md`, "what still polls"). Each re-run is
+    // a whole attempt with a fresh owned transaction, so the attempt that
+    // finally writes judged under a view minted after the wait (BH-R5). At
+    // the bound the last attempt's refusal stands - the `TxnConflict` naming
+    // the key.
     if (out->purge_wait.has_value() && txn_ != nullptr && clock_ != nullptr) {
         const sched::MonoTimeNs deadline_ns = NowNs() + exec::kPurgeHorizonWaitNs;
         while (out->purge_wait.has_value() && NowNs() < deadline_ns) {
@@ -1339,7 +1340,7 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
             // A re-run is a whole statement and can meet what any statement
             // meets - a DDL that took the relation's `X` during the wait -
             // so its own waits are waited out here, and their registrations
-            // dropped, before the purge's is asked again (BH-S3's review, C1).
+            // dropped, before this wait's is asked again (BH-S3's review, C1).
             if (StatementWaitsPending(session, *out)) {
                 co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
             }
@@ -9493,7 +9494,7 @@ DispatchOutcome CommandDispatcher::HandleInsert(std::string_view line, Session& 
                     stats::RelationWrite::kInsert);
     // KEY-AA-001-Q12 (a): a named key on a heap met a tombstone some reader
     // is still owed. The refusal stands unless `DispatchAsync` waits the
-    // horizon out and runs the statement again, as it does for a `PURGE`.
+    // horizon out and runs the statement again (`purge_wait`).
     if (heap_rebind_wait_.has_value()) {
         if (out.status.code() == StatusCode::kTxnConflict) out.purge_wait = heap_rebind_wait_;
         heap_rebind_wait_.reset();
@@ -9545,7 +9546,7 @@ Status CommandDispatcher::CheckWriteAdmission(const catalog::TableAccess& access
     // witness the row it places, and the set - authoritative for what it
     // observed - would then miss it. The write is refused before it writes
     // (INSERT, `ON CONFLICT`, the KWP load, UPDATE and DELETE all pass here;
-    // `PURGE` and the column changes witness nothing) until the module
+    // the retire and the column changes witness nothing) until the module
     // returns or `DROP CABIN`. One `empty()` test for a relation with none.
     for (const catalog::TableAccess::ExprCabinRef& ref : access.expr_cabins) {
         if (ref.blocked_by.empty()) continue;
@@ -10815,7 +10816,7 @@ Status CommandDispatcher::FreeHeapTombstone(WriteScope& scope, const catalog::Ta
         }
         // C1a's shape (Q12 (a)): the retire would take a row from a reader
         // still owed it. An autocommit statement waits the horizon out
-        // (`DispatchAsync`, the wait `PURGE` makes) and is refused at its
+        // (`DispatchAsync`'s `purge_wait` loop) and is refused at its
         // bound; inside a transaction the retry is the client's.
         if (scope.owned) {
             heap_rebind_wait_ = DispatchOutcome::PurgeWait{id, deleter, /*horizon=*/true};
@@ -14454,86 +14455,6 @@ void CommandDispatcher::RecordIndexUse(const exec::StepChain& chain,
     });
 }
 
-StatusOr<std::optional<exec::EmbeddedKeyWindow>> CommandDispatcher::EmbeddedPurgeWindow(
-    const catalog::TableAccess& ta, const std::vector<parser::Condition>& where,
-    std::uint32_t where_byte) {
-    const catalog::EmbeddedKeyColumns& key = ta.schema.embedded_key;
-    // Read exactly, as PU1 reads a tuple key's window: a conjunct this does
-    // not fold is refused, never skipped - a skipped one would widen what
-    // is freed.
-    const auto refuse = [&](std::uint32_t byte) {
-        return Status::NotImplemented(
-            "PURGE on a relation whose primary key is its Keystone id admits the key's leading "
-            "columns each by one `=` and then one inclusive range (`>=` and `<=`, or BETWEEN) "
-            "on the next, or `keyidentity` comparisons alone (byte " +
-            std::to_string(byte != 0 ? byte : where_byte) + ")");
-    };
-    struct Bound {
-        std::optional<parser::AstValue> eq, low, high;
-        std::uint32_t byte = 0;
-    };
-    std::vector<Bound> bounds(key.size());
-    for (const parser::Condition& cond : where) {
-        const bool compare = cond.kind == parser::PredicateKind::kCompareValue;
-        if ((!compare && cond.kind != parser::PredicateKind::kBetween) ||
-            cond.rhs_kind != parser::RhsKind::kLiteral) {
-            return refuse(cond.col.byte_offset);
-        }
-        auto column = ta.schema.FindColumn(cond.col.name, cond.col.byte_offset);
-        if (!column.ok()) return column.status();
-        if (column.value() == nullptr) return refuse(cond.col.byte_offset);
-        const auto pos = static_cast<std::uint16_t>(column.value() - ta.schema.columns.data());
-        const auto in_key = std::find(key.begin(), key.end(), pos);
-        if (in_key == key.end()) return refuse(cond.col.byte_offset);
-        Bound& b = bounds[static_cast<std::size_t>(in_key - key.begin())];
-        b.byte = cond.col.byte_offset;
-        // Each end at most once, and no end beside an equality.
-        const auto take = [&](std::optional<parser::AstValue>& end, parser::AstValue value) {
-            if (end.has_value()) return false;
-            if (!exec::CoerceLiteralToColumn(*column.value(), value).ok()) return false;
-            end = std::move(value);
-            return true;
-        };
-        bool taken = false;
-        if (!compare) {
-            taken = take(b.low, cond.val) && take(b.high, cond.val_high);
-        } else if (cond.op == parser::CompareOp::kEq) {
-            taken = take(b.eq, cond.val);
-        } else if (cond.op == parser::CompareOp::kGte) {
-            taken = take(b.low, cond.val);
-        } else if (cond.op == parser::CompareOp::kLte) {
-            taken = take(b.high, cond.val);
-        }
-        if (!taken || (b.eq.has_value() && (b.low.has_value() || b.high.has_value()))) {
-            return refuse(cond.col.byte_offset);
-        }
-    }
-    std::vector<parser::AstValue> prefix;
-    std::size_t at = 0;
-    for (; at < key.size() && bounds[at].eq.has_value(); ++at) prefix.push_back(*bounds[at].eq);
-    const parser::AstValue* low = nullptr;
-    const parser::AstValue* high = nullptr;
-    if (at < key.size() && (bounds[at].low.has_value() || bounds[at].high.has_value())) {
-        if (!bounds[at].low.has_value() || !bounds[at].high.has_value()) {
-            return refuse(bounds[at].byte);
-        }
-        low = &*bounds[at].low;
-        high = &*bounds[at].high;
-        ++at;
-    }
-    // Nothing after the range, and something before the end.
-    for (; at < key.size(); ++at) {
-        if (bounds[at].eq.has_value() || bounds[at].low.has_value() ||
-            bounds[at].high.has_value()) {
-            return refuse(bounds[at].byte);
-        }
-    }
-    if (prefix.empty() && low == nullptr) return refuse(where_byte);
-    auto window = exec::EmbeddedKeyWindowOf(ta.schema, prefix, low, high);
-    if (!window.ok()) return window.status().WithContext("PURGE's primary key window");
-    return window;
-}
-
 Status CommandDispatcher::EmbeddedRowId(catalog::Oid oid, const catalog::TableAccess& ta,
                                         const std::vector<parser::AstValue>& body,
                                         bool named_by_row, std::uint64_t& id,
@@ -15116,7 +15037,7 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // re-dispatch cleared it, and a READ COMMITTED transaction would
         // otherwise re-mint its registered view at the next `ViewFor`
         // while this walk goes on reading at `snap` - a view the horizon no
-        // longer sees, so a `PURGE` on another core could retire a row
+        // longer sees, so the retire on another core could take a row
         // this statement's snapshot is still entitled to.
         statement_boundary_taken_ = true;
         write_examined_ = {parked.examined_rows, parked.examined_pages};
@@ -15135,7 +15056,7 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // **After `BeginWrite`, and the order is a correctness fact** (BH-S1,
         // Census A row 4): an autocommit `snap` is a copy whose lease
         // `SnapshotFor` drops before the walk, so what keeps the horizon at
-        // or below it - and a `PURGE` on another core off a row it can see
+        // or below it - and the retire on another core off a row it can see
         // - is the owned transaction `BeginWrite` registered first, which
         // stays live until `EndWrite`. Taken the other way round, the walk
         // would read at a snapshot no reader registration covers.
@@ -19084,16 +19005,8 @@ CommandDispatcher::TupleKeyWindow CommandDispatcher::FoldTupleKeyWindow(
     const catalog::TableAccess& access, const std::vector<parser::Condition>& where) const {
     TupleKeyWindow w;
     w.hi = kIdSpaceEnd;
-    // No tuple key to compare against: nothing folds, and a caller refusing what
-    // did not fold must see that (BH-S3's review, C4).
-    if (access.schema.columns.empty()) {
-        if (!where.empty()) w.unfolded = &where.front();
-        return w;
-    }
-    // The first conjunct the fold could not read, which a caller may refuse.
-    const auto unread = [&w](const parser::Condition& cond) {
-        if (w.unfolded == nullptr) w.unfolded = &cond;
-    };
+    // No tuple key to compare against: nothing folds.
+    if (access.schema.columns.empty()) return w;
 
     for (const parser::Condition& cond : where) {
         if (cond.kind == parser::PredicateKind::kBetween) {
@@ -19106,7 +19019,6 @@ CommandDispatcher::TupleKeyWindow CommandDispatcher::FoldTupleKeyWindow(
                 cond.val_high.int_val < 0 || parser::IntLiteralWrapped(cond.val) ||
                 parser::IntLiteralWrapped(cond.val_high) ||
                 !NamesTupleKey(access.schema, cond.col.name)) {
-                unread(cond);
                 continue;
             }
             // Inclusive at both ends (`ast.hpp`), and a range lock is half-open.
@@ -19116,10 +19028,7 @@ CommandDispatcher::TupleKeyWindow CommandDispatcher::FoldTupleKeyWindow(
             continue;
         }
         const std::optional<std::uint64_t> v = TupleKeyLiteral(access, cond);
-        if (!v.has_value()) {
-            unread(cond);
-            continue;
-        }
+        if (!v.has_value()) continue;
         switch (cond.op) {
             case parser::CompareOp::kEq:
                 w.lo = std::max(w.lo, *v);
@@ -19149,8 +19058,7 @@ CommandDispatcher::TupleKeyWindow CommandDispatcher::FoldTupleKeyWindow(
             case parser::CompareOp::kNeq:
             case parser::CompareOp::kIsNull:
             case parser::CompareOp::kIsNotNull:
-            case parser::CompareOp::kLike:  // never flat (BU-S2); refused all the same
-                unread(cond);
+            case parser::CompareOp::kLike:  // never flat (BU-S2)
                 break;
         }
     }
@@ -19177,7 +19085,7 @@ std::optional<txn::LockKey> CommandDispatcher::DeclaredWriteBorrow(
     // the tuple key conjuncts alone is a *superset* of what the statement writes,
     // and a borrow over a superset covers every row written. That is what
     // makes it sound to ignore `WHERE name = 'x'` sitting beside
-    // `WHERE id < 50` - `unfolded` is `PURGE`'s question, not this one's.
+    // `WHERE id < 50`.
     const TupleKeyWindow window = FoldTupleKeyWindow(access, where);
     const std::uint64_t lo = window.lo;
     const std::uint64_t hi = window.hi;
@@ -19649,56 +19557,9 @@ DispatchOutcome CommandDispatcher::HandleDelete(std::string_view line, Session& 
 
 namespace {
 
-// PU10's conjunct rows: a negative literal on the tuple key is simply wrong, and
-// every other conjunct the fold could not read is a form nobody built. The
-// byte is the conjunct's function, column or literal - or, for a conjunct
-// with no position of its own (a bare subquery), the `WHERE` token.
-Status PurgeConjunctRefusal(const catalog::TableAccess& access, const parser::Condition& cond,
-                            std::uint32_t where_byte) {
-    // A name matching two live columns ignoring case is why the fold could
-    // not read it (`NamesTupleKey`), and PURGE has no compiler behind it to
-    // say so: the refusal is the ambiguity, not a form nobody built.
-    bool on_tuple_key = false;
-    if (!cond.col.name.empty()) {
-        auto found = access.schema.FindColumn(cond.col.name, cond.col.byte_offset);
-        if (!found.ok()) return found.status();
-        on_tuple_key = found.value() != nullptr && found.value()->pos == 0;
-    }
-    const bool literal = cond.rhs_kind == parser::RhsKind::kLiteral &&
-                         (cond.kind == parser::PredicateKind::kCompareValue ||
-                          cond.kind == parser::PredicateKind::kBetween);
-    if (on_tuple_key && literal) {
-        for (const parser::AstValue* v : {&cond.val, &cond.val_high}) {
-            if (parser::IntLiteralWrapped(*v)) {
-                return Status::InvalidArgument(
-                    "tuple key literal " + v->raw_int_text +
-                    " is outside the Keystone id space [" +
-                    std::to_string(catalog::kFirstRowId) + ", " + std::to_string(kMaxKeystoneId) +
-                    "] (byte " +
-                    std::to_string(v->byte_offset) + ")");
-            }
-            if (v->type == parser::ValueType::kInt && v->int_val < 0) {
-                return Status::InvalidArgument(
-                    "tuple key literal " + std::to_string(v->int_val) +
-                    " is negative, and no key is below 1 (byte " + std::to_string(v->byte_offset) +
-                    ")");
-            }
-            if (cond.kind != parser::PredicateKind::kBetween) break;
-        }
-    }
-    const std::uint32_t at = cond.lhs_fn.has_value() ? cond.lhs_fn->byte_offset
-                             : cond.tree != nullptr   ? cond.tree->byte_offset
-                             : !cond.col.name.empty() ? cond.col.byte_offset
-                                                      : where_byte;
-    return Status::NotImplemented(
-        "PURGE admits only comparisons of the tuple key with an integer literal (=, <, <=, >, "
-        ">=, BETWEEN); this conjunct is not one (byte " +
-        std::to_string(at) + ")");
-}
-
 // Every keyed slot of `ta`'s leaves from tuple key `from` up, live and
 // delete-marked, in key order, with its key and the page it is on: the read
-// walk both PURGEs judge by. A retired slot carries no key and is passed
+// walk `PURGE DROPPED COLUMNS` judges by. A retired slot carries no key and is passed
 // over. `heap_from` is the page a heap's walk starts at, where one that
 // stopped goes on from; a heap's first page when it is `kInvalidPageId`.
 Status VisitKeyedSlotsFrom(
@@ -21422,245 +21283,22 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
 }
 
 DispatchOutcome CommandDispatcher::HandlePurge(std::string_view line, Session& session) {
-
-    // PU9, BH-Q4: autocommit only, refused before anything opens, so the
-    // transaction it meets is not poisoned.
-    if (session.in_explicit_txn()) {
-        return Refused(Status::NotImplemented(
-            "PURGE inside a transaction is not implemented; run it in autocommit (byte 0)"));
-    }
+    // Parsed first, so a spelling that is no statement - `PURGE FROM`, since
+    // KEY-AA-001-S4 - is refused as that in a transaction too. A parse opens
+    // nothing, so the transaction it meets is not poisoned.
     auto parsed = parser::Parse(line);
     if (!parsed.ok()) return Refused(parsed.status());
     if (!std::holds_alternative<parser::PurgeStmt>(parsed.value())) {
         return {"ERR expected a PURGE statement", false};
     }
+    // PU9, BH-Q4: autocommit only, refused before anything opens.
+    if (session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(
+            "PURGE inside a transaction is not implemented; run it in autocommit (byte 0)"));
+    }
     const auto& stmt = std::get<parser::PurgeStmt>(parsed.value());
     if (stmt.dropped_columns) return HandlePurgeDroppedColumns(stmt, session);
-    if (stmt.index) return HandlePurgeIndex(stmt, session);
-    const std::string at_name = " (byte " + std::to_string(stmt.table_byte_offset) + ")";
-
-    // A system relation never resolves (`Catalog::ResolveRelation` refuses
-    // `sys`), so the catalog's marks - the engine's own purge - are out of
-    // reach before anything calls `InitTableAccess`, which has no columns
-    // for one.
-    auto oid = ResolveNames(session, [&](const txn::ReadView* v) {
-        return catalog_.ResolveRelation(stmt.schema, stmt.table_name,
-                                        session.default_namespace(), stmt.table_byte_offset, v);
-    });
-    if (!oid.ok()) return Refused(oid.status());
-    ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr, oid.value(), 0);  // IS, AT-R1
-    auto access = catalog_.InitTableAccess(oid.value());
-    if (!access.ok()) return Refused(access.status());
-    const catalog::TableAccess& ta = *access.value();
-    // BZ-R4: a heap whose Keystone is hidden releases its own slots
-    // (`exec::HeapSlotRelease`), and a row purge has nothing to free there.
-    // **A btree whose Keystone is hidden is purged** (DR-Q19, DR-Q20): it
-    // keeps its delete-marked rows as any btree does and has no other
-    // release. Its window is written in `keyidentity` comparisons, or - an
-    // embedded key - in the key's own, below.
-    if (ta.schema.hidden_keystone() && ta.heap()) {
-        return Refused(Status::Unsupported("'" + stmt.table_name +
-                                          "' is a heap, whose tuple key is hidden; PURGE's "
-                                          "window names tuple keys, so it frees none on a heap" +
-                                          at_name));
-    }
-    // DN-Q6 (a): a heap whose Keystone is its declared primary key is purged
-    // by Keystone, its tombstone found through the Keystone index
-    // (`exec::PurgeKey`); the hidden Keystone's heap is refused above.
-    // BV-Q4 (a): refused on a governed relation. It was built to keep a key
-    // there bound for life; a deleted key is free without a purge since
-    // KEY-AA-001 (Q4 (a), `transition.md` §2), so the refusal guards nothing
-    // and stands only while the statement does. A
-    // Transition created after this read takes the relation `X`, which the
-    // purge's `IX` waits for, and the memo check re-runs this statement.
-    if (!ta.transitions.empty()) {
-        return Refused(Status::Unsupported(
-            "'" + stmt.table_name + "' carries transition '" + ta.transitions.front().name +
-            "', whose state history a freed key would restart; PURGE frees no key of a "
-            "relation that carries a Transition" +
-            at_name));
-    }
-
-    // **A qualifier is part of what was written.** PURGE has no compiler
-    // behind it and the fold reads a conjunct's column by its name alone, so
-    // `WHERE other.id = 5` folded as this relation's tuple key and freed it.
-    // Refused as `DELETE`'s compiler refuses it, with its code and wording;
-    // the relation's own name qualifies its columns.
-    for (const parser::Condition& cond : stmt.where) {
-        if (cond.col.qualified() && !IEquals(cond.col.qualifier, stmt.table_name)) {
-            return Refused(Status::InvalidArgument(
-                "'" + cond.col.qualifier + "." + cond.col.name +
-                "' names no relation in scope (byte " + std::to_string(cond.col.byte_offset) +
-                ")"));
-        }
-    }
-
-    // PU1: the one recognizer of the window, refusing what it cannot read
-    // rather than skipping it (BH-R2), clamped to the key space.
-    TupleKeyWindow window;
-    // **An embedded key's window is written in the key's own comparisons**
-    // (DR-Q20): the ids ascend as the keys do, so the leading columns'
-    // values and an inclusive range on the next are one window of ids. The
-    // client knows the key, not the id.
-    const bool by_key =
-        !ta.schema.embedded_key.empty() &&
-        std::any_of(stmt.where.begin(), stmt.where.end(), [&](const parser::Condition& cond) {
-            return !NamesTupleKey(ta.schema, cond.col.name);
-        });
-    if (by_key) {
-        auto keyed = EmbeddedPurgeWindow(ta, stmt.where, stmt.where_byte_offset);
-        if (!keyed.ok()) return Refused(keyed.status());
-        if (!keyed.value().has_value()) return {"PURGED 0", false, 0};  // names no key
-        window.lo = keyed.value()->lo;
-        window.hi = keyed.value()->hi + 1;  // the fold's window is half open
-        window.bounded = true;
-    } else {
-        window = FoldTupleKeyWindow(ta, stmt.where);
-        if (window.unfolded != nullptr) {
-            return Refused(PurgeConjunctRefusal(ta, *window.unfolded, stmt.where_byte_offset));
-        }
-    }
-    const std::uint64_t lo = std::max(window.lo, catalog::kFirstRowId);
-    const std::uint64_t hi = std::min(window.hi, kIdSpaceEnd);
-    if (lo >= hi) return {"PURGED 0", false, 0};  // names no key
-
-    // **An owned transaction per attempt** (BH-R5): a re-run after a wait
-    // begins afresh, so the view it registers never predates the deleter
-    // it waited for, and between attempts it holds nothing - no view to
-    // keep the horizon down, no `IX` to keep a DDL out.
-    auto opened = BeginWrite(session);
-    if (!opened.ok()) return Refused(opened.status());
-    WriteScope scope = opened.value();
-    // `purged` keys are written whatever the decide does - their records
-    // are no transaction's - so a commit that fails after them still says
-    // how many (PU6).
-    const auto partly = [](const Status& s, std::uint64_t purged) {
-        return s.WithMessage(s.message() + "; this PURGE purged " + std::to_string(purged) +
-                             " key(s) of its window before it, and running it again finishes "
-                             "the window");
-    };
-    const auto ended = [&](DispatchOutcome out, std::uint64_t purged = 0) {
-        const Status verdict = out.status.ok() && out.response.rfind("ERR", 0) != 0
-                                   ? Status::OK()
-                                   : (out.status.ok() ? Status::InvalidArgument(out.response)
-                                                      : out.status);
-        if (Status s = EndWrite(session, scope, verdict); !s.ok() && verdict.ok()) {
-            return Refused(purged == 0 ? s : partly(s, purged));
-        }
-        return out;
-    };
-
-    // BH-R4: the relation's `IX` and no row or range unit. Held to the end
-    // of the attempt, through the last spill release, because `CREATE
-    // INDEX`'s backfill and an assertion build are safe only while their
-    // `X` keeps this out (Census A).
-    if (std::optional<Status> held =
-            BorrowOrWait(scope, txn::LockKey::Relation(ta.oid), RepeatableReadWait::kCapable)) {
-        return ended(Refused(*held));
-    }
-
-    // ---- Phase 1: judge the whole window, writing nothing (BH-R6) ------
-    //
-    // BH-R3: a target is a delete-marked slot whose deleter is decided and
-    // resolved for every reader. A slot whose latest writer is in flight,
-    // or whose deleter some reader cannot see yet, is a wait (PU4, PU5) -
-    // the first one found ends the walk, since the attempt re-runs whole.
-    struct Target {
-        std::uint64_t tuple_key;
-        std::uint64_t deleter;
-    };
-    std::vector<Target> targets;
-    std::optional<DispatchOutcome::PurgeWait> pending;
-    bool one_key_live = false;
-    const bool one_key = hi - lo == 1;
-    Status walked = VisitKeyedSlotsFrom(
-        page_store_, ta, lo,
-        [&](PageId, std::uint64_t tuple_key,
-            const heap::PageView::Tuple& tuple) -> StatusOr<storage::VisitControl> {
-            // A heap's walk is in no key order (DN): a key past the window
-            // ends nothing there.
-            if (tuple_key >= hi) {
-                return ta.heap() ? storage::VisitControl::kContinue
-                                 : storage::VisitControl::kStop;
-            }
-            const std::uint64_t trx = tuple.trx_id;
-            const bool in_flight = txn_ != nullptr && txn_->IsInFlight(trx);
-            if (tuple.deleted) {
-                if (in_flight) {
-                    pending = DispatchOutcome::PurgeWait{tuple_key, trx, /*horizon=*/false};
-                    return storage::VisitControl::kStop;
-                }
-                if (txn_ != nullptr && !txn_->ResolvedForEveryReader(trx)) {
-                    pending = DispatchOutcome::PurgeWait{tuple_key, trx, /*horizon=*/true};
-                    return storage::VisitControl::kStop;
-                }
-                targets.push_back({tuple_key, trx});
-                return storage::VisitControl::kContinue;
-            }
-            // PU3, BH-Q2: a live key refuses a window of one key - once its
-            // writer has decided, since an undecided insert may yet roll
-            // back - and a wider window passes over it.
-            if (one_key) {
-                if (in_flight) {
-                    pending = DispatchOutcome::PurgeWait{tuple_key, trx, /*horizon=*/false};
-                } else {
-                    one_key_live = true;
-                }
-                return storage::VisitControl::kStop;
-            }
-            return storage::VisitControl::kContinue;
-        });
-    if (!walked.ok()) return ended(Refused(walked));
-    if (one_key_live) {
-        const std::uint32_t at = stmt.where.front().val.byte_offset;
-        return ended(Refused(Status::InvalidArgument(
-            "tuple key " + std::to_string(lo) +
-            " is live; PURGE frees only a key whose row was deleted (byte " + std::to_string(at) +
-            ")")));
-    }
-    if (pending.has_value()) {
-        const std::string why =
-            pending->horizon
-                ? "a snapshot older than its DELETE's commit is still open"
-                : "its latest writer, transaction " + std::to_string(pending->trx_id) +
-                      ", has not decided";
-        DispatchOutcome out = ended(Refused(Status::TxnConflict(
-            "PURGE cannot free tuple key " + std::to_string(pending->tuple_key) + " yet: " + why +
-            "; nothing was purged, and running it again once that ends will")));
-        out.purge_wait = pending;
-        return out;
-    }
-
-    if (purge_seam_for_test_) purge_seam_for_test_();
-
-    // ---- Phase 2: each key whole, in key order (BH-R6, BH-R7) ----------
-    //
-    // Drain mode, as a rollback's: a pass that is not one row's mutation and
-    // holds no latch between its keys. A refusal now keeps every key already
-    // purged - each is whole - and says so (PU6, BH-Q5).
-    std::uint64_t purged = 0;
-    Status keyed = Status::OK();
-    // In key order on a heap too, whose walk found them in page order.
-    std::sort(targets.begin(), targets.end(),
-              [](const Target& a, const Target& b) { return a.tuple_key < b.tuple_key; });
-    {
-        const storage::DrainOnPressure drain(page_store_);  // the keys, not the decide
-        for (const Target& t : targets) {
-            auto one = exec::PurgeKey(page_store_, wal_, ta, t.tuple_key, t.deleter);
-            if (!one.ok()) {
-                keyed = one.status();
-                break;
-            }
-            if (one.value() == exec::PurgeOutcome::kPurged) ++purged;
-        }
-    }
-    // A heap's purged slots are released once no index names them (DN-R2).
-    if (purged > 0 && ta.heap()) heap_space().NoteDead(ta.oid);
-    // `sys.relation_stats`' count (BO-S6), whatever the decide does: a
-    // purged key is no transaction's (PU6).
-    stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kPurge, purged);
-    if (!keyed.ok()) return ended(Refused(partly(keyed, purged)));
-    return ended({"PURGED " + std::to_string(purged), false, purged}, purged);
+    return HandlePurgeIndex(stmt, session);
 }
 
 DispatchOutcome CommandDispatcher::HandlePurgeIndex(const parser::PurgeStmt& stmt,
@@ -21866,11 +21504,10 @@ private:
             next_page_);
         if (!walked.ok()) return walked;
 
-        if (d_.purge_seam_for_test_) d_.purge_seam_for_test_();
         const auto resolved = [this](std::uint64_t trx) {
             return d_.txn_ == nullptr || d_.txn_->ResolvedForEveryReader(trx);
         };
-        const storage::DrainOnPressure drain(d_.page_store_);  // PURGE's phase 2
+        const storage::DrainOnPressure drain(d_.page_store_);  // a pass, not one row's mutation
         for (const std::uint64_t key : dirty_) {
             auto one =
                 exec::CleanDroppedCells(d_.page_store_, d_.wal_, ta, targets, key, resolved);
@@ -22029,7 +21666,7 @@ DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::Purge
     // the tail's (`PurgeColumnsRun`).
     std::shared_ptr<PurgeColumnsRun> run;
     DispatchOutcome head = InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
-        // The relation's `IX`, PURGE's (BH-R4): writers and readers proceed,
+        // The relation's `IX`, as the retire's (BH-R4, RT4): writers and readers proceed,
         // a column DDL waits. Its first grant is where a memo that moved
         // since this statement's head re-runs the statement
         // (`BorrowChain`, AT-S5e), so the layout read below, the word `W`

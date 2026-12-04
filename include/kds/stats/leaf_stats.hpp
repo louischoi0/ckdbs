@@ -27,7 +27,7 @@
 //                rising key produces - is not counted. An index leaf has no
 //                append shape: every split of one divides it.
 //   compactions  a full clustered leaf rebuilt in place over the slots a
-//                rollback or a `PURGE` retired, in place of a division
+//                rollback or the retire emptied, in place of a division
 //                (`CompactLeafAndInsert`). An index leaf is never compacted:
 //                no index entry is removed.
 //

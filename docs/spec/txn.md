@@ -799,8 +799,8 @@ write filled core 0's table to 1,024 while cores 1 to 3 held none, and the
 core's peak is a session's one transaction; `inflight_high_water` and
 `inflight_high_water_max` with its core are in `SHOW META`.
 A declaration's lock-holder transaction and a KWP load chunk are refused
-at once, as before, and so is a structural or `PURGE` re-run that meets
-the cap. A dispatcher with no clock (a socket-free test) answers the
+at once, as before, and so is a structural re-run or a horizon wait's
+(`heap-and-tuple.md` §4.1c) that meets the cap. A dispatcher with no clock (a socket-free test) answers the
 refusal.
  `Commit` retires after its window entry is in, so no instant
 finds it in neither record, and after its pending-commit marker is cleared,

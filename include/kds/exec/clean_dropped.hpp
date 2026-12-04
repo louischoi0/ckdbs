@@ -33,7 +33,7 @@
 //      `VARHEAP_RELEASE` at `wal::kNoTxnId`.
 //
 // **Clean first, release second, and never the reverse** (`[quiet-wrong]`):
-// a crash between the two leaks the row's spills, the gap `PURGE` states
+// a crash between the two leaks the row's spills, the gap the retire states
 // too (BH-R7); the reverse would leave a cell naming a released slot, which
 // a re-run would release a second time - by then possibly another value's.
 // The cells are zeroed, not only flagged NULL, because `RowSpills` keys on

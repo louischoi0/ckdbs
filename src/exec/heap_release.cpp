@@ -121,7 +121,7 @@ Status HeapSlotRelease::Collect(HeapReleaseContext& cx, const catalog::TableAcce
         }
         // Each tombstone retired under the page's exclusive hold, asked
         // again there: still delete-marked by the same deleter. Its spills go
-        // after the hold, as `PURGE`'s do.
+        // after the hold (RT3).
         for (const Tombstone& t : tombstones) {
             std::vector<SpillRef> spills;
             {

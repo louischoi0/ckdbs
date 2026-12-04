@@ -263,7 +263,7 @@ writer of that row on whichever core either runs (§3a).
   (AO-S3's wait, unchanged). **With a table, busy under a granted `S` has
   one cause, and it reads present** (CP-S2b): the view is minted after the
   grant, every writer that places or delete-marks the row holds `X` to its
-  decide and `X` refuses `S` (a `PURGE` retire stamps no transaction, so it
+  decide and `X` refuses `S` (a tombstone's retire stamps no transaction, so it
   is never busy), so the writer the view cannot see
   holds `U` - an `UPDATE`, whose head is not delete-marked and has a
   predecessor; the check passes. A busy head that is delete-marked or has

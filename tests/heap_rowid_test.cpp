@@ -143,8 +143,8 @@ TEST_F(HeapRowidTest, KeyidentityReadsTheKeystoneAndIsReserved) {
 }
 
 // DN-Q14 (a): a hidden-Keystone heap names a key only above its mark, so a
-// deleted key is never named again; a declared-PK heap keeps a deleted
-// key bound (its Keystone entry stays until PURGE).
+// deleted key is never named again; a declared-PK heap's deleted key is
+// free, the `INSERT` naming it retiring the tombstone first (Q12 (a)).
 TEST_F(HeapRowidTest, ADeletedKeyIsFreeOnADeclaredKeystoneAndBelowTheMarkOnAHiddenOne) {
     Ok("CREATE TABLE h (a int64) HEAP", "CREATED");
     Ok("INSERT INTO h VALUES (1)", "INSERTED");

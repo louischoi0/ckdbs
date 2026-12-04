@@ -214,14 +214,13 @@ add_executable(kds_tests
     sorted_leaf_named_keys_test.cpp
     key_rebind_test.cpp
     tombstone_retire_test.cpp
-    purge_key_test.cpp
+    key_rebind_consumers_test.cpp
     fu_premise_cells_test.cpp
     fu_admitted_answers_test.cpp
     purge_key_crash_test.cpp
     key_rebind_crash_test.cpp
     varheap_carry_crash_test.cpp
     packed_row_crash_test.cpp
-    purge_key_rig_test.cpp
     sorted_leaf_crash_test.cpp
     sorted_leaf_rig_test.cpp
     tcp_server_test.cpp

@@ -25,7 +25,7 @@
 //       on a heap.
 //
 // In every form the Keystone is left as it is (DR-R1): a 48-bit id, placed
-// where it sorts, never rebound but by `PURGE`.
+// where it sorts, bound to one row at a time.
 
 namespace kds::server {
 namespace {
@@ -216,7 +216,7 @@ TEST_F(WideKeyTest, ARowSitsAtItsKeysHomeAndAReadByTheWholeKeyDescendsThere) {
     EXPECT_EQ(Rows("SELECT n FROM w WHERE k = 'ann' ORDER BY n").rows, (Table{{"1"}, {"5"}}));
 }
 
-// A home that is bound - by a deleted row of the same key until a PURGE, by
+// A home that is bound - by a deleted row of the same key until it is retired, by
 // a row another statement put there - costs the row its place and nothing
 // else: it is issued an id above every home, and the index finds it.
 TEST_F(WideKeyTest, ABoundHomeGivesTheRowAnIssuedIdAndTheIndexStillFindsIt) {
@@ -228,9 +228,10 @@ TEST_F(WideKeyTest, ABoundHomeGivesTheRowAnIssuedIdAndTheIndexStillFindsIt) {
     ASSERT_EQ(again.size(), 1u);
     EXPECT_GE(std::stoull(again[0][0]), catalog::kHashedKeyIssuedBase);
     EXPECT_EQ(again[0][1], "31");
-    // The deleted row is purged; the live one stays where it was issued.
-    const std::string purged = Run("PURGE FROM w WHERE keyidentity >= 1");
-    EXPECT_EQ(purged.rfind("PURGED 1", 0), 0u) << purged;
+    // The deleted row is retired by the driver; the live one stays where it
+    // was issued.
+    ASSERT_TRUE(db_->ReclaimStep().ok());
+    EXPECT_EQ(db_->unasked_retired_rows(), 1u);
     EXPECT_EQ(Rows("SELECT keyidentity, v FROM w WHERE k = 'bob' AND n = 1").rows, again);
 
     // Another key's row at this key's home: a row that names its own id.
@@ -438,13 +439,14 @@ TEST_F(WideKeyTest, AHeldReadOnlyViewReadsThroughTheHomeWhatItReadsThroughTheInd
 }
 
 // DR-Q19, DR-Q21: such a btree keeps its delete-marked rows and its key's
-// dead entries as any btree does, and both are purged by statement.
-TEST_F(WideKeyTest, ItsDeletedRowsAndItsKeysDeadEntriesArePurgedByStatement) {
+// dead entries as any btree does: the rows until the engine retires them,
+// the entries until `PURGE INDEX`.
+TEST_F(WideKeyTest, ItsDeletedRowsAreRetiredByTheEngineAndItsKeysDeadEntriesPurgedByStatement) {
     Ok("INSERT INTO w VALUES ('ann', 1, 10), ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
     Ok("DELETE FROM w WHERE k = 'ann' AND n = 1", "DELETED 1");
     Ok("UPDATE w SET n = 9 WHERE k = 'bob' AND n = 1", "UPDATED 1");  // one dead entry more
-    const std::string purged = Run("PURGE FROM w WHERE keyidentity >= 1");
-    EXPECT_EQ(purged.rfind("PURGED 1", 0), 0u) << purged;
+    ASSERT_TRUE(db_->ReclaimStep().ok());
+    EXPECT_EQ(db_->unasked_retired_rows(), 1u);
     const std::vector<std::string> key = Indexes("$pkey_");
     ASSERT_EQ(key.size(), 1u);
     const std::string index = Run("PURGE INDEX " + key.front());
@@ -452,8 +454,6 @@ TEST_F(WideKeyTest, ItsDeletedRowsAndItsKeysDeadEntriesArePurgedByStatement) {
     EXPECT_EQ(Rows("SELECT k, n, v FROM w ORDER BY k, n").rows,
               (Table{{"ann", "2", "20"}, {"bob", "9", "30"}}));
     EXPECT_EQ(Rows("SELECT v FROM w WHERE k = 'bob' AND n = 9").rows, (Table{{"30"}}));
-    // A window written in the key's columns names no tuple key here.
-    Refused("PURGE FROM w WHERE n = 1", "tuple key");
     // A `$name` is a name nowhere else.
     Refused("DROP INDEX " + key.front(), "");
     Refused("SELECT $pkey FROM w", "");
@@ -572,7 +572,6 @@ TEST_F(EmbeddedKeyRelationTest, AKeyIsUniqueAndADeletedOneIsFree) {
     Ok("INSERT INTO e VALUES (1, 2, 99)", "INSERTED");
     EXPECT_EQ(Rows("SELECT v FROM e WHERE a = 1 AND b = 2").rows, (Table{{"99"}}));
     Refused("INSERT INTO e VALUES (1, 2, 98)", "primary key (a, b): (1, 2) is already held");
-    Refused("PURGE FROM e WHERE a = 1 AND b = 2", "is live");
     // The one key a 48-bit form cannot name, and a value past its column.
     Refused("INSERT INTO e VALUES (2147483647, 32767, 0)",
             "the one key this relation cannot hold");
@@ -582,23 +581,13 @@ TEST_F(EmbeddedKeyRelationTest, AKeyIsUniqueAndADeletedOneIsFree) {
               (Table{{std::to_string((std::uint64_t{1} << 48) - 1)}}));
 }
 
-TEST_F(EmbeddedKeyRelationTest, PurgeTakesTheKeysOwnWindowAndRefusesAnyOther) {
+TEST_F(EmbeddedKeyRelationTest, ItsDeletedRowsAreRetiredByTheEngine) {
     Fill();
     Ok("DELETE FROM e WHERE a = 1", "DELETED 3");
     Ok("DELETE FROM e WHERE a = 2 AND b = 1", "DELETED 1");
-    EXPECT_EQ(Run("PURGE FROM e WHERE a = 1 AND b >= -5 AND b <= 1").rfind("PURGED 2", 0), 0u);
-    EXPECT_EQ(Run("PURGE FROM e WHERE a BETWEEN 1 AND 2").rfind("PURGED 2", 0), 0u);
-    EXPECT_EQ(Run("PURGE FROM e WHERE a = 7").rfind("PURGED 0", 0), 0u);
-    EXPECT_EQ(Run("PURGE FROM e WHERE a = 1 AND b >= 5 AND b <= -5").rfind("PURGED 0", 0), 0u);
-    // A conjunct the window does not fold would widen what is freed.
-    Refused("PURGE FROM e WHERE v = 12", "NOT_IMPLEMENTED");
-    Refused("PURGE FROM e WHERE b = 2", "NOT_IMPLEMENTED");
-    Refused("PURGE FROM e WHERE a >= 1", "NOT_IMPLEMENTED");
-    Refused("PURGE FROM e WHERE a = 1 AND a = 2", "NOT_IMPLEMENTED");
-    Refused("PURGE FROM e WHERE a = 5000000000", "primary key window");
-    // And by the id, as any hidden-Keystone btree.
+    ASSERT_TRUE(db_->ReclaimStep().ok());
+    EXPECT_EQ(db_->unasked_retired_rows(), 4u);
     Ok("DELETE FROM e WHERE a = 0 AND b = 0", "DELETED 1");
-    EXPECT_EQ(Run("PURGE FROM e WHERE keyidentity >= 1").rfind("PURGED 1", 0), 0u);
     EXPECT_EQ(Rows("SELECT a, b FROM e").rows, (Table{{"-3", "7"}, {"2", "-1"}}));
 }
 

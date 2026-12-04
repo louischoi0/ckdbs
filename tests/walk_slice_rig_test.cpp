@@ -24,6 +24,8 @@
 
 #include <gtest/gtest.h>
 
+#include "retire_keys.hpp"
+
 #include "kds/base/current_core.hpp"
 #include "kds/catalog/catalog_cache.hpp"
 #include "kds/sched/coro.hpp"
@@ -295,12 +297,12 @@ TEST_F(WalkSliceRigTest, UpdatesAndDeletesInsideAReverseWalkLeaveItsViewWhole) {
     EXPECT_EQ(Ids(walk.outs[0].response), expected);
 }
 
-TEST_F(WalkSliceRigTest, PurgedSlotsAreNoRowsToAReverseWalk) {
+TEST_F(WalkSliceRigTest, RetiredSlotsAreNoRowsToAReverseWalk) {
     Load(1, 1, 400);
     ASSERT_EQ(d().Dispatch("DELETE FROM t WHERE id BETWEEN 100 AND 299").response.rfind("ERR", 0),
               std::string::npos);
-    const std::string purged = d().Dispatch("PURGE FROM t WHERE id BETWEEN 100 AND 299").response;
-    ASSERT_EQ(purged.rfind("ERR", 0), std::string::npos) << purged;
+    ASSERT_EQ(testing_retire::RetireKeys(d().catalog(), rig_->store(), &rig_->wal(), "t", 100, 299),
+              200u);
     std::vector<std::int64_t> expected;
     for (int i = 400; i >= 300; --i) expected.push_back(i);
     for (int i = 99; i >= 1; --i) expected.push_back(i);
@@ -438,15 +440,15 @@ TEST_F(WalkSliceRigTest, AnIndexRangeReadYieldsBetweenItsDescentsAndReadsUnderIt
         << "the range read under its own view, in tuple key order, every row once";
 }
 
-TEST_F(WalkSliceRigTest, APurgedKeyNamedAgainIsReadAtItsNewKeyOnly) {
-    // The purged rows' entries stay (IX1) and name tuple keys a named INSERT
+TEST_F(WalkSliceRigTest, ARetiredKeyNamedAgainIsReadAtItsNewKeyOnly) {
+    // The retired rows' entries stay (IX1) and name tuple keys a named INSERT
     // binds again, under another order value: each row comes out once, at
     // the key its visible version holds (CV-R2's key check).
     LoadOrdered(d(), 300);
     ASSERT_EQ(d().Dispatch("DELETE FROM o WHERE id BETWEEN 1 AND 100").response.rfind("ERR", 0),
               std::string::npos);
-    const std::string purged = d().Dispatch("PURGE FROM o WHERE id BETWEEN 1 AND 100").response;
-    ASSERT_EQ(purged.rfind("ERR", 0), std::string::npos) << purged;
+    ASSERT_EQ(testing_retire::RetireKeys(d().catalog(), rig_->store(), &rig_->wal(), "o", 1, 100),
+              100u);
     for (int id = 1; id <= 100; ++id) {
         const std::string reply = d().Dispatch("INSERT INTO o VALUES (" + std::to_string(id) +
                                                ", " + std::to_string(10000 + id) + ", 'x')")

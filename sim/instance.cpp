@@ -228,6 +228,23 @@ Status SimInstance::ReclaimStep() {
     // The heap slot release too, as core 0's tick steps it beside the
     // reclaim (DN-R2): its frees and reuses run under the harness's crashes.
     if (auto owed = dispatcher_->StepHeapRelease(16); !owed.ok()) return owed.status();
+    // And the btree retire's driver (KEY-AA-001, `heap-and-tuple.md` §4.1e),
+    // stepped on the same tick: the leaves the stream's `DELETE`s noted, with
+    // a lock table only (the driver does nothing without one). Counted off
+    // the process's relation statistics, read around the step.
+    {
+        const auto retired = [] {
+            std::uint64_t n = 0;
+            for (const auto& [oid, activity] : stats::RelationStats::Snapshot()) {
+                n += activity.purged.get();
+            }
+            return n;
+        };
+        const std::uint64_t before = retired();
+        const auto owed = dispatcher_->StepTombstoneRetire(16);
+        unasked_retired_rows_ += retired() - before;
+        if (!owed.ok()) return owed.status();
+    }
     // And the unasked index purge (DW), where the seed runs one.
     if (const exec::IndexPurgeDriver* driver = dispatcher_->index_purge_driver()) {
         dispatcher_->QueueIndexPurges();

@@ -230,6 +230,9 @@ public:
     // Entries the unasked index purge removed over the instance's life (DW):
     // what shows a seed's driver did more than run.
     std::uint64_t unasked_purged_entries() const noexcept { return unasked_purged_entries_; }
+    // Tombstones the retire's driver took over the instance's life
+    // (KEY-AA-001): the driver's own, not an `INSERT`'s.
+    std::uint64_t unasked_retired_rows() const noexcept { return unasked_retired_rows_; }
     std::uint64_t segments_recycled() const noexcept { return log_device_->segments_removed(); }
     // Detaches the recycler's detach-only arm had refused.
     std::uint64_t detach_refusals() const noexcept { return detach_refusals_; }
@@ -326,6 +329,7 @@ private:
     }
     std::uint64_t recycles_ = 0;
     std::uint64_t unasked_purged_entries_ = 0;
+    std::uint64_t unasked_retired_rows_ = 0;
     bool last_tear_imaged_ = false;
     std::uint64_t crashes_reviving_segments_ = 0;
     std::uint64_t detach_refusals_ = 0;

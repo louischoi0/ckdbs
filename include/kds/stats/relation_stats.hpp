@@ -16,14 +16,14 @@
 // ---- What a count is -------------------------------------------------------
 //
 // The rows a write statement that succeeded reported - `INSERT`'s, a KWP
-// load chunk's, `UPDATE`'s, `DELETE`'s - and the keys a `PURGE` retired,
+// load chunk's, `UPDATE`'s, `DELETE`'s - and the tombstones the engine retired,
 // since the instance started. A statement is counted when its handler
 // answers, not when its transaction decides: rows an explicit transaction
 // later rolls back stay counted, as the statement reported them, and so do
 // an autocommit statement's whose deferred commit a fail-stopped log then
-// aborts (`FinishDeferredCommits`). A `PURGE`'s keys are
-// counted whatever its decide does, its records being no transaction's
-// (PU6). Spills and page counts are recorded nowhere (BO-Q13); a tree's
+// aborts (`FinishDeferredCommits`). A retired tombstone is
+// counted whatever the statement beside it does, its records being no
+// transaction's (PU6). Spills and page counts are recorded nowhere (BO-Q13); a tree's
 // leaf divisions are `stats/leaf_stats.hpp`'s and a relation's delete-marked
 // rows the planner's steward's (`sys-views.md` §6.2c).
 //

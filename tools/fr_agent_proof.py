@@ -50,7 +50,7 @@ OUTSIDE = [
     "DROP TABLE models",
     "ALTER TABLE models RENAME TO m2",
     "ALTER TABLE models ADD COLUMN extra int64 NULL",
-    "PURGE FROM models WHERE id = 1",
+    "PURGE DROPPED COLUMNS FROM models",
     "CREATE INDEX i ON results (pnl)",
     "DROP INDEX i",
     "REINDEX INDEX i",

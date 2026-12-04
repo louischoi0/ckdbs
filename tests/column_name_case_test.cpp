@@ -244,23 +244,6 @@ TEST_F(ColumnNameCaseTest, AReadMatchingTwoColumnsIgnoringCaseIsRefusedAsAmbiguo
     EXPECT_EQ(Run("SELECT * FROM t"), "id,ID,Id,v\\n1,100,200,7\\n2,101,201,8");
 }
 
-// PURGE has no compiler behind its fold: a tuple-key name the fold declines
-// as ambiguous is refused as ambiguous, never as a form nobody built.
-TEST_F(ColumnNameCaseTest, PurgeRefusesAnAmbiguousNameAsAmbiguous) {
-    Ok("CREATE TABLE t (id int64, qa int64, v int64)");
-    Ok("INSERT INTO t VALUES (100, 7)");
-    Ok("DELETE FROM t WHERE v = 7");
-    RewriteColumnName("qa", "ID");
-    //            0         1
-    //            01234567890123456789
-    for (const char* sql : {"PURGE FROM t WHERE ID = 1", "PURGE FROM t WHERE id BETWEEN 1 AND 2"}) {
-        const std::string out = Run(sql);
-        EXPECT_NE(out.find("is ambiguous"), std::string::npos) << sql << " -> " << out;
-        EXPECT_NE(out.find("byte 19"), std::string::npos) << sql << " -> " << out;
-        EXPECT_EQ(out.find("PURGE admits only"), std::string::npos) << sql << " -> " << out;
-    }
-}
-
 // A column name the catalog's 63-byte field cannot hold is refused at its
 // byte, never stored truncated - where two names sharing their first 63
 // bytes became one, refused by the catalog door with no byte.

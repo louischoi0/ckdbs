@@ -413,9 +413,10 @@ TEST_F(ShowSugarTest, OneShapeIsOneRowWhateverItsLiterals) {
 
 TEST_F(ShowSugarTest, AKindWithNoFingerprintIsOneRowAtFetchIdZero) {
     stats::StatementStats::ResetForTest();
-    // Two keys nothing ever bound: a PURGE of a live key is refused.
-    ASSERT_EQ(Text("PURGE FROM t WHERE id = 98"), "PURGED 0");
-    ASSERT_EQ(Text("PURGE FROM t WHERE id = 99"), "PURGED 0");
+    // Two statements of a kind that has no fingerprint, each refused: no
+    // index carries either name.
+    ASSERT_EQ(Text("PURGE INDEX nosuch_a").rfind("ERR", 0), 0u);
+    ASSERT_EQ(Text("PURGE INDEX nosuch_b").rfind("ERR", 0), 0u);
     ASSERT_EQ(Text("FLIBBERTIGIBBET EVERYTHING").rfind("ERR", 0), 0u);
     ASSERT_EQ(Text("INSERT INTO t VALUES (20, 'beta')").rfind("INSERTED", 0), 0u);
 
@@ -786,15 +787,18 @@ TEST_F(ShowSugarTest, ARelationsWritesAreCountedByKindAsTheyReportedThem) {
     ASSERT_EQ(Text("UPDATE t SET v = v + 1 WHERE id >= 101"), "UPDATED 2");
     ASSERT_EQ(Text("UPDATE t SET v = 0 WHERE id = 999"), "UPDATED 0");
     ASSERT_EQ(Text("DELETE FROM t WHERE id = 102"), "DELETED 1");
-    ASSERT_EQ(Text("PURGE FROM t WHERE id = 102"), "PURGED 1");
+    // The deleted key named again. This instance has no lock table, so the
+    // row is placed over its tombstone: an insert, and no retire. A retire's
+    // count through this view is `tombstone_retire_test.cpp`'s.
+    ASSERT_EQ(Text("INSERT INTO t (id, v, name) VALUES (102, 4, 'd')").rfind("INSERTED", 0), 0u);
 
     const std::string reply =
         Text("SELECT name, inserts, updates, deletes, purged FROM sys.relation_stats");
     const auto shown = testing_view::ReadViewText(reply);
-    EXPECT_EQ(shown.Find("name", "t", "inserts"), "3") << reply;
+    EXPECT_EQ(shown.Find("name", "t", "inserts"), "4") << reply;
     EXPECT_EQ(shown.Find("name", "t", "updates"), "2") << reply;
     EXPECT_EQ(shown.Find("name", "t", "deletes"), "1") << reply;
-    EXPECT_EQ(shown.Find("name", "t", "purged"), "1") << reply;
+    EXPECT_EQ(shown.Find("name", "t", "purged"), "0") << reply;
     // A relation nothing wrote reads 0, not NULL: below the bound none of its
     // writes is unknown, and `relation_stats_dropped` says when one is.
     EXPECT_EQ(shown.Find("name", "quiet", "inserts"), "0") << reply;

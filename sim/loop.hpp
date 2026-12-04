@@ -237,10 +237,6 @@ struct SimVerdict {
     // a heap's was retired. Zero over a corpus means no run named a deleted
     // key again and the rebind went unchecked.
     std::size_t named_rebound = 0;
-    // PURGEs checked (BH-R11), and the keys they were checked to free: what
-    // shows a purged key's later named INSERT can be placed at all.
-    std::size_t purges = 0;
-    std::size_t purged_keys = 0;
     // Column cycle steps that took effect (CD), and the cleans among them:
     // what shows the stream reached a clean. Integrity checks a flagged slot
     // only if one still stands when it runs.
@@ -288,6 +284,11 @@ struct SimVerdict {
     std::size_t abandoned_checkpoints = 0;
     std::size_t recycles = 0;
     std::size_t unasked_purged_entries = 0;  // DW: by the driver, no statement asking
+    // Tombstones the retire's driver took between statements (KEY-AA-001,
+    // `heap-and-tuple.md` §4.1e), on the seeds that run a lock table: what
+    // shows the driver's retires were among what a crash was reconciled
+    // against.
+    std::size_t unasked_retired_rows = 0;
     std::size_t segments_recycled = 0;
     std::size_t crashes_reviving_segments = 0;
     // Iterations the log fail-stopped in (`wal/stream.hpp`): each ended its

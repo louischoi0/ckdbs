@@ -107,7 +107,8 @@ private:
     StatusOr<InsertStmt> ParseInsert();
     StatusOr<UpdateStmt> ParseUpdate();
     StatusOr<DeleteStmt> ParseDelete();
-    StatusOr<PurgeStmt> ParsePurge();
+    // `head_byte`: the `PURGE` token's, where an unknown statement is refused.
+    StatusOr<PurgeStmt> ParsePurge(std::uint32_t head_byte);
     // `native`, or `NotImplemented` around it when it refused the WHERE of
     // an UPDATE or DELETE the query grammar reads (parser-v2.md I10).
     Status DeclineDmlWhereExpression(Status native) const;

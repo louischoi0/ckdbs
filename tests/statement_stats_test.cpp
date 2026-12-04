@@ -18,7 +18,7 @@ protected:
 
 TEST_F(StatementStatsTest, AKindIsAStatementVerbOrOther) {
     EXPECT_EQ(StatementKindOf("  select * from t"), "SELECT");
-    EXPECT_EQ(StatementKindOf("Purge from t where id = 1"), "PURGE");
+    EXPECT_EQ(StatementKindOf("Purge index ix"), "PURGE");
     EXPECT_EQ(StatementKindOf("FLIBBERTIGIBBET EVERYTHING"), "OTHER");
     EXPECT_EQ(StatementKindOf(""), "OTHER");
     // The token `DispatchInner` routes on, split at whitespace: a verb glued
@@ -105,9 +105,9 @@ TEST_F(StatementStatsTest, AStatementOverTheBindingsCapIsOneRowThatIsNoBindings)
 }
 
 TEST_F(StatementStatsTest, KindsWithNoFingerprintAreOneRowEachAtFetchIdZero) {
-    StatementStats::Record(0, 0, "PURGE FROM t WHERE id = 1", false,
+    StatementStats::Record(0, 0, "PURGE INDEX t_v", false,
                            1, 1);
-    StatementStats::Record(0, 0, "PURGE FROM u WHERE id = 9", false,
+    StatementStats::Record(0, 0, "PURGE INDEX u_w", false,
                            1, 2);
     StatementStats::Record(0, 0, "CREATE TABLE x (id int64)", false,
                            1, 3);

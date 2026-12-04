@@ -21,7 +21,7 @@
 //       [GROUP BY <col> [, ...]] [HAVING <hcond> [AND <hcond>]*]
 //       [ORDER BY <key> [ASC | DESC] [, ...]] [LIMIT <int>] [OFFSET <int>];
 //   UPDATE <name> SET <col> = <expr> [, ...] [WHERE <where>];
-//   DELETE FROM <name> [WHERE <where>];   PURGE FROM <name> WHERE <where>;
+//   DELETE FROM <name> [WHERE <where>];
 //
 //   <rel>   ::= <name> [AS <alias>]
 //   <join>  ::= JOIN <rel> ON <qcol> = <qcol>
@@ -1114,7 +1114,8 @@ struct UpdateStmt {
 //
 // A **delete-mark**, never a physical removal: the tuple's bytes stay for
 // readers whose snapshot predates the deleter (docs/spec/txn.md section 4.3),
-// and physical retirement is `PURGE`'s (`PurgeStmt` below). That is why there
+// and physical retirement is the engine's own, unasked (`heap-and-tuple.md`
+// §4.1e; no statement asks for it). That is why there
 // is no column list and nothing to assign - a DELETE changes a slot flag and
 // a writer id, and nothing else.
 //
@@ -1130,27 +1131,23 @@ struct DeleteStmt {
     Returning returning;
 };
 
-// `PURGE FROM <t> WHERE <tuple key comparisons>` (BH,
-// `instructions/v3.0.0/workorder-bh-purge-key.md` PU1): retires, keyless,
-// the slot of every committed delete-marked row the window names once no
-// reader can see it, so the key may be named again. `DELETE`'s fields, and
-// the `WHERE` token's byte, which a conjunct with no position of its own
-// (a bare subquery) is refused at. `PURGE` is a head matched by text and
-// never a reserved word.
+// The `PURGE` head's two statements; exactly one of the flags is set.
+// `PURGE` is a head matched by text and never a reserved word, and `DROPPED`,
+// `COLUMNS` and `INDEX` are contextual. **`PURGE FROM <t> WHERE ...` is no
+// statement** (KEY-AA-001-S4): a deleted row is retired by the engine
+// (`heap-and-tuple.md` §4.1e), and the parser refuses the spelling as an
+// unknown statement.
 //
 // `PURGE DROPPED COLUMNS FROM <t>` (CD-S2,
-// `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md` §1) is the
-// same head over the relation's dropped cells: `dropped_columns` set and
-// `where` empty. Both words are contextual, never reserved.
+// `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md` §1): the
+// relation's dropped cells, `dropped_columns` set.
 struct PurgeStmt {
     std::string table_name;
     std::string schema;
     std::uint32_t table_byte_offset = 0;
-    std::uint32_t where_byte_offset = 0;
-    std::vector<Condition> where;  // never empty for a key PURGE: the parser refuses a bare one
     bool dropped_columns = false;
-    // `PURGE INDEX <name>` (DD-Q6 (a)): `table_name` then names the index,
-    // `table_byte_offset` its byte, and `where` is empty.
+    // `PURGE INDEX <name>` (DD-Q6 (a)): `table_name` then names the index and
+    // `table_byte_offset` its byte.
     bool index = false;
 };
 

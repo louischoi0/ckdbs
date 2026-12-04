@@ -86,7 +86,7 @@ DROPPED NAMESPACE ledger oid=4001
 
 Any relation name may be written `<namespace>.<relation>`, everywhere a
 relation is named: `FROM`, every `JOIN`, inside a subquery, `INSERT INTO`,
-`UPDATE`, `DELETE FROM`, `PURGE FROM`, `REFERENCES`, `ALTER TABLE`,
+`UPDATE`, `DELETE FROM`, `PURGE DROPPED COLUMNS FROM`, `REFERENCES`, `ALTER TABLE`,
 `DROP TABLE`, `CREATE INDEX ON`, `CREATE CABIN ON`, `CREATE ASSERTION ON`,
 `CREATE TRANSITION ON` and `DESCRIBE`.
 
@@ -194,7 +194,7 @@ CREATE TABLE [<namespace>.]<name>
     reads its index and then the row. The price is the insert: rows land
     across the whole relation instead of at its end. A row keeps its place
     when its key changes, and a key inserted again before its deleted row
-    is purged takes another place; such rows are found through the index,
+    is retired takes another place; such rows are found through the index,
     one descent more. `ANALYZE` shows `home=` on a read whose `WHERE`
     names the whole key. The place is tried first by an autocommit
     `SELECT` and inside a `READ ONLY` transaction; inside a read-write
@@ -246,9 +246,8 @@ CREATE TABLE [<namespace>.]<name>
   namespace or alias. A deleted row's space is reused once no index names
   it, by a background release. A `HEAP` relation may carry secondary
   indexes, Cabins, assertions and Transitions and be an FK child and an FK
-  parent. A heap whose key is a declared `int64` `PRIMARY KEY` is `PURGE`d
-  by that key; one with a hidden key is not purged at all - its space is
-  the background release's.
+  parent. A heap's deleted rows are retired, and their space taken back,
+  by that background release; no statement retires them.
   `sys.tables.clustered_type` reads `HEAP`, `BTREE`, or `CHAIN` for a system
   relation. **A volume made before superblock 41 does not mount** here: a
   `BTREE` could not then declare a key that is not its first column.
@@ -318,7 +317,7 @@ CREATE TABLE [<namespace>.]<name>
 
   **A key whose insert rolled back is free**, and naming it again places
   it. **A key whose row was deleted is free too**, once the `DELETE` has
-  committed: naming it again places a new row, with no `PURGE` first. A
+  committed: naming it again places a new row, with nothing run first. A
   transaction that started before the delete still reads the deleted row,
   and one transaction may delete a key and insert it again. A named key
   meeting another session's uncommitted insert of the same key waits for
@@ -612,10 +611,10 @@ Builds the index again from the relation's current contents: the same key
 and covered columns, the same `UNIQUE`, the same name, under a new
 `index_oid` (`replaced=` names the old one). Because index maintenance is
 append-only, an index keeps entries for rows that no longer exist - rolled
-back inserts, rows removed by `PURGE` - and for every earlier value an
+back inserts, deleted rows the engine retired - and for every earlier value an
 `UPDATE` moved an indexed or covered column away from; a rebuild leaves
 out each of them that no running transaction can still read. A deleted row
-not yet purged keeps its entry, and a row inserted again at its key with
+not yet retired keeps its entry, and a row inserted again at its key with
 the same indexed values takes that entry as its own.
 
 - **Autocommit only.** Inside `BEGIN` it is refused `NOT_IMPLEMENTED`, and
@@ -633,7 +632,7 @@ PURGE INDEX ix_owner;
 ```
 
 Takes out of a live index the entries `REINDEX` would leave out - rolled
-back inserts, purged rows, earlier values no running transaction can still
+back inserts, retired rows, earlier values no running transaction can still
 read - and, unlike `REINDEX`, the entries of a deleted row once every
 running transaction sees the delete. **Writes go on while it runs**: it
 works 16 leaves at a time, holding the relation the way a writer does -
@@ -775,9 +774,9 @@ Rules:
 - **When `CREATE`/`DROP` take effect.** They wait for open writes to the
   relation and commit at the statement, never with the session's
   transaction. `SHOW TRANSITIONS` lists them.
-- **`PURGE`** is refused on a relation that carries a Transition. A deleted
-  key is free there all the same: an `INSERT` naming it places a new row,
-  which must start at an initial state.
+- **A deleted key is free** on a relation that carries a Transition as on
+  any other: an `INSERT` naming it places a new row, which must start at an
+  initial state.
 - **`DROP TABLE`** removes the relation's Transitions in autocommit. Inside
   an explicit transaction it is refused while one stands: `DROP TRANSITION`
   first.
@@ -839,7 +838,7 @@ another view reads it.
 **What names a view.** A `SELECT`, a write's `FROM`, `INSERT ... SELECT`,
 `ANALYZE`, `WAYSTONE ON`, `CREATE PLAN`, `ADVISE PLAN` and `DESCRIBE`.
 `SELECT ... FOR UPDATE` through a view over one table locks that table's
-rows. Nothing writes through a view: `INSERT`, `UPDATE`, `DELETE`, `PURGE`,
+rows. Nothing writes through a view: `INSERT`, `UPDATE`, `DELETE`, `PURGE DROPPED COLUMNS`,
 an index, a Cabin, an assertion, a transition or a foreign key naming one
 is refused `NOT_IMPLEMENTED`. There is no materialized view.
 
@@ -1452,7 +1451,7 @@ and executes. It arrived with the transaction work (T01-T14). Semantics:
   `sys.relation_stats.purged` counts the rows retired. The background
   retire visits the leaves `DELETE`s noted since the server started: a
   row deleted before a restart is retired when an insert fills its leaf
-  or names its key. `PURGE` (below) retires a window of keys on request.
+  or names its key. No statement retires a deleted row (below).
 - No column list, nothing to assign; the WHERE is UPDATE's (above), which
   nests subqueries exactly as SELECT's does and takes no expression operand.
   An empty WHERE marks every row. Its rows are found as UPDATE's are - by
@@ -1502,65 +1501,21 @@ that `ADD COLUMN` placed in a slot frees that slot for the next `ADD`.
   column's dropped bytes stay in the row size, and a table created without
   `SPARE` gains no room for `ADD`.
 
-### PURGE (built 2026-10-08, BH)
+### A deleted row's retire
 
-```sql
-DELETE FROM accounts WHERE id = 5;
-PURGE FROM accounts WHERE id = 5;          -- PURGED 1
-INSERT INTO accounts VALUES (5, 0);        -- placed: the key is free again
-PURGE FROM accounts WHERE id BETWEEN 100 AND 199;
-```
+No statement retires a deleted row: the engine does it by itself (DELETE,
+above). `PURGE` is followed by `INDEX` or `DROPPED COLUMNS`, and anything
+else - `PURGE FROM <table> ...` included - is refused as an unknown
+statement is, in a `READ WRITE` transaction as outside one.
 
-`PURGE FROM <table> WHERE <tuple key comparisons>` removes the deleted rows of a
-tuple key window and **frees their keys**, so an `INSERT` that names one
-is placed as if the key had never been used. A deleted key is free
-without it (INSERT, above), and the engine retires deleted rows by itself
-(DELETE, above): what `PURGE` adds is a retire on request, of the rows the
-background retire has not reached.
-
-- **The window.** Every conjunct compares the tuple key with a
-  non-negative integer literal — `=`, `<`, `<=`, `>`, `>=`, `BETWEEN a AND
-  b` — and they are ANDed into one key range. Any other conjunct is refused,
-  not ignored, because ignoring one would free more than was asked
-  (`id > 0 AND id != 5` would free 5).
-- **What is freed.** A key whose row a committed `DELETE` removed. A live
-  key is passed over in a wider window; named alone (`id = 5`, `id BETWEEN
-  5 AND 5`) it is refused. A key never placed, rolled back, or already
-  purged purges nothing and is no error, so a `PURGE` can always be run
-  again.
-- **It waits for older readers.** A row is freed only once no open
-  snapshot can still read it, so a `PURGE` right after its `DELETE` may
-  wait for a `REPEATABLE READ` transaction that began before the delete,
-  or for an undecided writer of the key. It polls for up to 1 s, then is
-  refused `TXN_CONFLICT retryable=1` naming the key, having purged nothing.
-  While it waits it holds nothing, so DDL on the relation is not delayed.
-- **Autocommit only, declared tuple key only, admin only.** Inside `BEGIN`
-  it is refused `NOT_IMPLEMENTED` without poisoning the transaction; a
-  system relation or a `HEAP` with a hidden key is `UNSUPPORTED` (such a
-  heap reclaims its own space); a `HEAP` whose key is `id int64 PRIMARY
-  KEY` is purged by that key; it needs the admin role. **A `BTREE` with a
-  hidden key is purged by `keyidentity`** (`PURGE FROM t WHERE keyidentity
-  >= 1` frees every deleted row), **and one whose key is embedded also by
-  the key**: its leading columns each by one `=`, then one inclusive range
-  on the next (`a = 1 AND b BETWEEN 10 AND 20`, `a = 1`, `a BETWEEN 1 AND
-  9`). Any other condition is refused `NOT_IMPLEMENTED`: it could free
-  more than it says.
-- **Reply:** `PURGED <n>`, the keys freed; `rows_affected` on the wire. It
-  is durable as any commit is, under the session's durability class.
-- **Partial outcomes.** The whole window is judged before anything is
-  written, then each key is freed whole, in key order. A crash or an I/O
-  refusal in the middle leaves the window freed up to some key and
-  untouched after it; the refusal says how many keys it freed, and running
-  the statement again finishes the window.
-- **What it leaves.** Secondary indexes, Cabins and Waystone trails keep
-  their entries for the freed key; every read re-checks them against the
-  row now there, so a freed and re-inserted key reads as the new row,
+- **What a retire leaves.** Secondary indexes, Cabins and Waystone trails keep
+  their entries for the retired row's key; every read re-checks them against the
+  row now there, so a deleted and re-inserted key reads as the new row,
   once. Assertion counts are already right: `DELETE` removed the row's
-  contribution, and `PURGE` adds no second removal. The engine never
-  issues a freed key on its own; only an `INSERT` that names it takes it.
+  contribution, and its retire adds no second removal. The engine never
+  issues a deleted key on its own; only an `INSERT` that names it takes it.
 - **An identity note.** A system that recorded a key from outside the
-  engine must treat a purged key as a new identity: the purge is in the
-  log to say when it became one.
+  engine must treat a deleted key that is inserted again as a new identity.
 - **A relation used as a queue.** A `BTREE` table whose rows are inserted at
   ascending keys and deleted oldest first (an order queue, an outbox) keeps
   every leaf it ever filled: the engine retires the deleted rows (DELETE,
@@ -1568,8 +1523,7 @@ background retire has not reached.
   the oldest live row (`WHERE id >= <low> ORDER BY id
   LIMIT 1`) descends to `<low>`'s leaf and walks every leaf from there to
   the first live row, so its cost grows with every row deleted above
-  `<low>`. **Retiring the rows does not bound that walk**, whether the
-  engine or a `PURGE` retires them: an emptied leaf stays in the leaf
+  `<low>`. **Retiring the rows does not bound that walk**: an emptied leaf stays in the leaf
   chain until an insert fills it, and with ascending keys none does. What bounds the read is `<low>`: the
   application keeps the key the last such read returned and passes it as
   the next read's `<low>`, so the read passes none of the leaves below
@@ -1578,16 +1532,9 @@ background retire has not reached.
   keys assigned under the same lock that orders the commits); with
   concurrent producers an insert of a lower key committing late is never
   read. The engine retires the deleted rows and releases their spilled
-  values by itself; a `PURGE` on a schedule, from a session of its own, is
-  needed only for rows deleted before a restart: over the window below the
-  oldest live key that session reads (`PURGE FROM q WHERE id BETWEEN <low> AND
-  <oldest - 1>`), which holds no undecided `DELETE` of a consumer that
-  deletes oldest first (it may still wait for an older reader, above).
-  Measured once (TXN-AA-002-S1, a TPC-C-shaped `new_order` queue, one
-  window for each of ten districts every 10 s): 23.8 ms a statement,
-  0.6 % of the consumers' time; the read was as long in the 3 s after
-  each round as in the 3 s before it, and over the run 0.70 times the
-  read of an otherwise equal run without the purge.
+  values by itself. A row deleted before a restart is not visited by the
+  background retire, and with ascending keys no insert fills its leaf or
+  names its key: it keeps its slot and its long values' space.
 
 ## 4. SELECT
 
@@ -1971,8 +1918,6 @@ is one of (verified — the `PredicateKind` enum):
   answers `NOT_IMPLEMENTED` with its byte; a tree nested deeper than 64 levels or holding more than
   4,096 conditions answers `UNSUPPORTED`. `NOT EXISTS (...)` and
   `col NOT IN (SELECT ...)` are the forms above and keep their meaning.
-  `PURGE`'s window still refuses every conjunct that is not a tuple key
-  comparison, `OR` included.
 - Subqueries are **predicate-position only**, correlated included, nested to
   at most `kMaxSubqueryDepth = 4` below the outermost block. The fifth level
   is refused with a position.
@@ -2017,7 +1962,7 @@ is one of (verified — the `PredicateKind` enum):
   write keyed only by a range (`id BETWEEN 10 AND 20`) reads the part of
   the relation the range covers, and a write whose `WHERE` enters an
   index finds its rows through it (UPDATE, above); a write reads through
-  no Cabin. `PURGE` takes no list. (A
+  no Cabin. (A
   list on a relation a write only reads - `UPDATE ... FROM`, `DELETE ...
   USING`, a subquery, `INSERT ... SELECT` - is a read and is keyed.) `LIKE`, `NOT BETWEEN` and `NOT IN` (a list of `!=`)
   key nothing. A relation of a few dozen rows is read faster by its walk
@@ -2853,7 +2798,8 @@ newline protocol.
 - `sys.relation_stats`' activity columns: `inserts`, `updates`, `deletes`,
   `purged` - the rows each relation's write statements reported since the
   instance started (a statement counts when it answers, so rows a
-  transaction later rolls back stay counted) - with `key_rebinds`, the
+  transaction later rolls back stay counted), `purged` being the deleted
+  rows the engine retired on a `BTREE` - with `key_rebinds`, the
   rows inserted at a deleted row's key on a `BTREE`, and `rebind_spills`,
   the long values of those deleted rows, whose space is not given back -
   and its lock columns:
@@ -2916,7 +2862,7 @@ record is skipped and counted instead (`statement_stats_busy`,
 - `read_horizon_lsn`, `read_horizon_core` and `read_horizon_age_us`: the
   oldest snapshot any open read view holds on the instance, the core it is
   held on, and how long ago that view was taken. An old horizon is what
-  keeps `PURGE` and the undo log from reclaiming. The statement that reads
+  keeps deleted rows and the undo log from being reclaimed. The statement that reads
   them holds a view of its own while it runs, so with nothing older open
   you read your own: your core, and an age near 0.
 
@@ -3091,7 +3037,6 @@ in §7 below now carries and which both used to reach a client as a bare
 | Assertion ceiling exceeded | `ERR ASSERTION_VIOLATION retryable=0 <message naming the group and the enforced ceiling>` (`CHECK COUNT(*) < 5` refuses at 5 saying "would exceed bound 4") |
 | A Transition broken: an INSERT outside `ON INSERT`, an UPDATE along no declared edge, a DELETE outside `ON DELETE FROM` | `ERR TRANSITION_VIOLATION retryable=0 transition '<name>' on column '<c>': <what>, row id <n> (byte <b>)` |
 | A templated transaction's `CHECK` false or unknown | `ERR CHECK_VIOLATION retryable=0 CHECK (<predicate>) does not hold (byte <b> of the template's source); template '<name>' statement <n> (at byte <b> of its source); the call is rolled back` |
-| `PURGE` of a relation carrying a Transition | `Unsupported` — `ERR UNSUPPORTED retryable=0 '<t>' carries transition '<name>', whose state history a freed key would restart; PURGE frees no key of a relation that carries a Transition (byte <n>)` |
 | Statement in a poisoned transaction | `ERR current transaction is aborted; commands are ignored until ROLLBACK` |
 | A write (`INSERT`, `UPDATE`, `DELETE`, `PURGE`, any DDL, `WAYSTONE`, ...) inside `BEGIN READ ONLY` | `ERR READ_ONLY_TRANSACTION retryable=0 <verb> is not admitted in a READ ONLY transaction (byte <n>); the transaction is unchanged - ...`; the transaction stays open and usable |
 | `SELECT ... FOR UPDATE` outside a transaction | `ERR NOT_IMPLEMENTED retryable=0 SELECT ... FOR UPDATE outside a transaction is not supported (byte <n of FOR>): ...; BEGIN first` |
@@ -3118,11 +3063,8 @@ in §7 below now carries and which both used to reach a client as a bare
 | Unknown SET target in UPDATE | `InvalidArgument` — `ERR unknown column '<name>' at byte <n>` |
 | A column assigned twice in one UPDATE's SET list | `InvalidArgument` — `ERR column '<name>' is assigned more than once at byte <n>` (the second name's byte; refused at compile, so nothing is written) |
 | Unknown statement head | `InvalidArgument` — `ERR unknown SQL keyword '<w>' (supported: CREATE, DROP, ALTER, INSERT, SELECT, UPDATE, DELETE, PURGE, REINDEX) (byte <n>)` |
-| `PURGE` inside a transaction | `NotImplemented` — `ERR NOT_IMPLEMENTED retryable=0 PURGE inside a transaction is not implemented; run it in autocommit (byte 0)`; the transaction is not poisoned |
-| `PURGE` of a system relation or a `HEAP` with a hidden key | `Unsupported` — `ERR UNSUPPORTED retryable=0 'sys.<t>' is a catalog relation: read it as a catalog view (SELECT ... FROM sys.<t>); no other statement names one (byte <n>)`, or `… '<t>' is a heap, whose tuple key is hidden; PURGE's window names tuple keys, so it frees none on a heap (byte <n>)` |
-| `PURGE` with no `WHERE`, or a conjunct other than a tuple key comparison with an integer literal | `NotImplemented` — `ERR NOT_IMPLEMENTED retryable=0 PURGE needs a WHERE naming the tuple key; … (byte <n>)`, or `… PURGE admits only comparisons of the tuple key with an integer literal (=, <, <=, >, >=, BETWEEN); this conjunct is not one (byte <n>)` |
-| `PURGE` naming one live key, or a negative tuple key literal | `InvalidArgument` — `ERR tuple key <k> is live; PURGE frees only a key whose row was deleted (byte <n>)`, or `ERR tuple key literal <k> is negative, and no key is below 1 (byte <n>)` |
-| `PURGE` meeting an older snapshot, or an undecided writer, for 1 s | `TxnConflict`, retryable — `ERR TXN_CONFLICT retryable=1 PURGE cannot free tuple key <k> yet: …; nothing was purged, and running it again once that ends will` |
+| `PURGE` followed by anything but `INDEX` or `DROPPED COLUMNS` (`PURGE FROM ...` included) | `InvalidArgument` — `ERR unknown statement 'PURGE <token>' (PURGE is followed by INDEX or DROPPED COLUMNS; a deleted row is retired by the engine, and no statement asks for it) (byte <n>)`, `<n>` the byte of `PURGE`; inside a `READ WRITE` transaction it is the same refusal, and the transaction is not poisoned |
+| `PURGE INDEX` or `PURGE DROPPED COLUMNS` inside a transaction | `NotImplemented` — `ERR NOT_IMPLEMENTED retryable=0 PURGE inside a transaction is not implemented; run it in autocommit (byte 0)`; the transaction is not poisoned |
 | Anything after a complete statement (e.g. `OFFSET 5 LIMIT 10`'s reversed tail) | `ERR unexpected token '<t>' after end of statement (byte <n>)` |
 | An expression operand in an UPDATE's or DELETE's WHERE (`WHERE n + 1 = 3`, `WHERE 1 = 0`) | `NotImplemented` — `ERR NOT_IMPLEMENTED retryable=0 an expression in an UPDATE's or DELETE's WHERE is not supported - only a SELECT's WHERE reads one; this WHERE compares a column with a value (<the native refusal> (byte <n>))` |
 | Bare `decimal` | `ERR column '<c>' needs a precision and a scale - decimal(p, s) - at byte <n>; there is no default scale, ...` |
