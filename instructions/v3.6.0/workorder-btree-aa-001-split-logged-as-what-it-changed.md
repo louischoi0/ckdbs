@@ -1,6 +1,8 @@
 # Work order BTREE-AA-001 - where scenario 5's splits come from, and a split logged as what it changed: an append split's link and separator in place of three whole pages
 
-Status: **WRITTEN 2026-12-04, not opened** (`raft-marks-2026-12-04.md` §2),
+Status: **OPENED 2026-12-04** in workflow mode on `wf-btree-aa-001` from
+`7005d128a`, runner run 1796358793697 (auto gate); **S0 landed, H1 refuted:
+the order closes after S0** (§9). Written 2026-12-04 (`raft-marks-2026-12-04.md` §2),
 on the operator's words, given in Korean and rendered here: to CLA's answer
 listing where the log could shrink besides the deltas - (1) the page images
 against the checkpoint cadence, (2) where the splits come from, (3) the
@@ -167,9 +169,9 @@ calls for it (Q1), to the write fetch's image.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| Q0 | Is the order opened, and how far? | S0 only: the census and a spike that is not landed, then a stop | (b) through S1's proof; (c) whole, if S0 meets Q2 | |
-| Q1 | What S0 counts. | every split record of scenario 5 at one core and four, `group`, by relation or index, by shape (append, division, compaction, internal right-split, internal division, root growth) and by page role with its packed bytes; FY-S0's ascending and random insert cells beside it; whether a held page also paid a write-fetch image in the same interval | (b) scenario 5 only | |
-| Q2 | What saving opens the build. | B1 is built if S0's spike shows the whole log a commit at least 5 % smaller in scenario 5 - FY-Q1's bar for the split, kept | (b) GB-R5's 1 %; (c) another number, the operator's | |
+| Q0 | Is the order opened, and how far? | S0 only: the census and a spike that is not landed, then a stop | (b) through S1's proof; (c) whole, if S0 meets Q2 | **(c)** `[operator]`, the runner's prompt of run 1796358793697 (2026-12-04): "the whole milestone, every stage ... in the order's written order"; R1 still holds - S1 opens only on S0's reading against Q2. S0 refuted H1, so per §3 the order closes after S0 (`btree-aa-001-s0-census.md` §4) |
+| Q1 | What S0 counts. | every split record of scenario 5 at one core and four, `group`, by relation or index, by shape (append, division, compaction, internal right-split, internal division, root growth) and by page role with its packed bytes; FY-S0's ascending and random insert cells beside it; whether a held page also paid a write-fetch image in the same interval | (b) scenario 5 only | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796358793697), at S0's opening; by relation for clustered trees, secondary-index splits as one class (the spike reads no index oid); Method `DEV-ASIS`, CLA's proposal, adopted under auto gate (runner run 1796358793697); the method is the operator's to revisit (R9) |
+| Q2 | What saving opens the build. | B1 is built if S0's spike shows the whole log a commit at least 5 % smaller in scenario 5 - FY-Q1's bar for the split, kept | (b) GB-R5's 1 %; (c) another number, the operator's | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796358793697), at S0's opening. S0 read 0.36 to 0.55 %: missed (it would miss (b)'s 1 % too) |
 | Q3 `[quiet-wrong]` | Whether a B1 part lets redo check the page it is applied to. | each ancestor's part carries the separator it expects at the slot below and the old leaf's part its prior `next_page_id`; redo compares and refuses by name | (b) no check: the page-LSN gate and S1's proof | |
 | Q4 | B2. | stays on paper | (b) S0's spike prices it beside B1 | |
 | Q5 | The format event. | one new record kind, after WAL-AB-001's close and not with WAL-AC-001's open | (b) landed with WAL-AC-001's or WAL-AE-001's format event, as one | |
@@ -209,3 +211,39 @@ calls for it (Q1), to the write fetch's image.
 Written on `wal-log-volume-orders` from `887763b5`, documents only. §1 read
 at `887763b5`; FY-S0's, GA-S0's and GA's close results files are quoted
 for every figure and nothing was run for this order.
+
+### BTREE-AA-001-S0 landed 2026-12-04
+
+[refuted] H1, on `wf-btree-aa-001` from `7005d128a`
+(`v3.6.9-14-g7005d128a`), runner run 1796358793697 (auto gate). Census
+`btree-aa-001-s0-census.md`; results
+`bench/v3.6.9/results-btree-aa-001-s0-v3.6.9-14-g7005d128a.md`
+(`DEV-ASIS`, `group`, cells `S5_1`, `S5_4`, `AI`, `RI`; `strict` cut). In
+scenario 5's mix, **append splits carry 1.8 to 2.6 % of the split bytes and
+median divisions of mid-chain leaves 87.9 to 89.5 %**. The appends are the
+load's: `s5_order_lines` divides 5,845 and 12,444 times over the process.
+
+[verified] H2, same run and files: B1 would log an append split in 0.040 to
+0.057 of B0's bytes, and R6 never fired. **But it saves 0.36 to 0.55 % of
+scenario 5's whole log, so Q2's 5 % bar is missed.** Re-plan, by §3's H1
+row: **S1, S2 and S3 are not opened; the order closes after S0**. The close
+(S4, narrowed) moves no spec and writes `known-gaps.md` entries for the
+median division of a mid-chain leaf as scenario 5's main split source and
+for the parent imaged whole in every split (census §4). Q3, Q4 and Q5 stay
+unmarked, as nothing needs them. Q0, Q1 and Q2 are marked. The spike
+(`bench/v3.6.9/archive/btree-aa-001-s0-v3.6.9-14-g7005d128a/spike.patch`)
+was not landed.
+
+[verified] S0's gates: critics-developer, two passes. The first pass, on
+the spike after the first run, made two count fixes, both applied and
+re-run: heap page growth no longer counted as an index split, and a pure
+duplicate image told apart from a heal base. The second fix turned the
+first pass's 8 to 10 % "imaged twice" into about 0.1 %. Rejected:
+re-packing removal and two cosmetic cuts. The second pass, on the landing
+documents, corrected four figures and three citation bounds (census §6).
+**Suite not executed**: no build input
+changed; the stage lands documents and `tools/` scripts, which the suite
+neither builds nor runs. The last green run is 5902/5902 at `906f9f021`,
+whose build inputs are `7005d128a`'s (`git diff --stat` empty over `src`,
+`include`, `tests`, `CMakeLists.txt`). Overhead not measured; measured at
+the milestone's close.
