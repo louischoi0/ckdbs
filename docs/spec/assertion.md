@@ -885,7 +885,7 @@ the build's core or another. The protocol is not built.
 
 | Column | Type | Notes |
 |---|---|---|
-| id | int64 | the row's own Keystone id, which is the assertion's id (K1: never reused) |
+| id | int64 | the row's own Keystone id, which is the assertion's id (issued by the engine, and no id is issued twice: `keystoneid-invariant.md` K1, K3) |
 | target_oid | int32 | RESTRICT on relation drop |
 | cabin_root | int64 | Bound Cabin anchor page id |
 | flags | int32 | reserved (deferrable/not-valid bits), written 0 |

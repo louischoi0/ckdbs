@@ -28,7 +28,7 @@ where correctness is declared and the engine enforces it:
 
 1. **Declared invariants, enforced on every write** — assertions,
    transitions, foreign keys (D9(a)), unique indexes, and a tuple identity
-   that is never rebound (Keystone).
+   bound to at most one live row at a time (Keystone).
 2. **Acceleration that can be dropped without changing a result** — Cabin
    value sets, authoritative for the values they observed and droppable
    per value or wholesale (`cabin.md` C1); and Waystone trails for the
