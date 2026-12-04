@@ -35,6 +35,7 @@ Rules:
 - Phase 4 has a **loop budget** (max tasks or time slice per iteration) so completion draining and I/O submission latency stay bounded under load.
 - The loop body performs no allocation in steady state; all queues are preallocated at startup.
 - Phase 3 is empty and its number is not reused: the numbering is cited across the tree, and renumbering would make a citation name the wrong phase.
+- **The I/O phases and the disk seam** (IO-AA-001-S2, S3). Phase 1 drains readiness through `IoBackend` (`sched/io_backend.hpp`): sockets, wake descriptors and, under B-ring, the core's kernel completion queue. Phase 5 is `Scheduler::SetSubmitHook`'s one call an iteration, after the post-task hook: unset, an empty test; set, it hands the disk requests this iteration's tasks queued to the kernel in one submission, and answers whether any is still queued (a partial submission keeps the next iteration from blocking). A disk request goes through its own seam, `sched::DiskQueue` (`sched/disk_queue.hpp`; IO-AA-001-Q1 (a)): a task submits a page's warm read and parks on the ticket's atomic, which its reactor polls with the parked task's predicate, so a completion is read on the submitting core (IO-AA-001-R2). Three backends: B-thread (`storage/thread_disk_queue.hpp`, the server's by default: a thread reads and wakes the submitter's core through the wake registry, §5; uses neither phase); B-ring (`storage/ring_disk_queue.hpp`, the server's under `disk_queue = ring` where the kernel creates the queue: one `io_uring` a core, reached by raw system calls, its descriptor in the core's readiness set - the request is queued at the ask, submitted at phase 5, marked done at phase 1 by the core that asked, with no thread and no kick; its buffers are its own and a slot is free only once its completion is drained, R3; a full queue makes the read at the ask; a queue the kernel refuses at `Start` is said at `info` and B-thread is built, R4); and B-sim (`storage/sim_disk_queue.hpp`, the simulator's and the tests': inline, the read made at the request, or deferred, completed in an order the seed chooses; uses neither phase). `sys.meta`'s `disk_queue` section names the backend in force.
 
 ## 3. Tasks
 
@@ -124,12 +125,12 @@ kicker on the teardown thread is ordered by that thread, and the kickers
 with a thread of their own - the WAL writer, which kicks parked
 committers' cores after each sync and lives until `~WalManager`, and since
 DE the page reader's threads, which wake an asker's core after each read
-(`storage/page_reader.hpp`) - are stopped first. Every teardown joins the
+(`storage/thread_disk_queue.hpp`, the disk seam's B-thread) - are stopped first. Every teardown joins the
 reactors, then calls `WalManager::StopKicking`, which clears the writer's
 registry under the latch each kick round holds (`WalWriter::SetWakeRegistry`,
 `wal.md` §3) and so returns only once no kick is in flight and none can
-start, then - where the instance built one - `PageReader::Stop`, which
-joins the reader's threads, and only
+start, then - where the instance built one - `ThreadDiskQueue::Stop`, which
+joins the queue's threads, and only
 then destroys a runtime: `Expeditor`'s tail and `StopStartedCores` (which
 a failed `Start` and the destructor of an instance never run both reach),
 and the two-core rig.
@@ -250,7 +251,7 @@ and each bounded by the fault net read inside its predicate.
 
 ## 8. Deterministic Simulation
 
-The reactor depends only on injectable interfaces: **I/O backend, clock, RNG, wake registry, idle policy**. In simulation:
+The reactor depends only on injectable interfaces: **I/O backend, clock, RNG, wake registry, idle policy**; a disk request depends on the disk seam (§2), whose simulator backend is B-sim. In simulation:
 
 - All N reactors run **single-threaded**, multiplexed by a simulated scheduler that picks which reactor advances next using a seeded RNG.
 - The simulated environment can inject I/O errors and torn writes, delay kicks, and skew per-core clocks.
@@ -296,7 +297,7 @@ clock, so a held kick ends a real idle block only when the cell says so.
 
 ## 9. Invariants
 
-1. One pinned worker thread per core; no thread creation after startup. The threads that are not a core's are started at startup and are the instance's: the WAL writer, the data file's sync thread, and since DE the page reader's four (`storage/page_reader.hpp`, `PageReader::kPageReadThreads`), at every core count.
+1. One pinned worker thread per core; no thread creation after startup. The threads that are not a core's are started at startup and are the instance's: the WAL writer, the data file's sync thread, and since DE the page reader's four, B-thread's since IO-AA-001-S2 (`storage/thread_disk_queue.hpp`, `ThreadDiskQueue::kPageReadThreads`), at every core count.
 2. All scheduler state is core-local but the sleep flag and `Waker` of §7 and, since BL-S1, the core's **load slot** (`sched/core_load.hpp`): above one core the reactor publishes, at its iteration end, the fraction of the last 50 ms window it was busy and spent polling `foreground`, and its queued `foreground` count, for any core to read with relaxed loads; every field has the one writer (beside the slots, since BL-S4, the instance's count of live batch-level sessions has many: `rules.md` §3), a stale value places a transaction on a busier core and never on a wrong one, and at one core nothing is written (`rules.md` §3). `SHOW META` prints each core's slot as `load_c<k>_*`, none at one core, with that core's contention slot beside it as `load_c<k>_waited_<latch>_us` and, since BQ-S1, `load_c<k>_wal_drain_latch_wait_us`, `load_c<k>_wal_roll_blocked_waits` and `load_c<k>_wal_roll_blocked_wait_us`, and since BM-S1 `load_c<k>_visibility_window_lookups`, each absent when 0; slot 0 also carries the threads that declared no core. The scheduler takes no lock. **The reactor is not lock-free, and the exception is named rather than general** (AR0-2): a task appending to the WAL takes the log's latch (`wal.md` §3), a task syncing takes the log device's segment-table lock under it, and a peer's wait on the writer takes the writer's mutex with the latch released. **The enumeration is the invariant** (AO-S8 recounted it against the tree): a lock missing from it is a defect, not a documentation debt. Each carries its order in `rules.md` §3's table and in its own header:
 
     - the **visibility window latch** (`txn/instance_visibility.hpp`, AN-S1), a leaf;
@@ -306,7 +307,7 @@ clock, so a held kick ends a real idle block only when the cell says so.
     - since M2, the **lock table's partition latch** (`txn/lock_table.hpp`, AO-R2) — one `std::mutex` per partition, null at `cores = 1`, taken with no WAL latch and no window latch held and never parked under a page latch (`txn.md` §5), one partition at a time, and released before any park;
     - the lock table's **wait-for latch** (`lock_table.hpp`'s `wait_latch_`), which is deliberately *not* a partition's: the graph spans relations, so an edge is recorded under its own lock and never under the partition the waiter was refused by;
     - since BI-S4 the **data file's sync gate** (`storage/data_syncer.hpp`): `mu_` over its queue state and failure, never held across the device call, and `sync_mu_` around that call, one sync at a time, the innermost lock any caller of it takes; a checkpoint task never holds either across a park - it parks on a ticket, read through atomics - and its thread is the one `sched.md` invariant 1 allows at startup beside the WAL writer;
-    - since DE the **page reader's queue lock** (`storage/page_reader.hpp`): `mu_` over its queue and run flags (`threaded_` written under it, read without it), taken by a reactor for one push and never held across the device call or the wake; a statement parks on a ticket's atomic, with no lock;
+    - since DE the **disk queue's B-thread lock** (`storage/thread_disk_queue.hpp`): `mu_` over its queue and run flags (`threaded_` written under it, read without it), taken by a reactor for one push and never held across the device call or the wake; a statement parks on a ticket's atomic, with no lock;
     - and since AT-S5d the **assertion registry's two** (`exec/assertion_check.hpp`, `assertion.md` §6.1): its **directory latch**, which never spans page work and does span the WAL append that describes a header change, and one **chain latch** per assertion, which spans its Bound Cabin's appends. Both null at `cores = 1`; the order is the chain latch, a cabin page's latch, the directory latch, the WAL stream latch.
 
     `wal/stream.hpp` and `wal/writer.hpp` state the WAL's order. **Three of these orders are stated and not checked** — the page latch's, the lock table's and the assertion registry's — which `rules.md` §3 calls a comment rather than a rule; the free map's is checked in debug by `HoldsLatch`. A subsystem may add another only by stating it in its own spec, with what it serializes and why a core-local alternative was rejected; an unstated lock in the reactor is a defect.

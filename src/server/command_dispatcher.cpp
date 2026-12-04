@@ -807,12 +807,13 @@ sched::Coro CommandDispatcher::AwaitStatementWaits(std::string_view line, Sessio
 }
 
 bool CommandDispatcher::MissRefusalAdmitted(const Session& session) const noexcept {
-    if (page_reader_ == nullptr || session.miss_refusals() >= kMaxMissReruns) return false;
+    if (disk_queue_ == nullptr || session.miss_refusals() >= kMaxMissReruns) return false;
     // A caller with nowhere to park runs the statement again only inside
     // `Dispatch`'s loop, and only where the read is made at the request - a
-    // reader with no thread. One with threads would have this thread wait
-    // for another's read, which is the wait a synchronous read already is.
-    if (!may_park_ && (!reruns_structural_ || page_reader_->threaded())) return false;
+    // queue that does not complete later. One that does would have this
+    // thread wait for another's read, which is the wait a synchronous read
+    // already is.
+    if (!may_park_ && (!reruns_structural_ || disk_queue_->completes_later())) return false;
     const ResultSink* const sink = session.result_sink();
     return sink == nullptr || !sink->Streamed();
 }
@@ -852,7 +853,7 @@ sched::Coro CommandDispatcher::AwaitPageRead(std::string_view line, Session* ses
     // The statement's body was refused a page the device could not hand
     // over at once, and `StageStatement` discarded it. Nothing of it is
     // held: its view, its borrow and its pins ended with the run. The page
-    // goes to the reader, whose thread waits for the device; this task
+    // goes to the disk queue, which waits for the device; this task
     // parks, so every other session of the core runs; then the statement is
     // run again from the top and finds the page where a read that does not
     // wait can take it.
@@ -864,7 +865,7 @@ sched::Coro CommandDispatcher::AwaitPageRead(std::string_view line, Session* ses
     // One deadline for the statement, the fault net, as every wait here.
     if (*statement_deadline_ns == 0) *statement_deadline_ns = NowNs() + lock_wait_fault_net_ns_;
     const sched::MonoTimeNs deadline_ns = *statement_deadline_ns;
-    const storage::PageReader::Ticket ticket = page_reader_->Submit(page, core_id_);
+    const sched::DiskQueue::Ticket ticket = disk_queue_->SubmitWarm(page, core_id_);
     const std::atomic<bool>* const cancel = waiting.cancel_flag().get();
     const std::function<bool()> read = [this, &ticket, deadline_ns, cancel] {
         return ticket.done() || NowNs() >= deadline_ns ||
@@ -1885,7 +1886,7 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
         bool paused = false;  // DT: this call resumed a walk's pause
         for (;;) {
             // `DispatchAsync`'s DE park, with nowhere to park: armed only
-            // where the reader has no thread (`MissRefusalAdmitted`), so the
+            // where the queue completes at the request (`MissRefusalAdmitted`), so the
             // request reads the page on this thread and the run after it
             // finds it. Bounded by `kMaxMissReruns`, after which no run is
             // refused.
@@ -1896,7 +1897,7 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
                     // The read itself, made on this thread: the page's one
                     // `io.page_read` (DE-R9), as the park is `DispatchAsync`'s.
                     sched::WaitScope wait(stats::WaitEvent::kIoPageRead, page);
-                    (void)page_reader_->Submit(page, core_id_);
+                    (void)disk_queue_->SubmitWarm(page, core_id_);
                 }
                 const storage::ParkedReadScope parked(page);
                 outcome = DispatchAndStage(line, session);
@@ -2816,6 +2817,18 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
        << " pool_fetch_images=" << pool.fetch_images
        << " pool_fetch_image_bytes=" << pool.fetch_image_bytes
        << " pool_would_wait=" << pool.would_wait;
+
+    // **The disk queue in force** (IO-AA-001-R4): its backend - `thread`,
+    // `ring` or `sim` - and the instance's counts of requests handed on,
+    // completed and, a bounded queue being full, made where they were
+    // asked. Absent where no queue is held (before `Start`, a tool).
+    section("disk_queue");
+    if (disk_queue_ != nullptr) {
+        os << " disk_queue=" << disk_queue_->backend()
+           << " disk_queue_submitted=" << disk_queue_->submitted()
+           << " disk_queue_completed=" << disk_queue_->completed()
+           << " disk_queue_full=" << disk_queue_->full();
+    }
 
     // The undo purge's two numbers (docs/inflight/in-progress/workplan-undo-purge.md UP3):
     // live pages plateauing under a write-heavy loop is the feature, and
@@ -9751,14 +9764,14 @@ public:
     void HoldAcrossSuspension() { hold_.emplace(d_); }
 
     // **DE-Q8: the walk parks at a leaf whose read would wait**, where a
-    // reader's thread can read it meanwhile. Called by the one driver that
+    // disk queue can read it meanwhile. Called by the one driver that
     // can park - `CompleteSelect`, on a reactor - and by no other: a run
     // that was handed on and is then driven to its end where it stands
     // (`RunToEnd`: a write's subquery, the query layer's walks) must only
-    // ever yield, so it reads as it always has. With no thread the read
-    // would be made here anyway.
+    // ever yield, so it reads as it always has. With a queue that completes
+    // at the request the read would be made here anyway.
     void ParkAtReads() {
-        if (d_.page_reader_ == nullptr || !d_.page_reader_->threaded()) return;
+        if (d_.disk_queue_ == nullptr || !d_.disk_queue_->completes_later()) return;
         // What ends a park: the leaf's read, the park's deadline, or the
         // session's cancel, which the walk takes as it resumes.
         page_read_ = [this] {
@@ -9766,7 +9779,7 @@ public:
                    (slice_.cancel != nullptr && slice_.cancel->load(std::memory_order_relaxed));
         };
         slice_.hand_page = [this](PageId page) {
-            page_ticket_ = d_.page_reader_->Submit(page, d_.core_id_);
+            page_ticket_ = d_.disk_queue_->SubmitWarm(page, d_.core_id_);
             // DE-R7: each park is bounded by the fault net, and what ends
             // it without the read is followed by a synchronous one.
             park_deadline_ns_ = d_.NowNs() + d_.lock_wait_fault_net_ns_;
@@ -9850,7 +9863,7 @@ private:
     // DE-Q8: the leaf the walk is parked on, its park's deadline, and what
     // the walk parks on - set by `ParkAtReads`, empty for every run that
     // never parks.
-    storage::PageReader::Ticket page_ticket_;
+    sched::DiskQueue::Ticket page_ticket_;
     sched::MonoTimeNs park_deadline_ns_ = 0;
     std::function<bool()> page_read_;
 };

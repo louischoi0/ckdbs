@@ -12,3 +12,33 @@ in English.
 | **What CLA's answer said that the order corrects** | The answer said "the undo is the bigger cost" from the update's record sizes (146 B redo, 170 B undo). GA's paper reading of V3 puts the undo half's reach at 3.6 to 3.7 % of scenario 5's log after V1 (28 B an update), about the redo half's; the two together about 7 points, under GA-Q3's tenth. The larger undo-side part, the undo append's logging (V4, 12.3 to 12.7 %), is not in this order |
 | **Does not settle** | whether the order is opened (Q0); the cells, the bar, the forms, the checks, the format event (Q1 to Q5, Q8, Q9); what an in-place writer under a U1 chain takes (Q10); V4 |
 | **Recorded at** | this file; the order (§0, §1a, §2 to §9); `index.md`; `milestones.md` |
+
+## 2. Three orders written in the operator's order: the page images, the splits, an update as one record
+
+| | |
+|---|---|
+| **Words** | *"Then where else can it be cut?"*; to CLA's answer, which listed by the log's class in GA's close (row records and undo 56 %, splits 22 %, page images 15 %) the page images against the checkpoint cadence, the splits by where they come from, and the undo append's logging with the record envelope, in that order, *"Write the milestones in that order, then push."* (both given in Korean in a claude.ai session) |
+| **Mark** | **Three orders written, not opened**, by CLA on `wal-log-volume-orders` from `887763b5` (`origin/dev`), documents only; nothing built, run or measured: **`WAL-AD-001`** (`workorder-wal-ad-001-page-images-and-checkpoint-cadence.md`), **`BTREE-AA-001`** (`workorder-btree-aa-001-split-logged-as-what-it-changed.md`), **`WAL-AE-001`** (`workorder-wal-ae-001-update-as-one-record.md`). `[operator]`: that the three are written, in that order, and pushed. `[design]`, CLA's: each id, scope, candidate, hypothesis, rule and proposal; the new category `BTREE` and its row in `docs/rules/rule-document-ids.md` §4; one order a step rather than the measurement-only order CLA had first offered for steps 1 and 2 |
+| **What CLA's answer said that the orders correct** | The answer called the checkpoint interval "the cheapest lever" on PostgreSQL's per-checkpoint rule. `wal.md` §8 owes a page image per writeback, not per checkpoint, and FD-S1 read the replay range at about `cores + 1` intervals, so a longer interval is weighed against the mount at the core count: WAL-AD-001 measures both before any default moves. The answer guessed hashed-home indexes as the splits' source; reading the split path showed an append split images the old leaf and the parent whole for a link and a separator, which BTREE-AA-001 makes its candidate, its share in scenario 5 still unread |
+| **Does not settle** | whether any order is opened, and how far (each Q0); the methods (WAL-AD-001-Q2); the bars (each Q2); the `[quiet-wrong]` checks and proofs (BTREE-AA-001-Q3, WAL-AE-001-Q3, -Q4); whether one format event carries WAL-AC-001's, BTREE-AA-001's and WAL-AE-001's kinds |
+| **Recorded at** | this file; the three orders; `index.md`; `milestones.md`; `docs/rules/rule-document-ids.md` §4 |
+
+## 3. Three orders written: a read-only tool set, a device profile, a host profile
+
+| | |
+|---|---|
+| **Words** | *"A database engine optimised to the form of its device, that behaves like a kernel - how is that as a concept?"* and *"Write the device profiling milestone for now."* (2026-12-03, whose order never reached `dev`); then, on CLA's table of what the profile detects and what else is worth exploring, *"Add the recommended ones to the milestone as you recommended, and write the widening option as a separate milestone."*; and *"So write a small milestone too for a set of look-up tools that only check all these values - for a developer, a tuner or a DBA - made an interface, as a function the later milestones link to."* (all given in Korean in claude.ai sessions, rendered here) |
+| **Mark** | **Three orders written, not opened**, by CLA in a claude.ai session on a clone of `origin/dev` at `72b0610f`, documents only; nothing built, run or measured: **`TOOL-AA-001`** (`workorder-tool-aa-001-inspect-tools.md`), **`IO-AD-001`** (`workorder-io-ad-001-device-profile.md`, replacing the unpushed draft of 2026-12-03 and adding CLA's recommended items 1, 2, 3 and 6: the device's node, queues and IRQs; sync latency against bytes written; the queue-depth curve; a virtual or layered stack), **`HOST-AA-001`** (`workorder-host-aa-001-host-profile.md`). Two categories added: `HOST`, `TOOL` (`docs/rules/rule-document-ids.md` §4). `[operator]`: that the three are written, with those contents in outline. `[design]`, CLA's: each id and category, the interface (`kds::platform::inspect`, the fact record, `FactSource`), the order of the three (TOOL-AA-001-Q5), every rule, hypothesis and proposal |
+| **Found while writing** | `[source-read]` the start-up check refuses `cores` above `std::thread::hardware_concurrency()` (`src/server/expeditor.cpp:863`); `[assumed]` libstdc++ answers with the CPUs online rather than the process's allowed CPUs, so a narrowed cpuset may accept a `cores` that doubles reactors on a CPU - HOST-AA-001's H1, read in its S0 |
+| **Does not settle** | whether any order is opened (each Q0); the categories (TOOL-AA-001-Q1, HOST-AA-001-Q1); the knee probe's bound (IO-AD-001-Q9); the default `reactor_cpus` (HOST-AA-001-Q2); whether the operator's concept is adopted (IO-AD-001-Q8) |
+| **Recorded at** | this file; the three orders; `index.md`; `milestones.md`; `docs/rules/rule-document-ids.md` §4 |
+
+## 4. WAL-AB-004 opened from WAL-AB-003's hand-over; WAL-AB-003-Q3 and -Q4 marked
+
+| | |
+|---|---|
+| **Words** | *"Continue the work, using the hand-over below"*, with WAL-AB-003's hand-over pasted; then, to CLA's four questions, **`DEV-GATED`** for the first stage, **both arms rebuilt at the head**, **WAL-AB-003-Q3 (a)** (one printed step's tolerance under a 20 µs probe), **WAL-AB-003-Q4 (a)** (H1 read per level) (given in Korean in an interactive session, rendered here) |
+| **Mark** | **`WAL-AB-004`** (`workorder-wal-ab-004-pool-read-back-on-the-drive.md`) written and opened by CLA on `wal-ab-004-pool-read-back-gated` from `8207dfd4f`. `[operator]`: the method, the rebuild, Q3 (a), Q4 (a). `[source-read]`, CLA's: WAL-AB-003's binaries at `7c5b194c4` are no longer the tree's (IO-AA-001-S2 and -S3 moved 25 build-input files). `[design]`, CLA's: H1 to H4, R1 to R3, the cell grid, Q1 |
+| **Does not settle** | H7, H8, `L0`'s S1 cells (WAL-AB-004-Q1); the option's default |
+| **Recorded at** | this file; WAL-AB-004 §1; WAL-AB-003 §5; `index.md`; `milestones.md` |
+

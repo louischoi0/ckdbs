@@ -243,9 +243,12 @@ stage runs under is the operator's, asked when the stage opens. Source:
 | **`DEV-ASIS`** | the host's NVMe, run whatever the probe reads | met, and reported | nothing across cells | - |
 | **`DEV-TMPFS`** | the log on tmpfs | absent | a floor with no device; CPU an operation | a sync's cost, a body's write |
 
-`DEV-FIXED` is not yet proved a method on this host: its H1 (two A cells
-of a level within 5 %) is unrun, and no figure is taken under it until it
-is (that order's R1).
+`DEV-FIXED`'s H1 (a level's A cells and probes within 5 %) holds on this
+host at `L100` and `L1000`, `wt`, 4 cores
+(`bench/v3.6.5/results-wal-ab-003-s0-v3.6.5-36-g7c5b194c4.md`); at `L0`
+it fails by the letter on the probe's resolution, and no figure is taken
+there until the operator marks WAL-AB-003's Q3. Whether H1 is read per
+level is WAL-AB-003's Q4.
 
 ## What was deleted, and where it is held
 

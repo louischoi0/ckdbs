@@ -22,6 +22,8 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/storage/memory_page_device.hpp"
+
 #include "kds/catalog/oid.hpp"
 #include "kds/catalog/rows.hpp"
 #include "kds/catalog/well_known.hpp"
@@ -775,7 +777,7 @@ TEST_F(ExpeditorTest, AtOneCoreTheDispatcherHoldsTheInstancesLockTable) {
         << "core 0's dispatcher records its edges in some other table, or none";
 }
 
-TEST_F(ExpeditorTest, ThePageReaderRunsAtEveryCoreCountAndEveryDispatcherHoldsIt) {
+TEST_F(ExpeditorTest, TheDiskQueueRunsAtEveryCoreCountAndEveryDispatcherHoldsIt) {
     // DE-Q14. At one core the instance builds no wake registry, so a read
     // that left the reactor would have nothing to end its idle block with:
     // `Start` builds the reader, starts its threads, and hands core 0 a wake
@@ -786,18 +788,69 @@ TEST_F(ExpeditorTest, ThePageReaderRunsAtEveryCoreCountAndEveryDispatcherHoldsIt
         auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
         ASSERT_TRUE(opened.ok()) << opened.status().message();
         Expeditor& db = *opened.value();
-        EXPECT_EQ(db.page_reader(), nullptr) << "built before `Start`";
+        EXPECT_EQ(db.disk_queue(), nullptr) << "built before `Start`";
         ASSERT_TRUE(Started(db.Start()));
 
-        ASSERT_NE(db.page_reader(), nullptr) << cores << " core(s)";
-        EXPECT_TRUE(db.page_reader()->threaded()) << cores << " core(s)";
-        EXPECT_EQ(db.dispatcher().page_reader(), db.page_reader());
+        ASSERT_NE(db.disk_queue(), nullptr) << cores << " core(s)";
+        EXPECT_TRUE(db.disk_queue()->completes_later()) << cores << " core(s)";
+        EXPECT_EQ(db.dispatcher().disk_queue(), db.disk_queue());
         if (cores == 1) {
             EXPECT_EQ(db.wakers(), nullptr) << "the instance's registry is still not built";
             EXPECT_EQ(db.locks()->wake_registry(), nullptr);
             EXPECT_EQ(sched::CoreLoad::Cores(), 0u);
         } else {
             ASSERT_NE(db.wakers(), nullptr);
+        }
+    }
+}
+
+// IO-AA-001-S3, R4: the backend is chosen once at `Start` and named in
+// `sys.meta`. `thread` by default; `ring` where the kernel creates the queue;
+// and, where it refuses one - here forced by a depth past the kernel's
+// ceiling - the thread backend, the refusal said at `info`.
+TEST_F(ExpeditorTest, TheDiskQueueInForceIsChosenAtStartAndNamedInSysMeta) {
+    struct Case {
+        const char* name;
+        bool ring;
+        unsigned depth;
+    };
+    for (const Case& k : {Case{"thread", false, storage::RingDiskQueue::kRingDepth},
+                          Case{"ring", true, storage::RingDiskQueue::kRingDepth},
+                          Case{"refused", true, 1U << 20}}) {
+        for (const std::uint32_t cores : {1U, 2U}) {
+            Expeditor::Config config = ConfigAt(cores);
+            const std::string tag = std::string(k.name) + "-" + std::to_string(cores);
+            config.data_file = (dir_ / (tag + ".db")).string();
+            config.wal_dir = (dir_ / (tag + ".wal")).string();
+            config.disk_queue_ring = k.ring;
+            config.disk_queue_ring_depth = k.depth;
+            auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+            ASSERT_TRUE(opened.ok()) << opened.status().message();
+            Expeditor& db = *opened.value();
+            ASSERT_TRUE(Started(db.Start()));
+            ASSERT_NE(db.disk_queue(), nullptr) << tag;
+            std::string want = "thread";
+            if (k.ring && k.depth == storage::RingDiskQueue::kRingDepth) {
+                // Where the kernel refuses every queue (a container), the
+                // ring case reads as the refused one.
+                auto scratch = storage::MemoryPageDevice::Create(1, 1);
+                ASSERT_TRUE(scratch.ok());
+                if (storage::RingDiskQueue::Create(*scratch.value(), 1).ok()) want = "ring";
+            }
+            EXPECT_STREQ(db.disk_queue()->backend(), want.c_str()) << tag;
+            EXPECT_TRUE(db.disk_queue()->completes_later()) << tag;
+            EXPECT_EQ(db.dispatcher().disk_queue(), db.disk_queue()) << tag;
+            RunningInstance running(db, config.debug_text_port);
+            ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+            const int c = running.client();
+            EXPECT_EQ(testing_view::MetaField(SendLine(c, "SHOW META"), "disk_queue"),
+                      std::optional<std::string>(want))
+                << tag;
+            ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, k int64)").rfind("ERR", 0), 0u);
+            ASSERT_NE(SendLine(c, "INSERT INTO t VALUES (1, 2), (3, 4)").rfind("ERR", 0), 0u);
+            EXPECT_NE(SendLine(c, "SELECT k FROM t WHERE id = 3").find('4'), std::string::npos)
+                << tag;
+            EXPECT_TRUE(running.Stop().ok()) << tag;
         }
     }
 }

@@ -718,6 +718,16 @@ re-read sixteen**; the others are as true as the commit each names.
   (the data file's syncs not separated). One cell an arm, no bar: **not
   struck**. Whether the class exists on a device that does not delay
   (`DEV-FIXED`) was not read. The option stays off by default.
+
+  **Restated at WAL-AB-003's close** (method `DEV-FIXED`, `wt`, `L100` and
+  `L1000`, 4 cores; `bench/v3.6.5/results-wal-ab-003-s0-v3.6.5-36-g7c5b194c4.md`,
+  `-s1-`): in 16 read cells of the default build and of the pool (8 of A
+  in S0, 4 a level in S1) no log sync reached 262 ms and no transaction
+  reached 38.6 ms; at `L1000` 5 log syncs of S0's A cells fell in 8.2 to 16.4 ms.
+  A second in which the log rolled cost a commit 0 to 12 µs more than the
+  others, in both arms alike. What the class is on the host's NVMe is not
+  read by these cells (WAL-AB-002 R6), and `L0` is not read. **Not
+  struck**; the default still builds a body a segment.
 - **KG-507. 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of
   them in a mode of about 10 ms, and what brings that mode on is not
   established.** Same files and
@@ -872,6 +882,31 @@ re-read sixteen**; the others are as true as the commit each names.
   retirement) is not decided. Not struck. The option's default stays off
   (the order's Q6 (a)). Owner: `docs/spec/wal.md` §4.1;
   `instructions/v3.6.0/workorder-wal-ab-002-pool-read-on-a-fixed-device.md`.
+  **Restated at WAL-AB-003's close** (method `DEV-FIXED`, `wt`, 4 cores;
+  `bench/v3.6.5/results-wal-ab-003-s1-v3.6.5-36-g7c5b194c4.md`): with the
+  option on and the preparer's read, server CPU an operation is under A's
+  interval at each level read (`L100` 344 and 350 µs against 355;
+  `L1000` 333 and 334 against 342 to 346). H3 holds at `L1000` (no second
+  with a log write over 10 µs in any cell) and is not decided at `L100`:
+  one B' cell had 8 such seconds, 7 before the pool took any body and one
+  whose tail file was not recorded. H7 is not decided: a third to a half
+  of the rolls still built in the 15 to 20 s after the fill. `L0` and the
+  host's NVMe are not read. **Not struck**; the default stays off.
+  `instructions/v3.6.0/workorder-wal-ab-003-dev-fixed-levels.md`.
+  **Restated at WAL-AB-004's close** (method `DEV-GATED`, the host's NVMe,
+  4 cores, both arms built at `8207dfd4f`;
+  `bench/v3.6.7/results-wal-ab-004-s1-v3.6.7-6-g8207dfd4f.md`): with the
+  preparer reading each taken body whole (5 to 9 a window), no roll waited
+  on its body or built it inline, the rate read inside A's interval
+  (6,166 to 6,614 tps against 5,862 to 6,840), and the wal directory
+  peaked at 1,280 MiB against A's 1,088 plus the pool's bound of 256. Server
+  CPU an operation read 0.2 to 3.1 % above A's two-cell interval in every
+  B' cell, cause not traced (the read's own copy, as an estimate, is a
+  tenth of the excess). The share of the read the drive served is not
+  isolated: the data file's reads share the device's count. The slow-write
+  seconds (WAL-AB-002's H3) were not read on the drive. **Not struck**;
+  the default stays off.
+  `instructions/v3.6.0/workorder-wal-ab-004-pool-read-back-on-the-drive.md`.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
@@ -2067,12 +2102,17 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   - on a file system whose `RWF_NOWAIT` can answer "would wait" for a lock
     rather than for the device (XFS's inode lock), a statement is parked
     that need not have been. ext4 is what was measured;
-  - `PageReader::kPageReadThreads` is 4, `[provisional]`: no cell has
+  - `ThreadDiskQueue::kPageReadThreads` (B-thread, IO-AA-001-S2) is 4,
+    `[provisional]`: no cell has
     priced another number, and reads past four in flight queue behind
     them;
   - at `cores = 1` the instance now runs the reader's threads and core 0
     has a wake descriptor in its readiness set, the two departures from
-    "build nothing at one core" DE-Q14 names.
+    "build nothing at one core" DE-Q14 names;
+  - B-ring (`disk_queue = ring`, IO-AA-001-S3) is off by default and
+    unmeasured inside the engine: `RingDiskQueue::kRingDepth` is 32 a core,
+    `[PROPOSED]` from S1's spike; what it costs a miss against B-thread
+    (H3) and at rest (H4) is S4's. Verified at `wf-io-aa-001` S3.
 
 - **KG-094. What DE costs work that never misses** (measured at the close and its
   spike, `bench/v3.4.14/results-de-close-v3.4.14-6-g1942cb9a.md`; A is

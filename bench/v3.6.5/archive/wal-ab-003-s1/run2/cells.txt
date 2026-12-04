@@ -1,0 +1,4 @@
+l100-a1 A 4 group L100 wt
+l100-bp1 BP 4 group L100 wt
+l100-a2 A 4 group L100 wt
+l100-bp2 BP 4 group L100 wt

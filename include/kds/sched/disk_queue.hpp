@@ -1,0 +1,99 @@
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <utility>
+
+#include "kds/base/common.hpp"
+
+// **The seam for a disk request** (IO-AA-001-S2,
+// `instructions/v3.6.0/workorder-io-aa-001-completion-queue.md` Q1 (a)).
+//
+// A disk-request interface of its own beside `IoBackend` (`io_backend.hpp`),
+// which stays the reactor's socket readiness. A core submits a request and
+// holds a ticket; the request completes on that core (R2): the core polls the
+// ticket, and a backend that completes it from elsewhere wakes that core and
+// nothing else. The engine names this seam, never a kernel interface (R1).
+//
+// **The one request is a page's warm read** (Q4 (a), Q5 (a) `[quiet-wrong]`):
+// the page is read into a buffer the backend owns and the bytes are dropped,
+// so what a request leaves is the page where `PageDevice::ReadPageNoWait`
+// finds it - the operating system's cache for the file device. No byte a
+// statement reads passes through here (DE-Q9, R10), so a ticket needs no
+// owner once submitted: a submitter that was cancelled or timed out drops it
+// and the read finishes into nothing (R3 holds trivially - no buffer of the
+// submitter's is lent). A request carrying a caller's buffer comes with its
+// first consumer (IO-AB-001), which states R3 for itself before its code.
+//
+// Backends: `storage::ThreadDiskQueue` (B-thread, `storage/thread_disk_queue.hpp`),
+// the server's by default; `storage::RingDiskQueue` (B-ring,
+// `storage/ring_disk_queue.hpp`), one kernel completion queue a core, the
+// server's under `disk_queue = ring` where the kernel admits it;
+// `storage::SimDiskQueue` (B-sim, `storage/sim_disk_queue.hpp`), the
+// simulator's and the tests', completing in an order its seed chooses.
+//
+// Lock protocol: a ticket's `done` is an atomic its core polls with no lock,
+// written once by whoever completes the request, release before any wake.
+
+namespace kds::sched {
+
+class DiskQueue {
+public:
+    // One request as the backend tracks it.
+    struct Request {
+        PageId page_id = kInvalidPageId;
+        std::uint32_t core = 0;  // the submitter's, the one a wake may name
+        std::atomic<bool> done{false};
+    };
+
+    // One request as its submitter holds it. Copyable, and safe to drop at
+    // any time: the request does not need it.
+    class Ticket {
+    public:
+        Ticket() = default;
+        explicit Ticket(std::shared_ptr<Request> request) : request_(std::move(request)) {}
+        // The read was made - or was abandoned at a backend's stop (B-thread's;
+        // B-ring's, for a request the kernel never took). Either way
+        // the submitter's next fetch decides what the page is. A ticket of no
+        // request (one completed where it was submitted) is done.
+        bool done() const noexcept {
+            return request_ == nullptr || request_->done.load(std::memory_order_acquire);
+        }
+
+    private:
+        std::shared_ptr<Request> request_;
+    };
+
+    virtual ~DiskQueue() = default;
+
+    // Asks for `page_id` to be read for a statement of `core`, the bytes
+    // dropped. A backend that does not complete it later completes it here,
+    // and the ticket is done on return.
+    virtual Ticket SubmitWarm(PageId page_id, std::uint32_t core) = 0;
+
+    // Whether a ticket may still be undone when `SubmitWarm` returns. Read
+    // with no lock; a stale answer is harmless either way - a caller that
+    // takes "no" waits for nothing it was told would come later, and one
+    // that takes "yes" parks until the ticket is done or its deadline passes.
+    virtual bool completes_later() const noexcept = 0;
+
+    // The backend's name as `sys.meta`'s `disk_queue` section prints it
+    // (R4): `thread`, `ring` or `sim`.
+    virtual const char* backend() const noexcept = 0;
+
+    // Requests handed on rather than completed in `SubmitWarm`, and reads
+    // made of those. Both are the backend's since construction.
+    std::uint64_t submitted() const noexcept { return submitted_.load(std::memory_order_relaxed); }
+    std::uint64_t completed() const noexcept { return completed_.load(std::memory_order_relaxed); }
+    // Requests a backend with a bounded queue made where they were asked,
+    // its queue full (B-ring); zero for the others.
+    std::uint64_t full() const noexcept { return full_.load(std::memory_order_relaxed); }
+
+protected:
+    std::atomic<std::uint64_t> submitted_{0};
+    std::atomic<std::uint64_t> completed_{0};
+    std::atomic<std::uint64_t> full_{0};
+};
+
+}  // namespace kds::sched

@@ -1,0 +1,15 @@
+01:38:10 start
+01:39:46 gate 01:39:46 lone syncer: 56263 syncs in 6.0 s, 8.2 ms and over 138; device: 56296 f
+01:39:46 r2 i O
+01:40:09 r2 i T
+01:40:26 r2 i R
+01:40:44 r2 iii O
+01:41:02 r2 iii T
+01:41:21 r2 iii R
+01:41:39 r3 i R
+01:41:57 r3 i T
+01:42:15 r3 i O
+01:42:32 r3 iii R
+01:42:51 r3 iii T
+01:43:09 r3 iii O
+01:43:27 exit files=12

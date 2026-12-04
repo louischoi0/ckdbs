@@ -1,0 +1,26 @@
+00:35:35 start (s0_h1.sh, 1500s allowed, cache wt, bin /home/ukjin/bench-runs/wal-ab-002/s3/bin-a)
+00:35:35 cell L0-a1 (probe p50 1.9 us)
+00:36:25 cell L0-a1 rc 0 49s 
+00:36:25 cell L0-a2 (probe p50 2.0 us)
+00:37:15 cell L0-a2 rc 0 50s 
+00:37:15 cell L0-a3 (probe p50 1.9 us)
+00:38:06 cell L0-a3 rc 0 50s 
+00:38:06 cell L0-a4 (probe p50 1.9 us)
+00:38:55 cell L0-a4 rc 0 48s 
+00:38:55 cell L100-a1 (probe p50 104.1 us)
+00:39:45 cell L100-a1 rc 0 49s 
+00:39:45 cell L100-a2 (probe p50 104.2 us)
+00:40:35 cell L100-a2 rc 0 50s 
+00:40:36 cell L100-a3 (probe p50 104.1 us)
+00:41:26 cell L100-a3 rc 0 49s 
+00:41:26 cell L100-a4 (probe p50 104.1 us)
+00:42:16 cell L100-a4 rc 0 49s 
+00:42:17 cell L1000-a1 (probe p50 1014.0 us)
+00:43:08 cell L1000-a1 rc 0 50s 
+00:43:09 cell L1000-a2 (probe p50 1010.6 us)
+00:44:00 cell L1000-a2 rc 0 50s 
+00:44:01 cell L1000-a3 (probe p50 1012.1 us)
+00:44:52 cell L1000-a3 rc 0 50s 
+00:44:53 cell L1000-a4 (probe p50 1013.8 us)
+00:45:44 cell L1000-a4 rc 0 50s 
+00:45:44 end (609s)

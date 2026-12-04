@@ -1,0 +1,6 @@
+c4-a1 A 4 group gated=no
+c4-bp1 BP 4 group gated=yes
+c4-a2 A 4 group gated=yes
+c4-bp2 BP 4 group gated=yes
+c4-a3 A 4 group gated=yes
+c4-bp3 BP 4 group gated=yes

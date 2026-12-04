@@ -99,11 +99,22 @@ public:
     // for the device as long as that takes, and returns nothing: the caller
     // that wants the page reads it, and reads the failure with it. The
     // bytes go nowhere a caller can see - no second image of a page leaves
-    // this seam. Called by the page reader's threads
-    // (`storage/page_reader.hpp`), concurrently with every other operation
-    // here; the default, for a device whose `ReadPageNoWait` never waits,
+    // this seam. Called by the disk queue's backends
+    // (`storage/thread_disk_queue.hpp`, `storage/sim_disk_queue.hpp`),
+    // concurrently with every other operation here; the default, for a device whose `ReadPageNoWait` never waits,
     // does nothing.
     virtual void WarmPage(PageId /*page_id*/) noexcept {}
+
+    // Where `WarmPage(page_id)`'s read would go, for a backend that makes it
+    // itself (B-ring, `storage/ring_disk_queue.hpp`): a descriptor and a byte
+    // offset a read of `kPageSize` bytes at which is that page's warm read.
+    // `false` - the default, and a page past the capacity - is "make it with
+    // `WarmPage`". The descriptor is the device's and outlives every request
+    // the disk queue holds (the queue stops before the device goes).
+    virtual bool WarmTarget(PageId /*page_id*/, int* /*fd*/,
+                            std::uint64_t* /*offset*/) const noexcept {
+        return false;
+    }
 
     // Writes `in` to page `page_id`. Not durable until Sync(). Same
     // failure modes as ReadPage().
