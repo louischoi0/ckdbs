@@ -1,0 +1,8 @@
+02:17:20
+02:21:25
+02:11:38
+02:16:32
+02:05:28
+02:10:47
+mlock logs empty: the measure lock was taken at once, no wait
+rest2: lock requested 02:30:14, taken 02:31:12 (58 s wait behind another session), cells 02:31:12-02:40:47 UTC
