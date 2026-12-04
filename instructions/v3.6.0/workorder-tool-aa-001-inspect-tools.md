@@ -179,6 +179,20 @@ a ring and closes it, writes nothing, and is listed so (Q3).
   green as the union of a first run, a re-run of its failed cells with
   `TMPDIR` set, and `-j1` for the three fault-net timing cells (§9 S1).
   CLA's proposal, adopted under auto gate (runner run 1796398094684).
+- **R2's reach is the C++ code.** S2's review found three Python measurement
+  scripts in `tools/` reading CPU topology, `cpufreq` and `/proc/mounts`
+  directly. A script cannot link the library, so `rules.md` §4's sentence
+  binds the C++ in `src/`, `include/` and `tools/`. A script reads through
+  `kds-inspect --format=json` where it can, and the three are not migrated
+  by this order. `std::thread::hardware_concurrency()` is outside the rule
+  until the server links the library (R7). CLA's proposal, adopted under
+  auto gate (runner run 1796401375508).
+- **The close overhead A/B is cut.** No source file or compile flag of `kds`
+  or `kds_server` changes from `1ae3c4bb7` to the close. A release build of
+  two arms on this host does not fit the milestone's budget. The results
+  file states "no server input changed" as a source reading, not as a
+  measurement. CLA's proposal, adopted under auto gate (runner run
+  1796401375508).
 
 ## 6. Stages
 
