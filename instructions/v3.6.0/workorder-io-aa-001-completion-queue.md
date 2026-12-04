@@ -166,6 +166,17 @@ miss leaves behind.
 | Q7 | The queue's options. | one queue a core; no kernel submission thread, no registered buffers or files | (b) each priced in S1 | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796342147896), at S1's opening: the spike's ring has none of the three |
 | Q8 | S1's measurement method (`bench/README.md`, "A measurement names its method"). | `DEV-GATED`: H2 is about the host's device, which `DEV-FIXED`'s `null_blk` is not, and `DEV-FIXED` is not yet a method (`workorder-wal-ab-002-pool-read-on-a-fixed-device.md`'s H1 unrun) | (b) `DEV-ASIS` | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796342147896), at S1's opening; the gate is read once, after the file's fill and a 90 s rest - a cell writes nothing; a departure from `bench/README.md`'s per-cell gate |
 
+**S4's method** (`bench/README.md`, "A measurement names its method"):
+`DEV-GATED`, as Q8 was - `DEV-FIXED` is still not a method (its H1 unrun,
+`bench/README.md`); CLA's proposal, adopted under auto gate (runner run
+1796347487162), at S4's opening. The gate is read once, after the load and a
+90 s rest, as at S1 (a cell writes 32 to 36 KiB a window). **Departure, recorded at S4's landing**: only
+rounds 0 and 1 ran `DEV-GATED` (gate 74,315, 91 %); rounds 2 and 3 and
+the cell-i re-run ran `DEV-ASIS` - the second runner's gate read 56,263
+(69 %) and the runner did not stop on it - and are compared only with
+each other. H3's verdict rests on those rounds (`schedstat`, nanoseconds);
+no `DEV-GATED` round carries a nanosecond counter.
+
 ## 6. Stages
 
 | stage | what | lands |
@@ -419,4 +430,96 @@ phases), `rules.md` §3 (a B-ring row: no lock, core-confined),
 - **Time**: building and suites about 20 minutes, of which a suite run voided
   by the review's edits about 8; within the 25-minute stage budget once the
   voided run's build, which the second run reused, is counted once.
+- Overhead not measured; measured at the milestone's close.
+
+### IO-AA-001-S4 - H3 and H4 measured (landed 2026-12-04 (KST))
+
+[refuted] H3 is refuted. [verified] H4 stands, narrow. The work was done on
+`wf-io-aa-001` at `765451c59` (`v3.6.5-47-g765451c59`) against the opening
+commit `4377c407e`, runner run 1796347487162, auto gate. The method mark is
+§5's "S4's method", together with its departure.
+
+The rig is DE's close rig (`tools/de_premise.py`, extended: `--conf`,
+`--ash`, the cell `i4`, the server's CPU by thread and by `schedstat`). The
+cells were i, iii, i4 and iii4, in 10 s windows. There were three arms:
+- O, the opening commit;
+- T, S3's commit with `disk_queue = thread`;
+- R, S3's commit with `ring`.
+
+The arms were interleaved and their order reversed every round. The last
+run of each grid was taken under ASH. Record:
+`bench/v3.6.5/results-io-aa-001-s4-v3.6.5-47-g765451c59.md`; raw:
+`bench/v3.6.5/archive/io-aa-001-s4/`.
+
+- **H3 refuted**:
+  - B-ring moves the read onto the asking core. Core 0's own CPU (`schedstat`)
+    in cell iii is 382.7 to 397.8 ms over 10 s under R, against 340.9 and
+    343.2 ms under O. That is 8.0 to 11.5 µs more per miss, outside O's
+    2.3 ms spread.
+  - R against T reads +0.4 to +13.4 µs per miss, inside T's own spread.
+  - The whole process costs the same or less under R: 383.0 to 398.1 ms,
+    against T's 398.1 to 454.4 ms.
+  - Rounds 2 and 3 are `DEV-ASIS`.
+- **What B-ring buys is the park.** `io.page_read` is 76.2 to 92.7 µs per
+  miss under R, against 127.1 to 154.7 µs under T and 125.2 to 152.8 µs
+  under O, in rounds 0 and 1 (`DEV-GATED`). That is 34 % to 44 % less than T.
+  - The cold p99 is 472.8 to 502.6 µs under R against 571.3 to 601.8 µs
+    under T at `cores = 1`.
+  - At `cores = 4` it is 664.2 to 692.8 µs against 843.3 to 859.5 µs.
+  - The never-miss sessions do not separate the arms at this window.
+- **H4 stands, narrow**:
+  - R at rest reads inside O's floor at cores 1 and 4 in rounds 0 and 1
+    (ticks), and in rounds 3 to 5 at core 0 (432.8 to 437.6 ms, against O's
+    412.3 to 471.2 ms).
+  - Round 2 read R 23 % above O, and the re-run in round 2's order did not
+    repeat it.
+- **Carried to S5, not a pass: B-thread at S3's commit, at rest, above the
+  opening commit.**
+  - T's core 0 in resident cell i reads 528.4, 542.1 and 524.7 ms against
+    O's 449.1, 471.2 and 412.3 (rounds 2, 4 and 5; +15 % to +27 %). Its
+    hot p50 is 437.5 to 482.3 µs against O's 277.5 to 371.9.
+  - It reads level with O in round 3, and under O in rounds 0 and 1
+    (`DEV-GATED`, ticks).
+  - R is the same binary and reads inside O's spread.
+  - The cause is unverified. S5's close A/B prices T against O at
+    `cores = 1`, resident, on `schedstat`, and a confirmed regression gates
+    the close.
+- **R9**: one `io.page_read` per read, which device bytes per counted read
+  check independently (7,898 to 8,450 B in every cold cell);
+  `disk_queue_full` 0. **S1's deferral**: no `iou-wrk-*` thread exists in
+  any R server at a window's end. That is a census, not a trace.
+- **Cut** for the 25-minute budget:
+  - DX's pool-pressure cell, which prices a full pool waiting on its
+    writeback, a path no backend changes;
+  - cells ii, iv, v and vscan;
+  - 20 s windows (10 s run instead).
+
+  No `cores = 4` nanosecond reading was taken.
+- **Review** (`critics-developer`):
+  - **No driver bug.** Main thread = core 0's reactor confirmed
+    (`src/server/expeditor.cpp:2731-2750`). The empty ASH ring is handled.
+  - **Results file corrected by the review:**
+    - four ranges (Finding 1's park ranges pooled a `DEV-ASIS` figure and
+      O's minimum as T's);
+    - H3 rested on R-against-T, which is inside T's spread; it now rests on
+      R against O;
+    - R9's evidence was circular, and device bytes per read replaced it;
+    - §5's round-3 ASH shape; the stamp's times and thread counts;
+    - "writes nothing" (32 to 36 KiB a window);
+    - round 2's "something was writing" withdrawn, as unsupported.
+  - **Applied:** the method's departure recorded in §5.
+  - **Rejected:**
+    - three driver changes - the CPU total from `/proc/<pid>/stat` so that a
+      thread that exits keeps its time, an upper bound on the ASH window,
+      and one dict per kind in `thread_cpu`. They would change the tool
+      after it measured, and no figure here moves: R's threads other than
+      core 0 read about 0.3 ms. They are for S5's runs to take.
+    - `run3.sh`'s stale gate line, which section 6 states.
+- **Suite**: not re-run, because no build input changed. S4 changes
+  `tools/de_premise.py` (no test or target runs it), a results file, its
+  archive and this order. The suite read 5936/5936 at `765451c59`.
+- **Time**: about 39 min wall-clock from 01:24 UTC, of which 15 min 59 s
+  was spent waiting for the measure lock behind another session's
+  measurement (10 % counted). That puts about 25 min against the 25-minute
+  budget, builds included (1 min 21 s).
 - Overhead not measured; measured at the milestone's close.
