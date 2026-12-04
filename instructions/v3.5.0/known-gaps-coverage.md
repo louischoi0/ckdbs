@@ -665,6 +665,7 @@ order, whose own text says what it does with it.
 | KG-518 | WAL | Scenario 5's split bytes are median divisions of mid-chain leaves, not append splits | - | - | - | `docs/spec/heap-and-tuple.md` | `7005d128a` | added at BTREE-AA-001's close |
 | KG-519 | WAL | A leaf split's record images the parent whole | - | - | - | `docs/spec/wal.md` | `7005d128a` | added at BTREE-AA-001's close |
 | KG-520 | Keystone ids | A leaf a `PURGE` emptied stays in the leaf chain, and a range walk pays for it, about 2 µs a leaf | - | - | - | `docs/spec/heap-and-tuple.md` | `52d6f4f6f` | added at TXN-AA-002's close |
+| KG-521 | Multi-core state | A Cabin set banked after a commit can be served to a reader that holds an older snapshot and no transaction id (a `READ ONLY` transaction, an autocommit `SELECT`); read, not executed (`[quiet-wrong]` if it reproduces) | - | - | cell | `docs/spec/cabin.md` | `863b0c2a5` (read) | added at KEY-AA-001-S0, outside that order's scope |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

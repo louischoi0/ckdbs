@@ -1244,6 +1244,47 @@ re-read sixteen**; the others are as true as the commit each names.
     builds a map.
   Owner: `docs/spec/join-inner-build.md` §5a.
 
+- **KG-521. A Cabin set banked after a commit can be served to a reader
+  that holds an older snapshot and no transaction id; read, not
+  executed.** Read at `863b0c2a5` (KEY-AA-001-S0,
+  `instructions/v3.6.0/key-aa-001-s0-census.md` §12) and again by that
+  stage's review, which tried to refute it and did not; `[quiet-wrong]`
+  if it reproduces.
+  - **The gate.** A bank is declined on the view's `in_flight_at_mint`,
+    on the view's own id, on `AnyUnresolved()` or on a moved commit
+    ceiling (`src/exec/step_vm.cpp:1126-1130`, `:1185-1192`).
+    `AnyUnresolved` counts cores holding an unresolved transaction id
+    (`include/kds/txn/instance_visibility.hpp:375-377`). `cabin.md` §6a
+    names what that rests on: every transaction, a read-only one
+    included, holds an id, and where that stops "no test fails".
+  - **The readers the gate does not see** hold a reader lease and no id:
+    a `BEGIN ... READ ONLY` transaction (`txn.md` §1), and an autocommit
+    `SELECT` (`include/kds/txn/manager.hpp:951-962`), whether suspended
+    on a slice or a parked page or simply running on another core.
+  - **The serve.** `CabinStore::Find` tests only for a build in progress
+    (`src/stats/cabin_store.cpp:112-129`), and the serve judges each
+    entry it holds and never compares the set with the reader's snapshot
+    (`step_vm.cpp:1047-1052`, `:2323-2462`), so a member the set lacks is
+    never reached. The store's contract is "observed, complete, per
+    snapshot" (`include/kds/stats/cabin_store.hpp:35-48`).
+  - **As read.** Session A opens `BEGIN READ ONLY` at `REPEATABLE READ`.
+    Session B deletes a row holding value `v`, or updates it off `v`,
+    and commits. Session C's `SELECT` on `v` banks the set without the
+    row. Session A's probe of `v` is served the set and misses a row its
+    snapshot is entitled to.
+  - **Not CS's doing alone.** The autocommit snapshot has minted with no
+    id since `0a547b305` (2026-08-19), so that arm predates `READ ONLY`
+    transactions; CS added the long-lived one. `txn.md` §1's sentence on
+    the bank covers a read-only view's own banks, not a bank made beside
+    it, and `tests/read_only_txn_test.cpp` names a Cabin only in its
+    refused writes.
+  - **Not run: no cell exists.** The check is that three-session cell.
+    If it fails, the candidate fix is the gate asking the horizon
+    (`HorizonLsn() >= snapshot_lsn` at the announce), at the cost of more
+    declined banks while any older reader lives.
+
+  Owner: `docs/spec/cabin.md` §6a.
+
 ## Foreign keys
 
 - **KG-049. An `UPDATE` that fails for any reason but a foreign-key violation
