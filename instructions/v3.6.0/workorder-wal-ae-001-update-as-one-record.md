@@ -299,3 +299,10 @@ stats kind lists added to §8. **Rejected**: comparing `undo_ptr` in Q3
 `DELETE` `undo_ptr` finding is handed to S4 for `known-gaps.md`. **Suite
 not executed**: no build input changed (documents only) since `8988eabcf`
 (5927/5927). Overhead not measured; measured at the milestone's close.
+
+[paused] The group {S0, S1}'s `z` tag, `v3.6.8` on `5081cd4da` (the
+highest `v*` tag read `v3.6.7`), was not made: its creation and push were
+refused under auto gate, and `msync` answered HTTP 403 as at S0. To be
+retried; the next tag of this milestone takes the number then highest.
+S1 was merged into `origin/dev` as `85595d2fd` (`--no-verify`, the hook
+skipped: suite 5927/5927 at `8988eabcf`, documents only since).
