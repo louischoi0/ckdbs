@@ -1,0 +1,65 @@
+23:58:34 fill start
+00:02:54 fill done in 260 s
+00:02:54 rest 90 s
+00:04:30 gate try 1: 81843 syncs / 6 s (bar 73332)
+00:04:34 cell 1/60 rep=0 threads buffered qd=1
+00:04:38 cell 2/60 rep=0 ring buffered qd=1
+00:04:42 cell 3/60 rep=0 threads direct qd=1
+00:04:46 cell 4/60 rep=0 ring direct qd=1
+00:04:50 cell 5/60 rep=0 threads buffered qd=4
+00:04:54 cell 6/60 rep=0 ring buffered qd=4
+00:04:58 cell 7/60 rep=0 threads direct qd=4
+00:05:02 cell 8/60 rep=0 ring direct qd=4
+00:05:06 cell 9/60 rep=0 threads buffered qd=8
+00:05:10 cell 10/60 rep=0 ring buffered qd=8
+00:05:14 cell 11/60 rep=0 threads direct qd=8
+00:05:18 cell 12/60 rep=0 ring direct qd=8
+00:05:22 cell 13/60 rep=0 threads buffered qd=16
+00:05:26 cell 14/60 rep=0 ring buffered qd=16
+00:05:31 cell 15/60 rep=0 threads direct qd=16
+00:05:35 cell 16/60 rep=0 ring direct qd=16
+00:05:39 cell 17/60 rep=0 threads buffered qd=32
+00:05:43 cell 18/60 rep=0 ring buffered qd=32
+00:05:47 cell 19/60 rep=0 threads direct qd=32
+00:05:51 cell 20/60 rep=0 ring direct qd=32
+00:05:55 cell 21/60 rep=1 ring buffered qd=1
+00:05:59 cell 22/60 rep=1 threads buffered qd=1
+00:06:03 cell 23/60 rep=1 ring direct qd=1
+00:06:07 cell 24/60 rep=1 threads direct qd=1
+00:06:11 cell 25/60 rep=1 ring buffered qd=4
+00:06:15 cell 26/60 rep=1 threads buffered qd=4
+00:06:19 cell 27/60 rep=1 ring direct qd=4
+00:06:23 cell 28/60 rep=1 threads direct qd=4
+00:06:27 cell 29/60 rep=1 ring buffered qd=8
+00:06:32 cell 30/60 rep=1 threads buffered qd=8
+00:06:36 cell 31/60 rep=1 ring direct qd=8
+00:06:40 cell 32/60 rep=1 threads direct qd=8
+00:06:44 cell 33/60 rep=1 ring buffered qd=16
+00:06:48 cell 34/60 rep=1 threads buffered qd=16
+00:06:52 cell 35/60 rep=1 ring direct qd=16
+00:06:56 cell 36/60 rep=1 threads direct qd=16
+00:07:00 cell 37/60 rep=1 ring buffered qd=32
+00:07:04 cell 38/60 rep=1 threads buffered qd=32
+00:07:08 cell 39/60 rep=1 ring direct qd=32
+00:07:12 cell 40/60 rep=1 threads direct qd=32
+00:07:16 cell 41/60 rep=2 threads buffered qd=1
+00:07:21 cell 42/60 rep=2 ring buffered qd=1
+00:07:25 cell 43/60 rep=2 threads direct qd=1
+00:07:29 cell 44/60 rep=2 ring direct qd=1
+00:07:33 cell 45/60 rep=2 threads buffered qd=4
+00:07:37 cell 46/60 rep=2 ring buffered qd=4
+00:07:41 cell 47/60 rep=2 threads direct qd=4
+00:07:45 cell 48/60 rep=2 ring direct qd=4
+00:07:49 cell 49/60 rep=2 threads buffered qd=8
+00:07:53 cell 50/60 rep=2 ring buffered qd=8
+00:07:57 cell 51/60 rep=2 threads direct qd=8
+00:08:01 cell 52/60 rep=2 ring direct qd=8
+00:08:05 cell 53/60 rep=2 threads buffered qd=16
+00:08:09 cell 54/60 rep=2 ring buffered qd=16
+00:08:13 cell 55/60 rep=2 threads direct qd=16
+00:08:17 cell 56/60 rep=2 ring direct qd=16
+00:08:21 cell 57/60 rep=2 threads buffered qd=32
+00:08:26 cell 58/60 rep=2 ring buffered qd=32
+00:08:30 cell 59/60 rep=2 threads direct qd=32
+00:08:34 cell 60/60 rep=2 ring direct qd=32
+00:08:34 done

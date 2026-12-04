@@ -162,8 +162,9 @@ miss leaves behind.
 | Q3 | The kernel B-ring needs. | probed at start by what the queue reports it supports, falling to B-thread; no version is assumed and the platform's floor is not set by this order | (b) this order sets the floor | |
 | Q4 | The first consumer. | DE's three callers' miss, and nothing else | (b) also the write-out's reads; (c) also the checkpoint's write-out | |
 | Q5 `[quiet-wrong]` | Where a read's bytes land under this order. | unchanged from DE: read and dropped, the operating system's cache keeping the page. Landing in a frame is IO-AB-001's item, on its own proof | (b) decided here | |
-| Q6 | The bar for B-ring (S3). | built if S1 shows H2 standing at depth 8 or above; otherwise the order closes after S2 with the seam, B-sim and B-thread, and B-ring left to a follow-up (`IO-AA-002`) | (b) built whatever S1 shows; (c) the order closes after S1 with nothing built | |
-| Q7 | The queue's options. | one queue a core; no kernel submission thread, no registered buffers or files | (b) each priced in S1 | |
+| Q6 | The bar for B-ring (S3). | built if S1 shows H2 standing at depth 8 or above; otherwise the order closes after S2 with the seam, B-sim and B-thread, and B-ring left to a follow-up (`IO-AA-002`) | (b) built whatever S1 shows; (c) the order closes after S1 with nothing built | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796342147896), at S1's landing: the bar is met - H2 stands at depth 8, 16 and 32 by 1.74x to 3.85x (`bench/v3.6.5/results-io-aa-001-s1-v3.6.5-44-gecd79c56b.md`), so S3 is built |
+| Q7 | The queue's options. | one queue a core; no kernel submission thread, no registered buffers or files | (b) each priced in S1 | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796342147896), at S1's opening: the spike's ring has none of the three |
+| Q8 | S1's measurement method (`bench/README.md`, "A measurement names its method"). | `DEV-GATED`: H2 is about the host's device, which `DEV-FIXED`'s `null_blk` is not, and `DEV-FIXED` is not yet a method (`workorder-wal-ab-002-pool-read-on-a-fixed-device.md`'s H1 unrun) | (b) `DEV-ASIS` | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796342147896), at S1's opening; the gate is read once, after the file's fill and a 90 s rest - a cell writes nothing; a departure from `bench/README.md`'s per-cell gate |
 
 ## 6. Stages
 
@@ -245,4 +246,43 @@ Record: `io-aa-001-s0-census.md`; probe: `bench/io_aa_001_uring_probe.cpp`.
 - **Not done**: Docker's daemon itself (not installed), a kernel with
   `io_uring_disabled` set (root), an AVC record for the `EACCES` (root),
   the callers of `Flush` and `PersistPage` (§4.2).
+- Overhead not measured; measured at the milestone's close.
+
+### IO-AA-001-S1 - the spike (landed 2026-12-04 (KST))
+
+[verified] H2 stands. On `wf-io-aa-001` from `ecd79c56b`, runner run
+1796342147896 (auto gate), under `DEV-GATED` (Q8). One ring against four
+threads, 8 KiB random reads of a 40 GiB file on `nvme0n1` (XFS on `/`), 3
+reps of 4 s a cell: direct 54,046 against 31,035 reads/s at depth 8,
+81,455 against 31,126 at 16, 117,026 against 31,296 at 32 (medians), the
+ring's lowest run above the threads' highest in every cell; buffered-cold
+alike (1.75x, 2.62x, 3.85x). The four threads plateau near 31,000 reads/s
+from depth 8 on - four reads on the device at once; the ring also wins at
+depth 1 and 4 by 10 % to 41 % (the hop), and costs 1.76x to 6.31x less
+CPU a read. Q7 (a) and Q6 (a) marked under auto gate; S3 will be built.
+Record: `bench/v3.6.5/results-io-aa-001-s1-v3.6.5-44-gecd79c56b.md`;
+spike: `bench/io_aa_001_s1_spike.cpp`; raw:
+`bench/v3.6.5/archive/io-aa-001-s1/`.
+
+- **Review** (`critics-developer`): no bug in the spike (ring ordering,
+  loop termination, eventfd coalescing, the cold-cache premise checked;
+  tables recomputed from `cells.jsonl` exactly). Fixed in the results file:
+  H2's claim narrowed to depths 8-32, the CPU ratio (1.76x-6.31x, not
+  2.5-10x), the peak 1-minute load (2.07, not 1.66), a spread (11.1 %), an
+  io-wq inference withdrawn, §5 no longer deciding Q6, the shared offset
+  stream stated, the once-read gate named as a departure from per-cell
+  `DEV-GATED`; in the order, Q8's bare "H1" cited by file. Applied:
+  the scheduler archived (read after the run). Rejected: a re-run with
+  per-rep seeds (the margin at depth 8+ is 1.7x to 3.9x against a spread
+  of at most 28 %, so device noise cannot close it; the next grid varies
+  the seed); the spike tidy-ups (they would change the measured source's
+  hash with no result changed). Deferred to S3: whether io-wq workers
+  serve buffered ring reads.
+- **Suite**: not re-run - no build input changed: S1 adds a standalone
+  spike outside `CMakeLists.txt`, a results file and its archive, and order
+  marks; the full suite read 5924/5924 at `7c5b194c4`, whose build inputs
+  `ecd79c56b` keeps.
+- **Time**: measurement 10 min (fill 260 s, rest 90 s, gate 6 s, 60 cells
+  240 s) under `mlock measure`, no wait for the lock; build under `mlock
+  build`. Within the 25-minute stage budget.
 - Overhead not measured; measured at the milestone's close.
