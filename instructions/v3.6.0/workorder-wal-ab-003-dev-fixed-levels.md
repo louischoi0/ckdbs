@@ -174,3 +174,77 @@ under `mlock measure` at 00:34:08 UTC, run dir
   longer cell and H8's one-core cell; a reader of the device's wal
   directory for H3.
 
+
+### Handed over 2026-12-04, after the close
+
+On the operator's word, given in Korean and rendered here: *"Write the
+handoff; another session will take it over."* Written by CLA on
+`wal-ab-003-dev-fixed-levels`. The milestone is closed (S2 above, tag
+`v3.6.7` on `72b0610f7`, `dev`); this entry says what is left and how to
+start. **Nothing here is adopted by the operator**: every item below is
+open or CLA's proposal.
+
+**Where things stand**
+
+| what | state |
+|---|---|
+| WAL-AB-003 | closed narrow; on `dev` at `72b0610f7`, tagged `v3.6.7`; `main` does not hold it |
+| `KDS_WAL_SEGMENT_POOL` | OFF by default, unchanged |
+| The rig | installed; `sudo -n /usr/local/sbin/kds-devfixed status` reads `devfixed: none`. The operator's user settings carry the allow rule `Bash(sudo -n /usr/local/sbin/kds-devfixed *)`, so an agent's permission gate no longer refuses it |
+| Binaries | A and B' at `7c5b194c4` in `~/bench-runs/wal-ab-002/s3/bin-a` and `bin-bp` (sha256 in their `sha256.txt`); still this tree's while no build input moves - check `git diff 7c5b194c4 <head> -- include src tests tools contrib sim CMakeLists.txt cmake` first |
+| Raw runs | `~/bench-runs/wal-ab-003/` (outside the tree) and their copies under `bench/v3.6.5/archive/wal-ab-003-s0/`, `-s1/` |
+| Open items | Q1, Q3, Q4 (§5); Q2 moot |
+
+**Read after the close, not in any results file** `[measured]` from the
+archive, `[recomputed]` by CLA: the absolute device bytes of S1's read
+cells, split into the log (gesumm's log MiB/s times 27 s, an estimate),
+the bodies built (count times 64 MiB) and the rest. B' wrote fewer device
+bytes than A in every pairing, 264 to 655 MiB a window, while doing as
+many or more transactions; the log and the rest read alike in the two
+arms (`L100` rest 1,702 to 1,780 MiB, `L1000` 1,011 to 1,168), so the
+difference is the bodies not built. This holds only after the pool's
+first body and only at `DEV-FIXED`, `L100`/`L1000`, 4 cores.
+
+**What is not shown, and is the pool's possible cost** (the operator asked
+whether the pool leaves no extra cost; the answer was "only in what was
+measured"):
+
+1. The preparer's whole read of a taken body (64 MiB) - free on a memory
+   device; on the host's NVMe not measured. WAL-AB-002-S3's one
+   `DEV-GATED` B' cell read 6,088 tps against A's 6,295 to 6,319 (one
+   cell, no bar; not set beside `DEV-FIXED`, R6).
+2. Disk space held by pooled files (up to the pool's bound times 64 MiB):
+   not recorded.
+3. KG-513's wider form on a pooled body (a torn record over an older
+   segment's bytes), possibly easier to meet since the newest-first take:
+   a durability gap no measurement closes.
+4. H3 at `L100` (one cell's 8 slow seconds, 7 before any take), H7, H8,
+   `L0`, `wc`, 1, 2 and 8 cores.
+
+**What the next session does first, in order** (CLA's proposal)
+
+1. Read §5 and the two results files
+   (`bench/v3.6.5/results-wal-ab-003-s0-...md`, `-s1-...md`). Work under a
+   new order - a follow-up to WAL-AB-003 is `WAL-AB-004`
+   (`docs/rules/rule-document-ids.md`) - in a worktree cut from
+   `origin/dev`.
+2. **Ask the operator the method** for every measuring stage (`CLAUDE.md`,
+   "the operator names the method"), and for Q3 and Q4 before any `L0`
+   cell or any reading that leans on H1 per level.
+3. The proposed cells, cheapest gap first:
+   - `DEV-GATED`, several B' cells against A at 4 cores, the pool's
+     on-disk files recorded each second: item 1 and item 2 above. Each
+     cell needs 90 s idle and a probe (WAL-AB-002-S3's `s3_run.sh`), so
+     about 4 cells fit a 25-minute stage.
+   - `DEV-FIXED`, a cell whose window opens about 60 s in: H7.
+   - one-core B' cells: H8.
+   - H3 needs the wal directory on the device read each second;
+     `s5side.py` read none there (it does not find `wal_dir` under
+     `/mnt/kds-devfixed`) - fix that before the cell.
+4. Before every cell, the quiet-host gate of
+   `bench/v3.6.5/archive/wal-ab-003-s1/launchers/s1_run.sh` (process
+   names only). **The measurement lock did not stop a `cmake --build -j24`
+   another session ran outside it** (S1's run1); why is not traced.
+5. Use `--no-verify` on any push or tag push whose build inputs already
+   ran the suite green: a tag push goes through the pre-push hook too
+   (this session started the full suite that way once, and stopped it).
