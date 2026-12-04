@@ -1543,6 +1543,32 @@ is placed as if the key had never been used. It is the one exception to
 - **An identity note.** A system that recorded a key from outside the
   engine must treat a purged key as a new identity: the purge is in the
   log to say when it became one.
+- **A relation used as a queue.** A `BTREE` table whose rows are inserted at
+  ascending keys and deleted oldest first (an order queue, an outbox) keeps
+  every deleted row in its leaf until a `PURGE`, and the engine runs none
+  of its own. A read of the oldest live row (`WHERE id >= <low> ORDER BY id
+  LIMIT 1`) descends to `<low>`'s leaf and walks every leaf from there to
+  the first live row, so its cost grows with every row deleted above
+  `<low>`. **A `PURGE` does not bound that walk**: a leaf the purge
+  emptied stays in the leaf chain until an insert fills it, and with
+  ascending keys none does. What bounds the read is `<low>`: the
+  application keeps the key the last such read returned and passes it as
+  the next read's `<low>`, so the read passes none of the leaves below
+  it. That is safe only where no key below a returned one can still
+  commit: producers whose inserts commit in key order (one producer, or
+  keys assigned under the same lock that orders the commits); with
+  concurrent producers an insert of a lower key committing late is never
+  read. Run the
+  `PURGE` on a schedule all the same, from a session of its own, to free
+  the deleted rows' keys and spills: over the window below the oldest live
+  key that session reads (`PURGE FROM q WHERE id BETWEEN <low> AND
+  <oldest - 1>`), which holds no undecided `DELETE` of a consumer that
+  deletes oldest first (it may still wait for an older reader, above).
+  Measured once (TXN-AA-002-S1, a TPC-C-shaped `new_order` queue, one
+  window for each of ten districts every 10 s): 23.8 ms a statement,
+  0.6 % of the consumers' time; the read was as long in the 3 s after
+  each round as in the 3 s before it, and over the run 0.70 times the
+  read of an otherwise equal run without the purge.
 
 ## 4. SELECT
 

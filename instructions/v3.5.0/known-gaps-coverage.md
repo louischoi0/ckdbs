@@ -664,6 +664,7 @@ order, whose own text says what it does with it.
 | KG-517 | Statement scheduling | What GD's cuts and its frame cache do to a statement's server CPU is unmeasured: M1 inside its same-binary controls in 20 cells of 20, twice, on a host that cannot resolve it | - | - | - | `docs/spec/sched.md` | `85d92ba8e` | added at GD's close |
 | KG-518 | WAL | Scenario 5's split bytes are median divisions of mid-chain leaves, not append splits | - | - | - | `docs/spec/heap-and-tuple.md` | `7005d128a` | added at BTREE-AA-001's close |
 | KG-519 | WAL | A leaf split's record images the parent whole | - | - | - | `docs/spec/wal.md` | `7005d128a` | added at BTREE-AA-001's close |
+| KG-520 | Keystone ids | A leaf a `PURGE` emptied stays in the leaf chain, and a range walk pays for it, about 2 µs a leaf | - | - | - | `docs/spec/heap-and-tuple.md` | `52d6f4f6f` | added at TXN-AA-002's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

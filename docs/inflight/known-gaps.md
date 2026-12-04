@@ -1469,6 +1469,31 @@ re-read sixteen**; the others are as true as the commit each names.
     (`heap-and-tuple.md` §4.1c; BH-S1's Census A).
   Owner: `heap-and-tuple.md` §4.1c.
 
+- **KG-520. A leaf a `PURGE` emptied stays in the leaf chain, and a range
+  walk pays for it.** Verified at `52d6f4f6f` (TXN-AA-002-S1, S2 and S4; the
+  engine's `src/` and `include/` those of `d6b8084df`). A retired slot
+  keeps its directory entry, and a leaf is rebuilt only when an insert
+  fills it (KG-060; `heap-and-tuple.md` §4.1c, "A purged leaf takes its
+  keys back"); where keys only ascend, as in a relation used as a queue,
+  no insert reaches a leaf below the insert point, so it stays linked with
+  no live row. A walk over it still fetches and classifies it: in C02
+  (`instructions/v3.6.0/txn-aa-002-s2-decision.md` §1.2) about 2 µs a
+  leaf whether its slots are delete-marked (2.04 µs) or retired (1.88 µs),
+  and the oldest-order read still grew 0.208 to 0.476 ms (client mean,
+  first and last 30 s) inside a 210 s window with a `PURGE` every 10 s
+  (`txn-aa-002-s1-switches.md` §0). Over a 600 s window with the same
+  purge (`txn-aa-002-s4-close.md` §0, one rep the archive's guard
+  discarded) the relation's leaves grew 700 to 5,902 while its
+  delete-marked rows fell to 6,604, the read grew 0.235 to 0.958 ms at
+  245.6 pages a call, and Delivery fell to 0.801 completed a queued
+  request. `[assumed]` That the pages a call are those leaves: the leaf
+  chain was not dumped. A walk passing such a
+  leaf whole (TXN-AA-002's C3), or a `PURGE` unlinking it (which reopens
+  DK-R5, `heap-and-tuple.md` §5), is `[quiet-wrong]` and a candidate for
+  its own order (`txn-aa-002-s2-decision.md` §3.1, §3.2). What the user can do: `manual/sql/sql.md`
+  §3 PURGE, "A relation used as a queue". Owner: `heap-and-tuple.md`
+  §4.1c.
+
 - **KG-062. The whole-relation walk is 1.2-1.8 % slower at 48 bits between fair
   placements of the two binaries, and no call accounts for it.** Verified
   at `efa6adba` (BK-S2) against `5979b5e7`,
