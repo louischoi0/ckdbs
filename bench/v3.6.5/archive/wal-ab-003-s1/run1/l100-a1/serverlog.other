@@ -1,0 +1,14 @@
+1796345160 WARN [query] "DROP TABLE s5_history" -> ERR no relation named 's5_history' (byte 11) in 33us
+1796345160 WARN [query] "DROP TABLE s5_new_orders" -> ERR no relation named 's5_new_orders' (byte 11) in 3us
+1796345160 WARN [query] "DROP TABLE s5_order_lines" -> ERR no relation named 's5_order_lines' (byte 11) in 1us
+1796345160 WARN [query] "DROP TABLE s5_orders" -> ERR no relation named 's5_orders' (byte 11) in 1us
+1796345160 WARN [query] "DROP TABLE s5_stock" -> ERR no relation named 's5_stock' (byte 11) in 2us
+1796345160 WARN [query] "DROP TABLE s5_items" -> ERR no relation named 's5_items' (byte 11) in 1us
+1796345160 WARN [query] "DROP TABLE s5_customers" -> ERR no relation named 's5_customers' (byte 11) in 1us
+1796345160 WARN [query] "DROP TABLE s5_districts" -> ERR no relation named 's5_districts' (byte 11) in 1us
+1796345160 WARN [query] "DROP TABLE s5_warehouses" -> ERR no relation named 's5_warehouses' (byte 11) in 1us
+1796345212 WARN [lock] row id=5 is held by transaction 156168, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1796345212 WARN [lock] row id=1 is held by transaction 148513, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1796345212 WARN [lock] row id=208 is held by transaction 159937, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1796345215 WARN [lock] row id=506 is held by transaction 161478, which has not decided after 1000 ms; the write hit the lock-wait fault net and was refused. A wait ends when the holder decides, so reaching the net means a deadlock went undetected or a holder is stuck - not that the row was busy
+1796345218 WARN [expeditor] stopping on signal 15 from pid 3692260 uid 1000 [cell.sh]; the shutdown sync and checkpoint follow

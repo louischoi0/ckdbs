@@ -1,0 +1,16 @@
+l100-a1 {"read": "sync", "syncs": 500, "us": {"p0": 103.9, "p25": 104.1, "p50": 104.2, "p90": 104.9, "p99": 116.7, "max": 288.4}, "dev_writes": 500, "dev_write_ms": 51, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+l100-a1 {"read": "body", "bytes": 67108864, "us": 17369.2}
+l100-bp1 {"read": "sync", "syncs": 500, "us": {"p0": 104.2, "p25": 105.2, "p50": 107.1, "p90": 2398.0, "p99": 2672.4, "max": 3524.1}, "dev_writes": 500, "dev_write_ms": 52, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+l100-bp1 {"read": "body", "bytes": 67108864, "us": 123319.8}
+l100-a2 {"read": "sync", "syncs": 500, "us": {"p0": 103.9, "p25": 104.0, "p50": 104.1, "p90": 105.0, "p99": 113.9, "max": 205.6}, "dev_writes": 500, "dev_write_ms": 51, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+l100-a2 {"read": "body", "bytes": 67108864, "us": 18703.9}
+l100-bp2 {"read": "sync", "syncs": 500, "us": {"p0": 103.9, "p25": 104.0, "p50": 104.1, "p90": 104.7, "p99": 112.4, "max": 123.5}, "dev_writes": 500, "dev_write_ms": 51, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+l100-bp2 {"read": "body", "bytes": 67108864, "us": 18752.9}
+l1000-a1 {"read": "sync", "syncs": 500, "us": {"p0": 1004.7, "p25": 1013.9, "p50": 1014.2, "p90": 1015.7, "p99": 1023.4, "max": 1040.3}, "dev_writes": 500, "dev_write_ms": 502, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+l1000-a1 {"read": "body", "bytes": 67108864, "us": 31621.8}
+l1000-bp1 {"read": "sync", "syncs": 500, "us": {"p0": 1004.4, "p25": 1006.5, "p50": 1009.9, "p90": 1015.3, "p99": 1074.3, "max": 1110.8}, "dev_writes": 500, "dev_write_ms": 502, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+l1000-bp1 {"read": "body", "bytes": 67108864, "us": 31558.8}
+l1000-a2 {"read": "sync", "syncs": 500, "us": {"p0": 1004.0, "p25": 1006.1, "p50": 1009.7, "p90": 1015.3, "p99": 1090.0, "max": 1100.8}, "dev_writes": 500, "dev_write_ms": 502, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+l1000-a2 {"read": "body", "bytes": 67108864, "us": 31689.5}
+l1000-bp2 {"read": "sync", "syncs": 500, "us": {"p0": 1004.3, "p25": 1009.8, "p50": 1014.0, "p90": 1015.0, "p99": 1024.8, "max": 1036.4}, "dev_writes": 500, "dev_write_ms": 501, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+l1000-bp2 {"read": "body", "bytes": 67108864, "us": 31797.3}

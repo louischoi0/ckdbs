@@ -1,0 +1,24 @@
+L0-a1 {"read": "sync", "syncs": 500, "us": {"p0": 1.8, "p25": 1.9, "p50": 1.9, "p90": 2.0, "p99": 2.5, "max": 19.5}, "dev_writes": 500, "dev_write_ms": 0, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L0-a1 {"read": "body", "bytes": 67108864, "us": 16226.9}
+L0-a2 {"read": "sync", "syncs": 500, "us": {"p0": 1.9, "p25": 2.0, "p50": 2.0, "p90": 2.1, "p99": 2.5, "max": 19.9}, "dev_writes": 500, "dev_write_ms": 0, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L0-a2 {"read": "body", "bytes": 67108864, "us": 16354.0}
+L0-a3 {"read": "sync", "syncs": 500, "us": {"p0": 1.8, "p25": 1.9, "p50": 1.9, "p90": 2.0, "p99": 2.2, "max": 18.4}, "dev_writes": 500, "dev_write_ms": 1, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L0-a3 {"read": "body", "bytes": 67108864, "us": 17096.2}
+L0-a4 {"read": "sync", "syncs": 500, "us": {"p0": 1.8, "p25": 1.9, "p50": 1.9, "p90": 2.0, "p99": 3.7, "max": 22.1}, "dev_writes": 500, "dev_write_ms": 1, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L0-a4 {"read": "body", "bytes": 67108864, "us": 17981.1}
+L100-a1 {"read": "sync", "syncs": 500, "us": {"p0": 103.8, "p25": 104.0, "p50": 104.1, "p90": 104.6, "p99": 112.4, "max": 124.3}, "dev_writes": 500, "dev_write_ms": 51, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L100-a1 {"read": "body", "bytes": 67108864, "us": 17566.4}
+L100-a2 {"read": "sync", "syncs": 500, "us": {"p0": 103.9, "p25": 104.0, "p50": 104.2, "p90": 108.2, "p99": 114.7, "max": 262.5}, "dev_writes": 500, "dev_write_ms": 51, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L100-a2 {"read": "body", "bytes": 67108864, "us": 17849.3}
+L100-a3 {"read": "sync", "syncs": 500, "us": {"p0": 103.9, "p25": 104.0, "p50": 104.1, "p90": 104.9, "p99": 112.4, "max": 128.4}, "dev_writes": 500, "dev_write_ms": 51, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L100-a3 {"read": "body", "bytes": 67108864, "us": 18311.5}
+L100-a4 {"read": "sync", "syncs": 500, "us": {"p0": 103.9, "p25": 104.0, "p50": 104.1, "p90": 104.8, "p99": 112.6, "max": 129.7}, "dev_writes": 500, "dev_write_ms": 51, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L100-a4 {"read": "body", "bytes": 67108864, "us": 17438.5}
+L1000-a1 {"read": "sync", "syncs": 500, "us": {"p0": 1004.6, "p25": 1009.8, "p50": 1014.0, "p90": 1015.7, "p99": 1040.8, "max": 1221.3}, "dev_writes": 500, "dev_write_ms": 502, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L1000-a1 {"read": "body", "bytes": 67108864, "us": 32113.4}
+L1000-a2 {"read": "sync", "syncs": 500, "us": {"p0": 1004.3, "p25": 1007.1, "p50": 1010.6, "p90": 1016.1, "p99": 1134.5, "max": 1161.8}, "dev_writes": 500, "dev_write_ms": 503, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L1000-a2 {"read": "body", "bytes": 67108864, "us": 30645.4}
+L1000-a3 {"read": "sync", "syncs": 500, "us": {"p0": 1004.5, "p25": 1009.1, "p50": 1012.1, "p90": 1014.6, "p99": 1025.2, "max": 1138.7}, "dev_writes": 500, "dev_write_ms": 502, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L1000-a3 {"read": "body", "bytes": 67108864, "us": 32269.2}
+L1000-a4 {"read": "sync", "syncs": 500, "us": {"p0": 1004.5, "p25": 1009.5, "p50": 1013.8, "p90": 1015.3, "p99": 1083.5, "max": 1112.1}, "dev_writes": 500, "dev_write_ms": 502, "dev_flushes": 0, "dev_flush_ms": 0, "flushes_per_sync": 0.0, "writes_per_sync": 1.0}
+L1000-a4 {"read": "body", "bytes": 67108864, "us": 32725.6}

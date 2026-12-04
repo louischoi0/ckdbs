@@ -1,0 +1,11 @@
+00:54:07 start (s1_run.sh, 900s allowed, levels L100)
+00:54:08 cell l100-a1 (A, L100; probe p50 104.1 us)
+00:54:58 cell l100-a1 rc 0 49s  side=50 lines
+00:54:58 cell l100-bp1 (BP, L100; probe p50 104.1 us)
+00:55:47 cell l100-bp1 rc 0 49s  side=49 lines
+00:55:47 cell l100-a2 (A, L100; probe p50 104.1 us)
+00:56:36 cell l100-a2 rc 0 49s  side=49 lines
+01:01:37 l100-bp2: a build or test process still runs after 300 s; the cell runs beside it
+01:01:38 cell l100-bp2 (BP, L100; probe p50 104.3 us)
+01:02:27 cell l100-bp2 rc 0 48s  side=49 lines
+01:02:27 end (500s)

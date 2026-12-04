@@ -718,6 +718,16 @@ re-read sixteen**; the others are as true as the commit each names.
   (the data file's syncs not separated). One cell an arm, no bar: **not
   struck**. Whether the class exists on a device that does not delay
   (`DEV-FIXED`) was not read. The option stays off by default.
+
+  **Restated at WAL-AB-003's close** (method `DEV-FIXED`, `wt`, `L100` and
+  `L1000`, 4 cores; `bench/v3.6.5/results-wal-ab-003-s0-v3.6.5-36-g7c5b194c4.md`,
+  `-s1-`): in 16 read cells of the default build and of the pool (8 of A
+  in S0, 4 a level in S1) no log sync reached 262 ms and no transaction
+  reached 38.6 ms; at `L1000` 5 log syncs of S0's A cells fell in 8.2 to 16.4 ms.
+  A second in which the log rolled cost a commit 0 to 12 µs more than the
+  others, in both arms alike. What the class is on the host's NVMe is not
+  read by these cells (WAL-AB-002 R6), and `L0` is not read. **Not
+  struck**; the default still builds a body a segment.
 - **KG-507. 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of
   them in a mode of about 10 ms, and what brings that mode on is not
   established.** Same files and
@@ -872,6 +882,17 @@ re-read sixteen**; the others are as true as the commit each names.
   retirement) is not decided. Not struck. The option's default stays off
   (the order's Q6 (a)). Owner: `docs/spec/wal.md` §4.1;
   `instructions/v3.6.0/workorder-wal-ab-002-pool-read-on-a-fixed-device.md`.
+  **Restated at WAL-AB-003's close** (method `DEV-FIXED`, `wt`, 4 cores;
+  `bench/v3.6.5/results-wal-ab-003-s1-v3.6.5-36-g7c5b194c4.md`): with the
+  option on and the preparer's read, server CPU an operation is under A's
+  interval at each level read (`L100` 344 and 350 µs against 355;
+  `L1000` 333 and 334 against 342 to 346). H3 holds at `L1000` (no second
+  with a log write over 10 µs in any cell) and is not decided at `L100`:
+  one B' cell had 8 such seconds, 7 before the pool took any body and one
+  whose tail file was not recorded. H7 is not decided: a third to a half
+  of the rolls still built in the 15 to 20 s after the fill. `L0` and the
+  host's NVMe are not read. **Not struck**; the default stays off.
+  `instructions/v3.6.0/workorder-wal-ab-003-dev-fixed-levels.md`.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
