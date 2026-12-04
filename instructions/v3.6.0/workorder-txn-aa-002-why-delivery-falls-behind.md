@@ -3,7 +3,10 @@
 Status: **OPENED 2026-12-04 in workflow mode** (runner run 1796380875204,
 auto gate on) on worktree `wf-txn-aa-002` from `abac23807`; Q0 is (b) by
 the operator's run word, Q1 and R1's restatement are CLA's proposals
-adopted under auto gate (§5a). Stages landed: see §9.
+adopted under auto gate (§5a). Stages landed: see §9. **CLOSED
+2026-12-04 at S4**: nothing built in the engine; over 600 s a scheduled
+`PURGE` holds Delivery at 0.801, not 0.98 (`txn-aa-002-s4-close.md`),
+the walk's growth in leaves is KG-520.
 
 Written 2026-12-04 by CLA in a claude.ai
 session on `txn-aa-002-delivery-falls-behind`, a branch of the session's
@@ -290,7 +293,7 @@ should state Delivery's figures beside the terminals'.
 | Q3 `[quiet-wrong]` | What the engine does for a queue relation's delete-marked rows (taken over from TXN-AA-001-Q3) | (a) nothing new: `PURGE` on the operator's schedule, the cost documented; (b) C3, a leaf passed whole; (c) C4, rows retired unasked | read S1 first; (b) and (c) are the operator's own (R6) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
 | Q4 | The delivery workers' shape in the judging cell | (a) as it is: 4 workers, one warehouse, districts in order; (b) one worker a warehouse; (c) districts in a per-worker order | (a): the shape is the same for PostgreSQL, which holds it; `only` is read beside it, not in its place | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
 | Q5 | C5, a locking read that passes a held row | (a) not built; (b) written as its own order | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
-| Q6 | TXN-AA-001's S3 | (a) withdrawn in favour of this order, its H5 and Q3 read here; (b) kept, this order waiting for it | (a) | open |
+| Q6 | TXN-AA-001's S3 | (a) withdrawn in favour of this order, its H5 and Q3 read here; (b) kept, this order waiting for it | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796386455686), at S4 (§5a) |
 
 ## 5a. Marks
 
@@ -341,6 +344,12 @@ should state Delivery's figures beside the terminals'.
   no build input has moved since the order's base `b1f140d00`, so the
   close's suite (S4) reads the same build inputs a suite here would. CLA's
   proposal, adopted under auto gate (runner run 1796386305695).
+
+- **Q6 - (a), TXN-AA-001's S3 withdrawn in favour of this order.** Its
+  H5 is this order's H3, refuted in S1, its Q3 answered here as (a) at S2, and nothing of its
+  S3 is left unread here. TXN-AA-001's order carries the pointer, its Q3
+  row and its S3 row marked withdrawn. CLA's proposal, adopted under auto
+  gate (runner run 1796386455686).
 
 ## 6. Stages
 
@@ -536,3 +545,51 @@ was run on a documents-only step.
   applied: §6's "S0 to S2 land no build input" (a statement of the plan),
   and checking the runner run id against the runner's store (it is the
   run's own prompt).
+
+### S4 landed 2026-12-04; TXN-AA-002 closed
+
+- [implemented] S4, documents only, on `wf-txn-aa-002` from `52d6f4f6f`:
+  the manual's bullet "A relation used as a queue" (`manual/sql/sql.md`
+  §3 PURGE); KG-520, a leaf a `PURGE` emptied stays in the chain, with its
+  register row; Q6 (a) marked (§5a), TXN-AA-001's S3, H5 and Q3 rows
+  marked withdrawn to this order.
+- [verified] The close's suite at `52d6f4f6f`, whose build inputs are
+  `b1f140d00`'s: `ctest -LE bs-nightly -j4` under `mlock build`, 0 failed
+  of 5,908: 5,906 passed, 2 skipped by their own guard, 3 disabled and not
+  run, 275.8 s (`~/bench-runs/txn-aa-002/s4.suite.log`).
+- [measured] The close's reading (`txn-aa-002-s4-close.md`): one P arm,
+  45 s ramp-up and the 600 s window, `DEV-GATED` as cut, archive
+  `c3eac14`. The archive's guard discarded the rep for 2,504 MiB of
+  foreign writes (another `kds_server`), kept as a diagnostic. Completed
+  / queued 0.801 against S1's 0.980 over 210 s; the oldest-order read
+  0.235 to 0.958 ms; `oc_new_order`'s leaves 700 to 5,902 while its
+  delete-marked rows ended at 6,604; `PURGE` 20.9 ms a statement, 0.5 %
+  of the workers' time.
+- [refuted] That Q3 (a) alone keeps Delivery at 0.98 over the case's
+  window (S2 record §6.4), on one rep the guard discarded. Q3 stays (a): the remedies that reach the
+  leaves are `[quiet-wrong]` and the operator's own (R6); C02's Delivery
+  figures are not read as the engine's while the ratio is under 0.98.
+- [verified] The overhead A/B does not apply: no build input moved between
+  the opening commit `abac23807` and the close (record §2). Budget: 76 of
+  the milestone's 80 minutes (S0 33, S1 24, S4's build and suite 5, its
+  cell 14); cut: M at 600 s, the 120 s ramp-up, a second
+  rep, a re-run after the discard (record §3).
+
+- [verified] S4's `critics-developer` review, two passes. Fixed in the
+  manual: a cost said to grow "with the deletes since the last `PURGE`"
+  (S1 read no drop after a round), "it shortens the walk" (not shown), and
+  advice to raise `<low>` to the last key delivered, which could skip rows;
+  it now names the key the last read returned and the condition (inserts
+  commit in key order). Fixed elsewhere: TXN-AA-001's H5 is this order's
+  H3, not its H5; TXN-AA-001's H5, C3 and S5 rows marked; KG-520's
+  citations; in the close record, S0's driver (it ran `d27964b`), "the
+  deficit opens where S1's window ended" (it opened after 270 s), the S0
+  and S1 columns filled from their records, 600 `PURGE`s by the driver
+  against 599 by `statement_stats`, the guard's effect on the ratio, the
+  suite's count (2 skipped are not passes) and the build and suite's
+  5 minutes. Not applied: counting the 80 minutes per close rather than per
+  milestone (the run's prompt reads "80 minutes per milestone"); and
+  verifying the suite's command from its log (this session issued it:
+  `mlock build -- sh -c 'scripts/build.sh && ctest --test-dir build
+  --output-on-failure -LE bs-nightly -j4'`). Open, unverified: what
+  `PURGE` replies to an empty window (`<oldest> = <low>`).
