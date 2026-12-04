@@ -350,11 +350,10 @@ TEST_F(PurgeKeyTest, AWindowPurgesEveryDeletedKeyAndPassesOverLiveOnes) {
     EXPECT_EQ(purged.response, "PURGED 3") << "4, 6 and 8, and nothing live";
     EXPECT_EQ(purged.rows_affected, 3u);
     EXPECT_EQ(Ids(Run("SELECT * FROM t")), (std::vector<std::uint64_t>{1, 3, 5, 7, 9}));
-    EXPECT_EQ(Run("INSERT INTO t VALUES (2, 1)").rfind("ERR", 0), 0u)
-        << "2 lay outside the window and was freed";
     for (int id : {4, 6, 8}) {
         EXPECT_TRUE(Placed(Run("INSERT INTO t VALUES (" + std::to_string(id) + ", 2)"))) << id;
     }
+    // 2 lay outside the window: its tombstone stands, and a purge finds it.
     EXPECT_EQ(Run("PURGE FROM t WHERE id BETWEEN 1 AND 2"), "PURGED 1");
 }
 
@@ -502,9 +501,8 @@ TEST_F(PurgeKeyTest, AConjunctTheWindowCannotReadIsRefusedNotSkipped) {
     Ok("INSERT INTO t VALUES (5, 1)", "INSERTED");
     Ok("DELETE FROM t WHERE id = 5", "DELETED 1");
     Refused("PURGE FROM t WHERE id > 0 AND id != 5", StatusCode::kNotImplemented, 30);
-    const std::string again = Run("INSERT INTO t VALUES (5, 2)");
-    EXPECT_NE(again.find("PURGE frees its key"), std::string::npos)
-        << "5 is still the tombstone, and the duplicate text names the way out: " << again;
+    EXPECT_EQ(Run("PURGE FROM t WHERE id = 5"), "PURGED 1")
+        << "5 was no longer the tombstone: the refused statement retired it";
 }
 
 TEST_F(PurgeKeyTest, EveryRefusalCarriesItsCodeAndByte) {
@@ -580,9 +578,8 @@ TEST_F(PurgeKeyTest, ARefusalWhileWritingKeepsTheKeysItPurgedAndSaysHowMany) {
 
     EXPECT_TRUE(Placed(Run("INSERT INTO t VALUES (1, 'a')")));
     EXPECT_TRUE(Placed(Run("INSERT INTO t VALUES (2, 'b')")));
-    EXPECT_NE(Run("INSERT INTO t VALUES (3, 'c')").find("PURGE frees its key"), std::string::npos)
-        << "a key the refused purge never reached was freed";
-    EXPECT_EQ(Run("PURGE FROM t WHERE id BETWEEN 1 AND 3"), "PURGED 1");
+    EXPECT_EQ(Run("PURGE FROM t WHERE id BETWEEN 1 AND 3"), "PURGED 1")
+        << "3, the key the refused purge never reached, was retired by it";
 }
 
 TEST_F(PurgeKeyTest, InsideATransactionItIsRefusedAndPoisonsNothing) {

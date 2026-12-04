@@ -157,6 +157,24 @@ enum class UndoRecordType : std::uint8_t {
     // no rollback could reach, and `rule-fixed-length-tuple.md` §5 handed
     // that orphan to a "purge reclamation sweep" that did not exist.
     kVarHeapAppend = 4,
+    // **An insert placed over a tombstone** (KEY-AA-001, proof IO-1 to
+    // IO-8; `docs/spec/txn.md` §3.6a). The one record whose prior version
+    // was delete-marked: `prior_trx_id` is the deleter, `prior_undo_ptr`
+    // the link the tombstone carried, and the image the tombstone's bytes.
+    // Stepping back through it restores the slot's whole version state -
+    // writer, link, **the delete flag set**, bytes - which no other type
+    // does: a reader that cannot see the inserter and can see the deleter
+    // reads "no row", and one that can see neither walks on to the row
+    // before the delete.
+    //
+    // **Unlike kInsert, the slot is stamped with this record's pointer**:
+    // an invisible writer with `undo_ptr == 0` means "no version before",
+    // which is false here.
+    //
+    // A new type and not a flag on kOverwrite (KEY-AA-001-Q14 (a)): a build
+    // that does not know it refuses the record on every path that reads
+    // one, where a flag would be replayed in silence as a live row.
+    kInsertOver = 5,
 };
 
 // Whether `raw` names a type this build writes and reads.
@@ -177,7 +195,8 @@ constexpr bool IsWritableUndoRecordType(std::uint8_t raw) noexcept {
         case UndoRecordType::kOverwrite:
         case UndoRecordType::kDeleteMark:
         case UndoRecordType::kInsert:
-        case UndoRecordType::kVarHeapAppend: return true;
+        case UndoRecordType::kVarHeapAppend:
+        case UndoRecordType::kInsertOver: return true;
         case UndoRecordType::kInvalid: return false;
     }
     return false;
@@ -432,7 +451,8 @@ struct DecodedUndoRecord {
 
 // Reads the record at `offset`. Fails with Corruption for an offset outside
 // the record area, a record whose extent runs past the page, or a type
-// beyond kInsert - all of which mean a damaged chain rather than a miss.
+// `IsWritableUndoRecordType` refuses - all of which mean a damaged chain
+// rather than a miss.
 // Reads one back. `prior_trx_id` and `prior_undo_ptr` come from the WAL
 // payload's own fields and are left zero here - the caller fills them,
 // because they are not in these bytes. Fails with Corruption for a tail

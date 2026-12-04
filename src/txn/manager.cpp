@@ -283,6 +283,23 @@ void TransactionManager::NoteDeleteMark(Transaction& txn, std::uint32_t rel_oid,
     txn.trail_.push_back(std::move(entry));
 }
 
+void TransactionManager::NoteInsertOver(Transaction& txn, std::uint32_t rel_oid, PageId page_id,
+                                        std::uint16_t slot, std::uint64_t tuple_key,
+                                        std::uint64_t deleter_trx_id,
+                                        std::uint64_t prior_undo_ptr,
+                                        std::span<const std::byte> image) {
+    TrailEntry entry;
+    entry.action = TrailAction::kInsertOver;
+    entry.rel_oid = rel_oid;
+    entry.page_id = page_id;
+    entry.slot = slot;
+    entry.tuple_key = tuple_key;
+    entry.prior_trx_id = deleter_trx_id;
+    entry.prior_undo_ptr = prior_undo_ptr;
+    entry.image.assign(image.begin(), image.end());
+    txn.trail_.push_back(std::move(entry));
+}
+
 void TransactionManager::MoveSchemaWordIfCatalogWriter(const Transaction& txn) noexcept {
     if (txn.wrote_catalog_ && schema_word_ != nullptr) {
         Contention::Add(Tally::kWordMovesResolve);
@@ -526,6 +543,13 @@ Status TransactionManager::Compensate(const TrailEntry& entry, std::uint64_t trx
         case TrailAction::kDeleteMark:
             return CompensateDeleteMark(store_, wal_, trx_id, page_id, page, slot,
                                         entry.prior_trx_id, entry.prior_undo_ptr);
+        case TrailAction::kInsertOver:
+            // The tombstone goes back, never the slot (KEY-AA-001, I-3): a
+            // reader older than the delete is still owed the row under it.
+            return CompensateInsertOver(store_, wal_, trx_id, page_id, page, slot, entry.image,
+                                        entry.prior_trx_id, entry.prior_undo_ptr);
+        case TrailAction::kVarHeapAppend:
+            break;  // answered above, before the row is located
     }
     return Status::Corruption("trail entry with an unknown action");
 }

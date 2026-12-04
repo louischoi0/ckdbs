@@ -17,10 +17,12 @@ Decisions:
   business key. Consequences bought outright by K1/K2: *ON UPDATE
   CASCADE does not exist* (the referenced key is immutable), and a
   stored reference can dangle but names a different committed parent
-  only after a `PURGE` freed the key - which needs the parent row deleted
-  and committed, so RESTRICT refused the parent's `DELETE` while any child
-  named it, and no
-  reader that could see such a child is left (`heap-and-tuple.md` §4.1c).
+  only after the parent row was deleted and its key named again
+  (`heap-and-tuple.md` §4.1d) - which needs the parent's `DELETE`
+  committed, so RESTRICT refused it while any child named it. A reader old
+  enough to see such a child still reads the parent it named: on a btree
+  through the new row's chain, and on a heap because the key is not free
+  until no such reader is left.
   A reference outside a declared foreign key points at the new row.
   A heap is a parent only where its Keystone is a declared single `int64`
   primary key; a heap with another key, or none, is refused as a parent by

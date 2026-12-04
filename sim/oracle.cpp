@@ -91,13 +91,20 @@ Oracle::NamedOutcome Oracle::Named(const std::string& table, std::uint64_t key) 
         const auto it = keys.find(table);
         return it != keys.end() && it->second.count(key) != 0;
     };
-    // Acknowledged facts first: a key an acked commit or the open
-    // transaction bound is a duplicate whatever else is unknown.
-    if (holds(consumed_) || holds(pending_)) return NamedOutcome::kDuplicate;
-    // The key's own fate is unknown, or an errored INSERT may hold an id the
-    // engine never named - which may be this one (`Ignorable`'s rule).
+    // The key's own fate is unknown: its row may be live or not.
     if (IsUnchecked(table, key)) return NamedOutcome::kEither;
+    // A duplicate is a live row and nothing else (KEY-AA-001-S2): a key a
+    // committed tuple once carried and a delete has since freed is placed.
+    const auto live = Live().find(table);
+    if (live != Live().end() && live->second.count(key) != 0) return NamedOutcome::kDuplicate;
+    // An errored INSERT may hold an id the engine never named - which may be
+    // this one (`Ignorable`'s rule).
     if (indeterminate_.count(table) != 0 && !holds(issued_)) return NamedOutcome::kEither;
+    // A key the open transaction deleted itself: placed on a btree, refused
+    // on a heap (the tombstone is retired only once its deleter has decided),
+    // and the oracle does not carry a relation's form. The generator names
+    // only fresh keys inside a transaction, so this arm is not drawn.
+    if (in_txn_ && holds(touched_)) return NamedOutcome::kEither;
     return NamedOutcome::kPlaced;
 }
 

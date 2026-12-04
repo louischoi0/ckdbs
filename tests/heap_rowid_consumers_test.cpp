@@ -62,9 +62,10 @@ TEST_F(HeapConsumersTest, ADeclaredKeystoneHeapIsAForeignKeyParent) {
     Ok("CREATE TABLE child (id int64, hid_id int64 REFERENCES hid)", "CREATED");
 }
 
-// DN-Q6 (a): PURGE by Keystone on a declared-Keystone heap frees the key,
-// which an INSERT names again; the hidden Keystone's heap refuses PURGE.
-TEST_F(HeapConsumersTest, PurgeFreesADeclaredKeystoneHeapsKey) {
+// DN-Q6 (a): PURGE by Keystone on a declared-Keystone heap retires the
+// deleted rows of its window; the hidden Keystone's heap refuses PURGE. A
+// deleted key is free with or without it (KEY-AA-001-S2, Q12 (a)).
+TEST_F(HeapConsumersTest, PurgeRetiresADeclaredKeystoneHeapsDeletedRows) {
     Ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
     Ok("CREATE INDEX pv ON p (v)", "CREATED");
     for (int i = 1; i <= 40; ++i) {
@@ -72,18 +73,22 @@ TEST_F(HeapConsumersTest, PurgeFreesADeclaredKeystoneHeapsKey) {
            "INSERTED");
     }
     Ok("DELETE FROM p WHERE id >= 10 AND id < 20", "DELETED");
-    Refused("INSERT INTO p VALUES (15, 0)", "duplicate tuple key");
-    Ok("PURGE FROM p WHERE id >= 12 AND id < 18", "PURGED 6");
+    // Named before the purge: the INSERT retires the tombstone itself.
     Ok("INSERT INTO p VALUES (15, 3)", "INSERTED");
-    Refused("INSERT INTO p VALUES (11, 0)", "duplicate tuple key");
-    EXPECT_EQ(Rows("SELECT v FROM p WHERE id = 15").rows,
-              (std::vector<std::vector<std::string>>{{"3"}}));
-    // The index probe finds the new row and none of the purged.
+    Ok("PURGE FROM p WHERE id >= 12 AND id < 18", "PURGED 5");  // 15 is live
+    Ok("INSERT INTO p VALUES (13, 3)", "INSERTED");  // a purged key
+    Ok("INSERT INTO p VALUES (11, 3)", "INSERTED");  // a tombstone outside the window
+    Refused("INSERT INTO p VALUES (15, 0)", "duplicate tuple key");
+    // The key lookup and the index probe find each new row once and no
+    // deleted one: ids 3 and 7 held v = 3 before, and 11, 13 and 15 hold it now.
     std::vector<std::string> ids;
     for (const auto& row : Rows("SELECT id FROM p WHERE v = 3").rows) ids.push_back(row.at(0));
-    std::sort(ids.begin(), ids.end());
-    EXPECT_NE(std::find(ids.begin(), ids.end(), "15"), ids.end());
-    EXPECT_EQ(std::count(ids.begin(), ids.end(), "15"), 1);
+    for (const char* key : {"11", "13", "15"}) {
+        EXPECT_EQ(Rows(std::string("SELECT v FROM p WHERE id = ") + key).rows,
+                  (std::vector<std::vector<std::string>>{{"3"}}))
+            << key;
+        EXPECT_EQ(std::count(ids.begin(), ids.end(), key), 1) << key;
+    }
 
     Ok("CREATE TABLE h (v int64) HEAP", "CREATED");
     Refused("PURGE FROM h WHERE keyidentity = 1", "heap");
@@ -103,13 +108,13 @@ TEST_F(HeapConsumersTest, PurgeJudgesAHeapsWindowWhateverItsPageOrder) {
     Ok("PURGE FROM p WHERE id >= 200 AND id < 400", "PURGED 0");
     Ok("PURGE FROM p WHERE id = 450", "PURGED 1");
     Refused("PURGE FROM p WHERE id = 50", "is live");
-    for (const int key : {199, 400, 451}) {
-        Refused("INSERT INTO p VALUES (" + std::to_string(key) + ", 0)", "duplicate tuple key");
-    }
-    for (const int key : {200, 399, 450}) {
+    // Every deleted key is free, purged (200, 399, 450) or not (199, 400,
+    // 451: KEY-AA-001-S2), and a live one is the duplicate it was.
+    for (const int key : {199, 400, 451, 200, 399, 450}) {
         Ok("INSERT INTO p VALUES (" + std::to_string(key) + ", 0)", "INSERTED");
     }
-    EXPECT_EQ(Rows("SELECT COUNT(*) FROM p").rows.at(0).at(0), "203");
+    Refused("INSERT INTO p VALUES (50, 0)", "duplicate tuple key");
+    EXPECT_EQ(Rows("SELECT COUNT(*) FROM p").rows.at(0).at(0), "206");
 }
 
 // **A key PURGE freed and an INSERT named again never meets its old

@@ -45,14 +45,13 @@ both required.
 - **Rollback is not a transition.** An aborted `UPDATE` or `DELETE`, live
   or in recovery's undo, returns to a committed value. The undone version
   never joined committed history, so nothing checks it.
-- **The induction has one way out: restarting a row's history under its
-  old identity.** That means deleting a row, then inserting its tuple key
-  again in an initial state. Three facts close it:
-  - an issued tuple key is never reused;
-  - a deleted key stays bound until a `PURGE` frees it;
-  - **`PURGE` is refused on a relation carrying a Transition** (§5).
-
-  A key on a governed relation is therefore bound for life.
+- **The induction is a row's, not a key's.** A deleted key is free
+  (`heap-and-tuple.md` §4.1d), on a governed relation as on any other
+  (KEY-AA-001 Q4 (a)): the row that takes it is a new row, an `INSERT`
+  like any, and is held to the initial states. A key's history can
+  therefore restart - a row deleted from a deletable state, its key named
+  again in an initial one - and what the graph speaks for is each row
+  from its insert to its delete. An issued tuple key is never reused.
 - **History is never verified.** `CREATE TRANSITION` accepts a row already
   in a late state if that state is in the state set. A row written while no
   Transition stood, or while one with a different graph stood, is accepted
@@ -167,11 +166,10 @@ by `>`: two adjacent tokens, so the lexer and the fingerprint do not move.
 ## 5. `PURGE`
 
 `PURGE` on a relation carrying a Transition is refused `Unsupported` at the
-relation's byte, naming the Transition. A freed key could be inserted again
-in an initial state, which is the one way past §2's induction. Nothing
-records that a key was purged: the slot is retired keyless. So the
-re-insert cannot be refused without new durable state, which T-R1 rules
-out. `DROP TRANSITION` lifts the refusal.
+relation's byte, naming the Transition. The refusal was built to keep a
+key bound for life; a deleted key is free without a `PURGE` now (§2), so
+it guards nothing and stands only while the statement does. `DROP
+TRANSITION` lifts it.
 
 ## 6. Storage
 

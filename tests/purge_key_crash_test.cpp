@@ -35,8 +35,8 @@
 //   - the records are `SLOT_RETIRE` then `VARHEAP_RELEASE`, both at
 //     `kNoTxnId` (the release before the retire; the envelope given a
 //     transaction id);
-//   - a crash at every record boundary mounts, and the key is free exactly
-//     when the retire survived the cut; a restart after a recovered purge
+//   - a crash at every record boundary mounts, and the key's slot is retired
+//     exactly when the retire survived the cut; a restart after a recovered purge
 //     recovers it the same way;
 //   - a loser `INSERT` of the purged key is undone at mount, by key.
 //
@@ -124,13 +124,21 @@ Loaded Load(TwoCoreRig& rig) {
     return l;
 }
 
-// Whether `tuple_key` is free on a mounted image: an `INSERT` naming it is placed.
-bool KeyIsFree(Expeditor& db, std::uint64_t tuple_key) {
-    const std::string insert = "INSERT INTO t VALUES (" + std::to_string(tuple_key) + ", 'new')";
-    const std::string reply = db.dispatcher().Dispatch(insert).response;
-    if (StartsWith(reply, "INSERTED")) return true;
-    EXPECT_NE(reply.find("duplicate tuple key"), std::string::npos) << reply;
-    return false;
+// Whether `tuple_key`'s slot is retired on a mounted image: no slot is keyed
+// by it, live or delete-marked. Read off the leaf, because an `INSERT`
+// naming a deleted key is placed whether its tombstone was retired or not
+// (KEY-AA-001-S2) and so says nothing about the retire.
+bool KeyIsRetired(Expeditor& db, std::uint64_t tuple_key) {
+    auto oid = db.catalog().FindTableOidByName(::kds::catalog::kNamespacePublic, "t");
+    EXPECT_TRUE(oid.ok()) << oid.status().message();
+    if (!oid.ok()) return false;
+    auto access = db.catalog().InitTableAccess(oid.value());
+    EXPECT_TRUE(access.ok()) << access.status().message();
+    if (!access.ok()) return false;
+    auto at = btree::BtreeLookup(db.store(), access.value()->desc_page_id, tuple_key);
+    if (at.ok()) return false;
+    EXPECT_EQ(at.status().code(), StatusCode::kNotFound) << at.status().message();
+    return true;
 }
 
 std::vector<std::uint64_t> MountedIds(Expeditor& db) {
@@ -241,7 +249,7 @@ TEST(PurgeKeyStorageTest, ACrashAtEveryRecordOfAPurgeMountsAndFreesTheKeyOnlyOnc
     CutEverywhere(before.path, after.path, [&](Expeditor& db, bool, const std::string& where) {
         CurrentCoreGuard as(0);
         EXPECT_EQ(MountedIds(db), std::vector<std::uint64_t>{9}) << where;
-        EXPECT_TRUE(KeyIsFree(db, 5)) << where << ": the retire survived and the key is bound";
+        EXPECT_TRUE(KeyIsRetired(db, 5)) << where << ": the retire survived and the slot stands";
     });
 
     // No purge record at all: the tombstone stands.
@@ -250,7 +258,7 @@ TEST(PurgeKeyStorageTest, ACrashAtEveryRecordOfAPurgeMountsAndFreesTheKeyOnlyOnc
     auto mounted = Mount(whole.path);
     ASSERT_TRUE(mounted.ok()) << mounted.status().message();
     CurrentCoreGuard as(0);
-    EXPECT_FALSE(KeyIsFree(*mounted.value(), 5)) << "a key no retire reached was freed";
+    EXPECT_FALSE(KeyIsRetired(*mounted.value(), 5)) << "a key no retire reached was retired";
 }
 
 TEST(PurgeKeyStorageTest, ARestartAfterARecoveredPurgeRecoversItTheSameWay) {
@@ -277,14 +285,14 @@ TEST(PurgeKeyStorageTest, ARestartAfterARecoveredPurgeRecoversItTheSameWay) {
     auto last = Mount(image.path);
     ASSERT_TRUE(last.ok()) << last.status().message();
     CurrentCoreGuard as(0);
-    EXPECT_TRUE(KeyIsFree(*last.value(), 5));
+    EXPECT_TRUE(KeyIsRetired(*last.value(), 5));
 }
 
 TEST(PurgeKeyStorageTest, ALoserInsertOfAPurgedKeyIsUndoneAtMount) {
     // BH-R7's recovery arm: an `INSERT` of the purged key, never decided,
-    // is a loser; undo finds it by key (`recovery_undo.cpp`), so the key is
-    // free again after the mount and the tombstone the purge retired does
-    // not come back.
+    // is a loser; undo finds it by key (`recovery_undo.cpp`), so no slot
+    // holds the key after the mount and the tombstone the purge retired
+    // does not come back.
     TempDir image;
     {
         auto rig = OpenFileRig();
@@ -302,7 +310,7 @@ TEST(PurgeKeyStorageTest, ALoserInsertOfAPurgedKeyIsUndoneAtMount) {
     ASSERT_TRUE(mounted.ok()) << mounted.status().message();
     CurrentCoreGuard as(0);
     EXPECT_EQ(MountedIds(*mounted.value()), std::vector<std::uint64_t>{9});
-    EXPECT_TRUE(KeyIsFree(*mounted.value(), 5));
+    EXPECT_TRUE(KeyIsRetired(*mounted.value(), 5));
 }
 
 // ---- The statement, crashed (BH-S4) ----------------------------------------
@@ -336,12 +344,14 @@ TEST(PurgeKeySqlCrashTest, ACrashInsideARangedPurgeFreesAPrefixOfItsKeysInKeyOrd
         bool bound_seen = false;
         int freed = 0;
         for (std::uint64_t key : {5, 6, 7}) {
-            const bool free = KeyIsFree(db, key);
-            EXPECT_FALSE(free && bound_seen) << where << ": key " << key
-                                             << " is free after a bound one - a hole";
-            bound_seen = bound_seen || !free;
-            freed += free ? 1 : 0;
-            if (committed) EXPECT_TRUE(free) << where << ": committed, and " << key << " is bound";
+            const bool retired = KeyIsRetired(db, key);
+            EXPECT_FALSE(retired && bound_seen)
+                << where << ": key " << key << " is retired after one that is not - a hole";
+            bound_seen = bound_seen || !retired;
+            freed += retired ? 1 : 0;
+            if (committed) {
+                EXPECT_TRUE(retired) << where << ": committed, and " << key << " stands";
+            }
         }
         if (freed > 0 && freed < 3) ++partial;
     });
@@ -350,8 +360,8 @@ TEST(PurgeKeySqlCrashTest, ACrashInsideARangedPurgeFreesAPrefixOfItsKeysInKeyOrd
 
 TEST(PurgeKeySqlCrashTest, APurgedKeyPlacedAgainIsKeptCommittedAndUndoneUncommitted) {
     // BH-R11's crash cell after a re-insert of the purged key: committed, the
-    // new row survives the crash; undecided, it is undone by key and the key
-    // is free again - the tombstone does not come back either way.
+    // new row survives the crash; undecided, it is undone by key and no slot
+    // holds the key - the tombstone does not come back either way.
     for (const bool commit : {true, false}) {
         SCOPED_TRACE(commit ? "committed" : "undecided");
         TempDir image;
@@ -373,10 +383,10 @@ TEST(PurgeKeySqlCrashTest, APurgedKeyPlacedAgainIsKeptCommittedAndUndoneUncommit
         CurrentCoreGuard as(0);
         if (commit) {
             EXPECT_EQ(MountedIds(*mounted.value()), (std::vector<std::uint64_t>{5, 9}));
-            EXPECT_FALSE(KeyIsFree(*mounted.value(), 5));
+            EXPECT_FALSE(KeyIsRetired(*mounted.value(), 5));
         } else {
             EXPECT_EQ(MountedIds(*mounted.value()), std::vector<std::uint64_t>{9});
-            EXPECT_TRUE(KeyIsFree(*mounted.value(), 5));
+            EXPECT_TRUE(KeyIsRetired(*mounted.value(), 5));
         }
     }
 }
@@ -450,7 +460,7 @@ TEST(PurgeKeySqlCrashTest, ACompactedLeafSurvivesACrashAtEveryRecordAndStaysRout
         ASSERT_TRUE(access.ok());
         testing_race::ExpectBtreeSeparatorsBoundTheirSubtrees(db.store(),
                                                               access.value()->desc_page_id);
-        EXPECT_TRUE(KeyIsFree(db, low + 1)) << where;
+        EXPECT_TRUE(KeyIsRetired(db, low + 1)) << where;
     });
 }
 

@@ -114,6 +114,17 @@ Status RecoveryUndo::Compensate(storage::PageStore& store, std::uint64_t txn_id,
         return CompensateOnLeaf(store, txn_id, rec);
     }
 
+    // An insert over a tombstone is written on a btree leaf only
+    // (KEY-AA-001-Q12 (a)): a heap's arm below compares the key and not the
+    // writer, which is not enough to tell a compensated record from a slot
+    // freed and taken again.
+    if (rec.type == UndoRecordType::kInsertOver) {
+        return Status::Corruption("undo: an insert-over record for row id " +
+                                  std::to_string(rec.tuple_key) + " names page " +
+                                  std::to_string(rec.target_page_id) +
+                                  ", which is not a B+ tree leaf");
+    }
+
     heap::PageView view(bytes.value().bytes());
     auto read_here = TupleKeyAt(view, rec.target_slot);
     if (!read_here.ok()) return read_here.status();
@@ -214,7 +225,15 @@ Status RecoveryUndo::CompensateOnLeaf(storage::PageStore& store, std::uint64_t t
     // earlier pass retired, has nothing left to undo (H1's reading); a row
     // the loser overwrote or delete-marked is a committed row, and its
     // absence means the log and the tree disagree.
-    if (rec.type == UndoRecordType::kInsert) {
+    //
+    // **An insert over a tombstone whose key is in no leaf is done too**
+    // (KEY-AA-001, proof IO-7, N-3). A slot is retired only as a tombstone
+    // whose deleter is decided and resolved for every reader, and while the
+    // loser's version was the slot's head it was no such tombstone. So the
+    // key is gone only if the tombstone was back, which means the loser's
+    // compensation ran and is in the log ahead of the retire: the abort
+    // record alone was lost.
+    if (rec.type == UndoRecordType::kInsert || rec.type == UndoRecordType::kInsertOver) {
         ++already_done_;
         return Status::OK();
     }
@@ -244,6 +263,14 @@ Status RecoveryUndo::Apply(storage::PageStore& store, std::uint64_t txn_id,
         case UndoRecordType::kDeleteMark:
             if (Status s = CompensateDeleteMark(store, wal_, txn_id, page_id, view, slot,
                                                 rec.prior_trx_id, rec.prior_undo_ptr);
+                !s.ok()) {
+                return s;
+            }
+            break;
+
+        case UndoRecordType::kInsertOver:
+            if (Status s = CompensateInsertOver(store, wal_, txn_id, page_id, view, slot,
+                                                rec.image, rec.prior_trx_id, rec.prior_undo_ptr);
                 !s.ok()) {
                 return s;
             }

@@ -60,7 +60,17 @@
 
 namespace kds::stats {
 
-enum class RelationWrite : std::uint8_t { kInsert, kUpdate, kDelete, kPurge, kKeyUpdate };
+enum class RelationWrite : std::uint8_t {
+    kInsert,
+    kUpdate,
+    kDelete,
+    kPurge,
+    kKeyUpdate,
+    // KEY-AA-001: a row placed over a tombstone, and the spilled values
+    // that tombstone named, which nothing releases (`known-gaps.md` KG-117).
+    kRebind,
+    kRebindSpill,
+};
 
 struct RelationActivity {
     sched::RelaxedU64 inserts;
@@ -75,6 +85,14 @@ struct RelationActivity {
     // statement that failed or rolled back too, whose entries are dead all
     // the same.
     sched::RelaxedU64 key_updates;
+    // The rows an `INSERT` placed over a tombstone, as its slot's next
+    // version (KEY-AA-001), and the spilled values those tombstones named:
+    // superseded values no retire reaches, kept until the deferred-release
+    // drain exists (KG-117). **Counted at the row, under its leaf's hold**,
+    // as `key_updates` is, so a statement that later failed or rolled back
+    // is counted too - its rollback puts the tombstone and its values back.
+    sched::RelaxedU64 rebinds;
+    sched::RelaxedU64 rebind_spills;
     // The lock waits registered on a unit of the relation, cumulative
     // (DF-S3): every row `sys.lock_waits` was written, counted where it is
     // written, so the columns hold what that ring has overwritten too.
@@ -90,6 +108,8 @@ struct RelationActivity {
         deletes.add(o.deletes);
         purged.add(o.purged);
         key_updates.add(o.key_updates);
+        rebinds.add(o.rebinds);
+        rebind_spills.add(o.rebind_spills);
         lock_waits.add(o.lock_waits);
         lock_wait_us.add(o.lock_wait_us);
         lock_deadlocks.add(o.lock_deadlocks);

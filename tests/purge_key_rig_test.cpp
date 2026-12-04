@@ -62,19 +62,20 @@ protected:
     std::unique_ptr<TwoCoreRig> rig_;
 };
 
-TEST_F(PurgeKeyRigTest, ANamedInsertOnAnotherCoreIsRefusedBeforeTheRetireAndPlacedAfter) {
+TEST_F(PurgeKeyRigTest, ANamedInsertOnAnotherCoreBeforeTheRetireIsPlacedAndThePurgeSkipsItsRow) {
+    // The key is free before the retire (KEY-AA-001-S2): the INSERT is
+    // placed over the tombstone phase 1 judged, and phase 2 then meets a
+    // slot that is not that tombstone - a live row - and must skip it.
     std::string before;
     const std::string purged = PurgeOnCoreOne("PURGE FROM t WHERE id = 5", [&] {
         before = On(0, "INSERT INTO t VALUES (5, 2)");
     });
-    EXPECT_EQ(purged, "PURGED 1");
-    EXPECT_NE(before.find("PURGE frees its key"), std::string::npos)
-        << "a named INSERT reached the key before the retire and was not refused as the "
-           "tombstone's duplicate: "
-        << before;
+    EXPECT_TRUE(StartsWith(before, "INSERTED")) << before;
+    EXPECT_EQ(purged, "PURGED 0") << "the purge retired a row placed over its tombstone";
+    EXPECT_NE(On(1, "SELECT * FROM t WHERE id = 5").find("5,2"), std::string::npos)
+        << "the row placed over the tombstone was retired";
     const std::string after = On(0, "INSERT INTO t VALUES (5, 3)");
-    EXPECT_TRUE(StartsWith(after, "INSERTED")) << after;
-    EXPECT_NE(On(1, "SELECT * FROM t WHERE id = 5").find("5,3"), std::string::npos);
+    EXPECT_NE(after.find("duplicate tuple key"), std::string::npos) << after;
 }
 
 TEST_F(PurgeKeyRigTest, TwoPurgesOfOneKeyOnTwoCoresFreeItOnce) {
@@ -111,8 +112,8 @@ TEST_F(PurgeKeyRigTest, AKeyRedeletedByAnotherDeleterBetweenThePhasesIsSkipped) 
         ASSERT_EQ(On(0, "DELETE FROM t WHERE id = 5"), "DELETED 1");
     });
     EXPECT_EQ(purged, "PURGED 0") << "a tombstone another deleter stamped was retired";
-    EXPECT_NE(On(0, "INSERT INTO t VALUES (5, 8)").find("PURGE frees its key"),
-              std::string::npos);
+    EXPECT_EQ(On(0, "PURGE FROM t WHERE id = 5"), "PURGED 1")
+        << "the new tombstone did not stand for a purge that judges it";
 }
 
 }  // namespace

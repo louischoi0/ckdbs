@@ -376,7 +376,7 @@ over `(a, b)`) encode `a`, leave the rest zero, and land on the first entry
 that can match.
 
 Two entries may also share a `(key, tuple key)` pair — an UPDATE that changes a
-covered column appends one, as does a rolled-back or purged key named again
+covered column appends one, as does a rolled-back or deleted key named again
 with another covered value — and that is information, so it is kept. A
 **byte-identical** entry is not, and `IndexInsert` reports it rather than
 storing it twice: nothing reclaims an index entry, and a probe that resolved

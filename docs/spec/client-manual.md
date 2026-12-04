@@ -405,8 +405,8 @@ INSERT INTO tok VALUES ('req-0000000042', 2, 0);          -- autocommit
 - **A resend meeting the lock wait's fault net** (1 s) is refused
   `TXN_CONFLICT retryable=1`: send it again.
 - **Retention is yours.** A deleted token under a `char(16)` primary key
-  is free at once, so a late resend would run the work again; under an
-  `int64` tuple key it stays bound until a `PURGE`. Keep a token's row for
+  is free at once, so a late resend would run the work again, and so is
+  one under an `int64` tuple key. Keep a token's row for
   at least your retry horizon, and put the time in the token if you
   expire them.
 - **What it does not give**: no comparison of a resend's request with the

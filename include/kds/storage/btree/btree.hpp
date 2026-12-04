@@ -160,9 +160,12 @@ struct LeafPosition {
 StatusOr<LeafPosition> SearchLeaf(heap::PageView& leaf, std::uint64_t id);
 
 // The duplicate a named key meets (BD-R5's first reason): *"duplicate tuple
-// key k"*, or *"... k: a row with this key was deleted; PURGE frees its
-// key"* for a delete-marked row (BD-R4's tombstone, which a `PURGE` retires;
-// BH-Q13).
+// key k"*, or *"... k: held by a deleted row whose key is not free yet"*
+// for a delete-marked row. Since KEY-AA-001 a tombstone whose deleter has
+// decided is no duplicate on a btree - the row is placed over it
+// (`BtreeInsert`'s `over_tombstone`) - so the second text is what a caller
+// that cannot place over one answers: no undo log to record the rebind in,
+// a deleter still in flight, or a heap whose slot a reader is still owed.
 Status DuplicateKey(std::uint64_t id, PageId leaf_id, std::uint16_t slot, bool deleted);
 
 // Formats `page` as a brand-new relation's root: an empty leaf with
@@ -179,8 +182,9 @@ Status FormatRoot(std::span<std::byte, kPageSize> page, std::uint64_t owner_oid)
 // named - the issue-under-hold doors BB-R1 asked for are deleted with it.
 //
 // Fails with:
-//   AlreadyExists  a tuple in the target leaf already carries `id`, live or
-//                  delete-marked (`DuplicateKey`'s text says which)
+//   AlreadyExists  a tuple in the target leaf already carries `id`: live,
+//                  or delete-marked without `over_tombstone`
+//                  (`DuplicateKey`'s text says which)
 //   OutOfRange     `id` is below the target leaf's min_key (invariant 3)
 //   OutOfSpace     the leaf is full, `id` sorts inside it, and it holds
 //                  fewer than two live tuples, so no division makes room;
@@ -205,12 +209,20 @@ Status FormatRoot(std::span<std::byte, kPageSize> page, std::uint64_t owner_oid)
 // `anchor_page` is the anchor a growth pins (`UnlatchedPin`), and the one a
 // restart re-reads the clustered root from when the root it was given is
 // marked grown over (FX-S1); none pins nothing and re-reads nothing.
+//
+// **`over_tombstone`** (KEY-AA-001, proof IO-1, IO-2): where the key's slot
+// is delete-marked, nothing is written and the placement comes back OK with
+// `tombstone` set, the leaf held exclusive in `held`. The caller owns the
+// rest under that hold - whether the deleter has decided, the undo record,
+// the two page writes - because each needs the transaction manager, which
+// this layer does not have. Off, a tombstone is `AlreadyExists`.
 StatusOr<storage::InsertPlacement> BtreeInsert(storage::PageStore& store, PageId root,
                                                 std::uint64_t id,
                                                 std::span<const std::byte> payload,
                                                 std::uint64_t trx_id,
                                                 std::uint64_t owner_oid,
-                                                PageId anchor_page = kInvalidPageId);
+                                                PageId anchor_page = kInvalidPageId,
+                                                bool over_tombstone = false);
 
 // Descends to the leaf that owns `id` and finds its live slot. This is the
 // point-lookup the whole structure exists for: O(depth) page fetches plus

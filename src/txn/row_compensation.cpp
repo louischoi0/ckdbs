@@ -64,4 +64,30 @@ Status CompensateDeleteMark(storage::PageStore& store, wal::WalManager* wal, std
     return AppendAndStamp(store, *wal, wal::RecordType::kHeapDeleteUnmark, txn_id, page_id, buf);
 }
 
+Status CompensateInsertOver(storage::PageStore& store, wal::WalManager* wal, std::uint64_t txn_id,
+                            PageId page_id, heap::PageView& page, std::uint16_t slot,
+                            std::span<const std::byte> image, std::uint64_t deleter_trx_id,
+                            std::uint64_t prior_undo_ptr) {
+    // **The loser stays the slot's writer until the last record** (proof
+    // IO-6, N-2). The first write puts the tombstone's bytes and link back
+    // under `txn_id`; only the second stamps the deleter and sets the flag.
+    // A log cut between the two leaves a version that still names the
+    // loser, which the next undo pass compensates again to the same state.
+    // The other order leaves, after its first record alone, the deleted row
+    // live under a committed writer, and recovery counts that done.
+    if (Status s = CompensateOverwrite(store, wal, txn_id, page_id, page, slot, image, txn_id,
+                                       prior_undo_ptr);
+        !s.ok()) {
+        return s;
+    }
+    if (Status s = page.DeleteMark(slot, deleter_trx_id); !s.ok()) return s;
+    if (wal == nullptr) return Status::OK();
+    std::array<std::byte, wal::kDeleteMarkPayloadSize> buf{};
+    if (auto n = wal::EncodeHeapDeleteMark(buf, wal::HeapDeleteMarkPayload{deleter_trx_id, slot});
+        !n.ok()) {
+        return n.status();
+    }
+    return AppendAndStamp(store, *wal, wal::RecordType::kHeapDeleteMark, txn_id, page_id, buf);
+}
+
 }  // namespace kds::txn

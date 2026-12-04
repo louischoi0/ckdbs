@@ -92,7 +92,7 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
     if (named_placed + named_duplicate + named_exhausted != 0) {
         out += " named=" + std::to_string(named_placed) + "/" +
                std::to_string(named_duplicate) + "/" + std::to_string(named_exhausted) +
-               "(placed/dup/exhausted)";
+               "(placed/dup/exhausted) rebound=" + std::to_string(named_rebound);
     }
     if (purges != 0) {
         out += " purges=" + std::to_string(purges) + " purged_keys=" + std::to_string(purged_keys);
@@ -708,6 +708,8 @@ bool CheckNamedInsert(Iteration& it, const Op& op, const std::string& reply,
     ++it.verdict.writes_checked;
     if (placed.has_value()) {
         ++it.verdict.named_placed;
+        // Read before `ApplyInsert` binds the key again.
+        if (it.oracle.CarriedOnce(op.table, op.key)) ++it.verdict.named_rebound;
     } else if (duplicate) {
         ++it.verdict.named_duplicate;
     } else {
@@ -1971,6 +1973,7 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     named_placed += other.named_placed;
     named_duplicate += other.named_duplicate;
     named_exhausted += other.named_exhausted;
+    named_rebound += other.named_rebound;
     purges += other.purges;
     column_steps += other.column_steps;
     columns_cleaned += other.columns_cleaned;

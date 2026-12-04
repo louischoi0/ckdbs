@@ -41,11 +41,24 @@ StatusOr<Visibility> ResolveThroughUndo(const ReadView& view, UndoLog& undo,
                 // newer undo record already restored them on the way down.
                 deleted = false;
                 break;
+            case UndoRecordType::kInsertOver:
+                // **The version before this one was a tombstone** (KEY-AA-001,
+                // proof IO-3): its bytes, its deleter as the writer, and the
+                // delete flag set. `Classify` below then answers "no row" to
+                // a view that sees the deleter, and walks on - through the
+                // delete's own record, which clears the flag - for one that
+                // does not.
+                payload.assign(version.value().image.begin(), version.value().image.end());
+                deleted = true;
+                break;
             case UndoRecordType::kInsert:
-                // The version did not exist before this record. Defined
-                // and never written today (section 3.6), handled here so
-                // that persisting the insert trail later needs no change
-                // to the reader.
+            case UndoRecordType::kVarHeapAppend:
+                // The version did not exist before this record. An insert's
+                // record is written (section 3.6) and reached through its
+                // transaction's chain alone: the slot is not stamped with
+                // it, so no version walk follows a link to one, and a
+                // var-heap append names a value, not a row. Answered here
+                // so a link that did reach one reads "nothing before".
                 return Visibility::kNoVersion;
             case UndoRecordType::kInvalid:
                 return Status::Corruption("undo record at " + std::to_string(undo_ptr) +
