@@ -282,6 +282,7 @@ add_executable(kds_tests
     wire_row_codec_test.cpp
     wal_record_test.cpp
     wal_packed_row_test.cpp
+    wal_update_row_test.cpp
     wal_payload_test.cpp
     wal_stream_test.cpp
     wal_record_tag_test.cpp

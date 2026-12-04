@@ -60,3 +60,48 @@ in English.
 | **Does not settle** | nothing further; §5's open items lapse with the feature |
 | **Recorded at** | this file; WAL-AB-004 §7; `known-gaps.md`; `instructions/v3.5.0/known-gaps-coverage.md` |
 
+## 7. WAL-AD-001-Q4: `checkpoint_interval_ms` stays 5,000; WAL-AD-001 closed
+
+| | |
+|---|---|
+| **Words** | None given for Q4. The runner's standing auto gate (runner run 1796356724589): where an order reserves a decision for the operator, CLA's proposal is adopted and recorded as such |
+| **Mark** | **WAL-AD-001-Q4: keep 5,000 ms**, CLA's proposal, adopted under auto gate (runner run 1796356724589), not the operator's word. Basis (`bench/v3.6.9/results-wal-ad-001-s1-v3.6.9-3-gd00c1f838.md`, "Q4"): 30 s took 83 to 85 % of the page-image bytes and 8.4 to 12.4 % of the log a commit off, while at four cores the commit wait and server CPU a commit sat inside an A/A pair and throughput just above it (one run a cell; at one core the 30 s wait read 5 % above an A/A pair spanning 2.4 times, and throughput just below it); the mount after a crash grew (3.40 s against 1.30 to 1.76 s at four cores within a 45 s run; Estimate: about 10 s at steady state, confidence low). Trade-off: 680 to 730 B a commit of log stays written at four cores. Recorded by CLA on `wf-wal-ad-001` at WAL-AD-001-S2, documents only |
+| **Does not settle** | a mount bar (WAL-AD-001-Q3 left none); the 30 s interval's steady replay range and mount, and eight cores (KG-034); a device the log's bytes bind |
+| **Recorded at** | this file; WAL-AD-001 §5, §9; `docs/spec/wal.md` §10; `known-gaps.md` KG-034; `index.md`; `milestones.md` |
+
+
+## 8. IO-AC-001 opened to S0 and S1 under auto gate; S0's fresh cell taken from WAL-AD-001
+
+| | |
+|---|---|
+| **Words** | None given for Q0. The runner's standing auto gate (runner run 1796357029877): where an order reserves a decision for the operator, CLA's proposal is adopted and recorded as such |
+| **Mark** | **IO-AC-001-Q0 (a)**: S0 and S1 - a census and a paper, no engine code - then a stop; CLA's proposal, adopted under auto gate (runner run 1796357029877), not the operator's word. **S0's "one fresh scenario cell"** is met by WAL-AD-001-S0's and -S1's cells, measured 2026-12-04 at `906f9f021`, whose build inputs are S0's `324066468`'s; no new cell run. CLA's substitution, adopted under auto gate. DB-Q4's mark (a) stands (IO-AC-001-R1). Recorded by CLA on `wf-io-ac-001` at IO-AC-001-S0, documents and a standalone probe only |
+| **Does not settle** | Q1 to Q5; DB-Q4 |
+| **Recorded at** | this file; IO-AC-001 §0 status, §5, §9; `instructions/v3.6.0/io-ac-001-s0-census.md` §4; `index.md`; `milestones.md` |
+
+## 9. IO-AC-001-Q1 answered "not now" under auto gate; DB-Q4 (a) stands
+
+| | |
+|---|---|
+| **Words** | None given for Q1. The runner's standing auto gate (runner run 1796357914789): where an order reserves a decision for the operator, CLA's proposal is adopted and recorded as such |
+| **Mark** | **IO-AC-001-Q1: not now** - the image stays owed on every write-out; DB-Q4's mark (a) stands unchanged. CLA's proposal, adopted under auto gate (runner run 1796357914789), not the operator's word and not a re-mark of DB-Q4 (IO-AC-001-R1, §7). Basis: S1's paper (`instructions/v3.6.0/io-ac-001-s1-paper.md` §8): C1's whole cost is a broken guarantee turning a heal into a refused mount; C1 cannot be built before IO-AB-001's S4. Recorded by CLA on `wf-io-ac-001` at IO-AC-001-S1, documents only |
+| **Does not settle** | Q2, Q3 (not reached), Q4, Q5; DB-Q4. The operator's own word on Q1 re-opens C1 |
+| **Recorded at** | this file; IO-AC-001 status, §5, §9; the S1 paper §8 |
+
+## 10. The disk queue's default: `ring` where the start probe creates it, `thread` where it is refused
+
+| | |
+|---|---|
+| **Words** | Asked, outside performance, what moving to `io_uring` costs and gives, CLA set out three options - (a) `thread` stays the default and `ring` an option; (b) `ring` the default where the start probe creates the queue, `thread` where it is refused; (c) `ring` only, the supported environments narrowed - and named (b) the largest gain at the price of one binary behaving per environment. The operator: *"Mark it (b) and push."* (given in Korean in an interactive claude.ai session, rendered here) |
+| **Mark** | **IO-AA-001's open question, the default backend: (b)** `[operator]`. `disk_queue`'s default is to become `ring`, falling to `thread` where `RingDiskQueue::Create` is refused (IO-AA-001-Q3 (a)'s probe, unchanged), the backend in force named in `sys.meta`'s `disk_queue` section. B-thread is kept as the refused path, not removed. Recorded by CLA on `dev` from `2b924bf49`, documents only |
+| **Does not settle** | **The change itself**: no code moved - the boot key's default is still `thread` in the tree, `docs/spec/eviction.md`, `docs/spec/sys-views.md` §`disk_queue` and `CLAUDE.md`'s buffer-pool row still state it, and the flip, its suite and its close A/B belong to an order not yet written (`IO-AA-002` by `docs/rules/rule-document-ids.md`). What that order must read first: S4's 8.0 to 11.5 µs more CPU a miss on the asking core (H3 refuted, cause not traced); B-ring at rest, open at six rounds (IO-AA-001 S5, Part B); 1, 2 and 8 cores; `kPageReadThreads` (R7), which `thread` keeps as the fallback's count; whether an operator may still name `thread`; what the manual says of containers whose default policy refuses the queue (H1) |
+| **Recorded at** | this file; IO-AA-001 §5, §9; `index.md` |
+
+## 11. IO-AC-001 closed narrow at S1 under auto gate
+
+| | |
+|---|---|
+| **Words** | None given for the close. The runner's standing auto gate (runner run 1796358527473): where an order or the rules reserve a decision for the operator, CLA's proposal is adopted and recorded as such |
+| **Mark** | **IO-AC-001 closed narrow at S1**: S0 and S1 landed; S2 to S5 not opened, waiting for the operator's own word on Q1 (IO-AC-001-R1) and for IO-AB-001's S4, and taken up by a new order. CLA's proposal, adopted under auto gate (runner run 1796358527473), not the operator's word. No build input moved, so neither the suite nor the overhead A/B was executed at the close (5902/5902 on `906f9f021`, whose build inputs are the close's). No tag: `rule-dev-branch.md` rule 6, no superblock move. Recorded by CLA on `wf-io-ac-001` at the close, documents only |
+| **Does not settle** | Q1 to Q5; DB-Q4; whether IO-AB-001 opens |
+| **Recorded at** | this file; IO-AC-001 status, §5, §9; `index.md`; `milestones.md` |

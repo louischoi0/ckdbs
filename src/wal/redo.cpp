@@ -380,7 +380,131 @@ Applier ApplierFor(RecordType type) noexcept {
     }
 }
 
+// **R5's second check and Q3 (a)** (WAL-AE-001 proof §4), on the two pages
+// the gates admitted, before either is laid: `undo` (null when not admitted)
+// is an undo page, `data` (null likewise) a heap data page or a B+ tree leaf
+// whose tuple at the slot carries the undo part's Keystone id and `trx_id`.
+// **`undo_ptr` is never compared**: a `DELETE` rewrites it unlogged.
+Status CheckUpdateRowPages(const UpdateRowPair& pair, const std::byte* undo,
+                           const std::byte* data) {
+    if (undo != nullptr && storage::RawPageType(std::span<const std::byte, kPageSize>(
+                               undo, kPageSize)) != static_cast<std::uint8_t>(PageType::kUndo)) {
+        return Status::Corruption("UPDATE_ROW names undo page " +
+                                  std::to_string(pair.undo.header.page_id) +
+                                  ", which is not an undo page");
+    }
+    if (data == nullptr) return Status::OK();
+    const std::span<const std::byte, kPageSize> d(data, kPageSize);
+    const std::uint8_t type = storage::RawPageType(d);
+    if (type != static_cast<std::uint8_t>(PageType::kHeapData) &&
+        type != static_cast<std::uint8_t>(PageType::kBtreeLeaf)) {
+        return Status::Corruption("UPDATE_ROW names data page " +
+                                  std::to_string(pair.row.header.page_id) + " of page type " +
+                                  std::to_string(type) + ", neither a heap data page nor a leaf");
+    }
+    const std::uint16_t slot = pair.slot;
+    // `PageView` takes a mutable span; nothing below writes through it.
+    heap::PageView view(std::span<std::byte, kPageSize>(const_cast<std::byte*>(data), kPageSize));
+    auto tuple = view.ReadTuple(slot);
+    if (!tuple.ok()) {
+        return Status::Corruption("UPDATE_ROW names slot " + std::to_string(slot) +
+                                  ", which holds no tuple: " + tuple.status().message());
+    }
+    auto key = KeystoneIdOfPayload(tuple.value().payload);
+    if (!key.ok()) return key.status();
+    if (key.value() != pair.tuple_key || tuple.value().trx_id != pair.prior_trx_id) {
+        return Status::Corruption(
+            "UPDATE_ROW names slot " + std::to_string(slot) + " holding key " +
+            std::to_string(key.value()) + " written by " + std::to_string(tuple.value().trx_id) +
+            ", expected key " + std::to_string(pair.tuple_key) + " written by " +
+            std::to_string(pair.prior_trx_id));
+    }
+    // The one refusal `OverwriteTuple` can still give once the slot is live:
+    // a tuple longer than the slot's reservation. Asked here so it refuses
+    // before the undo page is laid, not after.
+    auto capacity = view.SlotCapacity(slot);
+    if (!capacity.ok() || capacity.value() < pair.tuple_len) {
+        return Status::Corruption("UPDATE_ROW names slot " + std::to_string(slot) +
+                                  ", whose reservation does not hold a tuple of " +
+                                  std::to_string(pair.tuple_len) + " bytes");
+    }
+    return Status::OK();
+}
+
 }  // namespace
+
+StatusOr<UpdateRowPair> SplitUpdateRow(const DecodedRecord& record, std::vector<std::byte>& undo_buf,
+                                       std::vector<std::byte>& row_buf, bool rebuilt) {
+    const auto refuse = [&record](const Status& s) {
+        return Status::Corruption(std::string("UPDATE_ROW at lsn ") +
+                                  std::to_string(record.header.lsn) + ": " + s.message());
+    };
+    if (record.type() != RecordType::kUpdateRow) {
+        return refuse(Status::Corruption(std::string("record is ") +
+                                         RecordTypeName(record.type())));
+    }
+    auto decoded = DecodeUpdateRow(record.payload, rebuilt);
+    if (!decoded.ok()) return refuse(decoded.status());
+    const UpdateRowFields& f = decoded.value().fields;
+    if (f.undo_type != static_cast<std::uint8_t>(txn::UndoRecordType::kOverwrite)) {
+        return refuse(Status::Corruption("undo type " + std::to_string(f.undo_type) +
+                                         " is not an overwrite's"));
+    }
+    if (record.header.txn_id == kNoTxnId) {
+        return refuse(Status::Corruption("names no transaction"));
+    }
+    if (record.header.page_id == kInvalidPageId || f.undo_page_id == record.header.page_id) {
+        return refuse(Status::Corruption("undo page " + std::to_string(f.undo_page_id) +
+                                         " beside data page " +
+                                         std::to_string(record.header.page_id)));
+    }
+
+    // The undo record, as `UndoLog::Append` built it: the tail's target is
+    // the envelope's page and slot, the links ride as UNDO_WRITE's fields.
+    txn::UndoRecordFields undo{};
+    undo.prior_trx_id = f.prior_trx_id;
+    undo.prior_undo_ptr = f.prior_undo_ptr;
+    undo.target_page_id = record.header.page_id;
+    undo.target_slot = f.slot;
+    undo.type = f.undo_type;
+    undo.flags = f.undo_flags;
+    undo.reserved = f.undo_reserved;
+    undo.txn_prev_undo_ptr = f.txn_prev_undo_ptr;
+    undo.tuple_key = f.tuple_key;
+    if (Status s = txn::CheckUndoWriteAt(f.undo_offset, undo, decoded.value().before); !s.ok()) {
+        return refuse(s);
+    }
+    std::vector<std::byte> tail(txn::UndoRecordTailSize(decoded.value().before.size()));
+    if (Status s = txn::EncodeUndoRecordTail(tail, undo, decoded.value().before); !s.ok()) {
+        return refuse(s);
+    }
+    undo_buf.resize(kUndoWriteFixedSize + tail.size());
+    const UndoWritePayload undo_fields{f.prior_trx_id, f.prior_undo_ptr, f.undo_offset,
+                                       static_cast<std::uint16_t>(tail.size())};
+    if (auto n = EncodeUndoWrite(undo_buf, undo_fields, tail); !n.ok()) return refuse(n.status());
+
+    row_buf.resize(kHeapWriteFixedSize + decoded.value().tuple.size());
+    const HeapWritePayload row_fields{record.header.txn_id,
+                                      txn::EncodeUndoPtr(f.undo_page_id, f.undo_offset), f.slot,
+                                      f.tuple_len};
+    if (auto n = EncodeHeapWrite(row_buf, row_fields, decoded.value().tuple); !n.ok()) {
+        return refuse(n.status());
+    }
+
+    UpdateRowPair pair;
+    pair.undo = record;
+    pair.undo.header.type = static_cast<std::uint8_t>(RecordType::kUndoWrite);
+    pair.undo.header.page_id = f.undo_page_id;
+    pair.undo.payload = undo_buf;
+    pair.row = record;
+    pair.row.header.type = static_cast<std::uint8_t>(RecordType::kHeapOverwrite);
+    pair.row.payload = row_buf;
+    pair.slot = f.slot;
+    pair.tuple_len = f.tuple_len;
+    pair.tuple_key = f.tuple_key;
+    pair.prior_trx_id = f.prior_trx_id;
+    return pair;
+}
 
 StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::PageStore& store,
                          const AnalysisResult& analysis) {
@@ -526,6 +650,58 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
     // A packed row record's rebuilt payload: one buffer for the pass.
     std::vector<std::byte> row_payload;
 
+    // **An UPDATE_ROW** (WAL-AE-001, proof §4): split into the UNDO_WRITE
+    // and HEAP_OVERWRITE it stands for (R5's payload checks), then a
+    // pre-pass reads each page through `apply_page`'s own gates without
+    // laying it - a page torn, poisoned or at or past the record is not
+    // admitted and not read - and checks the admitted ones (R5's page check,
+    // Q3 (a)). Only then is each part laid through `apply_page`, the undo
+    // page first, so a refusal changes neither page. The pre-pass's pins
+    // are held across both parts.
+    std::vector<std::byte> update_undo_payload;
+    std::vector<std::byte> update_row_payload;
+    const auto admit = [&](PageId page_id, Lsn lsn,
+                           storage::PageRef& ref) -> StatusOr<const std::byte*> {
+        auto got = store.Get(page_id);
+        if (!got.ok()) {
+            // A torn page is poisoned by `apply_page` and its part skipped;
+            // any other failure is the refusal `apply_page` would give, given
+            // here before the other page is laid.
+            if (got.status().code() == StatusCode::kCorruption) return nullptr;
+            return got.status().WithContext("redo: UPDATE_ROW at lsn " + std::to_string(lsn) +
+                                            " names page " + std::to_string(page_id));
+        }
+        ref = std::move(got.value());
+        const std::span<std::byte, kPageSize> page(ref.bytes().data(), kPageSize);
+        if (poisoned.count(page_id) != 0 || storage::GetPageLsn(page) >= lsn) return nullptr;
+        return page.data();
+    };
+    const auto redo_update_row = [&](const DecodedRecord& record, bool rebuilt) -> Status {
+        auto pair = SplitUpdateRow(record, update_undo_payload, update_row_payload, rebuilt);
+        if (!pair.ok()) return pair.status();
+        const UpdateRowPair& p = pair.value();
+        storage::PageRef undo_ref;
+        storage::PageRef data_ref;
+        auto undo = admit(p.undo.header.page_id, record.header.lsn, undo_ref);
+        if (!undo.ok()) return undo.status();
+        auto data = admit(p.row.header.page_id, record.header.lsn, data_ref);
+        if (!data.ok()) return data.status();
+        if (Status s = CheckUpdateRowPages(p, undo.value(), data.value()); !s.ok()) {
+            return s.WithContext("redo: UPDATE_ROW at lsn " + std::to_string(record.header.lsn));
+        }
+        if (Status s = apply_page(p.undo, p.undo.header.page_id, /*is_image=*/false,
+                                  [&](std::span<std::byte, kPageSize> page) {
+                                      return ApplyUndoWrite(page, p.undo);
+                                  });
+            !s.ok()) {
+            return s;
+        }
+        return apply_page(p.row, p.row.header.page_id, /*is_image=*/false,
+                          [&](std::span<std::byte, kPageSize> page) {
+                              return ApplyHeapWrite(page, p.row);
+                          });
+    };
+
     const auto visit = [&](const DecodedRecord& record) -> Status {
         ++stats.records;
         // Analysis refuses a retired kind first; redo refuses it too, so no
@@ -601,6 +777,10 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
                                             std::string(RecordTypeName(record.type())) +
                                             " at lsn " + std::to_string(record.header.lsn) +
                                             " on page " + std::to_string(page_id));
+        }
+        if (row.value().type() == RecordType::kUpdateRow) {
+            return redo_update_row(row.value(),
+                                   record.type() == RecordType::kPackedUpdateRow);
         }
         const Applier applier = ApplierFor(row.value().type());
         if (applier == nullptr) {

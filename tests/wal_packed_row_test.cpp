@@ -22,6 +22,7 @@
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
+#include "kds/wal/redo.hpp"
 #include "segment_key.hpp"
 
 // GA-R3 (`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`):
@@ -56,6 +57,7 @@ struct RowRecords {
     std::size_t heap_overwrite = 0;
     std::size_t btree_insert = 0;
     std::size_t undo_write = 0;
+    std::size_t update_row = 0;      // an update's one record, counted besides its halves
     std::size_t undo_images = 0;     // undo appends that carry a before-image
     std::size_t varheap_append = 0;  // not a row kind: says whether a value spilled
     std::size_t not_packed = 0;      // row records logged as their row kind
@@ -148,17 +150,17 @@ protected:
                                                          : wal::PackedRowKindOf(record.type()));
 
         // The row kind's payload, whole: its own decoder gives its length.
-        std::size_t raw_len = 0;
-        if (row_kind == wal::RecordType::kUndoWrite) {
-            auto undo = wal::DecodeUndoWrite(row.value().payload);
+        // An UPDATE_ROW (WAL-AE-001) is checked as the UNDO_WRITE and the
+        // HEAP_OVERWRITE redo splits it into.
+        const auto check_undo = [&](const wal::DecodedRecord& rec) {
+            auto undo = wal::DecodeUndoWrite(rec.payload);
             ASSERT_TRUE(undo.ok()) << undo.status().message();
-            raw_len = wal::kUndoWriteFixedSize + undo.value().fields.tail_len;
             ++seen.undo_write;
             auto tail = txn::DecodeUndoRecordTail(undo.value().tail);
             ASSERT_TRUE(tail.ok()) << tail.status().message();
             if (!tail.value().image.empty()) ++seen.undo_images;
             // What the undo page holds at the offset the record names.
-            auto page = store_->GetForRead(record.header.page_id);
+            auto page = store_->GetForRead(rec.header.page_id);
             ASSERT_TRUE(page.ok()) << page.status().message();
             auto live = txn::UndoPageRead(
                 std::span<const std::byte, kPageSize>(page.value().bytes()),
@@ -176,17 +178,44 @@ protected:
             EXPECT_TRUE(std::equal(tail.value().image.begin(), tail.value().image.end(),
                                    live.value().image.begin(), live.value().image.end()))
                 << "an undo append's image is not the undo page's";
+        };
+        const auto check_heap = [&](const wal::DecodedRecord& rec) {
+            auto heap = wal::DecodeHeapWrite(rec.payload);
+            ASSERT_TRUE(heap.ok()) << heap.status().message();
+            seen.tuples.emplace_back(heap.value().tuple.begin(), heap.value().tuple.end());
+            writes.push_back(RowWrite{rec.header.page_id, heap.value().fields.slot,
+                                      heap.value().fields.trx_id, heap.value().fields.undo_ptr,
+                                      seen.tuples.back()});
+            if (rec.type() == wal::RecordType::kHeapInsert) ++seen.heap_insert;
+            if (rec.type() == wal::RecordType::kHeapOverwrite) ++seen.heap_overwrite;
+            if (rec.type() == wal::RecordType::kBtreeInsert) ++seen.btree_insert;
+        };
+        std::size_t raw_len = 0;
+        if (row_kind == wal::RecordType::kUpdateRow) {
+            auto one = wal::DecodeUpdateRow(row.value().payload);
+            ASSERT_TRUE(one.ok()) << one.status().message();
+            raw_len = wal::UpdateRowSize(one.value().fields.tuple_len);
+            ++seen.update_row;
+            std::vector<std::byte> undo_buf;
+            std::vector<std::byte> row_buf;
+            auto pair = wal::SplitUpdateRow(row.value(), undo_buf, row_buf);
+            ASSERT_TRUE(pair.ok()) << pair.status().message();
+            check_undo(pair.value().undo);
+            if (::testing::Test::HasFatalFailure()) return;
+            check_heap(pair.value().row);
+            if (::testing::Test::HasFatalFailure()) return;
+        } else if (row_kind == wal::RecordType::kUndoWrite) {
+            auto undo = wal::DecodeUndoWrite(row.value().payload);
+            ASSERT_TRUE(undo.ok()) << undo.status().message();
+            raw_len = wal::kUndoWriteFixedSize + undo.value().fields.tail_len;
+            check_undo(row.value());
+            if (::testing::Test::HasFatalFailure()) return;
         } else {
             auto heap = wal::DecodeHeapWrite(row.value().payload);
             ASSERT_TRUE(heap.ok()) << heap.status().message();
             raw_len = wal::kHeapWriteFixedSize + heap.value().fields.tuple_len;
-            seen.tuples.emplace_back(heap.value().tuple.begin(), heap.value().tuple.end());
-            writes.push_back(RowWrite{record.header.page_id, heap.value().fields.slot,
-                                      heap.value().fields.trx_id, heap.value().fields.undo_ptr,
-                                      seen.tuples.back()});
-            if (row_kind == wal::RecordType::kHeapInsert) ++seen.heap_insert;
-            if (row_kind == wal::RecordType::kHeapOverwrite) ++seen.heap_overwrite;
-            if (row_kind == wal::RecordType::kBtreeInsert) ++seen.btree_insert;
+            check_heap(row.value());
+            if (::testing::Test::HasFatalFailure()) return;
         }
 
         // A verbatim payload arrives padded to the alignment; a rebuilt one
@@ -328,6 +357,7 @@ TEST_F(WalPackedRowTest, ABtreeRowOfEveryValueShapeRoundTrips) {
             Run(d, "UPDATE b SET k = k + 1 WHERE id = " + std::to_string(id));
         ASSERT_FALSE(HasFatalFailure());
         EXPECT_EQ(seen.heap_overwrite, 1u) << "row " << id;
+        EXPECT_EQ(seen.update_row, 1u) << "row " << id << ": an update's one record";
         EXPECT_GT(seen.undo_images, 0u) << "row " << id << ": the before-image's undo append";
         EXPECT_EQ(seen.not_packed, 0u) << "row " << id;
     }
@@ -337,6 +367,7 @@ TEST_F(WalPackedRowTest, ABtreeRowOfEveryValueShapeRoundTrips) {
         const RowRecords seen = Run(d, "UPDATE b SET s = '" + value + "' WHERE id = 3");
         ASSERT_FALSE(HasFatalFailure());
         EXPECT_EQ(seen.heap_overwrite, 1u) << value.size() << "-byte value";
+        EXPECT_EQ(seen.update_row, 1u) << value.size() << "-byte value";
         EXPECT_EQ(seen.not_packed, 0u) << value.size() << "-byte value";
     }
 }

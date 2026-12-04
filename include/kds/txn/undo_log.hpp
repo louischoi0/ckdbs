@@ -168,6 +168,22 @@ public:
     StatusOr<std::uint64_t> Append(std::uint64_t trx_id, const UndoRecordFields& fields,
                                     std::span<const std::byte> image);
 
+    // **Append's first half, unlogged** (WAL-AE-001, proof §1): the tail
+    // page found (its `PAGE_INIT` or owed image logged there, as Append's)
+    // and the record written on it, and the page **held** in `page` - the
+    // undo page exclusive - for the caller to log and stamp. An update's one
+    // record (UPDATE_ROW) carries this record's append; the caller stamps
+    // `page_id` with its LSN before `page` is released, and suspends nothing
+    // in between. A failure is Append's: nothing to publish.
+    struct Reservation {
+        storage::PageRef page;
+        PageId page_id = kInvalidPageId;
+        std::uint16_t offset = 0;
+        std::uint64_t ptr = 0;  // EncodeUndoPtr(page_id, offset)
+    };
+    StatusOr<Reservation> Reserve(std::uint64_t trx_id, const UndoRecordFields& fields,
+                                  std::span<const std::byte> image);
+
     // Reads the record `ptr` names, copying its image out. Fails with
     // Corruption for an implausible pointer or a damaged record - undo is
     // authoritative data, so a bad pointer is an error and never a miss

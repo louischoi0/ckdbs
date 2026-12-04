@@ -1,0 +1,21 @@
+statx_mask_write_atomic=1
+statx_attr_write_atomic=1
+atomic_write_unit_min=4096
+atomic_write_unit_max=4194304
+atomic_write_unit_max_opt=0
+atomic_write_segments_max=1
+dio_mem_align=512
+dio_offset_align=512
+w_direct_plain_8k_at_8k=ok
+w_atomic_8k_at_8k=ok
+w_atomic_4k_at_4k=ok
+w_atomic_16k_at_16k=ok
+w_atomic_32k_at_32k=ok
+w_atomic_8k_at_4k=refused errno=EINVAL
+w_atomic_24k_at_48k=refused errno=EINVAL
+w_atomic_8k_two_iovecs=refused errno=EINVAL
+w_atomic_8k_past_eof=ok
+extents_before_64_atomic_8k=4
+extents_after_64_atomic_8k=6
+atomic_8k_refused_of_64=0
+w_buffered_atomic_8k_at_8k=refused errno=EOPNOTSUPP

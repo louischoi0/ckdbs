@@ -161,6 +161,32 @@ StatusOr<AnalysisResult> Analyze(LogDevice& device, std::uint32_t core_id,
                                decoded.value().fields.offset);
         }
 
+        // **An UPDATE_ROW** (WAL-AE-001, proof §7), packed or not: the head
+        // is the undo part's pointer, **from the payload** - the envelope
+        // names the data page - and the undo page is dirty as of this LSN
+        // and in use, beside the data page the envelope names.
+        if (record.type() == RecordType::kUpdateRow ||
+            record.type() == RecordType::kPackedUpdateRow) {
+            auto row = AsRowRecord(record, undo_payload);
+            auto decoded =
+                row.ok() ? DecodeUpdateRow(row.value().payload,
+                                           record.type() == RecordType::kPackedUpdateRow)
+                         : StatusOr<DecodedUpdateRow>(row.status());
+            if (!decoded.ok()) {
+                return decoded.status().WithContext(std::string("analysis: ") +
+                                                    RecordTypeName(record.type()) + " at lsn " +
+                                                    std::to_string(record.header.lsn));
+            }
+            const PageId undo_page = decoded.value().fields.undo_page_id;
+            note_dirty(undo_page, record.header.lsn);
+            out.max_page_id = (out.max_page_id == kInvalidPageId)
+                                  ? undo_page
+                                  : std::max(out.max_page_id, undo_page);
+            note_undo_head(record.header.txn_id,
+                           (static_cast<std::uint64_t>(undo_page) << kAnalysisUndoPtrPageIdShift) |
+                               decoded.value().fields.undo_offset);
+        }
+
         switch (record.type()) {
             case RecordType::kTxnCommit:
                 note_txn(record.header.txn_id, TxnOutcome::kWinner);

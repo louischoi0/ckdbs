@@ -44,8 +44,9 @@ and the copier's read of an overlapping page range never run at once, so no
 copied page is torn by the engine's own write - headered, headerless, free
 map or superblock. Disarmed, a data-file write pays three atomic operations
 (BR-R6). The fence is what keeps path B's copy whole: the full-page images
-the write fetch logs since DB (`wal.md` §10) heal a crash, and the backup
-does not lean on them - its checks still refuse a torn copied page.
+the write fetch logs since DB (`wal.md` §10) heal a crash, and the copier
+does not lean on them. Its STOP check is B9b's all the same: a copied page
+that fails its checksum passes only where the backup's own log rebuilds it.
 
 **B6 - The copy is bounded by the stop on both sides.** The copier copies to
 the capacity read at START; STOP copies the tail the file grew, **then**
