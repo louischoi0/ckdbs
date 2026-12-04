@@ -986,22 +986,9 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // **Under the volume's identity**: a segment in `wal_dir` that carries
     // another is refused by the stream's open below, before recovery reads a
     // record of it (KG-512's case, a fresh data file on a used directory).
-    //
-    // **The body pool, at two cores and above, in a build that has it**
-    // (wal.md §4.1; WAL-AB-001-C4): the stream's own predicate below, read
-    // here once and written nowhere. One core builds every body as it
-    // always did, and so does a build without the option; either one's open
-    // still removes the pool files another run left.
-#ifdef KDS_WAL_SEGMENT_POOL
-    const wal::BodyPool body_pool = expeditor->database_->superblock.core_count() > 1
-                                        ? wal::BodyPool::kOn
-                                        : wal::BodyPool::kOff;
-#else
-    const wal::BodyPool body_pool = wal::BodyPool::kOff;
-#endif
     auto log_device = wal::FileLogDevice::Open(
         mounted.volume_id(), expeditor->config_.wal_dir, /*core_id=*/0, wal::kDefaultSegmentSize,
-        mount_anchor.redo_start_lsn != 0 ? mount_anchor.segment_no : 0, body_pool);
+        mount_anchor.redo_start_lsn != 0 ? mount_anchor.segment_no : 0);
     if (!log_device.ok()) return log_device.status();
     expeditor->log_device_ = std::move(log_device.value());
 
@@ -1438,8 +1425,6 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                 device->HoldDetachedFrom(next);
             },
             &*expeditor->logger_});
-        expeditor->archiver_->CountPooledBodies(
-            [device = expeditor->log_device_.get()] { return device->body_pool().held; });
         // Held before the completion checkpoint's reclaim can run.
         expeditor->log_device_->HoldDetachedFrom(expeditor->log_device_->lowest_segment());
     }

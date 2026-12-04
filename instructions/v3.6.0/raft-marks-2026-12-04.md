@@ -51,3 +51,12 @@ in English.
 | **Does not settle** | whether the option and its code are ever removed; WAL-AB-002's H7 and H8, `L0`'s S1 cells, WAL-AB-004's H2 cause - unread |
 | **Recorded at** | this file; WAL-AB-004 §5, §7; `known-gaps.md` KG-514; `index.md` |
 
+## 6. The body pool deleted
+
+| | |
+|---|---|
+| **Words** | To CLA's recommendation, after §5, of a small order to remove the option and its code: *"Yes - delete this feature entirely and push again."* (given in Korean in an interactive session, rendered here) |
+| **Mark** | **The body pool is deleted** `[operator]`: `KDS_WAL_SEGMENT_POOL`, the pool in `FileLogDevice` and `MemoryLogDevice`, the preparer's read of a taken body, the seal's short-tail zero write (E1), `sys.meta`'s `wal_pool_*`, the simulator's pool flags and `tests/wal_body_pool_test.cpp`, by a revert of `c93ee5bab` and `7c5b194c4` on `remove-wal-segment-pool`; KG-514 retired, KG-513's pooled-body paragraph removed. `[design]`, CLA's: no cleanup of `pool-<core>-<k>.body` files an earlier pool-enabled build left (the open skips them; the operator removes them by hand) |
+| **Does not settle** | nothing further; §5's open items lapse with the feature |
+| **Recorded at** | this file; WAL-AB-004 §7; `known-gaps.md`; `instructions/v3.5.0/known-gaps-coverage.md` |
+

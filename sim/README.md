@@ -51,18 +51,10 @@ cuts, and `--mode between-runs` is `--after-runs 1` where no count is given.
 `--after-runs K` cuts where exactly K cadence checkpoint runs have
 completed and every core has a transaction open. `--holder-think N` keeps
 one transaction a core open and idle across runs. One line a seed: verdict,
-trace, what the run reached. **`--pool`** runs the log's device with its
-body pool on (`docs/spec/wal.md` §4.1), at two cores and above as a mount
-does: a retired segment's bytes lie under later segments, the last line's
-`bodies_taken` counts the segments laid so, and a pooled pass that took
-none exits 1 - at the default `--txns` a run retires no segment, so a
-pooled pass names a larger one. `ckdbs-sim --pool` is the one-core
-harness's switch, the device's mechanics only, for the backup and its
-restore.
+trace, what the run reached.
 
 **Where it runs.** `tests/sim_mc_test.cpp` (five cells, in the suite);
-`scripts/sim.sh` (20 seeds twice, and 8 seeds twice with `--pool` at two
-cores and at four); `scripts/bs/nightly.sh`'s `mc-sim` and
+`scripts/sim.sh` (20 seeds twice); `scripts/bs/nightly.sh`'s `mc-sim` and
 `mc-sim-n` steps; `scripts/bs/mutants.sh` (three corpora a round).
 
 **What it cannot produce, by construction.**

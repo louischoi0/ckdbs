@@ -35,7 +35,7 @@ int Usage(const char* argv0) {
                  "          [--power-cut none|log] [--shapes on|off]\n"
                  "          [--toggles off|on|cabins|waystone] [--pair] [--view-diff]\n"
                  "          [--minimize [--out FILE] [--max-replays N]] | [--replay FILE]\n"
-                 "          [--skip-recovery] [--checkpoint-every N] [--backup] [--pool]\n",
+                 "          [--skip-recovery] [--checkpoint-every N] [--backup]\n",
                  argv0);
     return 2;
 }
@@ -106,8 +106,6 @@ int main(int argc, char** argv) {
             ++i;
         } else if (arg == "--backup") {
             config.backup = true;  // BR-S8: a base backup and its restore per iteration
-        } else if (arg == "--pool") {
-            config.pool_bodies = true;  // WAL-AB-001: new segments over retired ones
         } else if (arg == "--checkpoint-every" && value) {
             config.checkpoint_every = static_cast<std::size_t>(std::strtoull(value, nullptr, 10));
             ++i;

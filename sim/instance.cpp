@@ -38,9 +38,6 @@ StatusOr<std::unique_ptr<SimInstance>> SimInstance::Create(Options options) {
 }
 
 Status SimInstance::Boot() {
-    // The device's open: a run's pool starts empty, and holds nothing the
-    // run did not build.
-    log_device_->BeginRun(options_.pool_bodies ? wal::BodyPool::kOn : wal::BodyPool::kOff);
     auto wal = wal::WalManager::Open(log_device_.get(), clock_, /*core_id=*/0);
     if (!wal.ok()) return wal.status();
     wal_ = std::move(wal.value());

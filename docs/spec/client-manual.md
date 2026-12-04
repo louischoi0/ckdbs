@@ -447,27 +447,11 @@ still holds), `wal_segments_removed` and `wal_remove_failures`; beside
 them, every device sync's live segments and the ones it `fdatasync`ed,
 totalled, `wal_sync_segments` and `wal_sync_synced` (a segment is synced
 only where it was written since its last sync, ET). A failed
-removal refuses nothing; the log is only larger than it needs to be.
-**The body pool's counts** (`docs/spec/wal.md` §4.1), beside that block
-and **on every core** - the device is the instance's one, so every core
-prints the same counts: `wal_pool_pooled` (retired segment files kept as
-bodies), `wal_pool_taken` (bodies a creation took from the pool, the one
-pooled last first), `wal_pool_read` (taken bodies the preparer read whole
-and then offered to a roll; an inline take is not read), `wal_pool_built`
-(bodies built new), `wal_pool_refused` (files a test or a rename kept out
-of the pool: a second link, a shared or unwritten extent, a file system
-that does not answer for its extents, a short file), `wal_pool_overflow`
-(files retired while the pool was full) and `wal_pool_held` (pool files
-now). A refused or overflowing file is unlinked. In a build without
-`-DKDS_WAL_SEGMENT_POOL=ON`, and at one core in any build, every count but
-`wal_pool_built` reads 0. A taken body is counted beside the roll's
-outcome (`wal_roll_body_hit`, `_waited`, `_inline`), not as a fourth one:
-a body built ahead and one built by the roll can each be a taken file. The
+removal refuses nothing; the log is only larger than it needs to be. The
 recovery block prints `recovery_redo_start` and
 `recovery_redo_start_recomputed` only when redo's floor raised the start;
 its `recovery_torn_tail` is 1 where the mount's scan ended on bytes that
-were not zeroes - a record a crash cut, or, on a pooled body, an earlier
-segment's bytes, which a clean stop leaves there too.
+were not zeroes - a record a crash cut.
 
 **`SHOW META`'s `contention` block** (BA-S2,
 `include/kds/base/contention.hpp`). Unlike the WAL block it is the

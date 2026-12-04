@@ -205,3 +205,13 @@ launcher's fixes have no runner to go to. `KDS_WAL_SEGMENT_POOL` stays a
 build option, off by default (`docs/spec/wal.md` §4.1, unchanged); its
 code and tests are kept as built. KG-513 and KG-514 stand as they are
 stated.
+
+### The feature deleted, 2026-12-04
+
+On the operator's next word, given in Korean and rendered here: *"Yes -
+delete this feature entirely and push again."* The body pool, its option,
+its counters, its simulator flags and its test are deleted by a revert of
+`c93ee5bab` and `7c5b194c4` on `remove-wal-segment-pool`
+(`raft-marks-2026-12-04.md` §6); KG-514 is retired and KG-513's
+pooled-body paragraph removed. The sentence above that kept the code is
+superseded.
