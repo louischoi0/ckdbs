@@ -114,9 +114,10 @@ CabinEntry (24 B):
 
 **C2 — authority lives in the tuple key, never the location.** The tuple key is
 resolved through the clustered tree when the hint fails; under the
-adopted issue-once invariant (K1/K2) a stored id is an
-**immutable name**: it can dangle, and a committed id names another row
-only after its row was deleted; an entry naming a rolled-back or deleted key
+adopted issue-once invariant (K1/K2) a stored id is a
+**name no write rebinds in place**: it can dangle, and a committed id names
+another row only after its row was deleted or moved off the key by a key
+`UPDATE` (`heap-and-tuple.md` §4.1f); an entry naming a rolled-back or deleted key
 can meet a new row (W12, BD-R4, `heap-and-tuple.md` §4.1c, §4.1d), which the
 read-time key re-check filters. This buys four things:
 
@@ -421,7 +422,7 @@ foreign-key reverse check) serve any position `CabinOn` names:
 | UPDATE, key column unchanged | nothing | — |
 | UPDATE, key v→v′ | **append** tuple key to v′'s set if v′ observed; leave v's set untouched | v′ readers need the entry; v's entry is *required* by pre-update snapshots and is a read-filtered surplus for newer ones |
 
-(UPDATE of the tuple key itself does not exist: K2 makes it Unsupported.)
+(An UPDATE of the tuple key itself is the old key's DELETE row and the new key's INSERT row of this table: `heap-and-tuple.md` §4.1f.)
 
 Nothing prunes: a surplus entry stays until its value is un-observed.
 Any physical removal of surplus entries is bound by two rules, one per

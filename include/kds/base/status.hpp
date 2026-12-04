@@ -43,8 +43,8 @@ enum class StatusCode {
     // **The test is whether a later release could lift it without changing
     // the architecture.** If it could, the refusal is kNotImplemented. This
     // code is for the refusals where it could not: one falls out of a hard
-    // invariant (a tuple key UPDATE, invariant 11 - the id is the tuple's identity
-    // and not a field of it), out of a fixed structure's ceiling (the
+    // invariant (an UPDATE of `keyidentity`, invariant 11 - the id is the engine's
+    // and the relation's key is a column over it), out of a fixed structure's ceiling (the
     // subquery nesting depth), out of a format
     // (comparing decimals of different width or scale, which are different
     // types), or out of a protocol's shape (a `$name` bind on a wire that

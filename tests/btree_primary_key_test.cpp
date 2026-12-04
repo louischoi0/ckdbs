@@ -98,7 +98,10 @@ TEST_F(BtreePrimaryKeyTest, TheKeywordOnAnInt64FirstColumnIsTheRelationItAlwaysW
                   (Table{{"3", "30"}, {"5", "50"}, {"6", "60"}}));
         const std::string plan = Plan("SELECT v FROM " + t + " WHERE id = 5");
         EXPECT_NE(plan.find("Lookup " + t + " key=5"), std::string::npos) << plan;
-        Refused("UPDATE " + t + " SET id = 9 WHERE id = 5", "tuple key column 'id'");
+        // The key updates (KEY-AA-001-S5), and a key a live row holds is
+        // a duplicate to an UPDATE as it is to an INSERT.
+        Refused("UPDATE " + t + " SET id = 3 WHERE id = 5", "duplicate tuple key");
+        Refused("UPDATE " + t + " SET id = 9", "tuple key column 'id'");
         Refused("INSERT INTO " + t + " VALUES (5, 0)", "duplicate tuple key");
     }
     EXPECT_EQ(Plan("SELECT v FROM k WHERE id >= 3 AND id <= 5")
@@ -591,7 +594,7 @@ TEST_F(EmbeddedKeyRelationTest, ItsDeletedRowsAreRetiredByTheEngine) {
     EXPECT_EQ(Rows("SELECT a, b FROM e").rows, (Table{{"-3", "7"}, {"2", "-1"}}));
 }
 
-TEST_F(EmbeddedKeyRelationTest, AWriteByTheWholeKeyDescendsAndAKeyColumnIsNeverAssigned) {
+TEST_F(EmbeddedKeyRelationTest, AWriteByTheWholeKeyDescendsAndAKeyColumnMovesItsRow) {
     Fill();
     Ok("UPDATE e SET v = v + 100 WHERE a = 1 AND b = 2", "UPDATED 1");
     Ok("UPDATE e SET v = 0 WHERE a = 1 AND b = 2 AND v = 5", "UPDATED 0");
@@ -605,9 +608,14 @@ TEST_F(EmbeddedKeyRelationTest, AWriteByTheWholeKeyDescendsAndAKeyColumnIsNeverA
     EXPECT_EQ(Rows("SELECT a, b, v FROM e WHERE a >= 1 AND a <= 2").rows,
               (Table{{"1", "-5", "-15"}, {"1", "1", "-11"}, {"1", "2", "-112"},
                      {"2", "-1", "29"}}));
-    // K2: the key is the row's identity here (DR-Q14).
-    Refused("UPDATE e SET b = 3 WHERE a = 1 AND b = 2", "ERR UNSUPPORTED");
-    Refused("UPDATE e SET a = 5 WHERE a = 1 AND b = 2", "primary key column 'a'");
+    // The key is the row's id here (DR-Q14), and a key column's assignment
+    // moves the row (KEY-AA-001-S5, KU-10; `key_update_test.cpp`): by the
+    // key whole, never by a part of it.
+    Refused("UPDATE e SET b = 3 WHERE a = 1", "ERR NOT_IMPLEMENTED");
+    Refused("UPDATE e SET a = 2, b = -1 WHERE a = 1 AND b = 2", "is already held");
+    Ok("UPDATE e SET b = 3 WHERE a = 1 AND b = 2", "UPDATED 1");
+    EXPECT_EQ(Rows("SELECT a, b, v FROM e WHERE a = 1").rows,
+              (Table{{"1", "-5", "-15"}, {"1", "1", "-11"}, {"1", "3", "-112"}}));
 }
 
 TEST_F(EmbeddedKeyRelationTest, WhatARowWritesAsItsKeyidentityMustBeItsKeysId) {
@@ -638,8 +646,8 @@ TEST_F(EmbeddedKeyRelationTest, OnConflictArbitratesByTheEmbeddedKey) {
     EXPECT_EQ(Rows("SELECT v FROM e WHERE a = 7 AND b = 7").rows, (Table{{"77"}}));
     Refused("INSERT INTO e VALUES (8, 8, 1), (8, 8, 2) ON CONFLICT (a, b) DO UPDATE SET v = 0",
             "would update one row twice");
-    // A key column is never assigned (K2), and one column of the key is no
-    // arbiter.
+    // A conflict arm assigns no key column (KEY-AA-001 KU-9), and one
+    // column of the key is no arbiter.
     Refused("INSERT INTO e VALUES (1, 2, 0) ON CONFLICT (a, b) DO UPDATE SET a = 3", "");
     Refused("INSERT INTO e VALUES (1, 2, 0) ON CONFLICT (a) DO NOTHING", "NOT_IMPLEMENTED");
     // A NULL key column is the insert's own refusal, and so is a

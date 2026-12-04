@@ -1495,6 +1495,25 @@ re-read sixteen**; the others are as true as the commit each names.
   §4.1c). Owner:
   `heap-and-tuple.md` §4.1e.
 
+- **KG-523. A key `UPDATE` moves one row of a btree, and nothing else.**
+  Verified at KEY-AA-001-S5's commit on `wf-key-aa-001` (over
+  `504e8f6e7`), by `tests/key_update_test.cpp`'s refusal cells and by
+  reading. Refused `NotImplemented`, each with its byte: a key `UPDATE`
+  on a heap, whose row keeps its rowid (KEY-AA-001 Q13 (b)); one whose
+  `WHERE` does not name exactly one row by its key whole with `=` - a
+  list, a range, a walk, no `WHERE` - since a statement moving more than
+  one row could meet a row it placed (Q11 (a); a swap in one statement is
+  therefore three statements in one transaction); `ON CONFLICT DO UPDATE`
+  assigning the key; and a move on a dispatcher with no transaction
+  manager. **A refusal the insert raises after the old key's delete-mark
+  is not re-run**: an assertion's arrival that would wait on another
+  transaction's reservation, or a full pool at the insert's window, ends
+  the statement - undone whole in autocommit, the transaction to be
+  rolled back inside `BEGIN` - where the same wait before any write
+  parks it. Never a wrong answer: both writes are one transaction's.
+  H6, the statement's cost against its `DELETE` and `INSERT`, is not
+  measured. Owner: `heap-and-tuple.md` §4.1f.
+
 - **KG-060. What bounds the retire of a tombstone** (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`
   §0), verified at `469e0b92` (BH-S4) and restated for the engine's retire
   at KEY-AA-001-S4 (`wf-key-aa-001`, over `59936a176`), by reading:

@@ -260,7 +260,7 @@ TEST_F(DmlFormsTest, OnConflictDoUpdateUpdatesAPlacedKeyAndInsertsAnAbsentOne) {
 }
 
 // **What the arm refuses, each at its byte**: one key twice in a statement
-// (CG-Q4 (a)); a WHERE on the arm (CG-Q5 (a)); a SET of the tuple key (K2); a
+// (CG-Q4 (a)); a WHERE on the arm (CG-Q5 (a)); a SET of the tuple key; a
 // qualifier that names neither EXCLUDED nor the target. **A delete-marked
 // key is no conflict** (KEY-AA-001-S2, restating CG-Q2 (a) and CG-Q3 (a)):
 // committed or this transaction's own, the key is free and the row takes the
@@ -280,7 +280,7 @@ TEST_F(DmlFormsTest, OnConflictDoUpdateRefusesWhatItDoesNotDo) {
                   "SET name = 'q' WHERE tier = 1",
                   "DO UPDATE ... WHERE is not supported");
     ExpectRefused("INSERT INTO w VALUES (3, 'x', 'EU', 1) ON CONFLICT (id) DO UPDATE SET id = 9",
-                  "tuple key column 'id' cannot be updated at byte 70");
+                  "ON CONFLICT DO UPDATE cannot assign the tuple key (byte 70)");
     ExpectRefused("INSERT INTO w VALUES (3, 'x', 'EU', 1) ON CONFLICT (id) DO UPDATE "
                   "SET name = other.name",
                   "names neither EXCLUDED nor the target");

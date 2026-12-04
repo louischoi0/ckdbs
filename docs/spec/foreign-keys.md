@@ -15,7 +15,8 @@ Decisions:
 - **F1 — FKs reference the parent's Keystone id.** The child fk column
   holds the parent's engine tuple key (48-bit id in a u64/int cell), never a
   business key. Consequences bought outright by K1/K2: *ON UPDATE
-  CASCADE does not exist* (the referenced key is immutable), and a
+  CASCADE does not exist* (a referenced row's key `UPDATE` is refused, §3),
+  and a
   stored reference can dangle but names a different committed parent
   only after the parent row was deleted and its key named again
   (`heap-and-tuple.md` §4.1d) - which needs the parent's `DELETE`
@@ -498,8 +499,13 @@ walk child_rel
   drains answers "no children" without walking (§3a). A row an undecided
   writer moved off the parent gives the set up and walks.
 
-There is no reverse check for parent UPDATE: K2 makes tuple key update
-Unsupported, so the case is closed by contract, not by code.
+**A parent's key `UPDATE` runs the reverse check on its old key**
+(KEY-AA-001 Q3 (a), `heap-and-tuple.md` §4.1f): the row leaves the key, so
+it is judged as the parent's `DELETE` is - RESTRICT, under the row's `X`,
+before anything is written, a child whose writer is undecided parking the
+statement. An assignment that leaves the key as it is runs none. A child's
+own key `UPDATE` resolves its parents again at the new key, as an `INSERT`
+does. An `UPDATE` that assigns no key runs no reverse check.
 
 ## 4. Check visibility — one MVCC mode, not a second implementation
 
@@ -552,7 +558,7 @@ implementation is the failure mode to refuse in review.
   violation rather than parking on it. **The reverse check's view is
   minted the same way**, with the deleter's id, so a transaction's own
   child rows answer violation to its own reverse check rather than busy.
-- No ON UPDATE actions of any kind (K2).
+- No ON UPDATE actions of any kind: a referenced row's key `UPDATE` is refused (§3).
 - No cross-relation write hooks: both checks are *reads* injected into
   the writing statement's own path; FK never writes to the other
   relation.

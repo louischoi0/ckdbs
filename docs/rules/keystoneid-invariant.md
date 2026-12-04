@@ -11,7 +11,8 @@ built the retire of a tombstone and its horizon gate on 2026-10-08
 (`heap-and-tuple.md` §4.1c); BK (`instructions/v3.0.0/workorder-bk-keystone-48.md`)
 widened the id to 48 bits on 2026-10-11 (K4, §3); KEY-AA-001
 (`instructions/v3.6.0/workorder-key-aa-001-key-rebound-and-updated.md`)
-freed a deleted key at its stage S2 (`heap-and-tuple.md` §4.1d).
+freed a deleted key at its stage S2 (`heap-and-tuple.md` §4.1d) and built
+the key `UPDATE` at its stage S5 (K2, `heap-and-tuple.md` §4.1f).
 Depends on: Keystone super-column contract (48-bit id + 8-bit flags +
 8-bit reserved), per-relation catalog metadata, WAL.
 This document deliberately covers the engine-level id contract only;
@@ -34,13 +35,18 @@ Decisions fixed here:
     §4.1c, §4.1e). After that an `INSERT` naming the key is judged as if
     the key had never been placed. The issue cursor never hands a retired
     key out (K3): only an `INSERT` that names it takes it again.
-- **K2 — Immutable.** A tuple's Keystone id never changes after
-  insert. An UPDATE that targets the super column is **Unsupported**
-  (hard rejection at compile, no slow path). **So is one that targets a
-  column of an embedded primary key** (DR-S3e, `heap-and-tuple.md` §3.1c):
-  there the id is the key's code, and the columns are the id spelled out.
-  A primary key that is a unique index over a hidden Keystone is not the
-  id, and its value may change (`heap-and-tuple.md` §3.1b).
+- **K2 — Never rewritten in place; moved by a key `UPDATE`.** No write
+  changes the Keystone id a stored tuple carries. An `UPDATE` that assigns
+  a declared tuple key on a btree - the Keystone column, or a column of an
+  embedded primary key, whose id is the key's code (DR-S3e,
+  `heap-and-tuple.md` §3.1c) - **moves the row**: the old key's
+  delete-mark and the row's insert at the new key, in one statement, for
+  the one row its `WHERE` names by the key whole (KEY-AA-001-S5,
+  `heap-and-tuple.md` §4.1f). The old key is then free as a deleted key
+  is (K1). Refused: `keyidentity` on a hidden Keystone (`Unsupported`),
+  every heap's tuple key (`NotImplemented`). A primary key that is a
+  unique index over a hidden Keystone is not the id, and its value
+  changes with no key move (`heap-and-tuple.md` §3.1b).
 - **K3 — No density promise, and order only for issued keys within one
   relation.** Gaps are legal and expected (bump-ahead recovery, aborted
   inserts); nothing may rely on ids being
@@ -274,23 +280,25 @@ undo, because no transaction owns it and a bump is never rolled back - and
 replays with every other catalog write (`docs/spec/wal.md`); that is what
 lets K1 be called held across a crash (§1.2).
 
-**K-M3 — K2 enforced.**
-`exec::CompileAssignments` (`src/exec/step_compiler.cpp`), called from
-`UpdateInner` before any storage is touched, refuses an UPDATE whose SET
-list names the tuple key:
+**K-M3 — K2 at compile.**
+`exec::CompileAssignments` (`src/exec/step_compiler.cpp`), called before
+any storage is touched, marks an assignment that names the tuple key - the
+Keystone column or a column of an embedded primary key - and the statement
+is then a key `UPDATE` (`heap-and-tuple.md` §4.1f), which
+`exec::KeyUpdateNamesOneRow` holds to one row named by its key whole:
 
-- **`kUnsupported`, not `kInvalidArgument`**: an unknown SET target is
-  simply wrong; the tuple key is understood and declined, because the id names
-  the tuple in the clustered tree, every index and Cabin entry, and every
-  trail. Both refusals carry the byte (`parser::Assignment::byte_offset`,
-  which nothing compares and the fingerprint does not fold).
-- **The parser does not refuse it**: which column is the tuple key is catalog
-  knowledge, so the parser-level test is a negative one.
+- **What is refused for the column**: `keyidentity` on a hidden Keystone
+  (`kUnsupported`: the id is the engine's) and a tuple key on a heap
+  (`kNotImplemented`). An unknown SET target is `kInvalidArgument`. Each
+  carries the byte (`parser::Assignment::byte_offset`, which nothing
+  compares and the fingerprint does not fold).
+- **The parser does not decide it**: which column is the tuple key is
+  catalog knowledge.
 - **K2 is asked of the resolved column, never the written bytes**: a SET
   target resolves ignoring case, as every column name does
   (`Schema::FindColumn`; `instructions/v3.3.0/raft-marks-2026-10-15.md` §1),
   so `SET ID = 99` against a tuple key named `id` is the tuple key and is
-  refused `Unsupported` by K2. Column names are unique ignoring case
+  a key `UPDATE`. Column names are unique ignoring case
   (`catalog.md` CT7), so `ID` can name no other column of a relation
   created since that rule; on an older relation holding a twin it is
   refused as ambiguous.

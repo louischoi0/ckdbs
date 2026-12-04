@@ -661,16 +661,24 @@ TEST_F(SuppliedKeySqlTest, AssignedIsRefusedAtCreateWithItsByte) {
     EXPECT_NE(out.response.find("byte "), std::string::npos) << out.response;
 }
 
-TEST_F(SuppliedKeySqlTest, TheKeyIsStillNotUpdatable) {
+TEST_F(SuppliedKeySqlTest, ANamedKeysNewKeyIsJudgedAsANamedInsertsIs) {
     auto d = Dispatcher();
     CreateBtree(d);
     ASSERT_EQ(d.Dispatch("INSERT INTO t VALUES (5, 1)").response.substr(0, 8), "INSERTED");
+    ASSERT_EQ(d.Dispatch("INSERT INTO t VALUES (8, 2)").response.substr(0, 8), "INSERTED");
 
-    // Naming a key at insert and changing one afterwards are unrelated
-    // permissions (K2), and only the first was granted. The identity of a
-    // row that other structures already point at is not a field of it.
-    auto out = d.Dispatch("UPDATE t SET id = 6 WHERE id = 5");
-    EXPECT_EQ(out.response.substr(0, 3), "ERR") << out.response;
+    // KEY-AA-001-S5 (`heap-and-tuple.md` §4.1f): a key named at insert is
+    // assignable as any is, and the new key is judged as a named INSERT's
+    // is - a key outside the id space is out of range. This fixture has no
+    // transaction manager, so a move itself is refused before either write
+    // (`tests/key_update_test.cpp` moves rows); the row stays at its key.
+    auto out = d.Dispatch("UPDATE t SET id = 0 WHERE id = 5");
+    EXPECT_NE(out.response.find("outside the Keystone id space"), std::string::npos)
+        << out.response;
+    out = d.Dispatch("UPDATE t SET id = 6 WHERE id = 5");
+    EXPECT_NE(out.response.find("needs the transaction manager"), std::string::npos)
+        << out.response;
+    EXPECT_NE(d.Dispatch("SELECT * FROM t WHERE id = 5").response.find("5,1"), std::string::npos);
 }
 
 // ---- The mark is per relation, and lives on its page ----------------------

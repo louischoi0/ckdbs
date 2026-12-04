@@ -2677,7 +2677,9 @@ StatusOr<StepChain> Compile(catalog::Catalog& catalog, const parser::SelectStmt&
 Status CompileAssignments(const catalog::TableAccess& access,
                           const std::vector<parser::Assignment>& assignments,
                           std::vector<CompiledAssignment>* compiled,
-                          const SubqueryResolver* subqueries) {
+                          const SubqueryResolver* subqueries,
+                          std::optional<std::uint32_t>* key_at) {
+    if (key_at != nullptr) key_at->reset();
     // An empty schema cannot happen for a relation the catalog resolved
     // (invariant 11 makes column 0 mandatory), but the tuple key name is read
     // from `front()` and a check costs nothing against a wrong answer.
@@ -2715,32 +2717,44 @@ Status CompileAssignments(const catalog::TableAccess& access,
                                            std::to_string(a.byte_offset));
         }
         assigned.push_back(column);
-        // K2, and the reason it is `Unsupported` rather than
-        // `InvalidArgument`: the statement is understood and declined. The
-        // column exists and the value would encode; what cannot happen is
-        // the write, because the id names the tuple everywhere else in the
-        // engine. Asked of the resolved column, never the written bytes: a
-        // name resolves ignoring case, so `SET ID` is the tuple key `id`.
-        if (column == &access.schema.columns.front()) {
+        // **A tuple key is assigned on a btree that declares it**
+        // (KEY-AA-001, K2 lifted; `heap-and-tuple.md` §4.1f): the Keystone
+        // column, or a column of an embedded primary key, which is the id
+        // spelled out (DR-Q14). Asked of the resolved column, never the
+        // written bytes: a name resolves ignoring case, so `SET ID` is the
+        // tuple key `id`.
+        //
+        // Two tuple keys stay refused. A hidden Keystone's `keyidentity` is
+        // `Unsupported` (Q16 (a)): the id is the engine's, and the key over
+        // it - a hashed primary key, a heap's - already updates as a column.
+        // A heap's declared tuple key is `NotImplemented` (Q13 (b)): its row
+        // keeps its rowid, and a Keystone cannot change in place under a
+        // reader older than the write.
+        const bool keystone = column == &access.schema.columns.front();
+        const bool embedded =
+            !access.schema.embedded_key.empty() &&
+            access.schema.embedded_key.contains(
+                static_cast<std::uint16_t>(column - access.schema.columns.data()));
+        if (keystone && access.schema.hidden_keystone()) {
             return Status::Unsupported("tuple key column '" + std::string(tuple_key_name) +
                                        "' cannot be updated at byte " +
                                        std::to_string(a.byte_offset) +
-                                       "; it is the tuple's identity, not a field of it");
+                                       "; it is the engine's id for the row, and the relation's "
+                                       "key is a column over it");
         }
-        // K2 again, where the key is the Keystone id (DR-Q14): an embedded
-        // key's column is part of the id, which names the row everywhere.
-        // A key that must move is a key over a hidden Keystone - a heap's,
-        // or a btree's whose key does not embed.
-        if (!access.schema.embedded_key.empty() &&
-            access.schema.embedded_key.contains(
-                static_cast<std::uint16_t>(column - access.schema.columns.data()))) {
-            return Status::Unsupported(
-                "primary key column '" + a.col_name + "' cannot be updated at byte " +
-                std::to_string(a.byte_offset) +
-                "; this relation's primary key is its Keystone id, the row's identity");
+        if (keystone && access.heap()) {
+            return Status::NotImplemented("tuple key column '" + std::string(tuple_key_name) +
+                                          "' cannot be updated on a heap yet (byte " +
+                                          std::to_string(a.byte_offset) +
+                                          "): a heap row keeps its rowid, and a key UPDATE is "
+                                          "built for a btree");
+        }
+        if ((keystone || embedded) && key_at != nullptr && !key_at->has_value()) {
+            *key_at = a.byte_offset;
         }
 
         CompiledAssignment entry;
+        entry.key = keystone || embedded;
         entry.column_no = static_cast<std::size_t>(column - access.schema.columns.data());
         const catalog::ForeignKeyRef* fk = nullptr;
         for (const catalog::ForeignKeyRef& candidate : access.fkeys_out) {
@@ -2881,6 +2895,21 @@ std::optional<std::uint64_t> WriteKeyOf(const catalog::TableAccess& access, cons
         return window->lo;
     }
     return std::nullopt;
+}
+
+Status KeyUpdateNamesOneRow(const catalog::TableAccess& access, const Step& where,
+                            std::uint32_t byte) {
+    if (WriteKeyOf(access, where).has_value()) return Status::OK();
+    const std::string key =
+        access.schema.embedded_key.empty()
+            ? "tuple key column '" +
+                  std::string(catalog::NameView(access.schema.columns.front().name)) + "'"
+            : std::string("a primary key column");
+    return Status::NotImplemented(
+        "an UPDATE that assigns " + key + " names exactly one row: its WHERE compares the key "
+        "whole with '=' (every column of a primary key that is the row's id); a list, a range "
+        "or a walk could meet a row the statement placed, and is not built (byte " +
+        std::to_string(byte) + ")");
 }
 
 std::optional<KeySet> WriteKeySetOf(const Step& where) {
