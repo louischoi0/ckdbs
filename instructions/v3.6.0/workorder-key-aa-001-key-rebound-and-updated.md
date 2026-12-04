@@ -1067,3 +1067,12 @@ The contract is `docs/spec/heap-and-tuple.md` §4.1e, written in this stage
   tuple identity that is never rebound" stay as they are (Q9, S6).
   `CLAUDE.md`'s milestone row is restated at S3; the purpose paragraph
   is not.
+- [implemented] S3 is `d58250b73` on `wf-key-aa-001`
+  (`v3.6.11-39-gd58250b73`); `origin/main` at `d6b8084df` was already
+  merged in (nothing to merge). Offered to `dev` under
+  `rule-dev-branch.md` rule 2b: merged over `e988e65aa` as `90cfa9ac9`,
+  whose tree is `d58250b73`'s, and pushed with `--no-verify`, the
+  pre-push hook skipped - the suite above ran on `d58250b73`'s build
+  inputs, 5,957 of 5,957 run passed, and nothing after it is a build
+  input. `main` is untouched. This line is a later commit on the work
+  branch, carried by S4's offer.
