@@ -220,3 +220,48 @@ the background drain and the on-demand sweep re-armed 0 B. On `wf-wal-ad-001` at
 - Not landed: engine code (R1). Landed: the results file, its archive,
   `tools/wal_ad_001_s0.py`.
 
+### S1 landed 2026-12-04
+
+[measured] A2 and A3 on Q1 (a)'s cells under `DEV-GATED`, one run a cell, a
+45 s mix, intervals 5,000 / 30,000 / 0 / 5,000 (the A/A pair bracketing) at
+one core and four. On `wf-wal-ad-001` at `d00c1f838` (`v3.6.9-3-gd00c1f838`,
+the build inputs of `906f9f021` unmodified);
+`bench/v3.6.9/results-wal-ad-001-s1-v3.6.9-3-gd00c1f838.md`.
+
+- **R6 met**: every `kill -9` mount came up and every census (every
+  relation's count and the closing check's sums) matched; eqbench's checks
+  passed in all 8 cells.
+- **H2 [verified]**: 30 s took 83 % (one core, 98 B against 577 to 601) and
+  85 % (four, 123 B against 792 to 851) of the image bytes a commit off.
+- **H3**: the log a commit fell by the image bytes to within 11 B (5,107
+  against 5,575 to 5,599 B; 5,152 against 5,829 to 5,884 B), outside the A/A
+  spread - verified; the commit wait at one core and 30 s read 792 us, 5 %
+  above the A/A's 319 to 752 us - refuted by the letter on one run, the A/A
+  itself spanning 2.4 times; inside at four cores. Server CPU a commit flat.
+- **H4 [refuted] as written** at one core (5 s replay 0.46 and 0.98 of
+  `(cores + 1) × interval`; an idle tail before the kill confounds it); 0.92
+  to 0.93 at four; at 30 s the 45 s run replayed whole (a floor). The mount
+  is linear in replayed records, 0.26 to 0.36 s a million: 0.40 to 1.76 s at
+  5 s, 1.62 and 3.40 s at 30 s, 1.76 and 3.62 s at 0.
+- **H5 holds in the window**: no roll stall, no refusal; the WAL directory
+  at most 1,280 MiB.
+- **Cut (R7)**: the 300 s cell (in a 45 s mix it is the 0 cell); a mix long
+  enough for 30 s's steady state; repeats beyond the A/A pair. About 23 min
+  of the 25, no lock wait.
+- **Q4 proposal** (the results file): keep 5,000 ms - nothing a commit pays
+  reads different at 30 s while the mount is estimated about six times
+  longer at four cores at steady state. Q4's mark is S2's.
+- **Review** (`critics-developer`): applied - the driver ran a cell on a
+  failed gate (now stops, exit 4), could re-read a stale probe line, counted
+  a census refused on both sides as equal, and deleted a differing census's
+  files; the tabulator lacked the writing-share factor (now from eqbench's
+  kinds, 0.920 to 0.921); eight figures corrected, H3's wait verdict stated
+  by the letter, the four-core 30 s whole-run replay attributed to the
+  anchor's warm-up (`wal.md` §11), the idle-tail confound added to H4.
+  Not applied: recording the anchor and the idle tail before the kill (a
+  re-run past the budget); sharing eqbench's run loop with `ga_s0`/`fy_s0`
+  (touches closed orders' tools); `cpu_s`/heartbeat cuts (cosmetic).
+- **Suite**: not re-run - no build input changed (`tools/`, `bench/`,
+  `instructions/` only); 5902/5902 at `-j4` on the build inputs of
+  `906f9f021` (S0's run).
+
