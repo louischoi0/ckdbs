@@ -1,8 +1,10 @@
 # Work order BTREE-AA-001 - where scenario 5's splits come from, and a split logged as what it changed: an append split's link and separator in place of three whole pages
 
-Status: **OPENED 2026-12-04** in workflow mode on `wf-btree-aa-001` from
-`7005d128a`, runner run 1796358793697 (auto gate); **S0 landed, H1 refuted:
-the order closes after S0** (§9). Written 2026-12-04 (`raft-marks-2026-12-04.md` §2),
+Status: **CLOSED NARROW 2026-12-04 at S0.** Opened in workflow mode on
+`wf-btree-aa-001` from `7005d128a`, runner run 1796358793697 (auto gate);
+**S0 landed, H1 refuted**; S1, S2 and S3 not opened, nothing built; the
+close (S4, narrowed) in runner run 1796360220052 wrote KG-518 and KG-519
+and moved no spec (§9). Written 2026-12-04 (`raft-marks-2026-12-04.md` §2),
 on the operator's words, given in Korean and rendered here: to CLA's answer
 listing where the log could shrink besides the deltas - (1) the page images
 against the checkpoint cadence, (2) where the splits come from, (3) the
@@ -247,3 +249,39 @@ neither builds nor runs. The last green run is 5902/5902 at `906f9f021`,
 whose build inputs are `7005d128a`'s (`git diff --stat` empty over `src`,
 `include`, `tests`, `CMakeLists.txt`). Overhead not measured; measured at
 the milestone's close.
+
+### BTREE-AA-001 closed narrow 2026-12-04 (S4, narrowed)
+
+[verified] The close, on `wf-btree-aa-001` at `95109b395` (`origin/dev`
+fast-forwarded in, bringing WAL-AE-001-S2), runner run 1796360220052 (auto
+gate). Narrowed per §3's H1 row: **no spec moves**, since nothing was built;
+`docs/inflight/known-gaps.md` gains **KG-518** (median divisions of mid-chain
+leaves carry scenario 5's split bytes, with the census's district-boundary
+reading as `[assumed]` and its falsifier) and **KG-519** (a leaf split's
+record images the parent whole; B2 on paper), each registered in
+`instructions/v3.5.0/known-gaps-coverage.md` §4. **No sys counter for
+appends**: S4's row makes it its own item if S0 showed one needed, and S0
+needed the spike's shape counters, not a permanent one - CLA's proposal,
+adopted under auto gate (runner run 1796360220052). Q3, Q4 and Q5 stay
+unmarked.
+
+[verified] Gates. critics-developer on the close documents: five fixes
+applied (the two coverage rows; the verified-at commit `7005d128a`, not the
+census's landing commit; KG-519's citation moved to `PromoteSeparator`,
+`btree.cpp:651-653`, from the append path; KG-519's title narrowed to a
+leaf split, as a compaction and a heap growth image no parent; the median
+cut stated as inferred from the halves' sizes). Three cuts applied: KG-238
+cited for the uncounted cut, the cut rule cited by `heap-and-tuple.md` §4.1
+rather than by code line, KG-032 cited beside KG-519. Rejected: moving
+KG-518 beside KG-238 (it would separate it from KG-519, and the file allows
+either place), and trimming the S0 figures from the `index.md` and
+`milestones.md` rows (the house pattern of GD's and GF's rows). **Suite
+5908/5908** at `95109b395` (`ctest -LE bs-nightly -j4`, Debug, g++,
+279 s), run because the merge brought WAL-AE-001-S2's build inputs, whose
+merged tree no one had run. **Overhead A/B not executed**: this milestone
+changed no build input (`git diff 7005d128a f2daf7eb1` over `src`,
+`include`, `tests`, `CMakeLists.txt` is empty), so its A and B are one
+engine; the inputs that differ between the opening and closing commits are
+WAL-AE-001-S2's, which that milestone measures. **No tag**:
+`rule-dev-branch.md` rule 6 (no tags from `dev`; no superblock move), which
+also voids §6's proposed tag groups.
