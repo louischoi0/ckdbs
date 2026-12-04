@@ -378,3 +378,5 @@ Written from `72b0610f`, documents only. §0's `path:line` were read at
   `KDS_INSPECT_BIN` is defined on the whole target. That is a one-time cost
   of adding the definition, so it is left as it is. Overhead was not
   measured; it is measured at the milestone's close.
+- [verified] S1 landed on `wf-tool-aa-001` at `3ab3159ca`, without the host
+  shim (re-applied in the worktree only). Runner run 1796398094684.
