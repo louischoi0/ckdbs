@@ -88,3 +88,11 @@ in English.
 | **Does not settle** | Q2, Q3 (not reached), Q4, Q5; DB-Q4. The operator's own word on Q1 re-opens C1 |
 | **Recorded at** | this file; IO-AC-001 status, §5, §9; the S1 paper §8 |
 
+## 10. The disk queue's default: `ring` where the start probe creates it, `thread` where it is refused
+
+| | |
+|---|---|
+| **Words** | Asked, outside performance, what moving to `io_uring` costs and gives, CLA set out three options - (a) `thread` stays the default and `ring` an option; (b) `ring` the default where the start probe creates the queue, `thread` where it is refused; (c) `ring` only, the supported environments narrowed - and named (b) the largest gain at the price of one binary behaving per environment. The operator: *"Mark it (b) and push."* (given in Korean in an interactive claude.ai session, rendered here) |
+| **Mark** | **IO-AA-001's open question, the default backend: (b)** `[operator]`. `disk_queue`'s default is to become `ring`, falling to `thread` where `RingDiskQueue::Create` is refused (IO-AA-001-Q3 (a)'s probe, unchanged), the backend in force named in `sys.meta`'s `disk_queue` section. B-thread is kept as the refused path, not removed. Recorded by CLA on `dev` at `5c736e762`, documents only |
+| **Does not settle** | **The change itself**: no code moved - the boot key's default is still `thread` in the tree, `docs/spec/eviction.md`, `docs/spec/sys-views.md` §`disk_queue` and `CLAUDE.md`'s buffer-pool row still state it, and the flip, its suite and its close A/B belong to an order not yet written (`IO-AA-002` by `docs/rules/rule-document-ids.md`). What that order must read first: S4's 8.0 to 11.5 µs more CPU a miss on the asking core (H3 refuted, cause not traced); B-ring at rest, open at six rounds (IO-AA-001 S5, Part B); 1, 2 and 8 cores; `kPageReadThreads` (R7), which `thread` keeps as the fallback's count; whether an operator may still name `thread`; what the manual says of containers whose default policy refuses the queue (H1) |
+| **Recorded at** | this file; IO-AA-001 §5, §9; `index.md` |

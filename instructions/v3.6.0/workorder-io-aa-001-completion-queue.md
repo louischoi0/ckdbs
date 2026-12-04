@@ -188,7 +188,11 @@ device in its path; CLA's proposal, adopted under auto gate (runner run
 default stays `thread` (S3's decision). S4's figures - a park 34 to 44 %
 shorter, 8 to 12 µs more CPU a miss on the asking core - are the operator's
 to weigh, together with H1 (the kernel refuses the queue in a container's
-default policy). Recorded as an open question, not a mark.
+default policy). Recorded as an open question, not a mark. **Marked
+2026-12-04, (b)** `[operator]` (`raft-marks-2026-12-04.md` §10): `ring` is
+to be the default where the start probe creates the queue, `thread` where
+it is refused. No code moved under this mark; the flip is an order not yet
+written (`IO-AA-002`), which reads S4's CPU a miss and B-ring at rest first.
 
 ## 6. Stages
 
@@ -586,7 +590,9 @@ raw: `bench/v3.6.5/archive/io-aa-001-close/`.
   10 min, of which 58 s waiting for the lock, 6 s counted), suites about
   13 min (two runs; the first voided by the review's header edit); within
   the 80-minute close budget.
-- **Open for the operator** (no mark): whether B-ring becomes the default
+- **Open for the operator** (no mark; the first item marked (b) on
+  2026-12-04, `raft-marks-2026-12-04.md` §10, `ring` the default where the
+  probe creates it, not yet built): whether B-ring becomes the default
   (S4: a park 31 to 44 % shorter, up to about 13 µs more CPU a miss on the
   asking core, and the queue refused in a container's default policy, H1);
   the group tags for {S0, S1} and {S2, S3}, refused under this runner and
