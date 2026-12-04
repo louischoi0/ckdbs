@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include "retire_keys.hpp"
+
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/exec/index_maintain.hpp"
 #include "kds/exec/index_purge.hpp"
@@ -147,7 +149,7 @@ protected:
     }
 
     // A relation whose index carries every kind of surplus: rolled-back
-    // inserts, purged rows, a key moved away and back, a covered column
+    // inserts, retired rows, a key moved away and back, a covered column
     // churned, and committed deletes.
     void Churned() {
         Ok("CREATE TABLE t (id int64, k int64, c int64) BTREE");
@@ -167,7 +169,7 @@ protected:
         Ok("UPDATE t SET c = c + 1000 WHERE id > 100 AND id <= 200");
         Ok("DELETE FROM t WHERE id > 350");
         Ok("DELETE FROM t WHERE id > 380");  // nothing more; a no-op delete
-        Ok("PURGE FROM t WHERE id > 390");
+        testing_retire::RetireKeys(boot_->catalog, store_, /*wal=*/nullptr, "t", 391, 400);
     }
 
     storage::InMemoryPageStore store_{kFirstUserPageId};
@@ -222,7 +224,7 @@ TEST_F(IndexPurgeTest, APurgeChangesNoResultAndLeavesASupersetOfARebuild) {
     // rebuild still walks (DD-Q1 (b)), so those are purged first; and on a
     // quiescent tree - no reader, no undecided writer - the surplus is
     // first entries only.
-    Ok("PURGE FROM t WHERE id > 350");
+    testing_retire::RetireKeys(boot_->catalog, store_, /*wal=*/nullptr, "t", 351, 400);
     Ok("CREATE INDEX twin ON t (k) COVERING (c)");
     ExpectSuperset("t", "by_k", "twin");
     EXPECT_LE(Count("by_k"), Count("twin") + Leaves("t", "by_k"))
@@ -316,9 +318,9 @@ TEST_F(IndexPurgeTest, AnUndecidedWritersRowIsSkippedAndItsEntriesStay) {
     EXPECT_EQ(Run("SELECT id FROM t WHERE k = 11"), Run("SELECT id FROM t WHERE id = 0"));
 }
 
-TEST_F(IndexPurgeTest, ARolledBackAPurgedAndADeletedRowsEntriesGo) {
+TEST_F(IndexPurgeTest, ARolledBackARetiredAndADeletedRowsEntriesGo) {
     // DD-Q1 (b): a delete-marked row whose deleter every reader sees is
-    // reached through no version, so its entries go before a row `PURGE`.
+    // reached through no version, so its entries go before its row is retired.
     Ok("CREATE TABLE t (id int64, k int64) BTREE");
     Ok("CREATE INDEX by_k ON t (k)");
     Ok("INSERT INTO t VALUES (1, 5), (2, 6), (3, 7), (4, 8)");
@@ -327,7 +329,7 @@ TEST_F(IndexPurgeTest, ARolledBackAPurgedAndADeletedRowsEntriesGo) {
     Ok("INSERT INTO t VALUES (10, 1), (11, 2)", &s);
     Ok("ROLLBACK", &s);
     Ok("DELETE FROM t WHERE id >= 3");
-    Ok("PURGE FROM t WHERE id = 4");
+    ASSERT_EQ(testing_retire::RetireKeys(boot_->catalog, store_, /*wal=*/nullptr, "t", 4, 4), 1u);
     EXPECT_EQ(Count("by_k"), 6u);
     // One leaf: its first entry, (1, 10), is the rolled-back insert's and stays.
     EXPECT_EQ(Purge("by_k"), 3u);

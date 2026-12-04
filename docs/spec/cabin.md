@@ -132,8 +132,7 @@ read-time key re-check filters. This buys four things:
    visibility is evaluated on the tuple as always.
 3. **Dangling ⇒ skip** — a tuple key absent from the clustered tree names no
    row now. A committed key names another row only after its row was
-   deleted, and an engine-internal purge would leave a keyed tombstone (K1's
-   purge obligation). A rolled-back insert's key, and a deleted one, is
+   deleted. A rolled-back insert's key, and a deleted one, is
    free and may be named again (W12, BD-R4, `heap-and-tuple.md` §4.1c,
    §4.1d);
    a row found under it later is re-checked against the key column like
@@ -434,7 +433,7 @@ class:
   column and witnessed by its own insert (W12, BD-R4, `heap-and-tuple.md`
   §4.1c, §4.1d):
   droppable on sight, no
-  horizon reasoning - the purge itself did the horizon reasoning.
+  horizon reasoning - the retire itself did the horizon reasoning.
 - **Non-matching entries** — the tuple exists but no longer matches
   `v`. Droppable only past the same oldest-active horizon that undo
   truncation uses (a pre-update snapshot may still match the entry).
@@ -889,6 +888,6 @@ with the group key in place of the value.
 is forbidden (§5 — an older snapshot may still match through the undo
 chain). It **does** write the bound class's departure (`ReserveDelete`, AS11:
 check-free, maintenance only), so a deleted row's net contribution is 0 - and
-`PURGE`, which runs after it, writes none (`heap-and-tuple.md` §4.1c), or the
+the row's retire, which runs after it, writes none (`heap-and-tuple.md` §4.1c), or the
 group would be understated. The two classes' rules are unrelated and neither
 may be cited for the other.

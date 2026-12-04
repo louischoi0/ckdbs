@@ -3703,13 +3703,11 @@ std::vector<Condition> ExistsOver(RelationRef rel, std::vector<Condition> where,
     return out;
 }
 
-StatusOr<PurgeStmt> Parser::ParsePurge() {
-    // `DELETE`'s production, with a `WHERE` required (PU1, PU10): a bare
-    // `PURGE FROM t` would be a sweep of the relation, which nobody asked
-    // for and a later word could add - so it is declined, not wrong. Which
-    // conjuncts the statement admits is the dispatcher's question, asked of
-    // the relation's tuple key column; the grammar is `DELETE`'s, so the parse
-    // gives every byte a refusal there needs.
+StatusOr<PurgeStmt> Parser::ParsePurge(std::uint32_t head_byte) {
+    // The head has two statements, `PURGE INDEX <name>` and `PURGE DROPPED
+    // COLUMNS FROM <t>`. **`PURGE FROM` is none** (KEY-AA-001-S4): the engine
+    // retires a deleted row itself (`heap-and-tuple.md` §4.1e), so the
+    // spelling is refused as an unknown statement is, at the head's byte.
     PurgeStmt stmt;
     // DD: `PURGE INDEX <name>` - an index's dead entries, no window. An
     // index is named by a bare identifier, as `REINDEX INDEX` names one.
@@ -3737,38 +3735,31 @@ StatusOr<PurgeStmt> Parser::ParsePurge() {
         }
         return stmt;
     }
-    if (lexer_.Peek().type == TokenType::kIdent && IEquals(lexer_.Peek().text, "DROPPED")) {
-        lexer_.Next();
-        if (Status s = ExpectKeyword("COLUMNS"); !s.ok()) return s;
-        stmt.dropped_columns = true;
+    if (lexer_.Peek().type != TokenType::kIdent || !IEquals(lexer_.Peek().text, "DROPPED")) {
+        return Status::InvalidArgument(
+            "unknown statement 'PURGE" +
+            (lexer_.Peek().type == TokenType::kEof ? std::string()
+                                                   : " " + std::string(lexer_.Peek().text)) +
+            "' (PURGE is followed by INDEX or DROPPED COLUMNS; a deleted row is retired by the "
+            "engine, and no statement asks for it)" +
+            At(head_byte));
     }
+    lexer_.Next();
+    if (Status s = ExpectKeyword("COLUMNS"); !s.ok()) return s;
+    stmt.dropped_columns = true;
     if (Status s = ExpectKeyword("FROM"); !s.ok()) return s;
     if (Status s = ParseQualifiedName(stmt.schema, stmt.table_name, &stmt.table_byte_offset);
         !s.ok()) {
         return s;
     }
-    const Token& peek = lexer_.Peek();
     // CD-S2: the clean covers the relation, so a window has nothing to name.
-    if (stmt.dropped_columns) {
-        if (peek.type == TokenType::kIdent && IEquals(peek.text, "WHERE")) {
-            return Status::NotImplemented(
-                "PURGE DROPPED COLUMNS cleans every row of the relation; a WHERE is not "
-                "implemented (byte " +
-                std::to_string(peek.byte_offset) + ")");
-        }
-        ConsumeOptionalSemicolon();
-        return stmt;
+    const Token& peek = lexer_.Peek();
+    if (peek.type == TokenType::kIdent && IEquals(peek.text, "WHERE")) {
+        return Status::NotImplemented(
+            "PURGE DROPPED COLUMNS cleans every row of the relation; a WHERE is not "
+            "implemented (byte " +
+            std::to_string(peek.byte_offset) + ")");
     }
-    stmt.where_byte_offset = peek.byte_offset;
-    if (peek.type != TokenType::kIdent || !IEquals(peek.text, "WHERE")) {
-        return Status::NotImplemented("PURGE needs a WHERE naming the tuple key; purging every "
-                                      "deleted key of a relation is not implemented (byte " +
-                                      std::to_string(peek.byte_offset) + ")");
-    }
-    auto where = ParseOptionalWhere(/*depth=*/0);
-    if (!where.ok()) return where.status();
-    stmt.where = std::move(where.value());
-
     ConsumeOptionalSemicolon();
     return stmt;
 }
@@ -4075,7 +4066,7 @@ StatusOr<Statement> Parser::Parse() {
         if (!s.ok()) return DeclineDmlWhereExpression(s.status());
         stmt = std::move(s.value());
     } else if (IEquals(tok.text, "PURGE")) {
-        auto s = ParsePurge();
+        auto s = ParsePurge(tok.byte_offset);
         if (!s.ok()) return s.status();
         stmt = std::move(s.value());
     } else if (IEquals(tok.text, "REINDEX")) {

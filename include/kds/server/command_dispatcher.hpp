@@ -91,7 +91,7 @@
 //
 // ---- WAL: every mutation is logged --------------------------------------
 //
-// Given a WalManager, every write path - INSERT, UPDATE, DELETE, PURGE and
+// Given a WalManager, every write path - INSERT, UPDATE, DELETE, the retire and
 // the catalog rows under DDL - appends the records that describe it, and a
 // commit is not answered until durable to its class (wal.md sections 1 and
 // 5.2). An INSERT logs, in order: its spills, its index entries, then the
@@ -282,16 +282,16 @@ struct DispatchOutcome {
     };
     std::optional<LockWait> lock_wait = std::nullopt;
 
-    // **A `PURGE` judged a key it may not free yet** (BH PU4, PU5): its
+    // **A statement judged a row it may not write yet** (BH PU4, PU5): its
     // latest writer is undecided, or its committed deleter is still
-    // invisible to some reader. Nothing was written. `DispatchAsync` polls
-    // until the doubt clears, re-runs the statement whole, and refuses it
-    // `TxnConflict` at `exec::kPurgeHorizonWaitNs`; the synchronous path
-    // answers with that refusal at once, which is `response`. A poll,
-    // because no release or horizon advance kicks it (`known-gaps.md`).
-    //
-    // `PURGE DROPPED COLUMNS` (CD-S2) waits the same way for the same two
-    // things, and for a third: `epoch` non-zero is the schema word every
+    // invisible to some reader. `DispatchAsync` polls until the doubt
+    // clears, re-runs the statement whole, and refuses it `TxnConflict` at
+    // `exec::kPurgeHorizonWaitNs`; the synchronous path answers with that
+    // refusal at once, which is `response`. A poll, because no release or
+    // horizon advance kicks it (`known-gaps.md`). Two statements set it: an
+    // autocommit `INSERT` naming a declared-Keystone heap's deleted key
+    // (KEY-AA-001-Q12 (a)), and `PURGE DROPPED COLUMNS` (CD-S2), which also
+    // waits for a third thing: `epoch` non-zero is the schema word every
     // core's running statements must have revalidated at or after - none may
     // still hold a layout in which a dropped column is live.
     struct PurgeWait {
@@ -761,7 +761,7 @@ public:
     //                            No rows matching -> just the header line.
     //   UPDATE <name> SET <col> = <expr> [, ...] [WHERE ...]
     //                         -> "UPDATED <n>" (n = rows touched) or
-    //                            "ERR ..." (types.md §3.2b). DELETE, PURGE,
+    //                            "ERR ..." (types.md §3.2b). DELETE,
     //                            BACKUP, the transaction statements and the
     //                            rest route through `DispatchAndStage`.
     //
@@ -800,7 +800,7 @@ public:
     // ---- Why both forms exist -------------------------------------------
     //
     // This one can suspend: it parks on a statement's waits (a held row, a
-    // refused lock, a `PURGE`'s horizon, a `group` commit's sync) and runs a
+    // refused lock, a horizon (`purge_wait`), a `group` commit's sync) and runs a
     // `SELECT`'s walk in slices (`select_run`). The synchronous `Dispatch()`
     // stays for every caller with no reactor - the socket-free tests, the
     // rollback on connection close - waiting inline for a commit's sync and
@@ -1292,19 +1292,16 @@ private:
         const catalog::TableAccess& access, const std::vector<parser::Condition>& where) const;
 
     // **The tuple key window an AND-list bounds** - the one recognizer of it (BH-R2),
-    // shared by `DeclaredWriteBorrow` and `PURGE`. `[lo, hi)` is folded from
-    // every conjunct that compares the tuple key with a non-negative integer literal
-    // in one of PU1's six forms; `bounded` says at least one did. `unfolded`
-    // is the first conjunct that did not, which the two callers answer in
-    // opposite ways and both soundly: a borrow skips it, because an AND-list
-    // only removes rows and the window is a superset of what is written; a
-    // `PURGE` refuses it, because skipping one would *widen* what it frees
-    // (`id > 0 AND id <> 5` would free 5).
+    // `DeclaredWriteBorrow`'s and a write walk's bound (`BoundBy`). `[lo, hi)`
+    // is folded from every conjunct that compares the tuple key with a
+    // non-negative integer literal in one of six forms (`=`, `<`, `<=`, `>`,
+    // `>=`, `BETWEEN`); `bounded` says at least one did. A conjunct that does
+    // not fold is skipped, soundly: an AND-list only removes rows, so the
+    // window is a superset of what is written.
     struct TupleKeyWindow {
         std::uint64_t lo = 0;
         std::uint64_t hi = 0;
         bool bounded = false;
-        const parser::Condition* unfolded = nullptr;
     };
 
     // **The tuple keys a write's walk visits** (DU-S1): `[lo, hi)`, a
@@ -2661,14 +2658,6 @@ public:
         epoch_seam_for_test_ = std::move(hook);
     }
 
-    // **A seam in `PURGE`** (BH-S4), between its judging and its writing:
-    // what another core does there is the race PU12 settles under the
-    // leaf's latch - a named `INSERT`, another `PURGE`, a purge and a
-    // re-insert of the judged key. Set and cleared while no statement runs;
-    // empty in production.
-    void SetPurgeSeamForTest(std::function<void()> hook) {
-        purge_seam_for_test_ = std::move(hook);
-    }
 
     // **A seam in `DROP TABLE`** (BF-Q11 (a)), between its first RESTRICT
     // ask and its `X` request: a foreign key created there must still
@@ -2977,14 +2966,6 @@ private:
     static Status EmbeddedKeyHeld(const catalog::TableAccess& ta,
                                   const std::vector<parser::AstValue>& body, std::uint64_t id,
                                   std::uint32_t key_byte);
-    // **`PURGE`'s window on an embedded key, written in the key's own
-    // comparisons** (DR-Q20): the inclusive ids of the leading columns'
-    // values and an inclusive range on the next; nullopt where no key can
-    // match. Every conjunct is folded or the statement is refused - a
-    // skipped one would widen what is freed (PU1, BH-R2).
-    static StatusOr<std::optional<exec::EmbeddedKeyWindow>> EmbeddedPurgeWindow(
-        const catalog::TableAccess& ta, const std::vector<parser::Condition>& where,
-        std::uint32_t where_byte);
     // This core's counts of `index_oid`, through `index_use_cache_`; null
     // where the core's part is full, which the store counts.
     stats::IndexUse* IndexUseOf(catalog::Oid index_oid);
@@ -3112,12 +3093,9 @@ private:
     // snapshot, or re-enter the ones a mid-walk park left on the session
     // (AO-S3b); run the walk; park again, or finish through `FinishWrite`.
     DispatchOutcome RunWalkWrite(std::string_view line, Session& session, bool is_delete);
-    // `PURGE FROM t WHERE <tuple key window>` (BH): one whole attempt - judge the
-    // window, then write it key by key - under an owned transaction of its
-    // own, so each re-drive after a wait begins with a fresh view (BH-R5)
-    // and holds no unit while it waits. A key still pending - an undecided
-    // writer, or a deleter some reader cannot see yet - is returned as
-    // `purge_wait` and nothing is written.
+    // The `PURGE` head: `PURGE INDEX` and `PURGE DROPPED COLUMNS`, autocommit
+    // only. `PURGE FROM` is no statement (KEY-AA-001-S4; the parser refuses
+    // it): a deleted row is retired unasked (`StepTombstoneRetire`).
     DispatchOutcome HandlePurge(std::string_view line, Session& session);
     // `WAYSTONE ON <select>`, `WAYSTONE OFF <select>` and `WAYSTONE OFF
     // <fetch_id>` (CF-S1b): opts a shape in to trail recording and replay, by
@@ -3799,7 +3777,6 @@ private:
     std::function<void()> after_view_for_test_;
     std::function<void()> after_write_scope_for_test_;
     std::function<void()> after_begin_for_test_;
-    std::function<void()> purge_seam_for_test_;
     // **What an open transaction's drops owe** (BF-R9): recorded when the
     // drop's catalog write succeeds, queued by `EndDdlScopeById` at the
     // transaction's commit, and forgotten at its other endings.

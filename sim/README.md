@@ -13,6 +13,14 @@ and reconciled against an oracle; torn and reordered power cuts, swept I/O
 failures, paired runs with the advisory features on and off.
 `scripts/sim.sh` runs its corpus; `tests/sim_loop_test.cpp` pins it.
 
+The stream holds no statement that retires a deleted row; none exists.
+After each op that answered, the loop steps what core 0's tick steps
+(`SimInstance::ReclaimStep`): the dropped-relation reclaim, the heap slot
+release, the tombstone retire's driver (`heap-and-tuple.md` §4.1e; a seed
+with a lock table only) and, where the seed runs one, the unasked index
+purge. The rows the driver retired are the verdict's
+`unasked_retired_rows`.
+
 ## The multi-core harness - `ckdbs-sim-mc`
 
 `mc_instance.*`, `mc_loop.*`, `mc_main.cpp`

@@ -13,6 +13,9 @@
 
 #include <gtest/gtest.h>
 
+#include "retire_keys.hpp"
+#include "kds/exec/tombstone_retire.hpp"
+
 #include "kds/server/session.hpp"
 #include "kds/txn/manager.hpp"
 
@@ -135,11 +138,12 @@ TEST_F(ReadOnlyTxnTest, RepeatableReadHoldsItsViewAcrossAnotherCoresCommit) {
     EXPECT_EQ(Run(1, s, "SELECT v FROM t WHERE id = 1"), "v\\n2");
 }
 
-TEST_F(ReadOnlyTxnTest, ItsLeaseHoldsTheHorizonAgainstAPurgeOnAnotherCore) {
+TEST_F(ReadOnlyTxnTest, ItsLeaseHoldsTheHorizonAgainstTheRetireOnAnotherCore) {
     // CS-R2, `[quiet-wrong]`, across cores: core 1's read-only view is
     // published to the instance only through its lease's slot
-    // (`PublishCoreBounds`), so a `PURGE` on core 0 that judged the deleter
-    // resolved for every reader would retire a row core 1 is still owed.
+    // (`PublishCoreBounds`), so the retire's driver on core 0, judging the
+    // deleter resolved for every reader, would take a row core 1 is still
+    // owed.
     ASSERT_TRUE(StartsWith(D(0).Dispatch("INSERT INTO t VALUES (5, 50)").response, "INSERTED"));
     Session s;
     ASSERT_TRUE(StartsWith(Run(1, s, "BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ"), "BEGIN"));
@@ -148,12 +152,21 @@ TEST_F(ReadOnlyTxnTest, ItsLeaseHoldsTheHorizonAgainstAPurgeOnAnotherCore) {
     // A second statement boundary, so the hold is across statements.
     ASSERT_EQ(Run(1, s, "SELECT v FROM t WHERE id = 1"), "v\\n1");
 
-    const std::string refused = D(0).Dispatch("PURGE FROM t WHERE id = 5").response;
-    EXPECT_NE(refused, "PURGED 1") << "core 0 purged under core 1's read-only view";
+    const auto step = [&](int steps) {
+        for (int i = 0; i < steps; ++i) {
+            auto owed = D(0).StepTombstoneRetire(64);
+            ASSERT_TRUE(owed.ok()) << owed.status().message();
+        }
+    };
+    step(1);
+    EXPECT_EQ(testing_retire::SlotOf(D(0).catalog(), rig_->store(), "t", 5), 'D')
+        << "core 0 retired under core 1's read-only view";
     EXPECT_EQ(Run(1, s, "SELECT v FROM t WHERE id = 5"), "v\\n50")
         << "the read-only view lost the row it was owed";
     ASSERT_EQ(Run(1, s, "COMMIT"), "COMMIT trx_id=none");
-    EXPECT_EQ(D(0).Dispatch("PURGE FROM t WHERE id = 5").response, "PURGED 1")
+    // The leaf's note was kept, due a second of ticks later.
+    step(static_cast<int>(exec::RetireQueue::kRetrySteps) + 1);
+    EXPECT_EQ(testing_retire::SlotOf(D(0).catalog(), rig_->store(), "t", 5), '-')
         << "the released lease still held the horizon";
 }
 
@@ -228,7 +241,6 @@ TEST_F(ReadOnlyTxnTest, EveryWriteRouteIsRefusedAtItsHeadAndTouchesNothing) {
         "UPDATE t SET v = u.w FROM u WHERE t.id = u.id",
         "DELETE FROM t WHERE id = 1",
         "DELETE FROM t USING u WHERE t.id = u.id",
-        "PURGE FROM t WHERE id = 1",
         "PURGE DROPPED COLUMNS FROM t",
         "CREATE TABLE z (id int64) BTREE",
         "CREATE TABLE z2",

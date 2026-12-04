@@ -791,7 +791,7 @@ bool FitOneLeaf(const std::vector<KeyedVersion>& versions, std::size_t from) {
 // the leaf's exclusive hold, before the page is touched, of delete-marked
 // slots only - a leaf that holds none calls it for none.
 // Retired slots keep their
-// directory entries and bytes, so a leaf a rollback or a `PURGE` thinned can
+// directory entries and bytes, so a leaf a rollback or the retire thinned can
 // be full with few keys or none - and splitting it is wrong twice over: a
 // leaf with no key below `id` would append a new leaf whose low key equals
 // its own (`id == min_key`, a separator the parent already holds), and one

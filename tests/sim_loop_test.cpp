@@ -77,6 +77,7 @@ TEST(SimLoop, TenThousandOpCleanRunAgreesWithTheOracleOnEveryRead) {
 }
 
 TEST(SimLoop, CleanRunsHoldOnEveryCommittedSeed) {
+    std::size_t retired = 0;
     for (const std::uint64_t seed : CommittedSeeds()) {
         SimConfig config;
         config.seed = seed;
@@ -87,7 +88,12 @@ TEST(SimLoop, CleanRunsHoldOnEveryCommittedSeed) {
         EXPECT_EQ(verdict.gated_missing_rows, 0u) << verdict.Summary(config);
         // CD: the column cycle reached a clean on every committed seed.
         EXPECT_GT(verdict.columns_cleaned, 0u) << verdict.Summary(config);
+        retired += verdict.unasked_retired_rows;
     }
+    // KEY-AA-001-S4: no statement retires a deleted row, so the corpus's
+    // retires are the driver's on the harness tick. Every read above was
+    // checked against the oracle with them under way.
+    EXPECT_GT(retired, 0u) << "no committed seed's retire driver retired a row";
 }
 
 // BR-S8: every committed seed, in every mode, takes a base backup across a
@@ -1011,7 +1017,7 @@ TEST(SimWorkload, TheGeneratedStreamCoversEveryV2Shape) {
     for (const Op::Kind kind :
          {Op::Kind::kInsert, Op::Kind::kUpdate, Op::Kind::kDelete, Op::Kind::kSelectTupleKey,
           Op::Kind::kSelectRange, Op::Kind::kFilterScan, Op::Kind::kSync, Op::Kind::kBegin,
-          Op::Kind::kCommit, Op::Kind::kRollback, Op::Kind::kCreateCabin, Op::Kind::kPurge}) {
+          Op::Kind::kCommit, Op::Kind::kRollback, Op::Kind::kCreateCabin}) {
         EXPECT_GT(seen[kind], 0) << "the stream never generates " << OpKindName(kind);
     }
 

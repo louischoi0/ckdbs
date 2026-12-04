@@ -7,7 +7,7 @@ there is no key mode — so every "at or above the mark" / "below the mark"
 phrase here is that section's rule. BD
 (`instructions/v3.0.0/workorder-bd-sorted-leaf-named-keys.md`) restated K1
 and K3 on 2026-10-07; BH (`instructions/v3.0.0/workorder-bh-purge-key.md`)
-gave K1 its one named exception, `PURGE`, on 2026-10-08
+built the retire of a tombstone and its horizon gate on 2026-10-08
 (`heap-and-tuple.md` §4.1c); BK (`instructions/v3.0.0/workorder-bk-keystone-48.md`)
 widened the id to 48 bits on 2026-10-11 (K4, §3); KEY-AA-001
 (`instructions/v3.6.0/workorder-key-aa-001-key-rebound-and-updated.md`)
@@ -23,22 +23,17 @@ Decisions fixed here:
   most one committed tuple at a time, and to another only once the first
   is deleted: **a deleted key is free to an `INSERT` that names it**
   (KEY-AA-001, `heap-and-tuple.md` §4.1d). The allocator issues no id
-  twice, and neither crash recovery nor a purge the engine runs on its own
+  twice, and neither crash recovery nor a retire the engine runs on its own
   rebinds one. **An id is consumed when a tuple carrying it
   commits** (BD-R4): a committed key stays in its leaf, live and then
   delete-marked, and the delete-marked row is its tombstone - until an
-  `INSERT` of the key is placed over it, or the engine or a `PURGE` retires it (`heap-and-tuple.md` §4.1e). An id issued and burned without placement, or placed
+  `INSERT` of the key is placed over it, or the engine retires it (`heap-and-tuple.md` §4.1e). An id issued and burned without placement, or placed
   and rolled back, was never bound, and a named key may take it.
-  - **`PURGE` is the operator's statement** (BH-R1). It frees the deleted
-    keys of a tuple key window, each whole and in key order, visibly and logged,
-    and only once no reader can see the row each deleted (`heap-and-tuple.md` §4.1c, PU5). After it,
-    an `INSERT` naming the key is judged as if the key had never been
-    placed. The issue cursor never hands a purged key out (K3): only an
-    `INSERT` that names it takes it again.
-  - **An engine-internal purge still owes a keyed, never-visible
-    tombstone in the row's key position** - which the duplicate check and
-    the placement order read and every walk treats as absent - or it
-    reclaims nothing.
+  - **No statement retires a tombstone.** The engine retires it, logged,
+    only once no reader can see the row it deleted (`heap-and-tuple.md`
+    §4.1c, §4.1e). After that an `INSERT` naming the key is judged as if
+    the key had never been placed. The issue cursor never hands a retired
+    key out (K3): only an `INSERT` that names it takes it again.
 - **K2 — Immutable.** A tuple's Keystone id never changes after
   insert. An UPDATE that targets the super column is **Unsupported**
   (hard rejection at compile, no slow path). **So is one that targets a
@@ -84,9 +79,9 @@ What this buys, engine-wide:
    walks the *new* tuple's undo chain and silently misses a row its
    snapshot is entitled to. Issue-once deletes the hazard structurally
    instead of gating it behind a purge-horizon rule that every future
-   feature would have to re-prove. **`PURGE` is that rule, built for one
-   statement** (BH-R5): it retires a tombstone only once every live and
-   future reader sees its deleter as committed, and every view that can
+   feature would have to re-prove. **The engine's retire is that rule, built
+   once** (BH-R5; `heap-and-tuple.md` §4.1e, RT1): a tombstone is retired only
+   once every live and future reader sees its deleter as committed, and every view that can
    read a superseded user row is registered with that horizon (BH-S1's
    Census A) - an obligation every later view kind inherits. A rolled-back
    key named again does not reopen it: the rolled-back tuple was never visible to another
@@ -97,7 +92,7 @@ What this buys, engine-wide:
    row's chain continues the old one's - its undo record carries the
    tombstone whole, so a reader walks from the new row to the delete and
    on to the row before it (`txn.md` §3.6a) - and on a declared-Keystone
-   heap the tombstone is retired under `PURGE`'s gate before the row is
+   heap the tombstone is retired under that gate before the row is
    placed.
 2. **(oid, tuple key) is unique at any instant, and unique for life up to a
    `DELETE`.** Every structure keyed on it — the statistics primitives,

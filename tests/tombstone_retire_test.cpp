@@ -260,6 +260,26 @@ TEST_F(TombstoneRetireTest, ATombstoneAReaderStillNeedsIsKeptAndRetiredOnceThatR
     EXPECT_EQ(Pending(), 0u);
 }
 
+// RT1 under a view that holds no transaction id (BH-S1's Census A row 5): a
+// `READ ONLY` transaction's snapshot is registered with the horizon across
+// its statements, so the retire keeps the row it is owed.
+TEST_F(TombstoneRetireTest, ATombstoneAReadOnlyTransactionStillNeedsIsKeptAcrossItsStatements) {
+    Session reader;
+    ASSERT_TRUE(Starts(On(reader, "BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ"), "BEGIN"));
+    ASSERT_NE(On(reader, "SELECT s FROM k WHERE id = 5").find(kLong), std::string::npos);
+    ASSERT_EQ(Local("DELETE FROM k WHERE id = 5"), "DELETED 1");
+    // A second statement boundary, so the hold is across statements.
+    ASSERT_FALSE(Starts(On(reader, "SELECT id FROM k WHERE id = 9"), "ERR"));
+    Step();
+    EXPECT_EQ(SlotOf("k", 5).slot, Slot::kTombstone)
+        << "retired under a read-only view that predates the delete";
+    EXPECT_NE(On(reader, "SELECT s FROM k WHERE id = 5").find(kLong), std::string::npos)
+        << "the read-only view lost the row it was owed";
+    ASSERT_TRUE(Starts(On(reader, "COMMIT"), "COMMIT"));
+    Step(kPastRetry);
+    EXPECT_EQ(SlotOf("k", 5).slot, Slot::kNone) << "the ended view still held the horizon";
+}
+
 // RT1: a deleter in flight; and a delete rolled back is no tombstone.
 TEST_F(TombstoneRetireTest, AnUndecidedDeletesTombstoneIsKeptAndItsRollbackLeavesTheRow) {
     const std::uint64_t purged = Counted("k", "purged");

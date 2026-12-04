@@ -72,7 +72,7 @@
 //      a heap page's is (invariant 2). A `(page, slot)` is therefore true
 //      only under the leaf's hold (`Location`).
 //   2. Leaves are never merged. A deleted row's bytes come back only once
-//      its slot is retired (rollback or `PURGE`) and its full leaf is
+//      its slot is retired (a rollback, or the engine's retire) and its full leaf is
 //      compacted before a split; a delete-marked row keeps its bytes.
 //
 

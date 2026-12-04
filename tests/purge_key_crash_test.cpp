@@ -19,7 +19,9 @@
 #include "kds/storage/varheap.hpp"
 #include "kds/wal/record.hpp"
 
-// **The purge of one key, at the storage level** (BH-S2,
+// **The retire of one key's tombstone, at the storage level** (BH-S2; the
+// statement `PURGE FROM` built on it is gone, KEY-AA-001-S4, and the
+// primitive is an `INSERT`'s on a heap and this suite's on a btree,
 // `instructions/v3.0.0/workorder-bh-purge-key.md` BH-R3, BH-R6 phase 2,
 // BH-R7): `exec::PurgeKey` driven directly - there is no statement until
 // BH-S3 - on the file-backed rig, so a crash can be cut at every record it
@@ -43,7 +45,7 @@
 // The judging - a committed deleter, resolved for every reader - is
 // BH-S3's, so a deleter still in flight is not a cell here: the primitive
 // trusts the caller's judgment and checks only the slot's identity. The
-// statement's own crash cells, at the end, are BH-S4's.
+// cells at the end crash the retire an `INSERT` makes (KEY-AA-001-S3).
 
 namespace kds::server {
 namespace {
@@ -313,55 +315,14 @@ TEST(PurgeKeyStorageTest, ALoserInsertOfAPurgedKeyIsUndoneAtMount) {
     EXPECT_TRUE(KeyIsRetired(*mounted.value(), 5));
 }
 
-// ---- The statement, crashed (BH-S4) ----------------------------------------
+// ---- The retire an INSERT makes, crashed -------------------------------------
 
-TEST(PurgeKeySqlCrashTest, ACrashInsideARangedPurgeFreesAPrefixOfItsKeysInKeyOrder) {
-    // BH-R6: phase 2 writes key by key in key order, each whole, so a crash
-    // anywhere inside the statement leaves its window purged up to some key
-    // and untouched after it - never a hole. With the commit record in, all
-    // of it.
-    TempDir before;
-    TempDir after;
-    {
-        auto rig = OpenFileRig();
-        ASSERT_NE(rig, nullptr);
-        CurrentCoreGuard as(0);
-        CommandDispatcher& d0 = rig->core(0).dispatcher();
-        Ok(d0, "CREATE TABLE t (id int64, s varchar(16)) BTREE");
-        for (int id : {5, 6, 7, 9}) {
-            Ok(d0, "INSERT INTO t VALUES (" + std::to_string(id) + ", '" + kLong + "')");
-        }
-        for (int id : {5, 6, 7}) Ok(d0, "DELETE FROM t WHERE id = " + std::to_string(id));
-        ASSERT_TRUE(rig->Snapshot(before.path).ok());
-        ASSERT_EQ(d0.Dispatch("PURGE FROM t WHERE id BETWEEN 5 AND 8").response, "PURGED 3");
-        ASSERT_TRUE(rig->Snapshot(after.path).ok());
-    }
-    int partial = 0;  // cuts that freed some keys and not all: the cell's point
-    CutEverywhere(before.path, after.path, [&](Expeditor& db, bool committed,
-                                                const std::string& where) {
-        CurrentCoreGuard as(0);
-        EXPECT_EQ(MountedIds(db), std::vector<std::uint64_t>{9}) << where;
-        bool bound_seen = false;
-        int freed = 0;
-        for (std::uint64_t key : {5, 6, 7}) {
-            const bool retired = KeyIsRetired(db, key);
-            EXPECT_FALSE(retired && bound_seen)
-                << where << ": key " << key << " is retired after one that is not - a hole";
-            bound_seen = bound_seen || !retired;
-            freed += retired ? 1 : 0;
-            if (committed) {
-                EXPECT_TRUE(retired) << where << ": committed, and " << key << " stands";
-            }
-        }
-        if (freed > 0 && freed < 3) ++partial;
-    });
-    EXPECT_GT(partial, 0) << "no cut landed inside the window, so no prefix was tested";
-}
-
-TEST(PurgeKeySqlCrashTest, APurgedKeyPlacedAgainIsKeptCommittedAndUndoneUncommitted) {
-    // BH-R11's crash cell after a re-insert of the purged key: committed, the
-    // new row survives the crash; undecided, it is undone by key and no slot
-    // holds the key - the tombstone does not come back either way.
+TEST(RetireAtInsertCrashTest, ADeletedKeyRetiredAndPlacedAgainIsKeptCommittedAndUndoneUncommitted) {
+    // BH-R11's crash cell, the retire now the `INSERT`'s own: with no reader
+    // behind the delete it retires the tombstone first - a record of no
+    // transaction - and is placed plain. Committed, the new row survives the
+    // crash; undecided, it is undone by key and no slot holds the key - the
+    // tombstone does not come back either way.
     for (const bool commit : {true, false}) {
         SCOPED_TRACE(commit ? "committed" : "undecided");
         TempDir image;
@@ -370,7 +331,6 @@ TEST(PurgeKeySqlCrashTest, APurgedKeyPlacedAgainIsKeptCommittedAndUndoneUncommit
             ASSERT_NE(rig, nullptr);
             CurrentCoreGuard as(0);
             const Loaded l = Load(*rig);
-            ASSERT_EQ(l.d0->Dispatch("PURGE FROM t WHERE id = 5").response, "PURGED 1");
             Session s;
             Ok(*l.d0, "BEGIN", &s);
             Ok(*l.d0, "INSERT INTO t VALUES (5, '" + kLong + "')", &s);
@@ -391,11 +351,13 @@ TEST(PurgeKeySqlCrashTest, APurgedKeyPlacedAgainIsKeptCommittedAndUndoneUncommit
     }
 }
 
-TEST(PurgeKeySqlCrashTest, ACompactedLeafSurvivesACrashAtEveryRecordAndStaysRouted) {
-    // BH-S5's fix: a full leaf of retired slots is rebuilt in place to take
-    // the row - one page image in one `BTREE_SPLIT`. A cut anywhere leaves
-    // the leaf as it was or as it became, never between, and every
-    // separator still bounds its subtree.
+// BH-S5's fix: a full leaf of retired slots is rebuilt in place to take the
+// row - one page image in one `BTREE_SPLIT`. A cut anywhere leaves the leaf as
+// it was or as it became, never between, and every separator still bounds its
+// subtree. `driver_first`: the leaf's rows are retired by the driver before
+// the `INSERT`; otherwise they are still tombstones when it arrives, dropped
+// by the compaction whose image is their record (RT6).
+void ACompactedLeafSurvivesEveryCut(bool driver_first) {
     TempDir before;
     TempDir after;
     std::uint64_t low = 0;
@@ -410,7 +372,7 @@ TEST(PurgeKeySqlCrashTest, ACompactedLeafSurvivesACrashAtEveryRecordAndStaysRout
             load += "(" + std::to_string(id) + ", 'v')" + (id < 600 ? ", " : "");
         }
         Ok(d0, load);
-        // The second leaf, emptied of keys: every row of it deleted and purged.
+        // The second leaf, emptied of live keys: every row of it deleted.
         auto oid = rig->core(0).catalog().FindTableOidByName(::kds::catalog::kNamespacePublic, "t");
         ASSERT_TRUE(oid.ok());
         auto access = rig->core(0).catalog().InitTableAccess(oid.value());
@@ -439,7 +401,14 @@ TEST(PurgeKeySqlCrashTest, ACompactedLeafSurvivesACrashAtEveryRecordAndStaysRout
         const std::string window =
             " WHERE id BETWEEN " + std::to_string(low) + " AND " + std::to_string(high);
         Ok(d0, "DELETE FROM t" + window);
-        Ok(d0, "PURGE FROM t" + window);
+        if (driver_first) {
+            for (int step = 0; step < 100; ++step) {
+                auto owed = d0.StepTombstoneRetire(64);
+                ASSERT_TRUE(owed.ok()) << owed.status().message();
+                if (!owed.value()) break;
+            }
+            EXPECT_EQ(d0.retire_queue().counters().pending, 0u);
+        }
         ASSERT_TRUE(rig->Snapshot(before.path).ok());
         Ok(d0, "INSERT INTO t VALUES (" + std::to_string(low) + ", 'back')");
         ASSERT_TRUE(rig->Snapshot(after.path).ok());
@@ -460,8 +429,21 @@ TEST(PurgeKeySqlCrashTest, ACompactedLeafSurvivesACrashAtEveryRecordAndStaysRout
         ASSERT_TRUE(access.ok());
         testing_race::ExpectBtreeSeparatorsBoundTheirSubtrees(db.store(),
                                                               access.value()->desc_page_id);
-        EXPECT_TRUE(KeyIsRetired(db, low + 1)) << where;
+        // A row of the emptied leaf is no row on any cut, retired or not.
+        EXPECT_TRUE(crash_rig::Ids(db.dispatcher(),
+                                   "SELECT id FROM t WHERE id = " + std::to_string(low + 1))
+                        .empty())
+            << where;
+        if (driver_first) EXPECT_TRUE(KeyIsRetired(db, low + 1)) << where;
     });
+}
+
+TEST(RetireAtInsertCrashTest, ALeafTheDriverEmptiedIsCompactedAndSurvivesACrashAtEveryRecord) {
+    ACompactedLeafSurvivesEveryCut(/*driver_first=*/true);
+}
+
+TEST(RetireAtInsertCrashTest, ALeafOfTombstonesIsCompactedAndSurvivesACrashAtEveryRecord) {
+    ACompactedLeafSurvivesEveryCut(/*driver_first=*/false);
 }
 
 }  // namespace

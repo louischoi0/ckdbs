@@ -69,7 +69,7 @@ StatusOr<std::uint64_t> EmbeddedKeyId(const catalog::Schema& schema,
 // refusal - a refused value is not known to match no row), or bounds that
 // are not this shape (one end alone, nothing bound, more values than the
 // key has columns). A read leaves such conjuncts to its residual, which
-// answers them on every row; `PURGE` refuses them.
+// answers them on every row.
 struct EmbeddedKeyWindow {
     std::uint64_t lo = 0;
     std::uint64_t hi = 0;

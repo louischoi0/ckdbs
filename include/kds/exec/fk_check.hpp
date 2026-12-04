@@ -79,7 +79,7 @@ enum class FkVerdict : std::uint8_t {
 // descends, reads the two header fields as the **witness** that the busy
 // writer is an `UPDATE` - its head not delete-marked and over a predecessor
 // - since every writer that places or delete-marks the row holds `X`,
-// which refused the `S` (a `PURGE` retire stamps no transaction; CP-S2b,
+// which refused the `S` (a retire stamps no transaction; CP-S2b,
 // `U`). Optional so the paths that
 // cannot wait keep F3's retryable refusal.
 struct BusyHead {

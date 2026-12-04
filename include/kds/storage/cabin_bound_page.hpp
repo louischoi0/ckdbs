@@ -31,7 +31,7 @@
 // **The tuple key is authoritative and the hint is advisory**, which is C2 carried
 // over from the observational class unchanged. Under K1 a stored Keystone id
 // is a name: it can dangle - the row may be gone - and it comes to mean a
-// different row only after a `PURGE` freed it (`heap-and-tuple.md` §4.1c).
+// different row only after its row was deleted (`heap-and-tuple.md` §4.1d).
 // An entry is a contribution, summed and settled, and its tuple key is never
 // resolved to read a row, so a re-placed key's old entries stay the old
 // row's and cost nothing. A wrong hint costs a descent and never a wrong

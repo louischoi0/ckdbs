@@ -1271,14 +1271,6 @@ TEST_F(KeySetTxnTest, AWriteByListRunsEveryCheckTheWalkRuns) {
     EXPECT_EQ(Run(0, s, "UPDATE f SET st = 'held' WHERE id IN (1, 3)"), "UPDATED 2");
 }
 
-// `PURGE` by list stays refused: CU-Q5 names UPDATE and DELETE only.
-TEST_F(KeySetTxnTest, APurgeByListIsStillRefused) {
-    Session s;
-    ASSERT_EQ(Run(0, s, "DELETE FROM t WHERE id IN (2, 3)"), "DELETED 2");
-    const std::string reply = Run(0, s, "PURGE FROM t WHERE id IN (2, 3)");
-    EXPECT_EQ(reply.rfind("ERR", 0), 0u) << reply;
-}
-
 TEST_F(KeySetTxnTest, ARepeatableReadSnapshotKeepsTheVersionsItBeganWith) {
     Session reader;
     Session writer;

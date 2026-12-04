@@ -184,8 +184,8 @@ TEST_F(RedoTest, ReplayingTwiceIsAByteForByteNoOp) {
     EXPECT_EQ(second.value().skipped_by_lsn, 5u);
 }
 
-TEST_F(RedoTest, APurgesSlotRetireReplaysOnceAndTwiceIsANoOp) {
-    // BH-R7 (`instructions/v3.0.0/workorder-bh-purge-key.md`): a `PURGE`
+TEST_F(RedoTest, ARetiresSlotRetireReplaysOnceAndTwiceIsANoOp) {
+    // BH-R7 (`instructions/v3.0.0/workorder-bh-purge-key.md`), RT3: a retire
     // logs `SLOT_RETIRE` at `kNoTxnId`, no transaction's. Redo applies it
     // with the rollback's own applier - the slot answers NotFound - and a
     // second pass over the same range moves no byte.

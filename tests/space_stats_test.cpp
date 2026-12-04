@@ -2,7 +2,7 @@
 // divide** (DF-S4, `instructions/v3.4.0/workorder-df-statistics-coverage.md`
 // §2 part D, DF-Q9 (a)): `sys.relation_stats`' `est_delete_marked`,
 // `leaf_divisions` and `leaf_compactions`, and `sys.indexes`'
-// `leaf_divisions`. One dispatcher with a transaction manager - a `PURGE`
+// `leaf_divisions`. One dispatcher with a transaction manager - a retire
 // needs one - and the join planner's statistics, whose steward the cells
 // step by hand.
 
@@ -10,6 +10,8 @@
 #include <string>
 
 #include <gtest/gtest.h>
+
+#include "retire_keys.hpp"
 
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/server/command_dispatcher.hpp"
@@ -122,9 +124,8 @@ TEST_F(SpaceStatsTest, TheStewardsSampleCountsDeleteMarkedRowsAndMovesNoGenerati
     EXPECT_EQ(stats_.generation(), generation)
         << "the space estimate published a planner snapshot";
 
-    // A `PURGE` retires the marked rows, and a later seed brings the
-    // estimate down.
-    ASSERT_EQ(Run("PURGE FROM m WHERE id <= 3"), "PURGED 3");
+    // The marked rows retired, and a later seed brings the estimate down.
+    ASSERT_EQ(testing_retire::RetireKeys(boot_->catalog, store_, /*wal=*/nullptr, "m", 1, 3), 3u);
     Steward(kSecond + 2 * stats::PlanStats::kReseedNs);
     EXPECT_EQ(stats_.EstDeleteMarked(OidOf("m")), 0u);
     EXPECT_EQ(stats_.generation(), generation);
@@ -159,10 +160,10 @@ TEST_F(SpaceStatsTest, ADivisionIsCountedAndAnAppendIsNot) {
 TEST_F(SpaceStatsTest, AFullLeafWithARetiredSlotIsCompactedInPlaceOfADivision) {
     Ok("CREATE TABLE c (id int64, v int64) BTREE");
     Insert("c", 2, 2, 600);
-    // A key of the full first leaf deleted and purged: its slot is retired,
-    // keyless, and still takes its room.
+    // A key of the full first leaf deleted and retired: its slot is keyless
+    // and still takes its room.
     ASSERT_EQ(Run("DELETE FROM c WHERE id = 4"), "DELETED 1");
-    ASSERT_EQ(Run("PURGE FROM c WHERE id = 4"), "PURGED 1");
+    ASSERT_EQ(testing_retire::RetireKeys(boot_->catalog, store_, /*wal=*/nullptr, "c", 4, 4), 1u);
     Ok("INSERT INTO c VALUES (3, 3)");
     EXPECT_EQ(Relation("c", "leaf_compactions"), "1");
     EXPECT_EQ(Relation("c", "leaf_divisions"), "0");

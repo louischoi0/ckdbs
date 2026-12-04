@@ -10,7 +10,7 @@
 
 // DN-S3 (`instructions/v3.5.0/workorder-dn-heap-rowid.md` §5): the paths
 // that find a heap's row by its Keystone - a foreign key to a heap whose
-// Keystone is its declared primary key (DN-Q5 (a)), `PURGE` by that Keystone
+// Keystone is its declared primary key (DN-Q5 (a)), a deleted Keystone named again
 // (DN-Q6 (a)), the ordered index walk resolved at an entry's rowid, and a
 // Cabin and a Waystone over a heap (DN-Q10 (a): their hint is the rowid).
 
@@ -62,10 +62,10 @@ TEST_F(HeapConsumersTest, ADeclaredKeystoneHeapIsAForeignKeyParent) {
     Ok("CREATE TABLE child (id int64, hid_id int64 REFERENCES hid)", "CREATED");
 }
 
-// DN-Q6 (a): PURGE by Keystone on a declared-Keystone heap retires the
-// deleted rows of its window; the hidden Keystone's heap refuses PURGE. A
-// deleted key is free with or without it (KEY-AA-001-S2, Q12 (a)).
-TEST_F(HeapConsumersTest, PurgeRetiresADeclaredKeystoneHeapsDeletedRows) {
+// A declared-Keystone heap's deleted key is free (KEY-AA-001-S2, Q12 (a)):
+// the `INSERT` naming it retires its tombstone, found through the Keystone
+// index (DN-Q6 (a)).
+TEST_F(HeapConsumersTest, ADeclaredKeystoneHeapsDeletedKeysAreNamedAgain) {
     Ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
     Ok("CREATE INDEX pv ON p (v)", "CREATED");
     for (int i = 1; i <= 40; ++i) {
@@ -73,11 +73,10 @@ TEST_F(HeapConsumersTest, PurgeRetiresADeclaredKeystoneHeapsDeletedRows) {
            "INSERTED");
     }
     Ok("DELETE FROM p WHERE id >= 10 AND id < 20", "DELETED");
-    // Named before the purge: the INSERT retires the tombstone itself.
+    // Each INSERT retires the tombstone itself.
     Ok("INSERT INTO p VALUES (15, 3)", "INSERTED");
-    Ok("PURGE FROM p WHERE id >= 12 AND id < 18", "PURGED 5");  // 15 is live
-    Ok("INSERT INTO p VALUES (13, 3)", "INSERTED");  // a purged key
-    Ok("INSERT INTO p VALUES (11, 3)", "INSERTED");  // a tombstone outside the window
+    Ok("INSERT INTO p VALUES (13, 3)", "INSERTED");
+    Ok("INSERT INTO p VALUES (11, 3)", "INSERTED");
     Refused("INSERT INTO p VALUES (15, 0)", "duplicate tuple key");
     // The key lookup and the index probe find each new row once and no
     // deleted one: ids 3 and 7 held v = 3 before, and 11, 13 and 15 hold it now.
@@ -89,27 +88,19 @@ TEST_F(HeapConsumersTest, PurgeRetiresADeclaredKeystoneHeapsDeletedRows) {
             << key;
         EXPECT_EQ(std::count(ids.begin(), ids.end(), key), 1) << key;
     }
-
-    Ok("CREATE TABLE h (v int64) HEAP", "CREATED");
-    Refused("PURGE FROM h WHERE keyidentity = 1", "heap");
 }
 
-// A heap's PURGE walk is in page order: placed in descending key order, a
-// window's keys lie on both sides of keys past `hi`, and every one is judged
-// once - the walk does not stop at the first key past the window.
-TEST_F(HeapConsumersTest, PurgeJudgesAHeapsWindowWhateverItsPageOrder) {
+// A heap is in no key order: placed in descending key order, a deleted key
+// is found through the Keystone index wherever its row lies, and is free.
+TEST_F(HeapConsumersTest, ADeletedKeyIsFreeWhateverTheHeapsPageOrder) {
     Ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
     for (int i = 600; i >= 1; --i) {
         Ok("INSERT INTO p VALUES (" + std::to_string(i) + ", " + std::to_string(i % 7) + ")",
            "INSERTED");
     }
     Ok("DELETE FROM p WHERE id >= 100 AND id < 500", "DELETED 400");
-    Ok("PURGE FROM p WHERE id >= 200 AND id < 400", "PURGED 200");
-    Ok("PURGE FROM p WHERE id >= 200 AND id < 400", "PURGED 0");
-    Ok("PURGE FROM p WHERE id = 450", "PURGED 1");
-    Refused("PURGE FROM p WHERE id = 50", "is live");
-    // Every deleted key is free, purged (200, 399, 450) or not (199, 400,
-    // 451: KEY-AA-001-S2), and a live one is the duplicate it was.
+    // Every deleted key is free (KEY-AA-001-S2), and a live one is the
+    // duplicate it was.
     for (const int key : {199, 400, 451, 200, 399, 450}) {
         Ok("INSERT INTO p VALUES (" + std::to_string(key) + ", 0)", "INSERTED");
     }
@@ -117,19 +108,18 @@ TEST_F(HeapConsumersTest, PurgeJudgesAHeapsWindowWhateverItsPageOrder) {
     EXPECT_EQ(Rows("SELECT COUNT(*) FROM p").rows.at(0).at(0), "206");
 }
 
-// **A key PURGE freed and an INSERT named again never meets its old
-// entries** (DN-R3): before the slot release the Keystone index holds the
-// purged row's entry beside the new one, and after it the purged slot is
-// freed and taken by another key - in both, every probe of the key answers
-// the new row alone, and the key is bound again.
-TEST_F(HeapConsumersTest, APurgedKeyNamedAgainMeetsNoStaleEntryAcrossTheRelease) {
+// **A deleted key an INSERT named again never meets its old entries**
+// (DN-R3): before the slot release the Keystone index holds the retired
+// row's entry beside the new one, and after it the retired slot is freed
+// and taken by another key - in both, every probe of the key answers the
+// new row alone, and the key is bound again.
+TEST_F(HeapConsumersTest, ADeletedKeyNamedAgainMeetsNoStaleEntryAcrossTheRelease) {
     Ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
     Ok("CREATE INDEX pv ON p (v)", "CREATED");
     for (int i = 1; i <= 300; ++i) {
         Ok("INSERT INTO p VALUES (" + std::to_string(i) + ", 1)", "INSERTED");
     }
     Ok("DELETE FROM p WHERE id >= 100 AND id < 200", "DELETED 100");
-    Ok("PURGE FROM p WHERE id >= 100 AND id < 200", "PURGED 100");
     const auto check = [&](const char* when, const char* total) {
         SCOPED_TRACE(when);
         for (const int key : {100, 150, 199}) {
@@ -145,7 +135,7 @@ TEST_F(HeapConsumersTest, APurgedKeyNamedAgainMeetsNoStaleEntryAcrossTheRelease)
     for (int i = 100; i < 200; ++i) {
         Ok("INSERT INTO p VALUES (" + std::to_string(i) + ", 2)", "INSERTED");
     }
-    // Keys the purged slots can take once released.
+    // Keys the retired slots can take once released.
     for (int i = 1000; i < 1100; ++i) {
         Ok("INSERT INTO p VALUES (" + std::to_string(i) + ", 3)", "INSERTED");
     }
@@ -156,7 +146,7 @@ TEST_F(HeapConsumersTest, APurgedKeyNamedAgainMeetsNoStaleEntryAcrossTheRelease)
         if (!owed.value()) break;
     }
     EXPECT_GE(db_->dispatcher().last_heap_release().freed, 90u)
-        << "the purged slots are freed once no entry names them";
+        << "the retired slots are freed once no entry names them";
     for (int i = 2000; i < 2100; ++i) {
         Ok("INSERT INTO p VALUES (" + std::to_string(i) + ", 4)", "INSERTED");
     }
@@ -164,7 +154,7 @@ TEST_F(HeapConsumersTest, APurgedKeyNamedAgainMeetsNoStaleEntryAcrossTheRelease)
     EXPECT_EQ(Rows("SELECT COUNT(*) FROM p WHERE v = 4").rows.at(0).at(0), "100");
 }
 
-// A heap parent's key PURGE freed is a parent again once named again, and
+// A heap parent's deleted key is a parent again once named again, and
 // D9(a)'s `S` on it fences a parent DELETE as on a btree; the reverse check
 // over a heap child answers from the walk and from a Cabin.
 TEST_F(HeapConsumersTest, AHeapParentHoldsUnderTheForeignKeysRules) {
@@ -177,10 +167,8 @@ TEST_F(HeapConsumersTest, AHeapParentHoldsUnderTheForeignKeysRules) {
     Ok("INSERT INTO xfer VALUES (1, 5)", "INSERTED");
     Refused("DELETE FROM acct WHERE id = 5", "FK_VIOLATION");
 
-    // Deleted, purged and named again: a parent again.
+    // Deleted and named again: a parent again.
     Ok("DELETE FROM acct WHERE id = 7", "DELETED 1");
-    Refused("INSERT INTO xfer VALUES (2, 7)", "FK_VIOLATION");
-    Ok("PURGE FROM acct WHERE id = 7", "PURGED 1");
     Refused("INSERT INTO xfer VALUES (2, 7)", "FK_VIOLATION");
     Ok("INSERT INTO acct VALUES (7, 1)", "INSERTED");
     Ok("INSERT INTO xfer VALUES (2, 7)", "INSERTED");
@@ -230,11 +218,10 @@ TEST(HeapConsumersCabinTest, ACabinOnAHeapChildAnswersTheReverseCheck) {
     ok("DELETE FROM acct WHERE id = 2", "DELETED 1");
     EXPECT_EQ(db.Execute("DELETE FROM acct WHERE id = 1").rfind("ERR FK_VIOLATION", 0), 0u);
     // The child moved off 1 keeps its key in 1's set, a surplus the
-    // re-check subtracts; deleted, purged and its key named again under
+    // re-check subtracts; deleted and its key named again under
     // another parent, the set's stale key is a row that names 3.
     ok("UPDATE xfer SET acct_id = 3 WHERE id = 1", "UPDATED 1");
     ok("DELETE FROM xfer WHERE id = 1", "DELETED 1");
-    ok("PURGE FROM xfer WHERE id = 1", "PURGED 1");
     ok("INSERT INTO xfer VALUES (1, 4)", "INSERTED");
     ok("DELETE FROM acct WHERE id = 1", "DELETED 1");
     ok("DELETE FROM acct WHERE id = 3", "DELETED 1");

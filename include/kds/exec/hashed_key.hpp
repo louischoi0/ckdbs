@@ -9,7 +9,7 @@
 // pins the whole key goes to the home in one descent and takes the row there
 // if it is visible and carries the key; every other outcome is the index's
 // (DR-R11). A row whose home is bound - by another key that hashed to it, by
-// a deleted row of the same key until a `PURGE`, by a row whose key moved
+// a deleted row of the same key until it is retired, by a row whose key moved
 // away - is issued an id in `[2^47, 2^48)`, which no home ever is.
 //
 // **The home is a fast path and never an authority** (`[quiet-wrong]`,

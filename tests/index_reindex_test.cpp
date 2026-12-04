@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include "retire_keys.hpp"
+
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/session.hpp"
@@ -80,7 +82,7 @@ TEST_F(ReindexTest, ARebuildDropsTheEntriesOfRowsThatLeftTheRelationUnderANewOid
     for (int i = 100; i < 110; ++i) Ok("INSERT INTO t VALUES (" + std::to_string(i) + ", 0)", &s);
     Ok("ROLLBACK", &s);
     Ok("DELETE FROM t WHERE id <= 5");
-    Ok("PURGE FROM t WHERE id <= 5");
+    ASSERT_EQ(testing_retire::RetireKeys(boot_->catalog, store_, /*wal=*/nullptr, "t", 1, 5), 5u);
     ASSERT_EQ(IndexField("by_owner", "entries"), "30") << "20 inserted, 10 rolled back";
     const std::string old_oid = IndexField("by_owner", "index_oid");
     const std::string before = Run("SELECT id, owner, note FROM t WHERE owner = 7");
