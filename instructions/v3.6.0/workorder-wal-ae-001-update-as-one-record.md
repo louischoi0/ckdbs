@@ -185,7 +185,7 @@ records, to the live rollback's trail.
 | Q2 | What saving opens a build. | a tenth of the whole log a commit for E2, a twentieth for E1, each in a cell of the operator's shapes or scenario 5 | (b) GB-R5's 1 %; (c) the operator's numbers | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796345114311), at S0's opening |
 | Q3 `[quiet-wrong]` | E1's undo part and redo's check. | the undo part carries the prior tuple's `tuple_key` and `trx_id`; redo compares them with the slot before it applies either part and refuses by name | (b) no check: the gates and S1's proof | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796347976530), at S1's opening; R8 reserves a `[quiet-wrong]` mark for the operator and the runner's standing auto-gate word overrides it for this run. Costs no byte: `tuple_key` and `prior_trx_id` are fields today's undo append already carries (`wal-ae-001-s1-proof.md` §3, §4) |
 | Q4 `[quiet-wrong]` | E2's correctness basis. | E2a with E2b's fallback, proven in S1 before any code; E2 is built only if E1 is. **Since S0, CLA proposes (b)** (`wal-ae-001-s0-census.md` §7) | (b) E2 stays on paper; (c) E2b alone, the writer deciding per update | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796347976530), at S1's opening, on S0's refutation of H2; H4 is not proven, and §5 of S0's census stays on record for a later order |
-| Q5 | The format event. | one event carrying WAL-AC-001's kinds and this order's, if both are built; else each after the other closes | (b) each on its own | |
+| Q5 | The format event. | one event carrying WAL-AC-001's kinds and this order's, if both are built; else each after the other closes | (b) each on its own | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796349184340), at S2's opening: WAL-AC-001 and BTREE-AA-001 are `written`, not opened, so nothing else is built to share the event and this order's kinds 42 and 43 go alone; WAL-AB-001's format event (segment 3, superblock 44) landed on `dev` at `bb30ac859`, in this branch's base, and its open part (the body pool's Q10) is no format event - so §8's wait is read as met, also CLA's proposal adopted under auto gate (runner run 1796349184340) |
 
 ## 6. Stages
 
@@ -306,3 +306,50 @@ refused under auto gate, and `msync` answered HTTP 403 as at S0. To be
 retried; the next tag of this milestone takes the number then highest.
 S1 was merged into `origin/dev` as `85595d2fd` (`--no-verify`, the hook
 skipped: suite 5927/5927 at `8988eabcf`, documents only since).
+
+### WAL-AE-001-S2 landed 2026-12-04
+
+[implemented] E1, on `wf-wal-ae-001` from `0ca141d9e`, runner runs
+1796349184340 and 1796356683389 (auto gate). One record `UPDATE_ROW` (42,
+packed 43; `kMaxAssignedRecordType` 43), 48 fixed bytes ahead of the before-
+and after-images, whose decoder rebuilds today's `UNDO_WRITE` and
+`HEAP_OVERWRITE` payloads byte for byte and admits exactly one encoding. The
+update walk runs index maintenance first, then reserves the undo slot
+(`UndoLog::Reserve`, `TxnManager::ReserveUndo`), encodes the payload whole,
+overwrites, appends through `WalManager::AppendRowOrStop` (any refusal stops
+the log), stamps both pages, releases the undo page and publishes the head;
+the no-log path keeps `AppendUndo`. Redo splits the record, checks both
+pages before either is laid (R5: page types, undo page id, `kNoTxnId`; Q3:
+key and `trx_id`; slot capacity), then lays each part through its own LSN
+gate; analysis takes the undo head from the payload, notes both pages dirty
+and raises `max_page_id` over both. No superblock move: an older build
+refuses 42/43 at redo before its undo phase - so the `z` rule, not a `y` tag.
+Q5 (a) and §8's wait read as met, marked under auto gate. Specs: `wal.md`
+§5.2, §11a, §13; `txn.md` §3.3.
+
+[verified] S2's gates. critics-developer, one pass. **Applied**: the slot
+capacity check in the pre-pass (the reviewer's fix: without it the undo page
+could be laid before the data page's part refused); an `UPDATE_ROW` arm in
+`wal_packed_row_test.cpp`; a packed record's rebuilt length checked exactly
+(`DecodeUpdateRow(rebuilt)` in redo and analysis); slot and length carried
+in the split pair; a "not an undo page" cell; the dead padding cell replaced
+by an odd-length one; stale comments moved. **Rejected**: one shared
+`UNDO_WRITE` payload builder (the codec cell pins byte equality, and the
+live undo path stays untouched); splitting redo's `apply_page` into gate and
+lay steps (`admit` was checked against it case by case); an
+`AppendUndo`/`ReserveUndo` prologue helper and the `note_in_use` refactor
+(pre-existing code, outside the stage); stamp-audit cover for the undo page.
+**Not built**, named: torn undo- and data-page heal cells specific to
+`UPDATE_ROW`; a fail-stop injection cell for a refused append; a cell for a
+statement re-run after a refusal inside index maintenance (latent, review
+finding 5: the structural re-run beside an assertion reservation); version
+walk and backup cells specific to E1 - the existing suites (`PackedRowCrash`
+update and rollback cut at every record, `SimLoop` backup and crash seeds)
+run updates through both and are green. Pins moved: `WalPayloadTest` (42/43
+named and paired) and `WalGoldenLog` re-pinned to `0x3d7a1fab` with its
+reason. Suite: **5933/5933** (`ctest -LE bs-nightly`, Debug, `TMPDIR=/tmp`,
+04:04 to 04:42 UTC); targeted cells 203/203. A first run without `TMPDIR`
+failed 726 cells on the host's missing `/data/local/tmp` - environmental,
+not read. **Time**: the stage's 25 minutes were exceeded - three Debug
+builds (about 73 minutes) and two full suites (about 78 minutes). Overhead
+not measured; measured at the milestone's close (S3).

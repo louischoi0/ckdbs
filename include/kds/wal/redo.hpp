@@ -100,4 +100,26 @@ struct RedoStats {
 StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::PageStore& store,
                          const AnalysisResult& analysis);
 
+// **An UPDATE_ROW as the two records it stands for** (WAL-AE-001, proof §3):
+// an UNDO_WRITE naming the undo page and a HEAP_OVERWRITE naming the data
+// page, each at the record's LSN, their payloads rebuilt into `undo_buf` and
+// `row_buf` byte for byte as today's writer appends them. `record` is kind
+// 42 (a packed one is taken through `AsRowRecord` first). Refuses
+// `Corruption`, naming the LSN, every payload R5's first check refuses - not
+// one encoding, an undo type other than `kOverwrite`, a `kNoTxnId` writer, an
+// undo page that is the data page, a record the undo page's own checks
+// refuse (`txn::CheckUndoWriteAt`) - so the caller lays neither page.
+struct UpdateRowPair {
+    DecodedRecord undo;
+    DecodedRecord row;
+    std::uint16_t slot = 0;
+    std::uint16_t tuple_len = 0;
+    std::uint64_t tuple_key = 0;     // what the slot's Keystone id must be (Q3)
+    std::uint64_t prior_trx_id = 0;  // what the slot's trx_id must be (Q3)
+};
+// `rebuilt`: `record` is a PACKED_UPDATE_ROW as `AsRowRecord` handed it back,
+// its payload unpadded (`DecodeUpdateRow`).
+StatusOr<UpdateRowPair> SplitUpdateRow(const DecodedRecord& record, std::vector<std::byte>& undo_buf,
+                                       std::vector<std::byte>& row_buf, bool rebuilt = false);
+
 }  // namespace kds::wal

@@ -416,6 +416,11 @@ StatusOr<std::uint16_t> UndoPageAppend(std::span<std::byte, kPageSize> page,
 // twice is idempotent.
 Status UndoPageWriteAt(std::span<std::byte, kPageSize> page, std::uint16_t offset,
                        const UndoRecordFields& fields, std::span<const std::byte> image);
+// The checks `UndoPageWriteAt` makes before it reads the page: the record's
+// own (`UndoPageAppend`'s) and the offset's extent. Redo's UPDATE_ROW asks
+// them before either of its pages is laid (WAL-AE-001-R5).
+Status CheckUndoWriteAt(std::uint16_t offset, const UndoRecordFields& fields,
+                        std::span<const std::byte> image);
 
 struct DecodedUndoRecord {
     UndoRecordFields fields;

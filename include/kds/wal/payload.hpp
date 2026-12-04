@@ -399,6 +399,91 @@ StatusOr<std::size_t> EncodeUndoWrite(std::span<std::byte> out, const UndoWriteP
                                       std::span<const std::byte> image);
 StatusOr<DecodedUndoWrite> DecodeUndoWrite(std::span<const std::byte> in);
 
+// ---- UPDATE_ROW ----------------------------------------------------------
+//
+// An update's undo append and row record as one record (WAL-AE-001, proof
+// `instructions/v3.6.0/wal-ae-001-s1-proof.md` §3). The envelope's
+// `page_id` is the **data page** and its `txn_id` the writer; the payload
+// carries the undo part and the row part, and a field the two share is
+// written once:
+//
+//   offset 0  undo_page_id      u32  the UNDO_WRITE envelope's page_id
+//          4  undo_offset       u16  UndoWritePayload::offset
+//          6  slot              u16  HeapWritePayload::slot, the tail's target_slot
+//          8  tuple_len         u16  the tuple's and the before-image's length
+//         10  undo_type         u8   the tail's type; kOverwrite only
+//         11  undo_flags        u8   the tail's
+//         12  undo_reserved     u16  the tail's
+//         14  zero              u16  0, so the 8-byte fields are aligned
+//         16  prior_trx_id      u64  UndoWritePayload::prior_trx_id
+//         24  prior_undo_ptr    u64  UndoWritePayload::prior_undo_ptr
+//         32  txn_prev_undo_ptr u64  the tail's
+//         40  tuple_key         u64  the tail's
+//         48  before-image      tuple_len bytes
+//             new tuple         tuple_len bytes
+//
+// Rebuilt, not carried: both records' `trx_id` (the envelope's), the row's
+// `undo_ptr` (`undo_page_id << 16 | undo_offset`), the tail's
+// `target_page_id` (the envelope's page) and `image_len` and `tail_len`
+// (from `tuple_len`: a row's size is a schema constant, invariant 13, so
+// the before-image and the new tuple are one length). `wal::SplitUpdateRow`
+// (`redo.hpp`) is the one rebuild.
+
+struct UpdateRowFields {
+    PageId undo_page_id;
+    std::uint16_t undo_offset;
+    std::uint16_t slot;
+    std::uint16_t tuple_len;  // set from the images on encode
+    std::uint8_t undo_type;
+    std::uint8_t undo_flags;
+    std::uint16_t undo_reserved;
+    std::uint64_t prior_trx_id;
+    std::uint64_t prior_undo_ptr;
+    std::uint64_t txn_prev_undo_ptr;
+    std::uint64_t tuple_key;
+};
+
+inline constexpr std::size_t kUpdateRowUndoPageOffset = 0;
+inline constexpr std::size_t kUpdateRowUndoOffsetOffset = 4;
+inline constexpr std::size_t kUpdateRowSlotOffset = 6;
+inline constexpr std::size_t kUpdateRowTupleLenOffset = 8;
+inline constexpr std::size_t kUpdateRowUndoTypeOffset = 10;
+inline constexpr std::size_t kUpdateRowUndoFlagsOffset = 11;
+inline constexpr std::size_t kUpdateRowUndoReservedOffset = 12;
+inline constexpr std::size_t kUpdateRowZeroOffset = 14;
+inline constexpr std::size_t kUpdateRowPriorTrxIdOffset = 16;
+inline constexpr std::size_t kUpdateRowPriorUndoPtrOffset = 24;
+inline constexpr std::size_t kUpdateRowTxnPrevUndoPtrOffset = 32;
+inline constexpr std::size_t kUpdateRowTupleKeyOffset = 40;
+// 4+2+2+2+1+1+2 = 14, two zero bytes to 16, then four u64s: 48. The images
+// start 8-aligned.
+inline constexpr std::size_t kUpdateRowFixedSize = 48;
+
+constexpr std::size_t UpdateRowSize(std::size_t tuple_len) noexcept {
+    return kUpdateRowFixedSize + 2 * tuple_len;
+}
+
+struct DecodedUpdateRow {
+    UpdateRowFields fields;
+    std::span<const std::byte> before;  // views into the caller's buffer
+    std::span<const std::byte> tuple;
+};
+
+// `fields.tuple_len` is ignored on encode and set from `tuple.size()`; a
+// `before` of another length is refused InvalidArgument, as are a 48-bit
+// field above 48 bits and an image longer than a u16 length.
+StatusOr<std::size_t> EncodeUpdateRow(std::span<std::byte> out, const UpdateRowFields& fields,
+                                      std::span<const std::byte> before,
+                                      std::span<const std::byte> tuple);
+// Refuses `Corruption` for anything that is not exactly one encoding: a
+// payload shorter than `UpdateRowSize(tuple_len)` or longer than its record
+// alignment, a nonzero byte in the padding or at `kUpdateRowZeroOffset`, a
+// `prior_trx_id` above 48 bits, an `undo_page_id` of 0 or kInvalidPageId.
+// The checks that need the envelope or the undo record's own rules are
+// `SplitUpdateRow`'s. `rebuilt` is a packed record's payload as
+// `AsRowRecord` rebuilt it, which is its size exactly, never padded.
+StatusOr<DecodedUpdateRow> DecodeUpdateRow(std::span<const std::byte> in, bool rebuilt = false);
+
 // ---- FULL_PAGE_IMAGE -----------------------------------------------------
 //
 // The whole page, verbatim, for the first modification of a headered page
@@ -635,6 +720,7 @@ constexpr RecordType PackedRowKindOf(RecordType row_kind) noexcept {
         case RecordType::kHeapOverwrite: return RecordType::kPackedHeapOverwrite;
         case RecordType::kBtreeInsert: return RecordType::kPackedBtreeInsert;
         case RecordType::kUndoWrite: return RecordType::kPackedUndoWrite;
+        case RecordType::kUpdateRow: return RecordType::kPackedUpdateRow;
         default: return RecordType::kInvalid;
     }
 }
@@ -646,6 +732,7 @@ constexpr RecordType RowKindOfPacked(RecordType packed) noexcept {
         case RecordType::kPackedHeapOverwrite: return RecordType::kHeapOverwrite;
         case RecordType::kPackedBtreeInsert: return RecordType::kBtreeInsert;
         case RecordType::kPackedUndoWrite: return RecordType::kUndoWrite;
+        case RecordType::kPackedUpdateRow: return RecordType::kUpdateRow;
         default: return RecordType::kInvalid;
     }
 }

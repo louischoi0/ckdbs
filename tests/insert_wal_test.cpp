@@ -414,11 +414,16 @@ TEST_F(InsertWalTest, AnUpdatesSpillIsNotedAndItsUndoRecordPrecedesItsAppend) {
         return tail.size();
     };
 
-    // Two undo records: the before-image, and the spill's. One would mean
-    // the spill was not noted, and the ordering below would be the
-    // before-image's rather than a statement about the spill.
-    EXPECT_EQ(CountOf(tail, wal::RecordType::kUndoWrite), 2u)
-        << "one undo record for the before-image and one for the spill";
+    // Two undo records: the before-image, carried by the update's one
+    // record (UPDATE_ROW, WAL-AE-001) after the spill, and the spill's own
+    // UNDO_WRITE. Without the spill's the ordering below would have nothing
+    // to be about.
+    EXPECT_EQ(CountOf(tail, wal::RecordType::kUndoWrite), 1u)
+        << "one undo record for the spill";
+    EXPECT_EQ(CountOf(tail, wal::RecordType::kUpdateRow), 1u)
+        << "one record for the before-image and the row";
+    EXPECT_LT(index_in_tail(wal::RecordType::kVarHeapAppend),
+              index_in_tail(wal::RecordType::kUpdateRow));
     ASSERT_LT(index_in_tail(wal::RecordType::kVarHeapAppend), tail.size())
         << "the value spilled but no VARHEAP_APPEND was logged";
     EXPECT_LT(index_in_tail(wal::RecordType::kUndoWrite),
@@ -528,10 +533,10 @@ TEST_F(InsertWalTest, AnUpdateThatSpillsLogsTheValueItSpilled) {
         return types.size();
     };
     const std::size_t append = index_of(wal::RecordType::kVarHeapAppend);
-    const std::size_t overwrite = index_of(wal::RecordType::kHeapOverwrite);
+    const std::size_t overwrite = index_of(wal::RecordType::kUpdateRow);
     ASSERT_LT(append, types.size());
     ASSERT_LT(overwrite, types.size());
-    EXPECT_LT(append, overwrite) << "VARHEAP_APPEND must precede the HEAP_OVERWRITE";
+    EXPECT_LT(append, overwrite) << "VARHEAP_APPEND must precede the UPDATE_ROW";
 }
 
 TEST_F(InsertWalTest, AnInlineValueLogsNoVarHeapRecord) {

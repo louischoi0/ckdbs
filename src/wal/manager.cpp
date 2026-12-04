@@ -601,6 +601,13 @@ StatusOr<Lsn> WalManager::AppendRow(const RecordSpec& spec, std::span<const std:
     return Append(spec, payload);
 }
 
+StatusOr<Lsn> WalManager::AppendRowOrStop(const RecordSpec& spec,
+                                          std::span<const std::byte> payload) {
+    auto lsn = AppendRow(spec, payload);
+    if (!lsn.ok() && !stream_->stopped()) return stream_->FailStop(lsn.status());
+    return lsn;
+}
+
 StatusOr<WalManager::LoggedPageImage> WalManager::LogPageImage(
     PageId page_id, std::span<const std::byte, kPageSize> page) {
     // Packed first, on this stack: the caller holds the page exclusive, so

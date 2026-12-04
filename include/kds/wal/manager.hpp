@@ -328,6 +328,12 @@ public:
     // under whatever holds the caller logs under; `stats()` counts the
     // record under the kind it was appended as.
     StatusOr<Lsn> AppendRow(const RecordSpec& spec, std::span<const std::byte> payload);
+    // AppendRow for a record **appended after the pages it describes were
+    // changed with nothing durable behind them** (an UPDATE_ROW, WAL-AE-001
+    // proof §6): any refusal stops the log, whatever refused it, so no copy
+    // of either page reaches the device and the next mount recovers the
+    // durable prefix. The ring's refusal already stops it (`AppendThrough`).
+    StatusOr<Lsn> AppendRowOrStop(const RecordSpec& spec, std::span<const std::byte> payload);
 
     // The write fetch's image (`durability.hpp`), at `kNoTxnId`: a
     // PACKED_PAGE_IMAGE when the page packs smaller than itself, else a
