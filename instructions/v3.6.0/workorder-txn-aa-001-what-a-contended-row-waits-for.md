@@ -25,6 +25,13 @@ never the operator's own mark.
 neighbour: it measures the hold at scenario 5 and builds no remedy; this
 order reads C02, and S4 is where the two meet.
 
+**TXN-AA-002** (`workorder-txn-aa-002-why-delivery-falls-behind.md`, written
+2026-12-04, not opened) takes over S3, H5 and Q3, and restates the census's
+reading of Delivery: the larger share of a Delivery's time is a worker's
+wait for an order another worker took, not the walk. Whether S3 is
+withdrawn here is TXN-AA-002-Q6, the operator's; until it is marked S3
+stands as written.
+
 **Exploratory, and switch first.** Each change lands behind a setting whose
 default is today's behaviour (R1): the cell that judges it is C02 at
 `cores = 8`, which the host this order is worked on cannot run (R2).

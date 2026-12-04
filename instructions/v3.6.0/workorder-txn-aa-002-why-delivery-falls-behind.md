@@ -1,0 +1,330 @@
+# Work order TXN-AA-002 - why Delivery falls behind at one warehouse: four workers waiting on one oldest order, and the walk that finds it
+
+Status: **WRITTEN 2026-12-04, not opened.** Written by CLA in a claude.ai
+session on `txn-aa-002-delivery-falls-behind`, a branch of the session's
+clone, from `b1f140d00` (`origin/dev`, `v3.6.10-8-gb1f140d00`), documents
+only, on the operator's words of 2026-12-04, given in Korean and rendered
+here (`raft-marks-2026-12-04.md` §18): *"For now, take this over and write a
+milestone that deals with the Delivery p90 spike."* and *"And investigate
+the request-completion asymmetry that appears only in kdbs."*
+
+**Follows TXN-AA-001** (`workorder-txn-aa-001-what-a-contended-row-waits-for.md`,
+open, S0 landed): that order's census named a queue relation's delete-marked
+rows as its F3 and left them to its S3, H5 and Q3, on paper. This order
+takes those three over, with the reading below that the larger share of a
+Delivery's time is not the walk (`rule-document-ids.md` §2.3, §2.4).
+Whether TXN-AA-001's S3 is thereby withdrawn is Q6.
+
+**Nothing was built, run or measured for this file.** Every figure is
+quoted from the perf archive (`louischoi0/df-perf-archive`) read at
+`d1e0cef`, from the file named beside it, or is arithmetic over such
+figures; every source statement is read in the tree at `b1f140d00`, whose
+`src/` and `include/` are those of `d6b8084df` (`v3.6.11`, `origin/main`).
+
+Inside this file `S0`, `R1`, `Q1` are `TXN-AA-002-S0`, `-R1`, `-Q1`.
+
+Tags: `[operator]` the operator's word; `[measured]` quoted from the
+archive, with its file; `[source-read]` read in the tree, with `path:line`
+at `b1f140d00`; `[derived]` arithmetic over quoted figures; `[design]`
+CLA's, unbuilt; `[assumed]` unverified; `[quiet-wrong]` where a wrong choice
+turns a correct answer into a wrong one with no error.
+
+Related: `txn-aa-001-s0-census.md` §2, §5; `docs/spec/heap-and-tuple.md`
+§4.1c, §7.1; `docs/spec/txn.md` §4.3, §5; `docs/rules/keystoneid-invariant.md`
+(K1); `docs/inflight/known-gaps.md` KG-059, KG-060; `bench/README.md` ("What
+a change is judged by"); the archive's `harness/oltpc/src/oltpc.rs` and
+`tmpl.rs`.
+
+## 0. What TXN-AA-002 is
+
+`[measured]` In the archive's C02 (1 warehouse, 16 terminals, 4 delivery
+workers, `cores = 8`, `group`) the case `DBC-C02-ICR-KDS-0013` (v3.6.10,
+provisional, 2 repetitions) is the only one in which **Delivery completes
+fewer requests than were queued**: 53,588 and 54,622 Deliveries against
+79,304 and 78,067 OrderStatus, a type with the same 4 % of the mix
+(`raw/<rep>/driver.json`). Its Delivery p50 is 38.8 s and 25.9 s, its p90
+156 s and 139 s, against the 80 s the benchmark allows. Every other C02 case
+- KDS v3.6.4 with and without templates, PostgreSQL 17 - completes 0.99 to
+1.02 Deliveries an OrderStatus.
+
+`[derived]` **This is one finding, not two**: the p90 is the time a request
+sits in the driver's deferred queue, and it sits there because four workers
+finish 89 Deliveries a second where about 132 are queued (§1.2). The
+asymmetry the operator asked about and the p90 are the same deficit.
+
+`[measured]` `[derived]` **Two things make a Delivery cost 44.8 ms, and the
+larger is not the walk**:
+
+1. **A worker waits for a row another worker has already deleted**: 53.5 %
+   of the workers' time is in `DELETE FROM oc_new_order WHERE no_key = ?`,
+   19.8 % of which delete nothing; the last 4 s of the run hold 457 `X` waits
+   of 21.3 ms mean on one relation, 61 % of the workers' time (§1.3).
+2. **The walk for a district's oldest order passes its delivered orders**:
+   20.4 % of the workers' time, 0.91 ms a statement against 0.21 ms in the
+   same run's ramp (§1.4).
+
+The census of TXN-AA-001 put Delivery's p50 "behind a queue relation's
+delete-marked rows" (its §0, F3). **This order restates that**: the walk is
+the smaller share, and it lengthens the larger one, because a loser waits
+for the holder's whole transaction and the holder's transaction is ten
+walks long (§1.5).
+
+This order measures first, with two switches that already exist (§2, C1 and
+C2), and builds nothing in the engine before those readings (R5).
+
+## 1. What was read
+
+### 1.1 The cases `[measured]`
+
+`cases/DBC-C02-ICR-<case>/r1/raw/<rep>/driver.json`, counts over the 600 s
+window; statement costs from `collect.json`'s `statement_stats`, end minus
+start.
+
+| case | engine, mode | Delivery / OrderStatus commits | Delivery p50 | p90 | districts skipped | oldest-order `SELECT` | its `DELETE` |
+|---|---|---|---|---|---|---|---|
+| `PGS-0001` (3 reps) | PostgreSQL 17, explicit | 1.00 - 1.01 | 2.6 - 2.7 ms | 13.9 - 14.7 ms | 4.2 % | not read | 0.125 ms (TXN-AA-001's census) |
+| `KDS-0012` rep 1 | v3.6.4, templates off | 1.02 | 16.4 ms | 28.6 ms | 8.3 % | 0.315 ms | 0.327 ms |
+| `KDS-0011` rep 1 | v3.6.4, `mixed` | 1.00 | 23.6 ms | 355.7 ms | 12.7 % | 0.531 ms | 0.870 ms |
+| `KDS-0013` rep 1 | v3.6.10, `mixed`, `disk_queue = ring` | **0.68** | **38.8 s** | **156 s** | 19.8 % | 0.913 ms | 2.395 ms |
+| `KDS-0013` rep 2 | the same | **0.70** | **25.9 s** | **139 s** | 19.6 % | 0.881 ms | 2.330 ms |
+
+- **Delivery is explicit in every KDS case here**: under `mixed` only
+  NewOrder and Payment are `CALL`s (`harness/oltpc/src/tmpl.rs:59-66`), so
+  a Delivery is one transaction over the ten districts: per district the
+  oldest-order `SELECT`, the `DELETE`, and five more statements where the
+  `DELETE` took a row (`oltpc.rs:847-880`).
+- **The four workers serve one warehouse**, each visiting districts 1 to 10
+  in that order (`oltpc.rs:854`).
+- **The percentiles are of completed requests only**: a Delivery counts
+  when it was queued and completed inside the window (`oltpc.rs:1123-1128`,
+  `:1148`). `[derived]` About 25,700 requests of `KDS-0013` rep 1 are in
+  neither the count nor the percentiles, so 156 s understates the p90 of
+  what was queued.
+
+### 1.2 The deficit `[derived]`, `KDS-0013` rep 1
+
+- 4 workers x 600 s over 53,588 Deliveries is **44.8 ms a Delivery**, 89 a
+  second.
+- Queued: the mix gives Delivery the 4 % it gives OrderStatus and
+  StockLevel (`oltpc.rs:414-421`), which committed 79,304 and 79,518: about
+  **132 a second**. `[assumed]` The driver records no count of queued
+  requests; S0 asks for one.
+- **Why `KDS-0013` and not `KDS-0011`**: the device was quick on
+  `KDS-0013`'s day (TXN-AA-001's census §1), the terminals finished 1.84
+  times the NewOrders (894,955 against 486,114), and so queued 1.83 times
+  the Deliveries, while a Delivery cost more, not less. `KDS-0011`'s workers
+  spent 607.8 s of their 2,400 s in the two statements above; `KDS-0013`'s
+  spent 1,773.8 s. Past the point where the workers are never idle the
+  queue only grows.
+- `[assumed]` That PostgreSQL holds at `KDS-0013`'s rate: the operator's
+  "about 95,000" case is not in the archive at `d1e0cef`. At 2.7 ms a
+  Delivery its four workers have room for some 1,480 a second.
+
+### 1.3 A worker waits for a row another worker deleted `[measured]`, `[derived]`
+
+- **536,187 `DELETE`s, 430,220 of which took a row** (the count of the
+  statement that follows only a taken row, `SELECT o_c_key ...`). 105,967
+  deleted nothing, 19.8 %, which is the driver's `districts_skipped`
+  (105,915): **a skipped district is a lost race, not an empty district.**
+- **The `DELETE`s took 1,284.3 s, 53.5 % of the workers' 2,400 s.**
+  `[derived]` Were all of it the losers', a loss costs 12.1 ms; an upper
+  bound.
+- **`sys.lock_waits` at the run's end** (`collect.json`, `engine_end`; the
+  view is a ring of 32,768, the last 4.0 s of 4.90 M waits): 457 granted
+  `X` waits on the tuples of one relation (`rel_oid` 4052), **mean 21.3 ms,
+  p50 17.7 ms, p90 36.9 ms, max 88.1 ms**, 9.75 s in all against 16.0
+  worker-seconds: 61 %. Rep 2: 628 waits, mean 16.9 ms, 10.59 s.
+  `[assumed]` That 4052 is `oc_new_order`: the workload's only `DELETE` is
+  that relation's, and an `INSERT` of a new key does not wait; the oid's
+  name was not read.
+- `[source-read]` **Why a loss costs the holder's transaction.** A writer
+  meeting an undecided holder waits for its decide (`docs/spec/txn.md` §5,
+  "Detection is followed by a wait, not a refusal"). Worker A deletes
+  district d's oldest order and holds its `X` until A commits, after its
+  remaining districts. Worker B, behind A, reads the same row - A's delete
+  is undecided, so B's snapshot still holds the row - asks `X`, parks until
+  A commits, runs again and deletes nothing. B has spent A's remaining
+  transaction and delivered no order.
+- `[derived]` **The same shape costs PostgreSQL little because its
+  transaction is short**: 4.2 % of districts skipped at 2.7 ms a Delivery.
+  The wait is the driver's shape; its length is the engine's.
+
+### 1.4 The walk passes the delivered orders
+
+- `[measured]` The statement is `SELECT no_key FROM oc_new_order WHERE
+  no_key >= ? AND no_key <= ? ORDER BY no_key LIMIT 1` over one district's
+  key range (`oltpc.rs:366`, `:856`); `o_key = d_key * 10,000,000 + o_id`,
+  so a district's delivered orders are the low end of its range.
+- `[source-read]` **Every slot is visited and classified**
+  (`src/exec/step_vm.cpp:3059-3068`): a delete-marked row whose deleter the
+  view sees is `kNoVersion` (`include/kds/txn/visibility.hpp:64-69`) and the
+  walk goes on. A deleter at or above the window's floor costs a latched
+  lookup (`visibility.hpp:79-83`); the memo that spares it is per writer
+  (`:93-99`), and a district's delivered orders each have their own
+  deleter.
+- `[source-read]` **Nothing retires the row but `PURGE`**
+  (`docs/spec/heap-and-tuple.md:371`, §4.1c; KG-059): no unasked purge of a
+  user relation exists.
+- `[measured]` **The cost rises inside a run**: the statement's mean over
+  the 120 s ramp against its mean over the 600 s window is 0.208 to
+  0.913 ms (`KDS-0013` rep 1), 0.185 to 0.881 ms (rep 2), 0.104 to
+  0.531 ms (`KDS-0011`), 0.065 to 0.315 ms (`KDS-0012`).
+- `[derived]` Set against the delivered orders a district holds at the
+  window's middle (the ramp's deliveries taken at the window's skip rate),
+  the three cases give 14 to 26 ns a passed row.
+  `[assumed]` That this is the walk and not the latch or the run queue: no
+  pages-visited figure was read and no `PURGE` A/B was run. It is H3.
+- **The walk's share is 489.5 s, 20.4 % of the workers' time**, and ten
+  walks, 9.1 ms, of every Delivery's hold.
+
+### 1.5 How the two meet `[derived]`
+
+A holder's transaction is ten districts long, and each district begins
+with the walk. The walk's growth lengthens every hold; a longer hold is a
+longer wait for each loser; workers that are never idle run closer
+together and lose more often (8.3 %, 12.7 %, 19.8 % skipped as the Delivery
+rate rose across the three cases). **Which of the two a remedy must reach
+is not known from these files**, and is what S1 reads.
+
+### 1.6 What is not verified
+
+1. The count of Deliveries queued (§1.2).
+2. That `rel_oid` 4052 is `oc_new_order` (§1.3).
+3. The `X` waits over the whole window: the ring holds the last 4 s.
+4. That the walk's cost is the delete-marked rows (§1.4).
+5. When, inside the window, the queue began to grow: no per-second series
+   of Delivery completions was read.
+6. PostgreSQL at `KDS-0013`'s rate (§1.2).
+7. Every candidate's gain. None was run.
+
+## 2. The candidates `[design]`
+
+Two exist today and need no engine build:
+
+- **C1 - one transaction a district.** The driver's `--templates only`
+  sends Delivery as one `CALL oc_dl` a district (`tmpl.rs:119-128`,
+  `oltpc.rs:885-941`): the hold is one district's work, so a loss costs one
+  district's, not the holder's remaining nine. It reads how much of the
+  deficit is the hold's length. It also moves NewOrder's and Payment's
+  shape only where `mixed` already had them, so the arms differ in Delivery
+  and the two read-only types.
+- **C2 - `PURGE` of the delivered range, on a schedule.** `PURGE FROM
+  oc_new_order WHERE no_key BETWEEN <district's low> AND <last delivered>`
+  (`heap-and-tuple.md` §4.1c), a district at a time, from a side session
+  every N seconds. It reads H3, and what the statement that exists already
+  buys. Its own cost is part of the reading: it takes the relation's `IX`,
+  polls a horizon for up to 1 s, and frees leaf space only when the leaf
+  next fills (KG-060).
+
+Three would be engine work, and none is proposed before S1:
+
+- **C3 - a walk that passes a leaf whose every slot is delete-marked and
+  resolved for every reader, without visiting its slots.** Frees no key, so
+  K1 is not touched. It needs a per-leaf fact that says so, and
+  `[quiet-wrong]`: a fact set on a write path, or read by a view the
+  horizon does not cover, hides a row a reader is entitled to. The leaves
+  are still visited, so the walk still grows with the run, at a leaf's
+  cost in place of a slot's.
+- **C4 - delete-marked rows retired unasked once no reader can see them.**
+  The remedy that bounds the walk. It widens K1's one exception (hard
+  invariant 11) and owes the keyed tombstone KG-059 names; the operator's
+  own word, not adoptable on a go-ahead.
+- **C5 - a locking read that passes a held row** (`SKIP LOCKED`). Named so
+  that it can be ruled on, and not proposed: `FOR UPDATE` is the one
+  locking clause (`parser-v2.md` I11a), and the driver's statement would
+  change for both engines.
+
+TXN-AA-001's C2 (a release that wakes the first waiter) is that order's;
+four workers on one row are among its waiters, and its reading at C02
+should state Delivery's figures beside the terminals'.
+
+## 3. The hypotheses `[design]`, and what would refute each
+
+| | hypothesis | read by | refuted if |
+|---|---|---|---|
+| H1 | The asymmetry is a capacity deficit: Deliveries queued exceed Deliveries completed by the count the percentiles leave out, and the workers are never idle | a queued count in `driver.json`; the workers' idle time | queued is within 2 % of completed, or the workers idle a tenth of the window |
+| H2 | More than half of the workers' time is `X` wait on `oc_new_order` behind another worker, over the whole window | `sys.lock_waits` summed by relation and mode over the window, or sampled every 4 s | under a third |
+| H3 | The oldest-order walk passes every delivered order of its district | the statement's mean before and after a `PURGE` of the delivered range, in one run | the mean after the `PURGE` is above half the mean before it |
+| H4 | With C1 the deficit closes: completed / queued at or above 0.98 and Delivery's p90 under 80 s, at no loss of NOPM | the archive's harness, `mixed` against `only`, interleaved | either figure is missed, or NOPM falls below `mixed`'s spread |
+| H5 | With C2 the deficit closes in `mixed`, and the `PURGE` costs the terminals nothing they can read | the same harness, with and without the side session | either figure of H4 is missed, or any type's p50 or p99 rises above A's spread |
+
+## 4. Rules
+
+- **R1. This session and its host measure nothing.** C02's cell is
+  `cores = 8` with 16 terminals beside it; every reading is the archive's
+  harness's on the measurement host (TXN-AA-001-R2), under
+  the method the operator names when the stage opens (`CLAUDE.md`, "A
+  measurement names its method"). Until a reading exists the stage's record
+  says **"C02 A/B not executed"**.
+- **R2. The bar is `bench/README.md`'s, with Delivery's own two figures
+  beside it**: throughput, each type's p50 and p99, the waits by class;
+  and for Delivery the ratio completed / queued and the benchmark's
+  `rt90_ok`. A figure of completed requests alone is not read as a p90
+  where the ratio is under 0.98 (§1.1).
+- **R3. No hard invariant moves.** Nothing here frees a key, rebinds an id
+  or moves a row; C4 is written as an item for the operator's own word.
+- **R4. The driver is the archive's, and a change to it is made for both
+  engines.** This order asks for one counter (Deliveries queued) and uses
+  two switches that exist; the workers' number and their district order
+  are not changed for the judging cell (Q4).
+- **R5. The premise is read before anything is built** (`CLAUDE.md`,
+  "Re-measure a premise before building the fix"): S2 and S3 do not start
+  before S1's readings.
+- **R6. `[quiet-wrong]` items are not adopted on a standing go-ahead**: Q3
+  (b)'s per-leaf fact and Q3 (c) wait for the operator's own mark.
+- **R7. A switch added by this order defaults to today's behaviour**, and
+  a default moves only on a C02 reading under R2 and the operator's word.
+
+## 5. Items for the operator (TXN-AA-002-Q), CLA's proposals
+
+| | item | options | CLA's proposal | mark |
+|---|---|---|---|---|
+| Q0 | Whether the order is opened, and how far | (a) S0 and S1, the readings; (b) through the close | (a): what is built depends on S1 | open |
+| Q1 | The method S1 runs under | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | `DEV-GATED`: the deficit appeared on a quick device, and a slow one hides it | the operator's |
+| Q2 | What "Delivery keeps up" is | (a) completed / queued >= 0.98 and p90 <= 80 s; (b) the benchmark's 80 s alone | (a) | open |
+| Q3 `[quiet-wrong]` | What the engine does for a queue relation's delete-marked rows (taken over from TXN-AA-001-Q3) | (a) nothing new: `PURGE` on the operator's schedule, the cost documented; (b) C3, a leaf passed whole; (c) C4, rows retired unasked | read S1 first; (b) and (c) are the operator's own (R6) | open until S2 |
+| Q4 | The delivery workers' shape in the judging cell | (a) as it is: 4 workers, one warehouse, districts in order; (b) one worker a warehouse; (c) districts in a per-worker order | (a): the shape is the same for PostgreSQL, which holds it; `only` is read beside it, not in its place | open |
+| Q5 | C5, a locking read that passes a held row | (a) not built; (b) written as its own order | (a) | open |
+| Q6 | TXN-AA-001's S3 | (a) withdrawn in favour of this order, its H5 and Q3 read here; (b) kept, this order waiting for it | (a) | open |
+
+## 6. Stages
+
+Five stages, a large milestone. No group tags are fixed: S0 to S2 land no
+build input.
+
+| stage | what | gate |
+|---|---|---|
+| **S0** | The count: Deliveries queued in `driver.json`; `sys.lock_waits` summed by relation and mode over the window; the workers' time by statement; `rel_oid` 4052 named; the oldest-order statement's pages visited. One C02 run of `mixed`, no change to the engine. H1, H2 | documents and the archive's results; no suite |
+| **S1** | The two switches that exist: `mixed` against `only` (C1), and `mixed` with and without the scheduled `PURGE` (C2), interleaved. H3, H4, H5 | the same |
+| **S2** | The decision, on paper: which of the walk and the hold a remedy must reach, C3 and C4 priced against S1, Q3 and Q5 proposed | documents only |
+| **S3** | What Q3 adopts, behind a setting that defaults to today's behaviour; none if Q3 is (a) | review, full suite |
+| **S4** | The close: the readings, the known gaps written, the manual's word on a queue relation and `PURGE`, what waits | the close's suite; the C02 A/B is the measurement host's |
+
+## 7. What TXN-AA-002 does not do
+
+- It does not move a default, a hard invariant or the superblock version.
+- It does not free a deleted key, compact a relation or move a row.
+- It does not change the wake (TXN-AA-001's S2), the latch (its S1) or the
+  commit path.
+- It does not change the driver's workers or its statements; it asks the
+  archive for one counter.
+- It measures nothing in this session (R1).
+
+## 8. What must be met first, and what waits for it
+
+- Nothing precedes S0. S1 needs S0's counter. S2 needs S1.
+- **Waits for this order**: TXN-AA-001-Q3; the manual's statement of what a
+  relation used as a queue costs between `PURGE`s; whether C02's Delivery
+  figures are read as the engine's at all while the ratio is under 0.98.
+
+## 9. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-04, not opened
+
+On `txn-aa-002-delivery-falls-behind` from `b1f140d00`, documents only:
+this order, `raft-marks-2026-12-04.md` §18, the index and register rows, a
+pointer in TXN-AA-001's order. Nothing built, run or measured; no suite
+applies. The figures of §1 were computed from the archive's files at
+`d1e0cef` and re-read against them before the commit, and the line
+references against the tree at `b1f140d00`; no `critics-developer` review
+was run on a documents-only step.
