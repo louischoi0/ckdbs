@@ -95,6 +95,8 @@ public:
     // the page in the operating system's cache. No lock, like every read
     // here; a write racing it tears bytes nobody keeps.
     void WarmPage(PageId page_id) noexcept override;
+    // The file's descriptor and `page_id * kPageSize`, below the capacity.
+    bool WarmTarget(PageId page_id, int* fd, std::uint64_t* offset) const noexcept override;
     Status WritePage(PageId page_id, std::span<const std::byte, kPageSize> in) override;
 
     // Overridden to move the whole run in one pread/pwrite: consecutive

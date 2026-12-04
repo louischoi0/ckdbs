@@ -521,6 +521,45 @@ re-read sixteen**; the others are as true as the commit each names.
   measured one such image in a 100,000-row build). A page that does not pack
   - random or compressed bytes in wide columns - is carried verbatim in
   either record. Owner: `docs/spec/wal.md` §10.
+- **KG-518. Scenario 5's split bytes are median divisions of mid-chain
+  leaves, not append splits.** Measured at BTREE-AA-001-S0 at `7005d128a`
+  with a spike not landed, on `wf-btree-aa-001`; the line cites re-read at
+  `95109b395` (`instructions/v3.6.0/btree-aa-001-s0-census.md` §3,
+  `bench/v3.6.9/results-btree-aa-001-s0-v3.6.9-14-g7005d128a.md`;
+  `DEV-ASIS`, `group`, one core and four). Leaf divisions carry 87.9 to
+  89.5 % of the split bytes, append splits 1.8 to 2.6 %, compactions 2.6 to
+  2.7 %, secondary-index splits 3.4 to 3.8 %. A leaf with a right sibling
+  divides at the median (`docs/spec/heap-and-tuple.md` §4.1), and both
+  halves pack to about 1,600 B, so each such division leaves two half-full
+  leaves. `[assumed]`, unverified: scenario 5's per-district keys put a
+  district's newest key below the next district's lowest key in one leaf,
+  so the new key sorts inside the leaf, the median cut keeps the next
+  district's keys in the right half, and that district's later fills divide
+  again instead of appending. Falsifier: a count of divisions whose leaf
+  holds keys of two districts (key div 10^9 for `s5_order_lines`, div 10^7
+  for `s5_orders` and `s5_new_orders`) reading under half the divisions.
+  The median cut is inferred from the halves' sizes; no counter records a
+  cut or where the incoming key landed (cf. KG-238). Changing where a leaf
+  divides was
+  outside BTREE-AA-001 (its §7), so nothing was built; logging an append
+  split as its changes (the order's B1) would save 0.36 to 0.55 % of the
+  log, under its 5 % bar. Cost only: log volume and leaf fill, not a wrong
+  answer. Owner: `docs/spec/heap-and-tuple.md` §5; a new order would own
+  the cut.
+- **KG-519. A leaf split's record images the parent whole** (packed, KG-032). Measured at
+  BTREE-AA-001-S0 at `7005d128a`, as KG-518 (census §3): in scenario 5's
+  divisions the parent packs to 4,025 to 4,202 B of a 7,300 to 7,500 B
+  record, the largest page in it, for a change of one separator entry
+  (`PromoteSeparator` records the absorbing parent,
+  `src/storage/btree/btree.cpp:651-653`, reached from a division at
+  `:1024` and an append at `:1277`; `LogBtreeSplit` images every recorded
+  page, `include/kds/storage/log_page_image.hpp:77-121`). Logging a division as
+  an operation (FY's P3; BTREE-AA-001's B2, its Q4 (a) proposing paper
+  only, unmarked) would log the parent as one separator; its obligation is
+  the division's code frozen as a format and a torn leaf with no image to
+  heal from (`instructions/v3.6.0/workorder-fy-packed-split.md`). Not priced:
+  S0's spike counted no B2 record. Cost only. Owner: `docs/spec/wal.md`
+  §10; a new order would own it.
 - **KG-503. A log this build wrote is not one a pre-GA build can replay
   once it holds a row write.** Verified at `7e8e60776` on `wf-ga`
   (`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`,
@@ -709,15 +748,20 @@ re-read sixteen**; the others are as true as the commit each names.
   **Restated at WAL-AB-002's close** (method `DEV-GATED`, the host's
   NVMe, each cell after 90 s idle and a probe at or above 73,332 syncs in
   6 s; `bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`;
-  scenario 5, `group`, 32 terminals): the default build (no pool) still
-  builds a body a segment, and its log syncs of 262 ms and over number 5
-  in each of two 4-core cells and in one 2-core cell, against 16 and 12
-  rolls. With `KDS_WAL_SEGMENT_POOL` on (newest-first take, the preparer's
-  read; WAL-AB-002-S2) one cell each read 1 at 4 cores and 0 at 2, and
-  an estimated 16.5 KiB a transaction to the device against 18.7 and 19.4
-  (the data file's syncs not separated). One cell an arm, no bar: **not
-  struck**. Whether the class exists on a device that does not delay
-  (`DEV-FIXED`) was not read. The option stays off by default.
+  scenario 5, `group`, 32 terminals): the default build still builds a
+  body a segment, and its log syncs of 262 ms and over number 5 in each
+  of two 4-core cells and in one 2-core cell, against 16 and 12 rolls. No
+  bar: **not struck**. Whether the class
+  exists on a device that does not delay (`DEV-FIXED`) was not read.
+
+  **Restated at WAL-AB-003's close** (method `DEV-FIXED`, `wt`, `L100` and
+  `L1000`, 4 cores; `bench/v3.6.5/results-wal-ab-003-s0-v3.6.5-36-g7c5b194c4.md`,
+  `-s1-`): in the default build's read cells no log sync reached 262 ms
+  and no transaction reached 38.6 ms; at `L1000` 5 log syncs of S0's A
+  cells fell in 8.2 to 16.4 ms. A second in which the log rolled cost a
+  commit 0 to 12 µs more than the others. What the class is on the host's NVMe is not
+  read by these cells (WAL-AB-002 R6), and `L0` is not read. **Not
+  struck**; the default still builds a body a segment.
 - **KG-507. 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of
   them in a mode of about 10 ms, and what brings that mode on is not
   established.** Same files and
@@ -806,72 +850,7 @@ re-read sixteen**; the others are as true as the commit each names.
   `WalTaggedStreamTest.ATornRecordAimedAtItsHeaderOverZeroesIsNotReadAfterTheOpen`
   and `...ATornRecordsHeaderDoesNotComeBackUnderALaterRunsBytes`, each
   red with the marker left out).
-  **What a pooled segment body adds** (WAL-AB-001-S3, on
-  `wal-ab-001-s2-wip` at `c93ee5bab`; built behind
-  `KDS_WAL_SEGMENT_POOL`, a build option that is off, and then only at two
-  cores and above - `docs/spec/wal.md` §4.1): on a pooled body the lost
-  sectors hold an earlier segment's bytes and not zeros, so **the gap is
-  wider there than over zeros** - a client other than the record's
-  writer, given exact knowledge of the record's bytes there, can have
-  laid the bytes that make the mix pass (the proof's §6.1), and the
-  by-accident rate no longer rests on the lost sectors being zeros. In a
-  default build no body is pooled and the entry stands as written above.
-  No cell runs the wider form: the simulated cut is a suffix of the
-  unsynced bytes and tears no record by sector. It qualifies `wal.md` §5.2's "The record's CRC
-  makes the split atomic", which holds to the CRC's strength. The guard
-  the proof names and does not design is a digest of the record's bytes
-  whose collisions depend on the key (its §6.3, Q4 (b), not taken). No
-  order takes it. **Since WAL-AB-002-S2 the pool hands over its newest
-  file** (`instructions/v3.6.0/wal-ab-002-s1-proof.md` §3): the segment
-  whose bytes lie under a later one is, in the common case, the one
-  pooled last, which needs no count of the pool to name, so the wider
-  form's condition may be easier to meet, by an amount not quantified;
-  its statement and every bound stand. Owner: `docs/spec/wal.md` §4.2.
-- **KG-514. With `KDS_WAL_SEGMENT_POOL` on, a body the pool hands over can
-  be out of the page cache, and the log's own write into it then reads
-  each page before it writes it: 64 to 177 µs a write against 1.**
-  Measured on `wal-ab-001-s2-wip` with `c93ee5bab`'s code, 2026-12-03
-  (`bench/v3.6.4/results-wal-ab-001-s4-v3.6.4-34-gc93ee5bab.md`,
-  `bench/v3.6.4/results-wal-ab-001-s5-v3.6.4-34-gc93ee5bab.md`; scenario
-  5, `group`, 32 terminals, 4 and 8 cores, two rounds at S5). A log write
-  is a buffered `pwrite` of about 1 to 2 KiB; into a page that is in the
-  file and not in the cache it is a read first. A built body's pages were
-  written seconds before the log reaches them; a pooled body is a retired
-  segment's file, 5 to 13 segments behind the tail when it enters the
-  pool, and the pool hands over its oldest (`FileLogDevice::TakePooled`).
-  On the measuring host the kernel's `kswapd` took 91 to 889 MiB of file
-  pages in every cell's 26 s window with about 14 GiB free - why is not
-  established, and no call in the engine drops a page - and the 11
-  bodies taken read 0 to 7 MiB of 64 in the cache. Every second whose
-  tail segment was a taken body was slow (41 of 41; a second is slow over
-  10 µs a write), 44 of 105 seconds with the pool on against 1 of 207
-  without; the device read 14,339 sectors a second in those seconds
-  against 503. What it costs: a reactor that meets the slow write in
-  flight spins it out (KG-511), so server CPU an operation is 559 to
-  1,338 µs against 348 to 615; no effect on the rate is read inside an
-  A/A range of 89 % and 130 %. With the pool's bodies and the two newest
-  segments kept in the cache by a reader outside the server, the write
-  is 1.2 to 3.0 µs and the CPU is the unpooled build's. **Cost only; no
-  result is wrong; a default build does not pool.** Not measured: an
-  engine-side form of that reader; a host that keeps its file pages; 1
-  and 2 cores, `strict`. The order's Q10 is marked as CLA proposed it
-  (`raft-marks-2026-12-03.md` §12) - the newest body taken, and a taken
-  body read in by the preparer - **built at WAL-AB-002-S2** behind the
-  same option (the preparer's read, `wal_pool_read`); whether it removes
-  the slow write is WAL-AB-002-S3's measurement (H3), and a roll that
-  meets the read in progress waits on it. **Restated at WAL-AB-002's
-  close, narrow** (method `DEV-GATED`, the host's NVMe, no level;
-  `bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`): the
-  option on, with the read, ran in Release at 2 and 4 cores (the smoke:
-  3 bodies taken, 3 read, every acknowledged row back after a kill); at
-  4 cores one B' cell read server CPU an operation 346 µs against A's 345
-  to 350 (this entry's `DEV-ASIS` figures above are another method and
-  are not set beside it, R6). **H3 - no slow second on a taken body -
-  was not executed**, `DEV-FIXED` was not run (its root command is refused
-  in the runner's session; H1 unrun), and H7 (the pool fills from
-  retirement) is not decided. Not struck. The option's default stays off
-  (the order's Q6 (a)). Owner: `docs/spec/wal.md` §4.1;
-  `instructions/v3.6.0/workorder-wal-ab-002-pool-read-on-a-fixed-device.md`.
+  Owner: `docs/spec/wal.md` §4.2.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
@@ -912,7 +891,22 @@ re-read sixteen**; the others are as true as the commit each names.
   0.81 to 1.43 s (p50 0.98), 3.7 to 4.9 million records replayed, about 41
   to 47 s of load against `cores + 1` = 45 s (estimate, medium confidence),
   and the WAL directory 335 to 470 MB at the kill; the range was not shown
-  to pass `cores + 1` intervals, so no sooner retry is proposed (FD-Q1 (a)). **Not covered by the suite**: that the cores' ticks
+  to pass `cores + 1` intervals, so no sooner retry is proposed (FD-Q1 (a)). **Read again at WAL-AD-001-S1**
+  (`wf-wal-ad-001`, `d00c1f838`, scenario 5, `DEV-GATED`, one run a cell;
+  `bench/v3.6.9/results-wal-ad-001-s1-v3.6.9-3-gd00c1f838.md`): at the 5 s
+  default the range read 0.46 and 0.98 of `(cores + 1) × interval` at one
+  core and 0.92 to 0.93 at four, so it lies between about one interval and
+  `cores + 1` by where the kill falls in the cadence, not at `cores + 1`;
+  every 5 s kill followed an untimed idle tail the cadence ran through,
+  which may explain the one-core reading. The mount was linear in records replayed, 0.26 to 0.36 s a million
+  (0.40 to 1.76 s at 5 s). A 30 s interval replayed the whole 45 s run
+  (1.62 s at one core, 3.40 s at four); its steady range and mount are
+  unmeasured (Estimate: about 10 s at four cores; basis: 150 s of load at
+  the 5 s cells' record rate; confidence: low). With
+  `checkpoint_interval_ms = 0` nothing recycles until another path
+  completes a checkpoint (`wal.md` §11 step 4): the WAL
+  directory grew about 12 MB/s at one core and 24 MB/s at four. **No order
+  owns** reading either at steady state. **Not covered by the suite**: that the cores' ticks
   are armed in phase (`src/server/core_runtime.cpp`) - the gate's cases
   drive the gate with in-phase asks, and a stagger put back would pass
   them, giving one run every interval x (1 + 1/`cores`); a test of two
@@ -2068,12 +2062,36 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     rather than for the device (XFS's inode lock), a statement is parked
     that need not have been. ext4 is what was measured;
   - `ThreadDiskQueue::kPageReadThreads` (B-thread, IO-AA-001-S2) is 4,
-    `[provisional]`: no cell has
-    priced another number, and reads past four in flight queue behind
-    them;
+    `[provisional]` (IO-AA-001-R7): no engine cell has priced another
+    number, and reads past four in flight queue behind them. IO-AA-001-S1's
+    standalone spike read four threads plateau near 31,000 8 KiB reads/s on
+    the host's NVMe from depth 8 on, where one ring reached 54,000 to
+    117,000 (`bench/v3.6.5/results-io-aa-001-s1-v3.6.5-44-gecd79c56b.md`);
   - at `cores = 1` the instance now runs the reader's threads and core 0
     has a wake descriptor in its readiness set, the two departures from
-    "build nothing at one core" DE-Q14 names.
+    "build nothing at one core" DE-Q14 names;
+  - B-ring (`disk_queue = ring`, IO-AA-001-S3) is off by default:
+    `RingDiskQueue::kRingDepth` is 32 a core, `[PROPOSED]` from S1's
+    spike, and no cell has priced another depth or a full queue under load
+    (`disk_queue_full` read 0 in every S4 cell). IO-AA-001-S4 read it on
+    DE's rig (`bench/v3.6.5/results-io-aa-001-s4-v3.6.5-47-g765451c59.md`):
+    a miss parks 34 to 44 % less than under B-thread, and costs its core 8
+    to 12 µs more CPU than the opening commit's (H3 refuted: the read's
+    system calls move onto the asking core); at rest it reads inside the
+    opening commit's floor in 5 of 6 rounds (H4, narrow), though at the
+    close's rest cell it read above the opening commit in 5 of 6 paired
+    rounds (+10 % on the mean, inside the cell's spread). Whether B-ring
+    becomes the default is the operator's, unasked; inside a container's
+    default policy the kernel refuses the queue (S0) and B-thread runs;
+  - B-thread at rest at `cores = 1` costs core 0 at most 4.3 % (95 %) more CPU
+    than the opening commit (20 paired rounds of a resident cell, T - O
+    mean -14.0 ms over 10 s, 95 % interval -46.7 to +18.7 ms,
+    `bench/v3.6.5/results-io-aa-001-close-v3.6.5-48-g8b97db594.md`); S4's
+    +15 to +27 % in 3 rounds is not the arm's. B-ring at rest is read on
+    six rounds only (interval -8 % to +28 %), so R8 at rest is open for
+    `ring`. The cell reads at two levels in every arm, unexplained; a cell
+    holding core 0 out of its idle states would separate them.
+    Verified at `wf-io-aa-001` `8b97db594`.
 
 - **KG-094. What DE costs work that never misses** (measured at the close and its
   spike, `bench/v3.4.14/results-de-close-v3.4.14-6-g1942cb9a.md`; A is
@@ -2424,16 +2442,6 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   the CPU, and of cells with fast writes. Cost only; no result is wrong.
   Owner: `docs/spec/wal.md` §6.
 
-  **Read again at WAL-AB-001-S4 and S5** on `wal-ab-001-s2-wip` with
-  `c93ee5bab`'s code, 2026-12-03 (the two results files KG-514 names):
-  with the body pool on and a taken body out of the page cache, the
-  wait-out is 11.6 to 36.1 % of the reactors' wall time at 0.92 to
-  1.01 µs of CPU a µs, and 3.6 to 8.9 % of `commit.wal_flush` (an upper
-  bound: the tally includes wait-outs outside a commit); with the body
-  cached it is 0.0 to 0.1 %. What slows the write there is KG-514's. The
-  order's Q6 is marked (a) on those figures (`raft-marks-2026-12-03.md`
-  §12): the hand-over is not built in WAL-AB-001, and this entry stands.
-
   **Restated by GF** on `wf-gf` at `65bc610ee`, 2026-12-03
   (`bench/v3.6.2/results-gf-s1-one-core-strict-paced-body-v3.6.2-33-g8a5b2fb88.md`;
   one pass, one run an arm a group): **in GF-S1's three cells above one
@@ -2452,14 +2460,6 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   that binary
   wait flushes out is not read. At one core the wait-out is 0 µs in
   every cell of GF-S1 and in all twelve of GF-S2.
-
-  **Restated at WAL-AB-002's close** (method `DEV-GATED`, the host's
-  NVMe; `bench/v3.6.5/results-wal-ab-002-s3-v3.6.5-36-g7c5b194c4.md`,
-  one B' cell, two A cells, 4 cores): with the pool on and its taken body
-  read whole by the preparer, server CPU an operation is 346 µs against
-  A's 345 to 350 - no CPU cost is read there. The wait-out itself
-  was not tabled (H3 not executed). Not struck: one cell, one method, and
-  the spin is unchanged in the tree.
 
 - **KG-501. A reactor's time outside its polls is read on one core at a time.**
   `sys.meta`'s `sched_*` fields are the reading session's core's, and the

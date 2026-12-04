@@ -95,6 +95,7 @@ add_library(kds
     src/storage/cabin_bound_page.cpp
     src/storage/data_syncer.cpp
     src/storage/thread_disk_queue.cpp
+    src/storage/ring_disk_queue.cpp
     src/storage/device_page_store.cpp
     src/storage/dirty_table_collector.cpp
     src/storage/page_mgr/page_mgr.cpp
@@ -307,17 +308,6 @@ endif()
 
 if(KDS_CORO_FRAME_CACHE)
     target_compile_definitions(kds PRIVATE KDS_CORO_FRAME_CACHE=1)
-endif()
-
-# WAL-AB-001-S3: the mount opens the log's device to pool retired segments'
-# files as later segments' bodies, at two cores and above
-# (`include/kds/wal/log_device.hpp`, P1 to P8; `docs/spec/wal.md` §4.1). Off
-# by default until its measurement closes (WAL-AB-001-Q8). The option gates
-# the mount's argument alone: the pool's code is in every build, and every
-# build's open removes the pool files a build with it on left.
-option(KDS_WAL_SEGMENT_POOL "Recycle retired WAL segment files as segment bodies above one core" OFF)
-if(KDS_WAL_SEGMENT_POOL)
-    target_compile_definitions(kds PUBLIC KDS_WAL_SEGMENT_POOL=1)
 endif()
 
 add_executable(kds_server src/server/main.cpp)

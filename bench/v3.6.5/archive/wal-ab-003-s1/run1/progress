@@ -1,0 +1,18 @@
+00:46:00 start (s1_run.sh, 1500s allowed, levels L100 L1000)
+00:46:00 cell l100-a1 (A, L100; probe p50 104.2 us)
+00:47:00 cell l100-a1 rc 0 59s  side=60 lines
+00:47:01 cell l100-bp1 (BP, L100; probe p50 107.1 us)
+00:48:29 cell l100-bp1 rc 0 88s  side=88 lines
+00:48:29 cell l100-a2 (A, L100; probe p50 104.1 us)
+00:49:19 cell l100-a2 rc 0 49s  side=49 lines
+00:49:19 cell l100-bp2 (BP, L100; probe p50 104.1 us)
+00:50:08 cell l100-bp2 rc 0 48s  side=49 lines
+00:50:09 cell l1000-a1 (A, L1000; probe p50 1014.2 us)
+00:51:00 cell l1000-a1 rc 0 50s  side=51 lines
+00:51:01 cell l1000-bp1 (BP, L1000; probe p50 1009.9 us)
+00:51:52 cell l1000-bp1 rc 0 50s  side=51 lines
+00:51:53 cell l1000-a2 (A, L1000; probe p50 1009.7 us)
+00:52:44 cell l1000-a2 rc 0 50s  side=51 lines
+00:52:45 cell l1000-bp2 (BP, L1000; probe p50 1014.0 us)
+00:53:36 cell l1000-bp2 rc 0 50s  side=51 lines
+00:53:36 end (456s)

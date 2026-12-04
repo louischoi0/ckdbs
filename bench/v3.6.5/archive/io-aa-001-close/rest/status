@@ -1,0 +1,20 @@
+02:05:28 start bin_s=/home/ukjin/bench-runs/io-aa-001/s4/kds_server_S
+02:05:28 r0 i O
+02:05:46 r0 i T
+02:06:04 r0 i R
+02:06:21 r1 i R
+02:06:39 r1 i T
+02:06:57 r1 i O
+02:07:15 r2 i T
+02:07:32 r2 i O
+02:07:50 r2 i R
+02:08:08 r3 i R
+02:08:26 r3 i O
+02:08:43 r3 i T
+02:09:01 r4 i O
+02:09:19 r4 i R
+02:09:36 r4 i T
+02:09:54 r5 i T
+02:10:12 r5 i R
+02:10:30 r5 i O
+02:10:47 exit files=18

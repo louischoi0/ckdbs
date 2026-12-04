@@ -43,7 +43,7 @@
 //     microseconds but a device sync of the segment it leaves (through
 //     `SyncDevice`, so the seal marker is durable before the next segment
 //     exists), then the next segment's `CreateSegment`,
-//     whose body (the reservation and the zeroing, or a pooled file's take) the device has usually
+//     whose body (the reservation and the zeroing) the device has usually
 //     built ahead since BA-S12 - `Append` asks for it once a segment is half
 //     full - so the creation is a header write, its sync, a rename and a
 //     directory fsync (`wal/file_log_device.cpp`); without the body built,
@@ -495,8 +495,7 @@ private:
     // unsealed tail (`ScrubTail`). Open() only.
     Status ScanTail(std::uint64_t segment_no);
     // Zeroes an unsealed segment's bytes from one record header past the
-    // scan's end to the segment's end - on a pooled body, an earlier
-    // segment's bytes, so the whole tail and not a block or two: `past_end` is the scan's own buffer
+    // scan's end to the segment's end: `past_end` is the scan's own buffer
     // from `offset` in segment `segment_no` (`TailVisitor`), and only the
     // blocks from the first non-zero one to the last are written. Open()
     // only, before its sync.

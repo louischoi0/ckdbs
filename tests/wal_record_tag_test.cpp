@@ -297,8 +297,8 @@ TEST(WalSegmentHeaderTest, TheKeyAndTheIdentityRoundTripAndAreUnderTheCrc) {
 }
 
 TEST(WalSegmentHeaderTest, TheEncoderLeavesNothingOfTheBlockItWasHanded) {
-    // F5 ((a1) step 3): a recycled body's first block is the header's, and
-    // no old byte of it survives the encoder.
+    // F5 ((a1) step 3): the encoder leaves no byte of the block it was
+    // handed.
     std::vector<std::byte> block(kSegmentHeaderSize, std::byte{0xFF});
     ASSERT_TRUE(EncodeSegmentHeader(block, HeaderOf(1)).ok());
     for (std::size_t b = kSegmentUsedSize; b < kSegmentHeaderSize; ++b) {

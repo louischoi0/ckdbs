@@ -880,8 +880,10 @@ TEST_F(KwpLoadServerTest, ALoadSessionOutlivesTheLifetimeCeilingThatEndsATextTra
     // long it runs. The text transaction on the same reactor is the
     // control - without it the cell would pass on a listener whose sweep
     // never ran. 200 ms, and the load idles five ceilings mid-stream.
-    constexpr std::uint16_t kTextPort = 25725;
-    constexpr std::uint16_t kKwpPort = 25726;
+    // Ports of its own: ctest runs cells in parallel, and the narrow-key
+    // cell above listens on 25725 and 25726.
+    constexpr std::uint16_t kTextPort = 25729;
+    constexpr std::uint16_t kKwpPort = 25730;
     constexpr sched::MonoTimeNs kCeilingNs = 200ULL * 1'000'000ULL;
     ASSERT_EQ(dispatcher_->Dispatch("CREATE TABLE t (id int64, a int64, b int64)")
                   .response.substr(0, 7),

@@ -1,0 +1,224 @@
+From 7f3fd41926444434dc4a2c707496724242cec795 Mon Sep 17 00:00:00 2001
+From: louischoi0 <yerang040231@gmail.com>
+Date: Thu, 3 Dec 2026 22:05:28 -0500
+Subject: [PATCH] WAL-AD-001-S0 spike, never landed: write-fetch images counted
+ by the writeback that re-armed them
+
+---
+ include/kds/storage/device_page_store.hpp | 13 +++++++++++++
+ include/kds/storage/page_store.hpp        |  1 +
+ src/server/command_dispatcher.cpp         | 10 +++++++++-
+ src/server/expeditor.cpp                  |  1 +
+ src/storage/device_page_store.cpp         | 22 ++++++++++++++++++++++
+ 5 files changed, 46 insertions(+), 1 deletion(-)
+
+diff --git a/include/kds/storage/device_page_store.hpp b/include/kds/storage/device_page_store.hpp
+index 26db48c06..c58965b87 100644
+--- a/include/kds/storage/device_page_store.hpp
++++ b/include/kds/storage/device_page_store.hpp
+@@ -269,6 +269,16 @@ struct FrameCapacity {
+ 
+ class DevicePageStore final : public PageStore {
+ public:
++    // WAL-AD-001-S0 SPIKE, never landed: the writeback that re-armed a
++    // frame's image. 0 fault-in, 1 checkpoint, 2 background tick drain,
++    // 3 on-demand sweep, 4 shutdown flush, 5 other.
++    static constexpr int kSpikeCauses = 6;
++    static std::uint8_t SpikeSwapCause(std::uint8_t cause) noexcept;
++    struct SpikeCauseScope {
++        explicit SpikeCauseScope(std::uint8_t c) noexcept : prev(SpikeSwapCause(c)) {}
++        ~SpikeCauseScope() { SpikeSwapCause(prev); }
++        std::uint8_t prev;
++    };
+     // `device` must outlive the store. A device with no pages, or one whose
+     // free-map page was never written, is initialized as a fresh database;
+     // otherwise the existing free map is loaded, and a bad checksum or
+@@ -653,6 +663,7 @@ public:
+     // publish's map write, after every dirty page. Each returns what it
+     // wrote.
+     StatusOr<std::size_t> WriteBackPages(std::span<const PageId> page_ids, wal::Lsn* defer) {
++        SpikeCauseScope spike(1);
+         return WriteBack(page_ids, HeldFrames::kWait, defer);
+     }
+ 
+@@ -1129,6 +1140,7 @@ private:
+         // it ("The write fetch's image", above). In the padding after
+         // `writing`, under the structure latch like it.
+         bool owes_image = false;
++        std::uint8_t spike_cause = 0;  // WAL-AD-001-S0 SPIKE
+ 
+         // **Moved at every dirty mark** (AT-S8, step 1b), under the
+         // structure latch like `dirty` itself, to the next value of the
+@@ -2006,6 +2018,7 @@ private:
+         batches_background_, batches_partial_, batch_steps_, batch_steps_background_,
+         dirty_queued_, dirty_drained_, refused_, would_wait_, fetch_images_logged_,
+         fetch_image_bytes_logged_;
++    Counter spike_images_[kSpikeCauses], spike_image_bytes_[kSpikeCauses];  // WAL-AD-001-S0 SPIKE
+ 
+     // The write fetch's image (the public section). The registry: 0 an
+     // empty slot, an owner oid as itself, a page id with `kUnloggedPageTag`.
+diff --git a/include/kds/storage/page_store.hpp b/include/kds/storage/page_store.hpp
+index 684210703..b3ca7ee5e 100644
+--- a/include/kds/storage/page_store.hpp
++++ b/include/kds/storage/page_store.hpp
+@@ -507,6 +507,7 @@ public:
+         // image is no fixed size since DH packs it.
+         std::uint64_t fetch_images = 0;
+         std::uint64_t fetch_image_bytes = 0;
++        std::uint64_t spike_images[6]{}, spike_image_bytes[6]{};  // WAL-AD-001-S0 SPIKE
+         // Fetches refused because the device would have had to be waited
+         // for (DE, `miss_refusal.hpp`): each is a read that left its reactor.
+         std::uint64_t would_wait = 0;
+diff --git a/src/server/command_dispatcher.cpp b/src/server/command_dispatcher.cpp
+index 759d6ec41..eb590470c 100644
+--- a/src/server/command_dispatcher.cpp
++++ b/src/server/command_dispatcher.cpp
+@@ -2815,7 +2815,15 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
+        // DB-R6, DH-R6: the write fetch's images and the log bytes their
+        // records took, as appended.
+        << " pool_fetch_images=" << pool.fetch_images
+-       << " pool_fetch_image_bytes=" << pool.fetch_image_bytes
++       << " pool_fetch_image_bytes=" << pool.fetch_image_bytes;
++    {
++        static constexpr const char* kSpikeNames[] = {"fault", "ckpt", "bg", "sweep", "shutdown", "other"};
++        for (int i = 0; i < 6; ++i) {
++            os << " spike_img_" << kSpikeNames[i] << "=" << pool.spike_images[i]
++               << " spike_img_" << kSpikeNames[i] << "_bytes=" << pool.spike_image_bytes[i];
++        }
++    }
++    os
+        << " pool_would_wait=" << pool.would_wait;
+ 
+     // **The disk queue in force** (IO-AA-001-R4): its backend - `thread`,
+diff --git a/src/server/expeditor.cpp b/src/server/expeditor.cpp
+index ac1534a71..fb5211b19 100644
+--- a/src/server/expeditor.cpp
++++ b/src/server/expeditor.cpp
+@@ -2558,6 +2558,7 @@ Status Expeditor::Start() {
+         // mark is pending and its settlement moved.
+         dispatcher_->SweepSettledDeleteMarks();
+         (void)store_->MaintainFreeReserve();
++        storage::DevicePageStore::SpikeCauseScope spike(2);
+         auto drained = store_->DrainDirtyEvictionQueue();
+         if (!drained.ok() && logger_->enabled(LogLevel::kWarn)) {
+             logger_->Warn("expeditor", "writeback drain failed: " + drained.status().message());
+diff --git a/src/storage/device_page_store.cpp b/src/storage/device_page_store.cpp
+index e8caecadc..85517faf0 100644
+--- a/src/storage/device_page_store.cpp
++++ b/src/storage/device_page_store.cpp
+@@ -881,6 +881,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::InsertFrame(
+     // bytes, so a write that tears them later is healed from the image the
+     // next write fetch logs. A created one owes none until its first copy.
+     slot->owes_image = why == Inserting::kFault;
++    slot->spike_cause = 0;
+     return std::span<std::byte, kPageSize>(*slot->bytes);
+ }
+ 
+@@ -911,6 +912,8 @@ struct FillMode {
+     int drain_depth = 0;
+ };
+ thread_local FillMode t_fill;
++thread_local std::uint8_t t_spike_cause = 5;  // WAL-AD-001-S0 SPIKE: the running writeback's cause
++thread_local std::uint8_t t_spike_taken = 0;  // the cause of the debt this thread last took
+ // Pins this thread holds, across every store: the suspend audit trips when
+ // it is not zero (`PinsHeldOnThisThread`), and so does an abort's entry
+ // (`RequireNoPinsHeld`). `CountPin` and `UncountPin` move it, and a
+@@ -924,6 +927,11 @@ void NotePoolRefusal() noexcept { t_pool_refused = true; }
+ bool PoolRefusalNoted() noexcept { return t_pool_refused; }
+ void ClearPoolRefusal() noexcept { t_pool_refused = false; }
+ 
++std::uint8_t DevicePageStore::SpikeSwapCause(std::uint8_t cause) noexcept {
++    const std::uint8_t prev = t_spike_cause;
++    t_spike_cause = cause;
++    return prev;
++}
+ bool NoRefuseWindowOpenOnThisThread() noexcept { return t_fill.window_depth > 0; }
+ std::size_t PinsHeldOnThisThread() noexcept { return t_pins_here; }
+ 
+@@ -981,6 +989,7 @@ StatusOr<std::uint32_t> DevicePageStore::ReserveFrame() {
+         // (DX-S0). It may then wait on the log holding them (the header's
+         // durability-wait bullet).
+         if (t_fill.drain_store == this && t_fill.drain_depth > 0) {
++            SpikeCauseScope spike(3);
+             auto drained = DrainDirtyEvictionQueue(HeldFrames::kSkipPinned);
+             if (drained.ok() && drained.value() > 0) continue;
+         }
+@@ -2279,6 +2288,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
+                 // write fetched before this copy and latched after it - the
+                 // generation's case above - pays it too.
+                 page.frame->owes_image = true;
++                page.frame->spike_cause = t_spike_cause;
+ 
+                 // **Copied under the hold, always, and that is what makes the
+                 // gate below mean anything** (AM-S3): a stamper on another
+@@ -2428,6 +2438,7 @@ void DevicePageStore::CleanCopiedLocked(std::span<CopiedPage> copied) {
+ 
+ StatusOr<std::shared_ptr<DevicePageStore::StagedWrite>> DevicePageStore::StageWriteBack(
+     std::span<const PageId> page_ids, wal::Lsn* defer) {
++    SpikeCauseScope spike(1);
+     auto staged = std::make_shared<StagedWrite>();
+     staged->armed_ = structure_latch() != nullptr;
+     staged->gate_ = GateForCaller();  // the one `WriteBack` asks below
+@@ -2537,6 +2548,7 @@ StatusOr<std::size_t> DevicePageStore::DrainForPressure() {
+     // and no latch - checked in every build - and `kSkip` is the tick's own
+     // drain (DX-S2).
+     RequireNoPinsHeld("DevicePageStore::DrainForPressure");  // DX-R3, as DX-R2
++    SpikeCauseScope spike(3);
+     return DrainDirtyEvictionQueue(HeldFrames::kSkip);
+ }
+ 
+@@ -2601,6 +2613,7 @@ Status DevicePageStore::Flush() {
+     // turns dirty after its chunk's hold (DO's E2) is the next flush's.
+     // `DirtyPageIds` is that collection (H6 is H2's walk); `WriteBack` sorts
+     // its own copy.
++    SpikeCauseScope spike(4);
+     auto written = WriteBack(DirtyPageIds());
+     if (!written.ok()) return written.status();
+ 
+@@ -2799,6 +2812,7 @@ Status DevicePageStore::PersistPage(PageId page_id) {
+ Status DevicePageStore::FlushPages(std::span<const PageId> page_ids) {
+     // The checkpointer's route through the one writeback primitive - §4's
+     // "consumer of the machinery, not a parallel implementation".
++    SpikeCauseScope spike(1);
+     auto written = WriteBack(page_ids);
+     if (!written.ok()) return written.status();
+ 
+@@ -2889,6 +2903,7 @@ Status DevicePageStore::LogOwedImage(PageId page_id, std::span<const std::byte,
+         auto it = frames_.find(page_id);
+         if (it == frames_.end() || !it->second.owes_image) return Status::OK();
+         it->second.owes_image = false;
++        t_spike_taken = it->second.spike_cause;
+     }
+     return LogTakenImage(page_id, bytes);
+ }
+@@ -2913,6 +2928,8 @@ Status DevicePageStore::LogTakenImage(PageId page_id,
+     if (lsn == wal::kNoLsn) return Status::OK();  // a gate that logs no image
+     fetch_images_logged_.Add();
+     fetch_image_bytes_logged_.Add(logged.value().record_bytes);
++    spike_images_[t_spike_taken].Add();
++    spike_image_bytes_[t_spike_taken].Add(logged.value().record_bytes);
+     // The stamp is the image's recLSN too (`StampPageLsn` keeps the
+     // minimum): a checkpoint that collects this page carries a redo start
+     // at or below the image, or redo would start past it.
+@@ -3355,6 +3372,7 @@ void DevicePageStore::AcquirePageLatch(PageId page_id, Frame& frame, PinMode mod
+             if (owed != nullptr && frame.owes_image &&
+                 (drop_always || fetch_images_.load(std::memory_order_acquire))) {
+                 frame.owes_image = false;
++                t_spike_taken = frame.spike_cause;
+                 *owed = true;
+             }
+         }
+@@ -3675,6 +3693,10 @@ DevicePageStore::PoolCounters DevicePageStore::pool_counters() const {
+     out.refused = refused_.Load();
+     out.fetch_images = fetch_images_logged_.Load();
+     out.fetch_image_bytes = fetch_image_bytes_logged_.Load();
++    for (int i = 0; i < kSpikeCauses; ++i) {
++        out.spike_images[i] = spike_images_[i].Load();
++        out.spike_image_bytes[i] = spike_image_bytes_[i].Load();
++    }
+     out.would_wait = would_wait_.Load();
+     return out;
+ }
+-- 
+2.56.1
+

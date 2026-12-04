@@ -12,10 +12,11 @@
 // rule, scoped to what TcpServer needs today (level-triggered readiness,
 // not a completion queue). Disk I/O is not this: a disk request goes
 // through its own seam (`sched/disk_queue.hpp`, IO-AA-001 Q1 (a)), whose
-// backends today are threads (`storage/thread_disk_queue.hpp`, the server's)
-// and the simulator's queue (`storage/sim_disk_queue.hpp`); a kernel
-// completion queue behind that seam and `O_DIRECT` for the data file are
-// not built (`docs/spec/page.md` §12).
+// backends are threads (`storage/thread_disk_queue.hpp`), one kernel
+// completion queue a core (`storage/ring_disk_queue.hpp`, whose descriptor
+// is registered here as readable and drained by its handler) and the
+// simulator's queue (`storage/sim_disk_queue.hpp`); `O_DIRECT` for the data
+// file is not built (`docs/spec/page.md` §12).
 
 namespace kds::sched {
 

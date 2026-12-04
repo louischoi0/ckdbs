@@ -192,6 +192,13 @@ void FilePageDevice::WarmPage(PageId page_id) noexcept {
     (void)ReadAt(page_id, 1, scratch);
 }
 
+bool FilePageDevice::WarmTarget(PageId page_id, int* fd, std::uint64_t* offset) const noexcept {
+    if (page_id >= page_capacity()) return false;
+    *fd = fd_.get();
+    *offset = PageOffset(page_id);
+    return true;
+}
+
 Status FilePageDevice::WritePage(PageId page_id, std::span<const std::byte, kPageSize> in) {
     return WriteAt(page_id, 1, in.data());
 }

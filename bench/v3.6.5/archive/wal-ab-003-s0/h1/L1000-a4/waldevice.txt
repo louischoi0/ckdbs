@@ -1,0 +1,1 @@
+/dev/kdsfixed  xfs    8313348 192372   8120976   3% /mnt/kds-devfixed

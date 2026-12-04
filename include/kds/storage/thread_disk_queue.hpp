@@ -87,6 +87,7 @@ public:
 
     // With no thread the read is made here and the ticket is done on return.
     Ticket SubmitWarm(PageId page_id, std::uint32_t core) override;
+    const char* backend() const noexcept override { return "thread"; }
 
 private:
     void Run();

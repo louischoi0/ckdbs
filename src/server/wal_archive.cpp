@@ -330,10 +330,8 @@ void WalArchiver::UpdateBlocking(bool failing) {
         blocking_.store(true, std::memory_order_release);  // unknown space: closed
         return;
     }
-    const std::uint64_t pooled = pooled_bodies_ ? pooled_bodies_() : 0;
     const std::uint64_t free_bytes =
-        static_cast<std::uint64_t>(fs_stat.f_bavail) * static_cast<std::uint64_t>(fs_stat.f_frsize) +
-        pooled * wiring_.segment_size;
+        static_cast<std::uint64_t>(fs_stat.f_bavail) * static_cast<std::uint64_t>(fs_stat.f_frsize);
     blocking_.store(free_bytes < kReserveSegments * wiring_.segment_size,
                     std::memory_order_release);
 }

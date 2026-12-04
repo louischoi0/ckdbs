@@ -1,0 +1,1 @@
+134217728	/dev/shm/kds-io-aa-o2

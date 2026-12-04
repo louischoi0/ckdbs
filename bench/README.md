@@ -243,9 +243,77 @@ stage runs under is the operator's, asked when the stage opens. Source:
 | **`DEV-ASIS`** | the host's NVMe, run whatever the probe reads | met, and reported | nothing across cells | - |
 | **`DEV-TMPFS`** | the log on tmpfs | absent | a floor with no device; CPU an operation | a sync's cost, a body's write |
 
-`DEV-FIXED` is not yet proved a method on this host: its H1 (two A cells
-of a level within 5 %) is unrun, and no figure is taken under it until it
-is (that order's R1).
+`DEV-FIXED`'s H1 (a level's A cells and probes within 5 %) holds on this
+host at `L100` and `L1000`, `wt`, 4 cores
+(`bench/v3.6.5/results-wal-ab-003-s0-v3.6.5-36-g7c5b194c4.md`); at `L0`
+it fails by the letter on the probe's resolution, and no figure is taken
+there until the operator marks WAL-AB-003's Q3. Whether H1 is read per
+level is WAL-AB-003's Q4.
+
+## What a change is judged by - since 2026-12-04
+
+The operator's words of 2026-12-04 (`instructions/v3.6.0/raft-marks-2026-12-04.md`
+§13): *"Until now a feature has been judged as a compound of CPU, wait time,
+throughput and the like. From now on CPU use is not to be weighed much, and
+more weight goes on raising real throughput. In the end I/O and row-lock
+waits decide a database's performance, so spending more CPU to raise
+throughput is welcome."*
+
+- **The bar is throughput, p50 and p99, read together** (p99 marked
+  2026-12-04, §14 Q-c: *"p99 often decides the whole performance"*; p50
+  added the same day, §15). A verdict -
+  better, worse, regressed, a hypothesis held or refuted on performance -
+  is read from TPS or QPS and from each transaction type's p50 and p99 at a cell
+  that reaches its limit (`ck-tester` rule 4b), under the method the
+  operator named for the stage, compared only with figures of the same
+  method and level (the next section's rule). `[design]`, CLA's: a change
+  **gains** when its throughput rises above A's spread or its p50 or p99 falls
+  below it, and **regresses** when its throughput falls below A's spread
+  or any type's p50 or p99 rises above it; a gain that carries a regression is a
+  regression.
+- **A performance change that gains nothing is refused** (§14 Q-a:
+  *"rejected, naturally"*). A change made for performance that spends
+  more server CPU and leaves throughput, p50 and p99 inside A's spread is
+  rejected, not landed on its CPU figure. `[design]`, CLA's reading of the
+  scope, the operator's to confirm (§14 Q-d): a change made for
+  correctness or durability is held to "no regression" on the same bar,
+  not to a gain.
+- **Server CPU an operation is a diagnostic, not a cost.** It is still
+  collected and reported beside the throughput (the "Three engines on one
+  client" section's counting is unchanged), and it still locates a fixed
+  cost. It is never a bar: an arm that spends more server CPU and moves more
+  transactions is the better arm, and a rise in server CPU alone is not a
+  regression.
+- **The waits say why.** Every evaluation states the cell's wait a
+  transaction by class beside its throughput - I/O and commit (the log's
+  sync), row lock, CPU and run queue - since those are what bound the
+  engine's throughput.
+- **Where CPU does bound throughput, the throughput bar prices it.** A cell
+  whose cores are saturated (CPU and run-queue wait the largest class, as at
+  `cores = 1` or under `DEV-TMPFS`) reads a CPU cost as lost throughput; no
+  separate CPU bar is set there either. `[design]`, CLA's reading.
+- **The device's state is not the engine's throughput.** A throughput
+  figure moves with the drive (`DBC-C02-ICR-KDS-0011` against
+  `DBC-C02-ICR-KDS-0013` in the perf archive: commit wait fell with the
+  device's w_await, 11.1 to 2.09 ms, across v3.6.4 to v3.6.10), so a
+  throughput bar is read only under a named method; a `DEV-ASIS` figure
+  decides nothing.
+- **Nothing is back-filled.** A close already judged with a server-CPU bar
+  stands as recorded (`WAL-AB-004`'s narrow close among them). The open
+  orders' server-CPU bars were re-marked to this rule on 2026-12-04 (§14
+  Q-b): `WAL-AB-001` H3, `WAL-AB-002` H1 and H5, `GB` GB-R5 and its
+  GB-S5 line; each order carries the re-mark where the bar stands. A
+  reading those orders already took stands as taken.
+- **Where a cost is CPU alone, measure where CPU binds.** A change whose
+  only effect is fewer CPU-microseconds (a kept compile, a cut frame)
+  shows in throughput only at a cell whose cores are saturated; its stage
+  measures there, and a cell that does not saturate cannot hold its
+  hypothesis. `[design]`, CLA's.
+- **What this does not change:** correctness, durability and the suite;
+  the latency distribution tables (`ck-tester` rule 6), whose p50 and p99 now also
+  enters the bar; the read/update/insert/
+  delete weighting (`CLAUDE.md`); the harness's own CPU, still recorded so a
+  client's cost is not read as the server's.
 
 ## What was deleted, and where it is held
 

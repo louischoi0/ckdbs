@@ -331,8 +331,8 @@ const char* RecordTypeName(RecordType type) noexcept;
 // §4.2): the low 32 bits of SipHash-2-4, under the segment's `RecordKey`,
 // of the record's LSN, the CRC32C of bytes [8, total_len) and `total_len`.
 // The CRC is what covers the bytes; the tag is what a party without the
-// segment's key cannot compute, so bytes the stream did not write - an
-// earlier segment's, in a recycled body, or a client's - are refused.
+// segment's key cannot compute, so bytes the stream did not write - zeroes,
+// or a client's - are refused.
 struct RecordHeaderFields {
     std::uint32_t total_len;  // header + payload + padding to 8 bytes
     std::uint32_t tag;        // RecordTag(key, lsn, crc32c of [8, total_len), total_len)

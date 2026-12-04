@@ -321,7 +321,6 @@ add_executable(kds_tests
     memory_log_device_test.cpp
     file_log_device_test.cpp
     wal_segment_adopt_test.cpp
-    wal_body_pool_test.cpp
     wal_append_off_latch_test.cpp
     wal_roll_instruments_test.cpp
     commit_wait_spans_test.cpp
@@ -331,6 +330,7 @@ add_executable(kds_tests
     bounded_pool_test.cpp
     de_page_read_test.cpp
     de_page_read_rig_test.cpp
+    io_ring_disk_queue_test.cpp
     dx_pool_rerun_rig_test.cpp
     dt_write_yield_test.cpp
     half_done_mutation_test.cpp
