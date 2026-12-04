@@ -174,6 +174,11 @@ a ring and closes it, writes nothing, and is listed so (Q3).
   session reaches, plus this one, and names each host it did not reach.
   It does not substitute one host for another.
 - **Q5 - (a), this order first.** CLA's proposal, adopted under auto gate (runner run 1796385736234).
+- **S1's suite read as a composite on the session's host.** The suite
+  ran on one build, S1's tree plus the uncommitted Android shim. It reads
+  green as the union of a first run, a re-run of its failed cells with
+  `TMPDIR` set, and `-j1` for the three fault-net timing cells (§9 S1).
+  CLA's proposal, adopted under auto gate (runner run 1796398094684).
 
 ## 6. Stages
 
@@ -248,3 +253,128 @@ Written from `72b0610f`, documents only. §0's `path:line` were read at
   Not applied: merging `rd`/`ls` and reading one sysfs base instead of
   three. The script is a capture tool, not the S1 library, and reading
   three bases shows the refusal is not one path's.
+
+### S1 2026-12-04: the library and the tool; landed
+
+- [implemented] On `wf-tool-aa-001`, from `88fa03190`: `kds::platform::inspect`
+  in `src/platform/inspect/`, the platform layer's first directory (Q2). It
+  holds:
+  - the fact type (`fact.hpp`): name, layer, source, a status of read,
+    refused with errno, absent or not_applicable, and a typed value;
+  - the `FactSource` seam with `HostSource` and `FixtureSource`
+    (`fact_source.hpp`). The fixture source reads S0's `root/` and
+    `manifest.tsv`;
+  - the fact table in one header (`fact_table.hpp`, 99 rows);
+  - `ReadDeviceFacts(path)` and `ReadHostFacts()`, which keep census F1 to
+    F6;
+  - text and JSON records (schema 1), and the diff.
+
+  The library includes no engine header. It is `kds_inspect`, a library of
+  its own, and `kds_server` does not link it (R7). `tools/kds-inspect`
+  provides `host`, `device`, `config` and `diff` with `--format=text|json`,
+  `--no-setup` (Q3) and `--fixture=<dir>`. It exits 0, or 2 when any fact
+  is refused; `diff` exits 0 or 1; a usage error exits 3. Manual:
+  `manual/server/kds-inspect.md`.
+- [verified] The tool reproduces census §1 to §3 row by row on the captured
+  fixture: `dm-63`'s queue, slaves and mq refused `EACCES`; `io_uring_setup`
+  refused `ENOSYS`; three `CPU part`s against four capacities; the `statx`
+  bits absent; `/proc/sys/kernel/osrelease` refused beside `uname(2)`.
+- [verified] F1 needs a second check: on this host `/proc/1` lists `ENOENT`
+  but stats `EACCES` (procfs `hidepid`). The reader therefore resolves an
+  ancestor that lists `ENOENT` before calling the fact absent. Run live on
+  the session's host, `host.container.pid1_cgroup` now reads `refused
+  EACCES`, as the census recorded.
+- [implemented] Two hand-written fixtures, each marked `synthetic` in its
+  manifest:
+  - `tests/fixtures/inspect/x86-lvm-nvme-synthetic/`: LVM `dm-0` on
+    partition `nvme0n1p3` on `nvme0n1`, read layer by layer. It also has x86
+    hybrid `types/`, sysfs caches and the `hypervisor` flag;
+  - `tests/fixtures/inspect/container-cpuset-synthetic/`: a cgroup v2 cpuset
+    of 2-3, `cpu.max`, `memory.max` and `/run/.containerenv`, on overlayfs,
+    with F6's set `STATX_DIOALIGN` and zero alignments.
+
+  S2 replaces each with a capture where Q4's hosts give one.
+  `tests/inspect_test.cpp` has 18 cells; the R6 cells read only fixtures,
+  and the tool's own exit statuses are run on fixtures.
+- [verified] The `critics-developer` review found and fixed three bugs:
+  - `config` stored an `int` value untyped, so `cores = four` wrote JSON
+    the tool's own `diff` refused. The typed setter moved into the library
+    as `SetReadValue`;
+  - a refused listing did not get the hidepid second check;
+  - `ReadIrqs` could fall back past a refused `msi_irqs` to an absent one,
+    and exit 0 where F1 and F2 require 2.
+
+  Applied from its findings:
+  - one errno-name parser and one CPU-list parser; the `std::stoi` that
+    could throw in a no-throw tree is gone;
+  - one shared `Trim`/`ParseInt64` (`text.hpp`);
+  - one RAII directory walk;
+  - the JSON literal reader written as two branches; `Config` returns `bool`;
+  - a target that does not resolve prints its device facts
+    `not_applicable`, instead of matching the root mount;
+  - the 4 MiB read bound is named in a note when it refuses;
+  - cgroup facts are `not_applicable` when the membership was not read;
+  - an unparsable `possible` falls back to the `cpuN` listing;
+  - the tests' temporary files take the pid.
+
+  Rejected:
+  - its cut 1, one transform-taking `Builder` helper for about 60 lines.
+    The behaviour is the same, the stage was past its time budget, and
+    IO-AD-001 and HOST-AA-001 add rows through the same `Builder`, so the
+    helper is better shaped when they do;
+  - its cut 5, a library `MakeFact` for the tool's `ConfigFact`: one caller.
+
+  Recorded, not changed:
+  - F1's refused directory is named in `note`, not in `source`, so the
+    source stays the path the fact is about (R3). The census's wording "in
+    `source`" is read as "beside the source";
+  - a fixed `cpu_set_t` refuses `sched_getaffinity` above 1,024 CPUs
+    (`EINVAL`), which shows as `refused`.
+- [error] The session's host builds the tree only with an uncommitted
+  Android/Bionic shim: `--target=...-android33`, a `RWF_NOWAIT` definition,
+  no `strerrorname_np`, `android-execinfo`, and an `atomic_ref<const T>`
+  workaround. It is carried by other worktrees on this host and marked
+  "never committed". S1 built and tested with it applied and committed
+  none of it. The suite figure below is on S1's tree plus that shim.
+- [error] The first full run was red: `ctest -LE bs-nightly -j4` under
+  `mlock build`, on the uncommitted S1 tree on `88fa03190` plus the shim,
+  14:58 to 15:27 UTC. 720 of 5,926 cells failed and all 18 `Inspect*` cells
+  passed.
+- [verified] The cause was the run's environment, not code. Of the 720
+  failed cells, 709 threw `filesystem error: in temp_directory_path: path
+  "/data/local/tmp" is not a directory`. The run had no `TMPDIR`, and
+  Bionic's libc++ falls back to `/data/local/tmp`, which PRoot does not
+  provide (`build/Testing/Temporary/LastTest.log`). With `TMPDIR=/tmp`, the
+  720 were re-run on the same build (`ctest --rerun-failed
+  --output-on-failure -j4`, 15:29 UTC; the six cells that a 25-minute
+  `timeout` cut off were re-run at 16:00). Result:
+  - 713 passed, among them the 8 death tests;
+  - 6 `RingDiskQueueTest` cells skip by their own declared skip, because
+    `io_uring_setup` is `ENOSYS` on this host (census §2);
+  - 1 failed twice: `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOnCoreZero`.
+    The writer was refused at the cell's 20 ms fault net because the build's
+    tail was silent for longer than that under PRoot. The shim already
+    widens the net to 100 ms for the sibling assertion cell, for the same
+    reason. The shim now widens it for this cell too (host-only, never
+    committed).
+
+  At `-j4` the three `AWriterOnAPeer...` cells then failed by turns under
+  contention. At `-j1`, run three times, all three passed. S1 changes no
+  file these cells build from.
+
+  **Suite reading, on S1's tree plus the shim:**
+  - 5,920 of 5,926 cells passed: 5,206 in the first run, 713 in the
+    re-run, and the `DdlFence` cell at `-j1`;
+  - 6 skipped (`io_uring` absent);
+  - 0 failed.
+
+  It is a composite of runs on one build, not one green run. **The
+  committed tree is not built or run on an x86-64 host;** S2 runs on
+  whichever Q4 host the session reaches.
+- [error] Time: about 3 h 50 min of building and testing against the
+  25-minute stage budget. The base build was 12:26 to 13:52 UTC, S1's
+  rebuild 13:52 to 14:58, the first run 14:58 to 15:27, and the re-runs
+  15:29 to 16:20. The rebuild recompiled every `kds_tests` object because
+  `KDS_INSPECT_BIN` is defined on the whole target. That is a one-time cost
+  of adding the definition, so it is left as it is. Overhead was not
+  measured; it is measured at the milestone's close.

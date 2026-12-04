@@ -34,6 +34,10 @@ cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release -j"$(nproc)"
 ```
 
+The tree also builds `kds-inspect`. This read-only tool prints what the host
+and a volume's devices report, before a server starts on them:
+`manual/server/kds-inspect.md`.
+
 ## 2. Running
 
 ```

@@ -1,0 +1,8 @@
+processor	: 0
+vendor_id	: GenuineIntel
+flags		: fpu vme sse2 hypervisor
+
+processor	: 1
+vendor_id	: GenuineIntel
+flags		: fpu vme sse2 hypervisor
+

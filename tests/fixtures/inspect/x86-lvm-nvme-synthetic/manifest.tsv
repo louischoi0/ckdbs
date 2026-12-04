@@ -1,0 +1,16 @@
+# kind	source	status	value (calls; dirs: entries)
+# synthetic: written by hand (TOOL-AA-001-S1) from the kernel's documented sysfs layout,
+# not captured; an LVM volume (dm-0) on an NVMe partition, on a two-CPU x86 hybrid host.
+# S2 replaces it with a capture where one of Q4's hosts gives one.
+call	/data/kds	read	/data/kds
+call	stat(2)	read	253:0
+call	statx(2) stx_mask	read	0x27ff
+call	statx(2) stx_dio_mem_align	read	4
+call	statx(2) stx_dio_offset_align	read	512
+call	/sys/dev/block/253:0	read	/sys/devices/virtual/block/dm-0
+dir	/sys/devices/virtual/block/dm-0/slaves	read	nvme0n1p3
+call	/sys/class/block/nvme0n1p3	read	/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1/nvme0n1p3
+call	/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1/device	read	/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0
+call	/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1/device/driver	read	/sys/bus/pci/drivers/nvme
+dir	/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/device/msi_irqs	read	130 131 132
+dir	/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1/slaves	read	
