@@ -1,0 +1,155 @@
+kernel.release [host] = 6.17.0-PRoot-Distro  <- uname(2)
+kernel.release [host] refused EACCES  <- /proc/sys/kernel/osrelease
+kernel.version [host] = Linux version 6.17.0-PRoot-Distro (proot@termux) (gcc (GCC) 13.3.0, GNU ld (GNU Binutils) 2.42) #1 SMP PREEMPT_DYNAMIC Fri, 10 Oct 2025 00:00:00 +0000  <- /proc/version
+kernel.io_uring.disabled [host] absent  <- /proc/sys/kernel/io_uring_disabled
+kernel.io_uring.group [host] absent  <- /proc/sys/kernel/io_uring_group
+kernel.io_uring.setup [host] refused ENOSYS  <- io_uring_setup(2), 8 entries
+host.cpu.affinity [host] = 0-3  <- sched_getaffinity(2)
+host.cpu.affinity [host] = 0-3  <- /proc/self/status Cpus_allowed_list
+host.cpu.online [host] = 0-9  <- /sys/devices/system/cpu/online
+host.cpu.possible [host] = 0-9  <- /sys/devices/system/cpu/possible
+host.cpu.present [host] = 0-9  <- /sys/devices/system/cpu/present
+host.cpu.offline [host] =   <- /sys/devices/system/cpu/offline
+host.cpu.isolated [host] =   <- /sys/devices/system/cpu/isolated
+host.cpu.smt.control [host] = notimplemented  <- /sys/devices/system/cpu/smt/control
+host.cpu.smt.active [host] = false  <- /sys/devices/system/cpu/smt/active
+host.cpu.types [host] absent  <- /sys/devices/system/cpu/types (listing)
+host.cpu.0.smt_siblings [host] = 0  <- /sys/devices/system/cpu/cpu0/topology/thread_siblings_list
+host.cpu.0.core_cpus [host] = 0  <- /sys/devices/system/cpu/cpu0/topology/core_cpus_list
+host.cpu.0.cluster [host] = 0-3  <- /sys/devices/system/cpu/cpu0/topology/cluster_cpus_list
+host.cpu.0.core_id [host] = 0  <- /sys/devices/system/cpu/cpu0/topology/core_id
+host.cpu.0.package [host] = 0  <- /sys/devices/system/cpu/cpu0/topology/physical_package_id
+host.cpu.0.capacity [host] = 253  <- /sys/devices/system/cpu/cpu0/cpu_capacity
+host.cpu.0.online [host] = true  <- /sys/devices/system/cpu/cpu0/online
+host.cpu.0.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.0.part [host] = 0xd80  <- /proc/cpuinfo CPU part
+host.cpu.0.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu0/of_node/compatible
+host.cpu.0.caches [host] absent  <- /sys/devices/system/cpu/cpu0/cache (listing)
+host.cpu.1.smt_siblings [host] = 1  <- /sys/devices/system/cpu/cpu1/topology/thread_siblings_list
+host.cpu.1.core_cpus [host] = 1  <- /sys/devices/system/cpu/cpu1/topology/core_cpus_list
+host.cpu.1.cluster [host] = 0-3  <- /sys/devices/system/cpu/cpu1/topology/cluster_cpus_list
+host.cpu.1.core_id [host] = 1  <- /sys/devices/system/cpu/cpu1/topology/core_id
+host.cpu.1.package [host] = 0  <- /sys/devices/system/cpu/cpu1/topology/physical_package_id
+host.cpu.1.capacity [host] = 253  <- /sys/devices/system/cpu/cpu1/cpu_capacity
+host.cpu.1.online [host] = true  <- /sys/devices/system/cpu/cpu1/online
+host.cpu.1.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.1.part [host] = 0xd80  <- /proc/cpuinfo CPU part
+host.cpu.1.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu1/of_node/compatible
+host.cpu.1.caches [host] absent  <- /sys/devices/system/cpu/cpu1/cache (listing)
+host.cpu.2.smt_siblings [host] = 2  <- /sys/devices/system/cpu/cpu2/topology/thread_siblings_list
+host.cpu.2.core_cpus [host] = 2  <- /sys/devices/system/cpu/cpu2/topology/core_cpus_list
+host.cpu.2.cluster [host] = 0-3  <- /sys/devices/system/cpu/cpu2/topology/cluster_cpus_list
+host.cpu.2.core_id [host] = 2  <- /sys/devices/system/cpu/cpu2/topology/core_id
+host.cpu.2.package [host] = 0  <- /sys/devices/system/cpu/cpu2/topology/physical_package_id
+host.cpu.2.capacity [host] = 253  <- /sys/devices/system/cpu/cpu2/cpu_capacity
+host.cpu.2.online [host] = true  <- /sys/devices/system/cpu/cpu2/online
+host.cpu.2.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.2.part [host] = 0xd80  <- /proc/cpuinfo CPU part
+host.cpu.2.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu2/of_node/compatible
+host.cpu.2.caches [host] absent  <- /sys/devices/system/cpu/cpu2/cache (listing)
+host.cpu.3.smt_siblings [host] = 3  <- /sys/devices/system/cpu/cpu3/topology/thread_siblings_list
+host.cpu.3.core_cpus [host] = 3  <- /sys/devices/system/cpu/cpu3/topology/core_cpus_list
+host.cpu.3.cluster [host] = 0-3  <- /sys/devices/system/cpu/cpu3/topology/cluster_cpus_list
+host.cpu.3.core_id [host] = 3  <- /sys/devices/system/cpu/cpu3/topology/core_id
+host.cpu.3.package [host] = 0  <- /sys/devices/system/cpu/cpu3/topology/physical_package_id
+host.cpu.3.capacity [host] = 253  <- /sys/devices/system/cpu/cpu3/cpu_capacity
+host.cpu.3.online [host] = true  <- /sys/devices/system/cpu/cpu3/online
+host.cpu.3.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.3.part [host] = 0xd80  <- /proc/cpuinfo CPU part
+host.cpu.3.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu3/of_node/compatible
+host.cpu.3.caches [host] absent  <- /sys/devices/system/cpu/cpu3/cache (listing)
+host.cpu.4.smt_siblings [host] = 4  <- /sys/devices/system/cpu/cpu4/topology/thread_siblings_list
+host.cpu.4.core_cpus [host] = 4  <- /sys/devices/system/cpu/cpu4/topology/core_cpus_list
+host.cpu.4.cluster [host] = 4-6  <- /sys/devices/system/cpu/cpu4/topology/cluster_cpus_list
+host.cpu.4.core_id [host] = 0  <- /sys/devices/system/cpu/cpu4/topology/core_id
+host.cpu.4.package [host] = 0  <- /sys/devices/system/cpu/cpu4/topology/physical_package_id
+host.cpu.4.capacity [host] = 653  <- /sys/devices/system/cpu/cpu4/cpu_capacity
+host.cpu.4.online [host] = true  <- /sys/devices/system/cpu/cpu4/online
+host.cpu.4.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.4.part [host] = 0xd81  <- /proc/cpuinfo CPU part
+host.cpu.4.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu4/of_node/compatible
+host.cpu.4.caches [host] absent  <- /sys/devices/system/cpu/cpu4/cache (listing)
+host.cpu.5.smt_siblings [host] = 5  <- /sys/devices/system/cpu/cpu5/topology/thread_siblings_list
+host.cpu.5.core_cpus [host] = 5  <- /sys/devices/system/cpu/cpu5/topology/core_cpus_list
+host.cpu.5.cluster [host] = 4-6  <- /sys/devices/system/cpu/cpu5/topology/cluster_cpus_list
+host.cpu.5.core_id [host] = 1  <- /sys/devices/system/cpu/cpu5/topology/core_id
+host.cpu.5.package [host] = 0  <- /sys/devices/system/cpu/cpu5/topology/physical_package_id
+host.cpu.5.capacity [host] = 653  <- /sys/devices/system/cpu/cpu5/cpu_capacity
+host.cpu.5.online [host] = true  <- /sys/devices/system/cpu/cpu5/online
+host.cpu.5.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.5.part [host] = 0xd81  <- /proc/cpuinfo CPU part
+host.cpu.5.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu5/of_node/compatible
+host.cpu.5.caches [host] absent  <- /sys/devices/system/cpu/cpu5/cache (listing)
+host.cpu.6.smt_siblings [host] = 6  <- /sys/devices/system/cpu/cpu6/topology/thread_siblings_list
+host.cpu.6.core_cpus [host] = 6  <- /sys/devices/system/cpu/cpu6/topology/core_cpus_list
+host.cpu.6.cluster [host] = 4-6  <- /sys/devices/system/cpu/cpu6/topology/cluster_cpus_list
+host.cpu.6.core_id [host] = 2  <- /sys/devices/system/cpu/cpu6/topology/core_id
+host.cpu.6.package [host] = 0  <- /sys/devices/system/cpu/cpu6/topology/physical_package_id
+host.cpu.6.capacity [host] = 653  <- /sys/devices/system/cpu/cpu6/cpu_capacity
+host.cpu.6.online [host] = true  <- /sys/devices/system/cpu/cpu6/online
+host.cpu.6.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.6.part [host] = 0xd81  <- /proc/cpuinfo CPU part
+host.cpu.6.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu6/of_node/compatible
+host.cpu.6.caches [host] absent  <- /sys/devices/system/cpu/cpu6/cache (listing)
+host.cpu.7.smt_siblings [host] = 7  <- /sys/devices/system/cpu/cpu7/topology/thread_siblings_list
+host.cpu.7.core_cpus [host] = 7  <- /sys/devices/system/cpu/cpu7/topology/core_cpus_list
+host.cpu.7.cluster [host] = 7-8  <- /sys/devices/system/cpu/cpu7/topology/cluster_cpus_list
+host.cpu.7.core_id [host] = 0  <- /sys/devices/system/cpu/cpu7/topology/core_id
+host.cpu.7.package [host] = 0  <- /sys/devices/system/cpu/cpu7/topology/physical_package_id
+host.cpu.7.capacity [host] = 730  <- /sys/devices/system/cpu/cpu7/cpu_capacity
+host.cpu.7.online [host] = true  <- /sys/devices/system/cpu/cpu7/online
+host.cpu.7.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.7.part [host] = 0xd81  <- /proc/cpuinfo CPU part
+host.cpu.7.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu7/of_node/compatible
+host.cpu.7.caches [host] absent  <- /sys/devices/system/cpu/cpu7/cache (listing)
+host.cpu.8.smt_siblings [host] = 8  <- /sys/devices/system/cpu/cpu8/topology/thread_siblings_list
+host.cpu.8.core_cpus [host] = 8  <- /sys/devices/system/cpu/cpu8/topology/core_cpus_list
+host.cpu.8.cluster [host] = 7-8  <- /sys/devices/system/cpu/cpu8/topology/cluster_cpus_list
+host.cpu.8.core_id [host] = 1  <- /sys/devices/system/cpu/cpu8/topology/core_id
+host.cpu.8.package [host] = 0  <- /sys/devices/system/cpu/cpu8/topology/physical_package_id
+host.cpu.8.capacity [host] = 730  <- /sys/devices/system/cpu/cpu8/cpu_capacity
+host.cpu.8.online [host] = true  <- /sys/devices/system/cpu/cpu8/online
+host.cpu.8.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.8.part [host] = 0xd81  <- /proc/cpuinfo CPU part
+host.cpu.8.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu8/of_node/compatible
+host.cpu.8.caches [host] absent  <- /sys/devices/system/cpu/cpu8/cache (listing)
+host.cpu.9.smt_siblings [host] = 9  <- /sys/devices/system/cpu/cpu9/topology/thread_siblings_list
+host.cpu.9.core_cpus [host] = 9  <- /sys/devices/system/cpu/cpu9/topology/core_cpus_list
+host.cpu.9.cluster [host] = 9  <- /sys/devices/system/cpu/cpu9/topology/cluster_cpus_list
+host.cpu.9.core_id [host] = 0  <- /sys/devices/system/cpu/cpu9/topology/core_id
+host.cpu.9.package [host] = 0  <- /sys/devices/system/cpu/cpu9/topology/physical_package_id
+host.cpu.9.capacity [host] = 1024  <- /sys/devices/system/cpu/cpu9/cpu_capacity
+host.cpu.9.online [host] = true  <- /sys/devices/system/cpu/cpu9/online
+host.cpu.9.implementer [host] = 0x41  <- /proc/cpuinfo CPU implementer
+host.cpu.9.part [host] = 0xd82  <- /proc/cpuinfo CPU part
+host.cpu.9.of_node.compatible [host] refused EACCES  <- /sys/devices/system/cpu/cpu9/of_node/compatible
+host.cpu.9.caches [host] absent  <- /sys/devices/system/cpu/cpu9/cache (listing)
+host.cache.l1d.size [host] absent  <- sysconf(_SC_LEVEL1_DCACHE_SIZE)
+host.cache.l1d.line_size [host] = 64 bytes  <- sysconf(_SC_LEVEL1_DCACHE_LINESIZE)
+host.cache.l2.size [host] absent  <- sysconf(_SC_LEVEL2_CACHE_SIZE)
+host.cache.l3.size [host] absent  <- sysconf(_SC_LEVEL3_CACHE_SIZE)
+host.hypervisor.cpu_flag [host] absent  <- /proc/cpuinfo flags  (the file has no flags line)
+host.numa.mems_allowed [host] = 0  <- /proc/self/status Mems_allowed_list
+host.tracer [host] = 15217  <- /proc/self/status TracerPid
+host.numa.nodes [host] refused EACCES  <- /sys/devices/system/node (listing)  (ENOENT under /sys/devices/system, which refused its listing)
+host.memory.total [host] = 11472020 kB  <- /proc/meminfo MemTotal
+host.hugepages.free [host] absent  <- /proc/meminfo HugePages_Free  (the file has no HugePages_Free line)
+host.hugepages.sizes [host] refused EACCES  <- /sys/kernel/mm/hugepages (listing)  (ENOENT under /sys/kernel/mm, which refused its listing)
+host.page_size [host] = 4096 bytes  <- sysconf(_SC_PAGESIZE)
+host.thp.mode [host] = always  <- /sys/kernel/mm/transparent_hugepage/enabled
+host.rlimit.memlock.soft [host] = 65536 bytes  <- getrlimit(RLIMIT_MEMLOCK)
+host.rlimit.memlock.hard [host] = 65536 bytes  <- getrlimit(RLIMIT_MEMLOCK)
+host.cgroup.path [host] = /apps/uid_10354/pid_9055  <- /proc/self/cgroup
+host.cgroup.v1.cpuset_path [host] = /moderate  <- /proc/self/cgroup
+host.cgroup.cpuset.cpus.effective [host] refused EACCES  <- /sys/fs/cgroup/apps/uid_10354/pid_9055/cpuset.cpus.effective  (ENOENT under /sys/fs/cgroup/apps, which refused its listing)
+host.cgroup.cpuset.mems.effective [host] refused EACCES  <- /sys/fs/cgroup/apps/uid_10354/pid_9055/cpuset.mems.effective  (ENOENT under /sys/fs/cgroup/apps, which refused its listing)
+host.cgroup.cpu.max [host] refused EACCES  <- /sys/fs/cgroup/apps/uid_10354/pid_9055/cpu.max  (ENOENT under /sys/fs/cgroup/apps, which refused its listing)
+host.cgroup.memory.max [host] refused EACCES  <- /sys/fs/cgroup/apps/uid_10354/pid_9055/memory.max  (ENOENT under /sys/fs/cgroup/apps, which refused its listing)
+host.cgroup.v1.cpuset.cpus [host] refused EACCES  <- /sys/fs/cgroup/cpuset/moderate/cpuset.effective_cpus  (ENOENT under /sys/fs/cgroup/cpuset, which refused its listing)
+host.cgroup.v1.cpuset.cpus [host] refused EACCES  <- /dev/cpuset/moderate/effective_cpus  (ENOENT under /dev/cpuset/moderate, which refused its listing)
+host.container.marker [host] absent  <- /.dockerenv
+host.container.marker [host] absent  <- /run/.containerenv
+host.container.pid1_cgroup [host] refused EACCES  <- /proc/1/cgroup  (ENOENT under /proc/1, which refused its listing)
+host.hypervisor.type [host] refused EACCES  <- /sys/hypervisor/type  (ENOENT under /sys/hypervisor, which refused its listing)
+host.dmi.sys_vendor [host] refused EACCES  <- /sys/class/dmi/id/sys_vendor  (ENOENT under /sys/class, which refused its listing)
+host.devicetree.compatible [host] refused EACCES  <- /sys/firmware/devicetree/base/compatible

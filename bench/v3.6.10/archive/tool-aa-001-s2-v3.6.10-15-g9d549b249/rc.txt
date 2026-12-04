@@ -1,0 +1,8 @@
+host text rc=2
+device-worktree text rc=2
+device-tmp text rc=2
+host json rc=2
+device-worktree json rc=2
+device-tmp json rc=2
+host-nosetup json rc=2
+diff setup rc=1

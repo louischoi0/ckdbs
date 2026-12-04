@@ -228,7 +228,11 @@ std::string Unescape(std::string_view s) {
     return out;
 }
 
-void ReadMount(Builder& b, const std::string& target) {
+// `dev` is stat(2)'s `st_dev` of the target when it was read. A mount line
+// whose `major:minor` is not it (a bind the mount table does not show, as
+// PRoot's `/tmp`) is still the line the path names, and each fact says so:
+// the reader reports both and chooses neither (R3, R4).
+void ReadMount(Builder& b, const std::string& target, const std::optional<std::string>& dev) {
     constexpr std::string_view kPath = "/proc/self/mountinfo";
     static constexpr std::string_view kNames[] = {
         "device.fs.type", "device.fs.source", "device.fs.mount_point", "device.fs.mount_options",
@@ -267,8 +271,14 @@ void ReadMount(Builder& b, const std::string& target) {
     }
     const std::string values[] = {best[sep + 1], Unescape(best[sep + 2]), Unescape(best[4]), best[5],
                                   best[sep + 3]};
+    const std::string disagree = dev && *dev != best[2]
+        ? "this line's device " + best[2] + " is not stat(2)'s st_dev " + *dev : std::string();
     std::size_t i = 0;
-    for (std::string_view n : kNames) SetReadValue(b.Add(std::string(n), "fs", std::string(kPath)), values[i++]);
+    for (std::string_view n : kNames) {
+        Fact& f = b.Add(std::string(n), "fs", std::string(kPath));
+        SetReadValue(f, values[i++]);
+        f.note = disagree;  // a kString value carries no parse note
+    }
 }
 
 // F6, for one statx bit and its two fields.
@@ -726,7 +736,7 @@ std::vector<Fact> ReadDeviceFacts(FactSource& source, const std::string& path) {
         SetReadValue(f, target);
     }
     const std::optional<std::string> dev = b.Call("device.st_dev", "fs", call::kStatDev, target);
-    ReadMount(b, target);
+    ReadMount(b, target, dev);
 
     const SourceRead mask_read = source.Call(call::kStatxMask, target);
     std::uint64_t mask = 0;

@@ -60,6 +60,13 @@ A `sysconf` cache size of 0 means the C library does not know: it is printed
 means direct I/O is not supported on the file: it is printed
 `not_applicable` with that note, never as an alignment of 0.
 
+The file system facts come from the mount line with the longest mount point
+above the path; the device chain starts from the path's `st_dev`. When the
+line's `major:minor` is not that `st_dev` (a bind the mount table does not
+show, as `/tmp` under PRoot), both are printed as read, and each
+`device.fs.*` fact carries the note `this line's device <a> is not
+stat(2)'s st_dev <b>`: the tool does not choose between them.
+
 ## 3. Output and exit status
 
 Text prints one line per fact:
