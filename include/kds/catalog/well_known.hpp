@@ -223,9 +223,9 @@ inline constexpr Oid kSysCabinsTable = 131;
 // **There is no parent-column field, and that is F1, not an omission.** A
 // foreign key references the parent's engine tuple key and never a business key,
 // so the parent side is fixed by the invariant that issues it: ids are
-// issue-once (docs/rules/keystoneid-invariant.md K1) and a tuple key cannot be updated
-// (invariant 11), which is what buys ON UPDATE CASCADE never having to
-// exist and a stored reference being able to dangle, naming a different
+// issue-once (docs/rules/keystoneid-invariant.md K1) and a referenced row's key
+// UPDATE is refused (foreign-keys.md §3), which is what buys ON UPDATE CASCADE
+// never having to exist and a stored reference being able to dangle, naming a different
 // committed row only once the parent's key is free again - which needs
 // the parent deleted, which RESTRICT refused while any child named it.
 inline constexpr Oid kSysFkeysTable = 132;

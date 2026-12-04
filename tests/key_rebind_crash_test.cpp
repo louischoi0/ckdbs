@@ -461,5 +461,52 @@ TEST(KeyRebindCrashTest, X12ATombstoneRetiredUnderALosersInsertOverRecordMounts)
               (std::vector<std::uint64_t>{5, 9}));
 }
 
+// X23 (KEY-AA-001-S5; KU-4, H7): a key `UPDATE` of a row with a spilled
+// value is the old key's delete-mark and the new key's insert under one
+// commit record, so every cut leaves the row whole at one key - the old one
+// until the commit is in the log, the new one after - and its value reads.
+// Then the old key's tombstone is retired and its value released: the row
+// at the new key names a value of its own, which a mount after that reads.
+TEST(KeyRebindCrashTest, AKeyUpdateIsWholeAtOneKeyAtEveryCutAndItsValueOutlivesTheRetire) {
+    TempDir before;
+    TempDir after;
+    TempDir retired;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        Load(*rig);
+        CommandDispatcher& d0 = rig->core(0).dispatcher();
+        ASSERT_TRUE(rig->Snapshot(before.path).ok());
+        Ok(d0, "UPDATE t SET id = 12 WHERE id = 9");
+        ASSERT_TRUE(rig->Snapshot(after.path).ok());
+        auto stepped = d0.StepTombstoneRetire(64);
+        ASSERT_TRUE(stepped.ok()) << stepped.status().message();
+        ASSERT_FALSE(Keyed(rig->store(), rig->core(0).catalog(), 9))
+            << "the driver did not retire the old key's tombstone";
+        ASSERT_TRUE(rig->Snapshot(retired.path).ok());
+    }
+    const auto holds = [](Expeditor& db, std::uint64_t key, const std::string& where) {
+        CurrentCoreGuard as(0);
+        EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"),
+                  std::vector<std::uint64_t>{key})
+            << where;
+        EXPECT_NE(db.dispatcher()
+                      .Dispatch("SELECT * FROM t WHERE id = " + std::to_string(key))
+                      .response.find(std::to_string(key) + "," + kOld),
+                  std::string::npos)
+            << where << ": the row's spilled value does not read";
+    };
+    CutEverywhere(before.path, after.path,
+                  [&](Expeditor& db, bool committed, const std::string& where) {
+                      holds(db, committed ? 12 : 9, where);
+                  });
+    auto mounted = Mount(retired.path);
+    ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+    holds(*mounted.value(), 12, "after the old key's retire");
+    CurrentCoreGuard as(0);
+    EXPECT_FALSE(Keyed(mounted.value()->store(), mounted.value()->catalog(), 9));
+}
+
 }  // namespace
 }  // namespace kds::server

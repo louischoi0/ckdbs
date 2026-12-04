@@ -305,8 +305,10 @@ every autocommit read has not been measured.
 **Identity is per logical tuple, not per version.** It is forced by facts
 confirmed elsewhere, not chosen freely:
 
-- The tuple key cannot be updated — it is the tuple's identity, not a field of
-  it (`CLAUDE.md` invariant 11).
+- No write changes the tuple key a stored tuple carries (`CLAUDE.md`
+  invariant 11): a key `UPDATE` is a delete-mark at the old key and an insert
+  at the new one, each a version of its own slot's chain
+  (`heap-and-tuple.md` §4.1f).
 - `PageView::OverwriteTuple` is in-place and keeps `(page_id, slot)`, so a
   tuple's physical address survives an update.
 - Waystone addresses entries directly by tuple key (`waystone-concpets.md` §4), and a

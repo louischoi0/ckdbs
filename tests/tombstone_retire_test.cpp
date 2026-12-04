@@ -412,7 +412,8 @@ TEST_F(TombstoneRetireTest, ADeletedKeyNamedAgainUnderAReaderBehindIsPlacedOverI
 
 // ---- Two cores: RT2, the window between the judgment and the retire --------
 //
-// `purge_key_rig_test.cpp`'s races, re-pointed at the driver (X18): core 0's
+// The row purge's races between its phases, re-pointed at the driver (X18;
+// the statement and its rig went at KEY-AA-001-S4): core 0's
 // step judges the leaf shared, and core 1's statement runs before the step
 // takes it exclusive.
 

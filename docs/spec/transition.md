@@ -51,7 +51,8 @@ both required.
   like any, and is held to the initial states. A key's history can
   therefore restart - a row deleted from a deletable state, its key named
   again in an initial one - and what the graph speaks for is each row
-  from its insert to its delete. An issued tuple key is never reused.
+  from its insert to its delete, across a key `UPDATE` (§5), which
+  continues the row. An issued tuple key is never reused.
 - **History is never verified.** `CREATE TRANSITION` accepts a row already
   in a late state if that state is in the state set. A row written while no
   Transition stood, or while one with a different graph stood, is accepted
@@ -166,8 +167,17 @@ by `>`: two adjacent tokens, so the lexer and the fingerprint do not move.
 ## 5. A deleted row's retire
 
 A Transition governs a row, not a key (§2, KEY-AA-001 Q4 (a)): a key is
-freed only from a deletable state, by a `DELETE`, and the row that takes it
-is an `INSERT` held to the initial states. A governed relation's
+freed only from a deletable state, by a `DELETE` or by a key `UPDATE`, and
+the row that takes it is an `INSERT` held to the initial states.
+
+**A key `UPDATE` continues its row** (KU-7, `heap-and-tuple.md` §4.1f):
+the row at its new key is the same row, so no initial-state check is run
+there; where the `SET` names the governed column its edge is checked as any
+`UPDATE`'s; and **the state the row holds as read must be a deletable
+one**, as a `DELETE`'s must, refused `TRANSITION_VIOLATION` otherwise -
+without it a key at a state no `DELETE` may leave could be freed and named
+again at an initial one. An assignment that leaves the key as it is is
+judged as an `UPDATE` in place. A governed relation's
 delete-marked rows are retired by the engine as any relation's are
 (`heap-and-tuple.md` §4.1e); no statement retires one, and nothing about a
 retire is refused for the Transition.

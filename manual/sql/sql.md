@@ -1292,17 +1292,30 @@ UPDATE accounts SET balance = 99.00 WHERE id = 42;
     boolean literals, a correlated or catalog-view subquery, and an
     expression that reads a column assigned to a foreign-key column (a
     constant one is checked).
-- **The tuple key cannot be assigned**, and the
-  refusal is `Unsupported` with the column's byte — understood and
-  declined, not a feature awaiting work (K2). This holds whether the key was
-  named or issued: naming a key at insert and changing one afterwards are
-  unrelated permissions. The id names the tuple in the clustered
-  tree, in every index and Cabin entry and in every recorded trail, so an
-  in-place change would retarget all of them at once. An unknown SET
-  target is `InvalidArgument`, also with its byte; both are decided at
-  compile, before any storage is touched, so a refused UPDATE writes
-  nothing.
-- An UPDATE never migrates a tuple.
+- **Assigning the tuple key moves the row to its new key**, on a table
+  that declares its key and is not a `HEAP`: `UPDATE t SET id = 12 WHERE
+  id = 9`, or a column of an embedded primary key. The statement names
+  **exactly one row, by the key whole with `=`**; a list, a range, a walk
+  or no `WHERE` is `NotImplemented` with the assignment's byte.
+  - The new key is judged as an `INSERT`'s named key is: a live row there
+    is `AlreadyExists`, and a deleted key is free. The old key is free
+    once the statement commits.
+  - The row keeps every other value. Every index and every lookup finds it
+    at the new key; a reader that began before the commit still reads it
+    at the old one.
+  - **A row a foreign key references does not move**: refused as its
+    `DELETE` would be. Under a Transition the row's state must be one a
+    `DELETE` may leave from, and no initial-state check is made at the new
+    key.
+  - `RETURNING` reads the row at its new key.
+  - An assignment that leaves the key as it is (`SET id = 9 WHERE id =
+    9`) is an ordinary UPDATE.
+  - Refused with the byte: `keyidentity` on a table whose tuple key is
+    hidden (`Unsupported`), the tuple key of a `HEAP` (`NotImplemented`),
+    and `ON CONFLICT DO UPDATE` assigning it (`NotImplemented`). An unknown
+    SET target is `InvalidArgument`. Each is decided before any storage is
+    touched, so a refused UPDATE writes nothing.
+- An UPDATE that assigns no tuple key never migrates a tuple.
 - **How its rows are found.** By the first of these its `WHERE` names,
   each row then tested against the whole `WHERE` where it is found, so
   the rows written are the same whichever it is:
@@ -3059,7 +3072,9 @@ in §7 below now carries and which both used to reach a client as a bare
 | A supplied tuple key already bound — *duplicate* | `AlreadyExists` — `ERR duplicate tuple key <k> already present at page <p> slot <s> (byte <n>)`, or for a deleted row's key that is not free yet, `ERR duplicate tuple key <k>: held by a deleted row whose key is not free yet (page <p> slot <s>) (byte <n>)` |
 | An omitted tuple key whose issued id met a concurrently named key 8 times in a row | `AlreadyExists` — `ERR duplicate tuple key <k> already present at page <p> slot <s>` (no byte: the key was issued, not written) |
 | `ASSIGNED` in CREATE TABLE | `Unsupported` — `ERR UNSUPPORTED retryable=0 the ASSIGNED key mode no longer exists (byte <n>) - ...` (removed 2026-08-25 and not coming back, which is why it is the permanent half; `EXPLICIT` is accepted and does nothing) |
-| Assigning the tuple key in UPDATE | `Unsupported` — `ERR UNSUPPORTED retryable=0 tuple key column '<name>' cannot be updated at byte <n>; it is the tuple's identity, not a field of it` (K2; refused at compile, so nothing is written) |
+| Assigning the tuple key in UPDATE without naming one row by its key whole with `=` | `NotImplemented` — `ERR NOT_IMPLEMENTED retryable=0 an UPDATE that assigns tuple key column '<name>' names exactly one row: ... (byte <n>)` (refused at compile, so nothing is written) |
+| Assigning `keyidentity` in UPDATE | `Unsupported` — `ERR UNSUPPORTED retryable=0 tuple key column 'keyidentity' cannot be updated at byte <n>; it is the engine's id for the row, and the relation's key is a column over it` |
+| Assigning a `HEAP`'s tuple key in UPDATE | `NotImplemented` — `ERR NOT_IMPLEMENTED retryable=0 tuple key column '<name>' cannot be updated on a heap yet (byte <n>): ...` |
 | Unknown SET target in UPDATE | `InvalidArgument` — `ERR unknown column '<name>' at byte <n>` |
 | A column assigned twice in one UPDATE's SET list | `InvalidArgument` — `ERR column '<name>' is assigned more than once at byte <n>` (the second name's byte; refused at compile, so nothing is written) |
 | Unknown statement head | `InvalidArgument` — `ERR unknown SQL keyword '<w>' (supported: CREATE, DROP, ALTER, INSERT, SELECT, UPDATE, DELETE, PURGE, REINDEX) (byte <n>)` |

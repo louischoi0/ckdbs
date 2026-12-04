@@ -11296,10 +11296,38 @@ StatusOr<bool> CommandDispatcher::RowHoldsUniqueKey(const catalog::TableAccess& 
     return exec::SameUniqueKey(ta, ix, *now.value(), key);
 }
 
+namespace {
+
+// **The id a value names as a tuple key**, for a row that names its key - an
+// `INSERT`'s first value, a key `UPDATE`'s new key. A value that is no
+// integer is `InvalidArgument`. **Exhausted** (BD-R5 2.,
+// `instructions/v3.0.0/workorder-bd-sorted-leaf-named-keys.md`): a key that
+// is no Keystone id is one of the two reasons a named key is refused,
+// `OutOfRange` with its byte - zero, a negative number, one above
+// `kMaxKeystoneId`, or a literal the lexer wrapped past 64 bits
+// (`KeystoneIdOf`, the foreign key's test too).
+StatusOr<std::uint64_t> NamedKeyId(const catalog::TableAccess& ta, const parser::AstValue& key) {
+    if (key.type != parser::ValueType::kInt) {
+        return Status::InvalidArgument(
+            "tuple key column '" + std::string(catalog::NameView(ta.schema.columns.front().name)) +
+            "' needs an integer literal (byte " + std::to_string(key.byte_offset) + ")");
+    }
+    const std::optional<std::uint64_t> id = KeystoneIdOf(key);
+    if (!id.has_value()) {
+        return Status::OutOfRange(
+            "tuple key " + exec::FormatValue(0, key) + " is outside the Keystone id space [" +
+            std::to_string(catalog::kFirstRowId) + ", " + std::to_string(kMaxKeystoneId) +
+            "] (byte " + std::to_string(key.byte_offset) + ")");
+    }
+    return *id;
+}
+
+}  // namespace
+
 std::optional<Status> CommandDispatcher::InsertOneRow(
     catalog::Oid oid, const catalog::TableAccess& ta,
     const std::vector<parser::AstValue>& values, WriteScope& scope,
-    const exec::FkParentVerdicts& fk_held, InsertRowResult& out) {
+    const exec::FkParentVerdicts& fk_held, InsertRowResult& out, bool moved) {
 
     // ---- How a refusal below reaches the wire -----------------------------
     //
@@ -11343,27 +11371,11 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     std::vector<parser::AstValue> body_storage;
     std::uint64_t supplied_id = 0;
     if (named_by_row) {
-        const parser::AstValue& key = values.front();
-        if (key.type != parser::ValueType::kInt) {
-            return Status::InvalidArgument(
-                "tuple key column '" + std::string(catalog::NameView(ta.schema.columns.front().name)) +
-                "' needs an integer literal (byte " + std::to_string(key.byte_offset) + ")");
-        }
-        // **Exhausted** (BD-R5 2., `instructions/v3.0.0/workorder-bd-sorted-
-        // leaf-named-keys.md`): a key that is no Keystone id is one of the two
-        // reasons a named key is refused, `OutOfRange` with its byte - zero, a
-        // negative number, one above `kMaxKeystoneId`, or a literal the lexer
-        // wrapped past 64 bits (`KeystoneIdOf`, the foreign key's test too).
         // Before the foreign-key and assertion steps, either of which can
         // wait.
-        const std::optional<std::uint64_t> id = KeystoneIdOf(key);
-        if (!id.has_value()) {
-            return Status::OutOfRange(
-                "tuple key " + exec::FormatValue(0, key) + " is outside the Keystone id space [" +
-                std::to_string(catalog::kFirstRowId) + ", " + std::to_string(kMaxKeystoneId) +
-                "] (byte " + std::to_string(key.byte_offset) + ")");
-        }
-        supplied_id = *id;
+        auto id = NamedKeyId(ta, values.front());
+        if (!id.ok()) return id.status();
+        supplied_id = id.value();
         body_storage.assign(values.begin() + 1, values.end());
     }
     const std::vector<parser::AstValue>& body = named_by_row ? body_storage : values;
@@ -11435,8 +11447,10 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     //
     // Before the id, for the forward check's reason: a refused row costs
     // no undo work and no Keystone id. Every governed column's value must
-    // be an initial state.
-    if (!ta.transitions.empty()) {
+    // be an initial state. **Not for a row a key `UPDATE` moves here**
+    // (KEY-AA-001 KU-7): it continues its row, whose edge and whose
+    // departure from the old key the statement judged.
+    if (!ta.transitions.empty() && !moved) {
         if (Status s = exec::CheckTransitionInsert(ta, body, supplied_id); !s.ok()) return s;
     }
 
@@ -11446,9 +11460,12 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // placed, so a refused row is a row nothing touched - and holding no
     // page, since the check descends the clustered tree. The key units stay
     // held until this function returns: the row's entries are appended by
-    // then, or nothing of it is written (BX-Q2 (a)).
+    // then, or nothing of it is written (BX-Q2 (a)). A moved row's keys were
+    // checked by its key `UPDATE`, which holds their units across this call
+    // (KU-3): asked here again the check could wait with the old key's
+    // delete-mark already written.
     UniqueKeyHolds unique_holds(locks_, scope.txn);
-    if (!ta.indexes.empty()) {
+    if (!ta.indexes.empty() && !moved) {
         const UniqueKeysOfRow unique_keys =
             UniqueKeysOf(ta, body, /*first_col_pos=*/1, /*previous=*/{});
         if (std::optional<Status> refused =
@@ -15564,9 +15581,14 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
     for (std::size_t t = statement_trail_mark_; t < trail.size(); ++t) {
         const txn::TrailEntry& e = trail[t];
         // A row placed over a tombstone is an insert's row (KEY-AA-001).
+        // **An UPDATE's inserted row is the one its key assignment moved**
+        // (KU-8): read at its new key, and the delete-mark it left at the
+        // old one is no row of the statement's answer.
+        const bool placed = e.action == txn::TrailAction::kInsert ||
+                            e.action == txn::TrailAction::kInsertOver;
         const bool kind = e.action == wrote ||
-                          (wrote == txn::TrailAction::kInsert &&
-                           e.action == txn::TrailAction::kInsertOver) ||
+                          (wrote == txn::TrailAction::kInsert && placed) ||
+                          (wrote == txn::TrailAction::kOverwrite && placed) ||
                           (also_overwrites && e.action == txn::TrailAction::kOverwrite);
         if (e.rel_oid != ta.oid || !kind) continue;
         if (seen.insert(e.tuple_key).second) keys.push_back(e.tuple_key);
@@ -17090,12 +17112,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     }
 
     // Resolve the SET list before touching storage, so a bad target fails
-    // clean with no partial update. All three refusals - an unknown column,
-    // a column named twice (BJ-R2), and the tuple key (K2, `Unsupported`) -
-    // live in the compiler beside
+    // clean with no partial update. Its refusals - an unknown column, a
+    // column named twice (BJ-R2), and a tuple key no statement may assign
+    // (a hidden Keystone's, a heap's) - live in the compiler beside
     // CompileWhere rather than here: the two halves of an UPDATE's compile
     // belong at one layer, and a check the dispatcher owns is one a second
-    // write path can be written without.
+    // write path can be written without. `key_at` is set where the list
+    // assigns the tuple key (KEY-AA-001-S5, `move_key` below).
     // BJ-S4: the typed expressions come back with it, and a column-reading
     // expression into a foreign-key column is refused here (BJ-Q10).
     std::vector<exec::CompiledAssignment> compiled;
@@ -17113,9 +17136,18 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
             return answer;
         };
     }
-    if (Status s = exec::CompileAssignments(ta, stmt.assignments, &compiled, &resolve_subquery);
+    std::optional<std::uint32_t> key_at;
+    if (Status s = exec::CompileAssignments(ta, stmt.assignments, &compiled, &resolve_subquery,
+                                            &key_at);
         !s.ok()) {
         return Refused(s);
+    }
+    if (key_at.has_value() && arm_target.has_value()) {
+        // KU-9 (K-7): `written_keys` records the holder's old key, so a
+        // second touch of the moved row would be missed.
+        return Refused(Status::NotImplemented(
+            "ON CONFLICT DO UPDATE cannot assign the tuple key (byte " +
+            std::to_string(*key_at) + "): a key UPDATE is its own statement"));
     }
     // One value per assignment for the row in hand. A bare literal's slot is
     // filled once, here; an expression's is overwritten for every row. Owned
@@ -17124,11 +17156,16 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // assignment, pointing into `values`; every other cell is carried from
     // the row's own bytes (`exec::EncodeAssigned`, BN-R3,
     // `workorder-bn-opt-read-update-path.md`).
+    //
+    // **A key cell is never re-encoded** (KEY-AA-001): an assignment that
+    // moves the key is `move_key`'s, which places a new row, and one that
+    // leaves it as it is changes no byte, so `apply` carries the cell.
     std::vector<parser::AstValue> values(compiled.size());
-    std::vector<exec::AssignedCell> assigned(compiled.size());
+    std::vector<exec::AssignedCell> assigned;
+    assigned.reserve(compiled.size());
     for (std::size_t i = 0; i < compiled.size(); ++i) {
         if (compiled[i].expr == nullptr) values[i] = stmt.assignments[i].val;
-        assigned[i] = {compiled[i].column_no, &values[i]};
+        if (!compiled[i].key) assigned.push_back({compiled[i].column_no, &values[i]});
     }
 
     // The WHERE clause compiles to the same resolved predicates a chain
@@ -17141,6 +17178,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     });
     if (!predicates.ok()) {
         return Refused(predicates.status());
+    }
+    // KU-9, before any lock the SET list's parents could wait on: a key
+    // UPDATE names one row by its key whole, or is refused here.
+    if (key_at.has_value()) {
+        if (Status s = exec::KeyUpdateNamesOneRow(ta, predicates.value(), *key_at); !s.ok()) {
+            return Refused(s);
+        }
     }
     // An `ON CONFLICT DO UPDATE` arm compiles this once a conflicting row,
     // inside an INSERT that compiles nothing of its own.
@@ -17278,6 +17322,272 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
         NoteWritePlan(plan, walk.pin_declined());
     }
+    // ---- A key UPDATE (KEY-AA-001-S5; `heap-and-tuple.md` §4.1f) ----------
+    //
+    // `UPDATE t SET <tuple key> = n ... WHERE <tuple key> = c` is the old
+    // key's delete-mark and the new key's insert, in one statement (proof
+    // KU-1 to KU-10). **Lock protocol and order**: `X` on the old key by
+    // the row's claim, as a `DELETE` asks it; under the old leaf's hold the
+    // SET list is evaluated, the Transition judged and the reverse check
+    // run; the leaf is released; then `X` on the new key and its duplicate
+    // (`TupleKeyPlaced`), the new row's parents and its unique keys - every
+    // step that can wait or refuse for the row's values, with nothing
+    // written, so a wait parks and re-runs the statement (KU-1). Only then
+    // the two writes: the delete-mark (`DeleteMarkClaimed`, the assertion
+    // departure first, KU-6) and the row at its new key through the one
+    // insert pipeline (`InsertOneRow`), which appends every spilled value
+    // again (KU-4), raises the mark (KU-2), and gives every index its entry
+    // and every Cabin its observation (KU-3). No page is held between the
+    // two leaves: two relation pages are unordered (`page.md` §6).
+    //
+    // What can still refuse after the delete-mark is the insert's own: the
+    // row's encode (a value its column cannot hold), an assertion's
+    // arrival, a full pool at its window, a failed write; and, with no lock
+    // table, a duplicate an undecided writer placed. The statement then
+    // fails as a multi-row write does part-way - undone whole in
+    // autocommit, the transaction poisoned inside `BEGIN`. That undo is the
+    // trail's, so **a key UPDATE that moves its row needs the transaction
+    // manager**: without one it is refused before either write.
+    //
+    // `key_after`: the row's key once the SET list is applied to `before`,
+    // the row as read. An embedded key's is the code of its columns.
+    // BJ-S4: every SET expression evaluated against `before`, the row as
+    // read, into `values`. A failure names the expression's first byte and
+    // the row's tuple key.
+    const auto evaluate_set = [&](const std::vector<parser::AstValue>& before,
+                                  std::uint64_t id) -> Status {
+        for (std::size_t i = 0; i < compiled.size(); ++i) {
+            if (compiled[i].expr == nullptr) continue;
+            const std::uint32_t expression_byte = stmt.assignments[i].expr->byte_offset;
+            auto value = exec::EvaluateSetExpression(*compiled[i].expr, before, context);
+            if (!value.ok()) {
+                return value.status().WithMessage(
+                    value.status().message() + " in the expression at byte " +
+                    std::to_string(expression_byte) + ", row id " + std::to_string(id));
+            }
+            values[i] = std::move(value.value());
+            // A computed value carries no position of its own; the encode's
+            // refusals name this one.
+            values[i].byte_offset = expression_byte;
+        }
+        return Status::OK();
+    };
+    const auto key_after =
+        [&](const std::vector<parser::AstValue>& before) -> StatusOr<std::uint64_t> {
+        if (ta.schema.embedded_key.empty()) {
+            for (std::size_t i = 0; i < compiled.size(); ++i) {
+                if (compiled[i].column_no == 0) return NamedKeyId(ta, values[i]);
+            }
+            return Status::Corruption("a key UPDATE with no assignment to its key");
+        }
+        std::vector<parser::AstValue> body(before.begin() + 1, before.end());
+        for (std::size_t i = 0; i < compiled.size(); ++i) {
+            if (compiled[i].key) body[compiled[i].column_no - 1] = values[i];
+        }
+        std::uint64_t id = 0;
+        std::uint32_t byte = 0;
+        if (Status s = EmbeddedRowId(ta.oid, ta, body, /*named_by_row=*/false, id, byte);
+            !s.ok()) {
+            return s;
+        }
+        return id;
+    };
+    // Nothing where the statement's row keeps its key, and the statement
+    // goes on as any UPDATE (`apply` carries the key cell); the statement's
+    // outcome otherwise.
+    const auto move_key = [&]() -> std::optional<DispatchOutcome> {
+        const std::optional<std::uint64_t> old_key = walk.PointKey();
+        if (!old_key.has_value()) {
+            return Refused(Status::NotImplemented(
+                "an UPDATE that assigns the tuple key descends to its row by that key, an arm "
+                "this statement's plan pins away (byte " + std::to_string(*key_at) + ")"));
+        }
+        const std::string old_name = "tuple key " + std::to_string(*old_key);
+        const auto none = [] { return DispatchOutcome{"UPDATED 0", false, 0}; };
+
+        // ---- Under the old key's leaf: the claim and what the row decides
+        std::uint64_t new_key = 0;
+        std::uint64_t trx_id = 0;
+        std::uint64_t undo_ptr = 0;
+        std::vector<parser::AstValue> moved;  // the row at its new key, by schema position
+        {
+            TupleKeyLookup found = LocateByTupleKey(ta, *old_key);
+            if (found.kind == TupleKeyLookup::Kind::kAbsent) return none();
+            if (found.kind != TupleKeyLookup::Kind::kAt) {
+                return Refused(Status::TxnConflict("the descent to " + old_name +
+                                                   " declined; retry the statement"));
+            }
+            heap::PageView page(found.at.leaf.bytes());
+            auto qualified = walk.Qualify(page, found.at.slot);
+            if (!qualified.ok()) return Refused(qualified.status());
+            if (!qualified.value().has_value()) return none();
+            // `X`: the row leaves this key. A held row parks the statement.
+            auto claimed =
+                walk.Claim(*qualified.value(), /*declared=*/false, txn::LockMode::kExclusive);
+            if (!claimed.ok()) return Refused(claimed.status());
+            if (!claimed.value()) return Refused(walk.blocked_verdict);
+            trx_id = qualified.value()->trx_id;
+            undo_ptr = qualified.value()->undo_ptr;
+
+            // The row whole: the new row is encoded from it, cell by cell.
+            if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout, payload_copy,
+                                                  row, exec::kAllColumnsMask, spills);
+                !s.ok()) {
+                return Refused(s);
+            }
+            row_poisoned = false;
+            // BJ-S4, as `apply`: every expression against the row as read.
+            if (Status s = evaluate_set(row, *old_key); !s.ok()) return Refused(s);
+            auto after = key_after(row);
+            if (!after.ok()) return Refused(after.status());
+            new_key = after.value();
+            if (new_key == *old_key) return std::nullopt;  // no key change: `apply`'s row
+            // M1 of S5's review: the two writes are undone together by the
+            // trail, and with no manager there is none.
+            if (txn_ == nullptr || scope.txn == nullptr) {
+                return Refused(Status::NotImplemented(
+                    "an UPDATE that moves a row to another tuple key needs the transaction "
+                    "manager: its delete-mark and its insert are undone together (byte " +
+                    std::to_string(*key_at) + ")"));
+            }
+
+            // ---- KU-7: the row continues, and its old key is freed --------
+            //
+            // The edge of a governed column the SET names, as any UPDATE's;
+            // and the state the row leaves its old key in must be a
+            // deletable one, as a DELETE's must - or a key at a state no
+            // DELETE may leave could be freed and placed again at an initial
+            // one (proof N-6). No initial-state check on the new key.
+            for (const auto& [t, index] : transition_assignments) {
+                if (Status s = exec::CheckTransitionUpdate(ta, *t, row[t->column_no],
+                                                           values[index], *old_key);
+                    !s.ok()) {
+                    return Refused(s);
+                }
+            }
+            if (!ta.transitions.empty()) {
+                if (Status s = exec::CheckTransitionDelete(ta, row, *old_key); !s.ok()) {
+                    return Refused(s);
+                }
+            }
+            // ---- KU-5: the reverse check, on the old key (Q3 (a)) ---------
+            //
+            // A row a child references does not leave its key: RESTRICT, as
+            // a parent DELETE's, under the row's `X`. A child whose writer
+            // has not decided parks the statement (AY-Q8), nothing written.
+            if (!ta.fkeys_in.empty()) {
+                if (Status s = CheckNoChildrenBeforeDelete(ta, *old_key, scope); !s.ok()) {
+                    return Refused(s);
+                }
+            }
+            moved = row;  // `row` stays the row as read, for the delete-mark's hooks
+            for (std::size_t i = 0; i < compiled.size(); ++i) {
+                moved[compiled[i].column_no] = values[i];
+            }
+            // The key the row names: the SET's own value, or an embedded
+            // key's code, which the insert checks against the columns.
+            if (!ta.schema.embedded_key.empty()) {
+                moved[0] = parser::AstValue{};
+                moved[0].type = parser::ValueType::kInt;
+                moved[0].int_val = static_cast<std::int64_t>(new_key);
+                moved[0].byte_offset = *key_at;
+            }
+        }  // the old leaf's hold ends here
+
+        // ---- KU-1, KU-2: the new key's `X`, and its duplicate -------------
+        //
+        // Judged as a named INSERT's key is (`NamedKeyVerdict`): a live row
+        // is a duplicate, an undecided insert or delete of the key is
+        // waited for, a tombstone is none - the placement takes it.
+        auto held = TupleKeyPlaced(ta, new_key, *key_at, scope);
+        if (!held.ok()) return Refused(held.status());
+        const std::vector<parser::AstValue> body(moved.begin() + 1, moved.end());
+        if (held.value()) {
+            if (!ta.schema.embedded_key.empty()) {
+                return Refused(EmbeddedKeyHeld(ta, body, new_key, *key_at));
+            }
+            Status duplicate = NamedKeyVerdict(ta, new_key, *key_at, scope.txn);
+            if (duplicate.ok()) {
+                duplicate = Status::TxnConflict("tuple key " + std::to_string(new_key) +
+                                                " was written under this key UPDATE; retry "
+                                                "the statement");
+            }
+            return Refused(duplicate);
+        }
+
+        // ---- KU-3: the new row's parents and unique keys -------------------
+        //
+        // Every parent the row names is resolved as an INSERT's are, and
+        // every unique key checked with the old key as the check's `self`:
+        // the row holds its own values at the old key until the mark below.
+        // The key units stay held until the row's entries are in.
+        if (!ta.fkeys_out.empty()) {
+            if (Status s = ResolveForeignKeyParents(ta, body, fk_held, scope); !s.ok()) {
+                return Refused(s);
+            }
+            // The verdict here, with nothing written; the insert reads the
+            // same held verdicts again.
+            for (const catalog::ForeignKeyRef& fk : ta.fkeys_out) {
+                if (fk.column_no == 0 || fk.column_no > body.size()) continue;
+                if (Status s =
+                        CheckForeignKeyOnWrite(ta, fk, body[fk.column_no - 1], fk_held, scope);
+                    !s.ok()) {
+                    return Refused(s);
+                }
+            }
+        }
+        UniqueKeyHolds moved_holds(locks_, scope.txn);
+        if (!ta.indexes.empty()) {
+            const UniqueKeysOfRow unique_keys =
+                UniqueKeysOf(ta, body, /*first_col_pos=*/1, /*previous=*/{});
+            if (std::optional<Status> refused =
+                    CheckUniqueKeys(scope, ta, unique_keys, /*self=*/*old_key, moved_holds)) {
+                return Refused(*refused);
+            }
+        }
+
+        // ---- The writes: the old key's delete-mark, then the new row ------
+        {
+            TupleKeyLookup found = LocateByTupleKey(ta, *old_key);
+            if (found.kind != TupleKeyLookup::Kind::kAt) {
+                return Refused(Status::TxnConflict(old_name +
+                                                   " could not be located again under its "
+                                                   "key UPDATE; retry the statement"));
+            }
+            heap::PageView page(found.at.leaf.bytes());
+            auto tuple = page.ReadTuple(found.at.slot);
+            // The version the claim judged, under the `X` it took: anything
+            // else is a writer no lock table kept out.
+            if (!tuple.ok() || tuple.value().deleted || tuple.value().trx_id != trx_id ||
+                tuple.value().undo_ptr != undo_ptr) {
+                return Refused(Status::TxnConflict(old_name +
+                                                   " changed under its key UPDATE; retry "
+                                                   "the statement"));
+            }
+            PageId noted_leaf = kInvalidPageId;
+            if (Status s = DeleteMarkClaimed(scope, ta, found.at.page_id, found.at.slot,
+                                             *old_key, trx_id, undo_ptr, row, noted_leaf);
+                !s.ok()) {
+                return Refused(s);
+            }
+        }
+        InsertRowResult placed{};
+        if (std::optional<Status> err = InsertOneRow(oid.value(), ta, moved, scope, fk_held,
+                                                     placed, /*moved=*/true)) {
+            return Refused(*err);
+        }
+        ++updated;
+        if (logging(LogLevel::kTrace)) {
+            log_->Trace("query", old_name + " moved to tuple key " + std::to_string(new_key) +
+                                     " at " + std::to_string(placed.page_id) + ":" +
+                                     std::to_string(placed.slot));
+        }
+        return WroteRows("UPDATED " + std::to_string(updated), updated, oid.value());
+    };
+    if (key_at.has_value()) {
+        if (std::optional<DispatchOutcome> done = move_key()) return std::move(*done);
+    }
+
     if (declared.has_value()) {
         // `kFutile`: a declared unit is refused by whoever conflicts with
         // it, and the table reports who and not what they hold - so a
@@ -17355,7 +17665,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         // assertion under `X`: asked before the grant, a build that adopts in
         // between would leave this row written unchecked.
         const bool asserted = enforcer_->AnyOn(ta.oid);
-        const bool whole_row = hooked || asserted || transition_needs_whole_row;
+        const bool whole_row =
+            hooked || asserted || transition_needs_whole_row || key_at.has_value();
         if (whole_row) {
             row_poisoned = false;
         } else if (!row_poisoned) {
@@ -17385,19 +17696,23 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         // (the AS9 resolution). A value that evaluates but does not fit its
         // target - a NULL into a NOT NULL column, a `char(N)` too long - is
         // the encode's verdict, further down.
-        for (std::size_t i = 0; i < compiled.size(); ++i) {
-            if (compiled[i].expr == nullptr) continue;
-            const std::uint32_t expression_byte = stmt.assignments[i].expr->byte_offset;
-            auto value = exec::EvaluateSetExpression(*compiled[i].expr, row, context);
-            if (!value.ok()) {
-                return value.status().WithMessage(
-                    value.status().message() + " in the expression at byte " +
-                    std::to_string(expression_byte) + ", row id " + std::to_string(id));
+        if (Status s = evaluate_set(row, id); !s.ok()) return s;
+
+        // ---- A key assignment here leaves the key as it is (KEY-AA-001) --
+        //
+        // `move_key` sent the statement on only for a row whose new key is
+        // its old one, under the row's `X`. Judged again on the version in
+        // hand: a row whose key the assignment would move is never written
+        // in place, whatever came between.
+        if (key_at.has_value()) {
+            auto after = key_after(row);
+            if (!after.ok()) return after.status();
+            if (after.value() != id) {
+                return Status::TxnConflict(
+                    "tuple key " + std::to_string(id) +
+                    " changed under its key UPDATE; retry the statement (byte " +
+                    std::to_string(*key_at) + ")");
             }
-            values[i] = std::move(value.value());
-            // A computed value carries no position of its own; the encode's
-            // refusals name this one.
-            values[i].byte_offset = expression_byte;
         }
 
         // ---- The forward check, for an fk column this SET touches (§2) --
@@ -17502,8 +17817,9 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         // is carried from `payload_copy`, the version this walk read, so a
         // spilled value the SET list does not name is shared with the new
         // version rather than appended again - and no longer leaked by every
-        // UPDATE of its row. The tuple key is the tuple's own Keystone word, never
-        // assignable (rejected above).
+        // UPDATE of its row. The tuple key is the tuple's own Keystone word: a key
+        // assignment that reaches here left the key as it is, and its cell is
+        // not in `assigned`.
         auto encoded = exec::EncodeAssigned(
             ta.schema, ta.layout, id, payload_copy, assigned,
             exec::VarHeapSink{&page_store_, ta.varheap_page_id, /*appended=*/nullptr, ta.oid,
@@ -20407,8 +20723,13 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         }
         return !inner_select;
     }
+    std::optional<std::uint32_t> key_at;
     if (update != nullptr && !inner_select) {
-        if (Status s = exec::CompileAssignments(ta, update->assignments); !s.ok()) return s;
+        if (Status s = exec::CompileAssignments(ta, update->assignments, /*compiled=*/nullptr,
+                                                /*subqueries=*/nullptr, &key_at);
+            !s.ok()) {
+            return s;
+        }
     }
     const std::vector<parser::Condition>& where =
         update != nullptr ? update->where : remove->where;
@@ -20416,6 +20737,12 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         return exec::CompileWhere(catalog_, ta, table, where, v, &borrow, &context);
     });
     if (!predicates.ok()) return predicates.status();
+    // A key UPDATE's shape is a registration-time fact (KEY-AA-001 KU-9).
+    if (key_at.has_value()) {
+        if (Status s = exec::KeyUpdateNamesOneRow(ta, predicates.value(), *key_at); !s.ok()) {
+            return s;
+        }
+    }
     if (carries) {
         if (Status s = NamesOneRow(ta, predicates.value(), at_returning,
                                    note != nullptr ? &note->proof_index : nullptr);
@@ -20700,12 +21027,22 @@ StatusOr<exec::PlanRow> CommandDispatcher::WritePlanRow(const exec::CreatePlanSt
     if (!predicates.ok()) return AtByte(predicates.status(), create.statement_at);
     // The statement's own refusals before anything is said of its variants,
     // as a `SELECT`'s example gives them: a `SET` list that does not compile
-    // - an unknown column, the tuple key, a mistyped expression - is a
+    // - an unknown column, a tuple key no statement may assign, a mistyped
+    // expression - is a
     // statement no plan can serve. (A subquery in a `SET` value is run by
     // its statement, and there is none here: it keeps that refusal.)
     if (update != nullptr) {
-        if (Status s = exec::CompileAssignments(ta, update->assignments); !s.ok()) {
+        std::optional<std::uint32_t> key_at;
+        if (Status s = exec::CompileAssignments(ta, update->assignments, /*compiled=*/nullptr,
+                                                /*subqueries=*/nullptr, &key_at);
+            !s.ok()) {
             return AtByte(s, create.statement_at);
+        }
+        // A key UPDATE names one row by its key (KEY-AA-001 KU-9).
+        if (key_at.has_value()) {
+            if (Status s = exec::KeyUpdateNamesOneRow(ta, predicates.value(), *key_at); !s.ok()) {
+                return AtByte(s, create.statement_at);
+            }
         }
     }
     // DU-Q5 (a): such a write collects its rows by a walk and takes no arm.
@@ -21719,6 +22056,103 @@ DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::Purge
     return run->Start();
 }
 
+Status CommandDispatcher::DeleteMarkClaimed(WriteScope& scope, const catalog::TableAccess& ta,
+                                            PageId page_id, std::uint16_t slot, std::uint64_t id,
+                                            std::uint64_t trx_id, std::uint64_t undo_ptr,
+                                            std::span<const parser::AstValue> old_row,
+                                            PageId& noted_leaf) {
+    // ---- The assertion departure (§4.2's DELETE row) ----------------
+    //
+    // Check-free (AS11: strictly decreasing cannot violate an upper
+    // bound) but **not** maintenance-free: §5's coverage contract is
+    // "100% of live rows", and a header that kept counting deleted rows
+    // would overstate forever - nothing prunes - refusing valid writes
+    // without bound. The departure entry is what keeps
+    // header == Σ(entries) true while the aggregate goes down. Before
+    // the undo record, so a failure here leaves none behind.
+    if (enforcer_->AnyOn(ta.oid)) {
+        if (Status s = enforcer_->ReserveDelete(page_store_, wal_, WriterId(scope), ta.oid,
+                                               old_row, id, page_id, slot);
+            !s.ok()) {
+            return s;
+        }
+    }
+
+    std::uint64_t new_trx_id = trx_id;
+    std::uint64_t new_undo_ptr = undo_ptr;
+    if (scope.txn != nullptr) {
+        // **An empty image.** A delete-mark changes no tuple bytes, so
+        // there are none to restore; stepping back over this record
+        // keeps whatever payload the reader already had (section 4.3).
+        txn::UndoRecordFields rec{};
+        rec.prior_trx_id = trx_id;
+        rec.prior_undo_ptr = undo_ptr;
+        rec.target_page_id = page_id;
+        rec.target_slot = slot;
+        rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kDeleteMark);
+
+        auto ptr = txn_->AppendUndo(*scope.txn, rec, id, {});
+        if (!ptr.ok()) return ptr.status();
+        new_trx_id = scope.txn->id();
+        new_undo_ptr = ptr.value();
+
+        txn_->NoteDeleteMark(*scope.txn, ta.oid, page_id, slot, id, trx_id, undo_ptr);
+    }
+
+    auto again = page_store_.Get(page_id);
+    if (!again.ok()) return again.status();
+    heap::PageView fresh(again.value().bytes());
+
+    // Two writes, and both are needed: the header carries the link back
+    // to the version this supersedes, and the slot flag is what makes
+    // the row gone for newer readers. DeleteMark re-stamps the writer,
+    // so the header write goes first.
+    auto reread = fresh.ReadTuple(slot);
+    if (!reread.ok()) return reread.status();
+    const std::vector<std::byte> same(reread.value().payload.begin(),
+                                      reread.value().payload.end());
+    if (Status s = fresh.OverwriteTuple(slot, same, new_trx_id, new_undo_ptr); !s.ok()) {
+        return s;
+    }
+    if (Status s = fresh.DeleteMark(slot, new_trx_id); !s.ok()) return s;
+
+    if (wal_ != nullptr && scope.txn != nullptr) {
+        std::array<std::byte, wal::kDeleteMarkPayloadSize> buf{};
+        const wal::HeapDeleteMarkPayload fields{new_trx_id, slot};
+        if (auto n = wal::EncodeHeapDeleteMark(buf, fields); !n.ok()) return n.status();
+        auto rec = wal_->Append(
+            wal::RecordSpec{wal::RecordType::kHeapDeleteMark, scope.txn->id(), page_id}, buf);
+        if (!rec.ok()) return rec.status();
+        if (Status s = page_store_.StampPageLsn(page_id, rec.value()); !s.ok()) return s;
+    }
+
+    // No Cabin write hook, and no index one either: removal is
+    // forbidden (cabin.md section 5, index.md IX2), because an
+    // older snapshot may still match this row through the undo chain.
+    // The entry stays and the read-time check subtracts it - which is
+    // the visibility predicate as well as the key re-check.
+    //
+    // Stated rather than left as an omission: a DELETE calling
+    // MaintainIndexes with nothing to do would read as maintenance that
+    // happens to be empty, when the truth is that maintenance here would
+    // be a defect.
+
+    // A heap's slot is released later, once no reader needs the row
+    // and no index names it (DN-R2): queued for the release's driver.
+    //
+    // A btree's tombstone is retired later too, by the driver
+    // (KEY-AA-001-S3, R3: a note in memory, nothing written): the key
+    // is noted once a leaf this statement deletes on, and the driver
+    // visits that leaf whole.
+    if (ta.heap()) {
+        heap_space().NoteDead(ta.oid);
+    } else if (page_id != noted_leaf) {
+        retire_queue().Add(ta.oid, id);
+        noted_leaf = page_id;
+    }
+    return Status::OK();
+}
+
 DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope& scope,
                                                const txn::Snapshot& snapshot,
                                                WalkCursor resume_from,
@@ -21871,94 +22305,12 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
             }
         }
 
-        // ---- The assertion departure (§4.2's DELETE row) ----------------
-        //
-        // Check-free (AS11: strictly decreasing cannot violate an upper
-        // bound) but **not** maintenance-free: §5's coverage contract is
-        // "100% of live rows", and a header that kept counting deleted rows
-        // would overstate forever - nothing prunes - refusing valid writes
-        // without bound. The departure entry is what keeps
-        // header == Σ(entries) true while the aggregate goes down. Before
-        // the undo record, so a failure here leaves none behind.
-        if (enforcer_->AnyOn(ta.oid)) {
-            if (Status s = enforcer_->ReserveDelete(page_store_, wal_, WriterId(scope), ta.oid,
-                                                   frame.SlotsFor(0), id, page_id, slot);
-                !s.ok()) {
-                return s;
-            }
-        }
-
-        std::uint64_t new_trx_id = trx_id;
-        std::uint64_t new_undo_ptr = undo_ptr;
-        if (scope.txn != nullptr) {
-            // **An empty image.** A delete-mark changes no tuple bytes, so
-            // there are none to restore; stepping back over this record
-            // keeps whatever payload the reader already had (section 4.3).
-            txn::UndoRecordFields rec{};
-            rec.prior_trx_id = trx_id;
-            rec.prior_undo_ptr = undo_ptr;
-            rec.target_page_id = page_id;
-            rec.target_slot = slot;
-            rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kDeleteMark);
-
-            auto ptr = txn_->AppendUndo(*scope.txn, rec, id, {});
-            if (!ptr.ok()) return ptr.status();
-            new_trx_id = scope.txn->id();
-            new_undo_ptr = ptr.value();
-
-            txn_->NoteDeleteMark(*scope.txn, ta.oid, page_id, slot, id, trx_id, undo_ptr);
-        }
-
-        auto again = page_store_.Get(page_id);
-        if (!again.ok()) return again.status();
-        heap::PageView fresh(again.value().bytes());
-
-        // Two writes, and both are needed: the header carries the link back
-        // to the version this supersedes, and the slot flag is what makes
-        // the row gone for newer readers. DeleteMark re-stamps the writer,
-        // so the header write goes first.
-        auto reread = fresh.ReadTuple(slot);
-        if (!reread.ok()) return reread.status();
-        const std::vector<std::byte> same(reread.value().payload.begin(),
-                                          reread.value().payload.end());
-        if (Status s = fresh.OverwriteTuple(slot, same, new_trx_id, new_undo_ptr); !s.ok()) {
+        // The departure, the undo record, the mark, its log record and the
+        // retire's note (`DeleteMarkClaimed`, a key `UPDATE`'s too).
+        if (Status s = DeleteMarkClaimed(scope, ta, page_id, slot, id, trx_id, undo_ptr,
+                                         frame.SlotsFor(0), noted_leaf);
+            !s.ok()) {
             return s;
-        }
-        if (Status s = fresh.DeleteMark(slot, new_trx_id); !s.ok()) return s;
-
-        if (wal_ != nullptr && scope.txn != nullptr) {
-            std::array<std::byte, wal::kDeleteMarkPayloadSize> buf{};
-            const wal::HeapDeleteMarkPayload fields{new_trx_id, slot};
-            if (auto n = wal::EncodeHeapDeleteMark(buf, fields); !n.ok()) return n.status();
-            auto rec = wal_->Append(
-                wal::RecordSpec{wal::RecordType::kHeapDeleteMark, scope.txn->id(), page_id}, buf);
-            if (!rec.ok()) return rec.status();
-            if (Status s = page_store_.StampPageLsn(page_id, rec.value()); !s.ok()) return s;
-        }
-
-        // No Cabin write hook, and no index one either: removal is
-        // forbidden (cabin.md section 5, index.md IX2), because an
-        // older snapshot may still match this row through the undo chain.
-        // The entry stays and the read-time check subtracts it - which is
-        // the visibility predicate as well as the key re-check.
-        //
-        // Stated rather than left as an omission: a DELETE calling
-        // MaintainIndexes with nothing to do would read as maintenance that
-        // happens to be empty, when the truth is that maintenance here would
-        // be a defect.
-
-        // A heap's slot is released later, once no reader needs the row
-        // and no index names it (DN-R2): queued for the release's driver.
-        //
-        // A btree's tombstone is retired later too, by the driver
-        // (KEY-AA-001-S3, R3: a note in memory, nothing written): the key
-        // is noted once a leaf this statement deletes on, and the driver
-        // visits that leaf whole.
-        if (ta.heap()) {
-            heap_space().NoteDead(ta.oid);
-        } else if (page_id != noted_leaf) {
-            retire_queue().Add(ta.oid, id);
-            noted_leaf = page_id;
         }
         ++deleted;
         return Status::OK();

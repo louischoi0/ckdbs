@@ -390,11 +390,12 @@ TEST_F(ColumnNameCaseTest, EveryWritePathResolvesANameInAnotherCase) {
     Ok("INSERT INTO t (AMOUNT, ST, G) VALUES (5, 'new', 1)");
     Ok("UPDATE t SET amount = 6, X = 3 WHERE g = 1");
     EXPECT_EQ(Run("SELECT * FROM t"), "id,Amount,st,g,x\\n1,6,new,1,3");
-    // `SET ID` is the tuple key `id`: refused by K2, never written as a field.
+    // `SET ID` is the tuple key `id`: a key UPDATE, held to naming its one
+    // row (KEY-AA-001 KU-9), never written as a field.
     //            0         1
     //            0123456789012345
-    Refused("UPDATE t SET ID = 99", {"tuple key column 'id' cannot be updated", "byte 13"});
-    Refused("UPDATE t SET Id = 99, x = 1", {"tuple key column 'id' cannot be updated"});
+    Refused("UPDATE t SET ID = 99", {"tuple key column 'id'", "byte 13"});
+    Refused("UPDATE t SET Id = 99, x = 1", {"tuple key column 'id'"});
     EXPECT_EQ(Run("SELECT id FROM t"), "id\\n1");
     // A heap's hidden Keystone is named by its word, never by the engine's
     // internal column name (DN-D6).

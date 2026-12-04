@@ -2225,10 +2225,29 @@ private:
     //
     // A refusal comes back as its `Status`, rendered by the caller (BB-S3):
     // the code it carries reaches the wire, not only its line.
+    //
+    // `moved`: the row is one a key `UPDATE` moves here from another key
+    // (KEY-AA-001 KU-3, KU-7), which the caller has delete-marked. It
+    // continues its row, so no Transition holds it to an initial state, and
+    // its unique keys are the ones the caller's check cleared and holds, so
+    // none is checked again. Everything else is an insert's.
     std::optional<Status> InsertOneRow(catalog::Oid oid, const catalog::TableAccess& ta,
                                        const std::vector<parser::AstValue>& values,
                                        WriteScope& scope, const exec::FkParentVerdicts& fk_held,
-                                       InsertRowResult& out);
+                                       InsertRowResult& out, bool moved = false);
+
+    // **The delete-mark of one row its statement holds `X` on** (a
+    // `DELETE`'s row, and the old key of a key `UPDATE`): the assertion
+    // departure, the undo record, the header and the flag, the log record,
+    // and the retire's note. Called with the row's page held exclusive and
+    // every check that can refuse or wait already made; `old_row` is the
+    // departing row, schema-indexed, `trx_id` and `undo_ptr` the version the
+    // claim judged. `noted_leaf` is the leaf the statement last noted for
+    // the retire (one note a leaf).
+    Status DeleteMarkClaimed(WriteScope& scope, const catalog::TableAccess& ta, PageId page_id,
+                             std::uint16_t slot, std::uint64_t id, std::uint64_t trx_id,
+                             std::uint64_t undo_ptr, std::span<const parser::AstValue> old_row,
+                             PageId& noted_leaf);
 
     // The already-parsed half of InsertInner: everything after the parse -
     // cap, manager guard, resolution, affinity, the row loop.
