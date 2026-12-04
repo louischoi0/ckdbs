@@ -1,0 +1,12 @@
+L0-a1 A 4 group L0 wt
+L0-a2 A 4 group L0 wt
+L0-a3 A 4 group L0 wt
+L0-a4 A 4 group L0 wt
+L100-a1 A 4 group L100 wt
+L100-a2 A 4 group L100 wt
+L100-a3 A 4 group L100 wt
+L100-a4 A 4 group L100 wt
+L1000-a1 A 4 group L1000 wt
+L1000-a2 A 4 group L1000 wt
+L1000-a3 A 4 group L1000 wt
+L1000-a4 A 4 group L1000 wt

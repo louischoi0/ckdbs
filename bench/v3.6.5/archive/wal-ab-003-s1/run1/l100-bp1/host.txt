@@ -1,0 +1,56 @@
+2026-12-04T00:47:01Z
+15.44 7.23 4.95 22/1500 3695062
+3692337 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796344623406-j8a3ay.sh 2>/dev/null || tru
+3692409 python3 -I /home/ukjin/workspaces/orchestration/bin/mlock build -- cmake --build build -j8 --target kds_server
+3692410 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796344623406-j8a3ay.sh 2>/dev/null || tru
+3692932 cmake --build /home/ukjin/workspaces/ckdbs/build -j24
+3694273 /usr/bin/gmake -s -f tests/CMakeFiles/kds_tests.dir/build.make tests/CMakeFiles/kds_tests.dir/build
+3694651 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694662 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694669 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694704 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694705 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694716 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694721 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694722 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694765 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694768 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694771 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694781 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694782 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694830 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694831 [cc1plus]
+3694839 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694840 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694842 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694843 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694845 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694846 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694848 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694850 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694851 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694852 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694855 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694859 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694860 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694861 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+3694862 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+3694869 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694870 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694872 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694873 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3694893 /usr/bin/c++ -DGTEST_LINKED_AS_SHARED_LIBRARY=1 -DKDS_BINARY_DIR="/home/ukjin/workspaces/ckdbs/build" -DKDS_CABI
+3694895 /usr/libexec/gcc/x86_64-redhat-linux/16/cc1plus -quiet -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/wo
+3695032 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+3695033 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+3695034 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+3695035 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+3695036 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+3695037 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+3695038 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+3695047 as -I /home/ukjin/workspaces/ckdbs/include -I /home/ukjin/workspaces/ckdbs/build/generated -I /home/ukjin/worksp
+2026-12-04T00:48:29Z
+15.37 10.48 6.39 1/1416 3709174
+3692337 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796344623406-j8a3ay.sh 2>/dev/null || tru
+3692409 python3 -I /home/ukjin/workspaces/orchestration/bin/mlock build -- cmake --build build -j8 --target kds_server
+3692410 /bin/bash -c source /home/ukjin/.claude/shell-snapshots/snapshot-bash-1796344623406-j8a3ay.sh 2>/dev/null || tru

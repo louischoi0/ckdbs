@@ -1,0 +1,7 @@
+00:47:00 progress age 60s: 00:46:00 cell l100-a1 (A, L100; probe p50 104.2 us)
+00:48:00 progress age 59s: 00:47:01 cell l100-bp1 (BP, L100; probe p50 107.1 us)
+00:49:00 progress age 31s: 00:48:29 cell l100-a2 (A, L100; probe p50 104.1 us)
+00:50:00 progress age 41s: 00:49:19 cell l100-bp2 (BP, L100; probe p50 104.1 us)
+00:51:00 progress age 0s: 00:51:00 cell l1000-a1 rc 0 50s  side=51 lines
+00:52:00 progress age 7s: 00:51:53 cell l1000-a2 (A, L1000; probe p50 1009.7 us)
+00:53:00 progress age 15s: 00:52:45 cell l1000-bp2 (BP, L1000; probe p50 1014.0 us)

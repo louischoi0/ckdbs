@@ -1,0 +1,9 @@
+00:55:08 progress age 10s: 00:54:58 cell l100-bp1 (BP, L100; probe p50 104.1 us)
+00:56:08 progress age 21s: 00:55:47 cell l100-a2 (A, L100; probe p50 104.1 us)
+00:57:08 progress age 32s: 00:56:36 cell l100-a2 rc 0 49s  side=49 lines
+00:58:08 progress age 92s: 00:56:36 cell l100-a2 rc 0 49s  side=49 lines
+00:59:08 progress age 152s: 00:56:36 cell l100-a2 rc 0 49s  side=49 lines
+01:00:08 progress age 212s: 00:56:36 cell l100-a2 rc 0 49s  side=49 lines
+01:01:08 progress age 272s: 00:56:36 cell l100-a2 rc 0 49s  side=49 lines
+01:01:08 ORPHAN: no progress for 272s
+01:02:08 progress age 30s: 01:01:38 cell l100-bp2 (BP, L100; probe p50 104.3 us)
