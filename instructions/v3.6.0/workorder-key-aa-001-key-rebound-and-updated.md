@@ -1459,11 +1459,11 @@ KU-10; `docs/spec/heap-and-tuple.md` §4.1f). No record kind is added and
 - [implemented] S5 is `3aec3fa73` on `wf-key-aa-001`
   (`v3.6.11-43-g3aec3fa73`); `origin/main` at `d6b8084df` was already
   merged in (nothing to merge). Offered to `dev` under
-  `rule-dev-branch.md` rule 2b: merged over `940ca2787` (S4's offer, so
-  the merge's tree is S5's own) as `2a6ec133b` and pushed with
-  `--no-verify`, the pre-push hook skipped - the suite above ran on
-  `3aec3fa73`'s build inputs, 5,962 of 5,962 not failed. `main` is
-  untouched. This line is a later commit on the work branch, carried by
+  `rule-dev-branch.md` rule 2b: merged over `940ca2787` (S4's offer) as
+  `2a6ec133b` and pushed with `--no-verify`, the pre-push hook skipped -
+  the suite above ran on `3aec3fa73`'s build inputs, 5,962 of 5,962 not
+  failed; **the merge's own tree, which also carries TOOL-AA-001-S1 (76
+  files apart from S5's), was not built or run**. `main` is untouched. This line is a later commit on the work branch, carried by
   S6's offer.
 - [paused] The S2 to S4 group's `z` tag stays due and not made
   (`rule-dev-branch.md` rule 6); S5 opens no group of its own, and the
