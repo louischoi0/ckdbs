@@ -1,0 +1,451 @@
+diff --git a/include/kds/storage/log_page_image.hpp b/include/kds/storage/log_page_image.hpp
+index 94c68be52..c977f6355 100644
+--- a/include/kds/storage/log_page_image.hpp
++++ b/include/kds/storage/log_page_image.hpp
+@@ -8,6 +8,7 @@
+ #include "kds/base/status.hpp"
+ #include "kds/storage/insert_placement.hpp"
+ #include "kds/storage/page_store.hpp"
++#include "kds/wal/baa_spike.hpp"  // BTREE-AA-001-S0 spike, never landed
+ #include "kds/wal/manager.hpp"
+ #include "kds/wal/payload.hpp"
+ #include "kds/wal/record.hpp"
+@@ -111,6 +112,7 @@ inline Status LogBtreeSplit(wal::WalManager* wal, PageStore& store, std::uint64_
+     auto rec = wal->Append(wal::RecordSpec{kind, txn_id, pages.front()},
+                            std::span<const std::byte>(payload).first(size.value()));
+     if (!rec.ok()) return rec.status();
++    baa_spike::NoteSplit(pages, images, anchor != nullptr, size.value());  // spike
+     for (const wal::BtreeSplitImage& image : images) {
+         Status s = store.StampPageLsn(image.page_id, rec.value());
+         const bool copied = std::ranges::any_of(
+diff --git a/include/kds/wal/baa_spike.hpp b/include/kds/wal/baa_spike.hpp
+new file mode 100644
+index 000000000..b7d1b4ffa
+--- /dev/null
++++ b/include/kds/wal/baa_spike.hpp
+@@ -0,0 +1,270 @@
++#pragma once
++// BTREE-AA-001-S0's spike - NEVER LANDED (kept as a patch beside the census).
++//
++// Changes no record. For every split record (`storage::LogBtreeSplit`) it
++// counts the record's bytes by the split's shape, each page's packed bytes
++// by its role, and - for an append split - what B1's record would have been
++// (`instructions/v3.6.0/workorder-btree-aa-001-split-logged-as-what-it-changed.md`
++// §2): the new leaf and every created page as today's packed image, each
++// absorbing ancestor as one separator part, a full root that took the
++// right-split as one mark part, the old leaf as one link part, the anchor as
++// its packed image. Q3 (a)'s checks are in the parts' sizes (the separator
++// below, the prior link).
++//
++// And whether a held page of the split (the old leaf, an ancestor) also paid
++// a write-fetch image after the newest CHECKPOINT_BEGIN - the image the
++// split's own image makes redundant inside one interval.
++//
++// Process-wide: counters are atomics, the maps one mutex each. The shape is
++// built in a thread_local while `BtreeInsert` runs (synchronous: no
++// `co_await` inside it) and parked under the split's first page id, which is
++// the record's envelope page, until `LogBtreeSplit` takes it - a split no
++// shape was parked for is a secondary index's (`index_tree.cpp`).
++
++#include <array>
++#include <atomic>
++#include <cstring>
++#include <cstdint>
++#include <mutex>
++#include <ostream>
++#include <span>
++#include <unordered_map>
++#include <vector>
++
++#include "kds/base/common.hpp"
++#include "kds/wal/payload.hpp"
++#include "kds/wal/record.hpp"
++
++namespace kds::baa_spike {
++
++// A record no shape was parked for: a secondary index's split (`index_tree.cpp`)
++// or a heap's page growth (`heap_store.cpp`'s new page and its link), told
++// apart by the envelope page's type.
++enum Shape : std::uint8_t { kAppend = 0, kDivision, kCompaction, kIndex, kHeapGrowth, kShapes };
++inline constexpr const char* kShapeName[kShapes] = {"append", "division", "compaction", "index",
++                                                    "heap_growth"};
++
++enum Role : std::uint8_t {
++    kNewLeaf = 0,    // the leaf the split created
++    kOldLeaf,        // the held leaf: a link (append), rebuilt (division, compaction)
++    kParentInsert,   // a held ancestor that absorbed the separator
++    kMarkedRoot,     // a full root that took the right-split: only its grown-over mark
++    kNewInternal,    // a node a right-split or a divide created
++    kDividedNode,    // a held ancestor that divided
++    kNewRoot,
++    kAnchor,
++    kOther,          // an index split's every page
++    kRoles
++};
++inline constexpr const char* kRoleName[kRoles] = {"new_leaf", "old_leaf", "parent_insert",
++                                                   "marked_root", "new_internal", "divided",
++                                                   "new_root", "anchor", "other"};
++
++struct Ctx {
++    bool valid = false;
++    Shape shape = kIndex;
++    std::uint64_t owner = 0;
++    PageId new_leaf = kInvalidPageId, old_leaf = kInvalidPageId, new_root = kInvalidPageId;
++    std::vector<std::pair<PageId, Role>> ancestors;  // held or created, in promotion order
++    // Internal shapes met while promoting.
++    std::uint32_t right_splits = 0, divides = 0;
++};
++inline thread_local Ctx t_ctx;
++
++struct Counters {
++    std::array<std::atomic<std::uint64_t>, kShapes> recs{}, bytes{};  // record bytes, header included
++    std::array<std::atomic<std::uint64_t>, kShapes> right_splits{}, divides{}, root_growths{};
++    std::array<std::array<std::atomic<std::uint64_t>, kRoles>, kShapes> role_pages{}, role_packed{};
++    std::array<std::atomic<std::uint64_t>, kShapes> held_fetch_dup{}, held_fetch_dup_bytes{};
++    // ... of which nothing was stamped on the page between its fetch image and the split.
++    std::array<std::atomic<std::uint64_t>, kShapes> held_fetch_pure{}, held_fetch_pure_bytes{};
++    std::atomic<std::uint64_t> b1_bytes{0}, b1_not_shorter{0};
++    std::atomic<std::uint64_t> b1_link_only{0};  // appends whose every ancestor absorbed (no image but the new leaf)
++    std::atomic<std::uint64_t> ckpt_begins{0};
++};
++inline Counters g;
++
++struct Parked {
++    std::mutex mu;
++    std::unordered_map<PageId, Ctx> by_first;
++};
++inline Parked parked;
++
++struct FetchImages {
++    std::mutex mu;
++    std::unordered_map<PageId, std::pair<std::uint64_t, std::uint64_t>> lsn_bytes;  // newest
++    std::atomic<std::uint64_t> ckpt_begin{0};
++};
++inline FetchImages fetched;
++
++// By owner (the relation's oid; an index split's owner is unknown here: 0).
++struct ByOwner {
++    std::mutex mu;
++    std::unordered_map<std::uint64_t, std::array<std::uint64_t, 2 * kShapes + 2>> m;  // recs, bytes per shape; b1 bytes, b0 bytes of appends
++};
++inline ByOwner owners;
++
++// ---- btree.cpp's hooks ------------------------------------------------------
++inline void Begin(Shape s, std::uint64_t owner, PageId old_leaf) {
++    t_ctx = Ctx{};
++    t_ctx.valid = true;
++    t_ctx.shape = s;
++    t_ctx.owner = owner;
++    t_ctx.old_leaf = old_leaf;
++}
++inline void NewLeaf(PageId p) { t_ctx.new_leaf = p; }
++inline void Ancestor(PageId p, Role r) { t_ctx.ancestors.emplace_back(p, r); }
++inline void RightSplit() { ++t_ctx.right_splits; }
++inline void Divide() { ++t_ctx.divides; }
++inline void NewRoot(PageId p) { t_ctx.new_root = p; }
++// The split succeeded and will be logged with `first` as its envelope page.
++inline void Park(PageId first) {
++    if (!t_ctx.valid) return;
++    std::lock_guard lk(parked.mu);
++    parked.by_first[first] = std::move(t_ctx);
++    t_ctx = Ctx{};
++}
++inline void Drop() { t_ctx = Ctx{}; }
++
++// ---- the WAL's hooks --------------------------------------------------------
++inline void NoteFetchImage(PageId p, std::uint64_t lsn, std::uint64_t bytes) {
++    std::lock_guard lk(fetched.mu);
++    fetched.lsn_bytes[p] = {lsn, bytes};
++}
++inline void NoteCheckpointBegin(std::uint64_t lsn) {
++    fetched.ckpt_begin.store(lsn, std::memory_order_relaxed);
++    g.ckpt_begins.fetch_add(1, std::memory_order_relaxed);
++}
++
++inline std::uint64_t Packed(std::span<const std::byte> page) {
++    std::array<std::byte, wal::kPackedImageMaxPayload> out;
++    const std::size_t n = wal::EncodePackedPageImage(
++        std::span<const std::byte, kPageSize>(page.data(), kPageSize), out);
++    return n == 0 ? kPageSize : n;
++}
++inline std::uint64_t Align(std::uint64_t n) {
++    return (n + wal::kRecordAlignment - 1) / wal::kRecordAlignment * wal::kRecordAlignment;
++}
++
++// One split record appended: `pages[i]` imaged as `images[i]` (the anchor
++// last, if `has_anchor`); `payload_bytes` is the payload as logged.
++inline void NoteSplit(std::span<const PageId> pages, std::span<const wal::BtreeSplitImage> images,
++                      bool has_anchor, std::size_t payload_bytes) {
++    Ctx ctx;
++    {
++        std::lock_guard lk(parked.mu);
++        if (auto it = parked.by_first.find(pages.front()); it != parked.by_first.end()) {
++            ctx = std::move(it->second);
++            parked.by_first.erase(it);
++        }
++    }
++    constexpr std::uint8_t kHeapDataType = 15;  // PageType::kHeapData, the byte at offset 0
++    const Shape s = ctx.valid ? ctx.shape
++                    : static_cast<std::uint8_t>(images.front().image[0]) == kHeapDataType ? kHeapGrowth
++                                                                                       : kIndex;
++    const std::uint64_t b0 = wal::EncodedRecordSize(payload_bytes);
++    g.recs[s].fetch_add(1, std::memory_order_relaxed);
++    g.bytes[s].fetch_add(b0, std::memory_order_relaxed);
++    g.right_splits[s].fetch_add(ctx.right_splits, std::memory_order_relaxed);
++    g.divides[s].fetch_add(ctx.divides, std::memory_order_relaxed);
++    if (ctx.new_root != kInvalidPageId) g.root_growths[s].fetch_add(1, std::memory_order_relaxed);
++
++    const std::uint64_t ckpt = fetched.ckpt_begin.load(std::memory_order_relaxed);
++    std::uint64_t b1 = 8;  // the fixed part, as kind 37's
++    bool link_only = true;
++    for (std::size_t i = 0; i < images.size(); ++i) {
++        const PageId p = images[i].page_id;
++        Role r = kOther;
++        if (has_anchor && i + 1 == images.size()) {
++            r = kAnchor;
++        } else if (ctx.valid) {
++            if (p == ctx.new_leaf) r = kNewLeaf;
++            else if (p == ctx.old_leaf) r = kOldLeaf;
++            else if (p == ctx.new_root) r = kNewRoot;
++            else {
++                for (const auto& [ap, ar] : ctx.ancestors) {
++                    if (ap == p) r = ar;
++                }
++            }
++        }
++        const std::uint64_t packed = Packed(images[i].image);
++        g.role_pages[s][r].fetch_add(1, std::memory_order_relaxed);
++        g.role_packed[s][r].fetch_add(packed, std::memory_order_relaxed);
++        // B1's part: 8 bytes of part header, then its body.
++        switch (r) {
++            case kOldLeaf: b1 += 8 + 8; break;        // new next, prior next (Q3)
++            case kParentInsert: b1 += 8 + 24; break;  // key, child, slot, flags, separator below (Q3)
++            case kMarkedRoot: b1 += 8 + 8; break;     // the mark, the page's prior flags (Q3)
++            default:
++                b1 += 8 + Align(packed);
++                if (r != kNewLeaf) link_only = false;
++                break;
++        }
++        // A held page whose write fetch imaged it after the newest
++        // CHECKPOINT_BEGIN: imaged twice in one interval.
++        if (r != kNewLeaf && r != kNewInternal && r != kNewRoot && r != kAnchor) {
++            std::uint64_t page_lsn = 0;  // offset 8, little-endian on this host
++            std::memcpy(&page_lsn, images[i].image.data() + 8, sizeof page_lsn);
++            std::lock_guard lk(fetched.mu);
++            if (auto it = fetched.lsn_bytes.find(p);
++                it != fetched.lsn_bytes.end() && it->second.first > ckpt) {
++                g.held_fetch_dup[s].fetch_add(1, std::memory_order_relaxed);
++                g.held_fetch_dup_bytes[s].fetch_add(it->second.second, std::memory_order_relaxed);
++                if (page_lsn == it->second.first) {
++                    g.held_fetch_pure[s].fetch_add(1, std::memory_order_relaxed);
++                    g.held_fetch_pure_bytes[s].fetch_add(it->second.second, std::memory_order_relaxed);
++                }
++            }
++        }
++    }
++    std::uint64_t b1_kept = b0;
++    if (s == kAppend) {
++        const std::uint64_t b1_rec = wal::EncodedRecordSize(b1);
++        b1_kept = b1_rec < b0 ? b1_rec : b0;
++        // R6: never longer - a B1 not shorter is logged as B0.
++        if (b1_rec >= b0) g.b1_not_shorter.fetch_add(1, std::memory_order_relaxed);
++        g.b1_bytes.fetch_add(b1_kept, std::memory_order_relaxed);
++        if (link_only) g.b1_link_only.fetch_add(1, std::memory_order_relaxed);
++    }
++    {
++        std::lock_guard lk(owners.mu);
++        auto& o = owners.m[ctx.valid ? ctx.owner : 0];
++        o[2 * s] += 1;
++        o[2 * s + 1] += b0;
++        if (s == kAppend) {
++            o[2 * kShapes] += b1_kept;
++            o[2 * kShapes + 1] += b0;
++        }
++    }
++}
++
++inline void Print(std::ostream& os) {
++    for (int s = 0; s < kShapes; ++s) {
++        const char* n = kShapeName[s];
++        os << " baa_" << n << "_recs=" << g.recs[s].load() << " baa_" << n << "_bytes=" << g.bytes[s].load()
++           << " baa_" << n << "_rsplits=" << g.right_splits[s].load() << " baa_" << n
++           << "_divides=" << g.divides[s].load() << " baa_" << n << "_roots=" << g.root_growths[s].load()
++           << " baa_" << n << "_fetchdup=" << g.held_fetch_dup[s].load() << " baa_" << n
++           << "_fetchdup_bytes=" << g.held_fetch_dup_bytes[s].load() << " baa_" << n
++           << "_fetchpure=" << g.held_fetch_pure[s].load() << " baa_" << n
++           << "_fetchpure_bytes=" << g.held_fetch_pure_bytes[s].load();
++        for (int r = 0; r < kRoles; ++r) {
++            if (g.role_pages[s][r].load() == 0) continue;
++            os << " baa_" << n << "_" << kRoleName[r] << "_pages=" << g.role_pages[s][r].load()
++               << " baa_" << n << "_" << kRoleName[r] << "_packed=" << g.role_packed[s][r].load();
++        }
++    }
++    os << " baa_b1_bytes=" << g.b1_bytes.load() << " baa_b1_not_shorter=" << g.b1_not_shorter.load()
++       << " baa_b1_link_only=" << g.b1_link_only.load() << " baa_ckpt_begins=" << g.ckpt_begins.load();
++    std::lock_guard lk(owners.mu);
++    for (const auto& [oid, o] : owners.m) {
++        for (int k = 0; k < kShapes; ++k) {
++            if (o[2 * k] == 0) continue;
++            os << " baao_" << oid << "_" << kShapeName[k] << "_recs=" << o[2 * k] << " baao_" << oid << "_"
++               << kShapeName[k] << "_bytes=" << o[2 * k + 1];
++        }
++        if (o[2 * kShapes + 1]) os << " baao_" << oid << "_b1_bytes=" << o[2 * kShapes];
++    }
++}
++
++}  // namespace kds::baa_spike
+diff --git a/src/server/command_dispatcher.cpp b/src/server/command_dispatcher.cpp
+index 759d6ec41..706da5479 100644
+--- a/src/server/command_dispatcher.cpp
++++ b/src/server/command_dispatcher.cpp
+@@ -25,6 +25,7 @@
+ #include "kds/storage/anchor_page.hpp"
+ #include "kds/storage/btree/btree.hpp"
+ #include "kds/storage/tagged_cell.hpp"  // varchar(N)'s bounds are the cell width's
++#include "kds/wal/baa_spike.hpp"  // BTREE-AA-001-S0 spike, never landed
+ #include "kds/server/mount_recovery.hpp"  // SHOW META's recovery block (RC09)
+ #include "kds/sched/scheduler.hpp"       // SHOW META's group accounting (sched.md 4)
+ 
+@@ -3030,6 +3031,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
+         // over a window is the log volume written in it.
+         const wal::WalStream& stream = *wal_->stream();
+         os << " wal_append_lsn=" << stream.append_lsn();
++        baa_spike::Print(os);  // BTREE-AA-001-S0 spike
+         // GC-S1: the span log's dropped notes (`wal/commit_span_log.hpp`),
+         // the stream's, so the same on every core.
+         os << " wal_span_notes_dropped=" << stream.spans().dropped();
+diff --git a/src/storage/btree/btree.cpp b/src/storage/btree/btree.cpp
+index a2965f110..7b468609d 100644
+--- a/src/storage/btree/btree.cpp
++++ b/src/storage/btree/btree.cpp
+@@ -11,6 +11,7 @@
+ #include "kds/storage/heap/heap_page.hpp"
+ #include "kds/storage/keystone.hpp"
+ #include "kds/storage/page_header.hpp"
++#include "kds/wal/baa_spike.hpp"  // BTREE-AA-001-S0 spike, never landed
+ 
+ namespace kds::btree {
+ 
+@@ -651,6 +652,7 @@ StatusOr<storage::InsertPlacement> PromoteSeparator(storage::PageClaims& claims,
+         if (!parent.IsFull()) {
+             if (Status s = parent.InsertEntry(sep, child); !s.ok()) return s;
+             out.Record(parent_id);
++            baa_spike::Ancestor(parent_id, baa_spike::kParentInsert);  // spike
+             return out;  // absorbed; the tree did not grow
+         }
+ 
+@@ -681,6 +683,9 @@ StatusOr<storage::InsertPlacement> PromoteSeparator(storage::PageClaims& claims,
+             if (!divided.ok()) return divided.status();
+             sep = divided.value().sep;
+             child = divided.value().child;
++            baa_spike::Ancestor(parent_id, baa_spike::kDividedNode);  // spike
++            baa_spike::Ancestor(child, baa_spike::kNewInternal);
++            baa_spike::Divide();
+             old_root_level = level;
+             continue;
+         }
+@@ -699,6 +704,9 @@ StatusOr<storage::InsertPlacement> PromoteSeparator(storage::PageClaims& claims,
+         // (A divided node records itself; a leaf root's split path records
+         // the leaf.)
+         if (i + 1 == parents.count) out.Record(parent_id);
++        baa_spike::Ancestor(new_node_id, baa_spike::kNewInternal);  // spike
++        if (i + 1 == parents.count) baa_spike::Ancestor(parent_id, baa_spike::kMarkedRoot);
++        baa_spike::RightSplit();
+         child = new_node_id;
+         old_root_level = level;
+     }
+@@ -729,6 +737,7 @@ StatusOr<storage::InsertPlacement> PromoteSeparator(storage::PageClaims& claims,
+     }
+     out.Record(new_root_id);
+     out.new_root = new_root_id;
++    baa_spike::NewRoot(new_root_id);  // spike
+     return out;
+ }
+ 
+@@ -951,6 +960,7 @@ StatusOr<storage::InsertPlacement> SplitLeafAndInsert(storage::PageClaims& claim
+     auto& [new_leaf_id, new_leaf_bytes_ref] = created.value();
+     const std::span<std::byte, kPageSize> new_leaf_bytes = new_leaf_bytes_ref.bytes();
+ 
++    baa_spike::NewLeaf(new_leaf_id);  // spike
+     auto new_leaf = heap::PageView::CreateEmptyAs(new_leaf_bytes, /*min_key=*/split_key,
+                                                    PageType::kBtreeLeaf, owner_oid);
+     if (!new_leaf.ok()) return new_leaf.status();
+@@ -1158,6 +1168,8 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
+         if (!compacted.ok()) return compacted.status();
+         if (compacted.value().has_value()) {
+             stats::LeafStats::CountCompaction(owner_oid);  // DF-S4
++            baa_spike::Begin(baa_spike::kCompaction, owner_oid, leaf_id);  // spike
++            baa_spike::Park(leaf_id);
+             return std::move(*compacted.value());
+         }
+     }
+@@ -1198,11 +1210,13 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
+         }
+     };
+ 
++    baa_spike::Begin(appends ? baa_spike::kAppend : baa_spike::kDivision, owner_oid, leaf_id);  // spike
+     if (!appends) {
+         auto divided = SplitLeafAndInsert(claims.value(), descent, parents.value(), leaf_id, id,
+                                           payload, trx_id, owner_oid);
+         if (divided.ok()) {
+             stats::LeafStats::CountDivision(owner_oid);  // DF-S4
++            baa_spike::Park(divided.value().changes().front());  // spike
+             hand_out(divided.value());
+         }
+         return divided;
+@@ -1224,6 +1238,7 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
+     auto& [new_leaf_id, new_leaf_bytes_ref] = created.value();
+     const std::span<std::byte, kPageSize> new_leaf_bytes = new_leaf_bytes_ref.bytes();
+ 
++    baa_spike::NewLeaf(new_leaf_id);  // spike
+     auto new_leaf = heap::PageView::CreateEmptyAs(new_leaf_bytes, /*min_key=*/id,
+                                                    PageType::kBtreeLeaf, owner_oid);
+     if (!new_leaf.ok()) return new_leaf.status();
+@@ -1295,6 +1310,7 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
+     // the log between them, which a run of separate records allowed
+     // (BD-S1's `SortedLeafCrashTest.ALogCutInsideAnAppendSplit...`).
+     promoted.value().Record(leaf_id);
++    baa_spike::Park(promoted.value().changes().front());  // spike
+     hand_out(promoted.value());
+     return promoted;
+ }
+diff --git a/src/wal/checkpointer.cpp b/src/wal/checkpointer.cpp
+index 782f7bf9d..9b741b617 100644
+--- a/src/wal/checkpointer.cpp
++++ b/src/wal/checkpointer.cpp
+@@ -7,6 +7,7 @@
+ #include <utility>
+ 
+ #include "kds/base/contention.hpp"
++#include "kds/wal/baa_spike.hpp"  // BTREE-AA-001-S0 spike, never landed
+ #include "kds/stats/checkpoint_log.hpp"
+ #include "kds/wal/analysis.hpp"
+ 
+@@ -52,6 +53,7 @@ Status Checkpointer::LogBegin(std::span<const CheckpointActiveTxn> active_txns,
+     }
+     if (busy != nullptr && *busy) return Status::OK();  // nothing appended
+     begin_lsn_ = lsn.value();
++    baa_spike::NoteCheckpointBegin(lsn.value());  // spike
+     return Status::OK();
+ }
+ 
+diff --git a/src/wal/manager.cpp b/src/wal/manager.cpp
+index a8b05c10f..dea4de77c 100644
+--- a/src/wal/manager.cpp
++++ b/src/wal/manager.cpp
+@@ -12,6 +12,7 @@
+ #include "kds/base/current_core.hpp"
+ #include "kds/sched/wait_state.hpp"
+ #include "kds/wal/payload.hpp"
++#include "kds/wal/baa_spike.hpp"  // BTREE-AA-001-S0 spike, never landed
+ 
+ namespace kds::wal {
+ namespace {
+@@ -616,6 +617,7 @@ StatusOr<WalManager::LoggedPageImage> WalManager::LogPageImage(
+                                  kNoTxnId, page_id},
+                       payload);
+     if (!lsn.ok()) return lsn.status();
++    baa_spike::NoteFetchImage(page_id, lsn.value(), EncodedRecordSize(payload.size()));  // spike
+     return LoggedPageImage{lsn.value(), EncodedRecordSize(payload.size())};
+ }
+ 
