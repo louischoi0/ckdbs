@@ -1,0 +1,13 @@
+# kind	source	status	value (calls; dirs: entries)
+# synthetic: written by hand (TOOL-AA-001-S1) from the kernel's documented cgroup v2 layout,
+# not captured; a container limited to CPUs 2-3 by its cgroup's cpuset, on overlayfs.
+# S2 replaces it with a capture where one of Q4's hosts gives one.
+call	stat(2)	read	0:52
+call	statx(2) stx_mask	read	0x27ff
+call	statx(2) stx_dio_mem_align	read	0
+call	statx(2) stx_dio_offset_align	read	0
+call	/sys/dev/block/0:52	absent	
+call	io_uring_setup(2), 8 entries	read	ok
+call	sched_getaffinity(2)	read	2,3
+call	sysconf(_SC_PAGESIZE)	read	4096
+call	getrlimit(RLIMIT_MEMLOCK)	read	8388608 unlimited
