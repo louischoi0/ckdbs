@@ -5,7 +5,9 @@
 // - The device's no-wait read and its simulator twin
 //   (`PageDevice::ReadPageNoWait`, `MemoryPageDevice::NoWait`).
 // - The store's refusing arm on its miss path (`storage/miss_refusal.hpp`).
-// - The page reader (`storage/page_reader.hpp`).
+// - The disk seam's two backends (`sched/disk_queue.hpp`, IO-AA-001-S2):
+//   B-thread, DE's page reader (`storage/thread_disk_queue.hpp`), and B-sim
+//   (`storage/sim_disk_queue.hpp`).
 // - A top-level `SELECT`'s head discarded and run again, through
 //   `CommandDispatcher::Dispatch` over a simulator instance whose reader has
 //   no thread (DE-Q12) - the rules DE-R1 (the answer does not change),
@@ -28,6 +30,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <algorithm>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -44,7 +47,8 @@
 #include "kds/storage/file_page_device.hpp"
 #include "kds/storage/memory_page_device.hpp"
 #include "kds/storage/miss_refusal.hpp"
-#include "kds/storage/page_reader.hpp"
+#include "kds/storage/sim_disk_queue.hpp"
+#include "kds/storage/thread_disk_queue.hpp"
 #include "sim/instance.hpp"
 
 namespace kds::storage {
@@ -327,7 +331,7 @@ bool Within(std::chrono::milliseconds limit, Pred pred) {
     return true;
 }
 
-TEST(DePageReaderTest, AWakeIsWrittenToAReactorTheFlagCallsAwake) {
+TEST(DeThreadDiskQueueTest, AWakeIsWrittenToAReactorTheFlagCallsAwake) {
     // DE-Q14: `Kick` writes only to a reactor whose idle word says it is
     // blocking, leaving any other the pending bit (EN-S1). `Wake` writes
     // whatever the word says.
@@ -347,15 +351,15 @@ TEST(DePageReaderTest, AWakeIsWrittenToAReactorTheFlagCallsAwake) {
     EXPECT_EQ(table.kicks(), 1u);
 }
 
-TEST(DePageReaderTest, WithNoThreadTheReadIsMadeAtTheRequest) {
+TEST(DeThreadDiskQueueTest, WithNoThreadTheReadIsMadeAtTheRequest) {
     auto made = MemoryPageDevice::Create(/*extent_pages=*/8, /*initial_pages=*/8);
     ASSERT_TRUE(made.ok());
     MemoryPageDevice& device = *made.value();
     device.SetNoWait(NoWait::kUntilWarmed);
-    PageReader reader(device);
-    EXPECT_FALSE(reader.threaded());
+    ThreadDiskQueue reader(device);
+    EXPECT_FALSE(reader.completes_later());
 
-    const PageReader::Ticket ticket = reader.Submit(4, /*core=*/0);
+    const sched::DiskQueue::Ticket ticket = reader.SubmitWarm(4, /*core=*/0);
     EXPECT_TRUE(ticket.done());
     EXPECT_EQ(reader.submitted(), 0u) << "nothing was handed to a thread";
     std::array<std::byte, kPageSize> out{};
@@ -364,17 +368,17 @@ TEST(DePageReaderTest, WithNoThreadTheReadIsMadeAtTheRequest) {
     EXPECT_FALSE(would_wait) << "the request warmed the page";
 }
 
-TEST(DePageReaderTest, AThreadReadsThePageMarksTheTicketAndWakesTheAskersCore) {
+TEST(DeThreadDiskQueueTest, AThreadReadsThePageMarksTheTicketAndWakesTheAskersCore) {
     auto made = MemoryPageDevice::Create(/*extent_pages=*/8, /*initial_pages=*/8);
     ASSERT_TRUE(made.ok());
     MemoryPageDevice& device = *made.value();
     device.SetNoWait(NoWait::kUntilWarmed);
     CountingWakes wakes;
-    PageReader reader(device);
+    ThreadDiskQueue reader(device);
     reader.Start(2, &wakes);
-    EXPECT_TRUE(reader.threaded());
+    EXPECT_TRUE(reader.completes_later());
 
-    const PageReader::Ticket ticket = reader.Submit(6, /*core=*/3);
+    const sched::DiskQueue::Ticket ticket = reader.SubmitWarm(6, /*core=*/3);
     ASSERT_TRUE(Within(std::chrono::seconds(10), [&] { return ticket.done(); }));
     ASSERT_TRUE(Within(std::chrono::seconds(10), [&] { return wakes.wakes() == 1; }));
     EXPECT_EQ(wakes.last_core(), 3u);
@@ -387,13 +391,95 @@ TEST(DePageReaderTest, AThreadReadsThePageMarksTheTicketAndWakesTheAskersCore) {
 
     // A ticket dropped before its read is made changes nothing: the read
     // needs no owner (a cancelled asker, a closed session).
-    { (void)reader.Submit(7, /*core=*/1); }
+    { (void)reader.SubmitWarm(7, /*core=*/1); }
     ASSERT_TRUE(Within(std::chrono::seconds(10), [&] { return reader.completed() == 2; }));
 
     reader.Stop();
-    EXPECT_FALSE(reader.threaded());
+    EXPECT_FALSE(reader.completes_later());
     // Stopped, a request is served where it is made again.
-    EXPECT_TRUE(reader.Submit(2, /*core=*/0).done());
+    EXPECT_TRUE(reader.SubmitWarm(2, /*core=*/0).done());
+}
+
+// ---- B-sim (IO-AA-001-S2) ----------------------------------------------------
+
+TEST(SimDiskQueueTest, InlineTheReadIsMadeAtTheRequestAsDesThreadlessReader) {
+    // H5's premise: inline, B-sim does what DE's reader with no thread did -
+    // the device's warm read, then a ticket done on return.
+    auto made = MemoryPageDevice::Create(/*extent_pages=*/8, /*initial_pages=*/8);
+    ASSERT_TRUE(made.ok());
+    MemoryPageDevice& device = *made.value();
+    device.SetNoWait(NoWait::kUntilWarmed);
+    SimDiskQueue queue(device, /*seed=*/11, /*deferred=*/false);
+    EXPECT_FALSE(queue.completes_later());
+
+    EXPECT_TRUE(queue.SubmitWarm(4, /*core=*/0).done());
+    EXPECT_EQ(queue.pending(), 0u);
+    EXPECT_EQ(queue.submitted(), 0u);
+    EXPECT_EQ(queue.completed(), 0u);
+    std::array<std::byte, kPageSize> out{};
+    bool would_wait = true;
+    ASSERT_TRUE(device.ReadPageNoWait(4, out, &would_wait).ok());
+    EXPECT_FALSE(would_wait) << "the request warmed the page";
+}
+
+// The pages a deferred queue of `seed` completes, in its order, for requests
+// of pages 0..n-1 submitted in that order, each by core = its page. Checks
+// that each completion wakes its submitter's core.
+std::vector<PageId> CompletionOrder(std::uint64_t seed, PageId n) {
+    auto made = MemoryPageDevice::Create(/*extent_pages=*/16, /*initial_pages=*/16);
+    EXPECT_TRUE(made.ok());
+    MemoryPageDevice& device = *made.value();
+    CountingWakes wakes;
+    SimDiskQueue queue(device, seed, /*deferred=*/true, &wakes);
+    std::vector<sched::DiskQueue::Ticket> tickets;
+    for (PageId p = 0; p < n; ++p) tickets.push_back(queue.SubmitWarm(p, /*core=*/p));
+    std::vector<PageId> order;
+    std::vector<bool> seen(n, false);
+    while (queue.CompleteOne()) {
+        const PageId p = wakes.last_core();
+        EXPECT_LT(p, n);
+        if (p >= n) break;
+        EXPECT_TRUE(tickets[p].done()) << "the woken core's ticket is done (R2)";
+        EXPECT_FALSE(seen[p]) << "page " << p << " completed twice";
+        seen[p] = true;
+        order.push_back(p);
+    }
+    for (const auto& t : tickets) EXPECT_TRUE(t.done());
+    EXPECT_EQ(queue.submitted(), n);
+    EXPECT_EQ(queue.completed(), n);
+    EXPECT_EQ(wakes.wakes(), n);
+    return order;
+}
+
+TEST(SimDiskQueueTest, DeferredTicketsWaitForTheDriverWhichCompletesInTheSeedsOrder) {
+    auto made = MemoryPageDevice::Create(/*extent_pages=*/8, /*initial_pages=*/8);
+    ASSERT_TRUE(made.ok());
+    MemoryPageDevice& device = *made.value();
+    device.SetNoWait(NoWait::kUntilWarmed);
+    SimDiskQueue queue(device, /*seed=*/3, /*deferred=*/true);
+    EXPECT_TRUE(queue.completes_later());
+    const sched::DiskQueue::Ticket ticket = queue.SubmitWarm(5, /*core=*/0);
+    EXPECT_FALSE(ticket.done()) << "nothing drove the queue";
+    std::array<std::byte, kPageSize> out{};
+    bool would_wait = false;
+    ASSERT_TRUE(device.ReadPageNoWait(5, out, &would_wait).ok());
+    EXPECT_TRUE(would_wait) << "a read was made before the driver's";
+    queue.Drain();
+    EXPECT_TRUE(ticket.done());
+    ASSERT_TRUE(device.ReadPageNoWait(5, out, &would_wait).ok());
+    EXPECT_FALSE(would_wait);
+
+    // R5: the order is the seed's - reproduced by it, and not always the
+    // order of submission.
+    constexpr PageId kN = 8;
+    bool some_seed_reorders = false;
+    for (std::uint64_t seed = 0; seed < 4; ++seed) {
+        const std::vector<PageId> order = CompletionOrder(seed, kN);
+        ASSERT_EQ(order.size(), kN);
+        EXPECT_EQ(order, CompletionOrder(seed, kN)) << "seed " << seed << " did not reproduce";
+        some_seed_reorders = some_seed_reorders || !std::is_sorted(order.begin(), order.end());
+    }
+    EXPECT_TRUE(some_seed_reorders) << "every seed completed in submission order";
 }
 
 }  // namespace

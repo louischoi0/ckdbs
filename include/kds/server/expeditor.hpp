@@ -41,7 +41,7 @@
 #include "kds/server/tcp_server.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/page_device.hpp"
-#include "kds/storage/page_reader.hpp"
+#include "kds/storage/thread_disk_queue.hpp"
 #include "kds/storage/page_store_checkpoint_target.hpp"
 #include "kds/wal/checkpointer.hpp"
 #include "kds/wal/file_log_device.hpp"
@@ -779,12 +779,13 @@ public:
     // `txn/trx_id.hpp`), for a cell to read once the reactors are joined:
     // every field is the superblock latch's while one turns.
     const txn::TrxIdLead& trx_id_lead() const noexcept { return trx_id_lead_; }
-    // **The page reader** (DE, `storage/page_reader.hpp`), null before
+    // **The disk queue** (DE; B-thread since IO-AA-001-S2,
+    // `storage/thread_disk_queue.hpp`), null before
     // `Start`. Exposed as the two above are: that its threads run at every
     // core count, and that every dispatcher was handed it, are wiring facts
     // whose failure is a read that stops its core, not a wrong answer.
-    const storage::PageReader* page_reader() const noexcept {
-        return page_reader_.has_value() ? &*page_reader_ : nullptr;
+    const storage::ThreadDiskQueue* disk_queue() const noexcept {
+        return disk_queue_.has_value() ? &*disk_queue_ : nullptr;
     }
 
     // The `SIGTERM`/`SIGINT` descriptor the platform layer installed
@@ -1019,22 +1020,22 @@ private:
     // that ends the block the peer is in.
     std::optional<sched::WakerTable> wakers_;
     // **DE: the data file's reads that leave a reactor**
-    // (`storage/page_reader.hpp`), built by `Start` and stopped before any
+    // (`storage/thread_disk_queue.hpp`), built by `Start` and stopped before any
     // reactor goes. Its threads wake an asker's core through `wakers_` -
     // and at `cores = 1`, where that table is not built, through
     // `one_core_wakers_`, a table of one entry. **Three departures from G2's
     // "build nothing" at one core**: this table, with its descriptor in core
-    // 0's readiness set, and the reader's threads (DE-Q14); and, since
+    // 0's readiness set, and the disk queue's threads (DE-Q14); and, since
     // FA-S4, the WAL writer's kick through it, so a one-core `group`
     // commit's sync can be the writer's and not the drain's on the reactor,
     // as it is while the device is slow (`WalManager::SetWakeRegistry`,
     // `SyncGroupInlineWhileFast`). The writer is quiesced before the
     // table goes, at the two exits that quiesce it above one core
     // (`WalManager::StopKicking`). Declared after both tables and after
-    // `device_`, so the reader - whose destructor joins its threads - dies
+    // `device_`, so the queue - whose destructor joins its threads - dies
     // first.
     std::optional<sched::WakerTable> one_core_wakers_;
-    std::optional<storage::PageReader> page_reader_;
+    std::optional<storage::ThreadDiskQueue> disk_queue_;
     // **The instance's connection cap and its count of seats** (DJ-S1,
     // `connection_limits.hpp`): one object every core's listener seats its
     // sessions in. A member, not `ServeRuntime`'s, so it outlives every
@@ -1104,10 +1105,10 @@ private:
     // The services every core's dispatcher is handed, core 0's and each
     // peer's alike, so one added here reaches all of them.
     void WireInstanceServices(CommandDispatcher& dispatcher);
-    // Joins the page reader's threads; a no-op before `Start` built it.
+    // Joins the disk queue's threads; a no-op before `Start` built it.
     // Called beside `wal_->StopKicking()`, for its reason: a thread that
     // wakes cores is quiesced before any reactor leaves the registry.
-    void StopPageReader() noexcept;
+    void StopDiskQueue() noexcept;
 
     // The optimizer surface every core's dispatcher is handed (AT-S8,
     // `OptimizerSurface`): the collector, the switch, and the board the

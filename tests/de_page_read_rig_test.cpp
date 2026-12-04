@@ -38,7 +38,8 @@
 #include "kds/sched/task.hpp"
 #include "kds/server/session.hpp"
 #include "kds/storage/memory_page_device.hpp"
-#include "kds/storage/page_reader.hpp"
+#include "kds/storage/sim_disk_queue.hpp"
+#include "kds/storage/thread_disk_queue.hpp"
 
 namespace kds::server {
 namespace {
@@ -151,8 +152,8 @@ protected:
         if (reader_.has_value()) reader_->Stop();
         if (rig_ != nullptr) {
             rig_->Stop();
-            rig_->core(0).dispatcher().set_page_reader(nullptr);
-            rig_->core(1).dispatcher().set_page_reader(nullptr);
+            rig_->core(0).dispatcher().set_disk_queue(nullptr);
+            rig_->core(1).dispatcher().set_disk_queue(nullptr);
         }
     }
 
@@ -168,8 +169,8 @@ protected:
             reader_.emplace(rig_->device());
         }
         reader_->Start(static_cast<unsigned>(threads), &rig_->wakers());
-        rig_->core(0).dispatcher().set_page_reader(&*reader_);
-        rig_->core(1).dispatcher().set_page_reader(&*reader_);
+        rig_->core(0).dispatcher().set_disk_queue(&*reader_);
+        rig_->core(1).dispatcher().set_disk_queue(&*reader_);
     }
 
     void Submit(std::uint32_t core, Script& script) {
@@ -182,13 +183,14 @@ protected:
     std::unique_ptr<TwoCoreRig> rig_;
     // The fixture's, not a cell's: both outlive the reactors that use them.
     std::optional<GatedWarm> gated_;
-    std::optional<storage::PageReader> reader_;
+    std::optional<storage::ThreadDiskQueue> reader_;
+    std::optional<storage::SimDiskQueue> sim_;  // IO-AA-001-S2: B-sim, deferred
 };
 
 TEST_F(DePageReadRigTest, AReadThatWouldWaitParksIsReadByAThreadAndAnswersOnBothCores) {
     Open();
     Arm(2);
-    storage::PageReader& reader = *reader_;
+    storage::ThreadDiskQueue& reader = *reader_;
     const std::uint64_t reruns_before = Contention::Read().of(Tally::kMissReruns);
 
     Session s0, s1;
@@ -233,7 +235,7 @@ TEST_F(DePageReadRigTest, AWaitPastTheDeadlineEndsInASynchronousReadNotARefusal)
     Open();
     Arm(1, /*gated=*/true);
     GatedWarm& gated = *gated_;
-    storage::PageReader& reader = *reader_;
+    storage::ThreadDiskQueue& reader = *reader_;
     rig_->core(0).dispatcher().set_lock_wait_fault_net_ns(200'000'000);  // 200 ms
     const std::uint64_t reruns_before = Contention::Read().of(Tally::kMissReruns);
 
@@ -275,6 +277,53 @@ TEST_F(DePageReadRigTest, ACancelEndsTheParkAndTheStatementReadsSynchronously) {
     // at the next frame): the statement answers, having read its page itself.
     EXPECT_NE(a.outs[0].response.find(Row(23)), std::string::npos) << a.outs[0].response;
     gated.Open();
+}
+
+// ---- IO-AA-001-S2: the park under B-sim -------------------------------------
+
+TEST_F(DePageReadRigTest, UnderBSimAParkEndsOnlyWhenTheDriverCompletesItsRead) {
+    // R5: the consumer runs under the simulator's backend. A deferred B-sim
+    // holds every read until this thread, the driver, completes one in the
+    // seed's order; each completion wakes its asker's core (R2), and every
+    // statement answers as under B-thread.
+    Open();
+    rig_->memory_device()->SetNoWait(storage::MemoryPageDevice::NoWait::kUntilWarmed);
+    sim_.emplace(rig_->device(), /*seed=*/7, /*deferred=*/true, &rig_->wakers());
+    rig_->core(0).dispatcher().set_disk_queue(&*sim_);
+    rig_->core(1).dispatcher().set_disk_queue(&*sim_);
+
+    Session s0, s1;
+    Script a{&s0}, b{&s1};
+    std::vector<int> keys;
+    for (int k = 5; k <= kRows; k += 113) keys.push_back(k);
+    for (int k : keys) a.lines.push_back("SELECT id, grp FROM t WHERE id = " + std::to_string(k));
+    b.lines.push_back("SELECT id FROM t WHERE grp = 41");
+    Submit(0, a);
+    Submit(1, b);
+    rig_->Start();
+    ASSERT_TRUE(Within(5000ms, [&] { return sim_->pending() != 0; }))
+        << "no statement handed a read to the queue";
+    EXPECT_EQ(a.done.load() + b.done.load(), 0u) << "a statement answered before its read";
+    ASSERT_TRUE(Within(60000ms, [&] {
+        (void)sim_->CompleteOne();
+        return a.done.load() == a.lines.size() && b.done.load() == b.lines.size();
+    })) << "a park under B-sim was never ended: core 0 at " << a.done.load();
+
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        EXPECT_NE(a.outs[i].response.find(Row(keys[i])), std::string::npos)
+            << a.lines[i] << " -> " << a.outs[i].response;
+    }
+    const std::string& walk = b.outs[0].response;
+    ASSERT_EQ(walk.rfind("ERR", 0), std::string::npos) << walk;
+    std::size_t rows = 0;
+    for (std::size_t at = walk.find("\\n"); at != std::string::npos; at = walk.find("\\n", at + 2)) {
+        ++rows;
+    }
+    std::size_t want = 0;
+    for (int k = 1; k <= kRows; ++k) want += (k % 97 == 41) ? 1 : 0;
+    EXPECT_EQ(rows, want);
+    EXPECT_GT(sim_->completed(), 0u);
+    EXPECT_EQ(sim_->completed(), sim_->submitted());
 }
 
 // ---- DE-S2: the walk ---------------------------------------------------------

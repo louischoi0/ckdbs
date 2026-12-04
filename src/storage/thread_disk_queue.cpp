@@ -1,10 +1,10 @@
-#include "kds/storage/page_reader.hpp"
+#include "kds/storage/thread_disk_queue.hpp"
 
 #include <utility>
 
 namespace kds::storage {
 
-void PageReader::Start(unsigned threads, const sched::WakeRegistry* wake) {
+void ThreadDiskQueue::Start(unsigned threads, const sched::WakeRegistry* wake) {
     std::lock_guard lock(mu_);
     if (!threads_.empty()) return;
     stopping_ = false;
@@ -14,7 +14,7 @@ void PageReader::Start(unsigned threads, const sched::WakeRegistry* wake) {
     threaded_.store(!threads_.empty(), std::memory_order_relaxed);
 }
 
-void PageReader::Stop() noexcept {
+void ThreadDiskQueue::Stop() noexcept {
     std::vector<std::thread> joining;
     {
         std::lock_guard lock(mu_);
@@ -34,30 +34,30 @@ void PageReader::Stop() noexcept {
     wake_ = nullptr;
 }
 
-PageReader::Ticket PageReader::Submit(PageId page_id, std::uint32_t core) {
-    Ticket ticket;
+sched::DiskQueue::Ticket ThreadDiskQueue::SubmitWarm(PageId page_id, std::uint32_t core) {
+    std::shared_ptr<Request> request;
     {
         std::lock_guard lock(mu_);
         if (!threads_.empty() && !stopping_) {
-            ticket.request_ = std::make_shared<Ticket::Request>();
-            ticket.request_->page_id = page_id;
-            ticket.request_->core = core;
-            queue_.push_back(ticket.request_);
+            request = std::make_shared<Request>();
+            request->page_id = page_id;
+            request->core = core;
+            queue_.push_back(request);
         }
     }
-    if (ticket.request_ == nullptr) {
+    if (request == nullptr) {
         // No thread: the read is made where it was asked for.
         device_.WarmPage(page_id);
-        return ticket;
+        return Ticket();
     }
     submitted_.fetch_add(1, std::memory_order_relaxed);
     cv_.notify_one();
-    return ticket;
+    return Ticket(std::move(request));
 }
 
-void PageReader::Run() {
+void ThreadDiskQueue::Run() {
     for (;;) {
-        std::shared_ptr<Ticket::Request> request;
+        std::shared_ptr<Request> request;
         {
             std::unique_lock lock(mu_);
             cv_.wait(lock, [this] { return stopping_ || !queue_.empty(); });

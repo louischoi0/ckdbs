@@ -775,7 +775,7 @@ TEST_F(ExpeditorTest, AtOneCoreTheDispatcherHoldsTheInstancesLockTable) {
         << "core 0's dispatcher records its edges in some other table, or none";
 }
 
-TEST_F(ExpeditorTest, ThePageReaderRunsAtEveryCoreCountAndEveryDispatcherHoldsIt) {
+TEST_F(ExpeditorTest, TheDiskQueueRunsAtEveryCoreCountAndEveryDispatcherHoldsIt) {
     // DE-Q14. At one core the instance builds no wake registry, so a read
     // that left the reactor would have nothing to end its idle block with:
     // `Start` builds the reader, starts its threads, and hands core 0 a wake
@@ -786,12 +786,12 @@ TEST_F(ExpeditorTest, ThePageReaderRunsAtEveryCoreCountAndEveryDispatcherHoldsIt
         auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
         ASSERT_TRUE(opened.ok()) << opened.status().message();
         Expeditor& db = *opened.value();
-        EXPECT_EQ(db.page_reader(), nullptr) << "built before `Start`";
+        EXPECT_EQ(db.disk_queue(), nullptr) << "built before `Start`";
         ASSERT_TRUE(Started(db.Start()));
 
-        ASSERT_NE(db.page_reader(), nullptr) << cores << " core(s)";
-        EXPECT_TRUE(db.page_reader()->threaded()) << cores << " core(s)";
-        EXPECT_EQ(db.dispatcher().page_reader(), db.page_reader());
+        ASSERT_NE(db.disk_queue(), nullptr) << cores << " core(s)";
+        EXPECT_TRUE(db.disk_queue()->completes_later()) << cores << " core(s)";
+        EXPECT_EQ(db.dispatcher().disk_queue(), db.disk_queue());
         if (cores == 1) {
             EXPECT_EQ(db.wakers(), nullptr) << "the instance's registry is still not built";
             EXPECT_EQ(db.locks()->wake_registry(), nullptr);
