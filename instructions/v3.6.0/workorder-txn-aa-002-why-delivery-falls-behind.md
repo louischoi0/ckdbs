@@ -1,6 +1,11 @@
 # Work order TXN-AA-002 - why Delivery falls behind at one warehouse: four workers waiting on one oldest order, and the walk that finds it
 
-Status: **WRITTEN 2026-12-04, not opened.** Written by CLA in a claude.ai
+Status: **OPENED 2026-12-04 in workflow mode** (runner run 1796380875204,
+auto gate on) on worktree `wf-txn-aa-002` from `abac23807`; Q0 is (b) by
+the operator's run word, Q1 and R1's restatement are CLA's proposals
+adopted under auto gate (§5a). Stages landed: see §9.
+
+Written 2026-12-04 by CLA in a claude.ai
 session on `txn-aa-002-delivery-falls-behind`, a branch of the session's
 clone, from `b1f140d00` (`origin/dev`, `v3.6.10-8-gb1f140d00`), documents
 only, on the operator's words of 2026-12-04, given in Korean and rendered
@@ -279,13 +284,39 @@ should state Delivery's figures beside the terminals'.
 
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order is opened, and how far | (a) S0 and S1, the readings; (b) through the close | (a): what is built depends on S1 | open |
-| Q1 | The method S1 runs under | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | `DEV-GATED`: the deficit appeared on a quick device, and a slow one hides it | the operator's |
+| Q0 | Whether the order is opened, and how far | (a) S0 and S1, the readings; (b) through the close | (a): what is built depends on S1 | **(b)** `[operator]`, runner run 1796380875204 (§5a) |
+| Q1 | The method S1 runs under | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | `DEV-GATED`: the deficit appeared on a quick device, and a slow one hides it | **`DEV-GATED`**, CLA's proposal, adopted under auto gate (runner run 1796380875204), at S0's opening (§5a) |
 | Q2 | What "Delivery keeps up" is | (a) completed / queued >= 0.98 and p90 <= 80 s; (b) the benchmark's 80 s alone | (a) | open |
 | Q3 `[quiet-wrong]` | What the engine does for a queue relation's delete-marked rows (taken over from TXN-AA-001-Q3) | (a) nothing new: `PURGE` on the operator's schedule, the cost documented; (b) C3, a leaf passed whole; (c) C4, rows retired unasked | read S1 first; (b) and (c) are the operator's own (R6) | open until S2 |
 | Q4 | The delivery workers' shape in the judging cell | (a) as it is: 4 workers, one warehouse, districts in order; (b) one worker a warehouse; (c) districts in a per-worker order | (a): the shape is the same for PostgreSQL, which holds it; `only` is read beside it, not in its place | open |
 | Q5 | C5, a locking read that passes a held row | (a) not built; (b) written as its own order | (a) | open |
 | Q6 | TXN-AA-001's S3 | (a) withdrawn in favour of this order, its H5 and Q3 read here; (b) kept, this order waiting for it | (a) | open |
+
+## 5a. Marks
+
+- **Q0 - (b), through the close.** `[operator]` The operator's word: the runner run
+  1796380875204 asks for the whole milestone, every stage in the order's
+  written order.
+- **Q1 - `DEV-GATED`.** CLA's proposal, adopted under auto gate (runner run
+  1796380875204). As run on the archive's harness: 90 s idle, the
+  lone-syncer probe (`~/bench-runs/gf/bin/s1_probe.sh`) at or above 73,332
+  syncs / 6 s (90 % of the fresh 81,480), then `run.py --idle 120`, which
+  restores the base and idles 120 s before the rep; the probe reads before
+  the restore's writes, so the idle after them is the archive's own gate.
+- **R1 restated - the measurement host is this host.** `[source-read]` R1
+  rests on "this session and its host measure nothing", written in a
+  claude.ai session on a 4-core host (TXN-AA-001-R2). This session runs on
+  the archive's host itself (`hosts/ICR-01.json`, 24 CPUs; `nproc` 24), with
+  the archive's harness at `~/workspaces/db-perf-archive`. **Contradiction
+  reported; R1 is read as "every reading is the archive's harness on
+  ICR-01, under `mlock measure`, and is not published as an archive case"**
+  (the archive's cases are the operator's to add, its `README.md`). CLA's
+  proposal, adopted under auto gate (runner run 1796380875204).
+- **R4's counter is built on an archive branch, not its `master`**:
+  `txn-aa-002-s0-counters` (`3a3763e`) in the archive, worktree
+  `~/bench-runs/txn-aa-002/dpa`. It changes no statement and no worker; it
+  counts. Whether it reaches the archive's `master` is the operator's. CLA's
+  proposal, adopted under auto gate (runner run 1796380875204).
 
 ## 6. Stages
 
@@ -328,3 +359,43 @@ applies. The figures of §1 were computed from the archive's files at
 `d1e0cef` and re-read against them before the commit, and the line
 references against the tree at `b1f140d00`; no `critics-developer` review
 was run on a documents-only step.
+
+### Opened 2026-12-04 in workflow mode; S0 landed
+
+- [opened] On worktree `wf-txn-aa-002` from `abac23807`. The runner run
+  1796380875204 has auto gate on. Q0 is (b) by the run's word. Q1
+  (`DEV-GATED`), R1's restatement (this host is ICR-01) and the archive
+  branch are CLA's proposals adopted under auto gate (§5a).
+- [measured] S0: one C02 rep of `KDS-0013` (`v3.6.10`, `DEV-GATED`, probe
+  81,006 / 6 s), driver and collector on archive branch
+  `txn-aa-002-s0-counters` at `3a3763e`. Pages visited were not read;
+  they are cut to S1, with collector `85a8b43` and `475efdb`. The rep was discarded by
+  the archive's guard for another `kds_server`'s 581 MiB of writes, and
+  kept as a diagnostic reading. Archive driver `d27964b` (a lost district
+  is read again) postdates §1's figures, so §1.3's "a skipped district is
+  a lost race" is superseded. Record: `txn-aa-002-s0-census.md`. No
+  engine change; no suite applies (§6). Overhead not measured; measured
+  at the milestone's close.
+- [verified] H1: completed / queued 0.546, the queue empty at 3 of 600
+  one-second samples (`txn-aa-002-s0-census.md` §0).
+- [verified] H2: `oc_new_order` (4052) waits were 1,296.6 s, 54.0 % of
+  the workers' time over the whole window (census §1.3).
+- [hypothesis] H6: Delivery completions fell from 120 to 47 a second
+  inside the window, read as the delete-marked rows the walk passes;
+  read in S1 (census §2).
+- [verified] S0's `critics-developer` review: 11 document defects fixed
+  (three figures said to sit within r2's reps, two below it; the queue's
+  empty samples at seconds 6, 23, 24, not "the first 7"; "threefold" for
+  2.5 times; re-reads 2.35 by the engine's count; tags; two more
+  `rows_examined` sites, `step_vm.cpp:3103`, `:3167`; §5's Q0 and Q1
+  rows). Applied in the archive (`475efdb`): `sys.relation_stats`'
+  `est_delete_marked`, `leaves`, `leaf_divisions` collected, and the
+  Delivery series folded into the per-second loop. Not applied:
+  - the collector's `panic!` on a view a v3.5.3 server lacks (this order
+    runs `v3.6.10` only; the fail-loud choice is the archive's);
+  - `sys.relation_stats`' tree walk at the window's start (S1 reads its
+    first seconds against a run without it);
+  - CLAUDE.md's "the method is asked of the operator" against auto gate's
+    "adopt" (recorded in §5a as made without operator input);
+  - the cell script's `git describe` read in the main checkout (corrected
+    in S1's script).
