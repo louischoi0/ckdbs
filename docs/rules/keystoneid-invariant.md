@@ -9,7 +9,9 @@ phrase here is that section's rule. BD
 and K3 on 2026-10-07; BH (`instructions/v3.0.0/workorder-bh-purge-key.md`)
 gave K1 its one named exception, `PURGE`, on 2026-10-08
 (`heap-and-tuple.md` §4.1c); BK (`instructions/v3.0.0/workorder-bk-keystone-48.md`)
-widened the id to 48 bits on 2026-10-11 (K4, §3).
+widened the id to 48 bits on 2026-10-11 (K4, §3); KEY-AA-001
+(`instructions/v3.6.0/workorder-key-aa-001-key-rebound-and-updated.md`)
+freed a deleted key at its stage S2 (`heap-and-tuple.md` §4.1d).
 Depends on: Keystone super-column contract (48-bit id + 8-bit flags +
 8-bit reserved), per-relation catalog metadata, WAL.
 This document deliberately covers the engine-level id contract only;
@@ -17,14 +19,15 @@ features that *consume* the invariant keep their own specs.
 
 Decisions fixed here:
 
-- **K1 — Issue-once, with one named exception.** A Keystone id is bound
-  to at most one committed tuple in the lifetime of a relation, **except
-  across a `PURGE` that freed it**. No other built path rebinds it: not the
-  allocator, not delete-then-insert, not crash recovery, and not a purge
-  the engine runs on its own. **An id is consumed when a tuple carrying it
+- **K1 — Issued once, one row at a time.** A Keystone id is bound to at
+  most one committed tuple at a time, and to another only once the first
+  is deleted: **a deleted key is free to an `INSERT` that names it**
+  (KEY-AA-001, `heap-and-tuple.md` §4.1d). The allocator issues no id
+  twice, and neither crash recovery nor a purge the engine runs on its own
+  rebinds one. **An id is consumed when a tuple carrying it
   commits** (BD-R4): a committed key stays in its leaf, live and then
-  delete-marked, and the delete-marked row is its tombstone - until a
-  `PURGE` retires it. An id issued and burned without placement, or placed
+  delete-marked, and the delete-marked row is its tombstone - until an
+  `INSERT` of the key is placed over it, or a `PURGE` retires it. An id issued and burned without placement, or placed
   and rolled back, was never bound, and a named key may take it.
   - **`PURGE` is the operator's statement** (BH-R1). It frees the deleted
     keys of a tuple key window, each whole and in key order, visibly and logged,
@@ -69,8 +72,9 @@ Decisions fixed here:
 
 ## 1. The invariant and why it earns its place
 
-> **Keystone ids are issued once, bound to at most one committed tuple,
-> never rebound except by an explicit `PURGE`, never mutated.**
+> **Keystone ids are issued once, bound to at most one committed tuple
+> at a time, rebound only to a new row once the first is deleted, never
+> mutated.**
 
 What this buys, engine-wide:
 
@@ -88,12 +92,18 @@ What this buys, engine-wide:
    key named again does not reopen it: the rolled-back tuple was never visible to another
    snapshot, the new row starts no undo chain, and every structure that
    keeps `(oid, tuple key)` past a write verifies against the row now there
-   (`workorder-bd-sorted-leaf-named-keys.md` §1.7).
+   (`workorder-bd-sorted-leaf-named-keys.md` §1.7). **A deleted key named
+   again does not reopen it either** (KEY-AA-001): on a btree the new
+   row's chain continues the old one's - its undo record carries the
+   tombstone whole, so a reader walks from the new row to the delete and
+   on to the row before it (`txn.md` §3.6a) - and on a declared-Keystone
+   heap the tombstone is retired under `PURGE`'s gate before the row is
+   placed.
 2. **(oid, tuple key) is unique at any instant, and unique for life up to a
-   `PURGE`.** Every structure keyed on it — the statistics primitives,
+   `DELETE`.** Every structure keyed on it — the statistics primitives,
    waystone trail entries, in-memory canonical caches, any replication or
    change feed — gets identity for free: a stored (oid, tuple key) can dangle;
-   a committed tuple key names another row only after a `PURGE` freed it, and one
+   a committed tuple key names another row only after its row was deleted, and one
    a rolled-back insert left can be named again - both of which the
    read-time verification against the row now there catches (BH-S1's
    Census B checked every consumer) - so "dangling ⇒ skip" is sound. The oid half holds because
@@ -103,11 +113,12 @@ What this buys, engine-wide:
    `sys.tables.next_id` advances through a logged catalog write that
    precedes the row it covers and replays with every other catalog write
    (`docs/spec/wal.md`), so a crash burns ids and never reissues one.
-3. **Audit posture.** "A row's identifier never changes and is never
-   reissued **except by an explicit, logged `PURGE`**" is a compliance
-   sentence, not just an implementation detail. An external system that
-   captured a Keystone id must treat a purged key as a new identity, and
-   the purge is in the log to say when it became one.
+3. **Audit posture.** "A row's identifier never changes, and names
+   another row only after a logged `DELETE` of the first and a logged
+   `INSERT` naming the key" is a compliance sentence, not just an
+   implementation detail. An external system that captured a Keystone id
+   must treat a key deleted and inserted again as a new identity, and both
+   statements are in the log to say when it became one.
 4. **Simpler invalidation everywhere.** Validation logic that would
    otherwise need epoch-style incarnation checks on ids reduces to
    existence + visibility checks.

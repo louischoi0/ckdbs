@@ -428,7 +428,14 @@ with no clock records no life.
 ### 6.2 `sys.relation_stats`' activity (`stats/relation_stats.hpp`)
 
 `inserts`, `updates`, `deletes`, `purged`: the rows a relation's write
-statements reported since the instance started, every core's summed. A
+statements reported since the instance started, every core's summed.
+`key_rebinds` and `rebind_spills`, the last two columns: the rows placed
+over a tombstone of their key on a btree, and the spilled values those
+tombstones named (`heap-and-tuple.md` §4.1d, `known-gaps.md` KG-117); a
+rebind is an insert too. Both count at the placement, as the activity
+columns count at the answer: a rebind that is rolled back or taken back
+stays counted, though its tombstone and values stand whole again, so
+`rebind_spills` is an upper bound on the values nothing releases. A
 statement is counted when it answers, not when its transaction decides -
 rows an explicit transaction rolls back, or an autocommit statement whose
 deferred commit a fail-stopped log aborts, stay counted. A KWP load chunk's

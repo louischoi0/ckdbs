@@ -1,0 +1,359 @@
+#include "file_rig_crash.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "kds/base/current_core.hpp"
+#include "kds/catalog/catalog.hpp"
+#include "kds/exec/catalog_spills.hpp"
+#include "kds/server/expeditor.hpp"
+#include "kds/storage/btree/btree.hpp"
+#include "kds/storage/heap/heap_page.hpp"
+#include "kds/storage/varheap.hpp"
+#include "kds/wal/record.hpp"
+
+// **A deleted key named again, crashed** (KEY-AA-001-S2; cell X5 of
+// `instructions/v3.6.0/key-aa-001-s1-proof.md` §9, rules IO-6 and IO-8).
+//
+// An `INSERT` placed over a tombstone on a btree writes the slot twice - the
+// delete flag cleared, then the new bytes - and its rollback writes it twice
+// back - the tombstone's bytes, then the flag and the deleter. The file-backed
+// rig cuts the log after every record of each and mounts through production:
+// a cut the insert's commit did not survive leaves the slot the tombstone it
+// was - flag, deleter, link and bytes - and its spilled value still live.
+//
+// What these cells pin, and the mutation each kills:
+//
+//   - the forward records are the unmark and then the overwrite, both under
+//     the inserter's id and both carrying the insert-over record's pointer
+//     (the overwrite first: a cut between them leaves the new bytes under a
+//     delete flag, which redo then reads as the tombstone's);
+//   - the rollback's records are the overwrite, still under the loser, and
+//     then the delete mark (the deleter stamped in the first record: a cut
+//     between them leaves the deleted row live under a committed writer, or
+//     the loser's bytes delete-marked, and nothing names the loser to undo -
+//     N-2);
+//   - a loser that deleted a key and named it again leaves the first row;
+//   - a placement taken back leaves an insert-over record with no write
+//     behind it, which recovery's undo meets and counts done.
+//
+// IO-7's arm - an insert-over record whose key is in no leaf - has no
+// end-to-end cell until a retire can run beside a loser (S3); its unit cell is
+// `recovery_undo_test.cpp`'s.
+
+namespace kds::server {
+namespace {
+
+namespace fs = std::filesystem;
+
+using crash_rig::CutEverywhere;
+using crash_rig::Mount;
+using crash_rig::Ok;
+using crash_rig::OpenFileRig;
+using crash_rig::ReadSegment;
+using crash_rig::Segment;
+using crash_rig::TempDir;
+
+// Long enough to spill out of a 16-byte inline cell.
+const std::string kOld(100, 'o');
+const std::string kNew(100, 'n');
+
+// The slot's whole version state, and the var-heap slots its bytes name.
+struct SlotState {
+    std::uint64_t trx_id = 0;
+    std::uint64_t undo_ptr = 0;
+    bool deleted = false;
+    std::vector<std::byte> bytes;
+    std::vector<exec::SpillRef> spills;
+    bool operator==(const SlotState& o) const {
+        return trx_id == o.trx_id && undo_ptr == o.undo_ptr && deleted == o.deleted &&
+               bytes == o.bytes;
+    }
+};
+
+const catalog::TableAccess* AccessOf(catalog::Catalog& catalog) {
+    auto oid = catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "t");
+    EXPECT_TRUE(oid.ok()) << oid.status().message();
+    if (!oid.ok()) return nullptr;
+    auto access = catalog.InitTableAccess(oid.value());
+    EXPECT_TRUE(access.ok()) << access.status().message();
+    return access.ok() ? access.value() : nullptr;
+}
+
+std::optional<SlotState> StateOf(storage::PageStore& store, catalog::Catalog& catalog,
+                                 std::uint64_t tuple_key) {
+    const catalog::TableAccess* access = AccessOf(catalog);
+    if (access == nullptr) return std::nullopt;
+    auto at = btree::BtreeLookup(store, access->desc_page_id, tuple_key);
+    EXPECT_TRUE(at.ok()) << tuple_key << ": " << at.status().message();
+    if (!at.ok()) return std::nullopt;
+    auto tuple = heap::PageView(at.value().leaf.bytes()).ReadTuple(at.value().slot);
+    EXPECT_TRUE(tuple.ok()) << tuple.status().message();
+    if (!tuple.ok()) return std::nullopt;
+    SlotState out;
+    out.trx_id = tuple.value().trx_id;
+    out.undo_ptr = tuple.value().undo_ptr;
+    out.deleted = tuple.value().deleted;
+    out.bytes.assign(tuple.value().payload.begin(), tuple.value().payload.end());
+    EXPECT_TRUE(exec::RowSpills(*access, tuple.value().payload, out.spills).ok());
+    return out;
+}
+
+// Whether every var-heap slot `state`'s bytes name still holds a value.
+bool SpillsRead(storage::PageStore& store, const SlotState& state) {
+    for (const exec::SpillRef& ref : state.spills) {
+        auto page = store.GetForRead(ref.first);
+        EXPECT_TRUE(page.ok()) << page.status().message();
+        if (!page.ok()) return false;
+        if (!varheap::PageRead(page.value().bytes(), ref.second).ok()) return false;
+    }
+    return true;
+}
+
+// `t (id, s varchar(16))` with rows 5 and 9, each with a spilled `s`, and 5
+// deleted and committed: the tombstone an `INSERT` of 5 is placed over.
+SlotState Load(TwoCoreRig& rig) {
+    CommandDispatcher& d0 = rig.core(0).dispatcher();
+    Ok(d0, "CREATE TABLE t (id int64, s varchar(16)) BTREE");
+    Ok(d0, "INSERT INTO t VALUES (5, '" + kOld + "')");
+    Ok(d0, "INSERT INTO t VALUES (9, '" + kOld + "')");
+    Ok(d0, "DELETE FROM t WHERE id = 5");
+    const std::optional<SlotState> tomb = StateOf(rig.store(), rig.core(0).catalog(), 5);
+    EXPECT_TRUE(tomb.has_value() && tomb->deleted);
+    EXPECT_EQ(tomb.has_value() ? tomb->spills.size() : 0u, 1u)
+        << "the row did not spill, so the tombstone's value is untested";
+    return tomb.value_or(SlotState{});
+}
+
+// The mounted image holds the tombstone of key 5 exactly as `tomb`.
+//
+// `link` is false where no record of the inserter reached the slot: a
+// `DELETE` writes its link unlogged (`wal/redo.cpp`, `CheckUpdateRowPages`'s
+// note), so a tombstone redo rebuilt from the delete's records alone carries
+// whatever link the row had before, and no reader survives a mount to follow
+// it. Once the inserter wrote the slot the link is the insert-over record's
+// to put back, and it is compared.
+void ExpectTheTombstone(Expeditor& db, const SlotState& tomb, const std::string& where,
+                        bool link = true) {
+    EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"),
+              std::vector<std::uint64_t>{9})
+        << where;
+    const std::optional<SlotState> now = StateOf(db.store(), db.catalog(), 5);
+    ASSERT_TRUE(now.has_value()) << where;
+    EXPECT_TRUE(now->deleted) << where << ": the slot is live";
+    EXPECT_EQ(now->trx_id, tomb.trx_id) << where << ": not the deleter's stamp";
+    if (link) EXPECT_EQ(now->undo_ptr, tomb.undo_ptr) << where << ": not the tombstone's link";
+    EXPECT_TRUE(now->bytes == tomb.bytes) << where << ": not the tombstone's bytes";
+    EXPECT_TRUE(SpillsRead(db.store(), tomb)) << where << ": the tombstone's value is gone";
+}
+
+// The records `after` adds over `before`, by type.
+std::vector<wal::RecordType> Added(const fs::path& before, const fs::path& after,
+                                   std::vector<std::uint64_t>* txn_ids = nullptr) {
+    const std::optional<Segment> head = ReadSegment(before / "wal");
+    const std::optional<Segment> seg = ReadSegment(after / "wal");
+    EXPECT_TRUE(head.has_value() && seg.has_value());
+    if (!head.has_value() || !seg.has_value()) return {};
+    if (txn_ids != nullptr) {
+        txn_ids->assign(seg->txn_ids.begin() + static_cast<std::ptrdiff_t>(head->starts.size()),
+                        seg->txn_ids.end());
+    }
+    return {seg->types.begin() + static_cast<std::ptrdiff_t>(head->starts.size()),
+            seg->types.end()};
+}
+
+// The positions of the slot's two writes among `types`: an overwrite, packed
+// or plain, and `flag`.
+struct TwoWrites {
+    std::ptrdiff_t overwrite = -1;
+    std::ptrdiff_t flag = -1;
+};
+TwoWrites Find(const std::vector<wal::RecordType>& types, wal::RecordType flag) {
+    TwoWrites at;
+    for (std::size_t k = 0; k < types.size(); ++k) {
+        const auto i = static_cast<std::ptrdiff_t>(k);
+        if (types[k] == wal::RecordType::kHeapOverwrite ||
+            types[k] == wal::RecordType::kPackedHeapOverwrite) {
+            if (at.overwrite < 0) at.overwrite = i;
+        } else if (types[k] == flag) {
+            if (at.flag < 0) at.flag = i;
+        }
+    }
+    return at;
+}
+
+TEST(KeyRebindCrashTest, X5ACrashAtEveryRecordOfAnInsertOverATombstoneLeavesTheTombstoneOrTheRow) {
+    TempDir before;
+    TempDir after;
+    SlotState tomb;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        tomb = Load(*rig);
+        ASSERT_TRUE(rig->Snapshot(before.path).ok());
+        Ok(rig->core(0).dispatcher(), "INSERT INTO t VALUES (5, '" + kNew + "')");
+        ASSERT_TRUE(rig->Snapshot(after.path).ok());
+    }
+    // IO-6, forward: the flag is cleared before the bytes are written, both
+    // under the inserter.
+    std::vector<std::uint64_t> txn_ids;
+    const std::vector<wal::RecordType> added = Added(before.path, after.path, &txn_ids);
+    const TwoWrites at = Find(added, wal::RecordType::kHeapDeleteUnmark);
+    ASSERT_GE(at.flag, 0) << "no HEAP_DELETE_UNMARK: the row was not placed over the tombstone";
+    ASSERT_GE(at.overwrite, 0) << "no HEAP_OVERWRITE";
+    EXPECT_LT(at.flag, at.overwrite) << "the bytes were written under the delete flag";
+    EXPECT_EQ(txn_ids[static_cast<std::size_t>(at.flag)],
+              txn_ids[static_cast<std::size_t>(at.overwrite)]);
+    EXPECT_NE(txn_ids[static_cast<std::size_t>(at.flag)], wal::kNoTxnId);
+
+    int losers = 0;
+    int linked = 0;       // loser cuts that kept a write of the slot
+    std::ptrdiff_t kept = 0;  // records of the statement the cut keeps
+    CutEverywhere(before.path, after.path, [&](Expeditor& db, bool committed,
+                                                const std::string& where) {
+        CurrentCoreGuard as(0);
+        ++kept;
+        if (committed) {
+            EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"),
+                      (std::vector<std::uint64_t>{5, 9}))
+                << where;
+            EXPECT_NE(db.dispatcher().Dispatch("SELECT * FROM t WHERE id = 5").response.find(
+                          "5," + kNew),
+                      std::string::npos)
+                << where;
+            return;
+        }
+        ++losers;
+        const bool slot_written = kept > at.flag;
+        linked += slot_written ? 1 : 0;
+        ExpectTheTombstone(db, tomb, where, /*link=*/slot_written);
+        // And it is a tombstone a later insert is placed over.
+        Ok(db.dispatcher(), "INSERT INTO t VALUES (5, 'again')");
+        EXPECT_NE(db.dispatcher().Dispatch("SELECT * FROM t WHERE id = 5").response.find(
+                      "5,again"),
+                  std::string::npos)
+            << where;
+    });
+    EXPECT_GE(losers, 2);
+    EXPECT_GE(linked, 2) << "no cut fell between the slot's two writes and after them";
+}
+
+TEST(KeyRebindCrashTest, X5ACrashAtEveryRecordOfItsRollbackLeavesTheTombstoneWhole) {
+    TempDir before;
+    TempDir after;
+    SlotState tomb;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        tomb = Load(*rig);
+        CommandDispatcher& d0 = rig->core(0).dispatcher();
+        Session s;
+        Ok(d0, "BEGIN", &s);
+        Ok(d0, "INSERT INTO t VALUES (5, '" + kNew + "')", &s);
+        ASSERT_TRUE(rig->Snapshot(before.path).ok());
+        Ok(d0, "ROLLBACK", &s);
+        ASSERT_TRUE(rig->Snapshot(after.path).ok());
+        const std::optional<SlotState> back = StateOf(rig->store(), rig->core(0).catalog(), 5);
+        ASSERT_TRUE(back.has_value());
+        EXPECT_TRUE(*back == tomb) << "the rollback itself did not restore the tombstone";
+    }
+    // IO-6, backward: the bytes first, still under the loser's id, and the
+    // deleter's stamp last - the record in which the loser leaves the slot.
+    const std::vector<wal::RecordType> added = Added(before.path, after.path);
+    const TwoWrites at = Find(added, wal::RecordType::kHeapDeleteMark);
+    ASSERT_GE(at.overwrite, 0) << "no HEAP_OVERWRITE in the rollback";
+    ASSERT_GE(at.flag, 0) << "no HEAP_DELETE_MARK in the rollback";
+    EXPECT_LT(at.overwrite, at.flag)
+        << "the deleter was stamped before the tombstone's bytes were back: a cut between the "
+           "two leaves the loser's bytes under a stamp no undo answers for";
+
+    CutEverywhere(before.path, after.path, [&](Expeditor& db, bool, const std::string& where) {
+        CurrentCoreGuard as(0);
+        ExpectTheTombstone(db, tomb, where);
+    });
+
+    // No rollback record at all: the loser is undone at mount, the same.
+    TempDir whole;
+    fs::copy(before.path, whole.path, fs::copy_options::recursive);
+    auto mounted = Mount(whole.path);
+    ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+    CurrentCoreGuard as(0);
+    ExpectTheTombstone(*mounted.value(), tomb, "no rollback record");
+}
+
+TEST(KeyRebindCrashTest, APlacementTakenBackLeavesARecordRecoveryCountsDone) {
+    // The insert-over record is appended before the slot is written, so a
+    // statement that fails between the placement and its log records leaves
+    // the record on its transaction's chain, naming a slot that is the
+    // tombstone again. The failed statement leaves its transaction open and
+    // aborted, so it is a loser at the crash, with a real write beside the
+    // orphan.
+    TempDir image;
+    SlotState tomb;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        tomb = Load(*rig);
+        CommandDispatcher& d0 = rig->core(0).dispatcher();
+        Session s;
+        Ok(d0, "BEGIN", &s);
+        Ok(d0, "INSERT INTO t VALUES (7, 'seven')", &s);
+        d0.SetAfterPlacementForTest([] { return Status::IoError("index maintenance failed"); });
+        const std::string failed =
+            d0.Dispatch("INSERT INTO t VALUES (5, '" + kNew + "')", &s).response;
+        d0.SetAfterPlacementForTest(nullptr);
+        ASSERT_TRUE(crash_rig::StartsWith(failed, "ERR")) << failed;
+        ASSERT_TRUE(rig->Snapshot(image.path).ok());
+        (void)d0.Dispatch("ROLLBACK", &s);
+    }
+    auto mounted = Mount(image.path);
+    ASSERT_TRUE(mounted.ok()) << "the mount refused an insert-over record with no write behind "
+                                 "it: "
+                              << mounted.status().message();
+    CurrentCoreGuard as(0);
+    // The slot's writes were never logged, so its link is redo's (see
+    // `ExpectTheTombstone`).
+    ExpectTheTombstone(*mounted.value(), tomb, "an orphan insert-over record", /*link=*/false);
+}
+
+TEST(KeyRebindCrashTest, ALoserThatDeletedAKeyAndNamedItAgainLeavesTheFirstRowAtMount) {
+    TempDir image;
+    std::optional<SlotState> first;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        Load(*rig);
+        CommandDispatcher& d0 = rig->core(0).dispatcher();
+        first = StateOf(rig->store(), rig->core(0).catalog(), 9);
+        ASSERT_TRUE(first.has_value());
+        Session s;
+        Ok(d0, "BEGIN", &s);
+        Ok(d0, "DELETE FROM t WHERE id = 9", &s);
+        Ok(d0, "INSERT INTO t VALUES (9, '" + kNew + "')", &s);
+        Ok(d0, "UPDATE t SET s = 'short' WHERE id = 9", &s);
+        ASSERT_TRUE(rig->Snapshot(image.path).ok());
+        Ok(d0, "ROLLBACK", &s);
+    }
+    auto mounted = Mount(image.path);
+    ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+    CurrentCoreGuard as(0);
+    Expeditor& db = *mounted.value();
+    EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"), std::vector<std::uint64_t>{9});
+    const std::optional<SlotState> now = StateOf(db.store(), db.catalog(), 9);
+    ASSERT_TRUE(now.has_value());
+    EXPECT_TRUE(*now == *first) << "the loser's delete and insert were not both undone";
+    EXPECT_NE(db.dispatcher().Dispatch("SELECT * FROM t WHERE id = 9").response.find("9," + kOld),
+              std::string::npos);
+}
+
+}  // namespace
+}  // namespace kds::server

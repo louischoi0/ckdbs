@@ -2128,10 +2128,32 @@ private:
     // Whether a btree slot keyed `id` makes a named key a duplicate now
     // (BD-R5): `AlreadyExists` at `byte` when one is there, except one an
     // undecided insert of a transaction other than `own` wrote, whose
-    // rollback frees it (BD-Q9, a wait); OK when absent. `own`'s own version
-    // is a duplicate whatever it is: no decide of another frees it.
+    // rollback frees it (BD-Q9, a wait); OK when absent, **and OK for a
+    // tombstone** (KEY-AA-001, IO-4): a decided delete freed the key and an
+    // undecided one is waited for. `own`'s own live version is a duplicate:
+    // no decide of another frees it.
     Status NamedKeyVerdict(const catalog::TableAccess& ta, std::uint64_t id, std::uint32_t byte,
                            const txn::Transaction* own);
+    // **A row placed over a tombstone as its slot's next version**
+    // (KEY-AA-001-Q1 (b); `docs/spec/heap-and-tuple.md` §4.1d): `placed` is
+    // `BtreeInsert`'s tombstone hand-back, its leaf held exclusive. Judges
+    // the deleter (decided, or this transaction: IO-1), appends the
+    // insert-over undo record (IO-2), then clears the mark and writes the
+    // bytes, both stamped with the record's pointer. `AlreadyExists` for a
+    // deleter still in flight, with nothing written. The log records are
+    // `LogInsert`'s, the trail entry the caller's.
+    StatusOr<storage::InsertPlacement> PlaceOverTombstone(WriteScope& scope,
+                                                          const catalog::TableAccess& ta,
+                                                          std::uint64_t id,
+                                                          std::span<const std::byte> encoded,
+                                                          storage::InsertPlacement placed);
+    // **A heap's tombstone, retired by the `INSERT` that names its key**
+    // (KEY-AA-001-Q12 (a)): OK once the slot is retired (or was by a peer);
+    // `TxnConflict` while a reader is still owed the deleted row;
+    // `AlreadyExists` where no retry inside the transaction can pass - its
+    // own delete, or a delete above a REPEATABLE READ transaction's snapshot.
+    Status FreeHeapTombstone(WriteScope& scope, const catalog::TableAccess& ta, std::uint64_t id,
+                             std::uint64_t deleter, PageId page_id, std::uint16_t slot);
     // ON CONFLICT DO NOTHING's question (BU-Q18): is `id` placed? Takes the
     // key's row unit as a named-key insert does, waiting as it waits, and
     // keeps it only when the answer is no.
@@ -2915,8 +2937,8 @@ private:
                          const std::vector<parser::AstValue>& body, bool named_by_row,
                          std::uint64_t& id, std::uint32_t& key_byte);
     // The duplicate's refusal on an embedded relation, said as the key the
-    // client wrote: a live row holds it, or a deleted one keeps it bound
-    // until a `PURGE` (K1).
+    // client wrote: a live row holds it, or a deleted one whose key is not
+    // free yet (its deleter undecided).
     static Status EmbeddedKeyHeld(const catalog::TableAccess& ta,
                                   const std::vector<parser::AstValue>& body, std::uint64_t id,
                                   std::uint32_t key_byte);
@@ -3405,6 +3427,10 @@ private:
     // statements re-run at all is `EndWrite`'s call, made by clearing
     // `storage::StructuralRefusalNoted()` for any it ends otherwise.
     bool structural_poison_withheld_ = false;
+    // KEY-AA-001-Q12 (a): the horizon an autocommit `INSERT` on a heap must
+    // wait out before its named key is free; handed to its outcome's
+    // `purge_wait` by `HandleInsert`, which resets it at every statement.
+    std::optional<DispatchOutcome::PurgeWait> heap_rebind_wait_;
     sched::DiskQueue* disk_queue_ = nullptr;  // DE; see `set_disk_queue`
 
     // **`strict` commits parked before their publish** (BA-S7 part 2,

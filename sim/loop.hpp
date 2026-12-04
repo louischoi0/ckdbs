@@ -232,6 +232,11 @@ struct SimVerdict {
     std::size_t named_placed = 0;
     std::size_t named_duplicate = 0;
     std::size_t named_exhausted = 0;
+    // Of `named_placed`, the keys a committed tuple had carried and a DELETE
+    // had freed (KEY-AA-001-S2): placed over a btree's tombstone, or after
+    // a heap's was retired. Zero over a corpus means no run named a deleted
+    // key again and the rebind went unchecked.
+    std::size_t named_rebound = 0;
     // PURGEs checked (BH-R11), and the keys they were checked to free: what
     // shows a purged key's later named INSERT can be placed at all.
     std::size_t purges = 0;

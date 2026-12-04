@@ -288,8 +288,8 @@ Op Workload::Delete(Table& table) {
     if (op.by_tuple_key) {
         op.key = GuessKey(table);
         op.sql += " WHERE " + KeyPredicate(op.key);
-        // A key a named INSERT names again later: a duplicate for good if
-        // this delete matched and committed (BD-R4), the oracle decides.
+        // A key a named INSERT names again later: free if this delete
+        // matched and committed (KEY-AA-001-S2), the oracle decides.
         if (table.deleted.size() < 64) table.deleted.push_back(op.key);
     } else {
         op.pred_v = NextValue();

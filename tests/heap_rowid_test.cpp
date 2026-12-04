@@ -145,7 +145,7 @@ TEST_F(HeapRowidTest, KeyidentityReadsTheKeystoneAndIsReserved) {
 // DN-Q14 (a): a hidden-Keystone heap names a key only above its mark, so a
 // deleted key is never named again; a declared-PK heap keeps a deleted
 // key bound (its Keystone entry stays until PURGE).
-TEST_F(HeapRowidTest, ADeletedKeyIsNeverBoundAgain) {
+TEST_F(HeapRowidTest, ADeletedKeyIsFreeOnADeclaredKeystoneAndBelowTheMarkOnAHiddenOne) {
     Ok("CREATE TABLE h (a int64) HEAP", "CREATED");
     Ok("INSERT INTO h VALUES (1)", "INSERTED");
     Ok("INSERT INTO h VALUES (2)", "INSERTED");
@@ -157,8 +157,12 @@ TEST_F(HeapRowidTest, ADeletedKeyIsNeverBoundAgain) {
     Ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
     Ok("INSERT INTO p VALUES (5, 1)", "INSERTED");
     Ok("DELETE FROM p WHERE id = 5", "DELETED");
-    Refused("INSERT INTO p VALUES (5, 2)", "duplicate tuple key");
-    EXPECT_TRUE(Rows("SELECT v FROM p").rows.empty());
+    // A declared Keystone's deleted key is free (KEY-AA-001-S2, Q12 (a)): the
+    // INSERT retires the tombstone itself, every reader being past the delete.
+    Ok("INSERT INTO p VALUES (5, 2)", "INSERTED");
+    EXPECT_EQ(Rows("SELECT v FROM p").rows, (std::vector<std::vector<std::string>>{{"2"}}));
+    EXPECT_EQ(Rows("SELECT v FROM p WHERE id = 5").rows,
+              (std::vector<std::vector<std::string>>{{"2"}}));
 }
 
 TEST_F(HeapRowidTest, UpdateDeleteAndRollbackOverAHeap) {
@@ -286,10 +290,13 @@ TEST_F(HeapRowidTest, ADeclaredKeystonesTombstoneWaitsAndARolledBackSlotIsFreed)
     }
     Ok("ROLLBACK", "ROLLBACK");
     const exec::HeapReleaseCounts counts = ReleaseAll(*db_);
-    EXPECT_EQ(counts.retired, 0u) << "a declared Keystone's tombstone is kept";
+    EXPECT_EQ(counts.retired, 0u) << "a declared Keystone's tombstone is kept by the release";
     EXPECT_EQ(counts.freed + counts.named, 20u) << "the rolled-back inserts' slots";
     EXPECT_GE(counts.freed, 18u);
-    Refused("INSERT INTO p VALUES (3, 3)", "duplicate tuple key");
+    // What the release kept, an INSERT of its key retires (KEY-AA-001-S2).
+    Ok("INSERT INTO p VALUES (3, 33)", "INSERTED");
+    EXPECT_EQ(Rows("SELECT v FROM p WHERE id = 3").rows,
+              (std::vector<std::vector<std::string>>{{"33"}}));
     Ok("INSERT INTO p VALUES (110, 1)", "INSERTED");
     EXPECT_EQ(Rows("SELECT v FROM p WHERE id = 110").rows,
               (std::vector<std::vector<std::string>>{{"1"}}));

@@ -115,6 +115,7 @@ TEST(SimLoop, ABackupTakenAcrossTheRunRestoresToItsStopOnEveryCommittedSeed) {
 }
 
 TEST(SimLoop, SyncCrashKeepsEverySyncedRowOnEveryCommittedSeed) {
+    std::size_t rebound = 0;
     for (const std::uint64_t seed : CommittedSeeds()) {
         SimConfig config;
         config.seed = seed;
@@ -123,10 +124,15 @@ TEST(SimLoop, SyncCrashKeepsEverySyncedRowOnEveryCommittedSeed) {
         config.iterations = 3;
         const SimVerdict verdict = RunSimulation(config);
         EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+        rebound += verdict.named_rebound;
     }
+    // KEY-AA-001-S2: the corpus names deleted keys again, so a row placed
+    // over a tombstone is among what each crash is reconciled against.
+    EXPECT_GT(rebound, 0u) << "no seed named a deleted key again: the rebind went uncrashed";
 }
 
 TEST(SimLoop, CrashAnywhereFabricatesNothingOnEveryCommittedSeed) {
+    std::size_t rebound = 0;  // KEY-AA-001-S2, as the sync-crash cell's
     for (const std::uint64_t seed : CommittedSeeds()) {
         for (const Profile profile :
              {Profile::kUniform, Profile::kZipfian, Profile::kColliding}) {
@@ -138,8 +144,10 @@ TEST(SimLoop, CrashAnywhereFabricatesNothingOnEveryCommittedSeed) {
             config.iterations = 3;
             const SimVerdict verdict = RunSimulation(config);
             EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+            rebound += verdict.named_rebound;
         }
     }
+    EXPECT_GT(rebound, 0u) << "no seed named a deleted key again: the rebind went uncrashed";
 }
 
 // A run long enough to roll a WAL segment and to grow a var-heap chain, which

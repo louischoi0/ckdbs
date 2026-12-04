@@ -1071,7 +1071,7 @@ Status FormatRoot(std::span<std::byte, kPageSize> page, std::uint64_t owner_oid)
 Status DuplicateKey(std::uint64_t id, PageId leaf_id, std::uint16_t slot, bool deleted) {
     if (deleted) {
         return Status::AlreadyExists("duplicate tuple key " + std::to_string(id) +
-                                     ": a row with this key was deleted; PURGE frees its key "
+                                     ": held by a deleted row whose key is not free yet "
                                      "(page " +
                                      std::to_string(leaf_id) + " slot " + std::to_string(slot) +
                                      ")");
@@ -1089,7 +1089,7 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
                                                   std::uint64_t id,
                                                   std::span<const std::byte> payload,
                                                   std::uint64_t trx_id, std::uint64_t owner_oid,
-                                                  PageId anchor_page);
+                                                  PageId anchor_page, bool over_tombstone);
 
 }  // namespace
 
@@ -1097,11 +1097,13 @@ StatusOr<storage::InsertPlacement> BtreeInsert(storage::PageStore& store, PageId
                                                 std::uint64_t id,
                                                 std::span<const std::byte> payload,
                                                 std::uint64_t trx_id,
-                                                std::uint64_t owner_oid, PageId anchor_page) {
+                                                std::uint64_t owner_oid, PageId anchor_page,
+                                                bool over_tombstone) {
     if (Status s = RequirePayloadCarries(payload, id); !s.ok()) return s;
     auto descent = DescendTo(store, root, id, /*leaf_for_write=*/true, anchor_page);
     if (!descent.ok()) return descent.status();
-    return PlaceUnderHold(store, descent.value(), id, payload, trx_id, owner_oid, anchor_page);
+    return PlaceUnderHold(store, descent.value(), id, payload, trx_id, owner_oid, anchor_page,
+                          over_tombstone);
 }
 
 namespace {
@@ -1110,7 +1112,7 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
                                                   std::uint64_t id,
                                                   std::span<const std::byte> payload,
                                                   std::uint64_t trx_id, std::uint64_t owner_oid,
-                                                  PageId anchor_page) {
+                                                  PageId anchor_page, bool over_tombstone) {
     const PageId leaf_id = descent.path[descent.depth];
     heap::PageView leaf(descent.leaf.bytes());
 
@@ -1127,14 +1129,27 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
     // The one search (BD-R2): presence, the slot the key sorts to, and
     // whether that is past every key here. Complete, unlike the heap chain's
     // tail-only check: the descent is exact, so the leaf it landed on is the
-    // only page that may hold `id`, and a delete-marked tuple holds its key
-    // until a `PURGE` retires it (BD-R4, BH).
+    // only page that may hold `id`. A delete-marked tuple keeps its slot
+    // until it is retired, and its key is free once its deleter has decided
+    // (KEY-AA-001): handed to a caller that asked for it, with nothing
+    // written, to be placed over as the slot's next version.
     auto at = SearchLeaf(leaf, id);
     if (!at.ok()) return at.status();
     if (at.value().present) {
         auto held = leaf.ReadTuple(at.value().at);
         if (!held.ok()) return held.status();
-        return DuplicateKey(id, leaf_id, at.value().at, held.value().deleted);
+        if (!held.value().deleted || !over_tombstone) {
+            return DuplicateKey(id, leaf_id, at.value().at, held.value().deleted);
+        }
+        storage::InsertPlacement tomb;
+        tomb.page_id = leaf_id;
+        tomb.slot = at.value().at;
+        tomb.tombstone.emplace();
+        tomb.tombstone->deleter = held.value().trx_id;
+        tomb.tombstone->undo_ptr = held.value().undo_ptr;
+        tomb.tombstone->image.assign(held.value().payload.begin(), held.value().payload.end());
+        tomb.held.push_back(std::move(descent.leaf));
+        return tomb;
     }
 
     const bool appends = at.value().at == leaf.slot_count();

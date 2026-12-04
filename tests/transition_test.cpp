@@ -319,19 +319,26 @@ TEST_F(TransitionTest, DropTableTakesItsTransitionsAndAnExplicitDropIsRefused) {
     EXPECT_EQ(Run(kOrderStatus).substr(0, 7), "CREATED");
 }
 
-// ---- BV-Q4 (a): PURGE frees no key of a governed relation ---------------
+// ---- BV-Q4 (a): PURGE is refused on a governed relation -------------------
+//
+// The refusal stands while the statement does (it goes at KEY-AA-001-S4).
+// What it guarded - a key coming back to restart its history - is now what
+// a deleted key does (KEY-AA-001 Q4 (a)): it is free, and the row that takes
+// it is an insert like any, held to the initial states.
 
 TEST_F(TransitionTest, PurgeIsRefusedOnARelationCarryingATransition) {
     ASSERT_EQ(Run(kOrderStatus).substr(0, 7), "CREATED");
     ASSERT_EQ(Run("INSERT INTO orders VALUES (5, 'NEW', 1)").substr(0, 8), "INSERTED");
     ASSERT_EQ(Run("DELETE FROM orders WHERE id = 5").substr(0, 7), "DELETED");
-    // Freed, key 5 could come back in 'NEW' and restart its history.
     const std::string refused = Run("PURGE FROM orders WHERE id = 5");
     EXPECT_EQ(refused.rfind("ERR", 0), 0u) << refused;
     EXPECT_NE(refused.find("carries transition 'order_status'"), std::string::npos) << refused;
     EXPECT_NE(refused.find("byte"), std::string::npos) << refused;
-    // The key stays bound: naming it again is the duplicate it is.
-    EXPECT_NE(Run("INSERT INTO orders VALUES (5, 'NEW', 1)").find("duplicate"), std::string::npos);
+    // The key is free all the same, to a row that starts at an initial state.
+    EXPECT_NE(Run("INSERT INTO orders VALUES (5, 'CHECKED', 1)").find("TRANSITION_VIOLATION"),
+              std::string::npos);
+    EXPECT_EQ(Run("INSERT INTO orders VALUES (5, 'NEW', 1)").substr(0, 8), "INSERTED");
+    ASSERT_EQ(Run("DELETE FROM orders WHERE id = 5").substr(0, 7), "DELETED");
 
     // Without the Transition the statement is PURGE's own again.
     ASSERT_EQ(Run("DROP TRANSITION order_status").rfind("DROPPED", 0), 0u);

@@ -112,6 +112,10 @@ enum class TrailAction : std::uint8_t {
     // entry skips the row-identity probe every other action is compensated
     // under, because there is no row at the address to probe.
     kVarHeapAppend = 4,
+    // An insert placed over a tombstone (KEY-AA-001): compensated by putting
+    // the tombstone back - `image`, `prior_undo_ptr`, the deleter
+    // `prior_trx_id` and the delete flag (`CompensateInsertOver`).
+    kInsertOver = 5,
 };
 
 struct TrailEntry {
@@ -126,7 +130,7 @@ struct TrailEntry {
     std::uint64_t prior_trx_id = 0;
     std::uint64_t prior_undo_ptr = kNoUndoPtr;
 
-    // kOverwrite only: the bytes to put back. Held in memory rather than
+    // kOverwrite and kInsertOver: the bytes to put back. Held in memory rather than
     // read from the undo record the write already wrote, because rollback
     // must work whether or not that record is reachable - and because the
     // trail is what an insert has instead of a record at all.
@@ -587,6 +591,14 @@ public:
     void NoteDeleteMark(Transaction& txn, std::uint32_t rel_oid, PageId page_id,
                         std::uint16_t slot, std::uint64_t tuple_key, std::uint64_t prior_trx_id,
                         std::uint64_t prior_undo_ptr);
+    // An insert placed over a tombstone: `deleter_trx_id` stamped the
+    // tombstone, `prior_undo_ptr` is the link it carried and `image` its
+    // bytes. The undo record is the caller's, appended before the page was
+    // written (proof IO-2).
+    void NoteInsertOver(Transaction& txn, std::uint32_t rel_oid, PageId page_id,
+                        std::uint16_t slot, std::uint64_t tuple_key,
+                        std::uint64_t deleter_trx_id, std::uint64_t prior_undo_ptr,
+                        std::span<const std::byte> image);
 
     // The snapshot a reader hands the step VM.
     //

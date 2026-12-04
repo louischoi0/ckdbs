@@ -563,16 +563,16 @@ TEST_F(EmbeddedKeyRelationTest, EveryReadAnswersWhatARelationWithNoKeyAnswers) {
     }
 }
 
-TEST_F(EmbeddedKeyRelationTest, AKeyIsUniqueAndStaysBoundUntilAPurge) {
+TEST_F(EmbeddedKeyRelationTest, AKeyIsUniqueAndADeletedOneIsFree) {
     Fill();
     Refused("INSERT INTO e VALUES (1, 2, 99)", "primary key (a, b): (1, 2) is already held");
     Ok("DELETE FROM e WHERE a = 1 AND b = 2", "DELETED 1");
-    // The Keystone id is the key, and a deleted id stays bound (K1).
-    Refused("INSERT INTO e VALUES (1, 2, 99)", "until a PURGE frees its key");
-    const std::string purged = Run("PURGE FROM e WHERE a = 1 AND b = 2");
-    EXPECT_EQ(purged.rfind("PURGED 1", 0), 0u) << purged;
+    // The Keystone id is the key, and a deleted id is free (KEY-AA-001-S2):
+    // the row is placed over its tombstone, as on any btree.
     Ok("INSERT INTO e VALUES (1, 2, 99)", "INSERTED");
     EXPECT_EQ(Rows("SELECT v FROM e WHERE a = 1 AND b = 2").rows, (Table{{"99"}}));
+    Refused("INSERT INTO e VALUES (1, 2, 98)", "primary key (a, b): (1, 2) is already held");
+    Refused("PURGE FROM e WHERE a = 1 AND b = 2", "is live");
     // The one key a 48-bit form cannot name, and a value past its column.
     Refused("INSERT INTO e VALUES (2147483647, 32767, 0)",
             "the one key this relation cannot hold");

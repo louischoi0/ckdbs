@@ -202,12 +202,12 @@ private:
         bool heap = false;
         std::uint64_t inserted = 0;  // the id-guessing counter, not truth
         // Keys a named INSERT reuses (BD-R9): ones a DELETE by tuple key named,
-        // and ones a rolled-back transaction named - a deleted key is a
-        // duplicate for good, a rolled-back one is free (W12).
+        // and ones a rolled-back transaction named - both free (a deleted
+        // key since KEY-AA-001-S2, a rolled-back one by W12).
         std::vector<std::uint64_t> deleted;
         std::vector<std::uint64_t> rolled_back;
         // Keys a PURGE named, which a named INSERT names again (BH-R11): free
-        // if the purge freed them, a duplicate if not - the oracle decides.
+        // either way since KEY-AA-001-S2 - the oracle decides.
         std::vector<std::uint64_t> purged;
         // Inside a transaction a named key is drawn from here, descending:
         // below 2^39 no issue reaches (issues start low and jump above the

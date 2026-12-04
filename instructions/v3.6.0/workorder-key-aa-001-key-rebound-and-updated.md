@@ -449,6 +449,37 @@ statement meets, at byte 0.
   order), Q8 (each measuring stage), Q9 (S6; its proposal is the
   operator's own wording, which auto gate cannot supply), Q10 (R7 stands
   as built).
+- **S2 - what the proof left to the build.** Each CLA's proposal, adopted
+  under auto gate (runner run 1796393783366), none the operator's own
+  word, each reversible while S3 to S5 are open:
+  - the btree layer hands a decided tombstone back unwritten
+    (`over_tombstone`) and the dispatcher judges and writes it; a
+    dispatcher with no transaction manager keeps refusing a tombstone;
+  - an embedded-key btree rebinds as a keyed one does; a hashed home a
+    tombstone keeps is still not taken, and the row gets an issued id;
+  - Q12 (a) as built: on a declared-Keystone heap an autocommit `INSERT`
+    waits up to 1 s for the horizon, and every other route (a
+    transaction, a template, a load chunk) is `TxnConflict` at once; the
+    retire is not undone when the `INSERT` behind it is refused or rolled
+    back, the row it removed being one no reader could see;
+  - IO-5 is judged at `WriteWalk::Judge`, one undo read under the leaf's
+    hold for a row whose head writer the walk's view cannot see;
+  - an insert-over record whose placement was taken back stays on its
+    transaction's chain and is work already done to a rollback and to
+    recovery;
+  - `ON CONFLICT` reads a tombstone as no conflict on both arms, which
+    restates CG-Q2 (a) and CG-Q3 (a): the two refusals they marked
+    reported a binding that no longer exists;
+  - `transition.md` §2 is restated at S2, not S4, because R10 moves a
+    contract sentence in the stage that builds it (Q4 (a));
+  - `sys.relation_stats.key_rebinds` and `rebind_spills` count KG-117's
+    widened debt;
+  - the sim's oracle answers "either" for a key its own open transaction
+    deleted, and the generator still names only fresh keys there.
+- **Not marked at S2**: Q9. `README.md`'s "Issue-once identity ... unless
+  an explicit `PURGE` frees it" and `CLAUDE.md`'s "a tuple identity that
+  is never rebound" are false in letter from S2 on and are left as they
+  are: their wording is the operator's (S6).
 
 ## 6. Stages
 
@@ -692,3 +723,140 @@ with a `y` tag.
   Documents only: no suite ran on either commit and none is reported as
   a pass. This line is a later commit on the work branch, carried by
   S2's offer.
+
+### S2 landed 2026-12-04, K1 in the engine
+
+A deleted key is free: on a btree a named `INSERT` is placed over the
+tombstone as its slot's next version (Q1 (b), IO-1 to IO-8), and on a heap
+whose Keystone is declared it retires the tombstone first (Q12 (a)). The
+contract is `docs/spec/heap-and-tuple.md` §4.1d and `docs/spec/txn.md`
+§3.6a, written in this stage (R10).
+
+- [opened] S2 on `wf-key-aa-001` at `7e43e0d41`
+  (`v3.6.10-35-g7e43e0d41`), runner run 1796393783366, auto gate on.
+- [implemented] The undo record type `kInsertOver` (5) with the
+  tombstone's deleter, link and bytes (IO-2, Q14 (a));
+  `ResolveThroughUndo`'s step through it to a deleted version (IO-3);
+  `btree::BtreeInsert`'s `over_tombstone`, which hands the tombstone back
+  unwritten under the leaf's hold, and
+  `CommandDispatcher::PlaceOverTombstone`, which judges it (IO-1) and
+  writes it; `LogInsert`'s `HEAP_DELETE_UNMARK` then `HEAP_OVERWRITE`;
+  `txn::CompensateInsertOver`, the overwrite then the mark, used by a
+  rollback and by recovery's undo (IO-6); recovery's "a key in no leaf is
+  done" widened to the type (IO-7); `NamedKeyVerdict` and
+  `UndecidedInsert` (IO-4); `WriteWalk::Judge` with `TombstoneUnder`
+  (IO-5); `ON CONFLICT`'s tuple key door, where a tombstone is no
+  conflict on either arm; `FreeHeapTombstone` on a declared-Keystone
+  heap.
+- [implemented] The format event (R11): one undo record type, no log
+  record kind, `kSuperBlockVersion` unmoved at 44. An older build refuses
+  type 5 at `CheckRecord` on every path that reads the record - a version
+  walk, a rollback, recovery's undo, which refuses the mount.
+- [implemented] The doors of census §4.3 item 5, together: `btree::
+  DuplicateKey`'s text for a tombstone is now *"duplicate tuple key k:
+  held by a deleted row whose key is not free yet"*; `EmbeddedKeyHeld`'s
+  says the same; `ON CONFLICT DO UPDATE`'s two refusals of a deleted key
+  (CG-Q2 (a), CG-Q3 (a)) are gone with the binding they reported. The
+  three stale comments of census §4.2 are corrected.
+- [implemented] KG-117 widened and counted: `sys.relation_stats` gains
+  `key_rebinds` and `rebind_spills`, its last two columns, counted at the
+  placement (`rebind_spills` is an upper bound: a rebind rolled back
+  stays counted).
+- [implemented] The sim: `Oracle::Named` answers a duplicate for a live
+  row only; `SimVerdict::named_rebound` counts the deleted keys placed
+  again, and the two crash corpora (`SimLoop.SyncCrash...`,
+  `SimLoop.CrashAnywhere...`) now fail if no seed exercises one. The
+  generator is unchanged: inside a transaction it still names only fresh
+  keys, and the oracle answers "either" for a key its own open
+  transaction deleted.
+- [implemented] The contract sentences, in this stage (R10):
+  `heap-and-tuple.md` §3.1b, §3.1c, §4.1, §4.1c, the new §4.1d and §8
+  item 11; `txn.md`'s undo record type table, the new §3.6a and §5;
+  `transition.md` §2 and §5 (Q4 (a): the induction is a row's, not a
+  key's); `keystoneid-invariant.md` (K1 restated); `foreign-keys.md`,
+  `cabin.md`, `index.md`, `sys-views.md` §6.2, `client-manual.md`,
+  `manual/sql/sql.md`, `known-gaps.md` KG-117, and `CLAUDE.md`'s three
+  rows and invariant 11.
+- [implemented] What S2 narrowed or chose where the proof left room,
+  each in §5a as CLA's proposal adopted under auto gate: the btree layer
+  hands a tombstone back unwritten and the dispatcher writes it; a
+  dispatcher with no transaction manager still refuses a tombstone; an
+  embedded-key btree rebinds too; a hashed home kept by a tombstone is
+  not taken (the row gets an issued id, as before); on a heap the horizon
+  is waited for (up to 1 s) by an autocommit `INSERT` only, and is
+  `TxnConflict` at once in a transaction, a template and a load chunk; a
+  heap's retire is not undone when the `INSERT` behind it is refused or
+  rolled back; IO-5 sits at `WriteWalk::Judge`; `ON CONFLICT` reads a
+  tombstone as no conflict.
+- [verified] 33 new cells in four suites, all passing:
+  `KeyRebindTest` (13), `KeyRebindWaitTest` (10), `KeyRebindCrashTest`
+  (4, a log cut after every record of the insert and of its rollback),
+  `RecoveryUndoInsertOverTest` (6). Of the proof's §9: X1 to X11, X13,
+  X14 and X25's second half. X12's end-to-end half (a retire meeting a
+  rebound row's chain) is S3's, where the retire is built. 20 older cells
+  in 13 files that pinned a deleted key as bound are rewritten to pin it
+  free, each under its new name.
+- [verified] R2's "failing without its rule", by mutation, since the
+  code preceded the cells: each of nine removals turns cells red and is
+  reverted - IO-1 (1 cell), IO-2 (6), IO-3 (4), IO-4's two
+  verdicts (2 and 1), IO-5 (2),
+  IO-6's order (1), IO-7 (1), the take-back's restore (1).
+- [measured] Read in the forward crash cell and not S2's: a `DELETE`'s
+  undo link is written unlogged (`src/wal/redo.cpp`,
+  `CheckUpdateRowPages`'s note), so a tombstone rebuilt by redo alone
+  carries the row's prior link. No view survives a mount to need it; the
+  cell compares the link only where the inserter's slot write is in the
+  cut log, and `txn.md` §3.6a says so.
+- [verified] S2's review: `critics-developer`, one pass over the whole
+  diff, **no `[quiet-wrong]` path found** - the undo type's every
+  consumer, a rollback of several rebinds of one key, the orphan record a
+  take-back leaves, `FreeHeapTombstone`, `Judge` with `TombstoneUnder`,
+  the locks on every route and the log order were tried. Applied: seven
+  sentences that still read a deleted key as bound (`heap-and-tuple.md`
+  line 51 and §8 item 11, `foreign-keys.md`, `cabin.md` twice,
+  `manual/sql/sql.md` twice), IO-6's wording of the other order,
+  `rebind_spills` as an upper bound, four cells (IO-5 where the two
+  judgments differ, IO-4's own live head, a take-back in memory and
+  across a mount), `RestoreTombstone` for two copies of the put-back,
+  `LogInsert`'s two tails merged, one garbled comment.
+- [discarded] Four of the review's proposals, each with its reason: one
+  chain walk for `TombstoneUnder` and `UndecidedInsert` (they stop on
+  different records and serve two doors; one helper couples IO-4 to
+  IO-5); `heap_rebind_wait_` passed as an argument (the wait is a
+  narrowing S3's retire replaces, and the member dies with it);
+  `RowSpills` no longer failing the `INSERT` (a tombstone that does not
+  decode is `Corruption`, and placing over it would bury that - invariant
+  13); `PURGE`'s Transition refusal dropped now (S4 removes the
+  statement, and the refusal is its surface until then).
+- [verified] Not covered by a cell, read only: a load chunk naming a
+  heap's deleted key before its readers are past (the documented
+  `TxnConflict` at once).
+- [hypothesis] S2's one new cost on a path that existed: a write walk
+  that meets a row whose head writer its view cannot see reads that
+  writer's undo record under the leaf's hold, to tell an insert over a
+  tombstone from a plain insert (IO-5). Not measured. Overhead not
+  measured; measured at the milestone's close.
+- [verified] S2's gate, the full suite: the hook's range (`ctest -LE
+  bs-nightly`) at `-j4` on the tree this stage commits, built over
+  `7e43e0d41` - **5,941 of 5,941 run passed, 0 failed**, 273.77 s; three
+  cells are `DISABLED_` in source at `7e43e0d41` and were not run
+  (`CatalogNameRigTest` one, `StrictMarkerSnapshotRigTest` two), not
+  S2's and not a pass. No build input changed after the run; the edits
+  after it are this order and the two index rows. An earlier pass on an
+  unfinished tree (11 red, each an older cell pinning a deleted key as
+  bound, since rewritten) is not the gate.
+- [measured] The stage's time budget (25 minutes for tests and builds):
+  two suite passes, 4 min 53 s and 4 min 34 s, timed. The incremental
+  builds, the filter runs and the ten mutation builds were not timed one
+  by one. Estimate: 12 to 18 minutes (basis: about 25 builds of 20 to
+  60 s, crash-cell filter runs of 33 s; confidence: low), so the stage
+  stands at the budget's edge or over it by an amount not measured.
+  Nothing was cut. No run waited on the build lock for a time the logs
+  show.
+- [paused] The S2 to S4 group's `z` tag is not due until S4. The S0 to S1
+  group's tag stays as S1 left it: due, not made from `dev`, the
+  operator's to settle.
+- [paused] `README.md`'s "Issue-once identity" line and `CLAUDE.md`'s "a
+  tuple identity that is never rebound" are false in letter from this
+  stage on. Their wording is Q9's, the operator's, at S6; S2 changed
+  neither.

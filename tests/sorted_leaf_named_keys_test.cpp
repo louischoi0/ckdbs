@@ -157,18 +157,22 @@ TEST_F(SortedLeafSqlTest, ARolledBackKeyIsNamedAgainAndPlaced) {
     EXPECT_EQ(Walk(), (std::vector<std::uint64_t>{1, 5}));
 }
 
-// ---- Guard, green at BD-S0 and kept green: a deleted key is bound once ----
+// ---- A deleted key is free (KEY-AA-001-S2; BD-R4's guard, restated) -------
 
-TEST_F(SortedLeafSqlTest, ADeletedKeyNamedAgainIsAlreadyExists) {
-    // BD-R4: an id is consumed when its tuple commits, and the delete-marked
-    // row is the tombstone that keeps it so.
+TEST_F(SortedLeafSqlTest, ADeletedKeyNamedAgainIsPlacedInItsSlot) {
+    // The delete-marked row is the tombstone, and the key's next row is
+    // placed over it: the leaf stays in key order and holds the key once.
     ASSERT_TRUE(Placed(Run("INSERT INTO t VALUES (5, 1)")));
     ASSERT_TRUE(Placed(Run("INSERT INTO t VALUES (9, 1)")));
     ASSERT_EQ(Run("DELETE FROM t WHERE id = 5").response.rfind("DELETED", 0), 0u);
+    EXPECT_EQ(Walk(), (std::vector<std::uint64_t>{9}));
 
     const DispatchOutcome again = Run("INSERT INTO t VALUES (5, 2)");
-    EXPECT_EQ(again.status.code(), StatusCode::kAlreadyExists) << again.response;
-    EXPECT_EQ(Walk(), (std::vector<std::uint64_t>{9}));
+    EXPECT_TRUE(Placed(again)) << again.response;
+    EXPECT_EQ(Walk(), (std::vector<std::uint64_t>{5, 9}));
+    // Live again, it is the duplicate any live key is.
+    const DispatchOutcome live = Run("INSERT INTO t VALUES (5, 3)");
+    EXPECT_EQ(live.status.code(), StatusCode::kAlreadyExists) << live.response;
 }
 
 // ---- The census cell: every tuple-key-caused refusal is one of two codes ---------
@@ -196,7 +200,7 @@ TEST_F(SortedLeafSqlTest, EveryRefusalANamedKeyGetsForItsTupleKeyIsDuplicateOrEx
     };
     const Case cases[] = {
         {"1000", StatusCode::kAlreadyExists},                // present, on a leaf with a right sibling
-        {"1601", StatusCode::kAlreadyExists},                // deleted: bound once (BD-R4)
+        {"1601", std::nullopt},                              // deleted: free (KEY-AA-001-S2)
         {"0", StatusCode::kOutOfRange},                      // R3
         {"-7", StatusCode::kOutOfRange},                     // R2
         {"281474976710656", StatusCode::kOutOfRange},        // R4: 2^48

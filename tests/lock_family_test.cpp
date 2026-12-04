@@ -3529,27 +3529,41 @@ TEST_F(NamedKeyWaitTest, ANamedKeyWaitsOnAnUndecidedInserterAndIsPlacedWhenItRol
     EXPECT_NE(Local("SELECT * FROM tb WHERE id = 7").find("7,1"), std::string::npos);
 }
 
-TEST_F(NamedKeyWaitTest, ACommittedKeyUnderAnUndecidedUpdateOrDeleteIsADuplicateAtOnce) {
+TEST_F(NamedKeyWaitTest, ACommittedKeyIsADuplicateAtOnceUnderAnUndecidedUpdateAndWaitsOutADelete) {
     ASSERT_EQ(Local("INSERT INTO tb VALUES (5, 0)").rfind("INSERTED", 0), 0u);
     ASSERT_EQ(Local("INSERT INTO tb VALUES (6, 0)").rfind("INSERTED", 0), 0u);
-
-    const std::pair<const char*, const char*> writes[] = {
-        {"UPDATE tb SET v = 9 WHERE id = 5", "UPDATED 1"},
-        {"DELETE FROM tb WHERE id = 5", "DELETED 1"},
-    };
-    for (const auto& [write, reply] : writes) {
+    {
+        // An update frees no key whichever way it decides.
         Session c;
         ASSERT_EQ(dispatcher_->Dispatch("BEGIN", &c).response.rfind("BEGIN", 0), 0u);
-        ASSERT_EQ(dispatcher_->Dispatch(write, &c).response, reply);
-
+        ASSERT_EQ(dispatcher_->Dispatch("UPDATE tb SET v = 9 WHERE id = 5", &c).response,
+                  "UPDATED 1");
         Session b;
         Started wb = Start("INSERT INTO tb VALUES (5, 1)", b);
         Pump();
-        ASSERT_TRUE(*wb.done) << "a committed key waited on its writer: " << write;
-        EXPECT_EQ(wb.out->status.code(), StatusCode::kAlreadyExists)
-            << write << " -> " << wb.out->response;
+        ASSERT_TRUE(*wb.done) << "a committed key waited on its updater";
+        EXPECT_EQ(wb.out->status.code(), StatusCode::kAlreadyExists) << wb.out->response;
         EXPECT_EQ(locks_->WaitEdgeCount(), 0u) << "the refused ask left an edge";
         ASSERT_EQ(dispatcher_->Dispatch("ROLLBACK", &c).response.rfind("ROLLBACK", 0), 0u);
+    }
+    {
+        // A delete frees the key if it commits (KEY-AA-001-S2, IO-4): the
+        // answer is the deleter's decide, so the ask waits for it. Here the
+        // delete rolls back and the row is the duplicate it was; the commit
+        // arm is `key_rebind_test.cpp`'s X7.
+        Session c;
+        ASSERT_EQ(dispatcher_->Dispatch("BEGIN", &c).response.rfind("BEGIN", 0), 0u);
+        ASSERT_EQ(dispatcher_->Dispatch("DELETE FROM tb WHERE id = 5", &c).response, "DELETED 1");
+        Session b;
+        Started wb = Start("INSERT INTO tb VALUES (5, 1)", b);
+        Pump();
+        ASSERT_FALSE(*wb.done) << "a key under an undecided delete was answered at once: "
+                               << wb.out->response;
+        ASSERT_EQ(dispatcher_->Dispatch("ROLLBACK", &c).response.rfind("ROLLBACK", 0), 0u);
+        Pump();
+        ASSERT_TRUE(*wb.done) << "never resumed after the delete rolled back";
+        EXPECT_EQ(wb.out->status.code(), StatusCode::kAlreadyExists) << wb.out->response;
+        EXPECT_EQ(locks_->WaitEdgeCount(), 0u);
     }
 }
 

@@ -40,8 +40,8 @@
 //
 // ---- Every chain terminates -----------------------------------------------
 //
-// At an always-visible trx_id == 1 version, at undo_ptr == 0, or at a
-// kInsert record. The cycle check `UndoLog::Walk` and this walk share is the
+// At an always-visible trx_id == 1 version or at undo_ptr == 0 (a kInsert
+// record is not on a version chain: its slot is not stamped with it). The cycle check `UndoLog::Walk` and this walk share is the
 // backstop for a damaged chain, not the normal exit; a long chain is not one.
 
 namespace kds::txn {
@@ -68,10 +68,12 @@ inline Visibility ClassifyFor(bool writer_visible, bool deleted, std::uint64_t u
         return deleted ? Visibility::kNoVersion : Visibility::kVisible;
     }
     if (undo_ptr == kNoUndoPtr) {
-        // An insert by a writer I cannot see. This is the whole reason an
-        // INSERT writes no undo record (section 3.6): "invisible writer,
-        // no predecessor" already means "no visible version", so the
-        // record would carry no information.
+        // An insert by a writer I cannot see, with nothing before it:
+        // "invisible writer, no predecessor" already means "no visible
+        // version". An insert's undo record exists for its transaction's
+        // chain (section 3.6) and the slot is not stamped with it. **An
+        // insert placed over a tombstone is stamped** (`kInsertOver`), so it
+        // never reads as this case: a version does lie before it.
         return Visibility::kNoVersion;
     }
     return Visibility::kNeedsUndoWalk;

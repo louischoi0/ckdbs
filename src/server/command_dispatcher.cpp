@@ -74,6 +74,7 @@
 #include "kds/exec/pagination.hpp"
 #include "kds/exec/clean_dropped.hpp"
 #include "kds/exec/plan_ddl.hpp"
+#include "kds/exec/catalog_spills.hpp"
 #include "kds/exec/purge_key.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/step_compiler.hpp"
@@ -9345,17 +9346,40 @@ Status CommandDispatcher::LogInsert(storage::InsertPlacement& placed,
     } else {
         // undo_ptr 0: an insert supersedes no version, so its undo chain
         // ends at itself (wal.md section 5.1).
+        //
+        // **A row placed over a tombstone is the exception, and is two
+        // records in this order** (KEY-AA-001, proof IO-6):
+        // `HEAP_DELETE_UNMARK` stamps the writer and the insert-over
+        // record's pointer and clears the mark; `HEAP_OVERWRITE` writes the
+        // bytes under the same stamp. A log cut between them leaves the
+        // loser's version over the tombstone's bytes, which its undo record
+        // puts back whole. Never a `BTREE_INSERT`: redo refuses one whose
+        // key is present.
+        const bool over = placed.tombstone.has_value();
+        const std::uint64_t link = over ? placed.tombstone->placed_undo_ptr : 0;
+        if (over) {
+            std::array<std::byte, wal::kDeleteUnmarkPayloadSize> unmark{};
+            if (auto n = wal::EncodeHeapDeleteUnmark(
+                    unmark, wal::HeapDeleteUnmarkPayload{trx_id, link, placed.slot});
+                !n.ok()) {
+                return n.status();
+            }
+            auto unmarked = wal_->AppendRow(
+                wal::RecordSpec{wal::RecordType::kHeapDeleteUnmark, txn_id, placed.page_id},
+                unmark);
+            if (!unmarked.ok()) return unmarked.status();
+        }
         std::vector<std::byte> payload(wal::kHeapWriteFixedSize + tuple.size());
-        const wal::HeapWritePayload fields{trx_id, /*undo_ptr=*/0, placed.slot,
+        const wal::HeapWritePayload fields{trx_id, link, placed.slot,
                                            static_cast<std::uint16_t>(tuple.size())};
         if (auto n = wal::EncodeHeapWrite(payload, fields, tuple); !n.ok()) return n.status();
 
         // A heap's row is a HEAP_INSERT at its slot (DN): an append, or a
         // freed slot taken again, which redo replays through `ReuseSlot`.
-        auto rec = wal_->AppendRow(
-            wal::RecordSpec{heap_rel ? wal::RecordType::kHeapInsert : wal::RecordType::kBtreeInsert,
-                            txn_id, placed.page_id},
-            payload);
+        const wal::RecordType kind = over       ? wal::RecordType::kHeapOverwrite
+                                     : heap_rel ? wal::RecordType::kHeapInsert
+                                                : wal::RecordType::kBtreeInsert;
+        auto rec = wal_->AppendRow(wal::RecordSpec{kind, txn_id, placed.page_id}, payload);
         if (!rec.ok()) return rec.status();
         if (Status s = page_store_.StampPageLsn(placed.page_id, rec.value()); !s.ok()) return s;
     }
@@ -9452,10 +9476,20 @@ DispatchOutcome CommandDispatcher::HandleInsert(std::string_view line, Session& 
     // RETURNING list read one `NOW()`.
     const exec::StatementContext context = StatementContextFor(session);
 
-    return FinishWrite(session, scope,
-                       WithReturning(line, session, scope, InsertInner(line, scope, context),
-                                     context),
-                       stats::RelationWrite::kInsert);
+    heap_rebind_wait_.reset();
+    DispatchOutcome out =
+        FinishWrite(session, scope,
+                    WithReturning(line, session, scope, InsertInner(line, scope, context),
+                                  context),
+                    stats::RelationWrite::kInsert);
+    // KEY-AA-001-Q12 (a): a named key on a heap met a tombstone some reader
+    // is still owed. The refusal stands unless `DispatchAsync` waits the
+    // horizon out and runs the statement again, as it does for a `PURGE`.
+    if (heap_rebind_wait_.has_value()) {
+        if (out.status.code() == StatusCode::kTxnConflict) out.purge_wait = heap_rebind_wait_;
+        heap_rebind_wait_.reset();
+    }
+    return out;
 }
 
 DispatchOutcome CommandDispatcher::FinishWrite(Session& session, WriteScope& scope,
@@ -10556,13 +10590,15 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
 
 namespace {
 
-// **Whether a version an in-flight writer holds is that writer's undecided
-// insert** (BD-R5, BD-Q9 (a), `instructions/v3.0.0/workorder-bd-sorted-leaf-
-// named-keys.md`): its version chain, walked while each earlier version's
-// writer is still in flight, ends at no version at all - the key did not
-// exist before that transaction. A chain that reaches a decided writer is a
-// committed row under an undecided update or delete; an unreadable step is
-// answered the same. **Bounded by a cycle check, not a length** (EZ-S2,
+// **Whether a live version an in-flight writer holds is one whose rollback
+// frees the key** (BD-R5, BD-Q9 (a), `instructions/v3.0.0/workorder-bd-sorted-leaf-
+// named-keys.md`; KEY-AA-001, proof IO-4): its version chain, walked while
+// each earlier version's writer is still in flight, ends at no version at
+// all - the key did not exist before that transaction - or at an insert
+// placed over a tombstone, which the rollback puts back. A chain that
+// reaches a decided writer through updates alone is a committed live row
+// under an undecided update, bound whichever way its writer decides; an
+// unreadable step is answered the same. **Bounded by a cycle check, not a length** (EZ-S2,
 // KG-064): a link is followed only while its writer is in flight, and a
 // record misread because its writer decided mid-walk ends in a failed read,
 // a decided writer or a cycle - "not an insert" each, a refusal never a
@@ -10573,7 +10609,11 @@ bool UndecidedInsert(txn::TransactionManager& txn, std::uint64_t undo_ptr) {
     for (std::uint64_t ptr = undo_ptr;;) {
         if (ptr == txn::kNoUndoPtr) return true;  // no version before: an insert
         auto version = txn.undo().Read(ptr);
-        if (!version.ok() || !txn.IsInFlight(version.value().prior_trx_id)) return false;
+        if (!version.ok()) return false;
+        // An insert over a tombstone, another's or the writer's own: the
+        // key's end state depends on the decide (I-2).
+        if (version.value().type == txn::UndoRecordType::kInsertOver) return true;
+        if (!txn.IsInFlight(version.value().prior_trx_id)) return false;
         ptr = version.value().prior_undo_ptr;
         if (ptr != txn::kNoUndoPtr && guard.Revisits(ptr)) return false;
     }
@@ -10605,8 +10645,15 @@ Status CommandDispatcher::NamedKeyVerdict(const catalog::TableAccess& ta, std::u
     }
     auto version = heap::PageView(present.value().leaf.bytes()).ReadTuple(present.value().slot);
     if (!version.ok()) return Status::OK();
+    // **A tombstone is never a duplicate here** (KEY-AA-001, proof IO-4,
+    // N-1). Its deleter decided, the key is free and the placement places
+    // the row over it (a heap's placement judges the horizon, Q12 (a)); its
+    // deleter in flight, the key's end state is the deleter's decide, which
+    // is a wait - the transaction's own tombstone included, which its own
+    // placement answers.
+    if (version.value().deleted) return Status::OK();
     const Status found = btree::DuplicateKey(id, present.value().page_id, present.value().slot,
-                                             version.value().deleted);
+                                             /*deleted=*/false);
     const Status duplicate =
         Status::AlreadyExists(found.message() + " (byte " + std::to_string(byte) + ")");
     if (own != nullptr && version.value().trx_id == own->id()) return duplicate;
@@ -10615,6 +10662,108 @@ Status CommandDispatcher::NamedKeyVerdict(const catalog::TableAccess& ta, std::u
     present.value().leaf.Release();  // before the undo pages are read
     if (!undecided) return duplicate;
     return UndecidedInsert(*txn_, undo_ptr) ? Status::OK() : duplicate;
+}
+
+// A tombstone an unlogged placement overwrote, put back as it was read:
+// its bytes and link under its deleter, then the mark. In memory only - the
+// callers have logged neither write of the placement they take back.
+static Status RestoreTombstone(heap::PageView& leaf, std::uint16_t slot,
+                               const storage::InsertPlacement::Tombstone& tomb) {
+    if (Status s = leaf.OverwriteTuple(slot, tomb.image, tomb.deleter, tomb.undo_ptr); !s.ok()) {
+        return s;
+    }
+    return leaf.DeleteMark(slot, tomb.deleter);
+}
+
+StatusOr<storage::InsertPlacement> CommandDispatcher::PlaceOverTombstone(
+    WriteScope& scope, const catalog::TableAccess& ta, std::uint64_t id,
+    std::span<const std::byte> encoded, storage::InsertPlacement placed) {
+    storage::InsertPlacement::Tombstone& tomb = *placed.tombstone;
+    const std::uint64_t self = scope.txn->id();
+    // ---- IO-1: only over a tombstone whose deleter has decided, or is this
+    // transaction. Judged here, under the leaf's exclusive hold and at
+    // latest state - no write-conflict check against the deleter, which
+    // would refuse every REPEATABLE READ insert that waited for the delete.
+    // With a lock table the key's `X` is held and the deleter gave its own
+    // back only after its decide, so this arm is the tableless dispatcher's.
+    if (tomb.deleter != self && txn_->IsInFlight(tomb.deleter)) {
+        return btree::DuplicateKey(id, placed.page_id, placed.slot, /*deleted=*/true);
+    }
+    // What the tombstone's values cost (IO-8, KG-117): counted before the
+    // slot is written, from the bytes the record is about to keep.
+    std::vector<exec::SpillRef> kept;
+    if (Status s = exec::RowSpills(ta, tomb.image, kept); !s.ok()) return s;
+
+    // ---- IO-2: the record first, under the hold, then the slot stamped
+    // with its pointer. A failure here has written no page.
+    txn::UndoRecordFields rec{};
+    rec.prior_trx_id = tomb.deleter;
+    rec.prior_undo_ptr = tomb.undo_ptr;
+    rec.target_page_id = placed.page_id;
+    rec.target_slot = placed.slot;
+    rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kInsertOver);
+    auto ptr = txn_->AppendUndo(*scope.txn, rec, id, tomb.image);
+    if (!ptr.ok()) return ptr.status();
+    tomb.placed_undo_ptr = ptr.value();
+
+    // ---- IO-6, forward: the mark cleared, then the bytes, each stamped
+    // with this writer and the record. Logged as two records by `LogInsert`,
+    // under the same hold.
+    heap::PageView leaf(placed.held.front().bytes());
+    if (Status s = leaf.ClearDeleteMark(placed.slot, self, ptr.value()); !s.ok()) return s;
+    if (Status s = leaf.OverwriteTuple(placed.slot, encoded, self, ptr.value()); !s.ok()) {
+        // Unlogged so far: the tombstone goes back as it was read.
+        (void)RestoreTombstone(leaf, placed.slot, tomb);
+        return s;
+    }
+    stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kRebind, 1);
+    stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kRebindSpill,
+                                 kept.size());
+    return placed;
+}
+
+Status CommandDispatcher::FreeHeapTombstone(WriteScope& scope, const catalog::TableAccess& ta,
+                                            std::uint64_t id, std::uint64_t deleter,
+                                            PageId page_id, std::uint16_t slot) {
+    const std::string key = "tuple key " + std::to_string(id);
+    // Refused at once, and not retryably: no retry inside this transaction
+    // can pass, its own delete being resolved for no reader while it lives.
+    if (deleter == scope.txn->id()) {
+        return Status::AlreadyExists(
+            "duplicate " + key +
+            ": deleted by this transaction, and on a heap a deleted key is free only once its "
+            "DELETE is resolved for every reader, which is after this transaction ends");
+    }
+    if (txn_->IsInFlight(deleter)) return btree::DuplicateKey(id, page_id, slot, /*deleted=*/true);
+    if (!txn_->ResolvedForEveryReader(deleter)) {
+        // The second non-retryable case: this transaction's own view is what
+        // holds the gate, and a REPEATABLE READ transaction never re-mints it.
+        if (scope.txn->isolation() == txn::IsolationLevel::kRepeatableRead &&
+            !scope.txn->view().Visible(deleter)) {
+            return Status::AlreadyExists(
+                "duplicate " + key +
+                ": its row was deleted after this REPEATABLE READ transaction's snapshot, and "
+                "on a heap the key is free only to a transaction that begins after that DELETE");
+        }
+        // C1a's shape (Q12 (a)): the retire would take a row from a reader
+        // still owed it. An autocommit statement waits the horizon out
+        // (`DispatchAsync`, the wait `PURGE` makes) and is refused at its
+        // bound; inside a transaction the retry is the client's.
+        if (scope.owned) {
+            heap_rebind_wait_ = DispatchOutcome::PurgeWait{id, deleter, /*horizon=*/true};
+        }
+        return Status::TxnConflict(key +
+                                   " was deleted, and a snapshot older than its DELETE's commit "
+                                   "is still open; on a heap the key is free once that ends");
+    }
+    // RT1 holds: retired under the page's hold as the tombstone `deleter`
+    // stamped, its values released after (RT2, RT3; `exec::PurgeKey`). The
+    // statement holds the relation's `IX` (RT4). Skipped means the slot was
+    // retired or changed under a peer; the placement's own look decides.
+    auto retired = exec::PurgeKey(page_store_, wal_, ta, id, deleter);
+    if (!retired.ok()) return retired.status();
+    if (retired.value() == exec::PurgeOutcome::kPurged) heap_space().NoteDead(ta.oid);
+    return Status::OK();
 }
 
 StatusOr<bool> CommandDispatcher::TupleKeyPlaced(const catalog::TableAccess& ta, std::uint64_t id,
@@ -10928,21 +11077,14 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
                     heap::PageView(present.value().leaf.bytes()).ReadTuple(present.value().slot);
                 if (!version.ok()) return refuse(version.status(), k);
                 const bool deleted = version.value().deleted;
-                const bool own = version.value().trx_id == scope.txn->id();
                 present.value().leaf.Release();
-                // CG-Q2 (a), CG-Q3 (a): a delete-mark is neither revived nor
-                // stacked on (K1); the key stays bound until `PURGE`.
-                if (deleted) {
-                    return refuse(
-                        Status::AlreadyExists(
-                            "tuple key " + std::to_string(*p.key) +
-                            (own ? " was deleted by this transaction, and ON CONFLICT DO UPDATE "
-                                   "does not revive a deleted row"
-                                 : " is held by a deleted row not yet purged; PURGE frees it") +
-                            " (byte " + std::to_string(p.byte) + ")"),
-                        k);
-                }
-                holder = *p.key;
+                // **A tombstone is no conflict** (KEY-AA-001; CG-Q2, CG-Q3
+                // restated): under the key's unit its deleter has decided or
+                // is this transaction, so the key is free and the row takes
+                // the insert arm, which places it as a plain `INSERT` of the
+                // key does. A delete-mark is still never revived: the row
+                // placed is a new one.
+                if (!deleted) holder = *p.key;
             } else if (present.status().code() != StatusCode::kNotFound) {
                 // Not an answer about the key: a failed fetch or a stale
                 // descent, which BA-S14's re-run takes up where nothing is
@@ -11354,19 +11496,41 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     const bool heap_rel = ta.heap();
     bool heap_reused = false;
     const auto place = [&]() -> StatusOr<storage::InsertPlacement> {
+        // **A deleted key is free** (KEY-AA-001). With a transaction to
+        // record it in, a btree's tombstone is placed over as its slot's
+        // next version (Q1 (b)); a heap's is retired first, once every
+        // reader is past its delete (Q12 (a)).
+        const bool rebinds = scope.txn != nullptr && txn_ != nullptr;
         if (!heap_rel) {
-            return btree::BtreeInsert(page_store_, ta.desc_page_id, row_id, encoded,
-                                      /*trx_id=*/WriterId(scope), ta.oid, ta.anchor_page_id);
+            auto at = btree::BtreeInsert(page_store_, ta.desc_page_id, row_id, encoded,
+                                         /*trx_id=*/WriterId(scope), ta.oid, ta.anchor_page_id,
+                                         /*over_tombstone=*/rebinds);
+            if (!at.ok() || !at.value().tombstone.has_value()) return at;
+            return PlaceOverTombstone(scope, ta, row_id, encoded, std::move(at.value()));
         }
-        // The btree's wording, one refusal for one fact (BD-R5).
-        auto present = exec::LocateRow(page_store_, ta, row_id);
-        if (present.ok()) {
+        // The btree's wording, one refusal for one fact (BD-R5). Twice at
+        // most: a tombstone this statement retired is looked for again.
+        for (int look = 0;; ++look) {
+            auto present = exec::LocateRow(page_store_, ta, row_id);
+            if (!present.ok()) {
+                if (present.status().code() != StatusCode::kNotFound) return present.status();
+                break;
+            }
             auto tuple =
                 heap::PageView(present.value().leaf.bytes()).ReadTuple(present.value().slot);
-            return btree::DuplicateKey(row_id, present.value().page_id, present.value().slot,
-                                       tuple.ok() && tuple.value().deleted);
+            const bool deleted = tuple.ok() && tuple.value().deleted;
+            const PageId at_page = present.value().page_id;
+            const std::uint16_t at_slot = present.value().slot;
+            if (!deleted || !rebinds || look > 0) {
+                return btree::DuplicateKey(row_id, at_page, at_slot, deleted);
+            }
+            const std::uint64_t deleter = tuple.value().trx_id;
+            present.value().leaf.Release();  // the retire takes the page itself
+            if (Status s = FreeHeapTombstone(scope, ta, row_id, deleter, at_page, at_slot);
+                !s.ok()) {
+                return s;
+            }
         }
-        if (present.status().code() != StatusCode::kNotFound) return present.status();
         auto at = exec::HeapInsert(page_store_, ta, heap_space(), core_id_, row_id, encoded,
                                    /*trx_id=*/WriterId(scope));
         if (!at.ok()) return at.status();
@@ -11379,13 +11543,15 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         // rule: a key that can never be admitted never waits), so a granted
         // borrow pays nothing for it.
         //
-        // A btree (BD-R5): a slot keyed `k` whose latest writer has decided
-        // is a duplicate at once. Where that writer is in flight, an
+        // A btree (BD-R5): a live slot keyed `k` whose latest writer has
+        // decided is a duplicate at once. Where that writer is in flight, an
         // undecided **insert** is not yet a duplicate - its rollback frees
         // `k` (W12) - so the statement waits for its decide and the re-run
         // answers by the outcome (BD-Q9 (a)); a committed row under an
-        // undecided update or delete is a duplicate at once. Absent, or a
-        // lookup that failed, is a wait like any other (a fence over `k`).
+        // undecided update is a duplicate at once. **A delete-marked slot
+        // is never one** (KEY-AA-001 IO-4): a committed delete frees `k`,
+        // so an undecided one is waited for. Absent, or a lookup that
+        // failed, is a wait like any other (a fence over `k`).
         // No mark is consulted (W2 of BZ).
         const auto refuse_if_never_admissible = [&]() -> Status {
             Status verdict = NamedKeyVerdict(ta, supplied_id, key_byte(), scope.txn);
@@ -11572,6 +11738,14 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
             heap::PageView leaf(page.value().bytes());
             const bool restructured = placed.value().restructured();
             const std::uint16_t slot = placed.value().slot;
+            // A row placed over a tombstone: the tombstone goes back as it
+            // was read, in memory - neither write is logged yet. Its
+            // insert-over undo record stays on the transaction's chain,
+            // naming a slot that is the tombstone again: undone to the same
+            // state, or counted done (proof §3.4's second prefix).
+            if (placed.value().tombstone.has_value()) {
+                return RestoreTombstone(leaf, slot, *placed.value().tombstone);
+            }
             // A heap row on a slot it reused cannot be un-appended: it is
             // retired, and freed by a later release (DN-R2).
             if (Status s = restructured || heap_reused ? leaf.RetireSlot(slot)
@@ -11673,7 +11847,16 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // **The spills are already noted**, each at its append (`SpillLogFor`),
     // so the take-back's last exit is the undo append. An insert undo record
     // with no row behind it is work recovery counts done.
-    if (scope.txn != nullptr) {
+    //
+    // **A row placed over a tombstone is the exception** (KEY-AA-001): its
+    // insert-over record was appended before the slot was written and the
+    // slot is stamped with it (`PlaceOverTombstone`), so only the trail
+    // entry is owed here.
+    if (scope.txn != nullptr && placed.value().tombstone.has_value()) {
+        const storage::InsertPlacement::Tombstone& tomb = *placed.value().tombstone;
+        txn_->NoteInsertOver(*scope.txn, oid, placed.value().page_id, placed.value().slot,
+                             row_id, tomb.deleter, tomb.undo_ptr, tomb.image);
+    } else if (scope.txn != nullptr) {
         txn::UndoRecordFields rec{};
         rec.prior_trx_id = txn::kNoTrxId;
         rec.prior_undo_ptr = txn::kNoUndoPtr;
@@ -11682,8 +11865,6 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kInsert);
         auto ptr = txn_->AppendUndo(*scope.txn, rec, row_id, {});
         if (!ptr.ok()) return take_back(ptr.status());
-    }
-    if (scope.txn != nullptr) {
         txn_->NoteInsert(*scope.txn, oid, placed.value().page_id, placed.value().slot,
                          row_id);
     }
@@ -14224,7 +14405,7 @@ Status CommandDispatcher::EmbeddedKeyHeld(const catalog::TableAccess& ta,
                                           std::uint64_t id, std::uint32_t key_byte) {
     return Status::AlreadyExists(
         "primary key " + EmbeddedKeyText(ta, body) +
-        " is already held: by a live row, or by a deleted one until a PURGE frees its key "
+        " is already held: by a live row, or by a deleted one whose key is not free yet "
         "(tuple key " + std::to_string(id) + ") (byte " + std::to_string(key_byte) + ")");
 }
 
@@ -15286,7 +15467,10 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
     const std::vector<txn::TrailEntry>& trail = scope.txn->trail();
     for (std::size_t t = statement_trail_mark_; t < trail.size(); ++t) {
         const txn::TrailEntry& e = trail[t];
+        // A row placed over a tombstone is an insert's row (KEY-AA-001).
         const bool kind = e.action == wrote ||
+                          (wrote == txn::TrailAction::kInsert &&
+                           e.action == txn::TrailAction::kInsertOver) ||
                           (also_overwrites && e.action == txn::TrailAction::kOverwrite);
         if (e.rel_oid != ta.oid || !kind) continue;
         if (seen.insert(e.tuple_key).second) keys.push_back(e.tuple_key);
@@ -15988,6 +16172,29 @@ public:
         // Not a collected target: nothing to decode.
         if (targets != nullptr && !targets->contains(row.id)) return std::optional<Row>{};
 
+        // ---- An invisible writer's insert over a tombstone (IO-5) --------
+        //
+        // KEY-AA-001, proof §3.3 (N-4): a plain undecided insert never
+        // reaches here - it has no link and phase 1 answered `kNoVersion`.
+        // One placed over a tombstone has a link, and judged by its head it
+        // would be waited for or refused by whether a tombstone lay under
+        // it. So it is judged as the state under its record, as the walk
+        // would have judged the tombstone had the insert not come: a
+        // tombstone this view sees is no row and is passed over; one it
+        // does not see takes the tombstone's place - its bytes tested, a
+        // match sent to `Claim`, which waits on or refuses its writer.
+        bool deleted = tuple.value().deleted;
+        if (seen == txn::Visibility::kNeedsUndoWalk && snapshot_.undo != nullptr) {
+            if (auto under = TombstoneUnder(*snapshot_.undo, row); under.has_value()) {
+                if (snapshot_.view.Visible(under->prior_trx_id)) return std::optional<Row>{};
+                payload_copy.assign(under->image.begin(), under->image.end());
+                row.trx_id = under->prior_trx_id;
+                row.undo_ptr = under->prior_undo_ptr;
+                row.through_undo = true;
+                deleted = true;
+            }
+        }
+
         if (Status s = DecodeWhereColumns(); !s.ok()) return s;
         // Checked at the first row, as a SELECT's step is (BT-R5): an
         // empty relation refuses nothing.
@@ -16013,7 +16220,8 @@ public:
         // the bytes are already copied out (R1), and the undo page is taken
         // shared after the leaf - the order this walk's own `AppendUndo`
         // takes it in, under the same hold.
-        if (seen != txn::Visibility::kNeedsUndoWalk || !SnapshotVersionDecides(row.trx_id)) {
+        if (seen != txn::Visibility::kNeedsUndoWalk ||
+            !SnapshotVersionDecides(tuple.value().trx_id)) {
             return std::optional<Row>{};
         }
         if (snapshot_.undo == nullptr) {
@@ -16023,8 +16231,7 @@ public:
                 "a read view that cannot see a tuple's writer was given no undo log");
         }
         auto resolved = txn::ResolveThroughUndo(snapshot_.view, *snapshot_.undo, row.trx_id,
-                                                tuple.value().deleted, row.undo_ptr, row.id,
-                                                payload_copy);
+                                                deleted, row.undo_ptr, row.id, payload_copy);
         if (!resolved.ok()) return resolved.status();
         if (resolved.value() != txn::Visibility::kVisible) return std::optional<Row>{};
         if (Status s = DecodeWhereColumns(); !s.ok()) return s;
@@ -16636,6 +16843,28 @@ private:
     //
     // A writer `IsInFlight` reads as decided is committed: a rollback retires
     // its id only after the trail is undone, so its version is not the head.
+    // **The tombstone an invisible writer's insert was placed over**, where
+    // that is what lies under the head (IO-5): the head's records are read
+    // back while each is its writer's own earlier version, and the first
+    // that is not is the state before that writer touched the key. An
+    // insert-over record there is the answer; an update or a delete of a
+    // committed row, no version before, or an unreadable step is none, and
+    // the head is judged as it always was.
+    std::optional<txn::UndoVersion> TombstoneUnder(txn::UndoLog& undo, const Row& head) const {
+        CycleGuard<std::uint64_t> guard(head.undo_ptr);
+        for (std::uint64_t ptr = head.undo_ptr; ptr != txn::kNoUndoPtr;) {
+            auto version = undo.Read(ptr);
+            if (!version.ok() || version.value().tuple_key != head.id) return std::nullopt;
+            if (version.value().prior_trx_id != head.trx_id) {
+                if (version.value().type != txn::UndoRecordType::kInsertOver) return std::nullopt;
+                return std::move(version.value());
+            }
+            ptr = version.value().prior_undo_ptr;
+            if (ptr != txn::kNoUndoPtr && guard.Revisits(ptr)) return std::nullopt;
+        }
+        return std::nullopt;
+    }
+
     bool SnapshotVersionDecides(std::uint64_t head_writer) const {
         if (scope_.txn == nullptr || head_writer == scope_.txn->id()) return false;
         if (scope_.txn->isolation() == txn::IsolationLevel::kRepeatableRead) return true;
@@ -21063,10 +21292,10 @@ DispatchOutcome CommandDispatcher::HandlePurge(std::string_view line, Session& s
     // DN-Q6 (a): a heap whose Keystone is its declared primary key is purged
     // by Keystone, its tombstone found through the Keystone index
     // (`exec::PurgeKey`); the hidden Keystone's heap is refused above.
-    // BV-Q4 (a): a freed key could be inserted again in an initial state,
-    // restarting a row's history under its old identity - the one way past
-    // the induction a Transition's path property rests on (CN-4 §2, §9.1).
-    // Refused, so a key on a governed relation stays bound for life. A
+    // BV-Q4 (a): refused on a governed relation. It was built to keep a key
+    // there bound for life; a deleted key is free without a purge since
+    // KEY-AA-001 (Q4 (a), `transition.md` §2), so the refusal guards nothing
+    // and stands only while the statement does. A
     // Transition created after this read takes the relation `X`, which the
     // purge's `IX` waits for, and the memo check re-runs this statement.
     if (!ta.transitions.empty()) {
@@ -21096,9 +21325,8 @@ DispatchOutcome CommandDispatcher::HandlePurge(std::string_view line, Session& s
     TupleKeyWindow window;
     // **An embedded key's window is written in the key's own comparisons**
     // (DR-Q20): the ids ascend as the keys do, so the leading columns'
-    // values and an inclusive range on the next are one window of ids. A
-    // deleted key stays bound until this frees it (K1), and the client
-    // knows the key, not the id.
+    // values and an inclusive range on the next are one window of ids. The
+    // client knows the key, not the id.
     const bool by_key =
         !ta.schema.embedded_key.empty() &&
         std::any_of(stmt.where.begin(), stmt.where.end(), [&](const parser::Condition& cond) {

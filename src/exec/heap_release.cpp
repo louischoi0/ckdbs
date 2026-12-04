@@ -74,7 +74,8 @@ Status HeapSlotRelease::Collect(HeapReleaseContext& cx, const catalog::TableAcce
         started_ = true;
     }
     // A hidden-Keystone heap's tombstones are retired here (DN-Q14 (a)); a
-    // declared Keystone's are kept until a PURGE frees the key.
+    // declared Keystone's are kept until a PURGE, or an INSERT naming the
+    // key (`heap-and-tuple.md` §4.1d), retires one.
     const bool retires = access.schema.hidden_keystone();
     storage::PageChainGuard guard("heap release");
     for (std::uint32_t walked = 0; page_ != kInvalidPageId && walked < budget; ++walked) {

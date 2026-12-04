@@ -2788,6 +2788,15 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   superseded one it does. The deferred-release drain stays unbuilt, and
   `heap-and-tuple.md` §3.4 states the rule it must take: a value goes only
   once the newest version naming it is reclaimed.
+  **Widened by KEY-AA-001-S2** (verified at the stage's commit): a row
+  placed over a tombstone of its key (`heap-and-tuple.md` §4.1d) leaves
+  the tombstone's spilled values allocated, named by the insert-over undo
+  record's image alone once the record is recycled. Counted per relation
+  as `sys.relation_stats.rebind_spills` (an upper bound: a rebind rolled
+  back stays counted); a relation that deletes and
+  re-inserts rows with spilled values grows its var-heap by one value a
+  cycle. The retire (KEY-AA-001-S3) does not reach them: the tombstone it
+  would have retired is no longer a slot's state.
 - **KG-118. What the suite does not cover:**
   - the race BN-S3's review found and the order fixed - an assertion adopted
     on another core between a statement's refused `IS` and its row's `IX` -

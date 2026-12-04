@@ -116,8 +116,8 @@ CabinEntry (24 B):
 resolved through the clustered tree when the hint fails; under the
 adopted issue-once invariant (K1/K2) a stored id is an
 **immutable name**: it can dangle, and a committed id names another row
-only after a `PURGE` freed it; an entry naming a rolled-back or purged key
-can meet a new row (W12, BD-R4, `heap-and-tuple.md` §4.1c), which the
+only after its row was deleted; an entry naming a rolled-back or deleted key
+can meet a new row (W12, BD-R4, `heap-and-tuple.md` §4.1c, §4.1d), which the
 read-time key re-check filters. This buys four things:
 
 1. **Relocation invariance** — a leaf division or compaction moves rows
@@ -127,14 +127,15 @@ read-time key re-check filters. This buys four things:
    that are deliberately independent.
 2. **No incarnation checks** — a tuple key needs no epoch or identity
    protocol; by K1 there is at most one committed tuple it can mean at any
-   instant, and a rolled-back or purged key named again is caught by the
+   instant, and a rolled-back or deleted key named again is caught by the
    read-time key re-check. MVCC
    visibility is evaluated on the tuple as always.
 3. **Dangling ⇒ skip** — a tuple key absent from the clustered tree names no
-   row now. A committed key names another row only after a `PURGE` freed
-   it, and an engine-internal purge would leave a keyed tombstone (K1's
-   purge obligation). A rolled-back insert's key, and a purged one, is
-   free and may be named again (W12, BD-R4, `heap-and-tuple.md` §4.1c);
+   row now. A committed key names another row only after its row was
+   deleted, and an engine-internal purge would leave a keyed tombstone (K1's
+   purge obligation). A rolled-back insert's key, and a deleted one, is
+   free and may be named again (W12, BD-R4, `heap-and-tuple.md` §4.1c,
+   §4.1d);
    a row found under it later is re-checked against the key column like
    any other, and the insert that placed it witnessed it itself (§5). So
    a dangling entry is droppable on sight.
@@ -428,9 +429,10 @@ Any physical removal of surplus entries is bound by two rules, one per
 class:
 
 - **Dangling entries** — tuple key not present in the clustered tree. A
-  committed key names another row only after a `PURGE`, and a rolled-back
-  or purged key named again is re-checked against the key column and
-  witnessed by its own insert (W12, BD-R4, `heap-and-tuple.md` §4.1c):
+  committed key names another row only after its row was deleted, and a
+  rolled-back or deleted key named again is re-checked against the key
+  column and witnessed by its own insert (W12, BD-R4, `heap-and-tuple.md`
+  §4.1c, §4.1d):
   droppable on sight, no
   horizon reasoning - the purge itself did the horizon reasoning.
 - **Non-matching entries** — the tuple exists but no longer matches
@@ -466,9 +468,10 @@ made when it ran — is the banking gate's, and §6a states the two halves
 as one rule.
 
 The second classic hazard — identifier reuse corrupting stale
-references — is deleted by the adopted issue-once invariant (K1), whose
-one exception, `PURGE`, frees a key only once no reader can see its deleted
-row, and whose re-placed row every serve re-checks. This spec is valid
+references — is met by the Keystone invariant (K1): a key names one row
+at a time, a deleted key's next row is a new row whose own insert is
+observed (`heap-and-tuple.md` §4.1d), and every serve re-checks the row it
+finds under a stored key. This spec is valid
 **only** under it and under §6a's rule.
 
 ### 6a. A set is banked only from a view nothing can contradict
@@ -833,7 +836,7 @@ Bound, 32 B (`BoundCabinEntry`, `include/kds/storage/cabin_bound_page.hpp`,
 
 | Field | Width | Notes |
 |---|---|---|
-| tuple key | 48 bit of a u64 | Keystone id. **Authoritative**, under K1: it may dangle, and names another row only after a `PURGE` freed it - harmless, because no bound entry's tuple key is resolved to read a row, and `DELETE` wrote the old row's departure first - and an aborted reservation's entry is removed and marked `kEntryOrphaned` before the undo frees its key (AS6b) |
+| tuple key | 48 bit of a u64 | Keystone id. **Authoritative**, under K1: it may dangle, and names another row only after its row was deleted - harmless, because no bound entry's tuple key is resolved to read a row, and `DELETE` wrote the old row's departure first - and an aborted reservation's entry is removed and marked `kEntryOrphaned` before the undo frees its key (AS6b) |
 | flags | 8 bit | includes the `RESERVED` bit for an in-flight entry (assertion §6) |
 | reserved | 8 bit | written 0, ignored; the word is the Keystone word's layout (BK-R2) |
 | location hint (page id / epoch / slot) | 64 bit | **advisory**, verified through the one verifier `exec/tuple_verify.hpp`; on failure fall back to a tuple key descent and heal in place |

@@ -209,9 +209,8 @@ CREATE TABLE [<namespace>.]<name>
     itself (`manual/server/server.md`); the deleted rows of a `BTREE`
     still wait for the `PURGE`.
   - **An embedded key** never changes (`UPDATE` of a key column is
-    `UNSUPPORTED`, and the column cannot be dropped), and a deleted key
-    cannot be inserted again until a `PURGE` frees it (`PURGE FROM t WHERE
-    a = 1 AND b = 2`). In return a row is found by its key in one descent,
+    `UNSUPPORTED`, and the column cannot be dropped); a deleted key can be
+    inserted again. In return a row is found by its key in one descent,
     and a range of the key (`a = 1 AND b BETWEEN 10 AND 20`, or `a = 1`
     alone) reads rows stored side by side. Its largest key - the largest
     value of every column together, where the key fills all 48 bits - is
@@ -306,24 +305,32 @@ CREATE TABLE [<namespace>.]<name>
   order. A named key is refused because of its value for **exactly two
   reasons**, each naming the key's byte in the statement, and nothing is
   written:
-  - **duplicate**, `AlreadyExists`: a row with this key exists, live
+  - **duplicate**, `AlreadyExists`: a live row with this key exists
     (`ERR duplicate tuple key <k> already present at page <p> slot <s>
-    (byte <n>)`) or deleted (`ERR duplicate tuple key <k>: a row with
-    this key was deleted; PURGE frees its key (page <p> slot <s>)
-    (byte <n>)`). A key named twice in one statement is a duplicate at its
-    second row;
+    (byte <n>)`), or a deleted one whose key is not free yet (`ERR
+    duplicate tuple key <k>: held by a deleted row whose key is not free
+    yet (page <p> slot <s>) (byte <n>)`; see below). A key named twice in
+    one statement is a duplicate at its second row;
   - **exhausted**, `OutOfRange`: the key is outside `[1, 2^48 - 1]`
     (`ERR tuple key <k> is outside the Keystone id space [1,
     281474976710655] (byte <n>)`) — zero, negative, too large, or a literal
     too long for 64 bits.
 
   **A key whose insert rolled back is free**, and naming it again places
-  it. **A key whose row was committed stays bound**, even after `DELETE`,
-  **until a `PURGE` frees it** (§3, PURGE); then naming it again places it. A named key meeting another session's
-  uncommitted insert of the same key waits for that session to commit
-  (then `AlreadyExists`) or roll back (then placed); one meeting a
-  committed row that another session is updating or deleting is
-  `AlreadyExists` at once. A named key can also wait on another session's
+  it. **A key whose row was deleted is free too**, once the `DELETE` has
+  committed: naming it again places a new row, with no `PURGE` first. A
+  transaction that started before the delete still reads the deleted row,
+  and one transaction may delete a key and insert it again. A named key
+  meeting another session's uncommitted insert of the same key waits for
+  that session to commit (then `AlreadyExists`) or roll back (then
+  placed); one meeting an uncommitted `DELETE` of it waits the same way
+  (placed if it commits, `AlreadyExists` if it rolls back); one meeting a
+  committed row that another session is updating is `AlreadyExists` at
+  once. **On a `HEAP` table with an `int64 PRIMARY KEY`** a deleted key is
+  free once no running transaction can still read the deleted row: until
+  then an `INSERT` of it is refused `TXN_CONFLICT retryable=1` (an
+  autocommit `INSERT` waits up to 1 s first), and a transaction cannot
+  insert again a key it deleted itself (`ALREADY_EXISTS`). A named key can also wait on another session's
   open write over a range that covers it. Every `BTREE` page's rows stay in
   key order however keys arrive, so `ORDER BY <tuple key>` costs nothing (see
   ORDER BY). No relation refuses a named key for being below the keys it
@@ -608,7 +615,8 @@ append-only, an index keeps entries for rows that no longer exist - rolled
 back inserts, rows removed by `PURGE` - and for every earlier value an
 `UPDATE` moved an indexed or covered column away from; a rebuild leaves
 out each of them that no running transaction can still read. A deleted row
-not yet purged keeps its entry.
+not yet purged keeps its entry, and a row inserted again at its key with
+the same indexed values takes that entry as its own.
 
 - **Autocommit only.** Inside `BEGIN` it is refused `NOT_IMPLEMENTED`, and
   the transaction goes on.
@@ -767,9 +775,9 @@ Rules:
 - **When `CREATE`/`DROP` take effect.** They wait for open writes to the
   relation and commit at the statement, never with the session's
   transaction. `SHOW TRANSITIONS` lists them.
-- **`PURGE`** is refused on a relation that carries a Transition. A freed
-  tuple key could restart a row's history in an initial state, so a
-  governed relation's deleted keys stay bound until `DROP TRANSITION`.
+- **`PURGE`** is refused on a relation that carries a Transition. A deleted
+  key is free there all the same: an `INSERT` naming it places a new row,
+  which must start at an initial state.
 - **`DROP TABLE`** removes the relation's Transitions in autocommit. Inside
   an explicit transaction it is refused while one stands: `DROP TRANSITION`
   first.
@@ -1198,9 +1206,8 @@ INSERT INTO trades (sym, id, qty) VALUES ('IBM', 8000, 2);
 - **A named tuple key is refused as a duplicate when its key is bound** (see the
   Keystone contract): on a `BTREE` relation the clustered descent lands on
   the only leaf that could hold the key and names a used one `AlreadyExists`.
-  A `DELETE`d row still holds its key until a `PURGE` frees it, so a
-  deleted tuple key cannot be re-supplied before one; a key whose insert rolled
-  back, or a purged one, can.
+  A `DELETE`d row's key is free once the delete has committed, as is a
+  key whose insert rolled back, so either can be supplied again.
 - Replies: `INSERTED oid=<o> id=<n> page=<p> slot=<s>` for one row, where
   `slot` is the slot at placement — a later insert into the same page can
   move it; `INSERTED oid=<o> rows=<n> first_id=<f> last_id=<l>` for
@@ -1380,8 +1387,8 @@ UPDATE w SET tier = 5 WHERE id = 1 RETURNING id, tier;
   `varchar`): `CAST` it for an `int32` or a non-text NULL. `max_insert_rows`
   bounds the rows, as for `VALUES`.
 - **`ON CONFLICT [(tuple key)] DO NOTHING`** skips a row whose tuple key is
-  placed - live, delete-marked (its row is the tombstone until `PURGE`), or
-  named by an earlier row of the statement - and decides it before the row
+  placed - by a live row, or named by an earlier row of the statement; a
+  deleted row's key is no conflict, and the row is inserted - and decides it before the row
   is admitted, so a skipped row takes no foreign-key check, no assertion
   reservation and no id. The reply counts the rows placed (`rows=0` when
   every row was skipped). **`ON CONFLICT (<col>, ...)` may also name the
@@ -1395,9 +1402,8 @@ UPDATE w SET tier = 5 WHERE id = 1 RETURNING id, tier;
   a row with no conflict. The SET list is an `UPDATE`'s: a bare column is
   the existing row's value, `EXCLUDED.<col>` the proposed row's, and every
   check an `UPDATE` makes runs (foreign keys, assertions, Transitions,
-  unique indexes). On a heap with a hidden key, name the unique column. Refused: a key whose
-  row is deleted but not purged (`ALREADY_EXISTS`; this transaction's own
-  delete is not revived either), two rows naming one key
+  unique indexes). On a heap with a hidden key, name the unique column. A key whose row is deleted is no conflict: the row is inserted, never
+  a deleted one revived. Refused: two rows naming one key
   (`CARDINALITY_VIOLATION`), `DO UPDATE ... WHERE` (`NOT_IMPLEMENTED`), and
   a conflicting row this statement's view cannot see (`TXN_CONFLICT`,
   retry). The reply's `rows=` counts inserted and updated rows together, and
@@ -1497,8 +1503,8 @@ PURGE FROM accounts WHERE id BETWEEN 100 AND 199;
 
 `PURGE FROM <table> WHERE <tuple key comparisons>` removes the deleted rows of a
 tuple key window and **frees their keys**, so an `INSERT` that names one
-is placed as if the key had never been used. It is the one exception to
-"a committed key stays bound" (the Keystone contract).
+is placed as if the key had never been used. A deleted key is free
+without it (INSERT, above): what `PURGE` adds is the deleted rows' space.
 
 - **The window.** Every conjunct compares the tuple key with a
   non-negative integer literal — `=`, `<`, `<=`, `>`, `>=`, `BETWEEN a AND
@@ -2834,7 +2840,10 @@ newline protocol.
 - `sys.relation_stats`' activity columns: `inserts`, `updates`, `deletes`,
   `purged` - the rows each relation's write statements reported since the
   instance started (a statement counts when it answers, so rows a
-  transaction later rolls back stay counted) - and its lock columns:
+  transaction later rolls back stay counted) - with `key_rebinds`, the
+  rows inserted at a deleted row's key on a `BTREE`, and `rebind_spills`,
+  the long values of those deleted rows, whose space is not given back -
+  and its lock columns:
   `lock_waits`, `lock_wait_us`, `lock_deadlocks`, `lock_fault_nets`, the
   lock waits on the relation since the instance started, which keep
   counting after `sys.lock_waits` has overwritten the rows.
@@ -3089,7 +3098,7 @@ in §7 below now carries and which both used to reach a client as a bare
 | A row whose length is not the `INSERT` column list's | `InvalidArgument` — `ERR expected <n> value(s), one per listed column; got <k> at byte <b>`, with ` (row <r>)` on a multi-row statement |
 | A non-integer supplied tuple key | `InvalidArgument` — `ERR tuple key column '<name>' needs an integer literal (byte <n>)` |
 | A supplied tuple key outside `[1, 2^48 - 1]` (zero, negative, too large, or past 64 bits) — *exhausted* | `OutOfRange` — `ERR tuple key <k> is outside the Keystone id space [1, 281474976710655] (byte <n>)` |
-| A supplied tuple key already bound — *duplicate* | `AlreadyExists` — `ERR duplicate tuple key <k> already present at page <p> slot <s> (byte <n>)`, or for a `DELETE`d row's key, until a `PURGE` frees it, `ERR duplicate tuple key <k>: a row with this key was deleted; PURGE frees its key (page <p> slot <s>) (byte <n>)` |
+| A supplied tuple key already bound — *duplicate* | `AlreadyExists` — `ERR duplicate tuple key <k> already present at page <p> slot <s> (byte <n>)`, or for a deleted row's key that is not free yet, `ERR duplicate tuple key <k>: held by a deleted row whose key is not free yet (page <p> slot <s>) (byte <n>)` |
 | An omitted tuple key whose issued id met a concurrently named key 8 times in a row | `AlreadyExists` — `ERR duplicate tuple key <k> already present at page <p> slot <s>` (no byte: the key was issued, not written) |
 | `ASSIGNED` in CREATE TABLE | `Unsupported` — `ERR UNSUPPORTED retryable=0 the ASSIGNED key mode no longer exists (byte <n>) - ...` (removed 2026-08-25 and not coming back, which is why it is the permanent half; `EXPLICIT` is accepted and does nothing) |
 | Assigning the tuple key in UPDATE | `Unsupported` — `ERR UNSUPPORTED retryable=0 tuple key column '<name>' cannot be updated at byte <n>; it is the tuple's identity, not a field of it` (K2; refused at compile, so nothing is written) |

@@ -9,8 +9,9 @@
 #include "kds/storage/page_store.hpp"
 #include "kds/wal/manager.hpp"
 
-// The three row compensations - an insert retired, an overwrite restored, a
-// delete mark cleared - each a page mutation and its record, logged.
+// The row compensations - an insert retired, an overwrite restored, a
+// delete mark cleared, an insert over a tombstone taken back - each a page
+// mutation and its record, logged.
 //
 // **They live here rather than at their callers because there are two of
 // them and they must not drift**: the live rollback
@@ -46,5 +47,17 @@ Status CompensateOverwrite(storage::PageStore& store, wal::WalManager* wal, std:
 Status CompensateDeleteMark(storage::PageStore& store, wal::WalManager* wal, std::uint64_t txn_id,
                             PageId page_id, heap::PageView& page, std::uint16_t slot,
                             std::uint64_t prior_trx_id, std::uint64_t prior_undo_ptr);
+
+// **An insert placed over a tombstone, taken back** (KEY-AA-001, proof
+// IO-6): the tombstone's bytes and link written over `slot` with the
+// aborting transaction still its writer, logged `HEAP_OVERWRITE`, then the
+// deleter stamped and the mark set, logged `HEAP_DELETE_MARK`. **In that
+// order, and the order is the correctness** (`[quiet-wrong]`): the loser's
+// id leaves the slot in the last record only, so a log cut between the two
+// leaves a version recovery's undo still compensates.
+Status CompensateInsertOver(storage::PageStore& store, wal::WalManager* wal, std::uint64_t txn_id,
+                            PageId page_id, heap::PageView& page, std::uint16_t slot,
+                            std::span<const std::byte> image, std::uint64_t deleter_trx_id,
+                            std::uint64_t prior_undo_ptr);
 
 }  // namespace kds::txn
