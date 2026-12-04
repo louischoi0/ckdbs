@@ -852,7 +852,22 @@ re-read sixteen**; the others are as true as the commit each names.
   0.81 to 1.43 s (p50 0.98), 3.7 to 4.9 million records replayed, about 41
   to 47 s of load against `cores + 1` = 45 s (estimate, medium confidence),
   and the WAL directory 335 to 470 MB at the kill; the range was not shown
-  to pass `cores + 1` intervals, so no sooner retry is proposed (FD-Q1 (a)). **Not covered by the suite**: that the cores' ticks
+  to pass `cores + 1` intervals, so no sooner retry is proposed (FD-Q1 (a)). **Read again at WAL-AD-001-S1**
+  (`wf-wal-ad-001`, `d00c1f838`, scenario 5, `DEV-GATED`, one run a cell;
+  `bench/v3.6.9/results-wal-ad-001-s1-v3.6.9-3-gd00c1f838.md`): at the 5 s
+  default the range read 0.46 and 0.98 of `(cores + 1) × interval` at one
+  core and 0.92 to 0.93 at four, so it lies between about one interval and
+  `cores + 1` by where the kill falls in the cadence, not at `cores + 1`;
+  every 5 s kill followed an untimed idle tail the cadence ran through,
+  which may explain the one-core reading. The mount was linear in records replayed, 0.26 to 0.36 s a million
+  (0.40 to 1.76 s at 5 s). A 30 s interval replayed the whole 45 s run
+  (1.62 s at one core, 3.40 s at four); its steady range and mount are
+  unmeasured (Estimate: about 10 s at four cores; basis: 150 s of load at
+  the 5 s cells' record rate; confidence: low). With
+  `checkpoint_interval_ms = 0` nothing recycles until another path
+  completes a checkpoint (`wal.md` §11 step 4): the WAL
+  directory grew about 12 MB/s at one core and 24 MB/s at four. **No order
+  owns** reading either at steady state. **Not covered by the suite**: that the cores' ticks
   are armed in phase (`src/server/core_runtime.cpp`) - the gate's cases
   drive the gate with in-phase asks, and a stagger put back would pass
   them, giving one run every interval x (1 + 1/`cores`); a test of two

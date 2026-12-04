@@ -60,3 +60,12 @@ in English.
 | **Does not settle** | nothing further; §5's open items lapse with the feature |
 | **Recorded at** | this file; WAL-AB-004 §7; `known-gaps.md`; `instructions/v3.5.0/known-gaps-coverage.md` |
 
+## 7. WAL-AD-001-Q4: `checkpoint_interval_ms` stays 5,000; WAL-AD-001 closed
+
+| | |
+|---|---|
+| **Words** | None given for Q4. The runner's standing auto gate (runner run 1796356724589): where an order reserves a decision for the operator, CLA's proposal is adopted and recorded as such |
+| **Mark** | **WAL-AD-001-Q4: keep 5,000 ms**, CLA's proposal, adopted under auto gate (runner run 1796356724589), not the operator's word. Basis (`bench/v3.6.9/results-wal-ad-001-s1-v3.6.9-3-gd00c1f838.md`, "Q4"): 30 s took 83 to 85 % of the page-image bytes and 8.4 to 12.4 % of the log a commit off, while at four cores the commit wait and server CPU a commit sat inside an A/A pair and throughput just above it (one run a cell; at one core the 30 s wait read 5 % above an A/A pair spanning 2.4 times, and throughput just below it); the mount after a crash grew (3.40 s against 1.30 to 1.76 s at four cores within a 45 s run; Estimate: about 10 s at steady state, confidence low). Trade-off: 680 to 730 B a commit of log stays written at four cores. Recorded by CLA on `wf-wal-ad-001` at WAL-AD-001-S2, documents only |
+| **Does not settle** | a mount bar (WAL-AD-001-Q3 left none); the 30 s interval's steady replay range and mount, and eight cores (KG-034); a device the log's bytes bind |
+| **Recorded at** | this file; WAL-AD-001 §5, §9; `docs/spec/wal.md` §10; `known-gaps.md` KG-034; `index.md`; `milestones.md` |
+
