@@ -337,7 +337,8 @@ StatusOr<HeapDeleteUnmarkPayload> DecodeHeapDeleteUnmark(std::span<const std::by
 // Several emit at `kNoTxnId`: the catalog's own retires (`LogCatRetire` at
 // `kBootstrapXid` - the mark sweep, `sys.cabins`' drop, a non-transactional
 // catalog delete), `sys.assertions`' drop of a live row
-// (`exec::LogSlotRetire`), and a user `PURGE` (`exec::PurgeKey`, BH). Every
+// (`exec::LogSlotRetire`), a user `PURGE` (`exec::PurgeKey`, BH) and the
+// engine's retire of a delete-marked row (`exec/tombstone_retire.hpp`). Every
 // other SLOT_RETIRE is a rollback compensation (`txn/row_compensation.cpp`,
 // called by `txn/manager.cpp` and `txn/recovery_undo.cpp`).
 

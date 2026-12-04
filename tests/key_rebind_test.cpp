@@ -462,6 +462,11 @@ class KeyRebindWaitTest : public LockFamilyTest {
 protected:
     void SetUp() override {
         LockFamilyTest::SetUp();
+        // Held to the insert-over path: with no reader behind the delete an
+        // `INSERT` would retire the tombstone first (S3,
+        // `tombstone_retire_test.cpp`), and these cells pin what a key under
+        // an undecided insert over a tombstone answers.
+        dispatcher_->SetRetireOnInsert(false);
         ASSERT_TRUE(Starts(Local("CREATE TABLE k (id int64, v int64) BTREE"), "CREATED"));
         ASSERT_TRUE(Starts(Local("INSERT INTO k VALUES (5, 1)"), "INSERTED"));
         ASSERT_TRUE(Starts(Local("INSERT INTO k VALUES (9, 1)"), "INSERTED"));

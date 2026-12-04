@@ -1,0 +1,252 @@
+#include "kds/exec/tombstone_retire.hpp"
+
+#include <algorithm>
+#include <utility>
+
+#include "kds/exec/wal_row_log.hpp"
+#include "kds/storage/btree/btree.hpp"
+#include "kds/storage/keystone.hpp"
+#include "kds/txn/manager.hpp"
+#include "kds/txn/varheap_release.hpp"
+#include "kds/wal/manager.hpp"
+
+namespace kds::exec {
+
+bool DeleterRetirable(const txn::TransactionManager& txns, std::uint64_t deleter) {
+    return !txns.IsInFlight(deleter) && txns.ResolvedForEveryReader(deleter);
+}
+
+Status RetireHeldTombstone(storage::PageStore& store, wal::WalManager* wal,
+                           const catalog::TableAccess& access, heap::PageView& page,
+                           PageId page_id, std::uint16_t slot, std::vector<SpillRef>& spills) {
+    // Decoded before anything is written; only the references outlive the
+    // hold. Handed to `spills` only once the retire is logged: a cell that
+    // fails part-way, or a retire whose record failed, must not leave a
+    // reference a caller releases while the tombstone stands (RT3).
+    std::vector<SpillRef> own;
+    {
+        auto tuple = page.ReadTuple(slot);
+        if (!tuple.ok()) return tuple.status();
+        if (Status s = RowSpills(access, tuple.value().payload, own); !s.ok()) return s;
+    }
+    if (Status s = page.RetireSlot(slot); !s.ok()) return s;
+    if (Status s = LogSlotRetire(wal, store, wal::kNoTxnId, page_id, slot); !s.ok()) return s;
+    spills.insert(spills.end(), own.begin(), own.end());
+    return Status::OK();
+}
+
+Status ReleaseRetiredSpills(storage::PageStore& store, wal::WalManager* wal,
+                            std::span<const SpillRef> spills) {
+    for (const auto& [page_id, slot] : spills) {
+        auto released = txn::ReleaseVarHeapSlot(store, wal, wal::kNoTxnId, page_id, slot);
+        if (!released.ok()) return released.status();
+    }
+    return Status::OK();
+}
+
+// ---- RetireQueue ----------------------------------------------------------
+
+void RetireQueue::Add(std::uint64_t oid, std::uint64_t key) {
+    std::lock_guard<std::mutex> lock(mu_);
+    const std::uint64_t seq = ++seq_;
+    Relation& rel = relations_[oid];
+    if (auto it = rel.due.find(key); it != rel.due.end()) {
+        it->second = Due{0, seq};  // deleted again: due now
+        return;
+    }
+    if (pending_ >= kMaxNotes) {
+        ++dropped_;
+        if (rel.due.empty()) relations_.erase(oid);
+        return;
+    }
+    rel.due.emplace(key, Due{0, seq});
+    ++pending_;
+    ++noted_;
+}
+
+void RetireQueue::BeginStep() {
+    std::lock_guard<std::mutex> lock(mu_);
+    ++step_;
+}
+
+std::optional<RetireQueue::Note> RetireQueue::TakeOf(std::uint64_t oid, Relation& rel) {
+    // From the cursor round once: a leaf waiting for a reader is passed
+    // over, not served again and again ahead of the others. One note stands
+    // for one leaf (`Settle`), so the notes not yet due are few.
+    auto take = [&](auto it) {
+        const Note note{oid, it->first};
+        rel.cursor = it->first + 1;
+        rel.due.erase(it);
+        --pending_;
+        return note;
+    };
+    const auto from = rel.due.lower_bound(rel.cursor);
+    for (auto it = from; it != rel.due.end(); ++it) {
+        if (it->second.step <= step_) return take(it);
+    }
+    for (auto it = rel.due.begin(); it != from; ++it) {
+        if (it->second.step <= step_) return take(it);
+    }
+    return std::nullopt;
+}
+
+std::optional<RetireQueue::Note> RetireQueue::Take(std::optional<std::uint64_t> only) {
+    std::lock_guard<std::mutex> lock(mu_);
+    taken_seq_ = seq_;
+    if (only.has_value()) {
+        auto rel = relations_.find(*only);
+        if (rel == relations_.end()) return std::nullopt;
+        std::optional<Note> note = TakeOf(*only, rel->second);
+        if (rel->second.due.empty()) relations_.erase(rel);
+        return note;
+    }
+    // Each relation in turn, from the one after the last served.
+    auto rel = relations_.upper_bound(last_oid_);
+    for (std::size_t tried = 0; tried < relations_.size(); ++tried, ++rel) {
+        if (rel == relations_.end()) rel = relations_.begin();
+        std::optional<Note> note = TakeOf(rel->first, rel->second);
+        if (!note.has_value()) continue;
+        last_oid_ = rel->first;
+        if (rel->second.due.empty()) relations_.erase(rel);
+        return note;
+    }
+    return std::nullopt;
+}
+
+void RetireQueue::Settle(std::uint64_t oid, std::uint64_t lo, std::uint64_t hi, bool again) {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto rel = relations_.find(oid);
+    if (rel != relations_.end()) {
+        auto& due = rel->second.due;
+        for (auto it = due.lower_bound(lo); it != due.end() && it->first <= hi;) {
+            // Added since the visit's note was taken: the scan may have
+            // passed before its row was marked, so it stands for a visit of
+            // its own.
+            if (it->second.seq > taken_seq_) {
+                ++it;
+                continue;
+            }
+            it = due.erase(it);
+            --pending_;
+        }
+        if (due.empty() && !again) relations_.erase(rel);
+    }
+    if (again) Keep(oid, lo);
+}
+
+void RetireQueue::Keep(std::uint64_t oid, std::uint64_t key) {
+    if (relations_[oid].due.emplace(key, Due{step_ + kRetrySteps, 0}).second) ++pending_;
+}
+
+void RetireQueue::Defer(const Note& note) {
+    std::lock_guard<std::mutex> lock(mu_);
+    Keep(note.oid, note.key);
+}
+
+void RetireQueue::Forget(std::uint64_t oid) {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto rel = relations_.find(oid);
+    if (rel == relations_.end()) return;
+    pending_ -= rel->second.due.size();
+    relations_.erase(rel);
+}
+
+RetireQueue::Counters RetireQueue::counters() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return Counters{noted_, dropped_, pending_};
+}
+
+// ---- The driver's visit ---------------------------------------------------
+
+namespace {
+
+// RT1 for the deleters one leaf's tombstones name, each asked once. A
+// verdict of resolved never goes back - a commit below the horizon stays
+// below it - so the shared scan's answers serve the exclusive one; a deleter
+// the shared scan did not meet is left for a later visit.
+class DeleterVerdicts {
+public:
+    explicit DeleterVerdicts(const txn::TransactionManager& txns) : txns_(txns) {}
+
+    bool Judge(std::uint64_t deleter) {
+        if (const bool* known = Known(deleter); known != nullptr) return *known;
+        const bool resolved = DeleterRetirable(txns_, deleter);
+        judged_.emplace_back(deleter, resolved);
+        return resolved;
+    }
+    const bool* Known(std::uint64_t deleter) const {
+        for (const auto& [id, resolved] : judged_) {
+            if (id == deleter) return &resolved;
+        }
+        return nullptr;
+    }
+
+private:
+    const txn::TransactionManager& txns_;
+    std::vector<std::pair<std::uint64_t, bool>> judged_;
+};
+
+}  // namespace
+
+StatusOr<LeafRetire> RetireLeafTombstones(storage::PageStore& store, wal::WalManager* wal,
+                                          const txn::TransactionManager& txns,
+                                          const catalog::TableAccess& access, std::uint64_t key,
+                                          const std::function<void()>& between) {
+    LeafRetire out;
+    out.lo = out.hi = key;
+    auto leaf_id = btree::BtreeSeekLeaf(store, access.desc_page_id, key);
+    if (!leaf_id.ok()) return leaf_id.status();
+
+    DeleterVerdicts verdicts(txns);
+    bool any_resolved = false;
+    {
+        auto ref = btree::BtreeFetchLeaf(store, leaf_id.value(), storage::PageAccess::kRead);
+        if (!ref.ok()) return ref.status();
+        heap::PageView page(ref.value().bytes());
+        for (std::uint16_t i = 0, n = page.slot_count(); i < n; ++i) {
+            auto tuple = page.ReadTupleIn(i, n);
+            if (!tuple.ok()) continue;  // a retired slot
+            if (auto id = KeystoneIdOfPayload(tuple.value().payload); id.ok()) {
+                out.lo = std::min(out.lo, id.value());
+                out.hi = std::max(out.hi, id.value());
+            }
+            if (!tuple.value().deleted) continue;
+            if (verdicts.Judge(tuple.value().trx_id)) {
+                any_resolved = true;
+            } else {
+                out.again = true;
+            }
+        }
+    }
+    if (!any_resolved) return out;
+    if (between) between();
+
+    std::vector<SpillRef> spills;
+    Status refused = Status::OK();
+    {
+        auto ref = btree::BtreeFetchLeaf(store, leaf_id.value(), storage::PageAccess::kWrite);
+        if (!ref.ok()) return ref.status();
+        heap::PageView page(ref.value().bytes());
+        out.again = false;
+        for (std::uint16_t i = 0, n = page.slot_count(); i < n; ++i) {
+            // RT2: the slot as this hold reads it - still delete-marked, by
+            // a deleter judged resolved.
+            auto tuple = page.ReadTupleIn(i, n);
+            if (!tuple.ok() || !tuple.value().deleted) continue;
+            const bool* resolved = verdicts.Known(tuple.value().trx_id);
+            if (resolved == nullptr || !*resolved) {
+                out.again = true;
+                continue;
+            }
+            refused = RetireHeldTombstone(store, wal, access, page, leaf_id.value(), i, spills);
+            if (!refused.ok()) break;
+            ++out.retired;
+        }
+    }
+    // The slots retired before a refusal are retired: their values go.
+    if (Status s = ReleaseRetiredSpills(store, wal, spills); !s.ok()) return s;
+    if (!refused.ok()) return refused;
+    return out;
+}
+
+}  // namespace kds::exec

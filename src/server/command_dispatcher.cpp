@@ -3345,6 +3345,15 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     // relations a full part could not take, whose counts the view lacks.
     section("relation_stats");
     os << " relation_stats_dropped=" << stats::RelationStats::Dropped();
+    // **The retire's notes** (KEY-AA-001-S3, `exec::RetireQueue`), the
+    // instance's: taken in, refused by a full queue, and held now. A dropped
+    // note costs its tombstone the driver's visit, never an answer.
+    section("retire");
+    {
+        const exec::RetireQueue::Counters notes = retire_queue().counters();
+        os << " retire_notes=" << notes.noted << " retire_notes_dropped=" << notes.dropped
+           << " retire_notes_pending=" << notes.pending;
+    }
     // **`sys.indexes`' usage store** (DF-S3), the instance's: new indexes a
     // full part could not take, whose counts the view lacks.
     section("index_stats");
@@ -10664,6 +10673,65 @@ Status CommandDispatcher::NamedKeyVerdict(const catalog::TableAccess& ta, std::u
     return UndecidedInsert(*txn_, undo_ptr) ? Status::OK() : duplicate;
 }
 
+namespace {
+
+// **RT1 at an `INSERT`'s full leaf** (KEY-AA-001-S3, proof RT6): the judge
+// `btree::CompactLeafAndInsert` puts each delete-marked slot to. It keeps
+// the spill references of every tombstone it lets go, for the caller to
+// release once the placement's record is logged (RT3). A tombstone whose
+// cells do not decode is kept: retiring it would bury the damage.
+class FullLeafRetire final : public btree::TombstoneJudge {
+public:
+    FullLeafRetire(const txn::TransactionManager& txns, const catalog::TableAccess& ta)
+        : txns_(txns), ta_(ta) {}
+
+    bool Retirable(std::uint64_t deleter, std::span<const std::byte> payload) override {
+        if (!judged_ || deleter != deleter_) {
+            deleter_ = deleter;
+            judged_ = true;
+            resolved_ = exec::DeleterRetirable(txns_, deleter);
+        }
+        if (!resolved_) return false;
+        const std::size_t before = spills.size();
+        if (!exec::RowSpills(ta_, payload, spills).ok()) {
+            spills.resize(before);
+            return false;
+        }
+        return true;
+    }
+
+    std::vector<exec::SpillRef> spills;
+
+private:
+    const txn::TransactionManager& txns_;
+    const catalog::TableAccess& ta_;
+    std::uint64_t deleter_ = 0;
+    bool judged_ = false;
+    bool resolved_ = false;
+};
+
+}  // namespace
+
+StatusOr<bool> CommandDispatcher::RetireHandedTombstone(WriteScope& scope,
+                                                        const catalog::TableAccess& ta,
+                                                        storage::InsertPlacement& placed) {
+    const std::uint64_t deleter = placed.tombstone->deleter;
+    if (deleter == scope.txn->id() || !exec::DeleterRetirable(*txn_, deleter)) return false;
+    std::vector<exec::SpillRef> spills;
+    {
+        heap::PageView leaf(placed.held.front().bytes());
+        if (Status s = exec::RetireHeldTombstone(page_store_, wal_, ta, leaf, placed.page_id,
+                                                 placed.slot, spills);
+            !s.ok()) {
+            return s;
+        }
+    }
+    placed.held.clear();  // the hold goes before any var-heap page is fetched
+    stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kPurge, 1);
+    if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, spills); !s.ok()) return s;
+    return true;
+}
+
 // A tombstone an unlogged placement overwrote, put back as it was read:
 // its bytes and link under its deleter, then the mark. In memory only - the
 // callers have logged neither write of the placement they take back.
@@ -11495,18 +11563,42 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // is asked there first, under the row's unit the borrow below holds.
     const bool heap_rel = ta.heap();
     bool heap_reused = false;
+    // The values of the tombstones this row's full leaf let go (RT6),
+    // released once the placement's record is in the log (RT3).
+    std::vector<exec::SpillRef> retired_spills;
     const auto place = [&]() -> StatusOr<storage::InsertPlacement> {
         // **A deleted key is free** (KEY-AA-001). With a transaction to
-        // record it in, a btree's tombstone is placed over as its slot's
-        // next version (Q1 (b)); a heap's is retired first, once every
-        // reader is past its delete (Q12 (a)).
+        // record it in, a btree's tombstone is retired where every reader is
+        // past its delete and the row placed as a plain insert (retire
+        // first), and placed over as its slot's next version otherwise
+        // (Q1 (b)); a heap's is retired first, once every reader is past its
+        // delete (Q12 (a)).
         const bool rebinds = scope.txn != nullptr && txn_ != nullptr;
+        // RT4: a retire is the statement's own under the relation's `IX`,
+        // which only a lock table gives it.
+        const bool retires = rebinds && locks_ != nullptr && retire_on_insert_;
         if (!heap_rel) {
-            auto at = btree::BtreeInsert(page_store_, ta.desc_page_id, row_id, encoded,
-                                         /*trx_id=*/WriterId(scope), ta.oid, ta.anchor_page_id,
-                                         /*over_tombstone=*/rebinds);
-            if (!at.ok() || !at.value().tombstone.has_value()) return at;
-            return PlaceOverTombstone(scope, ta, row_id, encoded, std::move(at.value()));
+            // Twice at most: a tombstone this statement retired is not met
+            // again, the key's `X` being held.
+            for (int look = 0;; ++look) {
+                std::optional<FullLeafRetire> judge;
+                if (retires) judge.emplace(*txn_, ta);
+                auto at = btree::BtreeInsert(page_store_, ta.desc_page_id, row_id, encoded,
+                                             /*trx_id=*/WriterId(scope), ta.oid,
+                                             ta.anchor_page_id, /*over_tombstone=*/rebinds,
+                                             retires ? &*judge : nullptr);
+                if (!at.ok()) return at;
+                if (!at.value().tombstone.has_value()) {
+                    if (at.value().retired > 0) retired_spills = std::move(judge->spills);
+                    return at;
+                }
+                if (retires && look == 0) {
+                    auto retired = RetireHandedTombstone(scope, ta, at.value());
+                    if (!retired.ok()) return retired.status();
+                    if (retired.value()) continue;
+                }
+                return PlaceOverTombstone(scope, ta, row_id, encoded, std::move(at.value()));
+            }
         }
         // The btree's wording, one refusal for one fact (BD-R5). Twice at
         // most: a tombstone this statement retired is looked for again.
@@ -11760,6 +11852,13 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                 return s;
             }
             placed.value().held.clear();
+            // The tombstones the rebuilt leaf dropped stay retired - the
+            // image just logged is their record - so their values go (RT3).
+            if (placed.value().retired > 0) {
+                stats::RelationStats::Record(core_id_, oid, stats::RelationWrite::kPurge,
+                                             placed.value().retired);
+                return exec::ReleaseRetiredSpills(page_store_, wal_, retired_spills);
+            }
             return Status::OK();
         }();
         if (!undone.ok() && logging(LogLevel::kError)) {
@@ -11882,6 +11981,24 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                                    " failed: " + s.message());
         }
         return s;
+    }
+
+    // ---- RT3 at a full leaf: retire first, release second ----------------
+    //
+    // The compaction that made this row's room dropped the leaf's resolved
+    // tombstones, and the leaf's image in the record just logged is their
+    // retire. Their values go now, at `kNoTxnId`, whatever this transaction
+    // decides. A failure leaves the row placed and the rest leaked (BH-R7's
+    // gap), so it is logged and the statement stands.
+    if (placed.value().retired > 0) {
+        stats::RelationStats::Record(core_id_, oid, stats::RelationWrite::kPurge,
+                                     placed.value().retired);
+        if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, retired_spills);
+            !s.ok() && logging(LogLevel::kWarn)) {
+            log_->Warn("btree", "relation oid " + std::to_string(oid) +
+                                    ": a retired tombstone's spilled value was not released: " +
+                                    s.message());
+        }
     }
 
     // A relation growing a page is rare and structural - the closest thing
@@ -12220,6 +12337,64 @@ StatusOr<bool> CommandDispatcher::StepHeapRelease(std::uint32_t budget) {
         if (!stepped.ok()) return stepped;
     }
     return true;
+}
+
+StatusOr<bool> CommandDispatcher::StepTombstoneRetire(std::uint32_t budget) {
+    if (locks_ == nullptr || txn_ == nullptr || budget == 0) return false;
+    exec::RetireQueue& queue = retire_queue();
+    queue.BeginStep();
+    std::optional<exec::RetireQueue::Note> note = queue.Take();
+    if (!note.has_value()) return queue.counters().pending != 0;
+    const std::uint64_t rel_oid = note->oid;
+    // RT4: the relation's `IX`, asked without waiting and held for this one
+    // bounded step, as the heap's release asks it.
+    const std::uint64_t holder = NextReadHolder();
+    txn::LockHoldings holdings;
+    const ReleaseAtScopeEnd give_back{*locks_, holder, holdings};
+    auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(rel_oid),
+                                   txn::LockMode::kIntentionExclusive, holdings);
+    if (!took.ok() || !took.value()) {
+        queue.Defer(*note);  // a DDL holds the relation: asked again later
+        if (!took.ok()) return took.status();
+        return true;
+    }
+    // The memo made current under the `IX`, as the heap release makes it: a
+    // tick is no statement boundary.
+    catalog_.Revalidate();
+    auto access = catalog_.InitTableAccess(static_cast<catalog::Oid>(rel_oid));
+    if (!access.ok() || access.value()->heap() ||
+        access.value()->clustered_type != catalog::ClusteredType::kBtree) {
+        if (!access.ok() && access.status().code() != StatusCode::kNotFound) {
+            queue.Defer(*note);
+            return access.status();
+        }
+        queue.Forget(rel_oid);  // dropped, or no btree: its notes name nothing
+        return true;
+    }
+    const catalog::TableAccess& ta = *access.value();
+    const storage::DrainOnPressure drain(page_store_);
+    std::uint64_t retired = 0;
+    Status stepped = Status::OK();
+    for (std::uint32_t leaves = 0; note.has_value() && leaves < budget; ++leaves) {
+        auto leaf = exec::RetireLeafTombstones(page_store_, wal_, *txn_, ta, note->key,
+                                               retire_seam_for_test_);
+        if (!leaf.ok()) {
+            queue.Defer(*note);
+            stepped = leaf.status();
+            break;
+        }
+        retired += leaf.value().retired;
+        queue.Settle(rel_oid, leaf.value().lo, leaf.value().hi, leaf.value().again);
+        note = leaves + 1 < budget ? queue.Take(rel_oid) : std::nullopt;
+    }
+    // `sys.relation_stats.purged` (BO-S6): a retired tombstone is no
+    // transaction's.
+    if (retired != 0) {
+        stats::RelationStats::Record(core_id_, static_cast<catalog::Oid>(rel_oid),
+                                     stats::RelationWrite::kPurge, retired);
+    }
+    if (!stepped.ok()) return stepped;
+    return queue.counters().pending != 0;
 }
 
 void CommandDispatcher::QueueIndexPurges() {
@@ -21984,6 +22159,9 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
         }
     }
 
+    // The leaf this statement last noted for the retire: one note a leaf.
+    PageId noted_leaf = kInvalidPageId;
+
     auto mark = [&](PageId page_id, heap::PageView& page, std::uint16_t slot) -> Status {
         auto qualified = walk.Qualify(page, slot);
         if (!qualified.ok()) return qualified.status();
@@ -22134,8 +22312,16 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
 
         // A heap's slot is released later, once no reader needs the row
         // and no index names it (DN-R2): queued for the release's driver.
+        //
+        // A btree's tombstone is retired later too, by the driver
+        // (KEY-AA-001-S3, R3: a note in memory, nothing written): the key
+        // is noted once a leaf this statement deletes on, and the driver
+        // visits that leaf whole.
         if (ta.heap()) {
             heap_space().NoteDead(ta.oid);
+        } else if (page_id != noted_leaf) {
+            retire_queue().Add(ta.oid, id);
+            noted_leaf = page_id;
         }
         ++deleted;
         return Status::OK();

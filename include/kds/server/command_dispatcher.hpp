@@ -20,6 +20,7 @@
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/aggregate.hpp"
 #include "kds/exec/heap_release.hpp"
+#include "kds/exec/tombstone_retire.hpp"
 #include "kds/exec/index_purge_driver.hpp"
 #include "kds/exec/heap_store.hpp"
 #include "kds/exec/query_layer.hpp"
@@ -2147,6 +2148,14 @@ private:
                                                           std::uint64_t id,
                                                           std::span<const std::byte> encoded,
                                                           storage::InsertPlacement placed);
+    // **Retire first** (KEY-AA-001-S3, proof §3.6): the tombstone
+    // `BtreeInsert` handed back, retired under that hold where its deleter
+    // is resolved for every reader (RT1; RT2 is the hold), its values
+    // released after it - then true, the hold gone, and the caller places
+    // the row as a plain insert. False with nothing written where a reader
+    // is still owed the deleted row, which `PlaceOverTombstone` answers.
+    StatusOr<bool> RetireHandedTombstone(WriteScope& scope, const catalog::TableAccess& ta,
+                                         storage::InsertPlacement& placed);
     // **A heap's tombstone, retired by the `INSERT` that names its key**
     // (KEY-AA-001-Q12 (a)): OK once the slot is retired (or was by a peer);
     // `TxnConflict` while a reader is still owed the deleted row;
@@ -2594,6 +2603,32 @@ public:
     }
     exec::HeapSpace& heap_space() noexcept {
         return heap_space_ != nullptr ? *heap_space_ : own_heap_space_;
+    }
+
+    // **The retire's notes** (KEY-AA-001-S3, `exec::RetireQueue`): the
+    // instance's, handed to every core's dispatcher as the heap space is; a
+    // dispatcher never handed one keeps its own.
+    void SetRetireQueue(exec::RetireQueue* queue) noexcept { retire_queue_ = queue; }
+    exec::RetireQueue& retire_queue() noexcept {
+        return retire_queue_ != nullptr ? *retire_queue_ : own_retire_queue_;
+    }
+    // **One step of the btree retire, unasked** (proof RT1 to RT5, R4 as
+    // restated): one relation a `DELETE` noted, up to `budget` of its noted
+    // leaves, under the relation's `IX` as a read holder, never waiting - a
+    // refused `IX` puts the note off and ends the step. Core 0's `system`
+    // task calls it on a tick; a test calls it until it answers false.
+    // Returns whether a note is still held. With no lock table or no
+    // transaction manager there is no fence and no horizon to judge under,
+    // and it does nothing (DD-R8).
+    StatusOr<bool> StepTombstoneRetire(std::uint32_t budget);
+    // Whether an `INSERT` retires the resolved tombstones it meets - the one
+    // its key names (retire first) and a full leaf's (RT6). On; a test turns
+    // it off to hold a tombstone for the path it pins.
+    void SetRetireOnInsert(bool on) noexcept { retire_on_insert_ = on; }
+    // A test's seam between the driver's shared judgment of a leaf and its
+    // exclusive retire (`exec::RetireLeafTombstones`' `between`).
+    void SetRetireSeamForTest(std::function<void()> hook) {
+        retire_seam_for_test_ = std::move(hook);
     }
 
     // **A statement head** (BF-R9): publishes `kEntering` in this core's
@@ -3743,6 +3778,10 @@ private:
     const VolumeCensus* mount_census_ = nullptr;
     exec::HeapSpace* heap_space_ = nullptr;
     exec::HeapSpace own_heap_space_;
+    exec::RetireQueue* retire_queue_ = nullptr;
+    exec::RetireQueue own_retire_queue_;
+    bool retire_on_insert_ = true;
+    std::function<void()> retire_seam_for_test_;
     std::optional<exec::HeapSlotRelease> heap_release_;
     exec::HeapReleaseCounts last_heap_release_;
     std::optional<exec::IndexPurgeDriver> index_purge_;

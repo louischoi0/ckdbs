@@ -176,6 +176,25 @@ Status DuplicateKey(std::uint64_t id, PageId leaf_id, std::uint16_t slot, bool d
 // creates — not defaulted, because a clustered tree always has a relation.
 Status FormatRoot(std::span<std::byte, kPageSize> page, std::uint64_t owner_oid);
 
+// **Whether a full leaf's tombstone may go** (KEY-AA-001, proof RT1, RT6;
+// `docs/spec/heap-and-tuple.md` §4.1e). An insert that finds its leaf full
+// asks this of every delete-marked slot there, under the leaf's exclusive
+// hold and before anything is written - so the judge's answer and the slot
+// it was given are one moment's (RT2). A tombstone answered retirable is
+// dropped by the compaction as a retired slot is, in place of a split. The
+// judge owns what this layer cannot: whether `deleter` is resolved for every
+// reader, and the spilled values `payload` names, which its caller releases
+// once the placement reports them dropped (`InsertPlacement::retired`) and
+// its record is logged. An answer of true for a leaf that is then not
+// rebuilt retires nothing; the placement says 0.
+class TombstoneJudge {
+public:
+    virtual bool Retirable(std::uint64_t deleter, std::span<const std::byte> payload) = 0;
+
+protected:
+    ~TombstoneJudge() = default;
+};
+
 // Inserts `payload` (whose leading Keystone word must carry `id`) into the
 // tree rooted at `root`, at the slot `id` sorts to, splitting and growing as
 // needed. **The one door a row comes through** (BD-R6): any id, issued or
@@ -216,13 +235,18 @@ Status FormatRoot(std::span<std::byte, kPageSize> page, std::uint64_t owner_oid)
 // rest under that hold - whether the deleter has decided, the undo record,
 // the two page writes - because each needs the transaction manager, which
 // this layer does not have. Off, a tombstone is `AlreadyExists`.
+//
+// **`retire`** (proof RT6): the judge a full leaf's delete-marked slots are
+// put to before the leaf is split; none, and a tombstone is moved or kept as
+// any keyed slot is.
 StatusOr<storage::InsertPlacement> BtreeInsert(storage::PageStore& store, PageId root,
                                                 std::uint64_t id,
                                                 std::span<const std::byte> payload,
                                                 std::uint64_t trx_id,
                                                 std::uint64_t owner_oid,
                                                 PageId anchor_page = kInvalidPageId,
-                                                bool over_tombstone = false);
+                                                bool over_tombstone = false,
+                                                TombstoneJudge* retire = nullptr);
 
 // Descends to the leaf that owns `id` and finds its live slot. This is the
 // point-lookup the whole structure exists for: O(depth) page fetches plus

@@ -201,13 +201,13 @@ CREATE TABLE [<namespace>.]<name>
     transaction the same plan reads the index.
     **Where rows are deleted often, prefer `HEAP`**: a deleted row's space
     and its key's dead index entries are reclaimed in the background
-    there, while a `BTREE` keeps the row until `PURGE FROM t WHERE
-    keyidentity >= 1` and the entries until `PURGE INDEX $pkey_<oid>` (the
-    name `sys.indexes` shows). The entries of key values a row moved off
-    stay on either kind until a `PURGE INDEX`. A server started with
-    `index_purge_driver = on` purges the index entries of both kinds by
-    itself (`manual/server/server.md`); the deleted rows of a `BTREE`
-    still wait for the `PURGE`.
+    there. A `BTREE`'s deleted rows are retired in the background too
+    (DELETE, below), but a retired row's room is taken back only when an
+    insert next fills its leaf, and the entries stay until `PURGE INDEX
+    $pkey_<oid>` (the name `sys.indexes` shows). The entries of key values
+    a row moved off stay on either kind until a `PURGE INDEX`. A server
+    started with `index_purge_driver = on` purges the index entries of
+    both kinds by itself (`manual/server/server.md`).
   - **An embedded key** never changes (`UPDATE` of a key column is
     `UNSUPPORTED`, and the column cannot be dropped); a deleted key can be
     inserted again. In return a row is found by its key in one descent,
@@ -1440,9 +1440,19 @@ FROM <table> [WHERE ...]` parses (`ParseDelete`, `DeleteStmt` in the AST)
 and executes. It arrived with the transaction work (T01-T14). Semantics:
 
 - A DELETE is a **delete-mark**, never a physical removal — the tuple's
-  bytes stay for readers whose snapshot predates the deleter. `PURGE`
-  (below) is the one statement that removes a deleted row and frees its
-  key.
+  bytes stay for readers whose snapshot predates the deleter. Its key is
+  free once the `DELETE` commits (INSERT, above).
+- **The engine retires a deleted row by itself**, once the `DELETE` has
+  committed and no open snapshot predates it: in the background, a few
+  leaves every 50 ms; when an `INSERT` finds the row's leaf full, in
+  place of splitting it; and when an `INSERT` names the row's key. A
+  retired row's spilled values are released, and its room is taken back
+  when its leaf is next compacted by an insert that fills it. No setting
+  turns this on or off, and no result changes by it.
+  `sys.relation_stats.purged` counts the rows retired. The background
+  retire visits the leaves `DELETE`s noted since the server started: a
+  row deleted before a restart is retired when an insert fills its leaf
+  or names its key. `PURGE` (below) retires a window of keys on request.
 - No column list, nothing to assign; the WHERE is UPDATE's (above), which
   nests subqueries exactly as SELECT's does and takes no expression operand.
   An empty WHERE marks every row. Its rows are found as UPDATE's are - by
@@ -1504,7 +1514,9 @@ PURGE FROM accounts WHERE id BETWEEN 100 AND 199;
 `PURGE FROM <table> WHERE <tuple key comparisons>` removes the deleted rows of a
 tuple key window and **frees their keys**, so an `INSERT` that names one
 is placed as if the key had never been used. A deleted key is free
-without it (INSERT, above): what `PURGE` adds is the deleted rows' space.
+without it (INSERT, above), and the engine retires deleted rows by itself
+(DELETE, above): what `PURGE` adds is a retire on request, of the rows the
+background retire has not reached.
 
 - **The window.** Every conjunct compares the tuple key with a
   non-negative integer literal — `=`, `<`, `<=`, `>`, `>=`, `BETWEEN a AND
@@ -1551,23 +1563,24 @@ without it (INSERT, above): what `PURGE` adds is the deleted rows' space.
   log to say when it became one.
 - **A relation used as a queue.** A `BTREE` table whose rows are inserted at
   ascending keys and deleted oldest first (an order queue, an outbox) keeps
-  every deleted row in its leaf until a `PURGE`, and the engine runs none
-  of its own. A read of the oldest live row (`WHERE id >= <low> ORDER BY id
+  every leaf it ever filled: the engine retires the deleted rows (DELETE,
+  above), and a leaf with no live row stays in the leaf chain. A read of
+  the oldest live row (`WHERE id >= <low> ORDER BY id
   LIMIT 1`) descends to `<low>`'s leaf and walks every leaf from there to
   the first live row, so its cost grows with every row deleted above
-  `<low>`. **A `PURGE` does not bound that walk**: a leaf the purge
-  emptied stays in the leaf chain until an insert fills it, and with
-  ascending keys none does. What bounds the read is `<low>`: the
+  `<low>`. **Retiring the rows does not bound that walk**, whether the
+  engine or a `PURGE` retires them: an emptied leaf stays in the leaf
+  chain until an insert fills it, and with ascending keys none does. What bounds the read is `<low>`: the
   application keeps the key the last such read returned and passes it as
   the next read's `<low>`, so the read passes none of the leaves below
   it. That is safe only where no key below a returned one can still
   commit: producers whose inserts commit in key order (one producer, or
   keys assigned under the same lock that orders the commits); with
   concurrent producers an insert of a lower key committing late is never
-  read. Run the
-  `PURGE` on a schedule all the same, from a session of its own, to free
-  the deleted rows' keys and spills: over the window below the oldest live
-  key that session reads (`PURGE FROM q WHERE id BETWEEN <low> AND
+  read. The engine retires the deleted rows and releases their spilled
+  values by itself; a `PURGE` on a schedule, from a session of its own, is
+  needed only for rows deleted before a restart: over the window below the
+  oldest live key that session reads (`PURGE FROM q WHERE id BETWEEN <low> AND
   <oldest - 1>`), which holds no undecided `DELETE` of a consumer that
   deletes oldest first (it may still wait for an older reader, above).
   Measured once (TXN-AA-002-S1, a TPC-C-shaped `new_order` queue, one
@@ -2848,7 +2861,7 @@ newline protocol.
   lock waits on the relation since the instance started, which keep
   counting after `sys.lock_waits` has overwritten the rows.
 - `sys.relation_stats`' space columns: `est_delete_marked`, an estimate
-  of the rows a `DELETE` marked and no `PURGE` has retired - sampled, ten
+  of the rows a `DELETE` marked and nothing has retired yet - sampled, ten
   seconds old or more (the more relations the engine samples, the older),
   and NULL for a relation no join has made the engine sample;
   and `leaf_divisions` and `leaf_compactions`, how often the relation's

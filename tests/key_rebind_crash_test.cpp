@@ -42,9 +42,9 @@
 //   - a placement taken back leaves an insert-over record with no write
 //     behind it, which recovery's undo meets and counts done.
 //
-// IO-7's arm - an insert-over record whose key is in no leaf - has no
-// end-to-end cell until a retire can run beside a loser (S3); its unit cell is
-// `recovery_undo_test.cpp`'s.
+// IO-7's arm - an insert-over record whose key is in no leaf - is the last
+// cell here: the driver retires the tombstone a take-back restored while
+// its inserter is still in flight (X12).
 
 namespace kds::server {
 namespace {
@@ -117,7 +117,14 @@ bool SpillsRead(storage::PageStore& store, const SlotState& state) {
 
 // `t (id, s varchar(16))` with rows 5 and 9, each with a spilled `s`, and 5
 // deleted and committed: the tombstone an `INSERT` of 5 is placed over.
+//
+// Both cores' `INSERT`s are held to the insert-over path (`SetRetireOnInsert`):
+// with no reader behind the delete an `INSERT` would retire the tombstone
+// first and place a plain row (S3), and these cells pin the path a reader
+// behind the delete forces.
 SlotState Load(TwoCoreRig& rig) {
+    rig.core(0).dispatcher().SetRetireOnInsert(false);
+    rig.core(1).dispatcher().SetRetireOnInsert(false);
     CommandDispatcher& d0 = rig.core(0).dispatcher();
     Ok(d0, "CREATE TABLE t (id int64, s varchar(16)) BTREE");
     Ok(d0, "INSERT INTO t VALUES (5, '" + kOld + "')");
@@ -353,6 +360,105 @@ TEST(KeyRebindCrashTest, ALoserThatDeletedAKeyAndNamedItAgainLeavesTheFirstRowAt
     EXPECT_TRUE(*now == *first) << "the loser's delete and insert were not both undone";
     EXPECT_NE(db.dispatcher().Dispatch("SELECT * FROM t WHERE id = 9").response.find("9," + kOld),
               std::string::npos);
+}
+
+// Whether key `tuple_key` has a keyed slot, with no failure where it has none.
+bool Keyed(storage::PageStore& store, catalog::Catalog& catalog, std::uint64_t tuple_key) {
+    const catalog::TableAccess* access = AccessOf(catalog);
+    return access != nullptr && btree::BtreeLookup(store, access->desc_page_id, tuple_key).ok();
+}
+
+// RT3 (PU6, cell X18): the driver's retire is in the log before the release
+// of the value its tombstone named, so no cut leaves a tombstone standing
+// over a released value - the state whose re-run would release the slot a
+// second time, by then possibly another row's.
+TEST(KeyRebindCrashTest, TheDriversRetireIsLoggedBeforeItsReleaseAndEveryCutMounts) {
+    TempDir before;
+    TempDir after;
+    SlotState tomb;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        tomb = Load(*rig);
+        ASSERT_TRUE(rig->Snapshot(before.path).ok());
+        auto stepped = rig->core(0).dispatcher().StepTombstoneRetire(64);
+        ASSERT_TRUE(stepped.ok()) << stepped.status().message();
+        ASSERT_FALSE(Keyed(rig->store(), rig->core(0).catalog(), 5)) << "the driver retired nothing";
+        ASSERT_TRUE(rig->Snapshot(after.path).ok());
+    }
+    std::vector<std::uint64_t> txn_ids;
+    const std::vector<wal::RecordType> added = Added(before.path, after.path, &txn_ids);
+    std::ptrdiff_t retire = -1;
+    std::ptrdiff_t release = -1;
+    for (std::size_t k = 0; k < added.size(); ++k) {
+        const auto i = static_cast<std::ptrdiff_t>(k);
+        if (added[k] == wal::RecordType::kSlotRetire && retire < 0) retire = i;
+        if (added[k] == wal::RecordType::kVarHeapRelease && release < 0) release = i;
+    }
+    ASSERT_GE(retire, 0) << "no SLOT_RETIRE";
+    ASSERT_GE(release, 0) << "no VARHEAP_RELEASE: the tombstone's value was not released";
+    EXPECT_LT(retire, release) << "the value was released before its tombstone was retired";
+    EXPECT_EQ(txn_ids[static_cast<std::size_t>(retire)], wal::kNoTxnId);
+    EXPECT_EQ(txn_ids[static_cast<std::size_t>(release)], wal::kNoTxnId);
+
+    CutEverywhere(before.path, after.path, [&](Expeditor& db, bool, const std::string& where) {
+        CurrentCoreGuard as(0);
+        if (Keyed(db.store(), db.catalog(), 5)) {
+            // No retire record survived: the delete's link is redo's.
+            ExpectTheTombstone(db, tomb, where, /*link=*/false);
+        }
+        // Retired or not, the key is free and its neighbour whole.
+        Ok(db.dispatcher(), "INSERT INTO t VALUES (5, '" + kNew + "')");
+        EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"),
+                  (std::vector<std::uint64_t>{5, 9}))
+            << where;
+        EXPECT_NE(db.dispatcher().Dispatch("SELECT * FROM t WHERE id = 5").response.find(kNew),
+                  std::string::npos)
+            << where;
+    });
+}
+
+// X12, IO-7 end to end: an insert over a tombstone was taken back, leaving
+// its insert-over record on a transaction still in flight; the driver then
+// retires the tombstone - its deleter long resolved - and the crash makes
+// the inserter a loser whose record names a key in no leaf. The mount
+// counts that record done.
+TEST(KeyRebindCrashTest, X12ATombstoneRetiredUnderALosersInsertOverRecordMounts) {
+    TempDir image;
+    {
+        auto rig = OpenFileRig();
+        ASSERT_NE(rig, nullptr);
+        CurrentCoreGuard as(0);
+        Load(*rig);
+        CommandDispatcher& d0 = rig->core(0).dispatcher();
+        Session s;
+        Ok(d0, "BEGIN", &s);
+        Ok(d0, "INSERT INTO t VALUES (7, 'seven')", &s);
+        d0.SetAfterPlacementForTest([] { return Status::IoError("index maintenance failed"); });
+        const std::string failed =
+            d0.Dispatch("INSERT INTO t VALUES (5, '" + kNew + "')", &s).response;
+        d0.SetAfterPlacementForTest(nullptr);
+        ASSERT_TRUE(crash_rig::StartsWith(failed, "ERR")) << failed;
+        ASSERT_TRUE(Keyed(rig->store(), rig->core(0).catalog(), 5));
+        auto stepped = d0.StepTombstoneRetire(64);
+        ASSERT_TRUE(stepped.ok()) << stepped.status().message();
+        ASSERT_FALSE(Keyed(rig->store(), rig->core(0).catalog(), 5))
+            << "the driver did not retire the restored tombstone, so the cell tests nothing";
+        ASSERT_TRUE(rig->Snapshot(image.path).ok());
+        (void)d0.Dispatch("ROLLBACK", &s);
+    }
+    auto mounted = Mount(image.path);
+    ASSERT_TRUE(mounted.ok()) << "the mount refused an insert-over record whose key a retire "
+                                 "took: "
+                              << mounted.status().message();
+    CurrentCoreGuard as(0);
+    Expeditor& db = *mounted.value();
+    EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"), std::vector<std::uint64_t>{9});
+    EXPECT_FALSE(Keyed(db.store(), db.catalog(), 5));
+    Ok(db.dispatcher(), "INSERT INTO t VALUES (5, '" + kNew + "')");
+    EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"),
+              (std::vector<std::uint64_t>{5, 9}));
 }
 
 }  // namespace

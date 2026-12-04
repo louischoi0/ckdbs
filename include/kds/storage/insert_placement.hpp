@@ -103,6 +103,13 @@ struct InsertPlacement {
     };
     std::optional<Tombstone> tombstone;
 
+    // **The tombstones a full leaf's compaction dropped** (KEY-AA-001, proof
+    // RT6, `btree::TombstoneJudge`): every one the judge answered retirable,
+    // or 0 where the leaf was not rebuilt. The rebuilt page is an image of
+    // the placement's one `BTREE_SPLIT`, which is their retire's record; the
+    // caller releases their spilled values after it is logged (RT3).
+    std::uint16_t retired = 0;
+
     // Every page a split wrote, by id. Each is an image in the split's one
     // `BTREE_SPLIT` record, which carries the row too (BD-R12), so an id is
     // all the caller needs: no page of a split is described by a
