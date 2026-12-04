@@ -3,7 +3,9 @@
 Status: **OPENED 2026-12-04 in workflow mode** (runner run 1796387199860,
 auto gate on) on worktree `wf-key-aa-001` from `863b0c2a5`; written
 2026-12-04 (`raft-marks-2026-12-04.md` §19). Q0 is the run's word (§5a).
-Stages landed: S0, the census (`key-aa-001-s0-census.md`); see §9.
+Stages landed: S0, the census (`key-aa-001-s0-census.md`); S1, the proof
+(`key-aa-001-s1-proof.md`), with Q1 to Q4 and Q11 to Q16 adopted under
+auto gate (§5a); see §9.
 
 Written 2026-12-04 by CLA in a claude.ai session on
 `key-aa-001-key-rebound-and-updated`, a branch of the session's clone, from
@@ -349,7 +351,9 @@ statement meets, at byte 0.
 
 - **R1. Read and prove before building.** S0 and S1 land no build input.
   No stage after them opens on a `[quiet-wrong]` item the operator has not
-  marked in his own word; auto gate adopts none (Q1, Q2, Q4).
+  marked in his own word; auto gate adopts none (Q1, Q2, Q4). **Met at
+  S1 by the run's word, which adopts them** (§5a): the marks S2 opens on
+  are CLA's proposals, not the operator's own.
 - **R2. No reader loses a row it is entitled to.** A tombstone is retired
   only when `ResolvedForEveryReader(deleter)` holds, re-verified under the
   leaf's exclusive hold as the tombstone the judged deleter stamped;
@@ -359,7 +363,11 @@ statement meets, at byte 0.
   the deleting statement's own path.
 - **R4. The retire queues no write and no read**, takes no relation lock a
   statement waits behind, and yields on slices (`docs/rules/rules.md`
-  §3a's rule, applied to it).
+  §3a's rule, applied to it). **Restated at S1 with Q15 (a)** (proof
+  §2.2): the retire queues no write and no read and waits for no lock;
+  the driver asks the relation's `IX` without waiting and holds it for
+  one bounded step, so a DDL asking the relation's `X` while a step runs
+  waits for that step and no other statement waits behind it.
 - **R5. `PURGE FROM` is removed only after the retire is on by default and
   its suite green.** No commit on `dev` has neither.
 - **R6. No key form changes.** The Keystone, embedded and hashed forms and
@@ -384,21 +392,22 @@ statement meets, at byte 0.
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
 | Q0 | Whether the order is opened, and how far | (a) S0 and S1, the census and the proof; (b) through the close | (a): Q1, Q2 and Q4 are marked on S1's proof | **opened by the run's word** (runner run 1796387199860), which names every stage; its meeting with R1 is reported in §5a |
-| Q1 `[quiet-wrong]` | A named `INSERT` meeting a committed tombstone some reader cannot see yet | (a) C1a, it waits for the horizon and is refused retryable at a bound; (b) C1b, it is placed as the slot's next version | (b) if S1 proves H3; (a) otherwise | open, the operator's own |
-| Q2 `[quiet-wrong]` | Who retires a tombstone nobody names again | (a) C2a, a driver; (b) C2b, the driver and the write path; (c) C2c, the undo recycle | (b); (c) read in S0 and taken instead if the record finds its leaf | open, the operator's own. S0: (c) is not taken - the recycle reads no record and forgets its chain at a restart (census §6) |
-| Q3 | A key `UPDATE` of a row a child references | (a) refused as a parent `DELETE` is; (b) the children follow | (a): CASCADE is refused today (`foreign-keys.md`) | open |
-| Q4 `[quiet-wrong]` | A relation carrying a Transition | (a) a deleted key is free and a key updates: a row placed at a freed key is a new row and must start at an initial state, as every insert must; (b) a deleted key is free, a key `UPDATE` is refused; (c) neither: its tombstones are kept | (a): an insert is already held to an initial state, and (c) keeps every tombstone for the relation's life | open, the operator's own |
+| Q1 `[quiet-wrong]` | A named `INSERT` meeting a committed tombstone some reader cannot see yet | (a) C1a, it waits for the horizon and is refused retryable at a bound; (b) C1b, it is placed as the slot's next version | (b) if S1 proves H3; (a) otherwise | **(b) on a btree**, under the proof's IO-1 to IO-8; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §3). H3 holds by reading, no cell run |
+| Q2 `[quiet-wrong]` | Who retires a tombstone nobody names again | (a) C2a, a driver; (b) C2b, the driver and the write path; (c) C2c, the undo recycle | (b); (c) read in S0 and taken instead if the record finds its leaf | **(b)**, under the proof's RT1 to RT6, the write path's retire at an `INSERT`'s full leaf only (R3); CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §2). S0: (c) is not taken - the recycle reads no record and forgets its chain at a restart (census §6) |
+| Q3 | A key `UPDATE` of a row a child references | (a) refused as a parent `DELETE` is; (b) the children follow | (a): CASCADE is refused today (`foreign-keys.md`) | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §5.2, K-5) |
+| Q4 `[quiet-wrong]` | A relation carrying a Transition | (a) a deleted key is free and a key updates: a row placed at a freed key is a new row and must start at an initial state, as every insert must; (b) a deleted key is free, a key `UPDATE` is refused; (c) neither: its tombstones are kept | (a): an insert is already held to an initial state, and (c) keeps every tombstone for the relation's life | **(a)**, a key `UPDATE` continuing its row and freeing its old key only from a deletable state (KU-7, corrected at S1's review); CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §6). "A key on a governed relation is bound for life" is given up |
 | Q5 | What "the PURGE statement" covers | (a) `PURGE FROM` alone; (b) `PURGE INDEX` too, its driver on by default | (a); the index's unasked purge is `index_purge_driver`'s own question | open |
 | Q6 | "The PK's fixation to an integer", outside a btree | (a) nothing is built: a heap already declares a key of any indexable type over a hidden Keystone (DN, `heap-and-tuple.md` §3.1b); (b) something the operator names | (a), as CLA's reading of the second word; asked | open |
 | Q7 | A leaf every slot of which is retired | (a) its removal is a `BTREE` order of its own, written when S0 lands; (b) a stage of this order | (a): it reopens DK-R5 by name and is larger than any stage here | open |
 | Q8 | The method of S3's, S5's and the close's cells | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | asked when each opens (R9) | open |
 | Q9 | "A tuple identity that is never rebound" in `CLAUDE.md`'s purpose and `README.md`'s "Issue-once identity" | (a) reworded: a key names at most one live row at any instant, and a rebind is in the log; (b) the operator's own wording. Whether a rebind is to be audited beyond its log records is asked with it | (b): the purpose was settled by the operator (CF-Q6) | open, the operator's own |
 | Q10 | The issue cursor after K1 | (a) unchanged, never reissues (R7); (b) may reissue freed ids | (a) | open |
-| Q11 `[quiet-wrong]` | A key `UPDATE` that can meet a row it placed: one that reaches its rows by a walk, and (**restated at S0**, census F10) a key-named one whose new keys fall in its own key set, as `SET id = id + 15 WHERE id IN (10, 25)` | (a) refused `NotImplemented` unless the statement names exactly one row by its key whole; (b) built: targets and new keys collected before any write, duplicates judged at the statement's end; (c) (**added at S0's review**) built on `ON CONFLICT`'s `written_keys`: the statement keeps the keys it placed and passes over one it meets again, duplicates still judged row by row, so a shift unique at the statement's end can be refused for its order | (a) first; (b) or (c) its own stage if asked | open |
-| Q12 `[quiet-wrong]` | **Added at S0** (census H-1). A deleted key named again on a heap whose Keystone is declared: placed by space, the new row and the tombstone both carry the key | (a) the insert waits for the release to free the tombstone's slot and entry, refused retryable at a bound; (b) the new row is placed at the tombstone's own rowid as its next version; (c) (**added at S0's review**) both rowids stay under the key and each keyed reader takes the rowid whose slot its view classifies visible, at the cost of a classify a rowid in every heap caller of `LocateRow` | (a) if Q1 is (a); otherwise S1 proves (b) on the heap's slot or keeps (a) for heaps; (c) is read in S1 beside (b) | open |
-| Q13 | **Added at S0** (census F9). A key `UPDATE` on a heap: the row cannot change its Keystone in place under a reader older than the update | (a) a delete-mark at the old rowid and an insert at a new one; (b) refused `NotImplemented` on a heap in this order | (b): the operator's word names the btree, and (a) is a second build with its own proof | open |
-| Q14 `[quiet-wrong]` | **Added at S0** (census §9). How C1b says "the prior version was a tombstone" | (a) a new undo record type, which an older build refuses on every path that reads it: no superblock move; (b) a flag on an existing type, which an older build replays silently: a superblock move | (a) | open |
-| Q15 | **Added at S0** (census F7). The retire's relation lock: R4 against the fenced index backfill and the assertion and transition builds, safe only because their `X` excludes a retirer's `IX` | (a) the driver takes the relation `IX` by try for one bounded step, as the heap's slot release does, and R4 is restated to admit its cost: the retirer never waits, and a DDL asking `X` while a step runs waits for that one step; (b) no relation lock, and each decode site tolerates `NotFound` for a version whose superseder is resolved | (a); under either, the three sites that rest on no lock are closed by ordering the release (S1) | open |
+| Q11 `[quiet-wrong]` | A key `UPDATE` that can meet a row it placed: one that reaches its rows by a walk, and (**restated at S0**, census F10) a key-named one whose new keys fall in its own key set, as `SET id = id + 15 WHERE id IN (10, 25)` | (a) refused `NotImplemented` unless the statement names exactly one row by its key whole; (b) built: targets and new keys collected before any write, duplicates judged at the statement's end; (c) (**added at S0's review**) built on `ON CONFLICT`'s `written_keys`: the statement keeps the keys it placed and passes over one it meets again, duplicates still judged row by row, so a shift unique at the statement's end can be refused for its order | (a) first; (b) or (c) its own stage if asked | **(a)**: one row named by its key whole with `=`; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §5.2, K-4) |
+| Q12 `[quiet-wrong]` | **Added at S0** (census H-1). A deleted key named again on a heap whose Keystone is declared: placed by space, the new row and the tombstone both carry the key | (a) the insert waits for the release to free the tombstone's slot and entry, refused retryable at a bound; (b) the new row is placed at the tombstone's own rowid as its next version; (c) (**added at S0's review**) both rowids stay under the key and each keyed reader takes the rowid whose slot its view classifies visible, at the cost of a classify a rowid in every heap caller of `LocateRow` | (a) if Q1 is (a); otherwise S1 proves (b) on the heap's slot or keeps (a) for heaps; (c) is read in S1 beside (b) | **(a)**, C1a's shape on this heap, refused at once where no retry inside the transaction can pass; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §4): (b) leaves the rollback-then-retire window open on a heap, whose recovery arm compares the key and not the writer |
+| Q13 | **Added at S0** (census F9). A key `UPDATE` on a heap: the row cannot change its Keystone in place under a reader older than the update | (a) a delete-mark at the old rowid and an insert at a new one; (b) refused `NotImplemented` on a heap in this order | (b): the operator's word names the btree, and (a) is a second build with its own proof | **(b)**; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 |
+| Q14 `[quiet-wrong]` | **Added at S0** (census §9). How C1b says "the prior version was a tombstone" | (a) a new undo record type, which an older build refuses on every path that reads it: no superblock move; (b) a flag on an existing type, which an older build replays silently: a superblock move | (a) | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §3.1) |
+| Q15 | **Added at S0** (census F7). The retire's relation lock: R4 against the fenced index backfill and the assertion and transition builds, safe only because their `X` excludes a retirer's `IX` | (a) the driver takes the relation `IX` by try for one bounded step, as the heap's slot release does, and R4 is restated to admit its cost: the retirer never waits, and a DDL asking `X` while a step runs waits for that one step; (b) no relation lock, and each decode site tolerates `NotFound` for a version whose superseder is resolved | (a); under either, the three sites that rest on no lock are closed by ordering the release (S1) | **(a)**, R4 restated; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §1.3, §2.2). The three sites on no lock are closed otherwise than proposed: the unique check by the horizon itself (lemma L1, no change), the online backfill and the index purge by a re-read (RD1) |
+| Q16 | **Added at S1** (proof §5.1). `SET keyidentity` on a relation whose Keystone is hidden | (a) stays refused `Unsupported`, as today: the id is the engine's and the key over it already updates; (b) admitted as a declared key is | (a) | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 |
 
 ## 5a. Marks
 
@@ -414,7 +423,32 @@ statement meets, at byte 0.
   records what it did there; S0 adopts nothing for it.
 - S0 added Q12 to Q15 and restated Q11, each open with CLA's proposal
   (census §10.3). None is adopted at S0.
-- Nothing else is marked.
+- **S1 - the R1 contradiction, met.** R1 says auto gate adopts none of
+  Q1, Q2 and Q4; the run's word (runner run 1796391760108) says a
+  `[quiet-wrong]` decision is not asked and CLA's proposal is adopted
+  and recorded. The run's word is followed: it is the operator's, later
+  than the order, and names the case (proof §8.1). **No mark below is the
+  operator's own word**; each is reversible until the stage that builds
+  it lands.
+- **Q1 - (b) on a btree.** CLA's proposal, adopted under auto gate
+  (runner run 1796391760108). C1b under IO-1 to IO-8; C1a cannot
+  serve a key the inserting transaction deleted itself.
+- **Q2 - (b).** CLA's proposal, adopted under auto gate
+  (runner run 1796391760108). The driver and an `INSERT`'s full
+  leaf, under RT1 to RT6.
+- **Q3 - (a).** CLA's proposal, adopted under auto gate
+  (runner run 1796391760108).
+- **Q4 - (a).** CLA's proposal, adopted under auto gate
+  (runner run 1796391760108). A Transition governs a row, not a
+  key; a key is freed only from a deletable state, by a `DELETE` or by a
+  key `UPDATE`.
+- **Q11 - (a); Q12 - (a); Q13 - (b); Q14 - (a); Q15 - (a), R4 restated;
+  Q16 - (a), added at S1.** Each CLA's proposal, adopted under auto gate
+  (runner run 1796391760108).
+- **Not marked at S1**: Q5 (S4), Q6 (nothing is built), Q7 (its own
+  order), Q8 (each measuring stage), Q9 (S6; its proposal is the
+  operator's own wording, which auto gate cannot supply), Q10 (R7 stands
+  as built).
 
 ## 6. Stages
 
@@ -561,3 +595,94 @@ with a `y` tag.
 - [paused] Q7's order (an emptied leaf's removal) waited for S0 (§8):
   KG-520, added at TXN-AA-002's close, now carries its measurement. It
   is not written here.
+- [implemented] S0 is `85eed5c4f` on `wf-key-aa-001`, offered to `dev`
+  under `rule-dev-branch.md` rule 2b: merged over `966e6d61c` as
+  `f42433e96` and pushed with `--no-verify`, the pre-push hook skipped.
+  Documents only: no suite ran on either commit and none is reported as
+  a pass. This line is a later commit on the work branch, carried by
+  S1's offer.
+
+### S1 landed 2026-12-04, the proof
+
+- [opened] S1 on `wf-key-aa-001` at `81041599a`
+  (`v3.6.10-33-g81041599a`), runner run 1796391760108, auto gate on. No
+  build input differs from the census's commit `863b0c2a5`.
+- [experiment] S1, the proof, documents only: `key-aa-001-s1-proof.md`.
+  CLA re-opened the code each argument rests on and marks every step
+  read here (C), taken from the census (S0) or unverified (U). **No cell
+  was run and nothing was built**: a proof here is a reading, and its §9
+  names the 29 cells that turn it into evidence, each failing without
+  its rule.
+- [hypothesis] H3 holds by reading, on conditions: a row placed over a
+  tombstone is read right by every reader of the census's §5.1 provided
+  the undo record that links it restores the slot's whole state - writer,
+  link, delete flag, bytes - and eight rules are kept (IO-1 to IO-8,
+  proof §3.2). The cells are S2's.
+- [refuted] The census's A3 ("a retire can fit between two lines of the
+  unique check"): the row `CheckUniqueKey` decodes it found live inside
+  a registered statement, so any delete of it commits above that
+  statement's snapshot and `ResolvedForEveryReader` answers false while
+  it runs (lemma L1; `src/txn/manager.cpp:869-871`,
+  `src/txn/instance_visibility.cpp:391-405`). No change is owed there.
+- [refuted] The census's "A2 and A3 are closed by ordering the release":
+  no order of the retire's two writes closes the online backfill's and
+  the index purge's decode. `IndexStagedRow`'s re-read, widened to any
+  released value, does (RD1, proof §1.4).
+- [error] N-1, read and not executed: with K1 lifted, a named `INSERT`
+  meeting an undecided `DELETE` of its key is refused `AlreadyExists`
+  where a wait is owed (`src/server/command_dispatcher.cpp:10613-10617`).
+  S2 changes the verdict (IO-4).
+- [error] N-2, read and not executed, `[quiet-wrong]`: the census's
+  rollback order for an insert over a tombstone (the image under the
+  deleter, then the mark) leaves a live row stamped with a committed
+  writer after a crash between the two records, and recovery counts it
+  done (`src/txn/recovery_undo.cpp:202-206`). The safe order keeps the
+  loser's id in the slot until the last record (IO-6).
+- [error] N-3, read and not executed: a tombstone a rollback restored can
+  be retired on another core before that rollback's `TXN_ABORT` is in the
+  log; a crash then refuses the mount on an undo record whose key is in
+  no leaf (`recovery_undo.cpp:213-223`). Closed on a btree by recovery's
+  rule (IO-7); not closed on a heap, which is why Q12 stays (a).
+- [hypothesis] N-4 (W13): an undecided insert over a tombstone is waited
+  for by a write walk that passes over a plain undecided insert; IO-5
+  judges it by the state under its record, as `docs/spec/txn.md` §5
+  reads. Never a wrong row.
+- [discarded] Releasing the tombstone's spilled values under C1b: none
+  is released (IO-8). They are superseded values, KG-117's class; H7 is
+  then trivial for C1b and the debt is space, to be counted at S2.
+- [experiment] Q2 read against R3 and R4: (b) under RT1 to RT6, the write
+  path's retire at an `INSERT`'s full leaf only; a `DELETE` adds a note
+  in memory and writes what it writes today. R4 restated with Q15 (a)
+  (§4 above).
+- [experiment] The key `UPDATE` read against K-1 to K-8: ten rules, KU-1
+  to KU-10 (proof §5.1). Narrowed: one row named by its key whole with
+  `=`, on a btree, not through `ON CONFLICT`, and on a governed relation
+  only from a deletable state.
+- [verified] S1's bar, the review: `critics-developer`, one pass,
+  verdict pass with corrections; 87 citations checked, 85 hold, the two
+  and two internal references corrected; L1, RD1, IO-2, IO-3, IO-6, N-2,
+  N-3 with IO-7, RT1 to RT6 and IO-8 tried against the code and standing.
+- [refuted] At the review, `[quiet-wrong]`: the draft's KU-7 ran no
+  deletable check on a key `UPDATE`, which frees a key from any state of
+  a Transition, so "`ON DELETE FROM` is what bounds a restart" was false
+  (N-6). KU-7 now runs the check. Also applied: the unique check's `self`
+  (a key `UPDATE` of a row holding a unique value was refused against
+  itself), IO-1's latest-state clause, lemma L2 (two losers on one
+  chain), Q12 (a)'s second non-retryable case, KU-10 (an embedded key).
+  **Not applied**, each with its reason in the proof's §12: IO-4 reduced
+  to "wait on every in-flight head", and three cuts.
+- [verified] The marks: Q1 (b) on a btree, Q2 (b), Q3 (a), Q4 (a), Q11
+  (a), Q12 (a), Q13 (b), Q14 (a), Q15 (a), Q16 (a) added - each CLA's
+  proposal, adopted under auto gate (runner run 1796391760108), none the
+  operator's own word (§5a). R1's "auto gate adopts none" was met by the
+  run's word.
+- [verified] No build input changed (four documents), so no suite
+  applies and none is reported as a pass. Overhead not measured; measured
+  at the milestone's close.
+- [paused] The S0 to S1 group's `z` tag (§6) is due and not made:
+  `docs/rules/rule-dev-branch.md` rule 6 makes no version tag from
+  `dev`, the highest tag `v3.6.11` is on `main`, and TXN-AA-002's
+  `v3.6.12` is due and unmade too. Which number this group takes is not
+  inferred; it waits for the operator's merge to `main`. `CLAUDE.md`'s
+  "pushed unasked" and rule 6 disagree for a group that lands on `dev`,
+  reported and not resolved here.
