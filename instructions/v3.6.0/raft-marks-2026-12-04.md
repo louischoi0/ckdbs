@@ -33,3 +33,12 @@ in English.
 | **Does not settle** | whether any order is opened (each Q0); the categories (TOOL-AA-001-Q1, HOST-AA-001-Q1); the knee probe's bound (IO-AD-001-Q9); the default `reactor_cpus` (HOST-AA-001-Q2); whether the operator's concept is adopted (IO-AD-001-Q8) |
 | **Recorded at** | this file; the three orders; `index.md`; `milestones.md`; `docs/rules/rule-document-ids.md` §4 |
 
+## 4. WAL-AB-004 opened from WAL-AB-003's hand-over; WAL-AB-003-Q3 and -Q4 marked
+
+| | |
+|---|---|
+| **Words** | *"Continue the work, using the hand-over below"*, with WAL-AB-003's hand-over pasted; then, to CLA's four questions, **`DEV-GATED`** for the first stage, **both arms rebuilt at the head**, **WAL-AB-003-Q3 (a)** (one printed step's tolerance under a 20 µs probe), **WAL-AB-003-Q4 (a)** (H1 read per level) (given in Korean in an interactive session, rendered here) |
+| **Mark** | **`WAL-AB-004`** (`workorder-wal-ab-004-pool-read-back-on-the-drive.md`) written and opened by CLA on `wal-ab-004-pool-read-back-gated` from `8207dfd4f`. `[operator]`: the method, the rebuild, Q3 (a), Q4 (a). `[source-read]`, CLA's: WAL-AB-003's binaries at `7c5b194c4` are no longer the tree's (IO-AA-001-S2 and -S3 moved 25 build-input files). `[design]`, CLA's: H1 to H4, R1 to R3, the cell grid, Q1 |
+| **Does not settle** | H7, H8, `L0`'s S1 cells (WAL-AB-004-Q1); the option's default |
+| **Recorded at** | this file; WAL-AB-004 §1; WAL-AB-003 §5; `index.md`; `milestones.md` |
+

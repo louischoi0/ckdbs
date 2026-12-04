@@ -3,7 +3,7 @@
 Status: **WRITTEN AND OPENED 2026-12-04; S0 LANDED NARROW** (H1 holds at
 `L100` and `L1000`, refuted by the letter at `L0`); **S1 LANDED** (H4, H5
 hold at each level; H6 refuted at both; H3 at `L100` and H7 not decided);
-**CLOSED NARROW 2026-12-04** (S2: the option's default stays off); **HANDED OVER 2026-12-04** - §7's last entry says what the next session does first.
+**CLOSED NARROW 2026-12-04** (S2: the option's default stays off); **HANDED OVER 2026-12-04** - §7's last entry says what the next session does first; taken up by WAL-AB-004 (`workorder-wal-ab-004-pool-read-back-on-the-drive.md`), which marks Q3 and Q4 (a) on the operator's word.
 On the operator's word, given in
 Korean and rendered here: *"Continue the work you could not do because of
 the permission problem."* Worked by CLA in an interactive session on the
@@ -77,8 +77,8 @@ cells a level give B' a spread, which S3's one cell did not.
 |---|---|---|---|---|
 | Q1 | A's interval at a level: S1's two A cells alone, or with S0's four? | S1's two A cells are the interval; S0's four are reported beside it as the level's A/A spread over a longer span | (b) all six | open; S1 reports both, and no verdict differs |
 | Q2 | Does S2 turn the option's default on if WAL-AB-002's Q6 bar is met? | yes - Q6 (a) is marked; but H7 and H8 need cells this order cuts, so the bar cannot be met here and the default stays off | (b) a further order for H7 and H8 first | moot at S2: the bar is not met (§7) |
-| Q3 | (added at S0) `L0`'s H1: both cell tests hold, and the probe test fails by one 0.1 µs step of flushprobe.py's printed resolution (1.9 against 2.0 µs; 5 % of the level is 0.095 µs). Is `L0` read? | **not by CLA**: R1 is the gate and its bar is the operator's; `L0` stays out of S1. Proposed for the operator: at a level whose probe p50 is under 20 µs, the probe test reads within one printed step (0.1 µs) as well as within 5 %, and `L0`'s four cells then pass; S1's `L0` cells are run by a later session | (b) `L0` stays out of this order; (c) flushprobe.py prints to 0.01 µs and S0 is re-run at `L0` | open |
-| Q4 | (added at S0's review) WAL-AB-002's H1 says that on a refutation "S0 stops and no stage measures under it" - the method whole. §3 reads it per level. Is that the reading? | per level: a level is a device of its own setting, read back per cell (R2), and H1's tests are each a level's | (b) the method whole: `L0`'s refutation stops `DEV-FIXED`, and S1's readings are withdrawn until Q3 | open; **S1 ran on (a)**, CLA's reading, not marked |
+| Q3 | (added at S0) `L0`'s H1: both cell tests hold, and the probe test fails by one 0.1 µs step of flushprobe.py's printed resolution (1.9 against 2.0 µs; 5 % of the level is 0.095 µs). Is `L0` read? | **not by CLA**: R1 is the gate and its bar is the operator's; `L0` stays out of S1. Proposed for the operator: at a level whose probe p50 is under 20 µs, the probe test reads within one printed step (0.1 µs) as well as within 5 %, and `L0`'s four cells then pass; S1's `L0` cells are run by a later session | (b) `L0` stays out of this order; (c) flushprobe.py prints to 0.01 µs and S0 is re-run at `L0` | **(a), the operator's, 2026-12-04** (WAL-AB-004 §1): `L0`'s four S0 cells pass H1; no `L0` cell of S1's shape has run |
+| Q4 | (added at S0's review) WAL-AB-002's H1 says that on a refutation "S0 stops and no stage measures under it" - the method whole. §3 reads it per level. Is that the reading? | per level: a level is a device of its own setting, read back per cell (R2), and H1's tests are each a level's | (b) the method whole: `L0`'s refutation stops `DEV-FIXED`, and S1's readings are withdrawn until Q3 | **(a), the operator's, 2026-12-04** (WAL-AB-004 §1); S1 ran on it |
 
 ## 6. What WAL-AB-003 does not do
 
