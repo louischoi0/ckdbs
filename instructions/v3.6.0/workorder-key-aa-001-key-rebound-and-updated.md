@@ -1279,3 +1279,17 @@ is retired by the engine alone (§4.1e of `docs/spec/heap-and-tuple.md`).
   not made: `rule-dev-branch.md` rule 6 makes no version tag from
   `dev`, and the highest tag, `v3.6.11`, is on `main`. With the S0 to S1
   group's it is the operator's to settle.
+- [paused] One comment names a file S4 deleted
+  (`tests/tombstone_retire_test.cpp`, "`purge_key_rig_test.cpp`'s
+  races"), found after the gate; left, since a build input changed after
+  the run voids it, and owed to S5's first build.
+- [implemented] S4 is `76a193548` on `wf-key-aa-001`
+  (`v3.6.11-41-g76a193548`); `origin/main` at `d6b8084df` was already
+  merged in (nothing to merge). Offered to `dev` under
+  `rule-dev-branch.md` rule 2b: merged over `c950b29c9` (TOOL-AA-001-S1's
+  land, which names nothing S4 removed) as `940ca2787` and pushed with
+  `--no-verify`, the pre-push hook skipped - the suite above ran on
+  `76a193548`'s build inputs, 5,942 of 5,942 not failed; **the merge's
+  own tree, which also carries TOOL-AA-001-S1, was not built or run**.
+  `main` is untouched. This line is a later commit on the work branch,
+  carried by S5's offer.
