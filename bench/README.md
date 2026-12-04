@@ -259,20 +259,21 @@ more weight goes on raising real throughput. In the end I/O and row-lock
 waits decide a database's performance, so spending more CPU to raise
 throughput is welcome."*
 
-- **The bar is throughput and p99, read together** (p99 marked 2026-12-04,
-  §14 Q-c: *"p99 often decides the whole performance"*). A verdict -
+- **The bar is throughput, p50 and p99, read together** (p99 marked
+  2026-12-04, §14 Q-c: *"p99 often decides the whole performance"*; p50
+  added the same day, §15). A verdict -
   better, worse, regressed, a hypothesis held or refuted on performance -
-  is read from TPS or QPS and from each transaction type's p99 at a cell
+  is read from TPS or QPS and from each transaction type's p50 and p99 at a cell
   that reaches its limit (`ck-tester` rule 4b), under the method the
   operator named for the stage, compared only with figures of the same
   method and level (the next section's rule). `[design]`, CLA's: a change
-  **gains** when its throughput rises above A's spread or its p99 falls
+  **gains** when its throughput rises above A's spread or its p50 or p99 falls
   below it, and **regresses** when its throughput falls below A's spread
-  or any type's p99 rises above it; a gain that carries a regression is a
+  or any type's p50 or p99 rises above it; a gain that carries a regression is a
   regression.
 - **A performance change that gains nothing is refused** (§14 Q-a:
   *"rejected, naturally"*). A change made for performance that spends
-  more server CPU and leaves throughput and p99 inside A's spread is
+  more server CPU and leaves throughput, p50 and p99 inside A's spread is
   rejected, not landed on its CPU figure. `[design]`, CLA's reading of the
   scope, the operator's to confirm (§14 Q-d): a change made for
   correctness or durability is held to "no regression" on the same bar,
@@ -309,7 +310,7 @@ throughput is welcome."*
   measures there, and a cell that does not saturate cannot hold its
   hypothesis. `[design]`, CLA's.
 - **What this does not change:** correctness, durability and the suite;
-  the latency distribution tables (`ck-tester` rule 6), whose p99 now also
+  the latency distribution tables (`ck-tester` rule 6), whose p50 and p99 now also
   enters the bar; the read/update/insert/
   delete weighting (`CLAUDE.md`); the harness's own CPU, still recorded so a
   client's cost is not read as the server's.

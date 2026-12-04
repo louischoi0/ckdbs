@@ -132,3 +132,12 @@ in English.
 | **Mark** | By CLA on `cpu-weight-qabc` from `5826e989` (`origin/dev`), documents only; nothing built, run or measured. `[operator]`: Q-a rejected, Q-b yes, Q-c yes. `[design]`, CLA's: the bar as throughput and each transaction type's p99 read together - a gain is throughput above A's spread or p99 below it, a regression is throughput below or any p99 above it, and a gain carrying a regression is a regression; a CPU-only change measured at a cell whose cores are saturated. Re-marked where each bar stands: `WAL-AB-001` H3; `WAL-AB-002` H1 (its CPU clause, now p99) and H5; `GB` GB-R5 and its GB-S5 line. Readings already taken under the first words stand. Recorded in `bench/README.md` "What a change is judged by", `CLAUDE.md`, `ck-tester` rule 5b, `rule-workflow-mode.md` |
 | **Does not settle** | **Q-d**: Q-a's scope. CLA's reading, applied until marked: Q-a's refusal is for a change made for performance; a change made for correctness or durability (WAL-AB-001's keyed tag, for one) is held to "no regression" on throughput and p99, not to a gain, so a CPU cost alone does not refuse it. Read literally, Q-a would refuse such a change. **Q-e**: how wide "A's spread" is when a stage names no figure (the cells' min-max, or a percentage) |
 | **Recorded at** | this file; `bench/README.md`; `CLAUDE.md`; `.claude/agents/ck-tester.md`; `docs/rules/rule-workflow-mode.md`; the three orders |
+
+## 15. The bar's latency is p50 and p99
+
+| | |
+|---|---|
+| **Words** | On §14's bar of throughput and p99: *"Throughput, p99 -> throughput, p50, p99."* (given in Korean in a claude.ai session, rendered here) |
+| **Mark** | By CLA on `bar-p50-p99` from `cc4fdc19` (`origin/dev`), documents only; nothing built, run or measured. `[operator]`: the bar is throughput, p50 and p99. `[design]`, CLA's: p50 enters §14's reading on the same terms as p99 - a gain is throughput above A's spread or a type's p50 or p99 below it, a regression is throughput below or any type's p50 or p99 above it; Q-a's refusal reads "none of throughput, p50 or p99". Restated in `bench/README.md` "What a change is judged by", `CLAUDE.md`, `ck-tester` rule 5b, `rule-workflow-mode.md`, and the re-marks of `WAL-AB-001` H3, `WAL-AB-002` H1 and H5, `GB` GB-R5 and its GB-S5 line |
+| **Does not settle** | §14's Q-d and Q-e |
+| **Recorded at** | this file and the files the mark names |
