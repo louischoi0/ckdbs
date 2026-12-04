@@ -259,11 +259,24 @@ more weight goes on raising real throughput. In the end I/O and row-lock
 waits decide a database's performance, so spending more CPU to raise
 throughput is welcome."*
 
-- **The bar is throughput.** A verdict - better, worse, regressed, a
-  hypothesis held or refuted on performance - is read from TPS or QPS at a
-  cell that reaches its limit (`ck-tester` rule 4b), under the method the
+- **The bar is throughput and p99, read together** (p99 marked 2026-12-04,
+  §14 Q-c: *"p99 often decides the whole performance"*). A verdict -
+  better, worse, regressed, a hypothesis held or refuted on performance -
+  is read from TPS or QPS and from each transaction type's p99 at a cell
+  that reaches its limit (`ck-tester` rule 4b), under the method the
   operator named for the stage, compared only with figures of the same
-  method and level (the next section's rule).
+  method and level (the next section's rule). `[design]`, CLA's: a change
+  **gains** when its throughput rises above A's spread or its p99 falls
+  below it, and **regresses** when its throughput falls below A's spread
+  or any type's p99 rises above it; a gain that carries a regression is a
+  regression.
+- **A performance change that gains nothing is refused** (§14 Q-a:
+  *"rejected, naturally"*). A change made for performance that spends
+  more server CPU and leaves throughput and p99 inside A's spread is
+  rejected, not landed on its CPU figure. `[design]`, CLA's reading of the
+  scope, the operator's to confirm (§14 Q-d): a change made for
+  correctness or durability is held to "no regression" on the same bar,
+  not to a gain.
 - **Server CPU an operation is a diagnostic, not a cost.** It is still
   collected and reported beside the throughput (the "Three engines on one
   client" section's counting is unchanged), and it still locates a fixed
@@ -285,11 +298,19 @@ throughput is welcome."*
   throughput bar is read only under a named method; a `DEV-ASIS` figure
   decides nothing.
 - **Nothing is back-filled.** A close already judged with a server-CPU bar
-  stands as recorded (`WAL-AB-004`'s narrow close among them). An open or
-  written order whose hypothesis or bar names server CPU keeps its words
-  until the operator re-marks it (§13's "Does not settle").
+  stands as recorded (`WAL-AB-004`'s narrow close among them). The open
+  orders' server-CPU bars were re-marked to this rule on 2026-12-04 (§14
+  Q-b): `WAL-AB-001` H3, `WAL-AB-002` H1 and H5, `GB` GB-R5 and its
+  GB-S5 line; each order carries the re-mark where the bar stands. A
+  reading those orders already took stands as taken.
+- **Where a cost is CPU alone, measure where CPU binds.** A change whose
+  only effect is fewer CPU-microseconds (a kept compile, a cut frame)
+  shows in throughput only at a cell whose cores are saturated; its stage
+  measures there, and a cell that does not saturate cannot hold its
+  hypothesis. `[design]`, CLA's.
 - **What this does not change:** correctness, durability and the suite;
-  the latency distributions (`ck-tester` rule 6); the read/update/insert/
+  the latency distribution tables (`ck-tester` rule 6), whose p99 now also
+  enters the bar; the read/update/insert/
   delete weighting (`CLAUDE.md`); the harness's own CPU, still recorded so a
   client's cost is not read as the server's.
 

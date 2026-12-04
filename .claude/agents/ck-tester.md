@@ -156,13 +156,16 @@ Every file you write or revise under `bench/` follows all of them.
    throughput form genuinely does not exist for a row — a one-shot build
    time, a page count, a fitted per-row cost — that row is not a matrix row
    and stays in its own units, labelled.
-5b. **The bar is throughput; server CPU is a diagnostic** (operator,
-   2026-12-04; `bench/README.md`, "What a change is judged by"). A verdict
-   of better, worse or regressed is read from TPS or QPS at a cell that
-   reaches its limit, under the stage's named method, with the cell's waits
-   a transaction beside it - I/O and commit, row lock, CPU and run queue.
-   Server CPU an operation stays in the table and is never the verdict: an
-   arm that spends more CPU and moves more transactions is the better arm.
+5b. **The bar is throughput and p99; server CPU is a diagnostic**
+   (operator, 2026-12-04; `bench/README.md`, "What a change is judged by").
+   A verdict of better, worse or regressed is read from TPS or QPS and each
+   transaction type's p99 at a cell that reaches its limit, under the
+   stage's named method, with the cell's waits a transaction beside it -
+   I/O and commit, row lock, CPU and run queue. Server CPU an operation
+   stays in the table and is never the verdict: an arm that spends more CPU
+   and moves more transactions is the better arm; a performance arm that
+   spends more CPU and moves neither throughput nor p99 out of A's spread
+   is rejected.
 6. **Every latency table carries p0, p25, p50, p95 and p99** — where the row
    is a latency distribution at all. A mean hides the shape; p50/p99 alone
    hide the floor. p0 is the best case the path can reach and says how much

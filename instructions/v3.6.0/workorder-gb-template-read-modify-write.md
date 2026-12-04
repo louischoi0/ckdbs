@@ -232,7 +232,13 @@ nothing an agent holds names a template.
   decimal's printed form never meet a carried value.
 - **GB-R5 - the line is 1 %** `[operator]` (W6). A kept form, or a fusion
   of §3.5, is built where a measurement shows it worth 1 % or more of the
-  server CPU of the statement or the body it serves. This replaces FQ-Q4's
+  **throughput** of the call it serves, or a fall in its p99 outside A's
+  spread, at a cell whose cores are saturated, with no type's p99 rising
+  (**re-marked 2026-12-04**, `raft-marks-2026-12-04.md` §14 Q-b,
+  `bench/README.md` "What a change is judged by"; first written as "1 % or
+  more of the server CPU of the statement or the body it serves").
+  Server CPU, D among it, is reported beside the reading and builds
+  nothing by itself. GB-S0's and GB-S1's readings stand as taken. This replaces FQ-Q4's
   5 % for GB and re-decides nothing of CX's cache. How a 1 % reading is
   made over a 3 % A/B floor is GB-Q7.
 - **GB-R6 - the budget is lifted for GB** `[operator]` (W4). The words
@@ -613,7 +619,9 @@ by the operator's word):
    version if one is found, the namespace, the plan clause, and the absence
    of a view and of an enabled administrator's plan over the statement's
    relations (GB-Q8).
-5. **GB-S5 is judged on 2.0 % of D** (GB-R5's "of the body it serves"),
+5. **GB-S5 is judged on GB-R5 as re-marked 2026-12-04** (throughput and
+   p99 at a saturated cell); the 2.0 % of D below is its CPU estimate, kept
+   as a diagnostic. As first written: **GB-S5 is judged on 2.0 % of D** (GB-R5's "of the body it serves"),
    an upper bound, and is built only if GB-S4's counter still shows 1 % or
    more net of the re-validation; the three descents `FOR UPDATE` and
    `RETURNING` add are in scope of the same stage's measurement. **Why D
