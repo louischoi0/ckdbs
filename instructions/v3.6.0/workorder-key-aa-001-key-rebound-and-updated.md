@@ -686,3 +686,9 @@ with a `y` tag.
   inferred; it waits for the operator's merge to `main`. `CLAUDE.md`'s
   "pushed unasked" and rule 6 disagree for a group that lands on `dev`,
   reported and not resolved here.
+- [implemented] S1 is `79bf4e084` on `wf-key-aa-001`, offered to `dev`
+  under `rule-dev-branch.md` rule 2b: merged over `f42433e96` as
+  `e7e4c815f` and pushed with `--no-verify`, the pre-push hook skipped.
+  Documents only: no suite ran on either commit and none is reported as
+  a pass. This line is a later commit on the work branch, carried by
+  S2's offer.
