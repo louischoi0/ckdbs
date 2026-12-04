@@ -2,7 +2,9 @@
 
 Status: **OPENED 2026-12-04 to S0 and S1, then a stop** (Q0 (a), CLA's
 proposal adopted under auto gate, runner run 1796357029877;
-`raft-marks-2026-12-04.md` §8). **S0 landed** (§9). Written 2026-12-03
+`raft-marks-2026-12-04.md` §8). **S0 and S1 landed** (§9); Q1
+answered "not now" under auto gate, DB-Q4 (a) standing (§5;
+`raft-marks-2026-12-04.md` §9). S2 waits for IO-AB-001's S4. Written 2026-12-03
 (`raft-marks-2026-12-03.md` §2),
 on the operator's words, each given in Korean and rendered here: *"What
 direction should kdbs take?"*; then, to CLA's answer, which proposed four
@@ -161,7 +163,7 @@ atomic write itself. A measurement arm, and a possible resting place.
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
 | Q0 | Is the order opened, and how far? | S0 and S1 - a census and a paper, no engine code - then a stop | (b) not opened until IO-AB-001 closes | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796357029877), not the operator's word |
-| Q1 `[quiet-wrong]`-adjacent | DB-Q4, again: may an image ever not be owed? | the operator's own mark, on S1's paper; CLA proposes no answer here | - | |
+| Q1 `[quiet-wrong]`-adjacent | DB-Q4, again: may an image ever not be owed? | the operator's own mark, on S1's paper; CLA proposes no answer here | - | **not now: the image stays owed; DB-Q4 (a) stands** (S1 paper §8), CLA's proposal, adopted under auto gate (runner run 1796357914789), not the operator's word and not a re-mark of DB-Q4 |
 | Q2 | If Q1 allows it: who asks. | a boot key the operator sets, effective only where R2's other three conditions hold, and reported in a `sys` view with the reason where they do not | (b) automatic wherever the volume reports the unit | |
 | Q3 | If Q1 allows it: where the log says so (R4). | a new record kind at the mount's end, a named format event as kind 35 was | (b) a superblock field, which moves `kSuperBlockVersion` and with it `y` | |
 | Q4 | Where it is measured. | a host whose data device reports the unit, named by the operator, as GE-Q1 named a second device; until then H1 decides whether S3 and S4 can run at all | (b) a virtual device that emulates the unit, for the code path only | |
@@ -253,3 +255,46 @@ archived binary's; the `milestones.md` row's place in the sort.
 Unverified: the drive's `NAWUPF`/`NABO` (no root); `DEV-FIXED`'s stack;
 Fedora's patches over `v7.3.6`. No engine file changed; no build input
 changed, so the suite was not re-run for this stage.
+
+### S1 - landed 2026-12-04
+
+[verified] H3 on paper (`instructions/v3.6.0/io-ac-001-s1-paper.md` §3):
+readers 2 to 8 of S0's census §5 have a stand-in under C1, readers 4 to 6
+(B9b, a restore's mount, PITR) only if **an open backup owes images as
+today**, with START either completing a checkpoint after the switch or
+the write-out imaging a frame dirtied in C1's window (§2.5). Reader 1,
+redo's heal, has none: under C1 a torn page is a refused mount, never a
+wrong answer (R5, R6), so C1's whole cost is a guarantee reported and not
+kept (§2.3). §2's five cases, R3's sequence (§5) and R4's statement (§4)
+written; which guarantee counts (§6): both, named in the log.
+
+[error] Found in review and fixed before landing: R3 as first written
+imaged the writeback copy taken before the refusal, after its hold was
+released; a record of the page logged in between would be erased by redo
+laying the image and stamping its LSN (`[quiet-wrong]`). The image is now
+appended in the hold that re-takes the copy written plain.
+
+[hypothesis] R4 as written is not met by a record that names no page: an
+older build's redo skips a `kInvalidPageId` record of any kind
+(`src/wal/redo.cpp:546-549`) and analysis passes an unknown kind, so it
+replays past rather than refuses. Left to Q3 (paper §4).
+
+[verified] `docs/spec/backup.md` B5 corrected to B9b and the code: path B's
+STOP check passes a torn copied page where the backup's log rebuilds it.
+Census §5 row 7 corrected (an image's stamp raises `page_lsn`).
+
+[paused] Q1 marked "not now" under auto gate (runner run 1796357914789),
+DB-Q4 (a) standing; Q2, Q3 not reached; Q4, Q5 unmarked. S2 waits for
+IO-AB-001's S4 (IO-AB-001 written, not opened).
+
+Review (`critics-developer`): applied - R3's lost update, §2.5's backup
+condition (the closing record against `D` was impossible and unneeded;
+the real gap is a frame dirtied in the window and written plain during a
+path D copy), §4's older-build claim, §2.3's kernel quote, reflink copies
+moved to the point-in-time case, an unreachable case marked `[assumed]`,
+reader 7's site list, the 96 % line. Not applied: leaving Q1 unmarked -
+the runner's standing auto gate adopts CLA's proposal, and the one
+adopted leaves DB-Q4's mark untouched, which R1 and §7 permit; the
+deduplication of the verdict's restatements beyond §8's. Documents only,
+no build input changed: suite not re-run (5902/5902 on `906f9f021`'s
+inputs, which are this branch's).
