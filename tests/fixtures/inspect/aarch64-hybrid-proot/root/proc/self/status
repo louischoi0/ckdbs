@@ -1,0 +1,5 @@
+TracerPid:	1
+Cpus_allowed:	00f
+Cpus_allowed_list:	0-3
+Mems_allowed:	1
+Mems_allowed_list:	0
