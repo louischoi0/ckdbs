@@ -521,6 +521,45 @@ re-read sixteen**; the others are as true as the commit each names.
   measured one such image in a 100,000-row build). A page that does not pack
   - random or compressed bytes in wide columns - is carried verbatim in
   either record. Owner: `docs/spec/wal.md` §10.
+- **KG-518. Scenario 5's split bytes are median divisions of mid-chain
+  leaves, not append splits.** Measured at BTREE-AA-001-S0 at `7005d128a`
+  with a spike not landed, on `wf-btree-aa-001`; the line cites re-read at
+  `95109b395` (`instructions/v3.6.0/btree-aa-001-s0-census.md` §3,
+  `bench/v3.6.9/results-btree-aa-001-s0-v3.6.9-14-g7005d128a.md`;
+  `DEV-ASIS`, `group`, one core and four). Leaf divisions carry 87.9 to
+  89.5 % of the split bytes, append splits 1.8 to 2.6 %, compactions 2.6 to
+  2.7 %, secondary-index splits 3.4 to 3.8 %. A leaf with a right sibling
+  divides at the median (`docs/spec/heap-and-tuple.md` §4.1), and both
+  halves pack to about 1,600 B, so each such division leaves two half-full
+  leaves. `[assumed]`, unverified: scenario 5's per-district keys put a
+  district's newest key below the next district's lowest key in one leaf,
+  so the new key sorts inside the leaf, the median cut keeps the next
+  district's keys in the right half, and that district's later fills divide
+  again instead of appending. Falsifier: a count of divisions whose leaf
+  holds keys of two districts (key div 10^9 for `s5_order_lines`, div 10^7
+  for `s5_orders` and `s5_new_orders`) reading under half the divisions.
+  The median cut is inferred from the halves' sizes; no counter records a
+  cut or where the incoming key landed (cf. KG-238). Changing where a leaf
+  divides was
+  outside BTREE-AA-001 (its §7), so nothing was built; logging an append
+  split as its changes (the order's B1) would save 0.36 to 0.55 % of the
+  log, under its 5 % bar. Cost only: log volume and leaf fill, not a wrong
+  answer. Owner: `docs/spec/heap-and-tuple.md` §5; a new order would own
+  the cut.
+- **KG-519. A leaf split's record images the parent whole** (packed, KG-032). Measured at
+  BTREE-AA-001-S0 at `7005d128a`, as KG-518 (census §3): in scenario 5's
+  divisions the parent packs to 4,025 to 4,202 B of a 7,300 to 7,500 B
+  record, the largest page in it, for a change of one separator entry
+  (`PromoteSeparator` records the absorbing parent,
+  `src/storage/btree/btree.cpp:651-653`, reached from a division at
+  `:1024` and an append at `:1277`; `LogBtreeSplit` images every recorded
+  page, `include/kds/storage/log_page_image.hpp:77-121`). Logging a division as
+  an operation (FY's P3; BTREE-AA-001's B2, its Q4 (a) proposing paper
+  only, unmarked) would log the parent as one separator; its obligation is
+  the division's code frozen as a format and a torn leaf with no image to
+  heal from (`instructions/v3.6.0/workorder-fy-packed-split.md`). Not priced:
+  S0's spike counted no B2 record. Cost only. Owner: `docs/spec/wal.md`
+  §10; a new order would own it.
 - **KG-503. A log this build wrote is not one a pre-GA build can replay
   once it holds a row write.** Verified at `7e8e60776` on `wf-ga`
   (`instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`,
