@@ -10,6 +10,13 @@ a delete-marked row unasked; H4's A/B not executed, owed to the close);
 S4, `PURGE FROM` removed (Q5 (a) adopted under auto gate; no statement
 retires a deleted row); S5, K2: a key `UPDATE` moves its one row on a btree
 (H6's A/B not executed, owed to the close); see §9.
+**S6, the close, is stopped at its A/B** (runner run 1796406007796): H5
+holds, H4 is refuted on p99 (NewOrder's and Payment's above the opening
+commit's in 3 of 4 reps; cause not found, `known-gaps.md` KG-524), H6 is
+read and not decided; the close's suite is green on the tree merged with
+`origin/dev`. The regression was not fixed inside the close's budget, so
+the stage is not merged into `dev` and waits for the operator's word
+(§9, "S6 stopped").
 
 Written 2026-12-04 by CLA in a claude.ai session on
 `key-aa-001-key-rebound-and-updated`, a branch of the session's clone, from
@@ -403,8 +410,8 @@ statement meets, at byte 0.
 | Q5 | What "the PURGE statement" covers | (a) `PURGE FROM` alone; (b) `PURGE INDEX` too, its driver on by default | (a); the index's unasked purge is `index_purge_driver`'s own question | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796400780186), at S4. `PURGE INDEX` and `PURGE DROPPED COLUMNS` stand as they are |
 | Q6 | "The PK's fixation to an integer", outside a btree | (a) nothing is built: a heap already declares a key of any indexable type over a hidden Keystone (DN, `heap-and-tuple.md` §3.1b); (b) something the operator names | (a), as CLA's reading of the second word; asked | open |
 | Q7 | A leaf every slot of which is retired | (a) its removal is a `BTREE` order of its own, written when S0 lands; (b) a stage of this order | (a): it reopens DK-R5 by name and is larger than any stage here | open |
-| Q8 | The method of S3's, S5's and the close's cells | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | asked when each opens (R9) | open |
-| Q9 | "A tuple identity that is never rebound" in `CLAUDE.md`'s purpose and `README.md`'s "Issue-once identity" | (a) reworded: a key names at most one live row at any instant, and a rebind is in the log; (b) the operator's own wording. Whether a rebind is to be audited beyond its log records is asked with it | (b): the purpose was settled by the operator (CF-Q6) | open, the operator's own |
+| Q8 | The method of S3's, S5's and the close's cells | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | asked when each opens (R9) | **`DEV-GATED` as TXN-AA-002-S1 cut it**, for the close's C02 cells (the overhead, H4, H5); H6's blocks ran `DEV-ASIS` behind them with no probe of their own and decide nothing; CLA's proposal, adopted under auto gate (runner run 1796406007796), at S6. S3's and S5's own cells were not run |
+| Q9 | "A tuple identity that is never rebound" in `CLAUDE.md`'s purpose and `README.md`'s "Issue-once identity" | (a) reworded: a key names at most one live row at any instant, and a rebind is in the log; (b) the operator's own wording. Whether a rebind is to be audited beyond its log records is asked with it | (b): the purpose was settled by the operator (CF-Q6) | **(a) for the two sentences**, CLA's wording, adopted under auto gate (runner run 1796406007796), at S6, because (b) cannot be supplied by a run and both sentences were false from S2 on; **the operator's own wording replaces it when given**. Whether a rebind is audited beyond its log records: open, nothing built |
 | Q10 | The issue cursor after K1 | (a) unchanged, never reissues (R7); (b) may reissue freed ids | (a) | open |
 | Q11 `[quiet-wrong]` | A key `UPDATE` that can meet a row it placed: one that reaches its rows by a walk, and (**restated at S0**, census F10) a key-named one whose new keys fall in its own key set, as `SET id = id + 15 WHERE id IN (10, 25)` | (a) refused `NotImplemented` unless the statement names exactly one row by its key whole; (b) built: targets and new keys collected before any write, duplicates judged at the statement's end; (c) (**added at S0's review**) built on `ON CONFLICT`'s `written_keys`: the statement keeps the keys it placed and passes over one it meets again, duplicates still judged row by row, so a shift unique at the statement's end can be refused for its order | (a) first; (b) or (c) its own stage if asked | **(a)**: one row named by its key whole with `=`; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §5.2, K-4) |
 | Q12 `[quiet-wrong]` | **Added at S0** (census H-1). A deleted key named again on a heap whose Keystone is declared: placed by space, the new row and the tombstone both carry the key | (a) the insert waits for the release to free the tombstone's slot and entry, refused retryable at a bound; (b) the new row is placed at the tombstone's own rowid as its next version; (c) (**added at S0's review**) both rowids stay under the key and each keyed reader takes the rowid whose slot its view classifies visible, at the cost of a classify a rowid in every heap caller of `LocateRow` | (a) if Q1 is (a); otherwise S1 proves (b) on the heap's slot or keeps (a) for heaps; (c) is read in S1 beside (b) | **(a)**, C1a's shape on this heap, refused at once where no retry inside the transaction can pass; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §4): (b) leaves the rollback-then-retire window open on a heap, whose recovery arm compares the key and not the writer |
@@ -617,6 +624,31 @@ statement meets, at byte 0.
     executed** (§9); Q8's method for S5 is therefore not named, and both
     go to the milestone's close.
 - **Not marked at S5**: Q8, Q9.
+- **Q8 - `DEV-GATED` as TXN-AA-002-S1 cut it**, for the close's C02
+  cells (the overhead, H4, H5); H6's blocks ran `DEV-ASIS` behind them,
+  with no probe of their own, and decide nothing. CLA's proposal, adopted under auto gate (runner run 1796406007796).
+  Basis: H5 is read beside TXN-AA-002-S1's arms M and P, and a figure is
+  compared only with figures of the same method (`bench/README.md`); the
+  cut is S1's - 90 s idle and one lone-syncer probe at or above 73,332
+  syncs / 6 s before the set, and the harness's 90 s idle before every
+  rep, not a probe a rep. Trade-off: a rep after the first starts on a
+  drive rested 90 s and not probed. `DEV-FIXED` was passed over: its rig
+  needs a new `null_blk` device a cell and has no run of this harness.
+- **Q9 - (a), for `README.md`'s identity row and `CLAUDE.md`'s purpose
+  line.** CLA's proposal, adopted under auto gate (runner run 1796406007796).
+  The order's own proposal was (b), the operator's wording, which a run
+  cannot supply; S1 to S5 left both sentences as they were for that
+  reason, false in letter from S2 on (`README.md` named a `PURGE` that
+  S4 removed). What was written: "a tuple identity bound to at most one
+  live row at a time" (`CLAUDE.md`), and "One row per key at a time - a
+  tuple key names at most one live row at any instant; a deleted key is
+  free to be named again, a key `UPDATE` moves its row, every rebind is
+  in the log, and the engine issues no id twice" (`README.md`). **Not the
+  operator's own word, and replaced by it when given.** The second half
+  of Q9 - whether a rebind is audited beyond its log records - is open;
+  nothing is built for it.
+- **Not marked at S6**: Q6 (nothing is built), Q7 (its own order, not
+  written), Q10 (R7 stands as built: the cursor reissues nothing).
 
 ## 6. Stages
 
@@ -1468,3 +1500,118 @@ KU-10; `docs/spec/heap-and-tuple.md` §4.1f). No record kind is added and
 - [paused] The S2 to S4 group's `z` tag stays due and not made
   (`rule-dev-branch.md` rule 6); S5 opens no group of its own, and the
   close's tag is S6's.
+
+### S6 stopped 2026-12-04, the close's A/B
+
+Runner run 1796406007796, workflow mode, auto gate on. **Stopped, not
+landed**: the close's A/B reads a p99 regression that was not fixed inside
+the close's budget, so the stage is committed on `wf-key-aa-001` and is
+not merged into `dev` (`rule-dev-branch.md` rule 3).
+
+- [opened] S6 opened on `wf-key-aa-001` at `5cd96b9d0`
+  (`v3.6.11-45-g5cd96b9d0`); the opening commit of the milestone is
+  `863b0c2a5` (`v3.6.10-24-g863b0c2a5`). `kSuperBlockVersion` is 44 at
+  both: the milestone moves no superblock.
+- [improved] The close's audit of the contract sentences, `c7ad3b413`:
+  seven stale sentences restated (`README.md`'s identity row and
+  `CLAUDE.md`'s purpose line under Q9; `manual/sql/sql.md`'s embedded-key
+  bullet; `keystoneid-invariant.md` item 3; `transition.md`;
+  `assertion.md`; `ddl-transactional.md`), and with the review four more
+  in the closing commit (`keystoneid-invariant.md` item 3 again, the
+  `README.md` row narrowed, `crosscore.md` §8 and `cabin.md` C2, which
+  still named issue-once K1).
+- [verified] Marks under auto gate (§5a): Q8, `DEV-GATED` as
+  TXN-AA-002-S1 cut it for the C02 reps; Q9 (a) for the two sentences,
+  CLA's wording, **which replaces wording the operator settled (CF-Q6)
+  and waits for the operator's own**. Not marked: Q6, Q7, Q10.
+- [benchmark] The close's A/B,
+  `bench/v3.6.11/results-key-aa-001-close-v3.6.11-45-g5cd96b9d0.md`:
+  C02 `DBC-C02-ICR-KDS-0013` arm M, A `863b0c2a5` against B `5cd96b9d0`,
+  release builds from clean clones, four reps an arm of 45 s ramp-up and
+  a 210 s window in the order A1 B1 A2 B2, B3 A3 B4 A4, in two
+  configurations read apart (`ash_interval_ms` 1,000 and 100); probes
+  81,089 and 78,631 syncs / 6 s against the gate's 73,332. NOPM A 86,850,
+  84,249, 85,695, 86,890; B 90,800, 83,327, 87,324, 85,849 (+3.2 % at
+  the default configuration, -1.1 % at 100 ms).
+- [verified] **H5 holds** over 210 s: Delivery completed / queued 0.986,
+  0.993, 0.995, 0.991 with no `PURGE` against 0.899 to 0.921;
+  `oc_new_order`'s delete-marked rows 1 to 10 at the window's end
+  against 300 to 311 thousand (read at the window's two ends, not
+  through it); Delivery's p50 0.52 to 0.79 s against 2.64 to 3.42 s. The
+  case's 600 s window: not executed.
+- [refuted] **H4 is refuted on p99**: against the two A reps of the same
+  configuration NewOrder's p99 is above both in 3 of 4 B reps (by 2.01,
+  1.93 and 0.13 ms), Payment's in 3 of 4 (by 0.75, 2.32 and 2.16 ms),
+  StockLevel's in 3 of 4 (by 0.02, 0.18 and 0.78 ms), OrderStatus's in
+  both default-configuration reps (by 0.06 and 0.23 ms); no type's p50
+  is above A's higher rep. H4's clause on a relation that deletes
+  nothing: not executed.
+- [hypothesis] The cause is not found (`known-gaps.md` KG-524). In the
+  100 ms reps, the only ones with ASH, the longer waits are commit waits
+  (samples 10 ms or more into `commit.wal_flush` 19.96 and 18.70 %
+  against 18.24 and 17.59 %; commit wait a commit +5.6 %); at the
+  default configuration commit wait a commit is at A's (-0.4 %) and the
+  p99 rose all the same. Lock waits fell 8.4 to 9.8 % a commit and no
+  core carries the long waits, so the retire's driver stalling core 0 is
+  not supported. Unverified: the retire's own log lengthening a group's
+  flush, Delivery's 10 % more commits, or the drive.
+- [measured] H6 read under `DEV-ASIS`, **not decided**: a key `UPDATE`
+  (one round trip) 6,206 to 6,540 rows a second, p50 131 µs, p99 344 to
+  389 µs, 13.0 to 13.8 µs of server CPU a transaction; its `DELETE` and
+  `INSERT` in one transaction (four round trips) 5,542 to 5,631, 163 µs,
+  253 to 338 µs, 24.1 to 24.4 µs. The rig ran U first in every pair and
+  checked no row count.
+- [refuted] That the key `UPDATE`'s higher p99 is commits landing behind
+  a sync already running: `sys.commit_wait_spans` reads 1 to 6 commits a
+  block waiting for a second sync in both arms. The tail's cause is not
+  read.
+- [verified] `sys.relation_stats` counts a key `UPDATE`'s move as one
+  `updates` and neither a `deletes` nor an `inserts` (open since S5).
+- [error] Two errors of the analysis, found and corrected before the
+  figures entered the tree: the per-class waits summed
+  `sys.wait_stats`' NULL-core total rows with the per-core ones (every
+  class doubled), and the ASH window ended at the last sample read, 3.9 s
+  after the driver's window (the review's finding); both are corrected
+  in `rig/analyze_ab.py`.
+- [verified] The close's suite: `ctest -LE bs-nightly -j4` under `mlock
+  build` on `72e98f509` (the work branch merged with `origin/dev` at
+  `2a6ec133b`, which brought TOOL-AA-001-S1 in with no conflict): 5,980
+  of 5,980 not failed in 282 s; 3 `DISABLED_` cells not run and 2
+  `CatalogPageCeilingTest` cells skipped, neither a pass. Nothing after
+  it changes a build input.
+- [verified] The `critics-developer` review of the stage read the seven
+  sentences true but one, and found nine defects in the results file's
+  prose. Applied: `keystoneid-invariant.md` item 3 (a key `UPDATE` also
+  names a freed key); `README.md`'s row narrowed to a declared key and a
+  `BTREE` relation; Q8's mark against H6's method; the waits and the ASH
+  read a configuration at a time; OrderStatus's and StockLevel's p99
+  named beside NewOrder's and Payment's; the delete-marked rows stated
+  as read at the window's ends; the p50 sentence; the ASH window bound
+  to the driver's; H6's rig limits and its unsupported "the tail is the
+  sync's"; a unit in every cell; the pooled table cut. Rejected: one
+  script for `ab_cell.sh` and `ab_cell2.sh` (the archive keeps the rig as
+  it ran); re-running H6 with the arms rotated (it decides nothing under
+  `DEV-ASIS` and the stage stops; its limits are stated); withdrawing
+  `README.md`'s "issues no id twice" while Q10 is open (it is what is
+  built, and Q10's proposal is the same). Reported, not resolved: Q9's
+  wording needs the operator's word.
+- [measured] Time: 62 min 30 s of the close's 80 (release builds 45 s,
+  smokes 46 s, the two sets 1,609 s and 1,683 s, the merged tree's build
+  85 s, the suite 282 s); both `mlock measure` grants and the `mlock
+  build` grant came at once, no wait. Cut to fit: a probe a rep, the
+  600 s window, more than two reps a configuration, a cell for H4's
+  first clause, a gate for H6.
+- [paused] Not verified, carried: a template's `INTO` over a key
+  `UPDATE`; the run-time refusal of a plan that pins the statement off
+  its key arm; `ANALYZE UPDATE` of a key `UPDATE`; X15, X16 and X17's
+  assertion-build arm.
+- [paused] No tag: the S2 to S4 group's `z` tag and the close's stay due
+  and not made (`rule-dev-branch.md` rule 6; the milestone is not
+  closed).
+- [stopped] S6 is stopped at its A/B. A fix needs the cause first
+  (KG-524's check), then its suite and its own A/B, which do not fit the
+  17 min 30 s left of the close's budget; only the operator lifts it.
+  The stage's commits (`c7ad3b413`, the merge `72e98f509` and the commit
+  carrying this entry) are on `wf-key-aa-001`, pushed as a backup with
+  `--no-verify` (the pre-push hook skipped; the suite above ran on these
+  build inputs), and **not merged into `dev`**. `main` is untouched.

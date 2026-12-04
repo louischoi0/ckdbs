@@ -127,7 +127,7 @@ rig's seeded `SimWakerTable` (`docs/spec/sched.md` §8).
    all of that transaction's writes or none (§5's one view per
    statement, pinned against the torn read).
 2. **One sequence across cores:** k cores inserting omitted-tuple key rows into
-   one relation at once issue ids unique across cores (K1's issue-once
+   one relation at once issue ids unique across cores (K3's issue-once
    contract) and ascending in issue order (§6b).
 
 ## 9. Open Items

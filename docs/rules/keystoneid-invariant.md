@@ -118,7 +118,8 @@ What this buys, engine-wide:
    changes only by a logged key `UPDATE`, which is the old key's
    delete-mark and the row's insert at the new key, and a key names
    another row only after a logged `DELETE` of the first (or its move off
-   the key) and a logged `INSERT` naming the key" is a compliance
+   the key) and a logged `INSERT` naming the key or a logged key `UPDATE`
+   moving a row onto it" is a compliance
    sentence, not just an implementation detail. An external system that
    captured a Keystone id must treat a key deleted and inserted again as a
    new identity, and a key its row was moved off as free; the records are

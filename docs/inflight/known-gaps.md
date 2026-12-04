@@ -1511,8 +1511,46 @@ re-read sixteen**; the others are as true as the commit each names.
   the statement - undone whole in autocommit, the transaction to be
   rolled back inside `BEGIN` - where the same wait before any write
   parks it. Never a wrong answer: both writes are one transaction's.
-  H6, the statement's cost against its `DELETE` and `INSERT`, is not
-  measured. Owner: `heap-and-tuple.md` §4.1f.
+  H6, the statement's cost against its `DELETE` and `INSERT` in one
+  transaction, is read and not decided (KEY-AA-001-S6, `DEV-ASIS`,
+  `bench/v3.6.11/results-key-aa-001-close-v3.6.11-45-g5cd96b9d0.md`):
+  13 % more rows a second, a p50 32 µs lower, a p99 about 90 µs higher,
+  in one round trip against four and with the arms' order not rotated.
+  Not verified, named at S5 and still open: a template's `INTO` over a
+  key `UPDATE`; the run-time refusal of a plan that pins the statement
+  off its key arm; `ANALYZE UPDATE` of a key `UPDATE`.
+  Owner: `heap-and-tuple.md` §4.1f.
+
+- **KG-524. With the engine's retire, C02's short transaction types read a
+  higher p99 than at the opening commit, and the cause is not found.**
+  Measured at `5cd96b9d0` against `863b0c2a5` (KEY-AA-001-S6;
+  `bench/v3.6.11/results-key-aa-001-close-v3.6.11-45-g5cd96b9d0.md`,
+  `DEV-GATED` as TXN-AA-002-S1 cut it, C02's arm M, four reps an arm in
+  two configurations of two, read apart). NewOrder's p99 is above both
+  opening-commit reps of its configuration in 3 of 4 reps (25.00 ms against
+  22.49 and 22.99 ms; 23.38 and 25.18 ms against 22.58 and 23.25 ms),
+  Payment's in 3 of 4 (27.62 ms against 26.12 and 26.87 ms; 30.70 and
+  30.86 ms against 26.73 and 28.54 ms), StockLevel's in 3 of 4 (by 0.02,
+  0.18 and 0.78 ms) and OrderStatus's in both reps of the default
+  configuration (by 0.06 and 0.23 ms), beside no type's p50 above the
+  opening commit's higher rep, a Delivery p99 down by three quarters and a
+  throughput 3.2 % over and 1.1 % under the opening commit's in the two
+  configurations. ASH was read in the `ash_interval_ms = 100` reps only:
+  there the longer waits are in `commit.wal_flush` (session samples 10 ms
+  or more into a commit wait: 18.70 and 19.96 % against 17.59 and 18.24 %;
+  commit wait a commit 5.6 % up), long lock waits are fewer, and no core
+  carries more than another, so a stall of core 0 by the retire's driver is
+  not supported. At the default configuration a commit's commit wait is at
+  the opening commit's (0.4 % under) and NewOrder's p99 rose in one rep by
+  2.01 ms all the same; where that time went is not read. **Not
+  verified**: whether the retire's own log (one `SLOT_RETIRE` record a
+  tombstone, 1,240 to 1,330 a second in that cell, and the compacted
+  leaves' images) lengthens a group's flush, whether Delivery's 10 % more
+  commits do, or whether it is the drive, whose write time was the higher
+  with the retire in three of four adjacent pairs. The check:
+  `sys.commit_wait_spans`' delta an arm, the log bytes a commit, ASH in
+  every rep, reps gated one by one. KEY-AA-001's H4 is refuted on it and
+  that order's close stopped there. Owner: `heap-and-tuple.md` §4.1e.
 
 - **KG-060. What bounds the retire of a tombstone** (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`
   §0), verified at `469e0b92` (BH-S4) and restated for the engine's retire
