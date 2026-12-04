@@ -96,3 +96,12 @@ in English.
 | **Mark** | **IO-AA-001's open question, the default backend: (b)** `[operator]`. `disk_queue`'s default is to become `ring`, falling to `thread` where `RingDiskQueue::Create` is refused (IO-AA-001-Q3 (a)'s probe, unchanged), the backend in force named in `sys.meta`'s `disk_queue` section. B-thread is kept as the refused path, not removed. Recorded by CLA on `dev` from `2b924bf49`, documents only |
 | **Does not settle** | **The change itself**: no code moved - the boot key's default is still `thread` in the tree, `docs/spec/eviction.md`, `docs/spec/sys-views.md` §`disk_queue` and `CLAUDE.md`'s buffer-pool row still state it, and the flip, its suite and its close A/B belong to an order not yet written (`IO-AA-002` by `docs/rules/rule-document-ids.md`). What that order must read first: S4's 8.0 to 11.5 µs more CPU a miss on the asking core (H3 refuted, cause not traced); B-ring at rest, open at six rounds (IO-AA-001 S5, Part B); 1, 2 and 8 cores; `kPageReadThreads` (R7), which `thread` keeps as the fallback's count; whether an operator may still name `thread`; what the manual says of containers whose default policy refuses the queue (H1) |
 | **Recorded at** | this file; IO-AA-001 §5, §9; `index.md` |
+
+## 11. IO-AC-001 closed narrow at S1 under auto gate
+
+| | |
+|---|---|
+| **Words** | None given for the close. The runner's standing auto gate (runner run 1796358527473): where an order or the rules reserve a decision for the operator, CLA's proposal is adopted and recorded as such |
+| **Mark** | **IO-AC-001 closed narrow at S1**: S0 and S1 landed; S2 to S5 not opened, waiting for the operator's own word on Q1 (IO-AC-001-R1) and for IO-AB-001's S4, and taken up by a new order. CLA's proposal, adopted under auto gate (runner run 1796358527473), not the operator's word. No build input moved, so neither the suite nor the overhead A/B was executed at the close (5902/5902 on `906f9f021`, whose build inputs are the close's). No tag: `rule-dev-branch.md` rule 6, no superblock move. Recorded by CLA on `wf-io-ac-001` at the close, documents only |
+| **Does not settle** | Q1 to Q5; DB-Q4; whether IO-AB-001 opens |
+| **Recorded at** | this file; IO-AC-001 status, §5, §9; `index.md`; `milestones.md` |
