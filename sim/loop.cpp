@@ -621,8 +621,12 @@ bool IsLiveKeyRefusal(const std::string& reply) {
     return IsErr(reply) && reply.find("is live; PURGE frees only") != std::string::npos;
 }
 
-// **A PURGE's answer** (BH PU2, PU3, PU7): `PURGED n` with exactly the keys
-// the oracle says it frees, or - a window of one live key - the refusal.
+// **A PURGE's answer** (BH PU2, PU3, PU7): `PURGED n` with no more than the
+// keys the oracle says it frees, or - a window of one live key - the
+// refusal. **No more than, since KEY-AA-001-S3**: the engine retires a
+// resolved tombstone itself - an `INSERT` that fills its leaf does - so a
+// key the oracle holds deleted may be retired already, and the statement
+// then counts it as absent.
 // Where an unknown could change the answer, any well-formed answer is taken
 // and every key the window could have freed becomes unknown. An injected
 // I/O error is absorbed; the live refusal and a well-formed count are never
@@ -633,7 +637,8 @@ bool CheckPurge(Iteration& it, const Op& op, const std::string& reply, std::size
     const std::optional<std::uint64_t> purged = ParsePurged(reply);
     const bool legal = !expect.checkable ? purged.has_value() || refused_live
                        : expect.live     ? refused_live
-                                         : purged == expect.keys.size();
+                                         : purged.has_value() &&
+                                               *purged <= expect.keys.size();
     if (!legal) {
         if (IsErr(reply) && it.faults_on() && !refused_live) {
             AbsorbError(it, op, op_index);
@@ -642,7 +647,8 @@ bool CheckPurge(Iteration& it, const Op& op, const std::string& reply, std::size
         }
         const std::string want = !expect.checkable ? std::string("PURGED n or the live refusal")
                                  : expect.live     ? std::string("the live-key refusal")
-                                                   : "PURGED " + std::to_string(expect.keys.size());
+                                                   : "PURGED at most " +
+                                                         std::to_string(expect.keys.size());
         Fail(it, "op " + std::to_string(op_index) + " [" + op.sql + "]: expected " + want +
                      ", got " + reply);
         return false;
@@ -655,7 +661,9 @@ bool CheckPurge(Iteration& it, const Op& op, const std::string& reply, std::size
     }
     ++it.verdict.writes_checked;
     ++it.verdict.purges;
-    it.verdict.purged_keys += expect.keys.size();
+    // The keys this statement retired; a live key's refusal retired none.
+    const std::size_t freed = purged.value_or(0);
+    it.verdict.purged_keys += freed;
     it.oracle.ApplyPurge(op.table, expect.keys);
     return true;
 }

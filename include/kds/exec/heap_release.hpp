@@ -27,12 +27,12 @@ class WalManager;
 // One job is one relation, in four phases, each a bounded step at a time:
 //
 //   1. **Collect** (data pages): every retired slot not yet free is a
-//      candidate. On a hidden-Keystone heap a delete-marked row whose deleter
-//      every reader has passed is retired first, its spills released, at
-//      `kNoTxnId` - `PURGE`'s act, safe there because no named key at or
-//      below the mark is admitted (DN-Q14 (a)), so the key is never bound
-//      again. A declared-Keystone heap keeps its tombstones: their Keystone
-//      entries are what refuse the key named again, until a `PURGE`.
+//      candidate. A delete-marked row whose deleter is not in flight and
+//      every reader has passed is retired first, its spills released after,
+//      at `kNoTxnId` - the engine's retire (`tombstone_retire.hpp`, RT1 to
+//      RT5; KEY-AA-001-S3), on a hidden-Keystone and a declared-Keystone
+//      heap alike. A declared key named again before its tombstone is
+//      retired is the insert's own to settle (`heap-and-tuple.md` §4.1d).
 //      A slot already free is handed to `HeapSpace` as a hint.
 //   2. **Purge** (every index, DD's `PurgeIndexLeaves`): the entries no
 //      version is owed are removed - a rolled-back or retired row is owed

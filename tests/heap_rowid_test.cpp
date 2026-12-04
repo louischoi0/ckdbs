@@ -275,9 +275,10 @@ TEST_F(HeapRowidTest, ADeletedRowsSlotIsFreedAndTakenAgain) {
               Sorted("SELECT a FROM h WHERE b + 0 = 7"));
 }
 
-// A declared Keystone keeps its tombstone - the key stays bound - so its
-// slot waits for a PURGE; a rolled-back insert's slot is freed.
-TEST_F(HeapRowidTest, ADeclaredKeystonesTombstoneWaitsAndARolledBackSlotIsFreed) {
+// A declared Keystone's tombstone is retired by the release as a hidden
+// one's is - a deleted key is free (KEY-AA-001-S3) - and a rolled-back
+// insert's slot is freed.
+TEST_F(HeapRowidTest, ADeclaredKeystonesTombstoneIsRetiredAndARolledBackSlotIsFreed) {
     Ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
     for (int i = 1; i <= 50; ++i) {
         Ok("INSERT INTO p VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")",
@@ -290,10 +291,12 @@ TEST_F(HeapRowidTest, ADeclaredKeystonesTombstoneWaitsAndARolledBackSlotIsFreed)
     }
     Ok("ROLLBACK", "ROLLBACK");
     const exec::HeapReleaseCounts counts = ReleaseAll(*db_);
-    EXPECT_EQ(counts.retired, 0u) << "a declared Keystone's tombstone is kept by the release";
-    EXPECT_EQ(counts.freed + counts.named, 20u) << "the rolled-back inserts' slots";
-    EXPECT_GE(counts.freed, 18u);
-    // What the release kept, an INSERT of its key retires (KEY-AA-001-S2).
+    // A deleted key is free, so a declared Keystone's tombstone is the
+    // release's as a hidden one's is (KEY-AA-001-S3).
+    EXPECT_EQ(counts.retired, 10u) << "a declared Keystone's tombstone was kept by the release";
+    EXPECT_EQ(counts.freed + counts.named, 30u) << "the tombstones' and the rolled-back slots";
+    EXPECT_GE(counts.freed, 28u);
+    // The key the release freed is named again as any absent key is.
     Ok("INSERT INTO p VALUES (3, 33)", "INSERTED");
     EXPECT_EQ(Rows("SELECT v FROM p WHERE id = 3").rows,
               (std::vector<std::vector<std::string>>{{"33"}}));

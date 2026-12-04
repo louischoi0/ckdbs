@@ -439,14 +439,25 @@ stays counted, though its tombstone and values stand whole again, so
 statement is counted when it answers, not when its transaction decides -
 rows an explicit transaction rolls back, or an autocommit statement whose
 deferred commit a fail-stopped log aborts, stay counted. A KWP load chunk's
-rows are inserts; a `PURGE`'s retired keys are counted whatever its decide
-does (PU6). The budget columns are exact, through `BudgetOf`; `height` and
+rows are inserts. `purged` counts the tombstones retired on the relation:
+a `PURGE`'s keys, whatever its decide does (PU6), and since KEY-AA-001-S3
+the engine's own retires on a btree - the driver's, an `INSERT`'s at a
+full leaf and one naming a deleted key (`heap-and-tuple.md` §4.1e) -
+counted on the core that retired them, no transaction's either. A heap's
+slot release is not counted here. The budget columns are exact, through `BudgetOf`; `height` and
 `leaves` walk the clustered tree; `est_rows` and `generation` are the join
 planner's published prior (`plan-stats.md` §6). **The bound, 4096 relations
 per core, counts every relation a core has written since the instance
 started, dropped ones included** (BO-Q15 (b)): past it, that core's writes
 of a relation new to it are dropped, the view under-counts the relation,
 and `relation_stats_dropped` above 0 says so.
+
+**The retire's notes** (`exec/tombstone_retire.hpp`, `sys.meta` section
+`retire`): `retire_notes`, the notes `DELETE`s left the btree retire's
+driver since the instance started; `retire_notes_dropped`, those a queue
+at its bound refused; `retire_notes_pending`, those held now. A dropped
+note costs its tombstone the driver's visit and no answer
+(`known-gaps.md` KG-522).
 
 ### 6.2a `sys.relation_stats`' lock waits (`stats/relation_stats.hpp`)
 

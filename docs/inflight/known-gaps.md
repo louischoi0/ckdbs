@@ -1459,20 +1459,39 @@ re-read sixteen**; the others are as true as the commit each names.
 
 ## Keystone ids
 
-- **KG-059. An engine-internal purge of a user relation still owes a keyed
-  tombstone, and none is built; `PURGE` frees a key by design.** Verified at
-  `26766699` (BH-S3). A committed key stays bound because its delete-marked
-  row stays in its leaf - the tombstone BD-R4 rests on - until the operator's
-  `PURGE` retires it (`heap-and-tuple.md` §4.1c), K1's one named exception.
-  Nothing else retires a delete-marked row of a btree relation or a
-  declared-Keystone heap (`Catalog::RetireDeleteMarks` walks catalog chains
-  only); since DN (`48a3276c`) a hidden-Keystone heap's slot release retires
-  its tombstones unasked, owing none because such a heap refuses a named key
-  below its issue mark (`heap-and-tuple.md` §3.1b; `exec::HeapSlotRelease`). **What an engine-internal purge would owe**: a
-  keyed, never-visible tombstone in the row's key position, which the
-  duplicate check and the placement order read and every walk and
-  `VerifyTupleAt` treat as absent - or it reclaims nothing. Owner:
-  `docs/rules/keystoneid-invariant.md` K1, `heap-and-tuple.md` §4.1.
+- **KG-059. Restated at KEY-AA-001-S3: the engine retires a user
+  relation's delete-marked rows, and owes no keyed tombstone.** Verified at
+  KEY-AA-001-S3's commit on `wf-key-aa-001`. K1 as restated frees a deleted
+  key (`heap-and-tuple.md` §4.1d), so a retired slot owes its key position
+  nothing, and the debt this entry recorded - a keyed, never-visible
+  tombstone an engine-internal purge would have had to leave - is gone with
+  the binding. A btree's tombstones are retired by the driver, by an
+  `INSERT` that finds its leaf full and by one naming the key; every heap's
+  by its slot release (`heap-and-tuple.md` §4.1e). What the retire still
+  leaves is KG-522's. Owner: `heap-and-tuple.md` §4.1e. The entry is kept
+  for KEY-AA-001's close to strike.
+
+- **KG-522. A tombstone whose retire note is lost waits for a write to its
+  leaf.** Verified at KEY-AA-001-S3's commit on `wf-key-aa-001`, by reading
+  and by `tests/tombstone_retire_test.cpp`'s queue cells; no workload was
+  measured against it. The btree retire's driver visits only the leaves a
+  `DELETE` noted (`exec::RetireQueue`, memory only), and no pass walks a
+  relation whole. A note is lost by a restart; by a queue at its bound of
+  2^18 notes (`sys.meta`'s `retire_notes_dropped`); by a split that moves a
+  tombstone off its noted leaf before the visit; and for a tombstone a
+  rolled-back insert over it restored after its leaf's visit. Such a
+  tombstone keeps its slot and its spilled values until an `INSERT` fills
+  its leaf or names its key - on a relation used as a queue, whose leaves
+  below the insert point take no insert, for the relation's life. Never a
+  wrong answer: a note names where to look and every slot is judged on its
+  page. The driver's reach is one relation and `analytic`'s slice of leaves
+  a 50 ms step, so deletes scattered over more leaves a second than that
+  fill the queue. **Not built, the operator's to choose**: a whole pass of
+  each btree at mount, as a heap's release makes (its cost is a read of
+  every leaf of every relation after every restart), or a pass of a
+  relation on its first `DELETE` after a mount. Once `PURGE FROM` is
+  removed (KEY-AA-001-S4) no statement retires such a tombstone. Owner:
+  `heap-and-tuple.md` §4.1e.
 
 - **KG-060. What bounds `PURGE`** (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`
   §0), verified at `469e0b92` (BH-S4):

@@ -2501,6 +2501,17 @@ Status Expeditor::Start() {
         }
     });
 
+    // **The btree retire** (KEY-AA-001-S3; `exec/tombstone_retire.hpp`,
+    // `heap-and-tuple.md` §4.1e): one bounded step per tick on core 0's
+    // `system` group, a latch and a return when no `DELETE` noted a leaf -
+    // `analytic`'s slice of leaves, behind OLTP as the heap release's are.
+    scheduler.SubmitEvery(kHeapReleaseIntervalNs, [this] {
+        auto stepped = dispatcher_->StepTombstoneRetire(PagesPerSlice(Priority::kAnalytic));
+        if (!stepped.ok() && logger_->enabled(LogLevel::kWarn)) {
+            logger_->Warn("retire", "tombstone retire step failed: " + stepped.status().message());
+        }
+    });
+
     // **The unasked index purge** (DW; `exec/index_purge_driver.hpp`,
     // `index.md` §2.3), only where `index_purge_driver` built the driver:
     // the relations' write counts offered once a second, and one slice of
@@ -2668,6 +2679,7 @@ void Expeditor::WireInstanceServices(CommandDispatcher& dispatcher) {
     dispatcher.SetStatementEpochs(&*statement_epochs_);
     dispatcher.SetReclaimQueue(&*reclaimer_);
     dispatcher.SetHeapSpace(&heap_space_);
+    dispatcher.SetRetireQueue(&retire_queue_);
     dispatcher.SetMountCensus(mount_census_.has_value() ? &*mount_census_ : nullptr);
     // DW-R3: an instance with no driver counts nothing for one.
     dispatcher.CountKeyUpdates(config_.index_purge_driver);

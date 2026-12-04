@@ -27,7 +27,7 @@ Decisions fixed here:
   rebinds one. **An id is consumed when a tuple carrying it
   commits** (BD-R4): a committed key stays in its leaf, live and then
   delete-marked, and the delete-marked row is its tombstone - until an
-  `INSERT` of the key is placed over it, or a `PURGE` retires it. An id issued and burned without placement, or placed
+  `INSERT` of the key is placed over it, or the engine or a `PURGE` retires it (`heap-and-tuple.md` §4.1e). An id issued and burned without placement, or placed
   and rolled back, was never bound, and a named key may take it.
   - **`PURGE` is the operator's statement** (BH-R1). It frees the deleted
     keys of a tuple key window, each whole and in key order, visibly and logged,
