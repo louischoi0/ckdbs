@@ -1,6 +1,6 @@
 # KEY-AA-001-S1 - the proof: when a deleted key is free, who retires a tombstone, and what a key `UPDATE` owes
 
-[experiment] Written 2026-12-04, 13:44 to 14:40 UTC, on worktree
+[experiment] Written 2026-12-04, 13:44 to 14:15 UTC, on worktree
 `wf-key-aa-001` at `81041599a` (`v3.6.10-33-g81041599a`), whose `src/`,
 `include/`, `tests/`, `sim/`, `tools/`, `scripts/`, `fuzz/` and
 `CMakeLists.txt` are byte for byte those of `863b0c2a5`, the census's
