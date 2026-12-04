@@ -317,12 +317,6 @@ should state Delivery's figures beside the terminals'.
   `~/bench-runs/txn-aa-002/dpa`. It changes no statement and no worker; it
   counts. Whether it reaches the archive's `master` is the operator's. CLA's
   proposal, adopted under auto gate (runner run 1796380875204).
-- **S1's cut, to fit its 25 minutes**: one rep an arm (M, P, O), a 45 s
-  ramp-up and a 210 s window. `DEV-GATED`'s 90 s idle and probe ran once
-  before the set, and `run.py --idle 90` ran before each arm. The driver
-  serves nothing after the window, and the C2 side session is the
-  driver's opt-in `OLTPC_PURGE_EVERY_S` (archive `c574a7a`; R4, R7). CLA's
-  proposal, adopted under auto gate (runner run 1796383716238).
 
 ## 6. Stages
 
@@ -405,44 +399,3 @@ was run on a documents-only step.
     "adopt" (recorded in §5a as made without operator input);
   - the cell script's `git describe` read in the main checkout (corrected
     in S1's script).
-
-### S1 landed 2026-12-04
-
-- [measured] S1: three arms of C02 `KDS-0013`, one rep each, run in the
-  order M (`mixed`), P (`mixed` with a `PURGE` every 10 s, C2) and O
-  (`--templates only`, C1). Each had a 45 s ramp-up and a 210 s window.
-  `v3.6.10-10-g4e066de72`, the engine unchanged, `DEV-GATED` as cut
-  (§5a). Driver archive `c574a7a`. Every guard clean, every consistency
-  check passed. Record: `txn-aa-002-s1-switches.md`. No engine change; no
-  suite applies (§6). Overhead not measured; measured at the milestone's
-  close.
-- [measured] Completed / queued: 0.868 (M), 0.980 (P), 0.997 (O).
-  Delivery p90: 24.0 s, 3.34 s, 0.42 s. NOPM: 88,940, 88,970, 76,373.
-- [refuted] H3, by its own in-run method: in P the oldest-order mean in
-  the 3 s after a `PURGE` round is 1.04 times the 3 s before it. Across
-  runs P's mean is 0.70 of M's, with delete-marked rows at 2.8 % of M's
-  at the window's end. The walk still visits 158
-  pages a call against M's 208, and still grows 0.208 to 0.476 ms inside
-  P's window. That it passes the leaves a purge left in place, not
-  delete-marked rows, is assumed: the leaf chain was not dumped (record
-  §0.2).
-- [refuted] H4, on its NOPM clause, in one rep: C1 closes the deficit and
-  costs 14.1 % of NOPM.
-- [verified] H5 on the deficit over 210 s, at the bar's edge (0.9804
-  against 0.98 in one rep, p90 3.34 s, NOPM +0.03 %). Its terminals' clause is unread, since one rep gives no
-  spread; OrderStatus p99 rose 17 %.
-- [hypothesis] H6 restated: the Delivery rate falls with the walk's length
-  in leaves, which `PURGE` slows but does not stop. Per minute (the third
-  against the first), the rate held at 1.006 in P against 0.723 in M and
-  0.802 in O. Cut to S2: the 600 s window, and the 64 to 80
-  rows a `LIMIT 1` call examines.
-- [verified] S1's `critics-developer` review. Fixed: the side session could
-  start a round after the window's end. Not hit in P, which ran 21
-  rounds; archive `c3eac14` stops it at the window's end and refuses
-  `OLTPC_PURGE_EVERY_S=0`. Also fixed: five over-statements in the record,
-  among them causal claims tagged as measured, "visible" rows, and the
-  smoke's figure. Applied: H3 read by the order's in-run method, H4
-  without S0's non-comparable spread, H6 per minute. Not applied: one
-  helper for the oldest-order query written twice, the process-wide
-  `OnceLock`, and the analyzer's fixed oid. The driver is a diagnostic
-  branch, and each is one site.
