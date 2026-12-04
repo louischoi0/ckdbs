@@ -1,0 +1,229 @@
+# Work order TXN-AA-001 - what a contended row waits for at one warehouse: the latches a reactor sleeps on, the wake that re-runs every waiter, a queue relation's delete-marked rows, and the hold itself
+
+Status: **OPENED 2026-12-04; S0 landed with the commit that wrote this
+file.** Written and opened by CLA in a Claude Code session on worktree
+`review-tpcc-contention` from `5c7056b69` (`origin/dev`,
+`v3.6.10-6-g5c7056b69`), on the operator's words of 2026-12-04, given in
+Korean and rendered here (`raft-marks-2026-12-04.md` §16, §17): *"Review
+overall whether there is room to optimize this project for the TPC-C
+high-contention scenario. The performance reports are in the perf
+archive."*; then, to CLA's review, *"For now, push it to the repo in report
+form, commit it and reflect it on dev."*, *"Under the same conditions PG now
+came out at about 95,000."*, *"Go ahead with the exploration in the order
+you propose"* (with the skill `go-ahead-achieving-milestone`: CLA's proposal
+is the mark where a decision is needed) and *"Reflect each stage on dev and
+push, resolve a conflict if one arises, and keep the work going."*
+
+**Opened under that standing go-ahead, not on a per-item mark**: Q0 and
+every item of §5 that carries "adopted" is CLA's proposal adopted on the
+operator's standing go-ahead of 2026-12-04 (go-ahead-achieving-milestone),
+never the operator's own mark.
+
+**The category `TXN` is new**; this commit adds its row to
+`docs/rules/rule-document-ids.md` §4. No order precedes this one. **FS**
+(`workorder-fs-hot-row-hold.md`, written 2026-12-01, not opened) is the
+neighbour: it measures the hold at scenario 5 and builds no remedy; this
+order reads C02, and S4 is where the two meet.
+
+**Exploratory, and switch first.** Each change lands behind a setting whose
+default is today's behaviour (R1): the cell that judges it is C02 at
+`cores = 8`, which the host this order is worked on cannot run (R2).
+
+Inside this file `S0`, `R1`, `Q1` are `TXN-AA-001-S0`, `-R1`, `-Q1`.
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
+with `path:line` at `5c7056b69`; `[measured]` quoted, with its file;
+`[derived]` arithmetic over quoted figures; `[design]` CLA's, unbuilt;
+`[assumed]` unverified; `[quiet-wrong]` where a wrong choice turns a correct
+answer into a wrong one with no error.
+
+Related: `txn-aa-001-s0-census.md` (the review, this order's S0);
+`docs/spec/txn.md` §4.1, §5; `docs/rules/rules.md` §3;
+`docs/spec/heap-and-tuple.md` §3.1b, §4.1c, §7.1; `docs/spec/page.md` §3;
+`docs/spec/sys-views.md` §6.3; `include/kds/base/latch.hpp`;
+`instructions/v3.0.0/ar0-architecture-revision.md` (AR0-M2);
+`instructions/v3.6.0/workorder-fs-hot-row-hold.md`;
+`instructions/v3.4.0/workorder-cw-optimistic-page-read.md`;
+`instructions/v3.5.0/workorder-do-frame-table-long-holds.md`;
+`docs/inflight/known-gaps.md` KG-120, KG-133; `bench/README.md` ("What a
+change is judged by").
+
+## 0. What TXN-AA-001 is
+
+`[measured]` At the perf archive's C02 - one warehouse, 16 terminals,
+`cores = 8`, `group` - a v3.6.10 transaction waits 2.31 ms for a row lock
+and 2.03 ms for its commit's sync (`DBC-C02-ICR-KDS-0013`, rep 1), and KDS
+finishes 89,496 new orders a minute. `[operator]` PostgreSQL under the same
+conditions finishes about 95,000.
+
+`[measured]` `[source-read]` The census (`txn-aa-001-s0-census.md`) finds
+four places where the engine makes a contended row cost more than its hold:
+
+1. **Two instance-wide `std::mutex` latches** - the frame table's and the
+   visibility window's - cost a transaction 0.43 ms of waiting, 17.7 % of
+   every reactor's wall time, and a lost race for the window's is a sleep of
+   89 us on a section of tens of nanoseconds (census §4).
+2. **A release wakes every waiter**, and each runs its statement again from
+   its first byte to be refused: 2.52 lock waits a transaction (census §3).
+3. **A queue relation's deleted rows stay in its walk until a `PURGE`**:
+   Delivery's "oldest new order" and its `DELETE` grow with the run, and at
+   `KDS-0013` Delivery's p50 is 38.8 s (census §5).
+4. **The hold is the whole call**, the driver's Payment taking the hot row
+   first (census §6).
+
+This order takes them in that order - the smallest and most readable change
+first - and builds what can be built behind a switch.
+
+## 1. The tree as read `[source-read]`, at `5c7056b69`
+
+The census carries each statement with its lines; what the stages stand on:
+
+- **The latch** (`include/kds/base/latch.hpp:71-92`): `try_lock`, else a
+  clock read and `std::mutex::lock`, the wait charged to the latch's kind
+  (`Contention::LatchWait`). An uncontended acquisition is one atomic
+  operation; a null latch (`cores = 1`) is two branches (G2). The kinds are
+  `include/kds/base/contention.hpp:40-65`. **Why a mutex**: the WAL's
+  sections are long (`latch.hpp:26-33`); the reason names no other kind.
+- **AR0-M2 left the primitive open** for sections of nanoseconds
+  (`instructions/v3.0.0/ar0-architecture-revision.md` §AR0-M2: *"either
+  re-introduces a spin primitive or uses `base/latch.hpp`. Not decided
+  here."*). The page latch spins with a pause hint, then yields
+  (`include/kds/storage/page_latch.hpp:51-55`).
+- **The lock's wake** (`src/txn/lock_table.cpp:407-427`): every waiter's
+  slot is flipped, one kick a core. A registration is appended
+  (`:599-606`), removed by `DropWake` by its slot (`:486-500`), and the
+  dispatcher drops it as soon as the park ends, before the statement runs
+  again (`src/server/command_dispatcher.cpp:1101-1106`); the re-run asks
+  under a new transaction id and, refused, registers a new slot at the back.
+- **The queue relation** (`docs/spec/heap-and-tuple.md:371`, `:222`,
+  §4.1c): a delete-marked row is retired only by `PURGE`; its key is bound
+  until then.
+- **The release at `group`** (`src/txn/manager.cpp:346`): at the commit
+  record's append, before the sync.
+
+## 2. The candidates `[design]`
+
+- **C1 - a bounded spin before the park**, for the latch kinds whose
+  sections do no device I/O: `frame_table`, `window`, `lock_partition`. A
+  contended acquisition tries again with a pause hint for a bounded time and
+  falls to today's `std::mutex::lock` after it. The WAL's kinds, the free
+  map's flush and every other kind keep today's path. The bound is a
+  setting; `0` is today's behaviour and the default.
+- **C2 - a release wakes the first waiter and those compatible with it.**
+  A woken waiter keeps its registration while its statement runs again; if
+  the re-run is refused on the same unit, the new registration takes the old
+  one's place; if the re-run ends any other way, dropping the registration
+  passes the wake to the next waiter the unit could admit. An ask still
+  never queues, a wake is still not a grant, and the fault net still bounds
+  a statement. A setting chooses it; today's wake is the default.
+- **C3 - the queue relation.** On paper first: what a walk over a relation
+  whose low end is all delete-marked costs, what `PURGE` on a schedule
+  leaves, and what the engine could do without freeing a key. Nothing that
+  frees a key unasked is built here (R4).
+- **C4 - the hold.** FS's census taken at C02, and the template's statement
+  order as the driver's change. Paper here; FS is not opened by this order.
+
+## 3. The hypotheses `[design]`, and what would refute each
+
+| | hypothesis | read by | refuted if |
+|---|---|---|---|
+| H1 | The window's 89 us a wait is a reactor's sleep and wake, not the section: with C1 on, `contention_window_wait_us` a wait falls below 5 us and the frame table's does not rise | `sys.meta` deltas at C02, C1 off against on | the window's wait stays above 20 us (then the hold is long: `Reclaim`), or the parked share stays above a tenth |
+| H2 | C1 raises C02's throughput and lowers no type's p50 or p99 | the archive's harness, interleaved A/B | throughput inside A's spread (then C1 is CPU spent without return, refused by `raft-marks-2026-12-04.md` §14 Q-a) |
+| H3 | The waits above one a contended ask are waiters woken to lose: with C2 on, lock waits a transaction fall from 2.52 toward the asks that conflict, and `app.lock_wait` a transaction falls | `sys.lock_waits`, `sys.wait_stats` at C02 | waits a transaction do not fall by a fifth |
+| H4 | C2 costs no fault-net refusal and no deadlock it did not have | `lock_fault_nets`, `lock_deadlocks`, the suite | either counter rises at C02, or a suite cell stalls a net's length |
+| H5 | The "oldest new order" walk passes every delivered order since the load | a pages-visited reading of the statement before and after a `PURGE` of the delivered range | the statement's cost does not fall after the `PURGE` |
+
+## 4. Rules
+
+- **R1. Every change lands behind a setting whose default is today's
+  behaviour.** A default moves only on a C02 reading under R3, and the
+  operator's word.
+- **R2. This host measures nothing.** It has 4 cores; C02's cell is
+  `cores = 8` with 16 terminals beside it, and the operator moved
+  measurements off this host on 2026-12-03 (`raft-marks-2026-12-03.md`
+  §8). Every stage here is gated by the
+  full suite on a Debug build in the toolchain container; every hypothesis
+  is read by the archive's harness on the measurement host, and until it is,
+  the stage's record says **"C02 A/B not executed"**.
+- **R3. The bar is `bench/README.md`'s**: throughput, each transaction
+  type's p50 and p99, the waits by class beside them; server CPU is a
+  diagnostic. A change that raises CPU and none of the three is refused.
+- **R4. No hard invariant moves.** S3 builds nothing that frees a key,
+  rebinds an id or moves a row; an option that needs K1's exception widened
+  is written as an item for the operator's own word and is not adopted
+  under the standing go-ahead (the skill's §5).
+- **R5. The uncontended path does not change**: one atomic operation for
+  an armed latch, two branches for a null one (G2), no clock read. C1 lives
+  on the path a failed `try_lock` takes.
+- **R6. `docs/rules/rules.md` §3 moves with the code**: the latch's row and
+  `latch.hpp`'s header state the spin, its kinds and its bound in the commit
+  that builds it; `txn.md` §5 states the wake a setting can choose.
+- **R7. A wake that is lost is a defect, not a cost.** C2's every path out
+  of a park - grant, refusal on the same unit, refusal on another, the net,
+  a victim, a cancel, a closed session - either holds the unit or passes
+  the wake, and a suite cell pins each.
+- **R8. A confirmed stage is offered to `dev` and pushed; a conflict is
+  resolved, not skipped** `[operator]` (the words above), for this order:
+  `docs/rules/rule-dev-branch.md` rule 2b's "a conflict skips the offer" is
+  replaced by a merge of `origin/dev` on the work branch, resolved there,
+  the suite run again where the merge brought a build input. `main` is not
+  pushed. No tag is taken (`rule-dev-branch.md` rule 6).
+- **R9. Statistics do not wait** (`rules.md` §3a): a counter this order
+  adds is a relaxed atomic on a path already contended.
+
+## 5. Items for the operator (TXN-AA-001-Q), CLA's proposals
+
+| | item | options | CLA's proposal | mark |
+|---|---|---|---|---|
+| Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through S5 | (b) | **(b), adopted on the operator's standing go-ahead of 2026-12-04 (go-ahead-achieving-milestone)** |
+| Q1 | C1's kinds and its bound | (a) `window`, `frame_table`, `lock_partition`, a time bound set by the setting, default `0`; (b) every kind but the WAL's and the free map's flush; (c) a fixed bound, no setting | (a): the three the census measured, each a section that touches no device; a kind is added with its own reading | **(a), adopted as Q0** |
+| Q2 | C2's shape | (a) first waiter and its compatible followers, place kept on a re-refusal, wake passed on any other exit, barging still admitted; (b) a strict queue: an ask behind a waiter is refused; (c) a grant handed to the waiter | (a): (b) and (c) change "an ask never queues" and AO-R4's re-check; (a) changes only whom a release wakes | **(a), adopted as Q0** |
+| Q3 `[quiet-wrong]` | What the engine does for a queue relation's deleted rows | (a) nothing new: `PURGE` on the operator's schedule, the walk's cost documented; (b) a walk that passes a wholly delete-marked leaf without visiting its slots; (c) deleted rows retired unasked once no reader can see them | S3 reads the premise first; (c) widens K1's exception and is **not adoptable under the go-ahead** (R4) | open until S3 |
+| Q4 | FS's cell | (a) scenario 5 as written; (b) C02, by the archive's harness | (b), as a proposal to FS's order; FS is not opened here | open until S4 |
+| Q5 | Whether a default moves | after a C02 reading under R3 | the operator's, on the reading | **the operator's own; not adopted** |
+
+## 6. Stages
+
+Six stages: a large milestone. **No group tags are fixed**: nothing here
+lands on `main`, and `dev` carries no tag (`rule-dev-branch.md` rule 6).
+
+| stage | what | gate |
+|---|---|---|
+| **S0** | The census: the archive's C02 cases read against the tree (`txn-aa-001-s0-census.md`) | documents only |
+| **S1** | C1: the bounded spin for `window`, `frame_table`, `lock_partition`, a setting defaulting to off, parked acquisitions counted a kind; `rules.md` §3 and `latch.hpp` restated | review, full suite |
+| **S2** | C2: the first-waiter wake behind a setting, R7's cells, `txn.md` §5 restated | review, full suite |
+| **S3** | C3 on paper: the walk's cost read in the source, the options priced, Q3 proposed | documents only, unless Q3 (b) is adopted and built |
+| **S4** | C4 on paper: FS's cell proposed as C02; the template's statement order as the driver's change | documents only |
+| **S5** | The close: what is built and switched off, what the measurement host is asked to read (H1 to H5), the known gaps written, the specs restated | the close's suite; **the C02 A/B is the measurement host's** |
+
+Each stage lands stating "overhead not measured; measured at the
+milestone's close", and the close states what R2 leaves unmeasured.
+
+## 7. What TXN-AA-001 does not do
+
+- It does not move a default, a hard invariant or the superblock version.
+- It does not free a deleted key, compact a relation or move a row.
+- It does not open FS, CW or DO, or touch the commit path (GC, GE, GF, the
+  WAL orders), whose remainder the census lists as owned.
+- It does not change the driver: the archive's harness and templates are
+  the archive's.
+- It measures nothing on this host (R2).
+
+## 8. What must be met first, and what waits for it
+
+- Nothing precedes S0 and S1. S2 does not depend on S1.
+- **Waits for this order**: a C02 A/B of each switch on the measurement
+  host (Q5); FS's opening at C02 (Q4).
+
+## 9. Stage log (CLA, appended as stages land)
+
+### Written and opened 2026-12-04; S0 landed
+
+On worktree `review-tpcc-contention` from `5c7056b69`, documents only:
+this order, the census, `raft-marks-2026-12-04.md` §16 and §17, the
+category `TXN`, the index and register rows. Nothing built, run or
+measured; no suite applies. Review: the census's figures were re-read
+against the archive's files and its line references against the tree at
+`5c7056b69` before the commit; no `critics-developer` review was run on a
+documents-only step. Overhead not measured; measured at the milestone's
+close.
