@@ -250,6 +250,49 @@ it fails by the letter on the probe's resolution, and no figure is taken
 there until the operator marks WAL-AB-003's Q3. Whether H1 is read per
 level is WAL-AB-003's Q4.
 
+## What a change is judged by - since 2026-12-04
+
+The operator's words of 2026-12-04 (`instructions/v3.6.0/raft-marks-2026-12-04.md`
+§13): *"Until now a feature has been judged as a compound of CPU, wait time,
+throughput and the like. From now on CPU use is not to be weighed much, and
+more weight goes on raising real throughput. In the end I/O and row-lock
+waits decide a database's performance, so spending more CPU to raise
+throughput is welcome."*
+
+- **The bar is throughput.** A verdict - better, worse, regressed, a
+  hypothesis held or refuted on performance - is read from TPS or QPS at a
+  cell that reaches its limit (`ck-tester` rule 4b), under the method the
+  operator named for the stage, compared only with figures of the same
+  method and level (the next section's rule).
+- **Server CPU an operation is a diagnostic, not a cost.** It is still
+  collected and reported beside the throughput (the "Three engines on one
+  client" section's counting is unchanged), and it still locates a fixed
+  cost. It is never a bar: an arm that spends more server CPU and moves more
+  transactions is the better arm, and a rise in server CPU alone is not a
+  regression.
+- **The waits say why.** Every evaluation states the cell's wait a
+  transaction by class beside its throughput - I/O and commit (the log's
+  sync), row lock, CPU and run queue - since those are what bound the
+  engine's throughput.
+- **Where CPU does bound throughput, the throughput bar prices it.** A cell
+  whose cores are saturated (CPU and run-queue wait the largest class, as at
+  `cores = 1` or under `DEV-TMPFS`) reads a CPU cost as lost throughput; no
+  separate CPU bar is set there either. `[design]`, CLA's reading.
+- **The device's state is not the engine's throughput.** A throughput
+  figure moves with the drive (`DBC-C02-ICR-KDS-0011` against
+  `DBC-C02-ICR-KDS-0013` in the perf archive: commit wait fell with the
+  device's w_await, 11.1 to 2.09 ms, across v3.6.4 to v3.6.10), so a
+  throughput bar is read only under a named method; a `DEV-ASIS` figure
+  decides nothing.
+- **Nothing is back-filled.** A close already judged with a server-CPU bar
+  stands as recorded (`WAL-AB-004`'s narrow close among them). An open or
+  written order whose hypothesis or bar names server CPU keeps its words
+  until the operator re-marks it (§13's "Does not settle").
+- **What this does not change:** correctness, durability and the suite;
+  the latency distributions (`ck-tester` rule 6); the read/update/insert/
+  delete weighting (`CLAUDE.md`); the harness's own CPU, still recorded so a
+  client's cost is not read as the server's.
+
 ## What was deleted, and where it is held
 
 Each deletion was on the operator's word. The last commit holding the files

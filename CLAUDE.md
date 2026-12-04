@@ -190,8 +190,15 @@ The operator's words and dates behind each rule: `git show e71412f32:CLAUDE.md`.
   not a reading — an intermittent cell gets a `known-gaps.md` entry or a
   `bugs/` file.
 - **Measure in `build-release`, never `./build` (Debug).** Per-statement
-  fixed costs: server CPU, interleaved A/B. **Re-measure a premise before
-  building the fix.**
+  fixed costs: server CPU, interleaved A/B, read as a diagnostic (the next
+  rule). **Re-measure a premise before building the fix.**
+- **A change is judged by throughput; server CPU is not a cost**
+  (operator, 2026-12-04). I/O and commit waits and row-lock waits are what
+  bound this engine's throughput, so CPU spent to raise throughput is
+  welcome: a bar is set on throughput at a cell that reaches its limit,
+  under the stage's named method, read beside the cell's waits; server CPU
+  an operation is reported and never a bar. Owning rule: `bench/README.md`,
+  "What a change is judged by".
 - **The last run of a repeated scenario cell collects its waits through
   ASH**; the results file keeps them and every analysis states them
   (`bench/README.md`).
@@ -301,7 +308,9 @@ say which findings were rejected and why.
 **3. Every feature runs the full test suite; the overhead is measured once
 per milestone.** The suite gates every step. The overhead is an interleaved
 A/B (`ck-tester`, `build-release`) at the close, opening commit against
-closing commit (`instructions/v3.0.0/raft-marks-2026-09-30.md` §8). A stage
+closing commit (`instructions/v3.0.0/raft-marks-2026-09-30.md` §8), read in
+throughput with server CPU beside it (`bench/README.md`, "What a change is
+judged by"). A stage
 lands stating "overhead not measured; measured at the milestone's close",
 and a milestone does not close unmeasured unless its report says so. An unrun suite
 or measurement is reported as "not executed", never as a pass.
