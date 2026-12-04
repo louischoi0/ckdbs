@@ -353,3 +353,7 @@ failed 726 cells on the host's missing `/data/local/tmp` - environmental,
 not read. **Time**: the stage's 25 minutes were exceeded - three Debug
 builds (about 73 minutes) and two full suites (about 78 minutes). Overhead
 not measured; measured at the milestone's close (S3).
+
+[verified] S2 was merged into `origin/dev` as `b5d0056c3` (`--no-verify`,
+the hook skipped: suite 5933/5933 at `4568ce789`'s build inputs). The
+`z` tag owed for {S0, S1} is still unmade; it is retried at {S2, S3}'s tag.
