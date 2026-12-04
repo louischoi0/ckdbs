@@ -285,6 +285,20 @@ enum class RecordType : std::uint8_t {
     kPackedHeapOverwrite = 39,
     kPackedBtreeInsert = 40,
     kPackedUndoWrite = 41,
+    // **An update's undo append and row record as one record** (WAL-AE-001,
+    // `wal.md` §5.2): the envelope names the data page and the writer, and
+    // the payload carries the undo part (the undo page, its offset, the undo
+    // record's fields and the before-image) and the row part (the slot and
+    // the new tuple) - `payload.hpp`, "UPDATE_ROW". Redo rebuilds today's
+    // UNDO_WRITE and HEAP_OVERWRITE payloads from it byte for byte and lays
+    // each on its own page through that page's gates, after a check of both
+    // that refuses the record whole (WAL-AE-001-R5); analysis takes the undo
+    // head from the payload and notes both pages dirty. PACKED_UPDATE_ROW is
+    // its payload packed as GA packs a row kind's. **A format event**: an
+    // older build meets one at redo, past analysis's dirty note of its data
+    // page, and refuses it there as a record it has no applier for.
+    kUpdateRow = 42,
+    kPackedUpdateRow = 43,
     // INDEX_PAGE_INIT (index.md §12.1's proposal) is not assigned: a new
     // index page leaves a divide holding half the entries, so only a full
     // page image describes it.
@@ -296,7 +310,7 @@ enum class RecordType : std::uint8_t {
 // Keep it pinned to the last enumerator; the test that every named type
 // encodes proves it.
 inline constexpr std::uint8_t kMaxAssignedRecordType =
-    static_cast<std::uint8_t>(RecordType::kPackedUndoWrite);
+    static_cast<std::uint8_t>(RecordType::kPackedUpdateRow);
 
 bool IsAssignedRecordType(std::uint8_t raw) noexcept;
 

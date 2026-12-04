@@ -737,6 +737,23 @@ StatusOr<std::uint64_t> TransactionManager::AppendUndo(Transaction& txn,
     return ptr.value();
 }
 
+StatusOr<TransactionManager::UndoReservation> TransactionManager::ReserveUndo(
+    Transaction& txn, UndoRecordFields fields, std::uint64_t tuple_key,
+    std::span<const std::byte> image) {
+    fields.txn_prev_undo_ptr = txn.last_undo_ptr_;
+    fields.tuple_key = tuple_key;
+    if (before_undo_append_for_test_) {
+        if (Status s = before_undo_append_for_test_(fields); !s.ok()) return s;
+    }
+    auto reserved = undo_.Reserve(txn.id_, fields, image);
+    if (!reserved.ok()) return reserved.status();
+    return UndoReservation{std::move(reserved.value()), fields};
+}
+
+void TransactionManager::PublishUndo(Transaction& txn, std::uint64_t ptr) noexcept {
+    txn.last_undo_ptr_ = ptr;
+}
+
 void TransactionManager::Release(Transaction& txn) {
     // Ending a transaction does **not** free it: the caller holds a
     // pointer, and Commit/Abort deliberately leave the object standing so

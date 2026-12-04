@@ -15,7 +15,8 @@
 // **A row write whose records are packed, cut at every record** (GA-S2,
 // `instructions/v3.6.0/workorder-ga-fixed-length-row-in-the-log.md`): an
 // insert, an update and a rollback each log their row records and undo
-// appends packed (kinds 38 to 41, `WalManager::AppendRow`), and a log cut
+// appends packed (kinds 38 to 41, and an update's one record 43,
+// `WalManager::AppendRow`), and a log cut
 // after any one of them mounts through production's recovery with the row
 // the statement's commit decides - never a half of it, never a refusal. Each
 // cell asserts the packed kinds it is about are among the records it cuts,
@@ -160,8 +161,11 @@ TEST_P(PackedRowCrashTest, AnUpdateCutAtEveryRecordMountsWithTheOldRowOrTheNew) 
             ASSERT_TRUE(rig->Snapshot(after.path).ok());
         }
         const std::vector<wal::RecordType> kinds = KindsLogged(before.path, after.path);
-        EXPECT_EQ(Count(kinds, wal::RecordType::kPackedHeapOverwrite), 1u) << c.set;
-        EXPECT_GE(Count(kinds, wal::RecordType::kPackedUndoWrite), 1u) << c.set;
+        // One record for the update's undo append and its row (WAL-AE-001):
+        // no HEAP_OVERWRITE, and an UNDO_WRITE only for a spilled value's
+        // var-heap append.
+        EXPECT_EQ(Count(kinds, wal::RecordType::kPackedUpdateRow), 1u) << c.set;
+        EXPECT_EQ(Count(kinds, wal::RecordType::kPackedHeapOverwrite), 0u) << c.set;
         ExpectEveryRowRecordPacked(kinds);
         CutEverywhere(before.path, after.path,
                       [&](Expeditor& db, bool committed, const std::string& where) {
@@ -205,10 +209,12 @@ TEST_P(PackedRowCrashTest, ARollbackCutAtEveryRecordMountsWithTheRowsAsTheyWere)
         ASSERT_TRUE(rig->Snapshot(after.path).ok());
     }
     const std::vector<wal::RecordType> kinds = KindsLogged(before.path, after.path);
-    // Three forward overwrites and the three compensations that take them
-    // back, each a row record of its own; a heap's insert adds its
-    // relation's `sys.tables` row, overwritten for the id mark.
-    EXPECT_GE(Count(kinds, wal::RecordType::kPackedHeapOverwrite), 6u);
+    // Three forward updates, each one UPDATE_ROW (WAL-AE-001), and the three
+    // compensations that take them back, each a row record of its own; a
+    // heap's insert adds its relation's `sys.tables` row, overwritten for
+    // the id mark.
+    EXPECT_EQ(Count(kinds, wal::RecordType::kPackedUpdateRow), 3u);
+    EXPECT_GE(Count(kinds, wal::RecordType::kPackedHeapOverwrite), 3u);
     EXPECT_EQ(Count(kinds, packed_insert()), 1u);
     EXPECT_EQ(Count(kinds, wal::RecordType::kTxnAbort), 1u);
     EXPECT_EQ(Count(kinds, wal::RecordType::kTxnCommit), 0u);

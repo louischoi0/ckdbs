@@ -262,8 +262,8 @@ StatusOr<DecodedUndoRecord> DecodeUndoRecordTail(std::span<const std::byte> tail
     return out;
 }
 
-Status UndoPageWriteAt(std::span<std::byte, kPageSize> page, std::uint16_t offset,
-                       const UndoRecordFields& fields, std::span<const std::byte> image) {
+Status CheckUndoWriteAt(std::uint16_t offset, const UndoRecordFields& fields,
+                        std::span<const std::byte> image) {
     if (Status s = CheckRecord(fields, image); !s.ok()) return s;
     if (offset < kUndoRecordsOffset) {
         return Status::Corruption("undo record offset " + std::to_string(offset) +
@@ -274,6 +274,13 @@ Status UndoPageWriteAt(std::span<std::byte, kPageSize> page, std::uint16_t offse
         return Status::Corruption("undo record at " + std::to_string(offset) + " needs " +
                                   std::to_string(need) + " bytes and runs past the page");
     }
+    return Status::OK();
+}
+
+Status UndoPageWriteAt(std::span<std::byte, kPageSize> page, std::uint16_t offset,
+                       const UndoRecordFields& fields, std::span<const std::byte> image) {
+    if (Status s = CheckUndoWriteAt(offset, fields, image); !s.ok()) return s;
+    const std::size_t need = kUndoRecordHeaderSize + image.size();
 
     UndoRecordFields written = fields;
     written.image_len = static_cast<std::uint16_t>(image.size());

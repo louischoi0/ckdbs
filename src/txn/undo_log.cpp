@@ -150,6 +150,18 @@ StatusOr<storage::PageRef> UndoLog::TailFor(std::uint64_t trx_id, std::size_t ne
 
 StatusOr<std::uint64_t> UndoLog::Append(std::uint64_t trx_id, const UndoRecordFields& fields,
                                          std::span<const std::byte> image) {
+    auto reserved = Reserve(trx_id, fields, image);
+    if (!reserved.ok()) return reserved.status();
+    const Reservation& r = reserved.value();
+    if (Status s = LogUndoWrite(trx_id, r.page_id, r.offset, fields, image); !s.ok()) {
+        return s;
+    }
+    return r.ptr;
+}
+
+StatusOr<UndoLog::Reservation> UndoLog::Reserve(std::uint64_t trx_id,
+                                                const UndoRecordFields& fields,
+                                                std::span<const std::byte> image) {
     if (image.size() > kMaxUndoImageLen) {
         // Refused here rather than after a page has been allocated for it,
         // so an oversize image does not leak a page. The message names the
@@ -171,10 +183,8 @@ StatusOr<std::uint64_t> UndoLog::Append(std::uint64_t trx_id, const UndoRecordFi
     auto offset = UndoPageAppend(tail.value().bytes(), fields, image);
     if (!offset.ok()) return offset.status();
 
-    if (Status s = LogUndoWrite(trx_id, page_id, offset.value(), fields, image); !s.ok()) {
-        return s;
-    }
-    return EncodeUndoPtr(page_id, offset.value());
+    return Reservation{std::move(tail.value()), page_id, offset.value(),
+                       EncodeUndoPtr(page_id, offset.value())};
 }
 
 StatusOr<UndoVersion> UndoLog::Read(std::uint64_t ptr) {

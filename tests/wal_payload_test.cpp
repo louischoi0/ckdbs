@@ -617,11 +617,12 @@ std::vector<std::byte> SmallIntegerRowPayload() {
 }
 
 TEST(WalPayloadTest, APackedRowKindStandsBesideEachRowKindAndNoOther) {
-    const std::array<std::pair<RecordType, RecordType>, 4> pairs{{
+    const std::array<std::pair<RecordType, RecordType>, 5> pairs{{
         {RecordType::kHeapInsert, RecordType::kPackedHeapInsert},
         {RecordType::kHeapOverwrite, RecordType::kPackedHeapOverwrite},
         {RecordType::kBtreeInsert, RecordType::kPackedBtreeInsert},
         {RecordType::kUndoWrite, RecordType::kPackedUndoWrite},
+        {RecordType::kUpdateRow, RecordType::kPackedUpdateRow},
     }};
     std::size_t packed_kinds = 0;
     std::size_t row_kinds = 0;
@@ -640,8 +641,8 @@ TEST(WalPayloadTest, APackedRowKindStandsBesideEachRowKindAndNoOther) {
         packed_kinds += IsPackedRowRecord(type);
         row_kinds += want_packed != RecordType::kInvalid;
     }
-    EXPECT_EQ(packed_kinds, 4u);
-    EXPECT_EQ(row_kinds, 4u);
+    EXPECT_EQ(packed_kinds, 5u);
+    EXPECT_EQ(row_kinds, 5u);
 }
 
 // GA-R3: the payload rebuilt is the row kind's payload, every byte, and the
@@ -1298,7 +1299,11 @@ TEST(WalPayloadTest, AppendedTypesAreAssignedAndNamed) {
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedHeapOverwrite), 39);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedBtreeInsert), 40);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedUndoWrite), 41);
-    EXPECT_EQ(kMaxAssignedRecordType, 41);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kUpdateRow), 42);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedUpdateRow), 43);
+    EXPECT_EQ(kMaxAssignedRecordType, 43);
+    EXPECT_STREQ(RecordTypeName(RecordType::kUpdateRow), "UPDATE_ROW");
+    EXPECT_STREQ(RecordTypeName(RecordType::kPackedUpdateRow), "PACKED_UPDATE_ROW");
     EXPECT_STREQ(RecordTypeName(RecordType::kPackedHeapInsert), "PACKED_HEAP_INSERT");
     EXPECT_STREQ(RecordTypeName(RecordType::kPackedHeapOverwrite), "PACKED_HEAP_OVERWRITE");
     EXPECT_STREQ(RecordTypeName(RecordType::kPackedBtreeInsert), "PACKED_BTREE_INSERT");

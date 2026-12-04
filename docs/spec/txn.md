@@ -403,6 +403,14 @@ exactly `kUndoRecordHeaderSize + image_len`. `txn_prev_undo_ptr` and `tuple_key`
 at unaligned offsets: the codec memcpy's each field through its offset
 constant and never lays the struct over page bytes.
 
+**How an update's record reaches the log** (WAL-AE-001, `wal.md` §5.2): an
+`UPDATE`'s undo record is written on its page unlogged and held
+(`TransactionManager::ReserveUndo`), logged inside the update's one
+`UPDATE_ROW` record with the row, the page stamped with that record's LSN,
+and only then does `last_undo_ptr` advance (`PublishUndo`) - the head moves
+past no record the log lacks, as `AppendUndo`'s does. The record's bytes on
+the page are this section's, whichever record logged them.
+
 **Three chains, none the same.** `prev_page_id` is page → page in creation
 order; `prior_undo_ptr` is record → record over *one tuple's versions*;
 `txn_prev_undo_ptr` is record → record over *one transaction's writes*,

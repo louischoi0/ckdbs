@@ -535,6 +535,23 @@ public:
     StatusOr<std::uint64_t> AppendUndo(Transaction& txn, UndoRecordFields fields,
                                        std::uint64_t tuple_key, std::span<const std::byte> image);
 
+    // **AppendUndo in two halves, for an update's one record** (WAL-AE-001,
+    // proof §1): `ReserveUndo` writes the record on the held undo page,
+    // unlogged, and answers the fields as written (the chain link and the
+    // key set); the caller logs it inside its UPDATE_ROW, stamps the page,
+    // releases it, and only then calls `PublishUndo` - the head advances only
+    // past a record the log has, as AppendUndo's does. Nothing may suspend
+    // between the two: a checkpoint's begin record reads the head between
+    // tasks on this core.
+    struct UndoReservation {
+        UndoLog::Reservation at;
+        UndoRecordFields fields;
+    };
+    StatusOr<UndoReservation> ReserveUndo(Transaction& txn, UndoRecordFields fields,
+                                          std::uint64_t tuple_key,
+                                          std::span<const std::byte> image);
+    void PublishUndo(Transaction& txn, std::uint64_t ptr) noexcept;
+
     // Runs ahead of every `AppendUndo`; a non-OK return fails that append
     // with nothing written, as a device error on the undo tail would.
     void SetBeforeUndoAppendForTest(std::function<Status(const UndoRecordFields&)> hook) {

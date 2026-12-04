@@ -474,6 +474,89 @@ StatusOr<DecodedUndoWrite> DecodeUndoWrite(std::span<const std::byte> in) {
     return decoded;
 }
 
+// ---- UPDATE_ROW ----------------------------------------------------------
+
+StatusOr<std::size_t> EncodeUpdateRow(std::span<std::byte> out, const UpdateRowFields& fields,
+                                      std::span<const std::byte> before,
+                                      std::span<const std::byte> tuple) {
+    if (tuple.size() > 0xFFFFu) {
+        return Status::InvalidArgument("wal payload: UPDATE_ROW tuple longer than a u16 length");
+    }
+    // One length for both images (invariant 13): the writer's before-image
+    // is the version it read from the same slot.
+    if (before.size() != tuple.size()) {
+        return Status::InvalidArgument("wal payload: UPDATE_ROW before-image of " +
+                                       std::to_string(before.size()) + " bytes beside a tuple of " +
+                                       std::to_string(tuple.size()));
+    }
+    if (fields.prior_trx_id > kMaxTxnId) {
+        return Status::InvalidArgument("wal payload: UPDATE_ROW prior_trx_id exceeds 48 bits");
+    }
+    const std::size_t total = UpdateRowSize(tuple.size());
+    if (Status s = CheckOutputSize(out, total, "UPDATE_ROW"); !s.ok()) return s;
+
+    Store<PageId>(out, kUpdateRowUndoPageOffset, fields.undo_page_id);
+    Store<std::uint16_t>(out, kUpdateRowUndoOffsetOffset, fields.undo_offset);
+    Store<std::uint16_t>(out, kUpdateRowSlotOffset, fields.slot);
+    Store<std::uint16_t>(out, kUpdateRowTupleLenOffset, static_cast<std::uint16_t>(tuple.size()));
+    Store<std::uint8_t>(out, kUpdateRowUndoTypeOffset, fields.undo_type);
+    Store<std::uint8_t>(out, kUpdateRowUndoFlagsOffset, fields.undo_flags);
+    Store<std::uint16_t>(out, kUpdateRowUndoReservedOffset, fields.undo_reserved);
+    Store<std::uint16_t>(out, kUpdateRowZeroOffset, 0);
+    Store<std::uint64_t>(out, kUpdateRowPriorTrxIdOffset, fields.prior_trx_id);
+    Store<std::uint64_t>(out, kUpdateRowPriorUndoPtrOffset, fields.prior_undo_ptr);
+    Store<std::uint64_t>(out, kUpdateRowTxnPrevUndoPtrOffset, fields.txn_prev_undo_ptr);
+    Store<std::uint64_t>(out, kUpdateRowTupleKeyOffset, fields.tuple_key);
+    if (!tuple.empty()) {
+        std::memcpy(out.data() + kUpdateRowFixedSize, before.data(), before.size());
+        std::memcpy(out.data() + kUpdateRowFixedSize + before.size(), tuple.data(), tuple.size());
+    }
+    return total;
+}
+
+StatusOr<DecodedUpdateRow> DecodeUpdateRow(std::span<const std::byte> in, bool rebuilt) {
+    if (Status s = CheckInputSize(in, kUpdateRowFixedSize, "UPDATE_ROW"); !s.ok()) return s;
+    DecodedUpdateRow decoded{};
+    UpdateRowFields& f = decoded.fields;
+    f.undo_page_id = Load<PageId>(in, kUpdateRowUndoPageOffset);
+    f.undo_offset = Load<std::uint16_t>(in, kUpdateRowUndoOffsetOffset);
+    f.slot = Load<std::uint16_t>(in, kUpdateRowSlotOffset);
+    f.tuple_len = Load<std::uint16_t>(in, kUpdateRowTupleLenOffset);
+    f.undo_type = Load<std::uint8_t>(in, kUpdateRowUndoTypeOffset);
+    f.undo_flags = Load<std::uint8_t>(in, kUpdateRowUndoFlagsOffset);
+    f.undo_reserved = Load<std::uint16_t>(in, kUpdateRowUndoReservedOffset);
+    f.prior_trx_id = Load<std::uint64_t>(in, kUpdateRowPriorTrxIdOffset);
+    f.prior_undo_ptr = Load<std::uint64_t>(in, kUpdateRowPriorUndoPtrOffset);
+    f.txn_prev_undo_ptr = Load<std::uint64_t>(in, kUpdateRowTxnPrevUndoPtrOffset);
+    f.tuple_key = Load<std::uint64_t>(in, kUpdateRowTupleKeyOffset);
+
+    // Exactly one encoding (WAL-AE-001-R5): the payload is its size, or that
+    // size padded with zeros to the record alignment as a verbatim record
+    // arrives; a packed one is rebuilt to its size exactly.
+    const std::size_t need = UpdateRowSize(f.tuple_len);
+    if (in.size() < need || in.size() > (rebuilt ? need : AlignToRecord(need))) {
+        return Status::Corruption("wal payload: UPDATE_ROW of tuple_len " +
+                                  std::to_string(f.tuple_len) + " is " +
+                                  std::to_string(in.size()) + " bytes, not " + std::to_string(need));
+    }
+    for (std::size_t i = need; i < in.size(); ++i) {
+        if (in[i] != std::byte{0}) {
+            return Status::Corruption("wal payload: UPDATE_ROW padding holds a nonzero byte");
+        }
+    }
+    if (Load<std::uint16_t>(in, kUpdateRowZeroOffset) != 0) {
+        return Status::Corruption("wal payload: UPDATE_ROW zero field holds a nonzero byte");
+    }
+    if (Status s = CheckTxnId(f.prior_trx_id, "UPDATE_ROW prior_trx_id"); !s.ok()) return s;
+    if (f.undo_page_id == 0 || f.undo_page_id == kInvalidPageId) {
+        return Status::Corruption("wal payload: UPDATE_ROW names undo page " +
+                                  std::to_string(f.undo_page_id));
+    }
+    decoded.before = in.subspan(kUpdateRowFixedSize, f.tuple_len);
+    decoded.tuple = in.subspan(kUpdateRowFixedSize + f.tuple_len, f.tuple_len);
+    return decoded;
+}
+
 // ---- FULL_PAGE_IMAGE -----------------------------------------------------
 
 StatusOr<std::size_t> EncodeFullPageImage(std::span<std::byte> out,

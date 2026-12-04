@@ -1,5 +1,8 @@
 #include "kds/server/command_dispatcher.hpp"
 
+#include <cassert>
+#include <optional>
+
 #include "kds/base/cycle_guard.hpp"
 #include "kds/sched/ash_sampler.hpp"
 #include "kds/server/backup.hpp"
@@ -2991,13 +2994,16 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         kinds({wal::RecordType::kPackedBtreeSplit}, "packed_split");
         // **The row's records, apart** (GA): this core's appends of a row
         // record or an undo append as its row kind (HEAP_INSERT,
-        // HEAP_OVERWRITE, BTREE_INSERT, UNDO_WRITE) and packed (kinds 38 to
-        // 41), each four kinds summed.
+        // HEAP_OVERWRITE, BTREE_INSERT, UNDO_WRITE, and an update's one
+        // record UPDATE_ROW, WAL-AE-001) and packed (kinds 38 to 41 and 43),
+        // each five kinds summed.
         kinds({wal::RecordType::kHeapInsert, wal::RecordType::kHeapOverwrite,
-               wal::RecordType::kBtreeInsert, wal::RecordType::kUndoWrite},
+               wal::RecordType::kBtreeInsert, wal::RecordType::kUndoWrite,
+               wal::RecordType::kUpdateRow},
               "row");
         kinds({wal::RecordType::kPackedHeapInsert, wal::RecordType::kPackedHeapOverwrite,
-               wal::RecordType::kPackedBtreeInsert, wal::RecordType::kPackedUndoWrite},
+               wal::RecordType::kPackedBtreeInsert, wal::RecordType::kPackedUndoWrite,
+               wal::RecordType::kPackedUpdateRow},
               "packed_row");
         os << " wal_group_commits=" << wal_stats.group_commits
            << " wal_group_batches=" << wal_stats.group_batches
@@ -17139,8 +17145,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         //
         // **The no-refuse window opens first** (BE-Q11): the assertion
         // reservation below is this row's first write, then its spills, and
-        // the undo record, the overwrite, the indexes and an index root's
-        // re-publish each fetch or create after one. A full pool refuses
+        // the indexes, an index root's re-publish, the undo record and the
+        // overwrite each fetch or create after one. A full pool refuses
         // here, with nothing of this row written; earlier rows are on the
         // trail. Closed when this row's visit returns.
         auto window = storage::NoRefuseWindow::Open(page_store_);
@@ -17183,87 +17189,19 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
                               log_spill ? &log_spill : nullptr});
         if (!encoded.ok()) return encoded.status();
 
-        // HOT-style in-place overwrite - see PageView::OverwriteTuple's
-        // comment. There is no retire+reinsert fallback because there is
-        // nothing to fall back *from*: under the fixed-length rule the new
-        // payload is exactly the same size as the old one, since a row's
-        // size is a schema constant and not a function of its values
-        // (invariant 13).
+        // ---- The index half, first (WAL-AE-001, proof §1 (iii)) -----------
         //
-        // That is the property the whole fixed-length rule exists for. An
-        // UPDATE can never migrate a tuple, so combined with the immutable
-        // min_key a row's (page_id, slot) is stable for life until relayout
-        // moves it on purpose - which is what stops an UPDATE from burning
-        // Waystone trail entries through epoch churn, and why no page's
-        // min_key can be invalidated by one.
-        // Re-fetched rather than written through `page`: encoding may have
-        // appended to the var-heap, and a store is free to move its frames
-        // when it hands out a new page (the same reason heap_chain.cpp
-        // re-fetches its tail after CreateNew()).
-        // ---- The before-image (docs/spec/txn.md section 3.3) ----------------
-        //
-        // Written **before** the page is overwritten, and the tuple is
-        // stamped with the pointer it returns. A tuple carrying an
-        // undo_ptr whose record was never written is a version chain that
-        // dead-ends in garbage, so a failure here abandons the write.
-        std::uint64_t new_trx_id = trx_id;
-        std::uint64_t new_undo_ptr = undo_ptr;
-        if (scope.txn != nullptr) {
-            // The bytes as they stand: `payload_copy`, the version this walk
-            // read - not reconstructed from `row`, which has had the SET list
-            // applied and would restore the *new* values. Nothing has written
-            // the slot since the copy: the walk holds this page's write
-            // `PageRef` and carries no `co_await` (`WriteWalk::Claim`'s
-            // argument), and the new image the carry starts from is
-            // the same buffer (BN-R3).
-            const std::vector<std::byte>& image = payload_copy;
-
-            txn::UndoRecordFields rec{};
-            rec.prior_trx_id = trx_id;
-            rec.prior_undo_ptr = undo_ptr;
-            rec.target_page_id = page_id;
-            rec.target_slot = slot;
-            rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kOverwrite);
-
-            auto ptr = txn_->AppendUndo(*scope.txn, rec, id, image);
-            if (!ptr.ok()) return ptr.status();
-            new_trx_id = scope.txn->id();
-            new_undo_ptr = ptr.value();
-
-            // What rollback compensates from. Recorded before the
-            // mutation, so an abort can undo a write a later failure
-            // interrupted.
-            txn_->NoteOverwrite(*scope.txn, ta.oid, page_id, slot, id, trx_id, undo_ptr,
-                                image);
-        }
-
-        auto page_again = page_store_.Get(page_id);
-        if (!page_again.ok()) return page_again.status();
-        heap::PageView fresh(page_again.value().bytes());
-        if (Status s = fresh.OverwriteTuple(slot, encoded.value(), new_trx_id, new_undo_ptr);
-            !s.ok()) {
-            return s;
-        }
-
-        // ---- The Cabin witness, UPDATE half (docs/spec/cabin.md §5) -----
-        //
-        // `row` now holds the **new** values, so this appends the tuple key
-        // to v′'s set for every cabined column. The old value's set is
-        // deliberately left alone: a pre-update snapshot is still entitled
-        // to match through it, and for newer readers the stale entry is a
-        // surplus the read-time key re-check subtracts. Removal here would
-        // be incorrect, not an optimization forgone.
-        //
-        // The location is unchanged by construction - an UPDATE is an
-        // in-place overwrite under invariant 13 - so the appended hint is
-        // the row's real address.
-        if (witnessed) {
-            NoteCabinWrite(ta, row, /*first_col_pos=*/0, id, page_id, slot, previous);
-        }
-
-        // The index half. `previous` is what makes §2's rule work: an UPDATE
-        // that moved no key and no covered column appends nothing, which is
-        // what keeps an index from growing by an entry per write forever.
+        // `previous` is what makes §2's rule work: an UPDATE that moved no
+        // key and no covered column appends nothing, which is what keeps an
+        // index from growing by an entry per write forever. **Ahead of the
+        // undo record and the overwrite**: the row's one record (UPDATE_ROW)
+        // goes after every index entry that reaches the new version (IX13,
+        // `index.md` §12.1), and the undo page it carries is held from its
+        // reserve to its stamp with no descent between. Maintenance reads
+        // neither this page nor the overwrite - it encodes from `row` and
+        // `encoded` - and this page is held exclusive across both, so no
+        // reader sees the order. A refusal here leaves this page and the
+        // undo log untouched; entries made before it dangle, as IX1 allows.
         std::vector<exec::IndexWrite> index_writes;
         const exec::IndexWriteLog log_index = IndexWriteLogFor(scope, index_writes);
         // A heap's entry carries the row's rowid, which an in-place
@@ -17286,34 +17224,138 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         unique_holds.Release();
         unique_cleared.reset();
 
-        // ---- HEAP_OVERWRITE (wal.md section 5.2) -----------------------
+        // ---- The before-image (docs/spec/txn.md section 3.3) ----------------
         //
-        // UPDATE was unlogged **entirely** before this: it mutated a page
-        // and told the log nothing, so a crash lost the change with no
-        // record that it had happened. Logged now, after the undo record it
-        // points at *and* after the index entries that reach the new
-        // version - both for the same reason the var-heap has: a replay must
-        // never reach a pointer that resolves to nothing, and a version no
-        // index entry names is a row a probe cannot find
-        // (docs/spec/index.md §12.1).
-        if (wal_ != nullptr && scope.txn != nullptr) {
-            // The var-heap's records are already in the log (`SpillLogFor`):
-            // the cell in the tuple record below points into those pages, so
-            // the records that create, link and fill them precede it.
-            // The index entries were logged as maintenance made them, under
-            // this transaction (`IndexWriteLogFor`).
+        // Written **before** the page is overwritten, and the tuple is
+        // stamped with the pointer it returns. A tuple carrying an
+        // undo_ptr whose record was never written is a version chain that
+        // dead-ends in garbage, so a failure here abandons the write.
+        //
+        // **Logged with the row as one record, UPDATE_ROW** (WAL-AE-001,
+        // `wal.md` §5.2), where a log is kept: the undo record is reserved on
+        // its page, held, unlogged; the record is encoded whole before this
+        // page is overwritten, so everything that can refuse runs while the
+        // overwrite has not happened; the append stamps both pages, and only
+        // then is the undo page released and the transaction's head published
+        // (proof §1, §6). Nothing between the reserve and the publish
+        // suspends. With no log, the undo record is appended as it always was
+        // and nothing is logged.
+        std::uint64_t new_trx_id = trx_id;
+        std::uint64_t new_undo_ptr = undo_ptr;
+        std::optional<txn::TransactionManager::UndoReservation> reserved;
+        std::vector<std::byte> update_record;
+        if (scope.txn != nullptr) {
+            // The bytes as they stand: `payload_copy`, the version this walk
+            // read - not reconstructed from `row`, which has had the SET list
+            // applied and would restore the *new* values. Nothing has written
+            // the slot since the copy: the walk holds this page's write
+            // `PageRef` and carries no `co_await` (`WriteWalk::Claim`'s
+            // argument), and the new image the carry starts from is
+            // the same buffer (BN-R3).
+            const std::vector<std::byte>& image = payload_copy;
+            // One length for both images (invariant 13): `EncodeAssigned`
+            // refuses a `payload_copy` of another and copies it.
+            assert(image.size() == encoded.value().size());
 
-            std::vector<std::byte> buf(wal::kHeapWriteFixedSize + encoded.value().size());
-            const wal::HeapWritePayload fields{
-                new_trx_id, new_undo_ptr, slot,
-                static_cast<std::uint16_t>(encoded.value().size())};
-            if (auto n = wal::EncodeHeapWrite(buf, fields, encoded.value()); !n.ok()) {
-                return n.status();
+            txn::UndoRecordFields rec{};
+            rec.prior_trx_id = trx_id;
+            rec.prior_undo_ptr = undo_ptr;
+            rec.target_page_id = page_id;
+            rec.target_slot = slot;
+            rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kOverwrite);
+
+            if (wal_ != nullptr) {
+                auto r = txn_->ReserveUndo(*scope.txn, rec, id, image);
+                if (!r.ok()) return r.status();
+                reserved.emplace(std::move(r.value()));
+                const txn::UndoRecordFields& f = reserved->fields;
+                const wal::UpdateRowFields fields{
+                    reserved->at.page_id, reserved->at.offset, slot, 0, f.type, f.flags,
+                    f.reserved, f.prior_trx_id, f.prior_undo_ptr, f.txn_prev_undo_ptr,
+                    f.tuple_key};
+                update_record.resize(wal::UpdateRowSize(encoded.value().size()));
+                if (auto n = wal::EncodeUpdateRow(update_record, fields, image, encoded.value());
+                    !n.ok()) {
+                    return n.status();
+                }
+                new_undo_ptr = reserved->at.ptr;
+            } else {
+                auto ptr = txn_->AppendUndo(*scope.txn, rec, id, image);
+                if (!ptr.ok()) return ptr.status();
+                new_undo_ptr = ptr.value();
             }
-            auto rec = wal_->AppendRow(
-                wal::RecordSpec{wal::RecordType::kHeapOverwrite, scope.txn->id(), page_id}, buf);
-            if (!rec.ok()) return rec.status();
-            if (Status s = page_store_.StampPageLsn(page_id, rec.value()); !s.ok()) return s;
+            new_trx_id = scope.txn->id();
+
+            // What rollback compensates from. Recorded before the
+            // mutation, so an abort can undo a write a later failure
+            // interrupted.
+            txn_->NoteOverwrite(*scope.txn, ta.oid, page_id, slot, id, trx_id, undo_ptr,
+                                image);
+        }
+
+        // HOT-style in-place overwrite - see PageView::OverwriteTuple's
+        // comment. There is no retire+reinsert fallback because there is
+        // nothing to fall back *from*: under the fixed-length rule the new
+        // payload is exactly the same size as the old one, since a row's
+        // size is a schema constant and not a function of its values
+        // (invariant 13).
+        //
+        // That is the property the whole fixed-length rule exists for. An
+        // UPDATE can never migrate a tuple, so combined with the immutable
+        // min_key a row's (page_id, slot) is stable for life until relayout
+        // moves it on purpose - which is what stops an UPDATE from burning
+        // Waystone trail entries through epoch churn, and why no page's
+        // min_key can be invalidated by one.
+        // Re-fetched rather than written through `page`: encoding may have
+        // appended to the var-heap, and a store is free to move its frames
+        // when it hands out a new page (the same reason heap_chain.cpp
+        // re-fetches its tail after CreateNew()).
+        auto page_again = page_store_.Get(page_id);
+        if (!page_again.ok()) return page_again.status();
+        heap::PageView fresh(page_again.value().bytes());
+        if (Status s = fresh.OverwriteTuple(slot, encoded.value(), new_trx_id, new_undo_ptr);
+            !s.ok()) {
+            return s;
+        }
+
+        // ---- UPDATE_ROW (wal.md section 5.2) ----------------------------
+        //
+        // After the var-heap's records (`SpillLogFor`: the cell points into
+        // those pages) and after the index entries that reach the new
+        // version, so a replay never reaches a pointer that resolves to
+        // nothing and never holds a version no index entry names
+        // (docs/spec/index.md §12.1). **A refusal stops the log**: both
+        // pages already hold their changes, and no durable record backs
+        // either (proof §6).
+        if (reserved) {
+            auto lsn = wal_->AppendRowOrStop(
+                wal::RecordSpec{wal::RecordType::kUpdateRow, scope.txn->id(), page_id},
+                update_record);
+            if (!lsn.ok()) return lsn.status();
+            if (Status s = page_store_.StampPageLsn(reserved->at.page_id, lsn.value()); !s.ok()) {
+                return s;
+            }
+            if (Status s = page_store_.StampPageLsn(page_id, lsn.value()); !s.ok()) return s;
+            const std::uint64_t head = reserved->at.ptr;
+            reserved.reset();  // the undo page goes back once stamped
+            txn_->PublishUndo(*scope.txn, head);
+        }
+
+        // ---- The Cabin witness, UPDATE half (docs/spec/cabin.md §5) -----
+        //
+        // `row` now holds the **new** values, so this appends the tuple key
+        // to v′'s set for every cabined column. The old value's set is
+        // deliberately left alone: a pre-update snapshot is still entitled
+        // to match through it, and for newer readers the stale entry is a
+        // surplus the read-time key re-check subtracts. Removal here would
+        // be incorrect, not an optimization forgone.
+        //
+        // The location is unchanged by construction - an UPDATE is an
+        // in-place overwrite under invariant 13 - so the appended hint is
+        // the row's real address. After the record and the undo page's
+        // release: it fetches this page and appends to the instance's store.
+        if (witnessed) {
+            NoteCabinWrite(ta, row, /*first_col_pos=*/0, id, page_id, slot, previous);
         }
 
         ++updated;

@@ -201,7 +201,15 @@ namespace {
 // script alone: a simulated device draws its keys from
 // `LogDevice::DrawRecordKey`'s fixed sequence and is bootstrapped under
 // `kUnnamedVolumeId` - which `TheSingleCoreScriptIsDeterministic` reads.
-constexpr std::uint32_t kGoldenLogCrc = 0x1cd1b103u;
+// **Re-pinned at WAL-AE-001-S2** (on `wf-wal-ae-001`,
+// `instructions/v3.6.0/workorder-wal-ae-001-update-as-one-record.md` E1):
+// the script's two logged `UPDATE`s each log one `UPDATE_ROW` (42, packed
+// 43) where they logged an `UNDO_WRITE` and a `HEAP_OVERWRITE`, so those
+// records' kinds, lengths and payloads change and every later record's LSN
+// moves down with them. The two payloads the record rebuilds are the ones the
+// two records carried, byte for byte (`wal_update_row_test.cpp`); no other
+// record's format changes.
+constexpr std::uint32_t kGoldenLogCrc = 0x3d7a1fabu;
 
 const char* const kScript[] = {
     "CREATE TABLE golden_heap (id int64, v int64, name varchar) HEAP",
