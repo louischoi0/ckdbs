@@ -2,7 +2,7 @@
 
 Status: **WRITTEN AND OPENED 2026-12-04; S0, S1 LANDED** (H3, H4 hold;
 H1 inside A's interval; H2 refuted by the letter); **CLOSED NARROW
-2026-12-04** (S2: the option's default stays off). On the operator's word, given
+2026-12-04** (S2: the option's default stays off); **THE LINE ENDS HERE** (Q1 (c), the operator's: no further order measures the pool). On the operator's word, given
 in Korean and rendered here: *"Continue the work, using the hand-over
 below"* (WAL-AB-003 §7, "Handed over 2026-12-04, after the close"), and
 the operator's answers to CLA's four questions at the opening (§1).
@@ -98,7 +98,7 @@ at about 3 minutes each (90 s idle, a 6 s probe, an 85 s cell) are about
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| Q1 | H7 (the pool fills from retirement, a longer cell) and H8 (one core), which WAL-AB-002-Q6's bar needs: in which order, under which method? | a WAL-AB-005 under `DEV-FIXED` at `L100`: a cell whose window opens 60 s in (H7), then one-core cells of both arms (H8); `L0`'s S1 cells beside them now that WAL-AB-003-Q3 and Q4 are marked | (b) `DEV-GATED` for both; (c) stop here, the pool stays off | open |
+| Q1 | H7 (the pool fills from retirement, a longer cell) and H8 (one core), which WAL-AB-002-Q6's bar needs: in which order, under which method? | a WAL-AB-005 under `DEV-FIXED` at `L100`: a cell whose window opens 60 s in (H7), then one-core cells of both arms (H8); `L0`'s S1 cells beside them now that WAL-AB-003-Q3 and Q4 are marked | (b) `DEV-GATED` for both; (c) stop here, the pool stays off | **(c), the operator's, 2026-12-04** (`raft-marks-2026-12-04.md` §5): the line ends with this order; `KDS_WAL_SEGMENT_POOL` stays off by default, and no WAL-AB-005 is written |
 
 ## 6. What WAL-AB-004 does not do
 
@@ -194,3 +194,14 @@ launcher lacking its execute bit). Results file:
 - **Left for the operator**: Q1 (H7, H8, `L0`'s S1 cells: in which order,
   under which method); H2's cause on the drive; the launcher's fixes
   (S1's review) for the next runner.
+
+### The line ends, 2026-12-04, after the close
+
+On the operator's word, given in Korean and rendered here: *"It seems
+better to finish this line here. For now, keeping the default off looks
+better."* Q1 is marked (c). **No further order measures the body pool**:
+H7, H8, `L0`'s S1 cells and H2's cause on the drive stay unread, and the
+launcher's fixes have no runner to go to. `KDS_WAL_SEGMENT_POOL` stays a
+build option, off by default (`docs/spec/wal.md` §4.1, unchanged); its
+code and tests are kept as built. KG-513 and KG-514 stand as they are
+stated.

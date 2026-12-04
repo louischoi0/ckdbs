@@ -907,6 +907,8 @@ re-read sixteen**; the others are as true as the commit each names.
   seconds (WAL-AB-002's H3) were not read on the drive. **Not struck**;
   the default stays off.
   `instructions/v3.6.0/workorder-wal-ab-004-pool-read-back-on-the-drive.md`.
+  **The line ends there** (WAL-AB-004-Q1 (c), the operator's, 2026-12-04):
+  no further order measures the pool; the option stays off by default.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).

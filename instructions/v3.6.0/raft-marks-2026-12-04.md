@@ -42,3 +42,12 @@ in English.
 | **Does not settle** | H7, H8, `L0`'s S1 cells (WAL-AB-004-Q1); the option's default |
 | **Recorded at** | this file; WAL-AB-004 §1; WAL-AB-003 §5; `index.md`; `milestones.md` |
 
+## 5. The body pool's line ends; the option stays off
+
+| | |
+|---|---|
+| **Words** | After WAL-AB-004's close and its merge into `main` (`v3.6.8`), to CLA's proposal of a WAL-AB-005 for H7, H8 and `L0`: *"It seems better to finish this line here. For now, keeping the default off looks better."* (given in Korean in an interactive session, rendered here) |
+| **Mark** | **WAL-AB-004-Q1 (c)** `[operator]`: no further order measures the body pool; `KDS_WAL_SEGMENT_POOL` stays a build option, off by default. Recorded by CLA on `wal-ab-004-pool-read-back-gated`, documents only. `[design]`, CLA's: that the option's code and tests are kept as built, not removed |
+| **Does not settle** | whether the option and its code are ever removed; WAL-AB-002's H7 and H8, `L0`'s S1 cells, WAL-AB-004's H2 cause - unread |
+| **Recorded at** | this file; WAL-AB-004 §5, §7; `known-gaps.md` KG-514; `index.md` |
+
