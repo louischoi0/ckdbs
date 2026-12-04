@@ -3,7 +3,7 @@
 Status: **WRITTEN AND OPENED 2026-12-04; S0 LANDED NARROW** (H1 holds at
 `L100` and `L1000`, refuted by the letter at `L0`); **S1 LANDED** (H4, H5
 hold at each level; H6 refuted at both; H3 at `L100` and H7 not decided);
-**CLOSED NARROW 2026-12-04** (S2: the option's default stays off) (§7).
+**CLOSED NARROW 2026-12-04** (S2: the option's default stays off); **HANDED OVER 2026-12-04** - §7's last entry says what the next session does first.
 On the operator's word, given in
 Korean and rendered here: *"Continue the work you could not do because of
 the permission problem."* Worked by CLA in an interactive session on the
