@@ -1,6 +1,11 @@
 # Work order WAL-AD-001 - the page images a commit pays, by what re-armed them, against the checkpoint cadence: a measurement before any setting or code moves
 
-Status: **OPENED 2026-12-04, whole** (Q0 (a), §5's marks; runner run
+Status: **CLOSED 2026-12-04** at S2 (runner run 1796356724589, auto gate):
+H1, H2 verified; H3's log verified, its wait refuted by the letter at one
+core and 30 s on one run; H4 refuted as written at one core; H5 holds in
+the window; Q4 marked keep 5,000 ms, CLA's proposal, not the operator's
+word (§5, `raft-marks-2026-12-04.md` §7). No engine code landed.
+**OPENED 2026-12-04, whole** (Q0 (a), §5's marks; runner run
 1796353327171, auto gate), on `wf-wal-ad-001` from `906f9f021`. Written
 2026-12-04 (`raft-marks-2026-12-04.md` §2),
 on the operator's words, given in Korean and rendered here: to CLA's answer
@@ -28,7 +33,7 @@ with `path:line` at `887763b5`; `[measured]` quoted, with its file;
 `[design]` CLA's, unbuilt; `[assumed]` unverified; `[quiet-wrong]` where a
 wrong choice turns a correct answer into a wrong one with no error.
 
-Related: `docs/spec/wal.md` §8 (images), §10, §11 (checkpoints), §14;
+Related: `docs/spec/wal.md` §8 (flush order), §10 (images), §11 (checkpoints), §14;
 `docs/spec/eviction.md` EV2, EV5; `docs/spec/page.md` §8;
 `instructions/v3.4.0/workorder-db-torn-page-healing.md`;
 `instructions/v3.4.0/workorder-dh-page-image-volume.md`;
@@ -49,7 +54,7 @@ checkpoint fell inside 20 s (`results-ga-s0-v3.5.3-298-gd5eb5e2e4.md`).
 
 `[source-read]` **KDS owes an image on a different rule from PostgreSQL's**:
 a frame owes one from its fault-in and from every writeback copy, and the
-write fetch pays it (`docs/spec/wal.md` §8, "Adopted with the checksum
+write fetch pays it (`docs/spec/wal.md` §10, "Adopted with the checksum
 decision"); "the volume follows the writeback rate - the checkpoint's
 cadence and the pool's pressure". PostgreSQL's full-page write is owed once
 a checkpoint per page. `checkpoint_interval_ms` is 5,000 by default
@@ -68,7 +73,7 @@ timed after each, so that the operator decides the default on figures.
 
 ## 1. The tree as read `[source-read]`, at `887763b5`
 
-- **The image rule** is `wal.md` §8 as quoted in §0: owed from fault-in and
+- **The image rule** is `wal.md` §10 as quoted in §0: owed from fault-in and
   from every writeback copy, paid by `FetchPinned` for write once the latch
   is granted, packed where the page shrinks (DH), stamped so that it is in
   every replay range that could need it. A split's pages are imaged in its
@@ -143,7 +148,7 @@ and a mount on the same files, timed as FD-S1 timed it.
 | Q1 | The cells. | scenario 5 at one core and four, `group`, the bench's default pool and warehouses; A2's four intervals; A3 after each | (b) also eight cores, for FD-S1's comparison; (c) also a pool under the working set, to read eviction's share | (a), CLA's proposal, adopted under auto gate (runner run 1796353327171), 2026-12-04 |
 | Q2 | The method (`DEV-*`). | `DEV-GATED` for A2 and A3, since the image bytes reach the device; `DEV-TMPFS` once for A1, to read attribution without the device | (b) `DEV-FIXED` at `L100` once WAL-AB-002-S0 has verified the rig | (a), CLA's proposal, adopted under auto gate (runner run 1796353327171), 2026-12-04 |
 | Q3 | What a mount may cost. | no bar set here: S1 reports the mount against the interval and Q4 decides | (b) a bar now, the operator's number | (a), CLA's proposal, adopted under auto gate (runner run 1796353327171), 2026-12-04 |
-| Q4 | Whether the default moves. | decided on S1's figures by the operator; CLA's results file proposes a value with its mount and its image bytes side by side | - | |
+| Q4 | Whether the default moves. | decided on S1's figures by the operator; CLA's results file proposes a value with its mount and its image bytes side by side | - | **keep 5,000 ms** (S1's results file, "Q4"), CLA's proposal, adopted under auto gate (runner run 1796356724589), 2026-12-04 (`raft-marks-2026-12-04.md` §7) |
 
 ## 6. Stages
 
@@ -151,7 +156,7 @@ and a mount on the same files, timed as FD-S1 timed it.
 |---|---|---|
 | **S0** | §1 re-read at the opening commit; the working set against the pool for Q1's cells; A1's spike and its cells; H1 answered; a stop | `bench/<version>/results-wal-ad-001-s0-<describe>.md`; the spike's branch named in it |
 | **S1** | A2 and A3, interleaved with an A/A pair at 5 s; H2 to H5 answered; the proposal Q4 is asked on | `bench/<version>/results-wal-ad-001-s1-<describe>.md` |
-| **S2** | the close: `wal.md` §8's sentence on what the volume follows restated with the figures, `known-gaps.md` where a finding has no order, and Q4's mark recorded | `wal.md`, `known-gaps.md`, the raft marks |
+| **S2** | the close: `wal.md` §10's sentence on what the volume follows restated with the figures, `known-gaps.md` where a finding has no order, and Q4's mark recorded | `wal.md`, `known-gaps.md`, the raft marks |
 
 `[PROPOSED]` tag group: the close only (three stages, no engine change).
 
@@ -265,3 +270,43 @@ the build inputs of `906f9f021` unmodified);
   `instructions/` only); 5902/5902 at `-j4` on the build inputs of
   `906f9f021` (S0's run).
 
+### S2 landed 2026-12-04 (the close)
+
+[verified] The close, documents only, on `wf-wal-ad-001` from `70de2ddbc`
+(runner run 1796356724589, auto gate).
+
+- **Q4 marked**: keep `checkpoint_interval_ms` at 5,000 - CLA's proposal
+  from S1's results file, adopted under auto gate, not the operator's word
+  (§5; `raft-marks-2026-12-04.md` §7).
+- **`docs/spec/wal.md` §10** (this order cited the image rule as §8 from
+  its writing; it was §10 at `887763b5` too, corrected here): the sentence
+  on what the image volume follows restated with S0's and S1's figures -
+  with the working set in the pool and a volume made in the run the
+  cadence re-arms all of it, a count an interval; 577 to 851 B a
+  commit, 10 to 15 % of the log, at 5 s; 30 s takes 83 to 85 % off for a
+  longer replay range; the mount linear in records replayed.
+- **`known-gaps.md` KG-034**: S1's replay range (between about one and
+  `cores + 1` intervals, by where the kill falls), the 30 s interval's
+  steady range unmeasured, and the WAL directory's growth with no cadence;
+  no order owns reading them at steady state.
+- **Close measurement**: none applies - no engine code or build input moved
+  across the milestone (`906f9f021` to this commit: `tools/`, `bench/`,
+  `instructions/`, `docs/` only), so there is no overhead to read.
+- **Suite**: not re-run - no build input changed; 5902/5902 at `-j4` on the
+  build inputs of `906f9f021` (S0's run).
+- The spike branch `wal-ad-001-s0-spike` (`7f3fd4192`, local only, never
+  pushed) is **not deleted**: the runner's auto gate refused `git branch -D`
+  as a history-destroying command. R2's deletion is owed by hand; its patch
+  stays in S0's archive.
+- Tag: `v3.6.10` on this stage's landing commit, the close only (§6's
+  group; no superblock move, so no `y`).
+- **Review** (`critics-developer`): applied - the image rule is `wal.md`
+  §10, not §8 (corrected in this order's Related line, §0, §1, §6 and in
+  the marks); §10's new sentence scoped to a volume made in the run and
+  S0's method named; the §7 mark's basis stated as the A/A reading per core
+  count rather than "no change"; H3's and H4's refutations scoped to one
+  core in the Status line; KG-034's idle tail stated for every 5 s kill,
+  and "nothing recycles" bounded by another path's checkpoint; the index
+  row's stale Q4 clause and the 300 s cell removed. Not applied: cutting
+  the figures out of `wal.md` §10 (§6 asks that sentence restated with
+  the figures).
