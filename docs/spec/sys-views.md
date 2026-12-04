@@ -926,6 +926,14 @@ and the step that starts its pass); and the passes' totals from the process's
 start: `index_purge_entries_read`, `index_purge_entries_removed` and
 `index_purge_rows_skipped`, the rows whose unit a writer held.
 
+**The `disk_queue` section** (IO-AA-001-S3, R4) names the disk seam's
+backend in force, chosen once at `Start` (`sched.md` §2): `disk_queue`,
+`thread`, `ring` or `sim`; then the instance's counts since `Start`:
+`disk_queue_submitted`, requests handed on rather than completed at the ask;
+`disk_queue_completed`, those of them read; `disk_queue_full`, requests B-ring
+made at the ask because the asking core's slots were all in flight. Absent
+where the dispatcher holds no queue (a tool, a mount).
+
 **The `commit_wait` section** (GC-S1, §6.6a) carries this core's row of
 `sys.commit_wait_spans`: `cwf_commits`; for each of the five spans and for
 `flush_write`, `cwf_<span>_n`, `cwf_<span>_us` and `cwf_<span>_max_us`;

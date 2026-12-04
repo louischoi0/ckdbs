@@ -87,7 +87,8 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "indexes",
             "cabin_max_entries_per_value", "cores",  "reactor_cpus",
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
-            "join_build_max_rows",   "scan_kernel",  "join_order",  "lock_wait_fault_net_ms",
+            "join_build_max_rows",   "scan_kernel",  "join_order",  "disk_queue",
+            "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
             "txn_lifetime_ceiling_ms", "statement_ceiling_ms",
@@ -473,6 +474,16 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
                 "join_order must be 'planned', 'fixed' or 'written', not '" + v.value() + "'");
         }
         join_order = *parsed;
+    }
+    if (file.Has("disk_queue")) {
+        auto v = file.GetString("disk_queue");
+        if (!v.ok()) return v.status();
+        if (v.value() != "thread" && v.value() != "ring") {
+            return Status::InvalidArgument(file.origin() + ": disk_queue must be 'thread' or "
+                                                           "'ring', not '" +
+                                           v.value() + "'");
+        }
+        disk_queue_ring = v.value() == "ring";
     }
     // 0 is the off-switch, not a refusal: no statement is refused by
     // this knob at any value. The semantics have one home, at
@@ -2089,12 +2100,31 @@ Status Expeditor::Start() {
     // left the reactor has to end the reactor's idle block when it
     // completes, so core 0 registers in a wake table of one entry, and the
     // queue's threads are started.
-    disk_queue_.emplace(*device_);
-    dispatcher_->set_disk_queue(&*disk_queue_);
-    // IO-AA-001-R4: the backend is chosen once, here, and said.
-    logger_->Info("expeditor", "disk queue: thread backend, " +
-                                   std::to_string(storage::ThreadDiskQueue::kPageReadThreads) +
-                                   " threads");
+    //
+    // IO-AA-001-S3: under `disk_queue = ring`, B-ring in its place where the
+    // kernel creates one queue a core and says it reads (Q3 (a)); a refusal
+    // is said and B-thread is built (R4). The backend is chosen once, here.
+    if (config_.disk_queue_ring) {
+        auto ring = storage::RingDiskQueue::Create(*device_, config_.cores,
+                                                   config_.disk_queue_ring_depth);
+        if (ring.ok()) {
+            ring_disk_queue_ = std::move(ring.value());
+            logger_->Info("expeditor", "disk queue: ring backend, one queue a core, " +
+                                           std::to_string(config_.disk_queue_ring_depth) +
+                                           " slots each");
+            if (Status s = AttachRing(scheduler, 0); !s.ok()) return s;
+        } else {
+            logger_->Info("expeditor", "disk queue: ring refused (" + ring.status().message() +
+                                           "); falling back to the thread backend");
+        }
+    }
+    if (ring_disk_queue_ == nullptr) {
+        disk_queue_.emplace(*device_);
+        logger_->Info("expeditor", "disk queue: thread backend, " +
+                                       std::to_string(storage::ThreadDiskQueue::kPageReadThreads) +
+                                       " threads");
+    }
+    dispatcher_->set_disk_queue(ActiveDiskQueue());
     if (config_.cores == 1) {
         one_core_wakers_.emplace(1U);
         live.cancels.AttachWakers(&*one_core_wakers_, 1U);
@@ -2104,7 +2134,9 @@ Status Expeditor::Start() {
             !s.ok()) {
             return s;
         }
-        disk_queue_->Start(storage::ThreadDiskQueue::kPageReadThreads, &*one_core_wakers_);
+        if (disk_queue_.has_value()) {
+            disk_queue_->Start(storage::ThreadDiskQueue::kPageReadThreads, &*one_core_wakers_);
+        }
         // **FA-S4: and the WAL writer kicks core 0 through the same table**,
         // so a `group` commit's sync is the writer's here as it is above one
         // core: the drain asks for it and the parked committers are kicked
@@ -2141,7 +2173,9 @@ Status Expeditor::Start() {
         // DE: a finished page read wakes its asker's core through the same
         // table. Started here; a core is woken only once a statement of its
         // own has parked, which is after it registered.
-        disk_queue_->Start(storage::ThreadDiskQueue::kPageReadThreads, &*wakers_);
+        if (disk_queue_.has_value()) {
+            disk_queue_->Start(storage::ThreadDiskQueue::kPageReadThreads, &*wakers_);
+        }
         // BL-S3: every transaction is placed above one core, by the test's
         // placer or the instance's balancer, so the inboxes moves cross
         // through always exist here.
@@ -2295,6 +2329,13 @@ Status Expeditor::Start() {
             }
             // BL-S2: and takes the connections other cores move to it.
             if (Status s = core.value()->AcceptMoves(*handoff_, placer_); !s.ok()) return s;
+            // IO-AA-001-S3: this core's queue, before its reactor turns.
+            if (ring_disk_queue_ != nullptr) {
+                if (Status s = AttachRing(core.value()->scheduler(), core.value()->core_id());
+                    !s.ok()) {
+                    return s;
+                }
+            }
             WireInstanceServices(core.value()->dispatcher());
             cores_.push_back(std::move(core.value()));
         }
@@ -2617,12 +2658,25 @@ Status Expeditor::Start() {
 
 void Expeditor::StopDiskQueue() noexcept {
     if (disk_queue_.has_value()) disk_queue_->Stop();
+    if (ring_disk_queue_ != nullptr) ring_disk_queue_->Stop();
+}
+
+Status Expeditor::AttachRing(sched::Scheduler& scheduler, std::uint32_t core) {
+    storage::RingDiskQueue* ring = ring_disk_queue_.get();
+    if (Status s = scheduler.RegisterIoHandler(
+            ring->descriptor(core), sched::IoInterest::kReadable,
+            [ring, core](const sched::IoEvent&) { (void)ring->Drain(core); });
+        !s.ok()) {
+        return s;
+    }
+    scheduler.SetSubmitHook([ring, core] { return ring->SubmitPending(core); });
+    return Status::OK();
 }
 
 void Expeditor::WireInstanceServices(CommandDispatcher& dispatcher) {
     // Null for core 0's own wiring, which runs at the mount, before `Start`
     // builds the disk queue and hands it over itself.
-    dispatcher.set_disk_queue(disk_queue_.has_value() ? &*disk_queue_ : nullptr);
+    dispatcher.set_disk_queue(ActiveDiskQueue());
     dispatcher.SetReclaimCounters(&reclaim_counters_);
     dispatcher.set_backup(&*backup_);
     dispatcher.set_archiver(archiver());

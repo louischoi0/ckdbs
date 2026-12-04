@@ -2818,6 +2818,18 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
        << " pool_fetch_image_bytes=" << pool.fetch_image_bytes
        << " pool_would_wait=" << pool.would_wait;
 
+    // **The disk queue in force** (IO-AA-001-R4): its backend - `thread`,
+    // `ring` or `sim` - and the instance's counts of requests handed on,
+    // completed and, a bounded queue being full, made where they were
+    // asked. Absent where no queue is held (before `Start`, a tool).
+    section("disk_queue");
+    if (disk_queue_ != nullptr) {
+        os << " disk_queue=" << disk_queue_->backend()
+           << " disk_queue_submitted=" << disk_queue_->submitted()
+           << " disk_queue_completed=" << disk_queue_->completed()
+           << " disk_queue_full=" << disk_queue_->full();
+    }
+
     // The undo purge's two numbers (docs/inflight/in-progress/workplan-undo-purge.md UP3):
     // live pages plateauing under a write-heavy loop is the feature, and
     // the recycle count is what proves the plateau came from reuse rather

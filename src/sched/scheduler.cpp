@@ -499,14 +499,15 @@ bool Scheduler::RunOnce() {
         advanced = true;
     }
 
+    // Phase 5: submit pending I/O (SetSubmitHook): the disk requests this
+    // iteration's tasks queued leave in one submission. Phase 1's
+    // Register/Modify/Unregister calls take effect synchronously.
+    if (submit_hook_ && submit_hook_()) advanced = true;
+
     // A task submitted at any point this iteration is work nobody has
     // looked at yet, whoever queued it.
     if (submits_ != submits_at_entry) advanced = true;
     last_iteration_advanced_ = advanced;
-
-    // Phase 5: submit pending I/O. Phase 1's Register/Modify/Unregister
-    // calls above take effect synchronously (no batching) - batched
-    // submission is Phase 2+ (e.g. a real io_uring submission queue).
 
     // Phase 6: idle policy. Applied at phase 1's PollReady() rather than
     // as a separate sleep here - a reactor with an event loop already has

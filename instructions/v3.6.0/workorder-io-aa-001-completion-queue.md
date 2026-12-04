@@ -158,8 +158,8 @@ miss leaves behind.
 |---|---|---|---|---|
 | Q0 | Is the order opened, and how far? | S0 and S1 - a census and a standalone spike, no engine code - then a stop | (b) through S2, the seam with no kernel backend; (c) whole | **(c)** `[operator]`, the runner's prompt of run 1796341217451 (2026-12-04 (KST)): "the whole milestone, every stage ... in the order's written order"; Q6 is unmarked, so S3 waits on whatever Q6 is marked when S1 lands |
 | Q1 | The seam's place. | a disk-request interface of its own beside `IoBackend`, polled in the reactor's I/O phase | (b) `IoBackend` widened to carry requests | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796343331853), at S2's opening: `sched::DiskQueue` (`include/kds/sched/disk_queue.hpp`); its two S2 backends complete off the reactor or at the driver's word, so neither polls in phase 1 - the I/O-phase drain is B-ring's (S3) |
-| Q2 | B-ring's dependency. | `liburing` as an optional system package: found, B-ring is built; absent, the build has B-thread only and says so | (b) raw system calls, no library; (c) the library vendored | |
-| Q3 | The kernel B-ring needs. | probed at start by what the queue reports it supports, falling to B-thread; no version is assumed and the platform's floor is not set by this order | (b) this order sets the floor | |
+| Q2 | B-ring's dependency. | `liburing` as an optional system package: found, B-ring is built; absent, the build has B-thread only and says so | (b) raw system calls, no library; (c) the library vendored | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796344620209), at S3's opening, in place of the written (a): `liburing` is absent from the host (`pkg-config`, `/usr/include`) and from the image (S0), so (a) builds no B-ring on either and leaves S3 and S4 untested; `<linux/io_uring.h>` is present on both, and S1's spike and S0's probe already run on raw calls. No dependency is taken: B-ring is three system calls in `src/storage/ring_disk_queue.cpp` (R1, R6) |
+| Q3 | The kernel B-ring needs. | probed at start by what the queue reports it supports, falling to B-thread; no version is assumed and the platform's floor is not set by this order | (b) this order sets the floor | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796344620209), at S3's opening: `RingDiskQueue::Create` sets each core's queue up and asks `IORING_REGISTER_PROBE` for `IORING_OP_READ`; any refusal is said at `info` and B-thread is built |
 | Q4 | The first consumer. | DE's three callers' miss, and nothing else | (b) also the write-out's reads; (c) also the checkpoint's write-out | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796343331853), at S2's opening |
 | Q5 `[quiet-wrong]` | Where a read's bytes land under this order. | unchanged from DE: read and dropped, the operating system's cache keeping the page. Landing in a frame is IO-AB-001's item, on its own proof | (b) decided here | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796343331853), at S2's opening: the seam's one request is a page's warm read, its bytes dropped in a buffer the backend owns |
 | Q6 | The bar for B-ring (S3). | built if S1 shows H2 standing at depth 8 or above; otherwise the order closes after S2 with the seam, B-sim and B-thread, and B-ring left to a follow-up (`IO-AA-002`) | (b) built whatever S1 shows; (c) the order closes after S1 with nothing built | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796342147896), at S1's landing: the bar is met - H2 stands at depth 8, 16 and 32 by 1.74x to 3.85x (`bench/v3.6.5/results-io-aa-001-s1-v3.6.5-44-gecd79c56b.md`), so S3 is built |
@@ -338,4 +338,85 @@ row added) and `known-gaps.md` restated.
   wait for the lock. Within the 25-minute stage budget.
 - **Carried from S1**: S1 was merged into `dev` as `bd715dc8b` and pushed;
   its group tag `v3.6.6` was refused under auto gate and is not made.
+- Overhead not measured; measured at the milestone's close.
+
+### IO-AA-001-S3 - B-ring (landed 2026-12-04 (KST))
+
+[implemented] B-ring, one kernel completion queue a core, behind the seam.
+On `wf-io-aa-001` from `8988eabcf`, runner run 1796344620209 (auto gate);
+Q2 (b) and Q3 (a) marked at the opening (§5). `storage::RingDiskQueue`
+(`storage/ring_disk_queue.hpp`, `src/storage/ring_disk_queue.cpp`, the one
+file naming `<linux/io_uring.h>`, R1) sets up one `io_uring` a core by raw
+system calls, no submission thread, no registered buffers or files (Q7 (a)),
+and probes `IORING_OP_READ` (Q3 (a)). A request is queued at the ask on the
+asking core, handed to the kernel at **phase 5** (`Scheduler::SetSubmitHook`,
+new: one call an iteration after the post-task hook; its `true` - entries the
+kernel did not take - keeps the next iteration from blocking) and marked done
+at **phase 1** by the io handler of the queue's descriptor, registered in the
+core's readiness set: no thread and no kick (R2). Each core has 32 slots of a
+page in one page-aligned block (`kRingDepth`, `[PROPOSED]` from S1's deepest
+cell, R7); a slot is free only once its completion is drained (R3); a full
+queue makes the read at the ask (`full`); `Stop` submits what was queued and
+waits for every slot in flight before the buffers go. The submission queue is
+the pending list (entries between the kernel's head and the tail).
+`PageDevice::WarmTarget` (new, the file device's descriptor and offset) is
+what B-ring reads; a device naming none is read at the ask.
+
+**S3's own decision** (CLA's proposal, adopted under auto gate, runner run
+1796344620209): the backend is the boot key **`disk_queue`**, `thread` (the
+default) or `ring`; `ring` falls to B-thread where `Create` is refused, said
+at `info` ("disk queue: ring refused (...); falling back to the thread
+backend"). The default stays `thread` until S4 prices H3 and H4 - S3 changes
+no running server that does not ask. R4's `sys` view: `sys.meta`'s new
+`disk_queue` section (`disk_queue`, `_submitted`, `_completed`, `_full`); the
+seam gains `backend()` and `full()`. Restated: `sched.md` §2 (the I/O
+phases), `rules.md` §3 (a B-ring row: no lock, core-confined),
+`sys-views.md` (the section), `page.md` §12, `io_backend.hpp`,
+`manual/server/server.md` (the key), `known-gaps.md` (the page-reader entry).
+
+- **Cells** (§6's three and the wiring): `tests/io_ring_disk_queue_test.cpp`
+  - a request done only once its own core drains it, and a real reactor's
+  phase 5 and phase 1 completing it; R3: a dropped ticket's slot stays in
+  flight until its completion is drained, and `Stop` waits for one handed
+  on and one still queued, and for reads whose submitting thread had exited;
+  a full queue; a page with no descriptor; a queue the kernel refuses
+  (`depth` past `IORING_MAX_ENTRIES`: `Unsupported`, "io_uring: setup
+  refused: EINVAL"). `ExpeditorTest.TheDiskQueueInForceIsChosenAtStartAndNamedInSysMeta`:
+  `thread`, `ring` and a refused ring, at 1 and 2 cores, `SHOW META`'s
+  `disk_queue` naming each. `DePageReadRigTest.UnderBRingAParkEndsWhenItsCoreDrainsTheKernelsCompletion`:
+  a file-backed two-core rig, its file dropped from the operating system's
+  cache (`POSIX_FADV_DONTNEED`), point reads and a walk on both cores park,
+  every answer right, `submitted > 0` and every request completed at the
+  stop. That cell runs in the suite's working directory (the build tree,
+  XFS): a tmpfs file cannot be dropped from the cache. A cell whose kernel
+  refuses the queue skips and says why.
+- **Review** (`critics-developer`): one bug fixed - `SubmitWarm` took its slot
+  and published its entry before its allocations, so a throw could strand a
+  slot (`Stop` waiting forever) or leave an entry the pending list did not
+  name (a buffer freed under the kernel); a ticket comment corrected
+  ("abandoned at a backend's stop"). Applied: the `pending` deque removed -
+  the submission queue's head to tail is the pending list (the class of bug
+  above gone, no steady-state allocation); one typed `Enter` for the three
+  `io_uring_enter` calls; one aligned block for a core's buffers; an errno
+  with no name printed by number; `SubmitPending` inert after `Stop`; a cell
+  for a submitter thread that exited before `Stop` (the review's unverified
+  risk, now read). Rejected: one `AttachTo(Scheduler&)` for the wiring
+  written in the expeditor and two cells (it would make `storage` include
+  `sched/scheduler.hpp`, a layering edge the tree does not have); a
+  `disk_queue_in_force_` pointer for `ActiveDiskQueue`'s `const_cast`
+  (cosmetic); dropping `disk_queue_ring_depth` (the refused-fallback cell
+  needs it). Not changed: the seam's "written once" for `done` - B-ring
+  writes `true` twice after a refused submission, harmless; restated at S5.
+- **Not done**: whether io-wq workers serve B-ring's buffered reads (S1's
+  deferral) - left to S4, which reads the server's threads under load.
+  H3 and H4 are S4's.
+- **H6** for the suite: 5936/5936 (S2's 5927 and the nine new cells, each
+  passed, none skipped) under `mlock build`, `-j4`, 287 s, Debug; no wait for
+  the lock. `ckdbs-sim` not re-run: S3 changes no path the simulator takes
+  (it holds B-sim, and phase 5's hook is unset there).
+- **R8**: every reactor's iteration now tests an unset `std::function` at
+  phase 5; unmeasured, S4's H4 cell reads it.
+- **Time**: building and suites about 20 minutes, of which a suite run voided
+  by the review's edits about 8; within the 25-minute stage budget once the
+  voided run's build, which the second run reused, is counted once.
 - Overhead not measured; measured at the milestone's close.

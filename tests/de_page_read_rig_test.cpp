@@ -20,10 +20,14 @@
 
 #include "two_core_rig.hpp"
 
+#include <fcntl.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <filesystem>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -38,6 +42,7 @@
 #include "kds/sched/task.hpp"
 #include "kds/server/session.hpp"
 #include "kds/storage/memory_page_device.hpp"
+#include "kds/storage/ring_disk_queue.hpp"
 #include "kds/storage/sim_disk_queue.hpp"
 #include "kds/storage/thread_disk_queue.hpp"
 
@@ -114,10 +119,16 @@ protected:
     // `idle_block_ms`: long by default, so a park that is not woken fails
     // its cell; a cell whose park ends on a deadline sets it short, since a
     // deadline is read when the reactor turns.
-    void Open(int idle_block_ms = 5000) {
+    // `dir`: a file-backed rig in that directory (IO-AA-001-S3's B-ring
+    // cell), else the memory device.
+    void Open(int idle_block_ms = 5000, const std::filesystem::path& dir = {}) {
         TwoCoreRig::Options options;
         options.max_idle_block_ms = idle_block_ms;
         options.buffer_pool_frames = kFrames;
+        if (!dir.empty()) {
+            options.file_backed = true;
+            options.dir = dir;
+        }
         auto opened = TwoCoreRig::Open(options);
         ASSERT_TRUE(opened.ok()) << opened.status().message();
         rig_ = std::move(opened.value());
@@ -140,7 +151,7 @@ protected:
             ASSERT_TRUE(rig_->wal().DrainOnce().ok());
             ASSERT_TRUE(rig_->store().Sync().ok());
         }
-        ASSERT_NE(rig_->memory_device(), nullptr);
+        if (dir.empty()) ASSERT_NE(rig_->memory_device(), nullptr);
     }
 
     void TearDown() override {
@@ -152,8 +163,16 @@ protected:
         if (reader_.has_value()) reader_->Stop();
         if (rig_ != nullptr) {
             rig_->Stop();
+            // B-ring stops once no reactor turns and before the device goes.
+            if (ring_ != nullptr) ring_->Stop();
             rig_->core(0).dispatcher().set_disk_queue(nullptr);
             rig_->core(1).dispatcher().set_disk_queue(nullptr);
+        }
+        rig_.reset();
+        ring_.reset();
+        if (!ring_dir_.empty()) {
+            std::error_code ec;
+            std::filesystem::remove_all(ring_dir_, ec);
         }
     }
 
@@ -185,6 +204,8 @@ protected:
     std::optional<GatedWarm> gated_;
     std::optional<storage::ThreadDiskQueue> reader_;
     std::optional<storage::SimDiskQueue> sim_;  // IO-AA-001-S2: B-sim, deferred
+    std::unique_ptr<storage::RingDiskQueue> ring_;  // IO-AA-001-S3: B-ring
+    std::filesystem::path ring_dir_;
 };
 
 TEST_F(DePageReadRigTest, AReadThatWouldWaitParksIsReadByAThreadAndAnswersOnBothCores) {
@@ -324,6 +345,94 @@ TEST_F(DePageReadRigTest, UnderBSimAParkEndsOnlyWhenTheDriverCompletesItsRead) {
     EXPECT_EQ(rows, want);
     EXPECT_GT(sim_->completed(), 0u);
     EXPECT_EQ(sim_->completed(), sim_->submitted());
+}
+
+// ---- IO-AA-001-S3: the park under B-ring ------------------------------------
+
+TEST_F(DePageReadRigTest, UnderBRingAParkEndsWhenItsCoreDrainsTheKernelsCompletion) {
+    // The consumer on the kernel's queue, as the server runs it under
+    // `disk_queue = ring`: each core's queue descriptor in its reactor's
+    // readiness set, its submission at phase 5. The pages are dropped from
+    // the operating system's cache, so a fetch that may not wait is refused
+    // and parks; the read is the kernel's, completed on the asker's core
+    // (R2), and every statement answers.
+    //
+    // **On disk, not in `TMPDIR`**: the cell needs a file the kernel can
+    // drop from its cache, which a tmpfs file is not; it runs in the
+    // suite's working directory (the build tree) and removes what it made.
+    ring_dir_ = std::filesystem::current_path() /
+                ("de-ring-rig-" + std::to_string(::getpid()));
+    std::filesystem::remove_all(ring_dir_);
+    Open(5000, ring_dir_);
+    auto made = storage::RingDiskQueue::Create(rig_->device(), /*cores=*/2);
+    if (!made.ok()) GTEST_SKIP() << "no queue here: " << made.status().message();
+    ring_ = std::move(made.value());
+    storage::RingDiskQueue* ring = ring_.get();
+    for (std::uint32_t core = 0; core < 2; ++core) {
+        sched::Scheduler& scheduler = rig_->core(core).scheduler();
+        ASSERT_TRUE(scheduler
+                        .RegisterIoHandler(ring->descriptor(core), sched::IoInterest::kReadable,
+                                           [ring, core](const sched::IoEvent&) {
+                                               (void)ring->Drain(core);
+                                           })
+                        .ok());
+        scheduler.SetSubmitHook([ring, core] { return ring->SubmitPending(core); });
+        rig_->core(core).dispatcher().set_disk_queue(ring);
+    }
+    ASSERT_TRUE(rig_->store().Sync().ok());
+    {
+        const int fd = ::open((ring_dir_ / "kds.db").c_str(), O_RDONLY | O_CLOEXEC);
+        ASSERT_GE(fd, 0);
+        EXPECT_EQ(::fdatasync(fd), 0);
+        EXPECT_EQ(::posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED), 0);
+        ::close(fd);
+    }
+    const std::uint64_t reruns_before = Contention::Read().of(Tally::kMissReruns);
+
+    Session s0, s1;
+    Script a{&s0}, b{&s1};
+    std::vector<int> keys;
+    for (int k = 7; k <= kRows; k += 31) keys.push_back(k);
+    for (Script* s : {&a, &b}) {
+        for (int k : keys) {
+            s->lines.push_back("SELECT id, grp FROM t WHERE id = " + std::to_string(k));
+        }
+    }
+    b.lines.push_back("SELECT id FROM t WHERE grp = 41");
+    Submit(0, a);
+    Submit(1, b);
+    rig_->Start();
+    ASSERT_TRUE(Within(60000ms, [&] {
+        return a.done.load() == a.lines.size() && b.done.load() == b.lines.size();
+    })) << "a park under B-ring was never ended: core 0 at " << a.done.load() << ", core 1 at "
+        << b.done.load();
+
+    for (const Script* s : {&a, &b}) {
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            EXPECT_NE(s->outs[i].response.find(Row(keys[i])), std::string::npos)
+                << s->lines[i] << " -> " << s->outs[i].response;
+        }
+    }
+    const std::string& walk = b.outs.back().response;
+    ASSERT_EQ(walk.rfind("ERR", 0), std::string::npos) << walk;
+    std::size_t rows = 0;
+    for (std::size_t at = walk.find("\\n"); at != std::string::npos; at = walk.find("\\n", at + 2)) {
+        ++rows;
+    }
+    std::size_t want = 0;
+    for (int k = 1; k <= kRows; ++k) want += (k % 97 == 41) ? 1 : 0;
+    EXPECT_EQ(rows, want);
+    if (Contention::Read().of(Tally::kMissReruns) == reruns_before) {
+        GTEST_SKIP() << "the kernel kept the file cached: no fetch was refused, so no park "
+                        "was taken (answers checked)";
+    }
+    EXPECT_GT(ring->submitted(), 0u) << "a park took no request to the queue";
+    // R3 at the stop: every request handed on - a walk's read-ahead ask
+    // included, whose ticket nobody holds - is completed before the buffers go.
+    rig_->Stop();
+    ring->Stop();
+    EXPECT_EQ(ring->completed(), ring->submitted());
+    EXPECT_EQ(ring->in_flight(0) + ring->in_flight(1), 0u);
 }
 
 // ---- DE-S2: the walk ---------------------------------------------------------

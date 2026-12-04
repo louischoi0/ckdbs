@@ -251,6 +251,17 @@ public:
     // `false` is for a tick that found nothing staged and did no I/O.
     void SetPostTaskHook(std::function<bool()> hook) { post_task_hook_ = std::move(hook); }
 
+    // **Phase 5: submit pending I/O** (IO-AA-001-S3, `sched.md` §2). One call
+    // per iteration, after the post-task hook, for a disk queue that batches
+    // what this iteration's tasks asked for into one submission (B-ring,
+    // `storage/ring_disk_queue.hpp`); unset, phase 5 is an empty test. It
+    // answers whether anything is still waiting to be submitted - a
+    // submission the kernel took only part of - and a `true` keeps the next
+    // iteration from blocking, so the rest leaves at once. A request it did
+    // submit completes through a descriptor in this reactor's readiness set,
+    // which ends the block itself.
+    void SetSubmitHook(std::function<bool()> hook) { submit_hook_ = std::move(hook); }
+
     bool RunOnce();
 
     // Runs RunOnce() until Stop() is called (from within a task, e.g. one
@@ -491,6 +502,7 @@ private:
     // ordered by the join that follows.
     std::atomic<bool> stopped_{false};
     std::function<bool()> post_task_hook_;
+    std::function<bool()> submit_hook_;  // phase 5; see SetSubmitHook
 };
 
 }  // namespace kds::sched
