@@ -1,10 +1,13 @@
 # Work order IO-AC-001 - a page written whole or not at all: the device's atomic write read where it exists, and what the page image costs set beside what would have to be true to stop owing it
 
-Status: **OPENED 2026-12-04 to S0 and S1, then a stop** (Q0 (a), CLA's
-proposal adopted under auto gate, runner run 1796357029877;
-`raft-marks-2026-12-04.md` §8). **S0 and S1 landed** (§9); Q1
-answered "not now" under auto gate, DB-Q4 (a) standing (§5;
-`raft-marks-2026-12-04.md` §9). S2 waits for IO-AB-001's S4. Written 2026-12-03
+Status: **CLOSED NARROW 2026-12-04 at S1** (the close: CLA's proposal,
+adopted under auto gate, runner run 1796358527473;
+`raft-marks-2026-12-04.md` §11). **S0 and S1 landed; S2 to S5 not
+opened**: they wait for the operator's own word on Q1 and for IO-AB-001's
+S4 (§8), and a new order takes them up. Opened 2026-12-04 to S0 and S1 (Q0
+(a), CLA's proposal adopted under auto gate, runner run 1796357029877;
+`raft-marks-2026-12-04.md` §8); Q1 answered "not now" under auto gate,
+DB-Q4 (a) standing (§5; `raft-marks-2026-12-04.md` §9). Written 2026-12-03
 (`raft-marks-2026-12-03.md` §2),
 on the operator's words, each given in Korean and rendered here: *"What
 direction should kdbs take?"*; then, to CLA's answer, which proposed four
@@ -168,6 +171,7 @@ atomic write itself. A measurement arm, and a possible resting place.
 | Q3 | If Q1 allows it: where the log says so (R4). | a new record kind at the mount's end, a named format event as kind 35 was | (b) a superblock field, which moves `kSuperBlockVersion` and with it `y` | |
 | Q4 | Where it is measured. | a host whose data device reports the unit, named by the operator, as GE-Q1 named a second device; until then H1 decides whether S3 and S4 can run at all | (b) a virtual device that emulates the unit, for the code path only | |
 | Q5 | C2 as a resting place. | if Q1 stays as DB marked it, C2 is still offered at the close on H4's and H5's figures | (b) nothing built | |
+| close | With S2 blocked, is the milestone held open or closed narrow? | closed narrow at S1: S0 and S1 landed, S2 to S5 not opened, taken up by a new order once the operator marks Q1 and IO-AB-001's S4 lands | (b) held open, a stage waiting on a written-not-opened order | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796358527473), not the operator's word |
 
 ## 6. Stages
 
@@ -298,3 +302,34 @@ adopted leaves DB-Q4's mark untouched, which R1 and §7 permit; the
 deduplication of the verdict's restatements beyond §8's. Documents only,
 no build input changed: suite not re-run (5902/5902 on `906f9f021`'s
 inputs, which are this branch's).
+
+### The close - closed narrow 2026-12-04, at S1
+
+[stopped] Closed narrow at S1: S0 (`ed1885b47`) and S1 (`9bc65fefc`)
+landed; S2 to S5 not opened. S2 waits for IO-AB-001's S4 (IO-AB-001
+written, not opened, `milestones.md`) and for the operator's own word on
+Q1, without which R1 keeps every stage past S1 shut. H4 to H6 are
+unanswered (S3, S4 not run), so Q5's C2 "on H4's and H5's figures" has no
+figures; Q2 to Q5 and R4's choice (S1 paper §4) pass to the order that
+takes S2 up. The close is CLA's proposal, adopted under auto gate (runner
+run 1796358527473), §5 row "close"; `raft-marks-2026-12-04.md` §11.
+
+[verified] No build input moved, so the close gates stand on an earlier
+run. Base `324066468` to the close: the branch adds documents, a results
+archive and `bench/io_ac_001_atomic_probe.cpp`; `dev`'s commits merged in
+(`38109d09d`, `3779a3dc1`) are documents. `906f9f021` to the base adds
+only `tools/wal_ad_001_*.py`. No `CMakeLists.txt`, test or
+`scripts/test.sh` names the probe or the scripts. **Suite: not executed at
+the close**; it stands at 5902/5902 on `906f9f021`. **Overhead A/B: not
+executed**: the opening and the closing commits build the same engine.
+**Tag: none**: `kSuperBlockVersion` did not move (44), and
+`docs/rules/rule-dev-branch.md` rule 6 takes no tag on `dev` but a
+superblock close's `y`; the {S0, S1} group's `z` is taken, if at all, on
+`main`, which the operator merges (rule 8).
+
+[verified] Review (`critics-developer`) of the close applied: the
+`tools/*.py` scripts attributed to their own range, not `dev`'s merge;
+`milestones.md`'s status spelled `closed-narrow`, the file's vocabulary;
+the entry cut to two tagged notes. Not applied, outside this close: the
+§6 group {S4} of one stage, and the WAL-AB-003 and WAL-AB-004 rows' status
+spelling.
