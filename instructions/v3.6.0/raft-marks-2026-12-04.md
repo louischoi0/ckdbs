@@ -105,3 +105,12 @@ in English.
 | **Mark** | **IO-AC-001 closed narrow at S1**: S0 and S1 landed; S2 to S5 not opened, waiting for the operator's own word on Q1 (IO-AC-001-R1) and for IO-AB-001's S4, and taken up by a new order. CLA's proposal, adopted under auto gate (runner run 1796358527473), not the operator's word. No build input moved, so neither the suite nor the overhead A/B was executed at the close (5902/5902 on `906f9f021`, whose build inputs are the close's). No tag: `rule-dev-branch.md` rule 6, no superblock move. Recorded by CLA on `wf-io-ac-001` at the close, documents only |
 | **Does not settle** | Q1 to Q5; DB-Q4; whether IO-AB-001 opens |
 | **Recorded at** | this file; IO-AC-001 status, §5, §9; `index.md`; `milestones.md` |
+
+## 12. BTREE-AA-002 written: where a mid-chain leaf divides (KG-518); its Q2 bar 2 %
+
+| | |
+|---|---|
+| **Words** | Asked which issues are left to try for shrinking the btree's log, CLA named KG-518 (scenario 5's divisions as median cuts of mid-chain leaves, a cut changed) and KG-519 (a division's parent imaged whole, B2). The operator: *"Of the two, write first the one that is cheaper and will finish quickly. And make the Q2 bar 2 %."* (given in Korean in a claude.ai session, rendered here) |
+| **Mark** | **`workorder-btree-aa-002-where-a-mid-chain-leaf-divides.md` written, not opened**, by CLA on `btree-aa-002-mid-chain-cut` from `f745a9bd8` (`origin/dev`), documents only; nothing built, run or measured. A follow-up to BTREE-AA-001 (`rule-document-ids.md` §2.3), taking up KG-518. `[operator]`: that KG-518's order is written first, and **BTREE-AA-002-Q2 marked (a): 2 % of scenario 5's whole log a commit**. `[design]`, CLA's: that KG-518's is the cheaper one (no format event; a spike counter and a one-line cut); C1 and C2, H1 to H4, R1 to R8, Q0, Q1, Q3, Q4 |
+| **Does not settle** | whether the order is opened, and how far (Q0); Q1, Q3 `[quiet-wrong]`, Q4; BTREE-AA-001-Q2 (its 5 %) is not moved by this mark; KG-519's order is not written |
+| **Recorded at** | this file; the order; `index.md`; `milestones.md` |
