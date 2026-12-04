@@ -1,6 +1,8 @@
 # Work order WAL-AD-001 - the page images a commit pays, by what re-armed them, against the checkpoint cadence: a measurement before any setting or code moves
 
-Status: **WRITTEN 2026-12-04, not opened** (`raft-marks-2026-12-04.md` §2),
+Status: **OPENED 2026-12-04, whole** (Q0 (a), §5's marks; runner run
+1796353327171, auto gate), on `wf-wal-ad-001` from `906f9f021`. Written
+2026-12-04 (`raft-marks-2026-12-04.md` §2),
 on the operator's words, given in Korean and rendered here: to CLA's answer
 listing where the log could shrink besides the deltas - (1) the page images
 against the checkpoint cadence, (2) where the splits come from, (3) the
@@ -137,10 +139,10 @@ and a mount on the same files, timed as FD-S1 timed it.
 
 | item | question | CLA proposes (a) | other options | mark |
 |---|---|---|---|---|
-| Q0 | Is the order opened, and how far? | whole: S0 and S1, both measurement | (b) S0 only | |
-| Q1 | The cells. | scenario 5 at one core and four, `group`, the bench's default pool and warehouses; A2's four intervals; A3 after each | (b) also eight cores, for FD-S1's comparison; (c) also a pool under the working set, to read eviction's share | |
-| Q2 | The method (`DEV-*`). | `DEV-GATED` for A2 and A3, since the image bytes reach the device; `DEV-TMPFS` once for A1, to read attribution without the device | (b) `DEV-FIXED` at `L100` once WAL-AB-002-S0 has verified the rig | |
-| Q3 | What a mount may cost. | no bar set here: S1 reports the mount against the interval and Q4 decides | (b) a bar now, the operator's number | |
+| Q0 | Is the order opened, and how far? | whole: S0 and S1, both measurement | (b) S0 only | (a), CLA's proposal, adopted under auto gate (runner run 1796353327171), 2026-12-04 |
+| Q1 | The cells. | scenario 5 at one core and four, `group`, the bench's default pool and warehouses; A2's four intervals; A3 after each | (b) also eight cores, for FD-S1's comparison; (c) also a pool under the working set, to read eviction's share | (a), CLA's proposal, adopted under auto gate (runner run 1796353327171), 2026-12-04 |
+| Q2 | The method (`DEV-*`). | `DEV-GATED` for A2 and A3, since the image bytes reach the device; `DEV-TMPFS` once for A1, to read attribution without the device | (b) `DEV-FIXED` at `L100` once WAL-AB-002-S0 has verified the rig | (a), CLA's proposal, adopted under auto gate (runner run 1796353327171), 2026-12-04 |
+| Q3 | What a mount may cost. | no bar set here: S1 reports the mount against the interval and Q4 decides | (b) a bar now, the operator's number | (a), CLA's proposal, adopted under auto gate (runner run 1796353327171), 2026-12-04 |
 | Q4 | Whether the default moves. | decided on S1's figures by the operator; CLA's results file proposes a value with its mount and its image bytes side by side | - | |
 
 ## 6. Stages
@@ -173,3 +175,48 @@ and a mount on the same files, timed as FD-S1 timed it.
 Written on `wal-log-volume-orders` from `887763b5`, documents only. §1 read
 at `887763b5`; GA's, GA-S0's and FD-S1's results files are quoted for
 every figure and nothing was run for this order.
+
+### S0 landed 2026-12-04
+
+[verified] H1 holds on Q1 (a)'s cells: in scenario 5's 20 s mix at one core
+and four, `group`, 65,536 frames, `DEV-TMPFS`, checkpoint copies re-armed
+100 % of the image bytes the write fetch paid (30.6 to 31.3 MB at one
+core, 81.3 to 83.3 MB at four, 3 runs each; one 184-byte image the spike
+labelled "shutdown flush" is a checkpoint publish's `Flush()`); fault-in,
+the background drain and the on-demand sweep re-armed 0 B. On `wf-wal-ad-001` at `906f9f021`
+(`v3.6.9-2-g906f9f021`); `bench/v3.6.9/results-wal-ad-001-s0-v3.6.9-2-g906f9f021.md`.
+
+- **§1 re-read** at `906f9f021`: stands as written at `887763b5`.
+- **The working set against the pool**: 19.3 to 19.6 k frames at one core,
+  39.7 to 40.2 k at four, of 65,536; nothing reclaimed, nothing queued for
+  eviction; the volume is made inside the run, so no fault-in owes an
+  image. H1's reach is these cells: a pool under the working set (Q1 (c))
+  or a volume mounted over data is not read.
+- **The spike** (R2): branch `wal-ad-001-s0-spike`, commit `7f3fd4192`,
+  never landed, kept as `archive/wal-ad-001-s0-v3.6.9-2-g906f9f021/spike.patch`;
+  no overhead readable against the base arm at three runs.
+- `[measured]` about 3,000 images a cadence run at one core and 7,200 at
+  four (4 runs in the 20 s window at both, one a period for the instance):
+  the images are a count an interval, not a commit, so at a fixed interval
+  they fall per commit as throughput rises. S1's H2 reads what a longer
+  interval takes off.
+- **Review** (`critics-developer`): the attribution's thread-local pairing
+  is sound (every counted image is preceded on its thread by its own clear
+  site, with no suspension between). Applied: the driver read
+  `checkpoint_*` from whichever core a connection landed on and
+  differenced point readings - now every core is read and
+  `checkpoint_runs` summed (re-run once at four cores, `check.jsonl.gz`);
+  the figure that rested on it (pages a run copied) is withdrawn from the
+  results file; the driver now removes a failed cell's tmpfs log. Read
+  into the results: the spike's "shutdown flush" bucket holds the
+  checkpoint publish's `Flush()`; the tick's `MaintainFreeReserve` drain
+  would read "other" (0 B here). Not applied: re-scoping the spike (it is
+  not landed and neither mislabel moves H1); the cuts to the driver's
+  docstring and unused `arm` parameter (the parameter is the signature
+  `fy_s0.server` is called with).
+- **Suite**: 5902/5902 at `-j4` (`ctest -LE bs-nightly`, Debug) on the
+  tree at `906f9f021`; this stage changes no build input (`tools/`,
+  `bench/`, `instructions/` only).
+- Not landed: engine code (R1). Landed: the results file, its archive,
+  `tools/wal_ad_001_s0.py`.
+

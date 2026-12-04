@@ -34,7 +34,10 @@
 // simulator's and the tests', completing in an order its seed chooses.
 //
 // Lock protocol: a ticket's `done` is an atomic its core polls with no lock,
-// written once by whoever completes the request, release before any wake.
+// stored only `true`, by whoever completes or abandons the request, release
+// before any wake. B-ring may store it more than once: a request read at
+// phase 5 after a refused submission is stored again when its completion
+// drains, or at `Stop`.
 
 namespace kds::sched {
 

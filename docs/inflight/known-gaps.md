@@ -2008,16 +2008,36 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     rather than for the device (XFS's inode lock), a statement is parked
     that need not have been. ext4 is what was measured;
   - `ThreadDiskQueue::kPageReadThreads` (B-thread, IO-AA-001-S2) is 4,
-    `[provisional]`: no cell has
-    priced another number, and reads past four in flight queue behind
-    them;
+    `[provisional]` (IO-AA-001-R7): no engine cell has priced another
+    number, and reads past four in flight queue behind them. IO-AA-001-S1's
+    standalone spike read four threads plateau near 31,000 8 KiB reads/s on
+    the host's NVMe from depth 8 on, where one ring reached 54,000 to
+    117,000 (`bench/v3.6.5/results-io-aa-001-s1-v3.6.5-44-gecd79c56b.md`);
   - at `cores = 1` the instance now runs the reader's threads and core 0
     has a wake descriptor in its readiness set, the two departures from
     "build nothing at one core" DE-Q14 names;
-  - B-ring (`disk_queue = ring`, IO-AA-001-S3) is off by default and
-    unmeasured inside the engine: `RingDiskQueue::kRingDepth` is 32 a core,
-    `[PROPOSED]` from S1's spike; what it costs a miss against B-thread
-    (H3) and at rest (H4) is S4's. Verified at `wf-io-aa-001` S3.
+  - B-ring (`disk_queue = ring`, IO-AA-001-S3) is off by default:
+    `RingDiskQueue::kRingDepth` is 32 a core, `[PROPOSED]` from S1's
+    spike, and no cell has priced another depth or a full queue under load
+    (`disk_queue_full` read 0 in every S4 cell). IO-AA-001-S4 read it on
+    DE's rig (`bench/v3.6.5/results-io-aa-001-s4-v3.6.5-47-g765451c59.md`):
+    a miss parks 34 to 44 % less than under B-thread, and costs its core 8
+    to 12 µs more CPU than the opening commit's (H3 refuted: the read's
+    system calls move onto the asking core); at rest it reads inside the
+    opening commit's floor in 5 of 6 rounds (H4, narrow), though at the
+    close's rest cell it read above the opening commit in 5 of 6 paired
+    rounds (+10 % on the mean, inside the cell's spread). Whether B-ring
+    becomes the default is the operator's, unasked; inside a container's
+    default policy the kernel refuses the queue (S0) and B-thread runs;
+  - B-thread at rest at `cores = 1` costs core 0 at most 4.3 % (95 %) more CPU
+    than the opening commit (20 paired rounds of a resident cell, T - O
+    mean -14.0 ms over 10 s, 95 % interval -46.7 to +18.7 ms,
+    `bench/v3.6.5/results-io-aa-001-close-v3.6.5-48-g8b97db594.md`); S4's
+    +15 to +27 % in 3 rounds is not the arm's. B-ring at rest is read on
+    six rounds only (interval -8 % to +28 %), so R8 at rest is open for
+    `ring`. The cell reads at two levels in every arm, unexplained; a cell
+    holding core 0 out of its idle states would separate them.
+    Verified at `wf-io-aa-001` `8b97db594`.
 
 - **KG-094. What DE costs work that never misses** (measured at the close and its
   spike, `bench/v3.4.14/results-de-close-v3.4.14-6-g1942cb9a.md`; A is

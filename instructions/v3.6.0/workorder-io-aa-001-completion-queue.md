@@ -1,6 +1,7 @@
 # Work order IO-AA-001 - a completion queue in the reactor: a disk request submitted from a core and completed on it, behind one seam with a backend that needs no kernel interface the host may lack
 
-Status: **OPENED 2026-12-04 (KST)** at `4377c407e` on `wf-io-aa-001`,
+Status: **CLOSED 2026-12-04 (KST)** at S5 on `wf-io-aa-001`, runner run
+1796349889751 (auto gate); opened 2026-12-04 (KST) at `4377c407e`,
 runner run 1796341217451 (auto gate), Q0 (c). Written 2026-12-03
 (`raft-marks-2026-12-03.md` §2),
 on the operator's words, each given in Korean and rendered here: *"What
@@ -176,6 +177,18 @@ the cell-i re-run ran `DEV-ASIS` - the second runner's gate read 56,263
 (69 %) and the runner did not stop on it - and are compared only with
 each other. H3's verdict rests on those rounds (`schedstat`, nanoseconds);
 no `DEV-GATED` round carries a nanosecond counter.
+
+**The close's method**: the overhead A/B is `DEV-TMPFS` (GE's cell, as at
+WAL-AB-002's close), and B-thread's re-priced rest cell is resident, with no
+device in its path; CLA's proposal, adopted under auto gate (runner run
+1796349889751), at S5's opening. `DEV-FIXED` is still not a method, and
+`DEV-GATED`'s 90 s rest per cell does not fit the close's budget.
+
+**Whether B-ring becomes the default backend**: not decided here. The
+default stays `thread` (S3's decision). S4's figures - a park 34 to 44 %
+shorter, 8 to 12 µs more CPU a miss on the asking core - are the operator's
+to weigh, together with H1 (the kernel refuses the queue in a container's
+default policy). Recorded as an open question, not a mark.
 
 ## 6. Stages
 
@@ -523,3 +536,58 @@ run of each grid was taken under ASH. Record:
   measurement (10 % counted). That puts about 25 min against the 25-minute
   budget, builds included (1 min 21 s).
 - Overhead not measured; measured at the milestone's close.
+
+### IO-AA-001-S5 - the close (landed 2026-12-04 (KST))
+
+[verified] The close, no overhead read. On `wf-io-aa-001` from `8b97db594`,
+runner run 1796349889751 (auto gate); the close's method marked in §5.
+Record: `bench/v3.6.5/results-io-aa-001-close-v3.6.5-48-g8b97db594.md`;
+raw: `bench/v3.6.5/archive/io-aa-001-close/`.
+
+- **Overhead A/B** (`DEV-TMPFS`, GE's cell, scenario 5, 4 cores, the
+  opening commit `4377c407e` against the closing build inputs, B-thread the
+  default, ten cells interleaved O C O C C O then C O O C): server CPU an
+  operation 345 to 350 µs at the opening against 345 to 352 at the close;
+  8,911 to 9,110 tps against 8,863 to 9,122. No move. The data file's sync
+  read 461 to 470 µs in the first three opening cells and 1.2 to 1.4 ms in
+  the closing ones; the turned-order cells read the opening at 1.24 to
+  1.26 ms too, and nothing in the diff touches the data file's writes:
+  read as device state, unverified.
+- **S4's carried reading, B-thread at rest, is not the arm's**: 20 paired
+  rounds of cell i at `cores = 1` put T - O at -14.0 ms over 10 s, 95 %
+  interval -46.7 to +18.7 ms (-10.7 % to +4.3 % of O's median); S4's +15 to
+  +27 % lies outside it. The first six rounds alone (+34.8 ms, -8 % to
+  +25 %) were inconclusive; the review said so, and the fourteen more were
+  run. **R8 at rest stands for the default backend within 4.3 %; for
+  `ring` it is open** (six rounds, -8 % to +28 %).
+- **Documents**: `page.md` §12 (the boot key chooses the backend once,
+  `SHOW META` names it); `known-gaps.md`'s page-reader entries
+  (`kPageReadThreads` stays `[provisional]` with S1's spike cited, R7;
+  B-ring's S4 reading; B-thread at rest); `manual/server/server.md`'s
+  `disk_queue` row (what `ring` buys and costs); the seam's `done` wording
+  (`disk_queue.hpp`: stored only `true`, more than once under B-ring);
+  `CLAUDE.md`'s buffer-pool row; `instructions/milestones.md`'s row.
+- **Review** (`critics-developer`): Part B's "not reproduced as an arm
+  effect" over-read six rounds (interval -8 % to +25 %) - corrected, and
+  the fourteen rounds run; "close2 settles it" for the data file's syncs
+  narrowed to device state read from the diff and close2, unverified;
+  the manual's "about 40 %" and "about 10 µs" corrected to S4's figures
+  against `thread` ("about a third", "up to about 13 µs"); the `done`
+  comment named one of B-ring's three repeated stores - restated;
+  `page.md`'s measured sentence moved out (docs state the contract,
+  figures live in `bench/` and `known-gaps.md`). Rejected: none. Not
+  changed: `known-gaps.md` keeps S1's figures beside `kPageReadThreads`
+  (R7 asks for the constant with the cell that set it).
+- **Suite**: 5936/5936 (3 disabled and 2 skipped cells, as at S3) under
+  `mlock build`, `-j4`, 283 s, Debug, on the final build inputs (the
+  review's `disk_queue.hpp` comment in); a first run, 5936/5936, was voided
+  by that edit. No wait for the build lock.
+- **Time**: measurement about 24 min (rest 5 min, A/B 9 min, rest re-run
+  10 min, of which 58 s waiting for the lock, 6 s counted), suites about
+  13 min (two runs; the first voided by the review's header edit); within
+  the 80-minute close budget.
+- **Open for the operator** (no mark): whether B-ring becomes the default
+  (S4: a park 31 to 44 % shorter, up to about 13 µs more CPU a miss on the
+  asking core, and the queue refused in a container's default policy, H1);
+  the group tags for {S0, S1} and {S2, S3}, refused under this runner and
+  not made.
