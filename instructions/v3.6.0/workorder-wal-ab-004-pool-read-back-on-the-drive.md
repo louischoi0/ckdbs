@@ -1,6 +1,8 @@
 # Work order WAL-AB-004 - the body pool's read-back and its disk space on the host's drive, under `DEV-GATED`
 
-Status: **WRITTEN AND OPENED 2026-12-04.** On the operator's word, given
+Status: **WRITTEN AND OPENED 2026-12-04; S0, S1 LANDED** (H3, H4 hold;
+H1 inside A's interval; H2 refuted by the letter); **CLOSED NARROW
+2026-12-04** (S2: the option's default stays off). On the operator's word, given
 in Korean and rendered here: *"Continue the work, using the hand-over
 below"* (WAL-AB-003 §7, "Handed over 2026-12-04, after the close"), and
 the operator's answers to CLA's four questions at the opening (§1).
@@ -161,3 +163,34 @@ launcher lacking its execute bit). Results file:
   archived summarisers stay as they produced the tables).
 - Suite: not run; no build input changed. Overhead not measured;
   measured at the milestone's close.
+- Offered to `dev`: merged with `origin/dev` (`050e42d22`, clean) and
+  pushed as `400c08b65`, the pre-push hook skipped (documents and bench
+  files only).
+
+### STAGE S2 - the milestone closed narrow, 2026-12-04
+
+- **WAL-AB-002-Q6's bar is not met; the option's default stays off**
+  (`CMakeLists.txt`'s `KDS_WAL_SEGMENT_POOL` OFF, unchanged). The bar
+  needs H3, H5, H7 and H8 at every level; here, on the drive, WAL-AB-002's
+  H5 (this order's H2) is refuted by the letter, and H7, H8 and `L0` are
+  not in this order.
+- **What the drive answered of WAL-AB-003's hand-over**: item 1 (the
+  read-back) costs no roll a wait and no rate read outside A's interval,
+  and an unexplained 0.2 to 3.1 % of server CPU an operation; how much of
+  it the drive served is not isolated. Item 2 (disk space): at most the
+  pool's bound, 256 MiB above A's highest second.
+- **KG-514 restated** for the drive (`known-gaps.md`); **not struck**.
+  KG-506 and KG-511 are not restated: neither was read here.
+- **Overhead**: no build input changed between the opening (`8207dfd4f`)
+  and the close; there is no A/B to run, and nothing is claimed of one.
+- **Suite**: not run; no build input changed in this order. The tagged
+  tree's build inputs equal `765451c59`'s (`git diff` empty), whose suite
+  IO-AA-001-S3 recorded 5,936 of 5,936.
+- **Time**: S1 959 s of cells (budget 1,500); the milestone about 45 of
+  its 80 minutes with writing and review; the lock waits (a build behind
+  IO-AA-001-S4's measurement, S1 behind its tail) outside it.
+- **Tag**: `kSuperBlockVersion` did not move; a small milestone takes `z`
+  at its close: `v3.6.8`.
+- **Left for the operator**: Q1 (H7, H8, `L0`'s S1 cells: in which order,
+  under which method); H2's cause on the drive; the launcher's fixes
+  (S1's review) for the next runner.

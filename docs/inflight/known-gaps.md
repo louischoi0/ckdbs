@@ -893,6 +893,20 @@ re-read sixteen**; the others are as true as the commit each names.
   of the rolls still built in the 15 to 20 s after the fill. `L0` and the
   host's NVMe are not read. **Not struck**; the default stays off.
   `instructions/v3.6.0/workorder-wal-ab-003-dev-fixed-levels.md`.
+  **Restated at WAL-AB-004's close** (method `DEV-GATED`, the host's NVMe,
+  4 cores, both arms built at `8207dfd4f`;
+  `bench/v3.6.7/results-wal-ab-004-s1-v3.6.7-6-g8207dfd4f.md`): with the
+  preparer reading each taken body whole (5 to 9 a window), no roll waited
+  on its body or built it inline, the rate read inside A's interval
+  (6,166 to 6,614 tps against 5,862 to 6,840), and the wal directory
+  peaked at 1,280 MiB against A's 1,088 plus the pool's bound of 256. Server
+  CPU an operation read 0.2 to 3.1 % above A's two-cell interval in every
+  B' cell, cause not traced (the read's own copy, as an estimate, is a
+  tenth of the excess). The share of the read the drive served is not
+  isolated: the data file's reads share the device's count. The slow-write
+  seconds (WAL-AB-002's H3) were not read on the drive. **Not struck**;
+  the default stays off.
+  `instructions/v3.6.0/workorder-wal-ab-004-pool-read-back-on-the-drive.md`.
 - **KG-033. Where pages are faulted in often, a write still pays most of the
   image's price.** On `dh-page-image-volume`, closing code `22818e44`,
   measured 2026-11-20 (`bench/v3.4.15/results-dh-close-v3.4.15-5-g22818e44.md`).
