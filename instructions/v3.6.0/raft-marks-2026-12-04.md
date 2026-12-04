@@ -69,3 +69,12 @@ in English.
 | **Does not settle** | a mount bar (WAL-AD-001-Q3 left none); the 30 s interval's steady replay range and mount, and eight cores (KG-034); a device the log's bytes bind |
 | **Recorded at** | this file; WAL-AD-001 §5, §9; `docs/spec/wal.md` §10; `known-gaps.md` KG-034; `index.md`; `milestones.md` |
 
+
+## 8. IO-AC-001 opened to S0 and S1 under auto gate; S0's fresh cell taken from WAL-AD-001
+
+| | |
+|---|---|
+| **Words** | None given for Q0. The runner's standing auto gate (runner run 1796357029877): where an order reserves a decision for the operator, CLA's proposal is adopted and recorded as such |
+| **Mark** | **IO-AC-001-Q0 (a)**: S0 and S1 - a census and a paper, no engine code - then a stop; CLA's proposal, adopted under auto gate (runner run 1796357029877), not the operator's word. **S0's "one fresh scenario cell"** is met by WAL-AD-001-S0's and -S1's cells, measured 2026-12-04 at `906f9f021`, whose build inputs are S0's `324066468`'s; no new cell run. CLA's substitution, adopted under auto gate. DB-Q4's mark (a) stands (IO-AC-001-R1). Recorded by CLA on `wf-io-ac-001` at IO-AC-001-S0, documents and a standalone probe only |
+| **Does not settle** | Q1 to Q5; DB-Q4 |
+| **Recorded at** | this file; IO-AC-001 §0 status, §5, §9; `instructions/v3.6.0/io-ac-001-s0-census.md` §4; `index.md`; `milestones.md` |
