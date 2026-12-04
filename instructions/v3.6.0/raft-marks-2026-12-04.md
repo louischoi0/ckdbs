@@ -141,3 +141,21 @@ in English.
 | **Mark** | By CLA on `bar-p50-p99` from `cc4fdc19` (`origin/dev`), documents only; nothing built, run or measured. `[operator]`: the bar is throughput, p50 and p99. `[design]`, CLA's: p50 enters §14's reading on the same terms as p99 - a gain is throughput above A's spread or a type's p50 or p99 below it, a regression is throughput below or any type's p50 or p99 above it; Q-a's refusal reads "none of throughput, p50 or p99". Restated in `bench/README.md` "What a change is judged by", `CLAUDE.md`, `ck-tester` rule 5b, `rule-workflow-mode.md`, and the re-marks of `WAL-AB-001` H3, `WAL-AB-002` H1 and H5, `GB` GB-R5 and its GB-S5 line |
 | **Does not settle** | §14's Q-d and Q-e |
 | **Recorded at** | this file and the files the mark names |
+
+## 16. TXN-AA-001 written and opened: the C02 review in report form, then the exploration in CLA's order
+
+| | |
+|---|---|
+| **Words** | *"Review overall whether there is room to optimize this project for the TPC-C high-contention scenario. The performance reports are in the perf archive."*; to the review CLA gave in the session, *"For now, push it to the repo in report form, commit it and reflect it on dev."*; *"Under the same conditions PG now came out at about 95,000."*; *"Go ahead with the exploration in the order you propose"*, with the skill `go-ahead-achieving-milestone` (its standing word: go ahead until the milestone is achieved, CLA's proposal followed where a decision is needed, in this session) (given in Korean in a Claude Code session on this host, rendered here) |
+| **Mark** | **`workorder-txn-aa-001-what-a-contended-row-waits-for.md` written and opened, and `txn-aa-001-s0-census.md` landed as its S0**, by CLA on worktree `review-tpcc-contention` from `5c7056b69` (`origin/dev`), documents only; nothing built, run or measured. `[operator]`: the review, that it is filed in report form and reaches `dev`, that the exploration goes ahead in CLA's order, and PostgreSQL's figure - about 95,000 NOPM under `DBC-C02-ICR-KDS-0013`'s conditions, of which no case is in the archive as read (`d1e0cef`). `[design]`, CLA's: the id and the new category `TXN`; that the review is the order's S0 census; the order of the stages (the latch spin, the wake, the queue relation, the hold); H1 to H5, R1 to R9. **Adopted on the operator's standing go-ahead of 2026-12-04 (go-ahead-achieving-milestone), not the operator's own marks**: TXN-AA-001-Q0 (b), Q1 (a), Q2 (a) |
+| **Does not settle** | TXN-AA-001-Q3 `[quiet-wrong]` (a queue relation's deleted rows; an option that widens K1's exception is not adoptable under the go-ahead), Q4 (FS's cell), Q5 (whether any default moves: the operator's, on a C02 reading). AR0-M2's "not decided here" on the latch primitive is answered only as a setting that defaults to today's behaviour |
+| **Recorded at** | this file; the order; the census; `index.md`; `milestones.md`; `docs/rules/rule-document-ids.md` §4 |
+
+## 17. For TXN-AA-001, each stage reaches `dev` and is pushed; a conflict is resolved, not skipped
+
+| | |
+|---|---|
+| **Words** | *"And reflect each stage on dev and push; if a conflict arises, resolve it and keep the work going."*, then *"Reflect each stage on dev and push it, so that I can follow the work from another server too."* (given in Korean in the same session, rendered here) |
+| **Mark** | `[operator]`: TXN-AA-001's stages are merged into `dev` and pushed stage by stage, and a conflicting merge is resolved. `[design]`, CLA's reading: the word is for this order (TXN-AA-001-R8) and leaves `docs/rules/rule-dev-branch.md` rule 2b as written for every other; a conflict is resolved by merging `origin/dev` on the work branch, with the suite run again where the merge brought a build input; a documents-only stage is pushed with the pre-push hook skipped and says so; `main` is not pushed and no tag is taken |
+| **Does not settle** | whether rule 2b's "a conflict skips the offer" changes for other orders |
+| **Recorded at** | this file; TXN-AA-001-R8 |
