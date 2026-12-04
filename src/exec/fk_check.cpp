@@ -188,8 +188,8 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
                     if (!found.ok()) {
                         // Dangling: the tuple key names no row now - a skip, not an
                         // error. A committed key names another row only
-                        // after a `PURGE` freed it (K1); a rolled-back or
-                        // purged one may be named again (W12, BD-R4, BH),
+                        // after its row was deleted (K1); a rolled-back or
+                        // deleted one may be named again (W12, BD-R4),
                         // and a row found under it is re-checked against the
                         // column below like any other.
                         if (found.status().code() == StatusCode::kNotFound) continue;

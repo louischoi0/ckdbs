@@ -72,7 +72,7 @@
 //      a heap page's is (invariant 2). A `(page, slot)` is therefore true
 //      only under the leaf's hold (`Location`).
 //   2. Leaves are never merged. A deleted row's bytes come back only once
-//      its slot is retired (rollback or `PURGE`) and its full leaf is
+//      its slot is retired (a rollback, or the engine's retire) and its full leaf is
 //      compacted before a split; a delete-marked row keeps its bytes.
 //
 
@@ -160,9 +160,12 @@ struct LeafPosition {
 StatusOr<LeafPosition> SearchLeaf(heap::PageView& leaf, std::uint64_t id);
 
 // The duplicate a named key meets (BD-R5's first reason): *"duplicate tuple
-// key k"*, or *"... k: a row with this key was deleted; PURGE frees its
-// key"* for a delete-marked row (BD-R4's tombstone, which a `PURGE` retires;
-// BH-Q13).
+// key k"*, or *"... k: held by a deleted row whose key is not free yet"*
+// for a delete-marked row. Since KEY-AA-001 a tombstone whose deleter has
+// decided is no duplicate on a btree - the row is placed over it
+// (`BtreeInsert`'s `over_tombstone`) - so the second text is what a caller
+// that cannot place over one answers: no undo log to record the rebind in,
+// a deleter still in flight, or a heap whose slot a reader is still owed.
 Status DuplicateKey(std::uint64_t id, PageId leaf_id, std::uint16_t slot, bool deleted);
 
 // Formats `page` as a brand-new relation's root: an empty leaf with
@@ -173,14 +176,34 @@ Status DuplicateKey(std::uint64_t id, PageId leaf_id, std::uint16_t slot, bool d
 // creates — not defaulted, because a clustered tree always has a relation.
 Status FormatRoot(std::span<std::byte, kPageSize> page, std::uint64_t owner_oid);
 
+// **Whether a full leaf's tombstone may go** (KEY-AA-001, proof RT1, RT6;
+// `docs/spec/heap-and-tuple.md` §4.1e). An insert that finds its leaf full
+// asks this of every delete-marked slot there, under the leaf's exclusive
+// hold and before anything is written - so the judge's answer and the slot
+// it was given are one moment's (RT2). A tombstone answered retirable is
+// dropped by the compaction as a retired slot is, in place of a split. The
+// judge owns what this layer cannot: whether `deleter` is resolved for every
+// reader, and the spilled values `payload` names, which its caller releases
+// once the placement reports them dropped (`InsertPlacement::retired`) and
+// its record is logged. An answer of true for a leaf that is then not
+// rebuilt retires nothing; the placement says 0.
+class TombstoneJudge {
+public:
+    virtual bool Retirable(std::uint64_t deleter, std::span<const std::byte> payload) = 0;
+
+protected:
+    ~TombstoneJudge() = default;
+};
+
 // Inserts `payload` (whose leading Keystone word must carry `id`) into the
 // tree rooted at `root`, at the slot `id` sorts to, splitting and growing as
 // needed. **The one door a row comes through** (BD-R6): any id, issued or
 // named - the issue-under-hold doors BB-R1 asked for are deleted with it.
 //
 // Fails with:
-//   AlreadyExists  a tuple in the target leaf already carries `id`, live or
-//                  delete-marked (`DuplicateKey`'s text says which)
+//   AlreadyExists  a tuple in the target leaf already carries `id`: live,
+//                  or delete-marked without `over_tombstone`
+//                  (`DuplicateKey`'s text says which)
 //   OutOfRange     `id` is below the target leaf's min_key (invariant 3)
 //   OutOfSpace     the leaf is full, `id` sorts inside it, and it holds
 //                  fewer than two live tuples, so no division makes room;
@@ -205,12 +228,25 @@ Status FormatRoot(std::span<std::byte, kPageSize> page, std::uint64_t owner_oid)
 // `anchor_page` is the anchor a growth pins (`UnlatchedPin`), and the one a
 // restart re-reads the clustered root from when the root it was given is
 // marked grown over (FX-S1); none pins nothing and re-reads nothing.
+//
+// **`over_tombstone`** (KEY-AA-001, proof IO-1, IO-2): where the key's slot
+// is delete-marked, nothing is written and the placement comes back OK with
+// `tombstone` set, the leaf held exclusive in `held`. The caller owns the
+// rest under that hold - whether the deleter has decided, the undo record,
+// the two page writes - because each needs the transaction manager, which
+// this layer does not have. Off, a tombstone is `AlreadyExists`.
+//
+// **`retire`** (proof RT6): the judge a full leaf's delete-marked slots are
+// put to before the leaf is split; none, and a tombstone is moved or kept as
+// any keyed slot is.
 StatusOr<storage::InsertPlacement> BtreeInsert(storage::PageStore& store, PageId root,
                                                 std::uint64_t id,
                                                 std::span<const std::byte> payload,
                                                 std::uint64_t trx_id,
                                                 std::uint64_t owner_oid,
-                                                PageId anchor_page = kInvalidPageId);
+                                                PageId anchor_page = kInvalidPageId,
+                                                bool over_tombstone = false,
+                                                TombstoneJudge* retire = nullptr);
 
 // Descends to the leaf that owns `id` and finds its live slot. This is the
 // point-lookup the whole structure exists for: O(depth) page fetches plus

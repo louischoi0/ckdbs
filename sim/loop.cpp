@@ -92,10 +92,7 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
     if (named_placed + named_duplicate + named_exhausted != 0) {
         out += " named=" + std::to_string(named_placed) + "/" +
                std::to_string(named_duplicate) + "/" + std::to_string(named_exhausted) +
-               "(placed/dup/exhausted)";
-    }
-    if (purges != 0) {
-        out += " purges=" + std::to_string(purges) + " purged_keys=" + std::to_string(purged_keys);
+               "(placed/dup/exhausted) rebound=" + std::to_string(named_rebound);
     }
     if (column_steps != 0) {
         out += " column_steps=" + std::to_string(column_steps) +
@@ -109,6 +106,9 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
     }
     if (unasked_purged_entries != 0) {
         out += " unasked_purged_entries=" + std::to_string(unasked_purged_entries);
+    }
+    if (unasked_retired_rows != 0) {
+        out += " unasked_retired_rows=" + std::to_string(unasked_retired_rows);
     }
     if (mounts_refused != 0) out += " mounts_refused=" + std::to_string(mounts_refused);
     if (volume_censuses != 0) {
@@ -590,9 +590,6 @@ void AbsorbError(Iteration& it, const Op& op, std::size_t op_index) {
             it.oracle.NoteUnchecked(op.table, op.key);
             it.oracle.NoteUnchecked(op.table, op.lo);
             break;
-        case Op::Kind::kPurge:
-            it.oracle.NotePurgeUnknown(op.table, op.lo, op.hi);
-            break;
         case Op::Kind::kUpdate:
         case Op::Kind::kDelete:
             for (const std::uint64_t id : it.oracle.Matching(op.table, PredicateOf(op))) {
@@ -614,50 +611,6 @@ bool IsDuplicateRefusal(const std::string& reply) {
 }
 bool IsExhaustedRefusal(const std::string& reply) {
     return IsErr(reply) && reply.find("outside the Keystone id space") != std::string::npos;
-}
-
-// The refusal a window of one live key gets (PU3).
-bool IsLiveKeyRefusal(const std::string& reply) {
-    return IsErr(reply) && reply.find("is live; PURGE frees only") != std::string::npos;
-}
-
-// **A PURGE's answer** (BH PU2, PU3, PU7): `PURGED n` with exactly the keys
-// the oracle says it frees, or - a window of one live key - the refusal.
-// Where an unknown could change the answer, any well-formed answer is taken
-// and every key the window could have freed becomes unknown. An injected
-// I/O error is absorbed; the live refusal and a well-formed count are never
-// I/O outcomes, so a wrong one fails with faults on too.
-bool CheckPurge(Iteration& it, const Op& op, const std::string& reply, std::size_t op_index) {
-    const Oracle::PurgeExpect expect = it.oracle.ExpectPurge(op.table, op.lo, op.hi);
-    const bool refused_live = IsLiveKeyRefusal(reply);
-    const std::optional<std::uint64_t> purged = ParsePurged(reply);
-    const bool legal = !expect.checkable ? purged.has_value() || refused_live
-                       : expect.live     ? refused_live
-                                         : purged == expect.keys.size();
-    if (!legal) {
-        if (IsErr(reply) && it.faults_on() && !refused_live) {
-            AbsorbError(it, op, op_index);
-            ++it.verdict.ops_run;
-            return true;
-        }
-        const std::string want = !expect.checkable ? std::string("PURGED n or the live refusal")
-                                 : expect.live     ? std::string("the live-key refusal")
-                                                   : "PURGED " + std::to_string(expect.keys.size());
-        Fail(it, "op " + std::to_string(op_index) + " [" + op.sql + "]: expected " + want +
-                     ", got " + reply);
-        return false;
-    }
-    ++it.verdict.ops_run;
-    if (!expect.checkable) {
-        it.oracle.NotePurgeUnknown(op.table, op.lo, op.hi);
-        ++it.verdict.counts_skipped;
-        return true;
-    }
-    ++it.verdict.writes_checked;
-    ++it.verdict.purges;
-    it.verdict.purged_keys += expect.keys.size();
-    it.oracle.ApplyPurge(op.table, expect.keys);
-    return true;
 }
 
 // **A named key's INSERT, checked against the oracle** (BD-R9,
@@ -708,6 +661,8 @@ bool CheckNamedInsert(Iteration& it, const Op& op, const std::string& reply,
     ++it.verdict.writes_checked;
     if (placed.has_value()) {
         ++it.verdict.named_placed;
+        // Read before `ApplyInsert` binds the key again.
+        if (it.oracle.CarriedOnce(op.table, op.key)) ++it.verdict.named_rebound;
     } else if (duplicate) {
         ++it.verdict.named_duplicate;
     } else {
@@ -876,7 +831,6 @@ bool ExecuteOp(Iteration& it, const Op& op, std::size_t op_index) {
     }
 
     if (op.kind == Op::Kind::kInsertNamed) return CheckNamedInsert(it, op, reply, op_index);
-    if (op.kind == Op::Kind::kPurge) return CheckPurge(it, op, reply, op_index);
     if (op.kind == Op::Kind::kInsertKeyed || op.kind == Op::Kind::kMoveKey) {
         return CheckKeyedWrite(it, op, reply, op_index);
     }
@@ -1048,8 +1002,6 @@ bool ExecuteOp(Iteration& it, const Op& op, std::size_t op_index) {
         case Op::Kind::kInsertKeyed:
         case Op::Kind::kMoveKey:
             break;  // `CheckKeyedWrite`, above
-        case Op::Kind::kPurge:
-            break;  // `CheckPurge`, above
         case Op::Kind::kSync:
             if (reply != "OK synced") {
                 Fail(it, "op " + std::to_string(op_index) + " [SYNC]: " + reply);
@@ -1828,6 +1780,7 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
     const auto record_recycling = [&] {
         verdict.recycles = it.instance.recycles();
         verdict.unasked_purged_entries = it.instance.unasked_purged_entries();
+        verdict.unasked_retired_rows = it.instance.unasked_retired_rows();
         verdict.segments_recycled = it.instance.segments_recycled();
         verdict.crashes_reviving_segments = it.instance.crashes_reviving_segments();
     };
@@ -1971,14 +1924,14 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     named_placed += other.named_placed;
     named_duplicate += other.named_duplicate;
     named_exhausted += other.named_exhausted;
-    purges += other.purges;
+    named_rebound += other.named_rebound;
     column_steps += other.column_steps;
     columns_cleaned += other.columns_cleaned;
-    purged_keys += other.purged_keys;
     checkpoints += other.checkpoints;
     abandoned_checkpoints += other.abandoned_checkpoints;
     recycles += other.recycles;
     unasked_purged_entries += other.unasked_purged_entries;
+    unasked_retired_rows += other.unasked_retired_rows;
     segments_recycled += other.segments_recycled;
     crashes_reviving_segments += other.crashes_reviving_segments;
     backups_restored += other.backups_restored;

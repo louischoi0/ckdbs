@@ -1456,13 +1456,13 @@ TEST_F(StepCompileTest, OrderByAnUnknownColumnIsAResolutionError) {
 // ---- The SET list: K-M3's compiler half ---------------------------------
 //
 // `CompileAssignments` is the other half of an UPDATE's compile, beside
-// CompileWhere. The tests below are about the *codes*, not the messages:
-// the split between kUnsupported and kInvalidArgument is the policy
-// rules.md states, and it is what a client library reads.
+// CompileWhere. The tests below are about the *codes*, not the messages -
+// the policy rules.md states, and what a client library reads - and about
+// the tuple key's assignment being reported, not refused (KEY-AA-001-S5).
 
 class CompileAssignmentsTest : public StepCompileTest {
 protected:
-    Status Check(const std::string& sql) {
+    Status Check(const std::string& sql, std::optional<std::uint32_t>* key_at = nullptr) {
         auto parsed = parser::Parse(sql);
         EXPECT_TRUE(parsed.ok()) << sql << ": " << parsed.status().message();
         if (!parsed.ok()) return parsed.status();
@@ -1475,37 +1475,38 @@ protected:
         auto access = boot_->catalog.InitTableAccess(oid.value());
         EXPECT_TRUE(access.ok()) << access.status().message();
         if (!access.ok()) return access.status();
-        return CompileAssignments(*access.value(), up.assignments);
+        return CompileAssignments(*access.value(), up.assignments, nullptr, nullptr, key_at);
     }
 };
 
-TEST_F(CompileAssignmentsTest, AssigningTheTupleKeyIsUnsupportedNotInvalid) {
-    // K2: the id names the tuple in the clustered tree, in every index and
-    // Cabin entry, and in every recorded trail. The column exists and the
-    // value would encode - the statement is understood and declined, which
-    // is exactly what kUnsupported means and kInvalidArgument does not.
-    const Status s = Check("UPDATE acct SET id = 99");
-    ASSERT_FALSE(s.ok());
-    EXPECT_EQ(s.code(), StatusCode::kUnsupported) << s.message();
-    EXPECT_NE(s.message().find("at byte "), std::string::npos) << s.message();
+TEST_F(CompileAssignmentsTest, AssigningADeclaredTupleKeyCompilesAndIsReported) {
+    // KEY-AA-001-S5 (K2 as restated, `heap-and-tuple.md` §4.1f): a declared
+    // tuple key on a btree is assignable, and the compile reports where.
+    // The statement is then a key UPDATE, which the dispatcher holds to the
+    // one row its WHERE names by the key (`KeyUpdateNamesOneRow`).
+    const std::string sql = "UPDATE acct SET id = 99";
+    std::optional<std::uint32_t> key_at;
+    const Status s = Check(sql, &key_at);
+    ASSERT_TRUE(s.ok()) << s.message();
+    ASSERT_TRUE(key_at.has_value());
+    EXPECT_EQ(*key_at, sql.find("id = 99"));
 }
 
-TEST_F(CompileAssignmentsTest, TheTupleKeyIsRefusedWhereverItSitsInTheSetList) {
-    // The loop must not stop at the first legal target.
-    const Status s = Check("UPDATE acct SET name = 'x', tier = 'y', id = 99");
-    ASSERT_FALSE(s.ok());
-    EXPECT_EQ(s.code(), StatusCode::kUnsupported) << s.message();
+TEST_F(CompileAssignmentsTest, TheTupleKeyIsReportedWhereverItSitsInTheSetList) {
+    // The loop must not stop at the first legal target, and the byte is the
+    // key assignment's own.
+    const std::string sql = "UPDATE acct SET name = 'x', tier = 'y', id = 99";
+    std::optional<std::uint32_t> key_at;
+    ASSERT_TRUE(Check(sql, &key_at).ok());
+    ASSERT_TRUE(key_at.has_value());
+    EXPECT_EQ(*key_at, sql.find("id = 99"));
 }
 
-TEST_F(CompileAssignmentsTest, TheRefusalNamesTheColumnsOwnByte) {
-    // "UPDATE acct SET name = 'x', id = 99"
-    //  0123456789...
-    const std::string sql = "UPDATE acct SET name = 'x', id = 99";
-    const Status s = Check(sql);
-    ASSERT_FALSE(s.ok());
-    EXPECT_NE(s.message().find("at byte " + std::to_string(sql.find("id = 99"))),
-              std::string::npos)
-        << s.message();
+TEST_F(CompileAssignmentsTest, ASetListThatNamesNoKeyReportsNone) {
+    // The control: a stale value in the out-parameter is cleared.
+    std::optional<std::uint32_t> key_at = 7;
+    ASSERT_TRUE(Check("UPDATE acct SET name = 'x'", &key_at).ok());
+    EXPECT_FALSE(key_at.has_value());
 }
 
 TEST_F(CompileAssignmentsTest, AnUnknownColumnIsInvalidArgumentAndCarriesItsByte) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -86,6 +87,28 @@ struct InsertPlacement {
     // catalog - and because a root published before its contents are
     // logged is a root recovery cannot reach.
     PageId new_root = kInvalidPageId;
+
+    // **The key's slot holds a tombstone, and nothing was written**
+    // (KEY-AA-001, `BtreeInsert`'s `over_tombstone`): `page_id` and `slot`
+    // name the delete-marked row, its leaf is in `held`, and the caller
+    // places the row as that slot's next version - or refuses - under the
+    // hold. The tombstone's whole version state, read under that hold.
+    struct Tombstone {
+        std::uint64_t deleter = 0;         // the slot's writer: who delete-marked it
+        std::uint64_t undo_ptr = 0;        // the link the tombstone carries
+        std::vector<std::byte> image;      // its bytes, from the Keystone word
+        // The insert-over undo record's pointer, once the caller appended
+        // it: what the slot is stamped with and what the row's records name.
+        std::uint64_t placed_undo_ptr = 0;
+    };
+    std::optional<Tombstone> tombstone;
+
+    // **The tombstones a full leaf's compaction dropped** (KEY-AA-001, proof
+    // RT6, `btree::TombstoneJudge`): every one the judge answered retirable,
+    // or 0 where the leaf was not rebuilt. The rebuilt page is an image of
+    // the placement's one `BTREE_SPLIT`, which is their retire's record; the
+    // caller releases their spilled values after it is logged (RT3).
+    std::uint16_t retired = 0;
 
     // Every page a split wrote, by id. Each is an image in the split's one
     // `BTREE_SPLIT` record, which carries the row too (BD-R12), so an id is

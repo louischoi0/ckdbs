@@ -305,8 +305,10 @@ every autocommit read has not been measured.
 **Identity is per logical tuple, not per version.** It is forced by facts
 confirmed elsewhere, not chosen freely:
 
-- The tuple key cannot be updated — it is the tuple's identity, not a field of
-  it (`CLAUDE.md` invariant 11).
+- No write changes the tuple key a stored tuple carries (`CLAUDE.md`
+  invariant 11): a key `UPDATE` is a delete-mark at the old key and an insert
+  at the new one, each a version of its own slot's chain
+  (`heap-and-tuple.md` §4.1f).
 - `PageView::OverwriteTuple` is in-place and keeps `(page_id, slot)`, so a
   tuple's physical address survives an update.
 - Waystone addresses entries directly by tuple key (`waystone-concpets.md` §4), and a
@@ -446,10 +448,14 @@ UndoRecordType: kInvalid = 0
                 kVarHeapAppend = 4  image empty - a spilled value this
                                     transaction wrote; compensated by
                                     releasing its slot
+                kInsertOver = 5   image = the payload of the tombstone the
+                                  row was placed over (§3.6a);
+                                  prior_trx_id is its deleter and
+                                  prior_undo_ptr its link
 ```
 
 **`kVarHeapAppend`'s target is a value, not a row**, and that is the one
-thing separating it from its three siblings: `target_page_id` names a
+thing separating it from its four siblings: `target_page_id` names a
 `kVarHeap` page, so the tuple key identity check every other compensation makes
 neither applies nor could run — a `heap::PageView` over var-heap bytes reads
 a slot directory that is not there. Both compensation paths,
@@ -546,6 +552,68 @@ durable head of the chain.
 
 Live rollback of an insert uses the transaction's **in-memory** trail (§6);
 recovery's undo phase uses the record.
+
+### 3.6a An insert over a tombstone
+
+The converse of §3.6's first sentence does not hold: **one insert leaves a
+link**. An `INSERT` naming a key whose btree slot holds a tombstone is
+placed in that slot as its next version (`heap-and-tuple.md` §4.1d;
+KEY-AA-001-S2, rules IO-1 to IO-8 of
+`instructions/v3.6.0/key-aa-001-s1-proof.md` §3). The record it writes
+is `kInsertOver`, and it writes no `kInsert`.
+
+- **IO-1. Only over a decided delete.** Under the leaf's exclusive hold
+  the tombstone's deleter is the inserter itself or is not in flight. It
+  is judged at latest state, with no write-conflict check against the
+  deleter. With a lock table an `INSERT` does not reach the leaf under an
+  undecided delete: the key's unit is the deleter's (IO-4).
+- **IO-2. The record restores the slot whole.** `prior_trx_id` is the
+  deleter, `prior_undo_ptr` the tombstone's link, the image its payload;
+  the slot is stamped with the inserter and the record's pointer. A row
+  placed with no link would read as "no version" to a reader older than
+  the delete, which is owed the deleted row.
+- **IO-3. A reader steps through it to a deleted version**
+  (`ResolveThroughUndo`, `visibility.cpp`): the version under the record
+  is the image, delete-marked, written by the deleter. A view that sees
+  the delete reads no row; one that does not goes on along the
+  tombstone's link to the row before the delete.
+- **IO-4. A tombstone is never a duplicate** (`NamedKeyVerdict`). A
+  decided one is free. An undecided delete is waited for, and so is an
+  undecided insert over a tombstone, which a `kInsertOver` record on the
+  head's chain says; a head in flight is a duplicate at once only over a
+  committed live row with updates alone between.
+- **IO-5. A write walk judges the tombstone under an insert-over it
+  cannot see** (`WriteWalk::Judge`, §5). Where the head's writer is
+  invisible to the walk's view and the record under that writer's own
+  versions is `kInsertOver`, the row is the tombstone: a view that sees
+  the delete passes it over, as it passes an undecided plain insert; one
+  that does not matches the deleted row's bytes, and a match is refused
+  first-updater-wins as at the bare tombstone, after the inserter's
+  decide.
+- **IO-6. The slot's two writes, in an order.** Forward:
+  `HEAP_DELETE_UNMARK` then `HEAP_OVERWRITE`, after the `UNDO_WRITE`,
+  both under the inserter's id and naming the record's pointer. Backward
+  (`txn::CompensateInsertOver`, a rollback's and recovery's):
+  `HEAP_OVERWRITE` of the image with the tombstone's link, the slot still
+  stamped by the loser, then `HEAP_DELETE_MARK` stamping the deleter.
+  The loser's id leaves the slot in the last record only, so a cut
+  between the two leaves a slot recovery still finds the loser on.
+  Stamping the deleter in the first record leaves, after that cut, a slot
+  no undo answers for: the deleted row live under a committed writer
+  where the image went first, the loser's bytes delete-marked where the
+  mark did.
+- **IO-7. A key in no leaf is work already done**: recovery's undo of a
+  `kInsertOver`, as of a `kInsert`, whose key no leaf holds counts it
+  done and the mount goes on. On a page that is not a btree leaf the
+  record is `Corruption`.
+- **IO-8. Nothing releases the tombstone's spilled values.** The image
+  names them, a reader older than the delete follows them, and a rollback
+  puts back the cell that names them (`known-gaps.md` KG-117).
+
+A `DELETE`'s link is written unlogged, so a tombstone redo rebuilt from
+the delete's records alone carries the link the row had before; the
+record captures whatever the slot holds, and no reader survives a mount
+to follow it.
 
 ### 3.7 Chain walks
 
@@ -733,8 +801,8 @@ write filled core 0's table to 1,024 while cores 1 to 3 held none, and the
 core's peak is a session's one transaction; `inflight_high_water` and
 `inflight_high_water_max` with its core are in `SHOW META`.
 A declaration's lock-holder transaction and a KWP load chunk are refused
-at once, as before, and so is a structural or `PURGE` re-run that meets
-the cap. A dispatcher with no clock (a socket-free test) answers the
+at once, as before, and so is a structural re-run or a horizon wait's
+(`heap-and-tuple.md` §4.1c) that meets the cap. A dispatcher with no clock (a socket-free test) answers the
 refusal.
  `Commit` retires after its window entry is in, so no instant
 finds it in neither record, and after its pending-commit marker is cleared,
@@ -1243,7 +1311,8 @@ level: **can the re-run answer differently once this holder decides?**
   hold it, and an issued key comes from the relation's own sequence. So the
   wait ends in a row written or in `AlreadyExists` for a key the holder
   committed - a named key waits on an undecided insert of the
-  same key and is placed if it rolls back (BD-R5, BD-Q9 (a)) - and
+  same key and is placed if it rolls back (BD-R5, BD-Q9 (a)), and on an
+  undecided delete of it and is placed if that commits (§3.6a IO-4) - and
   `AlreadyExists` is not retryable, which is the honest answer.
 - **Yes, for the foreign-key forward check.** Its `check_view` is minted
   at the check rather than at `BEGIN` — a constraint reads latest state

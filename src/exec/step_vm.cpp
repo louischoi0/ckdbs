@@ -1847,9 +1847,9 @@ private:
             if (!found.ok()) {
                 if (found.status().code() == StatusCode::kNotFound) {
                     // Dangling: the tuple key names no row now - a skip, never an
-                    // error. A committed key names another row only after a
-                    // `PURGE` freed it (K1); a rolled-back or purged one may
-                    // be named again (W12, BD-R4, BH), and a row later found
+                    // error. A committed key names another row only after
+                    // its row was deleted (K1); a rolled-back or deleted one may
+                    // be named again (W12, BD-R4), and a row later found
                     // under it is re-checked like any other (MVCC and the
                     // residual).
                     continue;
@@ -1874,7 +1874,7 @@ private:
 
     // The row an index entry named: on a heap at the entry's rowid, checked
     // to hold `tuple_key` (DN-R3), and through the Keystone index where it
-    // does not - an entry left by a key a `PURGE` freed and an insert
+    // does not - an entry left by a key a `DELETE` freed and an insert
     // placed again names the old slot, and the key's row is elsewhere. On
     // a btree, the descent.
     // `rowid` 0: none named (a btree, or an entry without one).
@@ -2365,8 +2365,8 @@ private:
                     if (found.status().code() == StatusCode::kNotFound) {
                         // Dangling: the tuple key names no row now - a **skip**, never
                         // an error (§5). A committed key names another row only
-                        // after a `PURGE` freed it (K1); a rolled-back or purged
-                        // one may be named again (W12, BD-R4, BH), and a row
+                        // after its row was deleted (K1); a rolled-back or deleted
+                        // one may be named again (W12, BD-R4), and a row
                         // later found under it is re-checked against the key
                         // column like any other.
                         continue;

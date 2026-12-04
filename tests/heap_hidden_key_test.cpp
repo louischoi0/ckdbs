@@ -108,10 +108,6 @@ TEST_F(HeapHiddenKeyTest, TheFirstDeclaredColumnIsAnOrdinaryOne) {
 TEST_F(HeapHiddenKeyTest, NoStatementNamesTheHiddenKey) {
     // `$tuple_key` lexes as a parameter, refused everywhere.
     EXPECT_EQ(Run("SELECT $tuple_key FROM h").rfind("ERR", 0), 0u);
-    // PURGE's window is written in tuple key comparisons (BZ-R4).
-    const std::string purge = Run("PURGE FROM h WHERE a < 10");
-    EXPECT_EQ(purge.rfind("ERR UNSUPPORTED", 0), 0u) << purge;
-    EXPECT_NE(purge.find("tuple key is hidden"), std::string::npos) << purge;
 }
 
 TEST_F(HeapHiddenKeyTest, AHeapIsAForeignKeyParentAndMayBeAChild) {

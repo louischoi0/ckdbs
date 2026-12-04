@@ -16,14 +16,14 @@
 // ---- What a count is -------------------------------------------------------
 //
 // The rows a write statement that succeeded reported - `INSERT`'s, a KWP
-// load chunk's, `UPDATE`'s, `DELETE`'s - and the keys a `PURGE` retired,
+// load chunk's, `UPDATE`'s, `DELETE`'s - and the tombstones the engine retired,
 // since the instance started. A statement is counted when its handler
 // answers, not when its transaction decides: rows an explicit transaction
 // later rolls back stay counted, as the statement reported them, and so do
 // an autocommit statement's whose deferred commit a fail-stopped log then
-// aborts (`FinishDeferredCommits`). A `PURGE`'s keys are
-// counted whatever its decide does, its records being no transaction's
-// (PU6). Spills and page counts are recorded nowhere (BO-Q13); a tree's
+// aborts (`FinishDeferredCommits`). A retired tombstone is
+// counted whatever the statement beside it does, its records being no
+// transaction's (PU6). Spills and page counts are recorded nowhere (BO-Q13); a tree's
 // leaf divisions are `stats/leaf_stats.hpp`'s and a relation's delete-marked
 // rows the planner's steward's (`sys-views.md` §6.2c).
 //
@@ -60,7 +60,17 @@
 
 namespace kds::stats {
 
-enum class RelationWrite : std::uint8_t { kInsert, kUpdate, kDelete, kPurge, kKeyUpdate };
+enum class RelationWrite : std::uint8_t {
+    kInsert,
+    kUpdate,
+    kDelete,
+    kPurge,
+    kKeyUpdate,
+    // KEY-AA-001: a row placed over a tombstone, and the spilled values
+    // that tombstone named, which nothing releases (`known-gaps.md` KG-117).
+    kRebind,
+    kRebindSpill,
+};
 
 struct RelationActivity {
     sched::RelaxedU64 inserts;
@@ -75,6 +85,14 @@ struct RelationActivity {
     // statement that failed or rolled back too, whose entries are dead all
     // the same.
     sched::RelaxedU64 key_updates;
+    // The rows an `INSERT` placed over a tombstone, as its slot's next
+    // version (KEY-AA-001), and the spilled values those tombstones named:
+    // superseded values no retire reaches, kept until the deferred-release
+    // drain exists (KG-117). **Counted at the row, under its leaf's hold**,
+    // as `key_updates` is, so a statement that later failed or rolled back
+    // is counted too - its rollback puts the tombstone and its values back.
+    sched::RelaxedU64 rebinds;
+    sched::RelaxedU64 rebind_spills;
     // The lock waits registered on a unit of the relation, cumulative
     // (DF-S3): every row `sys.lock_waits` was written, counted where it is
     // written, so the columns hold what that ring has overwritten too.
@@ -90,6 +108,8 @@ struct RelationActivity {
         deletes.add(o.deletes);
         purged.add(o.purged);
         key_updates.add(o.key_updates);
+        rebinds.add(o.rebinds);
+        rebind_spills.add(o.rebind_spills);
         lock_waits.add(o.lock_waits);
         lock_wait_us.add(o.lock_wait_us);
         lock_deadlocks.add(o.lock_deadlocks);

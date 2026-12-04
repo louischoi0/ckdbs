@@ -191,13 +191,21 @@ TEST_F(SetExprTypingTest, NullTypesAsWhatItsContextIs) {
     EXPECT_NE(Refusal("s = NULL + 1").find("byte"), std::string::npos);
 }
 
-TEST_F(SetExprTypingTest, TheTupleKeyIsReadNeverWritten) {
-    // BJ-R5: `id` may be read inside an expression and still cannot be a
-    // target, refused before the expression is looked at.
+TEST_F(SetExprTypingTest, TheTupleKeyIsReadAndAnExpressionOverItMovesItsRow) {
+    // BJ-R5: `id` may be read inside an expression. As a target it is a key
+    // UPDATE (KEY-AA-001-S5, `heap-and-tuple.md` §4.1f): the expression is
+    // typed, and evaluated against the row as read. One that leaves the key
+    // as it is writes in place; one that moves the row is refused here,
+    // before either write, because this fixture has no transaction manager
+    // (`tests/key_update_test.cpp` moves a row by an expression).
     EXPECT_TRUE(Types("i64 = id * 10"));
-    const std::string out = Run("UPDATE t SET id = id + 1 WHERE id = 1");
-    EXPECT_NE(out.find("UNSUPPORTED"), std::string::npos) << out;
-    EXPECT_NE(out.find("tuple key column"), std::string::npos) << out;
+    EXPECT_EQ(Run("UPDATE t SET id = id + 0 WHERE id = 1").rfind("UPDATED 1", 0), 0u);
+    const std::string moved = Run("UPDATE t SET id = id + 1 WHERE id = 1");
+    EXPECT_NE(moved.find("needs the transaction manager"), std::string::npos) << moved;
+    // And a key UPDATE that names no one row is refused by name.
+    const std::string walk = Run("UPDATE t SET id = id + 1 WHERE i64 = 1");
+    EXPECT_NE(walk.find("NOT_IMPLEMENTED"), std::string::npos) << walk;
+    EXPECT_NE(walk.find("tuple key column"), std::string::npos) << walk;
 }
 
 TEST_F(SetExprTypingTest, AnUnknownColumnInAnExpressionIsPositioned) {
@@ -270,7 +278,7 @@ TEST_F(SetExprTypingTest, TheScalarRuleIsOneRuleForEveryShapeOfALiteral) {
 TEST_F(SetExprTypingTest, ALaterAssignmentIsNotHiddenBehindAnEarlierExpression) {
     // BJ-S3's review: the first typed expression's NotImplemented used to
     // hide a later assignment's own refusal.
-    EXPECT_NE(Run("UPDATE t SET i64 = i64 + 1, id = 5 WHERE id = 1").find("UNSUPPORTED"),
+    EXPECT_NE(Run("UPDATE t SET i64 = i64 + 1, id = 5 WHERE i64 = 1").find("NOT_IMPLEMENTED"),
               std::string::npos);
     EXPECT_NE(Run("UPDATE t SET i64 = i64 + 1, i64 = 2 WHERE id = 1").find("more than once"),
               std::string::npos);

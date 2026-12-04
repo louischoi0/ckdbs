@@ -2265,7 +2265,7 @@ TEST(BtreeTest, AGrowthRecordsTheOldRootItMarks) {
 // door, any id placed where it sorts. What it refuses for the key is a
 // duplicate, live or delete-marked, and the text says which.
 
-TEST(BtreeTest, ADuplicateKeyIsRefusedAndADeletedOneSaysItIsBoundOnce) {
+TEST(BtreeTest, ADuplicateKeyIsRefusedAndATombstoneIsHandedBackOnlyWhereAsked) {
     storage::InMemoryPageStore store(128);
     Tree tree(store);
     tree.Fill(3, kSmallFiller);
@@ -2285,10 +2285,28 @@ TEST(BtreeTest, ADuplicateKeyIsRefusedAndADeletedOneSaysItIsBoundOnce) {
     ASSERT_FALSE(deleted.ok());
     EXPECT_EQ(deleted.status().code(), StatusCode::kAlreadyExists);
     EXPECT_NE(deleted.status().message().find(
-                  "a row with this key was deleted; PURGE frees its key"),
+                  "held by a deleted row whose key is not free yet"),
               std::string::npos)
         << deleted.status().message();
     EXPECT_EQ(ScanAll(store, tree.root).size(), 3u);
+
+    // Asked, the tombstone comes back unwritten under the leaf's hold
+    // (KEY-AA-001-S2): the caller, which has the transaction manager, judges
+    // its deleter and writes the slot.
+    const std::vector<std::byte> row = MakeTuple(3, kSmallFiller);
+    auto over = BtreeInsert(store, tree.root, 3, row, /*trx_id=*/1, /*owner_oid=*/0,
+                            kInvalidPageId, /*over_tombstone=*/true);
+    ASSERT_TRUE(over.ok()) << over.status().message();
+    ASSERT_TRUE(over.value().tombstone.has_value());
+    EXPECT_EQ(over.value().tombstone->deleter, 9u);
+    auto slot = heap::PageView(over.value().held.front().bytes()).ReadTuple(over.value().slot);
+    ASSERT_TRUE(slot.ok()) << slot.status().message();
+    EXPECT_TRUE(slot.value().deleted) << "the btree layer wrote the slot";
+    EXPECT_EQ(slot.value().trx_id, 9u);
+    // A live key is a duplicate with or without the flag.
+    auto still = BtreeInsert(store, tree.root, 2, MakeTuple(2, kSmallFiller), /*trx_id=*/1,
+                             /*owner_oid=*/0, kInvalidPageId, /*over_tombstone=*/true);
+    EXPECT_EQ(still.status().code(), StatusCode::kAlreadyExists);
 }
 
 // ---- BD-S1: a leaf in key order whatever order ids arrive in (BD-R1, BD-R2) -

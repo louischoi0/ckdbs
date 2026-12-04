@@ -767,8 +767,8 @@ TEST_F(AlterColumnTest, ACleanIsRefusedWithItsByte) {
               StatusCode::kNotImplemented);
 }
 
-// PURGE's key refusals - a heap's hidden key, a Transition's history - do not
-// apply: the clean retires no key (§1 item 1). An FK child is cleaned too.
+// A heap's hidden key and a Transition's history are no obstacle: the clean
+// retires no key (§1 item 1). An FK child is cleaned too.
 TEST_F(AlterColumnTest, AHeapAGovernedRelationAndAnFkChildAreCleaned) {
     const std::string spilled(100, 'y');
     Ok("CREATE TABLE h (v int32, w varchar NULL) HEAP");

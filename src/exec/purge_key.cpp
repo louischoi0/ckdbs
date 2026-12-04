@@ -5,7 +5,7 @@
 
 #include "kds/exec/catalog_spills.hpp"
 #include "kds/exec/heap_store.hpp"
-#include "kds/exec/wal_row_log.hpp"
+#include "kds/exec/tombstone_retire.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/txn/varheap_release.hpp"
@@ -50,19 +50,11 @@ StatusOr<PurgeOutcome> PurgeKey(storage::PageStore& store, wal::WalManager* wal,
     btree::Location& tomb = *held.value();
     heap::PageView leaf(tomb.leaf.bytes());
 
-    // Decoded under the hold and before anything is written, so a cell that
-    // cannot be read refuses the key with the page untouched. Only the
-    // references outlive the hold.
+    // The retire and its record, under the hold (AT-S21); a cell that
+    // cannot be read refuses the key with the page untouched.
     std::vector<SpillRef> spills;
-    {
-        auto tuple = leaf.ReadTuple(tomb.slot);
-        if (!tuple.ok()) return tuple.status();
-        if (Status s = RowSpills(access, tuple.value().payload, spills); !s.ok()) return s;
-    }
-
-    // The retire and its record, under the hold (AT-S21).
-    if (Status s = leaf.RetireSlot(tomb.slot); !s.ok()) return s;
-    if (Status s = LogSlotRetire(wal, store, wal::kNoTxnId, tomb.page_id, tomb.slot); !s.ok()) {
+    if (Status s = RetireHeldTombstone(store, wal, access, leaf, tomb.page_id, tomb.slot, spills);
+        !s.ok()) {
         return s;
     }
     tomb.leaf.Release();  // the hold goes before any var-heap page is fetched

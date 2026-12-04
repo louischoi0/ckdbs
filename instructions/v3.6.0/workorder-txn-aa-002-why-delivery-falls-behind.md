@@ -3,7 +3,10 @@
 Status: **OPENED 2026-12-04 in workflow mode** (runner run 1796380875204,
 auto gate on) on worktree `wf-txn-aa-002` from `abac23807`; Q0 is (b) by
 the operator's run word, Q1 and R1's restatement are CLA's proposals
-adopted under auto gate (§5a). Stages landed: see §9.
+adopted under auto gate (§5a). Stages landed: see §9. **CLOSED
+2026-12-04 at S4**: nothing built in the engine; over 600 s a scheduled
+`PURGE` holds Delivery at 0.801, not 0.98 (`txn-aa-002-s4-close.md`),
+the walk's growth in leaves is KG-520.
 
 Written 2026-12-04 by CLA in a claude.ai
 session on `txn-aa-002-delivery-falls-behind`, a branch of the session's
@@ -286,11 +289,11 @@ should state Delivery's figures beside the terminals'.
 |---|---|---|---|---|
 | Q0 | Whether the order is opened, and how far | (a) S0 and S1, the readings; (b) through the close | (a): what is built depends on S1 | **(b)** `[operator]`, runner run 1796380875204 (§5a) |
 | Q1 | The method S1 runs under | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | `DEV-GATED`: the deficit appeared on a quick device, and a slow one hides it | **`DEV-GATED`**, CLA's proposal, adopted under auto gate (runner run 1796380875204), at S0's opening (§5a) |
-| Q2 | What "Delivery keeps up" is | (a) completed / queued >= 0.98 and p90 <= 80 s; (b) the benchmark's 80 s alone | (a) | open |
-| Q3 `[quiet-wrong]` | What the engine does for a queue relation's delete-marked rows (taken over from TXN-AA-001-Q3) | (a) nothing new: `PURGE` on the operator's schedule, the cost documented; (b) C3, a leaf passed whole; (c) C4, rows retired unasked | read S1 first; (b) and (c) are the operator's own (R6) | open until S2 |
-| Q4 | The delivery workers' shape in the judging cell | (a) as it is: 4 workers, one warehouse, districts in order; (b) one worker a warehouse; (c) districts in a per-worker order | (a): the shape is the same for PostgreSQL, which holds it; `only` is read beside it, not in its place | open |
-| Q5 | C5, a locking read that passes a held row | (a) not built; (b) written as its own order | (a) | open |
-| Q6 | TXN-AA-001's S3 | (a) withdrawn in favour of this order, its H5 and Q3 read here; (b) kept, this order waiting for it | (a) | open |
+| Q2 | What "Delivery keeps up" is | (a) completed / queued >= 0.98 and p90 <= 80 s; (b) the benchmark's 80 s alone | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
+| Q3 `[quiet-wrong]` | What the engine does for a queue relation's delete-marked rows (taken over from TXN-AA-001-Q3) | (a) nothing new: `PURGE` on the operator's schedule, the cost documented; (b) C3, a leaf passed whole; (c) C4, rows retired unasked | read S1 first; (b) and (c) are the operator's own (R6) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
+| Q4 | The delivery workers' shape in the judging cell | (a) as it is: 4 workers, one warehouse, districts in order; (b) one worker a warehouse; (c) districts in a per-worker order | (a): the shape is the same for PostgreSQL, which holds it; `only` is read beside it, not in its place | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
+| Q5 | C5, a locking read that passes a held row | (a) not built; (b) written as its own order | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796385736053), at S2 (§5a) |
+| Q6 | TXN-AA-001's S3 | (a) withdrawn in favour of this order, its H5 and Q3 read here; (b) kept, this order waiting for it | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796386455686), at S4 (§5a) |
 
 ## 5a. Marks
 
@@ -317,6 +320,36 @@ should state Delivery's figures beside the terminals'.
   `~/bench-runs/txn-aa-002/dpa`. It changes no statement and no worker; it
   counts. Whether it reaches the archive's `master` is the operator's. CLA's
   proposal, adopted under auto gate (runner run 1796380875204).
+- **S1's cut, to fit its 25 minutes**: one rep an arm (M, P, O), a 45 s
+  ramp-up and a 210 s window. `DEV-GATED`'s 90 s idle and probe ran once
+  before the set, and `run.py --idle 90` ran before each arm. The driver
+  serves nothing after the window, and the C2 side session is the
+  driver's opt-in `OLTPC_PURGE_EVERY_S` (archive `c574a7a`; R4, R7). CLA's
+  proposal, adopted under auto gate (runner run 1796383716238).
+- **Q3 - (a), nothing new in the engine** (`txn-aa-002-s2-decision.md`
+  §0, §4). S1's walk costs about 2 µs a leaf whether its slots are
+  delete-marked or retired, so retiring rows does not bound it. C3 and a
+  variant that unlinks a leaf `PURGE` emptied are priced there as
+  candidates for their own orders, both `[quiet-wrong]`, the unlink
+  reopening DK-R5 by name. **Auto gate against R6**: (a) adopts no
+  `[quiet-wrong]` behaviour, so the run's word and R6 do not meet. (b)
+  and (c) still wait for the operator's own mark. CLA's proposal, adopted
+  under auto gate (runner run 1796385736053).
+- **Q2 (a), Q4 (a), Q5 (a)** (S2 record §4). CLA's proposals, adopted
+  under auto gate (runner run 1796385736053). Q6 is left to S4, where
+  TXN-AA-001's order receives its pointer.
+- **S3's gate under Q3 (a): the review, and the full suite only if a
+  build input moves.** §6 reads "review, full suite" for a stage that
+  builds what Q3 adopts; under (a) S3 builds nothing (S2 record §5), and
+  no build input has moved since the order's base `b1f140d00`, so the
+  close's suite (S4) reads the same build inputs a suite here would. CLA's
+  proposal, adopted under auto gate (runner run 1796386305695).
+
+- **Q6 - (a), TXN-AA-001's S3 withdrawn in favour of this order.** Its
+  H5 is this order's H3, refuted in S1, its Q3 answered here as (a) at S2, and nothing of its
+  S3 is left unread here. TXN-AA-001's order carries the pointer, its Q3
+  row and its S3 row marked withdrawn. CLA's proposal, adopted under auto
+  gate (runner run 1796386455686).
 
 ## 6. Stages
 
@@ -399,3 +432,164 @@ was run on a documents-only step.
     "adopt" (recorded in §5a as made without operator input);
   - the cell script's `git describe` read in the main checkout (corrected
     in S1's script).
+
+### S1 landed 2026-12-04
+
+- [measured] S1: three arms of C02 `KDS-0013`, one rep each, run in the
+  order M (`mixed`), P (`mixed` with a `PURGE` every 10 s, C2) and O
+  (`--templates only`, C1). Each had a 45 s ramp-up and a 210 s window.
+  `v3.6.10-10-g4e066de72`, the engine unchanged, `DEV-GATED` as cut
+  (§5a). Driver archive `c574a7a`. Every guard clean, every consistency
+  check passed. Record: `txn-aa-002-s1-switches.md`. No engine change; no
+  suite applies (§6). Overhead not measured; measured at the milestone's
+  close.
+- [measured] Completed / queued: 0.868 (M), 0.980 (P), 0.997 (O).
+  Delivery p90: 24.0 s, 3.34 s, 0.42 s. NOPM: 88,940, 88,970, 76,373.
+- [refuted] H3, by its own in-run method: in P the oldest-order mean in
+  the 3 s after a `PURGE` round is 1.04 times the 3 s before it. Across
+  runs P's mean is 0.70 of M's, with delete-marked rows at 2.8 % of M's
+  at the window's end. The walk still visits 158
+  pages a call against M's 208, and still grows 0.208 to 0.476 ms inside
+  P's window. That it passes the leaves a purge left in place, not
+  delete-marked rows, is assumed: the leaf chain was not dumped (record
+  §0.2).
+- [refuted] H4, on its NOPM clause, in one rep: C1 closes the deficit and
+  costs 14.1 % of NOPM.
+- [verified] H5 on the deficit over 210 s, at the bar's edge (0.9804
+  against 0.98 in one rep, p90 3.34 s, NOPM +0.03 %). Its terminals' clause is unread, since one rep gives no
+  spread; OrderStatus p99 rose 17 %.
+- [hypothesis] H6 restated: the Delivery rate falls with the walk's length
+  in leaves, which `PURGE` slows but does not stop. Per minute (the third
+  against the first), the rate held at 1.006 in P against 0.723 in M and
+  0.802 in O. Cut to S2: the 600 s window, and the 64 to 80
+  rows a `LIMIT 1` call examines.
+- [verified] S1's `critics-developer` review. Fixed: the side session could
+  start a round after the window's end. Not hit in P, which ran 21
+  rounds; archive `c3eac14` stops it at the window's end and refuses
+  `OLTPC_PURGE_EVERY_S=0`. Also fixed: five over-statements in the record,
+  among them causal claims tagged as measured, "visible" rows, and the
+  smoke's figure. Applied: H3 read by the order's in-run method, H4
+  without S0's non-comparable spread, H6 per minute. Not applied: one
+  helper for the oldest-order query written twice, the process-wide
+  `OnceLock`, and the analyzer's fixed oid. The driver is a diagnostic
+  branch, and each is one site.
+
+### S2 landed 2026-12-04
+
+- [verified] S2, documents only, on `wf-txn-aa-002` from `fb73a0412`.
+  Record: `txn-aa-002-s2-decision.md`. Nothing built, run or measured; no
+  suite applies (§6). Overhead not measured; measured at the milestone's
+  close.
+- [verified] The walk is paid in leaves: S1's per-page figures read 2.04 µs
+  (M, delete-marked slots) and 1.88 µs (P, mostly retired slots), CPU
+  1.73 and 1.64 µs. Retiring rows does not bound the walk; skipping or
+  removing leaves does (record §1.2).
+- [verified] The 64 to 80 rows a `LIMIT 1` call examines are the previous
+  district's newest live orders. They sit on the leaf the head seek lands
+  on for `o_key(dk, 0)`, examined and rejected below `low`
+  (`step_vm.cpp:2504-2506`, `:3167`, `:3228`). How that leaf fills
+  (append or median division) and its capacity are assumed, not read
+  (record §1.3).
+- [hypothesis] The walk sets the hold: from M to P, a Delivery's walk fell
+  by 1.6 ms and its `DELETE` by 4.2 ms. One rep an arm (record §1.4).
+- [discarded] C4, which is dominated: P retires rows on a schedule and its
+  walk still grows. C3 and a leaf-unlink variant are priced and left to
+  their own orders. Both are `[quiet-wrong]`; the unlink reopens DK-R5
+  (`heap-and-tuple.md:338`).
+- [verified] Q3 (a), Q2 (a), Q4 (a), Q5 (a): CLA's proposals, adopted under
+  auto gate (runner run 1796385736053), §5a. Q6 is left to S4. S3 builds
+  nothing. The close's measurement is proposed as P and M over the 600 s
+  window (record §5).
+- [verified] S2's `critics-developer` review. Fixed, 10 document defects:
+  - the boundary leaf's fill was stated as `[source-read]`, as an append
+    split. In M and O the next district's delete-marked keys can share the
+    leaf, so it divides at the median. Both shapes are now stated and the
+    shape is `[assumed]`;
+  - rows below `low` are decoded or kernel-rejected, and counted at either
+    `:3167` or `:3228`;
+  - the slice-resume citation is now `step_vm.cpp:2796-2810`;
+  - §1.4's deltas are now -1.6 and -4.2 ms;
+  - the per-leaf gap is 9 % (5 % CPU);
+  - 7 to 9 leaves a district;
+  - the wait share is 48.9 %;
+  - the DK-R5 scope is split from the seek's `[derived]` claim;
+  - "its own order" now reads "candidate";
+  - "first row emitted".
+
+  Applied: §0's restatement of §4, cut to one line each. Not applied:
+  - cutting §5a's R6 text to a pointer (the order carries each mark in
+    full);
+  - moving §1.3's decode-skip recommendation (it is written in the
+    recommendation form and stays beside its evidence).
+
+  Left to S3: §6's S3 gate reads "review, full suite", and S3 builds
+  nothing under Q3 (a). The review's proposal is "full suite only if a
+  build input moves" (CLAUDE.md: a docs-only change voids no run).
+
+### S3 landed 2026-12-04
+
+- [implemented] S3, documents only, on `wf-txn-aa-002` from `d0a679207`:
+  the §5a mark on S3's gate and the register rows. Q3 is (a), so S3 adds
+  no setting, no code and no test.
+- [verified] No build input moved: `git diff --stat d0a679207` names this
+  order and the two register rows only. No suite was run, and none is
+  reported as a pass (§5a). Overhead not measured; measured at the
+  milestone's close. What S3 leaves to S4 is the S2 record's §5,
+  unchanged.
+- [verified] S3's `critics-developer` review: no factual error; no build
+  input moved since `b1f140d00`. Fixed: §5a's reason (the rule on a
+  docs-only change keeps an existing run, and no run exists on this
+  branch; the reason is now that nothing is built and no build input
+  moved), one note carrying four facts split in two, a note repeating the
+  S2 record's §5 cut to a pointer, and the register rows trimmed. Not
+  applied: §6's "S0 to S2 land no build input" (a statement of the plan),
+  and checking the runner run id against the runner's store (it is the
+  run's own prompt).
+
+### S4 landed 2026-12-04; TXN-AA-002 closed
+
+- [implemented] S4, documents only, on `wf-txn-aa-002` from `52d6f4f6f`:
+  the manual's bullet "A relation used as a queue" (`manual/sql/sql.md`
+  §3 PURGE); KG-520, a leaf a `PURGE` emptied stays in the chain, with its
+  register row; Q6 (a) marked (§5a), TXN-AA-001's S3, H5 and Q3 rows
+  marked withdrawn to this order.
+- [verified] The close's suite at `52d6f4f6f`, whose build inputs are
+  `b1f140d00`'s: `ctest -LE bs-nightly -j4` under `mlock build`, 0 failed
+  of 5,908: 5,906 passed, 2 skipped by their own guard, 3 disabled and not
+  run, 275.8 s (`~/bench-runs/txn-aa-002/s4.suite.log`).
+- [measured] The close's reading (`txn-aa-002-s4-close.md`): one P arm,
+  45 s ramp-up and the 600 s window, `DEV-GATED` as cut, archive
+  `c3eac14`. The archive's guard discarded the rep for 2,504 MiB of
+  foreign writes (another `kds_server`), kept as a diagnostic. Completed
+  / queued 0.801 against S1's 0.980 over 210 s; the oldest-order read
+  0.235 to 0.958 ms; `oc_new_order`'s leaves 700 to 5,902 while its
+  delete-marked rows ended at 6,604; `PURGE` 20.9 ms a statement, 0.5 %
+  of the workers' time.
+- [refuted] That Q3 (a) alone keeps Delivery at 0.98 over the case's
+  window (S2 record §6.4), on one rep the guard discarded. Q3 stays (a): the remedies that reach the
+  leaves are `[quiet-wrong]` and the operator's own (R6); C02's Delivery
+  figures are not read as the engine's while the ratio is under 0.98.
+- [verified] The overhead A/B does not apply: no build input moved between
+  the opening commit `abac23807` and the close (record §2). Budget: 76 of
+  the milestone's 80 minutes (S0 33, S1 24, S4's build and suite 5, its
+  cell 14); cut: M at 600 s, the 120 s ramp-up, a second
+  rep, a re-run after the discard (record §3).
+
+- [verified] S4's `critics-developer` review, two passes. Fixed in the
+  manual: a cost said to grow "with the deletes since the last `PURGE`"
+  (S1 read no drop after a round), "it shortens the walk" (not shown), and
+  advice to raise `<low>` to the last key delivered, which could skip rows;
+  it now names the key the last read returned and the condition (inserts
+  commit in key order). Fixed elsewhere: TXN-AA-001's H5 is this order's
+  H3, not its H5; TXN-AA-001's H5, C3 and S5 rows marked; KG-520's
+  citations; in the close record, S0's driver (it ran `d27964b`), "the
+  deficit opens where S1's window ended" (it opened after 270 s), the S0
+  and S1 columns filled from their records, 600 `PURGE`s by the driver
+  against 599 by `statement_stats`, the guard's effect on the ratio, the
+  suite's count (2 skipped are not passes) and the build and suite's
+  5 minutes. Not applied: counting the 80 minutes per close rather than per
+  milestone (the run's prompt reads "80 minutes per milestone"); and
+  verifying the suite's command from its log (this session issued it:
+  `mlock build -- sh -c 'scripts/build.sh && ctest --test-dir build
+  --output-on-failure -LE bs-nightly -j4'`). Open, unverified: what
+  `PURGE` replies to an empty window (`<oldest> = <low>`).

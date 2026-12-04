@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include "retire_keys.hpp"
+
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/exec/index_maintain.hpp"
 #include "kds/server/command_dispatcher.hpp"
@@ -243,16 +245,16 @@ TEST_F(IndexUniqueTest, OnlyAKeyColumnMovingIsAMove) {
         << "an INSERT always moves";
 }
 
-TEST_F(IndexUniqueTest, APurgedKeyHoldsNothingAndItsReuseHoldsOnlyItsOwnValue) {
-    // `PURGE` retires the slot keyless and leaves the entry (BH-Q8 (a)); a
-    // named INSERT of the purged tuple key then places a row with another
+TEST_F(IndexUniqueTest, ARetiredKeyHoldsNothingAndItsReuseHoldsOnlyItsOwnValue) {
+    // The retire leaves the slot keyless and the entry in place (BH-Q8 (a)); a
+    // named INSERT of the retired tuple key then places a row with another
     // value under the same tuple key - the surplus entry resolves to it and
     // the full-value compare sees past it.
     Ok("CREATE TABLE t (id int64, owner int64) BTREE");
     Ok("CREATE INDEX by_owner ON t (owner)");
     Ok("INSERT INTO t VALUES (7)");
     Ok("DELETE FROM t WHERE id = 1");
-    Ok("PURGE FROM t WHERE id = 1");
+    ASSERT_EQ(testing_retire::RetireKeys(boot_->catalog, store_, /*wal=*/nullptr, "t", 1, 1), 1u);
     EXPECT_EQ(Check("t", 1, Int(7)).kind, Kind::kFree);
     Ok("INSERT INTO t VALUES (1, 9)");
     EXPECT_EQ(Check("t", 1, Int(7)).kind, Kind::kFree);

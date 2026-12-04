@@ -378,7 +378,7 @@ its compile.
 - `log_bytes`, `log_records`: the log records the statement's task
   appended, by encoded size, booked at the append to the session of the
   task being polled (`sched::BookLogAppend`). They include what a statement
-  appends under no transaction (an issued key's mark, a `PURGE`'s records)
+  appends under no transaction (an issued key's mark, a tombstone's retire)
   and an autocommit statement's commit record; an explicit transaction's
   commit record is its `COMMIT`'s. A record appended outside a statement
   of the session - a checkpoint's, the listener's `ROLLBACK` at a close or
@@ -428,18 +428,36 @@ with no clock records no life.
 ### 6.2 `sys.relation_stats`' activity (`stats/relation_stats.hpp`)
 
 `inserts`, `updates`, `deletes`, `purged`: the rows a relation's write
-statements reported since the instance started, every core's summed. A
+statements reported since the instance started, every core's summed.
+`key_rebinds` and `rebind_spills`, the last two columns: the rows placed
+over a tombstone of their key on a btree, and the spilled values those
+tombstones named (`heap-and-tuple.md` §4.1d, `known-gaps.md` KG-117); a
+rebind is an insert too. Both count at the placement, as the activity
+columns count at the answer: a rebind that is rolled back or taken back
+stays counted, though its tombstone and values stand whole again, so
+`rebind_spills` is an upper bound on the values nothing releases. A
 statement is counted when it answers, not when its transaction decides -
 rows an explicit transaction rolls back, or an autocommit statement whose
 deferred commit a fail-stopped log aborts, stay counted. A KWP load chunk's
-rows are inserts; a `PURGE`'s retired keys are counted whatever its decide
-does (PU6). The budget columns are exact, through `BudgetOf`; `height` and
+rows are inserts. `purged` counts the tombstones the engine retired on a btree relation -
+the driver's, an `INSERT`'s at a full leaf and one naming a deleted key
+(`heap-and-tuple.md` §4.1e) - counted on the core that retired them and
+whatever the statement beside them decides, a retire being no
+transaction's (PU6). A heap's
+slot release is not counted here. The budget columns are exact, through `BudgetOf`; `height` and
 `leaves` walk the clustered tree; `est_rows` and `generation` are the join
 planner's published prior (`plan-stats.md` §6). **The bound, 4096 relations
 per core, counts every relation a core has written since the instance
 started, dropped ones included** (BO-Q15 (b)): past it, that core's writes
 of a relation new to it are dropped, the view under-counts the relation,
 and `relation_stats_dropped` above 0 says so.
+
+**The retire's notes** (`exec/tombstone_retire.hpp`, `sys.meta` section
+`retire`): `retire_notes`, the notes `DELETE`s left the btree retire's
+driver since the instance started; `retire_notes_dropped`, those a queue
+at its bound refused; `retire_notes_pending`, those held now. A dropped
+note costs its tombstone the driver's visit and no answer
+(`known-gaps.md` KG-522).
 
 ### 6.2a `sys.relation_stats`' lock waits (`stats/relation_stats.hpp`)
 
@@ -512,8 +530,8 @@ a count**: no advisor, no automatic drop (DF-R3).
 ### 6.2c Space (`stats/plan_stats.hpp`, `stats/leaf_stats.hpp`)
 
 **`est_delete_marked`** on `sys.relation_stats`: an estimate of the
-relation's delete-marked rows - rows a `DELETE` marked that no `PURGE` has
-retired, which still take their room. It is the join planner's steward's
+relation's delete-marked rows - rows a `DELETE` marked that the engine has
+not retired yet, which still take their room. It is the join planner's steward's
 sample (`plan-stats.md` §4): the delete-marked slots of the leaves it read
 for the relation's prior, scaled as it scales their live slots, exact for a
 tree of one leaf. **As old as the relation's last seed that read a leaf**:
@@ -538,7 +556,7 @@ a rising key produces - is counted nowhere, so a relation loaded in key
 order reads 0 however many leaves it has. An index leaf has no append
 shape, so every split of one is a division, a build's and a rebuild's
 included. A compaction is the rebuild in place of a full clustered leaf
-over slots a rollback or a `PURGE` retired, taken in place of a division
+over slots a rollback or a retire emptied, taken in place of a division
 (`heap-and-tuple.md` §5); an index leaf is never compacted - `PURGE
 INDEX` takes entries out of one in place (`index.md` §2.2) - and
 `sys.indexes` has no such column. A mount's replay

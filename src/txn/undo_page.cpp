@@ -98,9 +98,19 @@ Status CheckRecord(const UndoRecordFields& fields, std::span<const std::byte> im
     // carry. Refused rather than ignored: an image nobody will read is a
     // disagreement between the writer and txn.md section 3.3, and the
     // reader would never notice.
-    if (type != UndoRecordType::kOverwrite && !image.empty()) {
+    // An insert over a tombstone carries the tombstone's bytes, as an
+    // overwrite carries the version it replaced.
+    const bool carries_image =
+        type == UndoRecordType::kOverwrite || type == UndoRecordType::kInsertOver;
+    if (!carries_image && !image.empty()) {
         return Status::InvalidArgument("an undo record of type " + std::to_string(fields.type) +
                                        " carries no before-image");
+    }
+    // And never without them: the image is the deleted row a reader older
+    // than the delete is still owed, and what a rollback puts back.
+    if (type == UndoRecordType::kInsertOver && image.empty()) {
+        return Status::InvalidArgument(
+            "an insert-over undo record carries the tombstone's bytes, and was given none");
     }
     return Status::OK();
 }

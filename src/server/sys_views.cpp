@@ -894,7 +894,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::RelationStatsView() {
                   {"lock_fault_nets", kInt},
                   {"est_delete_marked", kInt},
                   {"leaf_divisions", kInt},
-                  {"leaf_compactions", kInt}});
+                  {"leaf_compactions", kInt},
+                  {"key_rebinds", kInt},
+                  {"rebind_spills", kInt}});
     // The join planner's published prior and the snapshot it is from
     // (plan-stats.md §6): NULL where none is published. Read here for the
     // operator; the planner never reads this view.
@@ -959,7 +961,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::RelationStatsView() {
                              Int(a.inserts), Int(a.updates), Int(a.deletes), Int(a.purged),
                              Int(a.lock_waits), Int(a.lock_wait_us), Int(a.lock_deadlocks),
                              Int(a.lock_fault_nets), est_delete_marked(obj.oid),
-                             Int(leaf_act.divisions), Int(leaf_act.compactions)});
+                             Int(leaf_act.divisions), Int(leaf_act.compactions),
+                             Int(a.rebinds), Int(a.rebind_spills)});
     }
     return view;
 }

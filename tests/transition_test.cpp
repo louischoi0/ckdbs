@@ -319,25 +319,6 @@ TEST_F(TransitionTest, DropTableTakesItsTransitionsAndAnExplicitDropIsRefused) {
     EXPECT_EQ(Run(kOrderStatus).substr(0, 7), "CREATED");
 }
 
-// ---- BV-Q4 (a): PURGE frees no key of a governed relation ---------------
-
-TEST_F(TransitionTest, PurgeIsRefusedOnARelationCarryingATransition) {
-    ASSERT_EQ(Run(kOrderStatus).substr(0, 7), "CREATED");
-    ASSERT_EQ(Run("INSERT INTO orders VALUES (5, 'NEW', 1)").substr(0, 8), "INSERTED");
-    ASSERT_EQ(Run("DELETE FROM orders WHERE id = 5").substr(0, 7), "DELETED");
-    // Freed, key 5 could come back in 'NEW' and restart its history.
-    const std::string refused = Run("PURGE FROM orders WHERE id = 5");
-    EXPECT_EQ(refused.rfind("ERR", 0), 0u) << refused;
-    EXPECT_NE(refused.find("carries transition 'order_status'"), std::string::npos) << refused;
-    EXPECT_NE(refused.find("byte"), std::string::npos) << refused;
-    // The key stays bound: naming it again is the duplicate it is.
-    EXPECT_NE(Run("INSERT INTO orders VALUES (5, 'NEW', 1)").find("duplicate"), std::string::npos);
-
-    // Without the Transition the statement is PURGE's own again.
-    ASSERT_EQ(Run("DROP TRANSITION order_status").rfind("DROPPED", 0), 0u);
-    EXPECT_EQ(Run("PURGE FROM orders WHERE id = 5"), "PURGED 1");
-}
-
 // ---- BV-R4: the memo is the fence ------------------------------------------
 
 // Two cores: two catalogs over one store sharing one schema word, one

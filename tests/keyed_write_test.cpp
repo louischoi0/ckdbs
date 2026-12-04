@@ -22,6 +22,8 @@
 
 #include <gtest/gtest.h>
 
+#include "retire_keys.hpp"
+
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -234,7 +236,7 @@ TEST_F(BoundedWriteHoldTest, AHeapWriteOverATupleKeyBoundHoldsThePagesItsRowsAre
     EXPECT_EQ(Held(hp, "UPDATE hp SET v = v + 1 WHERE id > 5000", "UPDATED 0"), 0u);
     EXPECT_EQ(Held(hp, "UPDATE hp SET v = v + 1 WHERE id > 40 AND id < 35", "UPDATED 0"), 0u);
     EXPECT_LE(Held(hp, "DELETE FROM hp WHERE id BETWEEN 600 AND 601", "DELETED 2"), 2u);
-    // A deleted row's Keystone entry stays until a PURGE: the collection
+    // A deleted row's Keystone entry stays until its slot is released: the collection
     // names it, the point arm finds it delete-marked and writes nothing.
     EXPECT_LE(Held(hp, "UPDATE hp SET v = v + 1 WHERE id BETWEEN 599 AND 602", "UPDATED 2"), 2u);
     EXPECT_EQ(Leaves(hp, "UPDATE hp SET v = 9 WHERE " + Walked("id >= 40 AND id <= 41", "id = 40"),
@@ -288,6 +290,15 @@ public:
                                      /*access_statistics=*/false, /*cabins=*/nullptr,
                                      /*txns=*/nullptr, txn::IsolationLevel::kReadCommitted,
                                      /*core_id=*/0, indexes);
+        }
+    }
+
+    // The delete-marked rows of `[lo, hi]` retired on both sides (the
+    // dispatchers hold no transaction manager, so no `INSERT` retires one).
+    void RetireBoth(const std::string& table, std::uint64_t lo, std::uint64_t hi) {
+        for (Side* side : {&keyed_, &walked_}) {
+            testing_retire::RetireKeys(side->boot->catalog, side->store, /*wal=*/nullptr, table,
+                                       lo, hi);
         }
     }
 
@@ -369,12 +380,12 @@ TEST(KeyedWriteSameRowsTest, EveryBoundedWriteLeavesWhatItsWalkLeaves) {
         // Over a window whose rows are all deleted.
         twin.Same(update, "id BETWEEN 300 AND 310", all);
     }
-    // **Retired slots inside a window** (a `PURGE`'s; a slot with no key),
+    // **Retired slots inside a window** (the retire's; a slot with no key),
     // and keys placed back into the gap: the bounded walk's stop rests on
     // the keyed slots of a leaf ascending, which a retired slot does not
     // break and a key placed among them must not.
     twin.Both("DELETE FROM w WHERE id BETWEEN 40 AND 90");
-    twin.Both("PURGE FROM w WHERE id BETWEEN 40 AND 90");
+    twin.RetireBoth("w", 40, 90);
     for (const int id : {70, 45, 88, 41, 60}) {
         twin.Both("INSERT INTO w VALUES (" + std::to_string(id) + ", 5, 's1')");
     }

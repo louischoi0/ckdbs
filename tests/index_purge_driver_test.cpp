@@ -615,9 +615,10 @@ TEST_F(IndexPurgeDriverTest, AHeapsReleaseAndAPassSteppedByTurnsFreeNoSlotAnEntr
 }
 
 // A declared Keystone's tombstone keeps its Keystone entry through a pass -
-// it is what refuses the key named again until `PURGE` - while the deleted
-// row's other entries and a moved value's old one go.
-TEST_F(IndexPurgeDriverTest, ADeclaredKeystonesTombstoneKeepsItsKeyThroughAPass) {
+// it is how an `INSERT` of the key finds the tombstone it retires
+// (KEY-AA-001-S2, Q12 (a)) - while the deleted row's other entries and a
+// moved value's old one go.
+TEST_F(IndexPurgeDriverTest, ADeclaredKeystonesTombstoneKeepsItsEntryThroughAPass) {
     dispatcher_->EnableIndexPurgeDriver(/*min_writes=*/40);
     Ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP");
     Ok("CREATE INDEX pv ON p (v)");
@@ -631,9 +632,14 @@ TEST_F(IndexPurgeDriverTest, ADeclaredKeystonesTombstoneKeepsItsKeyThroughAPass)
     Ok("UPDATE p SET v = v + 1000 WHERE id <= 20");
     EXPECT_EQ(Drive(), 1u);
     EXPECT_LE(Entries("pv"), 50u + 2u);
-    EXPECT_EQ(dispatcher_->Dispatch("INSERT INTO p VALUES (60, 0)").status.code(),
-              StatusCode::kAlreadyExists)
-        << "a deleted key stays bound until PURGE";
+    // The key is free, and its lookup answers the new row alone.
+    const DispatchOutcome again = dispatcher_->Dispatch("INSERT INTO p VALUES (60, 7)");
+    EXPECT_TRUE(again.status.ok()) << again.response;
+    const std::string found = dispatcher_->Dispatch("SELECT v FROM p WHERE id = 60").response;
+    EXPECT_NE(found.find("\\n7"), std::string::npos) << found;
+    EXPECT_EQ(found.find("\\n60"), std::string::npos) << "the deleted row answered: " << found;
+    EXPECT_EQ(dispatcher_->Dispatch("INSERT INTO p VALUES (60, 8)").status.code(),
+              StatusCode::kAlreadyExists);
 }
 
 TEST(IndexPurgeDriverNoLocksTest, ADispatcherWithNoLockTableRunsNoPass) {

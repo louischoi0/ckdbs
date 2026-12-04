@@ -171,7 +171,7 @@ VIEW` of a view it reads.
   the views to the relation's own columns, the body's conjuncts among it;
   refused `NotImplemented` through a view over a join or one the query
   layer answers.
-- **Nothing else** (DP-Q9): `INSERT`, `UPDATE`, `DELETE`, `PURGE`, the KWP
+- **Nothing else** (DP-Q9): `INSERT`, `UPDATE`, `DELETE`, `PURGE DROPPED COLUMNS`, the KWP
   load, `CREATE INDEX`, a Cabin, an Assertion, a Transition, a foreign key's
   parent and every `ALTER` naming a view are refused `NotImplemented`
   (`Catalog::ResolveRelation`'s gate).

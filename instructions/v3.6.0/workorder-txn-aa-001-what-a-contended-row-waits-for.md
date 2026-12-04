@@ -29,8 +29,13 @@ order reads C02, and S4 is where the two meet.
 2026-12-04, not opened) takes over S3, H5 and Q3, and restates the census's
 reading of Delivery: the larger share of a Delivery's time is a worker's
 wait for an order another worker took, not the walk. Whether S3 is
-withdrawn here is TXN-AA-002-Q6, the operator's; until it is marked S3
-stands as written.
+withdrawn here is TXN-AA-002-Q6. **Q6 is (a): S3, H5 and Q3 are withdrawn
+here in favour of TXN-AA-002**, CLA's proposal, adopted under auto gate
+(runner run 1796386455686) at TXN-AA-002's close. Q3 is answered there as
+(a), nothing new in the engine (`txn-aa-002-s2-decision.md`); H5 is
+TXN-AA-002's H3, refuted in `txn-aa-002-s1-switches.md` §2 (the read
+after a `PURGE` 1.04 times the read before it; TXN-AA-002's own H5 is
+another hypothesis); the leaf chain a `PURGE` leaves is KG-520.
 
 **Exploratory, and switch first.** Each change lands behind a setting whose
 default is today's behaviour (R1): the cell that judges it is C02 at
@@ -123,7 +128,8 @@ The census carries each statement with its lines; what the stages stand on:
   passes the wake to the next waiter the unit could admit. An ask still
   never queues, a wake is still not a grant, and the fault net still bounds
   a statement. A setting chooses it; today's wake is the default.
-- **C3 - the queue relation.** On paper first: what a walk over a relation
+- **C3 - the queue relation** (withdrawn with S3 to TXN-AA-002, its
+  Q6 (a)). On paper first: what a walk over a relation
   whose low end is all delete-marked costs, what `PURGE` on a schedule
   leaves, and what the engine could do without freeing a key. Nothing that
   frees a key unasked is built here (R4).
@@ -138,7 +144,7 @@ The census carries each statement with its lines; what the stages stand on:
 | H2 | C1 raises C02's throughput and lowers no type's p50 or p99 | the archive's harness, interleaved A/B | throughput inside A's spread (then C1 is CPU spent without return, refused by `raft-marks-2026-12-04.md` §14 Q-a) |
 | H3 | The waits above one a contended ask are waiters woken to lose: with C2 on, lock waits a transaction fall from 2.52 toward the asks that conflict, and `app.lock_wait` a transaction falls | `sys.lock_waits`, `sys.wait_stats` at C02 | waits a transaction do not fall by a fifth |
 | H4 | C2 costs no fault-net refusal and no deadlock it did not have | `lock_fault_nets`, `lock_deadlocks`, the suite | either counter rises at C02, or a suite cell stalls a net's length |
-| H5 | The "oldest new order" walk passes every delivered order since the load | a pages-visited reading of the statement before and after a `PURGE` of the delivered range | the statement's cost does not fall after the `PURGE` |
+| H5 | The "oldest new order" walk passes every delivered order since the load | a pages-visited reading of the statement before and after a `PURGE` of the delivered range | the statement's cost does not fall after the `PURGE`. **Withdrawn to TXN-AA-002** (its Q6 (a)): read there as its H3, refuted |
 
 ## 4. Rules
 
@@ -185,7 +191,7 @@ The census carries each statement with its lines; what the stages stand on:
 | Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through S5 | (b) | **(b), adopted on the operator's standing go-ahead of 2026-12-04 (go-ahead-achieving-milestone)** |
 | Q1 | C1's kinds and its bound | (a) `window`, `frame_table`, `lock_partition`, a time bound set by the setting, default `0`; (b) every kind but the WAL's and the free map's flush; (c) a fixed bound, no setting | (a): the three the census measured, each a section that touches no device; a kind is added with its own reading | **(a), adopted as Q0** |
 | Q2 | C2's shape | (a) first waiter and its compatible followers, place kept on a re-refusal, wake passed on any other exit, barging still admitted; (b) a strict queue: an ask behind a waiter is refused; (c) a grant handed to the waiter | (a): (b) and (c) change "an ask never queues" and AO-R4's re-check; (a) changes only whom a release wakes | **(a), adopted as Q0** |
-| Q3 `[quiet-wrong]` | What the engine does for a queue relation's deleted rows | (a) nothing new: `PURGE` on the operator's schedule, the walk's cost documented; (b) a walk that passes a wholly delete-marked leaf without visiting its slots; (c) deleted rows retired unasked once no reader can see them | S3 reads the premise first; (c) widens K1's exception and is **not adoptable under the go-ahead** (R4) | open until S3 |
+| Q3 `[quiet-wrong]` | What the engine does for a queue relation's deleted rows | (a) nothing new: `PURGE` on the operator's schedule, the walk's cost documented; (b) a walk that passes a wholly delete-marked leaf without visiting its slots; (c) deleted rows retired unasked once no reader can see them | S3 reads the premise first; (c) widens K1's exception and is **not adoptable under the go-ahead** (R4) | **withdrawn to TXN-AA-002** (its Q6 (a)), answered there as (a) |
 | Q4 | FS's cell | (a) scenario 5 as written; (b) C02, by the archive's harness | (b), as a proposal to FS's order; FS is not opened here | open until S4 |
 | Q5 | Whether a default moves | after a C02 reading under R3 | the operator's, on the reading | **the operator's own; not adopted** |
 
@@ -199,9 +205,9 @@ lands on `main`, and `dev` carries no tag (`rule-dev-branch.md` rule 6).
 | **S0** | The census: the archive's C02 cases read against the tree (`txn-aa-001-s0-census.md`) | documents only |
 | **S1** | C1: the bounded spin for `window`, `frame_table`, `lock_partition`, a setting defaulting to off, parked acquisitions counted a kind; `rules.md` §3 and `latch.hpp` restated | review, full suite |
 | **S2** | C2: the first-waiter wake behind a setting, R7's cells, `txn.md` §5 restated | review, full suite |
-| **S3** | C3 on paper: the walk's cost read in the source, the options priced, Q3 proposed | documents only, unless Q3 (b) is adopted and built |
+| **S3** | **Withdrawn** to TXN-AA-002 (its Q6 (a)). Was: C3 on paper: the walk's cost read in the source, the options priced, Q3 proposed | documents only, unless Q3 (b) is adopted and built |
 | **S4** | C4 on paper: FS's cell proposed as C02; the template's statement order as the driver's change | documents only |
-| **S5** | The close: what is built and switched off, what the measurement host is asked to read (H1 to H5), the known gaps written, the specs restated | the close's suite; **the C02 A/B is the measurement host's** |
+| **S5** | The close: what is built and switched off, what the measurement host is asked to read (H1 to H4; H5 withdrawn to TXN-AA-002), the known gaps written, the specs restated | the close's suite; **the C02 A/B is the measurement host's** |
 
 Each stage lands stating "overhead not measured; measured at the
 milestone's close", and the close states what R2 leaves unmeasured.

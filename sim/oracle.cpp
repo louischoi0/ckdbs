@@ -91,57 +91,21 @@ Oracle::NamedOutcome Oracle::Named(const std::string& table, std::uint64_t key) 
         const auto it = keys.find(table);
         return it != keys.end() && it->second.count(key) != 0;
     };
-    // Acknowledged facts first: a key an acked commit or the open
-    // transaction bound is a duplicate whatever else is unknown.
-    if (holds(consumed_) || holds(pending_)) return NamedOutcome::kDuplicate;
-    // The key's own fate is unknown, or an errored INSERT may hold an id the
-    // engine never named - which may be this one (`Ignorable`'s rule).
+    // The key's own fate is unknown: its row may be live or not.
     if (IsUnchecked(table, key)) return NamedOutcome::kEither;
+    // A duplicate is a live row and nothing else (KEY-AA-001-S2): a key a
+    // committed tuple once carried and a delete has since freed is placed.
+    const auto live = Live().find(table);
+    if (live != Live().end() && live->second.count(key) != 0) return NamedOutcome::kDuplicate;
+    // An errored INSERT may hold an id the engine never named - which may be
+    // this one (`Ignorable`'s rule).
     if (indeterminate_.count(table) != 0 && !holds(issued_)) return NamedOutcome::kEither;
+    // A key the open transaction deleted itself: placed on a btree, refused
+    // on a heap (the tombstone is retired only once its deleter has decided),
+    // and the oracle does not carry a relation's form. The generator names
+    // only fresh keys inside a transaction, so this arm is not drawn.
+    if (in_txn_ && holds(touched_)) return NamedOutcome::kEither;
     return NamedOutcome::kPlaced;
-}
-
-// The keys of `[lo, hi]` a committed tuple bound and no live row carries -
-// what a purge of the window frees - and, with `unknown`, the ones whose
-// fate is not known either, which a purge may also have freed.
-std::vector<std::uint64_t> Oracle::MaybeFreed(const std::string& table, std::uint64_t lo,
-                                              std::uint64_t hi, bool unknown) const {
-    std::vector<std::uint64_t> keys;
-    const auto bound = consumed_.find(table);
-    if (bound == consumed_.end()) return keys;
-    const auto live = tables_.find(table);
-    for (auto it = bound->second.lower_bound(lo); it != bound->second.end() && *it <= hi; ++it) {
-        const bool is_live = live != tables_.end() && live->second.count(*it) != 0;
-        if (!is_live || (unknown && IsUnchecked(table, *it))) keys.push_back(*it);
-    }
-    return keys;
-}
-
-Oracle::PurgeExpect Oracle::ExpectPurge(const std::string& table, std::uint64_t lo,
-                                        std::uint64_t hi) const {
-    PurgeExpect expect;
-    const auto unchecked = unchecked_.find(table);
-    if (indeterminate_.count(table) != 0 ||
-        (unchecked != unchecked_.end() &&
-         unchecked->second.lower_bound(lo) != unchecked->second.upper_bound(hi))) {
-        expect.checkable = false;
-    }
-    const auto live = tables_.find(table);
-    if (lo == hi && live != tables_.end() && live->second.count(lo) != 0) {
-        expect.live = true;
-        return expect;
-    }
-    expect.keys = MaybeFreed(table, lo, hi, /*unknown=*/false);
-    return expect;
-}
-
-void Oracle::NotePurgeUnknown(const std::string& table, std::uint64_t lo, std::uint64_t hi) {
-    // Moved, not copied: a key still in `consumed_` would read as a sure
-    // duplicate to `Named`, which asks it first.
-    for (const std::uint64_t key : MaybeFreed(table, lo, hi, /*unknown=*/true)) {
-        unchecked_[table].insert(key);
-        consumed_[table].erase(key);
-    }
 }
 
 bool Oracle::IsUnchecked(const std::string& table, std::uint64_t id) const {

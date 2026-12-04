@@ -690,28 +690,36 @@ TEST_F(CommandDispatcherTest, TheIdSequenceDoesNotRestartAfterReopeningTheCatalo
     EXPECT_NE(out.response.find("id=2"), std::string::npos) << out.response;
 }
 
-TEST_F(CommandDispatcherTest, UpdatingTheTupleKeyIsRefused) {
+TEST_F(CommandDispatcherTest, ATupleKeyUpdateNamesItsOneRowOrIsRefused) {
     CommandDispatcher d(boot_->superblock, boot_->catalog, store_);
     ASSERT_EQ(d.Dispatch("CREATE TABLE acct (id int32, name varchar)").response.substr(0, 7),
               "CREATED");
     ASSERT_EQ(d.Dispatch("INSERT INTO acct VALUES ('alice')").response.substr(0, 8), "INSERTED");
 
+    // KEY-AA-001-S5 (K2 lifted, KU-9): a tuple key updates for one row named
+    // by its key. A statement that names none is understood and not built -
+    // `NOT_IMPLEMENTED`, where it was `UNSUPPORTED` while invariant 11 held
+    // the key immutable - with the key assignment's byte, retryable=0
+    // spelled.
     auto out = d.Dispatch("UPDATE acct SET id = 99");
-    EXPECT_EQ(out.response.substr(0, 4), "ERR ") << out.response;
-    EXPECT_NE(out.response.find("cannot be updated"), std::string::npos) << out.response;
-    // K-M3: the refusal is `Unsupported`, so it carries a byte position -
-    // and since 2026-08-31 it reaches the wire under its own token rather
-    // than bare. `UNSUPPORTED`, not `NOT_IMPLEMENTED`, is the assertion
-    // that matters here: a tuple key UPDATE is refused by invariant 11, so no
-    // later release lifts it and a client must be told that rather than
-    // left to feature-detect forever. The bit stays one wide - retryable=0,
-    // spelled rather than implied by omission.
-    EXPECT_NE(out.response.find("at byte "), std::string::npos) << out.response;
-    EXPECT_EQ(out.response.rfind("ERR UNSUPPORTED retryable=0 ", 0), 0u) << out.response;
-    EXPECT_EQ(out.response.find("NOT_IMPLEMENTED"), std::string::npos) << out.response;
-
+    EXPECT_EQ(out.response.rfind("ERR NOT_IMPLEMENTED retryable=0 ", 0), 0u) << out.response;
+    EXPECT_NE(out.response.find("tuple key column 'id'"), std::string::npos) << out.response;
+    EXPECT_NE(out.response.find("(byte 16)"), std::string::npos) << out.response;
     // The row is untouched, key included.
     EXPECT_NE(d.Dispatch("SELECT * FROM acct").response.find("1,alice"), std::string::npos);
+
+    // With no transaction manager behind the dispatcher a move is refused
+    // before either write: its delete-mark and its insert are undone
+    // together by a transaction's trail, and here there is none. An
+    // assignment that leaves the key as it is writes in place.
+    out = d.Dispatch("UPDATE acct SET id = 99 WHERE id = 1");
+    EXPECT_EQ(out.response.rfind("ERR NOT_IMPLEMENTED retryable=0 ", 0), 0u) << out.response;
+    EXPECT_NE(out.response.find("needs the transaction manager"), std::string::npos)
+        << out.response;
+    EXPECT_NE(d.Dispatch("SELECT * FROM acct").response.find("1,alice"), std::string::npos);
+    EXPECT_EQ(d.Dispatch("UPDATE acct SET id = 1, name = 'bob' WHERE id = 1").response,
+              "UPDATED 1");
+    EXPECT_NE(d.Dispatch("SELECT * FROM acct").response.find("1,bob"), std::string::npos);
 }
 
 // The pair at the wire (operator rule, 2026-08-31). Two refusals of the
@@ -731,10 +739,13 @@ TEST_F(CommandDispatcherTest, TheTwoRefusalTokensAreDistinctAndRoundTrip) {
         << not_built.response;
     EXPECT_NE(not_built.response.find("(byte 0)"), std::string::npos) << not_built.response;
 
-    // A tuple key UPDATE is invariant 11, so it is the "never" half. Same
-    // statement class, same `ERR ` prefix, different answer to the only
-    // question a client library asks about a refused form.
-    const auto forbidden = d.Dispatch("UPDATE t SET id = 99");
+    // An UPDATE of a hidden Keystone is invariant 11 - the id is the
+    // engine's - so it is the "never" half (a declared key's UPDATE was
+    // this example until KEY-AA-001-S5 built it). Same statement class,
+    // same `ERR ` prefix, different answer to the only question a client
+    // library asks about a refused form.
+    ASSERT_EQ(d.Dispatch("CREATE TABLE hk (a int64) HEAP").response.substr(0, 7), "CREATED");
+    const auto forbidden = d.Dispatch("UPDATE hk SET keyidentity = 99");
     EXPECT_EQ(forbidden.response.rfind("ERR UNSUPPORTED retryable=0 ", 0), 0u)
         << forbidden.response;
 
