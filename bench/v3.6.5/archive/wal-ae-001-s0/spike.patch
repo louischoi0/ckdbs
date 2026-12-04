@@ -1,0 +1,363 @@
+diff --git a/include/kds/wal/ae_spike.hpp b/include/kds/wal/ae_spike.hpp
+new file mode 100644
+index 000000000..87f68b8ec
+--- /dev/null
++++ b/include/kds/wal/ae_spike.hpp
+@@ -0,0 +1,276 @@
++#pragma once
++// WAL-AE-001-S0's spike - NEVER LANDED (kept as a patch beside the census).
++//
++// Changes no record. Beside today's two records of an UPDATE (E0: the undo
++// append, then the row record), it counts what E1 (one record, two parts)
++// and E2 (E1 without the before-image) would have appended, packed as GA
++// packs; and, for E2a, at each writeback copy of a data page that holds an
++// update since its last write, whether every undo page holding one of those
++// before-images had already been written at or past the undo record (the
++// order E2a needs), and, where not, how long until it was (the wait E2a's
++// rule would have imposed on that data page's writeback) - apart where the
++// undo page went out in the same WriteBack call, which E2a's rule would only
++// reorder. A write is a copy whose clean ran (the device write done); there
++// is no fdatasync between two writes, so the order read holds for a process
++// crash, not a power cut.
++//
++// Process-wide: the counters are atomics, the order maps one mutex. The
++// undo append and its row record are one synchronous stretch on one thread
++// (the update walk carries no `co_await` between them), so the undo payload
++// is carried between the two hooks in a thread_local.
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <cstring>
++#include <mutex>
++#include <ostream>
++#include <span>
++#include <unordered_map>
++#include <vector>
++
++#include "kds/wal/payload.hpp"
++#include "kds/wal/record.hpp"
++
++namespace kds::ae_spike {
++
++inline constexpr std::size_t kHistBuckets = 24;  // log2 of microseconds
++
++struct Counters {
++    std::atomic<std::uint64_t> pairs{0}, unpaired{0};
++    std::atomic<std::uint64_t> e0_undo{0}, e0_row{0}, e1{0}, e2{0};      // record bytes, packed
++    std::atomic<std::uint64_t> e1n{0}, e2n{0};  // the same, in the unaligned field order
++    std::atomic<std::uint64_t> e0_raw{0}, e1_raw{0}, e2_raw{0};          // payload bytes, verbatim
++    std::atomic<std::uint64_t> image{0};                                 // before-image bytes
++    std::atomic<std::uint64_t> copies{0};               // writeback copies of any headered page
++    std::atomic<std::uint64_t> data_copies{0};          // ... of a data page holding an update
++    std::atomic<std::uint64_t> data_copies_broken{0};   // ... one of whose undo pages was behind
++    std::atomic<std::uint64_t> upd_held{0}, upd_broken{0};
++    std::atomic<std::uint64_t> waits_resolved{0}, wait_us{0}, wait_us_max{0};
++    std::atomic<std::uint64_t> resolved_same_batch{0};  // reorderable inside one WriteBack call
++    std::atomic<std::uint64_t> batches{0};
++    std::array<std::atomic<std::uint64_t>, kHistBuckets> wait_hist{};
++};
++inline Counters g;
++
++struct Carried {
++    bool valid = false;
++    std::uint32_t undo_page = 0;
++    std::uint64_t undo_lsn = 0;
++    std::vector<std::byte> raw;
++};
++inline thread_local Carried t_undo;
++
++struct Owed {
++    std::uint32_t undo_page;
++    std::uint64_t undo_lsn;
++};
++struct Waiting {
++    std::uint64_t undo_lsn;
++    std::chrono::steady_clock::time_point since;
++    std::uint64_t batch;
++};
++// The WriteBack call a copy belongs to, set on the copying thread at the
++// call's head; a page's copy is held here until its clean (the device write
++// done), and only a cleaned copy counts as written.
++inline thread_local std::uint64_t t_batch = 0;
++struct Copy {
++    std::uint64_t lsn;
++    std::uint64_t batch;
++};
++inline std::unordered_map<std::uint32_t, Copy> copy_pending;
++inline std::mutex mu;
++inline std::unordered_map<std::uint32_t, std::vector<Owed>> owed_by_data;       // since the data page's last copy
++inline std::unordered_map<std::uint32_t, std::uint64_t> copied_lsn;              // highest page_lsn copied out
++inline std::unordered_map<std::uint32_t, std::vector<Waiting>> waiting_on_undo;  // E2a's waits, open
++
++// The record a payload is appended as: packed where that is shorter, as
++// `WalManager::AppendRow` decides.
++inline std::size_t RecordBytes(std::span<const std::byte> raw) {
++    std::vector<std::byte> out(raw.size() + 64);
++    const std::size_t packed = wal::EncodePackedRowPayload(raw, out);
++    return wal::EncodedRecordSize(packed != 0 ? packed : raw.size());
++}
++
++inline void NoteUndo(std::uint32_t undo_page, std::span<const std::byte> raw, std::uint64_t lsn) {
++    t_undo.valid = true;
++    t_undo.undo_page = undo_page;
++    t_undo.undo_lsn = lsn;
++    t_undo.raw.assign(raw.begin(), raw.end());
++}
++
++inline void NoteRow(std::uint32_t data_page, std::uint16_t slot, std::span<const std::byte> row) {
++    Carried& u = t_undo;
++    // The undo payload: prior_trx_id 8, prior_undo_ptr 8, offset 2,
++    // tail_len 2, then the tail - target_page_id 4, target_slot 2,
++    // image_len 2, type 1, flags 1, reserved 2, txn_prev_undo_ptr 8,
++    // tuple_key 8, image (txn.md §3.3, §3.5).
++    constexpr std::size_t kTail = wal::kUndoWriteFixedSize;
++    std::uint32_t target_page = 0;
++    std::uint16_t target_slot = 0;
++    if (u.valid && u.raw.size() >= kTail + 28) {
++        std::memcpy(&target_page, u.raw.data() + kTail, 4);
++        std::memcpy(&target_slot, u.raw.data() + kTail + 4, 2);
++    }
++    if (!u.valid || target_page != data_page || target_slot != slot ||
++        row.size() < wal::kHeapWriteFixedSize) {
++        g.unpaired.fetch_add(1, std::memory_order_relaxed);
++        u.valid = false;
++        return;
++    }
++    u.valid = false;
++    const std::span<const std::byte> undo(u.raw);
++    const std::span<const std::byte> image = undo.subspan(kTail + 28);
++
++    // E1, the shared fields once: the writer's trx_id is the header's; the
++    // row's undo_ptr is the undo part's page and offset; target_page_id and
++    // target_slot are the header's page and the row part's slot; tail_len is
++    // 28 + image_len. Aligned (counted): [undo page 4, offset 2, slot 2]
++    // [tuple_len 2, image_len 2, type 1, flags 1, reserved 2] [prior_trx_id 8]
++    // [prior_undo_ptr 8] [txn_prev_undo_ptr 8] [tuple_key 8], the image from
++    // offset 48 as today's undo payload has it, zeros to the next 8, the
++    // tuple. Unaligned (`e1n`): undo page, offset, prior_trx_id,
++    // prior_undo_ptr, the tail from image_len to tuple_key, the image, slot,
++    // tuple_len, the tuple - the packer's words fall where they fall.
++    const auto build = [&](bool aligned, bool with_image) {
++        std::vector<std::byte> e;
++        e.reserve(64 + image.size() + row.size());
++        const auto put = [&](const void* p, std::size_t n) {
++            const auto* b = static_cast<const std::byte*>(p);
++            e.insert(e.end(), b, b + n);
++        };
++        const auto pad8 = [&] { e.resize((e.size() + 7) / 8 * 8); };
++        if (aligned) {
++            put(&u.undo_page, 4);
++            put(undo.data() + 16, 2);             // offset
++            put(row.data() + 16, 2);              // slot
++            put(row.data() + 18, 2);              // tuple_len
++            put(undo.data() + kTail + 6, 6);      // image_len, type, flags, reserved
++            put(undo.data(), 16);                 // prior_trx_id, prior_undo_ptr
++            put(undo.data() + kTail + 12, 16);    // txn_prev_undo_ptr, tuple_key
++            if (with_image) {
++                put(image.data(), image.size());
++                pad8();
++            }
++        } else {
++            put(&u.undo_page, 4);
++            put(undo.data() + 16, 2);
++            put(undo.data(), 16);
++            put(undo.data() + kTail + 6, 22);
++            if (with_image) put(image.data(), image.size());
++            put(row.data() + 16, 4);
++        }
++        put(row.data() + wal::kHeapWriteFixedSize, row.size() - wal::kHeapWriteFixedSize);
++        return e;
++    };
++    const std::vector<std::byte> e1 = build(true, true), e2 = build(true, false);
++    const std::size_t e1_bytes = RecordBytes(e1), e2_bytes = RecordBytes(e2);
++    g.e1n.fetch_add(RecordBytes(build(false, true)), std::memory_order_relaxed);
++    g.e2n.fetch_add(RecordBytes(build(false, false)), std::memory_order_relaxed);
++
++    g.pairs.fetch_add(1, std::memory_order_relaxed);
++    g.e0_undo.fetch_add(RecordBytes(undo), std::memory_order_relaxed);
++    g.e0_row.fetch_add(RecordBytes(row), std::memory_order_relaxed);
++    g.e1.fetch_add(e1_bytes, std::memory_order_relaxed);
++    g.e2.fetch_add(e2_bytes, std::memory_order_relaxed);
++    g.e0_raw.fetch_add(undo.size() + row.size(), std::memory_order_relaxed);
++    g.e1_raw.fetch_add(e1.size(), std::memory_order_relaxed);
++    g.e2_raw.fetch_add(e2.size(), std::memory_order_relaxed);
++    g.image.fetch_add(image.size(), std::memory_order_relaxed);
++
++    const std::lock_guard<std::mutex> hold(mu);
++    owed_by_data[data_page].push_back(Owed{u.undo_page, u.undo_lsn});
++}
++
++// A WriteBack call's head, on its thread.
++inline void NoteBatch() { t_batch = g.batches.fetch_add(1, std::memory_order_relaxed) + 1; }
++
++// A headered page's bytes copied for writeback, `lsn` its page_lsn in the
++// copy; held until the clean says the copy reached the device.
++inline void NoteCopy(std::uint32_t page, std::uint64_t lsn) {
++    const std::lock_guard<std::mutex> hold(mu);
++    copy_pending[page] = Copy{lsn, t_batch};
++}
++
++// A copied page cleaned: its copy is on the device (a run deferred or
++// unwritten is never cleaned, and its next copy replaces the pending one).
++inline void NoteWriteback(std::uint32_t page) {
++    const auto now = std::chrono::steady_clock::now();
++    const std::lock_guard<std::mutex> hold(mu);
++    auto pc = copy_pending.find(page);
++    if (pc == copy_pending.end()) return;  // headerless, or not this spike's copy
++    const std::uint64_t lsn = pc->second.lsn, batch = pc->second.batch;
++    copy_pending.erase(pc);
++    g.copies.fetch_add(1, std::memory_order_relaxed);
++    std::uint64_t& high = copied_lsn[page];
++    high = std::max(high, lsn);
++    if (auto w = waiting_on_undo.find(page); w != waiting_on_undo.end()) {
++        auto& v = w->second;
++        for (auto it = v.begin(); it != v.end();) {
++            if (it->undo_lsn > lsn) {
++                ++it;
++                continue;
++            }
++            const std::uint64_t us = static_cast<std::uint64_t>(
++                std::chrono::duration_cast<std::chrono::microseconds>(now - it->since).count());
++            g.waits_resolved.fetch_add(1, std::memory_order_relaxed);
++            if (it->batch == batch) g.resolved_same_batch.fetch_add(1, std::memory_order_relaxed);
++            g.wait_us.fetch_add(us, std::memory_order_relaxed);
++            std::uint64_t seen = g.wait_us_max.load(std::memory_order_relaxed);
++            while (us > seen && !g.wait_us_max.compare_exchange_weak(seen, us)) {
++            }
++            std::size_t b = 0;
++            while (b + 1 < kHistBuckets && (std::uint64_t{1} << (b + 1)) <= us) ++b;
++            g.wait_hist[b].fetch_add(1, std::memory_order_relaxed);
++            it = v.erase(it);
++        }
++        if (v.empty()) waiting_on_undo.erase(w);
++    }
++    auto d = owed_by_data.find(page);
++    if (d == owed_by_data.end()) return;
++    g.data_copies.fetch_add(1, std::memory_order_relaxed);
++    bool broken = false;
++    for (const Owed& o : d->second) {
++        auto c = copied_lsn.find(o.undo_page);
++        if (c != copied_lsn.end() && c->second >= o.undo_lsn) {
++            g.upd_held.fetch_add(1, std::memory_order_relaxed);
++        } else {
++            g.upd_broken.fetch_add(1, std::memory_order_relaxed);
++            waiting_on_undo[o.undo_page].push_back(Waiting{o.undo_lsn, now, batch});
++            broken = true;
++        }
++    }
++    if (broken) g.data_copies_broken.fetch_add(1, std::memory_order_relaxed);
++    owed_by_data.erase(d);
++}
++
++inline void Print(std::ostream& os) {
++    const auto r = [](const std::atomic<std::uint64_t>& a) {
++        return a.load(std::memory_order_relaxed);
++    };
++    os << " ae_pairs=" << r(g.pairs) << " ae_unpaired=" << r(g.unpaired)
++       << " ae_e0_undo=" << r(g.e0_undo) << " ae_e0_row=" << r(g.e0_row)
++       << " ae_e1=" << r(g.e1) << " ae_e2=" << r(g.e2) << " ae_e1n=" << r(g.e1n)
++       << " ae_e2n=" << r(g.e2n) << " ae_e0_raw=" << r(g.e0_raw)
++       << " ae_e1_raw=" << r(g.e1_raw) << " ae_e2_raw=" << r(g.e2_raw)
++       << " ae_image=" << r(g.image) << " ae_copies=" << r(g.copies)
++       << " ae_data_copies=" << r(g.data_copies)
++       << " ae_data_copies_broken=" << r(g.data_copies_broken)
++       << " ae_upd_held=" << r(g.upd_held) << " ae_upd_broken=" << r(g.upd_broken)
++       << " ae_waits_resolved=" << r(g.waits_resolved)
++       << " ae_resolved_same_batch=" << r(g.resolved_same_batch)
++       << " ae_batches=" << r(g.batches) << " ae_wait_us=" << r(g.wait_us)
++       << " ae_wait_us_max=" << r(g.wait_us_max);
++    for (std::size_t b = 0; b < kHistBuckets; ++b) os << " ae_wait_h" << b << '=' << r(g.wait_hist[b]);
++    std::size_t owed = 0, waiting = 0;
++    {
++        const std::lock_guard<std::mutex> hold(mu);
++        for (const auto& [p, v] : owed_by_data) owed += v.size();
++        for (const auto& [p, v] : waiting_on_undo) waiting += v.size();
++    }
++    os << " ae_upd_uncopied=" << owed << " ae_waits_open=" << waiting;
++}
++
++}  // namespace kds::ae_spike
+diff --git a/src/server/command_dispatcher.cpp b/src/server/command_dispatcher.cpp
+index 2f602bdc1..2ed728cd3 100644
+--- a/src/server/command_dispatcher.cpp
++++ b/src/server/command_dispatcher.cpp
+@@ -25,6 +25,7 @@
+ #include "kds/storage/anchor_page.hpp"
+ #include "kds/storage/btree/btree.hpp"
+ #include "kds/storage/tagged_cell.hpp"  // varchar(N)'s bounds are the cell width's
++#include "kds/wal/ae_spike.hpp"  // WAL-AE-001-S0 spike, never landed
+ #include "kds/server/mount_recovery.hpp"  // SHOW META's recovery block (RC09)
+ #include "kds/sched/scheduler.hpp"       // SHOW META's group accounting (sched.md 4)
+ 
+@@ -3034,6 +3035,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
+         // over a window is the log volume written in it.
+         const wal::WalStream& stream = *wal_->stream();
+         os << " wal_append_lsn=" << stream.append_lsn();
++        ae_spike::Print(os);  // WAL-AE-001-S0 spike
+         // GC-S1: the span log's dropped notes (`wal/commit_span_log.hpp`),
+         // the stream's, so the same on every core.
+         os << " wal_span_notes_dropped=" << stream.spans().dropped();
+@@ -17313,6 +17315,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
+             auto rec = wal_->AppendRow(
+                 wal::RecordSpec{wal::RecordType::kHeapOverwrite, scope.txn->id(), page_id}, buf);
+             if (!rec.ok()) return rec.status();
++            ae_spike::NoteRow(page_id, slot, buf);  // WAL-AE-001-S0 spike
+             if (Status s = page_store_.StampPageLsn(page_id, rec.value()); !s.ok()) return s;
+         }
+ 
+diff --git a/src/storage/device_page_store.cpp b/src/storage/device_page_store.cpp
+index e8caecadc..51b61750b 100644
+--- a/src/storage/device_page_store.cpp
++++ b/src/storage/device_page_store.cpp
+@@ -1,3 +1,4 @@
++#include "kds/wal/ae_spike.hpp"  // WAL-AE-001-S0 spike, never landed
+ #include "kds/storage/device_page_store.hpp"
+ 
+ #include "kds/storage/miss_refusal.hpp"
+@@ -2094,6 +2095,7 @@ void DevicePageStore::AwaitWritebackClaim(PageId page_id) {
+ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_ids,
+                                                   HeldFrames held, wal::Lsn* defer,
+                                                   StagedWrite* stage) {
++    ae_spike::NoteBatch();  // WAL-AE-001-S0 spike
+     // Ascending and unique: id order is file order (page.md section 13),
+     // and the queue this drains may name a page twice across sweeps.
+     std::vector<PageId> ordered(page_ids.begin(), page_ids.end());
+@@ -2311,6 +2313,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
+             const std::uint64_t lsn = GetPageLsn(std::span<const std::byte, kPageSize>(
+                 scratch.data() + k * kPageSize, kPageSize));
+             if (lsn > run_lsn) run_lsn = lsn;
++            ae_spike::NoteCopy(page_id, lsn);  // WAL-AE-001-S0 spike
+         }
+         // Every pin the claim took is back - by `UnpinFrame`, or uncounted
+         // with the held suffix - and nothing above leaves the loop early.
+@@ -2413,6 +2416,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
+ void DevicePageStore::CleanCopiedLocked(std::span<CopiedPage> copied) {
+     for (CopiedPage& page : copied) {
+         Frame& frame = *page.frame;  // resident: claimed, so dirty
++        ae_spike::NoteWriteback(frame.page_id);  // WAL-AE-001-S0 spike
+         frame.writing = false;
+         if (frame.dirty_gen != page.dirty_gen) {
+             if (frame.stamped_since_copy != wal::kNoLsn) frame.rec_lsn = frame.stamped_since_copy;
+diff --git a/src/txn/undo_log.cpp b/src/txn/undo_log.cpp
+index 5409db122..70db8f135 100644
+--- a/src/txn/undo_log.cpp
++++ b/src/txn/undo_log.cpp
+@@ -5,6 +5,7 @@
+ #include <string>
+ 
+ #include "kds/base/cycle_guard.hpp"
++#include "kds/wal/ae_spike.hpp"  // WAL-AE-001-S0 spike, never landed
+ #include "kds/wal/log_page_init.hpp"
+ #include "kds/wal/payload.hpp"
+ #include "kds/wal/record.hpp"
+@@ -62,6 +63,7 @@ Status UndoLog::LogUndoWrite(std::uint64_t trx_id, PageId page_id, std::uint16_t
+     auto rec =
+         wal_->AppendRow(wal::RecordSpec{wal::RecordType::kUndoWrite, trx_id, page_id}, buf);
+     if (!rec.ok()) return rec.status();
++    ae_spike::NoteUndo(page_id, buf, rec.value());
+     return store_.StampPageLsn(page_id, rec.value());
+ }
+ 
