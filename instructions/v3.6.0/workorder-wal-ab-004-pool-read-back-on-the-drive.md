@@ -122,3 +122,42 @@ budget). Both arms `v3.6.7-6-g8207dfd4f`, `8207dfd4f`. sha256: A
 `cda601dd...` in both (`~/bench-runs/wal-ab-004/s1/bin-*/sha256.txt`).
 Suite: not run; this order changes no build input. Overhead not measured; measured at the
 milestone's close.
+
+### STAGE S1 landed, 2026-12-04
+
+`launchers/s1_run.sh` under `mlock measure`, 01:43:35 to 01:59:34 UTC
+(959 s of the 1,500 allowed; a first start at 01:39 ran nothing, the
+launcher lacking its execute bit). Results file:
+`bench/v3.6.7/results-wal-ab-004-s1-v3.6.7-6-g8207dfd4f.md`; raw under
+`bench/v3.6.7/archive/wal-ab-004-s1/run/`.
+
+- **H3 and H4 hold**: no roll waited on its body or built it inline in
+  any cell; B''s wal directory peaked at 1,280 MiB against the bar of
+  1,344 MiB, the pool at its bound (4 bodies) once.
+- **H1 holds inside A's interval** (B' 6,166 to 6,614 tps, A 5,862 to
+  6,840): no difference claimed (WAL-AB-002 R6). A's interval is 16.7 %
+  wide (high over low), following the drive's sync time.
+- **H2 refuted by the letter**: every B' cell over A's high end of
+  server CPU an operation, by 2.7, 0.2 and 3.1 % (unrounded); cause
+  not traced (results §5).
+- **`c4-a1` not read** (R2): both its probes under the gate, the first
+  cell after another session's measurement; every later probe passed.
+- **The read-back's device share is not isolated**: the data file's
+  reads share the device count (A's gated cells 3.3 and 314 MiB).
+- Reported with no bar: B' 15.2 to 16.6 KiB to the device a transaction,
+  A 19.6 to 20.1.
+- **Review** (critics-developer): every table reproduces from the raw.
+  Applied: H2 restated from "two of three" to every B' cell (a rounded
+  comparison had put `c4-bp2` at A's high end); A's spread as 16.7 %
+  high over low; a sentence that set `DEV-FIXED`'s H2 beside this one
+  removed (WAL-AB-002 R6); `s1_summ.py` prints "-" for a counter a
+  sample lacks instead of 0 (output unchanged); the H2 estimate stated
+  against the excess (about a tenth); wording of the window. **Not
+  applied, the launcher kept as it ran** (the results' Stamp names it):
+  `s1_run.sh` reads a stale or unparsed probe as a pass (not met: 7
+  probes, 7 lines, each parsed), checks the budget before the waits,
+  appends `cells.txt` for a failed cell; the next order's runner takes
+  the fixes. Rejected: merging `s1_summ.py` with `s3_summ.py` (the
+  archived summarisers stay as they produced the tables).
+- Suite: not run; no build input changed. Overhead not measured;
+  measured at the milestone's close.

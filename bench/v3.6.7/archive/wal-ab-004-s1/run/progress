@@ -1,0 +1,21 @@
+01:43:35 start (s1_run.sh, 1500s allowed)
+01:45:11 probe before c4-a1 after 90 s idle: 61020 syncs in 6 s (gate 73332)
+01:46:18 re-probe before c4-a1 after 60 s more: 59201
+01:46:18 cell c4-a1 (A) gated=no
+01:47:12 cell c4-a1 rc 0 54s  side=54 lines
+01:48:48 probe before c4-bp1 after 90 s idle: 78640 syncs in 6 s (gate 73332)
+01:48:48 cell c4-bp1 (BP) gated=yes
+01:49:41 cell c4-bp1 rc 0 53s  side=53 lines
+01:51:18 probe before c4-a2 after 90 s idle: 79597 syncs in 6 s (gate 73332)
+01:51:18 cell c4-a2 (A) gated=yes
+01:52:13 cell c4-a2 rc 0 54s  side=55 lines
+01:53:49 probe before c4-bp2 after 90 s idle: 80228 syncs in 6 s (gate 73332)
+01:53:49 cell c4-bp2 (BP) gated=yes
+01:54:39 cell c4-bp2 rc 0 50s  side=50 lines
+01:56:15 probe before c4-a3 after 90 s idle: 78526 syncs in 6 s (gate 73332)
+01:56:15 cell c4-a3 (A) gated=yes
+01:57:05 cell c4-a3 rc 0 50s  side=50 lines
+01:58:41 probe before c4-bp3 after 90 s idle: 79908 syncs in 6 s (gate 73332)
+01:58:41 cell c4-bp3 (BP) gated=yes
+01:59:34 cell c4-bp3 rc 0 53s  side=53 lines
+01:59:34 end (959s)

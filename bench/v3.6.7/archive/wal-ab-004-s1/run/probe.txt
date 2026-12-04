@@ -1,0 +1,7 @@
+01:45:11 lone syncer: 61020 syncs in 6.0 s, 8.2 ms and over 113; device: 61045 flushes, 93 us a flush, 219 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796348705.779, "t1": 1796348711.779}
+01:46:18 lone syncer: 59201 syncs in 6.0 s, 8.2 ms and over 3; device: 59221 flushes, 86 us a flush, 931 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796348771.881, "t1": 1796348777.881}
+01:48:48 lone syncer: 78640 syncs in 6.0 s, 8.2 ms and over 0; device: 78661 flushes, 70 us a flush, 114 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796348922.872, "t1": 1796348928.872}
+01:51:18 lone syncer: 79597 syncs in 6.0 s, 8.2 ms and over 0; device: 79621 flushes, 69 us a flush, 195 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796349072.028, "t1": 1796349078.028}
+01:53:49 lone syncer: 80228 syncs in 6.0 s, 8.2 ms and over 0; device: 80254 flushes, 69 us a flush, 165 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796349223.203, "t1": 1796349229.203}
+01:56:15 lone syncer: 78526 syncs in 6.0 s, 8.2 ms and over 0; device: 78556 flushes, 71 us a flush, 180 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796349369.392, "t1": 1796349375.392}
+01:58:41 lone syncer: 79908 syncs in 6.0 s, 8.2 ms and over 0; device: 79937 flushes, 69 us a flush, 112 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796349515.575, "t1": 1796349521.575}

@@ -27,7 +27,10 @@ def lines(p):
 
 
 def span(S, f):
-    return f(S[-1]) - f(S[0]) if len(S) >= 2 else None
+    if len(S) < 2:
+        return None
+    a, b = f(S[0]), f(S[-1])
+    return None if a is None or b is None else b - a
 
 
 rows = []
@@ -43,7 +46,7 @@ for line in open(os.path.join(run, "cells.txt")):
     W = [s for s in side if t0 <= s["t"] <= t1]
     Wd = [s for s in W if s.get("disk")]
     Wp = [s for s in W if s.get("pool")]
-    g = lambda s, k: int(s["pool"].get(k, 0))
+    g = lambda s, k: None if k not in s["pool"] else int(s["pool"][k])
     r = {"tag": tag, "arm": "B'" if arm == "BP" else arm, "gated": gated.split("=")[1],
          "tps": m["throughput_ops"], "cpu": m["server_cpu_us_per_op"]}
     r["wmib"] = span(D, lambda s: s["w_sectors"] * 512 / 2**20)

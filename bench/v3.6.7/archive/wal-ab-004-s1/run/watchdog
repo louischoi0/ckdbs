@@ -1,0 +1,15 @@
+01:44:35 progress age 60s: 01:43:35 start (s1_run.sh, 1500s allowed)
+01:45:35 progress age 24s: 01:45:11 probe before c4-a1 after 90 s idle: 61020 syncs in 6 s (gate 73332)
+01:46:35 progress age 17s: 01:46:18 cell c4-a1 (A) gated=no
+01:47:35 progress age 23s: 01:47:12 cell c4-a1 rc 0 54s  side=54 lines
+01:48:35 progress age 83s: 01:47:12 cell c4-a1 rc 0 54s  side=54 lines
+01:49:36 progress age 48s: 01:48:48 cell c4-bp1 (BP) gated=yes
+01:50:36 progress age 55s: 01:49:41 cell c4-bp1 rc 0 53s  side=53 lines
+01:51:36 progress age 18s: 01:51:18 cell c4-a2 (A) gated=yes
+01:52:36 progress age 23s: 01:52:13 cell c4-a2 rc 0 54s  side=55 lines
+01:53:36 progress age 83s: 01:52:13 cell c4-a2 rc 0 54s  side=55 lines
+01:54:36 progress age 47s: 01:53:49 cell c4-bp2 (BP) gated=yes
+01:55:36 progress age 57s: 01:54:39 cell c4-bp2 rc 0 50s  side=50 lines
+01:56:36 progress age 21s: 01:56:15 cell c4-a3 (A) gated=yes
+01:57:36 progress age 31s: 01:57:05 cell c4-a3 rc 0 50s  side=50 lines
+01:58:36 progress age 91s: 01:57:05 cell c4-a3 rc 0 50s  side=50 lines
