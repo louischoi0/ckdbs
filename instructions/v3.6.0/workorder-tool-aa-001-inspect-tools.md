@@ -196,6 +196,12 @@ a ring and closes it, writes nothing, and is listed so (Q3).
   file states "no server input changed" as a source reading, not as a
   measurement. CLA's proposal, adopted under auto gate (runner run
   1796401375508).
+- **No `z` tag from `dev`.** CLAUDE.md's Version Management tags `z` at a
+  small milestone's close, while `rule-dev-branch.md` rule 6 allows no tag
+  on `dev` except a superblock close's `y`. TOOL-AA-001 moves no superblock
+  version and closes on `dev`, so it takes no tag. The `z` tag is left to
+  the operator's merge into `main`, as `v3.6.10` and `v3.6.11` were. CLA's
+  proposal, adopted under auto gate (runner run 1796413998877).
 
 ## 6. Stages
 
@@ -447,3 +453,23 @@ Written from `72b0610f`, documents only. §0's `path:line` were read at
   25-minute stage budget: the test binary 37 min (the first build since
   S1's last edits), two rebuilds of 3 min, and the suite 59 min. No lock
   wait was printed. The milestone is far past its 80 minutes.
+
+### The close's merge into `dev` (runner run 1796413998877)
+
+- [verified] `5f644224c` merged `origin/dev` at `2a6ec133b` into the work
+  branch with no conflict, bringing in KEY-AA-001-S5 (98 build inputs), so
+  the suite was run again on the merged tree (`rule-dev-branch.md`, the
+  close's commands). `ctest -LE bs-nightly -j4`, `TMPDIR=/tmp`, under
+  `mlock build`, with the uncommitted Android shim, 19:57 to 21:00 UTC:
+  5,980 of 5,981 passed; 10 skipped by their own skips; 3 disabled; 1
+  failed. The failure was
+  `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreateAssertionOnCoreZero`,
+  whose writer was refused at the shim's 100 ms net. Its three
+  `AWriterOnAPeer` cells then passed 3 runs of 3 at `-j1` on the same
+  build. The suite is read as composite, as S1's was (§5a), and the
+  host's timing is added to KG-096. The build took 2 min (already built
+  after the merge). No lock wait was printed.
+- [discarded] No `critics-developer` review: this session changed
+  documents only (§5a's tag mark, KG-096, this log).
+- [verified] No `z` tag (§5a): the milestone closes on `dev`, and
+  `rule-dev-branch.md` rule 6 allows no tag there.
