@@ -1,0 +1,2 @@
+22 1 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw
+29 22 253:0 / /data rw,noatime shared:5 - xfs /dev/mapper/vg0-data rw,attr2,inode64,logbufs=8
