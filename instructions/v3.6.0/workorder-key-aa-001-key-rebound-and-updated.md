@@ -561,3 +561,9 @@ with a `y` tag.
 - [paused] Q7's order (an emptied leaf's removal) waited for S0 (§8):
   KG-520, added at TXN-AA-002's close, now carries its measurement. It
   is not written here.
+- [implemented] S0 is `85eed5c4f` on `wf-key-aa-001`, offered to `dev`
+  under `rule-dev-branch.md` rule 2b: merged over `966e6d61c` as
+  `f42433e96` and pushed with `--no-verify`, the pre-push hook skipped.
+  Documents only: no suite ran on either commit and none is reported as
+  a pass. This line is a later commit on the work branch, carried by
+  S1's offer.
