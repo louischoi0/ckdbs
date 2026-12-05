@@ -1383,3 +1383,21 @@ documents only; nothing built or run.
 - **Not re-derived**: the agents' own figures from `collect.json` and
   `engine.log` (§1.2). No figure of the commit-path verifiers' output was
   read into this file.
+
+## 13. Orders written from this record (note, 2026-12-05)
+
+Appended by CLA on worktree `c02-milestone-orders` from `5a2715905`, on
+the operator's words of 2026-12-05 (*"create milestones appropriately"*).
+Each is **written, not opened**; none decides an item of §10.1. Only levers
+no existing order owns were given an order; the others stay with theirs
+(LATCH-1 TXN-AA-001-S1, LOG-1 WAL-AA-001, SPLIT-1 BTREE-AA-002, REC-1
+WAL-AC-001, HOT-2 GB, COMMIT-5 IO-AB-001).
+
+| order | levers | needs the operator's own mark |
+|---|---|---|
+| `workorder-wal-ad-002-checkpoint-cadence-on-c02.md` | CKPT-1 / COMMIT-1 (§10.2's first measurement) | the method, the budget, the default |
+| `workorder-txn-aa-003-reclaim-skips-the-window-latch.md` | WINDOW-1 | none to build; the close's method |
+| `workorder-txn-ab-001-call-claims-its-keyed-rows-at-its-head.md` | HOT-6, then HOT-1 | HOT-1 (`txn.md` §5); HOT-6's side of the conflict |
+| `workorder-btree-ab-001-emptied-leaf-out-of-the-walk.md` | DLV-3, then DLV-1 or DLV-2 | DLV-1 / DLV-2 (TXN-AA-002-R6) |
+
+Still owed and given no order: the six-area composition (§1.3 item 4).
