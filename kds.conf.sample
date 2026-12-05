@@ -243,9 +243,10 @@ auth = off
 # comes every `cores` intervals and crash recovery replays up to about that
 # much log.
 #
-# Checkpoint cadence is an [OPEN] decision in docs/spec/wal.md §13 — this default
-# is a starting point, not a recommendation.
-checkpoint_interval_ms = 5000
+# A longer interval writes fewer page images to the log (a page owes one after
+# every checkpoint copy, docs/spec/wal.md §10) and leaves more log to replay
+# after a crash.
+checkpoint_interval_ms = 15000
 
 # Durability class applied to every logged statement (docs/spec/wal.md §1).
 # Today that means INSERT and nothing else — CREATE TABLE, UPDATE and the
