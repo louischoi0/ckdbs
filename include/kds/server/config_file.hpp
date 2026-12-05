@@ -15,7 +15,7 @@
 //     log_dir   = /var/log/kds
 //     log_file  = kdb.log
 //     log_level = info
-//     checkpoint_interval_ms = 5000
+//     checkpoint_interval_ms = 15000
 //
 // ---- Why this format ----------------------------------------------------
 //
@@ -28,7 +28,7 @@
 //
 // A typo in a config file is otherwise the quietest failure a server has -
 // `chekpoint_interval_ms = 100` looks like it worked, and the operator
-// finds out when the loss window turns out to be 5 seconds. Rejecting the
+// finds out when the loss window turns out to be 15 seconds. Rejecting the
 // key at startup costs a restart; accepting it costs a misunderstanding
 // that can last months. The same reasoning applies to a value that does not
 // parse, and to a duplicate key: silently keeping the last one hides the

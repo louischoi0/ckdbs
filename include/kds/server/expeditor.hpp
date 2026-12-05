@@ -198,11 +198,13 @@ public:
         ArchiveSettings archive;
 
         // How often the `system`-group checkpoint task runs. Checkpoint
-        // cadence is the RTO knob and an [OPEN] decision (wal.md sections
-        // 11 and 13), so this is a parameter with a default, never a
-        // constant anything may depend on. 0 disables the timer entirely,
-        // which puts durability back on SYNC and STOP alone.
-        sched::MonoTimeNs checkpoint_interval_ns = 5'000'000'000;  // 5 s
+        // cadence is the RTO knob (wal.md sections 10 and 11): a parameter
+        // with a default, never a constant anything may depend on. The
+        // default is the operator's mark (WAL-AD-002-Q5): a longer period
+        // owes fewer page images a commit and replays more log at a mount.
+        // 0 disables the timer entirely, which puts durability back on
+        // SYNC and STOP alone.
+        sched::MonoTimeNs checkpoint_interval_ns = 15'000'000'000;  // 15 s
 
         // The server's default durability class (wal.md section 1): every
         // session starts at it (`ClientSetup::durability`), and KWP/1's

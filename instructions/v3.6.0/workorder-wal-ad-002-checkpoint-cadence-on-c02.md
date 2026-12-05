@@ -1,7 +1,9 @@
 # Work order WAL-AD-002 - the checkpoint cadence read on C02: does the commit wait follow the device's bytes
 
 Status: **CLOSED 2026-12-05** at S2 (runner run 1796455825014, auto gate
-on; opened under the Marks of §4, Q5 left to the operator). As written:
+on; opened under the Marks of §4, Q5 left to the operator). **Q5 marked by
+the operator 2026-12-05 after the close: the default is 15,000 ms, moved
+with no measurement** (`raft-marks-2026-12-05.md` §2; §4, §8). As written:
 **WRITTEN 2026-12-05, not opened.** Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
@@ -123,7 +125,7 @@ default moves stays WAL-AD-001-Q4's, reopened here as Q5, the operator's.
 | Q2 | The arms and their config ids | (a) 5 s, 15 s, 30 s, each a new id based on `KDS-0015`; (b) 5 s and 30 s only | (a) if Q4 lifts the budget, else (b) | open |
 | Q3 `[quiet-wrong]` | What a mount may cost at 30 s and 8 cores | (a) no bar: H3 reports and Q5 weighs; (b) the operator's number now | (a), as WAL-AD-001-Q3 | open |
 | Q4 | The budget | (a) 25 minutes a stage, the set cut to fit (one rep an arm per stage, three stages); (b) lifted to the set's estimate plus 30 minutes | (b): a C02 rep is 13 minutes, so (a) leaves one rep an arm a stage and no interleaving inside a stage | open; only the operator lifts it |
-| Q5 | Whether the default or the cell's setting moves | on S1's figures | the operator's own, after the close; not adoptable by a run | open |
+| Q5 | Whether the default or the cell's setting moves | on S1's figures | the operator's own, after the close; not adoptable by a run | **the default is 15,000 ms** `[operator]`, 2026-12-05, after the close (`raft-marks-2026-12-05.md` §2); the cell's setting not marked |
 
 ### Marks (2026-12-05, runner run 1796452121849, auto gate on)
 
@@ -199,6 +201,15 @@ at the scenario's 120 s + 600 s shape (Q4 (b)'s budget), with
   runs; moving only the cell's setting now would bank it for C02 with a
   mount near 25 s that the operator has set no bar for (Q3).
 - Q5 stays the operator's; a run does not adopt it.
+
+### Q5 marked by the operator (2026-12-05, after the close)
+
+- The mark is the Q5 row's (`raft-marks-2026-12-05.md` §2). It is neither
+  of CLA's proposals: (a) left 5,000 ms, and (b)'s 3-rep set of 5 s, 15 s
+  and 30 s is not run, on the operator's word. 15 s was no arm of this
+  order (Q2 (b)).
+- R1 ("no default lands") bound this order's stages. The default moved on
+  this mark after the close, outside them (§8).
 
 ## 5. Stages
 
@@ -446,3 +457,40 @@ confidence: medium).
   under `mlock measure` (S0 19 min, S1 19 min 52 s) of 80, no lock wait.
 - Left for the operator: Q5; whether db-perf-archive's local `4d809bf`
   (`KDS-0016`) is pushed; whether Q4 (b) is lifted for the full set.
+
+### Q5 applied after the close - 2026-12-05 (interactive session, on the operator's word)
+
+- [operator] Q5's mark: the default `checkpoint_interval_ms` is 15,000,
+  moved with no measurement (`raft-marks-2026-12-05.md` §2).
+- [implemented] On worktree `c02-milestone-orders`, branch
+  `wal-ad-002-q5-checkpoint-default-15s`, from `b11d63b7a`:
+  `Expeditor::Config::checkpoint_interval_ns` 5 s -> 15 s
+  (`include/kds/server/expeditor.hpp`), `kds.conf.sample`, the settings
+  rows of `manual/server/server.md` and `docs/spec/client-manual.md`, two
+  comments naming the default (`config_file.hpp`,
+  `tests/config_file_test.cpp`), `docs/spec/wal.md` §10, KG-034.
+- Measurement: not executed, on the operator's word. No rep at 15 s, no
+  `kill -9` mount at 15 s, and no overhead A/B of the change.
+- Suite: 5,981 of 5,981 passed (3 disabled, 2 skipped), the hook's range
+  (`ctest -LE bs-nightly`, `-j4`, Debug) on the build inputs of this
+  commit, under `mlock build`, 09:31 to 09:36 UTC; and again, the same
+  count, on the merge with `e319e6c54` (BTREE-AB-001-S0's build inputs),
+  09:38 to 09:42 UTC. The later merge with `1f04151e4` brought documents
+  only.
+- Review: one `critics-developer` pass, report only. No test, simulator
+  or rig that runs on the default waits on the cadence, and no constant
+  derives from it; every figure matched its source.
+  - Applied: KG-034's clause on which measurements ran at 5 s (the entry
+    also cites interval-0 cells); the 15 s estimate restated as "12 s or
+    more" (a mount follows records, and a shorter interval logs more a
+    second); the register's `landed` form; `raft-marks` §1's mark kept
+    apart from what CLA did; the mark stated once in §4; `wal.md` §10's
+    sentence cut to one reading and a citation; eqbench's `kds-up` and a
+    restore to a time recorded as moving with the default.
+  - Not applied, both older than this change and outside it: "loss
+    window" as the name of the interval in `config_file.hpp`,
+    `tests/config_file_test.cpp` and `kds.conf.sample` (the log closes
+    that gap; the interval sets the replay range) - a build input edited
+    after the suite's run would void it; "about `cores` intervals" in the
+    manual and the sample against `cores + 1` in `wal.md` §11 and KG-034.
+- No tag: nothing is tagged from `dev` (R9).

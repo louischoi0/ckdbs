@@ -252,7 +252,7 @@ TEST(ExpeditorConfigTest, AnUnknownKeyRefusesTheWholeFile) {
     EXPECT_FALSE(s.ok());
     EXPECT_NE(s.message().find("chekpoint_interval_ms"), std::string::npos) << s.message();
     // A typo'd cadence key would otherwise leave the operator believing the
-    // loss window is 100ms when it is still the 5s default.
+    // loss window is 100ms when it is still the 15s default.
 }
 
 TEST(ExpeditorConfigTest, AnOutOfRangePortIsRejected) {
