@@ -272,6 +272,7 @@ add_executable(kds_tests
     scan_row_walk_test.cpp
     scan_kernel_test.cpp
     emptied_leaf_walk_test.cpp
+    emptied_leaf_unlink_test.cpp
     exec_subquery_test.cpp
     exec_budget_test.cpp
     subsystem_logging_test.cpp

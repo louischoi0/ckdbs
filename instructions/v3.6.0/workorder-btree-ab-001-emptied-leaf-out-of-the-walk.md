@@ -9,7 +9,10 @@ after a grace and not at once** (`raft-marks-2026-12-05.md` §1; §0a
 below); F2 withdrawn; S2 to S5 restated for F3; **S1 landed** (F1 behind
 `pass_emptied_leaves`, off by default; runner run 1796462932893); **S2
 landed** (F3 on paper, `btree-ab-001-s2-proof.md`; Q5 (a') and Q6 (a)
-marked as CLA's proposals under auto gate, runner run 1796464698535).
+marked as CLA's proposals under auto gate, runner run 1796464698535);
+**S3 landed** (the unlink behind `unlink_emptied_leaves`, off by default,
+record kind 44, no superblock move, nothing freed; runner run
+1796465901815).
 Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
@@ -182,7 +185,7 @@ rule 6).
 | **S1** | F1 behind a setting, per Q2 | review; full suite |
 | **S2** | F3 on paper: the proof (R2) over S0's census, DK-R5 restated, the spec sections of R3 drafted, Q5 and Q6 proposed | documents only; review; **stops for Q5 and Q6** (the operator's) |
 | **S3** | The unlink and the removed mark, behind a setting (R4, default off): the retire's unlink, the record (Q6), every reader's and placer's removed-leaf check; freed pages none yet (the pending list kept, nothing freed) | review; full suite; simulator corpus with R3's cases |
-| **S4** | The grace and the free (Q5), the mount's free of a pending page (Q6), `sys` counters of leaves unlinked, pending and freed (`rules.md` §3a) | review; full suite; simulator corpus |
+| **S4** | The grace and the free (Q5), the mount's free of a pending page (Q6), `sys` counters of leaves unlinked, pending and freed (`rules.md` §3a); the unlink on in the simulator with a relation's pending pages freed on its drop and `unlinked=` on the verdict (carried from S3, CLA's proposal adopted under auto gate, runner run 1796465901815); the stamp `s_L` on a pending entry | review; full suite; simulator corpus with R3's cases |
 | **S5** | The close: H2 to H4 by Q4, overhead A/B, KG-520 restated or closed | the close's suite |
 
 ## 5. What BTREE-AB-001 does not do
@@ -359,3 +362,86 @@ rule 6).
   moved and no suite was required; the S1 suite (5,988 of 5,988 at
   `563ebbfb7`) still covers the tree's build inputs. Overhead not
   measured; measured at the milestone's close.
+
+### S3 landed 2026-12-05
+
+- [implemented] F3's unlink behind the boot key `unlink_emptied_leaves`
+  (off by default, R4; `Expeditor::Config`, set on core 0's dispatcher,
+  `kds.conf.sample`, `manual/server/server.md`), on `wf-btree-ab-001` from
+  `632aba642` (runner run 1796465901815). `btree::BtreeUnlinkLeaf` (U1 to
+  U4): the leaf's level-1 parent found by a shared descent for its
+  `min_key`, a parent's leftmost child and a root leaf never unlinked; the
+  left sibling, the leaf and the parent taken exclusive in that order;
+  U3 (a), (c), (d) re-read under the holds, (b) a debug assertion; the
+  parent's entry removed (`InternalView::RemoveEntry`), the left sibling
+  linked past, the leaf marked `kHeaderFlagRemoved` (0x4) with its right
+  link kept. `exec::UnlinkEmptiedLeaf` logs the three pages as one
+  `BTREE_UNLINK` (kind 44, `storage::LogBtreeUnlink`, the packed page list
+  shared with splits through `AppendPageList`) under the holds and puts
+  `{oid, page, record LSN}` on `RetireQueue::PendingLeaves` (U5). The
+  retire's visit reports whether it left its leaf with no keyed slot.
+  **Nothing is freed** (S4).
+- [implemented] The restart (L3, L4): `DescendTo` restarts on a removed
+  leaf on its read path and in its write hop loop; `BtreeLookup`'s hops and
+  `BtreeFetchLeafAtOrBelow` (now a bounded restart loop, `TxnConflict`
+  past `kMaxDescentRestarts`) the same; `BtreeFetchLeaf` asserts in a debug
+  build that a removed leaf holds no keyed slot, and `PlaceUnderHold` that
+  its leaf is not removed. Kind 44 is read as a page list by analysis, redo
+  (the torn-page heal included) and a backup's log check
+  (`wal::IsPageListRecord`); `SHOW META` counts it as
+  `wal_unlink_records` / `wal_unlink_bytes`.
+- [verified] **`kSuperBlockVersion` not moved** (the order left it to S3):
+  a kind an older build refuses at redo, as kinds 35, 37 and 38 to 41;
+  33 and 34 moved it because their absence could be misread, which kind
+  44's cannot (an older build meets a removed leaf only as an allocated
+  page nothing reaches). Recorded in `superblock.hpp` and `record.hpp`.
+- [implemented] Specs restated (R3, the proof's §7 drafts): `heap-and-tuple.md`
+  §4.1e (the unlink) and §5 (DK-R5 as restated, a removed leaf never a
+  descent's answer, the seek bullet), `wal.md` §5.2 (kind 44) and §14's
+  counters. `page.md` §5, `tuple_verify.hpp` and KG-520 wait for S4 and S5.
+- [verified] Cells: `tests/emptied_leaf_unlink_test.cpp` (6): the unlink
+  and the kept head against a key-off twin, replies byte for byte; a
+  descent routed to the removed leaf by a pre-unlink parent image and a
+  hop by a pre-unlink link, each restarting, never answering `NotFound`
+  from it nor placing in it; a walk holding the removed leaf's id; the
+  abandoned unlink at (a), U1's leftmost child, (d) and a root leaf
+  (U3 (c), a parent divided between U1 and U2, has no cell); `INSERT ...
+  SELECT` against the key off (the L6 premise holds by construction:
+  BU-S8 reads its source whole); a crash at every record of the step,
+  R3's first two cases (the two after a free are S4's).
+  `WalkSliceUnlinkTest` (2): a forward and a reverse walk parked inside
+  the run of leaves the retire unlinks, rows placed in the unlinked
+  intervals, each answering under its view. `WalPayloadTest`: kind 44's
+  all-verbatim list decodes, kind 37 refuses it. Three mutations run once
+  and reverted: the two `DescendTo` checks dropped (the stale-descent cell
+  red at four assertions, the row placed in the removed leaf), the
+  `BtreeLookup` hop check dropped (red: "no tuple ... in leaf 142").
+- [discarded] The simulator with the unlink on (seeds 3 mod 8): 24 seeds
+  clean and 24 crash ran ok, but no unlink fired in any (`unreached=0`),
+  and the review found that a fault-free seed which unlinks and then drops
+  the relation would fail `ReconcileDrops`' owner scan, since S3 frees
+  nothing on a drop. Taken out of the sim; S4 turns it on with the free on
+  drop and an `unlinked=` count on the verdict line. **The simulator
+  corpus gate of §4 is therefore not met by S3**: R3's crash cases are
+  pinned by the file-rig cut cell instead. Carrying the simulator gate to
+  S4 is CLA's proposal, adopted under auto gate (runner run
+  1796465901815): the sim cannot run the unlink without S4's free on drop.
+- [verified] Review (`critics-developer`): no engine bug; it edited
+  nothing that remains. Applied: B1 (the sim hazard, above); B2 (the
+  superblock note); the `PlaceUnderHold` assertion; the `SHOW META`
+  counter; the hop pins and the kind-44 decode cell; the cell claims
+  corrected (U3 (c) not driven, `INSERT ... SELECT`'s BU-S8, a parked walk's
+  removed id not read); cuts 1 (`AppendPageList` shared), 2 (the entry
+  lookup returns its result), 3 (one pending counter), 4 (`IsPageListRecord`
+  beside `IsBtreeSplitRecord`), 5 (the debug block) and 6 (the manual's
+  wording). Rejected: none. For S4, from the review: the pending entry
+  carries the record's LSN and no stamp `s_L`; gates 1 and 2 need it.
+- [error] A first suite run is void: started while the review's build
+  relinked `kds_tests`, 5,967 of 5,996 read "Not Run" (permission denied).
+  Not a reading.
+- [verified] Gates: the full suite green on the S3 tree, 5,997 of 5,997
+  passed (`ctest -LE bs-nightly -j4`, Debug, 304 s, 10:48 to 10:53 UTC
+  (19:48 to 19:53 KST), under `mlock build`, granted at once). Time spent
+  on builds, tests and the sim: about 26 minutes, the void run's 3 included,
+  at the 25-minute budget. Overhead not measured; measured at the
+  milestone's close.

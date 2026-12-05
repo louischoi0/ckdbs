@@ -190,6 +190,7 @@ out-of-range values, each naming the file and line.
 | `max_insert_rows` | `1024` | Cap on rows in one multi-row `INSERT ... VALUES (...), (...)`. Over-cap refuses the whole statement, inserting nothing. |
 | `cabins` | `on` | Whether Cabins may be built and served. Does nothing until a `CREATE CABIN`. |
 | `pass_emptied_leaves` | `off` | Whether a read walk passes a page every slot of which is retired - a leaf whose rows were all deleted and retired, which stays in its chain (`manual/sql/sql.md` §3, "A relation used as a queue") - after one look at its slot directory instead of visiting each slot. Replies are byte-identical; the page is still read and still ends a bounded walk past its range; `ANALYZE` counts the pages passed as `passed=`. |
+| `unlink_emptied_leaves` | `off` | Whether the engine's retire takes a `BTREE` leaf it left with no row out of the chain and out of its parent, so no walk reads it again. The leftmost leaf under each parent stays; `pass_emptied_leaves` passes those. Replies are byte-identical. The page is kept, not yet freed. |
 | `indexes` | `on` | Whether a secondary index may be **read**. Off takes the walk instead; replies are byte-identical. There is deliberately no maintenance switch — that is `DROP INDEX`. |
 | `cabin_max_values` / `cabin_max_entries_per_value` | `4096` / `4096` | Cabin caps. A cap refuses to observe, never truncates. |
 | `aggregate_max_groups` / `aggregate_max_distinct` | `65536` / `1048576` | Aggregation caps. A cap fails the statement, never truncates. |

@@ -601,6 +601,14 @@ scan_kernel = on
 # through the tail prune. Off by default.
 pass_emptied_leaves = off
 
+# Whether the engine's retire, on core 0's tick, takes a B+ tree leaf it left
+# with no row out of its chain and out of its parent (BTREE-AB-001 F3,
+# docs/spec/heap-and-tuple.md §4.1e): a walk then no longer reads it, and a
+# lookup that reaches it by a stale route starts over from the root. The
+# leftmost leaf under each parent stays. The page is kept, not yet freed.
+# Off by default.
+unlink_emptied_leaves = off
+
 # ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
 #
 # Who may change the order a SELECT's inner joins run in

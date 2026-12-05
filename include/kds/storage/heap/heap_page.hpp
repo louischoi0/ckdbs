@@ -93,6 +93,17 @@ inline constexpr std::uint16_t kHeaderFlagInitialized = 0x1;
 // 0, which claims nothing - the same argument that let `page_epoch`
 // take a zeroed word without a format event.
 inline constexpr std::uint16_t kHeaderFlagGrownOver = 0x2;
+// **This leaf was unlinked** (BTREE-AB-001 F3, `heap-and-tuple.md` §5) -
+// meaningful on a `kBtreeLeaf` only. Set by the unlink under the leaf's
+// exclusive hold, after its parent's entry for it is gone and its left
+// sibling links past it, and never cleared: the page is pending its free.
+// It holds no keyed slot and keeps its right link, so a walk that reached it
+// by a link read before the unlink passes it; a descent or a hop that lands
+// on it starts over from the root, since its key interval is its left
+// sibling's now. Nothing places a row in it. A page written before the bit
+// existed carries 0, which claims nothing (`kHeaderFlagGrownOver`'s
+// argument).
+inline constexpr std::uint16_t kHeaderFlagRemoved = 0x4;
 
 // ---- Slot directory entry ---------------------------------------------
 
@@ -263,6 +274,12 @@ public:
     // exclusive too, since only a holder of the page can grow over it.
     bool grown_over() const;
     void MarkGrownOver();
+    // `kHeaderFlagRemoved`, on a B+ tree leaf. Marked under the exclusive
+    // hold the unlink takes; read under any hold, since the mark is never
+    // cleared and a holder that sees it clear holds the leaf before the
+    // unlink (whose U3 then re-reads the leaf).
+    bool removed() const;
+    void MarkRemoved();
 
     // The common header's page epoch (docs/spec/heap-and-tuple.md
     // §3.1a R4), surfaced here because the callers that need it at tuple-access

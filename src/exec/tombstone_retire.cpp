@@ -6,6 +6,7 @@
 #include "kds/exec/wal_row_log.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/keystone.hpp"
+#include "kds/storage/log_page_image.hpp"
 #include "kds/txn/manager.hpp"
 #include "kds/txn/varheap_release.hpp"
 #include "kds/wal/manager.hpp"
@@ -153,7 +154,17 @@ void RetireQueue::Forget(std::uint64_t oid) {
 
 RetireQueue::Counters RetireQueue::counters() const {
     std::lock_guard<std::mutex> lock(mu_);
-    return Counters{noted_, dropped_, pending_};
+    return Counters{noted_, dropped_, pending_, pending_leaves_.size()};
+}
+
+void RetireQueue::Pend(const PendingLeaf& leaf) {
+    std::lock_guard<std::mutex> lock(mu_);
+    pending_leaves_.push_back(leaf);
+}
+
+std::vector<RetireQueue::PendingLeaf> RetireQueue::PendingLeaves() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return pending_leaves_;
 }
 
 // ---- The driver's visit ---------------------------------------------------
@@ -197,12 +208,14 @@ StatusOr<LeafRetire> RetireLeafTombstones(storage::PageStore& store, wal::WalMan
     auto leaf_id = btree::BtreeSeekLeaf(store, access.desc_page_id, key);
     if (!leaf_id.ok()) return leaf_id.status();
 
+    out.leaf = leaf_id.value();
     DeleterVerdicts verdicts(txns);
     bool any_resolved = false;
     {
         auto ref = btree::BtreeFetchLeaf(store, leaf_id.value(), storage::PageAccess::kRead);
         if (!ref.ok()) return ref.status();
         heap::PageView page(ref.value().bytes());
+        out.emptied = page.AllSlotsRetired(page.slot_count());
         for (std::uint16_t i = 0, n = page.slot_count(); i < n; ++i) {
             auto tuple = page.ReadTupleIn(i, n);
             if (!tuple.ok()) continue;  // a retired slot
@@ -242,11 +255,27 @@ StatusOr<LeafRetire> RetireLeafTombstones(storage::PageStore& store, wal::WalMan
             if (!refused.ok()) break;
             ++out.retired;
         }
+        out.emptied = page.AllSlotsRetired(page.slot_count());
     }
     // The slots retired before a refusal are retired: their values go.
     if (Status s = ReleaseRetiredSpills(store, wal, spills); !s.ok()) return s;
     if (!refused.ok()) return refused;
     return out;
+}
+
+StatusOr<bool> UnlinkEmptiedLeaf(storage::PageStore& store, wal::WalManager* wal,
+                                 const catalog::TableAccess& access, PageId leaf,
+                                 RetireQueue& queue) {
+    auto unlinked =
+        btree::BtreeUnlinkLeaf(store, access.desc_page_id, access.anchor_page_id, leaf);
+    if (!unlinked.ok()) return unlinked.status();
+    if (!unlinked.value().has_value()) return false;
+    // U4's record, under the three holds (`wal.md` §8-1), then U5. A failed
+    // append fail-stops the log (`wal.md` §6), as a split's does.
+    auto lsn = storage::LogBtreeUnlink(wal, store, unlinked.value()->held, leaf);
+    if (!lsn.ok()) return lsn.status();
+    queue.Pend(RetireQueue::PendingLeaf{access.oid, leaf, lsn.value()});
+    return true;
 }
 
 }  // namespace kds::exec

@@ -105,6 +105,18 @@ public:
         std::uint64_t noted = 0;    // notes taken in, cumulative
         std::uint64_t dropped = 0;  // notes a full queue refused, cumulative
         std::uint64_t pending = 0;  // notes held now
+        // Leaves unlinked and not yet freed (F3): all of them until S4 frees.
+        std::uint64_t pending_leaves = 0;
+    };
+    // **An unlinked leaf awaiting its free** (BTREE-AB-001 F3, U5): its page,
+    // its relation and the LSN of its `BTREE_UNLINK`. Kept in memory until
+    // S4's grace frees it; nothing is freed while the list only grows, and an
+    // entry a restart loses is a page left allocated and unreachable, which
+    // the volume census counts (`sys.volume_census`) and no answer reads.
+    struct PendingLeaf {
+        std::uint64_t oid = 0;
+        PageId page = kInvalidPageId;
+        std::uint64_t unlink_lsn = 0;
     };
 
     // Any core: `key`'s row on relation `oid` was delete-marked.
@@ -125,6 +137,10 @@ public:
     void Forget(std::uint64_t oid);
 
     Counters counters() const;
+
+    // The driver's, core 0 alone: an unlinked leaf goes on the pending list.
+    void Pend(const PendingLeaf& leaf);
+    std::vector<PendingLeaf> PendingLeaves() const;
 
 private:
     struct Due {
@@ -149,6 +165,7 @@ private:
     std::size_t pending_ = 0;
     std::uint64_t noted_ = 0;
     std::uint64_t dropped_ = 0;
+    std::vector<PendingLeaf> pending_leaves_;
 };
 
 // What one leaf's visit did.
@@ -161,6 +178,10 @@ struct LeafRetire {
     // strikes.
     std::uint64_t lo = 0;
     std::uint64_t hi = 0;
+    // The leaf visited, and whether it held no keyed slot when the visit
+    // let it go: what the unlink is asked of (BTREE-AB-001 F3).
+    PageId leaf = kInvalidPageId;
+    bool emptied = false;
 };
 
 // **The driver's visit** (RT1 to RT3, RT5): the btree leaf that holds `key`,
@@ -175,5 +196,15 @@ StatusOr<LeafRetire> RetireLeafTombstones(storage::PageStore& store, wal::WalMan
                                           const txn::TransactionManager& txns,
                                           const catalog::TableAccess& access, std::uint64_t key,
                                           const std::function<void()>& between = {});
+
+// **The unlink of a leaf the visit left with no keyed slot** (BTREE-AB-001
+// F3, `unlink_emptied_leaves`; the proof's U1 to U5): `btree::BtreeUnlinkLeaf`
+// under the relation's `IX` the caller holds, its three pages logged as one
+// `BTREE_UNLINK` under the holds, and the leaf put on `queue`'s pending
+// list. Answers whether the leaf was unlinked; an abandoned unlink writes
+// nothing. The caller holds no page of the tree.
+StatusOr<bool> UnlinkEmptiedLeaf(storage::PageStore& store, wal::WalManager* wal,
+                                 const catalog::TableAccess& access, PageId leaf,
+                                 RetireQueue& queue);
 
 }  // namespace kds::exec
