@@ -1,6 +1,7 @@
 #include "kds/storage/btree/btree.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -80,12 +81,13 @@ struct Descent {
 //
 // A leaf covers `[min_key, right sibling's min_key)`. Both ends are
 // immutable - `min_key` is invariant 2 and the sibling's is its own - so
-// the interval changes in exactly one way: a page is spliced in on the
-// right, which is what both split shapes do (`BtreeInsert`'s append and
-// `SplitLeafAndInsert`'s divide). Asking the sibling is therefore the whole
-// test, and it is asked of the *current* chain rather than compared against
-// an earlier reading, because the descent may have been routed here before
-// the split even began.
+// the interval changes only at its upper end: a page spliced in on the right
+// shrinks it, which is what both split shapes do (`BtreeInsert`'s append and
+// `SplitLeafAndInsert`'s divide), and an unlink of the right neighbour grows
+// it (`BtreeUnlinkLeaf`). Asking the sibling is therefore the whole test, and
+// it is asked of the *current* chain rather than compared against an earlier
+// reading, because the descent may have been routed here before the split
+// even began. A removed leaf is never asked: its holder starts over first.
 //
 // **Only the upper end.** A key below `min_key` is not a race - the bound
 // cannot move - it is a caller whose id sequence went backwards, and
@@ -269,6 +271,12 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
             }
             if (IsLeafPage(bytes.value().bytes())) {
                 if (!leaf_for_write) {
+                    // **A removed leaf is never a descent's answer**
+                    // (BTREE-AB-001 F3, L4): the parent read before the
+                    // unlink routed here, and the key's interval is the
+                    // left sibling's now, so the attempt starts over and
+                    // re-reads a parent that no longer names this leaf.
+                    if (heap::PageView(bytes.value().bytes()).removed()) break;
                     d.leaf = std::move(bytes.value());
                     return d;
                 }
@@ -305,6 +313,12 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
                 bool covered = false;
                 for (int hop = 0;; ++hop) {
                     heap::PageView relatched(leaf.bytes());
+                    // Reached by a stale parent or a stale link: start over,
+                    // never move right (BTREE-AB-001 F3, L3 and L4). A move
+                    // right would land past the key, whose interval the
+                    // removed leaf's left sibling holds now, and the right
+                    // page's coverage test asks only its upper end.
+                    if (relatched.removed()) break;
                     auto covers = LeafStillCoversKey(store, relatched, key);
                     if (!covers.ok()) return covers.status();
                     covered = covers.value();
@@ -1144,6 +1158,9 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
                                                   TombstoneJudge* retire) {
     const PageId leaf_id = descent.path[descent.depth];
     heap::PageView leaf(descent.leaf.bytes());
+    // `DescendTo` never answers a removed leaf (BTREE-AB-001 F3, L3), and the
+    // compaction and the divide below rebuild a page keeping no removed mark.
+    assert(!leaf.removed());
 
     // Invariant 3, enforced at the one door tuples come through - and the
     // descent already guarantees no other leaf may hold this id, so being
@@ -1377,6 +1394,10 @@ StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint
         storage::PageRef held = std::move(descent.value().leaf);
         for (int hop = 0;; ++hop) {
             heap::PageView leaf(held.bytes());
+            // A hop that read its link before an unlink lands on the removed
+            // leaf: the attempt starts over (BTREE-AB-001 F3, L4).
+            // `DescendTo` never answers one, so only a hop reaches here.
+            if (leaf.removed()) break;
             auto at = SearchLeaf(leaf, id);
             if (!at.ok()) return at.status();
             if (at.value().present) return Location{leaf_id, at.value().at, std::move(held)};
@@ -1419,7 +1440,9 @@ StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint
 // from it along `next_page_id`. A split can only move keys to the right, so
 // a seek outrun by one lands on the page to the **left** of where the key
 // went - and the scan reaches that page next. Landing early costs a page;
-// landing late would cost rows, and no split produces it.
+// landing late would cost rows, and no split produces it. An unlink moves an
+// interval to the left, and that is answered in `DescendTo`: **a seek never
+// returns a removed leaf** (BTREE-AB-001 F3, L4).
 StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id) {
     auto descent = DescendTo(store, root, id, /*leaf_for_write=*/false);
     if (!descent.ok()) return descent.status();
@@ -1474,22 +1497,35 @@ Status BtreeVisitFrom(
 
 StatusOr<HeldLeaf> BtreeFetchLeafAtOrBelow(storage::PageStore& store, PageId root,
                                            std::uint64_t key, storage::PageAccess access) {
-    auto first = BtreeSeekLeaf(store, root, key);
-    if (!first.ok()) return first.status();
-    PageId current = first.value();
-    storage::PageChainGuard guard("btree leaf chain");
-    for (;;) {
-        if (Status s = guard.Visit(current); !s.ok()) return s;
-        auto leaf = BtreeFetchLeaf(store, current, access);
-        if (!leaf.ok()) return leaf.status();
-        // Asked under the leaf's hold: a split of it has to write it, so the
-        // answer cannot go stale while it is held.
-        heap::PageView view(leaf.value().bytes());
-        auto covers = LeafStillCoversKey(store, view, key);
-        if (!covers.ok()) return covers.status();
-        if (covers.value()) return HeldLeaf{current, std::move(leaf.value())};
-        current = view.next_page_id();
+    // **Restarted, bounded, when a step lands on a removed leaf**
+    // (BTREE-AB-001 F3, L4): the seek never answers one, but a step right
+    // that read its link before the unlink can, and the key's interval is
+    // the removed leaf's left sibling's by then.
+    for (int attempt = 0; attempt <= kMaxDescentRestarts; ++attempt) {
+        auto first = BtreeSeekLeaf(store, root, key);
+        if (!first.ok()) return first.status();
+        PageId current = first.value();
+        storage::PageChainGuard guard("btree leaf chain");
+        for (;;) {
+            if (Status s = guard.Visit(current); !s.ok()) return s;
+            auto leaf = BtreeFetchLeaf(store, current, access);
+            if (!leaf.ok()) return leaf.status();
+            // Asked under the leaf's hold: a split of it has to write it, so
+            // the answer cannot go stale while it is held.
+            heap::PageView view(leaf.value().bytes());
+            if (view.removed()) break;
+            auto covers = LeafStillCoversKey(store, view, key);
+            if (!covers.ok()) return covers.status();
+            if (covers.value()) return HeldLeaf{current, std::move(leaf.value())};
+            current = view.next_page_id();
+        }
     }
+    Contention::Add(Tally::kRefusalBtreeLookup);
+    storage::NoteStructuralRefusal();
+    return Status::TxnConflict("seek of tuple key " + std::to_string(key) + " from page " +
+                               std::to_string(root) + " gave up after " +
+                               std::to_string(kMaxDescentRestarts + 1) +
+                               " attempts: each leaf it stepped to had been unlinked");
 }
 
 StatusOr<storage::PageRef> BtreeFetchLeaf(storage::PageStore& store, PageId leaf_id,
@@ -1501,6 +1537,15 @@ StatusOr<storage::PageRef> BtreeFetchLeaf(storage::PageStore& store, PageId leaf
             return s;
         }
     }
+    // A removed leaf holds no keyed slot (BTREE-AB-001 F3, L3 and L5): a
+    // walk reads it as an emptied leaf and passes to its kept right link,
+    // with no branch of its own.
+#ifndef NDEBUG
+    if (IsLeafPage(bytes.value().bytes())) {
+        heap::PageView v(bytes.value().bytes());
+        assert(!v.removed() || v.AllSlotsRetired(v.slot_count()));
+    }
+#endif
     return bytes;
 }
 
@@ -1557,6 +1602,151 @@ StatusOr<std::uint32_t> BtreeLeafCount(storage::PageStore& store, PageId root) {
         if (next == kInvalidPageId) return leaves;
         current = next;
     }
+}
+
+// ---- The unlink of an emptied leaf (BTREE-AB-001 F3) ----------------------
+//
+// U1 to U4 of `instructions/v3.6.0/btree-ab-001-s2-proof.md` §2; the caller
+// logs the three images under the holds handed back (U4's record) and pends
+// the leaf (U5). Every refusal to unlink is an answer with nothing written:
+// the leaf stays in the chain as an emptied leaf, which costs space, never a
+// row.
+//
+// **The holds, in the order the proof's §3.1 needs**: the left sibling, the
+// leaf, then the parent, each exclusive - rightward along the chain, then
+// upward, the two orders every other multi-page hold in this file takes
+// (`LeafStillCoversKey`, `SecureParents`). The caller holds no page on
+// entry: the driver released the leaf after its retire, since holding it and
+// asking for its left sibling would invert the chain's order.
+StatusOr<std::optional<UnlinkedLeaf>> BtreeUnlinkLeaf(storage::PageStore& store, PageId root,
+                                                      PageId anchor_page, PageId leaf_id) {
+    using Abandoned = std::optional<UnlinkedLeaf>;
+    // U1: the leaf's low key, then the level-1 node that routes it, read
+    // shared and released. A leaf that is not empty, or already removed,
+    // is left as it is before anything else is read.
+    std::uint64_t min_key = 0;
+    {
+        auto leaf = store.GetForRead(leaf_id);
+        if (!leaf.ok()) return leaf.status();
+        if (!IsLeafPage(leaf.value().bytes())) return Abandoned{};
+        heap::PageView view(leaf.value().bytes());
+        if (view.removed() || !view.AllSlotsRetired(view.slot_count())) return Abandoned{};
+        min_key = view.min_key();
+    }
+    if (anchor_page != kInvalidPageId) {
+        auto anchored = RootIfGrownOver(store, root, anchor_page);
+        if (!anchored.ok()) return anchored.status();
+        root = anchored.value();
+    }
+    PageId parent_id = kInvalidPageId;
+    {
+        PageId current = root;
+        for (std::uint16_t depth = 0;; ++depth) {
+            if (depth >= storage::kMaxBtreeDepth) {
+                return Status::Corruption("btree descent from page " + std::to_string(root) +
+                                          " exceeded " + std::to_string(storage::kMaxBtreeDepth) +
+                                          " levels; the child pointers are cyclic or corrupt");
+            }
+            auto bytes = store.GetForRead(current);
+            if (!bytes.ok()) return bytes.status();
+            // A root leaf has no parent, and is never unlinked.
+            if (IsLeafPage(bytes.value().bytes())) return Abandoned{};
+            if (Status s = RequireType(bytes.value().bytes(), current, PageType::kBtreeInternal);
+                !s.ok()) {
+                return s;
+            }
+            const InternalView node(bytes.value().bytes());
+            if (node.level() > 1) {
+                current = node.ChildFor(min_key);
+                continue;
+            }
+            // L1: a parent's leftmost child is never unlinked - the relation's
+            // head is one - and a stale route is a miss.
+            if (node.ChildFor(min_key) != leaf_id || node.leftmost_child() == leaf_id) {
+                return Abandoned{};
+            }
+            parent_id = current;
+            break;
+        }
+    }
+    // The leaf's entry in the parent and the child to its left, as the parent
+    // names them now; asked again under the holds.
+    struct Entry {
+        std::uint16_t at;
+        PageId left;
+    };
+    const auto entry_of = [&](const InternalView& q) -> StatusOr<std::optional<Entry>> {
+        for (std::uint16_t i = 0, n = q.entry_count(); i < n; ++i) {
+            auto e = q.Entry(i);
+            if (!e.ok()) return e.status();
+            if (e.value().child != leaf_id) continue;
+            if (e.value().sep_key != min_key) return std::optional<Entry>{};
+            if (i == 0) return std::optional<Entry>{Entry{i, q.leftmost_child()}};
+            auto prior = q.Entry(static_cast<std::uint16_t>(i - 1));
+            if (!prior.ok()) return prior.status();
+            return std::optional<Entry>{Entry{i, prior.value().child}};
+        }
+        return std::optional<Entry>{};
+    };
+    PageId left_id = kInvalidPageId;
+    {
+        auto q = store.GetForRead(parent_id);
+        if (!q.ok()) return q.status();
+        if (Status s = RequireType(q.value().bytes(), parent_id, PageType::kBtreeInternal); !s.ok()) {
+            return s;
+        }
+        auto entry = entry_of(InternalView(q.value().bytes()));
+        if (!entry.ok()) return entry.status();
+        if (!entry.value().has_value()) return Abandoned{};
+        left_id = entry.value()->left;
+    }
+
+    // U2: the left sibling, the leaf, the parent, each exclusive.
+    UnlinkedLeaf out;
+    out.left = left_id;
+    out.leaf = leaf_id;
+    out.parent = parent_id;
+    const PageId order[3] = {left_id, leaf_id, parent_id};
+    const PageType want[3] = {PageType::kBtreeLeaf, PageType::kBtreeLeaf,
+                              PageType::kBtreeInternal};
+    for (int i = 0; i < 3; ++i) {
+        auto held = store.Get(order[i]);
+        if (!held.ok()) return held.status();
+        // A left sibling freed and reused since the read above is no leaf
+        // of this tree, and U3 (c) refuses it below; a type that is wrong
+        // here is that, not damage.
+        if (storage::RawPageType(held.value().bytes()) != static_cast<std::uint8_t>(want[i])) {
+            return Abandoned{};
+        }
+        out.held[i] = std::move(held.value());
+    }
+    heap::PageView left(out.held[0].bytes());
+    heap::PageView leaf(out.held[1].bytes());
+    InternalView parent(out.held[2].bytes());
+
+    // U3, each under the three holds; any miss abandons with nothing written.
+    // (a) still no keyed slot: a placement before U2 put one there.
+    if (!leaf.AllSlotsRetired(leaf.slot_count())) return Abandoned{};
+    // (c) the parent is a level-1 node whose entry for the leaf's low key
+    // names it, with the held left sibling immediately to its left.
+    if (parent.level() != 1) return Abandoned{};
+    auto entry = entry_of(parent);
+    if (!entry.ok()) return entry.status();
+    if (!entry.value().has_value() || entry.value()->left != left_id) return Abandoned{};
+    // (d) the left sibling links to the leaf: a split of it spliced a page
+    // in between otherwise.
+    if (left.next_page_id() != leaf_id) return Abandoned{};
+    // (b) follows from (c): the parent names no removed leaf, since U4 takes
+    // the entry with the mark, and a leaf with a parent is not the root.
+    assert(!leaf.removed() && !left.removed());
+
+    // U4: the parent's entry, the left sibling's link, the mark. The leaf
+    // keeps its right link, so a walk parked on it passes to the right.
+    out.right = leaf.next_page_id();
+    if (Status s = parent.RemoveEntry(entry.value()->at); !s.ok()) return s;
+    left.set_next_page_id(out.right);
+    leaf.MarkRemoved();
+    return std::optional<UnlinkedLeaf>{std::move(out)};
 }
 
 }  // namespace kds::btree

@@ -520,6 +520,7 @@ struct StatementLimits {
     std::size_t sort_max_rows = exec::kDefaultSortMaxRows;
     std::size_t join_build_max_rows = exec::kDefaultJoinBuildMaxRows;
     bool scan_kernel = true;
+    bool pass_emptied_leaves = false;
 };
 
 // **The Cabin controller's surface, as one value** (AT-S8, on the
@@ -2542,6 +2543,7 @@ public:
         set_sort_max_rows(limits.sort_max_rows);
         set_join_build_max_rows(limits.join_build_max_rows);
         budget_.set_scan_kernel(limits.scan_kernel);
+        budget_.set_pass_emptied_leaves(limits.pass_emptied_leaves);
     }
 
 
@@ -2641,6 +2643,11 @@ public:
     // its key names (retire first) and a full leaf's (RT6). On; a test turns
     // it off to hold a tombstone for the path it pins.
     void SetRetireOnInsert(bool on) noexcept { retire_on_insert_ = on; }
+    // **`unlink_emptied_leaves`** (BTREE-AB-001 F3, off by default): whether
+    // the step above unlinks a leaf its visit left with no keyed slot
+    // (`exec::UnlinkEmptiedLeaf`). Set on the dispatcher whose tick drives
+    // the retire - core 0's - at boot; a test's to set on its own.
+    void SetUnlinkEmptiedLeaves(bool on) noexcept { unlink_emptied_leaves_ = on; }
     // A test's seam between the driver's shared judgment of a leaf and its
     // exclusive retire (`exec::RetireLeafTombstones`' `between`).
     void SetRetireSeamForTest(std::function<void()> hook) {
@@ -3778,6 +3785,7 @@ private:
     exec::RetireQueue* retire_queue_ = nullptr;
     exec::RetireQueue own_retire_queue_;
     bool retire_on_insert_ = true;
+    bool unlink_emptied_leaves_ = false;  // BTREE-AB-001 F3
     std::function<void()> retire_seam_for_test_;
     std::optional<exec::HeapSlotRelease> heap_release_;
     exec::HeapReleaseCounts last_heap_release_;

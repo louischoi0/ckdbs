@@ -115,6 +115,14 @@ void PageView::MarkGrownOver() {
     WriteHeader(h);
 }
 
+bool PageView::removed() const { return (ReadHeader().flags & kHeaderFlagRemoved) != 0; }
+
+void PageView::MarkRemoved() {
+    HeapPageHeaderFields h = ReadHeader();
+    h.flags = static_cast<std::uint16_t>(h.flags | kHeaderFlagRemoved);
+    WriteHeader(h);
+}
+
 StatusOr<std::uint16_t> PageView::InsertTuple(std::span<const std::byte> payload,
                                                std::uint64_t trx_id, std::uint64_t undo_ptr) {
     return InsertTupleAt(slot_count(), payload, trx_id, undo_ptr);

@@ -81,6 +81,7 @@ const char* RecordTypeName(RecordType type) noexcept {
         case RecordType::kPackedUndoWrite: return "PACKED_UNDO_WRITE";
         case RecordType::kUpdateRow: return "UPDATE_ROW";
         case RecordType::kPackedUpdateRow: return "PACKED_UPDATE_ROW";
+        case RecordType::kBtreeUnlink: return "BTREE_UNLINK";
         case RecordType::kPageHandoff: return "PAGE_HANDOFF";
         case RecordType::kAnchorUpdate: return "ANCHOR_UPDATE";
         case RecordType::kAnchorSlotRemove: return "ANCHOR_SLOT_REMOVE";

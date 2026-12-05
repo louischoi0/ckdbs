@@ -198,11 +198,13 @@ public:
         ArchiveSettings archive;
 
         // How often the `system`-group checkpoint task runs. Checkpoint
-        // cadence is the RTO knob and an [OPEN] decision (wal.md sections
-        // 11 and 13), so this is a parameter with a default, never a
-        // constant anything may depend on. 0 disables the timer entirely,
-        // which puts durability back on SYNC and STOP alone.
-        sched::MonoTimeNs checkpoint_interval_ns = 5'000'000'000;  // 5 s
+        // cadence is the RTO knob (wal.md sections 10 and 11): a parameter
+        // with a default, never a constant anything may depend on. The
+        // default is the operator's mark (WAL-AD-002-Q5): a longer period
+        // owes fewer page images a commit and replays more log at a mount.
+        // 0 disables the timer entirely, which puts durability back on
+        // SYNC and STOP alone.
+        sched::MonoTimeNs checkpoint_interval_ns = 15'000'000'000;  // 15 s
 
         // The server's default durability class (wal.md section 1): every
         // session starts at it (`ClientSetup::durability`), and KWP/1's
@@ -354,6 +356,12 @@ public:
         // default; off, no tick is submitted and nothing is collected
         // (DW-R3).
         bool index_purge_driver = false;
+        // **The unlink of an emptied leaf** (BTREE-AB-001 F3,
+        // `heap-and-tuple.md` §4.1e): core 0's retire unlinks a btree leaf
+        // its visit left with no keyed slot, the page kept pending its free.
+        // Off by default (BTREE-AB-001-R4): off, an emptied leaf stays in its
+        // chain (KG-520).
+        bool unlink_emptied_leaves = false;
         std::uint64_t cabin_optimizer_page_budget = 1024;
         std::uint32_t cabin_optimizer_theta_create_pct = 300;
         std::uint32_t cabin_optimizer_theta_drop_pct = 50;
@@ -474,6 +482,10 @@ public:
 
         // Whether a walk consults its scan kernel (BM-Q5 (a); exec/budget.hpp).
         bool scan_kernel = true;
+
+        // Whether a `SELECT` walk passes an emptied page whole
+        // (BTREE-AB-001 F1; exec/budget.hpp). Off by default.
+        bool pass_emptied_leaves = false;
 
         // `join_order` (CX-R10, `exec/join_order.hpp`): who may change a
         // join's plan. **`fixed` by default** (the operator's word of
@@ -604,7 +616,8 @@ public:
             return StatementLimits{indexes, max_insert_rows,
                                    exec::AggregateLimits{aggregate_max_groups,
                                                          aggregate_max_distinct},
-                                   sort_max_rows, join_build_max_rows, scan_kernel};
+                                   sort_max_rows, join_build_max_rows, scan_kernel,
+                                   pass_emptied_leaves};
         }
 
         // Every key a config file may set (config_file.hpp). Kept next to

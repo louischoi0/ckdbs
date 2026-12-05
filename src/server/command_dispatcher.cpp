@@ -2990,6 +2990,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         kinds({wal::RecordType::kPackedPageImage}, "packed_image");
         kinds({wal::RecordType::kBtreeSplit}, "split");
         kinds({wal::RecordType::kPackedBtreeSplit}, "packed_split");
+        kinds({wal::RecordType::kBtreeUnlink}, "unlink");  // BTREE-AB-001 F3
         // **The row's records, apart** (GA): this core's appends of a row
         // record or an undo append as its row kind (HEAP_INSERT,
         // HEAP_OVERWRITE, BTREE_INSERT, UNDO_WRITE, and an update's one
@@ -12403,6 +12404,16 @@ StatusOr<bool> CommandDispatcher::StepTombstoneRetire(std::uint32_t budget) {
         }
         retired += leaf.value().retired;
         queue.Settle(rel_oid, leaf.value().lo, leaf.value().hi, leaf.value().again);
+        // BTREE-AB-001 F3: a visit that left its leaf with no keyed slot
+        // unlinks it in the same step, the leaf released first (U1).
+        if (unlink_emptied_leaves_ && leaf.value().emptied) {
+            auto unlinked =
+                exec::UnlinkEmptiedLeaf(page_store_, wal_, ta, leaf.value().leaf, queue);
+            if (!unlinked.ok()) {
+                stepped = unlinked.status();
+                break;
+            }
+        }
         note = leaves + 1 < budget ? queue.Take(rel_oid) : std::nullopt;
     }
     // `sys.relation_stats.purged` (BO-S6): a retired tombstone is no

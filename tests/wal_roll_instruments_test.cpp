@@ -562,6 +562,7 @@ TEST(WalRollInstrumentsTest, ShowMetaPrintsTheWholePageKindsTheSyncCallsAndTheTx
     for (const char* name : {"wal_image_records", "wal_image_bytes", "wal_packed_image_records",
                              "wal_packed_image_bytes", "wal_split_records", "wal_split_bytes",
                              "wal_packed_split_records", "wal_packed_split_bytes",
+                             "wal_unlink_records", "wal_unlink_bytes",
                              "wal_row_records", "wal_row_bytes", "wal_packed_row_records",
                              "wal_packed_row_bytes"}) {
         EXPECT_GE(Meta(meta, name), 0) << name << ' ' << meta;

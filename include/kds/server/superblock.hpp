@@ -319,6 +319,14 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // would decode as 0, which is refused - and its log is version 2, whose
 // records fail every tag. Refused by the version, naming this event, with
 // no migration, the standing order of 2026-10-07.
+//
+// **Not moved for BTREE_UNLINK (kind 44)** (BTREE-AB-001-S3): a record kind
+// an older build refuses at redo, as kinds 35, 37 and 38 to 41 moved none,
+// and unlike 33 (29) and 34 (35), whose absence an older build could
+// misread. A log holding no kind 44 in its replay range mounts on an older
+// build exactly as before; a removed leaf it meets is an allocated page no
+// parent and no link reaches, which its volume census counts and no answer
+// reads.
 inline constexpr std::uint32_t kSuperBlockVersion = 44;
 
 // ---- How many WAL streams this database's log is (AR0 M0) --------------

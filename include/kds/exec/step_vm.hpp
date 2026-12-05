@@ -144,6 +144,11 @@ struct StepStats {
     // was pruned, and `rows_examined` is what tells those apart.
     std::uint64_t range_pages_pruned = 0;
 
+    // Pages of `pages_fetched` a walk passed whole, every slot retired, with
+    // `pass_emptied_leaves` on (BTREE-AB-001 F1): read, never slot-visited.
+    // 0 with the key off.
+    std::uint64_t pages_passed = 0;
+
     // Secondary index (docs/spec/index.md §§1, 7).
     //
     // `index_entries_scanned` counts entries the walk read between its two

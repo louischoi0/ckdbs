@@ -1406,3 +1406,17 @@ WAL-AC-001, HOT-2 GB, COMMIT-5 IO-AB-001).
 | `workorder-btree-ab-001-emptied-leaf-out-of-the-walk.md` | DLV-3, then DLV-1 or DLV-2 | DLV-1 / DLV-2 (TXN-AA-002-R6) |
 
 Still owed and given no order: the six-area composition (§1.3 item 4).
+
+Note, 2026-12-05, later the same day: WAL-AD-002 was opened and closed
+under auto gate (§9 item 1 carries its reading), and the operator then
+marked its Q5: **the engine's default `checkpoint_interval_ms` is 15,000**,
+moved with no measurement of 15 s (`raft-marks-2026-12-05.md` §2). The
+figures of this record are `KDS-0015`'s, whose config names 5,000; CKPT-1
+as a setting of the cell is not marked.
+
+Note, 2026-12-05, later again: on the operator's words
+(`raft-marks-2026-12-05.md` §3) one more order was written from this
+record, not opened: `workorder-sched-aa-001-what-a-woken-task-waits-for.md`
+(SCHED-AA-001), for HOT-5, REACT-PARK-1, REACT-HOL-1 and §4.5's rejected
+WAL-writer kick, exploratory. It decides no item of §10.1; the three
+levers' verdicts and the kick's rejection stand as written here.

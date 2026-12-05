@@ -243,9 +243,10 @@ auth = off
 # comes every `cores` intervals and crash recovery replays up to about that
 # much log.
 #
-# Checkpoint cadence is an [OPEN] decision in docs/spec/wal.md §13 — this default
-# is a starting point, not a recommendation.
-checkpoint_interval_ms = 5000
+# A longer interval writes fewer page images to the log (a page owes one after
+# every checkpoint copy, docs/spec/wal.md §10) and leaves more log to replay
+# after a crash.
+checkpoint_interval_ms = 15000
 
 # Durability class applied to every logged statement (docs/spec/wal.md §1).
 # Today that means INSERT and nothing else — CREATE TABLE, UPDATE and the
@@ -588,6 +589,25 @@ index_purge_driver = off
 # changes the work a scan does and never an answer, and the contract suites
 # compare replies byte for byte across it. On by default.
 scan_kernel = on
+
+# ---- Emptied leaves in a walk (BTREE-AB-001 F1) -----------------------------
+#
+# Whether a read walk passes a page every slot of which is retired - a
+# leaf whose rows the engine's retire took (docs/spec/heap-and-tuple.md
+# §4.1e) - after one pass over its slot directory, rather than visiting each
+# slot. The test is made on the page under the hold the slot loop would take,
+# and such a page holds no row for any reader, so on changes the work a walk
+# does and never an answer. The page is still fetched, counted and passed
+# through the tail prune. Off by default.
+pass_emptied_leaves = off
+
+# Whether the engine's retire, on core 0's tick, takes a B+ tree leaf it left
+# with no row out of its chain and out of its parent (BTREE-AB-001 F3,
+# docs/spec/heap-and-tuple.md §4.1e): a walk then no longer reads it, and a
+# lookup that reaches it by a stale route starts over from the root. The
+# leftmost leaf under each parent stays. The page is kept, not yet freed.
+# Off by default.
+unlink_emptied_leaves = off
 
 # ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
 #

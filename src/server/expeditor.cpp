@@ -87,14 +87,15 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "indexes",
             "cabin_max_entries_per_value", "cores",  "reactor_cpus",
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
-            "join_build_max_rows",   "scan_kernel",  "join_order",  "disk_queue",
+            "join_build_max_rows",   "scan_kernel",  "pass_emptied_leaves",
+            "join_order",  "disk_queue",
             "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
             "txn_lifetime_ceiling_ms", "statement_ceiling_ms",
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
-            "index_purge_driver",
+            "index_purge_driver",    "unlink_emptied_leaves",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
             "cabin_optimizer_theta_swap_pct",   "cabin_optimizer_theta_extend_pct",
@@ -465,6 +466,7 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     // while leaving the grammar in place.
     if (Status s = number("sort_max_rows", sort_max_rows); !s.ok()) return s;
     if (Status s = flag("scan_kernel", scan_kernel); !s.ok()) return s;
+    if (Status s = flag("pass_emptied_leaves", pass_emptied_leaves); !s.ok()) return s;
     if (file.Has("join_order")) {
         auto v = file.GetString("join_order");
         if (!v.ok()) return v.status();
@@ -601,6 +603,7 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         decay_half_life_ns = v.value() * 1'000'000'000ULL;
     }
     if (Status s = flag("index_purge_driver", index_purge_driver); !s.ok()) return s;
+    if (Status s = flag("unlink_emptied_leaves", unlink_emptied_leaves); !s.ok()) return s;
     if (Status s = flag("cabin_optimizer", cabin_optimizer); !s.ok()) return s;
     if (file.Has("cabin_optimizer_page_budget")) {
         auto v = file.GetUint("cabin_optimizer_page_budget");
@@ -1524,6 +1527,8 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     expeditor->WireInstanceServices(*expeditor->dispatcher_);
     // DW-R3: with the key off no driver exists, and `Start` submits no tick.
     if (expeditor->config_.index_purge_driver) expeditor->dispatcher_->EnableIndexPurgeDriver();
+    // BTREE-AB-001 F3: the dispatcher whose tick drives the retire.
+    expeditor->dispatcher_->SetUnlinkEmptiedLeaves(expeditor->config_.unlink_emptied_leaves);
 
     // PHY01's collector, wired to both feeders: every core's dispatcher
     // notes S1/S2 per successful SELECT, the one Cabin store forwards S3

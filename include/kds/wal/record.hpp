@@ -299,6 +299,21 @@ enum class RecordType : std::uint8_t {
     // page, and refuses it there as a record it has no applier for.
     kUpdateRow = 42,
     kPackedUpdateRow = 43,
+    // **An emptied B+ tree leaf unlinked** (BTREE-AB-001 F3, `wal.md` §5.2,
+    // `heap-and-tuple.md` §4.1e): the three pages the unlink wrote - the
+    // left sibling, now linked past the leaf; the leaf, marked removed with
+    // its right link kept; its parent, without the leaf's entry - as one
+    // record, replayed whole or not at all as a split is (BD-R12). The
+    // envelope names the leaf. One form only: PACKED_BTREE_SPLIT's page
+    // list, a page that does not pack carried verbatim inside it
+    // (`payload.hpp`). Written at `kNoTxnId` by the retire driver; never
+    // undone. A kind of its own so that a later stage's analysis can rebuild
+    // the pending leaves from it, and so that an older build refuses it at
+    // redo, as a page record it has no applier for, instead of replaying an
+    // unlink it cannot pend. **No superblock moved for it** (BTREE-AB-001-S3,
+    // as kinds 35, 37 and 38 to 41): a log that holds none replays on an
+    // older build exactly as before.
+    kBtreeUnlink = 44,
     // INDEX_PAGE_INIT (index.md §12.1's proposal) is not assigned: a new
     // index page leaves a divide holding half the entries, so only a full
     // page image describes it.
@@ -310,7 +325,7 @@ enum class RecordType : std::uint8_t {
 // Keep it pinned to the last enumerator; the test that every named type
 // encodes proves it.
 inline constexpr std::uint8_t kMaxAssignedRecordType =
-    static_cast<std::uint8_t>(RecordType::kPackedUpdateRow);
+    static_cast<std::uint8_t>(RecordType::kBtreeUnlink);
 
 bool IsAssignedRecordType(std::uint8_t raw) noexcept;
 

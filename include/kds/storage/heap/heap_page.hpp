@@ -93,6 +93,17 @@ inline constexpr std::uint16_t kHeaderFlagInitialized = 0x1;
 // 0, which claims nothing - the same argument that let `page_epoch`
 // take a zeroed word without a format event.
 inline constexpr std::uint16_t kHeaderFlagGrownOver = 0x2;
+// **This leaf was unlinked** (BTREE-AB-001 F3, `heap-and-tuple.md` §5) -
+// meaningful on a `kBtreeLeaf` only. Set by the unlink under the leaf's
+// exclusive hold, after its parent's entry for it is gone and its left
+// sibling links past it, and never cleared: the page is pending its free.
+// It holds no keyed slot and keeps its right link, so a walk that reached it
+// by a link read before the unlink passes it; a descent or a hop that lands
+// on it starts over from the root, since its key interval is its left
+// sibling's now. Nothing places a row in it. A page written before the bit
+// existed carries 0, which claims nothing (`kHeaderFlagGrownOver`'s
+// argument).
+inline constexpr std::uint16_t kHeaderFlagRemoved = 0x4;
 
 // ---- Slot directory entry ---------------------------------------------
 
@@ -263,6 +274,12 @@ public:
     // exclusive too, since only a holder of the page can grow over it.
     bool grown_over() const;
     void MarkGrownOver();
+    // `kHeaderFlagRemoved`, on a B+ tree leaf. Marked under the exclusive
+    // hold the unlink takes; read under any hold, since the mark is never
+    // cleared and a holder that sees it clear holds the leaf before the
+    // unlink (whose U3 then re-reads the leaf).
+    bool removed() const;
+    void MarkRemoved();
 
     // The common header's page epoch (docs/spec/heap-and-tuple.md
     // §3.1a R4), surfaced here because the callers that need it at tuple-access
@@ -345,7 +362,7 @@ public:
                              Tuple& out) const noexcept {
         if (slot >= nr_slots) return TupleRead::kOutOfRange;
         const HeapSlotFields s = ReadSlot(slot);
-        if ((s.flags & kSlotFlagDead) != 0 || s.length == 0) return TupleRead::kRetired;
+        if (Retired(s)) return TupleRead::kRetired;
         if (s.length < kTupleHeaderOnDiskSize ||
             static_cast<std::size_t>(s.offset) + s.length > kPageSize) {
             return TupleRead::kLeavesPage;
@@ -361,6 +378,18 @@ public:
         out.deleted = (s.flags & kSlotFlagDeleted) != 0;
         out.payload = std::span<const std::byte>(tuple_base + kTupleHeaderOnDiskSize, data_len);
         return TupleRead::kRead;
+    }
+
+    // Whether TryReadTupleIn() answers kRetired for every slot below
+    // `nr_slots`: a page no reader finds a row on, whatever its snapshot
+    // (vacuously true for `nr_slots == 0`, which the walk does not pass). One pass over the slot directory, stopping
+    // at the first slot that is not retired; `nr_slots` as TryReadTupleIn()
+    // takes it (BTREE-AB-001 F1, `pass_emptied_leaves`).
+    bool AllSlotsRetired(std::uint16_t nr_slots) const noexcept {
+        for (std::uint16_t i = 0; i < nr_slots; ++i) {
+            if (!Retired(ReadSlot(i))) return false;
+        }
+        return true;
     }
 
     // Just the payload bytes of the tuple at `slot` - ReadTuple() without
@@ -521,6 +550,11 @@ private:
         return s;
     }
     void WriteSlot(std::uint16_t idx, const HeapSlotFields& slot);
+    // A retired slot holds no row: dead-flagged or zero-length. The one
+    // test TryReadTupleIn() and AllSlotsRetired() share.
+    static constexpr bool Retired(const HeapSlotFields& s) noexcept {
+        return (s.flags & kSlotFlagDead) != 0 || s.length == 0;
+    }
 
     std::span<std::byte, kPageSize> page_;
 };
