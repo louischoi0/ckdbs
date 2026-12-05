@@ -355,6 +355,9 @@ if(KDS_BUILD_BENCH)
     # KDS_CORO_FRAME_CACHE and against one built without it.
     add_executable(kds_coro_frame_price_bench bench/coro_frame_price_bench.cpp)
     target_link_libraries(kds_coro_frame_price_bench PRIVATE kds)
+    # BTREE-AB-001-S0: a dead leaf's fetch against its slot loop (H1).
+    add_executable(kds_btree_ab_001_s0_dead_leaf_spike bench/btree_ab_001_s0_dead_leaf_spike.cpp)
+    target_link_libraries(kds_btree_ab_001_s0_dead_leaf_spike PRIVATE kds)
 endif()
 
 # The simulation harness (bench/workplan-teststrategy SIM01-SIM14): the
