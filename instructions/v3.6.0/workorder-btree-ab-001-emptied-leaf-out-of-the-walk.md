@@ -1,6 +1,9 @@
 # Work order BTREE-AB-001 - an emptied leaf taken out of a range walk: Delivery's oldest-order walk bounded
 
-Status: **WRITTEN 2026-12-05, not opened.** Written by CLA in a Claude
+Status: **OPEN 2026-12-05** (workflow mode, auto gate, runner run
+1796462031074, on worktree `wf-btree-ab-001` from `b11d63b7a`); Q0 (a)
+and Q2 (a) marked as CLA's proposals under auto gate; **S0 landed** (the
+census, H1 holds in-process, `btree-ab-001-s0-census.md`). Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
 words of 2026-12-05, given in Korean and rendered here: *"Look at the C02
@@ -92,9 +95,9 @@ Three forms, priced by the record:
 
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order is opened, and how far | (a) S0 and S1 (census and F1); (b) through the close | (a) until Q1 is marked | open |
+| Q0 | Whether the order is opened, and how far | (a) S0 and S1 (census and F1); (b) through the close | (a) until Q1 is marked | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796462031074), 2026-12-05 |
 | Q1 `[quiet-wrong]` | TXN-AA-002-Q3 (b): may a reader trust a fact about a leaf it does not read | (a) yes, as F2; (b) yes, as F3 (DK-R5 reopened); (c) no: F1 only | (a): one or two stages against F3's several, droppable, nothing on disk; F3 if a bound across restarts and runs longer than 600 s is required | open; **the operator's own mark only** (R1) |
-| Q2 | Whether F1 is inside TXN-AA-002-R6 | (a) outside by the letter (no stored fact); (b) inside Q3 (b)'s title | (a): the predicate is the read's own under the same hold | open |
+| Q2 | Whether F1 is inside TXN-AA-002-R6 | (a) outside by the letter (no stored fact); (b) inside Q3 (b)'s title | (a): the predicate is the read's own under the same hold | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796462031074), 2026-12-05, at S0 (S1 builds on it) |
 | Q3 | F2's table shape | (a) 2-way sets, sized to the dead leaves of every district; (b) direct-mapped | (a): direct-mapped thrashes about 9 % of a district's dead leaves (record §4.4) | open until S2 |
 | Q4 | The close's measurement | C02 A/B, method the operator's | asked at the close | open |
 
@@ -131,3 +134,32 @@ from this order, `rule-dev-branch.md` rule 6).
 - Written from `c02-engine-levers-2026-12-05.md` §4.4, §6, §10.1 on
   `c02-milestone-orders` from `5a2715905`, documents only; the cited lines
   re-read at `5a2715905`.
+
+### S0 landed 2026-12-05
+
+- [verified] H1 holds, by an in-process spike on `wf-btree-ab-001` at
+  `b11d63b7a` (`v3.6.12-19-gb11d63b7a`, `build-release`, one core,
+  resident pages): a leaf whose every slot is retired costs 720 to 791 ns
+  in the walk, the fetch 19 to 46 ns of it (2.5 to 6.2 %), the slot loop
+  93.8 to 97.5 %; F1's directory scan 58 to 87 ns a leaf. The in-process
+  walk is about a third of C02's 2.03 to 2.28 us; the gap is unmeasured,
+  so F1's cut at C02 is bounded at 28 to 36 % below and about 96 % above
+  (`btree-ab-001-s0-census.md` §0, §4; the spike
+  `bench/btree_ab_001_s0_dead_leaf_spike.cpp`, behind `KDS_BUILD_BENCH`).
+- [implemented] The census (`btree-ab-001-s0-census.md` §1 to §3): every
+  reader of a leaf chain, every door a row enters a leaf by, every descent
+  consumer. A dead slot of a btree leaf is never made keyed again
+  (`RetireSlot`, `RedoWriteTuple`, `ReuseSlot` read). One trap for S1: the
+  walk's tail prune is per slot, so F1 must ask it before passing a leaf
+  (§0 item 5).
+- [opened] Q0 (a) and Q2 (a) marked, CLA's proposals under auto gate. Q1
+  stays the operator's own mark (R1); S2 stops for it.
+- [verified] Gates: `critics-developer` review applied (two figure fixes:
+  F1's bound recomputed as walk less scan; a stray edit to two other
+  orders' index rows reverted; citations completed; the spike's
+  duplicated timing loop left as it is, since its output is what §4
+  quotes). Full suite green on the S0 tree: 5,981 of 5,981 passed
+  (`ctest -LE bs-nightly`, Debug, 292 s, build and run 09:20 to 09:27
+  UTC); the one build input moved is a bench target behind
+  `KDS_BUILD_BENCH` (off by default). Overhead not measured; measured at
+  the milestone's close.
