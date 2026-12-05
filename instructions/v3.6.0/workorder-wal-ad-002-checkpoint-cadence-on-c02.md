@@ -1,6 +1,8 @@
 # Work order WAL-AD-002 - the checkpoint cadence read on C02: does the commit wait follow the device's bytes
 
-Status: **WRITTEN 2026-12-05, not opened.** Written by CLA in a Claude
+Status: **CLOSED 2026-12-05** at S2 (runner run 1796455825014, auto gate
+on; opened under the Marks of §4, Q5 left to the operator). As written:
+**WRITTEN 2026-12-05, not opened.** Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
 words of 2026-12-05, given in Korean and rendered here: *"Look at the C02
@@ -177,6 +179,26 @@ default moves stays WAL-AD-001-Q4's, reopened here as Q5, the operator's.
   harness stops the server; the window is the samples within 240 s of the
   newest one. CLA's design, adopted under auto gate (runner run
   1796454140723).
+
+### Q5, CLA's proposal at the close (2026-12-05, runner run 1796455825014) - a proposal only, not adopted
+
+**Proposal** `[design]`: (a) leave `KDS-0015`'s cell setting and the
+engine's default at 5,000 ms on this order's figures; (b) set
+the default question beside a 3-rep interleaved set of 5 s, 15 s and 30 s
+at the scenario's 120 s + 600 s shape (Q4 (b)'s budget), with
+`sys.commit_wait_span_histogram` read per rep and one `kill -9` an arm.
+
+- **Basis**: at one rep an arm the 30 s arm gave 0.645 x the device's bytes
+  a commit, -16.8 % commit wait and +9.5 % NOPM with no score factor added
+  (the CV not readable; `bench/v3.6.12/results-wal-ad-002-s1-v3.6.12.md`
+  §7). Its cost is the replay range: a 24.51 s mount at 30 s and eight
+  cores (`bench/v3.6.12/results-wal-ad-002-s0-v3.6.12.md` §2a), against an
+  unmeasured 5 s mount on the same cell. A default trades the two for every
+  cell, and one rep an arm reads no spread, no 15 s point and no sync tail.
+- **Trade-off**: (a) leaves +9.5 % NOPM unbanked on C02 until the set
+  runs; moving only the cell's setting now would bank it for C02 with a
+  mount near 25 s that the operator has set no bar for (Q3).
+- Q5 stays the operator's; a run does not adopt it.
 
 ## 5. Stages
 
@@ -374,3 +396,53 @@ confidence: medium).
   no wait for the lock; about 23 min of 25 for the stage.
 - Suite: not run. No build input moved; documents and bench data only.
 - Overhead: not measured; this order measures nothing of its own build.
+
+### WAL-AD-002-S2 - landed 2026-12-05 (runner run 1796455825014, auto gate on)
+
+- [measured] The results file
+  `bench/v3.6.12/results-wal-ad-002-s1-v3.6.12.md`, from S1's archived raw
+  data: Stamp with the Method row (`DEV-GATED`), both arms' percentile
+  tables (p0 and p25 not recorded by the driver, stated), the device's
+  bytes and sync by arm, ASH by arm, server CPU beside (858.8 -> 842.2 µs
+  a transaction), the cut and its effect, four open readings.
+- [verified] The window-start dip does not move a figure: with the first
+  10 s of the window removed from both arms the transaction ratio is
+  1.089, as over the whole window. Its cause is unverified; the
+  collector's start snapshot's time is not recorded.
+- [refuted] S1's reading of `oldest_us_1s` as one call's age (§8, S1,
+  "the stall began about 0.8 s before the window opened"): the driver sums
+  every Delivery oldest-order read's time by the second it ended in
+  (`harness/oltpc/src/oltpc.rs:868-879` at `c59c530`); the 4,826 ms is 502
+  reads of about 9.6 ms. The 30 s arm's max NewOrder and Payment
+  (4,578 ms, 4,543 ms) stay unexplained.
+- [verified] The record's §9 item 1 answered
+  (`c02-engine-levers-2026-12-05.md`): the commit wait follows the device's
+  bytes at one rep an arm, -16.8 % (470 µs) at 0.645 x the bytes, about
+  midway between the record's 0.10 and 0.85 ms device terms; the sync's
+  tail not read.
+- KG-034 restated in `docs/inflight/known-gaps.md` with S0's eight-core
+  mount (24.51 s, 6.98 GB, about `cores + 1` = 9 intervals at 30 s).
+- Q5 proposed (§4), not adopted: the operator's.
+- Review: one `critics-developer` pass over every figure; every table
+  figure reproduced from the raw data.
+  - Applied: `oldest_us_1s` is a per-second sum (above); an R2-breaking
+    comparison with `KDS-0015` r2's NOPM range removed; "nearer the high
+    end" restated as about midway; 26.55 GB is the 5 s window's bytes, not
+    the rep's, and the gap between reps about 96 s; the 59,324 and 64,790
+    are both read types' totals; "bound the cycle" cut to "the two largest
+    classes"; KG-034's 5 s estimate lowered to low confidence (a sixth in
+    seconds of log, a fifth in bytes); "no score factor added" qualified
+    by the unreadable CV; Q5's wording "leave at 5,000 ms"; this order's
+    status header.
+  - Not applied: moving the seconds-10-to-239 row from §1 to §6 (kept as
+    the check against the dip); rewording H2's single-rep "range" (already
+    quoted as such).
+- Suite: not run. No build input moved; documents only (`bench/`,
+  `docs/inflight/`, `instructions/`).
+- Close measurement (overhead A/B): not executed; this order builds
+  nothing, so there is no opening-against-closing build to measure. The
+  order's own measurement is S1's set.
+- Budget: S2 ran no measurement; the milestone used about 39 min 52 s
+  under `mlock measure` (S0 19 min, S1 19 min 52 s) of 80, no lock wait.
+- Left for the operator: Q5; whether db-perf-archive's local `4d809bf`
+  (`KDS-0016`) is pushed; whether Q4 (b) is lifted for the full set.
