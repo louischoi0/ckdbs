@@ -3,7 +3,10 @@
 Status: **OPEN 2026-12-05** (workflow mode, auto gate, runner run
 1796462031074, on worktree `wf-btree-ab-001` from `b11d63b7a`); Q0 (a)
 and Q2 (a) marked as CLA's proposals under auto gate; **S0 landed** (the
-census, H1 holds in-process, `btree-ab-001-s0-census.md`). Written by CLA in a Claude
+census, H1 holds in-process, `btree-ab-001-s0-census.md`). **Q1 marked
+(b), F3, by the operator's own word of 2026-12-05, with the page freed
+after a grace and not at once** (`raft-marks-2026-12-05.md` §1; §0a
+below); F2 withdrawn; S2 to S5 restated for F3. Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
 words of 2026-12-05, given in Korean and rendered here: *"Look at the C02
@@ -66,6 +69,49 @@ Three forms, priced by the record:
   `[quiet-wrong]` at every descent consumer (index resolve, foreign-key
   forward check, the retire's seek). An alternative to F2, not an addition.
 
+## 0a. F3 as the operator marked it (2026-12-05)
+
+The operator's words, rendered: *"It has to be retired at once and its
+page allocated."*; then, to CLA's answer that an immediate reallocation is
+`[quiet-wrong]`, *"Go with the grace. To dev."* (`raft-marks-2026-12-05.md`
+§1). Q1 is (b); F2 is withdrawn (Q3 with it). Everything below is
+`[design]` until S2's proof; nothing was built, run or measured.
+
+- **Unlinked at once.** When the engine's retire (`heap-and-tuple.md`
+  §4.1e, the driver on core 0's tick) leaves a btree leaf L with no keyed
+  slot, it unlinks L in the same pass: the left sibling, L and L's parent
+  held exclusive, L's emptiness re-read under L's hold, the parent's
+  separator for L removed and the left sibling's `next_page_id` set to L's
+  right sibling, one logged record replayed whole (Q6). From that point no
+  walk and no descent reaches L by the chain or the parent.
+- **L marked removed, its right link kept.** L keeps its `next_page_id`
+  and carries a removed flag. A task that reached L before the unlink - a
+  descent that read the parent before it, a walk parked holding L's id
+  (`src/exec/step_vm.cpp:2724-2745`, DE-Q8: a parked walk keeps `cur` and
+  fetches it again by id) - reads the flag and treats L as covering no key:
+  a read walk passes to the right link, a write descent moves right (the
+  existing move-right, up to 8 hops) or is refused `TxnConflict` and
+  re-run. **No row is ever placed in a removed leaf.**
+- **The page freed after a grace, never at once.** L's page id goes on a
+  pending list stamped at the unlink; it is handed to the one free
+  primitive (`page.md` §5) only once no task that could hold L's id is
+  still live: every task started before the unlink has finished, on every
+  core (Q5). Only then can the id be reallocated, as a new creation (hard
+  invariant 2). An immediate free is rejected: a walk parked holding L's id
+  would read the page's next owner - another relation's rows or another key
+  range - and answer from it (`[quiet-wrong]`).
+- **Why the leaf may go at all** `[source-read]`, S0 census §0: a dead slot
+  of a btree leaf is never made keyed again (`RetireSlot`,
+  `RedoWriteTuple`, `ReuseSlot`), and a retired slot is past every reader's
+  horizon, so no snapshot needs a row of L.
+- **Not removed**: the root leaf, and the leftmost leaf of the relation
+  (the chain's head; S2 decides whether a parent's leftmost child is
+  removable and how an emptied parent is handled).
+- **DK-R5 reopened** (`workorder-dk-descent-low-key.md` §3,
+  `heap-and-tuple.md` §5): a leaf now leaves the chain, so a left
+  sibling's covered interval grows by L's on the unlink. S2 restates the
+  coverage argument for an interval that only grows on the right.
+
 ## 1. The hypotheses `[design]`
 
 | | hypothesis | reading | refuted by |
@@ -79,14 +125,24 @@ Three forms, priced by the record:
 
 - **R1. F2 and F3 are not built until Q1 is the operator's own mark**
   (TXN-AA-002-R6), and are not adoptable on a standing go-ahead or under
-  auto gate.
+  auto gate. Met for F3 on 2026-12-05 (Q1 (b), the operator's own word);
+  F2 is withdrawn.
 - **R2. A proof precedes every build** `[quiet-wrong]`: for F2, that a
   table entry exists only while its leaf holds no keyed slot, across the
   placement door, a split, a heap relation (excluded by page kind) and a
-  parked walk; for F3, every descent consumer named.
-- **R3. F2 carries a byte-for-byte contract suite**, as Cabin does, and a
-  spec section stating its class: authoritative while present, droppable
-  wholesale with no result change.
+  parked walk; for F3, every reader of the chain, every placement door and
+  every descent consumer of S0's census (§1 to §3) shown never to place a
+  row in, nor answer from, a removed leaf; the unlink against a concurrent
+  split of the left sibling or the parent; the grace shown to outlast
+  every holder of the id, a parked walk and a parked descent included; the
+  record's replay and a crash between the unlink and the free (Q6).
+- **R3. F3 carries the simulator's crash cases** (a crash before the
+  unlink's record, after it and before the free, after the free) and a
+  multi-core case of a walk parked on a leaf that is unlinked and whose id
+  would be reused, read against the oracle; the spec sections it moves
+  (`heap-and-tuple.md` §4.1e, §5, `page.md` §5, `wal.md` for the record)
+  are restated in the same stage. (F2's contract suite is withdrawn with
+  F2.)
 - **R4. Behind a setting that defaults to today's walk.**
 - **R5. Measurements' method is the operator's** (`CLAUDE.md`).
 - **R6. Landing** is `rule-dev-branch.md`'s; overhead at the close.
@@ -96,36 +152,44 @@ Three forms, priced by the record:
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
 | Q0 | Whether the order is opened, and how far | (a) S0 and S1 (census and F1); (b) through the close | (a) until Q1 is marked | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796462031074), 2026-12-05 |
-| Q1 `[quiet-wrong]` | TXN-AA-002-Q3 (b): may a reader trust a fact about a leaf it does not read | (a) yes, as F2; (b) yes, as F3 (DK-R5 reopened); (c) no: F1 only | (a): one or two stages against F3's several, droppable, nothing on disk; F3 if a bound across restarts and runs longer than 600 s is required | open; **the operator's own mark only** (R1) |
+| Q1 `[quiet-wrong]` | TXN-AA-002-Q3 (b): may a reader trust a fact about a leaf it does not read | (a) yes, as F2; (b) yes, as F3 (DK-R5 reopened); (c) no: F1 only | (a): one or two stages against F3's several, droppable, nothing on disk; F3 if a bound across restarts and runs longer than 600 s is required | **(b), the operator's own mark**, 2026-12-05 (`raft-marks-2026-12-05.md` §1): unlinked at the retire, the page freed after a grace (§0a); CLA's (a) not taken |
 | Q2 | Whether F1 is inside TXN-AA-002-R6 | (a) outside by the letter (no stored fact); (b) inside Q3 (b)'s title | (a): the predicate is the read's own under the same hold | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796462031074), 2026-12-05, at S0 (S1 builds on it) |
-| Q3 | F2's table shape | (a) 2-way sets, sized to the dead leaves of every district; (b) direct-mapped | (a): direct-mapped thrashes about 9 % of a district's dead leaves (record §4.4) | open until S2 |
+| Q3 | F2's table shape | (a) 2-way sets, sized to the dead leaves of every district; (b) direct-mapped | (a): direct-mapped thrashes about 9 % of a district's dead leaves (record §4.4) | **withdrawn** with F2 (Q1 (b)) |
 | Q4 | The close's measurement | C02 A/B, method the operator's | asked at the close | open |
+| Q5 `[quiet-wrong]` | The grace's form: when a removed leaf's page may be freed | (a) a per-core start stamp of the oldest live task, the page freed once every core's is past the unlink's stamp (a parked task stays live); (b) every core has passed one task boundary since the unlink | (a): (b) is unsafe for a walk parked across task boundaries of other tasks; S2 proves (a) | open until S2; the operator's (`[quiet-wrong]`) |
+| Q6 `[quiet-wrong]` | The unlink's record and a crash before the free | (a) a new record kind, replayed whole; a removed leaf whose free did not happen is freed at the end of mount recovery (no task outlives a mount); (b) the `BTREE_SPLIT` record reused, the leaf left allocated and counted by `volume_census_at_mount` | (a): (b) leaks a page a crash, and a queue relation crashes with many pending | open until S2; the operator's (`[quiet-wrong]`) |
+| Q7 | Whether F1 (S1) stays beside F3 | (a) kept: it bounds the walk until S3 lands and costs a directory scan; (b) dropped | (a) | **(a)**, CLA's proposal; the operator's word of 2026-12-05 ("go with the grace") left it unanswered, adopted under the standing go-ahead (not `[quiet-wrong]`) |
 
 ## 4. Stages
 
-Five stages: a large milestone; no group tags (nothing lands on `main`
-from this order, `rule-dev-branch.md` rule 6).
+Six stages since Q1 (b) (five as written): a large milestone; no group
+tags (nothing lands on `main` from this order, `rule-dev-branch.md`
+rule 6).
 
 | stage | what | gate |
 |---|---|---|
 | **S0** | The census: every reader of a leaf chain, every placement door, every descent consumer; H1 by a spike if a run is allowed | documents only; review |
 | **S1** | F1 behind a setting, per Q2 | review; full suite |
-| **S2** | F2 or F3 on paper per Q1: the proof (R2), the spec section (R3), Q3 | documents only; **stops for Q1** |
-| **S3** | The form Q1 marks, behind a setting, with its contract suite | review; full suite; simulator corpus |
-| **S4** | The close: H2 to H4 by Q4, overhead A/B, KG-520 restated | the close's suite |
+| **S2** | F3 on paper: the proof (R2) over S0's census, DK-R5 restated, the spec sections of R3 drafted, Q5 and Q6 proposed | documents only; review; **stops for Q5 and Q6** (the operator's) |
+| **S3** | The unlink and the removed mark, behind a setting (R4, default off): the retire's unlink, the record (Q6), every reader's and placer's removed-leaf check; freed pages none yet (the pending list kept, nothing freed) | review; full suite; simulator corpus with R3's cases |
+| **S4** | The grace and the free (Q5), the mount's free of a pending page (Q6), `sys` counters of leaves unlinked, pending and freed (`rules.md` §3a) | review; full suite; simulator corpus |
+| **S5** | The close: H2 to H4 by Q4, overhead A/B, KG-520 restated or closed | the close's suite |
 
 ## 5. What BTREE-AB-001 does not do
 
 - It does not skip a row whose deleter is undecided, return 0 rows from a
   losing `DELETE`, or reuse an emptied leaf for appends (record §4.4,
   rejected).
+- It does not build F2 (withdrawn at Q1 (b)), and it never frees a
+  removed leaf's page before the grace (§0a).
 - It does not change the driver or the templates.
 - It does not touch Delivery's non-walk hold `K` (DLV-5, refuted as
   designed nothing).
 
 ## 6. What must be met first
 
-- The operator opens the order (Q0). S3 waits for Q1's mark.
+- The operator opens the order (Q0). Q1 is marked (b) (2026-12-05); S3
+  waits for Q5 and Q6, the operator's, proposed at S2.
 
 ## 7. Stage log (CLA, appended as stages land)
 
@@ -163,3 +227,14 @@ from this order, `rule-dev-branch.md` rule 6).
   UTC); the one build input moved is a bench target behind
   `KDS_BUILD_BENCH` (off by default). Overhead not measured; measured at
   the milestone's close.
+
+### Q1 marked (b) by the operator, 2026-12-05
+
+- [operator] Q1 (b), F3: an emptied leaf unlinked by the retire, its page
+  freed after a grace and not at once (`raft-marks-2026-12-05.md` §1). F2
+  and Q3 withdrawn; Q5, Q6 (`[quiet-wrong]`, the operator's) and Q7 added;
+  Q7 (a), F1 kept, under the standing go-ahead. §0a, R1 to R3, §4 to §6
+  restated; S2 to S5 replace S2 to S4. Documents only, by CLA in a
+  claude.ai session on `btree-ab-001-q1-unlink` from `e319e6c54`
+  (`origin/dev`); nothing built, run or measured. S1 is unchanged and
+  still the next stage.
