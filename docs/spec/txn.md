@@ -706,8 +706,15 @@ before the database is served. That is the load-bearing assumption of the
 whole design. The floor is a trx id below which every transaction is
 resolved **and no id will ever be issued again**: the second bound is what
 per-core blocks require, because a core holding an unspent range below the
-floor could otherwise issue into it, and it is the minimum issue cursor over
-attached cores. **The floor is read live and never copied into the view**:
+floor could otherwise issue into it. It is at most the **candidate**, the
+minimum over attached cores of each core's issue cursor and its oldest
+unresolved id, and a pass raises it to the candidate only as far as the
+readers allow: a window entry below the candidate whose commit is above
+the oldest live or future snapshot pins the floor at its own id. **A floor
+lower than it could be is always sound** - every id below a lower floor is
+below a higher one, and the window still holds every entry the floor has
+not passed - so a pass that does not run costs window lookups and kept undo
+pages, never an answer. **The floor is read live and never copied into the view**:
 reclamation drops a window entry *because* the floor rose past it, so a view
 holding a stale lower floor would miss the entry, decline the floor, and
 answer "not committed" for a row committed long ago. Branch 4 reads the
@@ -856,7 +863,22 @@ its writers' ids and not their commit LSNs — and the floor reaches it with
 the second branch already applied, since reclamation never raises the floor
 past a commit some live or future snapshot cannot see; a settled page
 recycles into the log's own next growth, triggered by growth, so this run's
-chain plateaus instead of growing without bound. Retention is
+chain plateaus instead of growing without bound. **The purge asks for the
+floor at every undo tail growth, and the ask runs a reclamation pass first**
+(`InstanceVisibility::HorizonReclaim`), **unless `reclaim_skip_ids` is a G
+above 0 and the candidate stands fewer than G ids above the floor**: then
+it answers the floor as it stands, without the window latch (TXN-AA-003;
+0, the default, runs every pass). Only this ask skips: a commit's pass
+(once the window reaches what the last pass left, doubled, at least 1,024
+entries), an attach's (which raises the floor from 0 at mount) and the
+idle burn's (which is what ends a burn, `TransactionManager::MaybeBurnIdleBlock`)
+always run. A skipped pass leaves the floor up to G - 1 ids lower, so the
+pages whose newest writer lies in that range wait for a later pass. While a
+live snapshot pins the floor G or more ids below the candidate, no ask
+skips, so every ask takes the window latch as it does at 0.
+`sys.meta`'s `contention_horizon_reclaims`, `contention_horizon_reclaims_skipped`
+and `contention_horizon_reclaims_pinned` (a pass that left the floor more
+than G ids below the candidate) count the asks. Retention is
 **horizon-only**: nothing a live view can reach is ever freed, so
 `SnapshotTooOld` is never raised, and the price is that one long-running
 transaction holds reclamation for its lifetime — the instance's. A byte-cap

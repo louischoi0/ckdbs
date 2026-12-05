@@ -340,11 +340,13 @@ public:
         // any commit a live snapshot cannot see. A pass runs first so the
         // floor a growth reads is current rather than the one the last
         // thousandth commit left: the purge is what asks, so the purge is
-        // what pays.
-        undo_.SetHorizonSource([this]() {
-            visibility_->Reclaim();
-            return visibility_->Floor();
-        });
+        // what pays. **Unless `reclaim_skip_ids` says the floor could not
+        // move far enough to pay for the window latch** (TXN-AA-003): this
+        // is the one caller that may skip, at every undo tail growth -
+        // about 1,450 a second instance-wide at C02 - and a skipped pass
+        // leaves a floor every reader already accepts
+        // (`InstanceVisibility::HorizonReclaim`).
+        undo_.SetHorizonSource([this]() { return visibility_->HorizonReclaim(); });
     }
 
     // Uninstalls the horizon source - the lambda above dangles past this

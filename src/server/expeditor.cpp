@@ -95,7 +95,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "txn_lifetime_ceiling_ms", "statement_ceiling_ms",
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
-            "index_purge_driver",    "unlink_emptied_leaves",
+            "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
             "cabin_optimizer_theta_swap_pct",   "cabin_optimizer_theta_extend_pct",
@@ -604,6 +604,12 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     }
     if (Status s = flag("index_purge_driver", index_purge_driver); !s.ok()) return s;
     if (Status s = flag("unlink_emptied_leaves", unlink_emptied_leaves); !s.ok()) return s;
+    if (Status s = number("reclaim_skip_ids", reclaim_skip_ids); !s.ok()) return s;
+    if (reclaim_skip_ids > txn::kMaxTrxId) {
+        return Status::InvalidArgument(file.origin() + ": reclaim_skip_ids " +
+                                       std::to_string(reclaim_skip_ids) +
+                                       " is above the id space, 2^48 - 1");
+    }
     if (Status s = flag("cabin_optimizer", cabin_optimizer); !s.ok()) return s;
     if (file.Has("cabin_optimizer_page_budget")) {
         auto v = file.GetUint("cabin_optimizer_page_budget");
@@ -1311,6 +1317,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // null the manager still accepts is for the embedded callers that
     // build one directly.
     expeditor->visibility_.emplace(/*shared=*/expeditor->config_.cores > 1);
+    expeditor->visibility_->SetHorizonReclaimGap(expeditor->config_.reclaim_skip_ids);
     expeditor->unit_stamps_.emplace(expeditor->config_.cores);
     // **The instance's lock table** (AO-S5), before the manager that takes
     // it. Sized by the instance's core count, so its partitions are latched
