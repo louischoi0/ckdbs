@@ -618,3 +618,57 @@ rule 6).
   granted at once. The new cell passed 5 of 5 runs in a row. Builds, tests
   and the simulator took about 25 minutes, the stage's budget. Overhead is
   measured at the close.
+
+### The close stopped 2026-12-05: a measured p99 regression, not re-gated within the budget
+
+- [measured] The pair, Q4 as adopted:
+  - A is `b11d63b7a`, config `KDS-0015`. Its release build is
+    byte-identical to `KDS-0015`'s v3.6.12 binary.
+  - B is `93b80f164` with `unlink_emptied_leaves` and `pass_emptied_leaves`
+    on, config `KDS-0017`, a local commit `02cd611` in db-perf-archive,
+    not pushed.
+  - One rep an arm, 120 s + 600 s, `DEV-GATED`, under `mlock measure`
+    with no wait (12:22 to 12:54 UTC, 21:22 to 21:54 KST).
+  - Results: `bench/v3.6.13/results-btree-ab-001-close-v3.6.13-14-g93b80f164.md`.
+- [verified] H2 holds. Delivery completed a queued request 0.9998 in B
+  against 0.807 in A. `oc_new_order` ended at 695 leaves against 6,209. The
+  oldest-order walk stayed flat at 57 to 66 µs a call; in A it rose from
+  292.5 to 957.6 µs. Delivery's rt90 passes in both arms: A's p90 is 76.8 s
+  against the 80 s limit, B's is 46.2 ms. In B, 5,518 leaves were unlinked
+  and 5,204 freed over the window; about 310 were pending, the oldest 41 s
+  old. All four consistency checks pass in both arms, and no transaction
+  failed.
+- [measured] H4 is not refuted and not separated. NOPM went from 83,576 to
+  87,535 (+4.7 %), which is 1 % above the top of `KDS-0015` r2's spread.
+  Every type's p50 fell by 11 to 24 %. Server CPU fell from 852 to 634 µs a
+  transaction (reported, not a bar).
+- [error] **A measured regression on two p99 cells**: NewOrder went from
+  25.55 to 28.11 ms (+10.0 %) and Payment from 27.08 to 33.00 ms (+21.9 %).
+  Both are above A's r2 rep ranges. By `bench/README.md` ("a gain that
+  carries a regression is a regression") the close does not pass.
+- [hypothesis] Two causes fit, and neither is read. (a) Order: B ran second,
+  after A's 65 GB of writes. B's first probe read 46,449, and its base
+  restore ran between the admitted probe and its ramp-up, on the drive
+  whose write cache `CLAUDE.md` records. (b) Work: B ran 29.9 % more
+  Deliveries, the device was 86.4 % busy against 81.6 %, and the `wal_flush`
+  share was 59.1 % against 51.5 %. The parked commit wait was 3,129 µs
+  against 3,001 µs. With one rep an arm, noise is not ruled out either.
+- [stopped] The fix is to re-run the gate: a reversed pair (B then A) to
+  separate (a), then three interleaved reps an arm with a settings-off B
+  arm. The reversed pair alone is about 32 minutes and would end at about
+  13:32 UTC, past the close's 80-minute budget (13:15 UTC), which only the
+  operator lifts. So the gate is not re-run, the close is not reported as a
+  pass, the merge into `dev` is withheld (`CLAUDE.md` step 4), and no tag is
+  made. The work branch holds every stage, pushed as a backup.
+- [opened] For the operator:
+  - (1) lift the budget for the re-gate. CLA's proposal: reversed pair
+    first, then 3 reps an arm plus a settings-off B arm, about 80 minutes.
+    Basis: the p99 cells are the only place the bar reads a regression, and
+    one rep cannot call it. Trade-off: host time, with the 90 s gate
+    between cells.
+  - (2) Q5 (a') is still flagged for the operator's reversal.
+  - Not run: an A/A pair, the settings-off arm, three reps. Not available:
+    the settings read back (no `sys.settings` view; `pass_emptied_leaves`'s
+    on-state is verified only by the conf file).
+  - No superblock move over the milestone (S3, S4; S5 touched no format),
+    so no `y` tag is owed.

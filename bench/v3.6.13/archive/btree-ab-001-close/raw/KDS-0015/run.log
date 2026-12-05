@@ -1,0 +1,4 @@
+[07:26:16] run 20261205-072616: 1 cases × 1 reps, 120 s + 600 s, harness 02cd611
+[07:26:23] DBC-C02-ICR-KDS-0015 rep 1: run 120 s ramp-up + 600 s
+[07:38:41] DBC-C02-ICR-KDS-0015 rep 1: NOPM 83,576, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 42}, failed 0
+[07:38:42] DBC-C02-ICR-KDS-0015: assembled /home/ukjin/bench-runs/dpa/runs/20261205-072616/DBC-C02-ICR-KDS-0015/case.json

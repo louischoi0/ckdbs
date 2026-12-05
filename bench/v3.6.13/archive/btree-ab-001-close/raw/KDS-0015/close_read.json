@@ -1,0 +1,273 @@
+{
+ "label": "A",
+ "rep": "/home/ukjin/bench-runs/dpa/runs/20261205-072616/DBC-C02-ICR-KDS-0015/rep1",
+ "window_s": 600.0,
+ "nopm": 83575.7,
+ "tpm": 184145.4,
+ "failed": 0,
+ "aborts": {
+  "deadlock": 0,
+  "lock_timeout": 0,
+  "other": 0,
+  "serialization": 42
+ },
+ "intended_rollback": 8344,
+ "tx": {
+  "delivery": {
+   "commits": 60093,
+   "p50_ms": 4408.988,
+   "p90_ms": 76809.372,
+   "p95_ms": 99401.002,
+   "p99_ms": 117599.821,
+   "p999_ms": 122402.919,
+   "max_ms": 122915.69,
+   "mean_ms": 22694.20373917095,
+   "rt90_limit_ms": 80000.0,
+   "rt90_ok": true
+  },
+  "new_order": {
+   "commits": 835757,
+   "p50_ms": 2.739,
+   "p90_ms": 11.453,
+   "p95_ms": 13.759,
+   "p99_ms": 25.548,
+   "p999_ms": 353.16,
+   "max_ms": 697.218,
+   "mean_ms": 5.124186728917616,
+   "rt90_limit_ms": 5000.0,
+   "rt90_ok": true
+  },
+  "order_status": {
+   "commits": 74137,
+   "p50_ms": 0.669,
+   "p90_ms": 3.53,
+   "p95_ms": 10.809,
+   "p99_ms": 21.767,
+   "p999_ms": 99.096,
+   "max_ms": 646.836,
+   "mean_ms": 2.1550617100772893,
+   "rt90_limit_ms": 5000.0,
+   "rt90_ok": true
+  },
+  "payment": {
+   "commits": 797290,
+   "p50_ms": 3.417,
+   "p90_ms": 13.34,
+   "p95_ms": 16.439,
+   "p99_ms": 27.084,
+   "p999_ms": 361.96,
+   "max_ms": 694.684,
+   "mean_ms": 6.255973725996814,
+   "rt90_limit_ms": 5000.0,
+   "rt90_ok": true
+  },
+  "stock_level": {
+   "commits": 74177,
+   "p50_ms": 1.475,
+   "p90_ms": 2.874,
+   "p95_ms": 4.187,
+   "p99_ms": 14.53,
+   "p999_ms": 65.605,
+   "max_ms": 582.631,
+   "mean_ms": 2.245403453900805,
+   "rt90_limit_ms": 20000.0,
+   "rt90_ok": true
+  }
+ },
+ "delivery": {
+  "deliveries_run": 60093,
+  "deliveries_queued": 74478,
+  "delivery_lost_race": 135377,
+  "delivery_race_exhausted": 7773,
+  "districts_skipped": 7773,
+  "run_over_queued": 0.8069
+ },
+ "series_by_60s": [
+  {
+   "sec": "0-60",
+   "tps": 3329,
+   "delivery_run": 7863,
+   "queue_max": 416,
+   "oldest_calls": 93893,
+   "oldest_us_per_call": 292.5
+  },
+  {
+   "sec": "60-120",
+   "tps": 3168,
+   "delivery_run": 7632,
+   "queue_max": 507,
+   "oldest_calls": 91800,
+   "oldest_us_per_call": 366.5
+  },
+  {
+   "sec": "120-180",
+   "tps": 3135,
+   "delivery_run": 7318,
+   "queue_max": 572,
+   "oldest_calls": 88286,
+   "oldest_us_per_call": 437.0
+  },
+  {
+   "sec": "180-240",
+   "tps": 3199,
+   "delivery_run": 7347,
+   "queue_max": 721,
+   "oldest_calls": 89317,
+   "oldest_us_per_call": 499.5
+  },
+  {
+   "sec": "240-300",
+   "tps": 3086,
+   "delivery_run": 6469,
+   "queue_max": 1769,
+   "oldest_calls": 78675,
+   "oldest_us_per_call": 587.5
+  },
+  {
+   "sec": "300-360",
+   "tps": 2963,
+   "delivery_run": 6018,
+   "queue_max": 3038,
+   "oldest_calls": 73097,
+   "oldest_us_per_call": 652.6
+  },
+  {
+   "sec": "360-420",
+   "tps": 2866,
+   "delivery_run": 5230,
+   "queue_max": 4844,
+   "oldest_calls": 63836,
+   "oldest_us_per_call": 750.6
+  },
+  {
+   "sec": "420-480",
+   "tps": 3202,
+   "delivery_run": 4388,
+   "queue_max": 8072,
+   "oldest_calls": 53747,
+   "oldest_us_per_call": 883.5
+  },
+  {
+   "sec": "480-540",
+   "tps": 2804,
+   "delivery_run": 3881,
+   "queue_max": 10975,
+   "oldest_calls": 47514,
+   "oldest_us_per_call": 932.4
+  },
+  {
+   "sec": "540-600",
+   "tps": 2938,
+   "delivery_run": 3947,
+   "queue_max": 14381,
+   "oldest_calls": 48384,
+   "oldest_us_per_call": 957.6
+  }
+ ],
+ "checks": [
+  [
+   "1 W_YTD = sum(D_YTD)",
+   true,
+   "0 of 1 warehouses off"
+  ],
+  [
+   "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+   true,
+   "0 of 10 districts off"
+  ],
+  [
+   "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+   true,
+   "0 of 10 districts off"
+  ],
+  [
+   "4 sum(O_OL_CNT) = ORDER-LINE rows",
+   true,
+   "0 of 10 districts off"
+  ]
+ ],
+ "meta_retire": {
+  "pages_allocated": [
+   "120816",
+   "448096"
+  ],
+  "pages_freed": [
+   "0",
+   "0"
+  ],
+  "retire_notes": [
+   "174348",
+   "767518"
+  ],
+  "retire_notes_dropped": [
+   "0",
+   "0"
+  ],
+  "retire_notes_pending": [
+   "5",
+   "118"
+  ]
+ },
+ "oc_new_order": {
+  "start": {
+   "oid": 4052,
+   "name": "oc_new_order",
+   "deletes": 174348,
+   "purged": 174348,
+   "lock_waits": 34602,
+   "lock_wait_us": 162162213,
+   "lock_deadlocks": 0,
+   "est_delete_marked": null,
+   "leaves": 1224,
+   "leaf_divisions": 9
+  },
+  "end": {
+   "oid": 4052,
+   "name": "oc_new_order",
+   "deletes": 767544,
+   "purged": 767512,
+   "lock_waits": 168977,
+   "lock_wait_us": 1276486308,
+   "lock_deadlocks": 0,
+   "est_delete_marked": null,
+   "leaves": 6209,
+   "leaf_divisions": 9
+  }
+ },
+ "relation_leaves_end": {
+  "oc_warehouse": 1,
+  "oc_district": 1,
+  "oc_customer": 3000,
+  "oc_history": 18625,
+  "oc_new_order": 6209,
+  "oc_orders": 21417,
+  "oc_order_line": 308962,
+  "oc_item": 1516,
+  "oc_stock": 4762
+ },
+ "server_cpu": {
+  "core_s": 1569.2,
+  "cores": 2.62,
+  "us_per_tx": 852.1,
+  "runq_s": 16.2
+ },
+ "device": {
+  "write_GB": 64.96,
+  "util_pct": 81.6
+ },
+ "txs_total": 1841454,
+ "ash": {
+  "samples": 11948,
+  "rows_total": 14547,
+  "read_after_mark_s": 14.06,
+  "by": {
+   "WAITING|commit.wal_flush|Commit|session": 6152,
+   "WAITING|app.lock_wait|Application|session": 3627,
+   "RUNNABLE|cpu.on_cpu|CPU|session": 1167,
+   "RUNNABLE|cpu.on_cpu|CPU|background": 916,
+   "WAITING|sysio.wal_write|System I/O|background": 37,
+   "WAITING|sysio.checkpoint|System I/O|background": 26,
+   "WAITING|io.page_read|User I/O|session": 23
+  }
+ }
+}
