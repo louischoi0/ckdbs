@@ -1,6 +1,8 @@
 # Work order TXN-AA-003 - `Reclaim` returns before the window latch when the floor cannot move: the window's hold that TXN-AA-001's spin cannot cover
 
-Status: **WRITTEN 2026-12-05, not opened.** Written by CLA in a Claude
+Status: **OPEN 2026-12-05 (Q0 (b), CLA's proposal, adopted under auto
+gate, runner run 1796476290351); S0 landed, S1 and S2 not built.**
+Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
 words of 2026-12-05, given in Korean and rendered here: *"Look at the C02
@@ -86,10 +88,12 @@ unchanged.
 
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through the close | (b) | open |
-| Q1 | G's form | (a) a setting, default 0 (today); (b) a constant | (a), until the close reads a value; a default moves only on the operator's word | open |
-| Q2 | Which callers may skip | (a) the horizon source only; (b) every caller but the burn and an attach | (a): it is the 1,450-a-second caller the record measured; the others are rare and carry the termination and attach arguments | open |
+| Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through the close | (b) | (b): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
+| Q1 | G's form | (a) a setting, default 0 (today); (b) a constant | (a), until the close reads a value; a default moves only on the operator's word | (a): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
+| Q2 | Which callers may skip | (a) the horizon source only; (b) every caller but the burn and an attach | (a): it is the 1,450-a-second caller the record measured; the others are rare and carry the termination and attach arguments | (a): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
 | Q3 | The close's measurement | (a) C02 A/B, method the operator's; (b) the suite and the counters only | (a) | open; asked at the close |
+| Q4 | S0's H1 reading (added at S0): a spike run at C02 at S0, or the record's counters | (a) a spike at S0; (b) no run at S0: the record's counters, which cannot read H1 (§7a.4), and H1 read by S1's counter in S2's run | (b): the spike needs a release build and a C02 cell of 600 s a rep with uncommitted instrumentation, past S0's 25 minutes, and S2's run reads the same quantity from a landed counter | (b): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
+| Q5 | The skip's predicate (added at S0) | (a) the order's: the candidate below the **floor** + G; (b) the candidate below the **last pass's candidate** + G | (a) for S1, with a counter of the passes that leave the floor pinned below the candidate (§7a.5); (b) only if S2 reads H1 refuted by pinned passes | (a): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
 
 ## 5. Stages
 
@@ -115,6 +119,168 @@ into `main` (no tag from `dev`).
   reading with LATCH-1 needs TXN-AA-001-S1 built, and without it reads
   WINDOW-1 alone.
 
+## 7a. S0 - the census and the proof
+
+Read on `wf-txn-aa-003` at `88c62d407` (`v3.6.13-23-g88c62d407`),
+documents only; every line below is `[source-read]` at that commit unless
+tagged otherwise. The order's cited lines moved: the horizon source is
+`include/kds/txn/manager.hpp:344-347`, the burn's comment and call
+`src/txn/manager.cpp:664-678`.
+
+### 7a.1 Every caller of `Reclaim`
+
+`InstanceVisibility::Reclaim()` (`src/txn/instance_visibility.cpp:375-438`)
+has four callers in the engine (tests call it directly as well:
+`tests/instance_visibility_test.cpp`, `tests/visibility_test.cpp:139`,
+`tests/catalog_test.cpp:2023`, `tests/fu_premise_cells_test.cpp:149`;
+`sim/` calls it nowhere):
+
+| caller | where | rate | may skip under Q2 (a) |
+|---|---|---|---|
+| an attach (the manager's constructor) | `include/kds/txn/manager.hpp:327` | once a core a mount | no: at mount the floor is raised from 0 to the post-recovery high-water by this pass (AN-R8); a skip would leave every pre-restart row read as a live writer's. On a mount's first attach the floor is 0 and the candidate the high-water, so the floor predicate would not skip it; a later core's attach can meet a floor already at the candidate and would be skipped. It stays unconditional by construction |
+| `PublishCommit` | `src/txn/instance_visibility.cpp:350-352` | gated already: only when the window reaches `reclaim_at_`, which the last pass set to `max(1024, 2 x` the entries it left`)` (`:436`) - 512 or more commits after it, and more than 1,024 when it left more than 1,024 (a pinned floor); commits racing past the threshold before the pass resets it may each run one | no: rare, and it is what bounds the window under commits |
+| the idle burn | `src/txn/manager.cpp:678` | once per burn, at most one per attached core per drain | no: carries the termination argument (§7a.2) |
+| the undo purge's horizon source | `include/kds/txn/manager.hpp:344-347`, called by `UndoLog::ReclaimSettledPages` (`src/txn/undo_log.cpp:68-79`) from `TailFor` at every undo tail growth (`:97`) only | `[measured]` by the record §4.3: about 1,450 a second instance-wide at C02 | **yes** - the one caller that skips |
+
+The burn's comment (`src/txn/manager.cpp:664-672`) says the window shrinks
+"from `PublishCommit` and from an attach, and from nowhere else"; the
+horizon source is a third shrinking caller the comment omits. The
+omission is harmless to the argument (a pass it does not count only drains
+more), and S1 restates the comment.
+
+### 7a.2 The burn's termination under Q2 (a) - the proof (R3)
+
+The argument at `src/txn/manager.cpp:664-677` needs one fact: **after a
+burn raises a core's cursor, a full pass runs**, so that after at most one
+burn per attached core the candidate passes every window entry, the window
+drains below `kBurnWindowThreshold` (4,096, `include/kds/txn/manager.hpp:913`)
+and the gate at `src/txn/manager.cpp:653` closes. **The proof below is
+"no worse than today", not a termination proof**: today's argument holds
+only while no live snapshot sits below the window's commits (step 4).
+
+1. Under Q2 (a) the skip is confined to the horizon source's call; the
+   burn calls the unconditional `Reclaim()` at `:678` as today. The pass
+   that follows each burn is therefore unchanged.
+2. A skip can open a burn today's code would not: the burn's gates are
+   the core's idleness (its own cursor unmoved since the previous tick),
+   `PinsFloor`, and the window's size, and a skipped horizon-source pass
+   leaves the window larger by the entries with ids in `[floor,
+   candidate)`. Under the floor predicate (Q5 (a)) that range spans fewer
+   than G ids **for the values the check read** (both reads are outside
+   the latch, so a concurrent pass may have moved either), and ids are
+   unique, so fewer than G entries. At G = 64 against a gate of 4,096 that
+   is under 1.6 % of the threshold.
+3. A burn so opened is a burn like any other: its own pass is
+   unconditional (step 1), so it ends as today's burns end.
+4. **Today's own gap, unchanged by the skip** (KG-525): an entry committed
+   after the oldest live snapshot pins `reachable`
+   (`src/txn/instance_visibility.cpp:401-405`). With 4,096 or more such
+   entries held by an old snapshot while the commits stop, a burn's pass
+   cannot drain the window, the next idle core with the lowest cursor pins
+   the floor, and the idle cores burn in turn on their drain ticks until
+   the snapshot ends (for an explicit transaction, at most
+   `txn_lifetime_ceiling_ms`). Unrun; review reading, confidence medium.
+
+So under Q2 (a) the skip adds no burn that today's code would not end, for
+any G. H3's idle cell (S1) is the check, with a variant holding a `READ
+ONLY` snapshot that reads KG-525's case rather than gating on it.
+
+### 7a.3 `Floor()`'s readers
+
+A skipped pass changes nothing at all: neither the window nor the floor
+nor `reclaim_at_`. Every reader therefore sees a state some earlier pass
+left, which is a state every reader accepts today between two passes.
+The readers, and what an older floor costs each:
+
+| reader | where | on a floor lower than the candidate |
+|---|---|---|
+| `ReadView::Visible` | `include/kds/txn/read_view.hpp:111-114` | an id in `[floor, candidate)` misses the floor branch and is answered by `LookupCommit`, which still holds its entry (the entry is erased only by the pass that raises the floor past it, `src/txn/instance_visibility.cpp:407-414`). Same answer, one latched lookup more |
+| `LookupCommit` | `src/txn/instance_visibility.cpp:356-368` | reads the window and the floor under one hold; both are unchanged by a skip, so AN-R12's whole-or-nothing reading holds |
+| `ResolvedForEveryReader` | `src/txn/manager.cpp:887-913` | as `Visible`: the window answers the ids the floor no longer does; a retire waits for its commit LSN against the horizon. Costs a later retire (space), never an answer |
+| `SettlementNow` and the catalog's delete-mark sweep | `src/txn/manager.cpp:881-885`, `src/server/command_dispatcher.cpp:12798-12799` | the sweep runs when the settlement (floor, horizon, pending-commit bound) or the mark count changes; a floor that stays put defers only what the floor alone would have released, until a term moves, and an id the floor has not passed is still judged through the window |
+| the undo purge's horizon | `include/kds/txn/manager.hpp:346`, `src/txn/undo_log.cpp:74-77` | a page is recycled when its newest writer is below the floor; a floor up to G - 1 ids lower keeps at most the pages whose newest writer lies in that range, until the next pass. Space, not an answer |
+
+`docs/spec/txn.md` §4.1 states the condition every reader rests on: the
+floor is a trx id below which every transaction is resolved and no id will
+be issued again, read live, with the window and the floor read together
+under one hold. A floor below the candidate satisfies it (every id below
+a lower floor is below the higher one); `txn.md` §4.1 already admits a
+floor below the candidate ("reclamation never raises the floor past a
+commit some live or future snapshot cannot see", the undo purge's
+paragraph; the pinned pass, `src/txn/instance_visibility.cpp:393-405`),
+though its definition paragraph calls the floor "the minimum issue cursor
+over attached cores", which S1's restatement corrects.
+**Not `[quiet-wrong]`**: no reader's answer depends on which of two
+consistent (window, floor) pairs it reads.
+
+### 7a.4 H1 - what the record's counters can and cannot read (Q4 (b))
+
+The record's counters (`undo_pages_recycled`, window waits) count passes
+and waits; none counts the candidate's distance from the floor at a pass,
+so **H1 is not readable from them: unverified**, read by S1's counter in
+S2's run (Q4 (b)).
+
+Estimate: under the floor predicate, at C02's rates the skip share of the
+horizon source's calls is about `1 - 394 / (1,450 x G)` while the floor
+tracks the candidate - 0.73 at G = 1 (the record's "about three quarters"),
+0.98 at G = 16, 0.996 at G = 64 (basis: the candidate is the pinning
+core's cursor, which moves about 394 ids a second, the record's verifier
+correction (4), `bench/v3.6.12/archive/c02-engine-levers-2026-12-05/latches.verdict.json`,
+against 1,450 calls a second, record §4.3 - not the instance's 3,150
+transactions a second, which spread over every core's block; the floor
+moves only at a pass, so a pass is due once the candidate has gained G
+ids, about `G / 394` s, in which `1,450 x G / 394` calls arrive;
+confidence: low - the 394 is one reading, and the candidate moves in jumps
+when the pinning core changes).
+
+### 7a.5 A premise the estimate rests on: the floor tracks the candidate
+
+`[source-read]` A pass raises the floor to `reachable`, not to the
+candidate: an entry below the candidate whose commit is above the horizon
+(the oldest published snapshot, capped by every pending commit's marker)
+pins the floor at its own id (`src/txn/instance_visibility.cpp:393-405`).
+While the floor is pinned more than G ids below the candidate, the floor
+predicate never skips, however little the candidate moved. How often a
+C02 pass ends pinned is **unverified**: it depends on how often a
+transaction with an id below the slowest core's cursor commits after the
+oldest live snapshot, which per-core id blocks (`txn.md` §4.2) make
+unreadable from the source. The record's verifier reached the same
+reading: "A long-lived view pins reachable below the candidate, the gate
+then never skips and behaviour is today's (no regression, no gain)"
+(`bench/v3.6.12/archive/c02-engine-levers-2026-12-05/latches.verdict.json`,
+WINDOW-1's verdict); H1a states it as a falsifiable hypothesis.
+
+`[hypothesis]` H1a: under C02 fewer than one pass in ten ends with the
+floor pinned more than 64 ids below the candidate. Refuted by: S1's
+counter of pinned passes reading one in ten or more in S2's run. If
+refuted, H1 is refuted by structure, not by G, and Q5 (b) - skip while
+the candidate is less than G above the **last pass's candidate** - is the
+next form: equally safe (any skip is, §7a.3), it skips pinned passes too,
+and its cost is that a pinned floor the horizon has since released waits
+for the candidate to gain G ids or for the next `PublishCommit` pass
+(once the window reaches `max(1,024, 2 x` what the last pass left`)`,
+§7a.1) to rise. Q5 (a) is built first because it is the
+order's design, it needs no state beyond the floor, and its idle behaviour
+is the plain one in §7a.2.
+
+### 7a.6 What S1 builds, as S0 leaves it
+
+- The skip in the horizon source's call only (Q2 (a)): `Reclaim` stays
+  unconditional; a second entry taking G returns before the latch when
+  `G != 0 && FloorCandidate() < Floor() + G` - the `G != 0` test first,
+  because the two reads are unordered and outside the latch, so without it
+  a pass raising the floor between them would skip at G = 0 (R1, Q1 (a)).
+- Counters, if R2 admits them as `sys` view columns: horizon-source passes
+  taken, skipped, and passes ending pinned more than G ids below the
+  candidate (H1, H1a).
+- `txn.md` §4.1's reclamation text and the comments at
+  `include/kds/txn/manager.hpp:328-343` and `src/txn/manager.cpp:664-677`
+  restated (the third shrinking caller, the skip).
+- H3's idle cell: commits stop with two or more cores attached and the
+  window above the burn threshold; burns counted, one an attached core at
+  most; and a variant holding a `READ ONLY` snapshot across the stop,
+  which reads KG-525 and is not a gate.
+
 ## 8. Stage log (CLA, appended as stages land)
 
 ### Written 2026-12-05, not opened
@@ -122,3 +288,26 @@ into `main` (no tag from `dev`).
 - Written from `c02-engine-levers-2026-12-05.md` §4.3 on
   `c02-milestone-orders` from `5a2715905`, documents only; the cited lines
   re-read at `5a2715905`.
+
+### TXN-AA-003-S0 - landed 2026-12-05
+
+- [opened] Order opened under auto gate (runner run 1796476290351) on
+  `wf-txn-aa-003` from `88c62d407`; Q0 (b), Q1 (a), Q2 (a), Q4 (b), Q5 (a)
+  marked as CLA's proposals adopted under auto gate.
+- [verified] §7a: four engine callers of `Reclaim`, only the horizon
+  source skips; no `Floor()` reader's answer changes under a skipped pass
+  (not `[quiet-wrong]`); the skip adds no burn today's code would not end.
+- [hypothesis] H1a (§7a.5): fewer than one C02 pass in ten ends with the
+  floor pinned more than 64 ids below the candidate; read by S1's counter
+  in S2's run. H1 unverified: estimate 0.98 skipped at G = 16 (§7a.4).
+- [error] KG-525, from before this order: an old snapshot can keep the idle
+  burn running while the commits are stopped (source reading, unrun).
+- Review (`critics-developer`): six factual fixes applied in the text
+  (§7a.4's rate 394 ids/s, not 3,150 TPS; `PublishCommit`'s cadence;
+  the attach row; the sweep's settlement terms; the `txn.md` citation;
+  one line number); findings 1 to 4 applied (KG-525 and §7a.2's "no worse
+  than today" reading, the `G != 0` guard, the verdict's citation, step
+  2's contradiction); finding 5 (repeated auto-gate wording in the marks)
+  rejected: the run's instruction requires each mark to name it.
+- Documents only: no build, no suite run (a docs-only change, `CLAUDE.md`
+  "Never push"), no measurement; overhead measured at the close.
