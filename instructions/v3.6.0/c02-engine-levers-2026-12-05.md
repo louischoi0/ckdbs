@@ -58,7 +58,7 @@ range is then named as superseded.
 - **Two levers a penalty-free +40 % cannot do without, both the operator's:** HOT-1, a `CALL` claiming its parameter-keyed rows at its head (`docs/spec/txn.md` §5, `docs/spec/template.md:207-208`, `:232-233`), and DLV-1 or DLV-2, an emptied leaf bypassed or unlinked (TXN-AA-002-Q3 (b) and TXN-AA-002-R6, the operator's own mark).
 - **The binding constraint is the commit wait:** 2.51 ms of the 5.25 ms cycle (48 %), which no non-device lever touches; every hot-row, latch, Delivery and log-level lever of C together reaches +9.6 to +28.4 % (mid +18.0 to +19.5 %), and +40 % then needs a net device term of 0.31 to 1.11 ms against a verified 0.10 to 0.85 ms.
 - **The cheapest decisive measurement is a setting:** `checkpoint_interval_ms` at 15,000 and 30,000 on C02, three reps each (CKPT-1); it reads whether the commit wait follows the device's bytes (§10.2, a proposal only).
-- **What is missing:** the commit path's own levers are unverified (§5) and the reactor's verified levers are outside the packages (§4.5); a composition over six areas is owed (§1.3).
+- **What is missing:** the commit path's own levers carry no verdict in this record (§5; their verdicts arrived after it was begun and are in the archive only) and the reactor's verified levers are outside the packages (§4.5); a composition over six areas is owed (§1.3).
 - **The premise of sentence 1 is not shown:** the 55K reading was a 10 s + 30 s smoke; the case's three reps read 85,757 / 86,714 / 84,435 NOPM (§1.1).
 
 ## 1. What was asked, what was read, how
@@ -133,15 +133,16 @@ archive (`workflow/`).
    keep running notes). **reactor-cpu completed and was verified.
    commit-path was stopped again** (`req_011ChhzJtzww4DAcwezySqh5`).
 3. **The commit path's running notes survive**
-   (`commit-path.investigator-notes.md`): measured and source-read facts
-   **no verifier has checked**. Two verifiers were then started on those
-   notes and on five levers the coordinator drew from them
-   (`workflow/c02-commit-verify.js`). **Nothing of theirs is in this file
-   or in the archive.** `[measured]`, file times: the archive was copied at
-   05:25 UTC with the two still running; an output file of theirs in the
-   session's scratch directory (`wf-commit-verdicts.json`) is dated
-   05:26 UTC, before this file's time line. On the operator's sentence 4 it
-   is left for the six-area composition and no figure of it was taken.
+   (`commit-path.investigator-notes.md`): measured and source-read facts.
+   Two verifiers were then started on those notes and on five levers the
+   coordinator drew from them (`workflow/c02-commit-verify.js`). **Their
+   verdicts arrived after this file was begun and nothing of theirs is in
+   it or in the composition**: §5 gives the notes as the investigator left
+   them and the levers as given. The verdicts are in the archive with the
+   coordinator's addendum (`commit-path.verdict-evidence.json`,
+   `commit-path.verdict-correctness.json`,
+   `commit-path.verdicts-ADDENDUM.md`), left there for the six-area
+   composition on the operator's sentence 4.
 4. **So the composition covers four areas**: device-write-load, hot-row,
    latches, delivery (`compose-four-areas.json`, written 2026-12-05
    05:16 UTC). reactor-cpu's verified levers are reported beside it (§4.5)
@@ -939,13 +940,14 @@ re-priced REACT-HOL-1's events.
 - A cheaper read of a hot row: about 15 µs of the cycle, outside any hold.
 - Coroutine frame cost, statistics records, an `epoll_wait(0)` an iteration: CPU-only and small.
 
-## 5. The commit path, as far as it is known - UNVERIFIED
+## 5. The commit path, as far as it is known - UNVERIFIED IN THIS RECORD
 
 **Everything in §5.1 is the stopped investigator's running notes
-(`commit-path.investigator-notes.md`): no verifier has checked a line of
-it, and no lever of §5.2 has a verdict.** The notes' author was stopped
-twice; they are facts and a reading, not findings in the other areas'
-form.
+(`commit-path.investigator-notes.md`) as it left them, and no lever of
+§5.2 carries a verdict here.** The two verifiers' verdicts on both are in
+the archive and are not read into this section (§1.3, item 3). The notes'
+author was stopped twice; they are facts and a reading, not findings in the
+other areas' form.
 
 ### 5.1 What the notes hold
 
@@ -1030,8 +1032,8 @@ mean sync (`w3` + `w4` against the whole wait).
 ### 5.2 The five levers the coordinator drew from the notes
 
 Passed to the two verifiers as arguments, so they are in no script;
-recorded here as given, the titles shortened. **The ranges are first
-guesses; none is verified.**
+recorded here as given, the titles shortened. **The ranges are the
+coordinator's first guesses, not a verifier's.**
 
 | id | lever | first guess, ms | the verified lever of §4.1 it maps onto `[derived]` |
 |---|---|---|---|
@@ -1197,8 +1199,9 @@ split beside the delivery verifier's).
    distribution by device state and by neighbour is not collected. A
    per-sync histogram keyed "beside a body fsync / a data fsync / neither"
    on C02, or WAL-AA-001-S1's microbenchmark.
-3. **The commit path's own levers** (§5): the two verifiers' verdicts, then
-   the six-area composition.
+3. **The commit path's own levers** (§5): the two verifiers' verdicts, which
+   are in the archive and not in this record, carried into the six-area
+   composition.
 4. **The Payment hold**: own work 240 to 380 µs is an assumed split of a
    statement shape that folds both templates; the hand-off gap is bounded,
    not read. A per-template shape in `sys.statement_stats`, FS-Q2's
@@ -1339,16 +1342,19 @@ and `30000`, three reps each, the binary and every other setting as
 file on `c02-engine-levers-report` from `c2581e94d`. Its `README.md` says
 what each file is: the composition (`compose-four-areas.json`), a
 `findings` and a `verdict` file for each of device-write-load, hot-row,
-latches, delivery and reactor-cpu, the two investigators' running notes,
-the three workflow scripts as run (`workflow/`) and 92 python files of the
-agents' arithmetic (`scripts/`). The JSON and the scripts are as the agents
-produced them and were not re-run. There is no commit-path findings or
-verdict file (§1.3, item 3).
+latches, delivery and reactor-cpu, the investigators' and verifiers'
+running notes, the three workflow scripts as run (`workflow/`) and 92
+python files of the agents' arithmetic (`scripts/`). The JSON and the scripts are as the agents
+produced them and were not re-run. There is no commit-path findings file;
+the commit path's two verdict files and their addendum were added after
+this file was begun and are outside it (§1.3, item 3).
 
 ## 12. The review of this file
 
-Reviewed in place by a second CLA agent on `c02-engine-levers-report` from
-`c2581e94d`, 2026-12-05 05:55 UTC, documents only; nothing built or run.
+Reviewed in place by a second CLA agent on `c02-engine-levers-report`,
+begun on the tree from `c2581e94d` and ended over `142acae6b` (the
+coordinator's commit of the record as written), 2026-12-05 05:53 UTC,
+documents only; nothing built or run.
 
 - **Figures**: every lever's verdict, kind and range, every package's
   lever list and bounds, the binding constraints and the gaps were compared
@@ -1358,11 +1364,14 @@ Reviewed in place by a second CLA agent on `c02-engine-levers-report` from
   notes line by line and §5.2's ranges with the workflow's arguments in the
   session's log.
 - **Citations**: 51 `path:line` opened on `c02-engine-research` at
-  `90716c791`; 50 say what is claimed, and one of the unverified notes is
-  re-cited (`src/txn/manager.cpp:362` is a comment's last line, the
-  `Release` is at `:363`; §5.1).
-- **Corrected**: §1.3 item 3, the commit-path verifiers' state against the
-  file times; §3.3, whose `w5_resume` 119 µs is rep 1's answering core's
+  `90716c791`; 50 say what is claimed, and one of the commit-path
+  investigator's is re-cited (`src/txn/manager.cpp:362` is a comment's last
+  line, the `Release` is at `:363`; §5.1).
+- **Corrected**: §0, §1.3 item 3, §5, §9 item 3 and §11, which said the
+  commit-path verifiers were still running and nothing of theirs existed:
+  their verdicts arrived after this file was begun and the coordinator
+  added them to the archive during the review, outside this record; §3.3,
+  whose `w5_resume` 119 µs is rep 1's answering core's
   and not rep 3's; §9 item 9, where 929.9 s is every explicit `COMMIT`'s
   and not the writing ones' alone; §5.2, COMMIT-3's first form named as the
   rejected pool; §4.3, the verifier's reason for LATCH-1's window part;
@@ -1372,5 +1381,5 @@ Reviewed in place by a second CLA agent on `c02-engine-levers-report` from
   only they held moved to §3.3, §4.2 and §4.3), and §11's table, which
   repeated the archive's `README.md`.
 - **Not re-derived**: the agents' own figures from `collect.json` and
-  `engine.log` (§1.2), and no figure of the commit-path verifiers' output
-  was read into this file.
+  `engine.log` (§1.2). No figure of the commit-path verifiers' output was
+  read into this file.

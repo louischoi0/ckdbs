@@ -1,12 +1,12 @@
 # Commit-path verdicts - arrived after the report was written
 
-2026-12-05 05:52 UTC
+2026-12-05 05:50 UTC (corrected 05:54 UTC: the line first read 05:52, a time not read from the clock)
 
 `commit-path.verdict-evidence.json` and `commit-path.verdict-correctness.json`
 are the structured outputs of the two verifiers that attacked the commit-path
 investigator's notes (`commit-path.investigator-notes.md`) and the five levers
-the coordinator drew from them (COMMIT-1 to COMMIT-5). They finished at
-05:24 UTC on 2026-12-05, after
+the coordinator drew from them (COMMIT-1 to COMMIT-5). Their output was written at
+05:26 UTC on 2026-12-05 (first written here as 05:24), after
 `instructions/v3.6.0/c02-engine-levers-2026-12-05.md` was begun, and **nothing
 of theirs is in that report or in `compose-four-areas.json`**. The verifiers'
 own running notes are `commit-path.verifier-evidence-notes.md` and
