@@ -362,6 +362,12 @@ public:
         // Off by default (BTREE-AB-001-R4): off, an emptied leaf stays in its
         // chain (KG-520).
         bool unlink_emptied_leaves = false;
+        // **`reclaim_skip_ids`** (TXN-AA-003, Q1 (a)): the undo purge's
+        // horizon source skips its window pass while the floor candidate is
+        // fewer than this many ids above the floor
+        // (`InstanceVisibility::HorizonReclaim`). 0, the default, runs
+        // every pass. At most 2^48 - 1, the id space.
+        std::uint64_t reclaim_skip_ids = 0;
         std::uint64_t cabin_optimizer_page_budget = 1024;
         std::uint32_t cabin_optimizer_theta_create_pct = 300;
         std::uint32_t cabin_optimizer_theta_drop_pct = 50;

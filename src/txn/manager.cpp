@@ -663,9 +663,11 @@ TransactionManager::BurnOutcome TransactionManager::MaybeBurnIdleBlock() {
     PublishCoreBounds();
     // **And spend it, in the same call.** The gate above reads
     // `window_size()`, and the window only ever shrinks inside `Reclaim()` -
-    // which runs from `PublishCommit` and from an attach, and from nowhere
-    // else. So a burn that only raises the cursor leaves the gate open on
-    // exactly the instance it was built for: with the commits stopped
+    // which runs from `PublishCommit`, from an attach and from the undo
+    // purge's horizon source, which runs only as undo grows and may skip
+    // (`reclaim_skip_ids`, TXN-AA-003). So a burn that only raises the
+    // cursor leaves the gate open on exactly the instance it was built
+    // for: with the commits stopped
     // nothing ever calls `Reclaim()`, `window_size()` never falls, and every
     // idle core that pins burns again on its next tick - a superblock carve
     // and a sync per tick, for the life of the process, on an instance
@@ -674,7 +676,9 @@ TransactionManager::BurnOutcome TransactionManager::MaybeBurnIdleBlock() {
     // one core's cursor above every id ever issued, so after at most one
     // burn per attached core the candidate passes the whole window, the
     // window drains and the gate closes. Same reason the constructor
-    // reclaims - a bound moved, so the pass that reads it runs.
+    // reclaims - a bound moved, so the pass that reads it runs. **This
+    // pass never skips** (TXN-AA-003-Q2 (a)): a skipped one would leave the
+    // gate open and the core burning again on its next tick.
     visibility_->Reclaim();
     last_burn_cursor_ = ids_.peek();
     return BurnOutcome::kBurned;

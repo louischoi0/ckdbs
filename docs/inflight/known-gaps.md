@@ -1751,7 +1751,11 @@ re-read sixteen**; the others are as true as the commit each names.
   (an explicit transaction's at `txn_lifetime_ceiling_ms`). Costs syncs
   and ids, never an answer. Read by TXN-AA-003-S1's idle cell's held-
   snapshot variant (`instructions/v3.6.0/workorder-txn-aa-003-reclaim-skips-the-window-latch.md`
-  §7a.2 step 4).
+  §7a.2 step 4): **reproduced in-process on `wf-txn-aa-003`** (S1's
+  commit, Debug), `VisibilityWiringTest.KG525AHeldSnapshotKeepsTheIdleCoresBurningUntilItEnds`
+  reads 18 burns in 10 ticks on 2 idle cores with a snapshot older than
+  4,608 window entries held, and at most 2 once it ends (the cell gates
+  only the second figure). Not read on a served instance.
 
 - **KG-472. The claim-first re-run's ceiling wait is unpriced on the bench,
   and two of its cells are cut** (read at `258b7c606`, on `wf-cr`, CR's

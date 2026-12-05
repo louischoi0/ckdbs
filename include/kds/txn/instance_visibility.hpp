@@ -661,6 +661,30 @@ public:
     // the candidate rather than simply skipping the entry.
     std::size_t Reclaim();
 
+    // **The undo purge's horizon source's pass** (TXN-AA-003-S1): `Reclaim`,
+    // unless `reclaim_skip_ids` (`SetHorizonReclaimGap`) is G > 0 and the
+    // candidate is fewer than G ids above the floor, in which case it
+    // returns before the window latch and changes nothing. Then answers
+    // `Floor()`. **Only this caller skips** (TXN-AA-003-Q2 (a)): the
+    // attach raises the floor from 0 at mount, the idle burn's pass is what
+    // ends a burn (`TransactionManager::MaybeBurnIdleBlock`), and
+    // `PublishCommit`'s is already gated by `reclaim_at_`.
+    //
+    // A skip is always safe: it leaves a (window, floor) pair some earlier
+    // pass left, which every reader accepts between two passes (`txn.md`
+    // §4.1); it costs a floor up to G - 1 ids lower than it could be, so
+    // some window lookups and some undo pages kept until a later pass. The
+    // two reads are outside the latch and unordered, which is why G = 0 is
+    // tested first: at 0 every call runs the pass, as before the setting.
+    std::uint64_t HorizonReclaim();
+
+    // `reclaim_skip_ids`, set once at `Expeditor::Open` before any core
+    // attaches;
+    // relaxed, because a stale G only skips or runs one pass more.
+    void SetHorizonReclaimGap(std::uint64_t ids) noexcept {
+        horizon_reclaim_gap_.store(ids, std::memory_order_relaxed);
+    }
+
     std::size_t window_size() const;
     // The window latch: what BA-S2's cell holds to make a reader wait under
     // its kind (`base/contention.hpp`).
@@ -671,6 +695,15 @@ public:
 
 private:
     void NoteSlot(std::uint32_t core) noexcept;
+
+    // `Reclaim`'s pass, answering the candidate it read and the floor it
+    // left as well (`HorizonReclaim`'s pinned count).
+    struct ReclaimPass {
+        std::size_t dropped = 0;
+        std::uint64_t candidate = 0;
+        std::uint64_t reachable = 0;
+    };
+    ReclaimPass RunReclaim();
 
     std::array<CoreVisibilitySlot, server::kMaxCores> slots_{};
 
@@ -710,6 +743,8 @@ private:
     std::size_t reclaim_at_ = kReclaimFloor;
 
     std::atomic<std::uint64_t> floor_{0};
+    // `reclaim_skip_ids` (`HorizonReclaim`); 0 runs every pass.
+    std::atomic<std::uint64_t> horizon_reclaim_gap_{0};
     // `CommitCeiling()`. Monotone: a commit LSN is assigned from one
     // stream under one latch, so a later publication never carries an
     // earlier LSN - but the max is taken rather than assumed, because

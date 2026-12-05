@@ -1,7 +1,7 @@
 # Work order TXN-AA-003 - `Reclaim` returns before the window latch when the floor cannot move: the window's hold that TXN-AA-001's spin cannot cover
 
 Status: **OPEN 2026-12-05 (Q0 (b), CLA's proposal, adopted under auto
-gate, runner run 1796476290351); S0 landed, S1 and S2 not built.**
+gate, runner run 1796476290351); S0 and S1 landed, S2 not built.**
 Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
@@ -281,6 +281,45 @@ is the plain one in §7a.2.
   most; and a variant holding a `READ ONLY` snapshot across the stop,
   which reads KG-525 and is not a gate.
 
+## 7b. S1 - the skip behind `reclaim_skip_ids`
+
+Built on `wf-txn-aa-003` from `6a0ea8972`; `[source-read]` at S1's commit.
+
+- **The setting** (Q1 (a), R1): boot key `reclaim_skip_ids`, an id count,
+  default 0, refused above 2^48 - 1 (`Expeditor::Config`), handed to the
+  instance visibility in `Expeditor::Open` right after it is built, before
+  any core attaches (`InstanceVisibility::SetHorizonReclaimGap`). Named by
+  the quantity, as `kds.conf.sample`'s neighbours are; no existing setting
+  expresses it.
+- **The skip** (Q2 (a), Q5 (a)): `InstanceVisibility::HorizonReclaim()`,
+  the horizon source's whole body (`include/kds/txn/manager.hpp`'s
+  `SetHorizonSource` lambda). G read first; at G = 0 it is `Reclaim()`
+  then `Floor()`, as before. At G > 0 it reads the floor, then the
+  candidate, both unlatched, and returns the floor read when the candidate
+  is below it or fewer than G ids above it. `Reclaim()` is unchanged and
+  is what the attach, `PublishCommit` and the burn call.
+- **The counters** (R2): three contention tallies, per-core relaxed
+  words read by `sys.meta` (`docs/rules/rules.md` §3a: a wait-free word a
+  core writes, no switch, consumed by whoever reads the view):
+  `contention_horizon_reclaims`, `_skipped`, `_pinned` - a pass that ended
+  with the floor more than G ids below the candidate it read (at G = 0,
+  any pinned pass). H1 reads `skipped / (reclaims + skipped)`, H1a
+  `pinned / reclaims`, both in S2's run.
+- **Restated**: `docs/spec/txn.md` §4.1 (the floor's definition now names
+  the candidate and the pinned pass; the undo purge's paragraph the skip,
+  the callers that never skip, and that a pinned floor never skips),
+  `docs/spec/client-manual.md`, `manual/server/server.md`,
+  `kds.conf.sample`, the comments at the horizon source and the burn.
+- **Cells** (`tests/instance_visibility_test.cpp`): G = 0 parity against
+  `Reclaim`; the skip with the window latch held by the test (an answer
+  within 5 s is the proof the skip took no latch) and the pass at G; the
+  pinned count with a live snapshot; **H3**: two attached cores, the
+  window 4,608 entries, the commits stopped, G = 2^48 - 1 (so a burn whose
+  pass could skip would drain nothing) - at most one burn a core in 10
+  ticks, gate shut; **KG-525's variant** (not a gate): a snapshot held
+  across the stop reads 18 burns in 10 ticks on 2 idle cores
+  `[measured]`, and at most 2 once it ends.
+
 ## 8. Stage log (CLA, appended as stages land)
 
 ### Written 2026-12-05, not opened
@@ -311,3 +350,27 @@ is the plain one in §7a.2.
   rejected: the run's instruction requires each mark to name it.
 - Documents only: no build, no suite run (a docs-only change, `CLAUDE.md`
   "Never push"), no measurement; overhead measured at the close.
+
+### TXN-AA-003-S1 - landed 2026-12-05
+
+- [implemented] `reclaim_skip_ids` (default 0, today's behaviour) and
+  `InstanceVisibility::HorizonReclaim`, the horizon source's pass, which
+  returns before the window latch while the candidate is fewer than G ids
+  above the floor; `Reclaim` unconditional for the attach, `PublishCommit`
+  and the burn (§7b). Three `sys.meta` contention tallies for H1 and H1a.
+- [verified] H3 in-process: at G = 2^48 - 1, two idle cores, window 4,608,
+  at most one burn a core in 10 ticks and the gate shut.
+- [measured] KG-525 reproduced in-process: 18 burns in 10 ticks on 2 idle
+  cores with an old snapshot held, at most 2 after it ends (not a gate).
+- Review (`critics-developer`): no correctness defect; four comment errors
+  fixed in place (the race's direction, `MaybeBurnIdleBlock`'s name, the
+  set site `Expeditor::Open`, G = 2 in the parity cell); applied: the H3
+  cell made to fail if the burn's pass could skip (G = the id space), the
+  latch-held skip cell given a 5 s deadline on a second thread instead of
+  a hang, the test helpers folded (`TickIdle`, `CommitOne`), `txn.md`
+  §4.1's sentence that a pinned floor never skips. Rejected: exposing
+  `kBurnWindowThreshold` for the test (a raised threshold already fails
+  the cells' `burns >= 1`); folding `ReclaimPass`'s local (no gain).
+- Full suite (Debug, `ctest -LE bs-nightly -j4` under `mlock build`): 0
+  failed of 6,011, 304 s; 3 cells disabled and 2 skipped in their own source, none of them this change's. Overhead
+  not measured; measured at the milestone's close (S2).
