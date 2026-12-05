@@ -498,7 +498,7 @@ order, whose own text says what it does with it.
 | KG-330 | A write found by a key (DU) | DU and DT were joined at a merge, and the joined tree was not measured | FM | FM-S3 | measure | *`docs/spec/index.md`* | `5f9b65460` (n) | no code cited |
 | KG-331 | A write found by a key (DU) | A collection's read error is the statement's | FH | FH-S3 | fix | *`docs/spec/index.md`* | `0babe36e6` (s) | no code cited |
 | KG-332 | A write found by a key (DU) | A write whose `WHERE` holds a subquery takes no arm and no bound | FH | FH-S3 | fix | *`docs/spec/index.md`* | `0babe36e6` (s) | no code cited |
-| KG-333 | A write found by a key (DU) | `PURGE` takes no list and no index | FH | FH-S3 | fix | *`docs/spec/index.md`* | `0babe36e6` (s) | no code cited |
+| KG-333 | A write found by a key (DU) | `PURGE` takes no list and no index | FH | FH-S3 | fix | *`docs/spec/index.md`* | `0babe36e6` (s) | no code cited; **retired** by KEY-AA-001-S4: `PURGE FROM` is no statement |
 | KG-334 | A write found by a key (DU) | A one-sided or strict range on an indexed column is no index range | FH | FH-S3 | fix | *`docs/spec/index.md`* | `0babe36e6` (s) | no code cited |
 | KG-335 | A write found by a key (DU) | A write's plan is narrower than a read's | FG | FG-S4 | fix | *`docs/spec/index.md`* | `0babe36e6` (s) | no code cited |
 | KG-336 | A write found by a key (DU) | `ANALYZE` of a write names the arm that answered and nothing of its cost | FE | FE-S1 | fix | *`docs/spec/index.md`* | `0babe36e6` (s) | no code cited |
@@ -567,7 +567,7 @@ order, whose own text says what it does with it.
 | KG-399 | The heap as data pages (DN) | The query layer refuses `keyidentity` | FI | FI-S2 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
 | KG-400 | The heap as data pages (DN) | Partly filled pages are abandoned at each restart | FC | FC-S5 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
 | KG-401 | The heap as data pages (DN) | The release is slow and walks whole | FC | FC-S5 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
-| KG-402 | The heap as data pages (DN) | `PURGE` on a heap walks the whole heap | FC | FC-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
+| KG-402 | The heap as data pages (DN) | `PURGE` on a heap walks the whole heap | FC | FC-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited; **retired** by KEY-AA-001-S4: `PURGE FROM` is no statement |
 | KG-403 | The heap as data pages (DN) | A placement hint declined for its `min_key` is fetched again per insert | FM | FM-S2 | measure | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
 | KG-404 | The heap as data pages (DN) | `PURGE`'s `[quiet-wrong]` horizon premise is load-bearing on every heap `DELETE` | EX | EX-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | rewritten by FU-S2: the autocommit half held by a cell; `READ ONLY` and `READ COMMITTED` views, and a reader added later, held by none |
 | KG-405 | The heap as data pages (DN) | A take-back's unlogged index entry can name a freed slot after a crash | EY | EY-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `bc8c9d97f` (s) | no code cited |
@@ -587,7 +587,7 @@ order, whose own text says what it does with it.
 | KG-419 | The unasked index purge (DW) | Its state is memory's, and so is its signal's | FC | FC-S4 | fix | *`docs/spec/index.md`* | `f85aa3042` (s) | no code cited |
 | KG-420 | The unasked index purge (DW) | A rolled-back `INSERT`'s dead entries are in no count | FC | FC-S4 | fix | *`docs/spec/index.md`* | `f85aa3042` (s) | no code cited |
 | KG-421 | The unasked index purge (DW) | A heap's first pass may be bought by its deletes | FC | FC-S4 | fix | *`docs/spec/index.md`* | `f85aa3042` (s) | no code cited |
-| KG-422 | The unasked index purge (DW) | The row is not purged | FC | FC-S4 | fix | *`docs/spec/index.md`* | `f85aa3042` (s) | no code cited |
+| KG-422 | The unasked index purge (DW) | The row is not purged | FC | FC-S4 | fix | *`docs/spec/index.md`* | `f85aa3042` (s) | no code cited; **retired** by KEY-AA-001-S4: the engine retires the row unasked (KEY-AA-001-S3, `heap-and-tuple.md` §4.1e) |
 | KG-423 | The unasked index purge (DW) | A leaf's first entry stays | FC | FC-S4 | fix | *`docs/spec/index.md`* | `f85aa3042` (s) | no code cited |
 | KG-424 | The unasked index purge (DW) | `sys.meta`'s `index_purge` section is core 0's | FE | FE-S5 | fix | *`docs/spec/index.md`* | `f85aa3042` (s) | no code cited |
 | KG-425 | The unasked index purge (DW) | Not explained | FM | FM-S5 | measure | *`docs/spec/index.md`* | `f85aa3042` (s) | no code cited |
@@ -616,7 +616,7 @@ order, whose own text says what it does with it.
 | KG-448 | A primary key over the Keystone (DR) | A row may name another key's home | FH | FH-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
 | KG-449 | A primary key over the Keystone (DR) | A descending prefix of an embedded key is sorted | FH | FH-S2 | fix | *`docs/spec/heap-and-tuple.md`* | `78f98354b` (n) | no code cited |
 | KG-450 | A primary key over the Keystone (DR) | An embedded key's literal prefix with a join on a column past the key is a range per outer row | FH | FH-S1 | measure | *`docs/spec/heap-and-tuple.md`* | `cf3f5bb87` (n) | no code cited |
-| KG-451 | A primary key over the Keystone (DR) | `PURGE` on an embedded key names a live key by its id | FI | FI-S1 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
+| KG-451 | A primary key over the Keystone (DR) | `PURGE` on an embedded key names a live key by its id | FI | FI-S1 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited; **retired** by KEY-AA-001-S4: `PURGE FROM` is no statement |
 | KG-452 | A primary key over the Keystone (DR) | A btree's indexed key keeps its dead entries until a purge, and its delete-marked rows until a statement | FC | FC-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
 | KG-453 | A primary key over the Keystone (DR) | An embedded relation's `next_id` is its highest key's id plus one | FE | FE-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
 | KG-454 | A primary key over the Keystone (DR) | `WAYSTONE ON` over a read by an embedded key is refused `Unsupported` | FJ | FJ-S1 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
@@ -664,6 +664,11 @@ order, whose own text says what it does with it.
 | KG-517 | Statement scheduling | What GD's cuts and its frame cache do to a statement's server CPU is unmeasured: M1 inside its same-binary controls in 20 cells of 20, twice, on a host that cannot resolve it | - | - | - | `docs/spec/sched.md` | `85d92ba8e` | added at GD's close |
 | KG-518 | WAL | Scenario 5's split bytes are median divisions of mid-chain leaves, not append splits | - | - | - | `docs/spec/heap-and-tuple.md` | `7005d128a` | added at BTREE-AA-001's close |
 | KG-519 | WAL | A leaf split's record images the parent whole | - | - | - | `docs/spec/wal.md` | `7005d128a` | added at BTREE-AA-001's close |
+| KG-520 | Keystone ids | A leaf a `PURGE` emptied stays in the leaf chain, and a range walk pays for it, about 2 µs a leaf | - | - | - | `docs/spec/heap-and-tuple.md` | `52d6f4f6f` | added at TXN-AA-002's close |
+| KG-521 | Multi-core state | A Cabin set banked after a commit can be served to a reader that holds an older snapshot and no transaction id (a `READ ONLY` transaction, an autocommit `SELECT`); read, not executed (`[quiet-wrong]` if it reproduces) | - | - | cell | `docs/spec/cabin.md` | `863b0c2a5` (read) | added at KEY-AA-001-S0, outside that order's scope |
+| KG-522 | Keystone ids | A tombstone whose retire note is lost waits for a write to its leaf: the btree retire's driver visits only the leaves a `DELETE` noted, and no pass walks a relation whole | - | - | - | `docs/spec/heap-and-tuple.md` | `d58250b73` | added at KEY-AA-001-S3; its row here at S6 |
+| KG-523 | Keystone ids | A key `UPDATE` moves one row of a btree, and nothing else: a heap's, a multi-row one and `ON CONFLICT DO UPDATE` assigning the key are refused `NotImplemented`; a refusal after the old key's delete-mark is not re-run | - | - | - | `docs/spec/heap-and-tuple.md` | `3aec3fa73` | added at KEY-AA-001-S5; its row here at S6 |
+| KG-524 | Keystone ids | With the engine's retire, C02's short types' p99 means read 0.5 to 4.2 % above the opening commit's over six reps an arm, the median rep inside its spread, none separated (p >= 0.120); 1.1 % more device bytes a commit; Payment's in two of the closing commit's reps is not explained | - | - | measurement | `docs/spec/heap-and-tuple.md` | `5cd96b9d0` | added at KEY-AA-001-S6; restated at set 4 |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

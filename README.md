@@ -53,7 +53,7 @@ UPDATE orders SET status = 'FINALIZED' WHERE status = 'NEW';
 |---|---|
 | **Group bounds** — `CREATE ASSERTION` on per-group `COUNT(*)` / `SUM(col)` limits, checked in O(1) per write | count and compare before every write, and reconcile races |
 | **Transition constraints** — `CREATE TRANSITION` declares a column's legal state changes | check `old → new` in every writer |
-| **Issue-once identity** — a row's tuple key is never reused for another committed row, unless an explicit `PURGE` frees it | guard against a stale id pointing at the wrong row |
+| **One row per key at a time** — a tuple key names at most one live row at any instant; a deleted value of a declared key is free to be named again, a key `UPDATE` moves its row on a `BTREE` relation that declares the key, every rebind is in the log, and the engine issues no id twice | guard against a stale id pointing at the wrong row |
 | **Referential integrity and unique indexes** | confirm a parent exists, or that a value is not taken |
 | **Chosen durability** — `strict`, `group` or `relaxed` per transaction, with the loss window stated | guess what an acknowledgment meant |
 

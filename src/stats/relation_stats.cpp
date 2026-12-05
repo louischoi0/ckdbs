@@ -17,6 +17,8 @@ void RelationStats::Record(std::uint32_t core, catalog::Oid oid, RelationWrite k
             case RelationWrite::kDelete: a.deletes.add(rows); break;
             case RelationWrite::kPurge: a.purged.add(rows); break;
             case RelationWrite::kKeyUpdate: a.key_updates.add(rows); break;
+            case RelationWrite::kRebind: a.rebinds.add(rows); break;
+            case RelationWrite::kRebindSpill: a.rebind_spills.add(rows); break;
         }
     });
 }

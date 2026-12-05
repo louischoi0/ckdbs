@@ -80,6 +80,7 @@ Normative coding rules for the KDS storage engine. Rules only: design rationale 
 
 - Deterministic simulation is a first-class constraint. All of the following must go through injectable interfaces: file/disk I/O, wall-clock and monotonic time, randomness, and cross-core wakes.
 - Direct syscalls, `std::chrono` reads inside engine logic, and ad-hoc thread creation are forbidden outside the platform layer.
+- **One reader of the host and the devices.** A property of the host or of a device from `/sys`, `/proc` or `statx` is read only through `kds::platform::inspect` (`src/platform/inspect/`, `include/kds/platform/inspect/`): its fact table in `fact_table.hpp` is the one list of names, each fact carries its source and its status, and no other C++ code in `src/`, `include/` or `tools/` reads those sources for such a property (TOOL-AA-001 R2). A script outside the build (a measurement driver) is outside the rule and reads them through `kds-inspect --format=json` where it can. A standard-library query (`std::thread::hardware_concurrency()`) is outside it until the server links the library (R7 of that order).
 - The entire engine must be runnable single-threaded under a simulated scheduler with fault injection (I/O errors, torn writes, kick delay).
 - Every subsystem ships tests: encode/decode round-trips, invariant checks (`min_key` rule, super-column tearing), and crash-consistency tests for anything touching the WAL.
 

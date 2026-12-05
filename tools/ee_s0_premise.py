@@ -20,9 +20,6 @@ by round:
   that reservation and waits for the reserver's decide
   (`AdmitInsert`'s `reserver`, `NoteBlockingWriter`) with no slot - the
   `IsInFlight` poll. The holder rolls back, so the waiter is admitted.
-- `purge`: the holder deletes a row and holds the delete; the waiter's
-  `PURGE` of that key waits for the deleter's decide
-  (`DispatchOutcome::PurgeWait`, polled). The holder commits.
 
 A wait that is not woken ends when the waiter's reactor next polls: at the
 core's WAL drain tick (`wal_drain_interval_us`, 1 ms by default), or with
@@ -135,7 +132,6 @@ def wake_cell(server, rounds, hold_ms, cap):
     must(holder, "INSERT INTO ee_row VALUES (1, 0)")
     must(holder, "CREATE TABLE ee_book (id int64, flight int64) BTREE")
     must(holder, f"CREATE ASSERTION ee_cap ON ee_book GROUP BY (flight) CHECK COUNT(*) <= {cap}")
-    must(holder, "CREATE TABLE ee_purge (id int64, v int64) BTREE")
     next_id = [1]
 
     def book(conn, flight, n):
@@ -145,28 +141,23 @@ def wake_cell(server, rounds, hold_ms, cap):
             next_id[0] += 1
         must(conn, "INSERT INTO ee_book VALUES " + ",".join(vals))
 
-    must(holder, "INSERT INTO ee_purge VALUES " +
-         ",".join(f"({k}, 0)" for k in range(1, rounds + 1)))
-    lags = {"slot": [], "assertion": [], "purge": []}
-    replies = {"slot": {}, "assertion": {}, "purge": {}}
+    lags = {"slot": [], "assertion": []}
+    replies = {"slot": {}, "assertion": {}}
     cores = []
     for r in range(rounds):
         flight = 1000 + r
         book(holder, flight, cap - 1)
-        order = ["slot", "assertion", "purge"] if r % 2 == 0 else ["purge", "assertion", "slot"]
+        order = ["slot", "assertion"] if r % 2 == 0 else ["assertion", "slot"]
         for arm in order:
             must(holder, "BEGIN", "BEGIN")
             if arm == "slot":
                 must(holder, "UPDATE ee_row SET v = v + 1 WHERE id = 1")
                 stmt, decide = "UPDATE ee_row SET v = v + 1 WHERE id = 1", "COMMIT"
-            elif arm == "assertion":
+            else:
                 must(holder, f"INSERT INTO ee_book VALUES ({next_id[0]}, {flight})")
                 next_id[0] += 1
                 stmt, decide = f"INSERT INTO ee_book VALUES ({next_id[0]}, {flight})", "ROLLBACK"
                 next_id[0] += 1
-            else:
-                must(holder, f"DELETE FROM ee_purge WHERE id = {r + 1}")
-                stmt, decide = f"PURGE FROM ee_purge WHERE id = {r + 1}", "COMMIT"
             cores.append((arm, core_of(holder), core_of(waiter)))
             out = {}
 

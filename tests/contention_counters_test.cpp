@@ -371,16 +371,20 @@ TEST(ContentionCountersTest, AWordMoveCountsUnderItsCauseAndAPeersMemoDropCounts
     }
     EXPECT_GE(Of(Tally::kWordMovesRoot) - root, 1u) << "a root growth went uncounted";
 
-    // A `PURGE` asks the in-flight tables whether each row's writer decided
-    // (a named key asks only once its key unit's borrow is refused, which no
-    // single session reaches). The deleter is decided, so every ask misses.
+    // The retire's driver asks the in-flight tables whether a tombstone's
+    // deleter decided (a named key asks only once its key unit's borrow is
+    // refused, which no single session reaches). The deleter is decided, so
+    // every ask misses.
     run(0, "INSERT INTO census_two VALUES (5000, 1)");
     run(0, "DELETE FROM census_two WHERE id = 5000");
     const std::uint64_t asks = Of(Tally::kInFlightAsks);
     const std::uint64_t misses = Of(Tally::kInFlightMisses);
-    EXPECT_EQ(rig->core(0).dispatcher().Dispatch("PURGE FROM census_two WHERE id = 5000").response,
-              "PURGED 1");
-    EXPECT_GE(Of(Tally::kInFlightAsks) - asks, 1u) << "a purge's in-flight ask went uncounted";
+    for (int step = 0; step < 100; ++step) {
+        auto owed = rig->core(0).dispatcher().StepTombstoneRetire(64);
+        ASSERT_TRUE(owed.ok()) << owed.status().message();
+        if (!owed.value()) break;
+    }
+    EXPECT_GE(Of(Tally::kInFlightAsks) - asks, 1u) << "a retire's in-flight ask went uncounted";
     EXPECT_EQ(Of(Tally::kInFlightMisses) - misses, Of(Tally::kInFlightAsks) - asks)
         << "a decided writer's ask was not counted as a miss";
 }

@@ -260,18 +260,17 @@ StatusOr<SelectList> CompileSelectList(const catalog::TableAccess& access,
 // Resolve an UPDATE's SET list against the relation, before any storage is
 // touched (keystoneid-invariant.md K-M3).
 //
-// Two refusals, and the distinction between their codes is the policy
+// Its refusals, and the distinction between their codes is the policy
 // rules.md states: `kInvalidArgument` for a column the relation has not
-// got - simply wrong - and **`kUnsupported` for the tuple key**, which
-// is understood and declined. K2 makes a Keystone id immutable for the
-// life of the tuple: the clustered tree, every secondary index entry,
-// every Cabin entry and every recorded trail address the row by that id,
-// so changing it in place would retarget all of them at once and no
-// per-tuple validation could detect it. The refusal is not a missing
-// feature to be implemented later - it is the invariant - which is why
-// this is J2's `Unsupported`-with-a-position and never a slow path.
+// got - simply wrong; `kUnsupported` for `keyidentity` on a hidden
+// Keystone, the engine's id, understood and declined; `kNotImplemented`
+// for a heap's tuple key. No write changes the id a stored tuple carries
+// (K2): the clustered tree, every secondary index entry, every Cabin entry
+// and every recorded trail address the row by it, so an assignment to a
+// declared key is marked here (`CompiledAssignment::key`) and the
+// statement moves the row (`heap-and-tuple.md` §4.1f).
 //
-// Both messages carry `Assignment::byte_offset`. Called at compile time,
+// Every message carries `Assignment::byte_offset`. Called at compile time,
 // once per statement, so the row loop below it can assume every target is
 // a real, assignable column.
 //
@@ -292,11 +291,29 @@ struct CompiledAssignment {
     // constant whose fold failed - the row that meets that failure raises it
     // before any foreign-key check.
     std::optional<parser::AstValue> constant;
+    // The column is the tuple key, or a column of an embedded primary key
+    // (KEY-AA-001, K2 lifted): the assignment may move the row to another
+    // key, which is the statement's to do and no cell's re-encode.
+    bool key = false;
 };
 
+// **A tuple key may be assigned on a btree whose key is declared**
+// (KEY-AA-001-S5; `docs/spec/heap-and-tuple.md` §4.1f): the Keystone column,
+// or a column of an embedded primary key. Refused here: `keyidentity` on a
+// hidden Keystone (`Unsupported`, the id is the engine's) and any tuple key
+// on a heap (`NotImplemented`). `key_at`, where given, takes the byte of the
+// first assignment that names the key, and stays empty where none does.
 Status CompileAssignments(const catalog::TableAccess& access,
                           const std::vector<parser::Assignment>& assignments,
                           std::vector<CompiledAssignment>* compiled = nullptr,
-                          const SubqueryResolver* subqueries = nullptr);
+                          const SubqueryResolver* subqueries = nullptr,
+                          std::optional<std::uint32_t>* key_at = nullptr);
+
+// **A key `UPDATE` names exactly one row by its key whole with `=`**
+// (KEY-AA-001 KU-9, Q11 (a)): `WriteKeyOf`'s test. `NotImplemented` at
+// `byte`, the key assignment's, for every other `WHERE` - a list, a range, a
+// walk - whose statement could meet a row it placed.
+Status KeyUpdateNamesOneRow(const catalog::TableAccess& access, const Step& where,
+                            std::uint32_t byte);
 
 }  // namespace kds::exec

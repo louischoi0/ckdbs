@@ -172,8 +172,8 @@ TEST_F(FuPremiseTest, ARowWhoseHeadWriterRolledBackUnderTheBackfillIsIndexedAtIt
     EXPECT_EQ(Run("SELECT id FROM t WHERE v = 30"), "id\\n2");
 }
 
-// **KG-404, the autocommit half of `PURGE`'s horizon premise**
-// (`heap-and-tuple.md` §4.1c; `heap_release.cpp`, `HeapSlotRelease::Collect`):
+// **KG-404, the autocommit half of the retire's horizon premise**
+// (`heap-and-tuple.md` §4.1e; `heap_release.cpp`, `HeapSlotRelease::Collect`):
 // the release retires a hidden-Keystone heap's tombstone once its deleter is
 // resolved for every reader, so a view that can still see the row must be
 // registered with the horizon. An autocommit `SELECT`'s view is, through its

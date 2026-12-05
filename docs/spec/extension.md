@@ -144,7 +144,7 @@ is held with no compiled key (`ExprCabinRef::blocked_by`), so
   not on a module's return in one process (a process cannot change its
   linked modules), so a test releasing its seam reloads the memo.
 
-`PURGE`, `ALTER TABLE ... DROP COLUMN` (refused while any Cabin text cannot
+A tombstone's retire, `ALTER TABLE ... DROP COLUMN` (refused while any Cabin text cannot
 be read) and a rollback witness nothing and are not gated. `DROP EXTENSION`
 stays RESTRICTed by the key's text (§5).
 

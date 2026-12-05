@@ -376,7 +376,7 @@ over `(a, b)`) encode `a`, leave the rest zero, and land on the first entry
 that can match.
 
 Two entries may also share a `(key, tuple key)` pair — an UPDATE that changes a
-covered column appends one, as does a rolled-back or purged key named again
+covered column appends one, as does a rolled-back or deleted key named again
 with another covered value — and that is information, so it is kept. A
 **byte-identical** entry is not, and `IndexInsert` reports it rather than
 storing it twice: nothing reclaims an index entry, and a probe that resolved
@@ -1152,7 +1152,15 @@ order. The acts, in one autocommit transaction at READ COMMITTED:
      spills, so the re-read meets the row restored, not the dead value; a
      re-read that finds the row exactly as copied fails the build with the
      decode's own status. Before G24 the build was refused `NotFound`,
-     never wrong.
+     never wrong. **Any version's released value is answered the same way
+     since KEY-AA-001-S3** (RD1): the retire of a row's tombstone releases
+     its values beside the backfill, under `IX`, once the slot is keyless -
+     so a row staged live and then deleted, resolved and retired is read
+     again and found gone, owed nothing; one that differs is indexed as it
+     stands; one exactly as copied keeps the failure. The index purge's
+     judge (§2.2) reads the same way. It over-keeps and never under-keeps:
+     an entry appended for a version retired a moment later is subtracted
+     by the row's re-check.
    - The build's view is re-minted per slice, so its core's snapshot bound
      moves. Its in-flight id still holds the floor, and with it every core's
      undo recycling, for the build's length.

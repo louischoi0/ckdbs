@@ -212,13 +212,16 @@ add_executable(kds_tests
     command_dispatcher_test.cpp
     supplied_key_test.cpp
     sorted_leaf_named_keys_test.cpp
-    purge_key_test.cpp
+    key_rebind_test.cpp
+    tombstone_retire_test.cpp
+    key_rebind_consumers_test.cpp
+    key_update_test.cpp
     fu_premise_cells_test.cpp
     fu_admitted_answers_test.cpp
     purge_key_crash_test.cpp
+    key_rebind_crash_test.cpp
     varheap_carry_crash_test.cpp
     packed_row_crash_test.cpp
-    purge_key_rig_test.cpp
     sorted_leaf_crash_test.cpp
     sorted_leaf_rig_test.cpp
     tcp_server_test.cpp
@@ -337,8 +340,13 @@ add_executable(kds_tests
     wal_golden_log_test.cpp
     wal_shared_stream_test.cpp
     wal_recycle_premise_test.cpp
+    inspect_test.cpp
 )
-target_link_libraries(kds_tests PRIVATE kds kds_sim GTest::gtest GTest::gtest_main Threads::Threads)
+target_link_libraries(kds_tests PRIVATE kds kds_sim kds_inspect GTest::gtest GTest::gtest_main Threads::Threads)
+
+# TOOL-AA-001-S1: inspect_test.cpp runs the tool for its exit statuses.
+add_dependencies(kds_tests kds-inspect)
+target_compile_definitions(kds_tests PRIVATE KDS_INSPECT_BIN="$<TARGET_FILE:kds-inspect>")
 
 # A linked extension module's own cells (FP-S6, FP-R8): every
 # `contrib/<id>/tests/*.cpp` of a module in KDS_EXTENSIONS joins kds_tests.

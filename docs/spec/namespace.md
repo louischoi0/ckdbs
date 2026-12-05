@@ -62,8 +62,8 @@ enforces.
 Consequences, all of them load-bearing:
 
 - `(oid, tuple key)` stays unique without a namespace qualification - unique at
-  any instant, and for life up to a `PURGE` that frees a key, which every
-  advisory structure re-checks against the row now there
+  any instant, and for life up to a `DELETE`, which frees the key; every
+  advisory structure re-checks a stored key against the row now there
   (`heap-and-tuple.md` §4.1c) - so every advisory structure keyed by oid -
   Waystone trails, access stats, Cabin bounds - needs no namespace context
   and none of them changes.
@@ -209,7 +209,7 @@ in the session's.
   `well_known.hpp`.
 - Qualified names are accepted anywhere a relation name is accepted:
   `SELECT` (`FROM` and every `JOIN`, and inside every subquery block),
-  `INSERT`, `UPDATE`, `DELETE`, `PURGE`, `REFERENCES`, `ALTER TABLE`,
+  `INSERT`, `UPDATE`, `DELETE`, `PURGE DROPPED COLUMNS`, `REFERENCES`, `ALTER TABLE`,
   `DROP TABLE`, `CREATE INDEX`, `CREATE CABIN`, `CREATE ASSERTION`,
   `CREATE TRANSITION` and `DESCRIBE`. Each resolves as NS5
   states.

@@ -233,7 +233,7 @@ shared lookup machinery but different lifecycle contracts:
 
 | Field | Width | Notes |
 |---|---|---|
-| tuple key | 48 bit | Keystone id, authoritative (K1 invariants: never reused except after a `PURGE` freed it, never changed - `DELETE` writes the departure and `PURGE` writes none) |
+| tuple key | 48 bit | Keystone id, authoritative (K1 invariants: bound to one row at a time, a deleted key free, never changed - `DELETE` writes the departure and the row's retire writes none) |
 | flags | 8 bit | includes `RESERVED` (bit 0), **set on every entry the reservation path wrote and never cleared on the live path since CK**: a committed entry carries it as an undecided one does, so no reader may trust it as "in flight" (CK-R4, `[quiet-wrong]`) - the one place it is read is replay's check of a record's own bytes - and `ORPHANED` (bit 3, `kEntryOrphaned`) for an entry whose reservation aborted (AS6b, §7) |
 | reserved | 8 bit | alignment; the word is the Keystone word's layout (BK-R2) |
 | location hint: page id / epoch / slot | 64 bit | advisory; shares Waystone validation rules; on hint failure fall back to tuple key descent and heal in place |
@@ -885,7 +885,7 @@ the build's core or another. The protocol is not built.
 
 | Column | Type | Notes |
 |---|---|---|
-| id | int64 | the row's own Keystone id, which is the assertion's id (K1: never reused) |
+| id | int64 | the row's own Keystone id, which is the assertion's id (issued by the engine, and no id is issued twice: `keystoneid-invariant.md` K1, K3) |
 | target_oid | int32 | RESTRICT on relation drop |
 | cabin_root | int64 | Bound Cabin anchor page id |
 | flags | int32 | reserved (deferrable/not-valid bits), written 0 |

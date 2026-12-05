@@ -1,0 +1,1419 @@
+{
+ "mono_off_us_used": 1796048078175200,
+ "mono_off_us_now": 1796048078175197,
+ "reps": {
+  "A1": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-124831-smoke",
+   "nopm": 86850.0,
+   "tps": 3205.3,
+   "commits": 673117,
+   "failed": 0,
+   "serialization": 22,
+   "tx": {
+    "new_order": {
+     "commits": 303975,
+     "p50_ms": 2.677,
+     "p90_ms": 10.934,
+     "p95_ms": 13.125,
+     "p99_ms": 22.488,
+     "p999_ms": 175.763,
+     "max_ms": 683.159
+    },
+    "payment": {
+     "commits": 290350,
+     "p50_ms": 3.491,
+     "p90_ms": 13.257,
+     "p95_ms": 16.349,
+     "p99_ms": 26.87,
+     "p999_ms": 365.454,
+     "max_ms": 683.263
+    },
+    "order_status": {
+     "commits": 27059,
+     "p50_ms": 0.5,
+     "p90_ms": 2.542,
+     "p95_ms": 4.868,
+     "p99_ms": 15.492,
+     "p999_ms": 64.545,
+     "max_ms": 679.535
+    },
+    "stock_level": {
+     "commits": 27112,
+     "p50_ms": 1.444,
+     "p90_ms": 2.858,
+     "p95_ms": 3.899,
+     "p99_ms": 13.385,
+     "p999_ms": 65.843,
+     "max_ms": 680.765
+    },
+    "delivery": {
+     "commits": 24621,
+     "p50_ms": 2636.391,
+     "p90_ms": 17533.989,
+     "p95_ms": 20267.24,
+     "p99_ms": 25618.921,
+     "p999_ms": 26115.317,
+     "max_ms": 26218.902
+    }
+   },
+   "delivery_ratio": 0.899,
+   "delivery_queued": 27378,
+   "delivery_queue_end": 2753,
+   "purge": null,
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.054,
+    "foreign_write_mib": 21.4,
+    "top_cpu": [
+     "claude (4 core\u00b7s)",
+     "kds_server (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "claude (14 MiB)",
+     "kds_server (8 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.23,
+    1.2,
+    2.44
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 243747,
+    "purged": 0,
+    "delete_marked_start": 67213,
+    "delete_marked_end": 310960,
+    "leaves_start": 922,
+    "leaves_end": 4365,
+    "lock_waits": 53723,
+    "lock_wait_s": 382.4
+   },
+   "wait_us_a_commit": {
+    "CPU": 980.6,
+    "Commit": 2595.7,
+    "User I/O": 2.1,
+    "System I/O": 49.9,
+    "CrossCore": 0.0,
+    "Scheduler": 151.9,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 1984.3,
+    "Idle": 2491.7
+   },
+   "server_cpu_us_a_commit": 819.7,
+   "device_ms_a_write": 3.099,
+   "device_write_gib": 21.74,
+   "log_bytes_a_commit": 10443,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 13.5,
+    "w2_flush": 2.5,
+    "w3_sync_wait": 1676.5,
+    "w4_sync": 894.4,
+    "w5_resume": 122.2
+   },
+   "core1_commits_a_releasing_sync": 1.161,
+   "checkpoints": {
+    "runs": 42,
+    "dur_sum_s": 37.39,
+    "dur_median_ms": 857,
+    "over_1s": 20,
+    "pages": 686091,
+    "log_wait_s": 22.63,
+    "data_wait_s": 3.74
+   },
+   "tps_1s": {
+    "median": 3208.0,
+    "secs_under_half_median": 27,
+    "secs_under_quarter_median": 8
+   }
+  },
+  "B1": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-125445-smoke",
+   "nopm": 90799.71428571429,
+   "tps": 3362.8,
+   "commits": 706194,
+   "failed": 0,
+   "serialization": 25,
+   "tx": {
+    "new_order": {
+     "commits": 317799,
+     "p50_ms": 2.47,
+     "p90_ms": 10.42,
+     "p95_ms": 12.922,
+     "p99_ms": 22.503,
+     "p999_ms": 345.233,
+     "max_ms": 629.844
+    },
+    "payment": {
+     "commits": 303651,
+     "p50_ms": 3.276,
+     "p90_ms": 12.867,
+     "p95_ms": 16.015,
+     "p99_ms": 25.413,
+     "p999_ms": 347.471,
+     "max_ms": 629.82
+    },
+    "order_status": {
+     "commits": 28216,
+     "p50_ms": 0.465,
+     "p90_ms": 2.325,
+     "p95_ms": 4.47,
+     "p99_ms": 16.976,
+     "p999_ms": 114.897,
+     "max_ms": 508.11
+    },
+    "stock_level": {
+     "commits": 28328,
+     "p50_ms": 1.287,
+     "p90_ms": 2.575,
+     "p95_ms": 3.494,
+     "p99_ms": 12.679,
+     "p999_ms": 67.992,
+     "max_ms": 508.03
+    },
+    "delivery": {
+     "commits": 28200,
+     "p50_ms": 618.452,
+     "p90_ms": 2684.536,
+     "p95_ms": 3221.571,
+     "p99_ms": 4833.445,
+     "p999_ms": 5180.13,
+     "max_ms": 5254.711
+    }
+   },
+   "delivery_ratio": 0.986,
+   "delivery_queued": 28611,
+   "delivery_queue_end": 407,
+   "purge": null,
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.048,
+    "foreign_write_mib": 2.8,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.74,
+    2.12,
+    2.59
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 279182,
+    "purged": 279260,
+    "delete_marked_start": 81,
+    "delete_marked_end": 3,
+    "leaves_start": 474,
+    "leaves_end": 2369,
+    "lock_waits": 57286,
+    "lock_wait_s": 329.9
+   },
+   "wait_us_a_commit": {
+    "CPU": 886.4,
+    "Commit": 2556.9,
+    "User I/O": 1.7,
+    "System I/O": 46.9,
+    "CrossCore": 0.0,
+    "Scheduler": 111.9,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 1780.5,
+    "Idle": 2377.2
+   },
+   "server_cpu_us_a_commit": 747.3,
+   "device_ms_a_write": 3.241,
+   "device_write_gib": 22.42,
+   "log_bytes_a_commit": 10390,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 11.8,
+    "w2_flush": 2.3,
+    "w3_sync_wait": 1738.3,
+    "w4_sync": 907.4,
+    "w5_resume": 115.8
+   },
+   "core1_commits_a_releasing_sync": 1.15,
+   "checkpoints": {
+    "runs": 42,
+    "dur_sum_s": 36.64,
+    "dur_median_ms": 860,
+    "over_1s": 19,
+    "pages": 700617,
+    "log_wait_s": 21.34,
+    "data_wait_s": 4.15
+   },
+   "tps_1s": {
+    "median": 3331.0,
+    "secs_under_half_median": 32,
+    "secs_under_quarter_median": 6
+   }
+  },
+  "A2": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-130045-smoke",
+   "nopm": 84248.57142857143,
+   "tps": 3109.5,
+   "commits": 652995,
+   "failed": 0,
+   "serialization": 11,
+   "tx": {
+    "new_order": {
+     "commits": 294870,
+     "p50_ms": 2.747,
+     "p90_ms": 11.068,
+     "p95_ms": 13.229,
+     "p99_ms": 23.255,
+     "p999_ms": 314.37,
+     "max_ms": 604.32
+    },
+    "payment": {
+     "commits": 281523,
+     "p50_ms": 3.614,
+     "p90_ms": 13.488,
+     "p95_ms": 16.667,
+     "p99_ms": 28.539,
+     "p999_ms": 360.605,
+     "max_ms": 604.356
+    },
+    "order_status": {
+     "commits": 26226,
+     "p50_ms": 0.506,
+     "p90_ms": 2.537,
+     "p95_ms": 4.762,
+     "p99_ms": 17.318,
+     "p999_ms": 81.495,
+     "max_ms": 501.025
+    },
+    "stock_level": {
+     "commits": 26358,
+     "p50_ms": 1.514,
+     "p90_ms": 2.933,
+     "p95_ms": 4.001,
+     "p99_ms": 13.73,
+     "p999_ms": 55.205,
+     "max_ms": 381.737
+    },
+    "delivery": {
+     "commits": 24018,
+     "p50_ms": 2962.114,
+     "p90_ms": 14040.979,
+     "p95_ms": 16975.937,
+     "p99_ms": 19401.458,
+     "p999_ms": 20976.304,
+     "max_ms": 21182.762
+    }
+   },
+   "delivery_ratio": 0.902,
+   "delivery_queued": 26636,
+   "delivery_queue_end": 2614,
+   "purge": null,
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.049,
+    "foreign_write_mib": 3.4,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.93,
+    2.32,
+    2.63
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 239603,
+    "purged": 0,
+    "delete_marked_start": 60844,
+    "delete_marked_end": 300447,
+    "leaves_start": 863,
+    "leaves_end": 4203,
+    "lock_waits": 51906,
+    "lock_wait_s": 376.7
+   },
+   "wait_us_a_commit": {
+    "CPU": 1017.5,
+    "Commit": 2675.1,
+    "User I/O": 3.3,
+    "System I/O": 50.4,
+    "CrossCore": 0.0,
+    "Scheduler": 146.2,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 2051.0,
+    "Idle": 2575.6
+   },
+   "server_cpu_us_a_commit": 842.6,
+   "device_ms_a_write": 3.231,
+   "device_write_gib": 21.22,
+   "log_bytes_a_commit": 10499,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 14.8,
+    "w2_flush": 2.4,
+    "w3_sync_wait": 1755.4,
+    "w4_sync": 923.6,
+    "w5_resume": 130.8
+   },
+   "core1_commits_a_releasing_sync": 1.149,
+   "checkpoints": {
+    "runs": 42,
+    "dur_sum_s": 36.76,
+    "dur_median_ms": 964,
+    "over_1s": 19,
+    "pages": 667564,
+    "log_wait_s": 21.65,
+    "data_wait_s": 4.53
+   },
+   "tps_1s": {
+    "median": 3082.0,
+    "secs_under_half_median": 25,
+    "secs_under_quarter_median": 7
+   },
+   "ash": {
+    "read": 47310,
+    "in_window": 39372,
+    "session": 38707,
+    "late": 17,
+    "last_after_window_s": 3.92,
+    "commit>=10ms": 18.24,
+    "commit>=20ms": 13.99,
+    "lock>=10ms": 1.75,
+    "lock>=20ms": 0.28,
+    "share_by_class": {
+     "Commit": 52.4,
+     "Application": 35.8,
+     "CPU": 10.9,
+     "System I/O": 0.8,
+     "User I/O": 0.0
+    }
+   }
+  },
+  "B2": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-130643-smoke",
+   "nopm": 83326.85714285714,
+   "tps": 3087.7,
+   "commits": 648421,
+   "failed": 0,
+   "serialization": 24,
+   "tx": {
+    "new_order": {
+     "commits": 291644,
+     "p50_ms": 2.734,
+     "p90_ms": 11.361,
+     "p95_ms": 13.546,
+     "p99_ms": 25.182,
+     "p999_ms": 350.845,
+     "max_ms": 723.083
+    },
+    "payment": {
+     "commits": 278582,
+     "p50_ms": 3.495,
+     "p90_ms": 13.581,
+     "p95_ms": 16.676,
+     "p99_ms": 30.864,
+     "p999_ms": 360.915,
+     "max_ms": 723.081
+    },
+    "order_status": {
+     "commits": 25933,
+     "p50_ms": 0.5,
+     "p90_ms": 2.564,
+     "p95_ms": 5.43,
+     "p99_ms": 16.388,
+     "p999_ms": 92.313,
+     "max_ms": 533.938
+    },
+    "stock_level": {
+     "commits": 26047,
+     "p50_ms": 1.441,
+     "p90_ms": 2.892,
+     "p95_ms": 4.079,
+     "p99_ms": 13.912,
+     "p999_ms": 75.408,
+     "max_ms": 538.178
+    },
+    "delivery": {
+     "commits": 26215,
+     "p50_ms": 516.754,
+     "p90_ms": 2761.263,
+     "p95_ms": 4320.693,
+     "p99_ms": 5041.198,
+     "p999_ms": 5217.828,
+     "max_ms": 5263.57
+    }
+   },
+   "delivery_ratio": 0.993,
+   "delivery_queued": 26399,
+   "delivery_queue_end": 180,
+   "purge": null,
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.048,
+    "foreign_write_mib": 2.9,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (2 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.94,
+    2.32,
+    2.63
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 260106,
+    "purged": 260145,
+    "delete_marked_start": 46,
+    "delete_marked_end": 7,
+    "leaves_start": 459,
+    "leaves_end": 2198,
+    "lock_waits": 51118,
+    "lock_wait_s": 308.0
+   },
+   "wait_us_a_commit": {
+    "CPU": 946.9,
+    "Commit": 2833.8,
+    "User I/O": 2.0,
+    "System I/O": 59.3,
+    "CrossCore": 0.0,
+    "Scheduler": 121.7,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 1847.3,
+    "Idle": 2592.0
+   },
+   "server_cpu_us_a_commit": 776.8,
+   "device_ms_a_write": 3.449,
+   "device_write_gib": 21.17,
+   "log_bytes_a_commit": 10635,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 12.6,
+    "w2_flush": 2.4,
+    "w3_sync_wait": 1900.2,
+    "w4_sync": 962.4,
+    "w5_resume": 119.5
+   },
+   "core1_commits_a_releasing_sync": 1.147,
+   "checkpoints": {
+    "runs": 42,
+    "dur_sum_s": 41.98,
+    "dur_median_ms": 1079,
+    "over_1s": 22,
+    "pages": 673086,
+    "log_wait_s": 26.26,
+    "data_wait_s": 4.71
+   },
+   "tps_1s": {
+    "median": 3108.5,
+    "secs_under_half_median": 32,
+    "secs_under_quarter_median": 11
+   },
+   "ash": {
+    "read": 46007,
+    "in_window": 38083,
+    "session": 37374,
+    "late": 0,
+    "last_after_window_s": 3.93,
+    "commit>=10ms": 19.96,
+    "commit>=20ms": 15.35,
+    "lock>=10ms": 1.07,
+    "lock>=20ms": 0.14,
+    "share_by_class": {
+     "Commit": 55.3,
+     "Application": 33.2,
+     "CPU": 10.5,
+     "System I/O": 1.0
+    }
+   }
+  },
+  "B3": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-131718-smoke",
+   "nopm": 87324.0,
+   "tps": 3235.9,
+   "commits": 679547,
+   "failed": 0,
+   "serialization": 25,
+   "tx": {
+    "new_order": {
+     "commits": 305634,
+     "p50_ms": 2.598,
+     "p90_ms": 11.165,
+     "p95_ms": 13.027,
+     "p99_ms": 25.0,
+     "p999_ms": 320.136,
+     "max_ms": 699.254
+    },
+    "payment": {
+     "commits": 291931,
+     "p50_ms": 3.372,
+     "p90_ms": 13.036,
+     "p95_ms": 15.956,
+     "p99_ms": 27.618,
+     "p999_ms": 360.344,
+     "max_ms": 697.782
+    },
+    "order_status": {
+     "commits": 27174,
+     "p50_ms": 0.486,
+     "p90_ms": 2.46,
+     "p95_ms": 5.387,
+     "p99_ms": 17.149,
+     "p999_ms": 67.346,
+     "max_ms": 399.531
+    },
+    "stock_level": {
+     "commits": 27356,
+     "p50_ms": 1.336,
+     "p90_ms": 2.736,
+     "p95_ms": 3.983,
+     "p99_ms": 13.713,
+     "p999_ms": 67.206,
+     "max_ms": 420.514
+    },
+    "delivery": {
+     "commits": 27452,
+     "p50_ms": 565.637,
+     "p90_ms": 3032.502,
+     "p95_ms": 3925.904,
+     "p99_ms": 5501.226,
+     "p999_ms": 5798.619,
+     "max_ms": 5910.131
+    }
+   },
+   "delivery_ratio": 0.995,
+   "delivery_queued": 27577,
+   "delivery_queue_end": 121,
+   "purge": null,
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.054,
+    "foreign_write_mib": 4.4,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "node-22 (1 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (4 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.26,
+    1.09,
+    2.04
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 271691,
+    "purged": 271760,
+    "delete_marked_start": 70,
+    "delete_marked_end": 1,
+    "leaves_start": 459,
+    "leaves_end": 2280,
+    "lock_waits": 55070,
+    "lock_wait_s": 320.1
+   },
+   "wait_us_a_commit": {
+    "CPU": 915.1,
+    "Commit": 2684.9,
+    "User I/O": 1.9,
+    "System I/O": 52.3,
+    "CrossCore": 0.0,
+    "Scheduler": 117.7,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 1803.7,
+    "Idle": 2470.7
+   },
+   "server_cpu_us_a_commit": 756.0,
+   "device_ms_a_write": 3.267,
+   "device_write_gib": 22.02,
+   "log_bytes_a_commit": 10562,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 11.7,
+    "w2_flush": 2.3,
+    "w3_sync_wait": 1774.4,
+    "w4_sync": 965.8,
+    "w5_resume": 121.4
+   },
+   "core1_commits_a_releasing_sync": 1.155,
+   "checkpoints": {
+    "runs": 41,
+    "dur_sum_s": 38.09,
+    "dur_median_ms": 994,
+    "over_1s": 20,
+    "pages": 680706,
+    "log_wait_s": 23.3,
+    "data_wait_s": 3.74
+   },
+   "tps_1s": {
+    "median": 3187.5,
+    "secs_under_half_median": 33,
+    "secs_under_quarter_median": 6
+   }
+  },
+  "A3": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-132318-smoke",
+   "nopm": 85695.14285714286,
+   "tps": 3165.1,
+   "commits": 664667,
+   "failed": 0,
+   "serialization": 18,
+   "tx": {
+    "new_order": {
+     "commits": 299933,
+     "p50_ms": 2.716,
+     "p90_ms": 11.092,
+     "p95_ms": 13.145,
+     "p99_ms": 22.989,
+     "p999_ms": 313.832,
+     "max_ms": 706.114
+    },
+    "payment": {
+     "commits": 286357,
+     "p50_ms": 3.494,
+     "p90_ms": 13.231,
+     "p95_ms": 16.267,
+     "p99_ms": 26.123,
+     "p999_ms": 361.984,
+     "max_ms": 706.095
+    },
+    "order_status": {
+     "commits": 26656,
+     "p50_ms": 0.502,
+     "p90_ms": 2.5,
+     "p95_ms": 4.821,
+     "p99_ms": 16.921,
+     "p999_ms": 100.002,
+     "max_ms": 614.312
+    },
+    "stock_level": {
+     "commits": 26810,
+     "p50_ms": 1.425,
+     "p90_ms": 2.854,
+     "p95_ms": 3.937,
+     "p99_ms": 13.69,
+     "p999_ms": 79.082,
+     "max_ms": 675.692
+    },
+    "delivery": {
+     "commits": 24911,
+     "p50_ms": 2986.058,
+     "p90_ms": 9012.136,
+     "p95_ms": 11067.254,
+     "p99_ms": 15445.037,
+     "p999_ms": 17238.363,
+     "max_ms": 17461.332
+    }
+   },
+   "delivery_ratio": 0.921,
+   "delivery_queued": 27056,
+   "delivery_queue_end": 2141,
+   "purge": null,
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.05,
+    "foreign_write_mib": 3.6,
+    "top_cpu": [
+     "claude (3 core\u00b7s)",
+     "kds_server (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (4 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    1.05,
+    2.33,
+    2.44
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 246197,
+    "purged": 0,
+    "delete_marked_start": 60957,
+    "delete_marked_end": 307154,
+    "leaves_start": 832,
+    "leaves_end": 4231,
+    "lock_waits": 54172,
+    "lock_wait_s": 382.0
+   },
+   "wait_us_a_commit": {
+    "CPU": 989.3,
+    "Commit": 2668.8,
+    "User I/O": 1.8,
+    "System I/O": 52.6,
+    "CrossCore": 0.0,
+    "Scheduler": 147.0,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 1991.2,
+    "Idle": 2531.3
+   },
+   "server_cpu_us_a_commit": 815.9,
+   "device_ms_a_write": 3.328,
+   "device_write_gib": 21.46,
+   "log_bytes_a_commit": 10510,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 12.4,
+    "w2_flush": 2.4,
+    "w3_sync_wait": 1598.6,
+    "w4_sync": 881.4,
+    "w5_resume": 117.7
+   },
+   "core1_commits_a_releasing_sync": 1.141,
+   "checkpoints": {
+    "runs": 42,
+    "dur_sum_s": 38.64,
+    "dur_median_ms": 1022,
+    "over_1s": 22,
+    "pages": 676642,
+    "log_wait_s": 23.96,
+    "data_wait_s": 4.1
+   },
+   "tps_1s": {
+    "median": 3149.5,
+    "secs_under_half_median": 29,
+    "secs_under_quarter_median": 12
+   }
+  },
+  "B4": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-132916-smoke",
+   "nopm": 85849.14285714286,
+   "tps": 3179.9,
+   "commits": 667773,
+   "failed": 0,
+   "serialization": 10,
+   "tx": {
+    "new_order": {
+     "commits": 300472,
+     "p50_ms": 2.673,
+     "p90_ms": 10.867,
+     "p95_ms": 13.106,
+     "p99_ms": 23.375,
+     "p999_ms": 253.776,
+     "max_ms": 666.753
+    },
+    "payment": {
+     "commits": 286915,
+     "p50_ms": 3.546,
+     "p90_ms": 13.094,
+     "p95_ms": 16.359,
+     "p99_ms": 30.696,
+     "p999_ms": 361.833,
+     "max_ms": 670.493
+    },
+    "order_status": {
+     "commits": 26718,
+     "p50_ms": 0.493,
+     "p90_ms": 2.487,
+     "p95_ms": 4.901,
+     "p99_ms": 16.936,
+     "p999_ms": 70.612,
+     "max_ms": 662.611
+    },
+    "stock_level": {
+     "commits": 26836,
+     "p50_ms": 1.465,
+     "p90_ms": 2.847,
+     "p95_ms": 3.894,
+     "p99_ms": 14.51,
+     "p999_ms": 66.09,
+     "max_ms": 344.393
+    },
+    "delivery": {
+     "commits": 26832,
+     "p50_ms": 785.634,
+     "p90_ms": 3141.133,
+     "p95_ms": 4074.131,
+     "p99_ms": 5155.774,
+     "p999_ms": 5600.313,
+     "max_ms": 5721.297
+    }
+   },
+   "delivery_ratio": 0.991,
+   "delivery_queued": 27084,
+   "delivery_queue_end": 249,
+   "purge": null,
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.048,
+    "foreign_write_mib": 2.9,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.94,
+    2.56,
+    2.62
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 265555,
+    "purged": 265612,
+    "delete_marked_start": 67,
+    "delete_marked_end": 10,
+    "leaves_start": 506,
+    "leaves_end": 2295,
+    "lock_waits": 55491,
+    "lock_wait_s": 337.4
+   },
+   "wait_us_a_commit": {
+    "CPU": 964.2,
+    "Commit": 2639.3,
+    "User I/O": 2.2,
+    "System I/O": 52.4,
+    "CrossCore": 0.0,
+    "Scheduler": 121.6,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 1916.5,
+    "Idle": 2517.0
+   },
+   "server_cpu_us_a_commit": 799.8,
+   "device_ms_a_write": 3.296,
+   "device_write_gib": 21.8,
+   "log_bytes_a_commit": 10592,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 13.8,
+    "w2_flush": 2.5,
+    "w3_sync_wait": 1766.9,
+    "w4_sync": 876.2,
+    "w5_resume": 123.6
+   },
+   "core1_commits_a_releasing_sync": 1.144,
+   "checkpoints": {
+    "runs": 42,
+    "dur_sum_s": 38.66,
+    "dur_median_ms": 1002,
+    "over_1s": 21,
+    "pages": 690302,
+    "log_wait_s": 23.88,
+    "data_wait_s": 3.85
+   },
+   "tps_1s": {
+    "median": 3226.5,
+    "secs_under_half_median": 32,
+    "secs_under_quarter_median": 10
+   },
+   "ash": {
+    "read": 46282,
+    "in_window": 38365,
+    "session": 37693,
+    "late": 37,
+    "last_after_window_s": 3.92,
+    "commit>=10ms": 18.7,
+    "commit>=20ms": 14.81,
+    "lock>=10ms": 0.94,
+    "lock>=20ms": 0.14,
+    "share_by_class": {
+     "Commit": 53.2,
+     "Application": 35.3,
+     "CPU": 10.5,
+     "System I/O": 0.9,
+     "User I/O": 0.0
+    }
+   }
+  },
+  "A4": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-133514-smoke",
+   "nopm": 86889.71428571429,
+   "tps": 3208.2,
+   "commits": 673728,
+   "failed": 0,
+   "serialization": 18,
+   "tx": {
+    "new_order": {
+     "commits": 304114,
+     "p50_ms": 2.715,
+     "p90_ms": 10.579,
+     "p95_ms": 12.883,
+     "p99_ms": 22.578,
+     "p999_ms": 222.716,
+     "max_ms": 850.045
+    },
+    "payment": {
+     "commits": 290470,
+     "p50_ms": 3.615,
+     "p90_ms": 12.983,
+     "p95_ms": 16.171,
+     "p99_ms": 26.727,
+     "p999_ms": 359.493,
+     "max_ms": 832.227
+    },
+    "order_status": {
+     "commits": 27037,
+     "p50_ms": 0.5,
+     "p90_ms": 2.532,
+     "p95_ms": 4.737,
+     "p99_ms": 16.868,
+     "p999_ms": 75.761,
+     "max_ms": 541.022
+    },
+    "stock_level": {
+     "commits": 27192,
+     "p50_ms": 1.523,
+     "p90_ms": 2.876,
+     "p95_ms": 3.787,
+     "p99_ms": 12.69,
+     "p999_ms": 77.459,
+     "max_ms": 489.682
+    },
+    "delivery": {
+     "commits": 24915,
+     "p50_ms": 3421.759,
+     "p90_ms": 14134.115,
+     "p95_ms": 16812.14,
+     "p99_ms": 21387.353,
+     "p999_ms": 22305.11,
+     "max_ms": 22470.194
+    }
+   },
+   "delivery_ratio": 0.908,
+   "delivery_queued": 27447,
+   "delivery_queue_end": 2528,
+   "purge": null,
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.05,
+    "foreign_write_mib": 3.3,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.88,
+    2.36,
+    2.61
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 246295,
+    "purged": 0,
+    "delete_marked_start": 63395,
+    "delete_marked_end": 309690,
+    "leaves_start": 874,
+    "leaves_end": 4316,
+    "lock_waits": 55301,
+    "lock_wait_s": 397.7
+   },
+   "wait_us_a_commit": {
+    "CPU": 1013.0,
+    "Commit": 2508.6,
+    "User I/O": 0.9,
+    "System I/O": 50.4,
+    "CrossCore": 0.0,
+    "Scheduler": 149.2,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 2060.0,
+    "Idle": 2489.4
+   },
+   "server_cpu_us_a_commit": 845.9,
+   "device_ms_a_write": 2.992,
+   "device_write_gib": 21.64,
+   "log_bytes_a_commit": 10411,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 13.0,
+    "w2_flush": 2.4,
+    "w3_sync_wait": 1616.1,
+    "w4_sync": 845.6,
+    "w5_resume": 115.4
+   },
+   "core1_commits_a_releasing_sync": 1.131,
+   "checkpoints": {
+    "runs": 42,
+    "dur_sum_s": 37.9,
+    "dur_median_ms": 951,
+    "over_1s": 20,
+    "pages": 684457,
+    "log_wait_s": 22.54,
+    "data_wait_s": 4.19
+   },
+   "tps_1s": {
+    "median": 3249.0,
+    "secs_under_half_median": 31,
+    "secs_under_quarter_median": 9
+   },
+   "ash": {
+    "read": 47553,
+    "in_window": 39485,
+    "session": 38808,
+    "late": 48,
+    "last_after_window_s": 3.94,
+    "commit>=10ms": 17.59,
+    "commit>=20ms": 13.58,
+    "lock>=10ms": 1.6,
+    "lock>=20ms": 0.28,
+    "share_by_class": {
+     "Commit": 50.9,
+     "Application": 36.8,
+     "CPU": 11.5,
+     "System I/O": 0.9,
+     "User I/O": 0.0
+    }
+   }
+  },
+  "AP5": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-184828-smoke",
+   "nopm": 89552.0,
+   "tps": 3314.7,
+   "commits": 696079,
+   "failed": 0,
+   "serialization": 11,
+   "tx": {
+    "new_order": {
+     "commits": 313432,
+     "p50_ms": 2.691,
+     "p90_ms": 8.692,
+     "p95_ms": 12.427,
+     "p99_ms": 22.315,
+     "p999_ms": 198.088,
+     "max_ms": 887.738
+    },
+    "payment": {
+     "commits": 299506,
+     "p50_ms": 3.622,
+     "p90_ms": 12.829,
+     "p95_ms": 16.113,
+     "p99_ms": 26.45,
+     "p999_ms": 348.898,
+     "max_ms": 898.804
+    },
+    "order_status": {
+     "commits": 27873,
+     "p50_ms": 0.497,
+     "p90_ms": 2.373,
+     "p95_ms": 4.031,
+     "p99_ms": 14.48,
+     "p999_ms": 65.642,
+     "max_ms": 364.995
+    },
+    "stock_level": {
+     "commits": 27943,
+     "p50_ms": 1.487,
+     "p90_ms": 2.91,
+     "p95_ms": 3.827,
+     "p99_ms": 12.125,
+     "p999_ms": 54.752,
+     "max_ms": 630.264
+    },
+    "delivery": {
+     "commits": 27325,
+     "p50_ms": 2413.433,
+     "p90_ms": 6336.761,
+     "p95_ms": 7448.638,
+     "p99_ms": 7867.814,
+     "p999_ms": 8009.48,
+     "max_ms": 8053.12
+    }
+   },
+   "delivery_ratio": 0.968,
+   "delivery_queued": 28224,
+   "delivery_queue_end": 895,
+   "purge": {
+    "every_s": 10,
+    "rounds": 21,
+    "statements": 210,
+    "refused": 0,
+    "ms": 5565.561036000001,
+    "last_refusal": null
+   },
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.053,
+    "foreign_write_mib": 3.1,
+    "top_cpu": [
+     "claude (4 core\u00b7s)",
+     "kds_server (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.14,
+    0.19,
+    0.18
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 270137,
+    "purged": 318912,
+    "delete_marked_start": 59511,
+    "delete_marked_end": 10736,
+    "leaves_start": 895,
+    "leaves_end": 2768,
+    "lock_waits": 59728,
+    "lock_wait_s": 402.5
+   },
+   "wait_us_a_commit": {
+    "CPU": 1033.8,
+    "Commit": 2232.0,
+    "User I/O": 1.8,
+    "System I/O": 45.2,
+    "CrossCore": 0.0,
+    "Scheduler": 135.2,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 2129.8,
+    "Idle": 2412.4
+   },
+   "server_cpu_us_a_commit": 837.3,
+   "device_ms_a_write": 2.964,
+   "device_write_gib": 22.79,
+   "log_bytes_a_commit": 10472,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 12.5,
+    "w2_flush": 2.7,
+    "w3_sync_wait": 1460.6,
+    "w4_sync": 827.9,
+    "w5_resume": 122.1
+   },
+   "core1_commits_a_releasing_sync": 1.131,
+   "checkpoints": {
+    "runs": 42,
+    "dur_sum_s": 35.48,
+    "dur_median_ms": 504,
+    "over_1s": 16,
+    "pages": 701195,
+    "log_wait_s": 19.97,
+    "data_wait_s": 3.86
+   },
+   "tps_1s": {
+    "median": 3267.0,
+    "secs_under_half_median": 27,
+    "secs_under_quarter_median": 10
+   },
+   "ash": {
+    "read": 46962,
+    "in_window": 39066,
+    "session": 38416,
+    "late": 81,
+    "last_after_window_s": 4.92,
+    "commit>=10ms": 16.09,
+    "commit>=20ms": 12.42,
+    "lock>=10ms": 1.6,
+    "lock>=20ms": 0.3,
+    "share_by_class": {
+     "Commit": 48.7,
+     "Application": 39.2,
+     "CPU": 11.4,
+     "System I/O": 0.8,
+     "User I/O": 0.0
+    }
+   }
+  },
+  "AP6": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-185427-smoke",
+   "nopm": 83720.0,
+   "tps": 3102.8,
+   "commits": 651589,
+   "failed": 0,
+   "serialization": 18,
+   "tx": {
+    "new_order": {
+     "commits": 293020,
+     "p50_ms": 2.691,
+     "p90_ms": 11.386,
+     "p95_ms": 13.775,
+     "p99_ms": 25.004,
+     "p999_ms": 272.326,
+     "max_ms": 622.857
+    },
+    "payment": {
+     "commits": 279821,
+     "p50_ms": 3.516,
+     "p90_ms": 13.477,
+     "p95_ms": 16.671,
+     "p99_ms": 27.63,
+     "p999_ms": 361.279,
+     "max_ms": 625.339
+    },
+    "order_status": {
+     "commits": 26084,
+     "p50_ms": 0.495,
+     "p90_ms": 2.52,
+     "p95_ms": 5.435,
+     "p99_ms": 20.277,
+     "p999_ms": 88.917,
+     "max_ms": 463.159
+    },
+    "stock_level": {
+     "commits": 26213,
+     "p50_ms": 1.449,
+     "p90_ms": 2.841,
+     "p95_ms": 3.978,
+     "p99_ms": 15.445,
+     "p999_ms": 76.846,
+     "max_ms": 533.384
+    },
+    "delivery": {
+     "commits": 26451,
+     "p50_ms": 1228.975,
+     "p90_ms": 4052.377,
+     "p95_ms": 4875.737,
+     "p99_ms": 5877.168,
+     "p999_ms": 6242.187,
+     "max_ms": 6299.214
+    }
+   },
+   "delivery_ratio": 0.999,
+   "delivery_queued": 26475,
+   "delivery_queue_end": 20,
+   "purge": {
+    "every_s": 10,
+    "rounds": 21,
+    "statements": 210,
+    "refused": 0,
+    "ms": 6035.018762999999,
+    "last_refusal": null
+   },
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.05,
+    "foreign_write_mib": 2.9,
+    "top_cpu": [
+     "claude (3 core\u00b7s)",
+     "kds_server (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    1.28,
+    2.06,
+    1.13
+   ],
+   "checks_ok": true,
+   "oc_new_order": {
+    "deletes": 262865,
+    "purged": 309249,
+    "delete_marked_start": 57874,
+    "delete_marked_end": 11490,
+    "leaves_start": 883,
+    "leaves_end": 2632,
+    "lock_waits": 53728,
+    "lock_wait_s": 323.5
+   },
+   "wait_us_a_commit": {
+    "CPU": 951.2,
+    "Commit": 2867.9,
+    "User I/O": 2.9,
+    "System I/O": 54.9,
+    "CrossCore": 0.0,
+    "Scheduler": 126.5,
+    "Resource": 0.0,
+    "Network": 0.0,
+    "Application": 1862.2,
+    "Idle": 2580.7
+   },
+   "server_cpu_us_a_commit": 798.0,
+   "device_ms_a_write": 3.842,
+   "device_write_gib": 21.56,
+   "log_bytes_a_commit": 10669,
+   "core1_spans_us_a_commit": {
+    "w1_drain": 11.6,
+    "w2_flush": 2.4,
+    "w3_sync_wait": 1880.5,
+    "w4_sync": 970.4,
+    "w5_resume": 110.3
+   },
+   "core1_commits_a_releasing_sync": 1.151,
+   "checkpoints": {
+    "runs": 42,
+    "dur_sum_s": 39.39,
+    "dur_median_ms": 1035,
+    "over_1s": 22,
+    "pages": 681625,
+    "log_wait_s": 22.66,
+    "data_wait_s": 5.65
+   },
+   "tps_1s": {
+    "median": 3098.0,
+    "secs_under_half_median": 31,
+    "secs_under_quarter_median": 2
+   },
+   "ash": {
+    "read": 46666,
+    "in_window": 38711,
+    "session": 38029,
+    "late": 48,
+    "last_after_window_s": 4.02,
+    "commit>=10ms": 20.38,
+    "commit>=20ms": 15.35,
+    "lock>=10ms": 0.91,
+    "lock>=20ms": 0.09,
+    "share_by_class": {
+     "Commit": 55.3,
+     "Application": 33.2,
+     "CPU": 10.5,
+     "System I/O": 0.9,
+     "User I/O": 0.0
+    }
+   }
+  }
+ }
+}

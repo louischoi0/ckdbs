@@ -1089,6 +1089,9 @@ private:
     // The instance's heap placement hints and slot release queue (DN): one
     // for every core's dispatcher (`WireInstanceServices`).
     exec::HeapSpace heap_space_;
+    // The instance's retire notes (KEY-AA-001-S3, `exec::RetireQueue`): one
+    // for every core's dispatcher, read by core 0's tick.
+    exec::RetireQueue retire_queue_;
     std::optional<PageReclaimer> reclaimer_;
     // The mount's volume census, where `volume_census_at_mount` asked (DV-S1):
     // written once before any listener, read by `sys.volume_census` after.

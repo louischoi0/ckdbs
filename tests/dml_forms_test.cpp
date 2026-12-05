@@ -175,10 +175,13 @@ TEST_F(DmlFormsTest, OnConflictDoNothingSkipsARowWhoseTupleKeyIsPlaced) {
                 "ON CONFLICT (id) DO NOTHING",
                 "INSERTED oid=4005 rows=1 first_id=60 last_id=60");
     ExpectRows("SELECT id, name FROM w WHERE id = 1 OR id = 60", {"id,name", "1,alice", "60,g"});
-    // A delete-marked key is placed (BD-R5): its row is the tombstone.
+    // A deleted key is no conflict (KEY-AA-001-S2): it is free, and the row
+    // is placed as a plain INSERT of it is.
     Ok("DELETE FROM w WHERE id = 2");
-    ExpectRefused("INSERT INTO w VALUES (2, 'x', 'US', 1)", "duplicate tuple key");
     ExpectReply("INSERT INTO w VALUES (2, 'x', 'US', 1) ON CONFLICT DO NOTHING",
+                "INSERTED oid=4005 rows=1 first_id=2 last_id=2");
+    ExpectRows("SELECT name FROM w WHERE id = 2", {"name", "x"});
+    ExpectReply("INSERT INTO w VALUES (2, 'y', 'US', 1) ON CONFLICT DO NOTHING",
                 "INSERTED oid=4005 rows=0");
     // A row that leaves its key out has no conflict.
     Ok("INSERT INTO w (name, region) VALUES ('n', 'EU') ON CONFLICT DO NOTHING");
@@ -256,15 +259,18 @@ TEST_F(DmlFormsTest, OnConflictDoUpdateUpdatesAPlacedKeyAndInsertsAnAbsentOne) {
                {"id,region", "5,XX", "71,EU", "INSERTED oid=4005 rows=2"});
 }
 
-// **What the arm refuses, each at its byte**: a delete-marked key, committed
-// (CG-Q2 (a)) or this transaction's own (CG-Q3 (a)); one key twice in a
-// statement (CG-Q4 (a)); a WHERE on the arm (CG-Q5 (a)); a SET of the tuple
-// key (K2); a qualifier that names neither EXCLUDED nor the target.
+// **What the arm refuses, each at its byte**: one key twice in a statement
+// (CG-Q4 (a)); a WHERE on the arm (CG-Q5 (a)); a SET of the tuple key; a
+// qualifier that names neither EXCLUDED nor the target. **A delete-marked
+// key is no conflict** (KEY-AA-001-S2, restating CG-Q2 (a) and CG-Q3 (a)):
+// committed or this transaction's own, the key is free and the row takes the
+// insert arm - a new row, never the deleted one revived.
 TEST_F(DmlFormsTest, OnConflictDoUpdateRefusesWhatItDoesNotDo) {
     Ok("DELETE FROM w WHERE id = 2");
-    ExpectRefused("INSERT INTO w VALUES (2, 'x', 'US', 1) ON CONFLICT (id) DO UPDATE "
-                  "SET name = EXCLUDED.name",
-                  "not yet purged; PURGE frees it (byte 22)");
+    ExpectReply("INSERT INTO w VALUES (2, 'x', 'US', 1) ON CONFLICT (id) DO UPDATE "
+                "SET name = EXCLUDED.name, tier = 77",
+                "INSERTED oid=4005 rows=1");
+    ExpectRows("SELECT name, region, tier FROM w WHERE id = 2", {"name,region,tier", "x,US,1"});
     ExpectRefused("INSERT INTO w VALUES (3, 'x', 'EU', 1), (3, 'y', 'EU', 1) "
                   "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name",
                   "would update one row twice: an earlier row of this statement names the same "
@@ -274,19 +280,21 @@ TEST_F(DmlFormsTest, OnConflictDoUpdateRefusesWhatItDoesNotDo) {
                   "SET name = 'q' WHERE tier = 1",
                   "DO UPDATE ... WHERE is not supported");
     ExpectRefused("INSERT INTO w VALUES (3, 'x', 'EU', 1) ON CONFLICT (id) DO UPDATE SET id = 9",
-                  "tuple key column 'id' cannot be updated at byte 70");
+                  "ON CONFLICT DO UPDATE cannot assign the tuple key (byte 70)");
     ExpectRefused("INSERT INTO w VALUES (3, 'x', 'EU', 1) ON CONFLICT (id) DO UPDATE "
                   "SET name = other.name",
                   "names neither EXCLUDED nor the target");
     ExpectRefused("INSERT INTO w VALUES (3, 'x', 'EU', 1) ON CONFLICT (id) DO UPDATE "
                   "SET name = EXCLUDED.nosuch",
                   "EXCLUDED has no column 'nosuch' (byte 77)");
-    // This transaction's own delete is not revived.
+    // This transaction's own delete is not revived either: the insert arm
+    // places a new row over it, and the rollback restores the deleted one.
     Ok("BEGIN");
     Ok("DELETE FROM w WHERE id = 4");
-    ExpectRefused("INSERT INTO w VALUES (4, 'x', 'EU', 1) ON CONFLICT (id) DO UPDATE "
-                  "SET name = EXCLUDED.name",
-                  "was deleted by this transaction");
+    ExpectReply("INSERT INTO w VALUES (4, 'x', 'EU', 1) ON CONFLICT (id) DO UPDATE "
+                "SET name = EXCLUDED.name, tier = 77",
+                "INSERTED oid=4005 rows=1");
+    ExpectRows("SELECT name, tier FROM w WHERE id = 4", {"name,tier", "x,1"});
     Ok("ROLLBACK");
     ExpectRows("SELECT name FROM w WHERE id = 4", {"name", "dave"});
 }

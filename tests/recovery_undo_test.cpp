@@ -678,5 +678,151 @@ TEST_F(RecoveryUndoLeafTest, AReFindOverACyclicLeafChainIsCorruptionNotAHang) {
     EXPECT_NE(s.message().find("revisits"), std::string::npos) << s.message();
 }
 
+// ---- KEY-AA-001: an insert placed over a tombstone, undone ----------------
+//
+// `instructions/v3.6.0/key-aa-001-s1-proof.md` §3.4 (IO-6, IO-7, N-2, N-3).
+// The slot's whole version state - writer, link, delete flag, bytes - is
+// what the insert-over record restores, and the loser's id leaves the slot
+// in the last of the two compensation writes only.
+
+class RecoveryUndoInsertOverTest : public RecoveryUndoLeafTest {
+protected:
+    static constexpr std::uint64_t kDeleter = 5;
+    static constexpr std::uint64_t kKey = 50;
+
+    // The insert-over record of `kLoser` for `kKey`: the tombstone
+    // `deleter` stamped, its link `link` and its bytes `image`.
+    std::uint64_t InsertOver(std::span<const std::byte> image, std::uint64_t deleter,
+                             std::uint64_t link, std::uint64_t prev, PageId page = kHeapPage) {
+        UndoRecordFields rec{};
+        rec.prior_trx_id = deleter;
+        rec.prior_undo_ptr = link;
+        rec.target_page_id = page;
+        rec.target_slot = 0;
+        rec.type = static_cast<std::uint8_t>(UndoRecordType::kInsertOver);
+        rec.txn_prev_undo_ptr = prev;
+        rec.tuple_key = kKey;
+        auto ptr = undo_.Append(kLoser, rec, image);
+        EXPECT_TRUE(ptr.ok()) << ptr.status().message();
+        return ptr.ok() ? ptr.value() : kNoUndoPtr;
+    }
+
+    struct Slot {
+        std::uint64_t trx_id = 0;
+        std::uint64_t undo_ptr = 0;
+        bool deleted = false;
+        std::vector<std::byte> bytes;
+        bool operator==(const Slot&) const = default;
+    };
+    Slot SlotZero() {
+        heap::PageView view(Heap());
+        auto tuple = view.ReadTuple(0);
+        EXPECT_TRUE(tuple.ok()) << tuple.status().message();
+        if (!tuple.ok()) return {};
+        return {tuple.value().trx_id, tuple.value().undo_ptr, tuple.value().deleted,
+                std::vector<std::byte>(tuple.value().payload.begin(),
+                                       tuple.value().payload.end())};
+    }
+};
+
+TEST_F(RecoveryUndoInsertOverTest, TheTombstoneIsPutBackWholeFlagDeleterLinkAndBytes) {
+    // X5 at the unit: the loser's row over a tombstone whose link is the
+    // deleter's own delete record. Retiring the slot (an insert's undo) or
+    // restoring the bytes live (an overwrite's) both lose a row.
+    const std::vector<std::byte> tomb = Payload(kKey, 0xD1);
+    const std::uint64_t deleters_record =
+        Record(UndoRecordType::kDeleteMark, 0, kKey, kNoUndoPtr, {}, /*prior_trx_id=*/3);
+    const std::uint64_t head = InsertOver(tomb, kDeleter, deleters_record, kNoUndoPtr);
+    heap::PageView view(Heap());
+    ASSERT_TRUE(view.InsertTuple(Payload(kKey, 0xA7), kLoser, head).ok());
+
+    RecoveryUndo undo(undo_);
+    ASSERT_TRUE(undo.RollBack(store_, Losing(head)).ok());
+    EXPECT_EQ(SlotZero(), (Slot{kDeleter, deleters_record, true, tomb}));
+    EXPECT_EQ(undo.compensations(), 1u);
+}
+
+TEST_F(RecoveryUndoInsertOverTest, ACutAfterTheFirstCompensationWriteIsCompensatedAgain) {
+    // N-2: after `HEAP_OVERWRITE{loser, link, tombstone bytes}` alone the
+    // slot still names the loser, so the next pass runs both writes again.
+    // Had that first write stamped the deleter, this slot would read "not
+    // the loser's" and the deleted row would stay live.
+    const std::vector<std::byte> tomb = Payload(kKey, 0xD1);
+    const std::uint64_t head = InsertOver(tomb, kDeleter, kNoUndoPtr, kNoUndoPtr);
+    heap::PageView view(Heap());
+    ASSERT_TRUE(view.InsertTuple(tomb, kLoser, kNoUndoPtr).ok());
+
+    RecoveryUndo undo(undo_);
+    ASSERT_TRUE(undo.RollBack(store_, Losing(head)).ok());
+    EXPECT_EQ(SlotZero(), (Slot{kDeleter, kNoUndoPtr, true, tomb}));
+}
+
+TEST_F(RecoveryUndoInsertOverTest, ASlotThatIsTheTombstoneAgainIsWorkAlreadyDone) {
+    // Both compensation writes survived the cut, or the forward path's undo
+    // record did and neither page write: the slot names the deleter.
+    const std::vector<std::byte> tomb = Payload(kKey, 0xD1);
+    const std::uint64_t head = InsertOver(tomb, kDeleter, kNoUndoPtr, kNoUndoPtr);
+    heap::PageView view(Heap());
+    ASSERT_TRUE(view.InsertTuple(tomb, kDeleter, kNoUndoPtr).ok());
+    ASSERT_TRUE(view.DeleteMark(0, kDeleter).ok());
+
+    RecoveryUndo undo(undo_);
+    ASSERT_TRUE(undo.RollBack(store_, Losing(head)).ok());
+    EXPECT_EQ(SlotZero(), (Slot{kDeleter, kNoUndoPtr, true, tomb}));
+    EXPECT_EQ(undo.already_done(), 1u);
+    EXPECT_EQ(undo.compensations(), 0u);
+}
+
+TEST_F(RecoveryUndoInsertOverTest, AKeyInNoLeafIsWorkAlreadyDoneAndTheMountGoesOn) {
+    // X12's arm (IO-7, N-3): the rollback put the tombstone back, a retire
+    // on another core took the slot, and the crash kept both and lost the
+    // abort record. The key is in no leaf; nothing is left to undo.
+    const std::uint64_t head = InsertOver(Payload(kKey, 0xD1), kDeleter, kNoUndoPtr, kNoUndoPtr);
+    heap::PageView view(Heap());
+    ASSERT_TRUE(view.InsertTuple(Payload(40, 0x40), /*trx_id=*/5, kNoUndoPtr).ok());
+
+    RecoveryUndo undo(undo_);
+    const Status s = undo.RollBack(store_, Losing(head));
+    ASSERT_TRUE(s.ok()) << s.message();
+    EXPECT_EQ(undo.already_done(), 1u);
+    EXPECT_EQ(Keys(kHeapPage), (std::vector<std::uint64_t>{40}));
+}
+
+TEST_F(RecoveryUndoInsertOverTest, ADeleteAndAnInsertOverItByOneLoserRestoreTheFirstRow) {
+    // §3.4's chain of one transaction: the loser deleted the committed row,
+    // then placed a row over its own tombstone. Newest first, the insert's
+    // undo leaves the loser's tombstone and the delete's clears it.
+    const std::vector<std::byte> first = Payload(kKey, 0xF1);
+    const std::uint64_t deleted =
+        Record(UndoRecordType::kDeleteMark, 0, kKey, kNoUndoPtr, {}, /*prior_trx_id=*/kDeleter);
+    const std::uint64_t head = InsertOver(first, kLoser, deleted, deleted);
+    heap::PageView view(Heap());
+    ASSERT_TRUE(view.InsertTuple(Payload(kKey, 0xA7), kLoser, head).ok());
+
+    RecoveryUndo undo(undo_);
+    ASSERT_TRUE(undo.RollBack(store_, Losing(head)).ok());
+    EXPECT_EQ(SlotZero(), (Slot{kDeleter, kNoUndoPtr, false, first}));
+    EXPECT_EQ(undo.compensations(), 2u);
+}
+
+TEST_F(RecoveryUndoInsertOverTest, ARecordNamingAHeapPageIsCorruption) {
+    // Q12 (a): an insert over a tombstone is written on a leaf only. A heap
+    // arm that compensated one would compare the key and not the writer.
+    constexpr PageId kPlainHeap = server::kFirstUserPageId + 3;
+    auto page = store_.CreateAt(kPlainHeap);
+    ASSERT_TRUE(page.ok()) << page.status().message();
+    auto heap = heap::PageView::CreateEmpty(page.value().bytes(), /*min_key=*/1);
+    ASSERT_TRUE(heap.ok());
+    ASSERT_TRUE(heap.value().InsertTuple(Payload(kKey, 0xA7), kLoser, kNoUndoPtr).ok());
+    page.value().Release();
+    const std::uint64_t head =
+        InsertOver(Payload(kKey, 0xD1), kDeleter, kNoUndoPtr, kNoUndoPtr, kPlainHeap);
+
+    RecoveryUndo undo(undo_);
+    const Status s = undo.RollBack(store_, Losing(head));
+    ASSERT_FALSE(s.ok());
+    EXPECT_EQ(s.code(), StatusCode::kCorruption) << s.message();
+}
+
 }  // namespace
 }  // namespace kds::txn

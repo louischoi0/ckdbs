@@ -71,10 +71,10 @@ filter.
 
 - **Invariant 12 is untouched**: the header stays 20 bytes, and no
   `xmax` appears. A DROP delete-marks exactly as a user `DELETE` does.
-- **Ids are burned, never reused** (invariant 11 / K1). A rolled-back
-  `CREATE TABLE` consumes its oid and its Keystone id permanently. This
-  is not a leak to be fixed later; it is the issue-once contract, and
-  DDL gets no exemption.
+- **Issued ids are burned, never issued again** (invariant 11 / K1, K3).
+  A rolled-back `CREATE TABLE` consumes its oid and the Keystone id the
+  engine issued for its row permanently. This is not a leak to be fixed
+  later; it is the issue-once contract, and DDL gets no exemption.
 - **Every core writes the catalog**, under the page latch, and a DDL runs
   where its session is (`catalog.md` CT5); every other core's view of the
   catalog is "drop the cache and re-read" at its next boundary

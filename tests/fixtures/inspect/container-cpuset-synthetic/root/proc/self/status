@@ -1,0 +1,3 @@
+Cpus_allowed_list:	2-3
+Mems_allowed_list:	0
+TracerPid:	0

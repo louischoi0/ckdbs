@@ -244,23 +244,6 @@ TEST_F(ColumnNameCaseTest, AReadMatchingTwoColumnsIgnoringCaseIsRefusedAsAmbiguo
     EXPECT_EQ(Run("SELECT * FROM t"), "id,ID,Id,v\\n1,100,200,7\\n2,101,201,8");
 }
 
-// PURGE has no compiler behind its fold: a tuple-key name the fold declines
-// as ambiguous is refused as ambiguous, never as a form nobody built.
-TEST_F(ColumnNameCaseTest, PurgeRefusesAnAmbiguousNameAsAmbiguous) {
-    Ok("CREATE TABLE t (id int64, qa int64, v int64)");
-    Ok("INSERT INTO t VALUES (100, 7)");
-    Ok("DELETE FROM t WHERE v = 7");
-    RewriteColumnName("qa", "ID");
-    //            0         1
-    //            01234567890123456789
-    for (const char* sql : {"PURGE FROM t WHERE ID = 1", "PURGE FROM t WHERE id BETWEEN 1 AND 2"}) {
-        const std::string out = Run(sql);
-        EXPECT_NE(out.find("is ambiguous"), std::string::npos) << sql << " -> " << out;
-        EXPECT_NE(out.find("byte 19"), std::string::npos) << sql << " -> " << out;
-        EXPECT_EQ(out.find("PURGE admits only"), std::string::npos) << sql << " -> " << out;
-    }
-}
-
 // A column name the catalog's 63-byte field cannot hold is refused at its
 // byte, never stored truncated - where two names sharing their first 63
 // bytes became one, refused by the catalog door with no byte.
@@ -407,11 +390,12 @@ TEST_F(ColumnNameCaseTest, EveryWritePathResolvesANameInAnotherCase) {
     Ok("INSERT INTO t (AMOUNT, ST, G) VALUES (5, 'new', 1)");
     Ok("UPDATE t SET amount = 6, X = 3 WHERE g = 1");
     EXPECT_EQ(Run("SELECT * FROM t"), "id,Amount,st,g,x\\n1,6,new,1,3");
-    // `SET ID` is the tuple key `id`: refused by K2, never written as a field.
+    // `SET ID` is the tuple key `id`: a key UPDATE, held to naming its one
+    // row (KEY-AA-001 KU-9), never written as a field.
     //            0         1
     //            0123456789012345
-    Refused("UPDATE t SET ID = 99", {"tuple key column 'id' cannot be updated", "byte 13"});
-    Refused("UPDATE t SET Id = 99, x = 1", {"tuple key column 'id' cannot be updated"});
+    Refused("UPDATE t SET ID = 99", {"tuple key column 'id'", "byte 13"});
+    Refused("UPDATE t SET Id = 99, x = 1", {"tuple key column 'id'"});
     EXPECT_EQ(Run("SELECT id FROM t"), "id\\n1");
     // A heap's hidden Keystone is named by its word, never by the engine's
     // internal column name (DN-D6).

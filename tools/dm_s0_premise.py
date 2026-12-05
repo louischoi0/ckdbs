@@ -168,7 +168,6 @@ def m1(a, beat):
             "named_mid": [f"INSERT INTO t0 VALUES ({x}, 0, 0, 0, 0, 0)" for x in odd],
             "update_pk": [f"UPDATE t1 SET w = w + 1 WHERE id = {x}" for x in evens],
             "delete_pk": [f"DELETE FROM td WHERE id = {x}" for x in dels],
-            "purge_pk": [f"PURGE FROM td WHERE id = {x}" for x in dels],
             "point_hit": [f"SELECT * FROM t1 WHERE id = {x}" for x in evens],
             "point_miss": [f"SELECT * FROM t1 WHERE id = {x + 1}" for x in evens],
             # Both ends, or the compiler gives the step no range and the

@@ -1,0 +1,9 @@
+02:11:03 set 4b start; harness c3eac14; A v3.6.10-24-g863b0c2a5 B v3.6.11-45-g5cd96b9d0
+02:11:03 loadavg 4.16 3.59 3.24 1/1489 1821182; builds: 1
+02:11:03 idle 90 s before probe 1
+02:12:40 probe 1: 78032 syncs / 6 s
+02:12:40 gate pass
+02:12:40 rep A5r start (960b0751); loadavg 1.03 2.65 2.93 1/1495 1823540
+02:18:36 ash A5r: 46662 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-211240-smoke
+02:18:37 rep A5r exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-211240-smoke
+02:18:37 set 4b end

@@ -5,6 +5,7 @@
 #include "kds/exec/catalog_spills.hpp"
 #include "kds/exec/index_maintain.hpp"
 #include "kds/exec/index_purge.hpp"
+#include "kds/exec/tombstone_retire.hpp"
 #include "kds/exec/wal_row_log.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/heap/rowid.hpp"
@@ -73,9 +74,9 @@ Status HeapSlotRelease::Collect(HeapReleaseContext& cx, const catalog::TableAcce
         page_ = access.desc_page_id;
         started_ = true;
     }
-    // A hidden-Keystone heap's tombstones are retired here (DN-Q14 (a)); a
-    // declared Keystone's are kept until a PURGE frees the key.
-    const bool retires = access.schema.hidden_keystone();
+    // Every heap's tombstones are retired here (DN-Q14 (a); since
+    // KEY-AA-001-S3 a declared Keystone's too: a deleted key is free, so its
+    // Keystone entry refuses nothing and is owed to no reader).
     storage::PageChainGuard guard("heap release");
     for (std::uint32_t walked = 0; page_ != kInvalidPageId && walked < budget; ++walked) {
         if (Status s = guard.Visit(page_); !s.ok()) return s;
@@ -106,12 +107,11 @@ Status HeapSlotRelease::Collect(HeapReleaseContext& cx, const catalog::TableAcce
                     candidates_.insert(rowid);
                     continue;
                 }
-                if (!retires) continue;
                 auto tuple = page.ReadTuple(i);
                 if (!tuple.ok() || !tuple.value().deleted) continue;
                 const std::uint64_t deleter = tuple.value().trx_id;
                 if (cx.txns == nullptr) continue;
-                if (cx.txns->IsInFlight(deleter) || !cx.txns->ResolvedForEveryReader(deleter)) {
+                if (!DeleterRetirable(*cx.txns, deleter)) {
                     deferred_ = true;
                     continue;
                 }
@@ -121,7 +121,7 @@ Status HeapSlotRelease::Collect(HeapReleaseContext& cx, const catalog::TableAcce
         }
         // Each tombstone retired under the page's exclusive hold, asked
         // again there: still delete-marked by the same deleter. Its spills go
-        // after the hold, as `PURGE`'s do.
+        // after the hold (RT3).
         for (const Tombstone& t : tombstones) {
             std::vector<SpillRef> spills;
             {
@@ -132,20 +132,15 @@ Status HeapSlotRelease::Collect(HeapReleaseContext& cx, const catalog::TableAcce
                 if (!tuple.ok() || !tuple.value().deleted || tuple.value().trx_id != t.deleter) {
                     continue;
                 }
-                if (Status s = RowSpills(access, tuple.value().payload, spills); !s.ok()) return s;
-                if (Status s = page.RetireSlot(t.slot); !s.ok()) return s;
-                if (Status s = LogSlotRetire(cx.wal, cx.store, wal::kNoTxnId, page_, t.slot);
+                if (Status s = RetireHeldTombstone(cx.store, cx.wal, access, page, page_, t.slot,
+                                                   spills);
                     !s.ok()) {
                     return s;
                 }
             }
             ++counts_.retired;
             candidates_.insert(heap::EncodeRowid(heap::Rowid{page_, t.slot}));
-            for (const auto& [spill_page, spill_slot] : spills) {
-                auto released =
-                    txn::ReleaseVarHeapSlot(cx.store, cx.wal, wal::kNoTxnId, spill_page, spill_slot);
-                if (!released.ok()) return released.status();
-            }
+            if (Status s = ReleaseRetiredSpills(cx.store, cx.wal, spills); !s.ok()) return s;
         }
         page_ = next;
     }

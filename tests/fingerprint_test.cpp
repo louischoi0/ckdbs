@@ -160,7 +160,7 @@ TEST(FingerprintTest, UnknownLeadingWordHasNoPattern) {
     // The allow-list's whole point: a word this grammar has never heard of
     // is not patternable, rather than being patternable by default. `PURGE`
     // is a statement head and still no pattern.
-    EXPECT_FALSE(FingerprintOf("PURGE FROM t WHERE id = 1").has_value());
+    EXPECT_FALSE(FingerprintOf("PURGE INDEX ix").has_value());
     EXPECT_FALSE(FingerprintOf("VACUUM").has_value());
 }
 

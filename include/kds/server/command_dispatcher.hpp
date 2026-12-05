@@ -20,6 +20,7 @@
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/aggregate.hpp"
 #include "kds/exec/heap_release.hpp"
+#include "kds/exec/tombstone_retire.hpp"
 #include "kds/exec/index_purge_driver.hpp"
 #include "kds/exec/heap_store.hpp"
 #include "kds/exec/query_layer.hpp"
@@ -90,7 +91,7 @@
 //
 // ---- WAL: every mutation is logged --------------------------------------
 //
-// Given a WalManager, every write path - INSERT, UPDATE, DELETE, PURGE and
+// Given a WalManager, every write path - INSERT, UPDATE, DELETE, the retire and
 // the catalog rows under DDL - appends the records that describe it, and a
 // commit is not answered until durable to its class (wal.md sections 1 and
 // 5.2). An INSERT logs, in order: its spills, its index entries, then the
@@ -281,16 +282,16 @@ struct DispatchOutcome {
     };
     std::optional<LockWait> lock_wait = std::nullopt;
 
-    // **A `PURGE` judged a key it may not free yet** (BH PU4, PU5): its
+    // **A statement judged a row it may not write yet** (BH PU4, PU5): its
     // latest writer is undecided, or its committed deleter is still
-    // invisible to some reader. Nothing was written. `DispatchAsync` polls
-    // until the doubt clears, re-runs the statement whole, and refuses it
-    // `TxnConflict` at `exec::kPurgeHorizonWaitNs`; the synchronous path
-    // answers with that refusal at once, which is `response`. A poll,
-    // because no release or horizon advance kicks it (`known-gaps.md`).
-    //
-    // `PURGE DROPPED COLUMNS` (CD-S2) waits the same way for the same two
-    // things, and for a third: `epoch` non-zero is the schema word every
+    // invisible to some reader. `DispatchAsync` polls until the doubt
+    // clears, re-runs the statement whole, and refuses it `TxnConflict` at
+    // `exec::kPurgeHorizonWaitNs`; the synchronous path answers with that
+    // refusal at once, which is `response`. A poll, because no release or
+    // horizon advance kicks it (`known-gaps.md`). Two statements set it: an
+    // autocommit `INSERT` naming a declared-Keystone heap's deleted key
+    // (KEY-AA-001-Q12 (a)), and `PURGE DROPPED COLUMNS` (CD-S2), which also
+    // waits for a third thing: `epoch` non-zero is the schema word every
     // core's running statements must have revalidated at or after - none may
     // still hold a layout in which a dropped column is live.
     struct PurgeWait {
@@ -760,7 +761,7 @@ public:
     //                            No rows matching -> just the header line.
     //   UPDATE <name> SET <col> = <expr> [, ...] [WHERE ...]
     //                         -> "UPDATED <n>" (n = rows touched) or
-    //                            "ERR ..." (types.md §3.2b). DELETE, PURGE,
+    //                            "ERR ..." (types.md §3.2b). DELETE,
     //                            BACKUP, the transaction statements and the
     //                            rest route through `DispatchAndStage`.
     //
@@ -799,7 +800,7 @@ public:
     // ---- Why both forms exist -------------------------------------------
     //
     // This one can suspend: it parks on a statement's waits (a held row, a
-    // refused lock, a `PURGE`'s horizon, a `group` commit's sync) and runs a
+    // refused lock, a horizon (`purge_wait`), a `group` commit's sync) and runs a
     // `SELECT`'s walk in slices (`select_run`). The synchronous `Dispatch()`
     // stays for every caller with no reactor - the socket-free tests, the
     // rollback on connection close - waiting inline for a commit's sync and
@@ -1291,19 +1292,16 @@ private:
         const catalog::TableAccess& access, const std::vector<parser::Condition>& where) const;
 
     // **The tuple key window an AND-list bounds** - the one recognizer of it (BH-R2),
-    // shared by `DeclaredWriteBorrow` and `PURGE`. `[lo, hi)` is folded from
-    // every conjunct that compares the tuple key with a non-negative integer literal
-    // in one of PU1's six forms; `bounded` says at least one did. `unfolded`
-    // is the first conjunct that did not, which the two callers answer in
-    // opposite ways and both soundly: a borrow skips it, because an AND-list
-    // only removes rows and the window is a superset of what is written; a
-    // `PURGE` refuses it, because skipping one would *widen* what it frees
-    // (`id > 0 AND id <> 5` would free 5).
+    // `DeclaredWriteBorrow`'s and a write walk's bound (`BoundBy`). `[lo, hi)`
+    // is folded from every conjunct that compares the tuple key with a
+    // non-negative integer literal in one of six forms (`=`, `<`, `<=`, `>`,
+    // `>=`, `BETWEEN`); `bounded` says at least one did. A conjunct that does
+    // not fold is skipped, soundly: an AND-list only removes rows, so the
+    // window is a superset of what is written.
     struct TupleKeyWindow {
         std::uint64_t lo = 0;
         std::uint64_t hi = 0;
         bool bounded = false;
-        const parser::Condition* unfolded = nullptr;
     };
 
     // **The tuple keys a write's walk visits** (DU-S1): `[lo, hi)`, a
@@ -2128,10 +2126,40 @@ private:
     // Whether a btree slot keyed `id` makes a named key a duplicate now
     // (BD-R5): `AlreadyExists` at `byte` when one is there, except one an
     // undecided insert of a transaction other than `own` wrote, whose
-    // rollback frees it (BD-Q9, a wait); OK when absent. `own`'s own version
-    // is a duplicate whatever it is: no decide of another frees it.
+    // rollback frees it (BD-Q9, a wait); OK when absent, **and OK for a
+    // tombstone** (KEY-AA-001, IO-4): a decided delete freed the key and an
+    // undecided one is waited for. `own`'s own live version is a duplicate:
+    // no decide of another frees it.
     Status NamedKeyVerdict(const catalog::TableAccess& ta, std::uint64_t id, std::uint32_t byte,
                            const txn::Transaction* own);
+    // **A row placed over a tombstone as its slot's next version**
+    // (KEY-AA-001-Q1 (b); `docs/spec/heap-and-tuple.md` §4.1d): `placed` is
+    // `BtreeInsert`'s tombstone hand-back, its leaf held exclusive. Judges
+    // the deleter (decided, or this transaction: IO-1), appends the
+    // insert-over undo record (IO-2), then clears the mark and writes the
+    // bytes, both stamped with the record's pointer. `AlreadyExists` for a
+    // deleter still in flight, with nothing written. The log records are
+    // `LogInsert`'s, the trail entry the caller's.
+    StatusOr<storage::InsertPlacement> PlaceOverTombstone(WriteScope& scope,
+                                                          const catalog::TableAccess& ta,
+                                                          std::uint64_t id,
+                                                          std::span<const std::byte> encoded,
+                                                          storage::InsertPlacement placed);
+    // **Retire first** (KEY-AA-001-S3, proof §3.6): the tombstone
+    // `BtreeInsert` handed back, retired under that hold where its deleter
+    // is resolved for every reader (RT1; RT2 is the hold), its values
+    // released after it - then true, the hold gone, and the caller places
+    // the row as a plain insert. False with nothing written where a reader
+    // is still owed the deleted row, which `PlaceOverTombstone` answers.
+    StatusOr<bool> RetireHandedTombstone(WriteScope& scope, const catalog::TableAccess& ta,
+                                         storage::InsertPlacement& placed);
+    // **A heap's tombstone, retired by the `INSERT` that names its key**
+    // (KEY-AA-001-Q12 (a)): OK once the slot is retired (or was by a peer);
+    // `TxnConflict` while a reader is still owed the deleted row;
+    // `AlreadyExists` where no retry inside the transaction can pass - its
+    // own delete, or a delete above a REPEATABLE READ transaction's snapshot.
+    Status FreeHeapTombstone(WriteScope& scope, const catalog::TableAccess& ta, std::uint64_t id,
+                             std::uint64_t deleter, PageId page_id, std::uint16_t slot);
     // ON CONFLICT DO NOTHING's question (BU-Q18): is `id` placed? Takes the
     // key's row unit as a named-key insert does, waiting as it waits, and
     // keeps it only when the answer is no.
@@ -2197,10 +2225,29 @@ private:
     //
     // A refusal comes back as its `Status`, rendered by the caller (BB-S3):
     // the code it carries reaches the wire, not only its line.
+    //
+    // `moved`: the row is one a key `UPDATE` moves here from another key
+    // (KEY-AA-001 KU-3, KU-7), which the caller has delete-marked. It
+    // continues its row, so no Transition holds it to an initial state, and
+    // its unique keys are the ones the caller's check cleared and holds, so
+    // none is checked again. Everything else is an insert's.
     std::optional<Status> InsertOneRow(catalog::Oid oid, const catalog::TableAccess& ta,
                                        const std::vector<parser::AstValue>& values,
                                        WriteScope& scope, const exec::FkParentVerdicts& fk_held,
-                                       InsertRowResult& out);
+                                       InsertRowResult& out, bool moved = false);
+
+    // **The delete-mark of one row its statement holds `X` on** (a
+    // `DELETE`'s row, and the old key of a key `UPDATE`): the assertion
+    // departure, the undo record, the header and the flag, the log record,
+    // and the retire's note. Called with the row's page held exclusive and
+    // every check that can refuse or wait already made; `old_row` is the
+    // departing row, schema-indexed, `trx_id` and `undo_ptr` the version the
+    // claim judged. `noted_leaf` is the leaf the statement last noted for
+    // the retire (one note a leaf).
+    Status DeleteMarkClaimed(WriteScope& scope, const catalog::TableAccess& ta, PageId page_id,
+                             std::uint16_t slot, std::uint64_t id, std::uint64_t trx_id,
+                             std::uint64_t undo_ptr, std::span<const parser::AstValue> old_row,
+                             PageId& noted_leaf);
 
     // The already-parsed half of InsertInner: everything after the parse -
     // cap, manager guard, resolution, affinity, the row loop.
@@ -2574,6 +2621,32 @@ public:
         return heap_space_ != nullptr ? *heap_space_ : own_heap_space_;
     }
 
+    // **The retire's notes** (KEY-AA-001-S3, `exec::RetireQueue`): the
+    // instance's, handed to every core's dispatcher as the heap space is; a
+    // dispatcher never handed one keeps its own.
+    void SetRetireQueue(exec::RetireQueue* queue) noexcept { retire_queue_ = queue; }
+    exec::RetireQueue& retire_queue() noexcept {
+        return retire_queue_ != nullptr ? *retire_queue_ : own_retire_queue_;
+    }
+    // **One step of the btree retire, unasked** (proof RT1 to RT5, R4 as
+    // restated): one relation a `DELETE` noted, up to `budget` of its noted
+    // leaves, under the relation's `IX` as a read holder, never waiting - a
+    // refused `IX` puts the note off and ends the step. Core 0's `system`
+    // task calls it on a tick; a test calls it until it answers false.
+    // Returns whether a note is still held. With no lock table or no
+    // transaction manager there is no fence and no horizon to judge under,
+    // and it does nothing (DD-R8).
+    StatusOr<bool> StepTombstoneRetire(std::uint32_t budget);
+    // Whether an `INSERT` retires the resolved tombstones it meets - the one
+    // its key names (retire first) and a full leaf's (RT6). On; a test turns
+    // it off to hold a tombstone for the path it pins.
+    void SetRetireOnInsert(bool on) noexcept { retire_on_insert_ = on; }
+    // A test's seam between the driver's shared judgment of a leaf and its
+    // exclusive retire (`exec::RetireLeafTombstones`' `between`).
+    void SetRetireSeamForTest(std::function<void()> hook) {
+        retire_seam_for_test_ = std::move(hook);
+    }
+
     // **A statement head** (BF-R9): publishes `kEntering` in this core's
     // slot, revalidates the catalog, then publishes the word the cache was
     // revalidated at; the slot goes idle when the scope ends. A nested head
@@ -2604,14 +2677,6 @@ public:
         epoch_seam_for_test_ = std::move(hook);
     }
 
-    // **A seam in `PURGE`** (BH-S4), between its judging and its writing:
-    // what another core does there is the race PU12 settles under the
-    // leaf's latch - a named `INSERT`, another `PURGE`, a purge and a
-    // re-insert of the judged key. Set and cleared while no statement runs;
-    // empty in production.
-    void SetPurgeSeamForTest(std::function<void()> hook) {
-        purge_seam_for_test_ = std::move(hook);
-    }
 
     // **A seam in `DROP TABLE`** (BF-Q11 (a)), between its first RESTRICT
     // ask and its `X` request: a foreign key created there must still
@@ -2915,19 +2980,11 @@ private:
                          const std::vector<parser::AstValue>& body, bool named_by_row,
                          std::uint64_t& id, std::uint32_t& key_byte);
     // The duplicate's refusal on an embedded relation, said as the key the
-    // client wrote: a live row holds it, or a deleted one keeps it bound
-    // until a `PURGE` (K1).
+    // client wrote: a live row holds it, or a deleted one whose key is not
+    // free yet (its deleter undecided).
     static Status EmbeddedKeyHeld(const catalog::TableAccess& ta,
                                   const std::vector<parser::AstValue>& body, std::uint64_t id,
                                   std::uint32_t key_byte);
-    // **`PURGE`'s window on an embedded key, written in the key's own
-    // comparisons** (DR-Q20): the inclusive ids of the leading columns'
-    // values and an inclusive range on the next; nullopt where no key can
-    // match. Every conjunct is folded or the statement is refused - a
-    // skipped one would widen what is freed (PU1, BH-R2).
-    static StatusOr<std::optional<exec::EmbeddedKeyWindow>> EmbeddedPurgeWindow(
-        const catalog::TableAccess& ta, const std::vector<parser::Condition>& where,
-        std::uint32_t where_byte);
     // This core's counts of `index_oid`, through `index_use_cache_`; null
     // where the core's part is full, which the store counts.
     stats::IndexUse* IndexUseOf(catalog::Oid index_oid);
@@ -3055,12 +3112,9 @@ private:
     // snapshot, or re-enter the ones a mid-walk park left on the session
     // (AO-S3b); run the walk; park again, or finish through `FinishWrite`.
     DispatchOutcome RunWalkWrite(std::string_view line, Session& session, bool is_delete);
-    // `PURGE FROM t WHERE <tuple key window>` (BH): one whole attempt - judge the
-    // window, then write it key by key - under an owned transaction of its
-    // own, so each re-drive after a wait begins with a fresh view (BH-R5)
-    // and holds no unit while it waits. A key still pending - an undecided
-    // writer, or a deleter some reader cannot see yet - is returned as
-    // `purge_wait` and nothing is written.
+    // The `PURGE` head: `PURGE INDEX` and `PURGE DROPPED COLUMNS`, autocommit
+    // only. `PURGE FROM` is no statement (KEY-AA-001-S4; the parser refuses
+    // it): a deleted row is retired unasked (`StepTombstoneRetire`).
     DispatchOutcome HandlePurge(std::string_view line, Session& session);
     // `WAYSTONE ON <select>`, `WAYSTONE OFF <select>` and `WAYSTONE OFF
     // <fetch_id>` (CF-S1b): opts a shape in to trail recording and replay, by
@@ -3405,6 +3459,10 @@ private:
     // statements re-run at all is `EndWrite`'s call, made by clearing
     // `storage::StructuralRefusalNoted()` for any it ends otherwise.
     bool structural_poison_withheld_ = false;
+    // KEY-AA-001-Q12 (a): the horizon an autocommit `INSERT` on a heap must
+    // wait out before its named key is free; handed to its outcome's
+    // `purge_wait` by `HandleInsert`, which resets it at every statement.
+    std::optional<DispatchOutcome::PurgeWait> heap_rebind_wait_;
     sched::DiskQueue* disk_queue_ = nullptr;  // DE; see `set_disk_queue`
 
     // **`strict` commits parked before their publish** (BA-S7 part 2,
@@ -3717,6 +3775,10 @@ private:
     const VolumeCensus* mount_census_ = nullptr;
     exec::HeapSpace* heap_space_ = nullptr;
     exec::HeapSpace own_heap_space_;
+    exec::RetireQueue* retire_queue_ = nullptr;
+    exec::RetireQueue own_retire_queue_;
+    bool retire_on_insert_ = true;
+    std::function<void()> retire_seam_for_test_;
     std::optional<exec::HeapSlotRelease> heap_release_;
     exec::HeapReleaseCounts last_heap_release_;
     std::optional<exec::IndexPurgeDriver> index_purge_;
@@ -3734,7 +3796,6 @@ private:
     std::function<void()> after_view_for_test_;
     std::function<void()> after_write_scope_for_test_;
     std::function<void()> after_begin_for_test_;
-    std::function<void()> purge_seam_for_test_;
     // **What an open transaction's drops owe** (BF-R9): recorded when the
     // drop's catalog write succeeds, queued by `EndDdlScopeById` at the
     // transaction's commit, and forgotten at its other endings.

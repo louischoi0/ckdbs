@@ -74,6 +74,7 @@
 #include "kds/exec/pagination.hpp"
 #include "kds/exec/clean_dropped.hpp"
 #include "kds/exec/plan_ddl.hpp"
+#include "kds/exec/catalog_spills.hpp"
 #include "kds/exec/purge_key.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/step_compiler.hpp"
@@ -162,8 +163,7 @@ bool IEquals(std::string_view a, std::string_view b) {
 // (`catalog::Schema::FindColumn`). A name that also matches another live
 // column ignoring case - possible only on a relation created before names
 // were unique ignoring case - is not the tuple key's: the fast paths decline
-// it and the compiler - or, for PURGE, which has none, `PurgeConjunctRefusal`
-// - refuses it as ambiguous, rather than probing the key
+// it and the compiler refuses it as ambiguous, rather than probing the key
 // for a name the statement may have meant as another column.
 bool NamesTupleKey(const catalog::Schema& schema, std::string_view name) {
     auto found = schema.FindColumn(name, 0);
@@ -1238,10 +1238,10 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     // this core decides, which runs on this reactor, so the level-triggered
     // poll sees it at the next turn and nothing needs a kick. No move to
     // another core: the statement is past its head, and the placer reads no
-    // slot count (DJ-S0). **Before the structural re-run and the PURGE
-    // wait**, so the run a slot admits still has both: placed after them,
-    // an admitted write's stale descent reached the client and an admitted
-    // PURGE answered its horizon refusal unwaited.
+    // slot count (DJ-S0). **Before the structural re-run and the horizon
+    // wait** (`purge_wait`), so the run a slot admits still has both: placed
+    // after them, an admitted write's stale descent reached the client and an
+    // admitted statement answered its horizon refusal unwaited.
     if (out->slot_wait && txn_ != nullptr && clock_ != nullptr) {
         const sched::MonoTimeNs deadline_ns = NowNs() + lock_wait_fault_net_ns_;
         while (out->slot_wait && NowNs() < deadline_ns) {
@@ -1305,15 +1305,17 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     // member: another statement of this core may have run since (BA-S15).
     if (out->poison_withheld) (session != nullptr ? *session : autocommit_session_).Poison();
 
-    // ---- BH: a `PURGE` waits out a key it may not free yet (PU4, PU5) ----
+    // ---- A statement waits out a row it may not write yet (`purge_wait`) ----
     //
-    // **Polled, and bounded by `kPurgeHorizonWaitNs`, not the fault net**
-    // (BH-Q3): an open older snapshot is the ordinary case, and nothing
-    // kicks this core when the horizon advances (`known-gaps.md`, "what
-    // still polls"). Each re-run is a whole attempt with a fresh owned
-    // transaction, so the attempt that finally writes judged under a view
-    // minted after the wait (BH-R5). At the bound the last attempt's
-    // refusal stands - the `TxnConflict` naming the key.
+    // `PURGE DROPPED COLUMNS` and an autocommit `INSERT` naming a heap's
+    // deleted key (`FreeHeapTombstone`). **Polled, and bounded by
+    // `kPurgeHorizonWaitNs`, not the fault net** (BH-Q3): an open older
+    // snapshot is the ordinary case, and nothing kicks this core when the
+    // horizon advances (`known-gaps.md`, "what still polls"). Each re-run is
+    // a whole attempt with a fresh owned transaction, so the attempt that
+    // finally writes judged under a view minted after the wait (BH-R5). At
+    // the bound the last attempt's refusal stands - the `TxnConflict` naming
+    // the key.
     if (out->purge_wait.has_value() && txn_ != nullptr && clock_ != nullptr) {
         const sched::MonoTimeNs deadline_ns = NowNs() + exec::kPurgeHorizonWaitNs;
         while (out->purge_wait.has_value() && NowNs() < deadline_ns) {
@@ -1338,7 +1340,7 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
             // A re-run is a whole statement and can meet what any statement
             // meets - a DDL that took the relation's `X` during the wait -
             // so its own waits are waited out here, and their registrations
-            // dropped, before the purge's is asked again (BH-S3's review, C1).
+            // dropped, before this wait's is asked again (BH-S3's review, C1).
             if (StatementWaitsPending(session, *out)) {
                 co_await AwaitStatementWaits(line, session, out, &statement_deadline_ns);
             }
@@ -3344,6 +3346,15 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     // relations a full part could not take, whose counts the view lacks.
     section("relation_stats");
     os << " relation_stats_dropped=" << stats::RelationStats::Dropped();
+    // **The retire's notes** (KEY-AA-001-S3, `exec::RetireQueue`), the
+    // instance's: taken in, refused by a full queue, and held now. A dropped
+    // note costs its tombstone the driver's visit, never an answer.
+    section("retire");
+    {
+        const exec::RetireQueue::Counters notes = retire_queue().counters();
+        os << " retire_notes=" << notes.noted << " retire_notes_dropped=" << notes.dropped
+           << " retire_notes_pending=" << notes.pending;
+    }
     // **`sys.indexes`' usage store** (DF-S3), the instance's: new indexes a
     // full part could not take, whose counts the view lacks.
     section("index_stats");
@@ -9345,17 +9356,40 @@ Status CommandDispatcher::LogInsert(storage::InsertPlacement& placed,
     } else {
         // undo_ptr 0: an insert supersedes no version, so its undo chain
         // ends at itself (wal.md section 5.1).
+        //
+        // **A row placed over a tombstone is the exception, and is two
+        // records in this order** (KEY-AA-001, proof IO-6):
+        // `HEAP_DELETE_UNMARK` stamps the writer and the insert-over
+        // record's pointer and clears the mark; `HEAP_OVERWRITE` writes the
+        // bytes under the same stamp. A log cut between them leaves the
+        // loser's version over the tombstone's bytes, which its undo record
+        // puts back whole. Never a `BTREE_INSERT`: redo refuses one whose
+        // key is present.
+        const bool over = placed.tombstone.has_value();
+        const std::uint64_t link = over ? placed.tombstone->placed_undo_ptr : 0;
+        if (over) {
+            std::array<std::byte, wal::kDeleteUnmarkPayloadSize> unmark{};
+            if (auto n = wal::EncodeHeapDeleteUnmark(
+                    unmark, wal::HeapDeleteUnmarkPayload{trx_id, link, placed.slot});
+                !n.ok()) {
+                return n.status();
+            }
+            auto unmarked = wal_->AppendRow(
+                wal::RecordSpec{wal::RecordType::kHeapDeleteUnmark, txn_id, placed.page_id},
+                unmark);
+            if (!unmarked.ok()) return unmarked.status();
+        }
         std::vector<std::byte> payload(wal::kHeapWriteFixedSize + tuple.size());
-        const wal::HeapWritePayload fields{trx_id, /*undo_ptr=*/0, placed.slot,
+        const wal::HeapWritePayload fields{trx_id, link, placed.slot,
                                            static_cast<std::uint16_t>(tuple.size())};
         if (auto n = wal::EncodeHeapWrite(payload, fields, tuple); !n.ok()) return n.status();
 
         // A heap's row is a HEAP_INSERT at its slot (DN): an append, or a
         // freed slot taken again, which redo replays through `ReuseSlot`.
-        auto rec = wal_->AppendRow(
-            wal::RecordSpec{heap_rel ? wal::RecordType::kHeapInsert : wal::RecordType::kBtreeInsert,
-                            txn_id, placed.page_id},
-            payload);
+        const wal::RecordType kind = over       ? wal::RecordType::kHeapOverwrite
+                                     : heap_rel ? wal::RecordType::kHeapInsert
+                                                : wal::RecordType::kBtreeInsert;
+        auto rec = wal_->AppendRow(wal::RecordSpec{kind, txn_id, placed.page_id}, payload);
         if (!rec.ok()) return rec.status();
         if (Status s = page_store_.StampPageLsn(placed.page_id, rec.value()); !s.ok()) return s;
     }
@@ -9452,10 +9486,20 @@ DispatchOutcome CommandDispatcher::HandleInsert(std::string_view line, Session& 
     // RETURNING list read one `NOW()`.
     const exec::StatementContext context = StatementContextFor(session);
 
-    return FinishWrite(session, scope,
-                       WithReturning(line, session, scope, InsertInner(line, scope, context),
-                                     context),
-                       stats::RelationWrite::kInsert);
+    heap_rebind_wait_.reset();
+    DispatchOutcome out =
+        FinishWrite(session, scope,
+                    WithReturning(line, session, scope, InsertInner(line, scope, context),
+                                  context),
+                    stats::RelationWrite::kInsert);
+    // KEY-AA-001-Q12 (a): a named key on a heap met a tombstone some reader
+    // is still owed. The refusal stands unless `DispatchAsync` waits the
+    // horizon out and runs the statement again (`purge_wait`).
+    if (heap_rebind_wait_.has_value()) {
+        if (out.status.code() == StatusCode::kTxnConflict) out.purge_wait = heap_rebind_wait_;
+        heap_rebind_wait_.reset();
+    }
+    return out;
 }
 
 DispatchOutcome CommandDispatcher::FinishWrite(Session& session, WriteScope& scope,
@@ -9502,7 +9546,7 @@ Status CommandDispatcher::CheckWriteAdmission(const catalog::TableAccess& access
     // witness the row it places, and the set - authoritative for what it
     // observed - would then miss it. The write is refused before it writes
     // (INSERT, `ON CONFLICT`, the KWP load, UPDATE and DELETE all pass here;
-    // `PURGE` and the column changes witness nothing) until the module
+    // the retire and the column changes witness nothing) until the module
     // returns or `DROP CABIN`. One `empty()` test for a relation with none.
     for (const catalog::TableAccess::ExprCabinRef& ref : access.expr_cabins) {
         if (ref.blocked_by.empty()) continue;
@@ -10556,13 +10600,15 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
 
 namespace {
 
-// **Whether a version an in-flight writer holds is that writer's undecided
-// insert** (BD-R5, BD-Q9 (a), `instructions/v3.0.0/workorder-bd-sorted-leaf-
-// named-keys.md`): its version chain, walked while each earlier version's
-// writer is still in flight, ends at no version at all - the key did not
-// exist before that transaction. A chain that reaches a decided writer is a
-// committed row under an undecided update or delete; an unreadable step is
-// answered the same. **Bounded by a cycle check, not a length** (EZ-S2,
+// **Whether a live version an in-flight writer holds is one whose rollback
+// frees the key** (BD-R5, BD-Q9 (a), `instructions/v3.0.0/workorder-bd-sorted-leaf-
+// named-keys.md`; KEY-AA-001, proof IO-4): its version chain, walked while
+// each earlier version's writer is still in flight, ends at no version at
+// all - the key did not exist before that transaction - or at an insert
+// placed over a tombstone, which the rollback puts back. A chain that
+// reaches a decided writer through updates alone is a committed live row
+// under an undecided update, bound whichever way its writer decides; an
+// unreadable step is answered the same. **Bounded by a cycle check, not a length** (EZ-S2,
 // KG-064): a link is followed only while its writer is in flight, and a
 // record misread because its writer decided mid-walk ends in a failed read,
 // a decided writer or a cycle - "not an insert" each, a refusal never a
@@ -10573,7 +10619,11 @@ bool UndecidedInsert(txn::TransactionManager& txn, std::uint64_t undo_ptr) {
     for (std::uint64_t ptr = undo_ptr;;) {
         if (ptr == txn::kNoUndoPtr) return true;  // no version before: an insert
         auto version = txn.undo().Read(ptr);
-        if (!version.ok() || !txn.IsInFlight(version.value().prior_trx_id)) return false;
+        if (!version.ok()) return false;
+        // An insert over a tombstone, another's or the writer's own: the
+        // key's end state depends on the decide (I-2).
+        if (version.value().type == txn::UndoRecordType::kInsertOver) return true;
+        if (!txn.IsInFlight(version.value().prior_trx_id)) return false;
         ptr = version.value().prior_undo_ptr;
         if (ptr != txn::kNoUndoPtr && guard.Revisits(ptr)) return false;
     }
@@ -10605,8 +10655,15 @@ Status CommandDispatcher::NamedKeyVerdict(const catalog::TableAccess& ta, std::u
     }
     auto version = heap::PageView(present.value().leaf.bytes()).ReadTuple(present.value().slot);
     if (!version.ok()) return Status::OK();
+    // **A tombstone is never a duplicate here** (KEY-AA-001, proof IO-4,
+    // N-1). Its deleter decided, the key is free and the placement places
+    // the row over it (a heap's placement judges the horizon, Q12 (a)); its
+    // deleter in flight, the key's end state is the deleter's decide, which
+    // is a wait - the transaction's own tombstone included, which its own
+    // placement answers.
+    if (version.value().deleted) return Status::OK();
     const Status found = btree::DuplicateKey(id, present.value().page_id, present.value().slot,
-                                             version.value().deleted);
+                                             /*deleted=*/false);
     const Status duplicate =
         Status::AlreadyExists(found.message() + " (byte " + std::to_string(byte) + ")");
     if (own != nullptr && version.value().trx_id == own->id()) return duplicate;
@@ -10615,6 +10672,167 @@ Status CommandDispatcher::NamedKeyVerdict(const catalog::TableAccess& ta, std::u
     present.value().leaf.Release();  // before the undo pages are read
     if (!undecided) return duplicate;
     return UndecidedInsert(*txn_, undo_ptr) ? Status::OK() : duplicate;
+}
+
+namespace {
+
+// **RT1 at an `INSERT`'s full leaf** (KEY-AA-001-S3, proof RT6): the judge
+// `btree::CompactLeafAndInsert` puts each delete-marked slot to. It keeps
+// the spill references of every tombstone it lets go, for the caller to
+// release once the placement's record is logged (RT3). A tombstone whose
+// cells do not decode is kept: retiring it would bury the damage.
+class FullLeafRetire final : public btree::TombstoneJudge {
+public:
+    FullLeafRetire(const txn::TransactionManager& txns, const catalog::TableAccess& ta)
+        : txns_(txns), ta_(ta) {}
+
+    bool Retirable(std::uint64_t deleter, std::span<const std::byte> payload) override {
+        if (!judged_ || deleter != deleter_) {
+            deleter_ = deleter;
+            judged_ = true;
+            resolved_ = exec::DeleterRetirable(txns_, deleter);
+        }
+        if (!resolved_) return false;
+        const std::size_t before = spills.size();
+        if (!exec::RowSpills(ta_, payload, spills).ok()) {
+            spills.resize(before);
+            return false;
+        }
+        return true;
+    }
+
+    std::vector<exec::SpillRef> spills;
+
+private:
+    const txn::TransactionManager& txns_;
+    const catalog::TableAccess& ta_;
+    std::uint64_t deleter_ = 0;
+    bool judged_ = false;
+    bool resolved_ = false;
+};
+
+}  // namespace
+
+StatusOr<bool> CommandDispatcher::RetireHandedTombstone(WriteScope& scope,
+                                                        const catalog::TableAccess& ta,
+                                                        storage::InsertPlacement& placed) {
+    const std::uint64_t deleter = placed.tombstone->deleter;
+    if (deleter == scope.txn->id() || !exec::DeleterRetirable(*txn_, deleter)) return false;
+    std::vector<exec::SpillRef> spills;
+    {
+        heap::PageView leaf(placed.held.front().bytes());
+        if (Status s = exec::RetireHeldTombstone(page_store_, wal_, ta, leaf, placed.page_id,
+                                                 placed.slot, spills);
+            !s.ok()) {
+            return s;
+        }
+    }
+    placed.held.clear();  // the hold goes before any var-heap page is fetched
+    stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kPurge, 1);
+    if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, spills); !s.ok()) return s;
+    return true;
+}
+
+// A tombstone an unlogged placement overwrote, put back as it was read:
+// its bytes and link under its deleter, then the mark. In memory only - the
+// callers have logged neither write of the placement they take back.
+static Status RestoreTombstone(heap::PageView& leaf, std::uint16_t slot,
+                               const storage::InsertPlacement::Tombstone& tomb) {
+    if (Status s = leaf.OverwriteTuple(slot, tomb.image, tomb.deleter, tomb.undo_ptr); !s.ok()) {
+        return s;
+    }
+    return leaf.DeleteMark(slot, tomb.deleter);
+}
+
+StatusOr<storage::InsertPlacement> CommandDispatcher::PlaceOverTombstone(
+    WriteScope& scope, const catalog::TableAccess& ta, std::uint64_t id,
+    std::span<const std::byte> encoded, storage::InsertPlacement placed) {
+    storage::InsertPlacement::Tombstone& tomb = *placed.tombstone;
+    const std::uint64_t self = scope.txn->id();
+    // ---- IO-1: only over a tombstone whose deleter has decided, or is this
+    // transaction. Judged here, under the leaf's exclusive hold and at
+    // latest state - no write-conflict check against the deleter, which
+    // would refuse every REPEATABLE READ insert that waited for the delete.
+    // With a lock table the key's `X` is held and the deleter gave its own
+    // back only after its decide, so this arm is the tableless dispatcher's.
+    if (tomb.deleter != self && txn_->IsInFlight(tomb.deleter)) {
+        return btree::DuplicateKey(id, placed.page_id, placed.slot, /*deleted=*/true);
+    }
+    // What the tombstone's values cost (IO-8, KG-117): counted before the
+    // slot is written, from the bytes the record is about to keep.
+    std::vector<exec::SpillRef> kept;
+    if (Status s = exec::RowSpills(ta, tomb.image, kept); !s.ok()) return s;
+
+    // ---- IO-2: the record first, under the hold, then the slot stamped
+    // with its pointer. A failure here has written no page.
+    txn::UndoRecordFields rec{};
+    rec.prior_trx_id = tomb.deleter;
+    rec.prior_undo_ptr = tomb.undo_ptr;
+    rec.target_page_id = placed.page_id;
+    rec.target_slot = placed.slot;
+    rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kInsertOver);
+    auto ptr = txn_->AppendUndo(*scope.txn, rec, id, tomb.image);
+    if (!ptr.ok()) return ptr.status();
+    tomb.placed_undo_ptr = ptr.value();
+
+    // ---- IO-6, forward: the mark cleared, then the bytes, each stamped
+    // with this writer and the record. Logged as two records by `LogInsert`,
+    // under the same hold.
+    heap::PageView leaf(placed.held.front().bytes());
+    if (Status s = leaf.ClearDeleteMark(placed.slot, self, ptr.value()); !s.ok()) return s;
+    if (Status s = leaf.OverwriteTuple(placed.slot, encoded, self, ptr.value()); !s.ok()) {
+        // Unlogged so far: the tombstone goes back as it was read.
+        (void)RestoreTombstone(leaf, placed.slot, tomb);
+        return s;
+    }
+    stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kRebind, 1);
+    stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kRebindSpill,
+                                 kept.size());
+    return placed;
+}
+
+Status CommandDispatcher::FreeHeapTombstone(WriteScope& scope, const catalog::TableAccess& ta,
+                                            std::uint64_t id, std::uint64_t deleter,
+                                            PageId page_id, std::uint16_t slot) {
+    const std::string key = "tuple key " + std::to_string(id);
+    // Refused at once, and not retryably: no retry inside this transaction
+    // can pass, its own delete being resolved for no reader while it lives.
+    if (deleter == scope.txn->id()) {
+        return Status::AlreadyExists(
+            "duplicate " + key +
+            ": deleted by this transaction, and on a heap a deleted key is free only once its "
+            "DELETE is resolved for every reader, which is after this transaction ends");
+    }
+    if (txn_->IsInFlight(deleter)) return btree::DuplicateKey(id, page_id, slot, /*deleted=*/true);
+    if (!txn_->ResolvedForEveryReader(deleter)) {
+        // The second non-retryable case: this transaction's own view is what
+        // holds the gate, and a REPEATABLE READ transaction never re-mints it.
+        if (scope.txn->isolation() == txn::IsolationLevel::kRepeatableRead &&
+            !scope.txn->view().Visible(deleter)) {
+            return Status::AlreadyExists(
+                "duplicate " + key +
+                ": its row was deleted after this REPEATABLE READ transaction's snapshot, and "
+                "on a heap the key is free only to a transaction that begins after that DELETE");
+        }
+        // C1a's shape (Q12 (a)): the retire would take a row from a reader
+        // still owed it. An autocommit statement waits the horizon out
+        // (`DispatchAsync`'s `purge_wait` loop) and is refused at its
+        // bound; inside a transaction the retry is the client's.
+        if (scope.owned) {
+            heap_rebind_wait_ = DispatchOutcome::PurgeWait{id, deleter, /*horizon=*/true};
+        }
+        return Status::TxnConflict(key +
+                                   " was deleted, and a snapshot older than its DELETE's commit "
+                                   "is still open; on a heap the key is free once that ends");
+    }
+    // RT1 holds: retired under the page's hold as the tombstone `deleter`
+    // stamped, its values released after (RT2, RT3; `exec::PurgeKey`). The
+    // statement holds the relation's `IX` (RT4). Skipped means the slot was
+    // retired or changed under a peer; the placement's own look decides.
+    auto retired = exec::PurgeKey(page_store_, wal_, ta, id, deleter);
+    if (!retired.ok()) return retired.status();
+    if (retired.value() == exec::PurgeOutcome::kPurged) heap_space().NoteDead(ta.oid);
+    return Status::OK();
 }
 
 StatusOr<bool> CommandDispatcher::TupleKeyPlaced(const catalog::TableAccess& ta, std::uint64_t id,
@@ -10928,21 +11146,14 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
                     heap::PageView(present.value().leaf.bytes()).ReadTuple(present.value().slot);
                 if (!version.ok()) return refuse(version.status(), k);
                 const bool deleted = version.value().deleted;
-                const bool own = version.value().trx_id == scope.txn->id();
                 present.value().leaf.Release();
-                // CG-Q2 (a), CG-Q3 (a): a delete-mark is neither revived nor
-                // stacked on (K1); the key stays bound until `PURGE`.
-                if (deleted) {
-                    return refuse(
-                        Status::AlreadyExists(
-                            "tuple key " + std::to_string(*p.key) +
-                            (own ? " was deleted by this transaction, and ON CONFLICT DO UPDATE "
-                                   "does not revive a deleted row"
-                                 : " is held by a deleted row not yet purged; PURGE frees it") +
-                            " (byte " + std::to_string(p.byte) + ")"),
-                        k);
-                }
-                holder = *p.key;
+                // **A tombstone is no conflict** (KEY-AA-001; CG-Q2, CG-Q3
+                // restated): under the key's unit its deleter has decided or
+                // is this transaction, so the key is free and the row takes
+                // the insert arm, which places it as a plain `INSERT` of the
+                // key does. A delete-mark is still never revived: the row
+                // placed is a new one.
+                if (!deleted) holder = *p.key;
             } else if (present.status().code() != StatusCode::kNotFound) {
                 // Not an answer about the key: a failed fetch or a stale
                 // descent, which BA-S14's re-run takes up where nothing is
@@ -11085,10 +11296,38 @@ StatusOr<bool> CommandDispatcher::RowHoldsUniqueKey(const catalog::TableAccess& 
     return exec::SameUniqueKey(ta, ix, *now.value(), key);
 }
 
+namespace {
+
+// **The id a value names as a tuple key**, for a row that names its key - an
+// `INSERT`'s first value, a key `UPDATE`'s new key. A value that is no
+// integer is `InvalidArgument`. **Exhausted** (BD-R5 2.,
+// `instructions/v3.0.0/workorder-bd-sorted-leaf-named-keys.md`): a key that
+// is no Keystone id is one of the two reasons a named key is refused,
+// `OutOfRange` with its byte - zero, a negative number, one above
+// `kMaxKeystoneId`, or a literal the lexer wrapped past 64 bits
+// (`KeystoneIdOf`, the foreign key's test too).
+StatusOr<std::uint64_t> NamedKeyId(const catalog::TableAccess& ta, const parser::AstValue& key) {
+    if (key.type != parser::ValueType::kInt) {
+        return Status::InvalidArgument(
+            "tuple key column '" + std::string(catalog::NameView(ta.schema.columns.front().name)) +
+            "' needs an integer literal (byte " + std::to_string(key.byte_offset) + ")");
+    }
+    const std::optional<std::uint64_t> id = KeystoneIdOf(key);
+    if (!id.has_value()) {
+        return Status::OutOfRange(
+            "tuple key " + exec::FormatValue(0, key) + " is outside the Keystone id space [" +
+            std::to_string(catalog::kFirstRowId) + ", " + std::to_string(kMaxKeystoneId) +
+            "] (byte " + std::to_string(key.byte_offset) + ")");
+    }
+    return *id;
+}
+
+}  // namespace
+
 std::optional<Status> CommandDispatcher::InsertOneRow(
     catalog::Oid oid, const catalog::TableAccess& ta,
     const std::vector<parser::AstValue>& values, WriteScope& scope,
-    const exec::FkParentVerdicts& fk_held, InsertRowResult& out) {
+    const exec::FkParentVerdicts& fk_held, InsertRowResult& out, bool moved) {
 
     // ---- How a refusal below reaches the wire -----------------------------
     //
@@ -11132,27 +11371,11 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     std::vector<parser::AstValue> body_storage;
     std::uint64_t supplied_id = 0;
     if (named_by_row) {
-        const parser::AstValue& key = values.front();
-        if (key.type != parser::ValueType::kInt) {
-            return Status::InvalidArgument(
-                "tuple key column '" + std::string(catalog::NameView(ta.schema.columns.front().name)) +
-                "' needs an integer literal (byte " + std::to_string(key.byte_offset) + ")");
-        }
-        // **Exhausted** (BD-R5 2., `instructions/v3.0.0/workorder-bd-sorted-
-        // leaf-named-keys.md`): a key that is no Keystone id is one of the two
-        // reasons a named key is refused, `OutOfRange` with its byte - zero, a
-        // negative number, one above `kMaxKeystoneId`, or a literal the lexer
-        // wrapped past 64 bits (`KeystoneIdOf`, the foreign key's test too).
         // Before the foreign-key and assertion steps, either of which can
         // wait.
-        const std::optional<std::uint64_t> id = KeystoneIdOf(key);
-        if (!id.has_value()) {
-            return Status::OutOfRange(
-                "tuple key " + exec::FormatValue(0, key) + " is outside the Keystone id space [" +
-                std::to_string(catalog::kFirstRowId) + ", " + std::to_string(kMaxKeystoneId) +
-                "] (byte " + std::to_string(key.byte_offset) + ")");
-        }
-        supplied_id = *id;
+        auto id = NamedKeyId(ta, values.front());
+        if (!id.ok()) return id.status();
+        supplied_id = id.value();
         body_storage.assign(values.begin() + 1, values.end());
     }
     const std::vector<parser::AstValue>& body = named_by_row ? body_storage : values;
@@ -11224,8 +11447,10 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     //
     // Before the id, for the forward check's reason: a refused row costs
     // no undo work and no Keystone id. Every governed column's value must
-    // be an initial state.
-    if (!ta.transitions.empty()) {
+    // be an initial state. **Not for a row a key `UPDATE` moves here**
+    // (KEY-AA-001 KU-7): it continues its row, whose edge and whose
+    // departure from the old key the statement judged.
+    if (!ta.transitions.empty() && !moved) {
         if (Status s = exec::CheckTransitionInsert(ta, body, supplied_id); !s.ok()) return s;
     }
 
@@ -11235,9 +11460,12 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // placed, so a refused row is a row nothing touched - and holding no
     // page, since the check descends the clustered tree. The key units stay
     // held until this function returns: the row's entries are appended by
-    // then, or nothing of it is written (BX-Q2 (a)).
+    // then, or nothing of it is written (BX-Q2 (a)). A moved row's keys were
+    // checked by its key `UPDATE`, which holds their units across this call
+    // (KU-3): asked here again the check could wait with the old key's
+    // delete-mark already written.
     UniqueKeyHolds unique_holds(locks_, scope.txn);
-    if (!ta.indexes.empty()) {
+    if (!ta.indexes.empty() && !moved) {
         const UniqueKeysOfRow unique_keys =
             UniqueKeysOf(ta, body, /*first_col_pos=*/1, /*previous=*/{});
         if (std::optional<Status> refused =
@@ -11353,20 +11581,66 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // is asked there first, under the row's unit the borrow below holds.
     const bool heap_rel = ta.heap();
     bool heap_reused = false;
+    // The values of the tombstones this row's full leaf let go (RT6),
+    // released once the placement's record is in the log (RT3).
+    std::vector<exec::SpillRef> retired_spills;
     const auto place = [&]() -> StatusOr<storage::InsertPlacement> {
+        // **A deleted key is free** (KEY-AA-001). With a transaction to
+        // record it in, a btree's tombstone is retired where every reader is
+        // past its delete and the row placed as a plain insert (retire
+        // first), and placed over as its slot's next version otherwise
+        // (Q1 (b)); a heap's is retired first, once every reader is past its
+        // delete (Q12 (a)).
+        const bool rebinds = scope.txn != nullptr && txn_ != nullptr;
+        // RT4: a retire is the statement's own under the relation's `IX`,
+        // which only a lock table gives it.
+        const bool retires = rebinds && locks_ != nullptr && retire_on_insert_;
         if (!heap_rel) {
-            return btree::BtreeInsert(page_store_, ta.desc_page_id, row_id, encoded,
-                                      /*trx_id=*/WriterId(scope), ta.oid, ta.anchor_page_id);
+            // Twice at most: a tombstone this statement retired is not met
+            // again, the key's `X` being held.
+            for (int look = 0;; ++look) {
+                std::optional<FullLeafRetire> judge;
+                if (retires) judge.emplace(*txn_, ta);
+                auto at = btree::BtreeInsert(page_store_, ta.desc_page_id, row_id, encoded,
+                                             /*trx_id=*/WriterId(scope), ta.oid,
+                                             ta.anchor_page_id, /*over_tombstone=*/rebinds,
+                                             retires ? &*judge : nullptr);
+                if (!at.ok()) return at;
+                if (!at.value().tombstone.has_value()) {
+                    if (at.value().retired > 0) retired_spills = std::move(judge->spills);
+                    return at;
+                }
+                if (retires && look == 0) {
+                    auto retired = RetireHandedTombstone(scope, ta, at.value());
+                    if (!retired.ok()) return retired.status();
+                    if (retired.value()) continue;
+                }
+                return PlaceOverTombstone(scope, ta, row_id, encoded, std::move(at.value()));
+            }
         }
-        // The btree's wording, one refusal for one fact (BD-R5).
-        auto present = exec::LocateRow(page_store_, ta, row_id);
-        if (present.ok()) {
+        // The btree's wording, one refusal for one fact (BD-R5). Twice at
+        // most: a tombstone this statement retired is looked for again.
+        for (int look = 0;; ++look) {
+            auto present = exec::LocateRow(page_store_, ta, row_id);
+            if (!present.ok()) {
+                if (present.status().code() != StatusCode::kNotFound) return present.status();
+                break;
+            }
             auto tuple =
                 heap::PageView(present.value().leaf.bytes()).ReadTuple(present.value().slot);
-            return btree::DuplicateKey(row_id, present.value().page_id, present.value().slot,
-                                       tuple.ok() && tuple.value().deleted);
+            const bool deleted = tuple.ok() && tuple.value().deleted;
+            const PageId at_page = present.value().page_id;
+            const std::uint16_t at_slot = present.value().slot;
+            if (!deleted || !rebinds || look > 0) {
+                return btree::DuplicateKey(row_id, at_page, at_slot, deleted);
+            }
+            const std::uint64_t deleter = tuple.value().trx_id;
+            present.value().leaf.Release();  // the retire takes the page itself
+            if (Status s = FreeHeapTombstone(scope, ta, row_id, deleter, at_page, at_slot);
+                !s.ok()) {
+                return s;
+            }
         }
-        if (present.status().code() != StatusCode::kNotFound) return present.status();
         auto at = exec::HeapInsert(page_store_, ta, heap_space(), core_id_, row_id, encoded,
                                    /*trx_id=*/WriterId(scope));
         if (!at.ok()) return at.status();
@@ -11379,13 +11653,15 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         // rule: a key that can never be admitted never waits), so a granted
         // borrow pays nothing for it.
         //
-        // A btree (BD-R5): a slot keyed `k` whose latest writer has decided
-        // is a duplicate at once. Where that writer is in flight, an
+        // A btree (BD-R5): a live slot keyed `k` whose latest writer has
+        // decided is a duplicate at once. Where that writer is in flight, an
         // undecided **insert** is not yet a duplicate - its rollback frees
         // `k` (W12) - so the statement waits for its decide and the re-run
         // answers by the outcome (BD-Q9 (a)); a committed row under an
-        // undecided update or delete is a duplicate at once. Absent, or a
-        // lookup that failed, is a wait like any other (a fence over `k`).
+        // undecided update is a duplicate at once. **A delete-marked slot
+        // is never one** (KEY-AA-001 IO-4): a committed delete frees `k`,
+        // so an undecided one is waited for. Absent, or a lookup that
+        // failed, is a wait like any other (a fence over `k`).
         // No mark is consulted (W2 of BZ).
         const auto refuse_if_never_admissible = [&]() -> Status {
             Status verdict = NamedKeyVerdict(ta, supplied_id, key_byte(), scope.txn);
@@ -11572,6 +11848,14 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
             heap::PageView leaf(page.value().bytes());
             const bool restructured = placed.value().restructured();
             const std::uint16_t slot = placed.value().slot;
+            // A row placed over a tombstone: the tombstone goes back as it
+            // was read, in memory - neither write is logged yet. Its
+            // insert-over undo record stays on the transaction's chain,
+            // naming a slot that is the tombstone again: undone to the same
+            // state, or counted done (proof §3.4's second prefix).
+            if (placed.value().tombstone.has_value()) {
+                return RestoreTombstone(leaf, slot, *placed.value().tombstone);
+            }
             // A heap row on a slot it reused cannot be un-appended: it is
             // retired, and freed by a later release (DN-R2).
             if (Status s = restructured || heap_reused ? leaf.RetireSlot(slot)
@@ -11586,6 +11870,13 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                 return s;
             }
             placed.value().held.clear();
+            // The tombstones the rebuilt leaf dropped stay retired - the
+            // image just logged is their record - so their values go (RT3).
+            if (placed.value().retired > 0) {
+                stats::RelationStats::Record(core_id_, oid, stats::RelationWrite::kPurge,
+                                             placed.value().retired);
+                return exec::ReleaseRetiredSpills(page_store_, wal_, retired_spills);
+            }
             return Status::OK();
         }();
         if (!undone.ok() && logging(LogLevel::kError)) {
@@ -11673,7 +11964,16 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // **The spills are already noted**, each at its append (`SpillLogFor`),
     // so the take-back's last exit is the undo append. An insert undo record
     // with no row behind it is work recovery counts done.
-    if (scope.txn != nullptr) {
+    //
+    // **A row placed over a tombstone is the exception** (KEY-AA-001): its
+    // insert-over record was appended before the slot was written and the
+    // slot is stamped with it (`PlaceOverTombstone`), so only the trail
+    // entry is owed here.
+    if (scope.txn != nullptr && placed.value().tombstone.has_value()) {
+        const storage::InsertPlacement::Tombstone& tomb = *placed.value().tombstone;
+        txn_->NoteInsertOver(*scope.txn, oid, placed.value().page_id, placed.value().slot,
+                             row_id, tomb.deleter, tomb.undo_ptr, tomb.image);
+    } else if (scope.txn != nullptr) {
         txn::UndoRecordFields rec{};
         rec.prior_trx_id = txn::kNoTrxId;
         rec.prior_undo_ptr = txn::kNoUndoPtr;
@@ -11682,8 +11982,6 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kInsert);
         auto ptr = txn_->AppendUndo(*scope.txn, rec, row_id, {});
         if (!ptr.ok()) return take_back(ptr.status());
-    }
-    if (scope.txn != nullptr) {
         txn_->NoteInsert(*scope.txn, oid, placed.value().page_id, placed.value().slot,
                          row_id);
     }
@@ -11701,6 +11999,24 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                                    " failed: " + s.message());
         }
         return s;
+    }
+
+    // ---- RT3 at a full leaf: retire first, release second ----------------
+    //
+    // The compaction that made this row's room dropped the leaf's resolved
+    // tombstones, and the leaf's image in the record just logged is their
+    // retire. Their values go now, at `kNoTxnId`, whatever this transaction
+    // decides. A failure leaves the row placed and the rest leaked (BH-R7's
+    // gap), so it is logged and the statement stands.
+    if (placed.value().retired > 0) {
+        stats::RelationStats::Record(core_id_, oid, stats::RelationWrite::kPurge,
+                                     placed.value().retired);
+        if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, retired_spills);
+            !s.ok() && logging(LogLevel::kWarn)) {
+            log_->Warn("btree", "relation oid " + std::to_string(oid) +
+                                    ": a retired tombstone's spilled value was not released: " +
+                                    s.message());
+        }
     }
 
     // A relation growing a page is rare and structural - the closest thing
@@ -12039,6 +12355,64 @@ StatusOr<bool> CommandDispatcher::StepHeapRelease(std::uint32_t budget) {
         if (!stepped.ok()) return stepped;
     }
     return true;
+}
+
+StatusOr<bool> CommandDispatcher::StepTombstoneRetire(std::uint32_t budget) {
+    if (locks_ == nullptr || txn_ == nullptr || budget == 0) return false;
+    exec::RetireQueue& queue = retire_queue();
+    queue.BeginStep();
+    std::optional<exec::RetireQueue::Note> note = queue.Take();
+    if (!note.has_value()) return queue.counters().pending != 0;
+    const std::uint64_t rel_oid = note->oid;
+    // RT4: the relation's `IX`, asked without waiting and held for this one
+    // bounded step, as the heap's release asks it.
+    const std::uint64_t holder = NextReadHolder();
+    txn::LockHoldings holdings;
+    const ReleaseAtScopeEnd give_back{*locks_, holder, holdings};
+    auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(rel_oid),
+                                   txn::LockMode::kIntentionExclusive, holdings);
+    if (!took.ok() || !took.value()) {
+        queue.Defer(*note);  // a DDL holds the relation: asked again later
+        if (!took.ok()) return took.status();
+        return true;
+    }
+    // The memo made current under the `IX`, as the heap release makes it: a
+    // tick is no statement boundary.
+    catalog_.Revalidate();
+    auto access = catalog_.InitTableAccess(static_cast<catalog::Oid>(rel_oid));
+    if (!access.ok() || access.value()->heap() ||
+        access.value()->clustered_type != catalog::ClusteredType::kBtree) {
+        if (!access.ok() && access.status().code() != StatusCode::kNotFound) {
+            queue.Defer(*note);
+            return access.status();
+        }
+        queue.Forget(rel_oid);  // dropped, or no btree: its notes name nothing
+        return true;
+    }
+    const catalog::TableAccess& ta = *access.value();
+    const storage::DrainOnPressure drain(page_store_);
+    std::uint64_t retired = 0;
+    Status stepped = Status::OK();
+    for (std::uint32_t leaves = 0; note.has_value() && leaves < budget; ++leaves) {
+        auto leaf = exec::RetireLeafTombstones(page_store_, wal_, *txn_, ta, note->key,
+                                               retire_seam_for_test_);
+        if (!leaf.ok()) {
+            queue.Defer(*note);
+            stepped = leaf.status();
+            break;
+        }
+        retired += leaf.value().retired;
+        queue.Settle(rel_oid, leaf.value().lo, leaf.value().hi, leaf.value().again);
+        note = leaves + 1 < budget ? queue.Take(rel_oid) : std::nullopt;
+    }
+    // `sys.relation_stats.purged` (BO-S6): a retired tombstone is no
+    // transaction's.
+    if (retired != 0) {
+        stats::RelationStats::Record(core_id_, static_cast<catalog::Oid>(rel_oid),
+                                     stats::RelationWrite::kPurge, retired);
+    }
+    if (!stepped.ok()) return stepped;
+    return queue.counters().pending != 0;
 }
 
 void CommandDispatcher::QueueIndexPurges() {
@@ -14098,86 +14472,6 @@ void CommandDispatcher::RecordIndexUse(const exec::StepChain& chain,
     });
 }
 
-StatusOr<std::optional<exec::EmbeddedKeyWindow>> CommandDispatcher::EmbeddedPurgeWindow(
-    const catalog::TableAccess& ta, const std::vector<parser::Condition>& where,
-    std::uint32_t where_byte) {
-    const catalog::EmbeddedKeyColumns& key = ta.schema.embedded_key;
-    // Read exactly, as PU1 reads a tuple key's window: a conjunct this does
-    // not fold is refused, never skipped - a skipped one would widen what
-    // is freed.
-    const auto refuse = [&](std::uint32_t byte) {
-        return Status::NotImplemented(
-            "PURGE on a relation whose primary key is its Keystone id admits the key's leading "
-            "columns each by one `=` and then one inclusive range (`>=` and `<=`, or BETWEEN) "
-            "on the next, or `keyidentity` comparisons alone (byte " +
-            std::to_string(byte != 0 ? byte : where_byte) + ")");
-    };
-    struct Bound {
-        std::optional<parser::AstValue> eq, low, high;
-        std::uint32_t byte = 0;
-    };
-    std::vector<Bound> bounds(key.size());
-    for (const parser::Condition& cond : where) {
-        const bool compare = cond.kind == parser::PredicateKind::kCompareValue;
-        if ((!compare && cond.kind != parser::PredicateKind::kBetween) ||
-            cond.rhs_kind != parser::RhsKind::kLiteral) {
-            return refuse(cond.col.byte_offset);
-        }
-        auto column = ta.schema.FindColumn(cond.col.name, cond.col.byte_offset);
-        if (!column.ok()) return column.status();
-        if (column.value() == nullptr) return refuse(cond.col.byte_offset);
-        const auto pos = static_cast<std::uint16_t>(column.value() - ta.schema.columns.data());
-        const auto in_key = std::find(key.begin(), key.end(), pos);
-        if (in_key == key.end()) return refuse(cond.col.byte_offset);
-        Bound& b = bounds[static_cast<std::size_t>(in_key - key.begin())];
-        b.byte = cond.col.byte_offset;
-        // Each end at most once, and no end beside an equality.
-        const auto take = [&](std::optional<parser::AstValue>& end, parser::AstValue value) {
-            if (end.has_value()) return false;
-            if (!exec::CoerceLiteralToColumn(*column.value(), value).ok()) return false;
-            end = std::move(value);
-            return true;
-        };
-        bool taken = false;
-        if (!compare) {
-            taken = take(b.low, cond.val) && take(b.high, cond.val_high);
-        } else if (cond.op == parser::CompareOp::kEq) {
-            taken = take(b.eq, cond.val);
-        } else if (cond.op == parser::CompareOp::kGte) {
-            taken = take(b.low, cond.val);
-        } else if (cond.op == parser::CompareOp::kLte) {
-            taken = take(b.high, cond.val);
-        }
-        if (!taken || (b.eq.has_value() && (b.low.has_value() || b.high.has_value()))) {
-            return refuse(cond.col.byte_offset);
-        }
-    }
-    std::vector<parser::AstValue> prefix;
-    std::size_t at = 0;
-    for (; at < key.size() && bounds[at].eq.has_value(); ++at) prefix.push_back(*bounds[at].eq);
-    const parser::AstValue* low = nullptr;
-    const parser::AstValue* high = nullptr;
-    if (at < key.size() && (bounds[at].low.has_value() || bounds[at].high.has_value())) {
-        if (!bounds[at].low.has_value() || !bounds[at].high.has_value()) {
-            return refuse(bounds[at].byte);
-        }
-        low = &*bounds[at].low;
-        high = &*bounds[at].high;
-        ++at;
-    }
-    // Nothing after the range, and something before the end.
-    for (; at < key.size(); ++at) {
-        if (bounds[at].eq.has_value() || bounds[at].low.has_value() ||
-            bounds[at].high.has_value()) {
-            return refuse(bounds[at].byte);
-        }
-    }
-    if (prefix.empty() && low == nullptr) return refuse(where_byte);
-    auto window = exec::EmbeddedKeyWindowOf(ta.schema, prefix, low, high);
-    if (!window.ok()) return window.status().WithContext("PURGE's primary key window");
-    return window;
-}
-
 Status CommandDispatcher::EmbeddedRowId(catalog::Oid oid, const catalog::TableAccess& ta,
                                         const std::vector<parser::AstValue>& body,
                                         bool named_by_row, std::uint64_t& id,
@@ -14224,7 +14518,7 @@ Status CommandDispatcher::EmbeddedKeyHeld(const catalog::TableAccess& ta,
                                           std::uint64_t id, std::uint32_t key_byte) {
     return Status::AlreadyExists(
         "primary key " + EmbeddedKeyText(ta, body) +
-        " is already held: by a live row, or by a deleted one until a PURGE frees its key "
+        " is already held: by a live row, or by a deleted one whose key is not free yet "
         "(tuple key " + std::to_string(id) + ") (byte " + std::to_string(key_byte) + ")");
 }
 
@@ -14760,7 +15054,7 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // re-dispatch cleared it, and a READ COMMITTED transaction would
         // otherwise re-mint its registered view at the next `ViewFor`
         // while this walk goes on reading at `snap` - a view the horizon no
-        // longer sees, so a `PURGE` on another core could retire a row
+        // longer sees, so the retire on another core could take a row
         // this statement's snapshot is still entitled to.
         statement_boundary_taken_ = true;
         write_examined_ = {parked.examined_rows, parked.examined_pages};
@@ -14779,7 +15073,7 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // **After `BeginWrite`, and the order is a correctness fact** (BH-S1,
         // Census A row 4): an autocommit `snap` is a copy whose lease
         // `SnapshotFor` drops before the walk, so what keeps the horizon at
-        // or below it - and a `PURGE` on another core off a row it can see
+        // or below it - and the retire on another core off a row it can see
         // - is the owned transaction `BeginWrite` registered first, which
         // stays live until `EndWrite`. Taken the other way round, the walk
         // would read at a snapshot no reader registration covers.
@@ -15286,7 +15580,15 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
     const std::vector<txn::TrailEntry>& trail = scope.txn->trail();
     for (std::size_t t = statement_trail_mark_; t < trail.size(); ++t) {
         const txn::TrailEntry& e = trail[t];
+        // A row placed over a tombstone is an insert's row (KEY-AA-001).
+        // **An UPDATE's inserted row is the one its key assignment moved**
+        // (KU-8): read at its new key, and the delete-mark it left at the
+        // old one is no row of the statement's answer.
+        const bool placed = e.action == txn::TrailAction::kInsert ||
+                            e.action == txn::TrailAction::kInsertOver;
         const bool kind = e.action == wrote ||
+                          (wrote == txn::TrailAction::kInsert && placed) ||
+                          (wrote == txn::TrailAction::kOverwrite && placed) ||
                           (also_overwrites && e.action == txn::TrailAction::kOverwrite);
         if (e.rel_oid != ta.oid || !kind) continue;
         if (seen.insert(e.tuple_key).second) keys.push_back(e.tuple_key);
@@ -15988,6 +16290,29 @@ public:
         // Not a collected target: nothing to decode.
         if (targets != nullptr && !targets->contains(row.id)) return std::optional<Row>{};
 
+        // ---- An invisible writer's insert over a tombstone (IO-5) --------
+        //
+        // KEY-AA-001, proof §3.3 (N-4): a plain undecided insert never
+        // reaches here - it has no link and phase 1 answered `kNoVersion`.
+        // One placed over a tombstone has a link, and judged by its head it
+        // would be waited for or refused by whether a tombstone lay under
+        // it. So it is judged as the state under its record, as the walk
+        // would have judged the tombstone had the insert not come: a
+        // tombstone this view sees is no row and is passed over; one it
+        // does not see takes the tombstone's place - its bytes tested, a
+        // match sent to `Claim`, which waits on or refuses its writer.
+        bool deleted = tuple.value().deleted;
+        if (seen == txn::Visibility::kNeedsUndoWalk && snapshot_.undo != nullptr) {
+            if (auto under = TombstoneUnder(*snapshot_.undo, row); under.has_value()) {
+                if (snapshot_.view.Visible(under->prior_trx_id)) return std::optional<Row>{};
+                payload_copy.assign(under->image.begin(), under->image.end());
+                row.trx_id = under->prior_trx_id;
+                row.undo_ptr = under->prior_undo_ptr;
+                row.through_undo = true;
+                deleted = true;
+            }
+        }
+
         if (Status s = DecodeWhereColumns(); !s.ok()) return s;
         // Checked at the first row, as a SELECT's step is (BT-R5): an
         // empty relation refuses nothing.
@@ -16013,7 +16338,8 @@ public:
         // the bytes are already copied out (R1), and the undo page is taken
         // shared after the leaf - the order this walk's own `AppendUndo`
         // takes it in, under the same hold.
-        if (seen != txn::Visibility::kNeedsUndoWalk || !SnapshotVersionDecides(row.trx_id)) {
+        if (seen != txn::Visibility::kNeedsUndoWalk ||
+            !SnapshotVersionDecides(tuple.value().trx_id)) {
             return std::optional<Row>{};
         }
         if (snapshot_.undo == nullptr) {
@@ -16023,8 +16349,7 @@ public:
                 "a read view that cannot see a tuple's writer was given no undo log");
         }
         auto resolved = txn::ResolveThroughUndo(snapshot_.view, *snapshot_.undo, row.trx_id,
-                                                tuple.value().deleted, row.undo_ptr, row.id,
-                                                payload_copy);
+                                                deleted, row.undo_ptr, row.id, payload_copy);
         if (!resolved.ok()) return resolved.status();
         if (resolved.value() != txn::Visibility::kVisible) return std::optional<Row>{};
         if (Status s = DecodeWhereColumns(); !s.ok()) return s;
@@ -16636,6 +16961,28 @@ private:
     //
     // A writer `IsInFlight` reads as decided is committed: a rollback retires
     // its id only after the trail is undone, so its version is not the head.
+    // **The tombstone an invisible writer's insert was placed over**, where
+    // that is what lies under the head (IO-5): the head's records are read
+    // back while each is its writer's own earlier version, and the first
+    // that is not is the state before that writer touched the key. An
+    // insert-over record there is the answer; an update or a delete of a
+    // committed row, no version before, or an unreadable step is none, and
+    // the head is judged as it always was.
+    std::optional<txn::UndoVersion> TombstoneUnder(txn::UndoLog& undo, const Row& head) const {
+        CycleGuard<std::uint64_t> guard(head.undo_ptr);
+        for (std::uint64_t ptr = head.undo_ptr; ptr != txn::kNoUndoPtr;) {
+            auto version = undo.Read(ptr);
+            if (!version.ok() || version.value().tuple_key != head.id) return std::nullopt;
+            if (version.value().prior_trx_id != head.trx_id) {
+                if (version.value().type != txn::UndoRecordType::kInsertOver) return std::nullopt;
+                return std::move(version.value());
+            }
+            ptr = version.value().prior_undo_ptr;
+            if (ptr != txn::kNoUndoPtr && guard.Revisits(ptr)) return std::nullopt;
+        }
+        return std::nullopt;
+    }
+
     bool SnapshotVersionDecides(std::uint64_t head_writer) const {
         if (scope_.txn == nullptr || head_writer == scope_.txn->id()) return false;
         if (scope_.txn->isolation() == txn::IsolationLevel::kRepeatableRead) return true;
@@ -16765,12 +17112,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     }
 
     // Resolve the SET list before touching storage, so a bad target fails
-    // clean with no partial update. All three refusals - an unknown column,
-    // a column named twice (BJ-R2), and the tuple key (K2, `Unsupported`) -
-    // live in the compiler beside
+    // clean with no partial update. Its refusals - an unknown column, a
+    // column named twice (BJ-R2), and a tuple key no statement may assign
+    // (a hidden Keystone's, a heap's) - live in the compiler beside
     // CompileWhere rather than here: the two halves of an UPDATE's compile
     // belong at one layer, and a check the dispatcher owns is one a second
-    // write path can be written without.
+    // write path can be written without. `key_at` is set where the list
+    // assigns the tuple key (KEY-AA-001-S5, `move_key` below).
     // BJ-S4: the typed expressions come back with it, and a column-reading
     // expression into a foreign-key column is refused here (BJ-Q10).
     std::vector<exec::CompiledAssignment> compiled;
@@ -16788,9 +17136,18 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
             return answer;
         };
     }
-    if (Status s = exec::CompileAssignments(ta, stmt.assignments, &compiled, &resolve_subquery);
+    std::optional<std::uint32_t> key_at;
+    if (Status s = exec::CompileAssignments(ta, stmt.assignments, &compiled, &resolve_subquery,
+                                            &key_at);
         !s.ok()) {
         return Refused(s);
+    }
+    if (key_at.has_value() && arm_target.has_value()) {
+        // KU-9 (K-7): `written_keys` records the holder's old key, so a
+        // second touch of the moved row would be missed.
+        return Refused(Status::NotImplemented(
+            "ON CONFLICT DO UPDATE cannot assign the tuple key (byte " +
+            std::to_string(*key_at) + "): a key UPDATE is its own statement"));
     }
     // One value per assignment for the row in hand. A bare literal's slot is
     // filled once, here; an expression's is overwritten for every row. Owned
@@ -16799,11 +17156,16 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // assignment, pointing into `values`; every other cell is carried from
     // the row's own bytes (`exec::EncodeAssigned`, BN-R3,
     // `workorder-bn-opt-read-update-path.md`).
+    //
+    // **A key cell is never re-encoded** (KEY-AA-001): an assignment that
+    // moves the key is `move_key`'s, which places a new row, and one that
+    // leaves it as it is changes no byte, so `apply` carries the cell.
     std::vector<parser::AstValue> values(compiled.size());
-    std::vector<exec::AssignedCell> assigned(compiled.size());
+    std::vector<exec::AssignedCell> assigned;
+    assigned.reserve(compiled.size());
     for (std::size_t i = 0; i < compiled.size(); ++i) {
         if (compiled[i].expr == nullptr) values[i] = stmt.assignments[i].val;
-        assigned[i] = {compiled[i].column_no, &values[i]};
+        if (!compiled[i].key) assigned.push_back({compiled[i].column_no, &values[i]});
     }
 
     // The WHERE clause compiles to the same resolved predicates a chain
@@ -16816,6 +17178,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     });
     if (!predicates.ok()) {
         return Refused(predicates.status());
+    }
+    // KU-9, before any lock the SET list's parents could wait on: a key
+    // UPDATE names one row by its key whole, or is refused here.
+    if (key_at.has_value()) {
+        if (Status s = exec::KeyUpdateNamesOneRow(ta, predicates.value(), *key_at); !s.ok()) {
+            return Refused(s);
+        }
     }
     // An `ON CONFLICT DO UPDATE` arm compiles this once a conflicting row,
     // inside an INSERT that compiles nothing of its own.
@@ -16953,6 +17322,272 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
         NoteWritePlan(plan, walk.pin_declined());
     }
+    // ---- A key UPDATE (KEY-AA-001-S5; `heap-and-tuple.md` §4.1f) ----------
+    //
+    // `UPDATE t SET <tuple key> = n ... WHERE <tuple key> = c` is the old
+    // key's delete-mark and the new key's insert, in one statement (proof
+    // KU-1 to KU-10). **Lock protocol and order**: `X` on the old key by
+    // the row's claim, as a `DELETE` asks it; under the old leaf's hold the
+    // SET list is evaluated, the Transition judged and the reverse check
+    // run; the leaf is released; then `X` on the new key and its duplicate
+    // (`TupleKeyPlaced`), the new row's parents and its unique keys - every
+    // step that can wait or refuse for the row's values, with nothing
+    // written, so a wait parks and re-runs the statement (KU-1). Only then
+    // the two writes: the delete-mark (`DeleteMarkClaimed`, the assertion
+    // departure first, KU-6) and the row at its new key through the one
+    // insert pipeline (`InsertOneRow`), which appends every spilled value
+    // again (KU-4), raises the mark (KU-2), and gives every index its entry
+    // and every Cabin its observation (KU-3). No page is held between the
+    // two leaves: two relation pages are unordered (`page.md` §6).
+    //
+    // What can still refuse after the delete-mark is the insert's own: the
+    // row's encode (a value its column cannot hold), an assertion's
+    // arrival, a full pool at its window, a failed write; and, with no lock
+    // table, a duplicate an undecided writer placed. The statement then
+    // fails as a multi-row write does part-way - undone whole in
+    // autocommit, the transaction poisoned inside `BEGIN`. That undo is the
+    // trail's, so **a key UPDATE that moves its row needs the transaction
+    // manager**: without one it is refused before either write.
+    //
+    // `key_after`: the row's key once the SET list is applied to `before`,
+    // the row as read. An embedded key's is the code of its columns.
+    // BJ-S4: every SET expression evaluated against `before`, the row as
+    // read, into `values`. A failure names the expression's first byte and
+    // the row's tuple key.
+    const auto evaluate_set = [&](const std::vector<parser::AstValue>& before,
+                                  std::uint64_t id) -> Status {
+        for (std::size_t i = 0; i < compiled.size(); ++i) {
+            if (compiled[i].expr == nullptr) continue;
+            const std::uint32_t expression_byte = stmt.assignments[i].expr->byte_offset;
+            auto value = exec::EvaluateSetExpression(*compiled[i].expr, before, context);
+            if (!value.ok()) {
+                return value.status().WithMessage(
+                    value.status().message() + " in the expression at byte " +
+                    std::to_string(expression_byte) + ", row id " + std::to_string(id));
+            }
+            values[i] = std::move(value.value());
+            // A computed value carries no position of its own; the encode's
+            // refusals name this one.
+            values[i].byte_offset = expression_byte;
+        }
+        return Status::OK();
+    };
+    const auto key_after =
+        [&](const std::vector<parser::AstValue>& before) -> StatusOr<std::uint64_t> {
+        if (ta.schema.embedded_key.empty()) {
+            for (std::size_t i = 0; i < compiled.size(); ++i) {
+                if (compiled[i].column_no == 0) return NamedKeyId(ta, values[i]);
+            }
+            return Status::Corruption("a key UPDATE with no assignment to its key");
+        }
+        std::vector<parser::AstValue> body(before.begin() + 1, before.end());
+        for (std::size_t i = 0; i < compiled.size(); ++i) {
+            if (compiled[i].key) body[compiled[i].column_no - 1] = values[i];
+        }
+        std::uint64_t id = 0;
+        std::uint32_t byte = 0;
+        if (Status s = EmbeddedRowId(ta.oid, ta, body, /*named_by_row=*/false, id, byte);
+            !s.ok()) {
+            return s;
+        }
+        return id;
+    };
+    // Nothing where the statement's row keeps its key, and the statement
+    // goes on as any UPDATE (`apply` carries the key cell); the statement's
+    // outcome otherwise.
+    const auto move_key = [&]() -> std::optional<DispatchOutcome> {
+        const std::optional<std::uint64_t> old_key = walk.PointKey();
+        if (!old_key.has_value()) {
+            return Refused(Status::NotImplemented(
+                "an UPDATE that assigns the tuple key descends to its row by that key, an arm "
+                "this statement's plan pins away (byte " + std::to_string(*key_at) + ")"));
+        }
+        const std::string old_name = "tuple key " + std::to_string(*old_key);
+        const auto none = [] { return DispatchOutcome{"UPDATED 0", false, 0}; };
+
+        // ---- Under the old key's leaf: the claim and what the row decides
+        std::uint64_t new_key = 0;
+        std::uint64_t trx_id = 0;
+        std::uint64_t undo_ptr = 0;
+        std::vector<parser::AstValue> moved;  // the row at its new key, by schema position
+        {
+            TupleKeyLookup found = LocateByTupleKey(ta, *old_key);
+            if (found.kind == TupleKeyLookup::Kind::kAbsent) return none();
+            if (found.kind != TupleKeyLookup::Kind::kAt) {
+                return Refused(Status::TxnConflict("the descent to " + old_name +
+                                                   " declined; retry the statement"));
+            }
+            heap::PageView page(found.at.leaf.bytes());
+            auto qualified = walk.Qualify(page, found.at.slot);
+            if (!qualified.ok()) return Refused(qualified.status());
+            if (!qualified.value().has_value()) return none();
+            // `X`: the row leaves this key. A held row parks the statement.
+            auto claimed =
+                walk.Claim(*qualified.value(), /*declared=*/false, txn::LockMode::kExclusive);
+            if (!claimed.ok()) return Refused(claimed.status());
+            if (!claimed.value()) return Refused(walk.blocked_verdict);
+            trx_id = qualified.value()->trx_id;
+            undo_ptr = qualified.value()->undo_ptr;
+
+            // The row whole: the new row is encoded from it, cell by cell.
+            if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout, payload_copy,
+                                                  row, exec::kAllColumnsMask, spills);
+                !s.ok()) {
+                return Refused(s);
+            }
+            row_poisoned = false;
+            // BJ-S4, as `apply`: every expression against the row as read.
+            if (Status s = evaluate_set(row, *old_key); !s.ok()) return Refused(s);
+            auto after = key_after(row);
+            if (!after.ok()) return Refused(after.status());
+            new_key = after.value();
+            if (new_key == *old_key) return std::nullopt;  // no key change: `apply`'s row
+            // M1 of S5's review: the two writes are undone together by the
+            // trail, and with no manager there is none.
+            if (txn_ == nullptr || scope.txn == nullptr) {
+                return Refused(Status::NotImplemented(
+                    "an UPDATE that moves a row to another tuple key needs the transaction "
+                    "manager: its delete-mark and its insert are undone together (byte " +
+                    std::to_string(*key_at) + ")"));
+            }
+
+            // ---- KU-7: the row continues, and its old key is freed --------
+            //
+            // The edge of a governed column the SET names, as any UPDATE's;
+            // and the state the row leaves its old key in must be a
+            // deletable one, as a DELETE's must - or a key at a state no
+            // DELETE may leave could be freed and placed again at an initial
+            // one (proof N-6). No initial-state check on the new key.
+            for (const auto& [t, index] : transition_assignments) {
+                if (Status s = exec::CheckTransitionUpdate(ta, *t, row[t->column_no],
+                                                           values[index], *old_key);
+                    !s.ok()) {
+                    return Refused(s);
+                }
+            }
+            if (!ta.transitions.empty()) {
+                if (Status s = exec::CheckTransitionDelete(ta, row, *old_key); !s.ok()) {
+                    return Refused(s);
+                }
+            }
+            // ---- KU-5: the reverse check, on the old key (Q3 (a)) ---------
+            //
+            // A row a child references does not leave its key: RESTRICT, as
+            // a parent DELETE's, under the row's `X`. A child whose writer
+            // has not decided parks the statement (AY-Q8), nothing written.
+            if (!ta.fkeys_in.empty()) {
+                if (Status s = CheckNoChildrenBeforeDelete(ta, *old_key, scope); !s.ok()) {
+                    return Refused(s);
+                }
+            }
+            moved = row;  // `row` stays the row as read, for the delete-mark's hooks
+            for (std::size_t i = 0; i < compiled.size(); ++i) {
+                moved[compiled[i].column_no] = values[i];
+            }
+            // The key the row names: the SET's own value, or an embedded
+            // key's code, which the insert checks against the columns.
+            if (!ta.schema.embedded_key.empty()) {
+                moved[0] = parser::AstValue{};
+                moved[0].type = parser::ValueType::kInt;
+                moved[0].int_val = static_cast<std::int64_t>(new_key);
+                moved[0].byte_offset = *key_at;
+            }
+        }  // the old leaf's hold ends here
+
+        // ---- KU-1, KU-2: the new key's `X`, and its duplicate -------------
+        //
+        // Judged as a named INSERT's key is (`NamedKeyVerdict`): a live row
+        // is a duplicate, an undecided insert or delete of the key is
+        // waited for, a tombstone is none - the placement takes it.
+        auto held = TupleKeyPlaced(ta, new_key, *key_at, scope);
+        if (!held.ok()) return Refused(held.status());
+        const std::vector<parser::AstValue> body(moved.begin() + 1, moved.end());
+        if (held.value()) {
+            if (!ta.schema.embedded_key.empty()) {
+                return Refused(EmbeddedKeyHeld(ta, body, new_key, *key_at));
+            }
+            Status duplicate = NamedKeyVerdict(ta, new_key, *key_at, scope.txn);
+            if (duplicate.ok()) {
+                duplicate = Status::TxnConflict("tuple key " + std::to_string(new_key) +
+                                                " was written under this key UPDATE; retry "
+                                                "the statement");
+            }
+            return Refused(duplicate);
+        }
+
+        // ---- KU-3: the new row's parents and unique keys -------------------
+        //
+        // Every parent the row names is resolved as an INSERT's are, and
+        // every unique key checked with the old key as the check's `self`:
+        // the row holds its own values at the old key until the mark below.
+        // The key units stay held until the row's entries are in.
+        if (!ta.fkeys_out.empty()) {
+            if (Status s = ResolveForeignKeyParents(ta, body, fk_held, scope); !s.ok()) {
+                return Refused(s);
+            }
+            // The verdict here, with nothing written; the insert reads the
+            // same held verdicts again.
+            for (const catalog::ForeignKeyRef& fk : ta.fkeys_out) {
+                if (fk.column_no == 0 || fk.column_no > body.size()) continue;
+                if (Status s =
+                        CheckForeignKeyOnWrite(ta, fk, body[fk.column_no - 1], fk_held, scope);
+                    !s.ok()) {
+                    return Refused(s);
+                }
+            }
+        }
+        UniqueKeyHolds moved_holds(locks_, scope.txn);
+        if (!ta.indexes.empty()) {
+            const UniqueKeysOfRow unique_keys =
+                UniqueKeysOf(ta, body, /*first_col_pos=*/1, /*previous=*/{});
+            if (std::optional<Status> refused =
+                    CheckUniqueKeys(scope, ta, unique_keys, /*self=*/*old_key, moved_holds)) {
+                return Refused(*refused);
+            }
+        }
+
+        // ---- The writes: the old key's delete-mark, then the new row ------
+        {
+            TupleKeyLookup found = LocateByTupleKey(ta, *old_key);
+            if (found.kind != TupleKeyLookup::Kind::kAt) {
+                return Refused(Status::TxnConflict(old_name +
+                                                   " could not be located again under its "
+                                                   "key UPDATE; retry the statement"));
+            }
+            heap::PageView page(found.at.leaf.bytes());
+            auto tuple = page.ReadTuple(found.at.slot);
+            // The version the claim judged, under the `X` it took: anything
+            // else is a writer no lock table kept out.
+            if (!tuple.ok() || tuple.value().deleted || tuple.value().trx_id != trx_id ||
+                tuple.value().undo_ptr != undo_ptr) {
+                return Refused(Status::TxnConflict(old_name +
+                                                   " changed under its key UPDATE; retry "
+                                                   "the statement"));
+            }
+            PageId noted_leaf = kInvalidPageId;
+            if (Status s = DeleteMarkClaimed(scope, ta, found.at.page_id, found.at.slot,
+                                             *old_key, trx_id, undo_ptr, row, noted_leaf);
+                !s.ok()) {
+                return Refused(s);
+            }
+        }
+        InsertRowResult placed{};
+        if (std::optional<Status> err = InsertOneRow(oid.value(), ta, moved, scope, fk_held,
+                                                     placed, /*moved=*/true)) {
+            return Refused(*err);
+        }
+        ++updated;
+        if (logging(LogLevel::kTrace)) {
+            log_->Trace("query", old_name + " moved to tuple key " + std::to_string(new_key) +
+                                     " at " + std::to_string(placed.page_id) + ":" +
+                                     std::to_string(placed.slot));
+        }
+        return WroteRows("UPDATED " + std::to_string(updated), updated, oid.value());
+    };
+    if (key_at.has_value()) {
+        if (std::optional<DispatchOutcome> done = move_key()) return std::move(*done);
+    }
+
     if (declared.has_value()) {
         // `kFutile`: a declared unit is refused by whoever conflicts with
         // it, and the table reports who and not what they hold - so a
@@ -17030,7 +17665,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         // assertion under `X`: asked before the grant, a build that adopts in
         // between would leave this row written unchecked.
         const bool asserted = enforcer_->AnyOn(ta.oid);
-        const bool whole_row = hooked || asserted || transition_needs_whole_row;
+        const bool whole_row =
+            hooked || asserted || transition_needs_whole_row || key_at.has_value();
         if (whole_row) {
             row_poisoned = false;
         } else if (!row_poisoned) {
@@ -17060,19 +17696,23 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         // (the AS9 resolution). A value that evaluates but does not fit its
         // target - a NULL into a NOT NULL column, a `char(N)` too long - is
         // the encode's verdict, further down.
-        for (std::size_t i = 0; i < compiled.size(); ++i) {
-            if (compiled[i].expr == nullptr) continue;
-            const std::uint32_t expression_byte = stmt.assignments[i].expr->byte_offset;
-            auto value = exec::EvaluateSetExpression(*compiled[i].expr, row, context);
-            if (!value.ok()) {
-                return value.status().WithMessage(
-                    value.status().message() + " in the expression at byte " +
-                    std::to_string(expression_byte) + ", row id " + std::to_string(id));
+        if (Status s = evaluate_set(row, id); !s.ok()) return s;
+
+        // ---- A key assignment here leaves the key as it is (KEY-AA-001) --
+        //
+        // `move_key` sent the statement on only for a row whose new key is
+        // its old one, under the row's `X`. Judged again on the version in
+        // hand: a row whose key the assignment would move is never written
+        // in place, whatever came between.
+        if (key_at.has_value()) {
+            auto after = key_after(row);
+            if (!after.ok()) return after.status();
+            if (after.value() != id) {
+                return Status::TxnConflict(
+                    "tuple key " + std::to_string(id) +
+                    " changed under its key UPDATE; retry the statement (byte " +
+                    std::to_string(*key_at) + ")");
             }
-            values[i] = std::move(value.value());
-            // A computed value carries no position of its own; the encode's
-            // refusals name this one.
-            values[i].byte_offset = expression_byte;
         }
 
         // ---- The forward check, for an fk column this SET touches (§2) --
@@ -17177,8 +17817,9 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         // is carried from `payload_copy`, the version this walk read, so a
         // spilled value the SET list does not name is shared with the new
         // version rather than appended again - and no longer leaked by every
-        // UPDATE of its row. The tuple key is the tuple's own Keystone word, never
-        // assignable (rejected above).
+        // UPDATE of its row. The tuple key is the tuple's own Keystone word: a key
+        // assignment that reaches here left the key as it is, and its cell is
+        // not in `assigned`.
         auto encoded = exec::EncodeAssigned(
             ta.schema, ta.layout, id, payload_copy, assigned,
             exec::VarHeapSink{&page_store_, ta.varheap_page_id, /*appended=*/nullptr, ta.oid,
@@ -18680,16 +19321,8 @@ CommandDispatcher::TupleKeyWindow CommandDispatcher::FoldTupleKeyWindow(
     const catalog::TableAccess& access, const std::vector<parser::Condition>& where) const {
     TupleKeyWindow w;
     w.hi = kIdSpaceEnd;
-    // No tuple key to compare against: nothing folds, and a caller refusing what
-    // did not fold must see that (BH-S3's review, C4).
-    if (access.schema.columns.empty()) {
-        if (!where.empty()) w.unfolded = &where.front();
-        return w;
-    }
-    // The first conjunct the fold could not read, which a caller may refuse.
-    const auto unread = [&w](const parser::Condition& cond) {
-        if (w.unfolded == nullptr) w.unfolded = &cond;
-    };
+    // No tuple key to compare against: nothing folds.
+    if (access.schema.columns.empty()) return w;
 
     for (const parser::Condition& cond : where) {
         if (cond.kind == parser::PredicateKind::kBetween) {
@@ -18702,7 +19335,6 @@ CommandDispatcher::TupleKeyWindow CommandDispatcher::FoldTupleKeyWindow(
                 cond.val_high.int_val < 0 || parser::IntLiteralWrapped(cond.val) ||
                 parser::IntLiteralWrapped(cond.val_high) ||
                 !NamesTupleKey(access.schema, cond.col.name)) {
-                unread(cond);
                 continue;
             }
             // Inclusive at both ends (`ast.hpp`), and a range lock is half-open.
@@ -18712,10 +19344,7 @@ CommandDispatcher::TupleKeyWindow CommandDispatcher::FoldTupleKeyWindow(
             continue;
         }
         const std::optional<std::uint64_t> v = TupleKeyLiteral(access, cond);
-        if (!v.has_value()) {
-            unread(cond);
-            continue;
-        }
+        if (!v.has_value()) continue;
         switch (cond.op) {
             case parser::CompareOp::kEq:
                 w.lo = std::max(w.lo, *v);
@@ -18745,8 +19374,7 @@ CommandDispatcher::TupleKeyWindow CommandDispatcher::FoldTupleKeyWindow(
             case parser::CompareOp::kNeq:
             case parser::CompareOp::kIsNull:
             case parser::CompareOp::kIsNotNull:
-            case parser::CompareOp::kLike:  // never flat (BU-S2); refused all the same
-                unread(cond);
+            case parser::CompareOp::kLike:  // never flat (BU-S2)
                 break;
         }
     }
@@ -18773,7 +19401,7 @@ std::optional<txn::LockKey> CommandDispatcher::DeclaredWriteBorrow(
     // the tuple key conjuncts alone is a *superset* of what the statement writes,
     // and a borrow over a superset covers every row written. That is what
     // makes it sound to ignore `WHERE name = 'x'` sitting beside
-    // `WHERE id < 50` - `unfolded` is `PURGE`'s question, not this one's.
+    // `WHERE id < 50`.
     const TupleKeyWindow window = FoldTupleKeyWindow(access, where);
     const std::uint64_t lo = window.lo;
     const std::uint64_t hi = window.hi;
@@ -19245,56 +19873,9 @@ DispatchOutcome CommandDispatcher::HandleDelete(std::string_view line, Session& 
 
 namespace {
 
-// PU10's conjunct rows: a negative literal on the tuple key is simply wrong, and
-// every other conjunct the fold could not read is a form nobody built. The
-// byte is the conjunct's function, column or literal - or, for a conjunct
-// with no position of its own (a bare subquery), the `WHERE` token.
-Status PurgeConjunctRefusal(const catalog::TableAccess& access, const parser::Condition& cond,
-                            std::uint32_t where_byte) {
-    // A name matching two live columns ignoring case is why the fold could
-    // not read it (`NamesTupleKey`), and PURGE has no compiler behind it to
-    // say so: the refusal is the ambiguity, not a form nobody built.
-    bool on_tuple_key = false;
-    if (!cond.col.name.empty()) {
-        auto found = access.schema.FindColumn(cond.col.name, cond.col.byte_offset);
-        if (!found.ok()) return found.status();
-        on_tuple_key = found.value() != nullptr && found.value()->pos == 0;
-    }
-    const bool literal = cond.rhs_kind == parser::RhsKind::kLiteral &&
-                         (cond.kind == parser::PredicateKind::kCompareValue ||
-                          cond.kind == parser::PredicateKind::kBetween);
-    if (on_tuple_key && literal) {
-        for (const parser::AstValue* v : {&cond.val, &cond.val_high}) {
-            if (parser::IntLiteralWrapped(*v)) {
-                return Status::InvalidArgument(
-                    "tuple key literal " + v->raw_int_text +
-                    " is outside the Keystone id space [" +
-                    std::to_string(catalog::kFirstRowId) + ", " + std::to_string(kMaxKeystoneId) +
-                    "] (byte " +
-                    std::to_string(v->byte_offset) + ")");
-            }
-            if (v->type == parser::ValueType::kInt && v->int_val < 0) {
-                return Status::InvalidArgument(
-                    "tuple key literal " + std::to_string(v->int_val) +
-                    " is negative, and no key is below 1 (byte " + std::to_string(v->byte_offset) +
-                    ")");
-            }
-            if (cond.kind != parser::PredicateKind::kBetween) break;
-        }
-    }
-    const std::uint32_t at = cond.lhs_fn.has_value() ? cond.lhs_fn->byte_offset
-                             : cond.tree != nullptr   ? cond.tree->byte_offset
-                             : !cond.col.name.empty() ? cond.col.byte_offset
-                                                      : where_byte;
-    return Status::NotImplemented(
-        "PURGE admits only comparisons of the tuple key with an integer literal (=, <, <=, >, "
-        ">=, BETWEEN); this conjunct is not one (byte " +
-        std::to_string(at) + ")");
-}
-
 // Every keyed slot of `ta`'s leaves from tuple key `from` up, live and
 // delete-marked, in key order, with its key and the page it is on: the read
-// walk both PURGEs judge by. A retired slot carries no key and is passed
+// walk `PURGE DROPPED COLUMNS` judges by. A retired slot carries no key and is passed
 // over. `heap_from` is the page a heap's walk starts at, where one that
 // stopped goes on from; a heap's first page when it is `kInvalidPageId`.
 Status VisitKeyedSlotsFrom(
@@ -20142,8 +20723,13 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         }
         return !inner_select;
     }
+    std::optional<std::uint32_t> key_at;
     if (update != nullptr && !inner_select) {
-        if (Status s = exec::CompileAssignments(ta, update->assignments); !s.ok()) return s;
+        if (Status s = exec::CompileAssignments(ta, update->assignments, /*compiled=*/nullptr,
+                                                /*subqueries=*/nullptr, &key_at);
+            !s.ok()) {
+            return s;
+        }
     }
     const std::vector<parser::Condition>& where =
         update != nullptr ? update->where : remove->where;
@@ -20151,6 +20737,12 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         return exec::CompileWhere(catalog_, ta, table, where, v, &borrow, &context);
     });
     if (!predicates.ok()) return predicates.status();
+    // A key UPDATE's shape is a registration-time fact (KEY-AA-001 KU-9).
+    if (key_at.has_value()) {
+        if (Status s = exec::KeyUpdateNamesOneRow(ta, predicates.value(), *key_at); !s.ok()) {
+            return s;
+        }
+    }
     if (carries) {
         if (Status s = NamesOneRow(ta, predicates.value(), at_returning,
                                    note != nullptr ? &note->proof_index : nullptr);
@@ -20435,12 +21027,22 @@ StatusOr<exec::PlanRow> CommandDispatcher::WritePlanRow(const exec::CreatePlanSt
     if (!predicates.ok()) return AtByte(predicates.status(), create.statement_at);
     // The statement's own refusals before anything is said of its variants,
     // as a `SELECT`'s example gives them: a `SET` list that does not compile
-    // - an unknown column, the tuple key, a mistyped expression - is a
+    // - an unknown column, a tuple key no statement may assign, a mistyped
+    // expression - is a
     // statement no plan can serve. (A subquery in a `SET` value is run by
     // its statement, and there is none here: it keeps that refusal.)
     if (update != nullptr) {
-        if (Status s = exec::CompileAssignments(ta, update->assignments); !s.ok()) {
+        std::optional<std::uint32_t> key_at;
+        if (Status s = exec::CompileAssignments(ta, update->assignments, /*compiled=*/nullptr,
+                                                /*subqueries=*/nullptr, &key_at);
+            !s.ok()) {
             return AtByte(s, create.statement_at);
+        }
+        // A key UPDATE names one row by its key (KEY-AA-001 KU-9).
+        if (key_at.has_value()) {
+            if (Status s = exec::KeyUpdateNamesOneRow(ta, predicates.value(), *key_at); !s.ok()) {
+                return AtByte(s, create.statement_at);
+            }
         }
     }
     // DU-Q5 (a): such a write collects its rows by a walk and takes no arm.
@@ -21018,246 +21620,22 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
 }
 
 DispatchOutcome CommandDispatcher::HandlePurge(std::string_view line, Session& session) {
-
-    // PU9, BH-Q4: autocommit only, refused before anything opens, so the
-    // transaction it meets is not poisoned.
-    if (session.in_explicit_txn()) {
-        return Refused(Status::NotImplemented(
-            "PURGE inside a transaction is not implemented; run it in autocommit (byte 0)"));
-    }
+    // Parsed first, so a spelling that is no statement - `PURGE FROM`, since
+    // KEY-AA-001-S4 - is refused as that in a transaction too. A parse opens
+    // nothing, so the transaction it meets is not poisoned.
     auto parsed = parser::Parse(line);
     if (!parsed.ok()) return Refused(parsed.status());
     if (!std::holds_alternative<parser::PurgeStmt>(parsed.value())) {
         return {"ERR expected a PURGE statement", false};
     }
+    // PU9, BH-Q4: autocommit only, refused before anything opens.
+    if (session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(
+            "PURGE inside a transaction is not implemented; run it in autocommit (byte 0)"));
+    }
     const auto& stmt = std::get<parser::PurgeStmt>(parsed.value());
     if (stmt.dropped_columns) return HandlePurgeDroppedColumns(stmt, session);
-    if (stmt.index) return HandlePurgeIndex(stmt, session);
-    const std::string at_name = " (byte " + std::to_string(stmt.table_byte_offset) + ")";
-
-    // A system relation never resolves (`Catalog::ResolveRelation` refuses
-    // `sys`), so the catalog's marks - the engine's own purge - are out of
-    // reach before anything calls `InitTableAccess`, which has no columns
-    // for one.
-    auto oid = ResolveNames(session, [&](const txn::ReadView* v) {
-        return catalog_.ResolveRelation(stmt.schema, stmt.table_name,
-                                        session.default_namespace(), stmt.table_byte_offset, v);
-    });
-    if (!oid.ok()) return Refused(oid.status());
-    ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr, oid.value(), 0);  // IS, AT-R1
-    auto access = catalog_.InitTableAccess(oid.value());
-    if (!access.ok()) return Refused(access.status());
-    const catalog::TableAccess& ta = *access.value();
-    // BZ-R4: a heap whose Keystone is hidden releases its own slots
-    // (`exec::HeapSlotRelease`), and a row purge has nothing to free there.
-    // **A btree whose Keystone is hidden is purged** (DR-Q19, DR-Q20): it
-    // keeps its delete-marked rows as any btree does and has no other
-    // release. Its window is written in `keyidentity` comparisons, or - an
-    // embedded key - in the key's own, below.
-    if (ta.schema.hidden_keystone() && ta.heap()) {
-        return Refused(Status::Unsupported("'" + stmt.table_name +
-                                          "' is a heap, whose tuple key is hidden; PURGE's "
-                                          "window names tuple keys, so it frees none on a heap" +
-                                          at_name));
-    }
-    // DN-Q6 (a): a heap whose Keystone is its declared primary key is purged
-    // by Keystone, its tombstone found through the Keystone index
-    // (`exec::PurgeKey`); the hidden Keystone's heap is refused above.
-    // BV-Q4 (a): a freed key could be inserted again in an initial state,
-    // restarting a row's history under its old identity - the one way past
-    // the induction a Transition's path property rests on (CN-4 §2, §9.1).
-    // Refused, so a key on a governed relation stays bound for life. A
-    // Transition created after this read takes the relation `X`, which the
-    // purge's `IX` waits for, and the memo check re-runs this statement.
-    if (!ta.transitions.empty()) {
-        return Refused(Status::Unsupported(
-            "'" + stmt.table_name + "' carries transition '" + ta.transitions.front().name +
-            "', whose state history a freed key would restart; PURGE frees no key of a "
-            "relation that carries a Transition" +
-            at_name));
-    }
-
-    // **A qualifier is part of what was written.** PURGE has no compiler
-    // behind it and the fold reads a conjunct's column by its name alone, so
-    // `WHERE other.id = 5` folded as this relation's tuple key and freed it.
-    // Refused as `DELETE`'s compiler refuses it, with its code and wording;
-    // the relation's own name qualifies its columns.
-    for (const parser::Condition& cond : stmt.where) {
-        if (cond.col.qualified() && !IEquals(cond.col.qualifier, stmt.table_name)) {
-            return Refused(Status::InvalidArgument(
-                "'" + cond.col.qualifier + "." + cond.col.name +
-                "' names no relation in scope (byte " + std::to_string(cond.col.byte_offset) +
-                ")"));
-        }
-    }
-
-    // PU1: the one recognizer of the window, refusing what it cannot read
-    // rather than skipping it (BH-R2), clamped to the key space.
-    TupleKeyWindow window;
-    // **An embedded key's window is written in the key's own comparisons**
-    // (DR-Q20): the ids ascend as the keys do, so the leading columns'
-    // values and an inclusive range on the next are one window of ids. A
-    // deleted key stays bound until this frees it (K1), and the client
-    // knows the key, not the id.
-    const bool by_key =
-        !ta.schema.embedded_key.empty() &&
-        std::any_of(stmt.where.begin(), stmt.where.end(), [&](const parser::Condition& cond) {
-            return !NamesTupleKey(ta.schema, cond.col.name);
-        });
-    if (by_key) {
-        auto keyed = EmbeddedPurgeWindow(ta, stmt.where, stmt.where_byte_offset);
-        if (!keyed.ok()) return Refused(keyed.status());
-        if (!keyed.value().has_value()) return {"PURGED 0", false, 0};  // names no key
-        window.lo = keyed.value()->lo;
-        window.hi = keyed.value()->hi + 1;  // the fold's window is half open
-        window.bounded = true;
-    } else {
-        window = FoldTupleKeyWindow(ta, stmt.where);
-        if (window.unfolded != nullptr) {
-            return Refused(PurgeConjunctRefusal(ta, *window.unfolded, stmt.where_byte_offset));
-        }
-    }
-    const std::uint64_t lo = std::max(window.lo, catalog::kFirstRowId);
-    const std::uint64_t hi = std::min(window.hi, kIdSpaceEnd);
-    if (lo >= hi) return {"PURGED 0", false, 0};  // names no key
-
-    // **An owned transaction per attempt** (BH-R5): a re-run after a wait
-    // begins afresh, so the view it registers never predates the deleter
-    // it waited for, and between attempts it holds nothing - no view to
-    // keep the horizon down, no `IX` to keep a DDL out.
-    auto opened = BeginWrite(session);
-    if (!opened.ok()) return Refused(opened.status());
-    WriteScope scope = opened.value();
-    // `purged` keys are written whatever the decide does - their records
-    // are no transaction's - so a commit that fails after them still says
-    // how many (PU6).
-    const auto partly = [](const Status& s, std::uint64_t purged) {
-        return s.WithMessage(s.message() + "; this PURGE purged " + std::to_string(purged) +
-                             " key(s) of its window before it, and running it again finishes "
-                             "the window");
-    };
-    const auto ended = [&](DispatchOutcome out, std::uint64_t purged = 0) {
-        const Status verdict = out.status.ok() && out.response.rfind("ERR", 0) != 0
-                                   ? Status::OK()
-                                   : (out.status.ok() ? Status::InvalidArgument(out.response)
-                                                      : out.status);
-        if (Status s = EndWrite(session, scope, verdict); !s.ok() && verdict.ok()) {
-            return Refused(purged == 0 ? s : partly(s, purged));
-        }
-        return out;
-    };
-
-    // BH-R4: the relation's `IX` and no row or range unit. Held to the end
-    // of the attempt, through the last spill release, because `CREATE
-    // INDEX`'s backfill and an assertion build are safe only while their
-    // `X` keeps this out (Census A).
-    if (std::optional<Status> held =
-            BorrowOrWait(scope, txn::LockKey::Relation(ta.oid), RepeatableReadWait::kCapable)) {
-        return ended(Refused(*held));
-    }
-
-    // ---- Phase 1: judge the whole window, writing nothing (BH-R6) ------
-    //
-    // BH-R3: a target is a delete-marked slot whose deleter is decided and
-    // resolved for every reader. A slot whose latest writer is in flight,
-    // or whose deleter some reader cannot see yet, is a wait (PU4, PU5) -
-    // the first one found ends the walk, since the attempt re-runs whole.
-    struct Target {
-        std::uint64_t tuple_key;
-        std::uint64_t deleter;
-    };
-    std::vector<Target> targets;
-    std::optional<DispatchOutcome::PurgeWait> pending;
-    bool one_key_live = false;
-    const bool one_key = hi - lo == 1;
-    Status walked = VisitKeyedSlotsFrom(
-        page_store_, ta, lo,
-        [&](PageId, std::uint64_t tuple_key,
-            const heap::PageView::Tuple& tuple) -> StatusOr<storage::VisitControl> {
-            // A heap's walk is in no key order (DN): a key past the window
-            // ends nothing there.
-            if (tuple_key >= hi) {
-                return ta.heap() ? storage::VisitControl::kContinue
-                                 : storage::VisitControl::kStop;
-            }
-            const std::uint64_t trx = tuple.trx_id;
-            const bool in_flight = txn_ != nullptr && txn_->IsInFlight(trx);
-            if (tuple.deleted) {
-                if (in_flight) {
-                    pending = DispatchOutcome::PurgeWait{tuple_key, trx, /*horizon=*/false};
-                    return storage::VisitControl::kStop;
-                }
-                if (txn_ != nullptr && !txn_->ResolvedForEveryReader(trx)) {
-                    pending = DispatchOutcome::PurgeWait{tuple_key, trx, /*horizon=*/true};
-                    return storage::VisitControl::kStop;
-                }
-                targets.push_back({tuple_key, trx});
-                return storage::VisitControl::kContinue;
-            }
-            // PU3, BH-Q2: a live key refuses a window of one key - once its
-            // writer has decided, since an undecided insert may yet roll
-            // back - and a wider window passes over it.
-            if (one_key) {
-                if (in_flight) {
-                    pending = DispatchOutcome::PurgeWait{tuple_key, trx, /*horizon=*/false};
-                } else {
-                    one_key_live = true;
-                }
-                return storage::VisitControl::kStop;
-            }
-            return storage::VisitControl::kContinue;
-        });
-    if (!walked.ok()) return ended(Refused(walked));
-    if (one_key_live) {
-        const std::uint32_t at = stmt.where.front().val.byte_offset;
-        return ended(Refused(Status::InvalidArgument(
-            "tuple key " + std::to_string(lo) +
-            " is live; PURGE frees only a key whose row was deleted (byte " + std::to_string(at) +
-            ")")));
-    }
-    if (pending.has_value()) {
-        const std::string why =
-            pending->horizon
-                ? "a snapshot older than its DELETE's commit is still open"
-                : "its latest writer, transaction " + std::to_string(pending->trx_id) +
-                      ", has not decided";
-        DispatchOutcome out = ended(Refused(Status::TxnConflict(
-            "PURGE cannot free tuple key " + std::to_string(pending->tuple_key) + " yet: " + why +
-            "; nothing was purged, and running it again once that ends will")));
-        out.purge_wait = pending;
-        return out;
-    }
-
-    if (purge_seam_for_test_) purge_seam_for_test_();
-
-    // ---- Phase 2: each key whole, in key order (BH-R6, BH-R7) ----------
-    //
-    // Drain mode, as a rollback's: a pass that is not one row's mutation and
-    // holds no latch between its keys. A refusal now keeps every key already
-    // purged - each is whole - and says so (PU6, BH-Q5).
-    std::uint64_t purged = 0;
-    Status keyed = Status::OK();
-    // In key order on a heap too, whose walk found them in page order.
-    std::sort(targets.begin(), targets.end(),
-              [](const Target& a, const Target& b) { return a.tuple_key < b.tuple_key; });
-    {
-        const storage::DrainOnPressure drain(page_store_);  // the keys, not the decide
-        for (const Target& t : targets) {
-            auto one = exec::PurgeKey(page_store_, wal_, ta, t.tuple_key, t.deleter);
-            if (!one.ok()) {
-                keyed = one.status();
-                break;
-            }
-            if (one.value() == exec::PurgeOutcome::kPurged) ++purged;
-        }
-    }
-    // A heap's purged slots are released once no index names them (DN-R2).
-    if (purged > 0 && ta.heap()) heap_space().NoteDead(ta.oid);
-    // `sys.relation_stats`' count (BO-S6), whatever the decide does: a
-    // purged key is no transaction's (PU6).
-    stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kPurge, purged);
-    if (!keyed.ok()) return ended(Refused(partly(keyed, purged)));
-    return ended({"PURGED " + std::to_string(purged), false, purged}, purged);
+    return HandlePurgeIndex(stmt, session);
 }
 
 DispatchOutcome CommandDispatcher::HandlePurgeIndex(const parser::PurgeStmt& stmt,
@@ -21463,11 +21841,10 @@ private:
             next_page_);
         if (!walked.ok()) return walked;
 
-        if (d_.purge_seam_for_test_) d_.purge_seam_for_test_();
         const auto resolved = [this](std::uint64_t trx) {
             return d_.txn_ == nullptr || d_.txn_->ResolvedForEveryReader(trx);
         };
-        const storage::DrainOnPressure drain(d_.page_store_);  // PURGE's phase 2
+        const storage::DrainOnPressure drain(d_.page_store_);  // a pass, not one row's mutation
         for (const std::uint64_t key : dirty_) {
             auto one =
                 exec::CleanDroppedCells(d_.page_store_, d_.wal_, ta, targets, key, resolved);
@@ -21626,7 +22003,7 @@ DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::Purge
     // the tail's (`PurgeColumnsRun`).
     std::shared_ptr<PurgeColumnsRun> run;
     DispatchOutcome head = InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
-        // The relation's `IX`, PURGE's (BH-R4): writers and readers proceed,
+        // The relation's `IX`, as the retire's (BH-R4, RT4): writers and readers proceed,
         // a column DDL waits. Its first grant is where a memo that moved
         // since this statement's head re-runs the statement
         // (`BorrowChain`, AT-S5e), so the layout read below, the word `W`
@@ -21677,6 +22054,103 @@ DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::Purge
     // A refusal, or a head whose transaction did not end: the answer.
     if (run == nullptr || head.response.rfind("ERR ", 0) == 0) return head;
     return run->Start();
+}
+
+Status CommandDispatcher::DeleteMarkClaimed(WriteScope& scope, const catalog::TableAccess& ta,
+                                            PageId page_id, std::uint16_t slot, std::uint64_t id,
+                                            std::uint64_t trx_id, std::uint64_t undo_ptr,
+                                            std::span<const parser::AstValue> old_row,
+                                            PageId& noted_leaf) {
+    // ---- The assertion departure (§4.2's DELETE row) ----------------
+    //
+    // Check-free (AS11: strictly decreasing cannot violate an upper
+    // bound) but **not** maintenance-free: §5's coverage contract is
+    // "100% of live rows", and a header that kept counting deleted rows
+    // would overstate forever - nothing prunes - refusing valid writes
+    // without bound. The departure entry is what keeps
+    // header == Σ(entries) true while the aggregate goes down. Before
+    // the undo record, so a failure here leaves none behind.
+    if (enforcer_->AnyOn(ta.oid)) {
+        if (Status s = enforcer_->ReserveDelete(page_store_, wal_, WriterId(scope), ta.oid,
+                                               old_row, id, page_id, slot);
+            !s.ok()) {
+            return s;
+        }
+    }
+
+    std::uint64_t new_trx_id = trx_id;
+    std::uint64_t new_undo_ptr = undo_ptr;
+    if (scope.txn != nullptr) {
+        // **An empty image.** A delete-mark changes no tuple bytes, so
+        // there are none to restore; stepping back over this record
+        // keeps whatever payload the reader already had (section 4.3).
+        txn::UndoRecordFields rec{};
+        rec.prior_trx_id = trx_id;
+        rec.prior_undo_ptr = undo_ptr;
+        rec.target_page_id = page_id;
+        rec.target_slot = slot;
+        rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kDeleteMark);
+
+        auto ptr = txn_->AppendUndo(*scope.txn, rec, id, {});
+        if (!ptr.ok()) return ptr.status();
+        new_trx_id = scope.txn->id();
+        new_undo_ptr = ptr.value();
+
+        txn_->NoteDeleteMark(*scope.txn, ta.oid, page_id, slot, id, trx_id, undo_ptr);
+    }
+
+    auto again = page_store_.Get(page_id);
+    if (!again.ok()) return again.status();
+    heap::PageView fresh(again.value().bytes());
+
+    // Two writes, and both are needed: the header carries the link back
+    // to the version this supersedes, and the slot flag is what makes
+    // the row gone for newer readers. DeleteMark re-stamps the writer,
+    // so the header write goes first.
+    auto reread = fresh.ReadTuple(slot);
+    if (!reread.ok()) return reread.status();
+    const std::vector<std::byte> same(reread.value().payload.begin(),
+                                      reread.value().payload.end());
+    if (Status s = fresh.OverwriteTuple(slot, same, new_trx_id, new_undo_ptr); !s.ok()) {
+        return s;
+    }
+    if (Status s = fresh.DeleteMark(slot, new_trx_id); !s.ok()) return s;
+
+    if (wal_ != nullptr && scope.txn != nullptr) {
+        std::array<std::byte, wal::kDeleteMarkPayloadSize> buf{};
+        const wal::HeapDeleteMarkPayload fields{new_trx_id, slot};
+        if (auto n = wal::EncodeHeapDeleteMark(buf, fields); !n.ok()) return n.status();
+        auto rec = wal_->Append(
+            wal::RecordSpec{wal::RecordType::kHeapDeleteMark, scope.txn->id(), page_id}, buf);
+        if (!rec.ok()) return rec.status();
+        if (Status s = page_store_.StampPageLsn(page_id, rec.value()); !s.ok()) return s;
+    }
+
+    // No Cabin write hook, and no index one either: removal is
+    // forbidden (cabin.md section 5, index.md IX2), because an
+    // older snapshot may still match this row through the undo chain.
+    // The entry stays and the read-time check subtracts it - which is
+    // the visibility predicate as well as the key re-check.
+    //
+    // Stated rather than left as an omission: a DELETE calling
+    // MaintainIndexes with nothing to do would read as maintenance that
+    // happens to be empty, when the truth is that maintenance here would
+    // be a defect.
+
+    // A heap's slot is released later, once no reader needs the row
+    // and no index names it (DN-R2): queued for the release's driver.
+    //
+    // A btree's tombstone is retired later too, by the driver
+    // (KEY-AA-001-S3, R3: a note in memory, nothing written): the key
+    // is noted once a leaf this statement deletes on, and the driver
+    // visits that leaf whole.
+    if (ta.heap()) {
+        heap_space().NoteDead(ta.oid);
+    } else if (page_id != noted_leaf) {
+        retire_queue().Add(ta.oid, id);
+        noted_leaf = page_id;
+    }
+    return Status::OK();
 }
 
 DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope& scope,
@@ -21756,6 +22230,9 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
         }
     }
 
+    // The leaf this statement last noted for the retire: one note a leaf.
+    PageId noted_leaf = kInvalidPageId;
+
     auto mark = [&](PageId page_id, heap::PageView& page, std::uint16_t slot) -> Status {
         auto qualified = walk.Qualify(page, slot);
         if (!qualified.ok()) return qualified.status();
@@ -21828,86 +22305,12 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
             }
         }
 
-        // ---- The assertion departure (§4.2's DELETE row) ----------------
-        //
-        // Check-free (AS11: strictly decreasing cannot violate an upper
-        // bound) but **not** maintenance-free: §5's coverage contract is
-        // "100% of live rows", and a header that kept counting deleted rows
-        // would overstate forever - nothing prunes - refusing valid writes
-        // without bound. The departure entry is what keeps
-        // header == Σ(entries) true while the aggregate goes down. Before
-        // the undo record, so a failure here leaves none behind.
-        if (enforcer_->AnyOn(ta.oid)) {
-            if (Status s = enforcer_->ReserveDelete(page_store_, wal_, WriterId(scope), ta.oid,
-                                                   frame.SlotsFor(0), id, page_id, slot);
-                !s.ok()) {
-                return s;
-            }
-        }
-
-        std::uint64_t new_trx_id = trx_id;
-        std::uint64_t new_undo_ptr = undo_ptr;
-        if (scope.txn != nullptr) {
-            // **An empty image.** A delete-mark changes no tuple bytes, so
-            // there are none to restore; stepping back over this record
-            // keeps whatever payload the reader already had (section 4.3).
-            txn::UndoRecordFields rec{};
-            rec.prior_trx_id = trx_id;
-            rec.prior_undo_ptr = undo_ptr;
-            rec.target_page_id = page_id;
-            rec.target_slot = slot;
-            rec.type = static_cast<std::uint8_t>(txn::UndoRecordType::kDeleteMark);
-
-            auto ptr = txn_->AppendUndo(*scope.txn, rec, id, {});
-            if (!ptr.ok()) return ptr.status();
-            new_trx_id = scope.txn->id();
-            new_undo_ptr = ptr.value();
-
-            txn_->NoteDeleteMark(*scope.txn, ta.oid, page_id, slot, id, trx_id, undo_ptr);
-        }
-
-        auto again = page_store_.Get(page_id);
-        if (!again.ok()) return again.status();
-        heap::PageView fresh(again.value().bytes());
-
-        // Two writes, and both are needed: the header carries the link back
-        // to the version this supersedes, and the slot flag is what makes
-        // the row gone for newer readers. DeleteMark re-stamps the writer,
-        // so the header write goes first.
-        auto reread = fresh.ReadTuple(slot);
-        if (!reread.ok()) return reread.status();
-        const std::vector<std::byte> same(reread.value().payload.begin(),
-                                          reread.value().payload.end());
-        if (Status s = fresh.OverwriteTuple(slot, same, new_trx_id, new_undo_ptr); !s.ok()) {
+        // The departure, the undo record, the mark, its log record and the
+        // retire's note (`DeleteMarkClaimed`, a key `UPDATE`'s too).
+        if (Status s = DeleteMarkClaimed(scope, ta, page_id, slot, id, trx_id, undo_ptr,
+                                         frame.SlotsFor(0), noted_leaf);
+            !s.ok()) {
             return s;
-        }
-        if (Status s = fresh.DeleteMark(slot, new_trx_id); !s.ok()) return s;
-
-        if (wal_ != nullptr && scope.txn != nullptr) {
-            std::array<std::byte, wal::kDeleteMarkPayloadSize> buf{};
-            const wal::HeapDeleteMarkPayload fields{new_trx_id, slot};
-            if (auto n = wal::EncodeHeapDeleteMark(buf, fields); !n.ok()) return n.status();
-            auto rec = wal_->Append(
-                wal::RecordSpec{wal::RecordType::kHeapDeleteMark, scope.txn->id(), page_id}, buf);
-            if (!rec.ok()) return rec.status();
-            if (Status s = page_store_.StampPageLsn(page_id, rec.value()); !s.ok()) return s;
-        }
-
-        // No Cabin write hook, and no index one either: removal is
-        // forbidden (cabin.md section 5, index.md IX2), because an
-        // older snapshot may still match this row through the undo chain.
-        // The entry stays and the read-time check subtracts it - which is
-        // the visibility predicate as well as the key re-check.
-        //
-        // Stated rather than left as an omission: a DELETE calling
-        // MaintainIndexes with nothing to do would read as maintenance that
-        // happens to be empty, when the truth is that maintenance here would
-        // be a defect.
-
-        // A heap's slot is released later, once no reader needs the row
-        // and no index names it (DN-R2): queued for the release's driver.
-        if (ta.heap()) {
-            heap_space().NoteDead(ta.oid);
         }
         ++deleted;
         return Status::OK();

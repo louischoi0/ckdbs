@@ -3,8 +3,8 @@
 Status: **built and enforcing** (BV, v3.2.0,
 `instructions/v3.2.0/workorder-bv-transition-constraints.md`; concept:
 `docs/conceptnotes/cn4-transition-constraints.md`, CN-4, now history).
-Depends on: `docs/rules/keystoneid-invariant.md` K1/K2 and its `PURGE`
-exception, the dispatcher's write paths (`InsertOneRow`, `UpdateInner`,
+Depends on: `docs/rules/keystoneid-invariant.md` K1/K2, the dispatcher's
+write paths (`InsertOneRow`, `UpdateInner`,
 `DeleteInner`), the catalog memo and schema word (`docs/spec/catalog.md`),
 first-updater-wins (`docs/spec/txn.md` §5).
 
@@ -45,14 +45,14 @@ both required.
 - **Rollback is not a transition.** An aborted `UPDATE` or `DELETE`, live
   or in recovery's undo, returns to a committed value. The undone version
   never joined committed history, so nothing checks it.
-- **The induction has one way out: restarting a row's history under its
-  old identity.** That means deleting a row, then inserting its tuple key
-  again in an initial state. Three facts close it:
-  - an issued tuple key is never reused;
-  - a deleted key stays bound until a `PURGE` frees it;
-  - **`PURGE` is refused on a relation carrying a Transition** (§5).
-
-  A key on a governed relation is therefore bound for life.
+- **The induction is a row's, not a key's.** A deleted key is free
+  (`heap-and-tuple.md` §4.1d), on a governed relation as on any other
+  (KEY-AA-001 Q4 (a)): the row that takes it is a new row, an `INSERT`
+  like any, and is held to the initial states. A key's history can
+  therefore restart - a row deleted from a deletable state, its key named
+  again in an initial one - and what the graph speaks for is each row
+  from its insert to its delete, across a key `UPDATE` (§5), which
+  continues the row. The engine issues no tuple key twice (K3).
 - **History is never verified.** `CREATE TRANSITION` accepts a row already
   in a late state if that state is in the state set. A row written while no
   Transition stood, or while one with a different graph stood, is accepted
@@ -164,14 +164,23 @@ by `>`: two adjacent tokens, so the lexer and the fingerprint do not move.
 - **T10 — `ON INSERT` and `ON UPDATE` are required.** `ON DELETE FROM` is
   optional, and permissive when omitted.
 
-## 5. `PURGE`
+## 5. A deleted row's retire
 
-`PURGE` on a relation carrying a Transition is refused `Unsupported` at the
-relation's byte, naming the Transition. A freed key could be inserted again
-in an initial state, which is the one way past §2's induction. Nothing
-records that a key was purged: the slot is retired keyless. So the
-re-insert cannot be refused without new durable state, which T-R1 rules
-out. `DROP TRANSITION` lifts the refusal.
+A Transition governs a row, not a key (§2, KEY-AA-001 Q4 (a)): a key is
+freed only from a deletable state, by a `DELETE` or by a key `UPDATE`, and
+the row that takes it is an `INSERT` held to the initial states.
+
+**A key `UPDATE` continues its row** (KU-7, `heap-and-tuple.md` §4.1f):
+the row at its new key is the same row, so no initial-state check is run
+there; where the `SET` names the governed column its edge is checked as any
+`UPDATE`'s; and **the state the row holds as read must be a deletable
+one**, as a `DELETE`'s must, refused `TRANSITION_VIOLATION` otherwise -
+without it a key at a state no `DELETE` may leave could be freed and named
+again at an initial one. An assignment that leaves the key as it is is
+judged as an `UPDATE` in place. A governed relation's
+delete-marked rows are retired by the engine as any relation's are
+(`heap-and-tuple.md` §4.1e); no statement retires one, and nothing about a
+retire is refused for the Transition.
 
 ## 6. Storage
 

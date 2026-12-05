@@ -334,17 +334,20 @@ Status IndexStagedRow(const Backfill& cx, catalog::TableAccess::IndexRef& ix,
             return unreachable_below(superseder);
         };
         bool stale = false;
-        // A decode that found a spill of the head writer's own released,
-        // which the re-read below must explain (G24). Not `!IsInFlight`: a
-        // rollback releases its spills before the writer leaves the
-        // in-flight table.
+        // **Online, a decode that finds a spilled value released is answered
+        // by the re-read below** (RD1, KEY-AA-001 proof §1.4; G24 was its
+        // first case): a rollback releases its own writer's values after it
+        // restores the row, and a retire releases a tombstone's once the slot
+        // is keyless - under a copy staged live, and under one staged as a
+        // tombstone alike. The row read again is gone (owed nothing), differs
+        // (indexed as it stands), or is exactly as copied - then neither
+        // happened and the dead value is the row's own.
         Status released = Status::OK();
-        const auto released_under_copy = [&](const Status& decode, std::uint64_t writer) {
-            return cx.online && row.head_in_flight && writer == row.trx_id &&
-                   decode.code() == StatusCode::kNotFound;
+        const auto released_under_copy = [&](const Status& decode) {
+            return cx.online && decode.code() == StatusCode::kNotFound;
         };
         auto latest = DecodeVersion(cx, row.payload);
-        if (!latest.ok() && released_under_copy(latest.status(), row.trx_id)) {
+        if (!latest.ok() && released_under_copy(latest.status())) {
             released = latest.status();
             stale = true;
         } else if (latest.ok()) {
@@ -352,7 +355,7 @@ Status IndexStagedRow(const Backfill& cx, catalog::TableAccess::IndexRef& ix,
                                    std::move(latest.value()));
         }
         if (!stale && !latest.ok()) {
-            // **Online, a `PURGE` can retire the row under the walk** (CI-S4's
+            // **Online, the retire can take the row under the walk** (CI-S4's
             // review): it takes `IX`, not `X`, and releases a delete-marked
             // row's spilled values once its deleter is resolved for every
             // reader - between the copy and the decode that resolves them. No
@@ -393,10 +396,9 @@ Status IndexStagedRow(const Backfill& cx, catalog::TableAccess::IndexRef& ix,
                     // new here.
                     if (!version.image.empty()) {
                         auto older = DecodeVersion(cx, version.image);
-                        if (!older.ok() &&
-                            released_under_copy(older.status(), version.prior_trx_id)) {
-                            // An older version the head writer wrote, its
-                            // spill released by the same rollback (G24).
+                        if (!older.ok() && released_under_copy(older.status())) {
+                            // An older version's value released under the
+                            // copy: a rollback's (G24) or a retire's (RD1).
                             released = older.status().WithContext(
                                 "indexing an older version of the row with tuple key " +
                                 std::to_string(row.tuple_key));
@@ -441,7 +443,7 @@ Status IndexStagedRow(const Backfill& cx, catalog::TableAccess::IndexRef& ix,
         if (reread == storage::kMaxDescentRestarts) {
             return Status::TxnConflict(
                 "the row with tuple key " + std::to_string(row.tuple_key) +
-                " was taken back by a rollback under the index build " +
+                " was taken back or retired under the index build " +
                 std::to_string(reread + 1) + " times; the build can be run again");
         }
         auto again = ReadRowAgain(cx, row.tuple_key, row.rowid);
@@ -1129,15 +1131,11 @@ StatusOr<std::vector<std::vector<std::byte>>> OwedIndexEntries(
     if (!row.value().has_value()) return owed;  // no slot: owed nothing
     StagedRow& head = *row.value();
     // DD-Q1 (b): a delete-marked row whose deleter every reader sees is
-    // reached by no reader through any version, so it is owed nothing -
-    // **but its Keystone entry, on a heap whose Keystone a user names**
-    // (DN-Q14 (a)): there it is what refuses the key named again, so it is
-    // kept until a row `PURGE` frees the key, and the slot waits with it.
-    const bool keeps_tombstone =
-        ix.keystone && !access.schema.hidden_keystone() &&
-        access.heap();
+    // reached by no reader through any version, so it is owed nothing - its
+    // Keystone entry on a heap whose Keystone a user names included, since
+    // a deleted key is free (KEY-AA-001) and that entry refuses nothing.
     if (head.deleted && !head.head_in_flight && txns != nullptr &&
-        txns->ResolvedForEveryReader(head.trx_id) && !keeps_tombstone) {
+        txns->ResolvedForEveryReader(head.trx_id)) {
         return owed;
     }
     txn::UndoLog undo(store);

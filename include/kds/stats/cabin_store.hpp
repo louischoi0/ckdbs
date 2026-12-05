@@ -78,7 +78,7 @@ class OptimizerSignals;
 // cannot cover - a write already made when it ran - is the banking gate's,
 // and §6a states the two halves as one rule. The Keystone issue-once
 // invariant (K1) is what makes a stored tuple key a name that can dangle, and the
-// key re-check is what keeps a re-named rolled-back or purged key from
+// key re-check is what keeps a re-named rolled-back or deleted key from
 // mis-attributing (`heap-and-tuple.md` §4.1c).
 //
 // **Concurrency: one store for the instance, partitioned by `cabin_id`**
@@ -113,7 +113,7 @@ inline constexpr std::uint16_t kCabinHintValid = 0x1;
 // half, in 24 bytes (spec §3, C2 + C6).
 //
 // **Authority lives in the tuple key, never in the location.** Under K1 a committed
-// tuple's Keystone id is rebound only after a `PURGE` freed it, so a stored
+// tuple's Keystone id is rebound only after its row was deleted, so a stored
 // tuple key can dangle and names another committed row only then. That key, and a
 // tuple key an insert left before rolling back, can be named again (W12, BD-R4,
 // BH), and that is why every serve re-checks MVCC and the key column (§4):

@@ -128,7 +128,7 @@ public:
         txn_dropped_.clear();
         working_.clear();
         touched_.clear();
-        pending_.clear();  // a rolled-back key is free again (W12)
+        pending_.clear();  // a rolled-back key was never a committed tuple's (W12)
         in_txn_ = false;
     }
     // The transaction's outcome is unknown — its COMMIT answered an error.
@@ -152,46 +152,34 @@ public:
     void ApplyInsert(const std::string& table, std::uint64_t id, OracleRow row) {
         Live()[table][id] = std::move(row);
         // Every id the engine ever named, including one a later DELETE or a
-        // ROLLBACK removed - a rolled-back named key may be named again
-        // (W12, BD-R4), and it is in this set either way - so this is exactly
+        // ROLLBACK removed - either may be named again (W12; KEY-AA-001-S2
+        // for the deleted one), and it is in this set either way - so this is exactly
         // the complement of "a row the engine never named", which is what an
         // errored INSERT can leave.
         issued_[table].insert(id);
-        // Bound once its tuple commits (BD-R4): at once in autocommit, at
-        // the transaction's commit otherwise.
+        // Carried by a committed tuple once it commits: at once in
+        // autocommit, at the transaction's commit otherwise.
         (in_txn_ ? pending_ : consumed_)[table].insert(id);
         Touch(table, id);
     }
 
     // **What a named key's INSERT must answer** (BD-R5,
-    // `instructions/v3.0.0/workorder-bd-sorted-leaf-named-keys.md`): placed
-    // where it sorts, refused as a duplicate - a key a committed tuple once
-    // carried, live or deleted, or one the open transaction placed - or as
-    // exhausted, outside [1, kMaxKeystoneId]. `kEither` where the oracle cannot
-    // know: the key, or an INSERT whose id was never named, is unchecked.
+    // `instructions/v3.0.0/workorder-bd-sorted-leaf-named-keys.md`, as
+    // KEY-AA-001-S2 lifted K1): placed where it sorts, refused as a
+    // duplicate - a key a live row carries, the open transaction's own
+    // included, and no other: a deleted key is free - or as exhausted,
+    // outside [1, kMaxKeystoneId]. `kEither` where the oracle cannot know:
+    // the key, or an INSERT whose id was never named, is unchecked.
     enum class NamedOutcome : std::uint8_t { kPlaced, kDuplicate, kExhausted, kEither };
     NamedOutcome Named(const std::string& table, std::uint64_t key) const;
-
-    // **What a `PURGE` of `[lo, hi]` must answer** (BH PU2, PU3), in
-    // autocommit: the keys it frees - every key a committed tuple once
-    // carried that no live row carries now - or, for a window of one live
-    // key, the refusal. `checkable` is false where an unknown could change
-    // either: an unchecked key in the window, or an errored INSERT whose
-    // row may sit in it.
-    struct PurgeExpect {
-        bool checkable = true;
-        bool live = false;  // one-key window, live: refused
-        std::vector<std::uint64_t> keys;
-    };
-    PurgeExpect ExpectPurge(const std::string& table, std::uint64_t lo, std::uint64_t hi) const;
-    // An acknowledged purge: its keys are free again, so a named INSERT of
-    // one is placed (the oracle's whole change for BH).
-    void ApplyPurge(const std::string& table, const std::vector<std::uint64_t>& keys) {
-        for (const std::uint64_t key : keys) consumed_[table].erase(key);
+    // Whether a committed tuple once carried `key`: with no live row at it,
+    // the key is a deleted one, and a named
+    // INSERT placed there is a rebind (KEY-AA-001-S2) - what the loop counts
+    // to show the stream exercised one.
+    bool CarriedOnce(const std::string& table, std::uint64_t key) const {
+        const auto it = consumed_.find(table);
+        return it != consumed_.end() && it->second.count(key) != 0;
     }
-    // A purge whose outcome is unknown - it errored, or the window held an
-    // unknown: each key it could have freed may be free or bound.
-    void NotePurgeUnknown(const std::string& table, std::uint64_t lo, std::uint64_t hi);
 
     // Rows the predicate matches, which is what the engine's `UPDATED <n>`
     // / `DELETED <n>` is compared against.
@@ -283,8 +271,6 @@ private:
     }
 
     bool IsUnchecked(const std::string& table, std::uint64_t id) const;
-    std::vector<std::uint64_t> MaybeFreed(const std::string& table, std::uint64_t lo,
-                                          std::uint64_t hi, bool unknown) const;
 
     std::map<std::string, TableRows> tables_;
     std::map<std::string, TableRows> synced_;
@@ -294,9 +280,10 @@ private:
     std::map<std::string, std::set<std::uint64_t>> touched_;
 
     std::map<std::string, std::set<std::uint64_t>> issued_;
-    // Keys bound for good (BD-R4): committed by an autocommit insert or a
-    // committed transaction, whatever deleted them since; and the open
-    // transaction's own, bound if it commits and free if it rolls back.
+    // Keys a committed tuple once carried (BD-R4), whatever deleted them
+    // since - what `CarriedOnce` reads to count a rebind; `Named` no longer
+    // reads them, a deleted key being free (KEY-AA-001-S2) - and the open
+    // transaction's own, joining them if it commits.
     std::map<std::string, std::set<std::uint64_t>> consumed_;
     std::map<std::string, std::set<std::uint64_t>> pending_;
     std::map<std::string, std::size_t> indeterminate_;

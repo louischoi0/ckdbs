@@ -179,6 +179,7 @@ add_library(kds
     src/exec/row_codec.cpp
     src/exec/catalog_spills.cpp
     src/exec/purge_key.cpp
+    src/exec/tombstone_retire.cpp
     src/exec/clean_dropped.cpp
     src/exec/varheap_sweep.cpp
     src/exec/index_key.cpp
@@ -312,6 +313,23 @@ endif()
 
 add_executable(kds_server src/server/main.cpp)
 target_link_libraries(kds_server PRIVATE kds)
+
+# TOOL-AA-001 (instructions/v3.6.0/workorder-tool-aa-001-inspect-tools.md):
+# the platform layer's fact readers, a library of their own with no engine
+# dependency, and `kds-inspect`, the read-only tool that prints them. The
+# server does not link the library (the order's R7); the tool reads a
+# kds.conf through the server's own parser, compiled into it alone.
+add_library(kds_inspect
+    src/platform/inspect/fact.cpp
+    src/platform/inspect/fixture_source.cpp
+    src/platform/inspect/host_source.cpp
+    src/platform/inspect/readers.cpp
+    src/platform/inspect/record.cpp
+)
+target_include_directories(kds_inspect PUBLIC include)
+
+add_executable(kds-inspect tools/kds-inspect/main.cpp src/server/config_file.cpp)
+target_link_libraries(kds-inspect PRIVATE kds_inspect)
 
 # The v2 microbenchmarks (kds_bench, kds_keystone_alloc_bench, kds_txn_bench,
 # kds_crosscore_bench, kds_session_step_state_bench) left the tree with

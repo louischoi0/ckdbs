@@ -45,7 +45,7 @@
 //
 // **Who may release, and when, is not this layer's decision.** A value dies
 // with the newest version naming it: at the rollback of the transaction
-// that appended it, or at the `PURGE` of the tombstone that names it - not
+// that appended it, or at the retire of the tombstone that names it - not
 // when an older version that also names it dies, since an UPDATE carries
 // every spilled cell it does not assign (BN-R3). This file only performs
 // it, exactly as it performs an append without deciding what spills.
@@ -58,8 +58,8 @@
 // bytes come back only when DROP TABLE's reclaim frees the chain (BF-R7).
 //
 // The accepted cost: a value whose version merely died - superseded or
-// deleted - is not released at all; its bytes stay until `PURGE` retires
-// the tombstone naming it, which makes purge cadence a sizing input
+// deleted - is not released at all; its bytes stay until the engine retires
+// the tombstone naming it, which makes the retire's reach a sizing input
 // (`heap-and-tuple.md` §3.4).
 //
 // ---- Authoritative, not advisory -----------------------------------------
