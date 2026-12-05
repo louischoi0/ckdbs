@@ -13,8 +13,10 @@ their own. No figure here is compared with a figure of another method.
 
 **Continued by** `results-key-aa-001-close-set3-v3.6.11-45-g5cd96b9d0.md`
 (2026-12-05): the opening commit with arm P's `PURGE` session beside these
-eight reps, and what this file's p99 verdict rests on. Nothing below is
-changed by it.
+eight reps, and what this file's p99 verdict rests on; and by
+`results-key-aa-001-close-set4-v3.6.11-45-g5cd96b9d0.md` (2026-12-05), eight
+more arm M reps at `ash_interval_ms = 100`, on which H4 is re-judged.
+Nothing below is changed by either.
 
 **In one line**: with the engine's retire and no `PURGE`, Delivery keeps up -
 completed / queued 0.986 to 0.995 against 0.899 to 0.921, its p50 0.52 to

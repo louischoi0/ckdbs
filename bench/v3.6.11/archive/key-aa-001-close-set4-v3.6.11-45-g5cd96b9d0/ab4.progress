@@ -1,0 +1,30 @@
+01:21:20 set 4 start; harness c3eac14; A v3.6.10-24-g863b0c2a5 B v3.6.11-45-g5cd96b9d0
+01:21:20 loadavg 0.09 0.21 0.20 1/1420 1741339; builds: 0
+01:21:20 idle 90 s before probe 1
+01:22:56 probe 1: 80885 syncs / 6 s
+01:22:56 gate pass
+01:22:56 rep A5 start (960b0751); loadavg 0.39 0.26 0.21 4/1486 1744628
+01:28:53 ash A5: 47391 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-202256-smoke
+01:28:53 rep A5 exit 1; run /home/ukjin/bench-runs/dpa/runs/20261204-202256-smoke
+01:28:53 rep B5 start (49d6ec24); loadavg 4.66 3.14 1.46 2/1523 1754576
+01:34:50 ash B5: 45924 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-202853-smoke
+01:34:51 rep B5 exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-202853-smoke
+01:34:51 rep B6 start (49d6ec24); loadavg 4.05 3.41 2.05 2/1515 1764270
+01:40:47 ash B6: 45808 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-203451-smoke
+01:40:49 rep B6 exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-203451-smoke
+01:40:49 rep A6 start (960b0751); loadavg 4.31 3.54 2.45 2/1518 1773540
+01:46:45 ash A6: 47178 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-204049-smoke
+01:46:46 rep A6 exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-204049-smoke
+01:46:46 rep A7 start (960b0751); loadavg 4.51 3.96 2.91 4/1504 1783092
+01:52:44 ash A7: 47277 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-204646-smoke
+01:52:45 rep A7 exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-204646-smoke
+01:52:45 rep B7 start (49d6ec24); loadavg 4.42 4.02 3.21 1/1506 1792357
+01:58:41 ash B7: 46197 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-205245-smoke
+01:58:44 rep B7 exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-205245-smoke
+01:58:44 rep B8 start (49d6ec24); loadavg 3.81 3.72 3.26 1/1509 1801946
+02:04:40 ash B8: 46069 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-205844-smoke
+02:04:42 rep B8 exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-205844-smoke
+02:04:42 rep A8 start (960b0751); loadavg 3.70 3.38 3.17 2/1493 1811284
+02:10:38 ash A8: 46825 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-210442-smoke
+02:10:39 rep A8 exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-210442-smoke
+02:10:39 set 4 end

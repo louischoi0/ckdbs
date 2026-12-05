@@ -1,0 +1,9 @@
+02:11:39 alive=3 age=36 s last: 02:11:03 idle 90 s before probe 1
+02:12:39 alive=3 age=96 s last: 02:11:03 idle 90 s before probe 1
+02:13:39 alive=4 age=59 s last: 02:12:40 rep A5r start (960b0751); loadavg 1.03 2.65 2.93 1/1495 1823540
+02:14:40 alive=4 age=22 s last: 02:12:40 rep A5r start (960b0751); loadavg 1.03 2.65 2.93 1/1495 1823540
+02:15:40 alive=4 age=83 s last: 02:12:40 rep A5r start (960b0751); loadavg 1.03 2.65 2.93 1/1495 1823540
+02:16:40 alive=4 age=143 s last: 02:12:40 rep A5r start (960b0751); loadavg 1.03 2.65 2.93 1/1495 1823540
+02:17:40 alive=4 age=203 s last: 02:12:40 rep A5r start (960b0751); loadavg 1.03 2.65 2.93 1/1495 1823540
+02:18:40 alive=0 age=3 s last: 02:18:37 set 4b end
+02:18:40 done

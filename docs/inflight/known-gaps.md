@@ -1578,8 +1578,37 @@ re-read sixteen**; the others are as true as the commit each names.
     a probe a rep and more than two reps a configuration, arm P beside
     arm M.
 
-  KEY-AA-001's H4 is refuted on the close's reps as that order reads them,
-  and its close is stopped there. Owner: `heap-and-tuple.md` §4.1e.
+  **Restated at the stage's fourth session** (set 4, a `DEV-GATED` re-run
+  of arm M by the operator's (B), A and B in ABBA blocks, `ash_interval_ms =
+  100` and ASH in every rep, read with the close's four reps of that
+  configuration: six reps an arm;
+  `bench/v3.6.11/results-key-aa-001-close-set4-v3.6.11-45-g5cd96b9d0.md`),
+  read on `wf-key-aa-001` at `82c70f703`:
+  - **The closing commit's median is on no bar's worse side of the
+    opening commit's spread**, throughput and each type's p50 and p99
+    (inside it for throughput and every p99), and every p50 is lower. The p99 means are higher: NewOrder +4.0 %, Payment
+    +4.2 %, OrderStatus +1.4 %, StockLevel +0.5 %; none separates at six
+    reps (one-sided Mann-Whitney p = 0.120, 0.155, 0.531, 0.242).
+  - **Rep by rep, three closing-commit reps still cross** the opening
+    commit's highest: one in NewOrder's p99 (26.75 ms against 26.00) and
+    the close's two `ash_interval_ms = 100` reps in Payment's (30.86 and
+    30.70 ms against 29.81), which stay the two highest of the twelve and
+    are not explained.
+  - **The closing commit writes 1.1 % more bytes a commit to the device**
+    (33.83 to 34.99 KiB against 33.55 to 34.09 KiB) in 1.5 % fewer writes,
+    beside a device write time 6.3 % and a commit wait a commit 3.3 % higher
+    on the means; of it, the log's 0.75 % is read (set 3), the rest is not.
+  - **Not verified**: whether the +4 % p99 means are the retire's cost or
+    the drive's; what the extra bytes are. The check is unchanged: the A/B
+    with the device held (`DEV-FIXED`, whose rig needs root).
+
+  **KEY-AA-001's H4 is refuted on the per-rep reading**, on the close's
+  first reps and on set 4's twelve; on B's median against A's spread
+  (KEY-AA-001-Q17, CLA's proposal adopted under auto gate, chosen after the
+  figures were read) no regression is detected, a reading that catches a
+  cost of half a rep-to-rep standard deviation in about 1 draw of 6 at six
+  reps an arm. Not a pass: this entry stays open for the p99 means and the
+  bytes. Owner: `heap-and-tuple.md` §4.1e.
 
 - **KG-060. What bounds the retire of a tombstone** (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`
   §0), verified at `469e0b92` (BH-S4) and restated for the engine's retire

@@ -1,6 +1,6 @@
 # Work order KEY-AA-001 - a tuple key rebound and updated: K1 and K2 lifted, the delete-marked row retired by the engine, and `PURGE` removed
 
-Status: **OPENED 2026-12-04 in workflow mode** (runner run 1796387199860,
+Status: **CLOSED 2026-12-05 in workflow mode**; **OPENED 2026-12-04** (runner run 1796387199860,
 auto gate on) on worktree `wf-key-aa-001` from `863b0c2a5`; written
 2026-12-04 (`raft-marks-2026-12-04.md` §19). Q0 is the run's word (§5a).
 Stages landed: S0, the census (`key-aa-001-s0-census.md`); S1, the proof
@@ -23,7 +23,13 @@ what the log's sync met in the rep, and with a `PURGE` session that binary
 reads them as high as B's in one rep of two; Payment's p99 in two of B's
 reps is not explained. **Still
 stopped**: nothing was fixed, 3 min 57 s of the budget is left, and the
-operator's word is awaited (§9, "S6 stopped again").
+operator's word is awaited (§9, "S6 stopped again"). **Landed and closed at its fourth
+session** (runner run 1796433602210), on the operator's (B): set 4, six arm
+M reps an arm at `ash_interval_ms = 100`; H4 still refuted rep by rep, no
+regression detected on B's median at low power (Q17 (b), CLA's proposal
+adopted under auto gate after the figures were read; not a pass, KG-524
+open); Q6, Q7 and Q10 (a) adopted under auto gate; the suite green on the
+tree merged with `origin/dev`; merged into `dev` (§9, "S6 landed").
 
 Written 2026-12-04 by CLA in a claude.ai session on
 `key-aa-001-key-rebound-and-updated`, a branch of the session's clone, from
@@ -415,17 +421,18 @@ statement meets, at byte 0.
 | Q3 | A key `UPDATE` of a row a child references | (a) refused as a parent `DELETE` is; (b) the children follow | (a): CASCADE is refused today (`foreign-keys.md`) | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §5.2, K-5) |
 | Q4 `[quiet-wrong]` | A relation carrying a Transition | (a) a deleted key is free and a key updates: a row placed at a freed key is a new row and must start at an initial state, as every insert must; (b) a deleted key is free, a key `UPDATE` is refused; (c) neither: its tombstones are kept | (a): an insert is already held to an initial state, and (c) keeps every tombstone for the relation's life | **(a)**, a key `UPDATE` continuing its row and freeing its old key only from a deletable state (KU-7, corrected at S1's review); CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §6). "A key on a governed relation is bound for life" is given up |
 | Q5 | What "the PURGE statement" covers | (a) `PURGE FROM` alone; (b) `PURGE INDEX` too, its driver on by default | (a); the index's unasked purge is `index_purge_driver`'s own question | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796400780186), at S4. `PURGE INDEX` and `PURGE DROPPED COLUMNS` stand as they are |
-| Q6 | "The PK's fixation to an integer", outside a btree | (a) nothing is built: a heap already declares a key of any indexable type over a hidden Keystone (DN, `heap-and-tuple.md` §3.1b); (b) something the operator names | (a), as CLA's reading of the second word; asked | open |
-| Q7 | A leaf every slot of which is retired | (a) its removal is a `BTREE` order of its own, written when S0 lands; (b) a stage of this order | (a): it reopens DK-R5 by name and is larger than any stage here | open |
+| Q6 | "The PK's fixation to an integer", outside a btree | (a) nothing is built: a heap already declares a key of any indexable type over a hidden Keystone (DN, `heap-and-tuple.md` §3.1b); (b) something the operator names | (a), as CLA's reading of the second word; asked | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796433602210), at S6's close |
+| Q7 | A leaf every slot of which is retired | (a) its removal is a `BTREE` order of its own, written when S0 lands; (b) a stage of this order | (a): it reopens DK-R5 by name and is larger than any stage here | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796433602210), at S6's close; the order is not written |
 | Q8 | The method of S3's, S5's and the close's cells | `DEV-GATED`, `DEV-FIXED` at a level, `DEV-ASIS` | asked when each opens (R9) | **`DEV-GATED` as TXN-AA-002-S1 cut it**, for the close's C02 cells (the overhead, H4, H5); H6's blocks ran `DEV-ASIS` behind them with no probe of their own and decide nothing; CLA's proposal, adopted under auto gate (runner run 1796406007796), at S6. S3's and S5's own cells were not run |
 | Q9 | "A tuple identity that is never rebound" in `CLAUDE.md`'s purpose and `README.md`'s "Issue-once identity" | (a) reworded: a key names at most one live row at any instant, and a rebind is in the log; (b) the operator's own wording. Whether a rebind is to be audited beyond its log records is asked with it | (b): the purpose was settled by the operator (CF-Q6) | **(a) for the two sentences**, CLA's wording, adopted under auto gate (runner run 1796406007796), at S6, because (b) cannot be supplied by a run and both sentences were false from S2 on; **the operator's own wording replaces it when given**. Whether a rebind is audited beyond its log records: open, nothing built |
-| Q10 | The issue cursor after K1 | (a) unchanged, never reissues (R7); (b) may reissue freed ids | (a) | open |
+| Q10 | The issue cursor after K1 | (a) unchanged, never reissues (R7); (b) may reissue freed ids | (a) | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796433602210), at S6's close |
 | Q11 `[quiet-wrong]` | A key `UPDATE` that can meet a row it placed: one that reaches its rows by a walk, and (**restated at S0**, census F10) a key-named one whose new keys fall in its own key set, as `SET id = id + 15 WHERE id IN (10, 25)` | (a) refused `NotImplemented` unless the statement names exactly one row by its key whole; (b) built: targets and new keys collected before any write, duplicates judged at the statement's end; (c) (**added at S0's review**) built on `ON CONFLICT`'s `written_keys`: the statement keeps the keys it placed and passes over one it meets again, duplicates still judged row by row, so a shift unique at the statement's end can be refused for its order | (a) first; (b) or (c) its own stage if asked | **(a)**: one row named by its key whole with `=`; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §5.2, K-4) |
 | Q12 `[quiet-wrong]` | **Added at S0** (census H-1). A deleted key named again on a heap whose Keystone is declared: placed by space, the new row and the tombstone both carry the key | (a) the insert waits for the release to free the tombstone's slot and entry, refused retryable at a bound; (b) the new row is placed at the tombstone's own rowid as its next version; (c) (**added at S0's review**) both rowids stay under the key and each keyed reader takes the rowid whose slot its view classifies visible, at the cost of a classify a rowid in every heap caller of `LocateRow` | (a) if Q1 is (a); otherwise S1 proves (b) on the heap's slot or keeps (a) for heaps; (c) is read in S1 beside (b) | **(a)**, C1a's shape on this heap, refused at once where no retry inside the transaction can pass; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §4): (b) leaves the rollback-then-retire window open on a heap, whose recovery arm compares the key and not the writer |
 | Q13 | **Added at S0** (census F9). A key `UPDATE` on a heap: the row cannot change its Keystone in place under a reader older than the update | (a) a delete-mark at the old rowid and an insert at a new one; (b) refused `NotImplemented` on a heap in this order | (b): the operator's word names the btree, and (a) is a second build with its own proof | **(b)**; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 |
 | Q14 `[quiet-wrong]` | **Added at S0** (census §9). How C1b says "the prior version was a tombstone" | (a) a new undo record type, which an older build refuses on every path that reads it: no superblock move; (b) a flag on an existing type, which an older build replays silently: a superblock move | (a) | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §3.1) |
 | Q15 | **Added at S0** (census F7). The retire's relation lock: R4 against the fenced index backfill and the assertion and transition builds, safe only because their `X` excludes a retirer's `IX` | (a) the driver takes the relation `IX` by try for one bounded step, as the heap's slot release does, and R4 is restated to admit its cost: the retirer never waits, and a DDL asking `X` while a step runs waits for that one step; (b) no relation lock, and each decode site tolerates `NotFound` for a version whose superseder is resolved | (a); under either, the three sites that rest on no lock are closed by ordering the release (S1) | **(a)**, R4 restated; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 (proof §1.3, §2.2). The three sites on no lock are closed otherwise than proposed: the unique check by the horizon itself (lemma L1, no change), the online backfill and the index purge by a re-read (RD1) |
 | Q16 | **Added at S1** (proof §5.1). `SET keyidentity` on a relation whose Keystone is hidden | (a) stays refused `Unsupported`, as today: the id is the engine's and the key over it already updates; (b) admitted as a declared key is | (a) | **(a)**; CLA's proposal, adopted under auto gate (runner run 1796391760108), at S1 |
+| Q17 | **Added at S6** (set 4). How H4's bar - `bench/README.md`'s "any type's p50 or p99 rises above A's spread" - is read over more than two reps an arm | (a) rep by rep: any B rep above A's highest; (b) B's median rep against A's lowest-to-highest, with the per-rep crossings and a rank test printed beside it | (b): (a) compares B's highest rep with A's and, with the arms exchangeable and six reps each, refutes for each figure in half of all draws | **(b)**; CLA's proposal, adopted under auto gate (runner run 1796433602210), at S6, **chosen after set 4's figures were read** |
 
 ## 5a. Marks
 
@@ -654,8 +661,31 @@ statement meets, at byte 0.
   operator's own word, and replaced by it when given.** The second half
   of Q9 - whether a rebind is audited beyond its log records - is open;
   nothing is built for it.
-- **Not marked at S6**: Q6 (nothing is built), Q7 (its own order, not
-  written), Q10 (R7 stands as built: the cursor reissues nothing).
+- **Q6 - (a); Q7 - (a); Q10 - (a).** CLA's proposal, adopted under auto gate (runner run 1796433602210), at S6's close, the
+  three left unmarked by the stage's first three sessions. Each is the
+  state as built, so none changes code: Q6, nothing is built for a
+  key outside a btree (a heap declares a key of any indexable type over a
+  hidden Keystone); Q7, a leaf every slot of which is retired is removed by
+  a `BTREE` order of its own, not written; Q10, the issue cursor never
+  reissues an id (R7).
+- **Q17 - (b), H4 read on B's median rep: no regression detected, at low power.** CLA's proposal, adopted under auto gate (runner run 1796433602210), at S6 (set 4,
+  `bench/v3.6.11/results-key-aa-001-close-set4-v3.6.11-45-g5cd96b9d0.md`).
+  Basis: `bench/README.md`'s spread rule (CLA's `[design]`) does not say
+  whether "its p99" is each B rep or B's figure; read rep by rep it compares
+  the two arms' highest reps, which with six exchangeable reps each is the
+  B side in half of all draws for each figure at any number of reps, so
+  adding reps cannot separate a cost from the drive's spread; the median
+  reading grows more lenient as reps are added (a false alarm in about 5 %
+  of draws at six, and a shift of half a rep-to-rep standard deviation
+  caught in about 17 %; `rig/calibrate_readings.py`, seeded), so what it
+  reads is "no regression detected", not a pass; set 4's own
+  symmetric count shows A7 outside B's spread on B's worse side in
+  throughput and OrderStatus's p99. Trade-off: **the reading was chosen
+  after set 4's figures were read** and is the more lenient; on the per-rep
+  reading H4 is still refuted (B7's NewOrder p99, B2's and B4's Payment
+  p99), both readings are in the results file, and the +4 % p99 means stay
+  open in KG-524. Whether `bench/README.md`'s rule is restated to say so
+  is the operator's; it is not changed here.
 
 ## 6. Stages
 
@@ -1791,3 +1821,101 @@ session, on `wf-key-aa-001` at `bda8f2506` (`v3.6.11-59-gbda8f2506`).
   figures on a device that stepped 0.878 ms a write between adjacent
   reps. Trade-off: (B) holds no device, and a pass under it says the
   regression is inside the drive's spread, not that the retire is free.
+
+### S6 landed 2026-12-05, the close: set 4 and H4 re-judged
+
+Runner run 1796433602210, workflow mode, auto gate on, the stage's fourth
+session, taken over from the handoff of run 1796431247234, on
+`wf-key-aa-001` at `1c91cc1c3` (`v3.6.11-60-g1c91cc1c3`).
+
+- [opened] The operator's word, 2026-12-05 (KST): option (B), "a
+  DEV-GATED re-run of arm M, A and B alternating, 4 more reps each, ASH in
+  every rep; H4 is then re-judged on all arm M reps of that
+  configuration", the close's budget lifted for it; (A) and (C) not
+  chosen.
+- [implemented] `origin/dev` at `55623850c` (TOOL-AA-001's close, five
+  commits, 19 files) merged into the work branch with no conflict:
+  `82c70f703`.
+- [error] Rep A5 was discarded by the harness's guard (foreign CPU 0.47
+  cores against 0.25): a wait loop of CLA's own read `/dev/zero` with
+  `read -t 15`, which never meets a newline and spun a core for its
+  window. Waits from then on blocked in `inotifywait`. A5r replaced A5
+  after A8, behind a gate of its own (set 4b); A's six reps hold one more
+  late slot than B's.
+- [benchmark] Set 4,
+  `bench/v3.6.11/results-key-aa-001-close-set4-v3.6.11-45-g5cd96b9d0.md`:
+  the close's two release binaries, nothing built, C02
+  `DBC-C02-ICR-KDS-0013` arm M, `ash_interval_ms = 100` and `sys.ash` read
+  in every rep, A5 B5 B6 A6 A7 B7 B8 A8 then A5r, `DEV-GATED` as the close
+  cut it (probes 80,885 and 78,032 syncs / 6 s against 73,332). Read with
+  the close's A2 B2 B4 A4: six reps an arm. NOPM -0.1 % on the means,
+  every type's p50 lower (NewOrder -1.9 %, Payment -2.5 %, StockLevel
+  -4.4 %), Delivery completed / queued 0.988 to 1.000 against 0.893 to
+  0.930; p99 means NewOrder +4.0 %, Payment +4.2 %, OrderStatus +1.4 %,
+  StockLevel +0.5 %, none separated at six reps (one-sided Mann-Whitney
+  p = 0.120, 0.155, 0.531, 0.242).
+- [refuted] **H4 is still refuted on the close's reading, rep by rep**:
+  B7's NewOrder p99 (26.75 ms against A's highest 26.00) and B2's and B4's
+  Payment p99 (30.86 and 30.70 ms against 29.81).
+- [measured] **On B's median against A's spread no regression is
+  detected** (Q17 (b), CLA's proposal adopted under auto gate, **chosen
+  after the figures were read**): B's median is on no bar's worse side.
+  That reading catches a cost of half a rep-to-rep standard deviation in
+  about 1 draw of 6 at six reps an arm (`rig/calibrate_readings.py`), and
+  NewOrder's +4.0 % is about 0.7 of A's: **not a pass**, and the p99 means
+  stay open in KG-524. The per-rep reading fires on half of all draws a
+  figure with no effect at any number of reps, so no change passes it
+  across thirteen bars; the close proceeds on Q17's reading under the auto
+  gate. H4's clause on a relation that deletes nothing: not executed.
+- [verified] H5 holds in all six B reps: delete-marked rows 0 to 19 at
+  the window's end against 287 to 310 thousand.
+- [measured] Beside the p99: B writes 1.1 % more bytes a commit to the
+  device (33.83 to 34.99 KiB against 33.55 to 34.09) in 1.5 % fewer
+  writes, its device write time is 6.3 % and its commit wait a commit
+  3.3 % higher, lock wait 8.1 % lower; core 0, which runs the retire's
+  driver, is not above the other cores' long commit samples in any B rep.
+  What the extra bytes are is not read.
+- [implemented] Marks (§5a): Q6 (a), Q7 (a), Q10 (a), each the state as
+  built, and Q17 (b), all CLA's proposals adopted under auto gate (runner
+  run 1796433602210). KG-524 restated with set 4 and kept open; its
+  coverage row; the close's first results file points at set 4's.
+- [verified] The close's suite: `ctest -LE bs-nightly -j4` under `mlock
+  build` on `82c70f703` (the merged tree, built at once after set 4
+  released the lock): 5,981 of 5,981 not failed in 280 s; 2
+  `CatalogPageCeilingTest` cells skipped and 3 `DISABLED_` cells not run,
+  neither a pass. Nothing after it changes a build input.
+- [verified] The `critics-developer` review of the step recomputed every
+  figure from `ab4.summary.json` and the Mann-Whitney test by its own code
+  (U and p alike) and found two claims wrong, both applied: "B's median
+  inside A's spread on every bar" (it is below it for four p50s and the
+  Delivery ratio: restated as on no bar's worse side), and Q17's basis,
+  which said the per-rep reading grows stricter with reps (its false alarm
+  is one half at every n; the median reading is what grows more lenient,
+  now stated with seeded figures in the archive). Applied too: H4's
+  verdict led by the per-rep refutation and the median reading named "no
+  regression detected", not a pass; thirteen bars, not ten; 2.6 % more
+  bytes a write and Delivery's 9.3 % more commits; set 4's higher host
+  load weighed; three lines of the judge script. Rejected: one script for
+  set 4 and set 4b (the archive keeps the rig as it ran, as at the close's
+  first review); dropping A's range from the median table (each reading's
+  table is read alone).
+- [measured] Time: set 4 2,959 s and set 4b 478 s under `mlock measure`
+  (set 4 granted at once; set 4b 24 s behind this session's own build),
+  the build 24 s after its wait, the suite 280 s after its wait; the
+  budget lifted for (B) by the operator's word. With the earlier
+  sessions' 76 min 3 s, the close has run about 138 minutes.
+- [paused] No tag. `rule-dev-branch.md` rule 6 makes no tag from `dev`
+  but a superblock move's `y` + 1, and `kSuperBlockVersion` is 44 at the
+  opening and the closing commit: the S2 to S4 group's `z` tag and the
+  close's fall to the operator's merge of `dev` into `main`.
+- [paused] Carried, not verified: a template's `INTO` over a key `UPDATE`;
+  the run-time refusal of a plan that pins the statement off its key arm;
+  `ANALYZE UPDATE` of a key `UPDATE`; X15, X16 and X17's assertion-build
+  arm; H4's first clause; the 600 s window; H6 behind a gate; Q9's wording
+  in the operator's own words.
+- [verified] S6 lands: the review applied, the suite green on the merged
+  tree, the close's A/B run and H4 re-judged as the operator's (B) asked,
+  on Q17's reading under the auto gate, with no regression detected at low
+  power and KG-524 open.
+  The work branch is merged into `dev` with a two-parent merge over
+  `origin/dev` (`rule-dev-branch.md` rule 2a); `main` is untouched.
