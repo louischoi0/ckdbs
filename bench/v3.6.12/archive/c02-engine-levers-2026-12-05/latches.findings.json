@@ -1,0 +1,323 @@
+{
+ "area": "Instance-wide latches at C02 (frame table, visibility window, lock partition, page latch) - read in the detached worktree c02-engine-research at 90716c791 (v3.6.12) against DBC-C02-ICR-KDS-0015 rep1-3",
+ "summary": "In the worktree c02-engine-research at 90716c791 (v3.6.12), rep 1 reads: frame-table latch about 1.5 B acquisitions in 600 s (about 820 per terminal-transaction-equivalent: 2 a read hit, 3 a write hit, 1 a page-LSN stamp), 341.1 M contended (186.6 a transaction, 22.8 %), 402 s waited at 1.18 us each; window latch about 76 M acquisitions (41.6 a transaction: 39.5 LookupCommit, BeginCommit, PublishCommit, 0.48 Reclaim), 2.68 M contended (1.46 a transaction, 3.5 %), 291 s at 109 us each; lock-partition latch 2.09 M waits and 0.6 s (negligible wait) but 8.01 M fence walks x 64 partitions = 280 uncontended lock/unlock pairs a transaction; page latch 4.69 M waits (2.57 a transaction) of 164 turns each (64 pauses, then sched_yield), duration not kept. The 1.18 us is not one futex round trip: Latch is try_lock then std::mutex::lock with no spin (latch.hpp:71-92), so a loser either wins on the retry CAS, gets EAGAIN from FUTEX_WAIT, or really sleeps; 129.4 M voluntary switches less about 19 M idle blocks leave about 105 M sleeps, about 29 % of contended frame-table acquisitions at about 3 us, and every slow-path acquisition makes the next unlock a FUTEX_WAKE. Estimate: futex plus the page latch's sched_yield (at least 468 M calls) explain 60-80 % of the 458 s system CPU and about 80-85 % of voluntary context switches (confidence low, no profile of C02 exists). New against TXN-AA-001's census: Reclaim does not run 'a few times a second' - the undo log's horizon source runs a full two-pass Reclaim under the window latch at every undo page growth (manager.hpp:340-343, undo_log.cpp:97), 108,973 times a core in the window (about 872 K, 1,450 a second); with the commit window held near kBurnWindowThreshold = 4096 entries a pass holds about 25 us, which reproduces the measured collision count (76 M x 3.6 % = 2.76 M against 2.68 M), and the 109 us is then the sleep and wake (scx_bpfland host; cf. w5_resume 0.12 ms). Nearly all of a CALL's latch waits fall inside a hot row's hold (Payment takes oc_warehouse in statement 1, NewOrder oc_district in statement 1, released at the commit record's append), and a window sleep or a Reclaim also runs under the writer's leaf X latch, which is where the page latch's long spins plausibly come from. The terminal path's own latch wait is about 0.19-0.21 ms, not 0.37 ms: the four Delivery workers make 31 % of all page fetches and up to 48.6 M of the 72.1 M window lookups. Area ceiling, levers combined and not additive: about 0.30-0.70 ms of the 1.50 ms target, plus about 13 % of the Delivery workers' time; unfixed, frame-table contention rises with throughput (rho 0.23 to about 0.32 at +40 %). No kds.conf setting at v3.6.12 changes any latch's behaviour.",
+ "levers": [
+  {
+   "id": "LATCH-1",
+   "title": "Bounded spin before the futex for frame_table, window and lock_partition (TXN-AA-001's C1, written, not built)",
+   "kind": "code-local",
+   "mechanism": "Today: include/kds/base/latch.hpp:71-92 - try_lock, on failure two clock reads and std::mutex::lock; glibc's default mutex does not spin, so the loser sets the word to 2 and calls FUTEX_WAIT, and the next unlock calls FUTEX_WAKE. The header's reason for a mutex (latch.hpp:26-33) names the WAL's fsync-under-latch only. Change: on the failed-try path, for kinds kFrameTable, kWindow, kLockPartition (contention.hpp:42-47), re-try with a pause hint for a bounded time (setting, 0 = today), then fall to mutex_.lock(); waiters_ and handed_ kept as today so DO's E2 handoff (latch.hpp:93-101) still sees one waiter in; a parked-acquisition counter a kind. Uncontended path unchanged (one atomic; null latch two branches).",
+   "evidence": [
+    {
+     "claim": "Latch is try-then-block with no spin; the stated reason is the WAL segment roll's sync under the stream latch",
+     "source": "include/kds/base/latch.hpp:26-33, :71-92",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "frame_table 341,108,646 waits, 402.1 s, 1.18 us each; window 2,676,565 waits, 291.3 s, 108.8 us each; rep2 and rep3 within 3 % and 12 %",
+     "source": "/home/ukjin/bench-runs/dpa/runs/20261204-215506/DBC-C02-ICR-KDS-0015/rep1/collect.json meta contention_* end minus start",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "129,353,140 voluntary switches; one core's sched_idle_blocks 2,387,009 (x8 = 19.1 M); remainder about 105 M futex sleeps = about 29 % of contended frame-table acquisitions",
+     "source": "collect.json os_start/os_end procs.vol; meta sched.sched_idle_blocks",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "Host: 8 P-cores 0-7, SMT off, scheduler sched_ext scx_bpfland, so a spinner costs no sibling and every sleep/wake passes the BPF scheduler",
+     "source": "/home/ukjin/workspaces/db-perf-archive/hosts/ICR-01.json",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Before DO, three readers on one store: 87 % of fetches waited and throughput fell to 38 % of one reader's",
+     "source": "instructions/v3.4.0/workorder-cw-optimistic-page-read.md section 1.1 (DO row)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "AR0-M2: 'either re-introduces a spin primitive or uses base/latch.hpp. Not decided here.'",
+     "source": "instructions/v3.0.0/ar0-architecture-revision.md:367-375",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.12,
+   "cycle_cut_ms_high": 0.4,
+   "estimate_basis": "(1) Terminal path's frame-table wait: 402.1 s x 0.70 (terminals' share of fetches; Delivery's oldest-order read is 757,722 x 282.3 = 214 M of 696 M hits) / 1,827,702 = 154 us. (2) Spun instead of slept: rho = 341.1 M / 1.5 B = 0.228, hold s = 0.228 / 2.5 M holds a second = 92 ns, M/G/1 wait rho x s / (2 (1 - rho)) = 14 ns an acquisition x 570 own acquisitions = 8 us; x3-5 for cache-line handoff = 25-40 us; cut 114-129 us. (3) Window, terminal share 24-34 % of 291.3 s = 38-54 us; with a bound above Reclaim's hold (about 25 us) the wait is the hold's remainder, 15-20 us of 109: cut 31-44 us, 0 if the hold exceeds the bound. (4) FUTEX_WAKE by unlockers: up to 131 a terminal transaction x 0.15-0.5 us = 20-65 us CPU, high side only. (5) These are inside hot-row holds: lock wait 1.43 ms responds to a 17-36 % shorter on-CPU hold (CALL 667 us on-CPU) at about two thirds: 0.10-0.17 ms, high side only. Low = step 2 alone; high = 0.129 + 0.044 + 0.065 + 0.17.",
+   "correctness_risk": "No invariant touched: same mutex, same sections, same order (rules.md section 3). A spinner behind a preempted holder is bounded by the fall to the futex (50,846 involuntary switches in 600 s). Frame-table walks (29,348, mean 15 us, longest 90 us) and Reclaim are the long holds the bound must be chosen against. Not [quiet-wrong].",
+   "penalty_risk": "None direct. More terminal throughput queues more Deliveries (104/s completed against 122/s queued today; rt90 fails on 2 of 3 reps), so the rt90 penalty risk rises unless Delivery capacity rises too; this lever returns about 5 % of the workers' time (their 31 % share of 402 s over 2,400 worker-seconds).",
+   "other_effect": "System CPU: removes most of an estimated 400-480 M futex calls and about 100 M deschedules (estimate 150-300 s of 458 s system CPU, confidence low); spin CPU moves to user. Shortens leaf X holds that today contain a 3 us futex sleep in about half of all row writes, so page-latch spin turns fall. Keeps frame-table wait from growing at +40 % throughput (rho 0.23 to 0.32).",
+   "needs_decision": "TXN-AA-001-Q1 (a) (kinds and a time-bound setting, default 0) is CLA's proposal adopted on the standing go-ahead, not the operator's mark; Q5 (moving the default) is the operator's own; AR0-M2 left the primitive undecided; rules.md section 3 and latch.hpp's header restated in the same commit (TXN-AA-001-R6).",
+   "prior_work": "TXN-AA-001 S1 (workorder-txn-aa-001-what-a-contended-row-waits-for.md, C1, H1, H2): written, not built at v3.6.12 (no spin in latch.hpp; no setting in kds.conf.sample; no branch carries it). KG-482 (futex half unnamed). spin_latch.hpp deleted at 7839a29 for the WAL's reason.",
+   "verify_by": "C02 interleaved A/B, setting 0 against on: contention_frame_table_wait_us and contention_window_wait_us a wait (H1: window below 5-20 us), voluntary switches, system CPU, app.lock_wait a transaction, NOPM, each type's p50/p99; a 10 s perf or strace -c -f of the server for the futex count.",
+   "confidence": "medium"
+  },
+  {
+   "id": "WINDOW-1",
+   "title": "Reclaim returns before the window latch when the floor cannot move; undo growth stops paying a full pass a page",
+   "kind": "code-local",
+   "mechanism": "Today: TransactionManager arms the undo purge with a horizon source that runs visibility_->Reclaim() and then reads Floor() (include/kds/txn/manager.hpp:340-343); UndoLog::TailFor calls ReclaimSettledPages at every page growth (src/txn/undo_log.cpp:93-97, :68-79). Reclaim takes the window latch and walks the whole unordered_map twice (src/txn/instance_visibility.cpp:375-438), under the writer's leaf X latch and its row locks. The floor moves only when the candidate (min cursor / oldest unresolved) passes it; every window ends by an idle burn gated at window_size() >= 4096 (manager.cpp:643, manager.hpp:899), so the map sits near 4,096 entries and most passes drop nothing. Change: at the top of Reclaim, before the LatchGuard, return 0 when FloorCandidate() - Floor() < G (G = 1 is exact: nothing is droppable; G = 64 bounds the floor's staleness at 64 ids); the horizon source then costs 17 atomic loads.",
+   "evidence": [
+    {
+     "claim": "Horizon source runs a full Reclaim at each undo growth; 'the purge is what asks, so the purge is what pays'",
+     "source": "include/kds/txn/manager.hpp:326-343; src/txn/undo_log.cpp:68-79, :93-97",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "undo_pages_recycled +108,973 on the answering core in the window (rep2 108,681, rep3 107,034); x8 = about 872 K Reclaim passes, 0.48 a terminal transaction",
+     "source": "rep1/collect.json meta undo.undo_pages_recycled; per-core undo log by src/server/command_dispatcher.cpp:2844-2845",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "txn_windows +148 and txn_window_burns +148 on one core: every id window ends by a burn, whose gate is window_size() >= 4096",
+     "source": "rep1/collect.json meta txn.*; src/txn/manager.cpp:626-668",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "76 M acquisitions x (872 K x 25 us / 600 s = 3.6 %) = 2.76 M expected collisions against 2,676,565 measured; short sections alone (76 M x 60 ns) give under 1 %",
+     "source": "arithmetic over the two rows above and contention_window_waits",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "The census assumed Reclaim 'a few times a second' and left the 89 us unverified (its section 7 item 1)",
+     "source": "instructions/v3.6.0/txn-aa-001-s0-census.md section 4, section 7",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "The window latch is taken under a page latch and by undo growth's reclaim under whatever page the write holds",
+     "source": "docs/rules/rules.md section 3 (page latch row, visibility window row); docs/spec/page.md section 6",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.03,
+   "cycle_cut_ms_high": 0.19,
+   "estimate_basis": "(1) Passes fall from about 1,450/s to about 8/s (candidate advances about 400-600 ids/s on the pinning core, G = 64) plus 2 burns/s. (2) Collisions with a Reclaim hold are about 70-95 % of the 2.68 M; terminal path's window wait 38-54 us falls by 35-48 us. (3) Reclaim's own CPU: 872 K x 25 us = 22 s = 12 us a transaction, inside holds. (4) Page-latch spins behind a 25 us pass or a 109 us sleep under a hot leaf's X: 10-60 us of an estimated 40-130 us (low confidence). (5) In-hold, lock response x1.6: (48 + 12 + 60) x 1.6 = 0.19 high. Low 0.03: Reclaim CPU and a third of step 2 only, if the 109 us is not behind Reclaim.",
+   "correctness_risk": "A floor that is lower than it could be is always safe: the floor only rises, a writer at or above it is answered by the window, whose entry is erased only by the pass that raises the floor (instance_visibility.hpp, reclamation note; AN-R12 untouched because the test is before the hold and the pass itself is unchanged). G = 1 changes no result at all: with candidate <= floor nothing is droppable, since no id below the floor is ever issued or published. Attach-time and burn passes must still run (candidate far above floor: they do). Not [quiet-wrong] in the direction taken; raising the floor on a stale read would be.",
+   "penalty_risk": "None expected. Undo pages recycle at most G ids later; undo_pages_live (603 a core) may rise by a few pages.",
+   "other_effect": "Delivery capacity: the workers' oldest-order read makes up to 48.6 M of 72.1 M lookups, so about 200 s of the 291 s window wait is theirs (8 % of 2,400 worker-seconds). CPU: about 22 s of pointer chasing removed. Rep-to-rep: the 109 us sleeps are a tail source.",
+   "needs_decision": "None found in a spec; txn.md section 4.1's reclamation text and manager.hpp's comment are restated. KG-187 is adjacent.",
+   "prior_work": "TXN-AA-001-S0 F2 names the window's 89 us and assumes the sleep; H1's refutation clause ('then the hold is long: Reclaim') anticipates this. KG-187 (pinned floor, burn threshold candidate C2 reverted). Nothing owns Reclaim's call rate.",
+   "verify_by": "A KDS_LATCH_HOLD_CENSUS build (latch.hpp:109-141) at C02: holds, hold_ns and hold_longest for kWindow, and a Reclaim call counter; then A/B: contention_window_waits (expect below 1 M), contention_window_wait_us, contention_page_latch_spin_turns, Delivery completed a second.",
+   "confidence": "medium"
+  },
+  {
+   "id": "WINDOW-2",
+   "title": "A published commit read with no latch: a ring of (trx_id, commit_lsn) beside the window",
+   "kind": "code-structural",
+   "mechanism": "Today: ReadView::Visible (include/kds/txn/read_view.hpp:106-115) answers a writer at or above the floor by LookupCommit, a find in an unordered_map under the instance's window latch (src/txn/instance_visibility.cpp:356-368); 72.1 M in the window, 95 % of the latch's acquisitions; VisibilityMemo holds 4 writers a view (visibility.hpp:118-140) and does not help rows of distinct writers. Change: PublishCommit, inside its existing hold after try_emplace (:340), also stores the pair into a power-of-two ring indexed by trx_id (id cleared, lsn stored, id stored); Visible, after the floor fast path, reads id, lsn, id and on a match answers commit_lsn <= snapshot_lsn; any mismatch falls to today's latched LookupCommit, which stays the authority for 'absent'. Same read for ResolvedForEveryReader (manager.cpp:869-875) and the dispatcher's two commit-LSN reads (:8539, :19645). Ids are cut in per-core windows of 4,096 from one carve point (trx_id.hpp:70, :86-93), so 2^16-2^18 slots cover seconds of ids without aliasing; an aliased slot is a miss, never an answer.",
+   "evidence": [
+    {
+     "claim": "contention_visibility_window_lookups +72,141,334 = 39.5 a terminal transaction; per core 8.6-9.4 M",
+     "source": "rep1/collect.json meta contention.* and load.load_c<n>_visibility_window_lookups",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The oldest-order read examines 64.1 rows a call over 757,722 calls = 48.6 M rows, the previous district's newest orders (TXN-AA-002-S2), written within about the floor's lag",
+     "source": "rep1/collect.json statement_stats; instructions/v3.6.0/txn-aa-002-s2-decision.md",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "A transaction id is issued once and never reissued; a view's answer for a writer does not change (the memo's soundness note)",
+     "source": "src/txn/instance_visibility.cpp:334-340; include/kds/txn/visibility.hpp:104-116",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "AN-R12: floor and window are read under one hold so that an absent entry is an entry below the floor",
+     "source": "include/kds/txn/instance_visibility.hpp (LookupCommit's contract); src/txn/instance_visibility.cpp:356-368",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "KG-120: a recent row's visibility is not memoized; LookupCommit 12-15 ns uncontended, 3.8-15.6 % of a scan core's CPU",
+     "source": "docs/inflight/known-gaps.md:2971-2978",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.005,
+   "cycle_cut_ms_high": 0.15,
+   "estimate_basis": "Standalone (no WINDOW-1, no spin): lookups leave the latch, so the terminal path's window wait 38-54 us falls to BeginCommit's and PublishCommit's share (2 of 10-14 own acquisitions): cut 30-46 us; page-latch tails behind a lookup asleep under a leaf latch 10-40 us; lock response x1.6: (46 + 40) x 1.7 = 0.15 high. After WINDOW-1 and LATCH-1 what is left is the mutex line moving between cores 72 M times (60-100 ns each = 4-7 s = 2-4 us a transaction) and the residual short collisions: 0.005 low.",
+   "correctness_risk": "[quiet-wrong] class: a wrong visibility answer has no error. What keeps it right: (a) the ring only ever answers 'committed at LSN c' for an id whose pair it read consistently, and (id, c) is immutable; (b) 'absent', 'aborted' and 'below the floor' are still decided under LookupCommit's one hold (AN-R12); (c) AN-R9/AN-Q3: a view minted while a commit is unpublished is capped below its LSN by the pending marker, so c <= snapshot_lsn is false for it before and after the entry lands, wherever in the hold the ring store sits; (d) an unregistered view (the foreign key reverse check, visibility.hpp:179-185) gets the answer its snapshot is entitled to, which today's path also gives whenever the floor has not passed the writer. Owed: the pair read's ordering argument (acquire/release, id-lsn-id), a rig cell that overwrites a slot between the reads, ring empty at mount, cores = 1 unarmed (G2).",
+   "penalty_risk": "None expected if correct; a wrong answer here would break a consistency condition and invalidate the case.",
+   "other_effect": "Delivery capacity: the workers' walk is the main lookup source, so most of the wait and line traffic removed is theirs. CPU: about 4-7 s. Makes the window latch a commit-side latch only (about 2.1 acquisitions a transaction).",
+   "needs_decision": "rules.md section 3's visibility-window row and txn.md section 4.1 change first ('a spec change first and a code change second'); the AN-Q3 interval is named by ratification-an-commit-order as the place this design can be wrong and pass every test, so the operator's mark is needed.",
+   "prior_work": "KG-120 (memo not built, BM-S5 struck); TXN-AA-001-S0 F2 candidate (b) 'a commit lookup that takes no latch (KG-120's memo, or a published window)', not staged in the order. BP-H2 armed the window latch above one core.",
+   "verify_by": "contention_visibility_window_lookups split into ring hits and latched lookups at C02; contention_window_waits; the types and MVCC suites plus a two-core rig that publishes, aliases and reclaims between a reader's three loads; ckdbs-sim-mc seeds.",
+   "confidence": "medium"
+  },
+  {
+   "id": "FRAME-1",
+   "title": "A hit that takes no instance latch: pins kept for the running task's slice (or the frame table sharded)",
+   "kind": "code-structural",
+   "mechanism": "Today: an armed hit is one hold of frames_latch_ for find, usage bump and pin (src/storage/device_page_store.cpp:3005-3032, :3098-3115), one more for an exclusive grant's dirty re-mark (:3352-3359), one for the unpin (:3392-3424), and one a StampPageLsn (:1920-1952); the latch is one std::mutex for the pool (device_page_store.hpp:1820-1821). Shape A (preferred): a per-core table of frames this core's running task has pinned; a re-fetch of a cached page bumps a core-local count and goes straight to the page-latch CAS; the real unpins are batched into one hold when the task suspends or ends, so no pin outlives a park. Exclusive fetches keep the post-grant dirty mark and the stamp under the latch. Shape B: frames_ split into N partitions by page id, each with its latch; dirty_gens_, the pin gauges and the slot accounting become atomics or a miss-path-only latch (CW's C1).",
+   "evidence": [
+    {
+     "claim": "A read hit is 2 structure-latch holds, a write hit 3; a point read makes 4 fetches (anchor and root for StillOwned, root, leaf)",
+     "source": "instructions/v3.4.0/workorder-cw-optimistic-page-read.md section 7 (CW-S0, M1); src/storage/device_page_store.cpp:3005, :3352, :3415",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "pool_hits +695,873,237 (380.7 a terminal transaction); one core's wal_packed_row_records +6,560,330 (x8 = 52.5 M, 28.7 a transaction); holds = 2 x 696 M + 2 x 52.5 M = about 1.5 B, 820 a transaction, 2.5 M a second",
+     "source": "rep1/collect.json meta pool.pool_hits, wal.wal_packed_row_records",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "No eraser removes a pinned frame; a pinned frame's node address is stable; no task parks holding a pin (recorded by the suspend audit, RequireNoPinsHeld)",
+     "source": "src/storage/device_page_store.cpp:1163-1171, :930-937, :3392-3400; docs/spec/page.md section 6",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "CW closed at V0 on cells at cores = 2-3 and 23-66 % busy reactors (fetch protocol 2.8 % of CPU); CW-Q10 names a saturated cell as what would reopen it; DO lists 'the latch partitioned, an atomic pin, a pin dropped with no hold' as not in DO",
+     "source": "instructions/v3.4.0/workorder-cw-optimistic-page-read.md section 7; instructions/v3.5.0/workorder-do-frame-table-long-holds.md:208-212; docs/inflight/known-gaps.md:3112-3122 (KG-133)",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "Set-aside rep at 85.7 % of rep 1's throughput: 171 contended acquisitions a transaction against 187, same 1.16 us - contention follows the rate",
+     "source": ".../rep3.set-aside-oracle-io/collect.json and driver.json",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.03,
+   "cycle_cut_ms_high": 0.35,
+   "estimate_basis": "After LATCH-1 (low): own read-hit holds 570 x 0.78 = 445; 70 % re-fetched inside a slice (roots, internal pages, the undo tail, the district and warehouse leaves; a NewOrder touches about 60-80 distinct pages in 250+ fetches) = 311 holds x 90 ns = 28 us, plus half the residual spin wait (12-20 us) = 40-48 us; x0.7 for uncertainty = 0.03. Standalone without the spin (high): read hits' share of the 154 us wait (about 108 us) + 28 us + 15-45 us of FUTEX_WAKE CPU = 150-180 us, x1.6-1.9 for the lock response = 0.25-0.35.",
+   "correctness_risk": "Hard invariant 10 (pin and latch discipline) is the whole of it. Shape A keeps 'pins > 0 is never a victim, read under the structure latch' and the page latch per use; what must be re-proved: the flush runs before every suspension and before RequireNoPinsHeld (DX-R2) and the suspend audit; t_pins_here and kPinCeiling (MG04) count handle pins apart from cached ones; kSkipPinned writeback (LeftPinned, :129-131) must not leave a cached dirty frame unwritten under pressure; FreePage and ReleaseScanSlot meet a pin only for a slice (as today); CLOCK still gets its usage signal (CW-R9); AT-S8 step 1b's post-grant dirty mark stays under the latch or a write is lost ([quiet-wrong]: a clean frame holding new bytes). Shape B touches about 60 LatchGuard sites, the frames-then-map order (BF-R5, AM-S3) and the checkpoint's chunked walk (DO E2).",
+   "penalty_risk": "A leaked cached pin would end as ResourceExhausted (failed transactions, 0.02 per 10k) rather than a wrong answer; none expected otherwise.",
+   "other_effect": "CPU: about 75 us a transaction of latched sections and line transfers today. Headroom: at +40 % the one latch runs at rho about 0.32 even spun; this takes it to about 0.05. Delivery's 282-page walk gains nothing from shape A (no re-fetch) and from shape B only the lower collision rate.",
+   "needs_decision": "CW was closed at V0 under CW-Q0 (a) with CW-Q10 open ('a saturated clean cell could reopen CW at S0'); C1 is unbuilt (KG-133). rules.md section 3, page.md section 3 and 6, eviction.md section 3 are restated first. The operator's mark to reopen.",
+   "prior_work": "AM-S2 (shared table, fetch-and-pin one operation), DO E4a-E4d (hit 3 to 2 holds, write 5 to 3), CW C1/C2/C3 (unbuilt), KG-133, KG-134 (scan ring and writeback unpins still look up by id), TXN-AA-001-S0 F2 candidate (c).",
+   "verify_by": "KDS_LATCH_HOLD_CENSUS at C02 for the exact holds a transaction before and after; contention_frame_table_waits; tests/frame_table_race_test.cpp extended; asan (slot poisoning, BE-R1) and tsan cells; C02 A/B after LATCH-1 so the marginal is what is read.",
+   "confidence": "medium"
+  },
+  {
+   "id": "LOCKPART-1",
+   "title": "A tuple ask under a held fence reads the relation's fences, not all 64 partitions (BP-Q15 (b))",
+   "kind": "code-structural",
+   "mechanism": "Today: a tuple-unit grant re-checks for a fence when the relation's striped fence counter is nonzero (src/txn/lock_table.cpp:316-329), and FenceCoversKey latches every one of the 64 partitions in turn (:566-599). Delivery's 'UPDATE oc_order_line ... WHERE ol_key >= ? AND ol_key <= ?' declares a Range unit (src/server/command_dispatcher.cpp:19408-19416) held to its commit, and four workers keep one held nearly always, so every oc_order_line insert of a NewOrder walks. Change: fences of a relation kept in a per-stripe list under one latch, published before the taker's verify; the tuple-taker reads that list.",
+   "evidence": [
+    {
+     "claim": "contention_fence_walks +8,012,542 = 4.38 a terminal transaction (0.45 x 10 order lines = 4.5 expected); x64 = 513 M latch pairs, 280 a transaction",
+     "source": "rep1/collect.json meta contention.contention_fence_walks; include/kds/txn/lock_table.hpp:425",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "lock_partition waits 2,087,948 and 0.60 s: the wait is nothing, the cost is the uncontended pairs",
+     "source": "rep1/collect.json meta contention.contention_lock_partition_*",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The code itself: a one-key window stays per-row because 'a fence would ... send every other writer through the all-partition scan'",
+     "source": "src/server/command_dispatcher.cpp:19410-19414",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "BP-H10: one held fence costs +12 % of server CPU a statement at cores = 8; +5.1 % after BP-S6 (KG-141); (b) deferred as a protocol change, [quiet-wrong]",
+     "source": "instructions/v3.0.0/workorder-bp-per-core-residue.md:949; docs/inflight/known-gaps.md:3165-3166",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.01,
+   "cycle_cut_ms_high": 0.04,
+   "estimate_basis": "280 lock/unlock pairs x 40-80 ns (two atomics and a line last written by another core) = 11-22 us CPU a transaction, all in NewOrder, inside its oc_district hold; x1.5 for the lock response on the district's 0.29 ms and the Payments nested behind it = 0.017-0.033; rounded 0.01-0.04.",
+   "correctness_risk": "[quiet-wrong]: a fence missed is a write admitted inside another transaction's range claim. The publish-then-verify order (lock_table.hpp, fence probe note; AO-S6b) must hold for the second index: listed before the taker's verify, removed with every release, and AY-S2's rule that a refusal's wake is registered under the latch that saw the holder kept by re-latching the listed fence's partition.",
+   "penalty_risk": "A drift between list and table could show as a deadlock or a serialization abort the cell does not have today, or silently as lost isolation.",
+   "other_effect": "CPU about 20-40 s of 1,623 s. No effect on waits.",
+   "needs_decision": "BP-Q15 was marked (a) on a standing go-ahead with (b) left 'for its own order' (KG-141); AO-R3's fence probe is restated in txn.md section 5.",
+   "prior_work": "BP-H10, BP-S6, BP-Q15 (a) built (64 partitions at every core count); (b) and (c) priced and not taken; KG-141.",
+   "verify_by": "contention_fence_walks unchanged with the latch pairs gone (a pairs counter); tools/lock_contention_benchmark.py's fence cells; the fence and deadlock suites; C02 NewOrder CPU a CALL.",
+   "confidence": "medium"
+  },
+  {
+   "id": "WINDOW-3",
+   "title": "The floor follows closer: a smaller idle-burn threshold and id window, so the commit window stays small",
+   "kind": "code-local",
+   "mechanism": "Today: the commit window is drained only as far as the lowest core cursor; a pinning idle core burns its id window only once window_size() >= kBurnWindowThreshold = 4096 (src/txn/manager.cpp:626-668, include/kds/txn/manager.hpp:899), asked on the 1 ms drain tick (src/server/core_runtime.cpp:440-446), and every window is 4,096 ids (include/kds/txn/trx_id.hpp:70). So the map sits near 4,096 entries, every pass walks them, and a row written in the last few seconds is above the floor and costs a lookup. In a served instance a window is cut from the durable lead with 'a latch and an addition, no write and no sync' (trx_id.hpp:86-93), so the 4,096 floor's reason (amortising a durable write) no longer binds a cut. Change: threshold and lead-cut window to 256-512.",
+   "evidence": [
+    {
+     "claim": "148 windows and 148 burns a core in 600 s, 2,477 of 4,096 ids burned a window: the floor advances by burns, about every 4 s a core",
+     "source": "rep1/collect.json meta txn.txn_windows, txn_window_burns, txn_window_burned_ids",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The header: 'a core holding a larger block would hold every other core's commits in the commit window until its cursor left it, which is a cost on every read'",
+     "source": "include/kds/txn/trx_id.hpp:86-93",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "KG-187: lowering the idle burn's threshold was measured and reverted, 'it added nothing on scenarios 1-4' (candidate C2)",
+     "source": "docs/inflight/known-gaps.md:3533-3536",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0.1,
+   "estimate_basis": "Reclaim's hold scales with the map: 4,096 to 512 entries is about 25 us to 3 us, so collisions with a pass fall about 8x and the terminal path's window wait (38-54 us) by 27-36 us; rows above the floor fall (a stock row is rewritten every 3.3 s on average: 70 % above a 4 s lag, about 11 % above 0.4 s), perhaps 5-8 of a NewOrder's lookups; x1.6 lock response = up to 0.10. Low 0: after WINDOW-1 the passes are gone and after WINDOW-2 the lookups are free, and the prior measurement on other cells read nothing.",
+   "correctness_risk": "None to visibility: a burn is a window replaced above every id the core has (BurnWindow), and the floor's two bounds are unchanged. More ids burned (about 8x of 366,556 a core in 600 s; 2^48 is not at risk) and more windows taken from the lead, which sizes itself by that rate (kTrxIdLeadSupplySeconds).",
+   "penalty_risk": "None expected.",
+   "other_effect": "Fewer window lookups for every reader of recently written rows; smaller undo retention (the purge horizon is the floor).",
+   "needs_decision": "kTrxIdBlockSize and the lead's five constants are [PROPOSED] in trx_id.hpp; KG-187 records the earlier revert.",
+   "prior_work": "FA-S4 (the durable lead), AN-R13 (the idle burn), KG-187 / results-ca-r1-* (threshold candidate C2 reverted on scenarios 1-4).",
+   "verify_by": "window_size sampled at C02 (not exported today), contention_visibility_window_lookups, contention_window_waits, contention_carves and data_syncs before and after.",
+   "confidence": "low"
+  }
+ ],
+ "rejected": [
+  {
+   "idea": "cores = 4 (a kds.conf setting) to halve the contenders",
+   "why": "Collision probability on a single latch follows the acquisition rate, not the thread count (7/8 against 3/4 self-exclusion: about -14 %); 2.70 cores of work on 4 reactors raises run-queue wait (314 s today at 8). No reading supports a gain; not derivable without a run."
+  },
+  {
+   "idea": "glibc tunables or an adaptive mutex through the environment",
+   "why": "Not a kds.conf setting; glibc.pthread.mutex_spin_count acts only on PTHREAD_MUTEX_ADAPTIVE_NP, which std::mutex does not use, so it is a code change and then it is LATCH-1."
+  },
+  {
+   "idea": "A spin latch for every kind, or an unbounded spin",
+   "why": "The WAL kinds hold across a segment sync (latch.hpp:26-33); spin_latch.hpp was deleted at 7839a29 for that reason. Only kinds whose sections touch no device, and bounded."
+  },
+  {
+   "idea": "A per-core memo of commit LSNs in front of LookupCommit (KG-120's memo widened)",
+   "why": "A hot row's writer is new at every read (the previous Payment or NewOrder, on another core 7 times in 8), so a per-core memo misses exactly on the hot rows; the shared ring (WINDOW-2) covers both them and the Delivery walk."
+  },
+  {
+   "idea": "CW's C3, a pin-less optimistic page read",
+   "why": "[quiet-wrong] by CW-R1 to R3 (every move site of a version word), a data race by the language's rule (CW-Q5), and what it adds over FRAME-1 is the two CASes on the page word, which collide only on a hot leaf's exclusive holds."
+  },
+  {
+   "idea": "A reader/writer lock for the window or the frame table",
+   "why": "A shared acquisition still writes the lock word's cache line, pthread_rwlock is slower than a mutex for 60-90 ns sections, and a frame-table hit mutates the pin count anyway."
+  },
+  {
+   "idea": "Page latch: yield replaced by a longer pause spin",
+   "why": "Cycle cut 0: the wait's length is the holder's hold. It moves an estimated 70-190 s from system to user CPU (at least 468 M sched_yield calls under scx_bpfland); worth doing only as a CPU cleanup beside LATCH-1."
+  },
+  {
+   "idea": "Frame dirty generation and recLSN under the page latch, dropping two holds a logged write",
+   "why": "58 of about 820 holds a transaction (7 %), and it rewrites the writeback copy/clean protocol (AT-S8 step 1b, AT-S10e), where an error is a lost write with a valid checksum."
+  },
+  {
+   "idea": "Reclaim made O(dropped) with an ordered window",
+   "why": "Unnecessary once WINDOW-1's test skips the passes that drop nothing; it would add an ordered insert under the latch to every commit."
+  },
+  {
+   "idea": "Removing the Delivery fence or reordering the templates' statements",
+   "why": "Driver-side, out of scope; noted because Delivery's ranged UPDATE is what triggers the fence walks and Payment's first statement is what puts every latch wait inside the warehouse hold."
+  }
+ ],
+ "unverified": [
+  "Reclaim's hold and the commit window's size at C02: about 25 us and about 4,096 entries are derived from the collision count and the burn gate; a KDS_LATCH_HOLD_CENSUS build and a window_size sample would read them.",
+  "How the window's 109 us a wait splits between the hold's remainder and the sleep/wake latency under scx_bpfland (TXN-AA-001-S0 section 7 item 1, still open).",
+  "The share of futex and sched_yield in the 458 s system CPU: no perf profile or strace of C02 exists; 60-80 % is an estimate from call counts times assumed 0.15-0.5 us a call.",
+  "Structure-latch holds a transaction (about 820): derived from pool_hits and one core's WAL record count times 8, not counted.",
+  "That the sched, undo, wal and txn meta sections are one core's view and that core is typical (the x8 scalings of idle blocks, undo pages recycled, row records).",
+  "Page-latch wait time: only waits (4.69 M) and turns (768 M) are kept; 40-130 us a transaction is an estimate; which pages and whose holds is KG-482's open half.",
+  "The split of 72.1 M window lookups by statement: 48.6 M is the upper bound for the Delivery oldest-order read (rows examined), not a count of lookups.",
+  "That waits divide between terminals and Delivery workers in proportion to acquisitions (the 70 % and 24-34 % shares).",
+  "The lock-wait response to a shorter hold (the x1.6-1.9 multiplier and the two-thirds damping) is a closed-loop argument, not a measurement.",
+  "glibc's lowlevellock behaviour (retry CAS, word set to 2, FUTEX_WAIT / FUTEX_WAKE) is from library knowledge, not read on the host.",
+  "That the 8.01 M fence walks are oc_order_line inserts under Delivery's range fence: the count matches (4.38 against 4.5 a transaction); stripe collisions between relations on the 64 fence counters were not excluded.",
+  "Every lever's gain: nothing was built or run."
+ ],
+ "corrections_to_given_figures": [
+  "'Latch waits 0.37 ms per terminal transaction' divides instance-wide waits by terminal transactions. The terminal path's own share is about 0.19-0.21 ms: frame table 402.1 s x 0.70 / 1,827,702 = 154 us (the Delivery oldest-order read alone is 757,722 x 282.3 = 214 M of 696 M page hits) and window 291.3 s x 0.24-0.34 / 1,827,702 = 38-54 us (10-14 of the 41.6 acquisitions a transaction are the terminal path's). About 310 s of the 693 s is waited by the four Delivery workers, 13 % of their 2,400 worker-seconds. [derived, assuming waits follow acquisitions]",
+  "'The rest about 0.8 ms' is then about 0.96 ms and contains two latch costs no wait counter holds: the page latch's spin and yield (4.69 M waits x 164 turns) and the FUTEX_WAKE calls unlockers make.",
+  "'38 visibility lookups a transaction': 72,141,334 / 1,827,702 = 39.5, and up to 48.6 M of them (757,722 calls x 64.1 rows examined) can be the Delivery workers' oldest-order read, leaving about 13 or fewer on the terminal path.",
+  "'About 1.2 us each ... is it a futex round trip': 402,127,632 us / 341,108,646 = 1.18 us is a mean over about 29 % that deschedule (about 105 M of 129.4 M voluntary switches, after about 19 M idle blocks) and about 71 % that do not.",
+  "TXN-AA-001-S0 section 4's premise that Reclaim runs 'a few times a second' does not hold at v3.6.12: the undo purge's horizon source calls it at every undo page growth (include/kds/txn/manager.hpp:340-343), 108,973 times on one core in rep 1's window, about 872 K instance-wide.",
+  "'180 contended a transaction against pool_hits 696 M': 341,108,646 / 1,827,702 = 186.6; the denominator for the contended share is holds (about 1.5 B), not hits, giving 22.8 %."
+ ]
+}
