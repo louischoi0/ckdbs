@@ -591,9 +591,10 @@ rule 6).
   view. Once the walk ends, every core passes `s_L`, the 370 are freed, a
   new relation's rows take their ids, and the old relation reads whole.
   Gate 3 is opened by its bound in this cell; `EmptiedLeafFreeTest` pins
-  it. With gate 1 removed, the cell is red at three assertions: 370 freed
-  under the walk, the ids reissued, and the walk answering 20 rows of its
-  6,520. Reverted. The production submit sites (`checkpointer.cpp:559`,
+  it. With gate 1 removed, the cell is red: 370 freed under the walk and
+  the ids reissued (the output read was cut there; in the cell's first
+  form the same mutation also had the walk answer 20 rows of its 120).
+  Reverted. The production submit sites (`checkpointer.cpp:559`,
   `tcp_server.cpp:514`, `:851`) hold no unit that never ends.
 - [implemented] KG-520 restated, still open: both settings are off by
   default, and a parent's leftmost child, a head leaf and a root leaf stay.
