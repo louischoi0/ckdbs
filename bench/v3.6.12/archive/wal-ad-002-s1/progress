@@ -1,0 +1,19 @@
+2026-12-05 07:04:15 UTC queued for mlock measure
+[2026-12-05 07:04:15 UTC] lock acquired
+[2026-12-05 07:04:15 UTC] gate before KDS-0015
+07:05:51 gate try 1: 81146 syncs (need 73332)
+[2026-12-05 07:05:51 UTC] rep DBC-C02-ICR-KDS-0015 240 s + 240 s
+[2026-12-05 07:14:10 UTC] KDS-0015 exit 0
+[02:05:58] DBC-C02-ICR-KDS-0015 rep 1: run 240 s ramp-up + 240 s
+[02:14:09] DBC-C02-ICR-KDS-0015 rep 1: NOPM 83,627, aborts {'deadlock': 9, 'lock_timeout': 0, 'other': 0, 'serialization': 16}, failed 0
+[02:14:10] DBC-C02-ICR-KDS-0015: assembled /home/ukjin/bench-runs/dpa/runs/20261205-020551-smoke/DBC-C02-ICR-KDS-0015/case.json
+[2026-12-05 07:14:10 UTC] ash sidecar: {"mark": "/home/ukjin/bench-runs/dpa/runs/20261205-020551-smoke/DBC-C02-ICR-KDS-0015/rep1/marks/measure_end", "read_after_mark_s": 0.02, "rc": 0, "rows_total": 9515}
+[2026-12-05 07:14:10 UTC] gate before KDS-0016
+07:15:46 gate try 1: 78438 syncs (need 73332)
+[2026-12-05 07:15:46 UTC] rep DBC-C02-ICR-KDS-0016 240 s + 240 s
+[2026-12-05 07:24:07 UTC] KDS-0016 exit 0
+[02:15:53] DBC-C02-ICR-KDS-0016 rep 1: run 240 s ramp-up + 240 s
+[02:24:02] DBC-C02-ICR-KDS-0016 rep 1: NOPM 91,542, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 27}, failed 0
+[02:24:07] DBC-C02-ICR-KDS-0016: assembled /home/ukjin/bench-runs/dpa/runs/20261205-021546-smoke/DBC-C02-ICR-KDS-0016/case.json
+[2026-12-05 07:24:07 UTC] ash sidecar: {"mark": "/home/ukjin/bench-runs/dpa/runs/20261205-021546-smoke/DBC-C02-ICR-KDS-0016/rep1/marks/measure_end", "read_after_mark_s": 0.01, "rc": 0, "rows_total": 8806}
+[2026-12-05 07:24:07 UTC] S1 RUN DONE
