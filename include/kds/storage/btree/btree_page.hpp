@@ -164,6 +164,12 @@ public:
     // InvalidArgument if `sep_key` exceeds kMaxKeystoneId.
     Status InsertEntry(std::uint64_t sep_key, PageId child);
 
+    // Removes the entry at `idx`, the entries above it moving down one; the
+    // leftmost child is never an entry and is never removed. Fails with
+    // OutOfRange past entry_count(). The leaf unlink's one write to its
+    // parent (BTREE-AB-001 F3, `btree.cpp`'s `BtreeUnlinkLeaf`).
+    Status RemoveEntry(std::uint16_t idx);
+
 private:
     BtreeInternalHeaderFields ReadHeader() const;
     void WriteHeader(const BtreeInternalHeaderFields& header);

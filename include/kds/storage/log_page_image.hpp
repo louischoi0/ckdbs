@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -74,6 +75,35 @@ inline Status LogFullPageImage(wal::WalManager* wal, PageStore& store, std::uint
 // hold (`stream.hpp`) - so the append is never refused for its size after
 // the pages changed.
 static_assert(kMaxStructuralChanges + 1 <= wal::kMaxBtreeSplitPages);
+
+// The page list both records carry, encoded packed where a page packs, as
+// `kind` - or, where `kind` is not given, as kind 37 where any page packed
+// and kind 30 where none did - appended and every page stamped. A copied
+// page's stamp may miss (`NotFound`): it was written back and evicted, and
+// its disk copy is the record's image.
+inline StatusOr<wal::Lsn> AppendPageList(wal::WalManager* wal, PageStore& store,
+                                         std::uint64_t txn_id, PageId envelope,
+                                         std::span<const wal::BtreeSplitImage> images,
+                                         std::optional<wal::RecordType> kind,
+                                         std::span<const std::vector<std::byte>> copied = {}) {
+    std::vector<std::byte> payload(wal::BtreeSplitSize(images.size()));
+    auto size = wal::EncodePackedBtreeSplit(payload, images);
+    if (!size.ok()) return size.status();
+    const wal::RecordType chosen =
+        kind.value_or(size.value() < payload.size() ? wal::RecordType::kPackedBtreeSplit
+                                                    : wal::RecordType::kBtreeSplit);
+    auto rec = wal->Append(wal::RecordSpec{chosen, txn_id, envelope},
+                           std::span<const std::byte>(payload).first(size.value()));
+    if (!rec.ok()) return rec.status();
+    for (const wal::BtreeSplitImage& image : images) {
+        Status s = store.StampPageLsn(image.page_id, rec.value());
+        const bool was_copied = std::ranges::any_of(
+            copied, [&](const std::vector<std::byte>& c) { return c.data() == image.image.data(); });
+        if (!s.ok() && !(was_copied && s.code() == StatusCode::kNotFound)) return s;
+    }
+    return rec.value();
+}
+
 inline Status LogBtreeSplit(wal::WalManager* wal, PageStore& store, std::uint64_t txn_id,
                             std::span<const PageId> pages, std::span<const PageRef> held,
                             const PageRef* anchor = nullptr) {
@@ -103,21 +133,25 @@ inline Status LogBtreeSplit(wal::WalManager* wal, PageStore& store, std::uint64_
     // packs encodes to kind 30's payload byte for byte and is logged as
     // kind 30 (`payload.hpp`). Either is one record, so BD-R12 stands, and
     // neither is longer than kind 30's, so the stream's floors hold it.
-    std::vector<std::byte> payload(wal::BtreeSplitSize(images.size()));
-    auto size = wal::EncodePackedBtreeSplit(payload, images);
-    if (!size.ok()) return size.status();
-    const wal::RecordType kind = size.value() < payload.size() ? wal::RecordType::kPackedBtreeSplit
-                                                               : wal::RecordType::kBtreeSplit;
-    auto rec = wal->Append(wal::RecordSpec{kind, txn_id, pages.front()},
-                           std::span<const std::byte>(payload).first(size.value()));
-    if (!rec.ok()) return rec.status();
-    for (const wal::BtreeSplitImage& image : images) {
-        Status s = store.StampPageLsn(image.page_id, rec.value());
-        const bool copied = std::ranges::any_of(
-            created, [&](const std::vector<std::byte>& c) { return c.data() == image.image.data(); });
-        if (!s.ok() && !(copied && s.code() == StatusCode::kNotFound)) return s;
-    }
-    return Status::OK();
+    auto rec = AppendPageList(wal, store, txn_id, pages.front(), images, std::nullopt, created);
+    return rec.ok() ? Status::OK() : rec.status();
+}
+
+// **An emptied leaf's unlink, as one record** (BTREE_UNLINK, kind 44;
+// BTREE-AB-001 F3, `wal.md` §5.2): the left sibling, the leaf and the
+// parent, every one held exclusive by the caller (`btree::BtreeUnlinkLeaf`),
+// imaged into PACKED_BTREE_SPLIT's page list whatever packs, at `kNoTxnId`,
+// the envelope naming the leaf; each page stamped with the record's LSN.
+// Answers the LSN. Three pages are within `wal::kMaxBtreeSplitPages`, so the
+// append is never refused for its size after the pages changed.
+inline StatusOr<wal::Lsn> LogBtreeUnlink(wal::WalManager* wal, PageStore& store,
+                                         std::span<const PageRef> held, PageId leaf) {
+    static_assert(3 <= wal::kMaxBtreeSplitPages);
+    if (wal == nullptr) return wal::Lsn{0};
+    std::vector<wal::BtreeSplitImage> images;
+    images.reserve(held.size());
+    for (const PageRef& page : held) images.push_back({page.page_id(), page.bytes()});
+    return AppendPageList(wal, store, wal::kNoTxnId, leaf, images, wal::RecordType::kBtreeUnlink);
 }
 
 }  // namespace kds::storage

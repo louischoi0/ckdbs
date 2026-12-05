@@ -353,4 +353,28 @@ StatusOr<std::uint16_t> BtreeHeight(storage::PageStore& store, PageId root);
 // BtreeHeight().
 StatusOr<std::uint32_t> BtreeLeafCount(storage::PageStore& store, PageId root);
 
+// **The unlink of an emptied leaf** (BTREE-AB-001 F3,
+// `heap-and-tuple.md` §4.1e and §5; the proof is
+// `instructions/v3.6.0/btree-ab-001-s2-proof.md` §2, U1 to U4). Takes
+// `leaf`'s left sibling, `leaf` and its level-1 parent exclusive, in that
+// order, and, where `leaf` still holds no keyed slot, its parent's entry
+// for it names it with the left sibling immediately to its left and the
+// left sibling links to it: removes the entry, links the left sibling to
+// `leaf`'s right neighbour and marks `leaf` removed, keeping its right link.
+// The three pages come back held and written, for the caller to log as one
+// `BTREE_UNLINK` under the holds (`storage::LogBtreeUnlink`). `std::nullopt`
+// is an unlink abandoned with nothing written: a root leaf, a parent's
+// leftmost child (the relation's head among them), a leaf no longer empty,
+// or a route that moved. The caller holds no page of the tree on entry.
+struct UnlinkedLeaf {
+    PageId left = kInvalidPageId;
+    PageId leaf = kInvalidPageId;
+    PageId parent = kInvalidPageId;
+    PageId right = kInvalidPageId;  // the left sibling's new link; may be invalid
+    // The left sibling, the leaf, the parent, held exclusive in that order.
+    std::array<storage::PageRef, 3> held;
+};
+StatusOr<std::optional<UnlinkedLeaf>> BtreeUnlinkLeaf(storage::PageStore& store, PageId root,
+                                                      PageId anchor_page, PageId leaf);
+
 }  // namespace kds::btree

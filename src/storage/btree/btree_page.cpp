@@ -165,4 +165,21 @@ Status InternalView::InsertEntry(std::uint64_t sep_key, PageId child) {
     return Status::OK();
 }
 
+Status InternalView::RemoveEntry(std::uint16_t idx) {
+    BtreeInternalHeaderFields h = ReadHeader();
+    if (idx >= h.nr_entries) {
+        return Status::OutOfRange("internal entry " + std::to_string(idx) + " is past the node's " +
+                                  std::to_string(h.nr_entries) + " entries");
+    }
+    for (std::uint16_t i = idx; i + 1 < h.nr_entries; ++i) {
+        WriteEntry(i, ReadEntry(static_cast<std::uint16_t>(i + 1)));
+    }
+    // The vacated stride is zeroed, as a node formatted with one entry fewer
+    // would hold it.
+    h.nr_entries = static_cast<std::uint16_t>(h.nr_entries - 1);
+    WriteEntry(h.nr_entries, BtreeInternalEntryFields{0, 0});
+    WriteHeader(h);
+    return Status::OK();
+}
+
 }  // namespace kds::btree

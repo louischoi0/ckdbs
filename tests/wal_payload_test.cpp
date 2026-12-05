@@ -976,6 +976,28 @@ SplitOut EncodeSplit(const std::vector<Page>& pages) {
     return out;
 }
 
+// BTREE-AB-001 F3: BTREE_UNLINK's one form is the packed page list, and a
+// list none of whose pages packs - kind 30's bytes - decodes as kind 44,
+// where kind 37 refuses it ("packs no page").
+TEST(WalPayloadTest, AnUnlinkWhosePagesDoNotPackDecodesAsKind44) {
+    const std::vector<Page> pages = {DensePage(1), DensePage(2), DensePage(3)};
+    const SplitOut out = EncodeSplit(pages);
+    ASSERT_EQ(out.packed_pages, 0u);
+    ASSERT_EQ(out.payload.size(), BtreeSplitSize(pages.size()));
+    std::vector<std::byte> storage;
+    auto images = DecodeSplitPages(RecordType::kBtreeUnlink, out.payload, storage);
+    ASSERT_TRUE(images.ok()) << images.status().message();
+    ASSERT_EQ(images.value().size(), pages.size());
+    for (std::size_t k = 0; k < pages.size(); ++k) {
+        EXPECT_EQ(images.value()[k].page_id, static_cast<PageId>(100 + k));
+        EXPECT_TRUE(std::equal(pages[k].begin(), pages[k].end(), images.value()[k].image.begin()));
+    }
+    EXPECT_EQ(DecodeSplitPages(RecordType::kPackedBtreeSplit, out.payload, storage).status().code(),
+              StatusCode::kCorruption);
+    EXPECT_TRUE(IsPageListRecord(RecordType::kBtreeUnlink));
+    EXPECT_FALSE(IsBtreeSplitRecord(RecordType::kBtreeUnlink));
+}
+
 // FY-R1: every page comes back byte for byte, for every page type a split
 // writes - the clustered tree's two, the index's two, the anchor - through
 // the record envelope, with page ids and order kept.
@@ -1301,7 +1323,9 @@ TEST(WalPayloadTest, AppendedTypesAreAssignedAndNamed) {
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedUndoWrite), 41);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kUpdateRow), 42);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedUpdateRow), 43);
-    EXPECT_EQ(kMaxAssignedRecordType, 43);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kBtreeUnlink), 44);
+    EXPECT_EQ(kMaxAssignedRecordType, 44);
+    EXPECT_STREQ(RecordTypeName(RecordType::kBtreeUnlink), "BTREE_UNLINK");
     EXPECT_STREQ(RecordTypeName(RecordType::kUpdateRow), "UPDATE_ROW");
     EXPECT_STREQ(RecordTypeName(RecordType::kPackedUpdateRow), "PACKED_UPDATE_ROW");
     EXPECT_STREQ(RecordTypeName(RecordType::kPackedHeapInsert), "PACKED_HEAP_INSERT");

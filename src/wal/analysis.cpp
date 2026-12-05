@@ -117,7 +117,7 @@ StatusOr<AnalysisResult> Analyze(LogDevice& device, std::uint32_t core_id,
         // A split's one record writes every page it names, not only the
         // envelope's (BD-R12): each is dirty as of this LSN, and each id is
         // in use.
-        if (IsBtreeSplitRecord(record.type())) {
+        if (IsPageListRecord(record.type())) {
             std::vector<std::byte> unpacked;
             auto images = DecodeSplitPages(record.type(), record.payload, unpacked);
             if (!images.ok()) {

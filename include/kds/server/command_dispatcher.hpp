@@ -2643,6 +2643,11 @@ public:
     // its key names (retire first) and a full leaf's (RT6). On; a test turns
     // it off to hold a tombstone for the path it pins.
     void SetRetireOnInsert(bool on) noexcept { retire_on_insert_ = on; }
+    // **`unlink_emptied_leaves`** (BTREE-AB-001 F3, off by default): whether
+    // the step above unlinks a leaf its visit left with no keyed slot
+    // (`exec::UnlinkEmptiedLeaf`). Set on the dispatcher whose tick drives
+    // the retire - core 0's - at boot; a test's to set on its own.
+    void SetUnlinkEmptiedLeaves(bool on) noexcept { unlink_emptied_leaves_ = on; }
     // A test's seam between the driver's shared judgment of a leaf and its
     // exclusive retire (`exec::RetireLeafTombstones`' `between`).
     void SetRetireSeamForTest(std::function<void()> hook) {
@@ -3780,6 +3785,7 @@ private:
     exec::RetireQueue* retire_queue_ = nullptr;
     exec::RetireQueue own_retire_queue_;
     bool retire_on_insert_ = true;
+    bool unlink_emptied_leaves_ = false;  // BTREE-AB-001 F3
     std::function<void()> retire_seam_for_test_;
     std::optional<exec::HeapSlotRelease> heap_release_;
     exec::HeapReleaseCounts last_heap_release_;

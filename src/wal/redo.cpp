@@ -744,7 +744,7 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
             }
             return apply_page(record, page_id, /*is_image=*/true, copy_image(unpacked));
         }
-        if (IsBtreeSplitRecord(record.type())) {
+        if (IsPageListRecord(record.type())) {
             // Whole or not at all is the record's CRC's to give (a torn
             // record ends the log before it); here each page it names is
             // applied through its own gates, as if it were an image of its

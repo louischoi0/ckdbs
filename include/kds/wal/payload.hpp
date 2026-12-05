@@ -653,14 +653,24 @@ StatusOr<std::size_t> EncodePackedBtreeSplit(std::span<std::byte> out,
 // Rebuilds every page into `pages` (resized to `nr_pages x kPageSize`) and
 // answers the images, which point into it. On a refusal no image is
 // answered, so a caller that applies only on OK lays no page (FY-R2).
+// `needs_a_packed_page` refuses a list none of whose pages packed, which
+// kind 37 never is (it is logged as kind 30); BTREE_UNLINK's one form may be.
 StatusOr<std::vector<BtreeSplitImage>> DecodePackedBtreeSplit(std::span<const std::byte> in,
-                                                              std::vector<std::byte>& pages);
+                                                              std::vector<std::byte>& pages,
+                                                              bool needs_a_packed_page = true);
 
 constexpr bool IsBtreeSplitRecord(RecordType type) noexcept {
     return type == RecordType::kBtreeSplit || type == RecordType::kPackedBtreeSplit;
 }
-// The pages of either split kind: kind 30's images point into `in`, kind
-// 37's into `pages`. `type` is one IsBtreeSplitRecord admits.
+// **A record whose payload is a page list**: either split kind, and
+// BTREE_UNLINK (44), whose list is the split's packed one. Redo lays each
+// page through its own gates, analysis notes each dirty and a backup's log
+// check counts each whole, the same for all three (BD-R12; BTREE-AB-001 F3).
+constexpr bool IsPageListRecord(RecordType type) noexcept {
+    return IsBtreeSplitRecord(type) || type == RecordType::kBtreeUnlink;
+}
+// The pages of a page-list kind: kind 30's images point into `in`, kinds
+// 37's and 44's into `pages`. `type` is one IsPageListRecord admits.
 StatusOr<std::vector<BtreeSplitImage>> DecodeSplitPages(RecordType type,
                                                         std::span<const std::byte> in,
                                                         std::vector<std::byte>& pages);

@@ -886,7 +886,8 @@ StatusOr<std::size_t> EncodePackedBtreeSplit(std::span<std::byte> out,
 }
 
 StatusOr<std::vector<BtreeSplitImage>> DecodePackedBtreeSplit(std::span<const std::byte> in,
-                                                              std::vector<std::byte>& pages) {
+                                                              std::vector<std::byte>& pages,
+                                                              bool needs_a_packed_page) {
     const auto refuse = [](const std::string& why) {
         return Status::Corruption("wal payload: PACKED_BTREE_SPLIT " + why);
     };
@@ -942,7 +943,7 @@ StatusOr<std::vector<BtreeSplitImage>> DecodePackedBtreeSplit(std::span<const st
     if (at != in.size()) {
         return refuse("carries " + std::to_string(in.size() - at) + " bytes past its last entry");
     }
-    if (packed_pages == 0) return refuse("packs no page");
+    if (packed_pages == 0 && needs_a_packed_page) return refuse("packs no page");
     return images;
 }
 
@@ -950,6 +951,11 @@ StatusOr<std::vector<BtreeSplitImage>> DecodeSplitPages(RecordType type,
                                                         std::span<const std::byte> in,
                                                         std::vector<std::byte>& pages) {
     if (type == RecordType::kPackedBtreeSplit) return DecodePackedBtreeSplit(in, pages);
+    // BTREE_UNLINK has one form, the packed page list, whose pages may all
+    // be carried verbatim inside it.
+    if (type == RecordType::kBtreeUnlink) {
+        return DecodePackedBtreeSplit(in, pages, /*needs_a_packed_page=*/false);
+    }
     return DecodeBtreeSplit(in);
 }
 

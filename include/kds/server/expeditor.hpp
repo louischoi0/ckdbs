@@ -356,6 +356,12 @@ public:
         // default; off, no tick is submitted and nothing is collected
         // (DW-R3).
         bool index_purge_driver = false;
+        // **The unlink of an emptied leaf** (BTREE-AB-001 F3,
+        // `heap-and-tuple.md` §4.1e): core 0's retire unlinks a btree leaf
+        // its visit left with no keyed slot, the page kept pending its free.
+        // Off by default (BTREE-AB-001-R4): off, an emptied leaf stays in its
+        // chain (KG-520).
+        bool unlink_emptied_leaves = false;
         std::uint64_t cabin_optimizer_page_budget = 1024;
         std::uint32_t cabin_optimizer_theta_create_pct = 300;
         std::uint32_t cabin_optimizer_theta_drop_pct = 50;
