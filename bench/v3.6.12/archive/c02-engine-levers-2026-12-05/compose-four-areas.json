@@ -1,0 +1,363 @@
+{
+ "baseline": "2026-12-05 05:16 UTC (2026-12-05 14:16 (KST)). Composition step, read-only, in worktree c02-engine-research at 90716c791 (v3.6.12); nothing built, run or modified. Scripts and outputs: /tmp/claude-1000/s/400469866438/scratchpad/compose/base.py, /tmp/claude-1000/s/400469866438/scratchpad/compose/m2.py, /tmp/claude-1000/s/400469866438/scratchpad/compose/dlv2.py, /tmp/claude-1000/s/400469866438/scratchpad/compose/dlv3.py, /tmp/claude-1000/s/400469866438/scratchpad/compose/pkg.py, /tmp/claude-1000/s/400469866438/scratchpad/compose/pkg85.py, /tmp/claude-1000/s/400469866438/scratchpad/compose/need.py.\n\nMODEL [derived]. Closed loop, 16 terminals, no think time, mix fixed (NewOrder 0.469, Payment 0.4475, OrderStatus + StockLevel 0.083 of terminal transactions), so NOPM gain = T0/T - 1. Base = rep1, the median-NOPM rep. [measured, rep1-3 driver.json] NOPM 85,757 / 86,714 / 84,435, CV 1.34 % (sample), score today 3,150.3 TPS x 0.90 (Delivery rt90 fails in rep1 and rep2; lib/score.mjs:19 counts a type if any rep fails) x 0.9993 (aborts 0.335 per 10k) = 2,833.4.\n\nCYCLE [measured + derived, rep1 collect.json end minus start]. T0 = 16 x 600 s / 1,827,702 = 5.2525 ms = commit wait 2.51 (2.45-2.57: commit.wal_flush 5,109.7 s less 410-625 s taken as the Delivery workers') + oc_warehouse wait 1.125 (2.515 ms a Payment x 0.4475) + oc_district wait 0.294 + latch wait 0.25 (0.19-0.30, verifier's burst correction) + the rest 1.07 (CPU, run queue, round trips). Of 16 terminals: 7.6 in commit wait, 3.43 queued on the warehouse row, 0.90 on a district row, 0.76 in latch waits, 3.3 executing.\n\nRESPONSES, each read from the four runs [measured]:\n(1) Hot-row wait against rate: warehouse wait a Payment / Payment rate = 1.845 / 1.880 / 1.819 / 1.840 ms per Payment-per-ms in rep1 / rep2 / rep3 / set-aside (2.515, 2.598, 2.453, 2.149 ms at 1,363, 1,382, 1,348, 1,168 Payments/s): proportional, elasticity 1.0. District wait elasticity 0.28 (0.2943 -> 0.2818 ms a terminal transaction for rate x0.855). Queue models (investigator's simulation, verifier's MVA, an M/G/1 at utilisation 0.65) predict -32 to -37 % for the set-aside rep against -14.6 % measured; elasticity 2.2 is kept as a sensitivity and used for the package lows.\n(2) Pass-through: a direct cut of d ms gives 0.80 d of cycle at elasticity 1 (0.65 d at 2.2). Check: set-aside commit wait +1.186 ms a terminal transaction -> model 6.234 ms (6.132 with the measured -0.12 ms of other time) against 6.146 measured.\n(3) Commit wait against sync time and batching: a writing commit waits 2,879 / 2,750 / 3,017 / 4,071 us against a mean device sync of 317.3 / 305.4 / 329.7 / 473.6 us (commit_wait_spans device_sync): ratio 9.07 / 9.01 / 9.15 / 8.60. A commit waits 1.76 syncs (27 % one, 70 % two, 3 % three); w3 1,775 + w4 965 + w5 122 us; the writer is inside fdatasync 80.5 % of the window (88 % set-aside); 3.6 % of syncs run beside a data-file sync at 1.82 ms (5.7x the mean). Commits a sync 1.24 (1.46 set-aside) = rate x sync interval, so batching absorbs rate: commit wait is taken as independent of throughput and proportional to the sync-time distribution. Reaching PostgreSQL's flush interval (394 -> 330 us) is then 0.35 ms of cycle, +7 %.\n(4) Warehouse row as a single server: grant interval 733.6 us at 1,363 Payments/s. Hold = own work 240-380 us [assumed split of CALL's 667 us] + district wait inside the hold 237-289 us = 477-669 us: utilisation today 0.65-0.91; Payment-rate bound 1/hold = 1,495-2,096/s = NOPM +9.7 % to +53.8 %. +40 % is 1,908 Payments/s: hold <= 524 us at utilisation 1, <= 445 us at 0.85. Cross-check [measured, tps_1s]: the best 5 s windows of rep1-3 read 5,168-5,464 tps = 2,244-2,368 Payments/s, so hold plus hand-off was <= 422-446 us there: the hold depends on the device state.\n(5) Delivery: 4 workers, serial on the queue head; ms a Delivery = 10 w + K, K 3.44 / 3.57 / 4.34 ms, w = 2.00-2.25 us x emptied leaves a district (fixed part about 0). CLA's fluid FIFO model reads completed/queued 0.813 / 0.802 / 0.782 and p90 88 / 93 / 97 s against measured 0.817 / 0.806 / 0.799 and 86.4 / 87.9 / 75.8 s. Queued 127.4 / 128.9 / 125.2 a second = 4.18 % of the terminal rate; capacity falls from about 165/s to 71-80/s inside the window.\n\nLEVER TREATMENT. Only confirmed or weakened levers, verifier ranges. A verifier range is taken as the net standalone cycle cut at today's operating point (so each standalone gain is the verifier's figure); inside a package, device figures are converted to direct commit-wait cuts (/0.80) and re-solved with the package's hot-row state; latch and CPU figures stated by the verifiers as direct on-path time enter as direct cuts. DLV-4 and DLV-5 (refuted) are not used. Verifiers' missed levers are gaps only.\n\nSET-ASIDE REP (rep3.set-aside-oracle-io): not a rep of the case and in no baseline figure. Used only as the slow-device experiment: it fixes (1), (2) and (3) above and validates the Delivery model out of sample (model 0.884 / 40 s against 0.889 / 37.9 s). Confound stated: if its holds lengthened with the device, the true elasticity is above 1.0, which is why 2.2 sets the lows.",
+ "ranked": [
+  {
+   "id": "HOT-1",
+   "title": "A CALL claims its parameter-keyed rows at its head (all-or-nothing), so the warehouse row is never held across a district wait",
+   "kind": "spec-decision + structural code (CALL path)",
+   "standalone_nopm_gain_pct_low": 6.1,
+   "standalone_nopm_gain_pct_high": 15.4,
+   "why_rank": "[derived] Verifier: confirmed, 0.3-0.7 ms; the only lever with a low end above 0.1 ms besides LATCH-1, and the only one that changes the hot-row server itself: hold 477-669 us -> 240-380 us, utilisation at +40 % from 0.91-1.28 to 0.46-0.73. [measured] Parks of 1 ms or more carry 65-69 % of the warehouse wait in all four rings; 35.9-41.8 % of district-row refusals are oc_pay's. It also raises every other lever's pass-through (0.80 -> 0.85-0.92).",
+   "risk": "No hard invariant moves while each statement keeps its own Claim and conflict check; [quiet-wrong] only if a head claim is read as leave to skip them. The ordered variant (district held while the warehouse is waited for) would deadlock against a client transaction writing warehouse then district: only all-or-nothing may be built. No queue position: a starved call ends at the 1 s fault net as a lock-timeout class abort (0.002 per 10k). HOT-6 is a prerequisite (a view capped below the last holder's commit needs the per-statement allowance).",
+   "needs_decision": "Operator: docs/spec/txn.md section 5 (a unit asked before its statement outside EN's one re-run) and docs/spec/template.md:207-208, :232-233. FS (written, not opened) and TXN-AA-001 C4 (paper) border it; nothing owns it."
+  },
+  {
+   "id": "CKPT-1",
+   "title": "checkpoint_interval_ms 5,000 -> 15,000 or 30,000 for the cell",
+   "kind": "setting",
+   "standalone_nopm_gain_pct_low": 1.9,
+   "standalone_nopm_gain_pct_high": 19.3,
+   "why_rank": "[derived] Verifier: weakened, 0.10-0.85 ms. The byte fall is solid ([measured] images follow copies; device bytes a transaction 35.3 -> about 22.5 KB, -36 %); the mapping to commit wait is the weak part. CLA's model reading: the high end needs commit wait -42 % (direct 1.06 ms); PostgreSQL-parity sync interval is 0.35 ms (+7 %). It is the cheapest test of the whole device question (no build) and at +40 % it keeps the device at 99 MB/s instead of 156 MB/s.",
+   "risk": "None to data (the image is still owed after every copy). Price: replay range (cores + 1) x interval = 270 s of load at 30 s (135 s at 15 s) against 45 s; mount after a kill estimated 9-10 s at 30 s (unmeasured at 8 cores); at 30 s the dirty table passes CHECKPOINT_BEGIN's cut of about 23,000 entries on every run, a path rare today; the anchor holds for 8 periods = 240 s after each mount. p99.9 of NewOrder/Payment may rise (one 29,000-page run).",
+   "needs_decision": "WAL-AD-001-Q4 and -Q3 (default and mount bar are the operator's; 'keep 5,000 ms' is CLA's proposal under auto gate). A new archive config id, which the operator names."
+  },
+  {
+   "id": "LOG-1",
+   "title": "The log written direct and write-through (WAL-AA-001): durability without a cache flush of everything else in the device",
+   "kind": "code-structural",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 18,
+   "why_rank": "[derived] Verifier: weakened, 0-0.8 ms. The one device lever that addresses what the four runs show conserved (flushes: 1.49-1.56 M per 600 s) rather than bytes. Low 0: WAL-AA-001-S1's microbenchmark never ran; KG-507 does not establish the 10 ms mode as the cache flush's; a FUA write can cost as much as a flush.",
+   "risk": "WAL-AA-001-Q6 [quiet-wrong]: a head-block rewrite must change no durable byte. Needs written extents (holds with today's Prewrite; with BODY-1 only if its extents come back written). A stale cached page beside a direct writer is the reader case the proof must name. If FUA is slower, commit wait and the hot-row hold lengthen.",
+   "needs_decision": "WAL-AA-001-Q0 (opening) and the open I/O backend decision of docs/spec/wal.md section 2."
+  },
+  {
+   "id": "BODY-1",
+   "title": "The next segment's body made by FALLOC_FL_WRITE_ZEROES instead of 64 MiB of written zeros",
+   "kind": "code-local",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 12.9,
+   "why_rank": "[derived] Verifier: weakened, 0-0.6 ms. [measured] 298 bodies = 20.00 GB = 30 % of device bytes. Low 0: whether xfs on kernel 7.3.6 accepts the flag and returns written extents is unprobed (fallback = today), and two of three prior A/Bs of a body-less log read no rate change (WAL-AB-004, GF-S1; 30-45 s cells on a rested drive). High kept because the span fall was measured twice at 8 cores (56.8 %, 64-79 % of w3 + w4).",
+   "risk": "[quiet-wrong] if the device returns nonzero bytes from a range it acknowledged zeroed (gf-s2-proof ninth lemma); the read-back guard reads 64 MiB a roll. If extents come back unwritten, every commit-path sync carries an extent conversion (DG-S0: median +76 to 94 %). First write to a deallocated block is unmeasured on this drive.",
+   "needs_decision": "docs/spec/wal.md section 4.1; the operator ended the body line on 2026-12-04 (raft-marks-2026-12-04.md sections 5, 6): reopening it as DG's unmeasured P5 is the operator's."
+  },
+  {
+   "id": "LATCH-1",
+   "title": "Bounded spin before the futex for frame_table, window and lock_partition latches (TXN-AA-001 C1)",
+   "kind": "code-local",
+   "standalone_nopm_gain_pct_low": 1.9,
+   "standalone_nopm_gain_pct_high": 5.6,
+   "why_rank": "[derived] Verifier: confirmed, 0.10-0.28 ms; second-highest low end. [measured] frame_table 341.1 M contended acquisitions, 402.1 s, 1.18 us each; the terminal path's share 145-154 us a transaction, residual after a spin 18-40 us; unlockers' FUTEX_WAKE 20-40 us more. Keeps frame-table occupancy (0.23 -> 0.32 at +40 %) from growing the wait.",
+   "risk": "No invariant touched, not [quiet-wrong]. kFreeMapFlush (held across device I/O) must be excluded by name. A bound long enough to cover Reclaim (50-100 us) makes every waiter behind a 15-90 us frame-table walk burn the bound; the window part is zero or slightly negative unless WINDOW-1 is taken.",
+   "needs_decision": "TXN-AA-001-Q1 (a) is CLA's proposal, Q5 (the default) is the operator's own; AR0-M2 left the primitive undecided."
+  },
+  {
+   "id": "REC-1",
+   "title": "An update's record as the bytes it changed (WAL-AC-001), redo and undo halves",
+   "kind": "format-event",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 6.1,
+   "why_rank": "[derived] Verifier: weakened, 0-0.3 ms. Row and undo records are about 8.4-8.6 GB of the 20.04 GB log; the 3.5-5 GB saving is a capped top-down figure, not a count; whether oc_stock's 24-character values sit inline is unread. Rides the bytes-to-throughput assumption.",
+   "risk": "[quiet-wrong] on both halves: redo then depends on the page's prior bytes (with CKPT-1 at 30 s up to 270 s of dependent deltas over one healing image); a version walk rebuilds a before-image by laying old bytes over a newer tuple, on every snapshot read. New undo-record format: older builds refuse the log. Adds CPU under the leaf hold.",
+   "needs_decision": "WAL-AC-001-Q0 and its format-event questions (Q8-Q10)."
+  },
+  {
+   "id": "WINDOW-1",
+   "title": "Reclaim returns before the window latch when the floor cannot move by G ids (G 16-64)",
+   "kind": "code-local",
+   "standalone_nopm_gain_pct_low": 1,
+   "standalone_nopm_gain_pct_high": 4,
+   "why_rank": "[derived] Verifier: confirmed, 0.05-0.20 ms. [source-read] include/kds/txn/manager.hpp:340-343 runs a full two-pass Reclaim under the window latch at every undo page growth; [measured] about 872 K passes a window (1,450/s), window latch 2.68 M waits, 291.3 s, 108.8 us each, nearly all the terminal path's (38-151 us a transaction).",
+   "risk": "Not [quiet-wrong] in the direction taken (a lower floor is always safe). G = 1 skips only about three quarters of the passes; the estimate needs G 16-64. MaybeBurnIdleBlock's termination argument relies on Reclaim running after a burn: the proof belongs in the order. The 25 us hold is a fit (65 us by the burst reading), not a reading.",
+   "needs_decision": "None found in a spec; txn.md section 4.1's reclamation text and manager.hpp's comment restated."
+  },
+  {
+   "id": "CKPT-2",
+   "title": "The cadence run's publish writes only pages with recLSN below begin_lsn_ and unlogged classes",
+   "kind": "code-structural",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 5,
+   "why_rank": "[derived] Verifier: weakened, 0-0.25 ms; worth one sixth of that once CKPT-1 is at 30 s. [measured] publish pages 359,196 / 333,983 / 352,906 a rep by subtraction; the publish's share of images and of the end-of-run stall is unmeasured.",
+   "risk": "[quiet-wrong]: an anchor whose redo start stands for a page not on the device loses a committed change at the next crash. Rule (b) must name unlogged classes by the registry ImagedClass reads, not by page type; rule (a) must cover a snapshot page whose step write was abandoned.",
+   "needs_decision": "docs/spec/wal.md section 11 step 3 (BI-Q5 (a)) and docs/spec/page.md section 5: a spec change the operator rules on."
+  },
+  {
+   "id": "HOT-2",
+   "title": "The compiled body kept, and RETURNING ... INTO read from the row the write holds (GB-S4/GB-S5)",
+   "kind": "code-structural",
+   "standalone_nopm_gain_pct_low": 0.8,
+   "standalone_nopm_gain_pct_high": 4,
+   "why_rank": "[derived] Verifier: weakened, 0.04-0.20 ms standalone, 0.04-0.12 ms direct once HOT-1 is in (the queue leverage goes). Statement counts verified (22 statements and 11.5 RETURNING repeats a 9.5-line NewOrder, 2 in oc_pay); per-statement costs at C02 are assumed.",
+   "risk": "A kept compiled form is [quiet-wrong] if served across a DDL (GB-R9's key is the guard); a carried value must be the bytes the write produced under its hold (GB-R1). One kept chain per core for a parse shared by every core is an unanswered lifetime question.",
+   "needs_decision": "None new: GB-Q8 / GB-R9 as marked; owned by GB (open, GB-S4 next)."
+  },
+  {
+   "id": "FRAME-1",
+   "title": "A hit that takes no instance latch: pins kept for the running task's slice, or the frame table sharded",
+   "kind": "code-structural",
+   "standalone_nopm_gain_pct_low": 0.4,
+   "standalone_nopm_gain_pct_high": 2.9,
+   "why_rank": "[derived] Verifier: weakened, 0.02-0.15 ms standalone; 0.02-0.03 ms after LATCH-1 by the investigator's own arithmetic. The largest single user (the Delivery oldest-order walk, 31 % of hits) gains nothing from shape A.",
+   "risk": "Hard invariant 10 at every suspension point (shape A) or about 60 guard sites (shape B); AT-S8 step 1b's post-grant dirty mark must stay under the latch or a write is lost ([quiet-wrong]). A leaked cached pin ends as ResourceExhausted = failed transactions (0.02 per 10k).",
+   "needs_decision": "CW was closed at V0; CW-Q10 names a saturated cell as what reopens it: the operator's mark."
+  },
+  {
+   "id": "SPLIT-1",
+   "title": "A mid-chain leaf cut at the insertion point when the incoming key ends its group (BTREE-AA-002, form C2 only)",
+   "kind": "code-local",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 2.9,
+   "why_rank": "[derived] Verifier: weakened, 0-0.15 ms. [measured] 95 % of oc_order_line's 253,058 new leaves are median divisions; packed splits about 2.5 GB (12.7 % of the log). Only C2 moves the volume; C1 does not. Outside the cycle it halves oc_order_line's leaves (Delivery's order-line update, Stock-Level), not the oldest-order walk, which is on oc_new_order.",
+   "risk": "BTREE-AA-002-Q3 is [quiet-wrong] in its order (the cut's fallback). C2's out-of-order-id risk does not arise for order lines (inserts serialized by the district row) but does for relations whose keys are issued on several cores.",
+   "needs_decision": "BTREE-AA-002-Q0, Q1, Q3 (written 2026-12-04, not opened)."
+  },
+  {
+   "id": "DLV-1",
+   "title": "Dead-leaf bypass table: a memory-only, droppable map from an emptied btree leaf to its right sibling",
+   "kind": "code-structural",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 2.3,
+   "why_rank": "[derived] Verifier: weakened as a cycle lever (0-0.12 ms, and that term overlaps LATCH-1 / FRAME-1 / FZ), confirmed as the rt90 lever: Delivery capacity 71-80/s at the window's end -> 172-248/s; removes the x0.90 factor (+11.1 % score at unchanged TPS). Ranked here by NOPM; by score it is first. Necessary for any penalty-free package above about +5-15 %.",
+   "risk": "[quiet-wrong] class: a live row in a bypassed leaf is a wrong answer with no error. Must be restricted to kBtreeLeaf (a heap page's slot is reused through a second door); departs from the letter of hard invariant 10 and needs a spec class (Cabin-like: authoritative while present, droppable). Direct-mapped with eviction thrashes about 9 % of dead leaves: needs 2-way sets or sizing. S1 arm O (Delivery at 0.997) read -14.1 % NOPM, cause unread.",
+   "needs_decision": "TXN-AA-002 Q3 (b) / R6: a per-leaf fact a reader trusts is the operator's own mark; the structure's spec class."
+  },
+  {
+   "id": "DLV-2",
+   "title": "Unlink a leaf whose slots are all retired (the BTREE order KEY-AA-001 Q7 (a) left unwritten)",
+   "kind": "code-structural",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 2.3,
+   "why_rank": "[derived] Verifier: weakened, 0-0.12 ms; an alternative to DLV-1, not additive. The only form that bounds the walk for a run longer than 600 s and survives a restart; several stages against DLV-1's one or two.",
+   "risk": "[quiet-wrong] at each descent consumer: a lookup reaching an unlinked leaf through a stale parent moves right while the row lives on the left; every consumer (index resolve, FK forward check, retire seek) must check the mark. Each unlink takes the previous district's hot insert leaf and its parent exclusive (about 8.5 a second). Stage 1's unlinked pages change the volume census's meaning.",
+   "needs_decision": "The operator's own mark (TXN-AA-002 R6; DK-R5 reopened); a new BTREE-category order."
+  },
+  {
+   "id": "WINDOW-2",
+   "title": "A published commit read with no latch: a ring of (trx_id, commit_lsn) beside the window",
+   "kind": "code-structural",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 1.9,
+   "why_rank": "[derived] Verifier: weakened, 0-0.10 ms standalone, about 0.005 ms after WINDOW-1 (lookups wait because they meet a Reclaim hold, not each other). Cost-benefit after WINDOW-1 does not justify it for C02.",
+   "risk": "[quiet-wrong] in the predicate every reader decides by; ResolvedForEveryReader needs its own ordering proof; the ring must store the map's value (first commit of a duplicated id), be empty at mount and never answer 'not committed'.",
+   "needs_decision": "rules.md section 3's visibility-window row and txn.md section 4.1 change first; the operator's mark on AN-Q3."
+  },
+  {
+   "id": "HOT-3 / LOCKPART-1",
+   "title": "A tuple ask under a held fence reads that relation's fences, not all 64 lock-table partitions (BP-Q15 (b))",
+   "kind": "code-structural (the hot-row area called it code-local)",
+   "standalone_nopm_gain_pct_low": 0.2,
+   "standalone_nopm_gain_pct_high": 1.5,
+   "why_rank": "[derived] One lever reported by two areas; verifiers: confirmed, 0.01-0.08 ms (hot-row, with district-queue leverage) and 0.01-0.05 ms (latches, direct). Counted once. [measured] 8.01 M fence walks x 64 partitions a window, 93 % of order-line inserts, inside NewOrder's district hold; per-walk cost (2-10 us) is assumed.",
+   "risk": "[quiet-wrong] if a tuple ask can miss a fence: publish-then-verify must hold for the second index, and ConflictingOverlap and ReleaseHeld's give-back must move with it. A missed conflict breaks a consistency condition and invalidates the case.",
+   "needs_decision": "BP-Q15 (a) was marked on a standing go-ahead with (b) left for its own order (KG-141)."
+  },
+  {
+   "id": "HOT-5",
+   "title": "A woken lock waiter polled first in its round, and a bounded spin before the reactor's idle block",
+   "kind": "code-local with a spec decision",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 1.5,
+   "why_rank": "[derived] Verifier: weakened, 0-0.08 ms (0-0.04 ms taken once HOT-1 shortens the queue). The lever's own quantity (sleep-to-poll latency of a kicked reactor) is measured nowhere (KG-502); FZ priced the nearest levers at about 0.2 % of latency.",
+   "risk": "(b) partly reverses EN-S1 and contradicts docs/spec/sched.md section 7 ('There is no busy-poll mode'); CPU from 2.7 toward 4.3 cores on 8 pinned P-cores can move frequency, every type's latency and the rep-to-rep CV. (a) changes FIFO within a round and can starve a new statement behind woken losers.",
+   "needs_decision": "sched.md section 3 / section 7's idle policy; a new setting (default 0)."
+  },
+  {
+   "id": "WINDOW-3",
+   "title": "A smaller idle-burn threshold so the commit window stays small",
+   "kind": "code-local",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 1,
+   "why_rank": "[derived] Verifier: weakened, 0-0.05 ms; an alternative to WINDOW-1, not an addition (0 beside it). KG-187: the threshold was lowered, measured and reverted on scenarios 1-4.",
+   "risk": "No visibility risk. About 8x the burned ids means about 8x the lead's consumption: about 160 extra data-file syncs a window on the NVMe that carries the log. trx_id.hpp:66-70 states the 4,096 block is a floor: only the burn threshold may move.",
+   "needs_decision": "kTrxIdBlockSize and the lead's constants are [PROPOSED] in trx_id.hpp; KG-187's revert."
+  },
+  {
+   "id": "LOGLVL-1 / HOT-7",
+   "title": "log_level = error for the cell: 4.5 M refused-attempt WARN lines a window leave the reactors and the device",
+   "kind": "setting",
+   "standalone_nopm_gain_pct_low": 0.1,
+   "standalone_nopm_gain_pct_high": 0.6,
+   "why_rank": "[derived] One lever reported by three areas; verifiers: confirmed, 0.005-0.03 ms and 0-0.02 ms; counted once at 0.005-0.03. [measured] 4,508,784 lines and 0.89 GB in the window, one write(2) a line on the refusing reactor.",
+   "risk": "None to data or score. The case loses every WARN, including the lines a failed or invalidated rep would be diagnosed from: a comparability note against KDS-0013/0015.",
+   "needs_decision": "None for the setting (the default is not touched)."
+  },
+  {
+   "id": "HOT-4",
+   "title": "A call's trailing point read of a row it holds runs after the release, at the call's commit LSN",
+   "kind": "code-structural",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 0.6,
+   "why_rank": "[derived] Verifier: weakened, 0-0.03 ms (about 0.01 ms beside HOT-1). Left out of every package: the failure semantics cost more than the gain.",
+   "risk": "[quiet-wrong] for any read other than a row the call claimed. A view at the call's commit LSN is not simply mintable (another core's marker can cap it); after the release the read can become an undo walk; a refusal after the commit record has no rollback to give and no spec admits an answer.",
+   "needs_decision": "template.md section 4 ('read whole before the commit') and what a post-commit read refusal answers."
+  },
+  {
+   "id": "DLV-3",
+   "title": "Pass a leaf with no keyed slot after one slot-directory scan, no stored fact",
+   "kind": "code-local",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 0.4,
+   "why_rank": "[derived] Verifier: weakened, 0-0.02 ms of cycle. An rt90 lever at today's rate only: CLA's model reads p90 26-36 s at -36 % a leaf and 54-63 s at -20 % at x1.00; 85-93 s (fail) at x1.20 even at -36 %. The fetch/loop split of 1.66 us a leaf is unmeasured.",
+   "risk": "Result-identical by reading (the predicate is TryReadTupleIn's own under the same hold). The slice option (dead leaves not counted toward pages_per_slice) costs terminals on the shared reactor and is not taken. While Delivery stays capacity-bound, walk traffic rises with completions.",
+   "needs_decision": "Outside TXN-AA-002 R6 by the letter, inside Q3 (b)'s title: the operator's reading is needed."
+  },
+  {
+   "id": "HOT-6",
+   "title": "The claim-first re-run counted per body statement of a CALL, not per CALL",
+   "kind": "code-local",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 0,
+   "why_rank": "[derived] Verifier: confirmed, 0 ms of cycle. It removes the 40 / 64 / 63 serialization aborts (score +0.04 to +0.07 %) and is a prerequisite of HOT-1. A spec/code conflict (template.md:207-208 is wider than command_dispatcher.cpp:19632).",
+   "risk": "The allowance must not be renewed by a re-dispatch of the same body statement after a lock wait (clear it where the loop advances run->next, not at each dispatch), or a statement re-runs without bound inside the fault net. That statement 1 spent the allowance in every abort is not established.",
+   "needs_decision": "The spec/code conflict is reported for the operator, not resolved."
+  },
+  {
+   "id": "CKPT-3",
+   "title": "The replay range decoupled from the core count (a non-owning core's BEGIN each period)",
+   "kind": "code-structural",
+   "standalone_nopm_gain_pct_low": 0,
+   "standalone_nopm_gain_pct_high": 0,
+   "why_rank": "[derived] Verifier: weakened, 0 ms of its own: it lowers CKPT-1's price (replay about 2 intervals instead of 9; estimates unmeasured at 8 cores). Last by gain; relevant only if the operator sets a mount bar that CKPT-1 at 30 s fails.",
+   "risk": "[quiet-wrong] in four places: DZ-R1 on every core every period; the fold lost as a cover of the cores > 1 race; assertion bases behind a BEGIN that owns no run; a non-owner contributing the owner's redo start before the owner's publish completes. Adds 7 log parks a period at the moment a run starts.",
+   "needs_decision": "AT-S8, DH-Q10 (a), BI-Q7 (a) and docs/spec/wal.md section 11: the operator's, ruled twice already."
+  }
+ ],
+ "packages": [
+  {
+   "name": "A - settings only (kds.conf)",
+   "lever_ids": [
+    "CKPT-1",
+    "LOGLVL-1 / HOT-7"
+   ],
+   "nopm_gain_pct_low": 2,
+   "nopm_gain_pct_high": 19.1,
+   "model": "[derived] CKPT-1 0.10-0.85 ms (verifier, net) + log_level 0.005-0.03 ms (direct, x0.80). Fixed point: T 5.149-4.408 ms at elasticity 1 (4.462 ms, +17.7 %, at 2.2); mid case +9.6 to +10.1 %. Model reading of the high end: it needs the commit wait a terminal transaction down 1.06 ms (-42 %); sync interval at PostgreSQL parity (394 -> 330 us) gives 0.35 ms = +7 %. Hot-row saturation check: 1,391-1,624 Payments/s on today's hold 477-669 us = utilisation 0.66-0.93 (low) to 0.77-1.09 (high): the high end exists only if the mean hold is <= 616 us; at 669 us the row caps the gain at +9.7 %. Delivery capacity check: queued 130-152/s against a capacity that falls to 71-80/s: fails (model p90 104-164 s at +5 to +20 %).",
+   "penalties_after": "Delivery rt90 fails in every rep: x0.90 stays. Serialization aborts 40-64 a rep stay (factor 0.9993-0.9996). Deadlocks 0. CV unknown: today 1.3 %, runs become fewer and larger (one 29,000-page run per 30 s). NewOrder/Payment p99.9 (354-363 ms) may rise; their 5 s rt90 is not near. No penalty-free gain.",
+   "reaches_40": "no"
+  },
+  {
+   "name": "B - settings + local code",
+   "lever_ids": [
+    "CKPT-1",
+    "LOGLVL-1 / HOT-7",
+    "BODY-1",
+    "SPLIT-1",
+    "LATCH-1",
+    "WINDOW-1",
+    "HOT-6",
+    "DLV-3"
+   ],
+   "nopm_gain_pct_low": 3.9,
+   "nopm_gain_pct_high": 30.8,
+   "model": "[derived] Device byte levers share one headroom: low = CKPT-1's 0.10 ms (BODY-1 and SPLIT-1 lows are 0), high capped at 0.85 ms (the device verifier's upper bound for the area). LATCH-1 + WINDOW-1: 0.15 ms direct (low) to 0.40 ms net (high, 0.08 ms of window overlap removed). DLV-3 0-0.02; HOT-6 0. Fixed point: T 5.055 ms (elasticity 2.2) to 4.015 ms (elasticity 1; 4.134 ms, +27.1 %, at 2.2); mid +15.7 to +16.9 %. With the device term at the fast-state ceiling 1.19 ms instead of 0.85 the arithmetic reads +41.3 %, but at warehouse utilisation 0.92-1.29: not admitted. Hot-row saturation check: 1,416-1,783 Payments/s on hold 477-669 us = utilisation 0.68-0.95 to 0.85-1.19; the high end needs hold <= 561 us. Without any device term B's other levers give +1.9 to +9.1 %; +40 % would need a device term of 1.15-1.75 ms, above the 0.85 bound and at or above the fast-state ceiling (1.06-1.19). Delivery check with DLV-3: p90 26-36 s (-36 % a leaf) or 54-63 s (-20 %) at x1.00; 41-49 / 71-79 s at x1.05; 54-63 / 86-96 s at x1.10; 85-93 s at x1.20 even at -36 % (model error up to 21 s).",
+   "penalties_after": "HOT-6: serialization aborts expected 0 (mechanism not established for every abort). Delivery rt90 passes only up to about +5 % (-20 % a leaf) to +10-15 % (-36 %); above that x0.90 stays. So the penalty-free part of B is about +4 to +15 %. Deadlocks 0. CV unknown. BODY-1 is [quiet-wrong] against a device that breaks its write-zeroes contract: a broken consistency condition invalidates the case.",
+   "reaches_40": "no"
+  },
+  {
+   "name": "C - settings + local + structural code and spec decisions",
+   "lever_ids": [
+    "CKPT-1",
+    "LOGLVL-1 / HOT-7",
+    "BODY-1",
+    "SPLIT-1",
+    "LATCH-1",
+    "WINDOW-1",
+    "HOT-6",
+    "DLV-3",
+    "HOT-1",
+    "HOT-2",
+    "HOT-3 / LOCKPART-1",
+    "HOT-5",
+    "FRAME-1",
+    "WINDOW-2",
+    "CKPT-2",
+    "CKPT-3",
+    "LOG-1",
+    "DLV-1 (or DLV-2)"
+   ],
+   "nopm_gain_pct_low": 12.1,
+   "nopm_gain_pct_high": 74,
+   "model": "[derived] HOT-1 enters as a hot-row state change calibrated to its verified 0.3-0.7 ms: warehouse wait a Payment at today's rate 2.515 -> 1.55 (low) / 1.02 (mid) / 0.68 ms (high), district wait +0.08 / +0.10 / +0.05 ms. Latch area direct, overlaps removed: 0.18-0.435 ms (the latch verifier's ceiling 0.18-0.45; LOCKPART-1 = HOT-3 counted once; page-latch terms removed). HOT-2 0.04-0.12, HOT-5 0-0.04, DLV-1's terminal term 0-0.06 (its frame-table share already taken by LATCH-1). Device 0.10-0.85 ms (CKPT-2 is worth a sixth beside CKPT-1, CKPT-3 is 0, LOG-1 is inside the same cap). Fixed point: low T 4.686 ms (+12.1 %, elasticity 2.2; +12.8 % at 1); mid 3.905-3.840 ms (+34.5 to +36.8 %); high 3.125-3.018 ms (+68.1 to +74.0 %). With the device term at the fast-state ceiling 1.19: mid +40.7 to +43.5 %, high +85 to +96 %, capped at +73.7 % by warehouse utilisation 0.9 on a 380 us hold. With the device term at the model's PostgreSQL-parity reading 0.35 ms: +18.5 to +48.2 %, mid +30.3 to +32.3 %. Decomposition: all non-device levers of C with commit wait unchanged give +9.6 to +28.4 % (mid +18.0 to +19.5 %); +40 % then needs a net device term of 1.00-1.11 ms (others at low), 0.61-0.67 ms (mid) or 0.31-0.35 ms (high), i.e. the commit wait a terminal transaction cut by 0.38-1.71 ms of 2.51 ms. Hot-row saturation check (hold = own work 240-380 us): utilisation 0.37-0.58 (low), 0.45-0.71 (mid), 0.57-0.90 (high); bound 2,632-4,167 Payments/s = +93 to +206 %. Without HOT-1 the same levers read +4.8 to +37.0 % at utilisation 0.68-1.25. Delivery check with DLV-1 (60 us fixed walk, 0.10 us a hop): capacity 172-248/s against 144 / 171-174 / 214-222 a second queued; p90 <= 5 s through x1.45 at today's K; 4-52 s at x1.4 with 9 % table collisions or K + 1 ms; 18-83 s at x1.5 (rep3's K fails at K + 1 ms); 37-114 s from x1.3-1.4 at K + 2 ms. The high end is every lever at the top of its verified range at once: a joint upper bound, not an expectation.",
+   "penalties_after": "Delivery rt90: removed up to about +40-45 % if K stays within +1 ms (K 3.44-4.34 ms); fails again above about +50 % or at K + 2 ms, so the penalty-free part of C ends near +35 % (worst K with collisions) to +60 %. Aborts: serialization expected 0 (HOT-6 + HOT-1); a starved all-or-nothing head claim ends at the 1 s fault net as a lock-timeout class abort (0.002 per 10k), unmodelled. Deadlocks 0 only with the all-or-nothing form. Failed: a leaked FRAME-1 pin is ResourceExhausted (0.02 per 10k). CV unknown (HOT-5's spin can move frequency). Seven levers here are [quiet-wrong] class (DLV-1/DLV-2, WINDOW-2, LOCKPART-1, CKPT-2, CKPT-3, LOG-1 Q6, BODY-1): a broken consistency condition invalidates the case.",
+   "reaches_40": "uncertain"
+  },
+  {
+   "name": "D - C + format event",
+   "lever_ids": [
+    "CKPT-1",
+    "LOGLVL-1 / HOT-7",
+    "BODY-1",
+    "SPLIT-1",
+    "LATCH-1",
+    "WINDOW-1",
+    "HOT-6",
+    "DLV-3",
+    "HOT-1",
+    "HOT-2",
+    "HOT-3 / LOCKPART-1",
+    "HOT-5",
+    "FRAME-1",
+    "WINDOW-2",
+    "CKPT-2",
+    "CKPT-3",
+    "LOG-1",
+    "DLV-1 (or DLV-2)",
+    "REC-1"
+   ],
+   "nopm_gain_pct_low": 12.1,
+   "nopm_gain_pct_high": 74,
+   "model": "[derived] REC-1's 0-0.3 ms acts on the same device headroom as CKPT-1, BODY-1, CKPT-2 and SPLIT-1 and sits inside the same cap (0.85 ms, or 1.19 ms at the fast-state ceiling): its low is 0 and it does not move the cap, so D's bounds are C's. What it changes is which part of the device range is reached, not the range: 17-25 % less log (and as much body while BODY-1 is not taken), device bytes a transaction x0.86-0.89 beyond CKPT-1's x0.64; at +40 % that is about 85-88 MB/s against 99 MB/s with CKPT-1 alone and 156 MB/s as-is. Saturation and Delivery checks as C.",
+   "penalties_after": "As C. Added: a new persisted undo-record format (older builds refuse the log), and a [quiet-wrong] version walk on every snapshot read, which C02's consistency conditions (sums) may not catch.",
+   "reaches_40": "uncertain"
+  }
+ ],
+ "binding_constraints": [
+  "[derived] Commit wait is 2.51 ms of the 5.25 ms cycle (48 %) and no non-device lever touches it: every hot-row, latch, Delivery and log-level lever of package C together reaches +9.6 to +28.4 % (mid +18.0 to +19.5 %). +40 % needs the commit wait a terminal transaction cut by a further 0.38-1.71 ms (0.76-1.04 ms at mid values), i.e. a net device term of 0.31-1.11 ms against the device verifier's 0.10-0.85 ms.",
+  "[measured] Commit wait follows the sync-time distribution, not the commit rate: 8.6-9.2 x the mean device sync (305-330 us; 474 us set-aside) in four runs, 1.76 syncs waited a commit, the writer inside fdatasync 80.5-88 % of the window, 3.6 % of syncs beside a data-file sync at 5.7x the mean. The device completed 1.49-1.56 M flushes per 600 s in all four runs (0.385-0.40 ms each); PostgreSQL on the same device reads 0.33 ms. Parity with that interval is worth 0.35 ms (+7 %) in the model; more than that requires removing the tail (the roughly 10 ms mode), whose cause is not established (KG-507).",
+  "[derived] The oc_warehouse row without HOT-1: hold 477-669 us, utilisation 0.65-0.91 today, Payment-rate bound 1,495-2,096/s = NOPM +9.7 to +53.8 %. +40 % is 1,908 Payments/s: utilisation 0.91-1.28 on today's hold. Any package without HOT-1 saturates the row before +40 % unless the mean hold is at its lower bound; [measured] the row did carry 2,244-2,368 Payments/s for 5 s in the device's fast state (hold plus hand-off <= 422-446 us there).",
+  "[derived] After HOT-1 the row's bound is 2,632-4,167 Payments/s (hold 240-380 us [assumed split]); utilisation at +40 % is 0.46-0.73. What remains on the hot path is the district rows: a template NewOrder holds one for its whole body (0.85-1.0 ms) and 9.1 % of NewOrders are explicit 15-line transactions holding it across 65 round trips (the driver's MAX_LINES = 14, out of scope); district wait 0.294 ms grows by 0.05-0.20 ms.",
+  "[derived] Lock wait regrows with rate: warehouse wait a Payment is proportional to the Payment rate in four runs, so a direct cut of d ms anywhere returns 0.80 d (0.65 d under the queue models' elasticity). At +40 % with nothing done on the row the warehouse wait is 3.5 ms a Payment or more.",
+  "[derived] Delivery capacity: 1000 / (10 w + K) a second, 165 -> 71-80/s inside the window, against 125-129/s queued today, 178/s at +40 %. Every package without DLV-1 or DLV-2 keeps the x0.90 rt90 factor (already carried: 2 of 3 reps fail); DLV-3 holds rt90 only to about +5 to +15 %. With DLV-1 capacity is 172-248/s and K (3.44-4.34 ms: about 60 explicit statements at about 63 us) becomes the constraint: K + 2 ms fails rt90 from x1.3-1.4, and K + 1 ms fails on rep3's K at x1.5.",
+  "[derived] Device byte rate at a higher throughput: 35.3 KB a transaction x (+40 %) = 156 MB/s as-is against 111 MB/s today; with CKPT-1 at 30 s (about 22.5 KB) 99 MB/s. A package that raises throughput through the hot row and the latches without a byte lever puts 40 % more bytes on a device whose state already sets the commit wait; the commit wait at a higher log rate is priced by no area.",
+  "[measured] Frame-table latch occupancy 0.23 today (341 M contended of about 1.5 B acquisitions) -> about 0.32 at +40 % unless LATCH-1 or FRAME-1 is taken; contended acquisitions a transaction follow the rate with elasticity about 0.3 (177.6 against 186.6 in the set-aside rep).",
+  "[source-read] Decisions: CKPT-1's config id and mount price, and log_level, are the only levers needing no code. HOT-1 (txn.md section 5, template.md), DLV-1/DLV-2 (TXN-AA-002 R6, the operator's own mark), BODY-1 (the body line the operator closed on 2026-12-04), LOG-1 (WAL-AA-001-Q0), LATCH-1 (TXN-AA-001 Q5), FRAME-1 (CW reopened), CKPT-2/CKPT-3 (wal.md section 11), REC-1 (format event) each wait on the operator. The two levers a penalty-free +40 % cannot do without, HOT-1 and DLV-1/DLV-2, are both in that set."
+ ],
+ "contradictions": [
+  "Device area, bytes against flushes. Investigator [assumed]: the slow state is the device bound by bytes, throughput scales with 1 / bytes a transaction (area ceiling 1.3-1.7 ms). Verifier [measured]: a slow checkpoint run is 66-71 % log park, the slow state precedes the slow run, the drive carried 137-168 MB/s under PGS-0002, and flushes per 600 s are conserved across four runs. Kept: the verifier's ranges (area bound 0.85 ms for the package highs; the fast-state ceiling 1.06-1.19 ms shown as a variant only).",
+  "The verifier's device upper bound (0.82 ms = +18.6 %, PostgreSQL's flush rate at fixed commits a flush) against CLA's closed-loop reading: commits a sync are not fixed (1.24 -> 1.46 in the set-aside rep), commit wait is 8.6-9.2 x the mean sync, so PostgreSQL-parity sync interval is 0.35 ms (+7 %). Kept: 0.85 ms as the upper bound of the range, 0.35 ms stated as the model's reading of the same comparison; the gap between them needs the tail removed, not the mean matched.",
+  "Hot-row elasticity. The investigator's simulation and the verifier's MVA predict the set-aside rep's warehouse wait at -34 % and -37 %; measured -14.6 %, exactly proportional to the Payment rate (1.82-1.88 in four runs). Kept: elasticity 1.0 for central and high figures, 2.2 for the lows; only calibration A of the investigator's model reproduces rep1.",
+  "Warehouse hold. Investigator: 477-669 us (utilisation 0.65-0.91) from an assumed split of CALL's 667 us; verifier: the split is not established (a Payment CALL could be 397-790 us ON_CPU). CLA's reading of tps_1s bounds hold plus hand-off at 422-446 us in the best 5 s windows. Kept: both, as a device-state-dependent hold; the saturation checks use 477-669 us without HOT-1 and 240-380 us with it.",
+  "Latch wait a terminal transaction: 0.37 ms (task frame, instance waits over terminal transactions), 0.19-0.21 ms (investigator, waits follow acquisitions), 0.19-0.30 ms (verifier, window waits follow bursts and are nearly all the terminal path's). Kept: 0.25 (0.19-0.30). Consequence kept: WINDOW-1's direct term is larger, and Delivery's share of window wait is a few seconds, not 200 s.",
+  "Page-latch terms. The latch investigator added 10-60 us of page-latch relief to WINDOW-1, WINDOW-2 and LATCH-1; the verifier [measured] page-latch waits at 1.054-1.063 per lock wait in all four runs. Kept: the terms removed; the page latch's 468 M sched_yield calls are a gap, not a gain.",
+  "HOT-3 and LOCKPART-1 are one lever found by two areas with different kinds (code-local / code-structural) and ranges (0.01-0.08 / 0.01-0.05 ms). Kept: counted once, structural ([quiet-wrong] protocol change, BP-Q15 (b)), 0.01-0.08 standalone and 0.01-0.05 inside a package with HOT-1. LOGLVL-1, HOT-7 and the latch verifier's missed lever are likewise one lever: 0.005-0.03 ms once.",
+  "HOT-6 against HOT-1. Investigator: HOT-1 removes the same aborts, so HOT-6 is an alternative. Verifier: a head-claimed call can still spend the per-call allowance at statement 1 and abort at statement 2 (commit.ceiling_wait 11 / 11 / 23 in three of four runs). Kept: HOT-6 is a prerequisite, placed in package B.",
+  "DLV-1's terminal-cycle value. Investigator 0.05-0.20 ms; verifier 0-0.12 ms (its frame-table and run-queue terms are other areas' levers; one-rep natural experiments read NOPM +0.03 % for 24 % less walk). Kept: 0-0.12 standalone, 0-0.06 inside a package with LATCH-1, and its value carried as the rt90 factor.",
+  "DLV-1 at +40 %. Investigator: completed/queued 0.997-1.000, p90 0.8-2.1 s; verifier: 0.96-1.00, 1-20 s at K + 0 to + 1 ms; CLA's model: 0.90-1.00, 2-52 s (K + 0 to + 1 ms, 9 % collisions included). Kept: the widest; all three agree that K + 2 ms fails.",
+  "Delivery's rt90 in the score. Task frame: 'two reps fail, one passes by 4 s'. lib/score.mjs:19 counts a type once if any rep fails: the case already carries x0.90, so a higher NOPM adds no new factor but deepens the breach. Kept: the score's rule; 'without a score penalty' is read as requiring Delivery to pass in all three reps.",
+  "Task-frame figures corrected and used as corrected: Delivery queued 127.4 / 128.9 / 125.2 a second (not 122); commits a sync 1.24 and commit waits a sync 1.165 (not 1.4, which is one core's wal_mean_group_batch); 'device mean write time 3.27 ms' is the block layer's queued writeback, a log sync averages 317 us; 9.1 % of NewOrders are explicit transactions, not CALLs; statement_stats cpu_us is ON_CPU (reactor occupancy incl. in-poll latch sleeps), so CALL's 667 us is not disjoint from the latch waits.",
+  "CKPT-1's high end. Investigator 1.3 ms (the area ceiling, with stall seconds added twice); verifier 0.85 ms. Kept 0.85. Investigator's copy arithmetic at 30 s (-69 % copies, -39 % device bytes) corrected by the verifier to -66 % and -36 % (order-line leaves Delivery re-dirties do not fall with the interval). Kept the verifier's.",
+  "SPLIT-1's mechanism names C1/C2 as one cut; the order defines two, and only C2 halves the divisions. Its 'outside the cycle' benefit for the oldest-order walk is wrong (that walk is on oc_new_order, 0 divisions). Kept: C2 only, 0-0.15 ms, no Delivery-walk benefit.",
+  "HOT-5 (b), a bounded spin before the idle block, against docs/spec/sched.md section 7 ('There is no busy-poll mode') and EN-S1, which removed the spin. Kept: in package C only, 0-0.04 ms, as a spec decision.",
+  "Device-area cap applied to packages B, C, D. The verifier states both 'upper bound for the whole area 0.82 ms' and 'corrected area ceiling 0.8 to 1.2 ms'. Kept: 0.85 ms for the numeric highs (not rounding up); with 1.19 ms B's arithmetic reads +41.3 % but fails the hot-row check, and C's mid moves from +34.5-36.8 % to +40.7-43.5 %."
+ ],
+ "gaps": [
+  "Nothing was built or run: every gain is an estimate. The cheapest decisive measurement is CKPT-1 itself (a setting): C02, three reps each at checkpoint_interval_ms = 15000 and 30000 under the operator's named method, reading mean device_sync and its tail (commit_wait_spans), commit wait, per-second tps against run ends, device MB/s, and recovery_* after a kill -9. It settles whether commit wait follows bytes (device term near 0.85 ms) or not (near 0.10 ms), which decides whether +40 % is reachable at all.",
+  "Why the commit wait is 9 x the mean sync: the sync-time distribution by device state and by neighbour (body fsync, data-file fsync, checkpoint burst) is not collected. [measured] PostgreSQL on the same device reads NewOrder p50 1.06 / p90 1.94 ms with its commit flush included at 83-85 MB/s, against KDS 2.72 / 11.1 ms: the device admits a sub-2 ms commit at p90; which KDS write stream makes the tail is unverified. Method: a per-sync histogram keyed by 'beside body fsync / data fsync / neither' on C02, or WAL-AA-001-S1's microbenchmark.",
+  "The Payment hold: own work 240-380 us is an assumed split of a shape that folds oc_pay and oc_no; the hand-off gap is bounded (65-257 us), not read. Method: a per-template shape in sys.statement_stats, FS-Q2's held_us, or timestamps on a unit's release and next grant. The warehouse-row utilisation after every package depends on it.",
+  "The lock-wait elasticity rests on four runs spanning 1,168-1,382 Payments/s, one of them with a slower device (possible longer hold tail). Extrapolation to 1,900+/s is unverified. Method: HOT-1 behind a setting, interleaved A/B, reading oc_warehouse lock_wait_us a Payment.",
+  "The commit wait at a higher log rate (device at 111 MB/s today; 156 MB/s at +40 % as-is) is priced by no area; the model holds it constant.",
+  "FALLOC_FL_WRITE_ZEROES on this xfs / dm-linear / NVMe stack (acceptance, written extents by FIEMAP, read-back zero, first-overwrite cost): unprobed; BODY-1's low end is 0 until a standalone probe runs.",
+  "Delivery's K (3.44-4.34 ms) at +40 % and with Delivery keeping up: no within-run dependence on tps was found (-0.6 to +0.4 ms per 1,000 tps, r2 < 0.1), but 4.4 k tps is at the edge of the observed range. TXN-AA-002-S1 arm O (Delivery at 0.997) read -14.1 % NOPM with the cause unread: whether a Delivery that keeps up costs terminals is unmeasured.",
+  "The explicit COMMIT anomaly: 929.9 s over 139,834 writing explicit commits = 5.9-6.65 ms against 2.63 ms for a CALL's commit; cause unread. It moves the terminal commit-wait figure (2.45-2.57 ms) and, if the 78,062 fallback NewOrders pay it, up to 0.17 ms a terminal transaction. Method: sys.commit_wait_spans by statement kind.",
+  "Reclaim's hold and the commit window's size (25 us fitted, 65 us by the burst reading; about 4,096 entries inferred) and whose holds the page latch waits behind: one KDS_LATCH_HOLD_CENSUS build at C02 reads both; no perf profile of C02 exists for the futex and sched_yield share of the 458 s system CPU.",
+  "Per-relation log bytes (UPDATE_ROW by relation, images and copies by owner oid, publish against step pages): REC-1, CKPT-2 and the hot-set size are derived, not counted. Method: WAL-AC-001-S0's and WAL-AD-001-S0's censuses on C02.",
+  "Rep-to-rep CV after any package is unmodelled (today 1.3 %; the 5 % line). Candidates to move it: fewer and larger checkpoint runs (CKPT-1), a reactor spin (HOT-5), cached pins (FRAME-1).",
+  "Mount time and log kept at 15 s and 30 s on 8 cores under C02's record mix: 0.3 s a million records was measured on scenario 5 at 1 and 4 cores only.",
+  "Verifiers' missed levers, carried as gaps with no gain counted: an image owed per replay range instead of per copy ([quiet-wrong]; up to 29 % of the log); a pacing controller for the cadence run; fewer or range-limited per-step data-file syncs (KG-498/KG-508 attribute 16-21 % of w3 + w4 to syncs beside a data sync); a recycled undo page's image its own PAGE_INIT wipes; reactors' blocking log writes (sysio.wal_write 61-73 s a window).",
+  "Missed levers on the hot row and latches, as gaps: a woken waiter probing its unit before the statement is re-dispatched (about 2.9 M losing re-runs of about 25 us); the page latch's yield policy (at least 468 M sched_yield calls a window); the window latch's sleeps and the frame-table latch inside the district hold as hold, unpriced; StillOwned's two fetches a bind; a per-partition fence count or a bounded window declared as tuple units, as smaller forms of LOCKPART-1.",
+  "Missed levers on Delivery, as gaps: a stateless pair (DLV-3's scan plus one frame-table hold a chain hop; 0.3-0.5 us a leaf would read p90 4-73 s at x1.4 in the verifier's model, cell-specific); DLV-1's table shape (2-way sets); kept compiled chains for named keyed DML (K -0.1 to -0.4 ms, assumed).",
+  "The explicit 15-line NewOrder's district hold (65 round trips; about three quarters of the Payment's district wait by the verifier's estimate): the engine's only handle is the reactor's wake latency a round trip (KG-502, unmeasured); raising kMaxTemplateParameters also needs the driver's MAX_LINES, out of scope.",
+  "One-core meta counters scaled x8 (row, split and image record kinds; sched_*, undo, txn sections) are good to about 6 %; in rep1 and rep2 the start and end snapshots were answered by different cores.",
+  "CLA's Delivery model is fluid FIFO with no stalls: its p90 misses the measured value by up to 21 s (rep3: 97 s against 75.8 s), so every rt90 margin under about 20 s is unresolved."
+ ]
+}

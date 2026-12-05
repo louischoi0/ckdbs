@@ -1,0 +1,37 @@
+{
+ "config": "KDS-0016",
+ "checkpoint_interval_ms": "30000",
+ "first_start_s": 0.10519380395999178,
+ "kill_after_load_s": 115.01173425099114,
+ "log_bytes_at_kill": 0,
+ "files_at_kill": {
+  "kds.conf": 342,
+  "kds.db": 980418560,
+  "kds.log": 216542112,
+  "stdout.log": 620
+ },
+ "mount_s": 12.578556485008448,
+ "checks_ok": true,
+ "checks": [
+  {
+   "name": "1 W_YTD = sum(D_YTD)",
+   "ok": true,
+   "detail": "0 of 1 warehouses off"
+  },
+  {
+   "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+   "ok": true,
+   "detail": "0 of 10 districts off"
+  },
+  {
+   "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+   "ok": true,
+   "detail": "0 of 10 districts off"
+  },
+  {
+   "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+   "ok": true,
+   "detail": "0 of 10 districts off"
+  }
+ ]
+}

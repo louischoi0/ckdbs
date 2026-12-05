@@ -1,0 +1,282 @@
+{
+ "area": "Delivery in the engine: the oldest-order walk over emptied leaves, the four workers' serialization on one row, and the capacity needed at +40 % (read 2026-12-05 04:38 UTC in worktree c02-engine-research at 90716c791, v3.6.12; nothing built, run or modified)",
+ "summary": "2026-12-05 04:38 UTC. In worktree `c02-engine-research` at `90716c791` (v3.6.12), against the three reps of DBC-C02-ICR-KDS-0015: Delivery is a serial pipeline, and its service time is ten oldest-order walks plus about 3.5 ms. [measured] Over the saturated 10 s bins of each rep, milliseconds per completed Delivery fit 9.42*w + 3.86 (r2 0.946, rep1), 10.02*w + 3.56 (0.953, rep2), 13.06*w + 2.14 (0.932, rep3), where w is the client-timed oldest-order read; with the slope fixed at 10, K = 3.44 / 3.57 / 4.34 ms. [source-read] The slope of 10 is the mechanism: every worker reads district 1's oldest order first, a reader gets the prior version of a row whose delete is undecided (src/exec/step_vm.cpp:3068-3079, 3132-3147), its DELETE then waits for the holder's decide (docs/spec/txn.md:1053-1066), so one Delivery transaction at a time holds the queue head, and under `group` the row is released before the sync (docs/spec/txn.md:721-726), so commit wait is outside the hold. [measured] w grows 0.26-0.29 ms to 0.93-0.98 ms inside the window because oc_new_order's leaves grow 1,057-1,156 to 6,119-6,270 (167.7 NewOrders per new leaf, leaf_divisions unchanged, deletes equal to purged), each emptied leaf still costing 1.66 us CPU (468 us CPU over 282 pages a call); capacity falls from about 165/s to about 80/s and crosses the queued 125-129/s at second 145-170, where w is 0.46-0.50 ms. [derived] Threshold: Delivery keeps up while 10*w + K <= 1000/queued-rate; at 178/s that is w <= 0.21 ms, below the 0.26 ms the walk already costs at the window's first second, so at +40 % today's engine never keeps up (fluid model: completed/queued 0.55-0.58, p90 220-230 s). The set-aside rep agrees: 15 % fewer NewOrders moved the crossing to second 373 (w 0.70 ms), giving 0.889 and p90 37.9 s. [measured] Per completed Delivery in rep1 the workers spend 38.42 ms: 18.08 ms lock wait on oc_new_order (2.25 waits of 8.05 ms), 6.71 ms walk (12.13 calls, 5.68 ms CPU), 1.5 ms the other statements, the rest commit and round trips. [measured] The walk is also 213.9 M of the instance's 695.9 M pool hits (30.7 %) and 355 s of the server's CPU. [source-read] The case carries x0.90 today (lib/score.mjs:19 counts a type once if any rep fails rt90). The levers: bypass or unlink emptied leaves (necessary at +40 %, both [quiet-wrong]-class and the operator's own mark), a state-free pass over a leaf with no keyed slot (enough for rt90 at today's rate only), and two smaller ones.",
+ "levers": [
+  {
+   "id": "DLV-1",
+   "title": "Dead-leaf bypass table: a memory-only, droppable map from an emptied leaf to its right sibling, written and cleared under that leaf's own page latch",
+   "kind": "code-structural",
+   "mechanism": "Today [source-read]: the kRange walk seeks the leaf covering `low` (src/exec/step_vm.cpp:2679-2688, src/storage/btree/btree.cpp:1423-1427) and then fetches every leaf of the chain and visits every slot (step_vm.cpp:2645-2659, 2738-2794); a retired slot answers kRetired (include/kds/storage/heap/heap_page.hpp:344-348) and nothing removes or skips a leaf whose slots are all retired (docs/spec/heap-and-tuple.md 4.1e 'What it does not do'; KG-520). Change [design]: an instance table of single atomic 64-bit entries {leaf page id:32 | next page id:32}, direct-mapped, collisions evict. Written when a holder of leaf L (the SELECT walk under its shared hold, or src/exec/tombstone_retire.cpp:222-240 under its exclusive hold) has read that L holds no keyed slot. Cleared at the one placement door, `PlaceUnderHold` (btree.cpp:1139), under the descent's exclusive hold before `InsertTupleAt` (:1188), the compaction (:1204) or a split, and at page free/creation. Read by the SELECT walk only: while an entry names `cur`, `cur` becomes its next id with no fetch, bounded hops, before `guard.Visit(cur)`. Stale-harmless argument: both cached facts (no keyed slot; next id) change only under L's exclusive latch and the changer clears first; a reader entitled to a row placed in L minted its view after that row's commit, hence after the clear, so its load sees no entry; a reader that still saw the entry minted before the commit and may not see the row. Dropping the table wholesale changes no result.",
+   "evidence": [
+    {
+     "claim": "Saturated Delivery cycle = about 10 walks + K; slope 9.42 / 10.02 / 13.06, r2 0.93-0.95; K 3.44 / 3.57 / 4.34 ms at slope 10",
+     "source": "rep1-3 driver.json series delivery_1s, oldest_us_1s, oldest_calls_1s, delivery_queue_1s; 10 s bins with queue >= 50; least squares",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Walk: 757,722 calls, 552.9 us mean, 468.1 us CPU, 282.3 pages a call (rep1); 270.5 and 267.5 pages in rep2, rep3",
+     "source": "rep*/collect.json statement_stats, engine_end minus engine_start",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "oc_new_order leaves 1,156 -> 6,270, deletes 616,281, purged 616,252, leaf_divisions 9 -> 9; 857,577 NewOrders / 5,114 new leaves = 167.7",
+     "source": "rep1/collect.json relation_stats; driver.json inputs",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The walk is 213.9 M of 695.9 M pool hits (30.7 %; 29.6 % and 29.2 % in rep2, rep3)",
+     "source": "statement_stats pages x calls against meta pool.pool_hits delta",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "Every pool hit takes the instance's one frame-table std::mutex; 341 M contended acquisitions, 402 s",
+     "source": "include/kds/storage/device_page_store.hpp:1820, :1967-1970; include/kds/base/latch.hpp:71-92; KG-133; meta contention_frame_table_*",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "Placement into an existing leaf has one door; undo of a delete clears a mark on a slot that was never retired",
+     "source": "src/storage/btree/btree.cpp:1139-1188; src/txn/row_compensation.cpp:27-54",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "A retired slot is no row for any reader: RT1 judged the deleter resolved for every reader before the retire",
+     "source": "docs/spec/heap-and-tuple.md 4.1e RT1, RT2; src/exec/tombstone_retire.cpp:15-17",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.05,
+   "cycle_cut_ms_high": 0.2,
+   "estimate_basis": "Delivery [derived]: per-leaf cost 1.65 us -> about 0.03 us (one atomic load), so w falls from 0.26-0.98 ms to about 0.06-0.09 ms (seek + head leaf + frontier leaf + 42 us round trip). Hold = 10*w + K = 4.0-5.1 ms -> capacity 196-238/s. Fluid FIFO model driven by each rep's tps series (validated on today: 0.842/74.5 s, 0.827/84.5 s, 0.806/86.5 s against measured 0.817/86.4, 0.806/87.9, 0.799/75.8): today's rate -> completed/queued 1.000, p90 0.1-0.2 s (a floor: stalls are not modelled); +40 % -> 0.997-1.000, p90 0.8-2.1 s; +40 % with K + 1 ms -> 1.000/2.5 s on rep1's K, 0.919/43 s on rep3's K. Terminal cycle: (a) frame table: 30.7 % of fetch traffic removed; the other fetches carry 0.693 x 402 s = 279 s of wait, which falls 30 % (proportional) to 46 % (M/M/1) = 85-125 s / 1,827,702 = 0.047-0.068 ms; (b) run queue: the walk is 355 s of 1,904 s on-CPU, sched.run_queue is 314.5 s over 24.8 M turns, a 25-35 % fall is 0.04-0.055 ms; (c) against it, 22-71 % more Deliveries completing add log and CPU, taken as -0.02 to -0.04 ms. Low 0.05; high 0.20 if the shorter CALL also shortens the oc_warehouse hold.",
+   "correctness_risk": "[quiet-wrong] class: a live row in a bypassed leaf is a wrong answer with no error. The surface is door coverage, not visibility: (1) every path that places a keyed slot into an existing leaf must clear first (read: PlaceUnderHold only; redo runs at mount with the table empty); (2) a freed and reused page id must not keep an entry (page free, page creation, DROP TABLE); (3) the write must happen under the leaf's hold, never after it; (4) no path compression - a revived middle leaf could not find a run covering it. Hard invariants 2, 3, 4, 11 untouched: no page byte, key or min_key changes. Invariants 8 and 9 name Waystone; this structure is trusted without re-reading the page, so it is the Cabin class (authoritative while present, droppable), and must be specified as such. Readers limited to snapshot SELECT walks; write walks, the retire, index builds, backup keep the full chain. Needs a byte-for-byte contract suite (table on / dropped mid-run) and a debug-build check that fetches each bypassed leaf.",
+   "penalty_risk": "None expected on aborts or deadlocks: no lock, wait or statement outcome changes. rt90: removes Delivery's failure at today's rate. CV: Delivery completions are in the TPS base and become demand-bound instead of capacity-bound, which lowers rep-to-rep spread. Residual: at +40 % the margin is 9-29 % on K = 3.4-4.3 ms; K + 1.6 ms still reads p90 6-63 s in the model.",
+   "prior_work": "TXN-AA-002 Q3 (a): nothing new in the engine - CLA's proposal adopted under auto gate, not the operator's word; its R6 keeps (b), a per-leaf fact (C3), for the operator's own mark. S2 3.1 named C3's quiet-wrong point as 'the reader's check against its own view'; since KEY-AA-001-S3 (the operator's word: K1 lifted, PURGE removed) the engine retires, so the fact needed is 'no keyed slot', not a horizon statement. KEY-AA-001 section 7: 'removes no leaf from a chain and skips none (Q7)'. KG-520 names the cost. TXN-AA-002-S4 measured that retiring alone leaves 0.801.",
+   "verify_by": "C02 A/B on the archive harness under the operator's method: completed/queued, Delivery p90, oldest-order pages a call and mean per minute, pool_hits, contention_frame_table_*, sched.run_queue. Before it: a synthetic queue relation with N emptied leaves, walk cost against N.",
+   "confidence": "medium",
+   "needs_decision": "TXN-AA-002 Q3 (b) / R6: a per-leaf fact a reader trusts is the operator's own mark. Also the spec class of the structure (heap-and-tuple.md section 5), and whether a size setting is added.",
+   "other_effect": "Delivery capacity 80-165/s -> 196-238/s; removes the x0.90 rt90 factor (+11 % score at unchanged NOPM). Server CPU -0.5 core. Self-heals after a restart (the first walk re-enters the entries), unlike a lost retire note (KG-522). Emptied leaves stay allocated: space is not reclaimed."
+  },
+  {
+   "id": "DLV-2",
+   "title": "Unlink a leaf whose slots are all retired (the BTREE order KEY-AA-001 Q7 (a) left unwritten)",
+   "kind": "code-structural",
+   "mechanism": "Today [source-read]: no structural modification removes a leaf; D1 and D2 'hold only while no leaf is removed and no min_key is rewritten' (DK-R5, docs/spec/heap-and-tuple.md section 5), `BtreeSeekLeaf` asks no coverage because 'a split can only move keys to the right' (src/storage/btree/btree.cpp:1417-1427), and a parked walk resumes at the page `cur` names holding no pin (src/exec/step_vm.cpp:2796-2810). Change [design]: the retire driver, on emptying leaf L, finds the left sibling P by descent, holds P, L and L's parent exclusive, sets P.next = L.next, removes L's separator, and marks L unlinked in its header flags (the pattern of kHeaderFlagGrownOver, include/kds/storage/heap/heap_page.hpp:95) while L keeps its min_key and its next pointer. A descent or seek that lands on a marked leaf restarts from the root; a walk that arrives through a stale next pointer goes on to L.next. The three pages are logged as images of one BTREE_SPLIT record (docs/spec/wal.md:106), so no record kind is added. Stage 1 never frees L; stage 2 frees it behind a statement-epoch horizon.",
+   "evidence": [
+    {
+     "claim": "DK-R5 reopens D1, D2 by name; the seek's directional argument and a parked walk's resume rest on leaves only being spliced in on the right",
+     "source": "docs/spec/heap-and-tuple.md section 5 (AT-S5c paragraph); btree.cpp:1417-1427; step_vm.cpp:2796-2810",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "BTREE_SPLIT carries any set of up to 34 page images, replayed whole through each page's LSN gate",
+     "source": "docs/spec/wal.md:106-107",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "A leaf has no left link; only next_page_id",
+     "source": "src/exec/step_vm.cpp:2658; docs/spec/heap-and-tuple.md section 5",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "Same Delivery arithmetic as DLV-1: the walk is bounded by leaves that hold a row",
+     "source": "the fit and model of DLV-1; txn-aa-002-s2-decision.md 3.2 (8 to 10 pages a call, about 20 us)",
+     "tag": "[derived]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.05,
+   "cycle_cut_ms_high": 0.2,
+   "estimate_basis": "Not additive with DLV-1; same terms. Walk -> seek + head leaf + frontier leaf, about 0.05 ms client-timed; hold 3.9-4.8 ms; capacity 205-255/s; model at +40 %: completed/queued about 1.0 on K <= 4.4 ms, p90 under 7 s; with K + 1.6 ms on rep3's K, 0.884 and 62.7 s. Terminal terms (frame table 0.047-0.068 ms, run queue 0.04-0.055 ms, less added Delivery work) as in DLV-1.",
+   "correctness_risk": "[quiet-wrong] at four named points: (1) a write descent landing on an unlinked leaf through a stale parent read and inserting there loses the row from the chain and the parents unless the mark is checked under the hold; (2) a stale seek landing on L and walking forward misses rows since placed in P, so the seek must check the mark; (3) freeing L while a parked walk names it reads another relation's page - stage 1 must not free; (4) redo of the three-page record and a torn-page heal. Invariants 2 and 3 hold (L keeps min_key until freed; P's range only extends right); invariant 4 holds; 11 untouched. Leftmost child of a level-1 node and the root are not unlinked.",
+   "penalty_risk": "The unlink takes P, L and a parent exclusive on core 0's system task: a NewOrder insert at P (the previous district's insert leaf) can wait one unlink. About 8.5 unlinks a second at today's rate; p99 effect unmeasured (KG-524 shows the retire's own p99 question is still open).",
+   "prior_work": "KEY-AA-001 Q7 (a): 'its removal is a BTREE order of its own, not written' - CLA's proposal adopted under auto gate. TXN-AA-002-S2 3.2 priced it and named DK-R5; its R6 holds it for the operator's own mark. KG-520 owns the gap.",
+   "verify_by": "The order's own proof stage (descent, seek, parked walk, redo, torn page) on paper first; sim and multi-core crash harness cells; then the C02 A/B of DLV-1.",
+   "confidence": "medium",
+   "needs_decision": "The operator's own mark (TXN-AA-002 R6; DK-R5 reopened); a new BTREE-category order; whether stage 1's unreclaimed pages (about 42 MB per 10 minutes at C02) are acceptable until stage 2.",
+   "other_effect": "Bounds the walk for every reader of the chain, not only SELECT walks, and survives a restart. Larger than DLV-1: estimate several stages against DLV-1's one or two (basis: descent protocol plus WAL plus recovery cells; confidence medium)."
+  },
+  {
+   "id": "DLV-3",
+   "title": "Pass a leaf with no keyed slot after one slot-directory scan, with no stored fact",
+   "kind": "code-local",
+   "mechanism": "Today [source-read]: for each of a leaf's about 168 slots the walk calls `visit_slot` and `AcceptTupleAt`, which sets up the kernel and span before `TryReadTupleIn` answers kRetired (src/exec/step_vm.cpp:2560-2636, 2651-2657, 3047-3060; heap_page.hpp:344-348). Change [design]: in `visit_leaf`, after the fetch and after the page-count and tail-pruning checks that `visit_slot` makes on a page's first slot (step_vm.cpp:2567-2579), scan the 5-byte directory entries once (heap_page.hpp:116, 511-520) for any slot that is neither dead nor zero-length; if none, return next_page_id. Optionally count only leaves with a keyed slot toward `pages_per_slice` (step_vm.hpp:358), leaving the 2 ms bound (:388) to cover dead runs, which removes about 3 of the 4.4 yields a call.",
+   "evidence": [
+    {
+     "claim": "1.66 us CPU a page (468.1 us over 282.3 pages); 1.68 in rep2 and rep3",
+     "source": "rep*/collect.json statement_stats",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Per fetch, frame-table wait averages 402 s / 695.9 M = 0.58 us; an uncontended fetch is about 0.16 us (KG-133: 626 ns for 4 fetches)",
+     "source": "meta contention_frame_table_wait_us, pool_hits; docs/inflight/known-gaps.md KG-133",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "Retired slots, delete-marked slots: 1.88 against 2.04 us a page - the cost is per leaf",
+     "source": "instructions/v3.6.0/txn-aa-002-s2-decision.md 1.2",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "A slot the read refuses is no row for the walk today",
+     "source": "src/exec/step_vm.cpp:3058-3062, 3172",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.01,
+   "cycle_cut_ms_high": 0.04,
+   "estimate_basis": "Per leaf: 1.66 us = about 0.74 us fetch (0.16 + 0.58 contention) + about 0.84 us slot loop [derived; the split is not measured]. The scan replaces the loop at about 0.10 us: per leaf -36 % (1.05 us); optimistic -52 % (0.80 us) if yields and contention fall with it. Model at today's rate: completed/queued 0.918-0.956, p90 19.5-33.8 s (1.05 us); 0.963-0.996, p90 2.9-13.7 s (0.80 us): rt90 passes in every rep. At +40 %: 0.65-0.69, p90 158-174 s: fails. Terminal cycle: only the walk's CPU share falls (about 130-180 s of 1,904 s), a run-queue relief of 0.01-0.04 ms; fetch traffic is unchanged.",
+   "correctness_risk": "Not [quiet-wrong] by CLA's reading: no fact is stored, and the predicate is the one `TryReadTupleIn` applies per slot, read under the same shared hold; the result is identical. Two traps: the tail-pruning stop (`page.min_key() > range_high`) and `pages_fetched` must still run for a passed leaf, or an empty district's read walks to the relation's end (a cost, not a wrong answer, since the residual carries both bounds); the prefix/resume and recording forms should keep the full loop.",
+   "penalty_risk": "None identified.",
+   "prior_work": "TXN-AA-002 C3 as written needed 'a per-leaf fact'; S2 6.1 left the fetch/loop split unread and priced C3 at -70 to -90 %, which this reading lowers to -36 to -52 % because the fetch carries frame-table contention. Not proposed by any order in this form.",
+   "verify_by": "A per-leaf timer or a synthetic relation of full and emptied leaves in build-release (S2 6.1's own method), then the C02 A/B.",
+   "confidence": "medium",
+   "needs_decision": "None by CLA's reading (no stored fact, no slot unread); adjacent to TXN-AA-002 Q3 (b), so the operator may read it as inside R6.",
+   "other_effect": "Removes today's x0.90 at today's NOPM if the model holds; does not carry +40 %. Useful beside DLV-1 for leaves the table does not hold (after a restart, after an eviction by collision)."
+  },
+  {
+   "id": "DLV-4",
+   "title": "Start the head leaf's slot loop at the lower bound of `low`",
+   "kind": "code-local",
+   "mechanism": "Today [source-read]: the seek lands on the leaf covering `low`, which for district dk is district dk-1's insert leaf, and the walk classifies every row there before the kernel rejects it below `low`: visibility first (src/exec/step_vm.cpp:3064), then `kernel_rejects` (:3085-3088, :3162-3170). A writer at or above the floor costs one lookup under the instance's window mutex (include/kds/txn/read_view.hpp:106-115; src/txn/instance_visibility.cpp:356-366), and the 4-entry memo does not help because each row has its own writer (include/kds/txn/visibility.hpp:120-146). Change [design]: on the first leaf of an unresumed, unprefixed, unrecorded range walk, begin at `SearchLeaf(leaf, low)` (src/storage/btree/btree.cpp:1060-1089), falling back to slot 0 on any error.",
+   "evidence": [
+    {
+     "claim": "64.11 rows examined a call for a LIMIT 1 read (64.23, 64.11 in rep2, rep3)",
+     "source": "rep*/collect.json statement_stats rows_examined / calls",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "72.1 M window lookups, 2.68 M contended window acquisitions, 291 s, 109 us a wait",
+     "source": "rep1/collect.json meta contention_visibility_window_lookups, contention_window_*",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The floor lags by the oldest in-flight transaction and by a reclaim re-armed at max(1024, 2 x size)",
+     "source": "src/txn/instance_visibility.cpp:196-213, :375-437",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "A leaf's keyed slots ascend by key; the residual carries both bounds",
+     "source": "hard invariant 4; step_vm.cpp:2504-2506",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.01,
+   "cycle_cut_ms_high": 0.07,
+   "estimate_basis": "Lookups removed [assumed share]: rows of the head leaf written in the last 0.04-0.31 s at 143 orders/s a district = 6-44, about 25 a call; x 757,722 calls = 19 M of 72.1 M (range 4.5-33 M, 6-46 %). Window wait falling in proportion to 25-45 %: 73-131 s / 1,827,702 = 0.04-0.07 ms; low 0.01 if most head-leaf rows are below the floor. Walk itself: about 64 x 60-100 ns = 4-6 us of 553 us (1 %), as S2 estimated; no Delivery capacity effect.",
+   "correctness_risk": "A wrong start slot skips rows: [quiet-wrong] only if the bound is computed wrongly; rows skipped have key < low, which the residual rejects. Restrict to the first leaf, never a resumed mark (step_vm.cpp:2671-2677). Side effects that are not answers: rows_examined, SHOW ACCESS counts and `max_rows_touched` charges fall by about 63 a call.",
+   "penalty_risk": "None identified.",
+   "prior_work": "TXN-AA-002-S2 1.3 wrote this as a Recommendation, 'not proposed for this order', priced at 1-2 % of the walk; it did not count the window lookups. KG-120 (a recent row's visibility is not memoized) is the general form.",
+   "verify_by": "Count window lookups per statement shape (or A/B) on C02; contention_visibility_window_lookups and contention_window_wait_us before and after.",
+   "confidence": "low",
+   "needs_decision": "none",
+   "other_effect": "Shortens the shared hold the walk takes on the previous district's NewOrder insert leaf to a binary search."
+  },
+  {
+   "id": "DLV-5",
+   "title": "Delivery's non-walk hold K (3.4-4.3 ms): the latency of an explicit statement on its reactor",
+   "kind": "code-structural",
+   "mechanism": "Today [derived]: once the walk is bounded the hold is K, about 60 statements. Their engine time is 148 us a district (DELETE 16.4 CPU, o_cust 5.6, o_carrier 10.0, ol_deliver 56.7, ol_sum 27.3, c_deliver 31.8) = 1.5 ms; the rest is about 42 us a round trip outside the statement's own time (client mean 0.595 ms against engine mean 0.553 ms for the oldest-order read). [source-read] Part of that is the engine's and booked nowhere: `sched.run_queue` starts after the frame is read (KG-502), and a turn waits 12.7 us on average. Change: none designed here - FZ's levers (a loop that drains arrivals more often, work moved to idle cores) are the candidates and belong to the run-queue area.",
+   "evidence": [
+    {
+     "claim": "Client-timed read 0.595 ms, engine 0.553 ms: 42 us a round trip (43, 42 in rep2, rep3)",
+     "source": "rep*/driver.json oldest_us_1s / oldest_calls_1s; collect.json statement_stats",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "sched.run_queue 314.5 s over 24,811,853 turns = 12.7 us a turn",
+     "source": "rep1/collect.json wait_stats rollup",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "PostgreSQL's whole Delivery, queue wait and commit included, p50 2.23 ms for the same 72 statements: at most 31 us a statement all in",
+     "source": "db-perf-archive cases/DBC-C02-ICR-PGS-0004/r1/case.json; harness/oltpc/src/oltpc.rs:937-980",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "A statement's wait before its frame is read is in no event",
+     "source": "docs/inflight/known-gaps.md KG-502, KG-501",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.03,
+   "cycle_cut_ms_high": 0.1,
+   "estimate_basis": "Delivery: KDS spends about 42 + 21 = 63 us a statement where PostgreSQL spends at most 31 us; an engine-side cut of 5-15 us a round trip takes 0.3-0.9 ms off K, moving the +40 % margin of DLV-1 from 9-29 % to 17-55 %. Terminal cycle: a terminal transaction makes about 7 round trips (9,454,655 pre-reads + 1,597,378 CALLs + explicit statements over 1,827,702 transactions); 7 x 5-15 us = 0.035-0.105 ms.",
+   "correctness_risk": "None in the estimate itself; each candidate carries its own (a session moved between cores at a transaction's head is the only move the spec admits, docs/spec/crosscore.md).",
+   "penalty_risk": "Unknown until a candidate is named.",
+   "prior_work": "FZ closed narrow 2026-12-02 with no lever becoming an order; KG-501 and KG-502 are its residue. FS (hot-row hold) is written, not opened.",
+   "verify_by": "The missing event of KG-502 first; then the round trip's server share by a TCP timestamp pair around one explicit statement.",
+   "confidence": "low",
+   "needs_decision": "none here; whichever lever is chosen reopens FZ's items",
+   "other_effect": "Overlaps the run-queue and per-statement areas of this research: count it once. It is listed here because after DLV-1 or DLV-2 it is what sets Delivery's margin at +40 %."
+  }
+ ],
+ "rejected": [
+  {
+   "idea": "The oldest-order read skips a row whose deleter is undecided (SKIP LOCKED behaviour without the clause)",
+   "why": "[quiet-wrong]: under READ COMMITTED the prior version is the committed state and the holder may roll back (src/exec/step_vm.cpp:3132-3147). TXN-AA-002 Q5 (a) refused the clause itself; FOR UPDATE is the one locking clause (parser-v2.md I11a)."
+  },
+  {
+   "idea": "The loser's DELETE returns 0 rows without waiting for the holder's decide",
+   "why": "[quiet-wrong]: if the holder rolls back, a row matching in every committed state was missed - the case the F4 ruling closed (docs/spec/txn.md:1148-1163). The wait is the spec's ('detection is followed by a wait', txn.md:1053-1055); PostgreSQL waits the same way and holds 142 Deliveries/s because its transaction is 2.2 ms."
+  },
+  {
+   "idea": "One advisory low-water hint per relation or per key range ('first live row is at page P')",
+   "why": "A hint trusted without walking is a visibility statement over many leaves; establishing it needs a range watch against inserts into leaves already passed, and clearing it needs a key-range lookup on every insert. DLV-1's per-leaf entries give the same bypass with each fact guarded by one page latch. A hint that is verified on use saves nothing: the verification is the walk."
+  },
+  {
+   "idea": "Run entries or path compression in the bypass table (L -> end of the dead run)",
+   "why": "[quiet-wrong]: an insert reviving a leaf in the middle of a run holds only that leaf and cannot find the run that covers it. Per-leaf hops cost about 10-30 ns each, 5-27 us for 540 leaves, which is enough."
+  },
+  {
+   "idea": "Retire delete-marked rows faster or more aggressively (C4)",
+   "why": "Built (KEY-AA-001-S3) and keeping up: deletes 616,281, purged 616,252, notes pending 44, dropped 0. It does not bound the walk: leaves grew 1,156 -> 6,270 (KG-520; TXN-AA-002-S2 0.2)."
+  },
+  {
+   "idea": "A persisted per-leaf 'all retired' flag or keyed-slot count in the leaf header",
+   "why": "A maintained on-disk fact that every slot mutation and redo must keep, for no more than DLV-3 gives with no state: the leaf is still fetched, and the fetch is about half the per-leaf cost."
+  },
+  {
+   "idea": "Wake only the first waiter (TXN-AA-001 F1) as a Delivery remedy",
+   "why": "All waiters on a deleted row must learn it is gone, and capacity is set by the hold, not the wake (slope 10 on the walk). It may help the terminals' oc_warehouse queue, which is another area."
+  },
+  {
+   "idea": "Waystone or a Cabin for the oldest-order shape",
+   "why": "Waystone 'may replace a lookup but never a search' and the answer changes every call; a Cabin is a value set, not an order. Opting a shape in is a statement, not a kds.conf setting."
+  },
+  {
+   "idea": "An existing kds.conf setting",
+   "why": "None reaches the walk, the retire or the hold: the retire 'has no configuration key' (heap-and-tuple.md 4.1e) and kds.conf.sample carries no slice, compaction or leaf key."
+  },
+  {
+   "idea": "A different pages_per_slice for the walk alone",
+   "why": "Changes about 4.4 yields a call (up to 56 us of 553 us), not the growth; folded into DLV-3 as an option."
+  },
+  {
+   "idea": "Reusing an emptied leaf for later appends",
+   "why": "Breaks the chain's page-wise order (every id in a leaf below the next leaf's min_key), on which the descent's exactness and the duplicate check rest (heap-and-tuple.md section 5)."
+  },
+  {
+   "idea": "One CALL a district, per-worker district order, fewer workers",
+   "why": "Driver changes, out of scope; TXN-AA-002 Q4 (a). C1 measured 0.997 completed/queued at -14.1 % NOPM (txn-aa-002-s1)."
+  }
+ ],
+ "unverified": [
+  "The split of the 1.66 us per leaf between the fetch (frame-table contention included) and the slot loop: derived from instance-wide counters assuming waits are uniform per fetch. Method: a per-leaf timer or a synthetic relation of full and emptied leaves in build-release.",
+  "That the 282 pages a call are emptied leaves: the leaf chain was not dumped (the same [assumed] step as KG-520). It agrees with 167.7 NewOrders per new leaf, unchanged leaf_divisions and deletes equal to purged.",
+  "The share of the 72.1 M window lookups made on the walk's head leaf (estimated 19 M, range 4.5-33 M). Method: a lookup tally per statement shape, or the A/B of DLV-4.",
+  "That frame-table and run-queue waits fall in proportion to the traffic removed. Method: the C02 A/B.",
+  "The composition of K: 1.5 ms of statement time is measured; the 42 us round trip is measured as a difference; its server share is not (KG-502).",
+  "The explicit COMMIT's cost: 929.9 s over 139,834 writing explicit commits is 6.65 ms if read-only COMMITs cost nothing, 5.9 ms if the 45,346 commit.wal_flush waits beyond the writing commits are theirs, against 2.63 ms for a CALL's commit. The cause was not read. It is outside the serialized hold, so it does not enter the capacity figures. Method: sys.commit_wait_spans by statement kind, or a client timer on Delivery's COMMIT.",
+  "The fluid model (FIFO, capacity 1000/(10*w + K), w linear in delivered orders at 1.65 us a leaf): validated only against the three reps, within 0.7-2.5 points of completed/queued and 1.4-11.9 s of p90; it has no stalls, so its sub-second p90 figures are floors.",
+  "K for rep3: the free fit gives slope 13.06 and intercept 2.14 ms; the 4.34 ms is the slope-10 reading.",
+  "DLV-1's door census was made by grep over src/ (InsertTupleAt, InsertTuple, ClearDeleteMark, OverwriteTuple, RetireSlot callers), not by an exhaustive audit; the page-free and page-creation sites were not read line by line.",
+  "DLV-2's reuse of BTREE_SPLIT for an unlink's three page images with no new record kind: read from wal.md:106 only; redo's handling of such a record was not read.",
+  "That K holds at +40 %: reactors would be busier (about 40 % -> 56 % busy), which lengthens run-queue turns; taken as up to +0.4 ms, not measured.",
+  "PostgreSQL's at most 31 us a statement: derived from Delivery's p50 of 2.23 ms, which includes queue wait and commit; its per-statement figures were not read."
+ ],
+ "corrections_to_given_figures": [
+  "'COMMIT (3.2 ms)' as Delivery's: 3.18 ms is the mean of all 292,111 explicit COMMIT statements in rep1, of which 152,277 are OrderStatus's and StockLevel's read-only ones. [derived] A writing explicit commit averages 5.9 to 6.65 ms (929.9 s over 292,111 - 152,277 = 139,834), against (5,109.7 - 929.9) s / 1,589,496 = 2.63 ms for a CALL's commit. Unverified; see the unverified list.",
+  "'Delivery: 38.4 ms each' is the workers' time per completed Delivery (4 x 600 s / 62,475), not a Delivery's length. [measured] The serialized cycle is 1000/104.1 = 9.6 ms on average, from about 7.4 ms where saturation begins to 12.6 ms in the last minute (4,764 Deliveries in 60 s).",
+  "'Two reps fail rt90, one passes by 4 s': the score does not average this. lib/score.mjs:19 counts a transaction type once if any rep has rt90_ok false, so the case carries x0.90 whatever the third rep reads (the case's own analysis: 2,833.4).",
+  "'Latch waits 0.37 ms' per terminal transaction charges all 402 s of frame-table wait to the terminals. [derived] The Delivery walk makes 213.9 M of 695.9 M pool hits (30.7 %); with waits uniform per fetch, about 123 s is the workers' own and the terminals' frame-table share is about 279 s = 0.15 ms, not 0.22 ms.",
+  "Completed / queued for the other reps, not in the frame: 0.806 (rep2), 0.799 (rep3), 0.889 (set-aside). Queued rates: 127.4 / 128.9 / 125.2 a second; x1.4 = 175-180 a second."
+ ]
+}

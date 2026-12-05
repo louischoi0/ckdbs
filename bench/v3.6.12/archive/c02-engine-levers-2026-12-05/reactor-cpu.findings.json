@@ -1,0 +1,262 @@
+{
+ "area": "reactor, scheduling, wire and CPU per call (read-only research at v3.6.12 / 90716c791; case DBC-C02-ICR-KDS-0015; nothing built, run or measured by this step)",
+ "summary": "[measured] Server CPU is 1,622.8 / 1,633.5 / 1,579.1 s per 600 s window (rep1/2/3; collect.json os_end-os_start) = 888 / 883 / 876 us per terminal transaction, 2.7 of 8 cores, with 129.4 M voluntary context switches (70.8 per transaction). [measured] statement_stats cpu_us is ON_CPU (wall inside polls less scoped waits, docs/spec/sys-views.md:367-373), not thread CPU: its sum is 1,889 s against 1,623 s of process CPU, so it contains latch futex sleeps. Split of ON_CPU in rep1: CALL 1,065.9 s (667 us a call; 682 and 658 in rep2/3), Delivery's oldest-order read 354.7 s (468 us a call), the terminals' pre-reads 164 s (item 9.3 us, customer 14.8, warehouse 43.3, by-name 62.7), the explicit 15-line NewOrders about 107 s, StockLevel 87.6 s. [derived] A CALL's 667 us is about 380 us of statement work (13.3 body statements), about 93 us of lock-wait re-runs (2.66 a call) and about 190 us of latch sleep; GB-S0 measured 4 to 5 us a body statement uncontended, so parse/compile levers (IMP-003) are worth about 10 us a CALL, outside the hold: CPU-only. [derived] System CPU 457.6 s: sends about 100 s (4.6 us a statement: polled 249.8 s less ON_CPU 237 s a core), loop outside polls at most 76 s, residual about 250 to 290 s is futex traffic of the std::mutex latch (include/kds/base/latch.hpp:71-92; 341 M contended frame-table acquisitions, about 102 M real sleeps). [derived] What the cycle pays in this area: solving the driver's means against the statement means gives 57 us of unbooked time a round trip and 9.35 round trips a terminal transaction = 0.54 ms of the 5.25 ms cycle; commit resume w5 is 122 / 124 / 119 us; the reactor is run-to-completion with no busy-poll (docs/spec/sched.md:148) and a CALL body is one poll of about 250 us (Payment) to 900 us (NewOrder) (src/server/command_dispatcher.cpp:4812-4877), so a co-located session's arrival, commit resume or lock hand-off waits behind it (estimate 30 to 40 us an event, 12.8 events a transaction). [measured] 9.1 % of NewOrders (78,062, the 15-line ones) run as 68 client round trips because a template takes 16 parameters; [derived] each holds its district row about 4.95 ms (65 gaps x 57 us + 1.25 ms booked), and warehouse-row waits of 1 ms or more are 17 % of episodes and 69 % of the warehouse wait time (lock_waits ring), which is the signature of a Payment holding oc_warehouse while blocked on such a district: every microsecond of round-trip latency is multiplied about 65 times inside that hold. [source-read] kds.conf.sample has no poll, park or spin knob; wal_drain_interval_us cannot shorten a block below 1 ms (src/sched/scheduler.cpp:231, epoll_wait in ms). [assumed] cores = 8 is not shown wrong: 21 sessions on 8 reactors is 2.6 a core; fewer reactors halve latch collisions and raise head-of-line blocking, and no C02 cell below 8 cores exists.",
+ "levers": [
+  {
+   "id": "REACT-HOL-1",
+   "title": "Bound a CALL body's poll and serve arrivals and lock holders before a yielded body resumes",
+   "kind": "code-structural",
+   "mechanism": "[source-read] Today a CALL body runs every statement in one poll: HandleCall's loop (src/server/command_dispatcher.cpp:4812-4893) calls DispatchInner per statement (:4871) with no yield; only a wait, a walk pause or a refusal returns (:4877). The scheduler polls a task at most once an iteration, FIFO inside foreground, no preemption (docs/spec/sched.md:58, src/sched/scheduler.cpp:265-323), and reads sockets only at phase 1 (scheduler.cpp:418), so a statement arriving on a core, a durable commit's resume or a flipped lock slot waits for the running poll to end. [design] Change: (1) a CALL body returns a pause at a statement boundary once its poll has run past a bound (about 100 to 150 us; one clock read a statement), re-entering through the existing 'dispatch the CALL again and go on from this statement' path (:4874-4877) that a walk pause already uses (command_dispatcher.cpp:946-965); (2) the round after phase 1 polls newly read statements, and first those of a session whose transaction holds a lock with waiters, before the yielded body (FS's 'lock holder first on its core's run queue'). Payment's body (about 250 us) rarely reaches the bound; NewOrder's (about 900 us) is cut into slices.",
+   "evidence": [
+    {
+     "claim": "A CALL body is one poll; no yield between its statements",
+     "source": "src/server/command_dispatcher.cpp:4812-4893",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "A task is polled at most once an iteration and a submitted task waits for the round; foreground is FIFO; no preemption, no work stealing",
+     "source": "docs/spec/sched.md:47,58; src/sched/scheduler.cpp:265-323",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "Unbooked time a round trip is 57 us (solve: Payment mean 6.132 ms, NewOrder mean 4.961 ms, CALL mean 4.9009 ms over 1,597,418 calls, pre-read means, 78,062 explicit NewOrders of 68 round trips); 17.09 M terminal round trips / 1,827,702 = 9.35 a transaction",
+     "source": "rep1/driver.json tx.*.mean_ms, templates.counts; rep1/collect.json statement_stats end-start",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "Reactor busy 42 % of wall on the answering core (foreground polled 249.8 s of 600 s; idle block 339.2 s); 21 sessions on 8 cores, per-core counts at snapshots 3,3,5,5,1,2,1,1 / 4,3,3,2,2,2,2,3 / 2,2,2,3,3,3,4,2",
+     "source": "rep1..3/collect.json meta sched.*, load.load_c*_sessions",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Time-weighted residual of a poll is about 140 to 200 us (CALL polls about 900 s of 1,889 s ON_CPU at 250 to 900 us each); with P(core busy with another session) 0.2 to 0.33 the wait an event is 30 to 40 us, bounded above by the 57 us",
+     "source": "arithmetic over statement_stats cpu_us and calls, rep1",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "w5_resume (durable to resume) 121.9 / 123.7 / 119.1 us a commit, 118 to 128 us on every core; rq_resumed 35.7 us of it on the answering core",
+     "source": "rep1..3/collect.json commit_wait_spans (per-core rows summed), meta sched_rq_resumed_*",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Explicit NewOrder holds its district about 4.95 ms; warehouse waits >= 1 ms are 17.4 / 16.3 / 16.1 % of episodes and 68.7 / 66.5 / 65.1 % of warehouse wait time; >= 2.5 ms are 34.2 / 32.6 / 29.4 % of the time",
+     "source": "rep1..3/collect.json lock_waits ring (32,768 rows) joined to relation_stats oid; hold = 65 x 57 us + 1,248 us booked",
+     "tag": "[derived]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.06,
+   "cycle_cut_ms_high": 0.5,
+   "estimate_basis": "[derived] Events a terminal transaction that wait behind a running poll: 9.35 arrivals + 0.97 commit resumes + 2.43 lock hand-offs = 12.8. (a) Arrivals: 9.35 x (5 to 25 us cut of the 30 to 40 us) = 0.05 to 0.23 ms. (b) Commit resume and hand-offs: 3.4 x (5 to 25 us) = 0.02 to 0.085 ms (inside w5 and lock wait). (c) Explicit NewOrder's district hold 4.95 ms -> 4.6 to 3.3 ms (65 gaps x the same cut); the wait it causes scales about with hold squared; the explicit-caused wait is estimated 0.33 to 0.66 ms a cycle (warehouse episodes >= 2.5 ms are 34 % of 2,056 s; with a uniform residual the cause's whole share is about 46 % = 0.52 ms, plus 0.14 ms of district wait; halved for the pessimistic case), so the cut is 0.045 to 0.36 ms. (d) Cost: a NewOrder CALL's own district hold lengthens about 8 % (5 yields x 0.25 x about 60 us): +0.02 to +0.05 ms. Net low 0.05 + 0.02 + 0.045 - 0.05 = 0.065; net high 0.23 + 0.085 + 0.36 - 0.02 = 0.65, reported as 0.5 because (a) and (c) share one unverified premise (the 30 to 40 us).",
+   "correctness_risk": "A pause at a statement boundary holds the transaction's locks, view and borrow across a yield, as a lock wait inside a CALL already does; no page span or pin is held there (suspend audit, sched.md §3). Must keep 'CALL is one statement that is one transaction' and FQ-R1's rollback of an unfinished call (EndUnfinishedCall). A body SELECT must still run to its end before the commit (command_dispatcher.cpp:4857-4868, marked [quiet-wrong] there). No on-disk change. Deterministic simulation: the bound must read the injected clock only.",
+   "penalty_risk": "Longer NewOrder holds can raise oc_district and oc_stock waits; a session that holds a row and is yielded behind a 106 us walk slice lengthens the hot row's hold, which is why the holder-first half is required. More statements re-dispatched means more serialization-abort exposure only if a re-dispatch re-mints a view (to check: READ COMMITTED re-run rule, txn.md §5). No deadlock class added. Delivery's walks are unaffected.",
+   "prior_work": "FZ (workorder-fz-run-queue-wait.md, closed narrow): booked sched.run_queue only; found 'the wait before the read is booked nowhere' (KG-502) and priced L6 'a loop that drains arrivals more often' as not determined; FZ-R6 makes any change to FIFO inside foreground or a loop phase an order of its own. FS (workorder-fs-hot-row-hold.md, written, not opened) names 'a lock holder first on its core's run queue'. Not built, not refuted.",
+   "verify_by": "Before building: collect sys.run_queue_histogram (poll length by core, FZ-S1) and the client-minus-server time of the item SELECT at C02 to confirm the 30 to 40 us; then an interleaved A/B on C02 (DEV-GATED, 3 reps): NOPM, oc_district/oc_warehouse wait a transaction, the share of warehouse episodes >= 1 ms in sys.lock_waits, w5_resume, NewOrder p90.",
+   "needs_decision": "sched.md §4 (FIFO inside foreground) and §9 invariant 3/4 as FZ-R6 reads them; template.md (a CALL that yields between statements); operator's mark needed.",
+   "other_effect": "Lowers p90/p99 of the short transaction types; lowers w5_resume; no CPU saving (a few more iterations).",
+   "confidence": "low"
+  },
+  {
+   "id": "REACT-PARK-1",
+   "title": "Spin before the idle block, and a sub-millisecond block ceiling (new kds.conf knob)",
+   "kind": "code-local",
+   "mechanism": "[source-read] An idle reactor blocks in epoll_wait with a millisecond timeout (src/sched/epoll_io_backend.cpp:88; src/sched/scheduler.cpp:190-236 rounds the next timer up to a millisecond at :231; cap max_idle_block_ms = 10, include/kds/sched/scheduler.hpp:78) after one non-advancing iteration (:210); 'There is no busy-poll mode' (docs/spec/sched.md:148). Every core carries a 1 ms drain timer (src/server/core_runtime.cpp:433-442), so a block is at most about 1 ms. A kick is an eventfd write only when the destination sleeps (include/kds/sched/waker_table.hpp:136-145). [design] Change: after an iteration that would block, poll with timeout 0 for a configured span (reactor_idle_spin_us, default 0 = today) before raising the sleeping bit; and take the block through epoll_pwait2 so the ceiling can be 200 to 300 us. The spin catches the next statement of a pre-read sequence (the client's turn-around is inside 57 us) with no sleep; the short ceiling keeps the kernel's predicted idle under the host's C2 residency.",
+   "evidence": [
+    {
+     "claim": "Host cpuidle (intel_idle, menu): POLL 0 us, C1_ACPI exit 1 us, C2_ACPI exit 127 us / residency 381 us, C3_ACPI exit 1,048 us / residency 3,144 us; /dev/cpu_dma_latency is root-only, so PM QoS is not open to the server",
+     "source": "/sys/devices/system/cpu/cpu0/cpuidle/state*/{name,latency,residency}, read on the host 2026-12-05; ls -l /dev/cpu_dma_latency",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "One core: 2,387,009 idle blocks in 600 s, 339.2 s blocked (142 us a block), 6,476,316 iterations; wakes received 395,952; instance wakes sent 3,212,133",
+     "source": "rep1/collect.json meta sched.* end-start (sched_* is the answering core's; wakes_sent is the instance's)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "C2+C3 entries on the reactor CPUs since boot are 104 to 133 M against 85 to 93 M on idle E-cores: 11 to 47 M extra a CPU over all runs, 1 to 4 % of about 1 G idle entries",
+     "source": "/sys/devices/system/cpu/cpu{0,3,7,12,20}/cpuidle/state*/usage; not a per-run delta",
+     "tag": "[assumed]"
+    },
+    {
+     "claim": "The OS run delay (15.95 s, 123 ns a voluntary switch) does not bound wake latency: a wake of an idle CPU is enqueued by that CPU after it leaves idle",
+     "source": "rep1/collect.json os procs runq_ns, vol; kernel behaviour not read in this step",
+     "tag": "[assumed]"
+    },
+    {
+     "claim": "kds.conf.sample has no poll/park/spin key; wal_drain_interval_us is the only timer cadence and is rounded to a millisecond by the block",
+     "source": "kds.conf.sample:282 and key list; src/sched/scheduler.cpp:231",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.02,
+   "cycle_cut_ms_high": 0.3,
+   "estimate_basis": "[derived] 12.8 notice events a transaction; the reactor is parked for about 58 % of them. If every park is C1: saving is the blocking epoll cycle and a C1 wake, about 3 to 5 us an event: 12.8 x 0.58 x 4 us = 0.03 ms. If 30 % of parks enter C2 (exit 127 us): 12.8 x 0.58 x 0.3 x 127 us = 0.28 ms. The since-boot counters suggest 0.5 to 2.4 C2 wakes a transaction (0.07 to 0.30 ms) under an unverified split of load time. Inside the explicit NewOrder's hold each microsecond counts 65 times, which is in REACT-HOL-1's item (c) and not added again.",
+   "correctness_risk": "None to results: the idle word's handshake (EN-S1) is unchanged if the sleeping bit is raised only at the real block. sched.md §7's park table must be re-checked (every park is level-triggered). The simulator runs with max_idle_block_ms = 0 and is unaffected.",
+   "penalty_risk": "The WAL writer, the data syncer and two more threads are unpinned inside cpuset 0-7 (12 threads, 8 CPUs); a spin on all 8 reactors leaves them no idle CPU, and KG-499 measured the writer waiting 2.9 ms a sync for a CPU when confined with a reactor: an unbounded spin would raise commit wait and CV. The spin must be bounded (tens of microseconds) or skipped while the writer has a sync to complete. The 220 W package limit can lower clock under 8 spinning P-cores.",
+   "prior_work": "sched.md §7 states the cost of sleeping and that no busy-poll exists; FZ-S3: 'a reactor's wake from epoll is outside every queue interval and is not measured apart' (H6 not determined); KG-502. Not built, not refuted.",
+   "verify_by": "Zero-cost premise check first: read /sys/devices/system/cpu/cpu{0..7}/cpuidle/state{1,2,3}/{usage,time} at measure_start and measure_end of one C02 rep (C2 entries a second a reactor CPU). If C2 entries are under about 300 a second a CPU the lever is CPU-only. A host-side proxy A/B (states 2 and 3 disabled on CPUs 0-7 for one rep, the operator's action) bounds the gain before any code.",
+   "needs_decision": "sched.md §7 ('There is no busy-poll mode'); a new kds.conf key (CLAUDE.md: nothing new reserved lightly).",
+   "other_effect": "CPU up by the spin (up to the idle 5.3 cores if unbounded); w5_resume and short-transaction p50 down; rep-to-rep variance can rise if the writer is starved.",
+   "confidence": "low"
+  },
+  {
+   "id": "LATCH-SYS-1",
+   "title": "A bounded spin before the futex on frame_table / window / lock_partition latches (the system-CPU and waker-side share)",
+   "kind": "code-local",
+   "mechanism": "[source-read] Latch is a std::mutex that tries once and then blocks (include/kds/base/latch.hpp:77, :83, :136); the header's reason is the WAL stream latch held across a segment's sync (:26-33), and the same primitive serves kinds whose sections do no I/O. A contended acquisition is a futex wait, and a release that saw a waiter is a futex wake inside the releaser's statement. [design] Change: a bounded pause-spin of try_lock before mutex_.lock() for the kinds that never hold across a device call (frame-table walks over 100 us: 0 of 29,348). This entry adds what the wait counters do not show; the booked wait itself is TXN-AA-001's F2.",
+   "evidence": [
+    {
+     "claim": "frame_table: 341,108,646 contended acquisitions, 402.1 s (1.18 us each); window: 2,676,565 waits, 291.3 s (108.8 us each); frame_table_walks_over_100us = 0",
+     "source": "rep1/collect.json meta contention.* end-start (instance sums)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "129.4 M voluntary context switches; less idle blocks (about 19 M), writer (about 4.5 M), window (2.7 M), others (about 1 M) leaves about 102 M real sleeps on the frame-table latch, 30 % of its contended acquisitions",
+     "source": "rep1/collect.json os procs vol; meta sched_idle_blocks x 8, contention_syncs_writer",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "System CPU 457.6 s less sends (about 100 s), loop outside polls (at most 76 s), writer and checkpoint (20 to 40 s) leaves 250 to 290 s of futex traffic; the releaser's side (about 90 s, about 50 us a terminal transaction) is in no wait counter and is inside ON_CPU, part of it inside a hot row's hold",
+     "source": "rep1/collect.json os cpu system_usec; per-core polled 249.8 s less ON_CPU 237 s; unit costs assumed",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "ON_CPU sum 1,889 s exceeds process CPU 1,623 s: polls contain sleeps",
+     "source": "rep1/collect.json statement_stats cpu_us sum, os cpu usage_usec",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.1,
+   "cycle_cut_ms_high": 0.45,
+   "estimate_basis": "[derived] Booked latch wait is 0.37 ms a cycle (402 s + 291 s over 1,827,702); a spin removes the syscall and sleep from frame-table waits (1.18 us -> about 0.3 to 0.5 us: -0.13 to -0.16 ms) and from window waits only if their 109 us is the sleep and not a long hold (0 to -0.15 ms). Added by this reading: the releaser-side futex wakes, about 50 us a transaction, of which the part on the latency path is taken as 0.03 to 0.05 ms; and shorter CALL polls (667 -> about 480 us ON_CPU) cut the head-of-line residual by about a quarter: 12.8 events x 5 to 8 us = 0.06 to 0.10 ms. Low: 0.13 - overlap margin = 0.10. High: 0.16 + 0.15 + 0.05 + 0.10 = 0.46. About 0.2 to 0.3 ms of this is the booked wait another area will also count: do not add twice.",
+   "correctness_risk": "None to results (same mutual exclusion). A spin on a latch whose holder can sleep burns the waiter's core: the WAL stream latch must keep the futex (latch.hpp:26-33); the bound keeps the futex as the fallback for every kind.",
+   "penalty_risk": "If a holder is descheduled (12 threads on 8 CPUs) spinners burn until the bound; bounded, so no stall. No abort class touched.",
+   "prior_work": "TXN-AA-001 F2 candidate (a) (txn-aa-001-s0-census.md §4; order opened 2026-12-04, S1 not landed at v3.6.12); AR0-M2 left the primitive undecided; KG-133 (per-fetch holds), CW closed at V0 with C1 unbuilt; KG-120. The releaser-side syscall share and the head-of-line multiplier are not in those texts.",
+   "verify_by": "strace -c -f or perf trace -s on the server for 10 s of a C02 rep (futex, sendto, epoll_wait, read counts and time) to replace the assumed unit costs; then the A/B TXN-AA-001-S1 already plans, reading system_usec, vol switches, contention_*_wait_us, CALL cpu_us and NOPM.",
+   "needs_decision": "AR0-M2 (spin primitive or base/latch.hpp), rules.md §3; TXN-AA-001-Q for S1.",
+   "other_effect": "System CPU down by an estimated 200 to 280 s of 458 s and voluntary switches down by about 100 M a window: mostly CPU, which does not bind this cell.",
+   "confidence": "medium"
+  },
+  {
+   "id": "TXN-RO-1",
+   "title": "A read-only COMMIT waits for a log sync to cover its view; wait only for what the transaction read",
+   "kind": "spec-decision",
+   "mechanism": "[source-read] The COMMIT of an explicit transaction that wrote nothing parks on the commit's durability wait until the log is durable up to its last view's snapshot_lsn (src/server/command_dispatcher.cpp:18590-18608 AwaitSeenDurable; callers :18575-18582 and :18622-18636; docs/spec/txn.md:244-256). An autocommit SELECT is not covered (txn.md:257-259), so the pre-reads do not wait. With about 3,000 commits a second published at their append, the newest commit is almost never durable when OrderStatus or StockLevel commits. [design] Change: the wait's target becomes the highest commit LSN among the versions the transaction's statements consulted (returned or judged invisible), not the view's ceiling.",
+   "evidence": [
+    {
+     "claim": "OrderStatus mean 2.060 ms against p50 0.656 ms; StockLevel mean 2.259 ms against p50 1.485 ms; neither takes a lock or writes",
+     "source": "rep1/driver.json tx.order_status, tx.stock_level",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Without the wait OrderStatus is about 0.75 ms (5.6 round trips x 57 us + 0.43 ms booked) and StockLevel about 1.41 ms (4 x 57 us + 1.18 ms): the wait is about 1.31 and 0.85 ms",
+     "source": "rep1 statement_stats means (o_last 348 us, COUNT DISTINCT 1,150 us, by-name 62 us, c_status 14 us) and the derived 57 us",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "COMMIT: 292,111 calls, mean 3,183 us, 11.8 us ON_CPU; commit.wal_flush has 1,774,676 waits against about 1,730,000 writing commits",
+     "source": "rep1/collect.json statement_stats, wait_stats rollup",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.03,
+   "cycle_cut_ms_high": 0.09,
+   "estimate_basis": "[derived] Each type is 4.17 % of terminal transactions (76,140 and 76,137 of 1,827,702). Upper bound, no wait at all: 0.0417 x (1.31 + 0.85) = 0.090 ms a cycle. With the proposed target: OrderStatus reads a customer, its last order and that order's lines, seldom written in the last 3 ms (assume 95 % of its wait goes); StockLevel reads the district row (written about 280 times a second) and the last 20 orders' lines (assume 30 to 50 % goes): 0.0417 x (1.31 x 0.95 + 0.85 x 0.4) = 0.066 ms. Low 0.03 allows for half of that.",
+   "correctness_risk": "[quiet-wrong] EQ-R2 exists so a client never acts on a commit a crash loses. The target must cover every version consulted, including one whose delete or newer version made a row invisible, and any version judged committed without a window lookup (below the window's floor) must be known durable; missing one answers COMMIT over data a crash removes, with no error. tests/no_write_commit_test.cpp pins the present rule.",
+   "penalty_risk": "None on aborts or deadlocks. rt90 of the two types falls.",
+   "prior_work": "EQ (EQ-R2, EQ-Q2 (a)) decided the present rule; known-gaps 'Transactions' records the autocommit SELECT gap. KG-524 reads OrderStatus's and StockLevel's p99 following the log's sync, which this wait explains. No order proposes narrowing the target.",
+   "verify_by": "Count how many of the 1,774,676 commit.wal_flush waits are read-only COMMITs (a counter at AwaitSeenDurable, or sys.commit_wait_spans split by pending_wrote_nothing) on one C02 rep; then the two types' mean and p90 and NOPM in an A/B.",
+   "needs_decision": "txn.md §4.2 / EQ-Q2 (a): what a read-only COMMIT's durability promise covers; operator's own mark, [quiet-wrong].",
+   "other_effect": "OrderStatus and StockLevel p90 down by about 1 to 2.5 ms; about 44,000 fewer sync asks (RequestSyncNow) a window.",
+   "confidence": "medium"
+  },
+  {
+   "id": "WIRE-CALL-1",
+   "title": "IMP-003: a CALL's arguments bound as typed values into a kept call (CPU-only; does not move NOPM)",
+   "kind": "code-local",
+   "mechanism": "[source-read] A CALL is parsed from text at every call: ParseTemplateCall(line) (src/server/command_dispatcher.cpp:4702); every body statement's text is rebuilt (BindTemplateStatement, :4799) and its kept parse bound from literals re-read by the lexer (BindKeptStatement, :4802; :4483-4498). The driver sends the NewOrder CALL unnamed, PARSE + BIND + EXECUTE each time, because 100 templates exceed the session's 64 named statements (include/kds/server/kwp_session.hpp:106; harness tmpl.rs:287, oltpc.rs:735). [design] IMP-003's change: keep the call's parse, bind typed values, and build a statement's text only where a refusal needs it.",
+   "evidence": [
+    {
+     "claim": "The call's head (ParseTemplateCall and the two binds) is 7.6 to 9.4 % of the dispatcher's span of a 4 to 6 statement body whose whole span is 13 to 21 us",
+     "source": "instructions/v3.6.0/workorder-gb-template-read-modify-write.md:486-504 (GB-S0, one caller, relaxed)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The head runs before the body's first lock and is not repeated when a waiting statement is dispatched again (run != nullptr)",
+     "source": "src/server/command_dispatcher.cpp:4683-4690, :4696-4808",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0.01,
+   "estimate_basis": "[derived] About 0.4 to 0.5 us a body statement of head work x 22 statements (NewOrder) or 5 (Payment) = about 10 us and 2.5 us a call; 0.874 calls a terminal transaction: about 5 us = 0.005 ms of the 5.25 ms cycle, none of it inside a hold. CPU-only: 8 to 10 s of 1,623 s.",
+   "correctness_risk": "template.md §4 step 4 ('the class is lexical') and the [quiet-wrong] 'a literal is placed between two spaces' rule must be restated for typed values (IMP-003 'Consistency').",
+   "penalty_risk": "None.",
+   "prior_work": "IMP-003 (db-perf-archive/kdbs-imp/IMP-003-call-over-kwp/proposal.md; proposed, not taken up); GB-S4 built the kept compiled forms of body statements, so the body's compile share is already gone.",
+   "verify_by": "bench/template_premise_bench.cpp-style A/B of the call head's share, as IMP-003 names.",
+   "needs_decision": "template.md §4; none for throughput.",
+   "other_effect": "CPU only: about 0.5 % of server CPU. Listed so it is not proposed as a throughput lever.",
+   "confidence": "high"
+  }
+ ],
+ "rejected": [
+  {
+   "idea": "IMP-001: raise kMaxTemplateParameters (16) and the 8,144-byte template row so a 15-line NewOrder is one CALL",
+   "why": "[derived] The largest single item seen from this area: the 78,062 explicit NewOrders cost an estimated 0.5 to 0.83 ms of the 5.25 ms cycle (own latency 0.17 ms; district wait about 0.14 ms; warehouse convoy up to 0.52 ms). The bound is the engine's (include/kds/exec/template_catalog.hpp:87), but the driver's MAX_LINES = 14 (harness tmpl.rs:37) must follow before any NewOrder changes path, and the task frame excludes driver changes. Reported for the operator's ruling, not proposed as a lever."
+  },
+  {
+   "idea": "cores = 4 or 6 (fewer reactors) for 21 sessions",
+   "why": "[assumed] Sign unknown at C02: latch collisions and kicks fall, but sessions a reactor rise from 2.6 to 5.25 and run-to-completion polls of 250 to 900 us then block more arrivals (estimate +0.2 ms against -0.2 ms). No C02 cell below 8 cores exists; the only core sweep is C01 at v3.6.1 under DEV-ASIS (44.7k NOPM at 1 core, 13 to 20k at 8), not comparable. docs/pending/multicore-scaling-cores4-below-cores2.md is pending and decides nothing. The count is fixed at database creation. A measurement, not a lever."
+  },
+  {
+   "idea": "A kds.conf-only change: wal_drain_interval_us, reactor_cpus, any poll or park knob",
+   "why": "[source-read] No poll, park or spin key exists (kds.conf.sample). wal_drain_interval_us moves a timer whose block is rounded up to 1 ms (src/sched/scheduler.cpp:231), so no value shortens a wake. reactor_cpus already pins 8 reactors to the 8 CPUs of the cpuset; no ordering frees a CPU for the WAL writer."
+  },
+  {
+   "idea": "PM QoS from the server (/dev/cpu_dma_latency) to forbid C2/C3",
+   "why": "[measured] The device is root-only on the host (crw------- root) and the server runs in a user scope; a host-side change is not engine-side. Kept only as REACT-PARK-1's proxy measurement."
+  },
+  {
+   "idea": "LoadPlacer margin/dwell, or placement by session count",
+   "why": "[measured] FZ-S4 L1/L2 priced it at about 0 (at most 0.1 % of latency) on scenario 5. [derived] At C02 the snapshots' co-location sum n(n-1) is 38 to 54 against 36 for an even spread, worth at most about 9 us an event x 12.8 = 0.11 ms, with one sample a window and FZ-R6 making the constants an order of their own."
+  },
+  {
+   "idea": "The WAL writer kicks only cores whose waited LSN became durable (today every core with any waiter, src/wal/writer.cpp:184-196); a release that wakes one waiter's core",
+   "why": "[derived] A spurious kick costs the kicked reactor one non-blocking turn or one wake (3,212,133 eventfd writes a window in all): CPU-only, under 10 s. The wake-one release is TXN-AA-001's F1 and belongs to the lock area."
+  },
+  {
+   "idea": "Work stealing, or an idle core taking a session's statement",
+   "why": "[source-read] sched.md §9 invariant 4 and §5 forbid it; FZ-S4 L4: a connection move costs a statement 28 to 39 us at p50, the same size as the head-of-line wait it would remove."
+  },
+  {
+   "idea": "Cheaper read of a hot row (the warehouse pre-read is 43.3 us against 9.3 for an item)",
+   "why": "[derived] (43 - 12) us x 0.47 a transaction = about 15 us of the cycle (0.3 %), outside any hold; its cause (version walk and window lookups) is the latch and MVCC areas' (KG-120)."
+  },
+  {
+   "idea": "Coroutine frame cost, per-statement statistics records, epoll_wait(0) per iteration",
+   "why": "[measured] Frames are recycled (13.9 M recycled, 9 global allocations a core a window; GD closed narrow); the loop outside polls is 9.55 s of 600 s on the answering core (1.47 us an iteration). CPU-only and small."
+  }
+ ],
+ "unverified": [
+  "That the 57 us of unbooked time a round trip holds 30 to 40 us of server-side head-of-line wait: derived from means; no poll-length histogram (sys.run_queue_histogram) and no client-minus-server timing is in collect.json. Check: collect that view per core in one rep.",
+  "The C2/C3 share of reactor wakes during a rep: no cpuidle counter delta was collected; the host's state table was read after the fact and is assumed to be the measurement host's (ICR-01). Check: state usage/time at measure_start and measure_end.",
+  "The system-CPU split (futex 250 to 290 s, sends about 100 s): unit costs assumed, no syscall trace. Check: strace -c -f or perf trace -s for 10 s of a rep.",
+  "That about 102 M voluntary switches are frame-table futex sleeps: residual arithmetic over one core's sched_idle_blocks scaled by 8.",
+  "Why a window-latch wait is 108.8 us while frame-table sleeps on the same CPUs average about 3 us: not explained by C-states under this reading; a long hold or a convoy is not excluded (no KDS_LATCH_HOLD_CENSUS run at C02).",
+  "The explicit NewOrder's latency (8.5 ms) and district hold (4.95 ms): solved from means with an assumed 3.0 ms explicit COMMIT; the driver does not time the two NewOrder forms apart.",
+  "That warehouse waits of 2.5 ms or more are caused by explicit NewOrders' district holds: inferred from the ring's percentiles; sys.lock_waits does not name the holder's own wait.",
+  "The split of w5_resume (122 us) between the running poll's residual and the wake path.",
+  "cores = 4 or 6 at C02: not measured at any version.",
+  "Whether a CALL re-dispatched after a pause re-mints a view under READ COMMITTED in a way that changes serialization aborts (txn.md §5 not read to that depth).",
+  "Delivery's COMMIT mean: the 930 s of COMMIT time less the terminals' estimate implies about 8.5 ms a Delivery commit; not read apart."
+ ],
+ "corrections_to_given_figures": [
+  "'CALL 667 us CPU each': cpu_us is ON_CPU, wall time inside polls less scoped waits (docs/spec/sys-views.md:367-373), not thread CPU. Its sum over shapes is 1,888.8 s against 1,622.8 s of process CPU in rep1, so it holds latch futex sleeps. Reps: 667.3 / 682.1 / 657.5 us.",
+  "'NewOrder and Payment are one CALL of a registered template each': 9.1 % of NewOrders (78,062 of 857,567 in rep1; driver.json templates.counts.explicit_fallback 78,063) have 15 lines and run as 68 client statements in BEGIN/COMMIT, because a template takes 16 parameters.",
+  "'pre-read SELECTs about 5.9 a CALL' holds (9,454,655 / 1,597,378 = 5.92), but the terminals' round trips are 9.35 a transaction (17.09 M / 1,827,702) once the explicit NewOrders (5.31 M), OrderStatus and StockLevel are counted.",
+  "'sched_idle_blocks 2.39 M' and the other sched_* fields are one core's (the answering core's) over the window; 'sched_wakes_sent 3.2 M' is the instance's; 'sched.run_queue 314 s over 24.8 M turns' is the rollup. Scaled, idle blocks are about 19 M a window.",
+  "'w5_resume 119 us a commit' is rep3's all-core figure; rep1 is 121.9 and rep2 123.7 (per-core commit_wait_spans rows summed, total_us / commits).",
+  "'about 860 us of server CPU a transaction': 887.9 / 882.9 / 875.9 us by process CPU over terminal commits; about a quarter of ON_CPU is the Delivery workers' statements (oldest-order read 354.7 s alone).",
+  "'About 1.4 commits a releasing sync': by span commits over contention_syncs_writer it is 1,774,019 / 1,522,723 = 1.165 in rep1; by the per-core releasing_syncs rows 1,774,019 / 1,537,269 = 1.154.",
+  "'the rest about 0.8 ms (CPU, run queue, client, network)': 0.54 ms of it is unbooked round-trip time (57 us x 9.35), of which the client's own CPU is 0.036 ms (driver.json client_cpu_us_per_tx 35.7)."
+ ]
+}

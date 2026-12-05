@@ -1,0 +1,105 @@
+2026-12-05 06:30:38 UTC queued for mlock measure
+[2026-12-05 06:30:38 UTC] lock acquired; gate 1
+[2026-12-05 06:32:14 UTC] smoke DBC-C02-ICR-KDS-0016 45 s + 210 s
+[2026-12-05 06:38:56 UTC] smoke exit 0
+[01:32:55] DBC-C02-ICR-KDS-0016 rep 1: idle 90 s before the measurement
+[01:34:32] DBC-C02-ICR-KDS-0016 rep 1: run 45 s ramp-up + 210 s
+[01:38:52] DBC-C02-ICR-KDS-0016 rep 1: NOPM 93,222, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 24}, failed 0
+[01:38:56] DBC-C02-ICR-KDS-0016: assembled /home/ukjin/bench-runs/dpa/runs/20261205-013214-smoke/DBC-C02-ICR-KDS-0016/case.json
+[2026-12-05 06:38:56 UTC] gate 2
+[2026-12-05 06:40:32 UTC] kill -9 under load, KDS-0016
+06:40:33 KDS-0016: first start ready in 0.11 s, pid 2222157 (kds_server-v3.6)
+06:40:38 KDS-0016: under load 5 s of 115
+06:40:43 KDS-0016: under load 10 s of 115
+06:40:48 KDS-0016: under load 15 s of 115
+06:40:53 KDS-0016: under load 20 s of 115
+06:40:58 KDS-0016: under load 25 s of 115
+06:41:03 KDS-0016: under load 30 s of 115
+06:41:08 KDS-0016: under load 35 s of 115
+06:41:13 KDS-0016: under load 40 s of 115
+06:41:18 KDS-0016: under load 45 s of 115
+06:41:23 KDS-0016: under load 50 s of 115
+06:41:28 KDS-0016: under load 55 s of 115
+06:41:33 KDS-0016: under load 60 s of 115
+06:41:38 KDS-0016: under load 65 s of 115
+06:41:43 KDS-0016: under load 70 s of 115
+06:41:48 KDS-0016: under load 75 s of 115
+06:41:53 KDS-0016: under load 80 s of 115
+06:41:58 KDS-0016: under load 85 s of 115
+06:42:03 KDS-0016: under load 90 s of 115
+06:42:08 KDS-0016: under load 95 s of 115
+06:42:13 KDS-0016: under load 100 s of 115
+06:42:18 KDS-0016: under load 105 s of 115
+06:42:23 KDS-0016: under load 110 s of 115
+06:42:28 KDS-0016: under load 115 s of 115
+06:42:28 KDS-0016: kill -9 at 115.0 s of load; log files 0.0 MiB; files {'kds.conf': 342, 'kds.db': 980418560, 'kds.log': 216542112, 'stdout.log': 620}
+06:42:40 KDS-0016: mount after kill -9 ready in 12.58 s (start to accepting)
+06:42:40 KDS-0016: checks pass; done
+[2026-12-05 06:42:40 UTC] kill_mount exit 0; S0 RUN DONE
+2026-12-05 06:49:42 UTC kill300 queued for mlock measure
+[2026-12-05 06:49:42 UTC] kill300: lock acquired; gate 3
+06:51:18 KDS-0016: first start ready in 0.10 s, pid 2237936 (kds_server-v3.6)
+06:51:23 KDS-0016: under load 5 s of 300
+06:51:28 KDS-0016: under load 10 s of 300
+06:51:33 KDS-0016: under load 15 s of 300
+06:51:38 KDS-0016: under load 20 s of 300
+06:51:43 KDS-0016: under load 25 s of 300
+06:51:48 KDS-0016: under load 30 s of 300
+06:51:53 KDS-0016: under load 35 s of 300
+06:51:58 KDS-0016: under load 40 s of 300
+06:52:03 KDS-0016: under load 45 s of 300
+06:52:08 KDS-0016: under load 50 s of 300
+06:52:13 KDS-0016: under load 55 s of 300
+06:52:18 KDS-0016: under load 60 s of 300
+06:52:23 KDS-0016: under load 65 s of 300
+06:52:28 KDS-0016: under load 70 s of 300
+06:52:33 KDS-0016: under load 75 s of 300
+06:52:38 KDS-0016: under load 80 s of 300
+06:52:43 KDS-0016: under load 85 s of 300
+06:52:48 KDS-0016: under load 90 s of 300
+06:52:53 KDS-0016: under load 95 s of 300
+06:52:58 KDS-0016: under load 100 s of 300
+06:53:03 KDS-0016: under load 105 s of 300
+06:53:08 KDS-0016: under load 110 s of 300
+06:53:13 KDS-0016: under load 115 s of 300
+06:53:18 KDS-0016: under load 120 s of 300
+06:53:23 KDS-0016: under load 125 s of 300
+06:53:28 KDS-0016: under load 130 s of 300
+06:53:33 KDS-0016: under load 135 s of 300
+06:53:38 KDS-0016: under load 140 s of 300
+06:53:43 KDS-0016: under load 145 s of 300
+06:53:48 KDS-0016: under load 150 s of 300
+06:53:53 KDS-0016: under load 155 s of 300
+06:53:58 KDS-0016: under load 160 s of 300
+06:54:03 KDS-0016: under load 165 s of 300
+06:54:08 KDS-0016: under load 170 s of 300
+06:54:13 KDS-0016: under load 175 s of 300
+06:54:18 KDS-0016: under load 180 s of 300
+06:54:23 KDS-0016: under load 185 s of 300
+06:54:28 KDS-0016: under load 190 s of 300
+06:54:33 KDS-0016: under load 195 s of 300
+06:54:38 KDS-0016: under load 200 s of 300
+06:54:43 KDS-0016: under load 205 s of 300
+06:54:48 KDS-0016: under load 210 s of 300
+06:54:53 KDS-0016: under load 215 s of 300
+06:54:58 KDS-0016: under load 220 s of 300
+06:55:03 KDS-0016: under load 225 s of 300
+06:55:08 KDS-0016: under load 230 s of 300
+06:55:13 KDS-0016: under load 235 s of 300
+06:55:19 KDS-0016: under load 240 s of 300
+06:55:24 KDS-0016: under load 245 s of 300
+06:55:29 KDS-0016: under load 250 s of 300
+06:55:34 KDS-0016: under load 255 s of 300
+06:55:39 KDS-0016: under load 260 s of 300
+06:55:44 KDS-0016: under load 265 s of 300
+06:55:49 KDS-0016: under load 270 s of 300
+06:55:54 KDS-0016: under load 275 s of 300
+06:55:59 KDS-0016: under load 280 s of 300
+06:56:04 KDS-0016: under load 285 s of 300
+06:56:09 KDS-0016: under load 290 s of 300
+06:56:14 KDS-0016: under load 295 s of 300
+06:56:19 KDS-0016: under load 300 s of 300
+06:56:19 KDS-0016: kill -9 at 300.2 s of load; log files 6784.0 MiB; files {'kds.conf': 348, 'kds.db': 1854406656, 'kds.log': 512403776, 'stdout.log': 626}
+06:56:43 KDS-0016: mount after kill -9 ready in 24.51 s (start to accepting)
+06:56:46 KDS-0016: checks pass; done
+[2026-12-05 06:56:46 UTC] kill300 exit 0; KILL300 DONE

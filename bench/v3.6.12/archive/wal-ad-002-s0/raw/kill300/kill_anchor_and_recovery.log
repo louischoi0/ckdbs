@@ -1,0 +1,56 @@
+1796452334 INFO [recovery] core 0: stream holds no records, nothing to recover
+1796452334 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=4096 redo_start=4096 durable_lsn=4184 segment=0
+1796452334 INFO [recovery] core 0: completion checkpoint at lsn 4096, the next recovery starts at 4096 (0 page(s) flushed)
+1796452334 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=4184 redo_start=4184 durable_lsn=4272 segment=0
+1796452334 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=4272 redo_start=4272 durable_lsn=4360 segment=0
+1796452334 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=4360 redo_start=4360 durable_lsn=4448 segment=0
+1796452334 INFO [checkpoint] anchor published: core=4 checkpoint_lsn=4448 redo_start=4448 durable_lsn=4536 segment=0
+1796452334 INFO [checkpoint] anchor published: core=5 checkpoint_lsn=4536 redo_start=4536 durable_lsn=4624 segment=0
+1796452334 INFO [checkpoint] anchor published: core=6 checkpoint_lsn=4624 redo_start=4624 durable_lsn=4712 segment=0
+1796452334 INFO [checkpoint] anchor published: core=7 checkpoint_lsn=4712 redo_start=4712 durable_lsn=4800 segment=0
+1796452365 INFO [checkpoint] anchor published: core=4 checkpoint_lsn=479302808 redo_start=5576 durable_lsn=479581696 segment=0
+1796452375 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=479581696 redo_start=479581696 durable_lsn=479581784 segment=7
+1796452375 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=479581784 redo_start=479581784 durable_lsn=479581872 segment=7
+1796452375 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=479581872 redo_start=479581872 durable_lsn=479581960 segment=7
+1796452375 INFO [checkpoint] anchor published: core=4 checkpoint_lsn=479581960 redo_start=479581960 durable_lsn=479582048 segment=7
+1796452375 INFO [checkpoint] anchor published: core=5 checkpoint_lsn=479582048 redo_start=479582048 durable_lsn=479582136 segment=7
+1796452375 INFO [checkpoint] anchor published: core=6 checkpoint_lsn=479582136 redo_start=479582136 durable_lsn=479582224 segment=7
+1796452375 INFO [checkpoint] anchor published: core=7 checkpoint_lsn=479582224 redo_start=479582224 durable_lsn=479582312 segment=7
+1796452375 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=479582312 redo_start=479582312 durable_lsn=479582400 segment=7
+1796453478 INFO [recovery] core 0: 16 records scanned, 0 committed, 0 aborted, 0 rolled back; redo applied 0, skipped 0, healed 0 page(s); undo wrote 0 compensation(s); analysis 24118us, redo 3us, high-water 1us, undo 0us
+1796453478 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=479582400 redo_start=479582400 durable_lsn=479582488 segment=7
+1796453478 INFO [recovery] core 0: completion checkpoint at lsn 479582400, the next recovery starts at 479582400 (0 page(s) flushed)
+1796453478 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=479582488 redo_start=479582488 durable_lsn=479582576 segment=7
+1796453478 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=479582576 redo_start=479582576 durable_lsn=479582664 segment=7
+1796453478 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=479582664 redo_start=479582664 durable_lsn=479582752 segment=7
+1796453478 INFO [checkpoint] anchor published: core=4 checkpoint_lsn=479582752 redo_start=479582752 durable_lsn=479582840 segment=7
+1796453478 INFO [checkpoint] anchor published: core=5 checkpoint_lsn=479582840 redo_start=479582840 durable_lsn=479582928 segment=7
+1796453478 INFO [checkpoint] anchor published: core=6 checkpoint_lsn=479582928 redo_start=479582928 durable_lsn=479583016 segment=7
+1796453478 INFO [checkpoint] anchor published: core=7 checkpoint_lsn=479583016 redo_start=479583016 durable_lsn=479583104 segment=7
+1796453511 INFO [checkpoint] anchor published: core=6 checkpoint_lsn=1240484624 redo_start=479583104 durable_lsn=1268393680 segment=7
+1796453544 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=1901486008 redo_start=1260690384 durable_lsn=1925185392 segment=18
+1796453570 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=2625593720 redo_start=1917477624 durable_lsn=2659636472 segment=28
+1796453601 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=3469641568 redo_start=2651214400 durable_lsn=3510459480 segment=39
+1796453631 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=4262029352 redo_start=3502560968 durable_lsn=4301361200 segment=52
+1796453659 INFO [checkpoint] anchor published: core=4 checkpoint_lsn=5009436648 redo_start=4283593104 durable_lsn=5063298776 segment=63
+1796453690 INFO [checkpoint] anchor published: core=5 checkpoint_lsn=5848558688 redo_start=5051393664 durable_lsn=5886306568 segment=75
+1796453721 INFO [checkpoint] anchor published: core=7 checkpoint_lsn=6642578016 redo_start=5876162888 durable_lsn=6679644528 segment=87
+1796453749 INFO [checkpoint] anchor published: core=6 checkpoint_lsn=7470733832 redo_start=6671643280 durable_lsn=7506349808 segment=99
+1796453802 INFO [recovery] core 0: 34317227 records scanned, 836361 committed, 77161 aborted, 1 rolled back; redo applied 4039349, skipped 38691588, healed 0 page(s); undo wrote 52 compensation(s); analysis 9130490us, redo 14596721us, high-water 0us, undo 12933us
+1796453803 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=8244289480 redo_start=8244289480 durable_lsn=8244289568 segment=122
+1796453803 INFO [recovery] core 0: completion checkpoint at lsn 8244289480, the next recovery starts at 8244289480 (0 page(s) flushed)
+1796453803 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=8244289568 redo_start=8244289568 durable_lsn=8244289656 segment=122
+1796453803 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=8244289656 redo_start=8244289656 durable_lsn=8244289744 segment=122
+1796453803 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=8244289744 redo_start=8244289744 durable_lsn=8244289832 segment=122
+1796453803 INFO [checkpoint] anchor published: core=4 checkpoint_lsn=8244289832 redo_start=8244289832 durable_lsn=8244289920 segment=122
+1796453803 INFO [checkpoint] anchor published: core=5 checkpoint_lsn=8244289920 redo_start=8244289920 durable_lsn=8244290008 segment=122
+1796453803 INFO [checkpoint] anchor published: core=6 checkpoint_lsn=8244290008 redo_start=8244290008 durable_lsn=8244290096 segment=122
+1796453803 INFO [checkpoint] anchor published: core=7 checkpoint_lsn=8244290096 redo_start=8244290096 durable_lsn=8244290184 segment=122
+1796453806 INFO [checkpoint] anchor published: core=1 checkpoint_lsn=8244290184 redo_start=8244290184 durable_lsn=8244290272 segment=122
+1796453806 INFO [checkpoint] anchor published: core=2 checkpoint_lsn=8244290272 redo_start=8244290272 durable_lsn=8244290360 segment=122
+1796453806 INFO [checkpoint] anchor published: core=3 checkpoint_lsn=8244290360 redo_start=8244290360 durable_lsn=8244290448 segment=122
+1796453806 INFO [checkpoint] anchor published: core=4 checkpoint_lsn=8244290448 redo_start=8244290448 durable_lsn=8244290536 segment=122
+1796453806 INFO [checkpoint] anchor published: core=5 checkpoint_lsn=8244290536 redo_start=8244290536 durable_lsn=8244290624 segment=122
+1796453806 INFO [checkpoint] anchor published: core=6 checkpoint_lsn=8244290624 redo_start=8244290624 durable_lsn=8244290712 segment=122
+1796453806 INFO [checkpoint] anchor published: core=7 checkpoint_lsn=8244290712 redo_start=8244290712 durable_lsn=8244290800 segment=122
+1796453806 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=8244290800 redo_start=8244290800 durable_lsn=8244290888 segment=122
