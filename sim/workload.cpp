@@ -283,9 +283,26 @@ Op Workload::Delete(Table& table) {
     op.sql = "DELETE FROM " + table.name;
     if (op.by_tuple_key) {
         op.key = GuessKey(table);
-        if (queue_deletes_) {
-            // The oldest `kQueueBatch` keys, as a queue's consumer takes them.
-            constexpr std::uint64_t kQueueBatch = 32;
+        // The oldest `kQueueBatch` keys, as a queue's consumer takes them,
+        // kept `kQueueLag` keys behind the band the issues are in, so the
+        // relation grows past the two leaves a head and a root leave
+        // unremovable and the consumer empties whole leaves behind it (a
+        // consumer at the insert point drained every relation to one or two
+        // leaves: BTREE-AB-001-S4's `unlinked=0`). Caught up, the delete is
+        // the ordinary one.
+        constexpr std::uint64_t kQueueBatch = 32;
+        constexpr std::uint64_t kQueueLag = 64;
+        // Once a fresh key opens the high band the low one stops growing:
+        // the consumer moves to the high band when the low one has too few
+        // rows left for a batch behind the lag.
+        std::uint64_t top = table.inserted;
+        if (queue_deletes_ && table.high_base != 0) {
+            if (table.queue_next + kQueueBatch + kQueueLag > table.inserted) {
+                table.queue_next = std::max(table.queue_next, table.high_base);
+            }
+            if (table.queue_next >= table.high_base) top = table.high_base + table.high_inserted;
+        }
+        if (queue_deletes_ && table.queue_next + kQueueBatch + kQueueLag <= top) {
             op.key = table.queue_next;
             op.key_hi = op.key + kQueueBatch;
             table.queue_next = op.key_hi;
@@ -388,11 +405,15 @@ Op Workload::Next() {
         Op op;
         op.kind = Op::Kind::kCreateTable;
         op.table = table.name;
-        // One slot, for the column cycle (`AlterColumn`).
+        // One slot, for the column cycle (`AlterColumn`). On the seeds that
+        // unlink a btree's `name` is 512 bytes inline, about 14 rows a leaf,
+        // so a few hundred rows make the run of leaves a queue empties
+        // (BTREE-AB-001-S5; at the default width a relation of these runs
+        // stays within two leaves). Those seeds' btree names never spill.
         op.sql = table.heap ? "CREATE TABLE " + table.name +
                                   " (id int64 PRIMARY KEY, v int64, name varchar) SPARE 1 HEAP"
-                            : "CREATE TABLE " + table.name +
-                                  " (id int64, v int64, name varchar) SPARE 1";
+                            : "CREATE TABLE " + table.name + " (id int64, v int64, name varchar" +
+                                  (queue_deletes_ ? "(512)" : "") + ") SPARE 1";
         return op;
     }
     if (shapes_ && constrained_ddl_ < kConstrainedDdl && !in_txn_) return ConstrainedDdl();

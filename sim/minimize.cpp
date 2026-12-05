@@ -221,7 +221,11 @@ Status WriteCase(const std::string& path, const SimConfig& config, const SimPlan
         out << "op\t" << OpKindName(op.kind) << '\t' << op.table << '\t' << op.key << '\t'
             << op.lo << '\t' << op.hi << '\t' << op.v << '\t' << op.pred_v << '\t'
             << (op.by_tuple_key ? 1 : 0) << '\t'
-            << (op.set_name ? 1 : 0) << '\t' << op.name << '\t' << op.sql << "\n";
+            << (op.set_name ? 1 : 0) << '\t' << op.name << '\t' << op.sql;
+        // A queue delete's range end (BTREE-AB-001), a 13th field; a file
+        // written before it has 12, read as no range.
+        if (op.key_hi != 0) out << '\t' << op.key_hi;
+        out << "\n";
     }
     if (!out) return Status::IoError("the case file " + path + " was not written whole");
     return Status::OK();
@@ -360,6 +364,10 @@ StatusOr<LoadedCase> ReadCase(const std::string& path) {
         op.set_name = f[9] == "1";
         op.name = f[10];
         op.sql = f[11];
+        if (f.size() > kOpFields && !ParseUnsigned(f[12], op.key_hi)) {
+            return Status::InvalidArgument("case file line " + std::to_string(line_no) +
+                                           ": a numeric field is not a number");
+        }
         loaded.plan.entries.push_back(SimPlan::Entry{std::move(op), std::move(pending)});
         pending.clear();
     }

@@ -559,3 +559,61 @@ rule 6).
   every core). It is a build input, so the run does not stand for the
   commit's exact bytes: the tree was rebuilt clean and the suite was not
   rerun.
+
+### S5 landed 2026-12-05 (the stage's build half; the close follows)
+
+- [implemented] The simulator reaches the unlink (carried from S4), on
+  `wf-btree-ab-001` from `b364e9e69` (runner run 1796471692236). On the
+  seeds that unlink (3 mod 8) a queue delete stays 64 keys behind the
+  band the issues are in, and moves to the high band once a fresh named
+  key opens it (the consumer had been stuck in a low band that stopped
+  growing, so no queue delete fired); their btree relations declare
+  `name varchar(512)`, about 14 rows a leaf, so a relation grows past the
+  two leaves a head and a root leave. Those relations' names no longer
+  spill; the heap and constrained relations still do. A case file carries
+  a queue delete's range end as a 13th field (a 12-field file still
+  reads), pinned by `SimCase.AQueueDeletesRangeEndRoundTrips`.
+- [verified] Seeds 20261205003 + 8k, k = 0 to 11, at 3,000 ops in clean,
+  crash and sync-crash: 36 of 36 ok, 25 with `unlinked>0`, from 1 to 28
+  unlinked and as many freed (one crash run reads `unlinked=11 freed=12`:
+  an unlink after the counter's last read, freed by the mount). S4 read
+  `unlinked=0` on every seed.
+- [implemented] R3's multi-core cell (carried from S4):
+  `WalkSliceUnlinkFreeTest.AParkedWalkHoldsTheFreeAndTheIdsReuseUntilItEnds`
+  on the two-core rig, which now takes `Options::unit_stamps` (both
+  reactors publish, core 0's dispatcher stamps an unlink). The rig's
+  inbox pump, a task that never ends, is a host (`set_unit(false)`), as
+  `TcpServer::Host` is: as a unit it held its core's word for good, which
+  the cell's first run found. A walk is parked inside 370 unlinked leaves.
+  A probe submitted after the unlink waits for core 1 to publish past it
+  twice, then asks the free and has another relation take 400 rows of
+  pages: nothing is freed, no id is reissued, and the walk answers its
+  view. Once the walk ends, every core passes `s_L`, the 370 are freed, a
+  new relation's rows take their ids, and the old relation reads whole.
+  Gate 3 is opened by its bound in this cell; `EmptiedLeafFreeTest` pins
+  it. With gate 1 removed, the cell is red at three assertions: 370 freed
+  under the walk, the ids reissued, and the walk answering 20 rows of its
+  6,520. Reverted. The production submit sites (`checkpointer.cpp:559`,
+  `tcp_server.cpp:514`, `:851`) hold no unit that never ends.
+- [implemented] KG-520 restated, still open: both settings are off by
+  default, and a parent's leftmost child, a head leaf and a root leaf stay.
+- [verified] Review (`critics-developer`); the reviewer edited nothing.
+  Applied:
+  - B1: case files dropped `key_hi` (from S4), so a replay deleted one key
+    of a range;
+  - T1: in the first form of the cell, the writer task and the current
+    iteration's word held gate 1 without the walk; the probe task now
+    takes that away;
+  - T2: the free's status is asserted;
+  - cuts 1 to 3: shared setup in the unlink fixture, `InsertRows`, and
+    stamps on core 0's dispatcher only, as `Expeditor` has them;
+  - the KG entry's commit.
+
+  Rejected: none.
+- [verified] Gates: full suite green on the pre-review tree, 6,005 of
+  6,005 (295 s, 12:05 to 12:10 UTC, 21:05 to 21:10 KST). Full suite green
+  on the post-review tree, 6,006 of 6,006 (`ctest -LE bs-nightly -j4`,
+  Debug, 12:14 to 12:19 UTC, 21:14 to 21:19 KST). Both under `mlock build`,
+  granted at once. The new cell passed 5 of 5 runs in a row. Builds, tests
+  and the simulator took about 25 minutes, the stage's budget. Overhead is
+  measured at the close.

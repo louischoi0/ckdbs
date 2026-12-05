@@ -1696,7 +1696,19 @@ re-read sixteen**; the others are as true as the commit each names.
   its own order (`txn-aa-002-s2-decision.md` §3.1, §3.2); that order is
   BTREE-AB-001. Since its S1, `pass_emptied_leaves = on` lets a read
   walk pass such a leaf after one look at its slot directory: the leaf is
-  still fetched, only its slot loop is cut (`heap-and-tuple.md` §4.1e). What the user can do: `manual/sql/sql.md`
+  still fetched, only its slot loop is cut (`heap-and-tuple.md` §4.1e).
+  Since its S3 and S4, `unlink_emptied_leaves = on` has the retire unlink
+  such a leaf from its parent and its left sibling, and free its page once
+  every task and transaction begun before the unlink has ended and the
+  durable redo start is past it (`heap-and-tuple.md` §4.1e, `page.md` §5).
+  **The gap stays open**, restated at BTREE-AB-001-S5 (`wf-btree-ab-001`, read over
+  `b364e9e69`):
+  both settings are off by default (R4), so a walk still fetches every
+  emptied leaf unless the operator turns them on; and with the unlink on,
+  a root leaf, a relation's head leaf and every level-1 node's leftmost
+  child are never unlinked, so one emptied leaf per level-1 node stays in
+  the chain (F1 passes it), and an internal node left with that one child
+  stays. What the unlink buys on C02 is read in the order's close. What the user can do: `manual/sql/sql.md`
   §3 "A deleted row's retire", "A relation used as a queue". Owner: `heap-and-tuple.md`
   §4.1c.
 
