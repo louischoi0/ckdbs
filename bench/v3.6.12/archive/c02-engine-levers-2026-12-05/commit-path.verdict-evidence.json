@@ -1,0 +1,101 @@
+{
+ "area": "commit-path",
+ "verdicts": [
+  {
+   "id": "COMMIT-1",
+   "verdict": "confirmed",
+   "cycle_cut_ms_low": 0.25,
+   "cycle_cut_ms_high": 0.8,
+   "reasons": "The lever stands; its basis does not. [measured] The regression reproduces (tps = 3604 - 2416 x fraction in rep1; 3632 - 2517 and 3610 - 2568 in rep2 and rep3; scratchpad/commit/timeline.py), but the slope is confounded: the same run costs 334 ms (17.6 k pages, log_park 97 ms) after fast seconds and 1.1 to 2.2 s (log_park 0.6 to 1.8 s) otherwise, and tps falls 2 to 3 s before a long run starts (rep1 s109-113: 4685, 4097, 3557, 3073, 2116; run starts at 113.91). Run length follows the state before it: mean wall 521 to 714 ms after seconds at 4000 tps or more, 1,086 to 1,156 ms after mid seconds (scratchpad/vcp/ev1.py). [measured] Run starts are exogenous (5.000 s cadence), so tps by phase is the causal read: 3339, 2375, 3168, 3368, 3531 in rep1. Every second at the best phase gives +11.9 / +12.0 / +13.0 %; at the mean of the three best +8.1 / +8.9 / +10.8 %. That is the bound for removing every run's in-run effect: 0.39 to 0.60 ms, against the +14.4 % the regression gave. [derived] 20 runs instead of 120, each about 1.7 times larger, keeps about 30 % of that loss: direct cut 0.25 to 0.4 ms. [derived] A second route the coordinator did not price is device bytes: images -84 % takes about 33 % off the log and the zero-fill, and checkpoint pages fall about 70 %, so device bytes a transaction fall about 40 % (35.2 KB to about 20 KB). [measured] Fast phases shorten as fast-phase ingest rises: PostgreSQL about 112 MB/s and 15.5 s, KDS about 163 MB/s and 5.5 s, the set-aside rep about 199 MB/s and 3.2 s (scratchpad/vcp/phases.py). [assumed] If that relation is the device's, fewer bytes lengthen the fast share; 0 to 0.4 ms more, three points only. Against it: [measured] WAL-AD-001-S1 read 30 s and no cadence inside the A/A spread on scenario 5 (4 cores: 4,833 and 4,828 tps against 4,654 and 3,523), on 45 s cells from a rested device, which cannot see the sustained state. Overlap: the direct part is the same seconds as COMMIT-2 and COMMIT-5; the byte part overlaps COMMIT-3.",
+   "arithmetic_errors": [
+    "'if the checkpoint's wall share falls from 0.188 to 0.06-0.10 the rate rises 7 to 10 %' applies a confounded slope; the phase-locked bound for all runs is +8.1 to +13.0 %, and 20 larger runs recover about 70 % of it (+6 to +9 %)",
+    "The wall share would not fall in proportion to the run count: a 30 s run writes more pages than a 5 s run (estimate 25 to 30 k against 16.5 k)"
+   ],
+   "citation_errors": [
+    "WAL-AD-001-S1's 83 to 85 % is of image bytes a commit on scenario 5 at 1 and 4 cores, where images are 10 to 15 % of the log; applying it to C02's 39 % is an extrapolation",
+    "WAL-AD-001-Q4 (keep 5,000 ms) is CLA's proposal under auto gate, not the operator's word; the same file read no rate change at 30 s"
+   ],
+   "correctness_or_penalty_risk_missed": "Durability at group is kept. Replay range is about (cores + 1) x interval = 270 s of load; at 0.26 to 0.36 s a million records (WAL-AD-001-S1) the mount is an estimated 20 to 30 s, and the WAL directory about 6 GB; KG-034 says the steady range at 30 s is unmeasured. Score: lib/score.mjs:19 counts rt90 for a type if any rep fails, so KDS-0015 already pays Delivery's 0.10 (86.4 and 87.9 s against 80 s); more terminal throughput queues more deliveries (set-aside rep: 73,165 NOPM, Delivery p90 37.9 s), so this lever alone does not reach 'no penalty'."
+  },
+  {
+   "id": "COMMIT-2",
+   "verdict": "weakened",
+   "cycle_cut_ms_low": 0.1,
+   "cycle_cut_ms_high": 0.4,
+   "reasons": "[source-read] The mechanism is as cited: a step writes 64 pages on the data-sync thread and asks for a data-file sync each step, not waited on (src/wal/checkpointer.cpp:633-656); the sync is fsync on a buffered file (src/storage/file_page_device.cpp:291). [measured] 14,071 data syncs at 6.78 ms (95.4 s), and 54,484 log syncs begun beside one at 1,819 us against 262 us for the rest: 84.8 s of excess in 483 s of log-sync time. [measured] The long waits are the run's: of the roll-sampled gate wait (893 rolls, 2,167 ms), waits of 16 ms and over are 34.5 %, and 19 of those 21 rolls are inside a run (32.5 %) (scratchpad/vcp/gatex.py). So a causal in-run cost exists. The estimate is too high for three reasons. (1) Its base is the confounded +14.4 %; the bound for removing runs entirely is +8.1 to +13.0 % (0.39 to 0.60 ms). (2) Pacing removes no byte: the pages still reach the device cache and the log's cache flush still carries them; what goes is 117 data-file flushes a run and the burst (119 to 437 MB/s). (3) A run is long mostly because the log sync it waits on is slow (log_park 67.5 s of 112.8 s wall), which is the device's state as much as the run's doing. Taking 30 to 70 % of the bound: 0.1 to 0.4 ms. PostgreSQL supports the direction: it writes more data-file bytes (about 33 GB against 19 GB) spread over 90 % of the window with 1,303 fsyncs, and its commit wait is 2.0 times its mean sync against KDS's 8.6. Overlap: the same seconds as COMMIT-1's direct part; after COMMIT-1 the increment is about a third of this, 0.05 to 0.15 ms.",
+   "arithmetic_errors": [
+    "'3604 / 3150 = +14.4 %' is the regression's intercept over the mean; the causal bound is +8.1 to +13.0 %",
+    "'gate wait 8.4 ms inside a run against 1.4 ms outside' is correct for the sample, but the sample is taken at rolls and cannot see a segment body's build (asked at half a segment, src/wal/stream.cpp:549-557), so '51.3 % of the gate-wait sum' is a share of an incomplete total"
+   ],
+   "citation_errors": [
+    "'not started beside a log sync' has no meaning in this cell: the log is in a sync 80.5 % of the window (483 s of 600 s)"
+   ],
+   "correctness_or_penalty_risk_missed": "The per-step sync request has a stated reason the lever removes: checkpointer.cpp:650-654 keeps the unsynced backlog near one step so that a synchronous data-file sync landing mid-run (a carve's page 0, the reclaimer's maps) does not inherit a run's writeback. One sync at the end needs sync_file_range or an equivalent to keep that property, or DDL and file growth stall behind a run's whole backlog. A paced run that overruns the interval delays the next cadence run and the log's recycle point. The anchor-after-sync order is already the publish's. Durability at group is kept."
+  },
+  {
+   "id": "COMMIT-3",
+   "verdict": "weakened",
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0.6,
+   "reasons": "[measured] The bytes are right: 298 rolls x 64 MiB = 20.0 GB of 66.7 GB. [source-read] The body is 64 buffered 1 MiB writes and one fsync (src/wal/file_log_device.cpp:137-164). The rest of the basis fails. (1) The pool is not 'behind KDS_WAL_SEGMENT_POOL, off' at v3.6.12: commit 358011996 (v3.6.8-2) deleted it on the operator's word after WAL-AB-004-Q1 (c) ended the line; no file under src or include names it. (2) It was measured four times and the rate never left the A/A interval: WAL-AB-001-S4; WAL-AB-002-S3, 6,088 tps against 6,295 and 6,319; WAL-AB-003-S1 under DEV-FIXED, bytes and CPU only; WAL-AB-004-S1, 6,166 to 6,614 against 5,862 to 6,840. Device bytes a transaction fell 14 to 20 %, not 30 %. (3) GE-S3's 57 to 81 % off the spans did not repeat as a rate: GF-S1 read the spans 64 to 79 % down and 2,418 tps against 2,167 and 2,392 at 8 cores, the gain going to the flush wait-out (KG-511, 0.5 to 2.2 ms a commit). (4) A paced build read -3.9 and -5.3 % of the spans, inside A/A. (5) [measured] In C02 a body build costs nothing in fast seconds (4,605 against 4,573 tps); 12 isolated builds outside checkpoints read 2,835, 2,151, 3,222 tps around the build second (scratchpad/vcp/body.py), about 4 to 7 % of the window if every non-fast build costs that. What keeps the lever alive: all four A/Bs were 30 s cells at 4 cores from a rested device, which cannot show the sustained two-state pattern; the fast-phase-length relation (see COMMIT-1) says 30 % fewer bytes could lengthen fast phases. High end 0.6 ms on that model; low end 0 on the direct evidence. The byte effect overlaps COMMIT-1.",
+   "arithmetic_errors": [
+    "'assume 15 to 40 % off the 2.64 ms commit wait' has no measurement behind it in any cell where the rate was read; the measured rate effect of a no-body binary is zero within A/A in five results files"
+   ],
+   "citation_errors": [
+    "KDS_WAL_SEGMENT_POOL does not exist at v3.6.12 (deleted by 358011996, 'on the operator's word of 2026-12-04, after WAL-AB-004-Q1 (c) ended the line')",
+    "'GF's proof did not close' is superseded: WAL-AB-001-S1's proof replaced the seed with a keyed tag (C1'), the operator accepted it (Q1), and the format landed (kSegmentFormatVersion 3, include/kds/wal/record.hpp:527; superblock 44) and is still in the tree. Rebuilding the pool is therefore not a new format event",
+    "GE-S3's rate gain (+56 % at 8 cores) was not repeated by GF-S1"
+   ],
+   "correctness_or_penalty_risk_missed": "Reopening needs the operator to reverse a line the operator ended. The form 'an allocation that writes no data' returns unwritten extents, whose conversion lands inside the commit's sync (file_log_device.cpp:131-136: roughly doubling a flush on xfs) and removes the prewritten blocks COMMIT-4's write-through path needs; the two forms cannot be combined. The pooled form had a cold-file slow log write (WAL-AB-001-S5: 41 of 41 seconds on a taken body) that needed the preparer's read-back, and read 0.2 to 3.1 % more server CPU (WAL-AB-004 H2). [quiet-wrong] at recovery stays the main risk of any recycled body."
+  },
+  {
+   "id": "COMMIT-4",
+   "verdict": "confirmed",
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0.8,
+   "reasons": "The lever stands and its high end is understated; it is unmeasured. [source-read] WAL-AA-001 is written, not opened. The coordinator's basis ('GE read an RWF_DSYNC write as a write's plus an fdatasync's time') is GE's H5, measured buffered; GE's census says the flush-free FUA write exists for O_DIRECT only (KG-498's restatement; workorder-wal-aa-001 section 0), so that result does not bound this arm. [source-read] The device reports fua = 1 (ge-s0-census.md:90). What a direct write-through write would skip is the cache flush, and the flush is where the measured tail sits: (a) [measured] log syncs begun beside a data-file sync, 3.6 % of syncs and 20.5 % of sync time, and the 16 ms and over class, 32.5 % of the roll-sampled wait, in-run; (b) [source-read] the block layer runs one cache flush at a time (GE census), so the log's flush queues behind the data file's 14,071; (c) [measured] the 8 to 16 ms class is 42.7 % of the sampled wait, at 8 to 9 % of rolls outside runs and 20 % inside, which is KG-507's mode that a lone syncer on an idle host also sees. Whether that mode is the cache flush's is what WAL-AA-001 was written to read. [assumed] If a FUA write avoids (a) and (b) only: 15 to 30 % of the commit wait, 0.3 to 0.6 ms at the set-aside rep's 0.75 transfer. If it also avoids (c): up to 0.8 ms and more. If the drive stalls FUA writes in its slow state as it stalls flushes: 0. Overlap: it acts on the same in-run seconds as COMMIT-1, COMMIT-2 and COMMIT-5, and takes most of their gain if it works.\n\nCombined cut of the commit-path levers, overlaps removed: 0.3 to 1.2 ms of the 5.25 ms cycle. Parts: checkpoint in-run effect (COMMIT-1, COMMIT-2, COMMIT-5 together) at most 0.39 to 0.60 ms, realistic 0.25 to 0.45; byte-driven lengthening of the fast phase (COMMIT-1, and COMMIT-3 if reopened) 0 to 0.4; the flush itself (COMMIT-4) 0 to 0.8, mostly overlapping the first part. Ceiling: every second at the fast-class rate (4,764 tps, 30.8 % of seconds today; PostgreSQL's fast class on this host is 4,830) is x1.51, a cut of 1.77 ms. The 1.50 ms target needs 85 % of that ceiling; the commit path alone is not shown to reach it. The set-aside rep bounds proportional gains: sync mean +49.2 % gave commit wait +41.2 % and cycle +0.886 ms, so a 30 % shorter mean sync buys about 0.5 ms; only removing the tail (commit wait at PostgreSQL's 2 times the mean sync instead of 8.6) reaches about 1.6 ms.",
+   "arithmetic_errors": [
+    "The 0 to 0.3 ms range was set from a buffered measurement; the unmeasured arm's reach is the flush-borne tail, which is 30 to 75 % of the sampled sync wait"
+   ],
+   "citation_errors": [
+    "GE's 'an RWF_DSYNC write took a write's and an fdatasync's time' is H5 on a buffered descriptor; it is not a measurement of a direct write-through write",
+    "KG-499 is the one-core writer run-queue row; it does not apply at cores = 8"
+   ],
+   "correctness_or_penalty_risk_missed": "[quiet-wrong] if the device or a layer under the file system accepts FUA and does not honour it: a replied commit could be lost, with no error; this needs a power-cut proof or a device profile (IO-AD-001, written, not opened), not the sysfs flag alone. The flush-free path needs written extents, so the 20 GB zero-fill stays unless bodies are recycled. Each flush rewrites the tail block in place; the tear model must cover a block holding already-acknowledged records (the same exposure exists buffered today). Alignment padding raises log bytes a commit."
+  },
+  {
+   "id": "COMMIT-5",
+   "verdict": "weakened",
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0.15,
+   "reasons": "The stated mechanism is not what the data shows. [source-read] The data-sync thread already forces each step's pages out with an fsync (117 a run), so the kernel does not hold a run's pages to write 'at any time'; what bursts is the engine's own step loop. [derived] Opening the file direct changes the copy and the page cache, not the device's work: 19.1 GB still reaches the device and still needs a cache flush for durability, unless the writes are also write-through, which is a different lever with its own cost (16.5 k random FUA writes a run) that no file measured. IO-AB-001 is written, not opened; nothing was built or measured. Any gain is inside COMMIT-2's bound for the same seconds.",
+   "arithmetic_errors": [
+    "'0 to 0.3 ms beyond COMMIT-2' exceeds what is left of the in-run bound (0.39 to 0.60 ms in total) after COMMIT-1 and COMMIT-2"
+   ],
+   "citation_errors": [
+    "'the fsync forces 64 pages plus whatever else is dirty': with a sync asked every step the backlog is about one step (checkpointer.cpp:650-654); no measurement shows other dirty data-file pages"
+   ],
+   "correctness_or_penalty_risk_missed": "With the file direct the pool is the only cache. [measured] Rep 1 already evicts: pool_resident 115,664 of 131,072, 404,370 frames reclaimed in the window, 419,034 pool misses, and 79,922 statement page reads (61,567 of them Delivery's SUM over oc_order_line) that the page cache serves today. On a device at 3.27 ms a write those reads land on Delivery, the type already over its rt90 limit."
+  }
+ ],
+ "figure_corrections": [
+  "'About 1.4 commits a releasing sync' is mislabelled. 1.449 is wal_group_commits / wal_group_batches (218,771 / 150,950), one core's drain batches. Commits a releasing sync is 1,774,019 / 1,537,269 = 1.154 (rep 1 rollup, counted per core), and commits a device sync 1.165.",
+  "The regression tps = 3604 - 2416 x fraction reproduces but is not causal. Run starts are on an exact 5.000 s cadence; tps by phase gives a bound of +8.1 to +13.0 % for removing every run's effect (0.39 to 0.60 ms), not +14.4 %.",
+  "scratchpad/ts.py (tps = 2935 - 948 x ckfrac + 796 x bodymid) places the log clock 1 s early; scratchpad/commit/timeline.py's offset is the correct one. Nothing in the levers rests on ts.py.",
+  "The 'sync gate wait inside and outside a run' figures (8.4 ms and 1.4 ms; 14.9 % of rolls, 51.3 % of the sum) reproduce, but the sample is taken at rolls and cannot see a body build (asked at half a segment, src/wal/stream.cpp:549-557). By length: 16 ms and over is 34.5 % of the sum, 19 of 21 rolls in-run; 8 to 16 ms is 42.7 %, at 8 to 9 % of rolls outside runs and 20 % inside; 1 to 8 ms is 19.1 %.",
+  "Checkpoint pages: the 2.337 M counter (19.1 GB) includes publish batches (checkpointer.cpp:367, 649, 929). The run lines' pages field sums to 1,976,259 in the window (16.2 GB), the step phase only. Device bytes by writer stand at log 20.0, body 20.0, checkpoint 19.1, other 7.5 GB.",
+  "Of the 7.5 GB 'other', 0.887 GB is the engine's own log file in the window: 4,509,322 lines, 4,500,902 of them TXN_CONFLICT refusals at WARN (3,998,721 are oc_pay CALLs).",
+  "collect.json's os disk field 'flushes' is constant across the window (1,086,058 at both ends); 'flush_ms' moves by 1,524,754, which is the flush count (1,522,497 log syncs plus 14,071 data syncs, some merged). In the set-aside rep it is 1,551,333 against 1,113,346 writer syncs: the foreign writer issued about 0.43 M flushes, so that rep's elasticity is not from bytes alone.",
+  "Set-aside elasticity, re-derived: device sync mean +49.2 %, commit wait +41.2 %, cycle +0.886 ms (+16.9 %), NOPM -14.6 %. The cycle rose by 0.75 of the per-terminal commit-wait rise (1.179 ms) because lock wait fell 0.224 ms.",
+  "PostgreSQL figures reproduce from case.json rep 1: 1,801,801 syncs at 225.6 us, 1.09 commits a sync, 448 us of sampled commit wait a write commit, 35 requested checkpoints, 1,303 fsyncs, 5.1 s of sync, 51.0 GB at 0.53 ms a write. One difference: checkpoint write_ms is 540,040, which is 15.4 s a checkpoint and 90 % of the window, against the notes' 16.1 s and 596 of 600 s (possibly from raw logs, not checked).",
+  "Not in the notes and decisive for the reading: PostgreSQL's fast class (4,000 tps and over) is 48 to 49 % of seconds at 4,830 to 4,863 tps; KDS's is 30.8 % at 4,764. The two engines run at the same rate in fast seconds; the gap is time in the fast state. Fast phases last 15.5 s (PostgreSQL), 5.5 s (KDS), 3.2 s (set-aside rep); slow phases 14, 10.9 and 10.5 s.",
+  "Checkpoint pattern: 39 short and 81 long runs is a repeating short, long, long sequence locked to the 5 s cadence (cycle 15 to 20 s, mean 16.3 s), which is the 17.5 s period the notes found in the tps autocorrelation."
+ ],
+ "missed_levers": [
+  "[design] A cadence run deferred while the log's recent sync is slow, with a bounded deferral: [measured] a run after fast seconds costs about 500 transactions (334 ms), one after mid or slow seconds about 2,600 (1.1 to 2.2 s), and fast phases recur every 16.3 s. Estimate 0 to 0.3 ms, the same seconds as COMMIT-1 and COMMIT-2. Durability unaffected; replay range grows by the deferral.",
+  "[design] A bounded, adaptive gather before a sync when the previous sync was long. GC-R3 (d) and wal.md section 6-3 exclude a commit delay by rule; it was never measured. [measured] 70 % of commits wait two syncs, but w3 (1,775 us) is 1.84 times w4 (965 us), so most of w3 is the rest of a long sync already in flight, which no gather can join. It helps only where long syncs are consecutive; the reps carry no per-sync sequence to size that. Estimate 0 to 0.3 ms; durability at group kept.",
+  "[design] The data file synced with fdatasync instead of fsync (src/storage/file_page_device.cpp:291): 14,071 syncs a window at 6.78 ms. On a buffered file each write moves the timestamps, and fsync forces a journal write for them that fdatasync skips; each journal write adds a flush to the one-at-a-time queue the log's sync waits in. Unmeasured; size changes and extent conversions are still covered by fdatasync.",
+  "[design] The engine's log file off the WAL's device or refusals not logged at WARN (log_level, kds.conf.sample:759): 0.887 GB and 4.5 M lines in the window, 1.3 % of device bytes plus the formatting on reactors. Small; the refusals themselves belong to the hot-row area.",
+  "Not available on this host, stated for completeness: the log on a device of its own (KG-508, GE's candidate D). The stand-in arm took 35 % off the two spans at 8 cores; the host has one physical device."
+ ]
+}

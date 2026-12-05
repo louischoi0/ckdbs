@@ -1,0 +1,322 @@
+{
+ "area": "The hot row inside the engine: oc_warehouse and oc_district row locks, the lock table's wake, the CALL path, and the release at 'group' (v3.6.12, 90716c791; case DBC-C02-ICR-KDS-0015)",
+ "summary": "[measured] Rep 1 (collect.json relation_stats, end minus start; driver.json): oc_warehouse 3,727,290 parks and 2,056.5 s = 4.56 parks and 2.515 ms a Payment (817,858 Payments), 552 us a park; oc_district 527,240 parks and 537.9 s; together 1.42 ms of the 5.25 ms cycle. Reps 2 and 3 read 2.598 and 2.453 ms a Payment. [derived] The warehouse row is granted once every 734 us (600 s / 817,858) with 3.43 Payments parked on it on the mean (2,056.5 s / 600 s). That interval holds: the holder's own five statements and commit append, 240 to 380 us ON_CPU (assumed split of CALL's 667 us); the holder parked on its district row behind a NewOrder, 277 to 289 us; hand-off and idle, the remaining 65 to 215 us. [measured] The district part is direct: in the last 200 MB of rep 1's engine.log, 59,832 of 143,097 district-row refusals (41.8 %) are CALL oc_pay's, each made with the warehouse row held (U is kept through the park, src/server/command_dispatcher.cpp:527-530). [measured] The parks are bimodal (lock_waits ring, 26,414 warehouse rows): median 173 us, 66.7 % under 300 us, and the 22.1 % at 700 us or more carry 75.8 % of the time: the queue is made by a minority of long holds, not by the mean hold. [measured][source-read] Who holds a district row long: a template NewOrder for its whole body (about 0.85 to 1.0 ms), and the 9.1 % of NewOrders with 15 lines (78,062), which run as explicit transactions (harness tmpl.rs:37, MAX_LINES 14 from the engine's kMaxTemplateParameters = 16) and hold the row across 65 client round trips. [source-read] A release wakes every waiter and none is granted (src/txn/lock_table.cpp:407-427); a woken CALL keeps its transaction, its kept parses and bindings, and re-dispatches only the refused body statement (compile, new view, descent, ask): [measured] 24.9 us a refused attempt (841,035 logged). [source-read] At 'group' the locks go at the commit record's append, not at the sync (src/txn/manager.cpp:412-425, :363), and [measured] the set-aside rep agrees: commit wait 2.88 to 4.07 ms, warehouse wait down from 2.515 to 2.149 ms a Payment. [derived, model] A closed-loop queue model calibrated to rep 1 (/tmp/claude-1000/s/400469866438/scratchpad/hotrow/hr_model.py and hr_model_g.py) reads: taking the district claim before the warehouse row cuts the cycle 0.51 to 0.81 ms (three calibrations); wake-one alone is 0.04 to 0.10 ms worse; and a 1 ms shorter commit wait alone is worth only 0.25 to 0.50 ms, because the terminals it frees queue on the warehouse row. The 40 to 64 serialization aborts a rep are all 'oc_pay statement 2': the claim-first re-run is counted once a CALL, not once a body statement.",
+ "levers": [
+  {
+   "id": "HOT-1",
+   "title": "A CALL claims its parameter-keyed rows at its head, so the warehouse row is never held across a district wait",
+   "kind": "spec-decision",
+   "mechanism": "[source-read] Today a row unit is asked at the row, inside the write walk's page hold (src/server/command_dispatcher.cpp:16372-16392, Claim; BorrowChain :19199-19320). oc_pay's statement 1 takes U on the warehouse row; statement 2 asks the district row and, refused, parks with every earlier borrow held (:527-530, 'The wait holds what the refused attempt borrowed'); the U goes only at FinishCommitBody (src/txn/manager.cpp:363). [design] At a CALL's head, after BEGIN (:4772-4776) and before statement 1, the executor tries the tuple units of every body statement whose WHERE is `key = $parameter` (oc_pay: w_id = $w, d_key = $dk, c_key = $ck; harness tmpl.rs:116-118) with TryAcquire, all or nothing: if one is refused, the granted ones are released and the call parks on the refused unit holding nothing, then tries again. Each statement still makes its own Claim and conflict check (the unit is already covered, lock_table.cpp:176-187). EN's claim-before-view (BeginWrite, :19044-19062) is the existing precedent for a claim taken before the statement that needs it. Variant B [design]: no head claim; a call refused at statement k > 1 while a unit it holds has waiters is rolled back by the server, parks holding nothing and runs again claiming the refusing unit first.",
+   "evidence": [
+    {
+     "claim": "oc_warehouse: 3,727,290 parks, 2,056.5 s = 4.56 parks and 2.515 ms a Payment; oc_district 527,240 parks, 537.9 s",
+     "source": "/home/ukjin/bench-runs/dpa/runs/20261204-215506/DBC-C02-ICR-KDS-0015/rep1/collect.json relation_stats, engine_end minus engine_start; driver.json tx.payment.commits 817,858",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "41.8 % of district-row refusals are Payment's (59,832 CALL oc_pay refused on a row other than id=1, against 76,824 CALL oc_no_* and 6,441 explicit UPDATE oc_district)",
+     "source": "rep1/engine.log, last 200 MB, lines 'ERR TXN_CONFLICT' classified by statement text with awk",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "A Payment waits 289 / 282 / 277 us for its district row (rep 1 / 2 / 3): district wait total less NewOrders x the explicit NewOrder's 352 / 365 / 352 us (statement_stats 'UPDATE oc_district SET d_next_o_id', total_us less cpu_us a call)",
+     "source": "rep1..3 collect.json statement_stats and relation_stats; script /tmp/claude-1000/s/400469866438/scratchpad/rel.py",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "Warehouse parks are bimodal: p50 173 us, p90 1,584 us, p99 4,900 us; 22.1 % of parks are 700 us or longer and carry 75.8 % of the wait time",
+     "source": "rep1 collect.json engine_end.lock_waits, 26,414 rows with rel_oid 4000",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The U is kept across a body statement's lock wait and released at the commit record's append",
+     "source": "src/server/command_dispatcher.cpp:527-530, :4868-4872; src/txn/manager.cpp:412-425, :363",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "Model: cycle 5.305 -> 4.497 ms (calibration A), 4.734 -> 4.181 (B), 4.673 -> 4.154 (group-commit clumping); warehouse wait a Payment 2.50 -> 0.26, 1.65 -> 0.18, 1.85 -> 0.30 ms",
+     "source": "/tmp/claude-1000/s/400469866438/scratchpad/hotrow/hr_model.py, hr_model_g.py (3 seeds, 30 s simulated each)",
+     "tag": "[derived]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.3,
+   "cycle_cut_ms_high": 0.8,
+   "estimate_basis": "1. District wait inside the warehouse hold: 277-289 us a Payment [derived], 38-39 % of the 734 us between grants. 2. Proportional floor: 0.385 x 2.515 ms = 0.97 ms a Payment x 0.4475 Payments a transaction = 0.43 ms; less the district-side growth the model shows (+0.05 to +0.20 ms a transaction, Payments now queue on the district row first) = 0.23 to 0.38 ms. 3. Queue model, which also removes the variance term: -0.51, -0.55 and -0.81 ms in three calibrations. 4. The model overstates how elastic the warehouse queue is: for the set-aside rep (commit wait x1.41) it predicts the warehouse wait falling 24-34 % where 15 % was measured (2.515 -> 2.149 ms), so the low end is step 2's, the high end step 3's best.",
+   "correctness_risk": "No hard invariant moves and no result changes while each statement still runs its own Claim and CheckWriteConflict: a unit held earlier is stricter isolation, and a statement's view is minted after the claim (EN-S2's order, txn.md §5). A claimed key whose row does not qualify stays claimed to the decide ('Rows are claimed that are not returned' is already admitted for a locking read). [quiet-wrong] only if a head claim were read as permission to skip the statement's own conflict check or CR-S1's ceiling wait. Variant B rolls a call back inside the server: undo and a TXN_ABORT record per restart (model: 0.22-0.26 restarts a Payment); an issued key burned by the restart is admitted by invariant 11.",
+   "penalty_risk": "Deadlocks: the head tries all-or-nothing and waits holding nothing, so it adds no wait-for edge; C02's count stays 0 by construction. Starvation: a call needing several units free at once has no queue position; it is bounded by the call's one fault net (template.md:213-216) and would surface as a lock-timeout abort (0.002 per 10k) - none expected at a district row free about 80 % of the time. Higher NOPM queues more Deliveries (about +10 to +18 %), which worsens Delivery's rt90 unless the Delivery area holds.",
+   "prior_work": "FS (workorder-fs-hot-row-hold.md, written, not opened) names 'a holder's lock wait as a refusal' and 'hot row last' as levers to price and priced neither. TXN-AA-001's F4/C4 is paper only (S4 not landed; its census §7 item 3 says the split of waits between Payment and NewOrder 'is not in the archive's files' - it is read here from engine.log). EN-S2 built the claim-before-view for one row of one re-run. Nothing owns a head claim.",
+   "verify_by": "Before building: FS-Q2's held_us accounting, or a counter of lock parks taken while the waiter holds a unit that has waiters, at C02. After: behind a setting defaulting to today's (TXN-AA-001 R1), interleaved A/B by the archive's harness; read oc_warehouse lock_wait_us a Payment (expect under 0.6 ms from 2.5), oc_district lock_wait_us a transaction, lock_deadlocks, sys.lock_waits outcomes, driver aborts.",
+   "confidence": "medium",
+   "needs_decision": "Operator: txn.md §5 does not say a unit may be asked before its statement outside EN's one re-run; template.md:207-208 says a body statement waits 'exactly as a statement of a client's explicit transaction is', which a head claim departs from. Variant B also changes template.md:232-233 ('the server retries no call', CN-11 O8). No AR0 D-item is touched (D9(a)'s parent share is unchanged).",
+   "other_effect": "Refused attempts fall from 4.56 to about 1-2 a Payment (model), 60-90 us of ON_CPU a Payment at 24.9 us each. Payment p90/p99 (13.1 / 27.0 ms) lose the long-hold queue. The 'statement 2' serialization aborts disappear (the view is minted under the claim). It is the precondition for commit-path gains to reach NOPM: model, commit wait x0.6 alone -0.25 to -0.50 ms, with HOT-1 -1.29 to -1.48 ms."
+  },
+  {
+   "id": "HOT-2",
+   "title": "The compiled body kept, and RETURNING ... INTO read from the row the write holds (GB-S4/GB-S5), priced through the district and warehouse holds",
+   "kind": "code-structural",
+   "mechanism": "[source-read] A call keeps each statement's parse and binding (src/server/command_dispatcher.cpp:4790-4803) and nothing else: every body statement is compiled at every call (docs/spec/template.md:495-498; KG-483, docs/inflight/known-gaps.md:5544), and a write's RETURNING ... INTO parses, binds and describes the statement again, resolves the relation again and descends to the row again (WithReturning, :15469-15490; template.md:513-515; KG-491). In oc_pay two such repeats and five compiles run under the warehouse U; in a NewOrder template about 11.5 repeats (district, order, one a stock line) and about 22 compiles run under the district U. [design, GB's] Keep the compiled form of the keyed update and INSERT ... VALUES, and take the carried values from the after-image under the write's page hold.",
+   "evidence": [
+    {
+     "claim": "No compiled body is kept; RETURNING ... INTO pays RETURNING's repeat",
+     "source": "docs/spec/template.md:495-498, :513-515; docs/inflight/known-gaps.md:5544 (KG-483), :5556 (KG-490), KG-491",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "CALL: 1,597,418 calls, 667 us ON_CPU each (ON_CPU is wall time inside polls, latch waits included: docs/spec/sys-views.md:367-369)",
+     "source": "rep1 collect.json statement_stats",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "One-core cost of the repeat's front end 0.9 to 1.4 us; compile 7.7 % of a keyed update's CPU",
+     "source": "instructions/v3.6.0/workorder-gb-template-read-modify-write.md:604-607, :752; known-gaps.md KG-490",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Model: NewOrder hold -100 us -> cycle -0.10 ms; -250 us -> -0.20 to -0.23 ms; Payment hold -50 us -> -0.10 to -0.15 ms",
+     "source": "/tmp/claude-1000/s/400469866438/scratchpad/hotrow/hr_model.py, hr_model_g.py",
+     "tag": "[derived]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.05,
+   "cycle_cut_ms_high": 0.3,
+   "estimate_basis": "1. At C02 a keyed statement costs 5 to 10 times its one-core CPU in ON_CPU (explicit UPDATE oc_stock 26.2 us, SELECT oc_stock 21.3 us), because each page pin meets the frame-table latch; a repeat's extra descent and name resolution is assumed 5-10 us, a compile 2-5 us. 2. NewOrder hold: 11.5 x 5-10 + 22 x 2-5 = 100-225 us less what cannot be kept, taken as 60-200 us; Payment hold 20-50 us. 3. Model: 0.08 to 0.30 ms before HOT-1. 4. After HOT-1 the queue's leverage is mostly gone and the direct part remains: 0.469 x 60-200 us + 0.4475 x 20-50 us = 0.04 to 0.12 ms.",
+   "correctness_risk": "A kept compiled form is [quiet-wrong] if served across a DDL: GB-R9's key (template row version, relation oids and column-set generation, schema word, namespace, plan clause) is the guard. A carried value read from the after-image must be the bytes the write produced under its hold (GB-R1).",
+   "penalty_risk": "None expected: no lock rule, wake or release point changes.",
+   "prior_work": "Owned by GB (workorder-gb-template-read-modify-write.md, OPEN; GB-S4 'kept compiled, kind by kind' is its next stage, GB-S5 its measurement). GB prices it as CPU of the body (2.0 % of D); it is not priced as lock hold at a contended cell.",
+   "verify_by": "GB-S5's A/B run at C02 rather than a one-core cell: oc_district lock_wait_us a NewOrder, oc_warehouse lock_wait_us a Payment, CALL cpu_us.",
+   "confidence": "low",
+   "needs_decision": "None new: GB-Q8/GB-R9 as marked.",
+   "other_effect": "Server CPU a transaction falls; the per-statement costs at C02 (assumed above) are unmeasured."
+  },
+  {
+   "id": "HOT-3",
+   "title": "A tuple ask on a fenced relation reads that relation's fences only, not all 64 partitions",
+   "kind": "code-local",
+   "mechanism": "[source-read] A tuple-unit grant reads a striped per-relation fence counter and, when it is non-zero, runs FenceCoversKey, which takes every one of the 64 partition latches in turn and scans every entry (src/txn/lock_table.cpp:320-329, :566-597; the counter is striped by Mix(rel) % 64, :118-120). Delivery's `UPDATE oc_order_line ... WHERE ol_key >= lo AND ol_key <= hi` declares its window in U before it walks and holds it to the Delivery's decide (docs/spec/txn.md:1204-1209), and four workers hold up to ten windows each for a transaction of about 38 ms, so oc_order_line's counter is non-zero nearly always and every NewOrder order-line INSERT's X ask walks the whole table - inside the district row's hold. [design] Keep each relation's fences in a list of its own under one latch, or publish a conservative fenced key hull per relation (raised before the fence is published, lowered only at count zero) that lets a key outside every window skip the walk.",
+   "evidence": [
+    {
+     "claim": "contention_fence_walks 8,012,542 in the window (8.10 M and 7.85 M in reps 2 and 3) against about 8.57 M order-line inserts; 8.01 M x 64 = 513 M partition-latch acquisitions",
+     "source": "rep1..3 collect.json meta, section contention (instance sums), end minus start",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "contention_lock_partition_waits 2,087,948 (0.60 s waited)",
+     "source": "rep1 collect.json meta",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The walk takes every partition latch and scans every entry",
+     "source": "src/txn/lock_table.cpp:566-597, :320-329",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.02,
+   "cycle_cut_ms_high": 0.12,
+   "estimate_basis": "1. A walk is 64 latch pairs and 64 entry vectors whose cache lines eight reactors keep moving: assumed 3-10 us a walk (unmeasured). 2. 9.35 walks a NewOrder = 28-94 us of the district hold; 8.01 M walks = 24-80 s of ON_CPU, 13-44 us a transaction. 3. Model: NewOrder hold -100 us = -0.10 ms; scaled to 28-94 us, -0.03 to -0.10 ms, plus the direct 0.469 x 28-94 us = 0.01-0.04 ms already inside it.",
+   "correctness_risk": "[quiet-wrong] if a tuple ask can miss a fence: the publish-then-verify order (lock_table.cpp:163-168, :300-330) must hold for the new structure - the list or hull is raised before the fence's entry is published and never narrowed while the count is non-zero, or a row X inside a U window is granted and a walk's one-state guarantee (txn.md §5) is lost.",
+   "penalty_risk": "None if the ordering argument holds; a missed conflict would show as a broken consistency condition, which invalidates the case.",
+   "prior_work": "AO-R3 chose the counter-gated all-partition scan because 'the common case does not run this at all' (lock_table.cpp:569-572); at C02 it runs for 93 % of order-line inserts. No order or known gap owns it.",
+   "verify_by": "contention_fence_walks at C02 (expect near 0), CALL cpu_us, oc_district lock_wait_us; a perf sample of FenceCoversKey before building prices step 1.",
+   "confidence": "low",
+   "needs_decision": "None: txn.md §5's fence rule is unchanged; lock_table.hpp's concurrency note is restated.",
+   "other_effect": "Removes 513 M latch acquisitions a window from the lock table's partitions, which every other ask and release shares."
+  },
+  {
+   "id": "HOT-4",
+   "title": "A call's trailing point read of a row it holds runs after the release, at the call's own commit LSN",
+   "kind": "code-structural",
+   "mechanism": "[source-read] oc_pay's statement 5 is a SELECT of the customer row statement 3 wrote (harness tmpl.rs:119-120); a body's SELECT is run to its end inside the call, before the commit (src/server/command_dispatcher.cpp:4857-4864), and compiles at every call (template.md:488-493), all under the warehouse and district U. [design] Where the body's last statements are point reads by tuple key of rows the call holds a claim on, run them after FinishCommitBody's release, under a view fixed at the call's commit LSN, while the commit waits for its sync (2.88 ms a writing commit): the claim guarantees no other writer changed the row between the call's write and its commit, so the bytes are the ones the in-transaction read returns.",
+   "evidence": [
+    {
+     "claim": "A body SELECT runs to its end before the commit, on the call's stack",
+     "source": "src/server/command_dispatcher.cpp:4857-4864, :4893-4895; docs/spec/template.md:200",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "A keyed customer read costs 14.8 us ON_CPU as a named statement; a body's point read also pays a compile (12.6-21.9 % of its CPU at one core)",
+     "source": "rep1 collect.json statement_stats 'SELECT c_balance, c_first...'; known-gaps.md KG-490",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Model: Payment hold -50 us = cycle -0.10 to -0.15 ms",
+     "source": "/tmp/claude-1000/s/400469866438/scratchpad/hotrow/hr_model.py, hr_model_g.py",
+     "tag": "[derived]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.02,
+   "cycle_cut_ms_high": 0.09,
+   "estimate_basis": "1. Statement 5 under the hold: assumed 15-30 us ON_CPU (14.8 us named, plus the body's compile). 2. Model slope 2-3 us of cycle a us of Payment hold before HOT-1: 0.03-0.09 ms. 3. After HOT-1 the read still leaves the terminal's path only if it fits inside the commit wait, which it does: 0.4475 x 15-30 us = about 0.01 ms; low end 0.02.",
+   "correctness_risk": "[quiet-wrong]: valid only for a read of rows the call claimed and of nothing else; a read that names any other row, a join, or a row under no claim would see commits made after its place in the body. A refusal after the commit record is appended (pool refusal, page read) has no rollback to give: the call would have to answer the commit with the rows missing or an UNKNOWN-like error, which no spec admits today.",
+   "penalty_risk": "None on aborts or deadlocks; a post-commit refusal would be a 'failed' transaction (0.02 per 10k) if it could occur.",
+   "prior_work": "None found. template.md §4 fixes a SELECT's rows as 'read whole before the commit' ([quiet-wrong] note at command_dispatcher.cpp:4857-4861).",
+   "verify_by": "A rig cell comparing the reply bytes of both orders under a concurrent writer of the same customer; C02 A/B on oc_warehouse lock_wait_us.",
+   "confidence": "low",
+   "needs_decision": "Operator: template.md §4's 'read whole before the commit', and what a post-commit read refusal answers.",
+   "other_effect": "Shortens the district hold of a Payment by the same amount."
+  },
+  {
+   "id": "HOT-5",
+   "title": "The hand-off gap: a woken lock waiter polled first in its round, and a bounded spin before the reactor's idle block",
+   "kind": "code-local",
+   "mechanism": "[source-read] A release flips every waiter's slot under the partition latch and kicks each waiter's core once, an eventfd write only if that reactor is sleeping (src/txn/lock_table.cpp:407-445; include/kds/sched/waker_table.hpp:136-147). The reactor blocks in epoll as soon as a round changes nothing (src/sched/scheduler.cpp:195-240, :376-424), and a woken waiter is polled in queue order behind the round's other tasks; a CALL on the same core runs its whole body without yielding (command_dispatcher.cpp:4803-4891). [design] (a) poll tasks whose wait predicate turned true before newly submitted statements in a round; (b) spin on the idle word for a bounded time (a setting, 0 = today) before raising the sleeping bit.",
+   "evidence": [
+    {
+     "claim": "A resumed task waits 35.6 us from its round's start to its resume (27,456,872 us / 770,104 resumes, one core)",
+     "source": "rep1 collect.json meta sched_rq_resumed_us, sched_rq_resumed_count (the answering core's)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "A commit's wake-to-resume (w5_resume) is 119 us on the mean",
+     "source": "rep1 collect.json meta cwf_w5_resume_us 26,708,657 / cwf_w5_resume_n 224,436",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "A reactor is in an idle block 56.5 % of the window, 142 us a block (339.2 s over 2,387,009 blocks, one core); 3,212,133 kicks written instance-wide",
+     "source": "rep1 collect.json meta sched_idle_block_us, sched_idle_blocks, sched_wakes_sent",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Model: wake latency 20-150 us -> 5-30 us = cycle -0.07 ms (clumped) to -0.16 ms (calibration A)",
+     "source": "/tmp/claude-1000/s/400469866438/scratchpad/hotrow/hr_model.py, hr_model_g.py",
+     "tag": "[derived]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.02,
+   "cycle_cut_ms_high": 0.15,
+   "estimate_basis": "1. Hand-off plus idle is 65-215 us of the 734 us between warehouse grants (734 less own work 240-380 less district wait 277-289). 2. With wake-all the row goes to the first of about 3.4 woken waiters to ask, so the gap is the fastest waiter's latency; (a) removes up to the 35.6 us round wait, (b) the sleeping reactor's wake, assumed 5-30 us. 3. Model for the whole latency cut: -0.07 to -0.16 ms; half of it assumed reachable for the low end. 4. After HOT-1 the lock part shrinks with the queue; the commit resume (w5) and statement arrivals keep whatever (b) gives them, which is another area's figure.",
+   "correctness_risk": "None to results: the park is level-triggered and re-polled (lock_table.hpp header, 'a waiter no kick reaches costs one idle block, never liveness'). (a) changes the scheduler's FIFO order within a round (sched.md §3).",
+   "penalty_risk": "(b) raises CPU from 2.7 cores toward the spin bound on eight pinned P-cores under a 220 W package limit: a frequency drop would cost every type's latency; (a) can delay a newly arrived statement behind resumed ones by one poll.",
+   "prior_work": "FZ (closed narrow) priced queue levers L1-L8 at about 0.2 % of latency at scenario 5 and left L6 undetermined; EN-S1 made the kick lossless; KG-479 and KG-502 are the idle block's and the unbooked pre-frame wait's entries. TXN-AA-001's C1 is a spin for latches, not for the reactor. No order owns (a) or (b).",
+   "verify_by": "sys.run_queue_waits 'resumed' part and cwf_w5_resume at C02 with the setting off and on; server CPU and package power beside them.",
+   "confidence": "low",
+   "needs_decision": "sched.md §3/§7's idle policy; the spin bound as a new setting (default 0).",
+   "other_effect": "(b) also shortens every client round trip that finds the reactor asleep - 65 of them lie inside an explicit 15-line NewOrder's district hold (model: -1 ms of that hold = cycle -0.26 to -0.29 ms) - and the commit's w5_resume."
+  },
+  {
+   "id": "HOT-6",
+   "title": "The claim-first re-run counted per body statement of a CALL, not per CALL (the serialization aborts)",
+   "kind": "code-local",
+   "mechanism": "[source-read] A READ COMMITTED statement that lost to a writer committed after its view is re-run once, claiming the row first, only while `claim_first_spent() != parking_statement_` (src/server/command_dispatcher.cpp:19628-19648); the re-run records the DispatchAsync call's number as spent (:556-561, :1152, :1202; include/kds/server/command_dispatcher.hpp:3516-3536). For a CALL that number is the whole call's, and nothing resets it between body statements (:4879-4881). So when statement 1 (warehouse) has used the re-run, a statement 2 (district) that loses the same narrow race is refused: CheckWriteConflict's 'row id=N was written by transaction T' (src/txn/manager.cpp:205-215) with no blocker noted, the call rolled back (EndUnfinishedCall, :4923-4941). [design] Key the allowance by (call, body statement ordinal), or clear it where the loop advances `run->next`.",
+   "evidence": [
+    {
+     "claim": "Serialization aborts 40 / 64 / 63 (37 in the set-aside rep); every rep's last_error is 'row id=1xx was written by transaction ...; template 'oc_pay' statement 2 (at byte 191 of its source)'",
+     "source": "rep1..3 and rep3.set-aside-oracle-io driver.json aborts, last_error",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "contention_claim_first_reruns 52,519 / 54,254 / 51,891 in the window; commit.ceiling_wait count 0",
+     "source": "rep1..3 collect.json meta (instance sums), wait_stats rollup",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The allowance is the dispatched statement's, which for a call is the call",
+     "source": "src/server/command_dispatcher.cpp:19632, :556-561, :1152; include/kds/server/command_dispatcher.hpp:3518-3524",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0,
+   "estimate_basis": "Throughput: 64 aborted Payments of about 6 ms each are 0.4 s of 9,600 terminal-seconds: 0. Score: 40-64 aborts over 1.89 M commits = 0.21-0.34 per 10k x 0.002 = a factor of 0.9993-0.9996, so +0.04 to +0.07 % of score. Consistency check of the mechanism: P(statement 1 re-ran) at most 52,519 / 817,858 = 6.4 %, P(statement 2 loses the view-to-claim race) about 280 district commits a second x 10-20 us = 0.3-0.6 %, product x 817,858 = 150-300 an upper bound against 40-64 counted.",
+   "correctness_risk": "None new: each re-run is CR's and EN's, taken with the row's claim already held by the transaction and bounded by the call's fault net (:504-520). It must stay off for a statement that wrote a row (:19622-19626).",
+   "penalty_risk": "Lowers 'other aborts'; cannot raise deadlocks (the re-run asks no lock, draws no wait-for edge: txn.md §5, CR-R4b).",
+   "prior_work": "EN-S2/S4 built the one re-run; CR-S1 (closed narrow, KG-472) added the ceiling wait. TXN-AA-001's census §7 item 4 lists these aborts as unexplained ('templates-on aborts 16 to 54 times a repetition ... where templates-off and PostgreSQL abort 0').",
+   "verify_by": "A rig cell: a call whose statement 1 and statement 2 each lose once; at C02, driver aborts.serialization (expect 0) and contention_claim_first_reruns.",
+   "confidence": "medium",
+   "needs_decision": "txn.md §5 says 'a statement that has written nothing is run again at its first such loss' and template.md:207-208 says a body statement is run again 'exactly as a statement of a client's explicit transaction is'; the code is narrower than both. Reported as a spec/code conflict for the operator, not resolved here.",
+   "other_effect": "HOT-1 removes the same aborts by minting each view under the claim."
+  },
+  {
+   "id": "HOT-7",
+   "title": "A refused attempt that parks and runs again writes no WARN line (or log_level = error)",
+   "kind": "setting",
+   "mechanism": "[source-read] LogStatement reports every dispatch whose reply begins 'ERR ' at Warn, with the statement's whole text (src/server/command_dispatcher.cpp:1683-1707); a lock refusal that is about to park and be re-run is such a reply. Each line is one string build and one write(2) on an O_APPEND descriptor all eight reactors share, with no logger lock (src/base/log.cpp:120-138; include/kds/base/log.hpp:44-48), so appends serialize on the file in the kernel. The case ran at log_level = info (kds.conf.sample:759). [design] As a setting: log_level = error. As code: log a refusal only when it is the statement's answer.",
+   "evidence": [
+    {
+     "claim": "5,449,897 'was written by transaction' lines; engine.log is 1,090,309,437 bytes for a 720 s run",
+     "source": "rep1/engine.log, grep -c and stat",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "4,448,320 lock refusals in the 600 s window = 2.43 a transaction",
+     "source": "rep1 collect.json wait_stats rollup, app.lock_conflict",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0.02,
+   "estimate_basis": "2.43 lines a transaction x an assumed 1-3 us a line (format plus a buffered write) = 2.4-7 us of waiter ON_CPU a transaction, on a core whose other session may be runnable; at most a few us of cycle. The file's 1.5 MB/s of dirty pages is 1.4 % of the device's 111 MB/s.",
+   "correctness_risk": "None. With log_level = error the operator loses every WARN, including the fault net's defect report (AO-R8) and a stop's reason; the code form keeps them.",
+   "penalty_risk": "None.",
+   "prior_work": "None found.",
+   "verify_by": "The same cell with log_level = error: engine.log size, CALL cpu_us, device bytes.",
+   "confidence": "medium",
+   "needs_decision": "None for the setting; the code form changes what `warn` shows (manual/server/server.md §2).",
+   "other_effect": "Removes about 1 GB of log file a run from the device the WAL syncs on."
+  }
+ ],
+ "rejected": [
+  {
+   "idea": "Wake-one / FIFO hand-off (TXN-AA-001 C2: a release wakes the first waiter and those compatible with it)",
+   "why": "[derived] The model reads it 0.04 to 0.10 ms worse on the cycle (5.305 -> 5.403; 4.673 -> 4.716): the row then waits for one particular waiter's wake where today the fastest of about 3.4 takes it. [measured, prior] EN-S4 measured a hand-off on a hot row at eight writers at -27 % against barging (instructions/v3.5.0/workorder-en-two-core-cells.md:446-456). What it saves is CPU off the row's critical path: 4.56 refused attempts x 24.9 us = 114 us of ON_CPU a Payment on the waiters' cores. TXN-AA-001-S2 is opened and unbuilt; its H3 (waits a transaction fall by a fifth) would hold while throughput does not move. After HOT-1 the queue is short and the waste is small either way."
+  },
+  {
+   "idea": "A grant that resumes the waiter in place instead of re-dispatching the statement",
+   "why": "[source-read] The conflict is found under a page span in a row callback and there is nowhere to park (src/server/command_dispatcher.cpp:433-440); AO-R4's re-check after a park is mandatory (include/kds/txn/lock_table.hpp:50-58). The most it removes is one refused attempt's worth of the gap, about 25 us a grant, for a structural change to every write path."
+  },
+  {
+   "idea": "The holder first on its core's run queue (FS's lever), or the holder run to completion",
+   "why": "[source-read] Already true for a CALL: the body loop is synchronous and a body SELECT does not yield (command_dispatcher.cpp:4803-4891; template.md:200), so a template holder re-enters the run queue only after its own lock wait. The explicit 15-line NewOrder's holder waits for its client, not for its core."
+  },
+  {
+   "idea": "Release the locks before the commit's sync",
+   "why": "Built: at 'group' the borrows go at the commit record's append (src/txn/manager.cpp:412-425, :363; src/wal/manager.cpp:629-664). [measured] The set-aside rep confirms it: commit wait 2.88 -> 4.07 ms and the warehouse wait fell (2.515 -> 2.149 ms a Payment)."
+  },
+  {
+   "idea": "Release the warehouse row's U after the last statement that touches it, before the commit",
+   "why": "[quiet-wrong]: the next writer would overwrite an undecided version; U is held to the decide and a conflict is read from the header's in-flight writer (txn.md §5). It needs commit dependencies and cascading aborts, which no spec admits."
+  },
+  {
+   "idea": "The engine reorders a template's statements (hot row last)",
+   "why": "oc_pay's statement 1 carries w_name from the UPDATE's RETURNING, read under the claim, into statement 4's INSERT; run later, the history row could carry a name read before a concurrent rename's commit. CLAUDE.md: never accept a spelling and enforce something other than what was written. HOT-1 moves the claim, not the statement."
+  },
+  {
+   "idea": "A claim order fixed by relation oid (ordered locking)",
+   "why": "Deadlock-free, but oc_warehouse is oid 4000 and oc_district 4010: the canonical order is today's order and removes nothing. HOT-1's all-or-nothing try needs no order."
+  },
+  {
+   "idea": "Commutative delta writes or column-level locks so Payment's d_ytd and NewOrder's d_next_o_id do not conflict (CN-7)",
+   "why": "CN-7 is a concept note awaiting the operator's ruling on its §8; its R1 forbids turning an UPDATE ... SET into a delta implicitly, and R2/R3 exclude the escrow ledger that would let two writers share a row. The driver's text would also have to change."
+  },
+  {
+   "idea": "Raise kMaxTemplateParameters from 16 so 15-line NewOrders run as one CALL",
+   "why": "Out of scope as given: the engine's limit (include/kds/exec/template_catalog.hpp:87; template.md:52) is necessary but the driver's MAX_LINES = 14 (harness/oltpc/src/tmpl.rs:37) must move too. Recorded because it is the largest single cause found: 78,062 explicit NewOrders hold a district row across 65 round trips; the model reads -0.26 to -0.29 ms of cycle per 1 ms off that hold and about -1.0 ms with those holds at a template's length (calibration A, first run)."
+  },
+  {
+   "idea": "lock_wait_fault_net_ms lowered, or 0 (refuse at once)",
+   "why": "The net is not reached: all 32,768 ring rows end 'granted' and driver lock_timeout is 0 in every rep. A refusal in place of a wait turns 4.45 M parks into aborts at 0.002 per 10k each."
+  },
+  {
+   "idea": "A shorter path from the last statement to the release",
+   "why": "[source-read] The path is the commit record's append, PublishCommit, the marker's lift, RetireInFlight and Release in acquisition order, where the warehouse U is the second unit released (manager.cpp:332-363; lock_table.cpp:552-560). Its mean is a few us; its tail is the window latch's sleep (109 us a wait) and a segment roll (298 rolls, 1.03 s held in all), which are the latch and WAL areas'."
+  }
+ ],
+ "unverified": [
+  "The split of CALL's 667 us ON_CPU between Payment and NewOrder: statement_stats folds both templates into one shape. The Payment's own work under the hold (240-380 us) assumes a NewOrder template at 800-950 us. Check: a per-template shape in sys.statement_stats, or FS-Q2's held_us.",
+  "The hand-off gap itself (release to the next grant): only its bounds are read (65-215 us with idle included). Check: a timestamp on the slot's flip and on the next grant of the same unit.",
+  "The queue model (hotrow/hr_model.py, hr_model_g.py) is not the engine: holds, wake latency and commit wait are gamma or uniform draws calibrated to rep 1, and it overstates the warehouse queue's elasticity against the set-aside rep (predicted -24 to -34 %, measured -15 %). Every 'model' figure is an estimate (confidence: medium for direction, low for magnitude).",
+  "That every serialization abort is statement 2 refused after statement 1 spent the call's claim-first re-run: read in the code and consistent with the four last_error strings and the counts' order of magnitude; engine.log does not separate a final refusal from a parked one. Check: a counter at command_dispatcher.cpp:19632 for a refusal with the allowance already spent.",
+  "The cost of one FenceCoversKey walk at eight cores (assumed 3-10 us) and of one RETURNING repeat and one body-statement compile at C02 (assumed 5-10 us and 2-5 us). Check: perf on the v3.6.12 binary under the cell.",
+  "The explicit 15-line NewOrder's district hold (taken as 3.7-6.3 ms from 65 round trips at 22 us of execution plus 35-75 us outside it, the latter derived from OrderStatus and StockLevel p50s). Check: the driver's per-size NewOrder latency, or sys.lock_waits joined to the holder's statement count.",
+  "The page latch's cost on the hot leaves: contention_page_latch_waits 4,689,727 with 768,102,949 spin turns (164 a wait, 64 of them pause turns and the rest sched_yield, include/kds/storage/page_latch.hpp:51-56, :86) is counted and not timed. oc_warehouse and oc_district are one leaf each, and every refused attempt takes the warehouse leaf exclusive to ask its lock (txn.md:1529-1533). Check: KDS_LATCH_HOLD_CENSUS or a per-page counter.",
+  "Whether the sleeping reactor's wake is 5-30 us on this host under scx_bpfland (assumed). Check: sys.run_queue_waits beside an eventfd-to-poll timestamp.",
+  "Shared scratchpad collision: another agent's file replaced /tmp/claude-1000/s/400469866438/scratchpad/sim.py during this run; this area's model was rebuilt under /tmp/claude-1000/s/400469866438/scratchpad/hotrow/ and every model figure quoted is from that directory. This agent's first sim.py may equally have overwritten another agent's file of the same name."
+ ],
+ "corrections_to_given_figures": [
+  "Frame: 'NewOrder and Payment are one CALL of a registered template each'. Correction: 9.1 % of NewOrders are explicit BEGIN/.../COMMIT transactions. Evidence: rep1 statement_stats has 'UPDATE oc_district SET d_next_o_id = d_next_o_id + 1' 78,062 calls and 'UPDATE oc_stock ...' 1,170,222 = 15 x 78,062, against 857,567 NewOrders; harness/oltpc/src/tmpl.rs:37 MAX_LINES = 14, oltpc.rs:630-670. So CALL's 1,597,418 = 817,913 Payments + 779,505 NewOrders.",
+  "Frame question 'does a CALL re-run from its first byte, re-parse, take a new transaction id, re-bind?': no to all four. The call's state stays on the session (command_dispatcher.cpp:4686-4691), its transaction is the one begun at the head (:4772-4776), its statements' bindings are kept (:4790-4803, :4820-4824) and the loop resumes at the refused statement (:4809, :4868-4872). Only that statement is dispatched again: AST from the kept parse, compile, a new view, the descent, the ask. TXN-AA-001's census §3 ('dispatched again from its first byte under a new transaction id') describes an autocommit statement, not a CALL.",
+  "Frame: serialization aborts '37 to 64 a rep'. The case's three reps read 40 / 64 / 63; 37 is the set-aside rep's (driver.json aborts.serialization).",
+  "Scaling note for the meta rows: sched_wakes_sent (3,212,133) is the instance's, while sched_wakes_received (395,952) and the other sched_* fields are the answering core's; 8 x 395,952 = 3.17 M matches the sent count. contention_fence_walks and contention_claim_first_reruns are instance sums.",
+  "Frame: lock wait '1.43 ms' a terminal transaction. Re-derived: (2,056.5 + 537.9) s / 1,827,702 = 1.42 ms (warehouse 1.125, district 0.294); oc_new_order's 1,129.7 s is the Delivery workers' and is outside it, as the frame says.",
+  "Confirmed as given: 4.56 parks and 2.51 ms a Payment (4.557, 2.515); 0.55 ms a park (551.7 us); contention_window 2,676,565 waits, 291.3 s, 109 us a wait; 1,363 Payments a second (817,858 / 600)."
+ ]
+}

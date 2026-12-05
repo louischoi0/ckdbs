@@ -1,0 +1,95 @@
+{
+ "area": "Delivery in the engine (adversarial verification, 2026-12-05 04:56 UTC; read-only in worktree c02-engine-research at 90716c791, v3.6.12; nothing built, run or modified; scratch scripts only under /tmp/claude-1000/s/400469866438/scratchpad/). Result: the investigator's Delivery arithmetic reproduces (fit, per-Delivery budget, leaves, an independent queue model), so DLV-1/DLV-2 stand as the levers that remove the x0.90 rt90 factor and carry +40 %; their terminal-cycle cut is cut to 0.00-0.12 ms and overlaps other areas; DLV-3 is worth rt90 at today's rate only and about 0 ms of cycle; DLV-4 and DLV-5 are refuted as cycle levers. This area contributes at most about 8 % of the 1.50 ms target; its value is the penalty.",
+ "verdicts": [
+  {
+   "id": "DLV-1",
+   "verdict": "weakened",
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0.12,
+   "reasons": "Delivery side holds. [measured] Re-derived from rep1-3 driver.json (10 s bins, queue >= 50): ms per Delivery = 9.42w+3.86 (r2 0.946), 10.02w+3.56 (0.953), 13.06w+2.14 (0.932); K at slope 10 = 3.44/3.57/4.34 ms: identical to the claim. [measured] Per-Delivery budget in rep1 reproduces (38.42 ms; lock wait 1,129.7 s/62,475 = 18.08 ms; walk 418.9 s = 6.71 ms, 12.13 calls). [derived] An independent discrete FIFO model (arrivals from delivery_1s + queue delta, w = c + p x emptied leaves a district) gives today 0.806/90 s, 0.810/87 s, 0.775/100 s against measured 0.817/86.4, 0.806/87.9, 0.799/75.8, and with a 0.05-0.10 us hop: x1.0 -> 1.000, p90 < 2 s; x1.4 -> 0.96-1.00, p90 1-20 s at K+0..+1 ms; K+2 ms -> 0.83-0.92, p90 48-90 s. [measured] New support the investigator did not compute: in 10 s and 30 s bins K shows no positive dependence on terminal tps over 2.1-4.2 k tps (-0.6 to +0.4 ms per 1,000 tps, r2 < 0.1), and the set-aside rep's K (3.9) equals the others', so K does not follow the device. What is weakened is the terminal cycle cut. (1) Terms (a) frame table and (b) run queue are other areas' levers (KG-133, FZ): if either is taken there, this term is gone; count once. (2) The high of 0.20 ms has no mechanism: the CALL is shortened only by (a) and (b) themselves. (3) [measured, prior] One-rep natural experiments bound the effect near noise: TXN-AA-002-S1 arm P against M had 24 % fewer walk pages a call and 13 % more Deliveries completed at NOPM 88,970 against 88,940; KEY-AA-001-S6 read throughput +3.2 % and -1.1 % with the retire. (4) [measured] Inside each rep the walk load doubles (0.45 -> 0.90 worker-seconds a second) while terminal tps moves -5.2 %, -9.3 %, -1.7 % (first two against last two minutes), confounded by relation growth: consistent with a small positive, identifies nothing. (5) Against it: S1 arm O (Delivery at 0.997) lost 14.1 % NOPM, cause unread, so term (c) is unmeasured, not -0.02..-0.04. (6) The table as designed (direct-mapped, collisions evict) thrashes colliding pairs: at 6,270 dead leaves in 65,536 entries about 9 % of a district's 460 leaves pay a full fetch every walk (about +80 us a walk, +0.8 ms a hold), which takes capacity from 196-238/s to about 172-200/s; it needs sizing or 2-way sets. Net: confirmed as the rt90 lever (+11 % score at unchanged TPS), not as a 0.05-0.20 ms cycle lever. It is not the advisory hint the task frame asked for: it states absence in leaves it does not read.",
+   "correctness_or_penalty_risk_missed": "[quiet-wrong] (1) The SELECT page loop is shared with heap relations (step_vm.cpp heap_walk); a heap page's slot is reused by a second door (SLOT_FREE then HEAP_INSERT, heap-and-tuple.md 3.1b), not PlaceUnderHold: the bypass must be restricted to kBtreeLeaf or that door must clear too. (2) Hard invariant 10 ('consistency comes from page pin and latch discipline') is not cited: a fact trusted with no pin and no latch on the page departs from its letter and needs a spec amendment, beside the class question (invariants 8, 9). (3) A bypassed leaf skips the tail-pruning check (min_key > range_high, step_vm.cpp:2567-2579): an emptied district's read hops on through the next district's dead run (cost only). Penalty: none found on aborts or deadlocks; at K + 2 ms and +40 % the model reads p90 48-90 s, so rt90 is not safe if K grows.",
+   "citation_errors": [
+    "None material: step_vm.cpp:2645-2659, 2679-2688, 2738-2794, 3058-3079, 3132-3147; btree.cpp:1139, 1188, 1204, 1417-1427; tombstone_retire.cpp:15-17, 222-240; heap_page.hpp:344-348; latch.hpp:71-92; device_page_store.hpp:1820; txn.md:721-726, 1053-1066; lib/score.mjs:19 all say what is claimed.",
+    "'468 us CPU', '355 s of the server's CPU', 'Server CPU -0.5 core': statement_stats.cpu_us is ON_CPU, a task's polled time on its reactor (docs/spec/sys-views.md:367-369, docs/spec/wait-events.md:34), which includes futex sleeps taken inside a poll; it is reactor occupancy, not OS CPU (1,904 s ON_CPU against 1,623 s OS CPU)."
+   ],
+   "arithmetic_errors": [
+    "'w grows 0.26-0.29 ms': first-10 s w is 0.257/0.198/0.197 ms; 0.287/0.261/0.260 are first-minute means. Last minute 0.934/0.963/0.980 agrees.",
+    "'341 M contended acquisitions' of 695.9 M pool hits: KG-133 states two frame-table holds a read hit, so the denominator is about 1.4 billion acquisitions or more, and the walk's 213.9 M fetches are about 428 M of them."
+   ]
+  },
+  {
+   "id": "DLV-2",
+   "verdict": "weakened",
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0.12,
+   "reasons": "Same Delivery arithmetic as DLV-1 and the same verification; not additive with DLV-1 (alternatives). Terminal cycle terms are DLV-1's and are cut for the same reasons. Citations hold: DK-R5 and the directional seek argument (heap-and-tuple.md section 5, btree.cpp:1417-1427), BTREE_SPLIT as a set of page images (wal.md:106), no left link. Prior work quoted correctly: KEY-AA-001 Q7 (a) 'its removal is a BTREE order of its own ... the order is not written' (workorder-key-aa-001:425), CLA's proposal under auto gate; TXN-AA-002 R6 holds it for the operator's own mark; S2 3.2 priced it at 8-10 pages a call. Weaker than DLV-1 on cost and risk: it reopens D1, D2 and the seek for every descent consumer, and it is the only form that bounds the walk for a run longer than this cell's 600 s (DLV-1's hops and DLV-3's scan both stay linear in dead leaves).",
+   "correctness_or_penalty_risk_missed": "[quiet-wrong] not listed: (1) a read lookup that reaches unlinked L through a stale parent misses and moves right (D2), while the key's row now lives in P on the left: 'not found' for a live row unless every descent consumer checks the mark (index entries resolving by clustered descent, the FK forward check, the retire's BtreeSeekLeaf included), not only the write descent and the seek. (2) After a district's dead run is unlinked, P is the previous district's hot insert leaf: each unlink takes it and its level-1 parent exclusive, and P's key range grows across the district boundary. (3) Stage 1's unlinked, allocated leaves read as unreachable allocated pages in volume_census_at_mount / sys.volume_census (page.md section 5): the census's meaning changes. (4) Stage 2's freeing meets Waystone trails that record page addresses and a parked walk's cur; both need the reuse rule stated.",
+   "citation_errors": [
+    "None material."
+   ],
+   "arithmetic_errors": [
+    "None: 5,114 leaves / 600 s = 8.5 unlinks a second; 5,114 x 8 KiB = 41.9 MB."
+   ]
+  },
+  {
+   "id": "DLV-3",
+   "verdict": "weakened",
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0.02,
+   "reasons": "Result-identical by reading: the predicate is TryReadTupleIn's own (heap_page.hpp:344-348: dead flag or zero length), under the same shared hold. Two things are weakened. (1) The gain rests on an unmeasured split of 1.66 us ON_CPU a leaf, and ON_CPU includes in-poll latch sleeps, so the fetch share may be larger than 0.74 us. CLA's model: -36 % a leaf -> today's rate 0.90-0.93, p90 33-43 s; -20 % -> 0.84-0.87, p90 59-68 s (the model misses measured p90 by up to 25 s, and one failing rep keeps x0.90); K + 1 ms at -36 % -> 57-66 s. At x1.4 it fails in every variant (p90 107-189 s), as claimed. (2) 'Fetch traffic is unchanged' is false while Delivery is capacity-bound: the pipeline stays saturated, completions rise 12-20 %, so walk calls and frame-table acquisitions a second rise by at least that; the terminals' frame-table wait goes up, not down. Net cycle cut about 0. The slice option (dead leaves not counted toward pages_per_slice) turns four slices of about 0.1 ms into one of 0.3-0.5 ms on a reactor shared with terminals: residual run-queue wait behind a walk grows about 4 times for the same occupancy, a cost of the order of +0.1 ms a terminal transaction against a Delivery gain of 44 x 12.7 us = 0.56 ms a hold. Worth building as the detection half of DLV-1 and as the stateless half of the missed combination below; alone it is an rt90 lever at today's NOPM only.",
+   "correctness_or_penalty_risk_missed": "The slice option's terminal cost (above). R6's text is 'Q3 (b)'s per-leaf fact', so a state-free pass is outside it by the letter, but Q3 (b) is titled 'C3, a leaf passed whole': the operator's reading is needed before it is treated as free of the mark.",
+   "citation_errors": [
+    "None material (step_vm.cpp:2560-2636, 2567-2579, 3058-3062, 3171; step_vm.hpp:358, 388; heap_page.hpp:116, 511-520)."
+   ],
+   "arithmetic_errors": [
+    "1.66 us is ON_CPU a page (cpu_us), 1.96-1.99 us is engine mean a page; neither is OS CPU."
+   ]
+  },
+  {
+   "id": "DLV-4",
+   "verdict": "refuted",
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0,
+   "reasons": "The code change is harmless (rows skipped have key < low and the residual carries both bounds), but the claimed 0.01-0.07 ms is not supported and the data bounds it near zero. (1) The removed lookups are the Delivery walk's own; a terminal gains only where its acquisition collided with one of them. (2) [measured] Regressing client-timed w on emptied leaves a district (10 s bins): 2.03/2.06/2.28 us a leaf with an intercept of +27/+30/-28 us (r2 0.89-0.90), and that intercept contains the 42 us round trip. Seek, head leaf and frontier leaf together cost nothing measurable, so the head leaf's 63 rows are not paying window waits: at the assumed 19 M lookups with the instance's mean (2.68 M waits of 109 us over 72.1 M lookups = 4.0 us a lookup) each call would carry about 100 us of intercept. The walk's share of the 72.1 M lookups is therefore at the low end or below the stated 4.5-33 M, and the investigator took 25-45 %, the top of its own 6-46 % range. (3) Bound: terminal benefit at most a few percent of 291 s = under 0.01 ms; no Delivery capacity effect, as the investigator states. TXN-AA-002-S2 1.3 priced it at 1-2 % of the walk and did not propose it; nothing here changes that.",
+   "correctness_or_penalty_risk_missed": "None beyond what was listed (rows_examined, SHOW ACCESS and max_rows_touched charges change).",
+   "citation_errors": [
+    "None material (read_view.hpp:106-115, instance_visibility.cpp:356-366, 375-437, visibility.hpp:120-146, btree.cpp:1060-1089)."
+   ],
+   "arithmetic_errors": [
+    "'Window wait falling in proportion to 25-45 %' uses the upper part of the stated 6-46 % lookup share; the central 19 M is 26 %, and the regression intercept puts the share lower."
+   ]
+  },
+  {
+   "id": "DLV-5",
+   "verdict": "refuted",
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0,
+   "reasons": "Not a lever: 'Change: none designed here'. The 5-15 us a round trip has no mechanism behind it, and FZ closed narrow on 2026-12-02 with 'no lever becoming an order' (workorder-fz-run-queue-wait.md, status line). The 42 us round trip is measured correctly as a difference, but its server share is unknown: the driver's 20 threads run on 4 E-cores (configs/KDS-0015.json driver_cpus 8-11), so part is client scheduling; the PostgreSQL comparison (Delivery p50 2.23 ms for the same statements on the same client, verified in cases/DBC-C02-ICR-PGS-0004/r1) does show a 2-3 times gap per explicit statement. The observation is useful as DLV-1's margin: K = 3.4-4.3 ms is about 60 statements at about 63 us. It belongs to the run-queue / per-statement area and must not be summed here.",
+   "correctness_or_penalty_risk_missed": "None (nothing is proposed).",
+   "citation_errors": [
+    "None (KG-501, KG-502 exist at known-gaps.md:2673, 2682)."
+   ],
+   "arithmetic_errors": [
+    "None: 314.5 s / 24,811,853 turns = 12.7 us; about 7.4 round trips a terminal transaction."
+   ]
+  }
+ ],
+ "figure_corrections": [
+  "[source-read] statement_stats.cpu_us is ON_CPU, a task's polled wall time on its reactor, futex sleeps inside a poll included (docs/spec/sys-views.md:367-369, docs/spec/wait-events.md:34). '468 us CPU a call', '1.66 us CPU a leaf', '355 s of the server's CPU' and 'server CPU -0.5 core' are reactor occupancy. The split of 1.66 us into 0.74 us fetch and 0.84 us loop is therefore weaker than stated.",
+  "[measured] w = 2.03 / 2.06 / 2.28 us per emptied leaf a district, intercept +27 / +30 / -28 us (rep1/2/3, client-timed, 10 s bins, r2 0.89-0.90; set-aside rep 2.08 us, -12 us). The walk is leaves and nothing else; a bounded walk is about the 42 us round trip plus hops, at the low end of the investigator's 0.06-0.09 ms.",
+  "[measured] First-10 s w is 0.257 / 0.198 / 0.197 ms; the quoted 0.26-0.29 ms is the first minute's mean.",
+  "[source-read] KG-133: two frame-table holds a read hit, three a write hit. 341.1 M contended acquisitions are of about 1.4 billion or more, not of 695.9 M pool hits; the walk's 213.9 M fetches are about 428 M acquisitions.",
+  "[measured] K does not follow terminal throughput inside a rep: residual (ms a Delivery - 10w) against terminal tps in 10 s and 30 s bins gives -0.6 to +0.4 ms per 1,000 tps, r2 < 0.1, over 2.1-4.2 k tps. The investigator's 'up to +0.4 ms at +40 %' has no within-run support in either direction; 4.4 k tps is at the edge of the observed range.",
+  "[derived] rt90 needs less than 'keeping up': with constant capacity the 80 s limit holds down to completed/queued of about 0.85-0.87, so at 178/s a hold of up to about 6.5 ms passes (K up to about 5.5 ms after a bounded walk).",
+  "[derived] 'At +40 % only DLV-1 or DLV-2 carries Delivery' is too strong for this 600 s cell: a stateless per-leaf cost of 0.5 us reads 0.84-0.91, p90 41-73 s at x1.4 in CLA's model, and 0.3 us reads 0.93-0.99, p90 4-30 s. Both grow without bound with run length (KG-520), unlike DLV-2.",
+  "[measured, prior] txn-aa-002-s1-switches.md section 0: arm P against M, 0.980 against 0.868 completed/queued and 158 against 208 pages a call at NOPM 88,970 against 88,940 (one rep each): 13 % more Deliveries and 24 % less walk moved NOPM by 0.03 %. Arm O: 0.997 at -14.1 % NOPM, cause unread.",
+  "[measured] Confirmed as given: 757,722 walk calls, 552.9 us, 282.31 pages, 64.11 rows a call; oc_new_order leaves 1,156 -> 6,270, deletes +616,281, purged +616,252, leaf_divisions 9 -> 9; lock waits 140,344 and 1,129.7 s (8.05 ms); pool_hits +695.87 M; frame-table wait 402.1 s; window lookups 72.14 M, waits 2.677 M, 291.3 s; completed/queued 0.817 / 0.806 / 0.799 / 0.889; explicit COMMIT 292,111 calls, 929.9 s."
+ ],
+ "missed_levers": [
+  "Stateless pair, no stored fact and no operator's-mark class: DLV-3's directory scan plus one frame-table hold a chain hop (fetch the next leaf and unpin the current under one hold; KG-133: two holds a read hit, uncontended fetch about 0.16 us) or the frame-table lever of the latch area. Estimate 0.3-0.5 us a leaf; CLA's model at x1.4: p90 41-73 s at 0.5 us, 4-30 s at 0.3 us on rep1-3. [design], split unmeasured, cell-specific (the walk still grows with run length).",
+  "DLV-1's table shape: direct-mapped with eviction thrashes colliding dead leaves (about 9 % at 6,270 leaves in 65,536 entries, about +0.8 ms a hold at the window's end). A 2-way set or a table sized from the relation's leaf count removes it; the investigator left size as a decision without pricing it. [derived]",
+  "Kept compiled chains for named keyed DML: protocol.md:86 keeps a chain only for a named SELECT of tuple-key descents. Delivery's 50 DML and range statements a transaction compile on every EXECUTE; ON_CPU is 16.4 us for the keyed DELETE and 10.5 us for the keyed UPDATE against 6.1 us for the kept keyed SELECT (rep1 statement_stats). Possible K cut 0.1-0.4 ms a Delivery, and the 78,062 explicit fallback NewOrders gain too. [assumed]: the compile's share of those figures was not read.",
+  "Explicit COMMIT anomaly, commit area: 929.9 s over 139,834 writing explicit commits (78,062 fallback NewOrders plus about 61.8 k Deliveries) = 6.65 ms against 2.63 ms for a CALL's commit; the per-Delivery budget (38.4 ms less 18.1 wait, 6.7 walk, 1.5 statements, 2.5 round trips) leaves 7-10 ms for Delivery's COMMIT. If the fallback NewOrders pay it too, that is up to (6.65 - 2.63) x 78,062 / 1,827,702 = 0.17 ms a terminal transaction. Cause unread (the investigator lists it as unverified, not as a lever); method: sys.commit_wait_spans by statement kind.",
+  "Lost-race re-reads are waste the engine cannot remove but a bounded walk does: 2.13 of 12.13 walk calls a Delivery (17.6 % of walk traffic, about 37.6 M pool hits, 5.4 % of the instance's) are the losers' concurrent re-reads. It is part of DLV-1/DLV-2's frame-table term and should not be counted again."
+ ]
+}

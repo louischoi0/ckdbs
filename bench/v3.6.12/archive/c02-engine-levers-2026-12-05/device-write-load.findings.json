@@ -1,0 +1,396 @@
+{
+ "area": "What the engine writes to the device: log volume by record class, page images, checkpoint writes, next-segment bodies (C02, DBC-C02-ICR-KDS-0015, v3.6.12 at 90716c791, worktree c02-engine-research)",
+ "summary": "[measured] Rep 1 put 66.68 GB on nvme0n1 in the 600 s window (os disk write_sectors delta 130,233,811 x 512; 111.1 MB/s; 35.3 KB a transaction over 1,890,177 commits). It is three near-equal parts plus a residue: log records 20.04 GB (wal_append_lsn delta), zero-filled next-segment bodies 20.00 GB (298 rolls x 64 MiB; v3.6.12 still builds every body by posix_fallocate + 64 x 1 MiB pwrite + fsync on the preparer thread, src/wal/file_log_device.cpp:394-411, wal_roll_body_hit 298 of 298), checkpoint page writes 19.14 GB (2,336,937 x 8,192: 1,977,741 by the runs' steps and at least 359,196 by the publish pass, a second write of pages re-dirtied inside the run), residue 7.50 GB (Estimate: about 6.2 GB is the buffered log's tail-page rewrite, 1.52 M syncs x 4 KiB; 0.9 GB is engine.log's 5.5 M WARN lines; confidence medium). [derived] The log by class (kind counters are one core's, x8): row and undo records about 43 % (8.5 GB, about 52 M records of 163 B), page images 39 % (7.83 GB, 2,003,810 images of 3,909 B, instance counter), packed splits about 13 % (2.5 GB, about 324,000 records of 7,820 B; 240,527 of oc_order_line's 253,058 new leaves are median divisions), the rest 2 to 5 %. Images follow copies: each 5 s run copies about 16,500 snapshot pages (oc_stock's 4,762 leaves and oc_customer's 3,000 on every one of 120 runs) and 16,698 images a run follow; 14,061 data-file fsyncs (117 a run) come from a sync request after every step. [measured] The window alternates between two device states with a 16 s period: 52 to 57 of 120 runs finish in 0.25 to 0.8 s at 230 to 600 MB/s with 4,000 to 4,800 tps over their 5 s cycle, the other 63 to 68 take 0.8 to 2.2 s at 55 to 130 MB/s with 2,000 to 3,000 tps; corr(run duration, cycle tps) is -0.82 to -0.87; the second holding a long run's end reads 1,140 to 1,436 tps, 75 to 83 seconds a rep read under 1,500 tps (commits short of the median there: 8.4 to 9.6 % of the window), and the cgroup's io pressure 'full' is 70.9 s of 600. [assumed] The slow state is the device bound by bytes (in it the checkpoint's own 75 to 110 MB/s is about the whole device's rate), so throughput there scales with 1 / device bytes a transaction; in the fast state the engine already runs 3.5 to 3.9 ms a cycle with every checkpoint and body still written. Area ceiling: about 1.3 to 1.7 ms of the 5.25 ms cycle if the slow state goes, about 0.3 to 0.45 ms if only the stall seconds go. The levers act on the same device headroom and are not additive. [measured] Delivery completes 94 to 98 a second in fast seconds (4,740 tps) and in slow ones (1,264 tps) alike, so nothing in this area raises Delivery's rate.",
+ "levers": [
+  {
+   "id": "CKPT-1",
+   "title": "checkpoint_interval_ms 5,000 -> 15,000 or 30,000 for this cell",
+   "kind": "setting",
+   "mechanism": "Today: one cadence run per checkpoint_interval_ms for the instance, the cores in turn (docs/spec/wal.md:156; kds.conf.sample:236-248; parsed at src/server/expeditor.cpp:346-352). Every writeback copy sets owes_image (src/storage/device_page_store.cpp:2281) and the page's next write fetch logs a packed image (src/storage/device_page_store.cpp:2882-2916). In C02 the hot set is re-dirtied inside one interval (oc_stock 4,762 leaves take 14,300 row updates a second, oc_customer 3,000 leaves about 2,400), so every run rewrites it and is followed by about 16,700 images, 65 MB of log in the seconds after the copy, which is one more 64 MiB roll and body. Change: the setting only. Hot-set copies and their images fall as 1/interval; first writes of new leaves (2,801 per 5 s) do not.",
+   "evidence": [
+    {
+     "claim": "120 cadence runs in the window, 16,481 snapshot pages a run (sum 1,977,741), 2,336,937 pages written with the publish pass; 2,003,810 images, 7.83 GB, 4,144 B a transaction, 39.1 % of the log",
+     "source": "rep1/collect.json: engine_end minus engine_start, meta contention_checkpoint_pages_written, pool_fetch_images, pool_fetch_image_bytes, wal_append_lsn; checkpoints rows not present at start",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Hot set: oc_stock 4,762 leaves and oc_customer 3,000 leaves, no growth; oc_order_line +253,058 leaves, oc_orders +17,542, oc_history +15,333, oc_new_order +5,114; pages_allocated +336,158",
+     "source": "rep1/collect.json relation_stats (leaves, end minus start), meta allocation.pages_allocated",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The second holding the end of a run longer than 0.8 s reads 1,140 / 1,436 / 1,151 tps (63 to 68 runs a rep); the next second 2,233 / 1,976 / 2,062; a short run's end second 4,343 / 4,091 / 4,299. 57 / 50 / 59 of the 76 / 75 / 83 seconds under 1,500 tps hold a run's end; commits short of the median in those seconds are 8.8 / 8.4 / 9.6 % of the window",
+     "source": "driver.json series.tps_1s joined to engine.log '[checkpoint] run:' start_ns/end_ns (scratch script /tmp/claude-1000/s/400469866438/scratchpad/ts5.py)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "WAL-AD-001-S1: 30 s took 83 to 85 % of image bytes a commit off in scenario 5; the mount is linear in records replayed, 0.26 to 0.36 s a million; replay range (cores + 1) x interval",
+     "source": "bench/v3.6.9/results-wal-ad-001-s1-v3.6.9-3-gd00c1f838.md (cells, mount, Q4); docs/spec/wal.md:148",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "WAL-AD-001-Q4 names what would move its keep-5,000 proposal: 'a cell where the commit wait or throughput follows the log's bytes (a device the log saturates), or a mount bar the operator sets'",
+     "source": "bench/v3.6.9/results-wal-ad-001-s1-v3.6.9-3-gd00c1f838.md, section Q4",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "PostgreSQL 17 on the same device and cell writes 83 to 85 MB/s, 23.1 to 23.9 KB a transaction, with a device write time of 0.43 to 0.53 ms against KDS's 3.09 to 3.42 ms at 109 to 112 MB/s and 35.1 to 35.3 KB",
+     "source": "db-perf-archive cases/DBC-C02-ICR-PGS-0004/r1/case.json and cases/DBC-C02-ICR-KDS-0015/r2/case.json, reps[].os.device",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.25,
+   "cycle_cut_ms_high": 1.3,
+   "estimate_basis": "Bytes [derived, confidence medium]. Copies a second at interval T = saturating hot set / T + new leaves + leaves Delivery re-dirties. Hot set per run: 16,481 snapshot pages less 2,801 new = 13,680, of which stock 4,762, customer about 2,945, the rest (order-line leaves Delivery updates about 1,512, the o_c_key index, undo, tails) about 5,970; saturating part taken as 12,500. T = 5 s: 2,500 + 560 + 336 + publish 600 = about 4,000/s (measured 3,895). T = 30 s: 417 + 560 + 120 + 100 = about 1,200/s, checkpoint bytes 10.1 -> 3.1 KB a transaction; images 3,340/s -> about 640/s, 4.14 -> 0.79 KB; the log 10.6 -> 7.25 KB and the body with it. Device total 35.3 -> about 21.6 KB (-39 %). T = 15 s: about 24.9 KB (-29 %). Low end, from stall seconds only: commits short of the median in seconds under 1,500 tps are 8.4 to 9.6 % of the window, 67 to 83 % of those seconds hold a run's end, so run ends cost about 6 to 7.5 % of throughput = 0.32 to 0.39 ms of 5.25; 5 of 6 run ends go and the one left is about 1.8 times larger (29,000 pages against 16,500): 0.35 x (1 - 1.8/6) = 0.25 ms. High end, device-bound slow state [assumed]: thirds of cycles read 4,197 / 2,959 / 2,357 tps (rep1); with bytes x 0.61 the lower two become min(4,200, 2,959/0.61) and 2,357/0.61 = 4,200 and 3,864, mean 4,088 (+28.9 %), cycle 4.07 ms, cut 1.18 ms; plus the run-end seconds, capped at the fast-state cycle (3.5 to 3.9 ms): 1.3 ms.",
+   "correctness_risk": "None to data: the image is still owed after every copy and stays in the replay range of every anchor that could need it (docs/spec/wal.md:148), so a torn page of a logged class heals as today. Price: replay range (cores + 1) x interval = 270 s of load at 8 cores and 30 s (135 s at 15 s) against about 45 s today. Estimate: log kept 7.8 GB at 30 s (270 s x about 29 MB/s) and 4.2 GB at 15 s, against 1.3 to 1.8 GB today (roll lines read sync_segs 20 to 27); mount after a kill about 9 to 10 s at 30 s and 4.5 s at 15 s against about 1.2 s (0.3 s a million records x about 28 records a transaction x tps x range; confidence low, never measured at 8 cores or on C02's records). After a mount the anchor does not move until every core has published: 8 intervals.",
+   "penalty_risk": "A single run at 30 s writes about 29,000 pages; in the slow device state that is a 2 to 3 s run, so p99.9 of NewOrder and Payment (354 to 363 ms today) may rise; rt90 (5 s) is not near. More dirty frames at any time (about 29,000 of 131,072): if eviction meets dirty frames it writes them back and each re-arms an image (KG-033); pool_dirty_queued was 2,507 in the window. Higher NewOrder throughput lengthens Delivery's queue: Delivery completes 94 to 98 a second whatever the device does, so its rt90 failure (already 2 of 3 reps) becomes certain unless another area raises its rate.",
+   "prior_work": "WAL-AD-001 (closed 2026-12-04): S1 measured 30 s in scenario 5 at 1 and 4 cores, DEV-GATED, 45 s cells on a rested drive; images there were 10 to 15 % of the log (39 % here) and nothing a commit pays moved. Q4 'keep 5,000 ms' is CLA's proposal under auto gate, not the operator's word (raft-marks-2026-12-04.md section 7); Q3 left no mount bar. DH-Q10 (a) made the cadence the instance's. Not refuted for C02: no cell of prior work ran 600 s at 8 cores with the hot set of one warehouse.",
+   "verify_by": "C02, three reps each at checkpoint_interval_ms = 15000 and 30000, same method as KDS-0015: read os device MB/s and write time, per-second tps against run ends, pool_fetch_image_bytes, contention_checkpoint_pages_written, wal_rolls; then kill -9 under load and read recovery_* in sys.meta for the mount. Falsifier: device bytes a transaction fall by 25 % or more and NOPM stays within 5 %.",
+   "needs_decision": "WAL-AD-001-Q4 and -Q3 (the default and a mount bar are the operator's; wal.md section 15 leaves the cadence open). For the archive it is a new config id, which the operator names.",
+   "other_effect": "Rep-to-rep variance: fewer, larger events; the 16 s oscillation's share of slow seconds should fall. Disk space +3 to +6.5 GB of log. No CPU cost; about 3 KB less log packed and appended a transaction.",
+   "confidence": "medium"
+  },
+  {
+   "id": "BODY-1",
+   "title": "The next segment's body made by FALLOC_FL_WRITE_ZEROES instead of 64 MiB of written zeros",
+   "kind": "code-local",
+   "mechanism": "Today: past half a segment the stream asks for the next body (src/wal/stream.cpp:549-557); the preparer thread builds it with posix_fallocate (Reserve, src/wal/file_log_device.cpp:99-109) and Prewrite, 64 writes of 1 MiB and an fsync (src/wal/file_log_device.cpp:137-165, called at :408-409), so that the commit path never writes into an unwritten extent (include/kds/wal/file_log_device.hpp:27-33). The roll pays nothing (wal_roll_body_hit 298, wal_roll_body_us 0) but the device takes 64 MiB a roll: 20.0 GB in the window, 10.6 KB a transaction, as much as the log itself. Change [design]: BuildBody first tries fallocate(fd, FALLOC_FL_WRITE_ZEROES, 0, segment_size): allocated, written, zeroed extents, the zeroing sent to the device as unmap write-zeroes with no data write; fsync as today; on EOPNOTSUPP, EINVAL or ENOSYS it falls back to today's Reserve + Prewrite. Guard [design]: the preparer reads the body back once, off every append path, and falls back to Prewrite on any nonzero byte.",
+   "evidence": [
+    {
+     "claim": "298 rolls in the window, every body built ahead (hit 298, waited 0, inline 0); 298 x 64 MiB = 20.00 GB of the device's 66.68 GB",
+     "source": "rep1/collect.json meta wal_rolls, wal_roll_body_hit, wal_roll_body_us; os disk write_sectors",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The host's uapi header defines FALLOC_FL_WRITE_ZEROES (0x80); nvme0n1 and dm-0 (fedora-root) both report write_zeroes_unmap_max_hw_bytes = 1048576; kernel 7.3.6-300.fc45; xfs with reflink",
+     "source": "/usr/include/linux/falloc.h:82-96; /sys/block/nvme0n1/queue/ and /sys/block/dm-0/queue/write_zeroes_unmap_max_hw_bytes; xfs_info / (read 2026-12-04, read-only)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "DG named this candidate as P5 and found it unavailable on the host it measured (kernel 6.12 headers, ext4): 'P5 is not available on this host'",
+     "source": "instructions/v3.4.0/workorder-dg-wal-segment-body.md:265-269; bench/v3.5.0/results-dg-s0-premise-v3.5.0-36-ge9952d64.md:258-262",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "DG-S0: the fill's 64 writes take 35 to 50 ms and the fsync that follows 287 to 503 ms; 68 to 79 % of writers' samples of 10 ms or more fall inside a fill's fsync; no fill at all (unwritten extents) raises a commit's median 76 to 94 %",
+     "source": "bench/v3.5.0/results-dg-s0-premise-v3.5.0-36-ge9952d64.md (thesis)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "GE-S3: an arm that wrote no body took 56.8 % off w3 + w4 at 8 cores (8,368 to 3,617 us) and the rate rose 56 %; GF-S1 repeated the span fall (64 to 79 %) and not the rate (inside the A/A spread)",
+     "source": "docs/inflight/known-gaps.md:645-742 (KG-506 and its restatements)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "In fast-state cycles 3 to 4 bodies are built per 5 s and the cycle still reads 4,000 to 4,800 tps; in slow-state cycles the device delivers 75 to 110 MB/s in total, where a 64 MiB body is 0.6 to 0.9 s of the whole device every 2.5 s",
+     "source": "engine.log '[wal] roll' and '[checkpoint] run:' lines joined to driver.json tps_1s (scratch ts3.py, ts4.py)",
+     "tag": "[derived]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.05,
+   "cycle_cut_ms_high": 1,
+   "estimate_basis": "Bytes: 20.00 GB / 1,890,177 = 10.58 KB a transaction, 30 % of 35.3 KB. Low end: WAL-AB-004 read no rate change inside a 16.7 % A/A interval with about half the bodies taken from a pool (4 cores, 30 s cells, rested drive); the only direct C02 signal is the 13 to 23 seconds a rep under 1,500 tps that hold no run end, about 2 % of throughput = 0.1 ms if all are the body's [assumed], halved: 0.05 ms. High end, device-bound slow state [assumed]: bytes x 0.70 moves the middle and slow thirds of cycles from 2,959 and 2,357 tps to min(4,200, 4,227) and 3,367; mean (4,200 + 4,200 + 3,367) / 3 = 3,922 (+23.7 %), cycle 5.25 / 1.237 = 4.24 ms, cut 1.0 ms. With CKPT-1 already taken the body's share is 7.25 of 21.6 KB and the combined figure is capped by the fast-state cycle, not the sum.",
+   "correctness_risk": "[quiet-wrong] if the device returns nonzero bytes from a range it acknowledged as zeroed: the reader accepts a record on its length, an unkeyed CRC32C and lsn == position (instructions/v3.6.0/gf-s2-proof.md, the ninth lemma), so residue at the stream's end could be replayed with no refusal. That is the device breaking its write-zeroes contract, the same trust class as a write returning other bytes; the read-back guard closes the deterministic case. Unlike the recycled body, no earlier log byte of any instance is ever in the file as far as the file system is concerned. DG-R1 (an accepted append never fails for space) holds: the extents are allocated. The header's rule (no commit-path write into an unwritten extent) holds only if the extents come back written: to verify with FIEMAP before any build. A report is not a guarantee (IO-AD-001 R1).",
+   "penalty_risk": "Low. If the extents were unwritten after all, every commit-path fdatasync would carry an extent conversion (DG-S0: median +76 to 94 %): the probe must rule it out, and the fallback keeps today's behaviour on any other stack. Raises NewOrder throughput without raising Delivery's rate (see CKPT-1).",
+   "prior_work": "KG-506 owns the cost. DG (closed, abandoned 2026-11-21) listed this as P5, unavailable on its host. GF (closed narrow) priced FALLOC_FL_ZERO_RANGE (G4), which gives unwritten extents: not this. The recycled body and the body pool (WAL-AB-001 to -004) were built, read inside the spread and deleted on the operator's word (raft-marks-2026-12-04.md sections 5, 6): not re-proposed. A paced build (GF-S1) writes the same bytes: not this. No document in the tree at v3.6.12 measures a write-zeroes body.",
+   "verify_by": "A standalone probe on the bench file system (as bench/io_ac_001_atomic_probe.cpp): fallocate with the flag on a 64 MiB file - return code, duration, FIEMAP flags (written, not unwritten), read-back all zero, fdatasync latency of 4 KiB appends into it against a prewritten file, device write_sectors across the call. Then C02 A/B: wal_roll_body_*, device MB/s, w3/w4 spans, per-second tps. Then the crash harness (ckdbs-sim-mc) on the fallback and guard paths.",
+   "needs_decision": "docs/spec/wal.md section 4.1 (how a segment is made) and DG-Q/GF-Q7's unruled body question; whether a device's write-zeroes claim is trusted with or without the read-back (IO-AD-001's 'trust').",
+   "other_effect": "The preparer's 64 MiB of page cache a roll goes (the cgroup's file memory grew 2.26 to 4.15 GB in the window); 298 fsyncs of 64 MiB leave the device queue; fewer foreground polls over 10 ms are possible but not shown.",
+   "confidence": "medium"
+  },
+  {
+   "id": "CKPT-2",
+   "title": "The cadence run's publish writes only what the anchor and the maps need, not every page dirty at that moment",
+   "kind": "code-structural",
+   "mechanism": "Today: after CHECKPOINT_END the run collects every page dirty now and writes all of it in batches (src/wal/checkpointer.cpp:721-746; counted at :929), then the maps, a data-file sync, the anchor page and another sync (:747-800). The steps already wrote the snapshot (src/wal/checkpointer.cpp:632-680); what the publish adds are pages re-dirtied or first dirtied during the run - with 14,300 stock rows updated a second, most of the hot set in a 1 to 2 s run. Each such copy re-arms an image (src/storage/device_page_store.cpp:2281). The source names the pass as one of two covers of a race at cores > 1: a page another core dirtied and logged between the snapshot and the CHECKPOINT_BEGIN append, below begin_lsn_ and absent from the snapshot; the other cover is the fold (src/wal/checkpointer.cpp:311-320). Change [design]: the publish writes (a) dirty pages whose recLSN is below this run's begin_lsn_ (the race's pages; a page re-dirtied after its step copy has its recLSN moved up to the lowest LSN stamped since the copy, docs/spec/wal.md:159) and (b) dirty pages of unlogged classes and recLSN 0, which the map order needs (src/storage/device_page_store.cpp:2803-2816); then the maps, the sync and the anchor as today.",
+   "evidence": [
+    {
+     "claim": "contention_checkpoint_pages_written 2,336,937 against 1,977,741 pages summed over the window's 120 sys.checkpoints rows (steps only): at least 359,196 pages, 2,993 a run, 15.4 % of data-file writes, 2.94 GB",
+     "source": "rep1/collect.json meta contention_checkpoint_pages_written; checkpoints rows; src/wal/checkpointer.cpp:649, :676, :929 for which counter counts what",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "The redo start is RedoStartFrom(begin_lsn_, the snapshot's dirty table); pages dirtied after the record have recLSN above begin_lsn_ and 'need no special handling'",
+     "source": "src/wal/checkpointer.cpp:304-322",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "The second holding a long run's end is the window's slowest (1,140 to 1,436 tps against 3,105 to 3,187 mean)",
+     "source": "driver.json tps_1s joined to engine.log run lines (scratch ts5.py)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "14,061 data-file fsyncs in the window, 117 a run: every step that wrote asks for one (not waited on)",
+     "source": "rep1/collect.json meta contention_data_syncs; src/wal/checkpointer.cpp:649-655; src/storage/file_page_device.cpp:291 (fsync)",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.05,
+   "cycle_cut_ms_high": 0.4,
+   "estimate_basis": "Bytes: 359,196 pages x 8,192 = 2.94 GB; up to 359,196 images x 3,909 B = 1.40 GB of log and the same of body: 5.7 GB of 66.68 (8.6 %), 3.0 KB a transaction. Device-bound slow state [assumed]: bytes x 0.914 moves the lower two thirds from 2,959 and 2,357 to 3,237 and 2,579, mean 3,338 (+5.3 %), cut 0.26 ms; the pass also sits at the slowest second of each long run, where its share of the run's wall time is not recorded (the run line's phase sums read 0 for a task run): high 0.4. Low: the bytes alone if throughput follows them only weakly, 0.05. With CKPT-1 at 30 s the pass happens 6 times less often and this lever is worth a sixth.",
+   "correctness_risk": "[quiet-wrong] An anchor whose redo start stands for a page not on the device loses a committed change at the next crash with no error. The narrowed rule must be proved against: the cores > 1 race of src/wal/checkpointer.cpp:311-320 (kept by rule (a)), 'no core yielding between an append and its stamp', the map write order of docs/spec/page.md section 5 (kept by rule (b)), a snapshot page another core's writeback carried and nobody synced (the data-file sync before the anchor stays), and the fold never decreasing. Recovery and torn-page healing are untouched: fewer copies, fewer images owed.",
+   "penalty_risk": "None expected on aborts or deadlocks. A wrong build is a durability defect, not a penalty: it needs the multi-core crash harness before any measurement is trusted.",
+   "prior_work": "BI-Q5 (a) made the publish paced and kept it a whole-store flush; BI-Q13 put the per-step sync request in; CZ-S0's census wrote the two-covers comment. No order or known-gaps entry prices the publish pass's pages; WAL-AD-001-S0 attributed 100 % of image bytes to 'cadence copies' without splitting steps from publish.",
+   "verify_by": "First a counter (or WAL-AD-001-S0's spike) splitting pages written and images re-armed by step and by publish in C02, and the publish phase's wall time in the run line. Then the proof, ckdbs-sim-mc crash cells cut between the snapshot, the begin record, the publish and the anchor, and a C02 A/B.",
+   "needs_decision": "docs/spec/wal.md section 11 step 3 (BI-Q5 (a)) and docs/spec/page.md section 5; the spec says every page dirty at the publish is written, so this is a spec change the operator rules on.",
+   "other_effect": "Shorter runs (less to write, fewer log-gate parks: 40 to 113 a run today); about 18 % fewer images at the 5 s interval.",
+   "confidence": "low"
+  },
+  {
+   "id": "CKPT-3",
+   "title": "The replay range decoupled from the core count, so a longer interval costs about 2 intervals of replay instead of (cores + 1)",
+   "kind": "code-structural",
+   "mechanism": "Today: the anchor's redo start is the minimum over every core's last published record (src/server/superblock_checkpoint_anchor.cpp:23-49), and a core's own run comes every `cores` periods (docs/spec/wal.md:156: 'Its price is the fold's age'), because each core must have its own CHECKPOINT_BEGIN, with its own active-transaction table, inside the replay range. At 8 cores that is about 45 s of log at a 5 s interval and 270 s at 30 s. Change [design]: at each cadence period every core that does not own the run appends a CHECKPOINT_BEGIN carrying only its own active transactions (no dirty table, no writeback) and its END, and contributes the owning run's redo start to the fold. Each core's table stays per core and unlatched. The replay range becomes the age of the oldest dirty page plus one period, about 2 intervals at any core count.",
+   "evidence": [
+    {
+     "claim": "The fold is the lowest redo start among the cores' last published records; until every core has published the anchor stays at the mount's",
+     "source": "src/server/superblock_checkpoint_anchor.cpp:23-49",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "Replay range measured as (cores + 1) x interval: 0.92 to 0.93 of 5 intervals at four cores; at 30 s the whole 45 s run was replayed, 3.40 s against 1.30 to 1.76 s",
+     "source": "bench/v3.6.9/results-wal-ad-001-s1-v3.6.9-3-gd00c1f838.md (the mount)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The log keeps 20 to 27 segments (1.3 to 1.8 GB) through each sync in the window",
+     "source": "rep1/engine.log '[wal] roll' lines, sync_segs",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "A cadence run's begin collects the dirty table in slices and takes the active transactions after it with no suspension before the append (DZ-R1, quiet-wrong)",
+     "source": "docs/spec/wal.md:158; src/wal/checkpointer.cpp:274-276",
+     "tag": "[source-read]"
+    }
+   ],
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 0,
+   "estimate_basis": "No cut of its own: it removes most of CKPT-1's price. With it, 30 s costs about 60 s of replay (Estimate: about 1.7 GB of log kept and a mount of about 2 s by 0.3 s a million records at 28 records a transaction and 4,000 tps; confidence low) against 270 s, 7.8 GB and 9 to 10 s without it, and against 45 s and about 1.2 s today.",
+   "correctness_risk": "[quiet-wrong] in three places: DZ-R1 (a transaction begun during a yield and undecided at the append must be listed) now applies to every core every period; the cores > 1 race of src/wal/checkpointer.cpp:311-320 loses the fold as a cover, so the publish cover (or CKPT-2's rule (a)) becomes the only one and must stay; the assertion bases behind a begin record (CZ-Q16 (a)) must be decided for a begin that owns no run. A wrong fold sends a mount past a record it needed.",
+   "penalty_risk": "None on the score's terms; 7 more small records and a park on the log per period per instance.",
+   "prior_work": "AT-S8: the operator declined an instance-wide active-transaction table in favour of per-core checkpoints; this keeps per-core tables but touches the same matter. DH-Q10 (a) accepted the fold's age as the price of one cadence for the instance (raft-marks-2026-11-20.md section 18). WAL-AD-001-Q4's proposal rested on that price. Not proposed in any order read.",
+   "verify_by": "A paper proof first (analysis at docs/spec/wal.md section 12 finding every core's begin above the fold), then the multi-core crash harness with a kill in every period phase, then WAL-AD-001-S1's mount cells at 8 cores.",
+   "needs_decision": "AT-S8, DH-Q10 (a), BI-Q7 (a) and docs/spec/wal.md section 11; the operator's.",
+   "other_effect": "Log kept on disk and a backup's start follow the shorter range; the dropped-relation reclaim's bound moves sooner.",
+   "confidence": "low"
+  },
+  {
+   "id": "LOG-1",
+   "title": "The log written direct and write-through (WAL-AA-001): a commit's durability without a cache flush of everything else the device holds",
+   "kind": "code-structural",
+   "mechanism": "Today: a segment is opened buffered (src/wal/file_log_device.cpp:167-171, no O_DIRECT or O_DSYNC; include/kds/wal/file_log_device.hpp:38-40), written with pwrite (src/wal/file_log_device.cpp:666-667) and made durable by fdatasync of every segment written since its last sync (:786-803). On this device (write_cache 'write back') each fdatasync ends in a cache flush, which has to make durable whatever the checkpoint and the body builder put in the device's cache as well; and a buffered sync rewrites whole 4 KiB pages, so each of 1.52 M syncs carries about 4 KiB beyond its 13.2 KB of records. Change (WAL-AA-001's, unbuilt): a direct RWF_DSYNC overwrite of the prewritten block, a FUA write where the device reports one (/sys/block/nvme0n1/queue/fua = 1), behind the LogDevice seam, with a ring aligned to the 512-byte logical block.",
+   "evidence": [
+    {
+     "claim": "1,522,723 writer syncs and 1,524,754 device cache flushes in the window; 13,159 B of log a sync; 1.17 commit waits a sync",
+     "source": "rep1/collect.json meta contention_syncs_writer, wal_append_lsn; os disk field labelled flush_ms (it is the flush count); wait_stats commit.wal_flush count",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "A time sample of the sync in flight at the 298 rolls: median residual 150 us, p90 9.1 ms, p95 10.6 ms; 13 to 18 % of instants are in a sync with more than 5 ms left, and those carry 81 to 88 % of the waiting time",
+     "source": "rep1..3 engine.log '[wal] roll' sync_gate_us (scratch gate.py)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "GE: 83 to 90 % of w3 + w4 is spent in events of 8.2 ms and over behind 1.9 to 2.9 % of syncs; the largest class is a mode of about 10 ms a lone syncer on an idle host also sees; 0 to 20 us on tmpfs",
+     "source": "docs/inflight/known-gaps.md:765-780 (KG-507), :2444-2487 (KG-498); instructions/v3.6.0/workorder-wal-aa-001-log-written-direct.md section 0",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "The FUA write that needs no flush exists for O_DIRECT only; the buffered RWF_DSYNC arm was refuted (H5 of GE)",
+     "source": "instructions/v3.6.0/ge-s0-census.md section 3.5, quoted in workorder-wal-aa-001-log-written-direct.md section 0",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "NewOrder latency: p50 2.7 ms, p90 11.1, p95 13.3, p99 25.4, p99.9 354 ms, mean 4.96 ms: the slowest 10 % carry about 2.4 ms of the mean",
+     "source": "rep1/driver.json tx.new_order; piecewise estimate over the quantiles",
+     "tag": "[derived]"
+    }
+   ],
+   "cycle_cut_ms_low": 0,
+   "cycle_cut_ms_high": 1,
+   "estimate_basis": "Two parts. (1) Bytes: the tail-page rewrite falls from about 4 KiB to about 512 B a sync: 1.52 M x 3.6 KB = 5.4 GB, 2.9 KB a transaction (8 % of device bytes); device-bound slow state [assumed], bytes x 0.918: +4.7 %, 0.24 ms. (2) The flush: if the 10 ms mode is the cache flush's (KG-507 does not establish it), the p90 to p99 band of NewOrder (9 % of transactions at 11 to 25 ms, about 1.2 ms of the 4.96 ms mean) shrinks toward the median; taken at most two thirds: 0.8 ms. High 1.0 ms. Low 0: WAL-AA-001's S1 microbenchmark was never run, and a FUA write may queue behind the same device backlog.",
+   "correctness_risk": "WAL-AA-001-Q6 [quiet-wrong]: the head block's rewrite must change no durable byte (a torn 512-byte sector inside a block already durable). Direct writes need written extents: holds with today's Prewrite and with BODY-1 only if its extents are written. KG-513 (a record torn across device sectors) is in the same reader.",
+   "penalty_risk": "If the device honours FUA slowly the sync gets longer, not shorter; a spike decides before any build.",
+   "prior_work": "WAL-AA-001 is written, not opened (raft-marks-2026-12-03.md section 2); GE's rules kept O_DIRECT out; IO-AB-001 and IO-AD-001 are its neighbours. Owned by that order; listed here because it is the one change that takes the checkpoint's and the body's bytes out of a commit's sync without removing them.",
+   "verify_by": "WAL-AA-001-S1 as written: a microbenchmark of direct RWF_DSYNC overwrites of a prewritten file against fdatasync, alone and beside a 64 MiB buffered fsync and a 128 MB data-file burst, reading the 10 ms mode's frequency.",
+   "needs_decision": "WAL-AA-001-Q0 (opening) and the open I/O backend decision of docs/spec/wal.md section 2.",
+   "other_effect": "The log leaves the page cache (the cgroup's file memory); the reactor's own log writes (sysio.wal_write: 8,734 waits, 67.5 s, 7.7 ms each) change character.",
+   "confidence": "low"
+  },
+  {
+   "id": "REC-1",
+   "title": "An update's record as the bytes it changed (WAL-AC-001), on C02's wide rows",
+   "kind": "format-event",
+   "mechanism": "Today: an UPDATE is one UPDATE_ROW record of 48 fixed bytes plus the before-image whole plus the new tuple whole (include/kds/wal/payload.hpp:403-424, UpdateRowSize at :461-465), packed by leaving out zero bytes only. C02's updates change 2 to 4 integer cells of rows that carry 10 varchar(24) cells and a varchar(50) (oc_stock) or a 500-byte c_data (oc_customer): the carried cells are most of both images. Change (WAL-AC-001's two halves, unbuilt): the record carries the changed byte ranges, new bytes and old bytes; redo lays them over the page's prior bytes, and the undo record keeps the old bytes of the changed ranges.",
+   "evidence": [
+    {
+     "claim": "Row and undo records are about 8.5 GB of the window's 20.04 GB (one core's kind counter 1,068,273,512 B and 6,560,330 records, x8), 163 B a record; by subtraction from instance counters at most 9.4 GB",
+     "source": "rep1/collect.json meta wal_packed_row_bytes, wal_packed_row_records, wal_append_lsn, pool_fetch_image_bytes; src/server/command_dispatcher.cpp:2975-3005 (this core's appends)",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "8,575,916 oc_stock updates, 817,864 Payment and 780,539 Delivery oc_customer updates, 6,166,486 oc_order_line rows updated by Delivery in the window",
+     "source": "rep1/driver.json inputs; collect.json statement_stats and relation_stats",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Schema: oc_stock 7 integers, 10 x varchar(24), varchar(50); oc_customer c_data varchar(500) filled with 300 to 500 characters",
+     "source": "db-perf-archive harness/oltpc/src/oltpc.rs:116-123, :223; harness/oltpc/src/dialect.rs:22",
+     "tag": "[source-read]"
+    },
+    {
+     "claim": "GA measured the redo half at 3.3 to 3.4 points of scenario 5's log, on rows whose carried cells were 23 to 28 bytes; 'a row whose carried cells are full' is what its cells did not hold",
+     "source": "instructions/v3.6.0/workorder-wal-ac-001-update-redo-as-changed-bytes.md section 0; docs/inflight/known-gaps.md:586-620 (KG-504)",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.05,
+   "cycle_cut_ms_high": 0.45,
+   "estimate_basis": "[derived, confidence low] Top-down: updates are at most 9.4 GB less inserts and deletes (about 8.6 M order-line inserts at about 190 B, 2.5 M other inserts and 0.8 M deletes: about 2.2 GB) = about 6 to 7 GB; a changed-bytes record is about 110 to 180 B (32 header + 48 fixed + ranges), so the updates would cost about 8.58 M x 115 + 1.6 M x 180 + 6.2 M x 110 + 2.5 M x 110 = 2.2 GB. Saving 3.5 to 5 GB = 17 to 25 % of the log, 1.9 to 2.6 KB a transaction, and the same again in bodies while BODY-1 is not taken: device bytes x 0.86 to 0.89. Device-bound slow state [assumed] at x 0.858: the lower two thirds 3,449 and 2,747, mean 3,465 (+9.3 %), cut 0.45 ms. Low 0.05 ms: bytes without a throughput response.",
+   "correctness_risk": "[quiet-wrong] on both halves: redo of an update then depends on the page's prior bytes (a torn page must be healed from its image before the delta, which wal.md section 10's order already gives); a version walk and a rollback rebuild a before-image by laying old bytes over a newer tuple (docs/spec/txn.md sections 3.3, 3.7). A new persisted undo-record format and record kinds: a format event (KG-503's class), older builds refuse the log.",
+   "penalty_risk": "A wrong version walk is a wrong read, which the consistency conditions may or may not catch; no abort-rate effect expected. Slightly more CPU under the leaf hold to diff two images (GA's spike: 263 to 524 ns an update).",
+   "prior_work": "WAL-AC-001: written 2026-12-03, amended 2026-12-04 with the undo half on the operator's word, not opened. GA (closed) built V1 and left V2/V3 (KG-504). WAL-AE-001 built the one-record form this would change. Its S0 census has never been run on C02's rows.",
+   "verify_by": "WAL-AC-001-S0's census and spike on C02: UPDATE_ROW bytes by relation and the carried-cell share, before any proof. The per-relation record sizes here are estimates, not counts.",
+   "needs_decision": "WAL-AC-001-Q0 and its format-event questions (Q8 to Q10).",
+   "other_effect": "Undo pages fill several times slower (before-images shrink), so fewer undo page writes and images a run; smaller log to archive and replay.",
+   "confidence": "low"
+  },
+  {
+   "id": "SPLIT-1",
+   "title": "A mid-chain leaf cut at the insertion point when the incoming key ends its group (BTREE-AA-002), for oc_order_line and oc_orders",
+   "kind": "code-local",
+   "mechanism": "Today: only the rightmost leaf divides at the insertion point; a leaf with a right sibling divides at the median (src/storage/btree/btree.cpp:889-896, :963-973). C02's keys ascend inside each of 10 districts, so 9 of 10 insertion points are mid-chain: the left half of every division never refills, leaves sit about half full, and every split record carries two half pages and the parent whole (KG-519). Change (BTREE-AA-002's C1/C2, unbuilt): cut at the insertion point when the incoming key is above every key that stays, so the left leaf stays full. No record format moves.",
+   "evidence": [
+    {
+     "claim": "oc_order_line: +253,058 leaves and 240,527 divisions in the window (95 %); oc_orders +17,542 and 16,608; oc_history +15,333 and 0; about 34 rows a leaf",
+     "source": "rep1/collect.json relation_stats leaves and leaf_divisions, end minus start; driver.json inputs.order_lines",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "Packed split records: one core's 40,561 records and 317,169,536 B, x8 about 324,000 records and 2.54 GB, 12.7 % of the log, 7,820 B a record",
+     "source": "rep1/collect.json meta wal_packed_split_records, wal_packed_split_bytes",
+     "tag": "[derived]"
+    },
+    {
+     "claim": "KG-518: scenario 5's split bytes are median divisions of mid-chain leaves (87.9 to 89.5 %), appends 1.8 to 2.6 %",
+     "source": "docs/inflight/known-gaps.md:524-548; instructions/v3.6.0/btree-aa-001-s0-census.md section 3",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.02,
+   "cycle_cut_ms_high": 0.2,
+   "estimate_basis": "Half the order-line and orders divisions go (each leaf takes twice the rows): about 128,000 splits x 7.8 KB = 1.0 GB of log (5 %) and its body, about 135,000 fewer new pages written (1.1 GB), about half of the 1,512 order-line leaves a run that Delivery re-dirties (0.36 GB of images and of body): about 3.6 GB of 66.68, 1.9 KB a transaction, bytes x 0.946. Device-bound slow state [assumed]: +3.7 %, 0.19 ms; high 0.2. Low 0.02: bytes without a throughput response.",
+   "correctness_risk": "Invariants 2 and 3 hold as for today's rightmost cut (the new leaf's min_key is the split key, the old leaf's is untouched). BTREE-AA-002-Q3 is marked [quiet-wrong] in its order: the cut's fallback when the incoming key is below a staying key or the moving part does not fit one leaf. Recovery is unchanged: the same record kinds.",
+   "penalty_risk": "None expected; a leaf holding two key groups (KG-518's reading) must still divide correctly.",
+   "prior_work": "BTREE-AA-002: written 2026-12-04, not opened, Q2 bar 2 % of scenario 5's log (operator). BTREE-AA-001 closed narrow at S0 (B1 saves 0.36 to 0.55 %). KG-519's order is not written. Not measured on C02, where 95 % of new order-line leaves are divisions.",
+   "verify_by": "BTREE-AA-002-S0's counter on C02 (divisions of leaves holding two key groups), then its S1 spike switch: split bytes, leaves a relation, pages a call of the Delivery and Stock-Level reads.",
+   "needs_decision": "BTREE-AA-002-Q0, Q1, Q3.",
+   "other_effect": "Outside the cycle, the larger effect: oc_order_line needs about half the leaves, so the oldest-order read (282 pages a call), Delivery's order-line update and Stock-Level's range walk touch about half the pages, and the pool holds twice the rows; this is the one lever here that helps Delivery's CPU.",
+   "confidence": "medium"
+  },
+  {
+   "id": "LOGLVL-1",
+   "title": "log_level = error for the cell: 5.5 M refused-statement WARN lines leave the reactors and the device",
+   "kind": "setting",
+   "mechanism": "Today: every statement that ends in a refusal is logged at WARN with its text (src/server/command_dispatcher.cpp:1684-1707), one synchronous write() a line on the reactor that ran it, with no buffering thread (include/kds/base/log.hpp:32-40; src/base/log.cpp:122-132). At the default log_level = info (kds.conf.sample:759) each internal re-run of a CALL that met a row conflict writes a line of about 196 bytes. Change: the setting.",
+   "evidence": [
+    {
+     "claim": "rep1/engine.log is 1.09 GB: 5,547,285 'WARN [query]' lines, 1,089,928,565 bytes; a 2 M line sample reads 1,996,278 'ERR TXN_CONFLICT retryable' lines, nearly all 'CALL oc_pay(...)'",
+     "source": "awk and grep over rep1/engine.log (streamed, never printed whole)",
+     "tag": "[measured]"
+    },
+    {
+     "claim": "4,448,320 lock conflicts in the window against 7,922 refused CALLs returned: the lines are the internal re-runs",
+     "source": "rep1/collect.json wait_stats app.lock_conflict; statement_stats CALL refused",
+     "tag": "[measured]"
+    }
+   ],
+   "cycle_cut_ms_low": 0.005,
+   "cycle_cut_ms_high": 0.03,
+   "estimate_basis": "About 4.45 M lines in the window; building the line and one write() of 196 bytes taken as 2 to 12 us [assumed]: 9 to 53 s of reactor time over 1,827,702 terminal transactions = 0.005 to 0.03 ms. Device bytes: about 0.9 GB in the window, 0.5 KB a transaction (1.4 %).",
+   "correctness_risk": "None to data. The operator loses the refusal lines in the engine log; refusals still reach the client and sys.statement_stats.",
+   "penalty_risk": "None.",
+   "prior_work": "TXN-AA-001 names 'the wake that re-runs every waiter'; no order read names the log line. Removing the re-runs themselves is the lock area's.",
+   "verify_by": "One C02 rep with log_level = error: server CPU a transaction, engine.log size, NOPM.",
+   "needs_decision": "none (a setting of the case's config; the default is not touched)",
+   "other_effect": "About 7,400 fewer write() calls a second on the reactors; a buffered write can block under the cgroup's dirty throttling beside a checkpoint or body burst [assumed, not observed].",
+   "confidence": "medium"
+  }
+ ],
+ "rejected": [
+  {
+   "idea": "A retired segment's file as the next body, or a pool of bodies (WAL-AB-001 to -004)",
+   "why": "Built behind KDS_WAL_SEGMENT_POOL, read inside A's interval on the drive (6,166 to 6,614 tps against 5,862 to 6,840, 4 cores, 30 s cells) and deleted on the operator's word 2026-12-04 (raft-marks-2026-12-04.md sections 5, 6); GF-S2 found the recycled form quiet-wrong for bytes inside a logged payload. Note for the record: those cells were 30 s on a rested drive with about half the bodies pooled, so they never saw the sustained state C02 sits in; that is a reason to measure BODY-1 on C02, not to reopen the pool."
+  },
+  {
+   "idea": "A body of unwritten extents (posix_fallocate alone, or FALLOC_FL_ZERO_RANGE)",
+   "why": "DG-S0: no fill raises a commit's median 76 to 94 % (extent conversion inside the commit's sync); include/kds/wal/file_log_device.hpp:27-33 measured about 950 us against 2,100 us a flush; GF's G4 gives the same up."
+  },
+  {
+   "idea": "A paced body build (an fdatasync or sync_file_range per MiB)",
+   "why": "GF-S1: 3.9 and 5.3 % off the two spans, inside the A/A spread; it writes the same 20 GB."
+  },
+  {
+   "idea": "A larger or smaller segment",
+   "why": "A format event (docs/spec/wal.md section 4.1) and BQ-S2 found a larger segment makes no roll cheaper; the zero-filled bytes a transaction do not change."
+  },
+  {
+   "idea": "checkpoint_interval_ms = 0",
+   "why": "No cadence: the anchor never moves, the log is never recycled and the mount grows without bound (WAL-AD-001-S1's 0 cells)."
+  },
+  {
+   "idea": "durability = relaxed",
+   "why": "It removes the commit wait by replying before the sync: a different durability class from the cell's group and from PostgreSQL's synchronous_commit = on, so not a like-for-like case."
+  },
+  {
+   "idea": "wal_dir on a second device",
+   "why": "ICR-01 has one physical device (ge-s0-census.md section 2; KG-508 undetermined for that reason); tmpfs is a floor with no durability. GE-S2's stand-in (data file on tmpfs) is quoted as evidence only: 4,577 tps against 3,263 to 3,748 at 8 cores."
+  },
+  {
+   "idea": "Drop the images by a device atomic write (IO-AC-001)",
+   "why": "Closed 'not now': /sys/block/nvme0n1/queue/atomic_write_max_bytes reads 0, XFS offers it only by copy-on-write, and redo's heal has no stand-in; the torn-page requirement stands."
+  },
+  {
+   "idea": "A split logged as what it changed (BTREE-AA-001 B1)",
+   "why": "0.36 to 0.55 % of scenario 5's log; in C02 95 % of order-line splits are median divisions, which B1 does not shorten. It gains only after SPLIT-1."
+  },
+  {
+   "idea": "A general compressor for page images",
+   "why": "Not measured anywhere; a new record kind (format event) with CPU under the page hold; CKPT-1 takes about 80 % of the images first, which leaves it about 0.8 KB a transaction to act on."
+  },
+  {
+   "idea": "Remove the sync request after every checkpoint step (117 data-file fsyncs a run)",
+   "why": "BI-Q13's reason stands (a synchronous sync landing mid-run would inherit a run's worth of writeback); it changes no byte and adds under 1 % to the device's 1.52 M flushes."
+  },
+  {
+   "idea": "The record envelope (32-byte header on about 52 M records, about 8 % of the log)",
+   "why": "A format event on every record kind that no order has sized (KG-504 part A, 'what no candidate takes'); nothing read here prices it for C02."
+  },
+  {
+   "idea": "The undo append not logged and rebuilt by redo (GA's V4, WAL-AE-001's E2)",
+   "why": "WAL-AE-001-S0: E2a's order is broken for 41.6 to 99.1 % of updates; CLA's proposal there kept E2 on paper."
+  }
+ ],
+ "unverified": [
+  "That the slow device state is caused by write volume (the drive's cache filling) and not by a job of the drive's own: supported by KG-509, the CLAUDE.md NVMe note, the set-aside rep (11 GB of foreign writes and 427,000 foreign flushes, 15 % fewer NOPM, share of seconds at or above 4,000 tps 31 % -> 21 %) and PostgreSQL's 0.5 ms write time at 84 MB/s; against it: PGS-0001/0002 sustained 155 to 168 MB/s on C01, PGS-0003 halved its bytes and lost 11 % of NOPM, WAL-AB-004 read inside its spread. Method: CKPT-1's three reps (a setting, no build), and IO-AD-001's H9 (bytes to the drive's knee).",
+  "FALLOC_FL_WRITE_ZEROES on this xfs / dm-linear / NVMe stack: whether the call is accepted, how long 64 MiB takes, whether FIEMAP shows written extents, whether the range reads zero, and what the first overwrite of a deallocated block costs. Method: a standalone probe on the bench file system.",
+  "The x8 scaling of one core's kind counters (row, split, packed image): rep1's start snapshot was answered by core 2 and its end by core 1, rep2's by cores 3 and 1; the instance figures used as checks are wal_append_lsn, pool_fetch_images and relation_stats.",
+  "The image and copy counts by relation (stock 4,762, customer about 2,945, order-line leaves re-dirtied by Delivery about 1,512, the rest about 5,970 a run) are derived from leaf counts and rates, not counted. Method: WAL-AD-001-S0's spike counter keyed by owner oid on C02.",
+  "How long a body build takes in C02 and what the log syncs beside it read: the preparer thread logs no timing, and the roll-instant sample of sync residuals systematically misses the build.",
+  "The publish pass's share of a run's wall time and of the end-of-run stall: the run line's phase sums read 0 for a task run.",
+  "UPDATE_ROW bytes by relation in C02 (REC-1's 3.5 to 5 GB) and whether oc_stock's 24-character values sit inline in a 24-byte cell or spill: the top-down bound suggests about 420 B a stock update, not read from the log.",
+  "The residue's 6.2 GB of tail-page rewrite is 1.52 M syncs x 4 KiB by expectation, not traced. Method: per-thread write_bytes from /proc/<pid>/task/<tid>/io, or a block trace.",
+  "Mount time at 15 s and 30 s on 8 cores under C02's record mix: 0.3 s a million records was measured on scenario 5 at 1 and 4 cores only.",
+  "Whether the cgroup's dirty throttling blocks a reactor's or the writer's buffered write() beside a checkpoint or a body burst (sysio.wal_write: 8,734 waits of 7.7 ms mean).",
+  "What sets the 16 s period (KDS-0013 at v3.6.10 reads about 20 s, PGS-0004 about 32 s): a relaxation of the drive under each engine's write rate is assumed, not shown.",
+  "Whether undo pages are a material share of a run's copies (the 'undo' meta section is read as one core's)."
+ ],
+ "corrections_to_given_figures": [
+  "The frame's device account (log 20.0 GB, checkpoint 2.34 M pages) leaves 27.5 GB of the 66.68 GB unexplained: 20.00 GB is the zero-filled next-segment bodies (298 rolls x 64 MiB, src/wal/file_log_device.cpp:137-165, :394-411) and 7.50 GB a residue. Computed: os disk write_sectors delta x 512 against wal_append_lsn delta, wal_rolls x 67,108,864 and contention_checkpoint_pages_written x 8,192, rep1.",
+  "'About 1.4 commits a releasing sync': by instance counters it is 1.17 in rep1 (commit.wal_flush count 1,774,676 / contention_syncs_writer 1,522,723), 1.15 in rep2, 1.18 in rep3, 1.37 in the set-aside rep. 1.45 is wal_mean_group_batch, one core's view.",
+  "'Device mean write time 3.27 ms' is the block layer's write_ms / writes over 4,751,528 writes of 14.0 KB mean with 26.5 requests queued on average; it is dominated by queued bulk writeback and is not a log sync's time. A writer sync averages at most 0.394 ms (600 s / 1,522,723); w4_sync's 0.93 ms is commit-weighted.",
+  "collect.json's os disk fields are mislabelled by the harness (harness/oltpc/src/collect.rs:113-114): 'flushes' is diskstats' discard time and 'flush_ms' is the count of flush requests completed. Rep1's 'flush_ms' delta 1,524,754 is therefore 1.52 M device cache flushes, matching 1,522,723 writer syncs + 14,061 data-file syncs less merges; flush time is not collected.",
+  "The per-core caveat is wider than 'one core's view': in rep1 the start snapshot was answered by core 2 and the end by core 1 (meta volume.core), in rep2 by cores 3 and 1; rep3 and the set-aside rep were answered by one core. A delta of a one-core counter in rep1 or rep2 is end(core a) - start(core b).",
+  "'Checkpoint wrote 2.34 M pages' is two things: 1,977,741 snapshot pages written by the runs' steps (the sum of sys.checkpoints pages over the window's 120 rows) and at least 359,196 written by the publish pass (src/wal/checkpointer.cpp:721-746, counted at :929)."
+ ]
+}
