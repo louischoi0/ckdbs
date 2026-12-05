@@ -525,6 +525,17 @@ public:
         assertions_ = source;
     }
 
+    // **The pending leaves' source** (BTREE-AB-001 Q6 (a), `wal.md` §11
+    // step 1): the unlinked leaves not yet freed, which the begin record
+    // lists. Set on every core's checkpointer: a peer's checkpoint can move
+    // the scan start past core 0's last begin record. Asked beside the
+    // transactions. An unlink a peer's list misses is still scanned: its
+    // `BTREE_UNLINK` dirtied the leaf, so the redo start stays at or below
+    // the record until the leaf is written.
+    // Empty by default: a begin record with no section.
+    using PendingLeavesSource = std::function<std::vector<CheckpointPendingLeaf>()>;
+    void SetPendingLeavesSource(PendingLeavesSource source) { pending_leaves_ = std::move(source); }
+
     bool in_progress() const noexcept { return in_progress_; }
     const CheckpointStats& stats() const noexcept { return stats_; }
 
@@ -629,7 +640,8 @@ private:
 
     // `busy` given: the tried append (`Start(bool*)`).
     Status LogBegin(std::span<const CheckpointActiveTxn> active_txns,
-                    std::span<const CheckpointDirtyPage> dirty_pages, bool* busy = nullptr);
+                    std::span<const CheckpointDirtyPage> dirty_pages, bool* busy = nullptr,
+                    std::span<const CheckpointPendingLeaf> pending_leaves = {});
 
     // AS6a: every live cabin's group headers, chunked so no record outgrows
     // `shared_record_payload_bytes()`. Emitted immediately after
@@ -734,6 +746,7 @@ private:
     WalManager& wal_;
     CheckpointTarget& target_;
     ActiveTransactions& txns_;
+    PendingLeavesSource pending_leaves_;
     CheckpointAnchor& anchor_;
     CheckpointerConfig config_;
     Logger* log_ = nullptr;

@@ -961,18 +961,24 @@ StatusOr<std::vector<BtreeSplitImage>> DecodeSplitPages(RecordType type,
 
 // ---- CHECKPOINT_BEGIN ----------------------------------------------------
 
-std::size_t CheckpointBeginSize(std::size_t txn_count, std::size_t dirty_count) noexcept {
+std::size_t CheckpointBeginSize(std::size_t txn_count, std::size_t dirty_count,
+                                std::size_t pending_count) noexcept {
     return kCheckpointBeginFixedSize + txn_count * kActiveTxnEntrySize +
-           dirty_count * kDirtyEntrySize;
+           dirty_count * kDirtyEntrySize +
+           (pending_count == 0 ? 0
+                               : kPendingLeafCountSize + pending_count * kPendingLeafEntrySize);
 }
 
 StatusOr<std::size_t> EncodeCheckpointBegin(std::span<std::byte> out,
                                             std::span<const CheckpointActiveTxn> active_txns,
-                                            std::span<const CheckpointDirtyPage> dirty_pages) {
-    if (active_txns.size() > 0xFFFFFFFFull || dirty_pages.size() > 0xFFFFFFFFull) {
+                                            std::span<const CheckpointDirtyPage> dirty_pages,
+                                            std::span<const CheckpointPendingLeaf> pending_leaves) {
+    if (active_txns.size() > 0xFFFFFFFFull || dirty_pages.size() > 0xFFFFFFFFull ||
+        pending_leaves.size() > 0xFFFFFFFFull) {
         return Status::InvalidArgument("wal payload: CHECKPOINT_BEGIN table longer than a uint32");
     }
-    const std::size_t total = CheckpointBeginSize(active_txns.size(), dirty_pages.size());
+    const std::size_t total =
+        CheckpointBeginSize(active_txns.size(), dirty_pages.size(), pending_leaves.size());
     if (Status s = CheckOutputSize(out, total, "CHECKPOINT_BEGIN"); !s.ok()) {
         return s;
     }
@@ -1004,6 +1010,15 @@ StatusOr<std::size_t> EncodeCheckpointBegin(std::span<std::byte> out,
         Store<PageId>(out, at + kDirtyPageIdOffset, entry.page_id);
         Store<Lsn>(out, at + kDirtyRecLsnOffset, entry.rec_lsn);
         at += kDirtyEntrySize;
+    }
+    if (!pending_leaves.empty()) {
+        Store<std::uint32_t>(out, at, static_cast<std::uint32_t>(pending_leaves.size()));
+        at += kPendingLeafCountSize;
+        for (const CheckpointPendingLeaf& entry : pending_leaves) {
+            Store<PageId>(out, at + kPendingLeafPageIdOffset, entry.page_id);
+            Store<Lsn>(out, at + kPendingLeafLsnOffset, entry.unlink_lsn);
+            at += kPendingLeafEntrySize;
+        }
     }
     return total;
 }
@@ -1047,6 +1062,27 @@ StatusOr<DecodedCheckpointBegin> DecodeCheckpointBegin(std::span<const std::byte
         }
         decoded.dirty_pages.push_back(entry);
         at += kDirtyEntrySize;
+    }
+    // The pending leaves' section, where the record carries one.
+    if (in.size() >= at + kPendingLeafCountSize) {
+        const auto pending_count = Load<std::uint32_t>(in, at);
+        at += kPendingLeafCountSize;
+        if ((in.size() - at) / kPendingLeafEntrySize < pending_count) {
+            return Status::Corruption(
+                "wal payload: CHECKPOINT_BEGIN pending-leaf count runs past the payload");
+        }
+        decoded.pending_leaves.reserve(pending_count);
+        for (std::uint32_t i = 0; i < pending_count; ++i) {
+            CheckpointPendingLeaf entry{};
+            entry.page_id = Load<PageId>(in, at + kPendingLeafPageIdOffset);
+            entry.unlink_lsn = Load<Lsn>(in, at + kPendingLeafLsnOffset);
+            if (entry.page_id == kInvalidPageId) {
+                return Status::Corruption("wal payload: CHECKPOINT_BEGIN pending leaves name the "
+                                          "invalid page id");
+            }
+            decoded.pending_leaves.push_back(entry);
+            at += kPendingLeafEntrySize;
+        }
     }
     return decoded;
 }

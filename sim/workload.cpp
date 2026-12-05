@@ -283,6 +283,16 @@ Op Workload::Delete(Table& table) {
     op.sql = "DELETE FROM " + table.name;
     if (op.by_tuple_key) {
         op.key = GuessKey(table);
+        if (queue_deletes_) {
+            // The oldest `kQueueBatch` keys, as a queue's consumer takes them.
+            constexpr std::uint64_t kQueueBatch = 32;
+            op.key = table.queue_next;
+            op.key_hi = op.key + kQueueBatch;
+            table.queue_next = op.key_hi;
+            op.sql += " WHERE id >= " + std::to_string(op.key) + " AND id < " +
+                      std::to_string(op.key_hi);
+            return op;
+        }
         op.sql += " WHERE " + KeyPredicate(op.key);
         // A key a named INSERT names again later: free if this delete
         // matched and committed (KEY-AA-001-S2), the oracle decides.

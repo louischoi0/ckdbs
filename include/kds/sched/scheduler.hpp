@@ -19,6 +19,7 @@
 #include "kds/sched/waker.hpp"
 #include "kds/sched/waker_table.hpp"
 #include "kds/sched/task.hpp"
+#include "kds/sched/unit_stamps.hpp"
 
 // The reactor (docs/spec/sched.md sections 2-4). One Scheduler runs on the
 // calling thread. Still missing from sched.md's blueprint: the hierarchical
@@ -146,6 +147,15 @@ public:
     Status AttachWakerTable(WakeRegistry* table, std::uint32_t core_id, bool publish_load = true);
 
     std::uint32_t core_id() const noexcept { return core_id_; }
+
+    // **The instance's start stamps** (`unit_stamps.hpp`, gate 1): from here
+    // every submitted unit is stamped, and every iteration publishes this
+    // core's word as `core`. Called on the startup thread before the first
+    // submit; null stamps nothing, which is a reactor driven by hand.
+    void AttachUnitStamps(UnitStamps* stamps, std::uint32_t core) noexcept {
+        unit_stamps_ = stamps;
+        unit_core_ = core;
+    }
 
     // The clock this reactor was built on - what a task or handler stamps
     // time with, so nothing threads a second clock pointer beside it.
@@ -338,6 +348,9 @@ private:
     // the log - so only the transitions are reported (see RunOnce()).
     std::uint64_t consecutive_io_failures_ = 0;
 
+    // Declared ahead of the queues, so it outlives every task they hold:
+    // a task gives its stamp back here as it is destroyed.
+    LiveStamps live_units_;
     std::array<std::deque<TaskPtr>, kNumSchedulingGroups> ready_queues_;
     // This core's ASH sampler (CJ WE07), asked once per turn.
     AshSampler ash_;
@@ -478,6 +491,8 @@ public:
     bool wake_armed() const noexcept { return waker_.has_value(); }
 
 private:
+    UnitStamps* unit_stamps_ = nullptr;
+    std::uint32_t unit_core_ = 0;
     std::uint32_t core_id_ = 0;
     std::uint64_t iterations_ = 0;
     // Tasks ever queued (Submit). Only ever compared across one RunOnce, to

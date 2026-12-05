@@ -117,6 +117,7 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
     if (Status s = runtime->scheduler_->AttachWakerTable(nullptr, config.core_id); !s.ok()) {
         return s;
     }
+    runtime->scheduler_->AttachUnitStamps(config.unit_stamps, config.core_id);
 
     // **The instance's one stream** (AR0 M0, AL-S1c; AM-S4(d)). This core
     // opens no log device: it appends through core 0's stream under its
@@ -261,6 +262,7 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
     // (AT-S5e): the same word this core's catalog asks at its boundaries.
     runtime->txn_manager_->SetSchemaWord(
         config.instance_words != nullptr ? &config.instance_words->schema_word : nullptr);
+    runtime->txn_manager_->SetUnitStamps(config.unit_stamps);
 
     // **The instance's Cabin store where one was handed** (AT-S7); this
     // core's own only where nobody did, which is a fixture.
@@ -370,6 +372,7 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
             config.assertions == nullptr ? &runtime->dispatcher_->assertions()
                                          : config.assertion_snapshot_source;
         runtime->checkpointer_->SetAssertionSource(snapshot_source);
+        if (config.pending_leaves) runtime->checkpointer_->SetPendingLeavesSource(config.pending_leaves);
 
         // **The completion checkpoint** (RC08): an anchor past everything
         // the mount replayed, so the next crash scans from here. On the

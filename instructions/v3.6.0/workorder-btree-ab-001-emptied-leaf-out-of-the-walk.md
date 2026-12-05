@@ -12,7 +12,10 @@ landed** (F3 on paper, `btree-ab-001-s2-proof.md`; Q5 (a') and Q6 (a)
 marked as CLA's proposals under auto gate, runner run 1796464698535);
 **S3 landed** (the unlink behind `unlink_emptied_leaves`, off by default,
 record kind 44, no superblock move, nothing freed; runner run
-1796465901815).
+1796465901815); **S4 landed** (the grace by start stamps and the free,
+the mount's free of a pending leaf, the pending list on every
+checkpoint's begin record, no superblock move; the simulator does not
+reach the unlink, carried to S5; runner run 1796468091999).
 Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
@@ -445,3 +448,114 @@ rule 6).
   on builds, tests and the sim: about 26 minutes, the void run's 3 included,
   at the 25-minute budget. Overhead not measured; measured at the
   milestone's close.
+
+### S4 landed 2026-12-05
+
+- [implemented] The grace and the free (Q5 (a'), the proof's §5 gates 1
+  to 4), on `wf-btree-ab-001` from `0693ec479` (runner run
+  1796468091999). `sched::UnitStamps` (`include/kds/sched/unit_stamps.hpp`):
+  one instance counter, moved only by an unlink's `Advance` under U4's
+  holds (`s_L`, kept on the pending entry). Gate 1: a task is stamped at
+  `Scheduler::Submit` and gives its stamp back in `~Task`; each
+  `RunOnce` publishes the core's word as the lesser of the counter and
+  its oldest live task, which covers timer callbacks and io handlers.
+  Gate 2: `TransactionManager` stamps a transaction at `Begin` and
+  publishes the core's oldest unended one at each begin and end. Gate 4
+  reads the page (`NotFound` is a free done; a page that is not a
+  removed btree leaf of the entry's relation drops the entry), gate 3
+  asks its `page_lsn` against the reclaim's bound (the durable redo
+  start, no higher than an open backup's start), then `FreePage`.
+  `exec::FreePendingLeaves` runs on core 0's tick
+  (`Expeditor::FreeUnlinkedLeavesStep`).
+- [implemented] The proof's obligation to classify every coroutine
+  submitted to a reactor: the statement task (`TcpServer`,
+  `DispatchAsync`), a unit; the checkpoint run (`Checkpointer::SubmitRun`),
+  a unit, finite; the connection host (`TcpServer::Host`), a host,
+  `set_unit(false)`; the multi-core sim's session tasks, units. Timer
+  callbacks and io handlers run inside one iteration and are covered by
+  its publish.
+- [implemented] The crash path (Q6 (a)): `CHECKPOINT_BEGIN` carries the
+  pending list as a trailing section, on every core's checkpoint, written only when it is not
+  empty and at most half the record; a build before it reads the two
+  tables and stops. No `kSuperBlockVersion` move. Analysis rebuilds the
+  set from every begin record and every `BTREE_UNLINK` it scans, with the
+  newest unlink of a page winning; the completion checkpoint lists it.
+  `Expeditor::Open` frees what passes gates 4 and 3 after that checkpoint
+  and before any peer opens, and hands the rest to core 0's list (stamp
+  0, past gates 1 and 2). At `cores > 1` the mount's redo start stays at
+  the anchor (BF-R4's warm-up), so the mount frees nothing there and the
+  tick frees later.
+- [implemented] A dropped relation's reclaim walks its pending leaves
+  (`PageReclaimer::SetPendingLeaves`, `RetireQueue::ClaimPagesOf`). A
+  claimed entry is never freed by the list. Without the claim, the
+  reclaim's plan, built in one tick and freed in later ones, could free
+  a page the list had freed and the allocator had reissued, under its
+  next owner.
+- [implemented] `sys.meta` `retire`: `retire_leaves_unlinked`, `_pending`,
+  `_freed`, `_oldest_pending_ms`. Specs: `heap-and-tuple.md` §4.1e,
+  `page.md` §5, `wal.md` §5.2, §11 step 1, §12 step 4, `sys-views.md`;
+  `tuple_verify.hpp`'s header is now "the authority for a hint that
+  outlives a freed removed leaf"; `kds.conf.sample` and
+  `manual/server/server.md`.
+- [verified] Cells: `EmptiedLeafFreeTest` (4) in
+  `tests/emptied_leaf_unlink_test.cpp`. (a) Each gate holds in turn: a
+  transaction begun before the unlink, a core-0 unit word below `s_L`,
+  and a `page_lsn` above the redo start. Then the page is freed and
+  counted in `SHOW META`. (b) Gate 3 alone. (c) R3's last two crash
+  cases at a one-core mount that frees: the mount frees the pending
+  leaf; a crash after the free mounts with the id free; a crash after
+  the id's reuse by another relation mounts with the new owner's page
+  and rows whole. (d) A drop's reclaim frees the unlinked leaf.
+  `SchedulerTimerTest.AUnitHoldsItsCoresWordUntilItEndsAndAHostDoesNot`
+  and `UnitStampsTest` (gates 1 and 2 at the word level).
+  `WalPayloadTest.CheckpointBeginCarriesThePendingLeavesAfterBothTables`:
+  the round trip; an empty list writes the old bytes exactly; a count
+  past the bytes is `Corruption`.
+- [refuted] The simulator corpus does not reach the unlink. Seeds 3 mod 8
+  run with the unlink, the stamps and the free on (the free on the tick,
+  at the mount and on a drop), with `unlinked=` and `freed=` on the
+  verdict line. Deletes by tuple key take the oldest 32 keys as a range,
+  which needed a range predicate in the oracle (`key_hi`; a minimized
+  plan's file does not carry it). Seeds 20261205003, 011 and 019 ran ok
+  at 3,000 ops in crash mode, and 003 at 20,000 ops in clean mode, each
+  with `unlinked=0`. A probe of the driver read 44 visits and 3 emptied
+  leaves, all of relations of one or two leaves: a head or a root leaf,
+  which are never unlinked. The workload's relations do not grow past
+  two leaves. R3's four crash cases are pinned by the file-rig cells
+  instead.
+- [opened] The corpus reaching an unlink (a workload whose relations grow
+  to three or more leaves) and R3's multi-core cell with an id offered
+  for reuse under a parked walk are carried to S5. This is CLA's
+  proposal, adopted under auto gate (runner run 1796468091999). The
+  stage's 25-minute budget was spent, and gate 1's hold for a live task
+  is pinned at the word level by the scheduler cell.
+- [verified] Review (`critics-developer`): no path that turns a refusal
+  into a wrong answer, no edit by the reviewer. Applied: (1) every core's
+  checkpointer lists the pending leaves (`CoreRuntime::Config::
+  pending_leaves`), since a peer's checkpoint can carry the scan start
+  past core 0's last begin record and the list would fall out of the
+  scan with it; (4) `RetireQueue::Pend` replaces an entry of the same
+  page, the newest unlink winning, as analysis does; cut 1, the oldest
+  entry's age computed in `counters()` (`oldest_pending_age_ms`), the
+  dispatcher's clock copy removed; cut 2, `ReturnPending` an assignment
+  under an assertion that nothing was pended between the take and the
+  return (both run on core 0's tick, with no suspension between them).
+  Rejected: (2) a task outliving `~Scheduler`'s stamp table: only the
+  ready queues and `RunOnce`'s local own a `TaskPtr`, and the table is
+  declared before the queues, so it outlives them; (3) an idle core
+  holding the free: a reactor blocks at most `max_idle_block_ms` (10 ms)
+  and then publishes, and a publish before the block would let a handler
+  run after the wake under a stale word; cuts 3 and 4 (`LiveStamps` on a
+  vector or a map), no change in behaviour and a handful of entries.
+- [verified] Gates: the affected cells 231 of 231 after the review; the
+  full suite green on the S4 tree, 6,004 of 6,004 passed (`ctest -LE
+  bs-nightly -j4`, Debug, 290 s, 11:45 to 11:50 UTC (20:45 to 20:50
+  KST), under `mlock build`, granted at once); before the review, 6,004
+  of 6,004 (295 s, 11:25 to 11:30 UTC). Time spent on builds, tests and
+  the sim: about 36 minutes, past the 25-minute budget by 11, the
+  review's rebuild and second suite run included. Overhead not measured;
+  measured at the milestone's close. After the suite, one comment in
+  `include/kds/wal/checkpointer.hpp` was corrected (the pending source on
+  every core). It is a build input, so the run does not stand for the
+  commit's exact bytes: the tree was rebuilt clean and the suite was not
+  rerun.

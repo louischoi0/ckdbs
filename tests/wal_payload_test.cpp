@@ -1221,6 +1221,40 @@ TEST(WalPayloadTest, CheckpointBeginRoundTripsEmptyTables) {
     EXPECT_TRUE(decoded.value().dirty_pages.empty());
 }
 
+// BTREE-AB-001 Q6 (a): the pending leaves ride after both tables, and a
+// list that is empty writes no section, so the record is byte for byte what
+// a build before the section wrote; a decoder before it reads the tables and
+// stops, and a count past the bytes is refused.
+TEST(WalPayloadTest, CheckpointBeginCarriesThePendingLeavesAfterBothTables) {
+    const std::vector<CheckpointActiveTxn> txns = {{7, 0x00010020ull}};
+    const std::vector<CheckpointDirtyPage> dirty = {{2, 8192}};
+    const std::vector<CheckpointPendingLeaf> pending = {{40, 0x1000}, {41, 0x2000}};
+    std::vector<std::byte> out(CheckpointBeginSize(txns.size(), dirty.size(), pending.size()));
+    auto size = EncodeCheckpointBegin(out, txns, dirty, pending);
+    ASSERT_TRUE(size.ok()) << size.status().message();
+    EXPECT_EQ(size.value(), CheckpointBeginSize(1, 1) + kPendingLeafCountSize +
+                                2 * kPendingLeafEntrySize);
+    auto decoded = DecodeCheckpointBegin(out);
+    ASSERT_TRUE(decoded.ok()) << decoded.status().message();
+    ASSERT_EQ(decoded.value().dirty_pages.size(), 1u);
+    ASSERT_EQ(decoded.value().pending_leaves.size(), 2u);
+    EXPECT_EQ(decoded.value().pending_leaves[1].page_id, 41u);
+    EXPECT_EQ(decoded.value().pending_leaves[1].unlink_lsn, 0x2000u);
+
+    std::vector<std::byte> none(CheckpointBeginSize(1, 1, 0));
+    ASSERT_EQ(EncodeCheckpointBegin(none, txns, dirty, {}).value(), CheckpointBeginSize(1, 1));
+    std::vector<std::byte> before(CheckpointBeginSize(1, 1));
+    ASSERT_TRUE(EncodeCheckpointBegin(before, txns, dirty).ok());
+    EXPECT_EQ(none, before) << "an empty list moved the record's bytes";
+    auto plain = DecodeCheckpointBegin(before);
+    ASSERT_TRUE(plain.ok());
+    EXPECT_TRUE(plain.value().pending_leaves.empty());
+
+    const std::uint32_t huge = 0xFFFFFFFFu;
+    std::memcpy(out.data() + CheckpointBeginSize(1, 1), &huge, sizeof(huge));
+    EXPECT_EQ(DecodeCheckpointBegin(out).status().code(), StatusCode::kCorruption);
+}
+
 TEST(WalPayloadTest, CheckpointBeginRejectsCountsTheRecordDoesNotBack) {
     const std::vector<CheckpointActiveTxn> txns = {{1, 0}};
     const std::vector<CheckpointDirtyPage> dirty = {{5, 64}};

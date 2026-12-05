@@ -47,6 +47,14 @@ StatusOr<AnalysisResult> Analyze(LogDevice& device, std::uint32_t core_id,
         if (!inserted && it->second == 0) it->second = lsn;
     };
 
+    // The newest unlink of a page wins: an older one of the same id is of a
+    // leaf freed and reused since.
+    const auto note_pending = [&out](PageId page_id, Lsn lsn) {
+        if (page_id == kInvalidPageId) return;
+        auto [it, inserted] = out.pending_leaves.emplace(page_id, lsn);
+        if (!inserted && it->second < lsn) it->second = lsn;
+    };
+
     // Seen as a loser until a terminal record says otherwise. Never
     // downgrades an outcome: a transaction that committed does not become
     // a loser because a later record still names it.
@@ -215,8 +223,15 @@ StatusOr<AnalysisResult> Analyze(LogDevice& device, std::uint32_t core_id,
                                           ? page.page_id
                                           : std::max(out.max_page_id, page.page_id);
                 }
+                for (const CheckpointPendingLeaf& leaf : decoded.value().pending_leaves) {
+                    note_pending(leaf.page_id, leaf.unlink_lsn);
+                }
                 break;
             }
+            case RecordType::kBtreeUnlink:
+                // The envelope names the leaf (`LogBtreeUnlink`).
+                note_pending(record.header.page_id, record.header.lsn);
+                break;
             default:
                 break;
         }

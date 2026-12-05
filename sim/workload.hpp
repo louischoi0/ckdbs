@@ -137,6 +137,9 @@ struct Op {
 
     // kUpdate / kDelete: the predicate is `id = key` when by_tuple_key, else
     // `v = pred_v`. kUpdate assigns `name` when set_name, else `v`.
+    // kDelete: `id >= key AND id < key_hi` where nonzero (a queue delete,
+    // `set_queue_deletes`); not carried by a minimized plan's file.
+    std::uint64_t key_hi = 0;
     bool by_tuple_key = false;
     std::int64_t pred_v = 0;
     bool set_name = false;
@@ -183,6 +186,11 @@ class Workload {
 public:
     // `shapes`: BS-S6's query shapes and constrained relations, which
     // `ckdbs-sim` draws by default and the hook's cells do not (BS-A13).
+    // **Deletes by tuple key name the oldest keys first** (BTREE-AB-001 F3,
+    // the seeds that unlink): a queue's shape, Delivery's, which empties
+    // whole leaves in key order where a random key never does. The draws
+    // are the same; only the key a tuple-key delete names moves.
+    void set_queue_deletes(bool on) noexcept { queue_deletes_ = on; }
     Workload(Rng rng, Profile profile, bool shapes = false);
 
     // The next operation. The first calls yield the CREATE TABLEs; after
@@ -214,6 +222,8 @@ private:
         std::uint64_t high_inserted = 0;
         // Dropped, or dropped by the open transaction: no op names it again.
         bool dropped = false;
+        // The next key a queue delete names (`set_queue_deletes`).
+        std::uint64_t queue_next = 1;
     };
 
     std::int64_t NextValue();
@@ -277,6 +287,7 @@ private:
     Rng drop_rng_;
     Rng column_rng_;
     bool shapes_ = false;
+    bool queue_deletes_ = false;
     Rng query_rng_;
     Rng constraint_rng_;
     // **`READ ONLY` transactions** (CS, `txn.md` §1), with the shapes only:

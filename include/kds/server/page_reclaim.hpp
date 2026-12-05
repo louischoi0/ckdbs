@@ -207,6 +207,17 @@ public:
     // 0's tick. The instance forgets its statistics there; a hook answering
     // false (a store's latch was busy) is asked again at the next step. An
     // index's reclaim tells nothing. Set before the first step.
+    // **A dropped relation's unlinked leaves** (BTREE-AB-001 F3): pages no
+    // descent and no link of its tree reaches, held on the retire's pending
+    // list. A relation job's walk takes them with its tree's leaves, so the
+    // drop frees them; the list's own free then finds each gone or another
+    // owner's and drops it. The drop's gates are enough for them: its `X`
+    // waited out every transaction that wrote the relation, and the
+    // statement epoch every statement that bound it. Unset, a drop leaves
+    // them to the list's free.
+    void SetPendingLeaves(std::function<std::vector<PageId>(catalog::Oid)> source) {
+        pending_leaves_of_ = std::move(source);
+    }
     void SetOnRelationReclaimed(std::function<bool(catalog::Oid)> hook) {
         on_relation_reclaimed_ = std::move(hook);
     }
@@ -309,6 +320,7 @@ private:
     std::vector<Job> inbox_;
     std::function<void(const char*)> cut_for_test_;
     std::function<bool(catalog::Oid)> on_relation_reclaimed_;
+    std::function<std::vector<PageId>(catalog::Oid)> pending_leaves_of_;
     std::vector<catalog::Oid> forgets_owed_;  // the hook answered false
     void Cut(const char* what) {
         if (cut_for_test_) cut_for_test_(what);

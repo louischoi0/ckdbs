@@ -17,7 +17,8 @@ Checkpointer::Checkpointer(WalManager& wal, CheckpointTarget& target, ActiveTran
     : wal_(wal), target_(target), txns_(txns), anchor_(anchor), config_(config) {}
 
 Status Checkpointer::LogBegin(std::span<const CheckpointActiveTxn> active_txns,
-                              std::span<const CheckpointDirtyPage> dirty_pages, bool* busy) {
+                              std::span<const CheckpointDirtyPage> dirty_pages, bool* busy,
+                              std::span<const CheckpointPendingLeaf> pending_leaves) {
     // **The dirty table is cut to what one record carries** (wal.md §11-1),
     // keeping the highest page id - the allocation floor analysis takes from
     // a recLSN-0 page, which no record names; the redo start and the
@@ -25,8 +26,19 @@ Status Checkpointer::LogBegin(std::span<const CheckpointActiveTxn> active_txns,
     // split's, not the ring (`WalManager::shared_record_payload_bytes`).
     std::vector<CheckpointDirtyPage> cut;
     const std::size_t budget = wal_.shared_record_payload_bytes();
-    const std::size_t fixed = CheckpointBeginSize(active_txns.size(), 0);
-    if (CheckpointBeginSize(active_txns.size(), dirty_pages.size()) > budget &&
+    // **The pending leaves take at most half** (BTREE-AB-001 Q6 (a)): an
+    // entry cut here is a page left allocated past a crash, which the volume
+    // census counts and no answer reads; the dirty table keeps the rest.
+    {
+        const std::size_t half = budget / 2;
+        const std::size_t room = half > kPendingLeafCountSize
+                                     ? (half - kPendingLeafCountSize) / kPendingLeafEntrySize
+                                     : 0;
+        if (pending_leaves.size() > room) pending_leaves = pending_leaves.first(room);
+    }
+    const std::size_t fixed = CheckpointBeginSize(active_txns.size(), 0, pending_leaves.size());
+    if (CheckpointBeginSize(active_txns.size(), dirty_pages.size(), pending_leaves.size()) >
+            budget &&
         fixed + kDirtyEntrySize <= budget) {
         const std::size_t fits = (budget - fixed) / kDirtyEntrySize;
         cut.assign(dirty_pages.begin(), dirty_pages.begin() + fits);
@@ -37,9 +49,10 @@ Status Checkpointer::LogBegin(std::span<const CheckpointActiveTxn> active_txns,
         dirty_pages = cut;
     }
 
-    payload_scratch_.assign(CheckpointBeginSize(active_txns.size(), dirty_pages.size()),
-                            std::byte{0});
-    auto encoded = EncodeCheckpointBegin(payload_scratch_, active_txns, dirty_pages);
+    payload_scratch_.assign(
+        CheckpointBeginSize(active_txns.size(), dirty_pages.size(), pending_leaves.size()),
+        std::byte{0});
+    auto encoded = EncodeCheckpointBegin(payload_scratch_, active_txns, dirty_pages, pending_leaves);
     if (!encoded.ok()) {
         return encoded.status();
     }
@@ -272,8 +285,10 @@ Status Checkpointer::BeginWith(std::span<const CheckpointDirtyPage> dirty, bool*
     // began during a yield of the walk is listed if it is still undecided
     // now.
     const std::vector<CheckpointActiveTxn> active_txns = txns_.Snapshot();
+    const std::vector<CheckpointPendingLeaf> pending =
+        pending_leaves_ ? pending_leaves_() : std::vector<CheckpointPendingLeaf>{};
 
-    if (Status s = LogBegin(active_txns, dirty, busy); !s.ok()) {
+    if (Status s = LogBegin(active_txns, dirty, busy, pending); !s.ok()) {
         // BI-S1 counts it: the BEGIN ceiling refuses here, at the append.
         // Only a gated run's, like every other census field.
         if (run_report_ != nullptr) {

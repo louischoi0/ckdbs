@@ -511,8 +511,12 @@ Status TcpServer::Host(ConnectionHandoff& handoff, std::uint32_t core) {
     if (host_ != nullptr) return Status::OK();
     host_ = std::make_shared<HostState>();
     host_->server = this;
-    scheduler_->Submit(sched::MakeCoroTask(sched::SchedulingGroup::kSystem,
-                                           RunHost(host_, handoff, core)));
+    auto task = sched::MakeCoroTask(sched::SchedulingGroup::kSystem,
+                                    RunHost(host_, handoff, core));
+    // A host, not a unit (`unit_stamps.hpp`): it adopts connections in a loop
+    // for the life of the server and reads no page, so it holds no gate.
+    task->set_unit(false);
+    scheduler_->Submit(std::move(task));
     return Status::OK();
 }
 

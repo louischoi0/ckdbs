@@ -31,6 +31,7 @@ Scheduler::~Scheduler() {
 }
 
 void Scheduler::Submit(TaskPtr task) {
+    if (unit_stamps_ != nullptr) task->TakeStamp(&live_units_, unit_stamps_->Now());
     int idx = SchedulingGroupIndex(task->group());
     auto& queue = ready_queues_[static_cast<std::size_t>(idx)];
     // `sched.run_queue`'s parameters while the task waits (FZ-S1): its group,
@@ -352,6 +353,12 @@ bool Scheduler::RunOnce() {
     // member.
     SetCurrentCore(core_id_);
     ++iterations_;
+    // Gate 1's word (`unit_stamps.hpp`): the counter now, or the oldest live
+    // unit. Everything this iteration runs starts after the read.
+    if (unit_stamps_ != nullptr) {
+        unit_stamps_->PublishUnits(unit_core_,
+                                   std::min(unit_stamps_->Now(), live_units_.Min()));
+    }
     // BI-S1's hold measure (scheduler.hpp's `holds_inside_run`): this
     // iteration's span less its idle block, and whether a checkpoint run of
     // this core overlapped it.

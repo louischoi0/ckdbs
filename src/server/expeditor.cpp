@@ -1311,6 +1311,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // null the manager still accepts is for the embedded callers that
     // build one directly.
     expeditor->visibility_.emplace(/*shared=*/expeditor->config_.cores > 1);
+    expeditor->unit_stamps_.emplace(expeditor->config_.cores);
     // **The instance's lock table** (AO-S5), before the manager that takes
     // it. Sized by the instance's core count, so its partitions are latched
     // exactly where a second reactor can reach them and latchless at one
@@ -1329,6 +1330,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // The schema word a catalog-writing decide moves before its borrows go
     // (AT-S5e) - the instance's, every core's catalog asks it.
     expeditor->txn_manager_->SetSchemaWord(&expeditor->instance_words_.schema_word);
+    expeditor->txn_manager_->SetUnitStamps(&*expeditor->unit_stamps_);
 
     expeditor->dispatcher_.emplace(
         expeditor->database_->superblock, expeditor->database_->catalog, *expeditor->store_,
@@ -1447,9 +1449,35 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                            *expeditor->checkpoint_anchor_, &*expeditor->logger_,
                                            &expeditor->clock_,
                                            &expeditor->recovery_.checkpoint_ns,
-                                           &expeditor->dispatcher_->assertions());
+                                           &expeditor->dispatcher_->assertions(),
+                                           /*at_mount=*/true, /*wall_time_us=*/nullptr,
+                                           expeditor->recovery_.pending_leaves);
         !s.ok()) {
         return s;
+    }
+    // **The unlinked leaves this mount found pending, freed** (BTREE-AB-001
+    // Q6 (a)): after undo and the completion checkpoint, before any peer and
+    // any listener. Gates 1 and 2 hold - no task and no transaction outlives
+    // a mount, so each entry's stamp is 0 - and gates 4 and 3 are asked of
+    // each page against the redo start the completion checkpoint published.
+    // What a gate still holds stays on the retire's list for core 0's tick.
+    for (const wal::CheckpointPendingLeaf& leaf : expeditor->recovery_.pending_leaves) {
+        expeditor->retire_queue_.Pend(
+            exec::RetireQueue::PendingLeaf{0, leaf.page_id, leaf.unlink_lsn, 0, 0},
+            /*unlinked=*/false);
+    }
+    if (!expeditor->recovery_.pending_leaves.empty()) {
+        auto freed = exec::FreePendingLeaves(
+            *expeditor->store_, expeditor->retire_queue_, /*stamps=*/nullptr,
+            expeditor->backup_->ReclaimBound(expeditor->checkpoint_anchor_->durable_redo_start()));
+        if (!freed.ok()) return freed.status().WithContext("the mount's free of unlinked leaves");
+        expeditor->logger_->Info(
+            "recovery", std::to_string(expeditor->recovery_.pending_leaves.size()) +
+                            " unlinked leaf page(s) found pending: " +
+                            std::to_string(freed.value().freed) + " freed, " +
+                            std::to_string(freed.value().dropped) + " already free or reused, " +
+                            std::to_string(expeditor->retire_queue_.counters().pending_leaves) +
+                            " left for the grace");
     }
     mount_drain.reset();
     // BE-Q6, once the mount has made resident everything that stays.
@@ -1470,6 +1498,9 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                   expeditor->reclaim_counters_, &*expeditor->logger_);
     // A reclaimed relation's statistics rows go with its pages (FE-S3,
     // FE-Q2 (a)): on core 0's tick, where the step runs, never a statement's.
+    expeditor->reclaimer_->SetPendingLeaves([queue = &expeditor->retire_queue_](catalog::Oid oid) {
+        return queue->ClaimPagesOf(oid);
+    });
     expeditor->reclaimer_->SetOnRelationReclaimed([raw = expeditor.get()](catalog::Oid oid) {
         if (raw->access_stats_) raw->access_stats_->ForgetRelation(oid);  // takes no latch
         return stats::StatementStats::ForgetRelation(oid);
@@ -1529,6 +1560,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     if (expeditor->config_.index_purge_driver) expeditor->dispatcher_->EnableIndexPurgeDriver();
     // BTREE-AB-001 F3: the dispatcher whose tick drives the retire.
     expeditor->dispatcher_->SetUnlinkEmptiedLeaves(expeditor->config_.unlink_emptied_leaves);
+    expeditor->dispatcher_->SetUnitStamps(&*expeditor->unit_stamps_);
 
     // PHY01's collector, wired to both feeders: every core's dispatcher
     // notes S1/S2 per successful SELECT, the one Cabin store forwards S3
@@ -1592,6 +1624,10 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // The registry is the source because it owns the directories.
     expeditor->checkpointer_->SetAssertionSource(&expeditor->dispatcher_->assertions());
     expeditor->checkpointer_->SetLogger(&*expeditor->logger_);
+    // BTREE-AB-001 Q6 (a): every core's begin records list the unlinked
+    // leaves not yet freed, which the next mount frees (the peers' through
+    // `CoreRuntime::Config::pending_leaves`).
+    expeditor->checkpointer_->SetPendingLeavesSource(expeditor->PendingLeavesSource());
 
     if (Status s = expeditor->Sync(); !s.ok()) return s;
     // The archive starts once the mount is whole (BR-S4): from the live
@@ -1683,6 +1719,22 @@ Status Expeditor::ReclaimStep() {
     // the restore replays, with its bit clear in the copy.
     return reclaimer_->Step(backup_->ReclaimBound(checkpoint_anchor_->durable_redo_start()),
                             &*statement_epochs_, wal_ != nullptr ? wal_->appended_lsn() : 0);
+}
+
+std::function<std::vector<wal::CheckpointPendingLeaf>()> Expeditor::PendingLeavesSource() {
+    // The queue's list is read under its mutex, from whichever core checkpoints.
+    return [queue = &retire_queue_] {
+        std::vector<wal::CheckpointPendingLeaf> out;
+        for (const exec::RetireQueue::PendingLeaf& leaf : queue->PendingLeaves()) {
+            out.push_back(wal::CheckpointPendingLeaf{leaf.page, leaf.unlink_lsn});
+        }
+        return out;
+    };
+}
+
+StatusOr<exec::LeafFrees> Expeditor::FreeUnlinkedLeavesStep() {
+    return exec::FreePendingLeaves(*store_, retire_queue_, &*unit_stamps_,
+                                   backup_->ReclaimBound(checkpoint_anchor_->durable_redo_start()));
 }
 
 Status Expeditor::Checkpoint() {
@@ -2115,6 +2167,9 @@ Status Expeditor::Start() {
                                        " threads");
     }
     dispatcher_->set_disk_queue(ActiveDiskQueue());
+    // Gate 1's word for core 0 (`sched/unit_stamps.hpp`), before any task is
+    // submitted on it.
+    scheduler.AttachUnitStamps(&*unit_stamps_, /*core=*/0);
     if (config_.cores == 1) {
         one_core_wakers_.emplace(1U);
         live.cancels.AttachWakers(&*one_core_wakers_, 1U);
@@ -2297,6 +2352,8 @@ Status Expeditor::Start() {
             core_config.trx_id_ceiling = {&database_->superblock, &superblock_latch_,
                                           [this] { return PersistTrxIdCeiling(); },
                                           StagedTrxIdCeiling(), &trx_id_lead_};
+            core_config.unit_stamps = &*unit_stamps_;
+            core_config.pending_leaves = PendingLeavesSource();
 
             auto core = CoreRuntime::Open(core_config, *device_, clock_, &*logger_);
             if (!core.ok()) return core.status();
@@ -2514,6 +2571,14 @@ Status Expeditor::Start() {
         auto stepped = dispatcher_->StepTombstoneRetire(PagesPerSlice(Priority::kAnalytic));
         if (!stepped.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("retire", "tombstone retire step failed: " + stepped.status().message());
+        }
+        // **The grace and the free** (BTREE-AB-001 Q5 (a')): each unlinked
+        // leaf whose gates pass goes back to the allocator, against the
+        // reclaim's bound - the durable redo start, no higher than an open
+        // backup's start, for a free writes no record (BF-R4, BR's H3).
+        auto freed = FreeUnlinkedLeavesStep();
+        if (!freed.ok() && logger_->enabled(LogLevel::kWarn)) {
+            logger_->Warn("retire", "unlinked leaf free failed: " + freed.status().message());
         }
     });
 
