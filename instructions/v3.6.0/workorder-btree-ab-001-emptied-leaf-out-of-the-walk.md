@@ -3,7 +3,9 @@
 Status: **OPEN 2026-12-05** (workflow mode, auto gate, runner run
 1796462031074, on worktree `wf-btree-ab-001` from `b11d63b7a`); Q0 (a)
 and Q2 (a) marked as CLA's proposals under auto gate; **S0 landed** (the
-census, H1 holds in-process, `btree-ab-001-s0-census.md`). Written by CLA in a Claude
+census, H1 holds in-process, `btree-ab-001-s0-census.md`); **S1 landed**
+(F1 behind `pass_emptied_leaves`, off by default; runner run
+1796462932893). Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
 words of 2026-12-05, given in Korean and rendered here: *"Look at the C02
@@ -163,3 +165,57 @@ from this order, `rule-dev-branch.md` rule 6).
   UTC); the one build input moved is a bench target behind
   `KDS_BUILD_BENCH` (off by default). Overhead not measured; measured at
   the milestone's close.
+
+### S1 landed 2026-12-05
+
+- [implemented] F1 behind the boot key `pass_emptied_leaves = on|off`, off
+  by default (R4), carried as `scan_kernel` is (`exec::Budget`,
+  `StatementLimits`, `kds.conf.sample`), on `wf-btree-ab-001` from
+  `eed387f64`. `visit_leaf` (`src/exec/step_vm.cpp`) asks
+  `PageView::AllSlotsRetired` (the kRetired test `TryReadTupleIn` makes,
+  now one `Retired()` for both) under the leaf's own hold before the slot
+  loop; a page of at least one slot, every one retired, is passed after
+  `walk_ends_at` - the stop check, the page count and the tail prune,
+  factored out of `visit_slot` so both ask the same thing in the same
+  order - and, for a frozen statement build, the mark freezes at it as at
+  its first retired slot. `visit_leaf` keeps one call site; the slice
+  still counts a passed page. `ANALYZE` reads the pages passed as
+  `passed=` (`StepStats::pages_passed`), 0 with the key off.
+- [verified] Scope stated: the step VM's forward walk only (a `SELECT`'s,
+  a subquery's, a statement build's), btree leaves and `kHeapData` pages
+  alike, both result-identical; write walks, the reverse walk and descents
+  are unchanged (`heap-and-tuple.md` §4.1e).
+- [refuted] Census §0 item 5's "a leaf with no slots ... S1's fix covers
+  both": the loop neither counts nor prunes a page of no slot, so passing
+  it would move `pages=` and `range_stopped_early` with the key on. F1
+  passes only a page of at least one slot.
+- [verified] Tests: `tests/emptied_leaf_walk_test.cpp` (7 cells with the
+  rig's one): one history on two instances, key on and off, replies
+  compared byte for byte and `pages=` / `rows=` compared, `passed=` read
+  above 0 on and absent off - whole, bounded, ordered, grouped and joined
+  walks over emptied leaves at head, middle and tail; a relation of only
+  emptied leaves; the prune trap (the first leaf past the range an emptied
+  one: `range_stopped_early=1`, same `pages=`; a mutation dropping the
+  prune from the pass fails it, run once and reverted); a heap whose
+  released pages are passed; an empty relation's page not passed; a capped
+  build at caps 0, 100 and the default.
+  `walk_slice_rig_test.cpp`'s `EmptiedLeavesArePassedAcrossSlices`: a walk
+  at `analytic` slices yields across 350 emptied leaves while inserts land
+  in them, and answers under its view.
+- [verified] Review (`critics-developer`): two divergences from the key
+  off, both fixed - a page of no slot was passed and counted (B1), and a
+  frozen build's resume could complete at a passed page where the loop
+  freezes its mark (B2; no cell, since the row that trips the cap is
+  visible to the statement and so cannot be retired under it). Applied too:
+  the `passed=` witness, the heap and empty-relation cells, `pages=`
+  compared, the reverse-walk query and a repeated assertion dropped,
+  comments moved and restated, the docs' scope widened from "a `SELECT`
+  walk" to the forward walk. Rejected: a shared fixture header for the
+  test's instance (a fourth copy of a common setup; no change to behaviour,
+  left for a sweep).
+- [verified] Gates: the full suite green on the S1 tree, 5,988 of 5,988
+  passed (`ctest -LE bs-nightly`, Debug, 287 s, build and run 09:49 to
+  09:54 UTC (18:49 to 18:54 KST), under `mlock build`, granted at once);
+  an earlier run before the review's fixes read 5,986 of 5,986 and is not
+  the gate. No performance figure: overhead not measured; measured at the
+  milestone's close.

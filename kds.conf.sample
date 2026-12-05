@@ -589,6 +589,17 @@ index_purge_driver = off
 # compare replies byte for byte across it. On by default.
 scan_kernel = on
 
+# ---- Emptied leaves in a walk (BTREE-AB-001 F1) -----------------------------
+#
+# Whether a read walk passes a page every slot of which is retired - a
+# leaf whose rows the engine's retire took (docs/spec/heap-and-tuple.md
+# §4.1e) - after one pass over its slot directory, rather than visiting each
+# slot. The test is made on the page under the hold the slot loop would take,
+# and such a page holds no row for any reader, so on changes the work a walk
+# does and never an answer. The page is still fetched, counted and passed
+# through the tail prune. Off by default.
+pass_emptied_leaves = off
+
 # ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
 #
 # Who may change the order a SELECT's inner joins run in

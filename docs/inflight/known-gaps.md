@@ -1684,7 +1684,10 @@ re-read sixteen**; the others are as true as the commit each names.
   chain was not dumped. A walk passing such a
   leaf whole (TXN-AA-002's C3), or a retire unlinking it (which reopens
   DK-R5, `heap-and-tuple.md` §5), is `[quiet-wrong]` and a candidate for
-  its own order (`txn-aa-002-s2-decision.md` §3.1, §3.2). What the user can do: `manual/sql/sql.md`
+  its own order (`txn-aa-002-s2-decision.md` §3.1, §3.2); that order is
+  BTREE-AB-001. Since its S1, `pass_emptied_leaves = on` lets a read
+  walk pass such a leaf after one look at its slot directory: the leaf is
+  still fetched, only its slot loop is cut (`heap-and-tuple.md` §4.1e). What the user can do: `manual/sql/sql.md`
   §3 "A deleted row's retire", "A relation used as a queue". Owner: `heap-and-tuple.md`
   §4.1c.
 

@@ -345,7 +345,7 @@ public:
                              Tuple& out) const noexcept {
         if (slot >= nr_slots) return TupleRead::kOutOfRange;
         const HeapSlotFields s = ReadSlot(slot);
-        if ((s.flags & kSlotFlagDead) != 0 || s.length == 0) return TupleRead::kRetired;
+        if (Retired(s)) return TupleRead::kRetired;
         if (s.length < kTupleHeaderOnDiskSize ||
             static_cast<std::size_t>(s.offset) + s.length > kPageSize) {
             return TupleRead::kLeavesPage;
@@ -361,6 +361,18 @@ public:
         out.deleted = (s.flags & kSlotFlagDeleted) != 0;
         out.payload = std::span<const std::byte>(tuple_base + kTupleHeaderOnDiskSize, data_len);
         return TupleRead::kRead;
+    }
+
+    // Whether TryReadTupleIn() answers kRetired for every slot below
+    // `nr_slots`: a page no reader finds a row on, whatever its snapshot
+    // (vacuously true for `nr_slots == 0`, which the walk does not pass). One pass over the slot directory, stopping
+    // at the first slot that is not retired; `nr_slots` as TryReadTupleIn()
+    // takes it (BTREE-AB-001 F1, `pass_emptied_leaves`).
+    bool AllSlotsRetired(std::uint16_t nr_slots) const noexcept {
+        for (std::uint16_t i = 0; i < nr_slots; ++i) {
+            if (!Retired(ReadSlot(i))) return false;
+        }
+        return true;
     }
 
     // Just the payload bytes of the tuple at `slot` - ReadTuple() without
@@ -521,6 +533,11 @@ private:
         return s;
     }
     void WriteSlot(std::uint16_t idx, const HeapSlotFields& slot);
+    // A retired slot holds no row: dead-flagged or zero-length. The one
+    // test TryReadTupleIn() and AllSlotsRetired() share.
+    static constexpr bool Retired(const HeapSlotFields& s) noexcept {
+        return (s.flags & kSlotFlagDead) != 0 || s.length == 0;
+    }
 
     std::span<std::byte, kPageSize> page_;
 };
