@@ -1,9 +1,12 @@
 # Work order TOOL-AA-001 - `kds-inspect`: a read-only tool set that shows what the host and the volume's devices report, behind one interface that IO-AD-001's and HOST-AA-001's profiles are later built on
 
-Status: **OPENED 2026-12-04 in workflow mode** (runner run 1796385736234,
-auto gate on) on worktree `wf-tool-aa-001` from `1ae3c4bb7`; Q0 is (a) by
-the operator's run word, Q1 to Q5 are CLA's proposals adopted under auto
-gate (§5a). Stages landed: see §9.
+Status: **CLOSED 2026-12-04 in workflow mode** at S2 (runner run
+1796401375508, auto gate on). Opened by runner run 1796385736234 on
+worktree `wf-tool-aa-001` from `1ae3c4bb7`. Q0 is (a) by the operator's run
+word, and Q1 to Q5 are CLA's proposals adopted under auto gate (§5a). S2 ran
+the tool on the session's host only: none of Q4's three hosts was reachable
+(§9 S2). The close A/B was cut, because no server input changed. Stages
+landed: see §9.
 
 Written 2026-12-04 (UTC) (`raft-marks-2026-12-04.md`
 §3), on the operator's word, given in Korean and rendered here: *"So write
@@ -179,6 +182,26 @@ a ring and closes it, writes nothing, and is listed so (Q3).
   green as the union of a first run, a re-run of its failed cells with
   `TMPDIR` set, and `-j1` for the three fault-net timing cells (§9 S1).
   CLA's proposal, adopted under auto gate (runner run 1796398094684).
+- **R2's reach is the C++ code.** S2's review found three Python measurement
+  scripts in `tools/` reading CPU topology, `cpufreq` and `/proc/mounts`
+  directly. A script cannot link the library, so `rules.md` §4's sentence
+  binds the C++ in `src/`, `include/` and `tools/`. A script reads through
+  `kds-inspect --format=json` where it can, and the three are not migrated
+  by this order. `std::thread::hardware_concurrency()` is outside the rule
+  until the server links the library (R7). CLA's proposal, adopted under
+  auto gate (runner run 1796401375508).
+- **The close overhead A/B is cut.** No source file or compile flag of `kds`
+  or `kds_server` changes from `1ae3c4bb7` to the close. A release build of
+  two arms on this host does not fit the milestone's budget. The results
+  file states "no server input changed" as a source reading, not as a
+  measurement. CLA's proposal, adopted under auto gate (runner run
+  1796401375508).
+- **No `z` tag from `dev`.** CLAUDE.md's Version Management tags `z` at a
+  small milestone's close, while `rule-dev-branch.md` rule 6 allows no tag
+  on `dev` except a superblock close's `y`. TOOL-AA-001 moves no superblock
+  version and closes on `dev`, so it takes no tag. The `z` tag is left to
+  the operator's merge into `main`, as `v3.6.10` and `v3.6.11` were. CLA's
+  proposal, adopted under auto gate (runner run 1796413998877).
 
 ## 6. Stages
 
@@ -380,3 +403,73 @@ Written from `72b0610f`, documents only. §0's `path:line` were read at
   measured; it is measured at the milestone's close.
 - [verified] S1 landed on `wf-tool-aa-001` at `3ab3159ca`, without the host
   shim (re-applied in the worktree only). Runner run 1796398094684.
+
+### S2 2026-12-04: the close; landed
+
+- [measured] On `wf-tool-aa-001`, runner run 1796401375508. `kds-inspect
+  host` and `device` (text and JSON) ran on the one host the session
+  reached: the aarch64 Android host under PRoot. None of Q4's three hosts
+  was reached:
+  - the ukjin host: `ssh ukjin` does not resolve, and the session holds no
+    key;
+  - a podman container: no `podman` or `docker` on the host;
+  - a VM: none was named, and there is no `qemu` or `virsh`.
+
+  No host stands in for another. `host` read 111 facts, refused 24 and
+  found 20 absent. `device` under the worktree read 8, refused 19 and found
+  4 absent. Every command exited 2. Every row agrees with S0's census. The
+  process may run on CPUs 0-3, the four capacity-253 cores of 10 online,
+  where `hardware_concurrency()` counts 10 (HOST-AA-001 H1). Record:
+  `bench/v3.6.10/results-tool-aa-001-s2-v3.6.10-15-g9d549b249.md`, with
+  its outputs under `archive/`.
+- [error] `device /tmp` read `device.fs.type = tmpfs` from a mount line
+  on `0:34`, while `stat(2)` gave `254:63`, the f2fs root: PRoot binds
+  `/tmp` without saying so. S1's `ReadMount` never compared the two.
+- [implemented] The fix, at `9d549b249`: when the line's device is not
+  `st_dev`, each `device.fs.*` fact keeps its value and notes the
+  disagreement, and the tool chooses neither (R3, R4). New cell
+  `InspectLvmDevice.AMountLineThatIsNotTheStatDeviceSaysSo`, 19 `Inspect*`
+  cells in all; one paragraph in the manual.
+- [implemented] `docs/rules/rules.md` §4 gains R2, scoped to the C++ code
+  (§5a). The results file §4 lists the facts the profiles add:
+  - IO-AD-001: `device.dm.target` (from the `dm/uuid` prefix) and the
+    derived `trust` column;
+  - HOST-AA-001: `host.cpu.<n>.governor`, `host.cpu.<n>.node`, and
+    `cpu.max` split into quota and period.
+- [verified] The `critics-developer` review found no bug in the fix. It
+  raised R2's reach over three Python scripts, decided under auto gate
+  (§5a). Its cut, a note overwrite in place of an append that can never
+  run, was applied.
+- [verified] The full suite was **green in one run**: `ctest -LE
+  bs-nightly -j4`, `TMPDIR=/tmp`, under `mlock build`, 17:14 to 18:13 UTC,
+  on `9d549b249`'s tree plus the uncommitted Android shim. 5,917 passed;
+  10 skipped by their own skips (7 for `io_uring` `ENOSYS`); 3 disabled;
+  0 failed. The committed tree has not been built on an x86-64 host.
+- [discarded] The close overhead A/B was cut (§5a). No source file or flag
+  of `kds` or `kds_server` changes from `1ae3c4bb7` to the close, so the
+  two server binaries are built from the same inputs. That is a source
+  reading, not a measurement.
+- [error] Time: about 1 h 50 min of building and testing against the
+  25-minute stage budget: the test binary 37 min (the first build since
+  S1's last edits), two rebuilds of 3 min, and the suite 59 min. No lock
+  wait was printed. The milestone is far past its 80 minutes.
+
+### The close's merge into `dev` (runner run 1796413998877)
+
+- [verified] `5f644224c` merged `origin/dev` at `2a6ec133b` into the work
+  branch with no conflict, bringing in KEY-AA-001-S5 (98 build inputs), so
+  the suite was run again on the merged tree (`rule-dev-branch.md`, the
+  close's commands). `ctest -LE bs-nightly -j4`, `TMPDIR=/tmp`, under
+  `mlock build`, with the uncommitted Android shim, 19:57 to 21:00 UTC:
+  5,980 of 5,981 passed; 10 skipped by their own skips; 3 disabled; 1
+  failed. The failure was
+  `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehindACreateAssertionOnCoreZero`,
+  whose writer was refused at the shim's 100 ms net. Its three
+  `AWriterOnAPeer` cells then passed 3 runs of 3 at `-j1` on the same
+  build. The suite is read as composite, as S1's was (§5a), and the
+  host's timing is added to KG-096. The build took 2 min (already built
+  after the merge). No lock wait was printed.
+- [discarded] No `critics-developer` review: this session changed
+  documents only (§5a's tag mark, KG-096, this log).
+- [verified] No `z` tag (§5a): the milestone closes on `dev`, and
+  `rule-dev-branch.md` rule 6 allows no tag there.

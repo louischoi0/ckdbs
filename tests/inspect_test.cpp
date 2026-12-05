@@ -212,6 +212,7 @@ TEST(InspectLvmDevice, TheChainIsReadLayerByLayer) {
     // The longest mount point holding the target, not "/".
     ExpectRead(One(facts, "device.fs.mount_point"), "/data");
     ExpectRead(One(facts, "device.fs.type"), "xfs");
+    EXPECT_EQ(One(facts, "device.fs.type").note, "");  // the line's 253:0 is st_dev
     ExpectRead(One(facts, "device.dio.mem_align"), "4");
     ExpectRead(One(facts, "device.dio.offset_align"), "512");
     EXPECT_EQ(One(facts, "device.atomic_write.unit_min").status, FactStatus::kAbsent);
@@ -235,6 +236,23 @@ TEST(InspectLvmDevice, TheChainIsReadLayerByLayer) {
     ExpectRead(One(facts, "device.irqs", "nvme0n1"), "130 131 132");
     ExpectRead(One(facts, "device.irq.130.affinity", "nvme0n1"), "0-1");
     EXPECT_FALSE(AnyRefused(facts));
+}
+
+// TOOL-AA-001-S2: on PRoot, `/tmp`'s mount line reads tmpfs 0:34 while
+// stat(2) gives the f2fs root's 254:63. The fixture's stat answers 253:0 for
+// every path, so `/` (an ext4 line on 259:2) is that case: both are reported,
+// the line's facts naming the disagreement, and neither is chosen.
+TEST(InspectLvmDevice, AMountLineThatIsNotTheStatDeviceSaysSo) {
+    auto source = Open(kLvm);
+    const std::vector<Fact> facts = ReadDeviceFacts(*source, "/");
+    ExpectRead(One(facts, "device.st_dev"), "253:0");
+    for (const char* name : {"device.fs.type", "device.fs.source", "device.fs.mount_point",
+                             "device.fs.mount_options", "device.fs.super_options"}) {
+        EXPECT_EQ(One(facts, name).status, FactStatus::kRead) << name;
+        EXPECT_EQ(One(facts, name).note, "this line's device 259:2 is not stat(2)'s st_dev 253:0") << name;
+    }
+    ExpectRead(One(facts, "device.fs.type"), "ext4");
+    ExpectRead(One(facts, "device.node", "dm-0"), "/sys/devices/virtual/block/dm-0");
 }
 
 TEST(InspectLvmHost, X86TypesCachesAndTheHypervisorFlag) {

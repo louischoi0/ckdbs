@@ -2324,7 +2324,11 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   at a 20 or 30 ms net, granted at 40 to 320 ms run alone, and refused
   again at 40 ms beside another process's load. Where in the build the
   silence lies (its walk reports per leaf and per row; what follows the
-  last row reports nothing) was not located.
+  last row reports nothing) was not located. On the same host at
+  `5f644224c` (TOOL-AA-001's close, a 100 ms net set only in an
+  uncommitted host shim), the cell was refused once inside the full
+  suite at `-j4` and granted 3 runs of 3 at `-j1`; even 100 ms is not a
+  bound there under load.
   Not covered: an assertion adopted after a real
   yield with a checkpoint between its slices: `AssertionPublishRigTest`'s
   relations fit one slice, so its publish seam runs in a tail that never
