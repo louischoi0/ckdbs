@@ -48,6 +48,16 @@ std::size_t Oracle::ApplyDelete(const std::string& table, const Predicate& where
     auto t = Live().find(table);
     if (t == Live().end()) return 0;
 
+    if (where.by_tuple_key && where.key_hi != 0) {
+        std::size_t deleted = 0;
+        for (auto it = t->second.lower_bound(where.key);
+             it != t->second.end() && it->first < where.key_hi;) {
+            Touch(table, it->first);
+            it = t->second.erase(it);
+            ++deleted;
+        }
+        return deleted;
+    }
     if (where.by_tuple_key) {
         auto row = t->second.find(where.key);
         if (row == t->second.end()) return 0;
@@ -74,6 +84,13 @@ std::vector<std::uint64_t> Oracle::Matching(const std::string& table,
     std::vector<std::uint64_t> out;
     auto t = Live().find(table);
     if (t == Live().end()) return out;
+    if (where.by_tuple_key && where.key_hi != 0) {
+        for (auto it = t->second.lower_bound(where.key);
+             it != t->second.end() && it->first < where.key_hi; ++it) {
+            out.push_back(it->first);
+        }
+        return out;
+    }
     if (where.by_tuple_key) {
         if (t->second.count(where.key) != 0) out.push_back(where.key);
         return out;
@@ -115,7 +132,7 @@ bool Oracle::IsUnchecked(const std::string& table, std::uint64_t id) const {
 
 bool Oracle::CountCheckable(const std::string& table, const Predicate& where) const {
     if (!has_unknowns(table)) return true;
-    if (!where.by_tuple_key) return false;
+    if (!where.by_tuple_key || where.key_hi != 0) return false;
     // A tuple key predicate names exactly one row, so the only unknown that can
     // change its count is that row's own. An outstanding errored INSERT
     // matters only if *this* id is one the engine never named — an id it

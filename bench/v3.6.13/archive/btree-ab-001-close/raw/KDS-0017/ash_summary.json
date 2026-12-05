@@ -1,0 +1,17 @@
+{
+ "mark": "/home/ukjin/bench-runs/dpa/runs/20261205-074124/DBC-C02-ICR-KDS-0017/rep1/marks/measure_end",
+ "read_after_mark_s": 0.02,
+ "rc": 0,
+ "stderr": "",
+ "rows_total": 13286,
+ "window_rule": "samples with sample_ts_us >= max - 600 s",
+ "samples": 11045,
+ "by_state_event_class_kind": {
+  "WAITING|commit.wal_flush|Commit|session": 6524,
+  "WAITING|app.lock_wait|Application|session": 2772,
+  "RUNNABLE|cpu.on_cpu|CPU|background": 889,
+  "RUNNABLE|cpu.on_cpu|CPU|session": 792,
+  "WAITING|sysio.wal_write|System I/O|background": 49,
+  "WAITING|sysio.checkpoint|System I/O|background": 19
+ }
+}

@@ -144,6 +144,13 @@ Status SimInstance::Boot() {
     }
     txn_.emplace(*trx_ids_, *undo_, *store_, wal_.get(), /*visibility=*/nullptr, /*core=*/0,
                  locks_.get());
+    leaves_unlinked_seen_ = 0;
+    leaves_freed_seen_ = 0;
+    unit_stamps_.reset();
+    if (options_.unlink_emptied_leaves) {
+        unit_stamps_.emplace(1U);
+        txn_->SetUnitStamps(&*unit_stamps_);
+    }
 
     // The advisory features, wired exactly as Expeditor::Open wires them
     // and gated by the same three switches (SIM06).
@@ -158,6 +165,10 @@ Status SimInstance::Boot() {
                         options_.access_statistics,
                         cabin_store_ ? &*cabin_store_ : nullptr, &*txn_);
     if (locks_ != nullptr) dispatcher_->set_locks(locks_.get());
+    if (options_.unlink_emptied_leaves) {
+        dispatcher_->SetUnlinkEmptiedLeaves(true);
+        dispatcher_->SetUnitStamps(&*unit_stamps_);
+    }
     if (options_.index_purge_driver) {
         // The driver's signal is the process's relation statistics, which a
         // server's restart empties: emptied here at every boot, so a pass is
@@ -186,11 +197,29 @@ Status SimInstance::Boot() {
             boot_->superblock.wal_anchor(0).checkpoint_lsn, dispatcher_->assertions(),
             recovery_, /*log=*/nullptr);
         if (Status s = RunCheckpoint(/*at_mount=*/true); !s.ok()) return s;
+        // **The unlinked leaves the scan found pending, freed** (BTREE-AB-001
+        // Q6 (a)), where the expeditor frees them: after the completion
+        // checkpoint, against its redo start.
+        for (const wal::CheckpointPendingLeaf& leaf : recovery_.pending_leaves) {
+            dispatcher_->retire_queue().Pend(
+                exec::RetireQueue::PendingLeaf{0, leaf.page_id, leaf.unlink_lsn, 0, 0},
+                /*unlinked=*/false);
+        }
+        if (!recovery_.pending_leaves.empty()) {
+            auto freed = exec::FreePendingLeaves(*store_, dispatcher_->retire_queue(),
+                                                 /*stamps=*/nullptr,
+                                                 Pinned(anchor_->durable_redo_start()));
+            if (!freed.ok()) return freed.status();
+            CountLeaves();
+        }
         // The mount-time reclaim (BF-R8), collected after the completion
         // checkpoint and driven to its end here - the harness has no tick,
         // and what a later statement may find is a reclaimed volume. A
         // refused job is the harness's to report (`reclaim_refused`).
         reclaimer_.emplace(boot_->catalog, *store_, reclaim_counters_, /*log=*/nullptr);
+        reclaimer_->SetPendingLeaves([this](catalog::Oid oid) {
+            return dispatcher_->retire_queue().ClaimPagesOf(oid);
+        });
         if (Status s = reclaimer_->CollectAtMount(reclaim_gate, recovery_.undone_creates,
                                                   recovery_.undo_end);
             !s.ok()) {
@@ -245,6 +274,16 @@ Status SimInstance::ReclaimStep() {
         unasked_retired_rows_ += retired() - before;
         if (!owed.ok()) return owed.status();
     }
+    // And the unlinked leaves' free (BTREE-AB-001 Q5 (a')). Between
+    // statements nothing runs on the harness's one core, so its word is the
+    // counter, as a reactor's iteration publishes it.
+    if (unit_stamps_.has_value() && anchor_.has_value()) {
+        unit_stamps_->PublishUnits(0, unit_stamps_->Now());
+        auto freed = exec::FreePendingLeaves(*store_, dispatcher_->retire_queue(), &*unit_stamps_,
+                                             Pinned(anchor_->durable_redo_start()));
+        if (!freed.ok()) return freed.status();
+    }
+    CountLeaves();
     // And the unasked index purge (DW), where the seed runs one.
     if (const exec::IndexPurgeDriver* driver = dispatcher_->index_purge_driver()) {
         dispatcher_->QueueIndexPurges();
@@ -308,10 +347,27 @@ std::uint64_t SimWallTimeUs() { return 1'800'000'000'000'000ull; }
 Status SimInstance::RunCheckpoint(bool at_mount) {
     storage::PageStoreCheckpointTarget target(*store_);
     EnsureAnchor();
+    // The begin record lists the unlinked leaves not yet freed (BTREE-AB-001
+    // Q6 (a)): at the mount, what the scan found; after it, the retire's list.
+    std::vector<wal::CheckpointPendingLeaf> pending = recovery_.pending_leaves;
+    if (!at_mount) {
+        pending.clear();
+        for (const exec::RetireQueue::PendingLeaf& leaf : dispatcher_->retire_queue().PendingLeaves()) {
+            pending.push_back(wal::CheckpointPendingLeaf{leaf.page, leaf.unlink_lsn});
+        }
+    }
     return server::CheckpointAfterRecovery(/*core_id=*/0, *wal_, target, *anchor_,
                                            /*log=*/nullptr, /*clock=*/nullptr,
                                            /*elapsed_ns=*/nullptr, &dispatcher_->assertions(),
-                                           at_mount, &SimWallTimeUs);
+                                           at_mount, &SimWallTimeUs, pending);
+}
+
+void SimInstance::CountLeaves() {
+    const exec::RetireQueue::Counters c = dispatcher_->retire_queue().counters();
+    leaves_unlinked_ += c.leaves_unlinked - leaves_unlinked_seen_;
+    leaves_freed_ += c.leaves_freed - leaves_freed_seen_;
+    leaves_unlinked_seen_ = c.leaves_unlinked;
+    leaves_freed_seen_ = c.leaves_freed;
 }
 
 Status SimInstance::AbandonCheckpointMidSteps() {

@@ -457,7 +457,13 @@ and `relation_stats_dropped` above 0 says so.
 driver since the instance started; `retire_notes_dropped`, those a queue
 at its bound refused; `retire_notes_pending`, those held now. A dropped
 note costs its tombstone the driver's visit and no answer
-(`known-gaps.md` KG-522).
+(`known-gaps.md` KG-522). With `unlink_emptied_leaves` on (BTREE-AB-001
+F3): `retire_leaves_unlinked`, the emptied leaves unlinked since the
+instance started; `retire_leaves_pending`, those awaiting their grace now
+(a mount's included); `retire_leaves_freed`, those freed since the instance
+started (a mount's included); `retire_leaves_oldest_pending_ms`, how long
+the oldest pending one has waited, 0 when none does. Read when asked;
+nothing waits on them.
 
 ### 6.2a `sys.relation_stats`' lock waits (`stats/relation_stats.hpp`)
 

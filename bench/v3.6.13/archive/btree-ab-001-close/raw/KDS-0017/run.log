@@ -1,0 +1,6 @@
+[07:41:24] run 20261205-074124: 1 cases × 1 reps, 120 s + 600 s, harness 02cd611
+[07:41:24] KDS-0017: loading 1 warehouses into /home/ukjin/bench-runs/dpa/base/KDS-0017-W1
+[07:41:41] KDS-0017: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 1, 'threads': 4, 'rows': 600115, 'seconds': 8.329215198, 'c_last_load': 157}
+[07:41:48] DBC-C02-ICR-KDS-0017 rep 1: run 120 s ramp-up + 600 s
+[07:54:00] DBC-C02-ICR-KDS-0017 rep 1: NOPM 87,535, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 57}, failed 0
+[07:54:03] DBC-C02-ICR-KDS-0017: assembled /home/ukjin/bench-runs/dpa/runs/20261205-074124/DBC-C02-ICR-KDS-0017/case.json

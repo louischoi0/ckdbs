@@ -72,6 +72,9 @@ StatusOr<MountRecovery> RecoverCoreAtMount(std::uint32_t core_id, const WalAncho
     out.compensations = undo.compensations();
     out.undone_creates = std::move(undone_creates);
     out.undo_end = wal != nullptr ? wal->appended_lsn() : out.scan_end;
+    for (const auto& [page, lsn] : report.value().analysis.pending_leaves) {
+        out.pending_leaves.push_back(wal::CheckpointPendingLeaf{page, lsn});
+    }
     out.page_floor = report.value().high_water.page_floor;
     out.page_floor_raised = report.value().high_water.page_floor_raised;
     out.next_trx_id = report.value().high_water.next_trx_id;
@@ -335,7 +338,8 @@ Status CheckpointAfterRecovery(std::uint32_t core_id, wal::WalManager& wal,
                                Logger* log, const sched::Clock* clock,
                                sched::MonoTimeNs* elapsed_ns,
                                wal::AssertionSnapshotSource* assertions, bool at_mount,
-                               std::uint64_t (*wall_time_us)()) {
+                               std::uint64_t (*wall_time_us)(),
+                               std::span<const wal::CheckpointPendingLeaf> pending_leaves) {
     const sched::MonoTimeNs started = clock != nullptr ? clock->Now() : 0;
     // Empty by fact, not by omission - see the header. A checkpoint written
     // here with a *stale* active list would be worse than none: recovery would
@@ -348,6 +352,14 @@ Status CheckpointAfterRecovery(std::uint32_t core_id, wal::WalManager& wal,
     // *next* mount folds from. Without it enforcement would survive one restart
     // and not the one after (see the header).
     checkpointer.SetAssertionSource(assertions);
+    // BTREE-AB-001 Q6 (a): the anchor this makes must still name what the
+    // mount found pending, which its scan read below this record.
+    if (!pending_leaves.empty()) {
+        checkpointer.SetPendingLeavesSource([pending_leaves] {
+            return std::vector<wal::CheckpointPendingLeaf>(pending_leaves.begin(),
+                                                            pending_leaves.end());
+        });
+    }
 
     // **Every page the replay dirtied is written before the run begins**, so
     // its CHECKPOINT_BEGIN carries an empty dirty table. Nothing else runs at

@@ -111,6 +111,13 @@ struct AnalysisResult {
 
     std::map<std::uint64_t, TxnState> transactions;
 
+    // **The unlinked leaves not known freed** (BTREE-AB-001 Q6 (a)): page ->
+    // its newest unlink's LSN, from every `CHECKPOINT_BEGIN`'s list in the
+    // range - core 0's begin carries it, and the cores' begins interleave -
+    // and every `BTREE_UNLINK` the scan reads. An entry may name a page
+    // freed since; the mount's free re-reads each page (gate 4).
+    std::map<PageId, Lsn> pending_leaves;
+
     // The oldest recLSN in `dirty_pages`, or `end_lsn` when nothing was
     // dirtied - "the earliest point redo must actually touch", which is at
     // or after the scan start rather than at it.

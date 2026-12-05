@@ -321,6 +321,16 @@ bool PageReclaimer::VisitOne(Job& job, const Visit& visit) {
             }
             if (!Take(job, visit, visit.page)) return false;
             job.anchor_live = true;
+            // BTREE-AB-001 F3: the unlinked leaves, as leaves reached by a
+            // link - one a removed leaf's kept link also names is taken once.
+            // Pushed first, so they are walked after the tree.
+            if (pending_leaves_of_) {
+                for (const PageId page : pending_leaves_of_(job.oid)) {
+                    Visit leaf{page, Expect::kBtree, job.oid, 0};
+                    leaf.by_link = true;
+                    job.frontier.push_back(leaf);
+                }
+            }
             job.frontier.push_back(
                 Visit{storage::AnchorClusteredRoot(bytes), Expect::kBtree, job.oid, kAnyLevel});
             auto slots = storage::AnchorIndexSlots(bytes);

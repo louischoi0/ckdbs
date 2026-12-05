@@ -1,0 +1,25 @@
+{
+  "id": "C02",
+  "title": "고경합",
+  "warehouses": 1,
+  "terminals": 16,
+  "question": "한 창고에 단말이 몰릴 때의 락·래치 경합과 데드락",
+  "expect": "district와 warehouse 행에 NewOrder·Payment가 몰려 락 대기와 직렬화가 늘어납니다.",
+  "workload": "OLTP-C (트랜잭션 동작은 TPC-C 5.11 Clause 1-3을 따르고, 로드는 시나리오가 정함, 비감사)",
+  "mix_pct": {
+    "new_order": 45,
+    "payment": 43,
+    "order_status": 4,
+    "delivery": 4,
+    "stock_level": 4
+  },
+  "think_time": "없음",
+  "keying_time": "없음",
+  "rampup_s": 120,
+  "measure_s": 600,
+  "reps": 3,
+  "rep_order": "케이스 간 교차 (A B C A B C A B C)",
+  "status": "active",
+  "cpu_power_limit_w": 220,
+  "host_conditions_note": "측정 조건: CPU 패키지 전력 한도 220 W (RAPL PL1·PL2). 실행기가 반복마다 읽어 확인합니다."
+}

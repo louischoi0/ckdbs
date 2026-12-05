@@ -69,6 +69,9 @@ public:
         bool by_tuple_key = true;
         std::uint64_t key = 0;
         std::int64_t v = 0;
+        // A DELETE's key range `[key, key_hi)` where nonzero (BTREE-AB-001
+        // F3's queue deletes); 0 is `id = key`.
+        std::uint64_t key_hi = 0;
     };
 
     // What an UPDATE's SET assigns. The tuple key is never assignable

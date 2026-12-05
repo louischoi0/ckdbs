@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "kds/sched/unit_stamps.hpp"
 #include "kds/base/contention.hpp"
 #include "kds/base/status.hpp"
 #include "kds/storage/page_store.hpp"
@@ -206,6 +207,9 @@ private:
     std::optional<InstanceVisibility::PendingCommit> deferred_marker_;
     wal::Lsn deferred_lsn_ = wal::kNoLsn;
     bool wrote_catalog_ = false;
+    // Its start stamp (`sched/unit_stamps.hpp`, gate 2), held from `Begin`
+    // to the end; unset where the manager has no stamps.
+    std::optional<std::uint64_t> unit_stamp_;
 };
 
 // Readers a purge must not purge under, beyond the live transactions the
@@ -377,6 +381,16 @@ public:
     // (`Transaction::NoteWroteCatalog`, AT-S5e). Null - a fixture's shape -
     // moves nothing; the DDL path's own bump after the decide still runs.
     void SetSchemaWord(std::atomic<std::uint64_t>* word) noexcept { schema_word_ = word; }
+
+    // **The instance's start stamps** (BTREE-AB-001 Q5 (a'), gate 2,
+    // `sched/unit_stamps.hpp`): from here each `Begin` is stamped and this
+    // core's word is published at each begin and end, so a removed leaf's
+    // page is not freed while a transaction whose trail could name it is
+    // unended. Before the first `Begin`; null stamps nothing.
+    void SetUnitStamps(sched::UnitStamps* stamps) noexcept {
+        unit_stamps_ = stamps;
+        if (unit_stamps_ != nullptr) unit_stamps_->PublishTxns(core_, live_stamps_.Min());
+    }
 
     // **A rolled-back heap insert, reported** (DN-R2): called with the
     // relation's oid each time a compensation retires a slot on a heap data
@@ -903,6 +917,11 @@ private:
     // walks that read it - the oldest live id on every Begin, Commit and
     // Abort, and the Cabin's "anything in flight" bit on every mint.
     std::vector<std::unique_ptr<Transaction>> live_;
+    // Gate 2 (`sched/unit_stamps.hpp`): the start stamps of this core's
+    // unended transactions, and the instance's words they are published to.
+    sched::UnitStamps* unit_stamps_ = nullptr;
+    sched::LiveStamps live_stamps_;
+    void EndStamp(Transaction& txn) noexcept;
 
     // Leased readers: slot value is the view's `snapshot_lsn`, and the
     // bitmap beside it says which slots are held - the value itself

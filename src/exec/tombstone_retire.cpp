@@ -1,12 +1,16 @@
 #include "kds/exec/tombstone_retire.hpp"
 
 #include <algorithm>
+#include <cassert>
+#include <chrono>
 #include <utility>
 
 #include "kds/exec/wal_row_log.hpp"
+#include "kds/sched/unit_stamps.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/keystone.hpp"
 #include "kds/storage/log_page_image.hpp"
+#include "kds/storage/page_header.hpp"
 #include "kds/txn/manager.hpp"
 #include "kds/txn/varheap_release.hpp"
 #include "kds/wal/manager.hpp"
@@ -152,19 +156,63 @@ void RetireQueue::Forget(std::uint64_t oid) {
     relations_.erase(rel);
 }
 
+namespace {
+std::uint64_t SteadyNs() {
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                          std::chrono::steady_clock::now().time_since_epoch())
+                                          .count());
+}
+}  // namespace
+
 RetireQueue::Counters RetireQueue::counters() const {
     std::lock_guard<std::mutex> lock(mu_);
-    return Counters{noted_, dropped_, pending_, pending_leaves_.size()};
+    Counters c{noted_, dropped_, pending_};
+    c.leaves_unlinked = leaves_unlinked_;
+    c.pending_leaves = pending_leaves_.size();
+    c.leaves_freed = leaves_freed_;
+    if (!pending_leaves_.empty()) {
+        std::uint64_t oldest = pending_leaves_.front().pended_ns;
+        for (const PendingLeaf& leaf : pending_leaves_) oldest = std::min(oldest, leaf.pended_ns);
+        const std::uint64_t now = SteadyNs();
+        c.oldest_pending_age_ms = now > oldest ? (now - oldest) / 1'000'000 : 0;
+    }
+    return c;
 }
 
-void RetireQueue::Pend(const PendingLeaf& leaf) {
+void RetireQueue::Pend(PendingLeaf leaf, bool unlinked) {
+    if (leaf.pended_ns == 0) leaf.pended_ns = SteadyNs();
     std::lock_guard<std::mutex> lock(mu_);
+    std::erase_if(pending_leaves_, [&](const PendingLeaf& p) { return p.page == leaf.page; });
     pending_leaves_.push_back(leaf);
+    if (unlinked) ++leaves_unlinked_;
 }
 
 std::vector<RetireQueue::PendingLeaf> RetireQueue::PendingLeaves() const {
     std::lock_guard<std::mutex> lock(mu_);
     return pending_leaves_;
+}
+
+std::vector<PageId> RetireQueue::ClaimPagesOf(std::uint64_t oid) {
+    std::lock_guard<std::mutex> lock(mu_);
+    std::vector<PageId> pages;
+    for (PendingLeaf& leaf : pending_leaves_) {
+        if (leaf.oid != oid) continue;
+        leaf.claimed = true;
+        pages.push_back(leaf.page);
+    }
+    return pages;
+}
+
+std::vector<RetireQueue::PendingLeaf> RetireQueue::TakePending() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return std::exchange(pending_leaves_, {});
+}
+
+void RetireQueue::ReturnPending(std::vector<PendingLeaf> owed, std::uint64_t freed) {
+    std::lock_guard<std::mutex> lock(mu_);
+    assert(pending_leaves_.empty());
+    pending_leaves_ = std::move(owed);
+    leaves_freed_ += freed;
 }
 
 // ---- The driver's visit ---------------------------------------------------
@@ -265,17 +313,99 @@ StatusOr<LeafRetire> RetireLeafTombstones(storage::PageStore& store, wal::WalMan
 
 StatusOr<bool> UnlinkEmptiedLeaf(storage::PageStore& store, wal::WalManager* wal,
                                  const catalog::TableAccess& access, PageId leaf,
-                                 RetireQueue& queue) {
+                                 RetireQueue& queue, sched::UnitStamps* stamps) {
     auto unlinked =
         btree::BtreeUnlinkLeaf(store, access.desc_page_id, access.anchor_page_id, leaf);
     if (!unlinked.ok()) return unlinked.status();
     if (!unlinked.value().has_value()) return false;
+    // `s_L`, under the three holds (G1): every task that read the leaf's id
+    // from its parent or its left sibling took that hold before this, and so
+    // loaded its stamp below this one.
+    const std::uint64_t stamp =
+        stamps != nullptr ? stamps->Advance() : sched::UnitStamps::kNone;
     // U4's record, under the three holds (`wal.md` §8-1), then U5. A failed
     // append fail-stops the log (`wal.md` §6), as a split's does.
     auto lsn = storage::LogBtreeUnlink(wal, store, unlinked.value()->held, leaf);
     if (!lsn.ok()) return lsn.status();
-    queue.Pend(RetireQueue::PendingLeaf{access.oid, leaf, lsn.value()});
+    queue.Pend(RetireQueue::PendingLeaf{access.oid, leaf, lsn.value(), stamp, 0});
     return true;
+}
+
+StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& queue,
+                                      const sched::UnitStamps* stamps,
+                                      std::uint64_t durable_redo_start) {
+    LeafFrees out;
+    std::vector<RetireQueue::PendingLeaf> pending = queue.TakePending();
+    std::vector<RetireQueue::PendingLeaf> owed;
+    Status failed = Status::OK();
+    for (std::size_t i = 0; i < pending.size(); ++i) {
+        RetireQueue::PendingLeaf& leaf = pending[i];
+        const auto keep = [&] { owed.push_back(leaf); };
+        if (!failed.ok()) {
+            keep();
+            continue;
+        }
+        // Gates 1 and 2. A mount's entry (stamp 0) has passed both. A
+        // claimed entry is only asked whether its page is gone (gate 4).
+        if (!leaf.claimed && leaf.stamp != 0 &&
+            (stamps == nullptr || leaf.stamp == sched::UnitStamps::kNone ||
+             !stamps->AllPast(leaf.stamp))) {
+            keep();
+            continue;
+        }
+        // Gate 4, then gate 3 on the `page_lsn` read after gates 1 and 2.
+        std::uint64_t page_lsn = 0;
+        {
+            auto ref = store.GetForRead(leaf.page);
+            if (!ref.ok()) {
+                if (ref.status().code() == StatusCode::kNotFound) {
+                    ++out.dropped;  // a clear id: the free is done
+                } else if (ref.status().code() == StatusCode::kResourceExhausted) {
+                    keep();  // the pool refused a fault; the next tick asks
+                } else {
+                    keep();
+                    failed = ref.status();
+                }
+                continue;
+            }
+            const auto bytes = ref.value().bytes();
+            const bool leaf_page =
+                storage::RawPageType(bytes) == static_cast<std::uint8_t>(PageType::kBtreeLeaf);
+            const std::uint64_t owner = storage::GetOwnerOid(bytes);
+            if (!leaf_page || !heap::PageView(bytes).removed() ||
+                (leaf.oid != 0 && owner != leaf.oid)) {
+                ++out.dropped;  // freed and reused since: not this entry's page
+                continue;
+            }
+            if (leaf.oid == 0) leaf.oid = owner;
+            page_lsn = storage::GetPageLsn(bytes);
+        }
+        // The reclaim's to free (`ClaimPagesOf`): kept until it is gone.
+        if (leaf.claimed || page_lsn >= durable_redo_start) {
+            keep();
+            continue;
+        }
+        auto freed = store.FreePage(leaf.page);
+        if (!freed.ok()) {
+            if (freed.status().code() == StatusCode::kNotFound) {
+                ++out.dropped;
+            } else {
+                keep();
+                // A store that cannot free leaves the list as it is, quietly:
+                // a fixture's memory store.
+                if (freed.status().code() != StatusCode::kNotImplemented) failed = freed.status();
+            }
+            continue;
+        }
+        if (freed.value() == storage::PageStore::FreeOutcome::kDeferred) {
+            keep();
+            continue;
+        }
+        ++out.freed;
+    }
+    queue.ReturnPending(std::move(owed), out.freed);
+    if (!failed.ok()) return failed;
+    return out;
 }
 
 }  // namespace kds::exec

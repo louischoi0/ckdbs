@@ -115,6 +115,13 @@ struct SimInstanceOptions {
     // process's, so every boot empties them, as a server's restart does: a
     // seed's passes then depend on the seed alone.
     bool index_purge_driver = false;
+
+    // **The unlink of an emptied leaf and its free** (BTREE-AB-001 F3): the
+    // retire's driver unlinks a leaf it leaves with no keyed slot, and the
+    // tick frees it after the grace, against stamps the harness publishes as
+    // a reactor would between statements; the mount frees what a crash left
+    // pending, and a drop's reclaim takes its relation's. Needs `lock_table`.
+    bool unlink_emptied_leaves = false;
 };
 
 // A base backup the harness took (BR-S8): the data pages as the fuzzy copy
@@ -233,6 +240,9 @@ public:
     // Tombstones the retire's driver took over the instance's life
     // (KEY-AA-001): the driver's own, not an `INSERT`'s.
     std::uint64_t unasked_retired_rows() const noexcept { return unasked_retired_rows_; }
+    // BTREE-AB-001 F3: leaves unlinked and freed, across boots.
+    std::uint64_t leaves_unlinked() const noexcept { return leaves_unlinked_; }
+    std::uint64_t leaves_freed() const noexcept { return leaves_freed_; }
     std::uint64_t segments_recycled() const noexcept { return log_device_->segments_removed(); }
     // Detaches the recycler's detach-only arm had refused.
     std::uint64_t detach_refusals() const noexcept { return detach_refusals_; }
@@ -330,6 +340,15 @@ private:
     std::uint64_t recycles_ = 0;
     std::uint64_t unasked_purged_entries_ = 0;
     std::uint64_t unasked_retired_rows_ = 0;
+    std::uint64_t leaves_unlinked_ = 0;
+    std::uint64_t leaves_freed_ = 0;
+    // This boot's retire queue counts already added to the two above.
+    std::uint64_t leaves_unlinked_seen_ = 0;
+    std::uint64_t leaves_freed_seen_ = 0;
+    void CountLeaves();
+    // One boot's start stamps (`sched/unit_stamps.hpp`), where the unlink
+    // is on; nothing in them outlives a crash, as nothing in a server's does.
+    std::optional<sched::UnitStamps> unit_stamps_;
     bool last_tear_imaged_ = false;
     std::uint64_t crashes_reviving_segments_ = 0;
     std::uint64_t detach_refusals_ = 0;

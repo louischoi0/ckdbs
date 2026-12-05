@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -112,6 +113,12 @@ struct MountRecovery {
     // The log's end once undo had appended its compensations: the gate of
     // an undone create's reclaim, whose pages those compensations name.
     wal::Lsn undo_end = 0;
+    // **The unlinked leaves this mount found pending** (BTREE-AB-001 Q6
+    // (a)): every `CHECKPOINT_BEGIN` list and every `BTREE_UNLINK` the scan
+    // read, one entry a page. The completion checkpoint lists them, and the
+    // mount frees each that still reads as a removed leaf and passes the
+    // redo start; the rest go to the retire's pending list.
+    std::vector<wal::CheckpointPendingLeaf> pending_leaves;
 
     // ---- The caller's two obligations ----
     PageId page_floor = kInvalidPageId;
@@ -313,6 +320,7 @@ Status CheckpointAfterRecovery(std::uint32_t core_id, wal::WalManager& wal,
                                sched::MonoTimeNs* elapsed_ns = nullptr,
                                wal::AssertionSnapshotSource* assertions = nullptr,
                                bool at_mount = true,
-                               std::uint64_t (*wall_time_us)() = nullptr);
+                               std::uint64_t (*wall_time_us)() = nullptr,
+                               std::span<const wal::CheckpointPendingLeaf> pending_leaves = {});
 
 }  // namespace kds::server

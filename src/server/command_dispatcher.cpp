@@ -1,4 +1,5 @@
 #include "kds/server/command_dispatcher.hpp"
+#include "kds/sched/unit_stamps.hpp"
 
 #include <cassert>
 #include <optional>
@@ -39,6 +40,7 @@
 #include "kds/stats/checkpoint_log.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <bit>
 #include <cctype>
 #include <cstring>
@@ -3355,6 +3357,12 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         const exec::RetireQueue::Counters notes = retire_queue().counters();
         os << " retire_notes=" << notes.noted << " retire_notes_dropped=" << notes.dropped
            << " retire_notes_pending=" << notes.pending;
+        // BTREE-AB-001 F3: the emptied leaves unlinked, held for the grace,
+        // and freed; and the oldest held one's age, 0 when none is held.
+        os << " retire_leaves_unlinked=" << notes.leaves_unlinked
+           << " retire_leaves_pending=" << notes.pending_leaves
+           << " retire_leaves_freed=" << notes.leaves_freed
+           << " retire_leaves_oldest_pending_ms=" << notes.oldest_pending_age_ms;
     }
     // **`sys.indexes`' usage store** (DF-S3), the instance's: new indexes a
     // full part could not take, whose counts the view lacks.
@@ -12408,7 +12416,8 @@ StatusOr<bool> CommandDispatcher::StepTombstoneRetire(std::uint32_t budget) {
         // unlinks it in the same step, the leaf released first (U1).
         if (unlink_emptied_leaves_ && leaf.value().emptied) {
             auto unlinked =
-                exec::UnlinkEmptiedLeaf(page_store_, wal_, ta, leaf.value().leaf, queue);
+                exec::UnlinkEmptiedLeaf(page_store_, wal_, ta, leaf.value().leaf, queue,
+                                        unit_stamps_);
             if (!unlinked.ok()) {
                 stepped = unlinked.status();
                 break;

@@ -72,6 +72,7 @@
 #include "kds/sched/clock.hpp"
 #include "kds/sched/coro.hpp"
 #include "kds/sched/sim_waker_table.hpp"
+#include "kds/sched/unit_stamps.hpp"
 #include "kds/server/core_runtime.hpp"
 #include "kds/stats/cabin_store.hpp"
 #include "kds/server/superblock.hpp"
@@ -193,6 +194,10 @@ public:
         // evicted; a cell about a page that is not resident (DE) sets it
         // small and writes its load back as it goes.
         std::size_t buffer_pool_frames = 4096;
+        // **The instance's start stamps** (BTREE-AB-001 Q5 (a')), as
+        // `Expeditor` wires them: both reactors publish their units' and
+        // transactions' words, and core 0's dispatcher stamps an unlink.
+        bool unit_stamps = false;
     };
 
     static StatusOr<std::unique_ptr<TwoCoreRig>> Open() { return Open(Options{}); }
@@ -264,6 +269,10 @@ public:
         return Status::OK();
     }
     storage::DevicePageStore& store() noexcept { return *store_; }
+    // `Options::unit_stamps`' instance; null when it is off.
+    sched::UnitStamps* unit_stamps() noexcept {
+        return unit_stamps_.has_value() ? &*unit_stamps_ : nullptr;
+    }
     // The volume's device, and - unless the rig is file-backed - the memory
     // device it is, for a cell that sets its modes.
     storage::PageDevice& device() noexcept { return *device_; }
@@ -303,9 +312,13 @@ public:
         started_ = true;
         for (std::uint32_t id = 0; id < 2; ++id) {
             if (!pumped_) {
-                cores_[id]->scheduler().Submit(sched::MakeCoroTask(
+                sched::TaskPtr pump = sched::MakeCoroTask(
                     sched::SchedulingGroup::kForeground,
-                    Pump(cores_[id]->scheduler(), inboxes_[id])));
+                    Pump(cores_[id]->scheduler(), inboxes_[id]));
+                // A host, as `TcpServer::Host` is: it never ends, so as a
+                // unit it would hold its core's start-stamp word for good.
+                pump->set_unit(false);
+                cores_[id]->scheduler().Submit(std::move(pump));
             }
             threads_[id] = std::thread([core = cores_[id].get()] { core->Run(); });
         }
@@ -469,6 +482,7 @@ private:
             }
         }
 
+        if (options_.unit_stamps) unit_stamps_.emplace(/*cores=*/2);
         for (std::uint32_t id = 0; id < 2; ++id) {
             CoreRuntime::Config config;
             config.core_id = id;
@@ -511,9 +525,14 @@ private:
                                      [this] { return PersistSuperBlock(); }};
             config.wal_drain_interval_ns = options_.wal_drain_interval_ns;
             config.scheduler.max_idle_block_ms = options_.max_idle_block_ms;
+            if (unit_stamps_.has_value()) config.unit_stamps = &*unit_stamps_;
             auto core = CoreRuntime::Open(config, *device_, clock_, /*log=*/nullptr);
             if (!core.ok()) return core.status();
             cores_[id] = std::move(core.value());
+            // Core 0's dispatcher alone stamps an unlink, as `Expeditor`'s.
+            if (id == 0 && unit_stamps_.has_value()) {
+                cores_[id]->dispatcher().SetUnitStamps(&*unit_stamps_);
+            }
             // The registry, through the sim, so this reactor can be kicked
             // and the kick is logged.
             if (Status s = cores_[id]->scheduler().AttachWakerTable(&*sim_, id); !s.ok()) {
@@ -550,6 +569,7 @@ private:
     exec::AssertionEnforcer assertions_{/*shared=*/true};  // AT-S5d: one for both cores
     Latch superblock_latch_{LatchKind::kSuperblock};  // AT-S10b: the one ceiling both cores carve from
     std::array<std::thread, 2> threads_;
+    std::optional<sched::UnitStamps> unit_stamps_;  // `Options::unit_stamps`
     // Before the runtimes, which hold the pumps that read them.
     std::array<Inbox, 2> inboxes_;
     // Last, so they die first: every runtime borrows everything above.
