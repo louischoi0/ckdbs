@@ -926,7 +926,7 @@ re-read sixteen**; the others are as true as the commit each names.
   confidence: low). No bar is set
   (WAL-AD-002-Q3 (a)). **The default is 15,000 ms since WAL-AD-002-Q5**
   (the operator's mark, `instructions/v3.6.0/raft-marks-2026-12-05.md`
-  §1), **and its range and mount are unmeasured** at any core count: the
+  §2), **and its range and mount are unmeasured** at any core count: the
   operator's word was to move it without a measurement (Estimate at eight
   cores on that cell: up to about 135 s of log, half the 30 s range in
   time and more than half in bytes, a mount of 12 s or more; basis:
