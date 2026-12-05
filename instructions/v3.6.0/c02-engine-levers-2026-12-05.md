@@ -1413,3 +1413,10 @@ marked its Q5: **the engine's default `checkpoint_interval_ms` is 15,000**,
 moved with no measurement of 15 s (`raft-marks-2026-12-05.md` §2). The
 figures of this record are `KDS-0015`'s, whose config names 5,000; CKPT-1
 as a setting of the cell is not marked.
+
+Note, 2026-12-05, later again: on the operator's words
+(`raft-marks-2026-12-05.md` §3) one more order was written from this
+record, not opened: `workorder-sched-aa-001-what-a-woken-task-waits-for.md`
+(SCHED-AA-001), for HOT-5, REACT-PARK-1, REACT-HOL-1 and §4.5's rejected
+WAL-writer kick, exploratory. It decides no item of §10.1; the three
+levers' verdicts and the kick's rejection stand as written here.
