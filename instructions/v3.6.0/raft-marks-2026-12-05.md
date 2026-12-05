@@ -38,3 +38,13 @@ marks of the same day.
 | **Found while writing** | CLA's earlier answer of the session had listed the WAL writer's kick as "in the investigator's notes only, unverified"; `c02-engine-levers-2026-12-05.md` §4.5 lists it among the reactor area's rejected ideas ("CPU-only"), which CLA corrected in the answer before these words. The order states the rejection and reads the kick as a count first (its H5) |
 | **Does not settle** | whether the order is opened and how far (SCHED-AA-001-Q0); `sched.md` §7's "There is no busy-poll mode" (Q1), §4's FIFO inside `foreground` (Q2), a `CALL` that pauses between statements (Q3); what is built (Q4); the method (Q5); whether the kick is a `WAL` order instead (Q6) |
 | **Recorded at** | this file; `workorder-sched-aa-001-what-a-woken-task-waits-for.md`; `docs/rules/rule-document-ids.md` §4; `c02-engine-levers-2026-12-05.md` §13; `index.md`; `milestones.md` |
+
+## 4. BTREE-AB-001 closed by the operator's decision: arm B adopted, its two p99 cells accepted
+
+| | |
+|---|---|
+| **Words** | At 22:09 (KST), 13:09 UTC, after runner run 1796471692236 stopped BTREE-AB-001's close on a measured p99 regression (NewOrder +10.0 %, Payment +21.9 %, one rep an arm), given in Korean and rendered here: *"Adopt B and bring it into dev"* and *"Mark BTREE-AB-001 as the operator's decision and close it."* |
+| **Mark** | **BTREE-AB-001 closed** `[operator]`: arm B of the close's measurement (`93b80f164`, `unlink_emptied_leaves` and `pass_emptied_leaves` on, `KDS-0017`) is adopted as measured, and its NewOrder p99 +10.0 % and Payment p99 +21.9 % are accepted for this close; no re-gate is run; the work branch is merged into `dev` |
+| **CLA's proposal not taken** | lift the budget and re-gate: a reversed pair, three reps an arm and a settings-off B arm, about 80 minutes (`bench/v3.6.13/results-btree-ab-001-close-v3.6.13-14-g93b80f164.md`, Recommendation) |
+| **Does not settle** | the two settings' defaults (both stay off); BTREE-AB-001-Q5 (a'), still flagged for the operator's reversal; the p99 cells' cause, unread |
+| **Recorded at** | this file; `workorder-btree-ab-001-emptied-leaf-out-of-the-walk.md` (status, §3 Q4, §7 "Closed"); the results file above; `index.md`; `milestones.md`. Recorded by CLA in runner run 1796476159194 on `wf-btree-ab-001` from `7e6b08990`, documents only |

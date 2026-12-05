@@ -27,6 +27,15 @@ unread (§5). The four consistency checks passed in both arms, no
 transaction failed, no abort class is new. One rep an arm, and B carries
 the code and both settings together (§Cut).
 
+**The close's result: the operator's decision, 2026-12-05 22:09 (KST).**
+The close stopped on the two p99 cells above. The operator then adopted
+arm B as measured and accepted its NewOrder p99 +10.0 % and Payment p99
++21.9 % (one rep an arm) for this close, with no re-gate
+(`instructions/v3.6.0/raft-marks-2026-12-05.md` §4). The readings below
+are unchanged; the regression stays as measured and its cause unread. It
+is the operator's decision, not CLA's proposal and not adopted under auto
+gate.
+
 ## Stamp
 
 | | |

@@ -15,7 +15,15 @@ record kind 44, no superblock move, nothing freed; runner run
 1796465901815); **S4 landed** (the grace by start stamps and the free,
 the mount's free of a pending leaf, the pending list on every
 checkpoint's begin record, no superblock move; the simulator does not
-reach the unlink, carried to S5; runner run 1796468091999).
+reach the unlink, carried to S5; runner run 1796468091999); **S5
+landed** (the simulator reaches the unlink, R3's multi-core cell, KG-520
+restated; runner run 1796471692236). **CLOSED 2026-12-05 by the
+operator's decision** (`raft-marks-2026-12-05.md` §4): the close's
+measurement stopped on NewOrder p99 +10.0 % and Payment p99 +21.9 % at one
+rep an arm; the operator adopts arm B (`93b80f164`) as measured, accepts
+those two p99 cells for this close, and has it merged into `dev` with no
+re-gate (runner run 1796476159194). Both settings stay off by default;
+Q5 (a') stays flagged for the operator.
 Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
@@ -171,7 +179,7 @@ page allocated."*; then, to CLA's answer that an immediate reallocation is
 | Q1 `[quiet-wrong]` | TXN-AA-002-Q3 (b): may a reader trust a fact about a leaf it does not read | (a) yes, as F2; (b) yes, as F3 (DK-R5 reopened); (c) no: F1 only | (a): one or two stages against F3's several, droppable, nothing on disk; F3 if a bound across restarts and runs longer than 600 s is required | **(b), the operator's own mark**, 2026-12-05 (`raft-marks-2026-12-05.md` §1): unlinked at the retire, the page freed after a grace (§0a); CLA's (a) not taken |
 | Q2 | Whether F1 is inside TXN-AA-002-R6 | (a) outside by the letter (no stored fact); (b) inside Q3 (b)'s title | (a): the predicate is the read's own under the same hold | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796462031074), 2026-12-05, at S0 (S1 builds on it) |
 | Q3 | F2's table shape | (a) 2-way sets, sized to the dead leaves of every district; (b) direct-mapped | (a): direct-mapped thrashes about 9 % of a district's dead leaves (record §4.4) | **withdrawn** with F2 (Q1 (b)) |
-| Q4 | The close's measurement | C02 A/B, method the operator's | asked at the close; CLA's proposal at the close: one interleaved pair, A the opening commit `b11d63b7a` (its release build byte-identical to `KDS-0015`'s v3.6.12 binary) and B the closing commit `93b80f164` with `unlink_emptied_leaves` and `pass_emptied_leaves` on, the scenario's 120 s + 600 s, one rep an arm, `DEV-GATED` (90 s idle, probe >= 73,332) | **CLA's proposal, adopted under auto gate (runner run 1796471692236)**, 2026-12-05; the method is reserved to the operator (R5) and adopted as Q5 (a') was; cut to the close's 80 minutes: three reps an arm, an A/A pair and a settings-off B arm |
+| Q4 | The close's measurement | C02 A/B, method the operator's | asked at the close; CLA's proposal at the close: one interleaved pair, A the opening commit `b11d63b7a` (its release build byte-identical to `KDS-0015`'s v3.6.12 binary) and B the closing commit `93b80f164` with `unlink_emptied_leaves` and `pass_emptied_leaves` on, the scenario's 120 s + 600 s, one rep an arm, `DEV-GATED` (90 s idle, probe >= 73,332) | **CLA's proposal, adopted under auto gate (runner run 1796471692236)**, 2026-12-05; the method is reserved to the operator (R5) and adopted as Q5 (a') was; cut to the close's 80 minutes: three reps an arm, an A/A pair and a settings-off B arm. **The close's result: the operator's decision, 2026-12-05 22:09 (KST)** (`raft-marks-2026-12-05.md` §4): arm B adopted as measured, its NewOrder p99 +10.0 % and Payment p99 +21.9 % (one rep an arm) accepted for this close, no re-gate; not CLA's proposal and not adopted under auto gate |
 | Q5 `[quiet-wrong]` | The grace's form: when a removed leaf's page may be freed | (a) a per-core start stamp of the oldest live task, the page freed once every core's is past the unlink's stamp (a parked task stays live); (b) every core has passed one task boundary since the unlink | (a): (b) is unsafe for a walk parked across task boundaries of other tasks; S2 proves (a). **S2 restates it as (a')**: (a) with the unit named (a statement's execution, a driver's step), and every core's oldest unresolved transaction begun after the unlink (a start stamp, not an id floor, which an idle core can hold), and the durable redo start past L's `page_lsn` at the free, and the page still a removed leaf (`btree-ab-001-s2-proof.md` §5) | **(a')**, CLA's proposal, adopted under auto gate (runner run 1796464698535), 2026-12-05; the order reserved it for the operator, and the run's prompt has auto gate adopt a `[quiet-wrong]` decision, so it is adopted and flagged here for the operator's reversal before S4 builds the free |
 | Q6 `[quiet-wrong]` | The unlink's record and a crash before the free | (a) a new record kind, replayed whole; a removed leaf whose free did not happen is freed at the end of mount recovery (no task outlives a mount); (b) the `BTREE_SPLIT` record reused, the leaf left allocated and counted by `volume_census_at_mount` | (a): (b) leaks a page a crash, and a queue relation crashes with many pending. S2: kind 44 `BTREE_UNLINK`, the three pages' images; `CHECKPOINT_BEGIN` carries the pending set; the mount frees after undo and its completion checkpoint (no transaction outlives a mount, `TXN_PREPARE` retired); a format event, so `kSuperBlockVersion` moves at S3 (`btree-ab-001-s2-proof.md` §6) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796464698535), 2026-12-05; reserved for the operator by the order, adopted as Q5 (a') is |
 | Q7 | Whether F1 (S1) stays beside F3 | (a) kept: it bounds the walk until S3 lands and costs a directory scan; (b) dropped | (a) | **(a)**, CLA's proposal; the operator's word of 2026-12-05 ("go with the grace") left it unanswered, adopted under the standing go-ahead (not `[quiet-wrong]`) |
@@ -672,3 +680,30 @@ rule 6).
     on-state is verified only by the conf file).
   - No superblock move over the milestone (S3, S4; S5 touched no format),
     so no `y` tag is owed.
+
+### Closed 2026-12-05 by the operator's decision
+
+- [verified] **The operator's decision, 2026-12-05 22:09 (KST), 13:09
+  UTC**, given in Korean after the close stopped and rendered here: *"Adopt
+  B and bring it into dev"* and *"Mark BTREE-AB-001 as the operator's
+  decision and close it."* (`raft-marks-2026-12-05.md` §4). Arm B of the
+  close's measurement (`93b80f164`, both settings on, `KDS-0017`) is
+  adopted as measured; the measured NewOrder p99 +10.0 % and Payment p99
+  +21.9 % at one rep an arm are accepted for this close. This is the
+  operator's decision, not CLA's proposal and not adopted under auto gate.
+- [verified] No re-gate: the close measurement is not re-run, and the
+  re-gate CLA proposed (a reversed pair, three reps an arm, a settings-off
+  B arm) is not run. The p99 cells' cause stays unread
+  (`bench/v3.6.13/results-btree-ab-001-close-v3.6.13-14-g93b80f164.md` §5).
+- [verified] Gates as they stand: the full suite green at `93b80f164`,
+  6,006 of 6,006 (Debug, `-LE bs-nightly -j4`, S5's entry); every commit
+  since is documents only (`8695f781c`'s merge brought in documents only).
+  Reviews: every stage's `critics-developer` review applied, none
+  rejected at S5.
+- [verified] Landed on `dev` by `git merge --no-ff` of `wf-btree-ab-001`
+  (runner run 1796476159194), pushed with the pre-push hook skipped on the
+  suite run above; `main` untouched. No superblock move, so no `y` tag;
+  no tag from `dev` (`rule-dev-branch.md` rule 6).
+- Not decided by the operator, so left as they are: `unlink_emptied_leaves`
+  and `pass_emptied_leaves` stay off by default; Q5 (a') stays flagged for
+  the operator's reversal; KG-520 stays open as S5 restated it.
