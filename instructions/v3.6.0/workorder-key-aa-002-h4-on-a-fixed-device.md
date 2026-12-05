@@ -1,8 +1,10 @@
 # Work order KEY-AA-002 - KEY-AA-001's H4 read with the device held: the close's C02 A/B under `DEV-FIXED` `L100`
 
-Status: **WRITTEN 2026-12-05, not opened.** Written by CLA in a Claude
-Code session on worktree `key-aa-002-order` from `ba2a06fc8`
-(`origin/dev`), documents only.
+Status: **CLOSED NARROW 2026-12-05 before S0**, on the operator's word.
+No stage was taken up: nothing was measured, built or run, H1, H2 and H3
+are unread, and KG-524 stands as KEY-AA-001 left it (§8). Written
+2026-12-05 by CLA in a Claude Code session on worktree `key-aa-002-order`
+from `ba2a06fc8` (`origin/dev`), documents only.
 
 **Follows KEY-AA-001** (`workorder-key-aa-001-key-rebound-and-updated.md`),
 which closed on 2026-12-05 with H4 refuted rep by rep and no regression
@@ -208,3 +210,44 @@ device does not need it).
   harness's data directory, the runner's policy for `sudo` and its
   behaviour under auto gate on and off, KEY-AA-001's S6 Stage log and set
   4's cell script.
+
+### KEY-AA-002 closed narrow 2026-12-05, before S0
+
+Recorded by CLA in a Claude Code session outside workflow mode, on
+`wf-key-aa-002` at `b6e5f8dd8` (`origin/dev` fast-forwarded in; the branch
+held no commit of its own). The operator's word of 2026-12-05, given in
+Korean and rendered here: *"For now, push the work so far to dev, close it
+narrow, and empty the queue."* `[operator]`
+
+- [stopped] Runner run 1796439058021 (workflow mode, queue 0, auto gate
+  off, R2) started on `wf-key-aa-002` at `2ad2b8c19` at 02:50:58 UTC. It
+  read this order and `docs/rules/rule-workflow-mode.md`. No stage was
+  taken up, the status header was not moved, and Q3 was not asked.
+- [stopped] The run's first check of the rig waited for an approval that
+  was neither given nor refused. The call was one Bash call: a listing of
+  `~/bench-runs/key-aa-001-s6/run/` and `bin/`, the two binaries' sha256
+  (R3), the harness's `git rev-parse` and `git status`, `MemAvailable`,
+  and `sudo -n -l | grep -i devfixed`. Its text carries `sudo`, so the
+  runner's policy held it for the operator (§1) as approval 3 at
+  02:51:08 UTC. It is not R2's launcher call. The call waited
+  3 h 32 min 36 s, to 06:23:44 UTC, when the run was stopped on the word
+  above (the runner's status control: `written` to `closed-narrow`,
+  queue 0's item taken out as done). The session's 2-hour handoff was
+  signalled at 04:50:58 UTC and did not take place while the call was
+  held.
+- [stopped] What exists: nothing of this order's. No launcher was
+  written and `~/bench-runs/key-aa-002/` was not made; no device was
+  made, no rep ran, and there is no results file. The binaries and the
+  harness under `~/bench-runs/key-aa-001-s6/` were not checked by this
+  order. R4's budget was not started: the wait is outside it.
+- [stopped] What is left: H1, H2 and H3 are unread. `known-gaps.md`
+  KG-524 is unchanged and stands as KEY-AA-001 left it; the device-held
+  reading it asks for is owed and no order holds it. Q1 to Q4 stay
+  unmarked. The narrowing is the operator's word, not a reading of any
+  figure.
+
+Gates. This commit changes three documents (this order, its
+`index.md` row, its `milestones.md` row). No suite was run and no
+`critics-developer` review was run on it; no build input is changed, and
+the pre-push hook is skipped as documentation only. No overhead A/B:
+nothing was built. **No tag**: `rule-dev-branch.md` rule 6.
