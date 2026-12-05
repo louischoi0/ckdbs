@@ -11,6 +11,11 @@ the C02 reps (KEY-AA-001-Q8, CLA's proposal adopted under auto gate);
 **`DEV-ASIS` for H6's blocks**, which ran behind the reps with no probe of
 their own. No figure here is compared with a figure of another method.
 
+**Continued by** `results-key-aa-001-close-set3-v3.6.11-45-g5cd96b9d0.md`
+(2026-12-05): the opening commit with arm P's `PURGE` session beside these
+eight reps, and what this file's p99 verdict rests on. Nothing below is
+changed by it.
+
 **In one line**: with the engine's retire and no `PURGE`, Delivery keeps up -
 completed / queued 0.986 to 0.995 against 0.899 to 0.921, its p50 0.52 to
 0.79 s against 2.64 to 3.42 s, `oc_new_order`'s delete-marked rows 1 to 10 at

@@ -16,7 +16,14 @@ commit's in 3 of 4 reps; cause not found, `known-gaps.md` KG-524), H6 is
 read and not decided; the close's suite is green on the tree merged with
 `origin/dev`. The regression was not fixed inside the close's budget, so
 the stage is not merged into `dev` and waits for the operator's word
-(§9, "S6 stopped").
+(§9, "S6 stopped"). **Its second session** (runner run 1796427604160) read
+the cause as far as the budget's last 17 min 30 s went: the retire's log is
+not it; on the opening commit's binary three of the four types' p99 follow
+what the log's sync met in the rep, and with a `PURGE` session that binary
+reads them as high as B's in one rep of two; Payment's p99 in two of B's
+reps is not explained. **Still
+stopped**: nothing was fixed, 3 min 57 s of the budget is left, and the
+operator's word is awaited (§9, "S6 stopped again").
 
 Written 2026-12-04 by CLA in a claude.ai session on
 `key-aa-001-key-rebound-and-updated`, a branch of the session's clone, from
@@ -1615,3 +1622,130 @@ not merged into `dev` (`rule-dev-branch.md` rule 3).
   carrying this entry) are on `wf-key-aa-001`, pushed as a backup with
   `--no-verify` (the pre-push hook skipped; the suite above ran on these
   build inputs), and **not merged into `dev`**. `main` is untouched.
+
+### S6 stopped again 2026-12-05, set 3: what the p99 follows
+
+Runner run 1796427604160, workflow mode, auto gate on, the stage's second
+session, taken over from the handoff of run 1796406007796. **Stopped, not
+landed**: the regression is narrowed and neither cleared nor fixed, and
+what is left of the close's budget holds no fix, suite and A/B.
+
+- [opened] S6 taken up again on `wf-key-aa-001` at `752da4b5d`
+  (`v3.6.11-58-g752da4b5d`), clean, `origin/wf-key-aa-001` at the same
+  commit. The operator's answer to the first session's question - accept
+  the p99 as a trade, or find the cause - was not given. **To diagnose
+  inside what is left of the budget: CLA's proposal, adopted under auto
+  gate (runner run 1796427604160).** Not adopted, because a run's word
+  does not reach them: lifting the 80 minutes (the operator's word of
+  2026-12-01, "only the operator lifts it"), and a narrow close over a
+  measured regression ("gates still gate").
+- [refuted] KG-524's first hypothesis, the retire's log lengthening a
+  group's flush, read from the eight reps' `collect.json` with nothing
+  run: log bytes a commit 10,390 to 10,635 in B against 10,411 to 10,510
+  in A (+0.75 % on the means); core 1's commits a releasing sync 1.144 to
+  1.155 against 1.131 to 1.161.
+- [measured] Read from the same eight reps, not read at the close: every
+  rep runs 41 or 42 checkpoints in its 210 s, 36.64 to 41.98 s of them
+  summed, 19 to 22 over 1 s, and the 25 to 33 seconds in which the cell
+  commits under half its median rate fall mostly 5 s apart: the stalls
+  fall on the checkpoint's cadence in both arms. That the longest
+  latencies fall inside checkpoint runs is not read.
+- [hypothesis] B differs from A in two ways at once - the engine's retire
+  is in the binary, and Delivery keeps up - so the arm that separates them
+  is the opening commit with Delivery kept up by the statement:
+  TXN-AA-002-S1's arm P on A's binary.
+- [benchmark] Set 3,
+  `bench/v3.6.11/results-key-aa-001-close-set3-v3.6.11-45-g5cd96b9d0.md`:
+  A's release binary of the close (sha256 `960b0751...`, nothing built),
+  `DBC-C02-ICR-KDS-0013` arm P (`OLTPC_PURGE_EVERY_S=10`),
+  `ash_interval_ms = 100`, two reps back to back, `DEV-GATED` as the close
+  cut it (probe 79,271 syncs / 6 s against 73,332; Q8's mark of the first
+  session stands). AP5: 89,552 NOPM, completed / queued 0.968, p99
+  NewOrder 22.32, Payment 26.45, OrderStatus 14.48, StockLevel 12.12 ms,
+  commit wait 2,232 µs a commit, device 2.964 ms a write. AP6: 83,720
+  NOPM, 0.999, p99 25.00, 27.63, 20.28, 15.45 ms, 2,868 µs, 3.842 ms.
+- [measured] **On the opening commit's binary three types' p99 follow
+  what the log's sync met in the rep.** Across its six reps NewOrder's,
+  OrderStatus's and StockLevel's p99 rank with the device's write time at
+  +0.89, +0.89 and +0.94 (Spearman, n = 6) and with commit wait a commit,
+  a part of every latency, at +0.94, +0.94 and +1.00. On B's four reps,
+  of the three, NewOrder's alone ranks with commit wait (+1.00;
+  OrderStatus's -0.40, StockLevel's +0.40). AP6,
+  with no engine retire in the binary, is at B's highest NewOrder p99
+  (25.00 against 25.18 and 25.00) and above every B rep in OrderStatus's
+  and StockLevel's.
+- [measured] KG-524's second hypothesis, Delivery keeping up, is **not
+  separated**: of the opening commit's six reps only AP5 (0.968) and AP6
+  (0.999) come near keeping up, and they read the lowest and the highest p99 of the ten
+  reps in three types; AP6 is also the rep with the longest commit wait.
+- [verified] The method's cut does not hold the device for this reading:
+  one binary read 2.964 and 3.842 ms a device write in two adjacent reps
+  behind one gate, a step of 0.878 ms against 0.336 ms across A's four
+  arm M reps. KG-524's third hypothesis, the drive, is supported and not
+  isolated: whether B raises the write time itself is not separable.
+- [measured] **Not explained**: Payment's p99 in B2 and B4, 30.70 and
+  30.86 ms against 26.45 to 28.54 ms in the opening commit's four reps of
+  that configuration, where B's default-configuration reps read 25.41 and
+  27.62 ms; and B3's NewOrder p99, 25.00 ms at a commit wait where A read
+  22.99 and 23.25 ms.
+- [measured] **H4 is not re-judged.** By this order's reading (the base's
+  spread, arm M, a configuration at a time) the close's verdict stands as
+  recorded: set 3 added no arm M rep, and arm P is another workload, read
+  as a diagnostic. The A/B is still a measured regression by
+  `bench/README.md` and the stage does not go to `dev`
+  (`rule-dev-branch.md` rule 3).
+- [implemented] `known-gaps.md` KG-524 restated with the above; its row in
+  `instructions/v3.5.0/known-gaps-coverage.md`; the close's results file
+  points at set 3's.
+- [verified] The `critics-developer` review of the step checked every
+  figure against `ap.summary.json` and the scripts' arithmetic (the
+  Spearman ranks by hand for one column) and found the numbers right but
+  three, and the claims too strong in three places. Applied: "on either
+  binary" narrowed to the opening commit's binary in six documents (B's
+  own four reps rank OrderStatus's p99 with commit wait at -0.40);
+  Delivery keeping up restated from refuted to not separated (four of the
+  six reps do not keep up at all); the rank with commit wait named as in
+  part built in, the device's write time put first; "the tail is the
+  checkpoint's" cut to what was read, the stalls' cadence; a false
+  bracket (B2's median checkpoint is above AP6's), a range that mixed
+  arms, a rounding; four note tags; the archive's template copy and
+  `k3_ckpt.py` removed, `timed.sh` added, `k2_meta.py`'s new-row rule made
+  `k4_ap.py`'s. Rejected: one `ARM` table for `k4_ap.py` and
+  `k5_follow.py` (two stand-alone scripts, one line); another name for the
+  results file (it continues the close's file under the close's version,
+  and its Stamp names both builds). Reported, not verified: whether
+  `wal_append_lsn` counts anything but record bytes, and whether the
+  collector reads `diskstats` at the window's edges or the rep's.
+- [measured] Time: set 3 took 813 s under `mlock measure`, asked and
+  granted at 23:46:52 UTC with no wait; with the first session's 62 min
+  30 s the close has spent **76 min 3 s of its 80**. No build and no suite
+  ran: no build input changed, and the close's suite reading (5,980 of
+  5,980 not failed on `72e98f509`) stands for these build inputs.
+  `origin/dev` moved to `55623850c` (TOOL-AA-001's close, which changes
+  `src/platform/inspect/readers.cpp` and `tests/inspect_test.cpp`) and was
+  **not merged**: a merge brings a build input in and voids that reading,
+  and the suite's 6 minutes are not in what is left.
+- [paused] CLA's proposal for the next reading, not adopted (nothing ran
+  under it): H4's A/B with the device held - `DEV-FIXED` at `L100`, A's
+  arm M and arm P and B's arm M, four reps an arm in one configuration
+  with ASH in every rep. Basis: three types' p99 follow the device
+  here, and `DEV-FIXED` is the method that holds it (`CLAUDE.md`, "A
+  measurement names its method"). Trade-off: `null_blk` is not the drive,
+  and a `DEV-FIXED` figure is not compared with these. Estimate: about an
+  hour for the twelve reps (255 s of ramp-up and window a rep plus the
+  restore, without the harness's 90 s idle; confidence: low, the rig has
+  no run of this harness, Q8's mark).
+- [paused] Carried, not verified: a template's `INTO` over a key `UPDATE`;
+  the run-time refusal of a plan that pins the statement off its key arm;
+  `ANALYZE UPDATE` of a key `UPDATE`; X15, X16 and X17's assertion-build
+  arm; H4's first clause; the 600 s window; H6 behind a gate.
+- [paused] No tag: the S2 to S4 group's `z` tag and the close's stay due
+  and not made (`rule-dev-branch.md` rule 6; the milestone is not closed).
+- [stopped] S6 is stopped a second time. What it waits on is the
+  operator's: (1) the budget lifted for the reading above and, if it
+  shows a cost that is the engine's, its fix; or (2) a narrow close with
+  KG-524 open, which then needs `origin/dev` merged and the suite run on
+  the merged tree (about 6 minutes, also past what is left). The stage's
+  commits are on `wf-key-aa-001`, pushed as a backup with `--no-verify`
+  (the pre-push hook skipped: documents only since the suite's run), and
+  **not merged into `dev`**. `main` is untouched.
