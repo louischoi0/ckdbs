@@ -123,6 +123,38 @@ default moves stays WAL-AD-001-Q4's, reopened here as Q5, the operator's.
 | Q4 | The budget | (a) 25 minutes a stage, the set cut to fit (one rep an arm per stage, three stages); (b) lifted to the set's estimate plus 30 minutes | (b): a C02 rep is 13 minutes, so (a) leaves one rep an arm a stage and no interleaving inside a stage | open; only the operator lifts it |
 | Q5 | Whether the default or the cell's setting moves | on S1's figures | the operator's own, after the close; not adoptable by a run | open |
 
+### Marks (2026-12-05, runner run 1796452121849, auto gate on)
+
+- **Q0 (b)**, through the close: CLA's proposal, adopted under auto gate
+  (runner run 1796452121849).
+- **Q1 (a) `DEV-GATED`**: CLA's proposal, adopted under auto gate (runner
+  run 1796452121849). The gate as run: 90 s idle, then the lone-syncer
+  probe (`~/bench-runs/gf/bin/s1_probe.sh`), admitted at 73,332 syncs /
+  6 s or more (90 % of the rested 81,480, `CLAUDE.md`), up to six tries
+  60 s apart; the harness then restores the base and idles a further 90 s
+  (`--idle 90`) before the cell, so the probe's own few MB precede 90 s of
+  rest.
+- **Q4 (a)**, the budget kept at 25 minutes a stage and 80 the close: not
+  CLA's proposal (b). The run's own instructions restate the operator's
+  budget of 2026-12-01 as binding, and `CLAUDE.md` says only the operator
+  lifts it, so the auto gate does not adopt (b); adopted under auto gate
+  (runner run 1796452121849) as the option the operator's standing word
+  leaves.
+- **Q2 (b)**, two arms, 5 s and 30 s, following Q4 (a) as the proposal
+  reads: CLA's proposal, adopted under auto gate (runner run
+  1796452121849). The 5 s arm is `KDS-0015` itself, not a new id: the
+  archive issues a new config id "when anything that can move a result
+  changes" (`db-perf-archive/README.md:18`, at `c59c530`), and for this arm
+  nothing does. This departs from R4's "a config id of its own" in letter,
+  not in what R4 holds fixed. The 30 s arm is the new `KDS-0016`
+  (`checkpoint_interval_ms = 30000`, port 15626, data dir
+  `~/bench-runs/dpa/KDS-0016`; nothing else differs; binary sha256
+  `27983327...` checked equal to `KDS-0015`'s).
+- **Q3 (a)**, no bar on the mount: CLA's proposal, adopted under auto gate
+  (runner run 1796452121849). `[quiet-wrong]` stands for R6: the archive's
+  consistency checks still gate the stage.
+- **Q5** stays the operator's; a run does not adopt it.
+
 ## 5. Stages
 
 Three stages: a small milestone. No tag from `dev` (R9).
@@ -164,3 +196,50 @@ confidence: medium).
 - Written from `c02-engine-levers-2026-12-05.md` §4.1, §10.2 and the
   commit-path ADDENDUM on `c02-milestone-orders` from `5a2715905`,
   documents only.
+
+### WAL-AD-002-S0 - landed 2026-12-05 (runner run 1796452121849, auto gate on)
+
+- [opened] Opened on `wf-wal-ad-002` from `12e4eed3a` under the Marks
+  above (Q0 (b), Q1 (a), Q2 (b), Q3 (a), Q4 (a)).
+- [implemented] Arms: `KDS-0015` (5 s) and the new `KDS-0016` (30 s),
+  written in db-perf-archive. The binary's sha256 was checked equal to
+  `KDS-0015`'s.
+- [measured] 30 s smoke rep, 45 s + 210 s, `DEV-GATED` (probe 77,717):
+  NOPM 93,222, failed 0, checks pass. Per parked commit: 24,771 device B,
+  8,160 log B, and a 2,255 µs commit wait. `device_sync` mean 279.1 µs;
+  the device was 75.9 % busy
+  (`bench/v3.6.12/results-wal-ad-002-s0-v3.6.12.md` §1).
+- [error] `sys.meta`'s `wal_image_bytes` and `wal_packed_image_bytes` are
+  per core, and the collector's start and end snapshots read cores 1
+  and 3. Their window deltas are therefore invalid. H1 reads
+  `wal_append_lsn`, `pool_*`, the contention census and the device
+  (`rig/arm_read.py`).
+- [refuted] A `kill -9` at 115 s of load does not read the 30 s steady
+  state. Recovery starts at the fold, the lowest `redo_start` over the
+  eight cores, and at 8 cores a core's turn comes every 240 s. That kill
+  replayed 3.13 GB, the whole run since the start; mount 12.58 s.
+- [measured] H3, the steady state: `kill -9` at 300.2 s of load. The log
+  was 6,784 MiB and the replay range 6.98 GB, about 269 s of log; this
+  kill fell at the rotation's worst point. Mount 24.51 s (analysis
+  9.13 s, redo 14.60 s). The archive's four consistency checks pass
+  (R6). Q3 (a) sets no bar.
+- [verified] S0's gate holds: the archive's checks pass after both
+  mounts.
+- Reviews: two `critics-developer` passes over the figures and Marks.
+  - Applied: the wait table had double-counted the NULL-core total row,
+    and its figures are halved; the replay range and its mechanism, from
+    the fold; `pool_*` settled as instance-wide from the source; the Q2
+    wording against the archive's README; the log age read from the
+    anchors.
+  - Rejected: none.
+  - Flagged for S1:
+    - One full interleaved pair of reps is about 32 min, against
+      Q4 (a)'s 25 min a stage.
+    - Run `KDS-0015` unpublished.
+    - Add an ASH read at each rep's end; the collector has none (R5).
+    - The driver's writer transactions (666,857) and the parked commits
+      (680,086) differ by 13,229; the window alignment is unverified.
+- Suite: not run. No build input moved; the stage changes documents only
+  (`bench/`, `instructions/`).
+- Budget: 19 min of 25 under `mlock measure`, no wait for the lock.
+- Overhead: not measured; this order measures nothing of its own build.

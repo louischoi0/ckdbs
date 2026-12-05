@@ -1,0 +1,27 @@
+06:40:33 KDS-0016: first start ready in 0.11 s, pid 2222157 (kds_server-v3.6)
+06:40:38 KDS-0016: under load 5 s of 115
+06:40:43 KDS-0016: under load 10 s of 115
+06:40:48 KDS-0016: under load 15 s of 115
+06:40:53 KDS-0016: under load 20 s of 115
+06:40:58 KDS-0016: under load 25 s of 115
+06:41:03 KDS-0016: under load 30 s of 115
+06:41:08 KDS-0016: under load 35 s of 115
+06:41:13 KDS-0016: under load 40 s of 115
+06:41:18 KDS-0016: under load 45 s of 115
+06:41:23 KDS-0016: under load 50 s of 115
+06:41:28 KDS-0016: under load 55 s of 115
+06:41:33 KDS-0016: under load 60 s of 115
+06:41:38 KDS-0016: under load 65 s of 115
+06:41:43 KDS-0016: under load 70 s of 115
+06:41:48 KDS-0016: under load 75 s of 115
+06:41:53 KDS-0016: under load 80 s of 115
+06:41:58 KDS-0016: under load 85 s of 115
+06:42:03 KDS-0016: under load 90 s of 115
+06:42:08 KDS-0016: under load 95 s of 115
+06:42:13 KDS-0016: under load 100 s of 115
+06:42:18 KDS-0016: under load 105 s of 115
+06:42:23 KDS-0016: under load 110 s of 115
+06:42:28 KDS-0016: under load 115 s of 115
+06:42:28 KDS-0016: kill -9 at 115.0 s of load; log files 0.0 MiB; files {'kds.conf': 342, 'kds.db': 980418560, 'kds.log': 216542112, 'stdout.log': 620}
+06:42:40 KDS-0016: mount after kill -9 ready in 12.58 s (start to accepting)
+06:42:40 KDS-0016: checks pass; done
