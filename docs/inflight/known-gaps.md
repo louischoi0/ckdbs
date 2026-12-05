@@ -905,8 +905,25 @@ re-read sixteen**; the others are as true as the commit each names.
   the 5 s cells' record rate; confidence: low). With
   `checkpoint_interval_ms = 0` nothing recycles until another path
   completes a checkpoint (`wal.md` §11 step 4): the WAL
-  directory grew about 12 MB/s at one core and 24 MB/s at four. **No order
-  owns** reading either at steady state. **Not covered by the suite**: that the cores' ticks
+  directory grew about 12 MB/s at one core and 24 MB/s at four. **Read at
+  eight cores and 30 s at WAL-AD-002-S0** (`wf-wal-ad-002`, the
+  `v3.6.12` binary, C02 under `KDS-0016`, `DEV-GATED`, one kill;
+  `bench/v3.6.12/results-wal-ad-002-s0-v3.6.12.md` §2a): `kill -9` at
+  300.2 s of load, past one 240 s rotation, fell at the rotation's worst
+  point (the oldest core's next run due, no anchor published). The fold
+  was about 269 s of log behind, about 9 intervals = `cores + 1`; the
+  replay range 6.98 GB, the log directory 6,784 MiB at the kill, and the
+  mount 24.51 s (analysis 9.13 s, redo 14.60 s, 34.3 million records
+  scanned); the archive's four consistency checks passed. A kill at 115 s
+  replayed the whole run since the start (3.13 GB, 12.58 s), the warm-up
+  stated above. The same cell at 5 s and eight cores was not killed
+  (Estimate: up to about 45 s of log, a sixth of the 30 s range in time,
+  about 1.5 GB in bytes, a fifth, at the 5 s arm's 33 MB/s of log; basis:
+  `(cores + 1) x interval` and WAL-AD-002-S1's `wal_append_lsn`, a run
+  outlasting the 5 s period lengthening it (5.52 s read in S1's ramp-up);
+  confidence: low). No bar is set
+  (WAL-AD-002-Q3 (a)), and whether the default moves is WAL-AD-002-Q5,
+  the operator's. **Not covered by the suite**: that the cores' ticks
   are armed in phase (`src/server/core_runtime.cpp`) - the gate's cases
   drive the gate with in-phase asks, and a stagger put back would pass
   them, giving one run every interval x (1 + 1/`cores`); a test of two

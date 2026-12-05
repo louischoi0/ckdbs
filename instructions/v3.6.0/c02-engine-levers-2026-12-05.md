@@ -1194,7 +1194,12 @@ split beside the delivery verifier's).
 1. **Whether the commit wait follows the device's bytes** - the question
    that decides whether +40 % is reachable at all. CKPT-1 itself, a
    setting: device term near 0.85 ms if it does, near 0.10 ms if not
-   (§10.2).
+   (§10.2). **Read at WAL-AD-002** (note, 2026-12-05,
+   `bench/v3.6.12/results-wal-ad-002-s1-v3.6.12.md` §7, `DEV-GATED`, one
+   rep an arm): it follows. At 30 s the device's bytes a commit were
+   0.645 of 5 s's, the commit wait 2,792.2 -> 2,321.9 µs (-16.8 %, 0.47 ms,
+   about midway between 0.10 and 0.85 ms), NOPM +9.5 %; the sync's tail
+   was not read.
 2. **Why the commit wait is 9 times the mean sync.** The sync-time
    distribution by device state and by neighbour is not collected. A
    per-sync histogram keyed "beside a body fsync / a data fsync / neither"
