@@ -357,3 +357,73 @@ not measured; measured at the milestone's close (S3).
 [verified] S2 was merged into `origin/dev` as `b5d0056c3` (`--no-verify`,
 the hook skipped: suite 5933/5933 at `4568ce789`'s build inputs). The
 `z` tag owed for {S0, S1} is still unmade; it is retried at {S2, S3}'s tag.
+
+### WAL-AE-001-S3 stopped 2026-12-04
+
+[stopped] S3 stopped on a measured regression. This was on
+`wf-wal-ae-001` from `2f8ffa526`, runner run 1796359466576 (auto gate).
+The results are in
+`bench/v3.6.5/results-wal-ae-001-s3-v3.6.5-55-g4568ce789.md`, and the
+runs are under `bench/v3.6.5/archive/wal-ae-001-s3/`. Arm A is
+`200d6a654` and arm B is `4568ce789`, both `build-release`. The method
+is `DEV-ASIS`, CLA's proposal adopted under auto gate (runner run
+1796359466576). Durability was `group`. The three `mlock measure` holds
+did not wait.
+
+[measured] The log shrinks outside A's own pass range:
+- in `S5_4` (4 passes), by 4.3 % a commit, 8,265 to 7,894 B; the row
+  records fall by 560 B a commit, which is S0's 50.7 B an update;
+- in `W64`'s update phase (4 passes), by 20.8 % an update, 263 to
+  209 B.
+
+In `W64` an update's own cost falls: throughput +4.1 %, server CPU an
+update -1.8 % (every pass below 1), commit wait -3.1 %.
+
+[error] **In `S5_4` the server's CPU a commit, one of H6's named figures,
+reads +2.5 % and above arm A's range in all four passes.** Throughput
+reads -2.9 % and below A's range. Each shift is smaller than A's range
+is wide, and no A/A pair of separate builds was run. Under the run's rule
+a measured regression is fixed and re-measured, never reported as a
+pass, and it was not fixed:
+- the host has no profiler;
+- the engine counts no lock or latch contention a commit beyond the log
+  roll's, which is equal in the two arms;
+- the one candidate that touches contention between transactions is S1's
+  reorder (index maintenance ahead of the undo reservation, proof §1
+  (iii)), and it is not undone without a new proof.
+
+The ASH row-lock wait share is higher in B in three of the four passes
+(median 21.8 % against 20.5 %).
+
+H5 stands on S2's suite (cited, 5933/5933); the cells specific to E1
+that S2 named stay unbuilt.
+
+**Not executed**: `S5_1`, `strict`, `W16`, `W256`, `SP`, and an A/A
+pair. **Time**: about 56 minutes from 04:45 to 05:41 UTC against the
+stage's 25. That was two incremental release builds of about 13 minutes
+and runs of 18, 18 and 4 minutes. The re-run and `W64` were added to
+test the regression.
+
+[verified] The review was critics-developer, one pass over the results
+file. Every table figure was recomputed from the runs and matched. It
+corrected the prose:
+- the H6 reading, which had been "inside the spread", now applies the
+  log's own range test to the CPU and the throughput;
+- "4 cores saturated" is now about 1.4 cores;
+- the page-image rates are now 1.03 and 1.08 a commit, 193 and 198 a
+  second;
+- the lock-wait share is now read over all four passes;
+- the unrun A/A pair is now named;
+- the end time is now correct.
+
+Its finding that two `S5_4` cells took about 10 minutes against about
+2.7 is stated in the results file, cause unknown.
+
+**No suite was run in S3**: no build input changed since `4568ce789`
+(5933/5933); documents and `bench/` only. **Not landed, not merged into
+`dev`, and no tag was made.** Next steps:
+- an A/A pair of two separate builds of `200d6a654`;
+- `S5_1` and `strict`;
+- a profile of scenario 5's update path on a host with a profiler;
+- then the operator's word on whether S3 re-measures or E1's reorder is
+  revisited.
