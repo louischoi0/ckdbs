@@ -1,0 +1,272 @@
+{
+ "label": "A",
+ "rep": "/home/ukjin/bench-runs/dpa/runs/20261205-084418-smoke/DBC-C02-ICR-KDS-0018/rep1",
+ "window_s": 240.0,
+ "nopm": 83145.75,
+ "tpm": 184057.0,
+ "failed": 0,
+ "aborts": {
+  "deadlock": 0,
+  "lock_timeout": 0,
+  "other": 0,
+  "serialization": 23
+ },
+ "intended_rollback": 3375,
+ "tx": {
+  "delivery": {
+   "commits": 27008,
+   "p50_ms": 3759.64,
+   "p90_ms": 15581.588,
+   "p95_ms": 16948.102,
+   "p99_ms": 18518.104,
+   "p999_ms": 19604.645,
+   "max_ms": 19714.125,
+   "mean_ms": 5531.222231005628,
+   "rt90_limit_ms": 80000.0,
+   "rt90_ok": true
+  },
+  "new_order": {
+   "commits": 332583,
+   "p50_ms": 2.728,
+   "p90_ms": 11.456,
+   "p95_ms": 13.701,
+   "p99_ms": 26.247,
+   "p999_ms": 341.5,
+   "max_ms": 883.365,
+   "mean_ms": 5.151519148603507,
+   "rt90_limit_ms": 5000.0,
+   "rt90_ok": true
+  },
+  "order_status": {
+   "commits": 29418,
+   "p50_ms": 0.65,
+   "p90_ms": 3.286,
+   "p95_ms": 10.617,
+   "p99_ms": 22.055,
+   "p999_ms": 84.483,
+   "max_ms": 430.917,
+   "mean_ms": 1.9772176558569583,
+   "rt90_limit_ms": 5000.0,
+   "rt90_ok": true
+  },
+  "payment": {
+   "commits": 317847,
+   "p50_ms": 3.374,
+   "p90_ms": 13.242,
+   "p95_ms": 16.63,
+   "p99_ms": 32.156,
+   "p999_ms": 361.222,
+   "max_ms": 6904.937,
+   "mean_ms": 6.297047667588494,
+   "rt90_limit_ms": 5000.0,
+   "rt90_ok": true
+  },
+  "stock_level": {
+   "commits": 29372,
+   "p50_ms": 1.455,
+   "p90_ms": 2.849,
+   "p95_ms": 4.246,
+   "p99_ms": 16.815,
+   "p999_ms": 64.671,
+   "max_ms": 415.763,
+   "mean_ms": 2.220729129783467,
+   "rt90_limit_ms": 20000.0,
+   "rt90_ok": true
+  }
+ },
+ "delivery": {
+  "deliveries_run": 27008,
+  "deliveries_queued": 29565,
+  "delivery_lost_race": 60122,
+  "delivery_race_exhausted": 3078,
+  "districts_skipped": 3078,
+  "run_over_queued": 0.9135
+ },
+ "series_by_60s": [
+  {
+   "sec": "0-60",
+   "tps": 2960,
+   "delivery_run": 6974,
+   "queue_max": 463,
+   "oldest_calls": 83723,
+   "oldest_us_per_call": 424.4
+  },
+  {
+   "sec": "60-120",
+   "tps": 3118,
+   "delivery_run": 7082,
+   "queue_max": 642,
+   "oldest_calls": 85943,
+   "oldest_us_per_call": 483.8
+  },
+  {
+   "sec": "120-180",
+   "tps": 3117,
+   "delivery_run": 6834,
+   "queue_max": 1171,
+   "oldest_calls": 83028,
+   "oldest_us_per_call": 550.8
+  },
+  {
+   "sec": "180-240",
+   "tps": 3075,
+   "delivery_run": 6118,
+   "queue_max": 2631,
+   "oldest_calls": 74453,
+   "oldest_us_per_call": 643.6
+  }
+ ],
+ "checks": [
+  [
+   "1 W_YTD = sum(D_YTD)",
+   true,
+   "0 of 1 warehouses off"
+  ],
+  [
+   "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+   true,
+   "0 of 10 districts off"
+  ],
+  [
+   "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+   true,
+   "0 of 10 districts off"
+  ],
+  [
+   "4 sum(O_OL_CNT) = ORDER-LINE rows",
+   true,
+   "0 of 10 districts off"
+  ]
+ ],
+ "meta_retire": {
+  "pages_allocated": [
+   "167804",
+   "301002"
+  ],
+  "pages_freed": [
+   "0",
+   "0"
+  ],
+  "retire_leaves_freed": [
+   "0",
+   "0"
+  ],
+  "retire_leaves_oldest_pending_ms": [
+   "0",
+   "0"
+  ],
+  "retire_leaves_pending": [
+   "0",
+   "0"
+  ],
+  "retire_leaves_unlinked": [
+   "0",
+   "0"
+  ],
+  "retire_notes": [
+   "294420",
+   "561444"
+  ],
+  "retire_notes_dropped": [
+   "0",
+   "0"
+  ],
+  "retire_notes_pending": [
+   "6",
+   "77"
+  ]
+ },
+ "oc_new_order": {
+  "start": {
+   "oid": 4052,
+   "name": "oc_new_order",
+   "deletes": 294420,
+   "purged": 294420,
+   "lock_waits": 52962,
+   "lock_wait_us": 251740605,
+   "lock_deadlocks": 0,
+   "est_delete_marked": null,
+   "leaves": 2021,
+   "leaf_divisions": 9
+  },
+  "end": {
+   "oid": 4052,
+   "name": "oc_new_order",
+   "deletes": 561462,
+   "purged": 561421,
+   "lock_waits": 112466,
+   "lock_wait_us": 674344131,
+   "lock_deadlocks": 0,
+   "est_delete_marked": null,
+   "leaves": 4001,
+   "leaf_divisions": 9
+  }
+ },
+ "relation_leaves_end": {
+  "oc_warehouse": 1,
+  "oc_district": 1,
+  "oc_customer": 3000,
+  "oc_history": 12086,
+  "oc_new_order": 4001,
+  "oc_orders": 13844,
+  "oc_order_line": 199623,
+  "oc_item": 1516,
+  "oc_stock": 4762
+ },
+ "server_cpu": {
+  "core_s": 620.4,
+  "cores": 2.58,
+  "us_per_tx": 842.6,
+  "runq_s": 6.3
+ },
+ "device": {
+  "write_GB": 26.22,
+  "util_pct": 82.8
+ },
+ "txs_total": 736228,
+ "meta_window": {
+  "contention_visibility_window_lookups": 31470587.0,
+  "contention_window_wait_us": 101403459.0,
+  "contention_window_waits": 1075387.0,
+  "load_c0_visibility_window_lookups": 3882545.0,
+  "load_c0_waited_window_us": 12670335.0,
+  "load_c1_visibility_window_lookups": 4364235.0,
+  "load_c1_waited_window_us": 12510135.0,
+  "load_c2_visibility_window_lookups": 4114217.0,
+  "load_c2_waited_window_us": 12941784.0,
+  "load_c3_visibility_window_lookups": 3492223.0,
+  "load_c3_waited_window_us": 11728433.0,
+  "load_c4_visibility_window_lookups": 3747772.0,
+  "load_c4_waited_window_us": 13201604.0,
+  "load_c5_visibility_window_lookups": 4233955.0,
+  "load_c5_waited_window_us": 12868702.0,
+  "load_c6_visibility_window_lookups": 3956355.0,
+  "load_c6_waited_window_us": 12547215.0,
+  "load_c7_visibility_window_lookups": 3679285.0,
+  "load_c7_waited_window_us": 12935251.0,
+  "read_horizon_age_us": 799.0,
+  "read_horizon_core": -3.0,
+  "read_horizon_lsn": 7925365312.0,
+  "txn_window_burned_ids": 156151.0,
+  "txn_window_burns": 60.0,
+  "txn_window_remaining": -224.0,
+  "txn_windows": 60.0,
+  "undo_pages_recycled": 41807.0
+ },
+ "contention_window_waits_per_tx": 1.4607,
+ "contention_window_wait_us_per_tx": 137.7338,
+ "ash": {
+  "samples": 4873,
+  "rows_total": 9482,
+  "read_after_mark_s": 0.02,
+  "by": {
+   "WAITING|commit.wal_flush|Commit|session": 2612,
+   "WAITING|app.lock_wait|Application|session": 1435,
+   "RUNNABLE|cpu.on_cpu|CPU|session": 441,
+   "RUNNABLE|cpu.on_cpu|CPU|background": 358,
+   "WAITING|sysio.wal_write|System I/O|background": 20,
+   "WAITING|sysio.checkpoint|System I/O|background": 6,
+   "WAITING|sysio.wal_roll|System I/O|background": 1
+  }
+ }
+}
